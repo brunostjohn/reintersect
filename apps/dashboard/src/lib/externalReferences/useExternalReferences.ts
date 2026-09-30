@@ -13,13 +13,14 @@ import {
   LinearIssueSearchQuery,
   parseReintersectReferenceUrl,
 } from "@reintersect/effect/schema";
+import { parseEmbedUrl } from "@reintersect/effect/schema/embeds";
 import {
   referenceNavigationDetails,
   setExternalReferenceAdapter,
 } from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
 import { useQueryClient } from "@tanstack/svelte-query";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
@@ -36,6 +37,13 @@ const ExternalReferenceQueryFailure = Schema.Struct({
 const rethrowExternalReferenceFailure = (error: unknown) => {
   throw Schema.is(ExternalReferenceQueryFailure)(error) ? error.failure : error;
 };
+
+const embedOf = (provider: ExternalReferenceTarget["provider"], url: string) =>
+  parseEmbedUrl(url).pipe(
+    Option.filter(() => provider === "web"),
+    Option.map(({ _tag }) => _tag),
+    Option.getOrUndefined,
+  );
 
 const INTEGRATION_PROVIDERS = {
   github: "Github",
@@ -279,10 +287,22 @@ export const useExternalReferences = () => {
   };
 
   setExternalReferenceAdapter({
-    onReferenceInserted: ({ provider, source, display, method }) =>
-      analytics.capture("external_reference_inserted", { provider, source, display, method }),
-    onReferenceDisplayChanged: ({ provider, from, to }) =>
-      analytics.capture("reference_display_changed", { provider, from, to }),
+    onReferenceInserted: ({ provider, source, display, method, url }) =>
+      analytics.capture("external_reference_inserted", {
+        provider,
+        source,
+        display,
+        method,
+        embed: embedOf(provider, url),
+      }),
+    onReferenceDisplayChanged: ({ provider, from, to, url }) =>
+      analytics.capture("reference_display_changed", {
+        provider,
+        from,
+        to,
+        embed: embedOf(provider, url),
+      }),
+    onReferenceEmbedPlayed: ({ embed }) => analytics.capture("reference_embed_played", { embed }),
     onReferencePreviewOpened: ({ provider, surface }) =>
       analytics.capture("reference_preview_opened", { provider, opened_from: surface }),
     accountSettingsHref: (provider) =>

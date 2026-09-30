@@ -186,6 +186,35 @@ describe("bindPostLinks quotes", () => {
   );
 
   it.effect(
+    "links the conversation a call summary quote came from",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost(
+          doc(
+            quote({
+              kind: "callSummary",
+              id: "quote-links-call",
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              teamSlug: "all-hands",
+              target: { _tag: "nextStep", index: 0 },
+            }),
+          ),
+        );
+
+        yield* bind();
+
+        expect(yield* boundLinks()).toEqual([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            toPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            source: "post",
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "links the conversation a pasted call recap link belongs to",
     () =>
       Effect.gen(function* () {

@@ -7,9 +7,10 @@ import type {
   SurfaceAnchorTarget,
   TextReactionPresentation,
 } from "$lib/components/textReactions/types";
+import type { CallChatIdentity } from "./callChatCopy";
 import { m } from "@reintersect/copy/messages";
-import { getCallRecapPermalink } from "@reintersect/effect/schema";
-import { CallClipSchema, callClipHtml } from "@reintersect/tiptap/isomorphic";
+import { recapClipboardHtml } from "@reintersect/recap-svelte/clipboard";
+import { CallClipSchema } from "@reintersect/tiptap/isomorphic";
 import { useIsPhone } from "@reintersect/ui";
 import { Option, Schema } from "effect";
 import { getContext, setContext, untrack } from "svelte";
@@ -18,19 +19,15 @@ import { toast } from "svelte-sonner";
 import { handOverQuoteNode } from "$lib/components/teams/postView/quoteHandoff";
 import { buildQuoteFromSelection } from "$lib/components/textReactions/quoteFromSelection";
 import { provideSelectionAnchor } from "$lib/components/textReactions/selectionAnchor.svelte";
-import { DASHBOARD_URL } from "$lib/constants";
+import { callChatClipCall } from "./callChatCopy";
 
 const CALL_CHAT_CONVERSATION_KEY = Symbol("callChatConversation");
 
 const PHONE_SELECTION_GRACE_MS = 300;
 
-export interface CallChatConversation {
-  readonly callId: string;
-  readonly postId: string;
+export interface CallChatConversation extends CallChatIdentity {
   readonly teamId: string;
-  readonly teamSlug: string;
-  readonly title: string;
-  readonly onQuoted: () => void;
+  readonly onQuoted?: () => void;
 }
 
 export interface AnchoredChatMessage {
@@ -58,7 +55,7 @@ interface PhoneChatSelectionOptions {
 export const provideCallChatConversation = (get: () => CallChatConversation | undefined) =>
   setContext(CALL_CHAT_CONVERSATION_KEY, get);
 
-const useCallChatConversation = () =>
+export const useCallChatConversation = () =>
   getContext<(() => CallChatConversation | undefined) | undefined>(CALL_CHAT_CONVERSATION_KEY) ??
   (() => undefined);
 
@@ -77,17 +74,16 @@ export const callMessageQuoteSource = (
 
 export const callMessageClipHtml = (
   message: AnchoredChatMessage,
-  { callId, postId, teamSlug, title }: CallChatConversation,
+  conversation: CallChatConversation,
   current: CurrentSelectionAnchor,
-) =>
-  Option.getOrUndefined(
+) => {
+  const call = callChatClipCall(conversation);
+
+  return Option.getOrUndefined(
     Option.map(
       Schema.decodeUnknownOption(CallClipSchema)({
-        source: {
-          _tag: "app",
-          url: getCallRecapPermalink({ origin: DASHBOARD_URL, callId, postId, teamSlug }),
-        },
-        title: title.trim(),
+        source: call.source,
+        title: call.title,
         body: {
           _tag: "chat",
           messageId: message.id,
@@ -97,15 +93,17 @@ export const callMessageClipHtml = (
         },
         text: current.text,
       }),
-      callClipHtml,
+      (clip) => recapClipboardHtml({ clips: [clip], call }),
     ),
   );
+};
 
 export const callMessageTarget = (
   message: AnchoredChatMessage,
   conversation: CallChatConversation,
 ): SurfaceAnchorTarget => {
   const source = callMessageQuoteSource(message, conversation);
+  const { onQuoted } = conversation;
 
   return {
     kind: "surface",
@@ -116,15 +114,18 @@ export const callMessageTarget = (
       teamId: conversation.teamId,
       canReact: () => false,
       react: () => undefined,
-      quote: (current) => {
-        const handedOver = handOverQuoteNode({
-          postId: conversation.postId,
-          node: buildQuoteFromSelection({ current, type: "comments", source }),
-        });
+      quote:
+        onQuoted === undefined
+          ? undefined
+          : (current) => {
+              const handedOver = handOverQuoteNode({
+                postId: conversation.postId,
+                node: buildQuoteFromSelection({ current, type: "comments", source }),
+              });
 
-        if (handedOver) conversation.onQuoted();
-        else toast.error(m.calls_panel_chat_quote_handoff_failed());
-      },
+              if (handedOver) onQuoted();
+              else toast.error(m.calls_panel_chat_quote_handoff_failed());
+            },
     },
   };
 };

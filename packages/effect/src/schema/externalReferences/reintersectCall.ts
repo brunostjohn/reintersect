@@ -1,10 +1,14 @@
-import { Array, Option, Schema } from "effect";
+import type { CallSummaryTarget } from "./callSummaryTarget";
+import { Array, Match, Option, pipe, Schema } from "effect";
 import { parseLinkUrl } from "#links/index";
-import { getCallRecapPermalink, parsePermalinkPath } from "#schema/permalinkUrls";
+import { callRecapPath, getCallRecapPermalink, parsePermalinkPath } from "#schema/permalinkUrls";
+import { decodeCallSummaryTargetParam, encodeCallSummaryTargetParam } from "./callSummaryTarget";
 
 const SEGMENT_PARAM = "segment";
 
 const MESSAGE_PARAM = "message";
+
+const ITEM_PARAM = "item";
 
 const PUBLIC_RECAP_HOST = "shared.reintersect.com";
 
@@ -19,11 +23,13 @@ export const CALL_RECAP_MESSAGE_ID_MAX_LENGTH = 256;
 
 export type CallRecapAnchor =
   | { readonly kind: "segment"; readonly seq: number }
-  | { readonly kind: "message"; readonly messageId: string };
+  | { readonly kind: "message"; readonly messageId: string }
+  | { readonly kind: "summary"; readonly target: CallSummaryTarget };
 
 export interface CallRecapAnchorParams {
   readonly segment?: number;
   readonly message?: string;
+  readonly item?: string;
 }
 
 export interface PublicRecapUrlOptions {
@@ -46,18 +52,24 @@ const decodeMessage = Schema.decodeUnknownOption(
 export const isRecapTokenShape = (token: string) => RECAP_TOKEN_PATTERN.test(token);
 
 export const readCallRecapAnchor = (url: URL) =>
-  Option.getOrUndefined(
-    Option.orElse(
-      Option.map(
-        decodeSegment(url.searchParams.get(SEGMENT_PARAM)),
-        (seq): CallRecapAnchor => ({ kind: "segment", seq }),
-      ),
-      () =>
-        Option.map(
-          decodeMessage(url.searchParams.get(MESSAGE_PARAM)),
-          (messageId): CallRecapAnchor => ({ kind: "message", messageId }),
-        ),
+  pipe(
+    Option.map(
+      decodeSegment(url.searchParams.get(SEGMENT_PARAM)),
+      (seq): CallRecapAnchor => ({ kind: "segment", seq }),
     ),
+    Option.orElse(() =>
+      Option.map(
+        decodeMessage(url.searchParams.get(MESSAGE_PARAM)),
+        (messageId): CallRecapAnchor => ({ kind: "message", messageId }),
+      ),
+    ),
+    Option.orElse(() =>
+      Option.map(
+        decodeCallSummaryTargetParam(url.searchParams.get(ITEM_PARAM)),
+        (target): CallRecapAnchor => ({ kind: "summary", target }),
+      ),
+    ),
+    Option.getOrUndefined,
   );
 
 export const callRecapAnchorParams = (
@@ -65,7 +77,13 @@ export const callRecapAnchorParams = (
 ): CallRecapAnchorParams => {
   if (anchor === undefined) return {};
 
-  return anchor.kind === "segment" ? { segment: anchor.seq } : { message: anchor.messageId };
+  return Match.value(anchor).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      segment: ({ seq }) => ({ segment: seq }),
+      message: ({ messageId }) => ({ message: messageId }),
+      summary: ({ target }) => ({ item: encodeCallSummaryTargetParam(target) }),
+    }),
+  );
 };
 
 const withoutQuery = (url: URL) => {
@@ -116,6 +134,14 @@ export interface AnchoredCallRecapUrlOptions {
 
 export const anchoredCallRecapUrl = ({ location, anchor }: AnchoredCallRecapUrlOptions) =>
   getCallRecapPermalink({ ...location, ...callRecapAnchorParams(anchor) });
+
+export interface AnchoredCallRecapPathOptions {
+  readonly location: Omit<CallRecapLocation, "origin">;
+  readonly anchor: CallRecapAnchor | undefined;
+}
+
+export const anchoredCallRecapPath = ({ location, anchor }: AnchoredCallRecapPathOptions) =>
+  callRecapPath({ ...location, ...callRecapAnchorParams(anchor) });
 
 export const canonicalCallReferenceUrl = (value: string) =>
   Option.match(parseLinkUrl(value), {

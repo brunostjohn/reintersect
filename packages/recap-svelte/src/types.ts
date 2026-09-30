@@ -272,3 +272,16 @@ export interface RecapCopyOptions {
   readonly speakers: ReadonlyMap<string, RecapQuoteSpeaker>;
   readonly message: (id: string) => RecapChatMessage | undefined;
 }
+
+export type RecapUnitKind = "transcript" | "chat" | "summary";
+
+export interface RecapUnit {
+  readonly kind: RecapUnitKind;
+  readonly element: Element;
+}
+
+export interface RecapUnitGroup {
+  readonly kind: RecapUnitKind;
+  readonly first: Element;
+  readonly range: Range;
+}

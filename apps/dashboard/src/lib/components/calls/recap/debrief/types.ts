@@ -1,4 +1,5 @@
 import type { CallDebriefSide } from "@reintersect/calls";
+import type { CallSummaryTarget } from "@reintersect/effect/schema/externalReferences";
 import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 import type { CallPromiseKeepOutcome } from "$lib/components/calls/types";
 
@@ -23,6 +24,7 @@ export interface DebriefCites {
 
 export interface DebriefLine {
   readonly key: string;
+  readonly target: CallSummaryTarget;
   readonly text: string;
   readonly cites: DebriefCites;
 }

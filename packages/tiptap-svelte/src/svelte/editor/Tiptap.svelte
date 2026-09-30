@@ -3,12 +3,15 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { TiptapController } from "./createTiptap.svelte";
   import { cn, IsPhone, KeyboardInset, VIEWPORT_FRAME_TRANSITION_MS } from "@reintersect/ui";
+  import { CellSelection } from "@tiptap/pm/tables";
   import { watch } from "runed";
   import { onDestroy, tick, untrack } from "svelte";
   import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
   import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "#svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
   import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
+  import TableBar from "#svelte/nodes/table/TableBar.svelte";
+  import TableEdgeAdd from "#svelte/nodes/table/TableEdgeAdd.svelte";
   import { tiptapContentClass } from "#svelte/tiptapContentClass.ts";
   import "../staticRenderer/tiptap.css";
 
@@ -58,6 +61,9 @@
   } satisfies BubbleMenuPluginProps["options"];
 
   const getBubbleMenuAppendTarget = () => editorRoot ?? document.body;
+
+  const outsideCellSelection: NonNullable<BubbleMenuPluginProps["shouldShow"]> = ({ state }) =>
+    !(state.selection instanceof CellSelection);
 
   const getBubbleMenuOptions = () => {
     const editorElement = controller.editor.view.dom;
@@ -137,9 +143,15 @@
       pluginKey="formatBubbleMenu"
       appendTo={getBubbleMenuAppendTarget}
       options={getBubbleMenuOptions()}
+      shouldShow={outsideCellSelection}
     >
       <BubbleMenu editor={controller.editor} />
     </BubbleMenuWrapper>
+  {/if}
+
+  {#if controller.isAttached && controller.editable && controller.hasDefaultExtensions && (controller.type === "posts" || controller.type === "comments")}
+    <TableBar editor={controller.editor} formatMenu={!(disableBubbleMenu || isPhone.current)} />
+    <TableEdgeAdd editor={controller.editor} />
   {/if}
 
   {#if focusedOnce && controller.isAttached && controller.editable && !disableLinkBubbleMenu && !isPhone.current}

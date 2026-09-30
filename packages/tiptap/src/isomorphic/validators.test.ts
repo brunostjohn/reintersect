@@ -9,6 +9,7 @@ import {
   textParagraphNode,
 } from "#isomorphic/contentBuilders.ts";
 import { TiptapContentTypeSchema } from "#isomorphic/contentTypes.ts";
+import { quoteNode } from "#isomorphic/quote/index.ts";
 import { TiptapContentSchema, validateTiptapDocument } from "#isomorphic/validators.ts";
 
 const documentWith = (nodes: JSONContent[]): JSONContent =>
@@ -37,6 +38,18 @@ const videoDocument = (
 const detailsDocument = documentNode([
   detailsNode({ title: "Context", content: [textParagraphNode("Details")] }),
 ]);
+
+const tableCell = (attrs: Record<string, unknown> = {}, content = [textParagraphNode("x")]) => ({
+  type: "tableCell",
+  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, ...attrs },
+  content,
+});
+
+const tableDocument = (...rows: ReadonlyArray<JSONContent>[]): JSONContent =>
+  documentNode([
+    textParagraphNode("Intro"),
+    { type: "table", content: rows.map((cells) => ({ type: "tableRow", content: [...cells] })) },
+  ]);
 
 describe("Tiptap document validation", () => {
   it.effect("rejects media in resolution notes at the validation boundary", () =>
@@ -216,6 +229,111 @@ describe("Tiptap document validation", () => {
         expect(String(result.left)).toContain('["label"]');
       }
     }),
+  );
+
+  it.effect("accepts tables in posts and comments only", () =>
+    Effect.gen(function* () {
+      const document = tableDocument(
+        [
+          { ...tableCell({ colwidth: [120], align: "right" }), type: "tableHeader" },
+          tableCell({ colspan: 2, colwidth: [40, 1200] }),
+        ],
+        [tableCell({ rowspan: 20 }), tableCell(), tableCell()],
+      );
+      const accepted = yield* Effect.forEach(["posts", "comments"] as const, (type) =>
+        validateTiptapDocument({ type, document }).pipe(Effect.either),
+      );
+      const rejected = yield* Effect.forEach(
+        ["messages", "title", "decisions", "agentPrompt", "resolutionNote"] as const,
+        (type) => validateTiptapDocument({ type, document }).pipe(Effect.either),
+      );
+
+      expect(accepted.every(Either.isRight)).toBe(true);
+      expect(rejected.every(Either.isLeft)).toBe(true);
+    }),
+  );
+
+  it.effect("rejects table cell attributes out of range at the cell attrs path", () =>
+    Effect.forEach(
+      [
+        { colwidth: [39] },
+        { colwidth: [1201] },
+        { colspan: 2, colwidth: [100] },
+        { rowspan: 21 },
+        { align: "justify" },
+      ],
+      (attrs) =>
+        validateTiptapDocument({ type: "posts", document: tableDocument([tableCell(attrs)]) }).pipe(
+          Effect.either,
+          Effect.tap((result) =>
+            Effect.sync(() => {
+              expect(Either.isLeft(result)).toBe(true);
+              if (Either.isLeft(result)) {
+                expect(String(result.left)).toContain(
+                  '["content"][1]["content"][0]["content"][0]["attrs"]',
+                );
+              }
+            }),
+          ),
+        ),
+    ),
+  );
+
+  it.effect("rejects a table wider than twenty columns at the table path", () =>
+    Effect.gen(function* () {
+      const result = yield* validateTiptapDocument({
+        type: "comments",
+        document: tableDocument(Array.from({ length: 21 }, () => tableCell())),
+      }).pipe(Effect.either);
+
+      expect(Either.isLeft(result)).toBe(true);
+      if (Either.isLeft(result)) {
+        expect(String(result.left)).toContain("Tables can have at most 20 columns");
+        expect(String(result.left)).toContain('["content"][1]');
+      }
+    }),
+  );
+
+  it.effect("rejects block content other than paragraphs inside a cell", () =>
+    Effect.gen(function* () {
+      const list = {
+        type: "bulletList",
+        content: [{ type: "listItem", content: [textParagraphNode("x")] }],
+      };
+      const result = yield* validateTiptapDocument({
+        type: "posts",
+        document: tableDocument([tableCell({}, [list])]),
+      }).pipe(Effect.either);
+
+      expect(Either.isLeft(result)).toBe(true);
+    }),
+  );
+
+  it.effect("rejects a table inside a quote at the quote path", () =>
+    Effect.forEach(["posts", "comments"] as const, (type) =>
+      validateTiptapDocument({
+        type,
+        document: documentNode([
+          quoteNode({
+            source: { kind: "reply", id: "reply-1" },
+            anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
+            content: [
+              textParagraphNode("Ship it"),
+              { type: "table", content: [{ type: "tableRow", content: [tableCell()] }] },
+            ],
+          }),
+          textParagraphNode("Agreed"),
+        ]),
+      }).pipe(
+        Effect.flip,
+        Effect.tap(({ message }) =>
+          Effect.sync(() => {
+            expect(message).toContain("Quotes cannot contain tables");
+            expect(message).toContain('["content"][0]');
+          }),
+        ),
+      ),
+    ),
   );
 
   it("keeps lenient persistence decoding separate from extension validation", () => {

@@ -102,6 +102,7 @@ describe("reference block node view", () => {
       provider: "linear",
       from: "block",
       to,
+      url: ATTRS.url,
     });
   });
 

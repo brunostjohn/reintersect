@@ -5,8 +5,9 @@
   import { cn } from "@reintersect/ui/utils";
   import RecapMeta from "./RecapMeta.svelte";
   import { recapItemState, recapItemTag } from "./recapGlyphs";
-  import { recapCiteContext, recapCites, recapPointText } from "./recapModel";
+  import { recapCiteContext, recapCites, recapPointSentences } from "./recapModel";
   import { RECAP_ROW } from "./recapRow";
+  import { recapTargetAttributes } from "./recapTarget";
 
   interface Props {
     item: CallSummaryItem;
@@ -42,23 +43,29 @@
   ]);
 </script>
 
-<li class={cn(RECAP_ROW, "flex flex-col gap-1 text-sm leading-6")}>
+<li
+  {...recapTargetAttributes(target)}
+  class={cn(RECAP_ROW, "flex flex-col gap-1 text-sm leading-6")}
+>
   {#if item._tag === "quote"}
-    <blockquote class="[text-wrap:pretty]"><q>{item.text}</q></blockquote>
+    <blockquote class="[text-wrap:pretty]"><q data-recap-text>{item.text}</q></blockquote>
   {:else if item._tag === "figure"}
     <p class="[text-wrap:pretty]">
-      <span class="text-muted-foreground">{item.label}:</span>
-      {item.value}
+      <span class="text-muted-foreground"><span data-recap-text>{item.label}</span>:</span>
+      <span data-recap-text>{item.value}</span>
     </p>
   {:else if item._tag === "point"}
-    <p class="[text-wrap:pretty]">{recapPointText(item)}</p>
+    <p class="[text-wrap:pretty]">
+      <!-- biome-ignore format: each sentence's added punctuation and gap must sit flush against its words -->{#each recapPointSentences(item) as sentence, index (index)}<span data-recap-text>{sentence.text}</span>{sentence.tail}{/each}
+    </p>
   {:else}
-    <p class="[text-wrap:pretty]">{item.text}</p>
+    <p data-recap-text class="[text-wrap:pretty]">{item.text}</p>
   {/if}
 
   {#if item._tag === "question" && item.answer}
     <p class="[text-wrap:pretty]">
-      <span class="sr-only">{m.calls_recap_kind_answer()}: </span>{item.answer.text}
+      <span class="sr-only">{m.calls_recap_kind_answer()}: </span
+      ><span data-recap-text>{item.answer.text}</span>
     </p>
   {/if}
 

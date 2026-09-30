@@ -13,6 +13,33 @@ const doc = (...paragraphs: JSONContent[][]): JSONContent => ({
   content: paragraphs.map((content) => ({ type: "paragraph", content })),
 });
 
+const cell = (...paragraphs: JSONContent[][]): JSONContent => ({
+  type: "tableCell",
+  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+  content: paragraphs.map((content) => ({ type: "paragraph", content })),
+});
+
+const row = (...cells: JSONContent[]): JSONContent => ({ type: "tableRow", content: cells });
+
+const tableDocument: JSONContent = {
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "Intro" }] },
+    {
+      type: "table",
+      content: [
+        row(cell([{ type: "text", text: "Owner" }]), cell([{ type: "text", text: "Status" }])),
+        row(
+          cell([MENTION, { type: "hardBreak" }, { type: "text", text: "lead" }]),
+          cell([{ type: "text", text: "Ready" }], [{ type: "text", text: "today" }]),
+        ),
+        row(cell([]), cell([{ type: "text", text: "Blocked" }])),
+      ],
+    },
+    { type: "paragraph", content: [{ type: "text", text: "Outro" }] },
+  ],
+};
+
 describe("inlineNotificationNodes", () => {
   it("strips every mark and keeps inline atoms with their attrs", () => {
     const nodes = inlineNotificationNodes(
@@ -87,6 +114,29 @@ describe("inlineNotificationNodes", () => {
     );
 
     expect(nodes).toStrictEqual([{ type: "text", text: "Look const a = 1;" }]);
+  });
+
+  it("puts each table row on its own line with cells joined by pipes", () => {
+    expect(inlineNotificationNodes(tableDocument, { lineBreaks: "preserve" })).toStrictEqual([
+      { type: "text", text: "Intro" },
+      { type: "hardBreak" },
+      { type: "text", text: "Owner | Status" },
+      { type: "hardBreak" },
+      MENTION,
+      { type: "text", text: " lead | Ready today" },
+      { type: "hardBreak" },
+      { type: "text", text: "| Blocked" },
+      { type: "hardBreak" },
+      { type: "text", text: "Outro" },
+    ]);
+  });
+
+  it("keeps the cell separators when line breaks collapse", () => {
+    expect(inlineNotificationNodes(tableDocument, { lineBreaks: "collapse" })).toStrictEqual([
+      { type: "text", text: "Intro Owner | Status " },
+      MENTION,
+      { type: "text", text: " lead | Ready today | Blocked Outro" },
+    ]);
   });
 
   it("merges whitespace runs and trims the result", () => {

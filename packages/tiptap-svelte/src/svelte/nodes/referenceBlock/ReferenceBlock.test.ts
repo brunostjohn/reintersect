@@ -21,6 +21,7 @@ import { GITHUB_STORY_RUN } from "#svelte/nodes/externalReference/GithubStoryFix
 import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
 import { referenceContextRow } from "#svelte/nodes/externalReference/referenceContextFixtures.ts";
 import { LINEAR_STORY_ISSUE } from "#svelte/nodes/externalReference/storyFixtures.ts";
+import { EMBED_YOUTUBE } from "#svelte/nodes/referenceBlock/embed/embedStoryFixtures.ts";
 import BlockHarness from "./BlockHarness.test.svelte";
 
 vi.mock("#svelte/editor/extensions.ts", async () => {
@@ -280,6 +281,46 @@ describe("ReferenceBlock", () => {
     expect(image).not.toBeNull();
     expect(target.querySelector("[data-reference-block-body]")).toBeNull();
     expect(target.textContent).toContain(WEB_DETAILS_HERO.host);
+  });
+
+  it.each([
+    ["embed", EMBED_YOUTUBE],
+    ["web card", WEB_DETAILS_HERO],
+  ])("asks once for a fresh crawl when a stale %s scrolls into view", (_case, details) => {
+    const observers: Array<IntersectionObserverStub> = [];
+
+    class IntersectionObserverStub {
+      readonly notify: (entries: ReadonlyArray<{ isIntersecting: boolean }>) => void;
+
+      constructor(notify: IntersectionObserverStub["notify"]) {
+        this.notify = notify;
+        observers.push(this);
+      }
+
+      observe() {}
+      disconnect() {}
+    }
+
+    vi.stubGlobal("IntersectionObserver", IntersectionObserverStub);
+    const requestRefresh = vi.fn(() => Promise.resolve());
+    const stale = {
+      ...details,
+      fetchedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+    render({
+      details: stale,
+      row: connectorRecordOf(stale),
+      adapter: { ...adapterOf(() => new Promise(() => undefined)), requestRefresh },
+    });
+
+    expect(requestRefresh).not.toHaveBeenCalled();
+
+    observers.forEach((observer) => {
+      observer.notify([{ isIntersecting: true }]);
+    });
+    flushSync();
+
+    expect(requestRefresh).toHaveBeenCalledOnce();
   });
 
   it.each<ReferenceContextStatus>(["pending", "skipped", "failed"])(

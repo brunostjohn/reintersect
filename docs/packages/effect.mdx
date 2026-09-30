@@ -20,6 +20,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/schema`
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/schema/referenceUrls`
+- `@reintersect/effect/schema/embeds`
 - `@reintersect/effect/schema/videoMoments`
 - `@reintersect/effect/schema/reactionKey` and `@reintersect/effect/schema/callChatReaction`
 - `@reintersect/effect/types`
@@ -42,6 +43,15 @@ the backend, and the worker all import them, so they import no services and no d
 `schema/reactionKey` and `schema/callChatReaction` are browser-safe leaves for the share app's guest
 recap, which must not evaluate the `schema` barrel (it reaches `@reintersect/database` through
 `schema/modelProvider.ts`).
+`@reintersect/effect/schema/embeds` is the browser-safe leaf for live embeds, shared by tiptap
+(block heights), tiptap-svelte (the players), the dashboard (analytics), and the backend (the
+Screen Studio route). `parseEmbedUrl(url)` answers an `EmbedTarget` for an https YouTube
+(`video` or `short`, with an optional start time), Loom, Screen Studio, Spotify, Apple Music, X, or
+Instagram url on a known host, else `None`. `EMBED_PROVIDERS` and `EmbedProviderSchema` are the
+closed provider list the analytics `embed` property uses. `embedFamily` (`video`, `audio`,
+`social`), `embedFixedHeight`, `embedAspectRatio`, `isIframeEmbed` (everything but Screen Studio),
+`embedIframeOrigin`, and `embedPlayerUrl(target, { theme, autoplay })` describe the player, and
+`ScreenStudioShareIdSchema` is the share id the backend route accepts.
 `@reintersect/effect/schema/videoMoments` is a browser-safe leaf shared by tiptap, ui, tiptap-svelte,
 the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTimestamp` (`m:ss` or
 `h:mm:ss`, floored to seconds), and the `?video=<fileUploadId>&t=<seconds>` helpers
@@ -49,8 +59,8 @@ the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTime
 `schema/permalinkUrls.ts` builds a post path with those params and an optional reply hash. The same
 module builds call links: `callPath` and `getCallPermalink`
 (`/circles/<slug>/conversation/<postId>/call/<callId>`), `callRecapPath` and
-`getCallRecapPermalink` (the same plus `/summary` and an optional `?segment=`, `?source=`, and
-`?pane=chat&message=`), and
+`getCallRecapPermalink` (the same plus `/summary` and an optional `?segment=`, `?source=`,
+`?item=`, and `?pane=chat&message=`), and
 `parsePermalinkPath` answers `call` or `callRecap` with `{ postId, teamSlug, callId }` for either
 path.
 `schema/callRelationship.ts` is the relationship snapshot contract (`CallRelationshipSchema`,
@@ -428,16 +438,21 @@ http or https url into a `{ provider: "web", kind: "page" }` target keyed by the
 conversation permalink plus `#decision-<id>`, through `formatDecisionPermalinkHash` and
 `parseDecisionPermalinkHash` in `replyPermalink.ts`), or an agent chat on the app's origins, and a call from either the call route or its recap:
 both parse to one `{ kind: "call", identifier: callId, postId }` target whose url is the call or
-recap permalink rebuilt without other parameters; a recap keeps its `?segment=` or `?message=`
-anchor (`ReintersectCallReferenceTarget`, `ReintersectCallReferenceDetails` with `postId` and
+recap permalink rebuilt without other parameters; a recap keeps its `?segment=`, `?message=`, or
+`?item=` anchor (`ReintersectCallReferenceTarget`, `ReintersectCallReferenceDetails` with `postId` and
 `circleId`, and the label "Call"). `reintersectCall.ts` holds the call helpers:
 `readCallRecapAnchor`, `callRecapAnchorParams`, `callReferenceAnchor`, `callRecapLocation`,
-`anchoredCallRecapUrl`, `canonicalCallReferenceUrl` (what `connectorLinkOfTarget` stores for a call
+`anchoredCallRecapUrl`, `anchoredCallRecapPath`, `canonicalCallReferenceUrl` (what `connectorLinkOfTarget` stores for a call
 record), and the share links: `parsePublicRecapUrl(url, { extraOrigins? })` reads
 `https://shared.reintersect.com/call/<token>` and every stage's `shared-internal` host into
 `{ token, url }`, dropping any `?segment=` or `?message=` (share links are summary only, so they
 never carry a transcript or chat anchor), and `isRecapTokenShape` is the 43-character token check
-the recap routes share.
+the recap routes share. `callSummaryTarget.ts` owns `CallSummaryTargetSchema`, the part of a recap
+a summary quote or `?item=` link names: `overview`, `item { topic, item }`, `nextStep { index }`,
+`debriefLede`, `debriefAnnotation { index }`, or `debriefCarried { memoryId }`.
+`encodeCallSummaryTargetParam` writes it as `overview`, `item:<topic>.<item>`, `next:<index>`,
+`lede`, `annotation:<index>`, or `carried:<memoryId>`, and `decodeCallSummaryTargetParam` reads it
+back as an `Option`. A recap anchor of kind `summary` carries one.
 `connectorEvents.ts` adds `webRef`, `reintersectPostRef`, `reintersectDecisionRef`,
 `reintersectAgentRef`, `reintersectCallRef` (`reintersect:call:<id>`), and their parsers, and `ConnectorResourceProviderSchema` is the five-value
 provider of a record (`Github`, `Linear`, `Granola`, `Web`, `Reintersect`), separate from
@@ -1293,7 +1308,8 @@ wire; `CallLiveItemWireEncoded` names that side). `CallTopicsWire` is `{ revisio
 `schema/agentConversation.ts` adds `ExecuteCallWindowSchema` (`{ callId, echoId, fromMs, toMs }`,
 with `echoId` 1 to 200 characters, `fromMs` a non-negative integer and `toMs > fromMs`),
 an optional `call` on `ExecuteSystemEventDataSchema`; the Zero `ExecutePostArgsSchema` carries the
-same field. The analytics registry adds `call_quote_posted`, `call_do_it_finished`,
+same field. The analytics registry adds `call_quote_posted` (`CallQuotePostedProperties`: `source`
+`transcript` with `turn_count`, or `chat` or `summary` without it), `call_do_it_finished`,
 `call_note_recorded`, `call_agenda_built`, `call_agenda_item_covered` and `call_agenda_cleared`,
 `call_id` on `agent_execute_started`,
 `request` on `call_echo_shown`, and `call_note` among the initiation triggers. The minute pass adds
@@ -1490,6 +1506,8 @@ const session = analytics.sessionFromCtx(ctx, { circleId: team.id });
 yield* defer(
   session.capture("message_board_post_created", {
     post_id: id,
+    quote_count: quotes.count,
+    table_count: getMatchingNodes(content, "table").length,
     $set_once: { first_post_at: post.createdAt },
   }),
 );
@@ -1558,6 +1576,8 @@ both with `trigger` typed as `CircleAgentTrigger`. Existing events gained option
 `remember_surface` on `agent_memory_remembered_manually`, `"circle_agent"` in
 `AgentMemoryForgetSurface`, `circle_agent_trigger` on `message_board_post_created` and
 `message_board_post_comment_created`, and `"triggering_member"` in `ConversationContentDeletedBy`.
+Both of those post events also carry the required `quote_count` and `table_count` (the tables in
+the stored content).
 The `circle-agent` boolean flag is typed in `src/types/featureFlags.ts`. See
 [Circle agent](/architecture/circle-agent#analytics).
 
@@ -1936,7 +1956,7 @@ These services back [Web and Reintersect references](/architecture/references).
 
 | Module | What it owns |
 | --- | --- |
-| `services/linkFetch` | `LinkFetcher`: `fetchPage(url)` answers `{ finalUrl, contentType, kind: "html" \| "pdf" \| "other", html?, bytes?, truncated }` with `ReintersectBot/1.0`, an 8 second timeout, 3 manual redirects with the SSRF guard (`ssrfGuard.ts`, resolving through `LinkDnsResolver`) on every hop, HTML truncated at 1 MiB, and a PDF over 10 MiB refused; `fetchImage(url, { maxBytes })`. `htmlMeta.ts` reads the title, description, site name, Open Graph type, canonical url, dates, author, language, image, and icon candidates, and `charset.ts` sniffs `<meta charset>`. Failures are the tagged `Link*Error` leaves in `errors/linkFetch.ts`. |
+| `services/linkFetch` | `LinkFetcher`: `fetchPage(url)` answers `{ finalUrl, contentType, kind: "html" \| "pdf" \| "other", html?, bytes?, truncated }` with `ReintersectBot/1.0`, an 8 second timeout, 3 manual redirects with the SSRF guard (`ssrfGuard.ts`, resolving through `LinkDnsResolver`) on every hop, HTML truncated at 1 MiB, and a PDF over 10 MiB refused; `fetchImage(url, { maxBytes })`. `htmlMeta.ts` reads the title, description, site name, Open Graph type, canonical url, dates, author, language, image, and icon candidates, plus `video` (the first https `og:video:secure_url`, `og:video`, or `og:video:url`, else `null`), and `charset.ts` sniffs `<meta charset>`. Failures are the tagged `Link*Error` leaves in `errors/linkFetch.ts`. |
 | `services/webContent` | `Firecrawl`, configured by `Config.option(Config.redacted("FIRECRAWL_API_KEY"))` and answering a not-configured cause when the key is unset; `extractMainText({ html, url })` over `@mozilla/readability` and `linkedom`; `capWebText` at `WEB_PAGE_BODY_MAX_CHARS` (20,000); `markdownToText`. |
 | `services/webPages` | `WebPages` over Prisma: `read(normalizedUrl)`, `seed({ normalizedUrl, url, title?, publishedAt? })` which never overwrites an existing row, `recordCrawl`, `recordFailure`, `readContent(webPageId)` (the body with its `summaryShort` and `summaryText`), and `fanOut(webPageId)`, which rewrites every workspace record of the page in one `updateMany` and returns `{ organizationId, externalRef }` for each. `webReferenceDetailsOfPage` and `webPageContentHash` are the pure halves. |
 | `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. The worker provides the scheduler and exports it for the backend. |

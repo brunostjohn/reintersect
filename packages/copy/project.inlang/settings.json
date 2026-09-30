@@ -46,6 +46,7 @@
       "./messages/{locale}/pwa.json",
       "./messages/{locale}/editor.json",
       "./messages/{locale}/editor-references.json",
+      "./messages/{locale}/editor-tables.json",
       "./messages/{locale}/mentions.json",
       "./messages/{locale}/ui.json",
       "./messages/{locale}/video.json",

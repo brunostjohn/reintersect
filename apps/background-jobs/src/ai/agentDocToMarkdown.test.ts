@@ -19,6 +19,20 @@ const quote = (attrs: Record<string, unknown>, ...content: JSONContent[]): JSONC
   content,
 });
 
+const cellOf =
+  (type: "tableHeader" | "tableCell") =>
+  (content: JSONContent[], attrs: Record<string, unknown> = {}): JSONContent => ({
+    type,
+    attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, ...attrs },
+    content: [paragraph(...content)],
+  });
+
+const th = cellOf("tableHeader");
+const td = cellOf("tableCell");
+
+const row = (...cells: JSONContent[]): JSONContent => ({ type: "tableRow", content: cells });
+const table = (...rows: JSONContent[]): JSONContent => ({ type: "table", content: rows });
+
 const quoteAttrs = (kind: "post" | "reply", id: string) => ({
   source: { kind, id },
   anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
@@ -291,6 +305,99 @@ describe("agentDocToMarkdown", () => {
     );
   });
 
+  it("renders a table as GFM with a blank line on each side", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("Intro")),
+          table(
+            row(th([text("Metric")]), th([text("Value")])),
+            row(td([text("Revenue")]), td([text("10")])),
+          ),
+          paragraph(text("Outro")),
+        ),
+      ),
+    ).toBe("Intro\n\n| Metric | Value |\n| --- | --- |\n| Revenue | 10 |\n\nOutro");
+  });
+
+  it("renders table cells with the same inline tokens as a paragraph", () => {
+    const inline = [
+      text("Ask "),
+      mention("person", "01JPERSON", "Fabia"),
+      text(" about "),
+      {
+        type: "text",
+        text: "the docs",
+        marks: [{ type: "link", attrs: { href: "https://a.test" } }],
+      },
+      text(" "),
+      { type: "emoji", attrs: { name: "rocket" } },
+    ];
+
+    expect(agentDocToMarkdown(doc(table(row(th([text("Owner")])), row(td(inline)))))).toBe(
+      [
+        "| Owner |",
+        "| --- |",
+        '| Ask <Mention type="person" id="01JPERSON" label="Fabia" /> about the docs :rocket: |',
+      ].join("\n"),
+    );
+    expect(agentDocToMarkdown(doc(paragraph(...inline)))).toBe(
+      'Ask <Mention type="person" id="01JPERSON" label="Fabia" /> about the docs :rocket:',
+    );
+  });
+
+  it("pads the slots covered by a merged cell", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          table(
+            row(th([text("Metric")]), th([text("First half")], { colspan: 2 })),
+            row(td([text("Revenue")], { rowspan: 2 }), td([text("10")]), td([text("20")])),
+            row(td([text("30")]), td([text("40")])),
+          ),
+        ),
+      ),
+    ).toBe(
+      [
+        "| Metric | First half |  |",
+        "| --- | --- | --- |",
+        "| Revenue | 10 | 20 |",
+        "|  | 30 | 40 |",
+      ].join("\n"),
+    );
+  });
+
+  it("escapes pipes in cell text once", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          table(
+            row(th([text("Choice")])),
+            row(td([text("red | blue"), { type: "hardBreak" }, text("green")])),
+          ),
+        ),
+      ),
+    ).toBe("| Choice |\n| --- |\n| red \\| blue<br>green |");
+  });
+
+  it("keeps a blank line around a table inside a list item", () => {
+    expect(
+      agentDocToMarkdown(
+        doc({
+          type: "bulletList",
+          content: [
+            listItem(
+              paragraph(text("Numbers")),
+              table(row(th([text("A")])), row(td([text("1")]))),
+              paragraph(text("Done")),
+            ),
+            listItem(paragraph(text("Next"))),
+          ],
+        }),
+      ),
+    ).toBe("- Numbers\n\n  | A |\n  | --- |\n  | 1 |\n\n  Done\n- Next");
+  });
+
   it("renders a quoted post as a captioned blockquote with a conversation token", () => {
     expect(
       agentDocToMarkdown(
@@ -393,6 +500,36 @@ describe("agentDocToMarkdown", () => {
       ),
     ).toBe(
       `> Quoting Ada Lovelace in the call chat: <ExternalReference provider="reintersect" identifier="call:01JCALL" url="${appUrl}/circles/launch/conversation/01JPOST/call/01JCALL/summary?pane=chat&amp;message=01JMESSAGE" />\n> No launch`,
+    );
+  });
+
+  it("captions a call summary quote with a reference to the quoted summary item", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          quote(
+            {
+              source: {
+                kind: "callSummary",
+                id: "01JCALL",
+                postId: "01JPOST",
+                teamSlug: "launch",
+                target: { _tag: "item", topic: 0, item: 1 },
+              },
+              anchor: {
+                exact: "Seat price $18 per seat per month",
+                prefix: "",
+                suffix: "",
+                start: 0,
+              },
+            },
+            paragraph(text("Seat price")),
+            paragraph(text("$18 per seat per month")),
+          ),
+        ),
+      ),
+    ).toBe(
+      `> Quoting the call summary: <ExternalReference provider="reintersect" identifier="call:01JCALL" url="${appUrl}/circles/launch/conversation/01JPOST/call/01JCALL/summary?item=item%3A0.1" />\n> Seat price\n>\n> $18 per seat per month`,
     );
   });
 

@@ -1,6 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/contentTypes.ts";
 import {
+  anchoredCallRecapPath,
+  CallSummaryTargetSchema,
+} from "@reintersect/effect/schema/externalReferences";
+import {
   formatConversationPermalinkHash,
   formatReplyPermalinkHash,
 } from "@reintersect/effect/schema/replyPermalink";
@@ -29,6 +33,7 @@ export const QUOTE_SOURCE_KINDS = [
   "video",
   "call",
   "callMessage",
+  "callSummary",
 ] as const;
 
 export const CALL_QUOTE_MAX_SEGMENT_SPAN = 60;
@@ -54,7 +59,7 @@ export const QuoteCallSourceSchema = Schema.Struct({
   fromSeq: Schema.Int.pipe(Schema.nonNegative()),
   toSeq: Schema.Int.pipe(Schema.nonNegative()),
   startMs: Schema.Int.pipe(Schema.nonNegative()),
-  spokenAt: Schema.Int.pipe(Schema.positive()),
+  spokenAt: Schema.NullOr(Schema.Int.pipe(Schema.positive())),
 }).pipe(
   Schema.filter(
     ({ fromSeq, toSeq }) => toSeq >= fromSeq && toSeq - fromSeq <= CALL_QUOTE_MAX_SEGMENT_SPAN,
@@ -71,11 +76,20 @@ export const QuoteCallMessageSourceSchema = Schema.Struct({
   sentAt: Schema.Int.pipe(Schema.positive()),
 });
 
+export const QuoteCallSummarySourceSchema = Schema.Struct({
+  kind: Schema.Literal("callSummary"),
+  id: Schema.NonEmptyString,
+  postId: Schema.NonEmptyString,
+  teamSlug: Schema.NonEmptyString,
+  target: CallSummaryTargetSchema,
+});
+
 export const QuoteSourceSchema = Schema.Union(
   QuoteConversationSourceSchema,
   QuoteVideoSourceSchema,
   QuoteCallSourceSchema,
   QuoteCallMessageSourceSchema,
+  QuoteCallSummarySourceSchema,
 );
 
 export const QuoteAttrsSchema = Schema.Struct({
@@ -88,6 +102,7 @@ export type QuoteConversationSource = typeof QuoteConversationSourceSchema.Type;
 export type QuoteVideoSource = typeof QuoteVideoSourceSchema.Type;
 export type QuoteCallSource = typeof QuoteCallSourceSchema.Type;
 export type QuoteCallMessageSource = typeof QuoteCallMessageSourceSchema.Type;
+export type QuoteCallSummarySource = typeof QuoteCallSummarySourceSchema.Type;
 export type QuoteSource = typeof QuoteSourceSchema.Type;
 export type QuoteAttrs = typeof QuoteAttrsSchema.Type;
 
@@ -133,6 +148,12 @@ export const quoteSourceHash = (source: QuoteSource) =>
     ),
     Match.when({ kind: "call" }, () => undefined),
     Match.when({ kind: "callMessage" }, callMessageQuotePath),
+    Match.when({ kind: "callSummary" }, ({ id, postId, teamSlug, target }) =>
+      anchoredCallRecapPath({
+        location: { callId: id, postId, teamSlug },
+        anchor: { kind: "summary", target },
+      }),
+    ),
     Match.exhaustive,
   );
 
@@ -143,6 +164,7 @@ export const quoteSourceLabel = (source: QuoteSource) =>
     Match.when("video", () => "Play this moment"),
     Match.when("call", () => "Open this moment in the call transcript"),
     Match.when("callMessage", () => "Open this message in the call chat"),
+    Match.when("callSummary", () => "Open this in the call summary"),
     Match.exhaustive,
   );
 
@@ -162,6 +184,7 @@ const quoteSourceCaption = (source: QuoteSource) =>
       { kind: "callMessage" },
       ({ authorName }) => `Quoting ${authorName} in the call chat:`,
     ),
+    Match.when({ kind: "callSummary" }, () => "Quoting the call summary:"),
     Match.exhaustive,
   );
 

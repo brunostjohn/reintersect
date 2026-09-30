@@ -20,7 +20,12 @@
     if (pos === undefined) return;
     if (!editor.commands.setReferenceDisplay({ pos, display: to })) return;
 
-    adapter?.onReferenceDisplayChanged?.({ provider: attrs.provider, from: "block", to });
+    adapter?.onReferenceDisplayChanged?.({
+      provider: attrs.provider,
+      from: "block",
+      to,
+      url: attrs.url,
+    });
   };
 
   const remove = () => {

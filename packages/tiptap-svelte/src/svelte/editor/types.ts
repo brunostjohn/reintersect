@@ -1,5 +1,5 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
-import type { JSONContent } from "@tiptap/core";
+import type { Extensions, JSONContent } from "@tiptap/core";
 import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 
 export type ExtensionType = TiptapContentType;
@@ -27,6 +27,8 @@ export interface TiptapConfig {
   allowUploads?: boolean;
   /** Create-time only. */
   mentions?: boolean;
+  tables?: boolean;
+  extensions?: Extensions;
   onContentChangeSync?: () => void;
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;

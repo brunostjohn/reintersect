@@ -29,6 +29,7 @@ describe("parseHtmlMeta", () => {
       description: "Open graph description",
       siteName: "Example",
       imageUrl: undefined,
+      video: null,
       lang: "en-GB",
       canonicalUrl: undefined,
       ogType: undefined,
@@ -112,6 +113,53 @@ describe("parseHtmlMeta", () => {
     ).toBe("https://cdn.example.com/src.png");
   });
 
+  it("reads a Screen Studio video", () => {
+    const video =
+      "https://screen-studio-shareable-links.abc.r2.cloudflarestorage.com/ZwyKdN4t-video.mp4?X-Amz-Expires=7200&amp;X-Amz-Signature=x";
+    const meta = parseHtmlMeta(
+      page(
+        `<meta property="og:video" content="${video}"/>
+         <meta property="og:video:secure_url" content="${video}"/>
+         <meta property="og:video:type" content="video/mp4"/>`,
+      ),
+      "https://screen.studio/share/ZwyKdN4t",
+    );
+
+    expect(meta).toMatchObject({
+      video:
+        "https://screen-studio-shareable-links.abc.r2.cloudflarestorage.com/ZwyKdN4t-video.mp4?X-Amz-Expires=7200&X-Amz-Signature=x",
+    });
+  });
+
+  it("walks the video candidates in order and drops one that is not https", () => {
+    expect(
+      parseHtmlMeta(
+        page(
+          `<meta property="og:video" content="https://cdn.example.com/plain.mp4">
+           <meta property="og:video:secure_url" content="https://cdn.example.com/secure.mp4">`,
+        ),
+        FINAL_URL,
+      ).video,
+    ).toBe("https://cdn.example.com/secure.mp4");
+    expect(
+      parseHtmlMeta(
+        page(
+          `<meta property="og:video:secure_url" content="http://cdn.example.com/insecure.mp4">
+           <meta property="og:video:url" content="/clips/one.mp4">`,
+        ),
+        FINAL_URL,
+      ).video,
+    ).toBe("https://example.com/clips/one.mp4");
+    expect(
+      parseHtmlMeta(
+        page(
+          `<meta property="og:video" content="https://cdn.example.com/${"v".repeat(2048)}.mp4">`,
+        ),
+        FINAL_URL,
+      ).video,
+    ).toBeNull();
+  });
+
   it("collapses whitespace and drops empty values", () => {
     const meta = parseHtmlMeta(
       page(`<title>  A   long\n  title  </title><meta property="og:description" content="   ">`),
@@ -153,6 +201,7 @@ describe("parseHtmlMeta", () => {
       description: undefined,
       siteName: undefined,
       imageUrl: undefined,
+      video: null,
       lang: undefined,
       canonicalUrl: undefined,
       ogType: undefined,

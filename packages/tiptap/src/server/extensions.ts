@@ -11,6 +11,7 @@ import {
   Emoji,
   ExternalReference,
   getDecisionDetailsExtensions,
+  getTableExtensions,
   Poll,
   Provenance,
   QUOTABLE_CONTENT_TYPES,
@@ -175,7 +176,7 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     Mention,
     ...(options.type === "title" ? [] : [ExternalReference().baseNodeCreate()]),
     ...(options.type === "posts" || options.type === "comments"
-      ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate()]
+      ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate(), ...getTableExtensions()]
       : []),
     ...(options.type === "comments" ? [MarkdownAgentBlock] : []),
     File,

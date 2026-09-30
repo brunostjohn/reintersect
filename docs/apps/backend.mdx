@@ -651,7 +651,8 @@ guest may chat (`requireGuestChatOpen`: `guestState` is `joinable` and the guest
 `validateCallChatQuotes` (`src/routes/calls/chatBody.ts`) over every quote node in the body: only a
 `call` quote of the same call, with no quoted media, that `verifyCallQuote` matches against the
 transcript is accepted, and anything else is `CallChatMessageInvalidError` with `reason: "quote"`.
-Each accepted quote captures `call_quote_posted` with `destination: "chat"` after the write. See
+Each accepted quote captures `call_quote_posted` with `destination: "chat"` and
+`source: "transcript"` after the write. See
 [Calls: Quotes](/architecture/calls#quotes).
 `retryCallProcessing` answers `CallProcessingNotRetryableError` (409) unless processing failed.
 `markCallPromiseKept` (`src/routes/calls/promiseKept.ts`) is the "They sent it" write: any member
@@ -986,21 +987,32 @@ A `member: true` answer captures `call_share_banner_shown` (`call_id`, `surface`
 Three Zero server overrides carry the call gestures and reactions:
 
 - **Quotes in conversation replies and posts.** `validateQuotes`
-  (`src/mutations/server/quoteValidation.ts`) now returns `{count, callQuotes}` and dispatches a
+  (`src/mutations/server/quoteValidation.ts`) returns `{count, callQuotes}` and dispatches a
   `call` quote source to `validateCallQuote` (`src/mutations/server/callQuoteValidation.ts`). It
   requires the call's circle to have the session as an active member ("Quotes must reference a call
   you can read"), then `verifyCallQuote` reads the segments with `seq` from `fromSeq` to `toSeq` of
   the summarised transcript version (`summaryTranscriptVersion ?? transcriptVersion`) and checks
   that the source's `postId` is the call's, `spokenAt` is within one second of
-  `timelineOriginMs + startMs`, the first segment is `fromSeq` at `startMs` and the last is
+  `timelineOriginMs + startMs` (or is `null` when the call has no timeline origin, and only then),
+  the first segment is `fromSeq` at `startMs` and the last is
   `toSeq`, the segments group (`groupTranscriptSegments`) into as many turns as the quote has, each
   bold name equals `displayNameForParticipant`, and each turn's words are a normalized substring of
   that turn's text that starts and ends on word boundaries (`snapToWordBoundaries`). In a quote of
   several turns the first turn must run to the end of its turn, the last must start at the start of
   its turn, and middle turns must be whole. A mismatch is `InvalidArgumentException` ("Quoted words must match the call
-  transcript"). `comment.create` and `post.create` capture `call_quote_posted` with
-  `destination: "conversation"` per accepted call quote (`captureCallQuotesPosted`,
-  `$insert_id: quote-<messageId>-<index>`).
+  transcript"). A `callSummary` source goes to `validateCallSummaryQuote`
+  (`src/mutations/server/callSummaryQuoteValidation.ts`): the call must match the source's `id`,
+  `postId`, and a circle `teamSlug` where the session is an active member, with a summary that
+  decodes ("Quotes must reference a call summary you can read"). The quote body must be plain
+  lines (`callSummaryQuoteLines`), the anchor's `exact` their space-joined text, and the lines
+  one ordered, word-aligned run through the rows of `callSummaryQuotableTexts` of the summary and
+  the debrief that starts in the `target` row (the debrief only when it is at least as new as the
+  summary; `callSummaryQuoteMatches` from `@reintersect/calls`), otherwise "Quoted words must
+  match the call summary". `callQuotes` lists every changed `call` (`source: "transcript"`, with `turnCount`),
+  `callMessage` (`source: "chat"`), and `callSummary` (`source: "summary"`) quote as a
+  `PostedCallQuote`, and `comment.create` and `post.create` capture one `call_quote_posted` with
+  `destination: "conversation"` and that `source` (plus `turn_count` for a transcript quote) per
+  quote (`captureCallQuotesPosted`, `$insert_id: quote-<messageId>-<index>`).
 - **Do it.** `ai.executePost` accepts an optional `call` window (`ExecuteCallWindowSchema`: `echoId`
   of 1 to 200 characters, `fromMs >= 0`, `toMs > fromMs`). `requireCallDoItPost` first checks
   through Prisma that the caller is an active member of the conversation's circle, answering
@@ -1241,6 +1253,16 @@ caller gets a 500 and nothing is written.
 Comment delete records `deleted_by: "triggering_member"` when the member whose turn wrote an agent
 reply deletes it.
 
+The same four overrides run `rejectInvalidTables` (`src/mutations/server/tableValidation.ts`)
+right after `rejectAgentBlock`. It fails with `InvalidArgumentException` on `content` when
+`tableLimitIssues` from `@reintersect/tiptap/isomorphic` finds a table over 200 rows or 20
+columns, a span outside 1 to 20, a column width outside 40 to 1200 or not one per spanned column,
+or an unknown alignment, joining the messages with `. `; otherwise it decodes every cell's attrs
+and fails with "Table cell attributes are invalid" when one does not decode. Post create and
+comment create record `table_count`, the number of tables in the content, on
+`message_board_post_created` and `message_board_post_comment_created`. See
+[Tiptap: Tables](/packages/tiptap#tables).
+
 ## Build-scoped Redis caches
 
 Any Redis cache whose value is computed by our code (query transforms, tokens with embedded rules,
@@ -1274,6 +1296,24 @@ asset thumbnail, registered beside it: the token is an HMAC over the page id wit
 `ASSET_THUMBNAIL_SIGNING_SECRET` under the `link-v1` prefix, the route allows 120 requests a minute
 per page, and it serves the 320 WebP rung with a seven day cache, or the original with `no-store`
 while the ladder is pending. Only the Voyage embedder of the `links` index reads it.
+
+### Screen Studio embeds
+
+The `ScreenStudioEmbed` group (`src/routes/screenStudio/`, behind the org middleware, so any
+signed-in member) backs the Screen Studio live embed, which has no iframe player.
+`GET /link/embed/screen-studio/:shareId/video` and `.../poster` take a share id matching
+`ScreenStudioShareIdSchema` (4 to 32 letters and digits; anything else is a 400 before any fetch).
+`resolveScreenStudioShare` fetches `https://screen.studio/share/<shareId>` through `LinkFetcher`
+(the backend provides `LinkFetcher.Default`), reads `og:video` and `og:image` with
+`parseHtmlMeta`, and keeps a url only when it is https on a
+`screen-studio-shareable-links.<hex>.r2.cloudflarestorage.com` host with no port or credentials
+and a path starting `/<shareId>-`. Each route answers a 302 to that signed url with
+`Cache-Control: private, max-age=300` and `Referrer-Policy: no-referrer`. A missing share (an
+upstream 404 or 410, or no allowed video) or a missing poster is `ScreenStudioShareNotFound`
+(404); a blocked, timed-out, unreachable, too large, or failing upstream is
+`ScreenStudioShareUnavailable` (502). A
+`Cache` of up to 1024 shares keeps a resolved share for 60 minutes and a failure for 1 minute, so
+the video and poster of one share cost one page fetch.
 
 ## Deployment
 

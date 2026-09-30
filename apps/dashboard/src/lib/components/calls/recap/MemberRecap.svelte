@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CallSummaryTarget } from "@reintersect/effect/schema/externalReferences";
   import type {
     RecapCall,
     RecapPane,
@@ -9,6 +10,7 @@
   } from "@reintersect/recap-svelte";
   import type { RecapClipCall, RecapCopyOptions } from "@reintersect/recap-svelte/clipboard";
   import type { CallRecapChatMessageRow, CallRecapSegmentRow } from "@reintersect/zero";
+  import type { JSONContent } from "@tiptap/core";
   import type { CallSummaryOpenSource } from "./recapLinks";
   import type { MessageStartRow, SegmentStartRow } from "./types";
   import { m } from "@reintersect/copy/messages";
@@ -25,10 +27,7 @@
   import { plainPostTitle } from "$lib/components/calls/callRecord";
   import { provideCallChatConversation } from "$lib/components/calls/panel/callChatSurface.svelte";
   import { createMemberCallApi } from "$lib/components/calls/room/callApi";
-  import {
-    type CallQuoteDraft,
-    handOverCallQuote,
-  } from "$lib/components/teams/postView/quoteHandoff";
+  import { handOverQuoteNode } from "$lib/components/teams/postView/quoteHandoff";
   import { useZero, useZeroQuery, type ZeroVirtualListController } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { useTitle } from "$lib/hooks";
@@ -70,6 +69,7 @@
     initialPane: RecapPane;
     focusSeq: number | undefined;
     focusMessageId: string | undefined;
+    focusItem: CallSummaryTarget | undefined;
     summaryView: RecapSummaryView;
   }
 
@@ -81,6 +81,7 @@
     initialPane,
     focusSeq,
     focusMessageId,
+    focusItem,
     summaryView,
   }: Props = $props();
 
@@ -94,6 +95,7 @@
   let transcriptList =
     $state.raw<ZeroVirtualListController<CallRecapSegmentRow, SegmentStartRow>>();
   let chatList = $state.raw<ZeroVirtualListController<CallRecapChatMessageRow, MessageStartRow>>();
+  let copyRoot = $state<HTMLDivElement>();
 
   const post = $derived(postQuery.current ?? null);
   const record = $derived(callQuery.current?.postId === postId ? callQuery.current : null);
@@ -222,8 +224,8 @@
     }
   };
 
-  const replyWithQuote = (draft: CallQuoteDraft) => {
-    if (handOverCallQuote({ postId, draft })) void goto(conversationHref);
+  const replyWithQuote = (node: JSONContent) => {
+    if (handOverQuoteNode({ postId, node })) void goto(conversationHref);
     else toast.error(m.calls_recap_quote_handoff_failed());
   };
 
@@ -293,7 +295,7 @@
     {/if}
   {/snippet}
 
-  <div style:display="contents" {@attach recapCopy(clipOptions)}>
+  <div bind:this={copyRoot} style:display="contents" {@attach recapCopy(clipOptions)}>
     <MemberRecapDocument
       call={recap}
       {callId}
@@ -307,6 +309,7 @@
       {initialPane}
       {focusSeq}
       {focusMessageId}
+      {focusItem}
       view={summaryView}
       {citeTimes}
       pageScroller={appShell.mainContent}
@@ -362,16 +365,8 @@
     onConfirm={recapDelete.confirm}
   />
 
-  {#if ended && !deleted && timelineOriginMs !== null}
-    <RecapSelectionToolbar
-      {callId}
-      {postId}
-      {timelineOriginMs}
-      segments={transcriptList?.loadedRows ?? []}
-      {people}
-      {clipOptions}
-      onReply={replyWithQuote}
-    />
+  {#if ended && !deleted}
+    <RecapSelectionToolbar root={copyRoot} {clipOptions} onReply={replyWithQuote} />
   {/if}
 {:else if missing}
   <div class="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">

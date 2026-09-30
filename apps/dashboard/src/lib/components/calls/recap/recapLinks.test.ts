@@ -14,6 +14,7 @@ describe("readRecapParams", () => {
       source: "search",
       focusSeq: 14,
       focusMessageId: undefined,
+      focusItem: undefined,
       initialPane: "transcript",
       summaryView: "all",
     });
@@ -24,6 +25,7 @@ describe("readRecapParams", () => {
       source: undefined,
       focusSeq: undefined,
       focusMessageId: "msg-1",
+      focusItem: undefined,
       initialPane: "chat",
       summaryView: "all",
     });
@@ -34,9 +36,46 @@ describe("readRecapParams", () => {
       source: "share",
       focusSeq: 31,
       focusMessageId: undefined,
+      focusItem: undefined,
       initialPane: "summary",
       summaryView: "all",
     });
+  });
+
+  it("reads a summary item permalink", () => {
+    expect(readRecapParams(recapUrl("?item=item:2.0")).focusItem).toStrictEqual({
+      _tag: "item",
+      topic: 2,
+      item: 0,
+    });
+    expect(readRecapParams(recapUrl("?item=next:1")).focusItem).toStrictEqual({
+      _tag: "nextStep",
+      index: 1,
+    });
+    expect(readRecapParams(recapUrl("?item=overview")).focusItem).toStrictEqual({
+      _tag: "overview",
+    });
+  });
+
+  it("reads the debrief targets a quote can point at", () => {
+    expect(readRecapParams(recapUrl("?item=lede")).focusItem).toStrictEqual({
+      _tag: "debriefLede",
+    });
+    expect(readRecapParams(recapUrl("?item=annotation:3")).focusItem).toStrictEqual({
+      _tag: "debriefAnnotation",
+      index: 3,
+    });
+    expect(readRecapParams(recapUrl("?item=carried:mem_soc2")).focusItem).toStrictEqual({
+      _tag: "debriefCarried",
+      memoryId: "mem_soc2",
+    });
+  });
+
+  it("ignores a malformed summary item", () => {
+    expect(readRecapParams(recapUrl("?item=item:1")).focusItem).toBeUndefined();
+    expect(readRecapParams(recapUrl("?item=next:-1")).focusItem).toBeUndefined();
+    expect(readRecapParams(recapUrl("?item=annotation:01")).focusItem).toBeUndefined();
+    expect(readRecapParams(recapUrl("?item=headline")).focusItem).toBeUndefined();
   });
 
   it("reads the summary category view and falls back to all for anything else", () => {
@@ -49,6 +88,7 @@ describe("readRecapParams", () => {
       source: undefined,
       focusSeq: undefined,
       focusMessageId: undefined,
+      focusItem: undefined,
       initialPane: "summary",
       summaryView: "all",
     });

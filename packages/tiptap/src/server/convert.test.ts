@@ -563,3 +563,110 @@ describe("quotes", () => {
     }),
   );
 });
+
+type TableCellType = "tableHeader" | "tableCell";
+
+const tableCellOf =
+  (type: TableCellType) =>
+  (paragraphs: ReadonlyArray<string>, attrs: Record<string, unknown> = {}): JSONContent => ({
+    type,
+    attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, ...attrs },
+    content: paragraphs.map((text) =>
+      text === ""
+        ? { type: "paragraph" }
+        : { type: "paragraph", content: [{ type: "text", text }] },
+    ),
+  });
+
+const th = tableCellOf("tableHeader");
+const td = tableCellOf("tableCell");
+
+const tableDoc = (...rows: ReadonlyArray<JSONContent>[]): JSONContent => ({
+  type: "doc",
+  content: [
+    { type: "table", content: rows.map((cells) => ({ type: "tableRow", content: [...cells] })) },
+  ],
+});
+
+const twoByTwoTable = tableDoc(
+  [th(["Owner"]), th(["Status"])],
+  [td(["Ada"]), td(["Shipped", "Needs docs"])],
+);
+
+describe("tables", () => {
+  it.effect("joins the paragraphs of a cell with <br> in a GFM table", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToMarkdown("posts", twoByTwoTable)).toBe(
+        "| Owner | Status |\n| --- | --- |\n| Ada | Shipped<br>Needs docs |",
+      );
+    }),
+  );
+
+  it.effect("renders the table node's text as rows of cells joined by a pipe", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToPlainText("comments", twoByTwoTable)).toBe(
+        "Owner | Status\nAda | Shipped Needs docs",
+      );
+    }),
+  );
+
+  it.effect("keeps empty and merged cells in their columns and escapes every pipe", () =>
+    Effect.gen(function* () {
+      const content = tableDoc(
+        [th([""]), th(["Q1", "Q2"], { colspan: 2, align: "right" })],
+        [td(["Revenue"], { rowspan: 2 }), td([""]), td(["a | b | c"])],
+        [td(["10"]), td(["20"])],
+      );
+
+      expect(yield* convertToMarkdown("posts", content)).toBe(
+        [
+          "|  | Q1<br>Q2 |  |",
+          "| --- | ---: | --- |",
+          "| Revenue |  | a \\| b \\| c |",
+          "|  | 10 | 20 |",
+        ].join("\n"),
+      );
+    }),
+  );
+
+  it.effect("keeps inline formatting, hard breaks and custom emoji inside cells", () =>
+    Effect.gen(function* () {
+      const cell: JSONContent = {
+        type: "tableCell",
+        attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", marks: [{ type: "bold" }], text: "Ship" },
+              { type: "hardBreak" },
+              { type: "customEmoji", attrs: { id: "emoji-2", name: "party_parrot" } },
+            ],
+          },
+        ],
+      };
+      const content = tableDoc([th(["Plan"])], [cell]);
+
+      expect(yield* convertToMarkdown("comments", content)).toBe(
+        "| Plan |\n| --- |\n| **Ship**<br>:party_parrot: |",
+      );
+    }),
+  );
+
+  it.effect("separates a table from the surrounding blocks", () =>
+    Effect.gen(function* () {
+      const content: JSONContent = {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Before" }] },
+          ...(twoByTwoTable.content ?? []),
+          { type: "paragraph", content: [{ type: "text", text: "After" }] },
+        ],
+      };
+
+      expect(yield* convertToMarkdown("posts", content)).toBe(
+        "Before\n\n| Owner | Status |\n| --- | --- |\n| Ada | Shipped<br>Needs docs |\n\nAfter",
+      );
+    }),
+  );
+});

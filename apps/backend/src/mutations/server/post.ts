@@ -19,6 +19,7 @@ import {
 } from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
@@ -55,6 +56,7 @@ import {
   removePostMentionEventsBySource,
 } from "#mutations/server/postMentions";
 import { validateQuotes } from "#mutations/server/quoteValidation";
+import { rejectInvalidTables } from "#mutations/server/tableValidation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import {
   associateUploads,
@@ -184,6 +186,7 @@ export const postServerMutators = {
       const activity = yield* RecentActivity;
 
       yield* rejectAgentBlock(content);
+      yield* rejectInvalidTables(content);
 
       const postTitle = yield* slugifyPostTitle(title);
 
@@ -267,6 +270,7 @@ export const postServerMutators = {
           post_id: id,
           from_draft: Option.isSome(consumedDraft),
           quote_count: quotes.count,
+          table_count: getMatchingNodes(content, "table").length,
           ...Option.match(trigger, {
             onNone: () => ({}),
             onSome: ({ mode }) => ({ circle_agent_trigger: mode }),
@@ -386,6 +390,7 @@ export const postServerMutators = {
       const activity = yield* RecentActivity;
 
       yield* rejectAgentBlock(content);
+      yield* rejectInvalidTables(content);
 
       yield* lockPostMentionParticipants({
         sourcePostId: id,

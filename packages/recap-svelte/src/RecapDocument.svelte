@@ -1,6 +1,6 @@
 <script lang="ts">
+  import type { CallSummaryTarget } from "@reintersect/effect/schema/externalReferences";
   import type { Snippet } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import type {
     RecapCall,
     RecapListTarget,
@@ -28,8 +28,8 @@
   import RecapProgress from "./RecapProgress.svelte";
   import RecapSummary from "./RecapSummary.svelte";
   import { RecapDock } from "./recapDock.svelte";
-  import { readThenWrite } from "./recapFrame";
   import { slideColumn } from "./recapPanelMotion";
+  import { trackWidth } from "./recapWidth";
 
   const DOCK_MIN_PX = 960;
   const FOREIGN_LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
@@ -42,6 +42,7 @@
     initialPane?: RecapPane;
     focusSeq?: number;
     focusMessageId?: string;
+    focusItem?: CallSummaryTarget;
     view?: RecapSummaryView;
     pageScroller: HTMLElement | null;
     retrying?: boolean;
@@ -65,6 +66,7 @@
     initialPane = "summary",
     focusSeq,
     focusMessageId,
+    focusItem,
     view,
     pageScroller,
     retrying = false,
@@ -131,26 +133,6 @@
     scroller: pageScroller,
     frame,
   }));
-
-  const trackWidth: Attachment<HTMLDivElement> = (node) => {
-    const cancel = readThenWrite(() => {
-      const next = node.clientWidth;
-
-      return () => {
-        width = next;
-      };
-    });
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) ({ width } = entry.contentRect);
-    });
-
-    observer.observe(node);
-
-    return () => {
-      cancel();
-      observer.disconnect();
-    };
-  };
 
   const focusedWithin = () => {
     const active = document.activeElement;
@@ -294,6 +276,14 @@
     },
     { lazy: true },
   );
+
+  watch(
+    () => focusItem,
+    (target) => {
+      if (target !== undefined && modal) void close();
+    },
+    { lazy: true },
+  );
 </script>
 
 {#snippet headerActions()}
@@ -304,7 +294,11 @@
   <RecapPanelLinks {panel} controls={panelId} onToggle={toggle} />
 {/snippet}
 
-<div bind:this={root} class="flex min-h-full w-full flex-1 flex-col" {@attach trackWidth}>
+<div
+  bind:this={root}
+  class="flex min-h-full w-full flex-1 flex-col"
+  {@attach trackWidth((next) => (width = next))}
+>
   <div
     bind:this={frame}
     class="relative flex w-full flex-1 justify-center gap-10 px-4 sm:px-6 lg:px-8"
@@ -342,6 +336,7 @@
               onCite={transcriptPane && chatPane ? cite : undefined}
               workspaceName={workspace?.name}
               {view}
+              focus={focusItem}
               {onViewChange}
               {lede}
               {annotation}

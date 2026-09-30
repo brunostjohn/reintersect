@@ -10,7 +10,7 @@
       docs: {
         description: {
           component:
-            "What lands in a composer after copying from a call recap. Transcript words become a call quote, chat words a call chat quote, and summary text a quote beside a call chip anchored to the recap. Someone who can't open the call's circle gets the words and a plain link instead.",
+            "What lands in a composer after copying from a call recap. Transcript words become a call quote, chat words a call chat quote, and a summary item a call summary quote. Recap text with no item to point at becomes a quote beside a call chip anchored to the recap. Someone who can't open the call's circle gets the words and a plain link instead.",
         },
       },
     },
@@ -66,7 +66,18 @@
     text: "the SOC 2 report is ready",
   };
 
-  const summary: CallClip = {
+  const summaryItem: CallClip = {
+    source: { _tag: "app", url: RECAP },
+    title: "Pricing review",
+    body: {
+      _tag: "summary",
+      target: { _tag: "item", topic: 0, item: 0 },
+      lines: ["Northwind holds $18 a seat if the pilot starts in October"],
+    },
+    text: "Northwind holds $18 a seat if the pilot starts in October",
+  };
+
+  const recapText: CallClip = {
     source: { _tag: "app", url: RECAP },
     title: "Pricing review",
     body: { _tag: "text", anchor: null },
@@ -78,7 +89,9 @@
 
 <Story name="From the chat" args={{ clip: chat, identity, access: true }} />
 
-<Story name="From the summary" args={{ clip: summary, identity, access: true }} />
+<Story name="From a summary item" args={{ clip: summaryItem, identity, access: true }} />
+
+<Story name="From unanchored recap text" args={{ clip: recapText, identity, access: true }} />
 
 <Story
   name="Transcript into a composer without quotes"
@@ -90,5 +103,5 @@
 <Story
   name="Light mode"
   parameters={{ darkMode: { current: "light" } }}
-  args={{ clip: summary, identity, access: true }}
+  args={{ clip: recapText, identity, access: true }}
 />

@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { parseReferencePaste } from "./referencePasteTarget";
 
 const WEB_URL = "https://example.com/articles/links";
+const YOUTUBE_URL = "https://youtu.be/aqz-KE-bpKQ?t=42";
+const SPOTIFY_URL = "https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq";
 const LINEAR_URL = "https://linear.app/acme/issue/REI-123";
 const CONVERSATION_URL = "https://app.reintersect.com/circles/product/conversation/post-1";
 const PERSON_URL = "https://app.reintersect.com/people/person-1";
@@ -39,6 +41,24 @@ describe("parseReferencePaste", () => {
       attrs: { provider: "web", url: WEB_URL, title: null },
       target: { provider: "web" },
     });
+  });
+
+  it("marks a plain web URL as not embeddable", () => {
+    expect(parseReferencePaste(pasteOf(WEB_URL), options)).toMatchObject({ embed: false });
+  });
+
+  it.each([YOUTUBE_URL, SPOTIFY_URL])("marks %s as an embeddable web link", (url) => {
+    expect(parseReferencePaste(pasteOf(url), options)).toMatchObject({
+      href: url,
+      attrs: { provider: "web" },
+      target: { provider: "web" },
+      call: false,
+      embed: true,
+    });
+  });
+
+  it("never marks a connector URL as embeddable", () => {
+    expect(parseReferencePaste(pasteOf(LINEAR_URL), options)).toMatchObject({ embed: false });
   });
 
   it("carries provider attrs for a Linear URL", () => {
@@ -86,6 +106,7 @@ describe("parseReferencePaste", () => {
       attrs: undefined,
       target: undefined,
       call: true,
+      embed: false,
     });
   });
 

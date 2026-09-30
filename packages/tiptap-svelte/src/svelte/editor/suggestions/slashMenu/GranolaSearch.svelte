@@ -80,7 +80,12 @@
       term: normalizedQuery,
       externalRef: note.externalRef,
     });
-    adapter.onReferenceInserted?.({ provider: "granola", source: "search", display: "chip" });
+    adapter.onReferenceInserted?.({
+      provider: "granola",
+      source: "search",
+      display: "chip",
+      url: note.attrs.url,
+    });
     dismiss();
   };
 

@@ -14,6 +14,7 @@
     initialPane={data.initialPane}
     focusSeq={data.focusSeq}
     focusMessageId={data.focusMessageId}
+    focusItem={data.focusItem}
     summaryView={data.summaryView}
   />
 {/key}

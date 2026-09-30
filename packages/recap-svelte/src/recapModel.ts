@@ -75,16 +75,19 @@ const TERMINAL_PUNCTUATION = /[.!?…]["'”’)]*$/u;
 
 const TRAILING_PAUSE = /[,;:]+$/u;
 
-const asSentence = (text: string) => {
+const asSentence = (text: string, last: boolean) => {
   const trimmed = text.trim();
+  const gap = last ? "" : " ";
 
   return TERMINAL_PUNCTUATION.test(trimmed)
-    ? trimmed
-    : `${trimmed.replace(TRAILING_PAUSE, "").trimEnd()}.`;
+    ? { text: trimmed, tail: gap }
+    : { text: trimmed.replace(TRAILING_PAUSE, "").trimEnd(), tail: `.${gap}` };
 };
 
-export const recapPointText = ({ text, details }: CallSummaryPoint) =>
-  details.length === 0 ? text : Array.map([text, ...details], asSentence).join(" ");
+export const recapPointSentences = ({ text, details }: CallSummaryPoint) =>
+  details.length === 0
+    ? [{ text, tail: "" }]
+    : Array.map([text, ...details], (part, index) => asSentence(part, index === details.length));
 
 const NO_TIMES: ReadonlyMap<number, number> = new Map();
 

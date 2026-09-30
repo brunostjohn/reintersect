@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { getBaseExtensions } from "@reintersect/tiptap/isomorphic";
+import type { JSONContent } from "@tiptap/core";
+import { getBaseExtensions, tableRows } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -126,8 +127,6 @@ describe("Markdown paste", () => {
   });
 
   it.each([
-    "## Results\n\n| Name | Status |\n| --- | --- |\n| Alice | Done |",
-    "## Results\n\n> | Name | Status |\n> | --- | --- |\n> | Alice | Done |",
     "## Tasks\n\n- [x] Done\n- [ ] Pending",
     "## Example\n\nUse <Widget>hello</Widget> here.\n\n<!-- keep this -->",
     "## Results\n\n<table><tr><td>Alice</td><td>Done</td></tr></table>",
@@ -151,6 +150,76 @@ describe("Markdown paste", () => {
     expect(() => editor.state.doc.check()).not.toThrow();
     expect(editor.commands.undo()).toBe(true);
     expect(editor.getText()).toBe("");
+  });
+
+  it("turns a GFM table into a table node where the schema has tables", () => {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: [...getBaseExtensions({ type: "posts" }), PasteMarkdown],
+    });
+    editors.push(editor);
+    paste({
+      editor,
+      text: "## Results\n\n| Name | Status |\n| :--- | ---: |\n| **Alice** | Done |",
+    });
+
+    const table: JSONContent | undefined = editor.getJSON().content?.[1];
+
+    expect(table?.type).toBe("table");
+    expect(tableRows(table ?? {})).toEqual([
+      ["Name", "Status"],
+      ["Alice", "Done"],
+    ]);
+    expect(table?.content?.[0]?.content?.[0]?.type).toBe("tableHeader");
+    expect(table?.content?.[1]?.content?.[1]?.attrs?.align).toBe("right");
+    expect(table?.content?.[1]?.content?.[0]?.content?.[0]?.content?.[0]?.marks).toEqual([
+      { type: "bold" },
+    ]);
+    expect(() => editor.state.doc.check()).not.toThrow();
+  });
+
+  it("keeps line breaks inside GFM table cells", () => {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: [...getBaseExtensions({ type: "posts" }), PasteMarkdown],
+    });
+    editors.push(editor);
+    paste({ editor, text: "| Notes |\n| --- |\n| first<br>second |" });
+
+    expect(editor.getHTML()).toContain('<td colspan="1" rowspan="1"><p>first<br>second</p></td>');
+  });
+
+  it.each([
+    "| Name | Status |\n| --- | --- |\n| Use <Widget>hello</Widget> | Done |",
+    "| Name | Status |\n| --- | --- |\n| ![inline](data:image/png;base64,iVBORw0KGgo=) | Done |",
+  ])("keeps a GFM table with unsupported cell Markdown as plain text: %s", (text) => {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: [...getBaseExtensions({ type: "posts" }), PasteMarkdown],
+    });
+    editors.push(editor);
+    paste({ editor, text });
+
+    expect(editor.state.doc.textBetween(0, editor.state.doc.content.size, "\n")).toBe(text);
+    expect(editor.getHTML()).not.toContain("<table");
+  });
+
+  it.each([
+    "## Results\n\n| Name | Status |\n| --- | --- |\n| Alice | Done |",
+    "## Results\n\n> | Name | Status |\n> | --- | --- |\n> | Alice | Done |",
+  ])("keeps a GFM table as plain text where the schema has no tables: %s", (text) => {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: [...getBaseExtensions({ type: "messages" }), PasteMarkdown],
+    });
+    editors.push(editor);
+    paste({ editor, text });
+
+    expect(editor.state.doc.textBetween(0, editor.state.doc.content.size, "\n")).toBe(
+      text.replace(/\n+/g, "\n"),
+    );
+    expect(editor.getHTML()).not.toContain("<table");
+    expect(editor.getHTML()).not.toContain("<h2");
   });
 
   it.each([4, 5, 6])("clamps a level %i heading to H3", (level) => {

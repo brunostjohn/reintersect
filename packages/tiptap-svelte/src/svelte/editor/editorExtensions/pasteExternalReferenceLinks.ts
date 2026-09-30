@@ -191,6 +191,7 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
           provider: replacement.provider,
           source,
           display: "chip",
+          url: replacement.url,
         });
       }
     };
@@ -233,6 +234,7 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
           provider: reference.provider,
           source: "paste_url",
           display: "chip",
+          url: reference.url,
         });
       }
       if (!token) return true;

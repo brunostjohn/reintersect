@@ -249,6 +249,7 @@
     "@reintersect/effect": "workspace:*",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/extension-details": "catalog:",
+    "@tiptap/extension-table": "catalog:",
     "@tiptap/html": "catalog:",
     "emoji-regex": "catalog:",
     "fast-diff": "catalog:",

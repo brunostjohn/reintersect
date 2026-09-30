@@ -8,15 +8,16 @@
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
-  import { Button, DropdownContextMenu } from "@reintersect/ui";
+  import { Button, cn, DropdownContextMenu } from "@reintersect/ui";
   import { useReferenceCooldown } from "#svelte/nodes/externalReference/useReferenceCooldown.svelte.ts";
 
   interface Props {
     reference: ConnectorReference;
     onAction?: (action: ReferenceBlockAction) => void;
+    triggerClass?: string;
   }
 
-  const { reference, onAction }: Props = $props();
+  const { reference, onAction, triggerClass }: Props = $props();
 
   const cooldown = useReferenceCooldown(() => reference.error);
   let menuOpen = $state(false);
@@ -29,7 +30,7 @@
         <Button
           {...props}
           variant="ghost"
-          class="-mr-1.5 size-7 shrink-0 p-0 text-muted-foreground"
+          class={cn("-mr-1.5 size-7 shrink-0 p-0 text-muted-foreground", triggerClass)}
           aria-label={m.editor_references_block_options_label()}
           aria-haspopup="menu"
           aria-expanded={menuOpen}

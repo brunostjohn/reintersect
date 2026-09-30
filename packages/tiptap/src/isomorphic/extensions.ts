@@ -11,6 +11,7 @@ import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from
 import { Poll } from "./poll";
 import { Provenance } from "./provenance";
 import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
+import { getTableExtensions } from "./table";
 import { Video, VideoMoment, VideoPlaceholder } from "./video";
 
 export interface BaseExtensionOptions {
@@ -88,7 +89,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
 
   const referenceBlockExtensions =
     options.type === "posts" || options.type === "comments"
-      ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate()]
+      ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate(), ...getTableExtensions()]
       : [];
   const agentBlockExtensions = options.type === "comments" ? [AgentBlock().baseNodeCreate()] : [];
   const textExtensions = [

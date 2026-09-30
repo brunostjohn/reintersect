@@ -41,6 +41,7 @@ import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
 import { createQuote } from "#svelte/nodes/quote/extension.ts";
 import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
+import { getSvelteTableExtensions } from "#svelte/nodes/table/extension.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
@@ -58,11 +59,12 @@ export interface PostsPresetConfig {
 export interface PostsPresetOptions {
   referenceBlocks?: boolean;
   polls?: boolean;
+  tables?: boolean;
 }
 
 export const getPostsPreset = (
   config: PostsPresetConfig,
-  { referenceBlocks = true, polls = true }: PostsPresetOptions = {},
+  { referenceBlocks = true, polls = true, tables = referenceBlocks }: PostsPresetOptions = {},
 ): Extensions => {
   const {
     editable = true,
@@ -91,6 +93,7 @@ export const getPostsPreset = (
     createCodeBlock(contexts),
     createQuote(contexts),
     ...(polls ? [Poll.configure({ contexts })] : []),
+    ...(tables ? getSvelteTableExtensions() : []),
     typography(),
     FileNode.configure({ contexts }),
     FilePlaceholder.configure({ contexts }),

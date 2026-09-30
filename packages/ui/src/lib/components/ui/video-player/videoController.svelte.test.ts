@@ -53,6 +53,34 @@ const muxVideoElement = () =>
     pause: vi.fn(),
   });
 
+const nativeVideoElement = () => {
+  const element = document.createElement("video");
+  const playback = { paused: true, readyState: 0, duration: Number.NaN };
+
+  Object.defineProperties(element, {
+    paused: { get: () => playback.paused },
+    readyState: { get: () => playback.readyState },
+    duration: { get: () => playback.duration },
+  });
+  vi.spyOn(element, "play").mockImplementation(() => {
+    playback.paused = false;
+    element.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  });
+  vi.spyOn(element, "pause").mockImplementation(() => {
+    playback.paused = true;
+    element.dispatchEvent(new Event("pause"));
+  });
+
+  const loadMetadata = (durationSeconds: number) => {
+    playback.duration = durationSeconds;
+    playback.readyState = 1;
+    element.dispatchEvent(new Event("loadedmetadata"));
+  };
+
+  return { element, loadMetadata };
+};
+
 describe("VideoController", () => {
   beforeEach(() => {
     frames.clear();
@@ -234,6 +262,55 @@ describe("VideoController", () => {
 
     detach();
     expect(controller.media).toBeNull();
+  });
+
+  it("plays, pauses and seeks a native video element", async () => {
+    const controller = new VideoController();
+    const { element, loadMetadata } = nativeVideoElement();
+    controller.seekTo(3500);
+    const detach = controller.attach(element) ?? (() => {});
+
+    expect(controller.media).toBeInstanceOf(HTMLVideoElement);
+    expect(element.currentTime).toBe(0);
+
+    loadMetadata(20);
+    expect(controller.ready).toBe(true);
+    expect(controller.durationMs).toBe(20_000);
+    expect(element.currentTime).toBe(3.5);
+    expect(controller.currentTimeMs).toBe(3500);
+
+    await expect(controller.play()).resolves.toBe(true);
+    expect(controller.paused).toBe(false);
+
+    controller.pause();
+    expect(element.pause).toHaveBeenCalledOnce();
+    expect(controller.paused).toBe(true);
+
+    controller.seekTo(12_000, { play: true });
+    expect(element.currentTime).toBe(12);
+    expect(element.play).toHaveBeenCalledTimes(2);
+    detach();
+    expect(controller.media).toBeNull();
+  });
+
+  it("reads the playhead from a native video element", () => {
+    const controller = new VideoController();
+    const { element, loadMetadata } = nativeVideoElement();
+    const detach = controller.attach(element) ?? (() => {});
+    loadMetadata(20);
+
+    element.currentTime = 7.25;
+    element.dispatchEvent(new Event("timeupdate"));
+    flushFrames();
+    expect(controller.currentTimeMs).toBe(7250);
+
+    element.currentTime = 2;
+    element.dispatchEvent(new Event("seeking"));
+    expect(controller.seeking).toBe(true);
+    element.dispatchEvent(new Event("seeked"));
+    expect(controller.seeking).toBe(false);
+    expect(controller.currentTimeMs).toBe(2000);
+    detach();
   });
 
   it("attaches from inside an effect without re-running it", () => {

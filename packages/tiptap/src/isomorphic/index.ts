@@ -22,5 +22,6 @@ export * from "./poll";
 export * from "./provenance";
 export * from "./quote";
 export * from "./safeLink";
+export * from "./table";
 export * from "./validators";
 export * from "./video";

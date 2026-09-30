@@ -71,7 +71,7 @@ export const interactiveNodeRenderers: Record<
     }),
   ),
   quote: createNodeViewRenderer(({ node, children }) =>
-    createRender(QuoteNode, { attrs: node.attrs }).slot(
+    createRender(QuoteNode, { attrs: node.attrs, node: node.toJSON() }).slot(
       ...planRenderSegments(sanitizeRenderConfigs(children)).collapsedChildren,
     ),
   ),

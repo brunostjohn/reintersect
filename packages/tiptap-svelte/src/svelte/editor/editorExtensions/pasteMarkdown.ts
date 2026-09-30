@@ -3,14 +3,27 @@ import { Markdown } from "@tiptap/markdown";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 
-const requiresPlainText = (tokens: MarkdownToken[]): boolean =>
+const TABLE_CELL_LINE_BREAK = /^<br\s*\/?>$/i;
+
+const isTableCellLineBreak = (token: MarkdownToken) =>
+  token.type === "html" && TABLE_CELL_LINE_BREAK.test(token.raw ?? "");
+
+const tableCellTokens = (token: MarkdownToken): MarkdownToken[] =>
+  token.type === "table"
+    ? [...(token.header ?? []), ...(token.rows ?? []).flat()]
+        .flatMap((cell: MarkdownToken) => cell.tokens ?? [])
+        .filter((cellToken: MarkdownToken) => !isTableCellLineBreak(cellToken))
+    : [];
+
+const requiresPlainText = (tokens: MarkdownToken[], tables: boolean): boolean =>
   tokens.some(
     (token) =>
-      token.type === "table" ||
+      (token.type === "table" && !tables) ||
       token.type === "html" ||
       (token.type === "image" && /^data:/i.test(token.href ?? "")) ||
-      requiresPlainText(token.tokens ?? []) ||
-      requiresPlainText(token.items ?? []),
+      requiresPlainText(token.tokens ?? [], tables) ||
+      requiresPlainText(token.items ?? [], tables) ||
+      requiresPlainText(tableCellTokens(token), tables),
   );
 
 const clampHeadings = (node: JSONContent): JSONContent => ({
@@ -28,7 +41,13 @@ export const PasteMarkdown = Markdown.extend({
         props: {
           clipboardTextParser: (text, context, plainText, view) => {
             const { markdown } = this.editor;
-            if (!plainText && markdown && !requiresPlainText(markdown.instance.lexer(text))) {
+            const tables = view.state.schema.nodes.table !== undefined;
+
+            if (
+              !plainText &&
+              markdown &&
+              !requiresPlainText(markdown.instance.lexer(text), tables)
+            ) {
               try {
                 const document = view.state.schema.nodeFromJSON(
                   clampHeadings(markdown.parse(text)),

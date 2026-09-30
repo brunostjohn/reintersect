@@ -1,5 +1,6 @@
 import type { ExternalReferenceTarget } from "@reintersect/effect/schema";
 import { parseLinkUrl } from "@reintersect/effect/links";
+import { parseEmbedUrl } from "@reintersect/effect/schema/embeds";
 import {
   isReintersectAppUrl,
   parseExternalReferenceUrl as parseConnectorTarget,
@@ -54,7 +55,7 @@ export const parseReferencePaste = (event: ClipboardEvent, options: ParseReferen
   const url = href === undefined ? undefined : Option.getOrUndefined(parseLinkUrl(href));
   if (!(href && url)) return;
   if (isSharedCallPaste(href, options)) {
-    return { href, attrs: undefined, target: undefined, call: true };
+    return { href, attrs: undefined, target: undefined, call: true, embed: false };
   }
 
   const attrs = parseReferenceUrl(href, {
@@ -65,6 +66,7 @@ export const parseReferencePaste = (event: ClipboardEvent, options: ParseReferen
   const connectorTarget = attrs ? referenceTargetOfAttrs(attrs) : parseConnectorTarget(href);
   const target = isAppUrl ? appTargetOf(url, options) : connectorTarget;
   const call = target?.provider === "reintersect" && target.kind === "call";
+  const embed = target?.provider === "web" && Option.isSome(parseEmbedUrl(href));
 
-  return target ? { href, attrs, target, call } : undefined;
+  return target ? { href, attrs, target, call, embed } : undefined;
 };

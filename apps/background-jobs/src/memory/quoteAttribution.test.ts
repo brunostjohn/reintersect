@@ -319,6 +319,25 @@ describe("attributeQuotes", () => {
   );
 
   it.effect(
+    "keeps the call summary caption for a call summary quote",
+    () =>
+      Effect.gen(function* () {
+        const result = yield* attributeOne({
+          kind: "callSummary",
+          id: "quote-attribution-call",
+          postId: POST_ID,
+          teamSlug: "all-hands",
+          target: { _tag: "overview" },
+        });
+
+        expect(result).toEqual(
+          doc(paragraph("As said"), attributed("Quoting the call summary:"), paragraph("Agreed.")),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "falls back to the generic caption for a deleted source",
     () =>
       Effect.gen(function* () {

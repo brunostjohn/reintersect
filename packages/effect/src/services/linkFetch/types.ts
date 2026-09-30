@@ -12,6 +12,7 @@ export interface LinkHtmlMeta {
   readonly description?: string;
   readonly siteName?: string;
   readonly imageUrl?: string;
+  readonly video: string | null;
   readonly lang?: string;
   readonly canonicalUrl?: string;
   readonly ogType?: string;

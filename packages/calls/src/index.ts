@@ -18,6 +18,7 @@ export * from "#summary/prompt";
 export { callSummarySpine } from "#summary/spine";
 export * from "#summary/tokens";
 export { describeCallSummaryIssues, validateCallSummary } from "#summary/validate";
+export { callSummaryQuotableTexts, callSummaryQuoteMatches } from "#summaryQuoteText";
 export {
   formatCallTimestamp,
   groupTranscriptSegments,

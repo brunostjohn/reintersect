@@ -50,6 +50,7 @@ interface ReportOptions {
   provider: ExternalReferenceAttrs["provider"];
   display: ReferenceDisplay;
   method: ReferenceInsertMethod;
+  url: string;
 }
 
 interface ResolveTitleOptions {
@@ -62,8 +63,8 @@ const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "
 
 const decodeAttrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema);
 
-const preferredDisplay = (call: boolean, { $from }: Selection): ReferenceDisplay =>
-  call && $from.depth === 1 && $from.parent.content.size === 0 ? "block" : "chip";
+const preferredDisplay = (blockFirst: boolean, { $from }: Selection): ReferenceDisplay =>
+  blockFirst && $from.depth === 1 && $from.parent.content.size === 0 ? "block" : "chip";
 
 const resolvedAttrsOf = (details: ExternalReferenceDetails) =>
   Option.getOrUndefined(
@@ -85,9 +86,9 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       ({ name }) => name === PasteExternalReferenceLinks.name,
     );
 
-    const report = ({ provider, display, method }: ReportOptions) => {
+    const report = ({ provider, display, method, url }: ReportOptions) => {
       session.reported = true;
-      adapter?.onReferenceInserted?.({ provider, source: "paste_url", display, method });
+      adapter?.onReferenceInserted?.({ provider, source: "paste_url", display, method, url });
     };
 
     const providerOf = (open: OpenReferencePaste) =>
@@ -98,7 +99,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       const open = referencePasteKey.getState(view.state);
       if (!open) return;
 
-      report({ provider: providerOf(open), display: "link", method });
+      report({ provider: providerOf(open), display: "link", method, url: open.href });
       view.dispatch(view.state.tr.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE));
     };
 
@@ -142,7 +143,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         ? addPendingReference(tr, { from: at, to: at + (tr.doc.nodeAt(at)?.nodeSize ?? 1) })
         : undefined;
 
-      report({ provider: attrs.provider, display, method });
+      report({ provider: attrs.provider, display, method, url: attrs.url });
       view.dispatch(tr.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE));
       editor.commands.focus();
       if (token && target) resolveTitle({ token, attrs, target });
@@ -158,7 +159,9 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         return;
       }
 
-      if (display === "link") report({ provider: providerOf(open), display: "link", method });
+      if (display === "link") {
+        report({ provider: providerOf(open), display: "link", method, url: open.href });
+      }
       if (display !== "link" && open.pendingToken) {
         session.reported = true;
         deferred.set(open.pendingToken, { display, method });
@@ -202,7 +205,9 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         },
       });
 
-      if (tr?.docChanged && attrs && choice) report({ provider: attrs.provider, ...choice });
+      if (tr?.docChanged && attrs && choice) {
+        report({ provider: attrs.provider, ...choice, url: attrs.url });
+      }
     };
 
     const resolvePendingShare = (token: symbol, href: string) => {
@@ -284,7 +289,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
               from,
               to,
               pendingToken: paste.attrs ? undefined : addPendingReference(tr, { from, to }),
-              preferred: preferredDisplay(paste.call, selection),
+              preferred: preferredDisplay(paste.call || paste.embed, selection),
             };
 
             tr.setMeta(referencePasteKey, { action: "open", open });
@@ -302,7 +307,12 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
             controller.update(view, previousState);
             if (!previous || referencePasteKey.getState(view.state) || session.reported) return;
 
-            report({ provider: providerOf(previous), display: "link", method: "outside" });
+            report({
+              provider: providerOf(previous),
+              display: "link",
+              method: "outside",
+              url: previous.href,
+            });
           },
           destroy: controller.destroy,
         }),

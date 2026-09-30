@@ -25,6 +25,7 @@ export interface PresetConfig {
   disableDefaultExtensions?: boolean;
   allowUploads?: boolean;
   mentions?: boolean;
+  tables?: boolean;
   slashCommands?: SlashMenuItem[];
 }
 

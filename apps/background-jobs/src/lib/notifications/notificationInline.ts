@@ -3,6 +3,8 @@ import type { NotificationLineBreaks } from "./types";
 import {
   ExternalReferenceAttrsSchema,
   externalReferenceLabel,
+  TABLE_TEXT_CELL_SEPARATOR,
+  tableRowCells,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, HashSet, Option, pipe, Schema } from "effect";
 
@@ -17,6 +19,7 @@ interface TruncationState {
 }
 
 const LINE_BREAK: JSONContent = { type: "hardBreak" };
+const CELL_SEPARATOR: JSONContent = { type: "text", text: TABLE_TEXT_CELL_SEPARATOR };
 const ELLIPSIS = "…";
 const INLINE_ATOM_TYPES = HashSet.fromIterable<string>(["customEmoji", "emoji", "mention"]);
 const NO_INLINE_NODES: ReadonlyArray<JSONContent> = [];
@@ -42,10 +45,25 @@ const externalReferenceNodes = (attrs: unknown) =>
     }),
   );
 
+const cellNodes = (cell: JSONContent) =>
+  Array.map(flattenNode(cell), (node) => (isLineBreak(node) ? textNode(" ") : node));
+
+const tableNodes = (table: JSONContent) =>
+  pipe(
+    tableRowCells(table),
+    Array.map((cells) =>
+      Array.flatten(Array.intersperse(Array.map(cells, cellNodes), [CELL_SEPARATOR])),
+    ),
+    Array.intersperse([LINE_BREAK]),
+    Array.flatten,
+    (rows) => [LINE_BREAK, ...rows, LINE_BREAK],
+  );
+
 const flattenNode = (node: JSONContent): ReadonlyArray<JSONContent> => {
   if (node.type === "text") return [textNode((node.text ?? "").replace(WHITESPACE_RUN, " "))];
   if (node.type === "hardBreak") return [LINE_BREAK];
   if (node.type === "externalReference") return externalReferenceNodes(node.attrs);
+  if (node.type === "table") return tableNodes(node);
   if (HashSet.has(INLINE_ATOM_TYPES, node.type ?? ""))
     return [{ type: node.type, attrs: node.attrs }];
   if (node.content === undefined) return [];

@@ -4,7 +4,7 @@ import type { JSONContent } from "@tiptap/core";
 import { makeCallQuoteNode, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuoteComposerState } from "./quoteComposer.svelte";
-import { handOverCallQuote, handOverQuoteNode } from "./quoteHandoff";
+import { handOverQuoteNode } from "./quoteHandoff";
 import { ThreadComposerState } from "./threadComposerState.svelte";
 
 const ROOT_ID = "root-reply";
@@ -15,9 +15,9 @@ const quote = (text: string): JSONContent => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-const CALL_QUOTE = {
+const CALL_QUOTE = makeCallQuoteNode({
   source: {
-    kind: "call" as const,
+    kind: "call",
     id: "call-1",
     postId: "post-1",
     fromSeq: 4,
@@ -25,8 +25,8 @@ const CALL_QUOTE = {
     startMs: 52_000,
     spokenAt: 1_790_000_052_000,
   },
-  turns: [{ name: "Ada Lovelace", text: "let's say Thursday" }] as const,
-};
+  turns: [{ name: "Ada Lovelace", text: "let's say Thursday" }],
+});
 
 const CHAT_SOURCE = {
   kind: "callMessage" as const,
@@ -97,7 +97,7 @@ describe("QuoteComposerState", () => {
   });
 
   it("inserts a quote handed over from the recap once the composer registers", async () => {
-    handOverCallQuote({ postId: "post-1", draft: CALL_QUOTE });
+    handOverQuoteNode({ postId: "post-1", node: CALL_QUOTE });
 
     const threadComposer = new ThreadComposerState();
     const replyToPost = vi.spyOn(threadComposer, "replyToPost");
@@ -107,12 +107,12 @@ describe("QuoteComposerState", () => {
     await Promise.resolve();
 
     expect(replyToPost).toHaveBeenCalledWith({ focus: false });
-    expect(insert).toHaveBeenCalledWith([makeCallQuoteNode(CALL_QUOTE), { type: "paragraph" }]);
+    expect(insert).toHaveBeenCalledWith([CALL_QUOTE, { type: "paragraph" }]);
     expect(sessionStorage.length).toBe(0);
   });
 
   it("leaves a quote handed to another conversation where it is", async () => {
-    handOverCallQuote({ postId: "post-2", draft: CALL_QUOTE });
+    handOverQuoteNode({ postId: "post-2", node: CALL_QUOTE });
 
     const state = new QuoteComposerState(new ThreadComposerState(), () => "post-1");
     const insert = vi.fn();

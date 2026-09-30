@@ -1,0 +1,21 @@
+{
+  "editor_tables_slash_title": "Table",
+  "editor_tables_slash_description": "Rows and columns, like a small spreadsheet",
+  "editor_tables_paste_cropped": "Tables hold up to 200 rows and 20 columns, so the rest was left out",
+  "editor_tables_limit_reached": "Tables hold up to 200 rows and 20 columns",
+  "editor_tables_bar_label": "Table options",
+  "editor_tables_bar_row": "Row",
+  "editor_tables_bar_row_insert_above": "Insert row above",
+  "editor_tables_bar_row_insert_below": "Insert row below",
+  "editor_tables_bar_row_delete": "Delete row",
+  "editor_tables_bar_column": "Column",
+  "editor_tables_bar_column_insert_left": "Insert column left",
+  "editor_tables_bar_column_insert_right": "Insert column right",
+  "editor_tables_bar_column_delete": "Delete column",
+  "editor_tables_bar_header_row": "Header row",
+  "editor_tables_bar_merge": "Merge cells",
+  "editor_tables_bar_split": "Split cell",
+  "editor_tables_bar_delete": "Delete table",
+  "editor_tables_edge_add_row": "Add row",
+  "editor_tables_edge_add_column": "Add column"
+}

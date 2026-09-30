@@ -18,6 +18,8 @@
   import { insertPickedEmoji } from "$lib/customEmoji";
   import { useSendKeyPreferences } from "$lib/preferences";
   import CallEmojiPicker from "./CallEmojiPicker.svelte";
+  import { CallChatQuotes } from "./callChatQuotes";
+  import { useCallChatConversation } from "./callChatSurface.svelte";
 
   interface Props {
     viewer: CallViewerKind;
@@ -30,6 +32,7 @@
   const { viewer, teamId = null, onSend, disabled = false, class: className }: Props = $props();
 
   const sendKeys = useSendKeyPreferences();
+  const conversation = useCallChatConversation();
   const isPhone = new IsPhone();
 
   const sendsOnEnter = $derived(
@@ -45,6 +48,8 @@
     placeholder: m.calls_panel_chat_composer_label(),
     allowUploads: false,
     mentions: untrack(() => viewer === "member"),
+    tables: false,
+    extensions: [CallChatQuotes.configure({ callId: () => conversation()?.callId })],
     onSend: () => send(),
   });
   const ready = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);

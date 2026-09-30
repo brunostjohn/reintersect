@@ -39,6 +39,7 @@ import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { recordPostMentionEvents } from "#mutations/server/postMentions";
 import { validateQuotes } from "#mutations/server/quoteValidation";
+import { rejectInvalidTables } from "#mutations/server/tableValidation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -184,6 +185,7 @@ export const commentServerMutators = {
       const activity = yield* RecentActivity;
 
       yield* rejectAgentBlock(content);
+      yield* rejectInvalidTables(content);
 
       yield* lockPostMentionParticipants({
         sourcePostId: postId,
@@ -318,6 +320,7 @@ export const commentServerMutators = {
           comment_id: id,
           post_id: postId,
           quote_count: quotes.count,
+          table_count: getMatchingNodes(content, "table").length,
           video_moment_count: getMatchingNodes(content, "videoMoment").length,
           ...Option.match(trigger, {
             onNone: () => ({}),
@@ -395,6 +398,7 @@ export const commentServerMutators = {
       const activity = yield* RecentActivity;
 
       yield* rejectAgentBlock(content);
+      yield* rejectInvalidTables(content);
 
       const { comment } = yield* findLockedCommentPost({
         commentId: id,

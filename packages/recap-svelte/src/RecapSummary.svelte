@@ -1,14 +1,19 @@
 <script lang="ts">
   import type { CallSummary } from "@reintersect/calls";
+  import type { CallSummaryTarget } from "@reintersect/effect/schema/externalReferences";
   import type { RecapCall, RecapSummarySlots, RecapSummaryView } from "./types";
   import { m } from "@reintersect/copy/messages";
+  import { encodeCallSummaryTargetParam } from "@reintersect/effect/schema/externalReferences";
   import { Array, Option } from "effect";
+  import { watch } from "runed";
   import { tick } from "svelte";
+  import "./recapRing.css";
   import RecapCitedText from "./RecapCitedText.svelte";
   import RecapNotes from "./RecapNotes.svelte";
   import RecapSpineSection from "./RecapSpineSection.svelte";
   import RecapViewChips from "./RecapViewChips.svelte";
   import RecapViewSection from "./RecapViewSection.svelte";
+  import { landOnRecapTarget, recapTargetIn } from "./recapLanding";
   import {
     recapCiteContext,
     recapCites,
@@ -16,6 +21,7 @@
     recapSpine,
     recapSpineKeys,
   } from "./recapModel";
+  import { recapTargetAttributes } from "./recapTarget";
   import { recapViewChips } from "./recapViews";
 
   const RESULTS_GAP_PX = 24;
@@ -27,6 +33,7 @@
     onCite?: (seq: number) => void;
     workspaceName?: string;
     view?: RecapSummaryView;
+    focus?: CallSummaryTarget;
     onViewChange?: (view: RecapSummaryView) => void;
   }
 
@@ -37,6 +44,7 @@
     onCite,
     workspaceName,
     view = "all",
+    focus,
     onViewChange,
     lede,
     annotation,
@@ -45,6 +53,7 @@
   }: Props = $props();
 
   let current = $derived(view);
+  let article = $state<HTMLElement>();
   let bar = $state<HTMLDivElement>();
   let results = $state<HTMLDivElement>();
   let barHeight = $state(0);
@@ -55,6 +64,7 @@
   const inSpine = $derived(recapSpineKeys(spine));
   const ourSide = $derived(workspaceName ?? m.calls_recap_next_steps_ours());
   const chips = $derived(recapViewChips(summary));
+  const focusKey = $derived(focus === undefined ? null : encodeCallSummaryTargetParam(focus));
   const shown = $derived(
     Option.match(
       Array.findFirst(chips, (chip) => chip.view === current),
@@ -75,16 +85,31 @@
 
     results.scrollIntoView({ block: "start" });
   };
+
+  watch([() => article, () => focusKey], ([root, key]) => {
+    if (root === undefined || key === null) return;
+    if (shown !== "all" && Option.isNone(recapTargetIn(root, key))) current = "all";
+
+    return landOnRecapTarget({ root, key });
+  });
 </script>
 
-<article class="@container/summary flex flex-col gap-10" aria-label={m.calls_recap_summary_label()}>
+<article
+  bind:this={article}
+  class="@container/summary flex flex-col gap-10"
+  aria-label={m.calls_recap_summary_label()}
+>
   <div class="flex flex-col gap-4">
     <h2
       class="text-[1.375rem] font-semibold leading-7 tracking-[-0.02em] [text-wrap:balance] sm:text-2xl sm:leading-8"
     >
       {summary.headline}
     </h2>
-    <p class="max-w-[65ch] text-base leading-[1.65] text-foreground [text-wrap:pretty]">
+    <p
+      {...recapTargetAttributes({ _tag: "overview" })}
+      data-recap-text=""
+      class="relative max-w-[65ch] text-base leading-[1.65] text-foreground [text-wrap:pretty]"
+    >
       <RecapCitedText text={summary.overview.text} cites={overviewCites} {times} {onCite} />
     </p>
     {#if lede}

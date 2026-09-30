@@ -122,4 +122,32 @@ describe("decodeCallChatBody", () => {
       expect(unknownNode).toMatchObject({ reason: "invalid" });
     }),
   );
+
+  it.effect("refuses a table", () =>
+    Effect.gen(function* () {
+      const cell = (type: string, text: string) => ({
+        type,
+        attrs: { colspan: 1, rowspan: 1, colwidth: null },
+        content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+      });
+
+      const error = yield* decodeCallChatBody(
+        JSON.stringify({
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Pricing" }] },
+            {
+              type: "table",
+              content: [
+                { type: "tableRow", content: [cell("tableHeader", "Plan")] },
+                { type: "tableRow", content: [cell("tableCell", "Team")] },
+              ],
+            },
+          ],
+        }),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "CallChatMessageInvalidError", reason: "invalid" });
+    }),
+  );
 });

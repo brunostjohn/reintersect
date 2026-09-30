@@ -77,5 +77,11 @@ export {
   recapMessageKey,
   recapSegmentKey,
 } from "./recapSources";
+export {
+  RECAP_TARGET_ATTRIBUTE,
+  RECAP_TEXT_ATTRIBUTE,
+  RECAP_TEXT_SKIP_ATTRIBUTE,
+  recapTargetAttributes,
+} from "./recapTarget";
 export { formatRecapDue, formatRecapLength, formatRecapStart } from "./recapTime";
 export { parseRecapSummaryView, RECAP_SUMMARY_KINDS } from "./recapViews";

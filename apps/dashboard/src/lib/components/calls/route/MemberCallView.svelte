@@ -15,8 +15,10 @@
   import { onMount, untrack } from "svelte";
   import { beforeNavigate, goto } from "$app/navigation";
   import { participantName } from "$lib/components/calls/block/callPeople";
+  import { callTitle } from "$lib/components/calls/callRecord";
   import { CallRouteController } from "$lib/components/calls/callRoute.svelte";
   import { useCallDoIt } from "$lib/components/calls/echo/useCallDoIt.svelte";
+  import { provideCallChatConversation } from "$lib/components/calls/panel/callChatSurface.svelte";
   import CallContextTab from "$lib/components/calls/panel/context/CallContextTab.svelte";
   import { usePostCallsStateFor } from "$lib/components/calls/postCallsState.svelte";
   import CallPreview from "$lib/components/calls/preview/CallPreview.svelte";
@@ -56,6 +58,14 @@
     viewerMemberId: () => postCalls.memberId,
     enabled: () => memoryExtras.current,
   });
+
+  provideCallChatConversation(() => ({
+    callId: call.id,
+    postId: post.id,
+    teamId: post.teamId,
+    teamSlug,
+    title: callTitle(call, meta.conversationTitle),
+  }));
 
   const profiles = $derived(
     new Map(

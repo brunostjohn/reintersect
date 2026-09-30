@@ -10,7 +10,7 @@
       docs: {
         description: {
           component:
-            "Quoting the recap transcript. Members select words inside one line, across the lines of a turn or across turns, then reply with them or copy them as a quote. Lines carry no reactions.",
+            "Quoting the recap. Members select words inside one line, across the lines of a turn, across turns or in the summary, then reply with them or copy them as a quote. Lines carry no reactions.",
         },
       },
     },
@@ -24,6 +24,8 @@
 <Story name="Selection across lines of a turn" args={{ select: "turn" }} />
 
 <Story name="Selection across turns" args={{ select: "turns" }} />
+
+<Story name="Selection in the summary" args={{ select: "summary" }} />
 
 <Story
   name="Light mode"

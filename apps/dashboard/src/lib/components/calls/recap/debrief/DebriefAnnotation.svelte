@@ -3,6 +3,7 @@
   import type { DebriefLine, DebriefOpenKind } from "./types";
   import Brain from "@lucide/svelte/icons/brain";
   import { m } from "@reintersect/copy/messages";
+  import { recapTargetAttributes } from "@reintersect/recap-svelte";
   import DebriefNoteMeta from "./DebriefNoteMeta.svelte";
   import { DEBRIEF_NOTE } from "./debriefNote";
 
@@ -15,10 +16,11 @@
   const { line, cite, onopen }: Props = $props();
 </script>
 
-<div class="{DEBRIEF_NOTE} mt-1">
-  <p class="text-[13px] leading-5 text-foreground/85 [text-wrap:pretty]">
+<div {...recapTargetAttributes(line.target)} class="{DEBRIEF_NOTE} mt-1">
+  <p data-recap-text class="text-[13px] leading-5 text-foreground/85 [text-wrap:pretty]">
     <!-- biome-ignore format: the glyph, the screen-reader label and the sentence must stay adjacent -->
     <Brain class="mr-1.5 inline-block size-3.5 align-[-3px] text-muted-foreground" aria-hidden="true" /><span
+      data-recap-text-skip
       class="sr-only"
       >{m.common_labels_from_memory()}:
     </span>{line.text}

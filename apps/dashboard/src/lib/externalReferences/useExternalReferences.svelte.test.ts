@@ -154,6 +154,10 @@ const details = {
   project: null,
 };
 
+const YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+
+const LOOM_URL = "https://www.loom.com/share/0123456789abcdef0123456789abcdef";
+
 const setup = () => {
   useExternalReferences();
   const adapter = mocks.provide.mock.calls[0]?.[0];
@@ -483,14 +487,27 @@ describe("workspace settings destinations", () => {
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
-  it("captures insertion usage with only the provider, source, display and method", () => {
+  it("captures insertion usage with only the provider, source, display, method and embed", () => {
     const adapter = setup();
-    adapter.onReferenceInserted?.({ provider: "linear", source: "search", display: "chip" });
+    adapter.onReferenceInserted?.({
+      provider: "linear",
+      source: "search",
+      display: "chip",
+      url: "https://linear.app/acme/issue/REI-123",
+    });
     adapter.onReferenceInserted?.({
       provider: "web",
       source: "paste_url",
       display: "block",
       method: "keyboard",
+      url: "https://example.com/post",
+    });
+    adapter.onReferenceInserted?.({
+      provider: "web",
+      source: "paste_url",
+      display: "chip",
+      method: "pointer",
+      url: YOUTUBE_URL,
     });
 
     expect(mocks.capture.mock.calls).toEqual([
@@ -502,15 +519,63 @@ describe("workspace settings destinations", () => {
         "external_reference_inserted",
         { provider: "web", source: "paste_url", display: "block", method: "keyboard" },
       ],
+      [
+        "external_reference_inserted",
+        {
+          provider: "web",
+          source: "paste_url",
+          display: "chip",
+          method: "pointer",
+          embed: "youtube",
+        },
+      ],
     ]);
   });
 
-  it("captures a display change with the provider and both displays", () => {
+  it("counts an embed only for a web reference", () => {
     const adapter = setup();
-    adapter.onReferenceDisplayChanged?.({ provider: "reintersect", from: "chip", to: "block" });
+    adapter.onReferenceInserted?.({
+      provider: "github",
+      source: "search",
+      display: "chip",
+      url: YOUTUBE_URL,
+    });
+
+    expect(mocks.capture.mock.calls).toEqual([
+      [
+        "external_reference_inserted",
+        { provider: "github", source: "search", display: "chip", method: undefined },
+      ],
+    ]);
+  });
+
+  it("captures a display change with the provider, both displays and a web link's embed", () => {
+    const adapter = setup();
+    adapter.onReferenceDisplayChanged?.({
+      provider: "reintersect",
+      from: "chip",
+      to: "block",
+      url: "https://app.reintersect.com/acme/circles/general",
+    });
+    adapter.onReferenceDisplayChanged?.({
+      provider: "web",
+      from: "block",
+      to: "chip",
+      url: LOOM_URL,
+    });
 
     expect(mocks.capture.mock.calls).toEqual([
       ["reference_display_changed", { provider: "reintersect", from: "chip", to: "block" }],
+      ["reference_display_changed", { provider: "web", from: "block", to: "chip", embed: "loom" }],
+    ]);
+  });
+
+  it("captures a played embed with only its provider", () => {
+    const adapter = setup();
+    adapter.onReferenceEmbedPlayed?.({ embed: "screenStudio" });
+
+    expect(mocks.capture.mock.calls).toEqual([
+      ["reference_embed_played", { embed: "screenStudio" }],
     ]);
   });
 

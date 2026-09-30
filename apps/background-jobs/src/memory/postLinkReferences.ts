@@ -43,7 +43,7 @@ const contentReferences = (contents: ReadonlyArray<LinkableContent>): ContentRef
       ...getMentionedPostIds(...contents),
       ...quotedIds(quotes, "post"),
       ...Array.filterMap(quotes, (quote) =>
-        quote.kind === "call" || quote.kind === "callMessage"
+        quote.kind === "call" || quote.kind === "callMessage" || quote.kind === "callSummary"
           ? Option.some(quote.postId)
           : Option.none(),
       ),

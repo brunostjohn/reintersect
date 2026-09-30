@@ -1,6 +1,7 @@
 import { parseLinkUrl } from "@reintersect/effect/links";
 import {
   CALL_RECAP_MESSAGE_ID_MAX_LENGTH,
+  CallSummaryTargetSchema,
   callRecapLocation,
   parsePublicRecapUrl,
 } from "@reintersect/effect/schema/externalReferences";
@@ -29,6 +30,7 @@ const isShareUrl = (url: string) =>
 export const CallClipAnchorSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("segment"), seq: Seq }),
   Schema.Struct({ kind: Schema.Literal("message"), messageId: MessageId }),
+  Schema.Struct({ kind: Schema.Literal("summary"), target: CallSummaryTargetSchema }),
 );
 
 export const CallClipTurnSchema = Schema.Struct({
@@ -55,6 +57,11 @@ export const CallClipChatSchema = Schema.TaggedStruct("chat", {
   anchor: TextAnchorSchema,
 });
 
+export const CallClipSummarySchema = Schema.TaggedStruct("summary", {
+  target: CallSummaryTargetSchema,
+  lines: Schema.NonEmptyArray(Schema.NonEmptyTrimmedString),
+});
+
 export const CallClipTextSchema = Schema.TaggedStruct("text", {
   anchor: Schema.NullOr(CallClipAnchorSchema),
 });
@@ -62,6 +69,7 @@ export const CallClipTextSchema = Schema.TaggedStruct("text", {
 export const CallClipBodySchema = Schema.Union(
   CallClipTranscriptSchema,
   CallClipChatSchema,
+  CallClipSummarySchema,
   CallClipTextSchema,
 );
 

@@ -26,6 +26,7 @@ const IMAGE_KEYS: ReadonlyArray<string> = [
   "twitter:image",
   "twitter:image:src",
 ];
+const VIDEO_KEYS: ReadonlyArray<string> = ["og:video:secure_url", "og:video", "og:video:url"];
 const OG_TYPE_KEYS: ReadonlyArray<string> = ["og:type"];
 const PUBLISHED_KEYS: ReadonlyArray<string> = [
   "article:published_time",
@@ -170,9 +171,10 @@ export const parseHtmlMeta = (html: string, finalUrl: string) => {
   const { links, state, values } = collectHtmlMeta(html);
 
   const named = (keys: ReadonlyArray<string>) => Array.map(keys, (key) => values.get(key));
-  const imageUrl = Array.findFirst(IMAGE_KEYS, (key) =>
-    Option.fromNullable(values.get(key)).pipe(Option.flatMap(resolveUrl(finalUrl, ["https:"]))),
-  );
+  const secureUrl = (keys: ReadonlyArray<string>) =>
+    Array.findFirst(keys, (key) =>
+      Option.fromNullable(values.get(key)).pipe(Option.flatMap(resolveUrl(finalUrl, ["https:"]))),
+    );
   const canonicalUrl = Array.findFirst(links, (link) =>
     link.rel.split(" ").includes(CANONICAL_REL)
       ? resolveUrl(finalUrl, LINK_URL_PROTOCOLS)(link.href)
@@ -193,7 +195,8 @@ export const parseHtmlMeta = (html: string, finalUrl: string) => {
     siteName: Option.getOrUndefined(
       pickText(named(SITE_NAME_KEYS), LINK_META_SITE_NAME_MAX_LENGTH),
     ),
-    imageUrl: Option.getOrUndefined(imageUrl),
+    imageUrl: Option.getOrUndefined(secureUrl(IMAGE_KEYS)),
+    video: Option.getOrNull(secureUrl(VIDEO_KEYS)),
     lang: Option.getOrUndefined(pickText([state.lang], LINK_META_LANG_MAX_LENGTH)),
     canonicalUrl: Option.getOrUndefined(canonicalUrl),
     ogType: Option.getOrUndefined(pickText(named(OG_TYPE_KEYS), LINK_META_OG_TYPE_MAX_LENGTH)),

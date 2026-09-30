@@ -98,4 +98,28 @@ describe("projectAnchorText", () => {
 
     expect(projectAnchorText(document)).toBe("bold code\n");
   });
+
+  it("projects table cells like the static walker reads their paragraphs, row by row", () => {
+    const cell = (type: string, ...content: JSONContent[]): JSONContent => ({ type, content });
+    const row = (...cells: JSONContent[]): JSONContent => ({ type: "tableRow", content: cells });
+    const document = doc(
+      paragraph(text("Intro")),
+      {
+        type: "table",
+        content: [
+          row(
+            cell("tableHeader", paragraph(text("Owner"))),
+            cell("tableHeader", paragraph(text("Status"))),
+          ),
+          row(
+            cell("tableCell", paragraph({ type: "mention", attrs: { text: "Fabia" } })),
+            cell("tableCell", paragraph(text("Ship")), paragraph()),
+          ),
+        ],
+      },
+      paragraph(text("Outro")),
+    );
+
+    expect(projectAnchorText(document)).toBe("Intro\nOwner\nStatus\n@Fabia\nShip\n\nOutro\n");
+  });
 });

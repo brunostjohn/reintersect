@@ -1,10 +1,16 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { makeCallQuoteNode, makeVideoQuoteNode, quoteNode } from "@reintersect/tiptap/isomorphic";
+  import {
+    makeCallQuoteNode,
+    makeCallSummaryQuoteNode,
+    makeVideoQuoteNode,
+    quoteNode,
+  } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import Tiptap from "#svelte/editor/Tiptap.svelte";
   import QuoteCall from "./QuoteCall.svelte";
   import QuoteCallMessage from "./QuoteCallMessage.svelte";
+  import QuoteCallSummary from "./QuoteCallSummary.svelte";
   import QuoteInteractive from "./QuoteInteractive.svelte";
   import QuoteStatic from "./QuoteStatic.svelte";
   import QuoteVideo from "./QuoteVideo.svelte";
@@ -94,6 +100,14 @@
     authorName: "Grace Hopper",
     sentAt: 1_790_000_872_000,
   } as const;
+  const SUMMARY_LINES = ["Northwind holds $18 a seat if the pilot starts in October."] as const;
+  const CALL_SUMMARY_SOURCE = {
+    kind: "callSummary",
+    id: "call-1",
+    postId: "post-1",
+    teamSlug: "design",
+    target: { _tag: "item", topic: 0, item: 0 },
+  } as const;
   const LONG_AUTHOR = "Maximiliane Konstantinopoulou-Vandersteenhoven";
   const ONE_SPEAKER = [
     { name: "Bruno St John", text: "So we agree: no launch before the audit." },
@@ -109,9 +123,22 @@
   ] as const;
   const VIDEO_PLAYER_REGISTRY_KEY = Symbol.for("@reintersect/tiptap/video-player-registry");
 
+  const callRow = (title: string | null, summaryText: string) => ({
+    id: "call-1",
+    postId: "post-1",
+    title,
+    team: { slug: "design" },
+    summary: {
+      headline: "Pricing held for the pilot",
+      topics: [{ title: "Pricing", items: [{ _tag: "agreement", text: summaryText }] }],
+    },
+  });
+
   const CALL_VIEWS: Record<string, { current: unknown; details: unknown }> = {
-    "call-1": {
-      current: { id: "call-1", postId: "post-1", team: { slug: "design" } },
+    "call-1": { current: callRow("Pricing with Northwind", SUMMARY_LINES[0]), details: COMPLETE },
+    "call-untitled": { current: callRow(null, SUMMARY_LINES[0]), details: COMPLETE },
+    "call-regenerated": {
+      current: callRow("Pricing with Northwind", "Northwind holds $20 a seat from January."),
       details: COMPLETE,
     },
     "call-loading": { current: undefined, details: UNKNOWN },
@@ -157,6 +184,8 @@
         content: [paragraph(CALL_MESSAGE_TEXT)],
       }),
       paragraph("Grace said it in the chat too."),
+      makeCallSummaryQuoteNode({ source: CALL_SUMMARY_SOURCE, lines: SUMMARY_LINES }),
+      paragraph("That is the number we take to the board."),
     ],
   };
 
@@ -241,6 +270,21 @@
 
 {#snippet callMessageBody()}
   <p>{CALL_MESSAGE_TEXT}</p>
+{/snippet}
+
+{#snippet summaryBody()}
+  {#each SUMMARY_LINES as line (line)}
+    <p>{line}</p>
+  {/each}
+{/snippet}
+
+{#snippet summaryQuote(id: string, linked = true)}
+  <QuoteCallSummary
+    source={{ ...CALL_SUMMARY_SOURCE, id }}
+    {linked}
+    lines={SUMMARY_LINES}
+    children={summaryBody}
+  />
 {/snippet}
 
 {#snippet reply(id: string)}
@@ -347,6 +391,38 @@
   </div>
 </Story>
 
+<Story name="Call, time unknown">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={{ ...CALL_SOURCE, spokenAt: null }} linked>
+      {@render callBody(ONE_SPEAKER)}
+    </QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call summary">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render summaryQuote("call-1")}</div>
+</Story>
+
+<Story name="Call summary, untitled call">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render summaryQuote("call-untitled")}</div>
+</Story>
+
+<Story name="Call summary, updated since quoted">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render summaryQuote("call-regenerated")}</div>
+</Story>
+
+<Story name="Call summary, still loading">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render summaryQuote("call-loading")}</div>
+</Story>
+
+<Story name="Call summary, no access">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render summaryQuote("call-private")}</div>
+</Story>
+
+<Story name="Call summary, static">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render summaryQuote("call-1", false)}</div>
+</Story>
+
 <Story name="Call chat message">
   <div class="tiptapEditor max-w-xl p-6 text-base">
     <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked children={callMessageBody} />
@@ -385,5 +461,6 @@
     <QuoteVideo source={VIDEO_SOURCE} interactive children={videoBody} />
     <QuoteCall source={CALL_SOURCE} linked>{@render callBody(ONE_SPEAKER)}</QuoteCall>
     <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked children={callMessageBody} />
+    {@render summaryQuote("call-1")}
   </div>
 </Story>

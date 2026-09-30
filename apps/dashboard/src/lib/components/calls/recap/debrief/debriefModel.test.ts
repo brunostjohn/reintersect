@@ -144,6 +144,19 @@ describe("debriefView", () => {
     ]);
   });
 
+  it("points each line at the recap target a quote of it links back to", () => {
+    const shown = Option.getOrThrow(view());
+
+    expect(shown.lede?.target).toStrictEqual({ _tag: "debriefLede" });
+    expect(
+      [...shown.annotations.values()].flatMap((lines) => lines.map(({ target }) => target)),
+    ).toStrictEqual([
+      { _tag: "debriefAnnotation", index: 0 },
+      { _tag: "debriefAnnotation", index: 1 },
+      { _tag: "debriefAnnotation", index: 2 },
+    ]);
+  });
+
   it("marks carried rows from earlier calls with their date, link and live overdue state", () => {
     const [soc2, references] = Option.getOrThrow(view()).carried;
 

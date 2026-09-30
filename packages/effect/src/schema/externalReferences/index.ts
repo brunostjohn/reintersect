@@ -17,6 +17,7 @@ import {
 import { ReintersectReferenceDetails, ReintersectReferenceTarget } from "./reintersect";
 import { WebReferenceDetails, WebReferenceTarget } from "./web";
 
+export * from "./callSummaryTarget";
 export * from "./github";
 export * from "./granola";
 export * from "./linear";

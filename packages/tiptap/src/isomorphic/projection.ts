@@ -12,6 +12,8 @@ import {
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { pollText } from "#isomorphic/poll/attrs.ts";
 import { quoteCaption } from "#isomorphic/quote/attrs.ts";
+import { tableRowCells } from "#isomorphic/table/grid.ts";
+import { TABLE_TEXT_CELL_SEPARATOR } from "#isomorphic/table/text.ts";
 import { VideoMomentAttrsSchema, videoMomentText } from "#isomorphic/video/attrs.ts";
 
 export type ProjectedSegment =
@@ -48,6 +50,23 @@ const standardEmojiText = (node: JSONContent) =>
 
 const customEmojiText = (node: JSONContent) =>
   Option.map(customEmojiAttrsOption(node.attrs), ({ name }) => customEmojiShortcode(name));
+
+interface TableLinesOptions<Segment> {
+  readonly table: JSONContent;
+  readonly cell: (cell: JSONContent) => readonly Segment[];
+  readonly text: (value: string) => Segment;
+}
+
+const joinSegmentGroups = <Segment>(
+  groups: ReadonlyArray<readonly Segment[]>,
+  separator: Segment,
+) => Array.flatten(Array.intersperse(groups, [separator]));
+
+const tableLines = <Segment>({ table, cell, text }: TableLinesOptions<Segment>) =>
+  Array.flatMap(tableRowCells(table), (cells) => [
+    ...joinSegmentGroups(Array.map(cells, cell), text(TABLE_TEXT_CELL_SEPARATOR)),
+    text("\n"),
+  ]);
 
 const QUOTE_LINE_PREFIX = "> ";
 
@@ -142,6 +161,21 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
     Match.when("videoMoment", () =>
       pipe(videoMomentLabel(node), Option.map(textSegment), Array.fromOption),
     ),
+    Match.when("table", () =>
+      tableLines({
+        table: node,
+        text: textSegment,
+        cell: (cell) =>
+          joinSegmentGroups(
+            Array.map(cell.content ?? [], (paragraph) =>
+              Array.flatMap(paragraph.content ?? [], (child) =>
+                child.type === "hardBreak" ? [textSegment(" ")] : projectNode(child),
+              ),
+            ),
+            textSegment(" "),
+          ),
+      }),
+    ),
     Match.orElse((type) => [
       ...Array.filterMap([type], (nodeType) =>
         nodeType === "listItem" ? Option.some(textSegment("- ")) : Option.none(),
@@ -233,6 +267,23 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
     ),
     Match.when("codeBlock", () => codeBlockPreview(node)),
     Match.when("quote", (): readonly PreviewSegment[] => []),
+    Match.when("table", () =>
+      tableLines({
+        table: node,
+        text: previewText,
+        cell: (cell) =>
+          joinSegmentGroups(
+            Array.map(cell.content ?? [], (paragraph) =>
+              Array.flatMap(paragraph.content ?? [], (child) =>
+                child.type === "hardBreak"
+                  ? [previewText(" ")]
+                  : projectPreviewNode(child, bold || cell.type === "tableHeader"),
+              ),
+            ),
+            previewText(" "),
+          ),
+      }),
+    ),
     Match.when("heading", () => [
       ...pipe(
         node.content ?? [],

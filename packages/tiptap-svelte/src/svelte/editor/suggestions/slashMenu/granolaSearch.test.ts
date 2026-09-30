@@ -235,6 +235,7 @@ it("inserts the chosen note and reports the insertion", () => {
     provider: "granola",
     source: "search",
     display: "chip",
+    url: roadmap.url,
   });
   expect(dismiss).toHaveBeenCalledTimes(1);
 });

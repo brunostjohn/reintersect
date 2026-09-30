@@ -2,13 +2,14 @@ import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { quoteNode } from "#isomorphic/quote/attrs.ts";
 import { makeCallQuoteNode } from "#isomorphic/quote/call.ts";
+import { makeCallSummaryQuoteNode } from "#isomorphic/quote/callSummary.ts";
 import {
   type CallClip,
   type CallClipIdentity,
   callClipFallbackContent,
   callClipHref,
-  callClipHtml,
   callClipLines,
+  callClipQuoteNode,
   callClipRichContent,
   decodeCallClip,
   encodeCallClip,
@@ -52,11 +53,22 @@ const chat: CallClip = {
   text: "the deckis ready",
 };
 
-const summary: CallClip = {
+const plain: CallClip = {
   source: { _tag: "app", url: RECAP },
   title: "Pricing with Northwind",
   body: { _tag: "text", anchor: null },
   text: "Northwind quoted $18 per seat.\n\nThey want SOC 2 first.",
+};
+
+const summary: CallClip = {
+  source: { _tag: "app", url: RECAP },
+  title: "Pricing with Northwind",
+  body: {
+    _tag: "summary",
+    target: { _tag: "item", topic: 1, item: 2 },
+    lines: ["Northwind quoted $18 per seat.", "They want SOC 2 first."],
+  },
+  text: "Northwind quoted $18 per seat.\nThey want SOC 2 first.",
 };
 
 const identity: CallClipIdentity = {
@@ -74,17 +86,18 @@ describe("call clip schema", () => {
   it("round trips through its JSON form", () => {
     expect(decodeCallClip(encodeCallClip(transcript))).toStrictEqual(Option.some(transcript));
     expect(decodeCallClip(encodeCallClip(chat))).toStrictEqual(Option.some(chat));
+    expect(decodeCallClip(encodeCallClip(summary))).toStrictEqual(Option.some(summary));
   });
 
   it("refuses a clip whose source is not a call or a share link, or spans too many segments", () => {
     const decode = (clip: unknown) => decodeCallClip(JSON.stringify(clip));
 
-    expect(
-      decode({ ...summary, source: { _tag: "app", url: `${APP}/circles/eng` } }),
-    ).toStrictEqual(Option.none());
+    expect(decode({ ...plain, source: { _tag: "app", url: `${APP}/circles/eng` } })).toStrictEqual(
+      Option.none(),
+    );
     expect(
       decode({
-        ...summary,
+        ...plain,
         source: { _tag: "share", url: `https://shared.reintersect.com/rsvp/${TOKEN}` },
       }),
     ).toStrictEqual(Option.none());
@@ -92,6 +105,16 @@ describe("call clip schema", () => {
       Option.none(),
     );
     expect(decodeCallClip("not json")).toStrictEqual(Option.none());
+  });
+
+  it("refuses a summary clip without a readable target or with no words", () => {
+    const decode = (body: unknown) => decodeCallClip(JSON.stringify({ ...summary, body }));
+
+    expect(decode({ ...summary.body, target: { _tag: "item", topic: 1 } })).toStrictEqual(
+      Option.none(),
+    );
+    expect(decode({ ...summary.body, lines: [] })).toStrictEqual(Option.none());
+    expect(decode({ ...summary.body, lines: [" "] })).toStrictEqual(Option.none());
   });
 });
 
@@ -102,10 +125,20 @@ describe("callClipHref", () => {
     expect(callClipHref({ ...chat, source: { _tag: "share", url: `${SHARE}?segment=3#x` } })).toBe(
       SHARE,
     );
-    expect(callClipHref(summary)).toBe(RECAP);
+    expect(callClipHref(plain)).toBe(RECAP);
     expect(
-      callClipHref({ ...summary, body: { _tag: "text", anchor: { kind: "segment", seq: 9 } } }),
+      callClipHref({ ...plain, body: { _tag: "text", anchor: { kind: "segment", seq: 9 } } }),
     ).toBe(`${RECAP}?segment=9`);
+  });
+
+  it("anchors a summary clip at the quoted item", () => {
+    expect(callClipHref(summary)).toBe(`${RECAP}?item=item%3A1.2`);
+    expect(
+      callClipHref({
+        ...plain,
+        body: { _tag: "text", anchor: { kind: "summary", target: { _tag: "debriefLede" } } },
+      }),
+    ).toBe(`${RECAP}?item=lede`);
   });
 });
 
@@ -116,6 +149,10 @@ describe("callClipLines", () => {
       "Fabia: Agreed.",
     ]);
     expect(callClipLines(chat)).toStrictEqual(["the deck", "is ready"]);
+    expect(callClipLines(plain)).toStrictEqual([
+      "Northwind quoted $18 per seat.",
+      "They want SOC 2 first.",
+    ]);
     expect(callClipLines(summary)).toStrictEqual([
       "Northwind quoted $18 per seat.",
       "They want SOC 2 first.",
@@ -151,7 +188,7 @@ describe("callClipFallbackContent", () => {
 
   it("writes plain paragraphs and a bare address where there is no blockquote or link", () => {
     const content = callClipFallbackContent({
-      clip: summary,
+      clip: plain,
       support: { ...everything, blockquote: false, link: false },
     });
 
@@ -202,6 +239,23 @@ describe("callClipRichContent", () => {
     expect(quote?.attrs?.source).toMatchObject({ spokenAt: 1_790_000_872_000 });
   });
 
+  it("still quotes a transcript clip whose call has no timeline, leaving it undated", () => {
+    const undated: CallClip = {
+      ...transcript,
+      body: { ...transcript.body, spokenAt: null } as CallClip["body"],
+    };
+    const [quote] = Option.getOrThrow(
+      callClipRichContent({
+        clip: undated,
+        identity: { ...identity, timelineOriginMs: null },
+        support: everything,
+      }),
+    );
+
+    expect(quote?.type).toBe("quote");
+    expect(quote?.attrs?.source).toMatchObject({ kind: "call", spokenAt: null });
+  });
+
   it("turns a chat clip into a call message quote", () => {
     expect(callClipRichContent({ clip: chat, identity, support: everything })).toStrictEqual(
       Option.some([
@@ -225,11 +279,29 @@ describe("callClipRichContent", () => {
     );
   });
 
-  it("quotes summary text beside a call chip, never as a call quote", () => {
+  it("turns a summary clip into a call summary quote", () => {
+    expect(callClipRichContent({ clip: summary, identity, support: everything })).toStrictEqual(
+      Option.some([
+        makeCallSummaryQuoteNode({
+          source: {
+            kind: "callSummary",
+            id: "call_1",
+            postId: "post_1",
+            teamSlug: "eng",
+            target: { _tag: "item", topic: 1, item: 2 },
+          },
+          lines: ["Northwind quoted $18 per seat.", "They want SOC 2 first."],
+        }),
+      ]),
+    );
+  });
+
+  it("quotes text that belongs to no target beside a call chip, never as a quote", () => {
     const content = Option.getOrThrow(
-      callClipRichContent({ clip: summary, identity, support: everything }),
+      callClipRichContent({ clip: plain, identity, support: everything }),
     );
 
+    expect(callClipQuoteNode({ clip: plain, identity })).toStrictEqual(Option.none());
     expect(content.map(({ type }) => type)).toStrictEqual(["blockquote", "paragraph"]);
     expect(content[1]?.content?.[0]).toStrictEqual({
       type: "externalReference",
@@ -250,28 +322,22 @@ describe("callClipRichContent", () => {
     expect(content[1]?.content?.[0]?.attrs?.url).toBe(`${RECAP}?segment=4`);
   });
 
+  it("anchors the chip of a summary clip at its item where the composer has no quotes", () => {
+    const content = Option.getOrThrow(
+      callClipRichContent({ clip: summary, identity, support: { ...everything, quote: false } }),
+    );
+
+    expect(content.map(({ type }) => type)).toStrictEqual(["blockquote", "paragraph"]);
+    expect(content[1]?.content?.[0]?.attrs?.url).toBe(`${RECAP}?item=item%3A1.2`);
+  });
+
   it("offers nothing richer where the composer has neither quotes nor chips", () => {
     expect(
       callClipRichContent({
-        clip: summary,
+        clip: plain,
         identity,
         support: { quote: false, blockquote: true, externalReference: false, link: true },
       }),
     ).toStrictEqual(Option.none());
-  });
-});
-
-describe("callClipHtml", () => {
-  it("marks the clip for Reintersect composers and reads as a quote and a link elsewhere", () => {
-    const html = callClipHtml({ ...summary, title: `Pricing <"Northwind"> & co` });
-
-    expect(html.startsWith('<div data-rei-content="1" data-rei-call-clip="{')).toBe(true);
-    expect(html).toContain(
-      "<blockquote><p>Northwind quoted $18 per seat.</p><p>They want SOC 2 first.</p></blockquote>",
-    );
-    expect(html).toContain(
-      `<p><a href="${RECAP}">Pricing &lt;&quot;Northwind&quot;&gt; &amp; co</a></p>`,
-    );
-    expect(html).not.toContain('"source"');
   });
 });

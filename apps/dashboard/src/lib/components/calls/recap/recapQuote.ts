@@ -1,24 +1,12 @@
 import type { RecapPerson } from "@reintersect/recap-svelte";
-import type {
-  RecapSegmentSlice,
-  RecapTranscriptSelection,
-} from "@reintersect/recap-svelte/clipboard";
-import type { CallTranscriptSegment } from "$lib/components/calls/block/types";
+import type { RecapCopyOptions } from "@reintersect/recap-svelte/clipboard";
+import type { CallClip } from "@reintersect/tiptap/isomorphic";
 import type { CallRecordParticipant } from "$lib/components/calls/callRecord";
-import type { CallQuoteDraft } from "$lib/components/teams/postView/quoteHandoff";
-import { readRecapSelection, recapTranscriptQuote } from "@reintersect/recap-svelte/clipboard";
-import { Array, Option } from "effect";
+import { recapCallIdentity, recapClipsOfRange } from "@reintersect/recap-svelte/clipboard";
+import { callClipQuoteNode } from "@reintersect/tiptap/isomorphic";
+import { Array, Match, Option } from "effect";
 
 const SELECTION_KEYS = new Set(["Shift", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
-
-interface RecapQuoteDraftOptions {
-  readonly slices: readonly RecapSegmentSlice[];
-  readonly segments: readonly CallTranscriptSegment[];
-  readonly people: ReadonlyMap<string, RecapPerson>;
-  readonly callId: string;
-  readonly postId: string;
-  readonly timelineOriginMs: number;
-}
 
 type SpeakerSource = Pick<CallRecordParticipant, "id" | "kind" | "member">;
 
@@ -39,34 +27,48 @@ export const quotableSpeakers = (
   );
 };
 
-export const recapQuoteDraft = ({
-  slices,
-  segments,
-  people,
-  callId,
-  postId,
-  timelineOriginMs,
-}: RecapQuoteDraftOptions) =>
-  Option.map(
-    recapTranscriptQuote({ slices, segments, speakers: people }),
-    ({ fromSeq, toSeq, startMs, turns }): CallQuoteDraft => ({
-      source: {
-        kind: "call",
-        id: callId,
-        postId,
-        fromSeq,
-        toSeq,
-        startMs,
-        spokenAt: Math.round(timelineOriginMs + startMs),
-      },
-      turns,
-    }),
+const offersToolbar = ({ body }: CallClip) =>
+  Match.value(body).pipe(
+    Match.tag("transcript", "summary", () => true),
+    Match.tag("chat", () => false),
+    Match.tag("text", ({ anchor }) => anchor !== null && anchor.kind !== "message"),
+    Match.exhaustive,
   );
+
+interface RecapToolbarSelectionOptions {
+  readonly range: Range;
+  readonly options: RecapCopyOptions;
+}
+
+export const recapToolbarSelection = ({ range, options }: RecapToolbarSelectionOptions) =>
+  Option.gen(function* () {
+    const call = yield* Option.fromNullable(options.call);
+
+    const clips = yield* Option.filter(
+      recapClipsOfRange({ range, text: range.toString(), options }),
+      (found) => Array.some(found, offersToolbar),
+    );
+    const identity = Option.fromNullable(recapCallIdentity(call));
+    const reply = Option.flatMap(identity, (known) =>
+      Array.findFirst(clips, (clip) =>
+        offersToolbar(clip) ? callClipQuoteNode({ clip, identity: known }) : Option.none(),
+      ),
+    );
+
+    return { range, call, clips, reply };
+  });
+
+export type RecapToolbarSelection = Option.Option.Value<ReturnType<typeof recapToolbarSelection>>;
 
 interface ConnectRecapSelectionOptions {
   readonly document: Document;
-  readonly onSelection: (selection: RecapTranscriptSelection | null) => void;
+  readonly onSelection: (range: Range | null) => void;
 }
+
+const selectedRange = (selection: Selection | null) =>
+  !selection || selection.rangeCount === 0 || selection.isCollapsed
+    ? null
+    : selection.getRangeAt(0);
 
 export const connectRecapSelection = ({ document, onSelection }: ConnectRecapSelectionOptions) => {
   const view = document.defaultView;
@@ -78,7 +80,7 @@ export const connectRecapSelection = ({ document, onSelection }: ConnectRecapSel
 
   const read = () => {
     frame.id = null;
-    onSelection(pointer.fine && !pointer.down ? readRecapSelection(document.getSelection()) : null);
+    onSelection(pointer.fine && !pointer.down ? selectedRange(document.getSelection()) : null);
   };
   const schedule = () => {
     frame.id ??= view.requestAnimationFrame(read);

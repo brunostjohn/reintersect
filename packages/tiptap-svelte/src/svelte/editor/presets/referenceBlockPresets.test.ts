@@ -11,6 +11,18 @@ vi.mock("@reintersect/ui", async () => {
   return blockUiStub();
 });
 
+const POSTS_ONLY_EXTENSIONS = new Set([
+  "referenceBlock",
+  "pasteReferenceMenu",
+  "poll",
+  "table",
+  "tableRow",
+  "tableHeader",
+  "tableCell",
+  "tableEditing",
+  "tablePaste",
+]);
+
 const namesOf = (extensions: ReturnType<typeof getPostsPreset>) =>
   extensions.map((extension) => extension.name);
 
@@ -33,6 +45,7 @@ describe("reference block presets", () => {
     expect(names).toContain("pasteCallClip");
     expect(names).not.toContain("referenceBlock");
     expect(names).not.toContain("pasteReferenceMenu");
+    expect(names).not.toContain("table");
   });
 
   it("keeps every other posts extension in decisions", () => {
@@ -40,11 +53,7 @@ describe("reference block presets", () => {
     const decisions = namesOf(getDecisionsPreset({ contexts: new Map() }));
 
     expect(decisions).toEqual(
-      expect.arrayContaining(
-        posts.filter(
-          (name) => name !== "referenceBlock" && name !== "pasteReferenceMenu" && name !== "poll",
-        ),
-      ),
+      expect.arrayContaining(posts.filter((name) => !POSTS_ONLY_EXTENSIONS.has(name))),
     );
   });
 });

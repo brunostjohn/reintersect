@@ -61,6 +61,7 @@ vi.mock("#svelte/nodes/externalReference/useConnectorReference.svelte.ts", () =>
 
 const EXTERNAL_REFERENCE_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/external-reference-adapter");
 const WEB_URL = "https://example.com/articles/links";
+const YOUTUBE_URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 const LINEAR_URL = "https://linear.app/acme/issue/REI-123";
 const CONVERSATION_URL = "https://app.reintersect.com/circles/product/conversation/post-1";
 const PERSON_URL = "https://app.reintersect.com/people/person-1";
@@ -264,6 +265,7 @@ describe("reference paste menu", () => {
       source: "paste_url",
       display: "chip",
       method: "keyboard",
+      url: LINEAR_URL,
     });
 
     await settle(linearIssue);
@@ -300,6 +302,7 @@ describe("reference paste menu", () => {
       source: "paste_url",
       display: "link",
       method: "escape",
+      url: WEB_URL,
     });
   });
 
@@ -313,7 +316,7 @@ describe("reference paste menu", () => {
     expect(menu()).toBeNull();
     expect(inline()).toEqual([linked(WEB_URL), { type: "text", text: "x" }]);
     expect(adapter.onReferenceInserted).toHaveBeenCalledWith(
-      expect.objectContaining({ display: "link", method: "typed_through" }),
+      expect.objectContaining({ display: "link", method: "typed_through", url: WEB_URL }),
     );
   });
 
@@ -384,6 +387,7 @@ describe("reference paste menu", () => {
       source: "paste_url",
       display: "chip",
       method: "keyboard",
+      url: granolaNote.url,
     });
   });
 
@@ -408,6 +412,36 @@ describe("reference paste menu", () => {
       type: "referenceBlock",
       attrs: { identifier: "call:call-1", url: `${RECAP_URL}?segment=12` },
     });
+  });
+
+  it("prefers a block for an embeddable link pasted alone on its own line", () => {
+    const { editor, menu, paste, press } = setup();
+
+    paste(YOUTUBE_URL);
+    expect(menu()?.querySelector("[data-highlighted]")?.getAttribute("data-display")).toBe("block");
+    press("Enter");
+
+    expect(editor.getJSON().content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { provider: "web", url: YOUTUBE_URL },
+    });
+  });
+
+  it("keeps the chip first for an embeddable link pasted into a sentence", () => {
+    const { editor, menu, paste } = setup("<p>Watch </p>");
+    editor.commands.setTextSelection(7);
+
+    paste(YOUTUBE_URL);
+
+    expect(menu()?.querySelector("[data-highlighted]")?.getAttribute("data-display")).toBe("chip");
+  });
+
+  it("keeps the chip first for a plain web link pasted alone", () => {
+    const { menu, paste } = setup();
+
+    paste(WEB_URL);
+
+    expect(menu()?.querySelector("[data-highlighted]")?.getAttribute("data-display")).toBe("chip");
   });
 
   it("keeps the chip first for a call link pasted into a sentence", () => {
@@ -468,7 +502,7 @@ describe("reference paste menu", () => {
     expect(menu()).toBeNull();
     expect(inline()).toEqual([linked(WEB_URL)]);
     expect(adapter.onReferenceInserted).toHaveBeenCalledWith(
-      expect.objectContaining({ display: "link", method: "outside" }),
+      expect.objectContaining({ display: "link", method: "outside", url: WEB_URL }),
     );
   });
 });

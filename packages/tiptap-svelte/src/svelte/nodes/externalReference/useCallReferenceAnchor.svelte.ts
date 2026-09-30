@@ -35,6 +35,7 @@ export const useCallReferenceAnchor = (input: () => CallReferenceAnchorInput) =>
   const line = $derived.by(() => {
     if (ended === undefined || current.anchor === undefined) return undefined;
     if (current.anchor.kind === "message") return m.editor_references_call_anchor_message();
+    if (current.anchor.kind === "summary") return m.editor_references_call_anchor_summary();
 
     const startMs = segmentQuery.current?.startMs;
 

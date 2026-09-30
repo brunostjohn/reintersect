@@ -4,11 +4,20 @@ import type { TiptapContentType } from "#isomorphic/index.ts";
 import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { generateText } from "@tiptap/core";
 import { generateHTML } from "@tiptap/html/server";
-import { Effect, Option, pipe } from "effect";
+import { Array, Effect, Number, Option, pipe } from "effect";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { ConvertToTextError, MarkdownConvertError } from "#errors/markdownConvert.ts";
-import { customEmojiShortcode } from "#isomorphic/index.ts";
+import { customEmojiShortcode, tableToMarkdown } from "#isomorphic/index.ts";
 import { getServerExtensions } from "./extensions";
+
+type TranslatorNode = Parameters<TranslatorConfigFactory>[0]["node"];
+
+type ParsedElement = Exclude<TranslatorNode, HTMLElement>;
+
+interface HtmlTableCell {
+  readonly innerHTML: string;
+  getAttribute: (name: string) => string | undefined;
+}
 
 const customEmojiSpanTranslator: TranslatorConfigFactory = ({ node }) =>
   pipe(
@@ -20,7 +29,50 @@ const customEmojiSpanTranslator: TranslatorConfigFactory = ({ node }) =>
     }),
   );
 
-const nhm = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator });
+const cellMarkdown = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator });
+
+const TABLE_CELL_ALIGN = /text-align:\s*(left|center|right)/u;
+
+const isParsedElement = (node: TranslatorNode): node is ParsedElement => "rawTagName" in node;
+
+const spanAttribute = (cell: HtmlTableCell, name: string) =>
+  pipe(
+    Option.fromNullable(cell.getAttribute(name)),
+    Option.flatMap(Number.parse),
+    Option.getOrNull,
+  );
+
+const tableCellNode = (cell: HtmlTableCell) => ({
+  type: "tableCell",
+  attrs: {
+    colspan: spanAttribute(cell, "colspan"),
+    rowspan: spanAttribute(cell, "rowspan"),
+    align: TABLE_CELL_ALIGN.exec(cell.getAttribute("style") ?? "")?.[1] ?? null,
+  },
+  content: [{ type: "text", text: cellMarkdown.translate(cell.innerHTML) }],
+});
+
+const tableTranslator: TranslatorConfigFactory = ({ node }) =>
+  Option.match(Option.liftPredicate(node, isParsedElement), {
+    onNone: () => ({}),
+    onSome: (table) => ({
+      content: tableToMarkdown(
+        {
+          type: "table",
+          content: Array.map(table.querySelectorAll("tr"), (row) => ({
+            type: "tableRow",
+            content: Array.map(row.querySelectorAll("th, td"), tableCellNode),
+          })),
+        },
+        (cellMarkdownNode) => cellMarkdownNode.text ?? "",
+      ),
+      noEscape: true,
+      recurse: false,
+      surroundingNewlines: 2,
+    }),
+  });
+
+const nhm = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator, table: tableTranslator });
 const BLOCK_SEPARATOR = "\n\n";
 const BYTES_PER_KB = 1024;
 const BYTES_PER_MB = BYTES_PER_KB * 1024;

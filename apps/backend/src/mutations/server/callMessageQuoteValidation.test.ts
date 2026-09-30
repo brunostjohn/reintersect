@@ -11,6 +11,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { PosthogTest } from "@reintersect/effect/test";
 import { getQuoteSources, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { type Context, Effect, Equal, Exit } from "effect";
@@ -120,7 +121,10 @@ describe("validateQuotes with call message quotes", () => {
 
         const result = yield* validate(source, "  NO   launch ");
 
-        expect(result).toEqual({ count: 1, callQuotes: [] });
+        expect(result).toEqual({
+          count: 1,
+          callQuotes: [{ source: "chat", callId: source.callId }],
+        });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -242,6 +246,36 @@ describe("[zero.server] comment with a call message quote", () => {
 
         expect(reply.postId).toBe(source.postId);
         expect(getQuoteSources(reply.content as JSONContent)).toEqual([source]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "captures call_quote_posted from the chat, without turns, once the reply is written",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+
+        const source = yield* seedChatMessage();
+        const id = createId();
+
+        yield* runInServerTransaction(replyQuoting(source, id));
+
+        const posted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "call_quote_posted",
+        );
+
+        expect(posted).toHaveLength(1);
+        expect(posted[0]?.properties).toMatchObject({
+          call_id: source.callId,
+          destination: "conversation",
+          source: "chat",
+          participant_kind: "member",
+          $insert_id: `quote-${id}-0`,
+        });
+        expect(posted[0]?.properties).not.toHaveProperty("turn_count");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

@@ -26,6 +26,19 @@ export interface VideoTokens {
   storyboard: string;
 }
 
+export interface MuxVideoSource {
+  kind: "mux";
+  playbackId: string;
+  tokens: VideoTokens;
+}
+
+export interface FileVideoSource {
+  kind: "file";
+  src: string;
+}
+
+export type VideoSource = MuxVideoSource | FileVideoSource;
+
 export interface VideoMarker {
   id: string;
   emoji: string;

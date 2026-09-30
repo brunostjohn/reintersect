@@ -1,8 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
 import type { VideoMomentAttrs } from "#isomorphic/video/attrs.ts";
-import { Array, Option, Schema } from "effect";
-import { textParagraphNode } from "#isomorphic/contentBuilders.ts";
+import { Array, Schema } from "effect";
+import { paragraphNode, textParagraphNode } from "#isomorphic/contentBuilders.ts";
 import { pollText } from "#isomorphic/poll/attrs.ts";
+import { tableRowCells } from "#isomorphic/table/grid.ts";
 import {
   isQuoteNode,
   QUOTE_NODE_TYPE,
@@ -33,18 +34,40 @@ const isExcludedQuoteNode = (node: JSONContent) =>
 const isEmptyParagraph = (node: JSONContent) =>
   node.type === "paragraph" && (node.content?.length ?? 0) === 0;
 
+const joinLines = (lines: ReadonlyArray<ReadonlyArray<JSONContent>>) =>
+  Array.flatten(
+    Array.intersperse(
+      Array.filter(lines, (line) => line.length > 0),
+      [{ type: "hardBreak" }],
+    ),
+  );
+
+const quotedTableRows = (table: JSONContent) =>
+  Array.map(tableRowCells(table), (cells) =>
+    paragraphNode(
+      joinLines(
+        Array.flatMap(cells, (cell) =>
+          Array.map(cell.content ?? [], (paragraph) =>
+            withoutExcludedNodes(paragraph.content ?? []),
+          ),
+        ),
+      ),
+    ),
+  );
+
 const withoutExcludedNodes = (nodes: readonly JSONContent[]): JSONContent[] =>
-  Array.filterMap(nodes, (node) => {
-    if (isExcludedQuoteNode(node)) return Option.none();
-    if (node.type === "poll") return Option.some(textParagraphNode(pollText(node.attrs)));
-    if (!node.content) return Option.some(node);
+  Array.flatMap(nodes, (node) => {
+    if (isExcludedQuoteNode(node)) return [];
+    if (node.type === "poll") return [textParagraphNode(pollText(node.attrs))];
+    if (node.type === "table") return quotedTableRows(node);
+    if (!node.content) return [node];
 
     const content = withoutExcludedNodes(node.content);
     const emptied = node.content.length > 0 && content.length === 0;
-    if (node.type === "listItem" && content.every(isEmptyParagraph)) return Option.none();
-    if (emptied && !EMPTYABLE_TEXTBLOCK_TYPES.has(node.type ?? "")) return Option.none();
+    if (node.type === "listItem" && content.every(isEmptyParagraph)) return [];
+    if (emptied && !EMPTYABLE_TEXTBLOCK_TYPES.has(node.type ?? "")) return [];
 
-    return Option.some({ ...node, content });
+    return [{ ...node, content }];
   });
 
 export const quoteContentBlocks = (nodes: readonly JSONContent[]) =>

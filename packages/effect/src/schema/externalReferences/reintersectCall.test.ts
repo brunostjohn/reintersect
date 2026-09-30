@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rootSubdomainFor } from "#utils/rootSubdomain";
 import {
+  anchoredCallRecapPath,
   anchoredCallRecapUrl,
   callRecapAnchorParams,
   callRecapLocation,
@@ -30,11 +31,30 @@ describe("readCallRecapAnchor", () => {
     expect(readCallRecapAnchor(new URL(`${RECAP}?segment=1.5&message=%20`))).toBeUndefined();
   });
 
+  it("reads a summary item after a segment or a message and ignores a malformed one", () => {
+    expect(readCallRecapAnchor(new URL(`${RECAP}?item=item%3A1.2`))).toStrictEqual({
+      kind: "summary",
+      target: { _tag: "item", topic: 1, item: 2 },
+    });
+    expect(readCallRecapAnchor(new URL(`${RECAP}?item=next:0&segment=3`))).toStrictEqual({
+      kind: "segment",
+      seq: 3,
+    });
+    expect(readCallRecapAnchor(new URL(`${RECAP}?item=lede&message=m1`))).toStrictEqual({
+      kind: "message",
+      messageId: "m1",
+    });
+    expect(readCallRecapAnchor(new URL(`${RECAP}?item=item:1.2.3`))).toBeUndefined();
+  });
+
   it("turns an anchor back into recap link parameters", () => {
     expect(callRecapAnchorParams({ kind: "segment", seq: 4 })).toStrictEqual({ segment: 4 });
     expect(callRecapAnchorParams({ kind: "message", messageId: "m1" })).toStrictEqual({
       message: "m1",
     });
+    expect(
+      callRecapAnchorParams({ kind: "summary", target: { _tag: "nextStep", index: 2 } }),
+    ).toStrictEqual({ item: "next:2" });
     expect(callRecapAnchorParams(undefined)).toStrictEqual({});
   });
 });
@@ -70,9 +90,31 @@ describe("callRecapLocation", () => {
       location && anchoredCallRecapUrl({ location, anchor: { kind: "message", messageId: "m1" } }),
     ).toBe(`${RECAP}?pane=chat&message=m1`);
     expect(location && anchoredCallRecapUrl({ location, anchor: undefined })).toBe(RECAP);
+    expect(
+      location &&
+        anchoredCallRecapUrl({
+          location,
+          anchor: { kind: "summary", target: { _tag: "debriefAnnotation", index: 1 } },
+        }),
+    ).toBe(`${RECAP}?item=annotation%3A1`);
     expect(callRecapLocation("https://app.reintersect.com/circles/eng/conversation/post_1")).toBe(
       undefined,
     );
+  });
+});
+
+describe("anchoredCallRecapPath", () => {
+  it("builds the recap path a summary target deep-links to, and reads it back", () => {
+    const path = anchoredCallRecapPath({
+      location: { callId: "call_1", postId: "post_1", teamSlug: "eng" },
+      anchor: { kind: "summary", target: { _tag: "item", topic: 0, item: 3 } },
+    });
+
+    expect(path).toBe("/circles/eng/conversation/post_1/call/call_1/summary?item=item%3A0.3");
+    expect(readCallRecapAnchor(new URL(path, "https://app.reintersect.com"))).toStrictEqual({
+      kind: "summary",
+      target: { _tag: "item", topic: 0, item: 3 },
+    });
   });
 });
 

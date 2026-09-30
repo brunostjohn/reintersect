@@ -22,6 +22,7 @@ import {
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
+  LinkFetcher,
   LiveKit,
   LivePrismaLayer,
   Loops,
@@ -136,6 +137,7 @@ import {
 import { LinkAssetsApiLive } from "#routes/linkAssets";
 import { LinkThumbnailRoute } from "#routes/linkThumbnail";
 import { PreviewRoutes } from "#routes/previews";
+import { ScreenStudioEmbedApiLive } from "#routes/screenStudio/embedApi";
 import { ShareViewerApiLive } from "#routes/shareViewer";
 import { SlackImportRPCLive } from "#routes/slackImport";
 import { SlackImportApiLive } from "#routes/slackImportCallback";
@@ -185,6 +187,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
     Layer.mergeAll(
       AssetApiLive,
       LinkAssetsApiLive,
+      ScreenStudioEmbedApiLive,
       FileApiLive,
       MemberApiLive,
       OnboardingApiLive,
@@ -364,6 +367,7 @@ const LayersLive = Layer.mergeAll(
   Composio.Default,
   AgentEnvironmentEncryption.Default,
   Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
+  LinkFetcher.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   IntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(

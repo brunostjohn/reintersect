@@ -11,6 +11,7 @@ import {
   htmlToPlainText,
   isSafeLinkHref,
   paragraphNode,
+  tableLimitIssues,
   textDocument,
   textNode,
 } from "#isomorphic/index.ts";
@@ -25,6 +26,7 @@ export const MAX_MARKDOWN_CHARS = 40_000;
 const TITLE_MAX_LENGTH = 120;
 const TITLE_ELLIPSIS = "…";
 const HARD_BREAK: JSONContent = { type: "hardBreak" };
+const HTML_LINE_BREAK = /^<br\s*\/?>$/i;
 const LEADING_LINE_MARKERS = /^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/;
 const HTML_BLOCK_BOUNDARY = /<\/?(?:p|div|h[1-6]|li|tr|blockquote|br|hr)\b[^>]*>/gi;
 const HTML_HIDDEN_CONTENT =
@@ -71,6 +73,9 @@ const inlineNode = (token: Token, marks: ReadonlyArray<JSONMark>): JSONContent[]
       textNodes(text || href, linkMarks(marks, href)),
     ),
     Match.when({ type: "br" }, () => [HARD_BREAK]),
+    Match.when({ type: "html", text: (text: string) => HTML_LINE_BREAK.test(text.trim()) }, () => [
+      HARD_BREAK,
+    ]),
     Match.when({ type: "html" }, ({ text }) => textNodes(htmlToPlainText(text), marks)),
     Match.when({ type: "text" }, ({ tokens, text }) =>
       tokens ? inlineNodes(tokens, marks) : textNodes(text, marks),
@@ -84,6 +89,34 @@ const codeBlockNode = (text: string, language: string | null): JSONContent => ({
   attrs: { language },
   content: textNodes(text, []),
 });
+
+interface TableRowNodeOptions {
+  readonly cellType: "tableHeader" | "tableCell";
+  readonly cells: ReadonlyArray<Tokens.TableCell>;
+}
+
+const tableRowNode = ({ cellType, cells }: TableRowNodeOptions): JSONContent => ({
+  type: "tableRow",
+  content: Array.map(cells, ({ tokens, align }) => ({
+    type: cellType,
+    attrs: { colspan: 1, rowspan: 1, colwidth: null, align },
+    content: [paragraphNode(inlineNodes(tokens, []))],
+  })),
+});
+
+const tableBlockNodes = ({ header, rows, raw }: Pick<Tokens.Table, "header" | "rows" | "raw">) => {
+  const table: JSONContent = {
+    type: "table",
+    content: [
+      tableRowNode({ cellType: "tableHeader", cells: header }),
+      ...Array.map(rows, (cells) => tableRowNode({ cellType: "tableCell", cells })),
+    ],
+  };
+
+  return Array.isEmptyReadonlyArray(tableLimitIssues(table))
+    ? [table]
+    : [codeBlockNode(raw.trim(), null)];
+};
 
 const htmlBlockNodes = (html: string) => {
   const lines = pipe(
@@ -164,7 +197,9 @@ const blockNode = (token: Token): JSONContent[] =>
       codeBlockNode(text, lang?.trim().split(/\s+/)[0] || null),
     ]),
     Match.when({ type: "hr" }, () => [{ type: "horizontalRule" }]),
-    Match.when({ type: "table" }, ({ raw }) => [codeBlockNode(raw.trim(), null)]),
+    Match.when({ type: "table" }, ({ header, rows, raw }) =>
+      tableBlockNodes({ header, rows, raw }),
+    ),
     Match.when({ type: "html" }, ({ text }) => htmlBlockNodes(text)),
     Match.orElse(({ raw }) =>
       String.isNonEmpty(raw.trim()) ? [paragraphNode(textNodes(raw.trim(), []))] : [],

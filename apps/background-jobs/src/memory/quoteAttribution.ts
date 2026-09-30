@@ -118,6 +118,7 @@ const quotedNoun = (source: QuoteSource) =>
     Match.when({ kind: "video" }, ({ timeMs }) => `video at ${formatVideoTimestamp(timeMs)}`),
     Match.when({ kind: "call" }, ({ startMs }) => `call at ${formatVideoTimestamp(startMs)}`),
     Match.when({ kind: "callMessage" }, () => "message in the call chat"),
+    Match.when({ kind: "callSummary" }, () => "call summary"),
     Match.exhaustive,
   );
 

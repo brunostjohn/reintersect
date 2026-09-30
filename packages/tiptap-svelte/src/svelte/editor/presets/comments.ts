@@ -37,6 +37,7 @@ import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
 import { createQuote } from "#svelte/nodes/quote/extension.ts";
 import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
+import { getSvelteTableExtensions } from "#svelte/nodes/table/extension.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
@@ -48,6 +49,7 @@ export interface CommentsPresetConfig {
   onEmptyEscape?: () => boolean;
   allowUploads?: boolean;
   mentions?: boolean;
+  tables?: boolean;
   contexts: Contexts;
 }
 
@@ -115,11 +117,12 @@ export const getResolutionNotePreset = (
 };
 
 export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
-  const { contexts, allowUploads = true } = config;
+  const { contexts, allowUploads = true, tables = true } = config;
 
   return [
     ...getResolutionNotePreset(config, { referenceBlocks: true }),
     Poll.configure({ contexts }),
+    ...(tables ? getSvelteTableExtensions() : []),
     PasteImageLinks.configure({ adapter: getImageLinkAdapter(contexts) }),
     Image.configure({ contexts }),
     VideoMoment.configure({ contexts }),

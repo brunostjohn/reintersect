@@ -9,7 +9,10 @@ import type {
 } from "#svelte/nodes/externalReference/index.ts";
 import {
   type CallClip,
+  type CallClipIdentity,
   callClipHtml,
+  callClipQuoteNode,
+  callClipsHtml,
   ExternalReference,
   Quote,
 } from "@reintersect/tiptap/isomorphic";
@@ -17,9 +20,10 @@ import { Editor } from "@tiptap/core";
 import { Link } from "@tiptap/extension-link";
 import { Slice } from "@tiptap/pm/model";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Match, Option } from "effect";
+import { Array, Match, Option } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PasteCallClip, readCallClip } from "./pasteCallClip";
+import { QuotePaste } from "#svelte/nodes/quote/paste.ts";
+import { PasteCallClip, readCallClips } from "./pasteCallClip";
 
 const RECAP = "https://app.reintersect.com/circles/eng/conversation/post_1/call/call_1/summary";
 
@@ -48,6 +52,28 @@ const summary: CallClip = {
   text: "Northwind holds $18 a seat.",
 };
 
+const summaryItem: CallClip = {
+  source: { _tag: "app", url: RECAP },
+  title: "Pricing review",
+  body: {
+    _tag: "summary",
+    target: { _tag: "item", topic: 0, item: 1 },
+    lines: ["Northwind holds $18 a seat if the pilot starts in October."],
+  },
+  text: "Northwind holds $18 a seat if the pilot starts in October.",
+};
+
+const identity: CallClipIdentity = {
+  origin: "https://app.reintersect.com",
+  callId: "call_1",
+  postId: "post_1",
+  teamSlug: "eng",
+  title: "Pricing review",
+  timelineOriginMs: 1_790_000_000_000,
+};
+
+const QUOTE_COPY = callClipsHtml({ clips: [transcript, summaryItem], identity });
+
 const callDetails = (access: "full" | "restricted"): ExternalReferenceDetails =>
   access === "full"
     ? {
@@ -71,6 +97,23 @@ const callDetails = (access: "full" | "restricted"): ExternalReferenceDetails =>
         description: null,
       };
 
+const pasteEvent = (html: string, text: string) => {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+
+  Object.defineProperty(event, "clipboardData", {
+    value: {
+      files: [],
+      getData: (type: string) =>
+        Match.value(type).pipe(
+          Match.when("text/html", () => html),
+          Match.when("text/plain", () => text),
+          Match.orElse(() => ""),
+        ),
+    },
+  });
+  return event;
+};
+
 const editors: Editor[] = [];
 
 interface SetupOptions {
@@ -85,32 +128,27 @@ const setup = ({ adapter, quotes = true }: SetupOptions) => {
       StarterKit.configure({ link: false }),
       Link,
       ExternalReference().baseNodeCreate(),
-      ...(quotes ? [Quote().baseNodeCreate()] : []),
+      ...(quotes ? [Quote().baseNodeCreate(), QuotePaste] : []),
       PasteCallClip.configure({ adapter }),
     ],
     content: "<p></p>",
   });
   editors.push(editor);
 
-  const paste = (html: string, text = "") => {
-    const event = new Event("paste", { cancelable: true });
-
-    Object.defineProperty(event, "clipboardData", {
-      value: {
-        getData: (type: string) =>
-          Match.value(type).pipe(
-            Match.when("text/html", () => html),
-            Match.when("text/plain", () => text),
-            Match.orElse(() => ""),
-          ),
-      },
-    });
-    return editor.view.someProp("handlePaste", (handler) =>
-      handler(editor.view, event as ClipboardEvent, Slice.empty),
+  const paste = (html: string, text = "") =>
+    editor.view.someProp("handlePaste", (handler) =>
+      handler(editor.view, pasteEvent(html, text) as ClipboardEvent, Slice.empty),
     );
+  const pasteIntoView = (html: string, text = "") => {
+    editor.view.dom.dispatchEvent(pasteEvent(html, text));
   };
 
-  return { editor, paste, types: () => (editor.getJSON().content ?? []).map(({ type }) => type) };
+  return {
+    editor,
+    paste,
+    pasteIntoView,
+    types: () => (editor.getJSON().content ?? []).map(({ type }) => type),
+  };
 };
 
 const resolver = () => {
@@ -139,13 +177,61 @@ afterEach(() => {
   });
 });
 
-describe("readCallClip", () => {
-  it("reads the clip a recap copy wrote and ignores other HTML", () => {
+describe("readCallClips", () => {
+  it("reads every clip a recap copy wrote, in order, and ignores other HTML", () => {
     const event = (html: string) =>
       ({ clipboardData: { getData: () => html } }) as unknown as ClipboardEvent;
 
-    expect(readCallClip(event(callClipHtml(transcript)))).toStrictEqual(Option.some(transcript));
-    expect(readCallClip(event("<p>Hello</p>"))).toStrictEqual(Option.none());
+    expect(readCallClips(event(callClipHtml(transcript)))).toStrictEqual(Option.some([transcript]));
+    expect(readCallClips(event(QUOTE_COPY))).toStrictEqual(Option.some([transcript, summaryItem]));
+    expect(readCallClips(event("<p>Hello</p>"))).toStrictEqual(Option.none());
+  });
+});
+
+describe("pasting a quote-native call copy", () => {
+  it("lands one quote per clip at once where the composer has quotes", async () => {
+    const { adapter } = resolver();
+    const { editor, paste, pasteIntoView, types } = setup({ adapter });
+
+    expect(paste(QUOTE_COPY)).toBeFalsy();
+
+    pasteIntoView(QUOTE_COPY, "Pricing review");
+    await settle();
+
+    const [first, second] = editor.getJSON().content ?? [];
+
+    expect(types()).toStrictEqual(["quote", "quote", "paragraph"]);
+    expect(first).toEqual(Option.getOrThrow(callClipQuoteNode({ clip: transcript, identity })));
+    expect(second).toEqual(Option.getOrThrow(callClipQuoteNode({ clip: summaryItem, identity })));
+    expect(adapter.resolve).not.toHaveBeenCalled();
+  });
+
+  it("keeps the words, links and later chips where the composer has no quotes", async () => {
+    const { adapter, pending } = resolver();
+    const { editor, paste, types } = setup({ adapter, quotes: false });
+
+    expect(paste(QUOTE_COPY)).toBe(true);
+    expect(types()).toStrictEqual([
+      "blockquote",
+      "paragraph",
+      "blockquote",
+      "paragraph",
+      "paragraph",
+    ]);
+
+    pending.resolve(callDetails("full"));
+    await settle();
+
+    const chips = Array.flatMap(nodesOf(editor.getJSON().content, "paragraph"), (paragraph) =>
+      nodesOf(paragraph.content, "externalReference"),
+    );
+
+    expect(adapter.resolve).toHaveBeenCalledOnce();
+    expect(chips.map((chip) => chip.attrs?.url)).toStrictEqual([
+      `${RECAP}?segment=4`,
+      `${RECAP}?item=item%3A0.1`,
+    ]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledOnce();
   });
 });
 
@@ -205,6 +291,7 @@ describe("pasting a call recap clip", () => {
       provider: "reintersect",
       source: "paste_recap",
       display: "chip",
+      url: RECAP,
     });
   });
 

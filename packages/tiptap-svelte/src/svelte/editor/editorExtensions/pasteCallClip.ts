@@ -9,11 +9,13 @@ import {
   callClipHref,
   callClipRichContent,
   decodeCallClip,
+  isQuoteClipboardHtml,
+  QUOTE_CLIPBOARD_SELECTOR,
 } from "@reintersect/tiptap/isomorphic";
 import { Extension } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
-import { Array, Option } from "effect";
+import { Array, Option, pipe } from "effect";
 import { resolveCallUrl } from "./callReferenceResolve";
 
 interface PasteCallClipOptions {
@@ -39,19 +41,29 @@ interface PlacedRange {
 
 export const pastedCallClipKey = new PluginKey<TrackedClips>("pastedCallClips");
 
-export const readCallClip = (event: ClipboardEvent) => {
-  const html = event.clipboardData?.getData("text/html") ?? "";
+const clipboardDocument = (event: ClipboardEvent) =>
+  pipe(
+    Option.fromNullable(event.clipboardData?.getData("text/html")),
+    Option.filter((html) => html.includes(CALL_CLIP_ATTRIBUTE) && typeof DOMParser !== "undefined"),
+    Option.map((html) => new DOMParser().parseFromString(html, "text/html")),
+  );
 
-  if (!html.includes(CALL_CLIP_ATTRIBUTE) || typeof DOMParser === "undefined") {
-    return Option.none<CallClip>();
-  }
+const clipsIn = (clipboard: Document) =>
+  pipe(
+    Array.fromIterable(clipboard.body.querySelectorAll(`[${CALL_CLIP_ATTRIBUTE}]`)),
+    Array.map((element) => decodeCallClip(element.getAttribute(CALL_CLIP_ATTRIBUTE) ?? "")),
+    Option.all,
+    Option.filter(Array.isNonEmptyArray),
+  );
 
-  const marked = new DOMParser()
-    .parseFromString(html, "text/html")
-    .body.querySelector(`[${CALL_CLIP_ATTRIBUTE}]`);
+const holdsQuoteRoot = (clipboard: Document) =>
+  Array.some(
+    Array.fromIterable(clipboard.body.querySelectorAll<HTMLElement>(QUOTE_CLIPBOARD_SELECTOR)),
+    isQuoteClipboardHtml,
+  );
 
-  return decodeCallClip(marked?.getAttribute(CALL_CLIP_ATTRIBUTE) ?? "");
-};
+export const readCallClips = (event: ClipboardEvent) =>
+  Option.flatMap(clipboardDocument(event), clipsIn);
 
 const supportOf = (schema: ProseMirrorSchema) => ({
   quote: schema.nodes.quote !== undefined,
@@ -163,20 +175,24 @@ export const PasteCallClip = Extension.create<PasteCallClipOptions>({
     const { editor } = this;
     const { adapter } = this.options;
 
-    const upgrade = (clip: CallClip, token: symbol) => {
+    const upgrade = (clips: Array.NonEmptyReadonlyArray<CallClip>, token: symbol) => {
       const support = supportOf(editor.schema);
-      const url = clip.source._tag === "share" ? clip.source.url : callClipHref(clip);
+      const first = Array.headNonEmpty(clips);
+      const url = first.source._tag === "share" ? first.source.url : callClipHref(first);
       const scope = adapter?.scopeKey("reintersect");
 
       void resolveCallUrl(adapter, url).then((resolved) => {
         if (editor.isDestroyed) return;
 
-        const content = Option.flatMap(
-          Option.filter(
-            Option.fromNullable(resolved),
-            () => scope === adapter?.scopeKey("reintersect"),
+        const content = pipe(
+          Option.fromNullable(resolved),
+          Option.filter(() => scope === adapter?.scopeKey("reintersect")),
+          Option.flatMap(({ identity }) =>
+            Option.all(
+              Array.map(clips, (clip) => callClipRichContent({ clip, identity, support })),
+            ),
           ),
-          ({ identity }) => callClipRichContent({ clip, identity, support }),
+          Option.map(Array.flatten),
         );
         const upgraded = settleClip({ view: editor.view, token, content });
 
@@ -185,6 +201,7 @@ export const PasteCallClip = Extension.create<PasteCallClipOptions>({
             provider: "reintersect",
             source: "paste_recap",
             display: "chip",
+            url,
           });
         }
       });
@@ -195,16 +212,21 @@ export const PasteCallClip = Extension.create<PasteCallClipOptions>({
       new Plugin({
         props: {
           handlePaste(view, event) {
-            const clip = readCallClip(event);
             const { schema } = view.state;
-            const fallback = Option.flatMap(clip, (pasted) =>
+            const support = supportOf(schema);
+            const pasted = clipboardDocument(event);
+
+            if (support.quote && Option.exists(pasted, holdsQuoteRoot)) return false;
+
+            const clips = Option.flatMap(pasted, clipsIn);
+            const fallback = Option.flatMap(clips, (pastedClips) =>
               fragmentOf(
                 schema,
-                callClipFallbackContent({ clip: pasted, support: supportOf(schema) }),
+                Array.flatMap(pastedClips, (clip) => callClipFallbackContent({ clip, support })),
               ),
             );
 
-            if (Option.isNone(clip) || Option.isNone(fallback)) return false;
+            if (Option.isNone(clips) || Option.isNone(fallback)) return false;
 
             const token = Symbol("pastedCallClip");
             const { tr } = view.state;
@@ -217,7 +239,7 @@ export const PasteCallClip = Extension.create<PasteCallClipOptions>({
               .scrollIntoView();
             event.preventDefault();
             view.dispatch(tr);
-            upgrade(clip.value, token);
+            upgrade(clips.value, token);
             return true;
           },
         },

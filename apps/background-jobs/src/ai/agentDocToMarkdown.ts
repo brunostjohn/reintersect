@@ -1,6 +1,6 @@
 import type { QuoteCallSource } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
-import { getCallRecapPermalink } from "@reintersect/effect/schema";
+import { encodeCallSummaryTargetParam, getCallRecapPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import {
   decodeQuoteAttrs,
@@ -8,8 +8,9 @@ import {
   isQuoteNode,
   quoteCaption,
   serializeAgentMention,
+  tableToMarkdown,
 } from "@reintersect/tiptap/isomorphic";
-import { Either, Match, Option, Schema } from "effect";
+import { Array, Either, Match, Option, Schema } from "effect";
 
 const BLOCK_SEPARATOR = "\n\n";
 const BULLET_MARKER = "- ";
@@ -108,6 +109,11 @@ const inlineToMarkdown = (node: JSONContent): string => {
   return (node.content ?? []).map(inlineToMarkdown).join("");
 };
 
+const paragraphToMarkdown = (node: JSONContent) =>
+  (node.content ?? []).map(inlineToMarkdown).join("");
+
+const isTable = (node: JSONContent) => node.type === "table";
+
 const prefixFirstLine = (value: string, marker: string, continuation: string) => {
   const [first = "", ...rest] = value.split("\n");
 
@@ -123,13 +129,24 @@ const orderedListStart = (attrs: JSONContent["attrs"]) => {
   return typeof start === "number" ? start : 1;
 };
 
+const listItemBodyToMarkdown = (blocks: ReadonlyArray<JSONContent>) =>
+  blocks
+    .map((block, index) =>
+      Option.match(Array.get(blocks, index - 1), {
+        onNone: () => blockToMarkdown(block),
+        onSome: (previous) =>
+          `${isTable(previous) || isTable(block) ? BLOCK_SEPARATOR : "\n"}${blockToMarkdown(block)}`,
+      }),
+    )
+    .join("");
+
 const listToMarkdown = (node: JSONContent): string => {
   const start = orderedListStart(node.attrs);
 
   return (node.content ?? [])
     .map((item, index) => {
       const marker = node.type === "orderedList" ? `${start + index}. ` : BULLET_MARKER;
-      const body = (item.content ?? []).map(blockToMarkdown).join("\n");
+      const body = listItemBodyToMarkdown(item.content ?? []);
 
       return prefixFirstLine(body, marker, " ".repeat(marker.length));
     })
@@ -138,6 +155,22 @@ const listToMarkdown = (node: JSONContent): string => {
 
 const callSegmentsToken = ({ id, fromSeq, toSeq }: QuoteCallSource) =>
   fromSeq === toSeq ? `(call ${id}, [s${fromSeq}])` : `(call ${id}, [s${fromSeq}] to [s${toSeq}])`;
+
+interface CallRecapTokenOptions {
+  readonly callId: string;
+  readonly url: string;
+}
+
+const callRecapToken = ({ callId, url }: CallRecapTokenOptions) =>
+  Option.liftPredicate(
+    externalReferenceToken({
+      provider: "reintersect",
+      identifier: `call:${callId}`,
+      url,
+      title: null,
+    }),
+    (token) => token.length > 0,
+  );
 
 const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
   Either.getRight(decodeQuoteAttrs(attrs)).pipe(
@@ -152,15 +185,22 @@ const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
         ),
         Match.when({ kind: "call" }, (call) => Option.some(callSegmentsToken(call))),
         Match.when({ kind: "callMessage" }, ({ id, callId, postId, teamSlug }) =>
-          Option.liftPredicate(
-            externalReferenceToken({
-              provider: "reintersect",
-              identifier: `call:${callId}`,
-              url: getCallRecapPermalink({ origin: appUrl, callId, postId, teamSlug, message: id }),
-              title: null,
+          callRecapToken({
+            callId,
+            url: getCallRecapPermalink({ origin: appUrl, callId, postId, teamSlug, message: id }),
+          }),
+        ),
+        Match.when({ kind: "callSummary" }, ({ id, postId, teamSlug, target }) =>
+          callRecapToken({
+            callId: id,
+            url: getCallRecapPermalink({
+              origin: appUrl,
+              callId: id,
+              postId,
+              teamSlug,
+              item: encodeCallSummaryTargetParam(target),
             }),
-            (token) => token.length > 0,
-          ),
+          }),
         ),
         Match.exhaustive,
       ),
@@ -183,7 +223,8 @@ const quoteToMarkdown = (node: JSONContent) => {
 const blockToMarkdown = (node: JSONContent): string => {
   if (isQuoteNode(node)) return quoteToMarkdown(node);
   if (node.type === "bulletList" || node.type === "orderedList") return listToMarkdown(node);
-  if (node.type === "paragraph") return (node.content ?? []).map(inlineToMarkdown).join("");
+  if (node.type === "paragraph") return paragraphToMarkdown(node);
+  if (isTable(node)) return tableToMarkdown(node, paragraphToMarkdown);
   if (node.type === "referenceBlock") return externalReferenceToken(node.attrs);
   if (node.type === "video") return videoToken(node.attrs);
   if (node.type === "image") return imageToken(node.attrs);

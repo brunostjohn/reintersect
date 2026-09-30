@@ -728,3 +728,110 @@ img.ProseMirror-separator {
   :is(.rei-quote-author, .rei-quote-time, .rei-quote-note, .rei-quote-chevron) {
   @apply text-foreground;
 }
+
+.tiptapEditor .tableWrapper {
+  --table-frame: var(--thread-edge, hsl(var(--border) / 0.7));
+  --table-rule: var(--thread-rule, hsl(var(--border) / 0.6));
+  --table-surface: var(--thread-surface, hsl(var(--background)));
+  --table-header-fill: hsl(var(--foreground) / 0.04);
+  --table-shade: hsl(var(--foreground) / 0.09);
+  margin-block: 0.75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--table-frame);
+  border-radius: 0.5rem;
+  background:
+    linear-gradient(to right, var(--table-surface) 35%, transparent) left center / 2.5rem 100%
+    no-repeat local,
+    linear-gradient(to left, var(--table-surface) 35%, transparent) right center / 2.5rem 100%
+    no-repeat local,
+    linear-gradient(to right, var(--table-shade), transparent) left center / 0.875rem 100% no-repeat
+    scroll,
+    linear-gradient(to left, var(--table-shade), transparent) right center / 0.875rem 100% no-repeat
+    scroll;
+}
+
+.dark .tiptapEditor .tableWrapper {
+  --table-shade: hsl(var(--foreground) / 0.07);
+}
+
+.tiptapEditor .tableWrapper:first-child {
+  margin-top: 0;
+}
+
+.tiptapEditor .tableWrapper:last-child {
+  margin-bottom: 0;
+}
+
+.tiptapEditor .tableWrapper > table {
+  width: 100%;
+  margin: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-style: hidden;
+}
+
+.tiptapEditor .tableWrapper > table > tbody > tr > :is(td, th) {
+  --tiptap-paragraph-leading: 1.25rem;
+  --tiptap-paragraph-gap: 0.25rem;
+  position: relative;
+  box-sizing: border-box;
+  min-width: 1em;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--table-rule);
+  vertical-align: top;
+  text-align: start;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tiptapEditor .tableWrapper > table > tbody > tr > th {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: hsl(var(--foreground));
+  background-color: var(--table-header-fill);
+}
+
+.tiptapEditor .tableWrapper p.emoji-jumbo {
+  line-height: var(--tiptap-paragraph-leading);
+}
+
+.tiptapEditor .tableWrapper p.emoji-jumbo [data-type="emoji"] {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.tiptapEditor .tableWrapper p.emoji-jumbo [data-type="customEmoji"] {
+  --emoji-size: 1.375em;
+}
+
+.tiptapEditor .tableWrapper.ProseMirror-selectednode {
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.6);
+}
+
+.tiptapEditor .tableWrapper .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-color: hsl(var(--primary) / 0.1);
+  pointer-events: none;
+}
+
+.tiptapEditor .tableWrapper .column-resize-handle {
+  position: absolute;
+  top: -1px;
+  right: -1.5px;
+  bottom: -1px;
+  z-index: 3;
+  width: 2px;
+  background-color: hsl(var(--primary));
+  pointer-events: none;
+}
+
+.tiptapEditor.resize-cursor,
+.tiptapEditor .resize-cursor {
+  cursor: col-resize;
+}

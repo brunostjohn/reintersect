@@ -35,18 +35,30 @@ leaves instead, so the guest page evaluates only what it renders:
   and row size estimates, and `./fixtures` for tests and stories (`RECAP_SUMMARY_FIXTURES` holds a
   summary per purpose, a mixed call and a notes-only call).
 - `./clipboard` for copying under the recap chrome: the `recapCopy(options)` attachment for a
-  recap's root (the member recap; the share page writes no clips), `recapClipOfRange` (a selection to a
-  call clip: transcript words, chat words, or text anchored to the recap), and the transcript quote
-  helpers `readRecapSelection` and `recapTranscriptQuote` the member recap's selection toolbar also
-  uses. `RecapChatRow` marks each row `data-recap-message` and `RecapChatBody` its body
-  `data-recap-message-body` so a selection can find its message. See
+  recap's root (the member recap and the dashboard's live call chat; the share page writes no
+  clips), `recapClipsOfRange` (a selection to one call clip per run of units: transcript words,
+  one chat message's words, summary lines, or text anchored to the recap),
+  `recapClipboardHtml({ clips, call })` (the `text/html` flavour through `callClipsHtml`,
+  quote-native when `recapCallIdentity(call)` can place the call), `recapMessageAnchor`, and the transcript quote
+  helpers `readRecapSelection` and `recapTranscriptQuote`. `RecapChatRow` marks each row
+  `data-recap-message` and `RecapChatBody` its body `data-recap-message-body` (a body with
+  `data-anchor-kind="callMessage"` also counts) so a selection can find its message. See
   [Calls: Copying from a recap](/architecture/calls#copying-from-a-recap).
+- The summary's DOM contract, exported from the root: each quotable unit carries
+  `data-recap-target` (`RECAP_TARGET_ATTRIBUTE`, spread with `recapTargetAttributes(target)`, the
+  encoded `CallSummaryTarget`), its quotable text sits in `data-recap-text` elements
+  (`RECAP_TEXT_ATTRIBUTE`), and chrome inside such text, like the time chips, is marked
+  `data-recap-text-skip` (`RECAP_TEXT_SKIP_ATTRIBUTE`). The overview, item rows, next steps, and
+  offer rows carry it here; the dashboard's debrief lede, annotations, and carried rows carry it
+  too. A summary clip takes the first unit's target and one line per `data-recap-text` field in
+  the selection, snapped to word boundaries.
 
 Inside the package, files import their siblings directly and reach other workspace packages only
 through leaves: the `@reintersect/ui/components/*` components, `@reintersect/ui/utils`,
 `./isMobile`, `./overflowFade` and `./customEmojiImage`,
-`@reintersect/tiptap-svelte/customEmojiAdapter`, and `@reintersect/effect/schema/reactionKey` and
-`./schema/callChatReaction`. Never the `@reintersect/ui`, `@reintersect/tiptap-svelte` or
+`@reintersect/tiptap-svelte/customEmojiAdapter`, `@reintersect/effect/schema/reactionKey` and
+`./schema/callChatReaction`, and `@reintersect/effect/schema/externalReferences` for the summary
+targets. Never the `@reintersect/ui`, `@reintersect/tiptap-svelte` or
 `@reintersect/effect/schema` barrels: the TipTap Svelte barrel reaches Zero through its interactive
 custom emoji node, and the schema barrel reaches `@reintersect/database`, neither of which a guest
 page may load.
@@ -75,7 +87,11 @@ Without them the document is summary only: no panel, no phone links, and no `onC
   column the header shows quiet "Transcript · Chat" text links under the people row
   (`RecapPanelLinks`). A summary time chip opens the transcript at that line, and `focusSeq`,
   `focusMessageId` or `initialPane` open it on a permalink. Each of those is re-read when it
-  changes, so a host can set it late.
+  changes, so a host can set it late. `focusItem` (a `CallSummaryTarget`, from `?item=`) lands on
+  a summary item instead: it closes the panel when it is a sheet, `RecapSummary` switches a
+  filtered view to All when the item is not showing, and `landOnRecapTarget` (`recapLanding.ts`)
+  waits up to 10 seconds for the `data-recap-target` element to render, scrolls it to the centre,
+  and pulses the permalink ring on it.
 - **Docked on wide screens.** At a document width of 60rem (`DOCK_MIN_PX`, 960) and up, the panel
   docks beside the column: 24rem wide, 2.5rem from it, a hairline on its left, `position: sticky`
   at the page scroller's top with the scroller's height (`RecapDock` measures `pageScroller` and

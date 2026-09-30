@@ -13,7 +13,7 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
 
 - Every user-visible string in this package (placeholders, slash-menu titles, bubble-menu labels,
   toasts, aria labels, card text) lives in `packages/copy/messages/en/editor.json`,
-  `editor-references.json` or `mentions.json` and is rendered through `m.<key>()` from
+  `editor-references.json`, `editor-tables.json` or `mentions.json` and is rendered through `m.<key>()` from
   `@reintersect/copy/messages`. Load the `app-copy` skill before adding copy; `pnpm lint:copy`
   fails on hardcoded literals here.
 - Messages are locale-static, so the static-render cache assumption (contexts never affect
@@ -56,6 +56,11 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
   New node views must respect the gate and must not change their box when it flips. Static
   reference and quote nodes may subscribe to their read-only Zero metadata queries so the
   source is ready before interaction; keep timers, mutation triggers, and event listeners gated.
+- Embeds and any other iframe follow the same rule. The static variant (`StaticReferenceBlock`
+  renders `EmbedBlock` with `interactive={false}`) mounts no iframe, no `IntersectionObserver`,
+  no timer, and no `message` listener, and shows a same-size placeholder instead: the poster
+  without its play button, or the skeleton at the player's height. Only the interactive variant
+  loads the provider frame.
 - When adding a node type, add both the static component and the interactive node view, and keep
   their DOM parity verified in the visual comparison flows before shipping.
 - Static rendering is cached in `src/svelte/staticRenderer/staticRenderCache.ts`: preset

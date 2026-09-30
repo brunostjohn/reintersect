@@ -1,3 +1,4 @@
+export type { RecapClipsOfRangeOptions } from "./recapClip";
 export type {
   RecapClipCall,
   RecapCopyOptions,
@@ -6,8 +7,8 @@ export type {
   RecapTranscriptQuote,
   RecapTranscriptSelection,
 } from "./types";
-export { recapClipOfRange, recapMessageAnchor } from "./recapClip";
-export { recapCopy } from "./recapCopy";
+export { recapClipsOfRange, recapMessageAnchor } from "./recapClip";
+export { recapCallIdentity, recapClipboardHtml, recapCopy } from "./recapCopy";
 export {
   RECAP_TRANSCRIPT_SELECTOR,
   readRecapRangeSlices,

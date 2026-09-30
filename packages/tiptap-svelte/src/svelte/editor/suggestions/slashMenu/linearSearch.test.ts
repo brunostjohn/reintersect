@@ -319,6 +319,7 @@ it("inserts the shared enriched reference from a keyboard selection", async () =
     provider: "linear",
     source: "search",
     display: "chip",
+    url: issue.url,
   });
 });
 

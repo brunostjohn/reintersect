@@ -14,6 +14,7 @@
     phase: VideoPhase;
     playbackId?: string | null;
     tokens?: VideoTokens | null;
+    src?: string | null;
     posterUrl?: string | null;
     blurhash?: string | null;
     startAtMs?: number;
@@ -33,6 +34,7 @@
     phase,
     playbackId = null,
     tokens = null,
+    src = null,
     posterUrl = null,
     blurhash = null,
     startAtMs,
@@ -50,9 +52,13 @@
     mediaElementsLoaded() ? "loaded" : "loading",
   );
 
-  const playable = $derived(
-    phase === "ready" && playbackId && tokens ? { playbackId, tokens } : null,
-  );
+  const source = $derived.by(() => {
+    if (phase !== "ready") return null;
+    if (src) return { kind: "file", src } as const;
+    if (playbackId && tokens) return { kind: "mux", playbackId, tokens } as const;
+
+    return null;
+  });
 
   onMount(() => {
     if (elements === "loaded") return;
@@ -79,10 +85,9 @@
     style:aspect-ratio="var(--ar)"
   >
     {#if phase === "ready" && elements !== "failed"}
-      {#if playable && elements === "loaded"}
+      {#if source && elements === "loaded"}
         <VideoMedia
-          playbackId={playable.playbackId}
-          tokens={playable.tokens}
+          {source}
           {posterUrl}
           {startAtMs}
           {controller}

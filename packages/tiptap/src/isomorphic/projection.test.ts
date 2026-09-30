@@ -305,3 +305,98 @@ describe("link projection", () => {
     });
   });
 });
+
+const tableDocument: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "table",
+      content: [
+        {
+          type: "tableRow",
+          content: [
+            { type: "tableHeader", content: [textParagraphNode("Owner")] },
+            { type: "tableHeader", content: [textParagraphNode("Status")] },
+          ],
+        },
+        {
+          type: "tableRow",
+          content: [
+            {
+              type: "tableCell",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "mention",
+                      attrs: { itemType: "person", id: "member-1", text: "Fabia" },
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "tableCell",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Ship" },
+                    { type: "hardBreak" },
+                    { type: "text", text: "it" },
+                  ],
+                },
+                textParagraphNode("today"),
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const fabia = {
+  type: "mention",
+  attrs: { itemType: "person", id: "member-1", text: "Fabia", emoji: null, contextLabel: null },
+};
+
+describe("table projection", () => {
+  it("writes each row as a line with cells joined by pipes and keeps mentions typed", () => {
+    expect(projectDocumentSegments(tableDocument)).toEqual([
+      { type: "text", text: "Owner" },
+      { type: "text", text: " | " },
+      { type: "text", text: "Status" },
+      { type: "text", text: "\n" },
+      fabia,
+      { type: "text", text: " | " },
+      { type: "text", text: "Ship" },
+      { type: "text", text: " " },
+      { type: "text", text: "it" },
+      { type: "text", text: " " },
+      { type: "text", text: "today" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("previews rows as lines and bolds the header cells", () => {
+    const plain = { bold: false, italic: false, strike: false, code: false };
+    const bold = { ...plain, bold: true };
+
+    expect(projectPreviewSegments(tableDocument)).toEqual([
+      { type: "text", text: "Owner", marks: bold },
+      { type: "text", text: " | ", marks: plain },
+      { type: "text", text: "Status", marks: bold },
+      { type: "text", text: "\n", marks: plain },
+      fabia,
+      { type: "text", text: " | ", marks: plain },
+      { type: "text", text: "Ship", marks: plain },
+      { type: "text", text: " ", marks: plain },
+      { type: "text", text: "it", marks: plain },
+      { type: "text", text: " ", marks: plain },
+      { type: "text", text: "today", marks: plain },
+      { type: "text", text: "\n", marks: plain },
+    ]);
+  });
+});

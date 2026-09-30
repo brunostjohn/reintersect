@@ -222,9 +222,53 @@ describe("markdownToDocument", () => {
     }),
   );
 
-  it.effect("turns a GFM table into a codeBlock", () =>
+  it.effect("turns a GFM table into a table with a header row, alignment and inline marks", () =>
     Effect.gen(function* () {
-      const table = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+      const document = yield* toPost(
+        "| Metric | Value |\n| --- | ---: |\n| **Revenue** | 10<br>net |\n| Churn |  |",
+      );
+      const cell = (type: string, content: JSONContent[], align: string | null = null) => ({
+        type,
+        attrs: { colspan: 1, rowspan: 1, colwidth: null, align },
+        content: [paragraph(...content)],
+      });
+
+      expect(blocks(document)).toEqual([
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                cell("tableHeader", [text("Metric")]),
+                cell("tableHeader", [text("Value")], "right"),
+              ],
+            },
+            {
+              type: "tableRow",
+              content: [
+                cell("tableCell", [text("Revenue", [{ type: "bold" }])]),
+                cell("tableCell", [text("10"), { type: "hardBreak" }, text("net")], "right"),
+              ],
+            },
+            {
+              type: "tableRow",
+              content: [cell("tableCell", [text("Churn")]), cell("tableCell", [], "right")],
+            },
+          ],
+        },
+      ]);
+    }),
+  );
+
+  it.effect("keeps a table over the column limit as a codeBlock", () =>
+    Effect.gen(function* () {
+      const columns = Array.from({ length: 21 }, (_, index) => `c${index}`);
+      const table = [
+        `| ${columns.join(" | ")} |`,
+        `| ${columns.map(() => "---").join(" | ")} |`,
+        `| ${columns.map(() => "1").join(" | ")} |`,
+      ].join("\n");
       const document = yield* toPost(table);
 
       expect(blocks(document)).toEqual([
@@ -318,7 +362,7 @@ describe("markdownToDocument", () => {
   it.effect("produces content valid for both posts and comments", () =>
     Effect.gen(function* () {
       const markdown =
-        "# Title\n\n> quote\n\n1. a\n   - b\n\n```js\nx\n```\n\n---\n\n[**`l`**](http://x.io) ***x***";
+        "# Title\n\n> quote\n\n1. a\n   - b\n\n```js\nx\n```\n\n---\n\n[**`l`**](http://x.io) ***x***\n\n| a | b |\n| :-- | --- |\n| 1 | 2<br/>3 |";
 
       for (const type of ["posts", "comments"] as const) {
         const document = yield* markdownToDocument({ markdown, type });

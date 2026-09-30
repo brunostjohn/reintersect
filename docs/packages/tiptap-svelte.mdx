@@ -5,7 +5,7 @@ description: "Reference for @reintersect/tiptap-svelte: the Svelte editor, node 
 
 `packages/tiptap-svelte` is the Svelte Tiptap editor package: editor components, node views, suggestion UI, static rendering, and clipboard handling. Platform-neutral schemas, validators, content helpers, and server conversion live in [`@reintersect/tiptap`](/packages/tiptap), which this package depends on, never the reverse. It may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive surfaces; those imports must never move into the core package.
 
-Editor copy (placeholders, slash-menu items, bubble-menu labels, toasts, aria labels, mention and reference card text) is not written in this package: it lives in [`@reintersect/copy`](/packages/copy) under `editor.json`, `editor-references.json` and `mentions.json`, and components call `m.<key>()` from `@reintersect/copy/messages`.
+Editor copy (placeholders, slash-menu items, bubble-menu labels, toasts, aria labels, mention and reference card text) is not written in this package: it lives in [`@reintersect/copy`](/packages/copy) under `editor.json`, `editor-references.json`, `editor-tables.json` and `mentions.json`, and components call `m.<key>()` from `@reintersect/copy/messages`.
 
 File and image node wrappers derive their forwarded props from the rendered components with
 `ComponentProps`. Image natural-size state remains owned by the wrapper, so callers do not supply
@@ -77,6 +77,44 @@ layouts; `Tiptap/Poll/Author` exercises
 deadline, close/reopen, first-response locks, and rejected responses. `Dashboard/Circles/Edit
 post polls` and `Edit reply polls` cover confirmation, pending saves, and retained drafts after
 rejection. The additive in-context playground is described in [Database](/packages/database).
+
+## Tables
+
+The core package owns the [table nodes and limits](/packages/tiptap#tables); `nodes/table` owns
+editing. `getSvelteTableExtensions()` is the resizable node set plus `TableEditing` and
+`TablePaste`. `getCommentsPreset` and `getPostsPreset` install it through their `tables` option.
+Comments default to `true`; posts default to `referenceBlocks`, so the decisions preset
+(`referenceBlocks: false`) has no tables. `createTiptap` passes `TiptapConfig.tables` to the preset
+and appends `TiptapConfig.extensions` after the preset's own, which is how the call chat composer
+turns tables off and adds `CallChatQuotes`.
+
+- **Inserting.** `/table` inserts a 3 by 3 table with a header row. The slash item appears only
+  where the schema has tables and the cursor is outside one (`canInsertTable`).
+- **Limits while editing.** `TableEditing` binds Tab to the next cell; in the last cell it adds a
+  row, or toasts "Tables hold up to 200 rows and 20 columns" at the limit. Its `tableLimits` plugin
+  drops any transaction that takes a table further past 200 rows, 20 columns, or a span of 20, and
+  `tableColumnWidthClamp` clamps a resized column to 40 to 1200 pixels.
+- **Paste.** `TablePaste` (priority 1050) crops a pasted table to 200 rows and 20 columns, resets
+  invalid spans to 1, and toasts when rows or columns were left out. Cells pasted into a table are
+  cropped to the room right and below the selected cell. A paste that holds both a table and files
+  inserts the table instead of uploading the files. Markdown tables pasted as plain text become
+  tables where the schema has them (see [Clipboard round-trip](#clipboard-round-trip)).
+- **Table bar.** `Tiptap.svelte` mounts `TableBar` and `TableEdgeAdd` in editable `posts` and
+  `comments` editors. `TableBar` is a floating toolbar that follows the table holding the
+  selection while the editor or the bar has focus: Row and Column menus (insert either side,
+  delete), Header row, Merge cells, Split cell, and Delete table, with inserts disabled at the
+  limits. It hides while the format bubble menu shows a text range, and the bubble menu hides on a
+  cell selection. Alt+F10 in the editor moves focus to the bar's first control.
+- **Edge strips.** `TableEdgeAdd` shows "Add column" and "Add row" strips on the right and bottom
+  edges of the hovered table. They keep the editor selection on press and are disabled, with the
+  limit message as their tooltip, at the limits.
+- **Copy.** `canonicalizeTables` removes table chrome (`data-table-chrome` and the column resize
+  handles) and the `.tableWrapper`; plain text is one row per line with tab-separated cells, and a
+  selection inside one cell copies only its content.
+
+`tiptap.css` lets `.tableWrapper` scroll sideways with edge shadows and paints the frame and rules
+from `--thread-edge`, `--thread-rule`, and `--thread-surface`, so a table in a muted reply thread
+matches polls and reference blocks. Copy lives in `editor-tables.json`.
 
 ## Pasted image links
 
@@ -307,13 +345,18 @@ observed cooldown per connection-aware scope and checks it before both search an
 so changing query/filter or opening another issue cannot bypass the same browser's cooldown.
 Fresh cache hits still work. This is browser-local coordination, not a distributed quota limiter.
 
-The optional `onReferenceInserted({ provider, source, display, method? })` adapter callback reports a
-successful editor transaction. `source` is `paste_url`, `paste_identifier`, or `search`, `display`
-is the form it landed in (`link`, `chip`, or `block`), and `method` says how the paste menu was
-settled (`keyboard`, `pointer`, `escape`, `outside`, or `typed_through`); URL enrichment does
-not report a second insertion. Identifier pastes that fail, are undone, or are edited away before
-resolution report nothing. The dashboard owns the `external_reference_inserted` event and sends
-only provider and source. It measures insertion into a draft, not a published message or a completed agent task.
+The optional `onReferenceInserted({ provider, source, display, method?, url })` adapter callback
+reports a successful editor transaction. `source` is `paste_url`, `paste_identifier`, `paste_recap`,
+or `search`, `display` is the form it landed in (`link`, `chip`, or `block`), `method` says how the
+paste menu was settled (`keyboard`, `pointer`, `escape`, `outside`, or `typed_through`), and `url`
+is the reference's link; URL enrichment does not report a second insertion. Identifier pastes that
+fail, are undone, or are edited away before resolution report nothing.
+`onReferenceDisplayChanged({ provider, from, to, url })` reports a switch between link, chip and
+block, and `onReferenceEmbedPlayed({ embed })` reports a press on a video embed's poster. The
+dashboard owns the `external_reference_inserted`, `reference_display_changed` and
+`reference_embed_played` events; it never captures the URL, only the closed `embed` provider that
+`parseEmbedUrl` finds in a `web` link. It measures insertion into a draft, not a published message
+or a completed agent task.
 Copied existing nodes are preserved by the native clipboard path, not counted as new conversions.
 
 Zero supplies both the connection metadata the search and paste scopes are built from and the
@@ -584,6 +627,30 @@ posts and comments presets; the decisions preset passes `referenceBlocks: false`
 `getCommentsPreset` turns them on through the same `{ referenceBlocks }` option of
 `getResolutionNotePreset`, which the resolution-note editor calls without it and so keeps chips only.
 
+**Live embeds.** A `web` block whose url (or crawled url) `parseEmbedUrl` from
+`@reintersect/effect/schema/embeds` recognises renders `EmbedBlock` (`nodes/referenceBlock/embed/`)
+instead of the card; chips and links stay as they are.
+
+- **Video** (YouTube, Loom, Screen Studio): a poster in the video's aspect box (portrait capped at
+  520px tall) with a play button and a source link. The poster is the crawled image, else the
+  provider thumbnail (YouTube's ladder down to the letterboxed `hqdefault`, Loom's session
+  thumbnail, or the backend's Screen Studio poster). Play reports `onReferenceEmbedPlayed` and
+  swaps in the provider iframe with autoplay (`youtube-nocookie.com` for YouTube). Screen Studio
+  has no iframe: `EmbedScreenStudioPlayer` plays the file from
+  `GET /link/embed/screen-studio/:shareId/video` in `VideoSurface` with its `src` prop.
+- **Audio** (Spotify, Apple Music): a fixed-height iframe that loads once the block is within 600px
+  of the viewport, over a skeleton until it loads.
+- **Social** (X, Instagram): an iframe that sizes itself from the provider's resize `postMessage`,
+  accepted only from the provider's origin and the frame's own window. It starts at the last
+  measured height for the url, else 420 or 640, and falls back to the web card (or a plain link)
+  when no height arrives within 8 seconds. X follows the page theme.
+
+Every iframe is sandboxed per provider. While editing, the block keeps `ReferenceBlockMenu` (a
+floating button on a video, a header row on audio and social), and a Screen Studio file that fails
+to play falls back to the web card or a plain link. `StaticReferenceBlock` renders `EmbedBlock` with
+`interactive={false}`: the same frame and box, a poster with no play button, or the skeleton, and no
+iframe, observer, timer, or message listener, so the gate flip never changes the block's size.
+
 **The paste menu.** Three paste plugins run in priority order. `PasteExternalReferenceLinks` (1110)
 turns a pasted identifier such as `REI-123` into a chip; in posts and comments it runs with
 `urls: false`, so urls are left for the menu. `PasteMentionLinks` (1100) turns a person or circle url
@@ -592,8 +659,9 @@ alone. `PasteReferenceMenu` (1090) takes what is left: `parseReferencePaste` acc
 http or https url, or one anchor whose text is its own url, and never Reintersect's own clipboard
 HTML. The plugin inserts the linked text in one transaction, starts the resolve, and opens
 `ReferencePasteMenu` (`role="menu"`, "Paste link as") on desktop or `ReferencePasteSheet` with 44 px
-rows on a phone, with **Paste as chip** highlighted, or **Paste as block** for a call link pasted
-alone on an empty line (`OpenReferencePaste.preferred`). Choosing a row applies
+rows on a phone, with **Paste as chip** highlighted, or **Paste as block** for a call link or an
+embeddable web link (one `parseEmbedUrl` recognises) pasted alone on an empty line
+(`OpenReferencePaste.preferred`). Choosing a row applies
 `replaceRangeWithReference`; a pending provider url waits for its resolve and stays a link if it
 fails. A recap share link has no target until `adapter.resolveCallShare` names the call
 (`resolveSharedCall` in `callReferenceResolve.ts`, only with full access); one that does not
@@ -601,13 +669,17 @@ resolve closes the menu and stays a link. With `urls: true` (messages, agent pro
 `PasteExternalReferenceLinks` also turns a single call, recap or share link into a call chip that
 keeps its anchor once the call resolves with full access.
 
-**Pasted call clips.** `PasteCallClip` (priority 1200, in the posts, comments, messages and agent
-prompt presets) reads the `data-rei-call-clip` marker a recap copy writes (`readCallClip`), lands
-`callClipFallbackContent` as whole blocks (replacing an empty paragraph or after the current block),
-tracks that range in its own plugin state, and asks `resolveCallUrl` who can open the call. Only an
-untouched range and an answer with full access swap in `callClipRichContent`, outside the undo
-history; anything else leaves the words and the link. A chip that lands this way reports
-`onReferenceInserted({ provider: "reintersect", source: "paste_recap", display: "chip" })`. See
+**Pasted call clips.** A member recap or live call chat copy writes each quotable clip as a quote
+clipboard root (`callClipsHtml`). In a composer with quotes (posts and comments), `PasteCallClip`
+steps aside when the clipboard holds such a root, and the quote node's own parse rule turns it
+into a real `quote` in the same paste, with no network round trip; `QuotePaste` then inserts one
+or more pasted quotes as blocks. Otherwise `PasteCallClip` (priority 1200, in the posts, comments,
+messages and agent prompt presets) reads every `data-rei-call-clip` marker (`readCallClips`), lands
+`callClipFallbackContent` for each as whole blocks (replacing an empty paragraph or after the
+current block), tracks that range in its own plugin state, and asks `resolveCallUrl` who can open
+the call. Only an untouched range and an answer with full access swap in `callClipRichContent`,
+outside the undo history; anything else leaves the words and the link. A chip that lands this way
+reports `onReferenceInserted({ provider: "reintersect", source: "paste_recap", display: "chip", url })`. See
 [Calls: Copying from a recap](/architecture/calls#copying-from-a-recap). Enter in a reply while the menu is open never sends. The link bubble's
 `LinkPopoverBlock` offers Show as chip and Show as block for any link that classifies.
 
@@ -624,8 +696,9 @@ editor after the plugin view exists and holds it back while this editor has a su
 the selection sits inside the link; `MaybeStaticContent` mounts it for rendered posts, comments, and
 decisions.
 
-**Adapter additions.** `onReferenceDisplayChanged({ provider, from, to })` reports a switch between
-link, chip, and block; `onReferencePreviewOpened({ provider, surface: "chip" })` reports an editor
+**Adapter additions.** `onReferenceDisplayChanged({ provider, from, to, url })` reports a switch
+between link, chip, and block; `onReferenceEmbedPlayed({ embed })` reports a press on a video
+embed's poster; `onReferencePreviewOpened({ provider, surface: "chip" })` reports an editor
 chip's preview opening, called by `ExternalReferenceNode`; `appOrigins` and `parseAppUrl(url)` let
 the paste path and the hover recognise the app's own conversation, decision, agent chat and call
 urls; `shareOrigins` and `resolveCallShare(url)` let them turn a recap share link into the call it
@@ -825,10 +898,10 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
   button while the editor is editable, and does not link the source.
 - **Paste.** `createQuote` also installs `QuotePaste` (`nodes/quote/paste.ts`). A copy from a
   post or reply body carries its quote source and anchor (see
-  [Clipboard round-trip](#clipboard-round-trip)); pasting it into an empty top-level paragraph
-  inserts a quote of the copied blocks, without nested quotes or media, followed by a paragraph
-  for the cursor. Anywhere else, or when nothing quotable remains, the copied content pastes
-  inline. Plain-text paste never quotes.
+  [Clipboard round-trip](#clipboard-round-trip)), and a recap or call chat copy writes one quote
+  root per clip; pasting into an empty top-level paragraph inserts every pasted quote as a block,
+  without nested quotes or media, followed by a paragraph for the cursor. Anywhere else, or when
+  nothing quotable remains, the copied content pastes inline. Plain-text paste never quotes.
 - **Read-only.** `interactiveNodeRenderers.quote` mounts `QuoteNode.svelte`, which renders
   `QuoteInteractive` when the row is interactive and the attrs decode, and `QuoteStatic`
   otherwise. Both go through `QuoteFrame.svelte`, so the static and interactive variants share
@@ -859,6 +932,13 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
   attrs alone, with no Zero query and no link. A `callMessage` source renders
   `QuoteCallMessage.svelte` ("Call chat · name · time"), linked to the recap's chat pane only while
   rich content is interactive; see [`@reintersect/tiptap`: Quote node](/packages/tiptap#quote-node).
+  A `callSummary` source renders `QuoteCallSummary.svelte` ("Call summary · title"). While rich
+  content is interactive, `QuoteCallSummaryLinked.svelte` reads `queries.calls.reference`, links to
+  the recap at the item (`quoteSourceHash`), and reads "Summary updated since quoted" when a quoted
+  line of an overview, item, or next step quote no longer appears in the call's current summary
+  (`callSummaryDrift.ts`). The editor and static rows render `QuoteCallSummaryFrame.svelte` with no
+  query and no link. The read-only renderer passes the node's JSON to `QuoteNode` so it can read
+  the quoted lines.
 
 `getQuoteNavigation`, `setQuoteNavigation`, and `QuoteNavigation` are exported from the package
 root.
@@ -903,7 +983,7 @@ Read-only content is rendered by different serializers than the live editor (`Ma
 - **Copy**: `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. Video posters are rewritten to the `renderHTML` div of the `video` node (`data-type="video"`, `data-id`, `data-title`, `data-size`, `data-mime-type`, `data-duration-ms`, `data-aspect-ratio`) and moment chips to a `span` with `data-type="videoMoment"`, `data-asset-id`, `data-time-ms`, and `data-label`; both carry the same `▶` text the node's `renderText` emits, so a copied video or moment pastes back as the node. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy. When a single-range selection sits inside one `[data-anchor-kind]` container (post and reply bodies), `quoteProvenanceFromRange` stamps the root with `data-quote-source` and `data-quote-anchor`, so the paste side can turn it into a quote; multi-range selections, unanchored containers, and passages over the anchor length limit keep the plain payload.
 - **Paste**: the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts` in the core package, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin, because third-party TipTap apps such as Granola stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s: stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
 
-Raw Markdown pasted as plain text into posts, comments, and messages is parsed by the official `@tiptap/markdown` extension through `PasteMarkdown`. HTML clipboard content keeps the existing HTML path. Explicit paste-as-plain-text bypasses Markdown conversion, and pastes into code blocks remain literal. Unsupported tables, raw HTML tokens, data-URL images, and schema-invalid parser output fall back to the original text for the entire paste, including when nested. Raw HTML tags and comments stay visible as text; the separate rich HTML clipboard path is unchanged. Text fallbacks retain the existing line-break handling and native inline paste rules, so syntax such as `**bold**` can still become bold. Tables, HTML, and image syntax inside code remain code. Heading levels 4 to 6 are clamped to level 3, including nested headings. Titles and agent prompts do not enable Markdown paste. Documents continue to be stored as Tiptap JSON. This formatting operation uses existing submit/save analytics rather than a separate clipboard event.
+Raw Markdown pasted as plain text into posts, comments, and messages is parsed by the official `@tiptap/markdown` extension through `PasteMarkdown`. HTML clipboard content keeps the existing HTML path. Explicit paste-as-plain-text bypasses Markdown conversion, and pastes into code blocks remain literal. GFM tables become tables where the schema has them (posts and comments), and a `<br>` inside a cell is allowed there; in other schemas a table falls back like the other unsupported syntax. Raw HTML tokens, data-URL images, and schema-invalid parser output fall back to the original text for the entire paste, including when nested. Raw HTML tags and comments stay visible as text; the separate rich HTML clipboard path is unchanged. Text fallbacks retain the existing line-break handling and native inline paste rules, so syntax such as `**bold**` can still become bold. Tables, HTML, and image syntax inside code remain code. Heading levels 4 to 6 are clamped to level 3, including nested headings. Titles and agent prompts do not enable Markdown paste. Documents continue to be stored as Tiptap JSON. This formatting operation uses existing submit/save analytics rather than a separate clipboard event.
 
 Use `contentToClipboardPayload(content, type)` with `writeClipboardPayload(payload)` when copied content must round-trip through a TipTap editor. The payload includes both `text/plain` and canonical `text/html`; mention attributes and other supported nodes are preserved in the HTML flavor.
 

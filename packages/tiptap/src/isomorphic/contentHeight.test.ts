@@ -11,11 +11,68 @@ import {
 } from "#isomorphic/contentHeight.ts";
 
 describe("estimateBlockHeight", () => {
+  it("sizes a table as a header row, 37px per body row and its frame", () => {
+    const row = { type: "tableRow", content: [{ type: "tableCell" }] };
+
+    expect(estimateBlockHeight({ type: "table", content: [row, row, row] }, DESKTOP_REGIME)).toBe(
+      44 + 2 * 37 + 8,
+    );
+    expect(estimateBlockHeight({ type: "table", content: [row] }, PHONE_REGIME)).toBe(52);
+    expect(estimateBlockHeight({ type: "table" }, DESKTOP_REGIME)).toBe(52);
+  });
+
   it("reserves a fixed height for a reference block on every regime", () => {
     const block = { type: "referenceBlock", attrs: {} };
 
     expect(estimateBlockHeight(block, DESKTOP_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
     expect(estimateBlockHeight(block, PHONE_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
+  });
+
+  const webBlock = (url: string, provider = "web") => ({
+    type: "referenceBlock",
+    attrs: { provider, url },
+  });
+
+  it("keeps the card height for web blocks that are not embeds or not from the web", () => {
+    const loom = "https://www.loom.com/share/0281766fa2d04bb788eaf19e65135184";
+
+    expect(estimateBlockHeight(webBlock("https://example.com/post"))).toBe(REFERENCE_BLOCK_HEIGHT);
+    expect(estimateBlockHeight(webBlock(loom, "github"))).toBe(REFERENCE_BLOCK_HEIGHT);
+    expect(estimateBlockHeight({ type: "referenceBlock", attrs: { provider: "web" } })).toBe(
+      REFERENCE_BLOCK_HEIGHT,
+    );
+  });
+
+  it("sizes a landscape video embed at 16:9 across the column plus its margins", () => {
+    const youtube = webBlock("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    const loom = webBlock("https://www.loom.com/share/0281766fa2d04bb788eaf19e65135184");
+
+    expect(estimateBlockHeight(youtube, DESKTOP_REGIME)).toBeCloseTo((862 * 9) / 16 + 24);
+    expect(estimateBlockHeight(loom, PHONE_REGIME)).toBeCloseTo((311 * 9) / 16 + 24);
+  });
+
+  it("sizes a YouTube Short at 9:16 capped at 520px plus its margins", () => {
+    const short = webBlock("https://www.youtube.com/shorts/dQw4w9WgXcQ");
+
+    expect(estimateBlockHeight(short, DESKTOP_REGIME)).toBe(520 + 24);
+    expect(estimateBlockHeight(short, { ...PHONE_REGIME, widthPx: 180 })).toBeCloseTo(320 + 24);
+  });
+
+  it.each([
+    ["https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", 152],
+    ["https://open.spotify.com/playlist/4uLU6hMCjMI75M1A2tKUQC", 352],
+    ["https://music.apple.com/us/song/some-slug/1440818840", 175],
+    ["https://music.apple.com/us/album/some-slug/1440818839", 450],
+  ])("sizes the audio embed %s at its fixed player height plus its margins", (url, height) => {
+    expect(estimateBlockHeight(webBlock(url), DESKTOP_REGIME)).toBe(height + 24);
+    expect(estimateBlockHeight(webBlock(url), PHONE_REGIME)).toBe(height + 24);
+  });
+
+  it.each([
+    ["https://x.com/jack/status/1850000000000000000", 420],
+    ["https://www.instagram.com/p/C1a2b3c4D5e/", 640],
+  ])("sizes the social embed %s at its fixed height plus its margins", (url, height) => {
+    expect(estimateBlockHeight(webBlock(url), DESKTOP_REGIME)).toBe(height + 24);
   });
 
   it.each(["run", "decision", "chat"] as const)(

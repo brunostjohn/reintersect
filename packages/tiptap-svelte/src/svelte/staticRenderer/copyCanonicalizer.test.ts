@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import type { JSONContent } from "@tiptap/core";
 import { getBaseExtensions } from "@reintersect/tiptap/isomorphic";
-import { generateJSON } from "@tiptap/html/server";
+import { generateHTML, generateJSON } from "@tiptap/html/server";
 import { describe, expect, it, vi } from "vitest";
 import { buildClipboardPayload, handleCanonicalCopy } from "./copyCanonicalizer";
 
@@ -549,6 +550,104 @@ describe("buildClipboardPayload", () => {
     const payload = buildClipboardPayload({ ranges: [range], container, plainText: "" });
 
     expect(payload?.html).toContain('<ol start="6"><li><p>beta</p></li></ol>');
+  });
+});
+
+describe("table copies", () => {
+  const postExtensions = getBaseExtensions({ type: "posts" });
+
+  const cell = (
+    type: "tableHeader" | "tableCell",
+    text: string,
+    attrs: Record<string, unknown> = {},
+  ): JSONContent => ({
+    type,
+    attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, ...attrs },
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  });
+
+  const TABLE_DOCUMENT: JSONContent = {
+    type: "doc",
+    content: [
+      {
+        type: "table",
+        content: [
+          {
+            type: "tableRow",
+            content: [
+              cell("tableHeader", "Metric", { colwidth: [140] }),
+              cell("tableHeader", "Value", { colwidth: [90], align: "right" }),
+            ],
+          },
+          {
+            type: "tableRow",
+            content: [cell("tableCell", "Revenue and costs", { colspan: 2, colwidth: [140, 90] })],
+          },
+          {
+            type: "tableRow",
+            content: [cell("tableCell", "Margin"), cell("tableCell", "12%", { align: "right" })],
+          },
+        ],
+      },
+    ],
+  };
+
+  const renderTable = () => {
+    const { container, editor } = setup();
+    editor.innerHTML = generateHTML(TABLE_DOCUMENT, postExtensions);
+    const wrapper = editor.querySelector(".tableWrapper");
+    const firstCell = editor.querySelector("th");
+    if (!(wrapper && firstCell)) throw new Error("rendered table not found");
+
+    firstCell.insertAdjacentHTML("beforeend", '<div class="column-resize-handle"></div>');
+    wrapper.insertAdjacentHTML("beforeend", '<div data-table-chrome=""><span>Add row</span></div>');
+
+    return { container, editor };
+  };
+
+  it("copies a rendered table as clean table markup the posts schema parses back", () => {
+    const { container, editor } = renderTable();
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "Metric\tValue\nRevenue and costs\nMargin\t12%",
+    });
+
+    expect(payload?.html).toContain("<table");
+    expect(payload?.html).toContain('colspan="2"');
+    expect(payload?.html).not.toContain("tableWrapper");
+    expect(payload?.html).not.toContain("column-resize-handle");
+    expect(payload?.html).not.toContain("data-table-chrome");
+    expect(payload?.html).not.toContain("Add row");
+    expect(generateJSON(payload?.html ?? "", postExtensions)).toEqual(TABLE_DOCUMENT);
+  });
+
+  it("copies text inside one cell without the table around it", () => {
+    const { container, editor } = renderTable();
+    const text = editor.querySelector("td p")?.firstChild;
+    if (!text) throw new Error("cell text not found");
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 7);
+
+    const payload = buildClipboardPayload({ ranges: [range], container, plainText: "Revenue" });
+
+    expect(payload?.html).toBe('<div data-rei-content="1"><p>Revenue</p></div>');
+  });
+
+  it("writes table rows as tab-separated lines in canonical text", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<div class="tableWrapper"><table><tbody><tr><th><p>Owner</p></th><th><p>Status</p></th></tr><tr><td><p><span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person">Ada</span></p></td><td><p>Done</p><p>Shipped</p></td></tr></tbody></table></div>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "Owner\tStatus\nAda\tDone",
+    });
+
+    expect(payload?.text).toBe("Owner\tStatus\n@Ada\tDone Shipped");
   });
 });
 

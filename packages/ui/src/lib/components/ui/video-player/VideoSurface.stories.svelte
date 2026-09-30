@@ -12,6 +12,8 @@
   const PHONE_VIEWPORT = { viewport: { value: "mobile2", isRotated: false } };
   const MUX_DEMO_PLAYBACK_ID = "DS00Spx1CV902MCtPj5WknGlR102V5HFkDe";
   const PUBLIC_TOKENS = { playback: "", thumbnail: "", storyboard: "" };
+  const SAMPLE_FILE_SRC =
+    "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
   const MARKERS: ReadonlyArray<VideoMarker> = [
     { id: "m1", emoji: "❤️", timeMs: 4000, actorName: "Ada Lovelace", actorImage: null, own: false },
@@ -126,6 +128,23 @@
     tokens: PUBLIC_TOKENS,
     startAtMs: 30_000,
   })}
+</Story>
+
+<Story name="Plain file (public sample MP4)" asChild>
+  {@render surface({
+    phase: "ready",
+    aspectRatio: 16 / 9,
+    src: SAMPLE_FILE_SRC,
+    posterUrl: posterUrl(1280, 720),
+  })}
+</Story>
+
+<Story name="Plain file starting at 0:02 (public sample MP4)" asChild>
+  {@render surface({ phase: "ready", aspectRatio: 16 / 9, src: SAMPLE_FILE_SRC, startAtMs: 2000 })}
+</Story>
+
+<Story name="Phone plain file (public sample MP4)" globals={PHONE_VIEWPORT} asChild>
+  {@render surface({ phase: "ready", aspectRatio: 16 / 9, src: SAMPLE_FILE_SRC, phone: true })}
 </Story>
 
 <Story name="Ready while tokens are still loading" asChild>

@@ -4,7 +4,12 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import Check from "@lucide/svelte/icons/check";
   import { m } from "@reintersect/copy/messages";
-  import { formatRecapDue, RECAP_META, RECAP_ROW } from "@reintersect/recap-svelte";
+  import {
+    formatRecapDue,
+    RECAP_META,
+    RECAP_ROW,
+    recapTargetAttributes,
+  } from "@reintersect/recap-svelte";
   import { cn, FacehashAvatar } from "@reintersect/ui";
   import { ECHO_ACTION_CLASSES } from "$lib/components/calls/echo/echoAction";
   import CallSpinner from "$lib/components/calls/stage/CallSpinner.svelte";
@@ -61,8 +66,11 @@
   {/if}
 {/snippet}
 
-<li class={cn(RECAP_ROW, "flex flex-col gap-1 text-sm leading-6")}>
-  <p id={textId} class="[text-wrap:pretty]">{row.text}</p>
+<li
+  {...recapTargetAttributes({ _tag: "debriefCarried", memoryId: row.memoryId })}
+  class={cn(RECAP_ROW, "flex flex-col gap-1 text-sm leading-6")}
+>
+  <p id={textId} data-recap-text class="[text-wrap:pretty]">{row.text}</p>
   <div class={RECAP_META}>
     {#if owner !== null}
       <span class="inline-flex min-w-0 items-center gap-1.5">

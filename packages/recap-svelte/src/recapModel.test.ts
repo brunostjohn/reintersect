@@ -6,7 +6,7 @@ import {
   recapNextStep,
   recapNoteTopics,
   recapPeopleByHandle,
-  recapPointText,
+  recapPointSentences,
   recapSpine,
   recapSpineKeys,
   recapStepGroups,
@@ -99,17 +99,24 @@ describe("recapNoteTopics", () => {
   });
 });
 
-describe("recapPointText", () => {
+describe("recapPointSentences", () => {
   const point = (text: string, details: readonly string[]) =>
     ({ _tag: "point", text, details, cites: ["s0"] }) as const;
 
+  const rendered = (text: string, details: readonly string[]) =>
+    Array.join(
+      Array.map(
+        recapPointSentences(point(text, details)),
+        (sentence) => sentence.text + sentence.tail,
+      ),
+      "",
+    );
+
   it("folds details into the point as follow-on sentences", () => {
     expect(
-      recapPointText(
-        point("Copy arrived on Wednesday, unblocking the digest send.", [
-          "The first send had a 41% open rate.",
-        ]),
-      ),
+      rendered("Copy arrived on Wednesday, unblocking the digest send.", [
+        "The first send had a 41% open rate.",
+      ]),
     ).toBe(
       "Copy arrived on Wednesday, unblocking the digest send. The first send had a 41% open rate.",
     );
@@ -117,10 +124,20 @@ describe("recapPointText", () => {
 
   it("ends each sentence once, without doubling punctuation", () => {
     expect(
-      recapPointText(
+      rendered("Retries are the main risk", ["Telemetry shows how often:", "Is it daily?"]),
+    ).toBe("Retries are the main risk. Telemetry shows how often. Is it daily?");
+    expect(rendered("No details here", [])).toBe("No details here");
+  });
+
+  it("keeps each sentence's words verbatim and leaves the added punctuation outside them", () => {
+    expect(
+      recapPointSentences(
         point("Retries are the main risk", ["Telemetry shows how often:", "Is it daily?"]),
       ),
-    ).toBe("Retries are the main risk. Telemetry shows how often. Is it daily?");
-    expect(recapPointText(point("No details here", []))).toBe("No details here");
+    ).toStrictEqual([
+      { text: "Retries are the main risk", tail: ". " },
+      { text: "Telemetry shows how often", tail: ". " },
+      { text: "Is it daily?", tail: "" },
+    ]);
   });
 });

@@ -112,6 +112,10 @@
       "types": "./src/schema/referenceUrls.ts",
       "default": "./src/schema/referenceUrls.ts"
     },
+    "./schema/embeds": {
+      "types": "./src/schema/embeds/index.ts",
+      "default": "./src/schema/embeds/index.ts"
+    },
     "./schema/videoMoments": {
       "types": "./src/schema/videoMoments.ts",
       "default": "./src/schema/videoMoments.ts"

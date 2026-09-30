@@ -7,6 +7,7 @@
     CallChatMessage as Message,
   } from "$lib/components/calls/types";
   import { m } from "@reintersect/copy/messages";
+  import { recapCopy } from "@reintersect/recap-svelte/clipboard";
   import { cn } from "@reintersect/ui";
   import { EndFollow, measureRow, RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { Array, Option, Order } from "effect";
@@ -15,6 +16,8 @@
   import CallChatComposer from "./CallChatComposer.svelte";
   import CallChatMessage from "./CallChatMessage.svelte";
   import CallChatSystemLine from "./CallChatSystemLine.svelte";
+  import { callChatCopyOptions } from "./callChatCopy";
+  import { useCallChatConversation } from "./callChatSurface.svelte";
 
   interface Props {
     messages: readonly Message[];
@@ -44,6 +47,8 @@
 
   const GROUP_WINDOW_MS = 3 * 60_000;
   const ESTIMATED_ROW_PX = 44;
+
+  const conversation = useCallChatConversation();
 
   let scroller = $state<HTMLDivElement>();
   let list = $state<HTMLOListElement>();
@@ -84,6 +89,9 @@
   });
 
   const indexById = $derived(new Map(rows.map(({ key }, index) => [key, index])));
+  const identity = $derived(viewer === "member" ? conversation() : undefined);
+
+  const copyOptions = () => callChatCopyOptions({ identity, messages });
 
   const virtualizer = new RunesVirtualizer<HTMLDivElement, HTMLLIElement>(() => {
     const element = scroller;
@@ -135,6 +143,7 @@
 <div class={cn("flex min-h-0 flex-1 flex-col", className)}>
   <div
     bind:this={scroller}
+    {@attach recapCopy(copyOptions)}
     class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
   >
     {#if rows.length === 0}
@@ -158,6 +167,7 @@
                   {viewer}
                   {selfIdentity}
                   showHeader={row.showHeader}
+                  quotable={identity !== undefined}
                   {teamId}
                   {onRetry}
                   {onReact}

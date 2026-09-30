@@ -14,6 +14,7 @@ import {
 } from "#isomorphic/externalReference/attrs.ts";
 import { quoteNode } from "#isomorphic/quote/attrs.ts";
 import { makeCallQuoteNode } from "#isomorphic/quote/call.ts";
+import { makeCallSummaryQuoteNode } from "#isomorphic/quote/callSummary.ts";
 
 export interface CallClipIdentity extends CallRecapLocation {
   readonly title: string;
@@ -32,6 +33,11 @@ export interface CallClipContentOptions {
   readonly support: CallClipSchemaSupport;
 }
 
+export interface CallClipQuoteOptions {
+  readonly clip: CallClip;
+  readonly identity: CallClipIdentity;
+}
+
 export interface CallClipRichContentOptions extends CallClipContentOptions {
   readonly identity: CallClipIdentity;
 }
@@ -40,6 +46,7 @@ export const callClipAnchor = ({ body }: CallClip) =>
   Match.value(body).pipe(
     Match.tag("transcript", ({ fromSeq }): CallClipAnchor => ({ kind: "segment", seq: fromSeq })),
     Match.tag("chat", ({ messageId }): CallClipAnchor => ({ kind: "message", messageId })),
+    Match.tag("summary", ({ target }): CallClipAnchor => ({ kind: "summary", target })),
     Match.tag("text", ({ anchor }) => anchor ?? undefined),
     Match.exhaustive,
   );
@@ -69,6 +76,7 @@ export const callClipLines = (clip: CallClip) =>
       Array.map(turns, ({ name, text }) => `${name}: ${text}`),
     ),
     Match.tag("chat", ({ anchor }) => nonEmptyLines(anchor.exact)),
+    Match.tag("summary", ({ lines }) => lines),
     Match.tag("text", () => nonEmptyLines(clip.text)),
     Match.exhaustive,
   );
@@ -109,14 +117,18 @@ const spokenAtOf = (
   { spokenAt, startMs }: { readonly spokenAt: number | null; readonly startMs: number },
   { timelineOriginMs }: CallClipIdentity,
 ) =>
-  Option.orElse(Option.fromNullable(spokenAt), () =>
-    Option.map(Option.fromNullable(timelineOriginMs), (origin) => Math.round(origin + startMs)),
+  pipe(
+    Option.fromNullable(spokenAt),
+    Option.orElse(() =>
+      Option.map(Option.fromNullable(timelineOriginMs), (origin) => Math.round(origin + startMs)),
+    ),
+    Option.getOrNull,
   );
 
-const quoteContent = ({ clip, identity }: CallClipRichContentOptions) =>
+export const callClipQuoteNode = ({ clip, identity }: CallClipQuoteOptions) =>
   Match.value(clip.body).pipe(
     Match.tag("transcript", (body) =>
-      Option.map(spokenAtOf(body, identity), (spokenAt) => [
+      Option.some(
         makeCallQuoteNode({
           source: {
             kind: "call",
@@ -125,14 +137,14 @@ const quoteContent = ({ clip, identity }: CallClipRichContentOptions) =>
             fromSeq: body.fromSeq,
             toSeq: body.toSeq,
             startMs: body.startMs,
-            spokenAt,
+            spokenAt: spokenAtOf(body, identity),
           },
           turns: body.turns,
         }),
-      ]),
+      ),
     ),
     Match.tag("chat", (body) =>
-      Option.some([
+      Option.some(
         quoteNode({
           source: {
             kind: "callMessage",
@@ -146,13 +158,30 @@ const quoteContent = ({ clip, identity }: CallClipRichContentOptions) =>
           anchor: body.anchor,
           content: Array.map(callClipLines(clip), textParagraphNode),
         }),
-      ]),
+      ),
     ),
-    Match.tag("text", () => Option.none<JSONContent[]>()),
+    Match.tag("summary", ({ target, lines }) =>
+      Option.some(
+        makeCallSummaryQuoteNode({
+          source: {
+            kind: "callSummary",
+            id: identity.callId,
+            postId: identity.postId,
+            teamSlug: identity.teamSlug,
+            target,
+          },
+          lines,
+        }),
+      ),
+    ),
+    Match.tag("text", () => Option.none<JSONContent>()),
     Match.exhaustive,
   );
 
 export const callClipRichContent = (options: CallClipRichContentOptions) =>
-  Option.orElse(options.support.quote ? quoteContent(options) : Option.none<JSONContent[]>(), () =>
-    referenceContent(options),
+  pipe(
+    Option.liftPredicate(options, ({ support }) => support.quote),
+    Option.flatMap(callClipQuoteNode),
+    Option.map((quote): JSONContent[] => [quote]),
+    Option.orElse(() => referenceContent(options)),
   );

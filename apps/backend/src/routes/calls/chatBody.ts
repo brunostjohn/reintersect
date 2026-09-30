@@ -6,6 +6,7 @@ import {
   decodeQuoteAttrs,
   getQuoteNodes,
   hasQuotedMediaNodes,
+  TABLE_NODE_TYPES,
 } from "@reintersect/tiptap/isomorphic";
 import { hasNode } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
@@ -17,7 +18,7 @@ import { Effect, Schema } from "effect";
 import { verifyCallQuote } from "#mutations/server/callQuoteValidation";
 
 const CALL_CHAT_CONTENT_TYPE = "comments";
-const UNSUPPORTED_NODES = ["image", "file"] as const;
+const UNSUPPORTED_NODES = ["image", "file", ...TABLE_NODE_TYPES] as const;
 
 const invalid = () => new CallChatMessageInvalidError({ reason: "invalid" });
 

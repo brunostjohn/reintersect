@@ -106,6 +106,7 @@ describe("external reference paste", () => {
       provider: "linear",
       source: "paste_url",
       display: "chip",
+      url,
     });
   });
 
@@ -120,6 +121,7 @@ describe("external reference paste", () => {
       provider: "linear",
       source: "paste_identifier",
       display: "chip",
+      url,
     });
   });
   it.each(["codeBlock", "code"])("preserves pasted text inside %s", (format) => {
@@ -424,6 +426,7 @@ describe("Granola reference paste", () => {
       provider: "granola",
       source: "paste_url",
       display: "chip",
+      url: noteUrl,
     });
   });
 
@@ -493,6 +496,7 @@ describe("identifier-only reference paste", () => {
       provider: "linear",
       source: "paste_identifier",
       display: "chip",
+      url,
     });
   });
 });
@@ -550,6 +554,7 @@ describe("call links in a composer with chips only", () => {
       provider: "reintersect",
       source: "paste_url",
       display: "chip",
+      url: `${recap}?segment=12`,
     });
   });
 

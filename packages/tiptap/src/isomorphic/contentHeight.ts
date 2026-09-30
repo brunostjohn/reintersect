@@ -1,4 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
+import {
+  type EmbedTarget,
+  embedAspectRatio,
+  embedFixedHeight,
+  parseEmbedUrl,
+} from "@reintersect/effect/schema/embeds";
 import { filePreviewKind } from "@reintersect/effect/types/filePreviewKind";
 import { Either, Match, Option, Predicate, Schema } from "effect";
 import {
@@ -54,7 +60,15 @@ const TEXT_PREVIEW_MAX_HEIGHT = 480;
 const AUDIO_CARD_HEIGHT = 104;
 const FONT_CARD_HEIGHT = 192;
 const IMAGE_FILE_CARD_HEIGHT = 320;
+const TABLE_HEADER_ROW_HEIGHT = 44;
+const TABLE_BODY_ROW_HEIGHT = 37;
+const TABLE_FRAME_HEIGHT = 8;
 export const REFERENCE_BLOCK_HEIGHT = 132;
+const EMBED_BLOCK_MARGIN = 24;
+const EMBED_LANDSCAPE_ASPECT_RATIO = 16 / 9;
+const EMBED_PORTRAIT_MAX_HEIGHT = 520;
+const X_EMBED_HEIGHT = 420;
+const INSTAGRAM_EMBED_HEIGHT = 640;
 export const AGENT_BLOCK_BODY_HEIGHT = {
   run: 72,
   decision: 168,
@@ -136,6 +150,46 @@ const agentBlockBodyHeight = (node: JSONContent) =>
     onRight: ({ kind }) => AGENT_BLOCK_BODY_HEIGHT[kind],
   });
 
+const tableHeight = (node: JSONContent) =>
+  TABLE_HEADER_ROW_HEIGHT +
+  Math.max(0, (node.content?.length ?? 0) - 1) * TABLE_BODY_ROW_HEIGHT +
+  TABLE_FRAME_HEIGHT;
+
+const codeBlockHeight = (node: JSONContent) => {
+  const source = node.content?.[0]?.text ?? "";
+  const lines = source.length === 0 ? 1 : source.split("\n").length;
+
+  return Math.min(lines * CODE_LINE_HEIGHT + CODE_PADDING, CODE_MAX_HEIGHT) + CODE_BLOCK_GAP;
+};
+
+const embedVideoHeight = (target: EmbedTarget, widthPx: number) => {
+  const aspectRatio = embedAspectRatio(target) ?? EMBED_LANDSCAPE_ASPECT_RATIO;
+  const height = widthPx / aspectRatio;
+
+  return aspectRatio < 1 ? Math.min(height, EMBED_PORTRAIT_MAX_HEIGHT) : height;
+};
+
+const embedHeight = (target: EmbedTarget, widthPx: number) =>
+  Option.fromNullable(embedFixedHeight(target)).pipe(
+    Option.getOrElse(() =>
+      Match.value(target).pipe(
+        Match.tag("x", () => X_EMBED_HEIGHT),
+        Match.tag("instagram", () => INSTAGRAM_EMBED_HEIGHT),
+        Match.orElse((video) => embedVideoHeight(video, widthPx)),
+      ),
+    ),
+  );
+
+const referenceBlockHeight = (node: JSONContent, regime: ContentHeightRegime) =>
+  Option.liftPredicate(node.attrs?.url, Predicate.isString).pipe(
+    Option.filter(() => node.attrs?.provider === "web"),
+    Option.flatMap(parseEmbedUrl),
+    Option.match({
+      onNone: () => REFERENCE_BLOCK_HEIGHT,
+      onSome: (target) => embedHeight(target, regime.widthPx) + EMBED_BLOCK_MARGIN,
+    }),
+  );
+
 const listHeight = (node: JSONContent, regime: ContentHeightRegime): number => {
   const items = node.content ?? [];
   const itemsHeight = items.reduce(
@@ -177,12 +231,8 @@ export const estimateBlockHeight = (
           0,
         )
       );
-    case "codeBlock": {
-      const source = node.content?.[0]?.text ?? "";
-      const lines = source.length === 0 ? 1 : source.split("\n").length;
-
-      return Math.min(lines * CODE_LINE_HEIGHT + CODE_PADDING, CODE_MAX_HEIGHT) + CODE_BLOCK_GAP;
-    }
+    case "codeBlock":
+      return codeBlockHeight(node);
     case "horizontalRule":
       return HORIZONTAL_RULE_HEIGHT;
     case "file":
@@ -190,7 +240,9 @@ export const estimateBlockHeight = (
     case "filePlaceholder":
       return FILE_CARD_HEIGHT;
     case "referenceBlock":
-      return REFERENCE_BLOCK_HEIGHT;
+      return referenceBlockHeight(node, regime);
+    case "table":
+      return tableHeight(node);
     case AGENT_BLOCK:
       return agentBlockBodyHeight(node) + (first ? 0 : AGENT_BLOCK_GAP);
     case "poll":

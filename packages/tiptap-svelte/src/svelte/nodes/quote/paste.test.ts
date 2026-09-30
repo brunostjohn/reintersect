@@ -13,8 +13,11 @@ const ANCHOR = { exact: "Ship it", prefix: "", suffix: "", start: 0 };
 
 const escapeAttribute = (value: unknown) => JSON.stringify(value).replaceAll('"', "&quot;");
 
-const stampedHtml = (body: string) =>
-  `<div data-rei-content="1" data-quote-source="${escapeAttribute(SOURCE)}" data-quote-anchor="${escapeAttribute(ANCHOR)}">${body}</div>`;
+const SECOND_SOURCE = { kind: "reply", id: "reply-2" } as const;
+const SECOND_ANCHOR = { exact: "Hold the launch", prefix: "", suffix: "", start: 0 };
+
+const stampedHtml = (body: string, source: unknown = SOURCE, anchor: unknown = ANCHOR) =>
+  `<div data-rei-content="1" data-quote-source="${escapeAttribute(source)}" data-quote-anchor="${escapeAttribute(anchor)}">${body}</div>`;
 
 const COPIED_HTML = stampedHtml("<p><strong>Ship it</strong></p><p>Second line</p>");
 const COPIED_TEXT = "Ship it\nSecond line";
@@ -108,6 +111,40 @@ describe("quote paste", () => {
     expect(content[1]).toEqual(paragraph("After"));
     expect(editor.state.selection.$from.parent.textContent).toBe("After");
     expect(editor.state.selection.$from.parentOffset).toBe(0);
+  });
+
+  it("inserts every quote of a copy holding several, in order", () => {
+    const editor = createEditor("<p></p>");
+
+    paste({
+      editor,
+      html: `${COPIED_HTML}${stampedHtml("<p>Hold the launch</p>", SECOND_SOURCE, SECOND_ANCHOR)}`,
+    });
+
+    expect(editor.getJSON().content).toEqual([
+      { type: "quote", attrs: { source: SOURCE, anchor: ANCHOR }, content: QUOTED_BLOCKS },
+      {
+        type: "quote",
+        attrs: { source: SECOND_SOURCE, anchor: SECOND_ANCHOR },
+        content: [paragraph("Hold the launch")],
+      },
+      { type: "paragraph" },
+    ]);
+    expect(editor.state.selection.$from.index(0)).toBe(2);
+  });
+
+  it("pastes the words of several quotes inline in the middle of a sentence", () => {
+    const editor = createEditor("<p>Before after</p>");
+    editor.commands.setTextSelection(8);
+
+    paste({
+      editor,
+      html: `${COPIED_HTML}${stampedHtml("<p>Hold the launch</p>", SECOND_SOURCE, SECOND_ANCHOR)}`,
+    });
+
+    expect(containsQuote(editor.getJSON())).toBe(false);
+    expect(editor.getText()).toContain("Before Ship it");
+    expect(editor.getText()).toContain("Hold the launchafter");
   });
 
   it("pastes inline in the middle of a sentence", () => {

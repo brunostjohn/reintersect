@@ -66,6 +66,7 @@ import {
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
+import { ScreenStudioShareIdSchema } from "@reintersect/effect/schema/embeds";
 import { PublicRecapResponseSchema, PublicRsvpResponseSchema } from "@reintersect/effect/types";
 import {
   AppStreamAvatarToolkitSlugSchema,
@@ -102,6 +103,10 @@ import {
   CallRecapNotReadyError,
   CallRelationshipsDeniedError,
 } from "#routes/calls/errors";
+import {
+  ScreenStudioShareNotFound,
+  ScreenStudioShareUnavailable,
+} from "#routes/screenStudio/errors";
 import {
   VideoUploadFailedError,
   VideoUploadNotReceivedError,
@@ -182,6 +187,24 @@ export const LinkAssetsApi = HttpApiGroup.make("LinkAssets")
       .addError(NotFoundError)
       .middleware(OrgMiddleware),
   );
+
+const ScreenStudioSharePath = Schema.Struct({ shareId: ScreenStudioShareIdSchema });
+
+export const ScreenStudioEmbedApi = HttpApiGroup.make("ScreenStudioEmbed")
+  .add(
+    HttpApiEndpoint.get("getScreenStudioVideo", "/link/embed/screen-studio/:shareId/video").setPath(
+      ScreenStudioSharePath,
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "getScreenStudioPoster",
+      "/link/embed/screen-studio/:shareId/poster",
+    ).setPath(ScreenStudioSharePath),
+  )
+  .addError(ScreenStudioShareNotFound)
+  .addError(ScreenStudioShareUnavailable)
+  .middleware(OrgMiddleware);
 
 export const WorkspaceApi = HttpApiGroup.make("Workspaces")
   .add(
@@ -1342,6 +1365,7 @@ export const MuxWebhookApi = HttpApiGroup.make("MuxWebhook").add(
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(LinkAssetsApi)
+  .add(ScreenStudioEmbedApi)
   .add(FileApi)
   .add(WorkspaceApi)
   .add(MemberApi)

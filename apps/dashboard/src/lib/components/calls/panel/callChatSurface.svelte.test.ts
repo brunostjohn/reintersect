@@ -1,6 +1,10 @@
 import type { CurrentSelectionAnchor } from "$lib/components/textReactions/selectionAnchor.svelte";
-import { decodeCallClip } from "@reintersect/tiptap/isomorphic";
-import { Option } from "effect";
+import {
+  decodeCallClip,
+  decodeQuoteAttrs,
+  REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
+} from "@reintersect/tiptap/isomorphic";
+import { Either, Option } from "effect";
 import { toast } from "svelte-sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handOverQuoteNode } from "$lib/components/teams/postView/quoteHandoff";
@@ -21,14 +25,15 @@ const ANNUAL = { exact: "annual toggle", prefix: "ship the ", suffix: " on Frida
 
 const MESSAGE = { id: "m1", name: "Grace Hopper", createdAt: 1_758_000_000_000 };
 
-const CONVERSATION = {
+const LIVE_CONVERSATION = {
   callId: "call-1",
   postId: "post-1",
   teamId: "team-1",
   teamSlug: "product",
   title: "Pricing review",
-  onQuoted: vi.fn(),
 };
+
+const CONVERSATION = { ...LIVE_CONVERSATION, onQuoted: vi.fn() };
 
 const SELECTION = { anchor: ANNUAL, text: "annual toggle" } as unknown as CurrentSelectionAnchor;
 
@@ -79,11 +84,24 @@ describe("callMessageTarget", () => {
     expect(toast.error).toHaveBeenCalledWith("Couldn't carry the quote over. Try again.");
   });
 
-  it("copies selected words as a call clip that pastes as a call chat quote", () => {
+  it("offers no reply when the surface has no conversation to carry the quote to", () => {
+    const target = callMessageTarget(MESSAGE, LIVE_CONVERSATION);
+
+    expect(target.actions.quote).toBeUndefined();
+    expect(target.copyHtml?.(SELECTION)).toContain("data-quote-source");
+  });
+
+  it("copies selected words as a call chat quote that also carries the call clip", () => {
     const html = callMessageTarget(MESSAGE, CONVERSATION).copyHtml?.(SELECTION) ?? "";
     const marked = new DOMParser().parseFromString(html, "text/html").body.firstElementChild;
     const clip = Option.getOrThrow(
       decodeCallClip(marked?.getAttribute("data-rei-call-clip") ?? ""),
+    );
+    const attrs = Either.getOrThrow(
+      decodeQuoteAttrs({
+        source: JSON.parse(marked?.getAttribute("data-quote-source") ?? "null"),
+        anchor: JSON.parse(marked?.getAttribute("data-quote-anchor") ?? "null"),
+      }),
     );
 
     expect(clip.title).toBe("Pricing review");
@@ -94,8 +112,11 @@ describe("callMessageTarget", () => {
       sentAt: 1_758_000_000_000,
       anchor: ANNUAL,
     });
-    expect(html).toContain(
-      "/circles/product/conversation/post-1/call/call-1/summary?pane=chat&amp;message=m1",
-    );
+    expect(attrs).toStrictEqual({
+      source: callMessageQuoteSource(MESSAGE, CONVERSATION),
+      anchor: ANNUAL,
+    });
+    expect(marked?.hasAttribute(REI_CLIPBOARD_ORIGIN_ATTRIBUTE)).toBe(true);
+    expect(marked?.textContent).toBe("annual toggle");
   });
 });

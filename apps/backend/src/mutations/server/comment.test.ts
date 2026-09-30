@@ -1049,6 +1049,24 @@ const videoMomentChip = (timeMs: number) => ({
   attrs: { assetId: createId(), timeMs, label: "Demo" },
 });
 
+const tableCell = (text: string) => ({
+  type: "tableCell",
+  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+  content: [textParagraphNode(text)],
+});
+
+const tableNode = (...texts: string[]) => ({
+  type: "table",
+  content: [{ type: "tableRow", content: texts.map(tableCell) }],
+});
+
+const TWO_TABLES_CONTENT = documentNode([
+  textParagraphNode("The revenue"),
+  tableNode("Revenue", "10"),
+  textParagraphNode("Then the costs"),
+  tableNode("Cost", "4"),
+]);
+
 describe("[zero.server] comment.create — analytics", () => {
   it.effect(
     "counts the video moment chips in the reply",
@@ -1102,6 +1120,46 @@ describe("[zero.server] comment.create — analytics", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
     { timeout: 30_000 },
+  );
+
+  it.effect.each([
+    { tables: 0, content: validParagraphContent },
+    { tables: 2, content: TWO_TABLES_CONTENT },
+  ])(
+    "captures table_count $tables when the reply is created",
+    ({ tables, content }) =>
+      Effect.gen(function* () {
+        const posthog = yield* PosthogTest;
+        const id = createId();
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id,
+            postId: testPostId(0),
+            content,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const captured = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "message_board_post_comment_created",
+        );
+
+        expect(captured).toHaveLength(1);
+        expect(captured[0]?.properties).toMatchObject({ comment_id: id, table_count: tables });
+      }).pipe(
+        Effect.provide(createServerTestLayer({ seed: true })),
+        Effect.withConfigProvider(MockConfigProvider),
+      ),
+    30_000,
   );
 });
 

@@ -7,6 +7,7 @@
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import QuoteCall from "./QuoteCall.svelte";
   import QuoteCallMessage from "./QuoteCallMessage.svelte";
+  import QuoteCallSummary from "./QuoteCallSummary.svelte";
   import QuoteInteractive from "./QuoteInteractive.svelte";
   import QuoteStatic from "./QuoteStatic.svelte";
   import QuoteVideo from "./QuoteVideo.svelte";
@@ -21,6 +22,7 @@
   const videoSource = $derived(source?.kind === "video" ? source : null);
   const callSource = $derived(source?.kind === "call" ? source : null);
   const callMessageSource = $derived(source?.kind === "callMessage" ? source : null);
+  const callSummarySource = $derived(source?.kind === "callSummary" ? source : null);
   const conversationSource = $derived(
     source?.kind === "post" || source?.kind === "reply" ? source : null,
   );
@@ -59,6 +61,14 @@
   {:else if callMessageSource}
     <QuoteCallMessage
       source={callMessageSource}
+      linked={false}
+      actions={remove}
+      metaAttributes={dragHandleAttributes}
+      bodyAttributes={contentHoleAttributes}
+    />
+  {:else if callSummarySource}
+    <QuoteCallSummary
+      source={callSummarySource}
       linked={false}
       actions={remove}
       metaAttributes={dragHandleAttributes}

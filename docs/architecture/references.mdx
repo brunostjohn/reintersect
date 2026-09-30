@@ -173,9 +173,27 @@ The backend serves them through the `LinkAssets` group, each answering a 302 to 
 | `GET /link/image/<webPageId>/…` | a member whose workspace has a `Web` record for that page |
 | `GET /link/favicon/<faviconId>/…` | any signed-in member, since an icon names only a host |
 | `GET /link/thumb/:webPageId/:token` | anyone holding the HMAC token, rate limited to 120 a minute per page; it serves the 320 WebP rung for the Voyage embedder |
+| `GET /link/embed/screen-studio/:shareId/{video,poster}` | any signed-in member; a 302 to the share's signed video file or poster on Screen Studio's storage |
 
 The thumbnail token reuses `ASSET_THUMBNAIL_SIGNING_SECRET` with its own `link-v1` prefix. While a
 ladder is still rendering the routes serve the original.
+
+## Live embeds
+
+A web reference shown as a block whose url `parseEmbedUrl` (`@reintersect/effect/schema/embeds`)
+recognises plays in place: a YouTube, Loom, or Screen Studio poster that becomes the player on
+play, a Spotify or Apple Music player, or an X or Instagram post. Chips and links are unchanged,
+and a link pasted alone on an empty line defaults to **Paste as block**. The record and crawl are
+the same as any web page; the crawl's title and image dress the poster, and a failed or
+unmeasurable embed falls back to the web card or a plain link. Provider iframes load straight from
+the provider in the member's browser. Screen Studio has no player to embed, so the backend's
+`ScreenStudioEmbed` routes fetch the share page once (through `LinkFetcher`, cached for an hour)
+and redirect to its signed media, which the dashboard plays in the shared video player. That is
+the one reference path where the backend, not the worker, fetches a page, and it only ever asks
+`https://screen.studio/share/<shareId>`. Analytics carry only the closed `embed` provider, never
+the url. The package side is in
+[Tiptap Svelte: Reference chips, blocks, and the paste menu](/packages/tiptap-svelte#reference-chips-blocks-and-the-paste-menu),
+and the routes in [Backend: Screen Studio embeds](/apps/backend#screen-studio-embeds).
 
 ## Freshness
 
@@ -215,9 +233,9 @@ node identifier `call:<callId>`, ref `reintersect:call:<callId>` (`reintersectCa
 `parseReintersectCallRef` in `schema/connectorEvents.ts`), and the call's `postId`. A pasted call
 link and a pasted recap link therefore share one record. The node keeps the page that was pasted,
 rebuilt with `getCallPermalink` or `getCallRecapPermalink`. A recap link keeps its anchor
-(`readCallRecapAnchor` in `schema/externalReferences/reintersectCall.ts`): `?segment=<seq>`, or
-`?message=<id>` rebuilt as `?pane=chat&message=<id>`, with the segment winning when a link carries
-both. `?source=` and every other parameter are dropped, and a call room link keeps no anchor, since
+(`readCallRecapAnchor` in `schema/externalReferences/reintersectCall.ts`): `?segment=<seq>`,
+`?message=<id>` rebuilt as `?pane=chat&message=<id>`, or `?item=<target>` for a summary item (an
+encoded `CallSummaryTarget`), in that order of precedence when a link carries more than one. `?source=` and every other parameter are dropped, and a call room link keeps no anchor, since
 only the recap has a transcript to land on. The record stays one per call: `connectorLinkOfTarget`
 stores the canonical page (`canonicalCallReferenceUrl`) whatever anchor the node carries.
 `ExternalReferenceAttrsSchema` refuses a `call:` identifier whose url names another call, and a
@@ -225,8 +243,8 @@ stores the canonical page (`canonicalCallReferenceUrl`) whatever anchor the node
 
 - **Anchors.** `referenceNavigationDetails` opens an anchored node at its own recap path and query,
   and the card and block body (`useCallReferenceAnchor.svelte.ts`) add one line under the call: "At
-  14:32 in the transcript" once `queries.callRecap.transcriptSegment` answers the segment's start, or
-  "A message in the call chat". The chip itself reads as before and links to the anchored recap.
+  14:32 in the transcript" once `queries.callRecap.transcriptSegment` answers the segment's start,
+  "A message in the call chat", or "In the call summary". The chip itself reads as before and links to the anchored recap.
 - **Share links.** `https://shared.reintersect.com/call/<token>` and every stage's
   `<stage>.shared-internal.corp.reintersect.com` (`parsePublicRecapUrl`, which also takes the local
   share origin) name a call only through its token. `ResolveCallShareLink { url }` on the
@@ -264,9 +282,10 @@ stores the canonical page (`canonicalCallReferenceUrl`) whatever anchor the node
 ## Known limits
 
 - **DNS rebinding.** The guard resolves the host and the fetch then resolves it again, so a host that
-  answers differently the second time can still reach a private address. All egress runs in the
-  worker and every redirect hop is checked, but an egress deny list for private ranges on the
-  worker is the missing layer before a public launch.
+  answers differently the second time can still reach a private address. All crawl egress runs in
+  the worker (the Screen Studio embed route is the one backend fetch, always to `screen.studio`)
+  and every redirect hop is checked, but an egress deny list for private ranges on the worker is
+  the missing layer before a public launch.
 - **Favicon transform loss.** If scheduling the `favicon` transform fails, the icon still reads as
   fresh for 30 days and is served untransformed, and `reconcile-image-transforms` covers neither the
   `link` nor the `favicon` target.

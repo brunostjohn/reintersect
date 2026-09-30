@@ -1312,7 +1312,12 @@ providers with a personal connection to link; Granola has none, so it stays unde
 `onReferenceInserted` sends `external_reference_inserted` with the provider, the source, the display
 the reference landed in, and the paste menu's `method` when there was one;
 `onReferenceDisplayChanged` sends `reference_display_changed`, and `onReferencePreviewOpened` sends
-`reference_preview_opened` for an editor chip.
+`reference_preview_opened` for an editor chip. The insertion and display callbacks also receive the
+reference's `url`, which is never captured: when the provider is `web` and `parseEmbedUrl` from
+`@reintersect/effect/schema/embeds` recognises the link, both events add its closed `embed`
+provider, so embeddable links can be counted as blocks against chips and links.
+`onReferenceEmbedPlayed` sends `reference_embed_played` with that `embed` when a member presses play
+on a video embed's poster; playback inside the provider's iframe is not observable.
 
 Web and Reintersect references ride the same adapter. Their `scopeKey` is only the workspace, the
 member, and the provider, since no connection stands behind them. `appOrigins` is the dashboard
@@ -1664,7 +1669,7 @@ Current event groups:
 | Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
 | Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
 | Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `call_citation_count`, `link_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`: `memory`, `conversation`, `decision`, `call`, or `link`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
-| References | `external_reference_inserted` (`provider`, `source`, `display: "link" \| "chip" \| "block"`, optional `method: "keyboard" \| "pointer" \| "escape" \| "outside" \| "typed_through"`), `reference_display_changed` (`provider`, `from`, `to`), `reference_preview_opened` (`provider`, `opened_from: "chip" \| "link_mark" \| "cite" \| "web_search" \| "ledger" \| "answer"`) | A reference lands in a composer in its chosen display, a member switches a reference between link, chip and block, or opens its preview. `provider` is one of `github`, `linear`, `granola`, `web` or `reintersect`; no event carries a URL or title. |
+| References | `external_reference_inserted` (`provider`, `source`, `display: "link" \| "chip" \| "block"`, optional `method: "keyboard" \| "pointer" \| "escape" \| "outside" \| "typed_through"`, optional `embed`), `reference_display_changed` (`provider`, `from`, `to`, optional `embed`), `reference_preview_opened` (`provider`, `opened_from: "chip" \| "link_mark" \| "cite" \| "web_search" \| "ledger" \| "answer"`), `reference_embed_played` (`embed`) | A reference lands in a composer in its chosen display, a member switches a reference between link, chip and block, opens its preview, or presses play on a video embed's poster. `provider` is one of `github`, `linear`, `granola`, `web` or `reintersect`; `embed` is one of `youtube`, `loom`, `screenStudio`, `spotify`, `appleMusic`, `x` or `instagram`, and is set only for a `web` link that renders as a live embed. No event carries a URL or title. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the Apps page with no streams; `app_stream_conversations` is an empty conversation list. |
 | App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The Apps page settles its unseen counts, once per circle per app session. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
@@ -1690,7 +1695,7 @@ Video calls hang off a conversation. The UI lives in `src/lib/components/calls`;
 | --- | --- | --- |
 | `/circles/[slug]/conversation/[id]/call/[callId]` | Members | Inside `(app)`: sidebar and `AuthGuard`, main padding and the mobile topbar hidden through `appShell.setShouldPadMainForTopbar(false)` and `appShell.setHideMobileTopbar(true)` |
 | `/call/[token]?invite=` | Guests (share link or email invite) | `+layout@.svelte` resets to the root layout: no `AuthGuard`, no Zero, dark chassis |
-| `/circles/[slug]/conversation/[id]/call/[callId]/summary?source=&segment=&pane=` | Members | Inside `(app)` with the normal shell; `MemberRecap` reads the summary, transcript and chat through Zero |
+| `/circles/[slug]/conversation/[id]/call/[callId]/summary?source=&segment=&item=&pane=` | Members | Inside `(app)` with the normal shell; `MemberRecap` reads the summary, transcript and chat through Zero |
 
 The recap view lives in [`@reintersect/recap-svelte`](/packages/recap-svelte), which `apps/shared`
 server-renders for guests at `https://shared.reintersect.com/call/<token>` (`GuestRecapView`). The
@@ -1726,9 +1731,10 @@ a sheet below that (see [`@reintersect/recap-svelte`](/packages/recap-svelte#doc
 it opens from the menu, the links, a time chip or a permalink, and Escape closes it. The URL carries
 it through `recapLinks.ts` with `replaceState`, built from `location.href` because `page.url` keeps
 the URL the page loaded with: a time chip writes `?segment=<seq>`, the menu, links and tabs write
-`?pane=transcript|chat`, closing drops `pane`, `segment` and `message`, and a summary chip writes
+`?pane=transcript|chat`, closing drops `pane`, `segment`, `message` and `item`, and a summary chip writes
 `?show=<kind>` (dropped for All). `readRecapParams` reads all of them back on load, so a permalink
-opens straight into the panel at its line. `call_summary_opened` fires once per visit
+opens straight into the panel at its line, and `?item=<target>` (a summary quote's link) passes
+`focusItem` so the summary lands on that item. `call_summary_opened` fires once per visit
 when `?source=` is one of `card`, `timeline`, `notification`, `citation` or `search`. The timeline's "Call
 ended" row links there with `source=timeline`.
 
@@ -2181,22 +2187,28 @@ The architecture is on
   `<p data-seg={seq}>` that the selection toolbar reads for quotes.
 - **Recap selection toolbar.** `recap/RecapSelectionToolbar.svelte` (members, desktop, mouse and
   keyboard selections only; `connectRecapSelection` in `recap/recapQuote.ts` ignores touch) floats
-  over a selection inside the transcript. It offers "Reply with this" and "Copy as quote", which
-  build `recapQuoteDraft`, which snaps each end to
-  word boundaries, spans at most `CALL_QUOTE_MAX_SEGMENT_SPAN` segments of finals, and names each
-  turn from the recap people. Reply hands the draft over through `teams/postView/quoteHandoff.ts`
-  (`handOverCallQuote`, sessionStorage under `reintersect::quoteHandoff::<postId>`, plus the
-  `reintersect:quote-handoff` window event) and navigates to the conversation, where
+  over a selection inside the recap's copy root once the call has ended. `recapToolbarSelection`
+  reads the selection with `recapClipsOfRange` and offers the toolbar when a clip is a transcript
+  quote, summary or debrief lines, or text anchored to a segment or summary item; chat selections
+  keep their own surface. "Reply with this" shows only when `callClipQuoteNode` can build a quote
+  (a `call` quote from the transcript or a `callSummary` quote from the summary or debrief) and
+  hands that node over with `handOverQuoteNode` from `teams/postView/quoteHandoff.ts`
+  (sessionStorage under `reintersect::quoteHandoff::<postId>`, plus the
+  `reintersect:quote-handoff` window event), then navigates to the conversation, where
   `QuoteComposerState` takes it when the reply composer registers (`takeQuoteHandoff`) and opens the
   reply composer with the quote. A composer that is already open listens for the event and takes it
   at once. When the quote cannot be stored (storage blocked or full) nothing navigates and a toast
   reads "Couldn't carry the quote over. Try again." (`calls_recap_quote_handoff_failed`).
   `MemberRecap` names turns only from `quotableSpeakers`, which leaves out members whose name this
-  client cannot read, so no quote is offered for a selection that includes one of them. Copy writes the quote through the clipboard payload that quote paste already accepts
-  ("Quote copied").
+  client cannot read, so no transcript quote is offered for a selection that includes one of them.
+  "Copy as quote" writes `recapClipboardHtml` for every clip in the selection ("Quote copied").
 - **Live call chat.** `CallChatMessage` renders its body straight through `MaybeStaticContent`,
   with no selection toolbar or "Reply with this", and `CallChatReactions` draws the whole-message
-  chips. `room/callChat.ts` keys each reaction by emoji alone. Pending and failed messages take
+  chips. For a member, `MemberCallView` provides the call chat conversation, `CallChat` attaches
+  `recapCopy` to its scroller with `callChatCopyOptions` (`panel/callChatCopy.ts`, settled messages
+  only), and each settled message carries `data-recap-message` and an anchored body, so copying
+  words from one message writes a `callMessage` quote root that pastes as a quote in the
+  conversation. Guests copy plain text. `room/callChat.ts` keys each reaction by emoji alone. Pending and failed messages take
   no reactions. On phones the whole-message picker opens when a 450 ms press is released with no
   text selected inside the message.
 - **Recap chat quotes.** The member recap renders chat through the package's `RecapChatRow` with

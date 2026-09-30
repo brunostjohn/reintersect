@@ -1,6 +1,7 @@
 import type { RecapPane, RecapSummaryView } from "@reintersect/recap-svelte";
 import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 import { getPublicCallRecapPermalink } from "@reintersect/effect/schema";
+import { decodeCallSummaryTargetParam } from "@reintersect/effect/schema/externalReferences";
 import { parseRecapSummaryView } from "@reintersect/recap-svelte";
 import { Option, Schema } from "effect";
 import { replaceState } from "$app/navigation";
@@ -41,6 +42,7 @@ export const readRecapParams = (url: URL) => ({
   source: Option.getOrUndefined(decodeSource(url.searchParams.get("source"))),
   focusSeq: Option.getOrUndefined(decodeSegment(url.searchParams.get("segment"))),
   focusMessageId: Option.getOrUndefined(decodeMessage(url.searchParams.get("message"))),
+  focusItem: Option.getOrUndefined(decodeCallSummaryTargetParam(url.searchParams.get("item"))),
   initialPane: Option.getOrElse(decodePane(url.searchParams.get("pane")), () => "summary" as const),
   summaryView: parseRecapSummaryView(url.searchParams.get("show")),
 });
@@ -56,6 +58,7 @@ export const replaceSegmentParam = (seq: number) =>
   replaceParams((params) => {
     params.set("segment", String(seq));
     params.delete("message");
+    params.delete("item");
     params.delete("pane");
     params.delete("source");
   });
@@ -64,6 +67,7 @@ export const replacePaneParam = (pane: RecapPane) =>
   replaceParams((params) => {
     params.delete("segment");
     params.delete("message");
+    params.delete("item");
     params.delete("source");
     if (pane === "summary") params.delete("pane");
     else params.set("pane", pane);
@@ -81,6 +85,7 @@ export const shareableRecapUrl = () => {
   url.searchParams.delete("source");
   url.searchParams.delete("segment");
   url.searchParams.delete("message");
+  url.searchParams.delete("item");
   url.searchParams.delete("pane");
   url.searchParams.delete("show");
   return url.toString();

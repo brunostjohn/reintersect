@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import type { VideoTokens } from "./types.ts";
+  import type { MuxVideoSource, VideoSource, VideoTokens } from "./types.ts";
   import type { VideoController } from "./videoController.svelte.ts";
   import { m } from "@reintersect/copy/messages";
   import { Shimmer } from "#lib/components/ai-elements/shimmer/index.js";
@@ -14,8 +14,7 @@
   import VideoPipPlaceholder from "./VideoPipPlaceholder.svelte";
 
   interface Props {
-    playbackId: string;
-    tokens: VideoTokens;
+    source: VideoSource;
     posterUrl: string | null;
     startAtMs?: number;
     controller: VideoController;
@@ -25,38 +24,30 @@
     frame?: Snippet;
   }
 
-  const {
-    playbackId,
-    tokens,
-    posterUrl,
-    startAtMs,
-    controller,
-    phone,
-    overlay,
-    markers,
-    frame,
-  }: Props = $props();
+  const { source, posterUrl, startAtMs, controller, phone, overlay, markers, frame }: Props =
+    $props();
 
   const media = new MediaState();
 
   const REDUCED_MOTION_CLASS =
     "motion-reduce:[--media-control-transition-in:none] motion-reduce:[--media-control-transition-out:none] motion-reduce:[--media-menu-transition-in:none] motion-reduce:[--media-menu-transition-out:none] motion-reduce:[--media-range-thumb-transition:none] motion-reduce:[--media-range-track-transition:none] motion-reduce:[--media-button-icon-transition:none] motion-reduce:[--media-preview-transition-duration-in:0s] motion-reduce:[--media-preview-transition-duration-out:0s]";
 
-  const storyboardSrc = $derived(
+  const storyboardSrc = ({ playbackId, tokens }: MuxVideoSource) =>
     tokens.storyboard
       ? `https://image.mux.com/${playbackId}/storyboard.vtt?token=${tokens.storyboard}`
-      : `https://image.mux.com/${playbackId}/storyboard.vtt`,
-  );
+      : `https://image.mux.com/${playbackId}/storyboard.vtt`;
 
-  const setTokens: Attachment<HTMLVideoElement> = (element) => {
-    Object.assign(element, {
-      tokens: {
-        playback: tokens.playback || undefined,
-        thumbnail: tokens.thumbnail || undefined,
-        storyboard: tokens.storyboard || undefined,
-      },
-    });
-  };
+  const setTokens =
+    (tokens: VideoTokens): Attachment<HTMLVideoElement> =>
+    (element) => {
+      Object.assign(element, {
+        tokens: {
+          playback: tokens.playback || undefined,
+          thumbnail: tokens.thumbnail || undefined,
+          storyboard: tokens.storyboard || undefined,
+        },
+      });
+    };
 </script>
 
 <media-controller
@@ -69,20 +60,33 @@
     REDUCED_MOTION_CLASS,
   ]}
 >
-  <mux-video
-    slot="media"
-    class="size-full"
-    playback-id={playbackId}
-    playback-token={tokens.playback || undefined}
-    stream-type="on-demand"
-    start-time={startAtMs ? startAtMs / 1000 : undefined}
-    playsinline
-    crossorigin="anonymous"
-    {@attach controller.attach}
-    {@attach setTokens}
-  >
-    <track kind="metadata" label="thumbnails" default src={storyboardSrc}>
-  </mux-video>
+  {#if source.kind === "mux"}
+    <mux-video
+      slot="media"
+      class="size-full"
+      playback-id={source.playbackId}
+      playback-token={source.tokens.playback || undefined}
+      stream-type="on-demand"
+      start-time={startAtMs ? startAtMs / 1000 : undefined}
+      playsinline
+      crossorigin="anonymous"
+      {@attach controller.attach}
+      {@attach setTokens(source.tokens)}
+    >
+      <track kind="metadata" label="thumbnails" default src={storyboardSrc(source)}>
+    </mux-video>
+  {:else}
+    <!-- svelte-ignore a11y_media_has_caption -->
+    <!-- biome-ignore lint/a11y/useMediaCaption: linked video files carry no caption track -->
+    <video
+      slot="media"
+      class="size-full"
+      src={startAtMs ? `${source.src}#t=${startAtMs / 1000}` : source.src}
+      playsinline
+      preload="metadata"
+      {@attach controller.attach}
+    ></video>
+  {/if}
   {#if posterUrl}
     <media-poster-image
       slot="poster"

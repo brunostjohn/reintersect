@@ -19,6 +19,8 @@ model calls, and email delivery live in the backend and workers that consume thi
 - `summary` owns token estimates, prompt context rendering, prompt rules and builders, map/reduce
   chunking and topic merging, normalisation and post-model validation, `callSummarySpine`, and the
   item helpers `callSummaryHandleSide` and `callSummaryItemText`.
+- `summaryQuoteText.ts` owns what a call summary quote may say (see
+  [Summary quotes](#summary-quotes)).
 - `ics.ts` owns the calendar invite and the Google Calendar template link.
 - `versions.ts` owns `CALL_SUMMARY_PROMPT_VERSION` (`2026-09-30.1`, which added the live item
   candidates) and `CALL_SUMMARY_SCHEMA_VERSION`.
@@ -212,6 +214,24 @@ the line on a next step when there is one, otherwise the first, and drops the ot
 `duplicate_memory`. Kept cites put memory first and are capped at the schema limit, and aliases are
 stored as `mem_<memoryId>`. It returns the debrief (`None` when empty) and every drop with its
 line, index and reason, annotation drops in their original order.
+
+## Summary quotes
+
+`summaryQuoteText.ts` backs the server check on a `callSummary` quote (see
+[Calls: The `callSummary` source](/architecture/calls#the-callsummary-source)).
+`callSummaryQuotableTexts({ summary, debrief })` lists the quotable rows in page order, each
+keyed by its target with its fields: the overview, each topic item (its text plus a point's details
+and a question's answer; a figure gives its label and its value), each next step, and, with a
+debrief, its lede, annotations, and carried lines. A row can name the rows it may follow (the
+overview starts a page, the lede follows the overview, an annotation follows its target or a
+sibling annotation), and a carried line may drop its lead-in.
+
+`callSummaryQuoteMatches({ rows, target, lines })` compares lines after NFKC normalisation,
+whitespace collapsing, lower-casing, and dropping trailing `,;:`, and a line never touches a letter,
+mark, or number at either end. It is true when every line is non-empty and the lines walk the page
+from a field of the `target` row: a single line sits anywhere in that field, the first of several
+ends its field, middle lines are whole fields, and the last starts its field. The walk moves
+through a row's fields, then to a row not yet visited that may follow the current one.
 
 ## Calendar invites
 

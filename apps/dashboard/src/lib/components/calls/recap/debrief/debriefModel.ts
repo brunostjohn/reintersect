@@ -69,11 +69,12 @@ interface Resolution {
 
 interface LineOptions extends Resolution {
   readonly key: string;
+  readonly target: DebriefLine["target"];
   readonly text: string;
   readonly cites: readonly string[];
 }
 
-const debriefLine = ({ key, text, cites, memories, requested }: LineOptions) => {
+const debriefLine = ({ key, target, text, cites, memories, requested }: LineOptions) => {
   const ids = Array.filterMap(cites, memoryCiteId);
   const forgotten = Array.every(ids, (id) => requested.has(id) && !memories.has(id));
 
@@ -85,7 +86,12 @@ const debriefLine = ({ key, text, cites, memories, requested }: LineOptions) => 
     Array.dedupeWith((a: DebriefSource, b: DebriefSource) => a.key === b.key),
   );
 
-  return Option.some<DebriefLine>({ key, text, cites: { seqs: recapCites(cites), sources } });
+  return Option.some<DebriefLine>({
+    key,
+    target,
+    text,
+    cites: { seqs: recapCites(cites), sources },
+  });
 };
 
 interface CarriedOptions {
@@ -146,11 +152,17 @@ export const debriefView = ({ debrief, memories, states, today }: DebriefViewOpt
     requested: new Set(debriefMemoryIds(debrief)),
   };
   const lede = Option.flatMap(Option.fromNullable(debrief.lede), ({ text, cites }) =>
-    debriefLine({ key: "lede", text, cites, ...resolution }),
+    debriefLine({ key: "lede", target: { _tag: "debriefLede" }, text, cites, ...resolution }),
   );
   const annotationLines = Array.filterMap(debrief.annotations, ({ target, text, cites }, index) =>
     Option.map(
-      debriefLine({ key: `annotation:${index}`, text, cites, ...resolution }),
+      debriefLine({
+        key: `annotation:${index}`,
+        target: { _tag: "debriefAnnotation", index },
+        text,
+        cites,
+        ...resolution,
+      }),
       (line) => [callDebriefRef(target), line] as const,
     ),
   );

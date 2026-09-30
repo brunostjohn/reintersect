@@ -192,7 +192,22 @@ describe("RecapSummary time chips", () => {
     const body = renderSummary(RECAP_SUMMARY_FIXTURES.decide);
 
     expect(body).toMatch(
-      /<span class="whitespace-nowrap">then\.<span class="cites-inline[^"]*">(?:<button[^>]*>[^<]*<\/button>)+<\/span><\/span>/u,
+      /<span class="whitespace-nowrap">then\.<span data-recap-text-skip(?:="")?><span class="cites-inline[^"]*">(?:<button[^>]*>[^<]*<\/button>)+<\/span><\/span><\/span>/u,
     );
+  });
+});
+
+describe("RecapSummary copy targets", () => {
+  it("marks each summary unit with its target and each verbatim field for copying", () => {
+    const body = renderSummary(RECAP_SUMMARY_FIXTURES.decide);
+
+    expect(body).toMatch(/<p data-recap-target="overview" data-recap-text(?:="")? [^>]*>The team/u);
+    expect(body).toMatch(
+      /<li data-recap-target="next:0"[^>]*>\s*<p data-recap-text(?:="")? [^>]*>Add retry telemetry to the importer\.<\/p>/u,
+    );
+    expect(body).toMatch(
+      /<li data-recap-target="item:0\.2"[^>]*>\s*<p [^>]*><span data-recap-text(?:="")?>Partners need the brief a day before launch\.<\/span> <span data-recap-text(?:="")?>Thursday only works if the brief lands on Wednesday\.<\/span><\/p>/u,
+    );
+    expect(body).toMatch(/<span data-recap-text(?:="")?>Priya sends it over by Friday\.<\/span>/u);
   });
 });

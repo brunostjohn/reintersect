@@ -105,7 +105,7 @@ a reason:
 - A chat `body` is a serialized Tiptap `comments` document, posted as `{ body: string }` and
   stored as that string. `decodeCallChatBody` (`apps/backend/src/routes/calls/chatBody.ts`)
   refuses more than 8000 serialized characters (`tooLong`), JSON that is not a Tiptap document,
-  unknown nodes, and image or file nodes (`invalid`), then `callChatBody` in
+  unknown nodes, and image, file, or table nodes (`invalid`), then `callChatBody` in
   `packages/effect/src/calls/chat.ts` checks the visible plain text: empty is `empty`, more than
   2000 characters is `tooLong`. Only the branded `CallChatBody` reaches `postChatMessage`. A body
   with quote nodes also passes `validateCallChatQuotes`: chat accepts only `call` quotes of the
@@ -1841,7 +1841,7 @@ The card has two destinations, and both post at once, because the card is the re
 Either way the server checks the quote against the stored transcript before it is written (see
 [Quotes](#quotes)): a comment or post that fails is refused with `InvalidArgumentException`, and a
 chat message fails with `CallChatMessageInvalidError { reason: "quote" }`. The server captures
-`call_quote_posted { call_id, destination, turn_count, participant_kind }` after the write, one event
+`call_quote_posted { call_id, destination, source: "transcript", turn_count, participant_kind }` after the write, one event
 per quote with `$insert_id: quote-<messageId>-<index>`; the dashboard captures nothing for the post
 itself. On success the card reads "Posted to the conversation." or "Dropped in chat." and closes
 after 1.6 seconds (`RECORD_POSTED_CLOSE_MS`); a refusal reads "Couldn't post the quote. Try again.".
@@ -2323,7 +2323,9 @@ quote-only `AnchorSurfaceActions` target (`canReact` is false).
 
 - **Live chat.** `CallChatMessage` renders its body directly, with no selection toolbar or "Reply
   with this". The reaction picker opens on phones when a 450 ms press (`panel/longPress.ts`) is
-  released with no text selected inside the message.
+  released with no text selected inside the message. For members, copying words inside one
+  settled message writes a `callMessage` quote to the clipboard (see
+  [Copying from a recap](#copying-from-a-recap)); guests copy plain text.
 - **Recap chat.** The member recap hands the package's `RecapChatRow` a `content` snippet that
   renders bodies through `panel/CallChatBody.svelte`, with the message's reaction chips read-only
   under it. `useCallChatAnchors` and `callMessageTarget`
@@ -2331,20 +2333,24 @@ quote-only `AnchorSurfaceActions` target (`canReact` is false).
   with this" builds a `callMessage` quote from the selection (see [Quotes](#quotes)) and hands it to
   the conversation's reply composer. A touch selection inside a message shows a row under it with
   "Reply with this". Guests get plain bodies.
-- **Recap transcript.** Each segment in the package's `RecapTranscriptRow.svelte` is a plain `<p data-seg={seq}>`
-  that only the quote toolbar reads. `RecapSelectionToolbar.svelte` appears for mouse and keyboard
-  selections on desktop, not on phones, with "Reply with this" and "Copy as quote" only.
+- **Recap transcript, summary and debrief.** Each segment in the package's `RecapTranscriptRow.svelte` is a plain `<p data-seg={seq}>`
+  that only the quote toolbar reads, and each summary item, next step, offer row, the overview,
+  and the debrief's lede, annotations and carried rows carry `data-recap-target` with their text in
+  `data-recap-text`. `RecapSelectionToolbar.svelte` appears for mouse and keyboard selections on
+  desktop, not on phones, over any of them once the call has ended, with "Reply with this" (when
+  the selection makes a `call` or `callSummary` quote) and "Copy as quote".
 
 ## Quotes
 
 A quote is the Tiptap `quote` node with a source in its attributes
-(`packages/tiptap/src/isomorphic/quote/attrs.ts`). Calls add two source kinds.
+(`packages/tiptap/src/isomorphic/quote/attrs.ts`). Calls add three source kinds.
 
 ### The `call` source
 
 `QuoteCallSourceSchema` is `{ kind: "call", id, postId, fromSeq, toSeq, startMs, spokenAt }`:
 `id` is the call, `startMs` the first kept segment on the call timeline, `spokenAt` the same moment
-in epoch milliseconds, and `toSeq - fromSeq` at most 60 (`CALL_QUOTE_MAX_SEGMENT_SPAN`). The body is
+in epoch milliseconds (`null` for a call with no timeline origin), and `toSeq - fromSeq` at most 60
+(`CALL_QUOTE_MAX_SEGMENT_SPAN`). The body is
 one paragraph per speaker turn, the name in bold followed by `": <words>"`, built by
 `makeCallQuoteNode({ source, turns })` and parsed back by `callQuoteTurns(quote)`; both sides use the
 same pair, so the browser and the server agree on the shape. Its caption is "Quoting the call at
@@ -2354,17 +2360,18 @@ Two places build one:
 
 - **On the record** on the live stage, from the Rewind buffer (see [On the record](#on-the-record)).
 - **The recap transcript.** "Reply with this" and "Copy as quote" in the recap selection toolbar
-  build the quote from the selected words, clamped to turn boundaries (`recap/recapQuote.ts`). The
+  build the quote from the selected words, clamped to turn boundaries (`recapClipsOfRange` and
+  `callClipQuoteNode`, through `recapToolbarSelection` in `recap/recapQuote.ts`). The
   quote is not offered when the selection includes a member whose name this client cannot read
   (`quotableSpeakers` leaves them out of the people a turn can be named from), since the server
   would refuse a turn with the wrong name.
-  "Reply with this" hands the draft to the conversation's reply composer (see the handoff below);
-  "Copy as quote" writes the quote clipboard payload that pasting already accepts.
+  "Reply with this" hands the node to the conversation's reply composer (see the handoff below);
+  "Copy as quote" writes the quote clipboard root that pasting turns into the quote.
 
 **The handoff.** `teams/postView/quoteHandoff.ts` stores the quote in `sessionStorage` under
 `reintersect::quoteHandoff::<postId>` and dispatches the `reintersect:quote-handoff` window event:
-`handOverCallQuote` stores a `call` draft, `handOverQuoteNode` any finished quote node (the chat's
-`callMessage` quote). `takeQuoteHandoff` reads and removes it and rebuilds the node. The reply
+`handOverQuoteNode` stores any finished quote node (the recap toolbar's `call` or `callSummary`
+quote, the chat's `callMessage` quote). `takeQuoteHandoff` reads and removes it and rebuilds the node. The reply
 composer (`quoteComposer.svelte.ts`) takes a waiting handoff on mount and also listens for the event,
 so a composer already open picks the quote up at once. From the recap the page then goes to the
 conversation. When the quote cannot be stored (storage blocked or full) nothing moves
@@ -2374,7 +2381,8 @@ and a toast reads "Couldn't carry the quote over. Try again.".
 `apps/backend/src/mutations/server/callQuoteValidation.ts`) is deterministic and needs all of:
 
 - the call's `postId` equals the source's;
-- `spokenAt` within one second of `timelineOriginMs + startMs`;
+- `spokenAt` within one second of `timelineOriginMs + startMs`, or `null` exactly when the call has
+  no timeline origin;
 - the stored segments with `seq` from `fromSeq` to `toSeq` (of `summaryTranscriptVersion`, else
   `transcriptVersion`) start at `fromSeq` with that `startMs` and end at `toSeq`; only finals are
   stored, so only finals are quotable;
@@ -2415,7 +2423,9 @@ quotes: a reply that is only a call quote is content, which is how On the record
 `QuoteCallMessageSourceSchema` is `{ kind: "callMessage", id, callId, postId, teamSlug, authorName,
 sentAt }`: `id` is the chat message, `authorName` its author's display name and `sentAt` its send
 time in epoch milliseconds. Members create one with "Reply with this" on a selection in a call chat
-message in the recap (see [Selecting words in the recap](#selecting-words-in-the-recap)); the live call chat does not offer it. It is validated like a reply:
+message in the recap (see [Selecting words in the recap](#selecting-words-in-the-recap)), or by
+copying words from one message in the recap or the live call chat and pasting them into the
+conversation; the live call chat has no "Reply with this". It is validated like a reply:
 `loadCallMessageQuoteContent` (`apps/backend/src/mutations/server/callMessageQuoteValidation.ts`)
 loads the message for an active member of the call's circle (else "Quotes must reference a call chat
 message you can read"), requires the author's display name and the send time to match the source
@@ -2429,40 +2439,76 @@ It belongs in the conversation, never in the call chat: `validateCallChatQuotes`
 `reason: "quote"` like any quote other than a `call` quote of the same call. Unlike a `call` quote,
 a reply made only of a `callMessage` quote counts as empty and needs words of its own.
 
+### The `callSummary` source
+
+`QuoteCallSummarySourceSchema` is `{ kind: "callSummary", id, postId, teamSlug, target }`: `id` is
+the call and `target` a `CallSummaryTarget` (`packages/effect/src/schema/externalReferences/callSummaryTarget.ts`)
+naming the overview, a topic item, a next step, or the debrief's lede, an annotation, or a carried
+promise. The body is one plain paragraph per quoted line, built by `makeCallSummaryQuoteNode`, and
+the anchor's `exact` is the lines joined by a space. Members make one by selecting summary or
+debrief text in the member recap, then "Reply with this", "Copy as quote", or a plain copy and
+paste. A selection across several items becomes one quote targeted at the first. Its caption is
+"Quoting the call summary:", its link opens the recap at the item
+(`/circles/<slug>/conversation/<postId>/call/<callId>/summary?item=<target>`, landing through
+`focusItem`), and `QuoteCallSummary.svelte` renders it as "Call summary · \<title>", with "Summary
+updated since quoted" once a quoted overview, item, or next step line is gone from the current
+summary.
+
+The server check (`validateCallSummaryQuote` in
+`apps/backend/src/mutations/server/callSummaryQuoteValidation.ts`) needs the call to match `id`,
+`postId`, and a `teamSlug` circle where the author is an active member, with a summary that decodes
+("Quotes must reference a call summary you can read"). Every line must match, word-aligned and
+normalised, a text of the summary or of a debrief at least as new as the summary
+(`callSummaryQuotableTexts` and `callSummaryQuoteMatches` in `@reintersect/calls`), the anchor must
+equal the joined lines, and the target must exist ("Quoted words must match the call summary").
+Like a `callMessage` quote, it belongs in the conversation (the call chat refuses it), and a reply
+made only of one counts as empty. Memory attributes it to the call's conversation as a quote of
+the "call summary".
+
 ### Copying from a recap
 
-Anything copied under a recap's chrome pastes into a Reintersect composer as a linked reference. The
-`recapCopy` attachment (`@reintersect/recap-svelte/clipboard`) sits on the root of the member recap
-(`MemberRecap.svelte`); the share page shows the summary only and writes no clips. On `copy` it reads the selection (`recapClipOfRange`) and writes two
-flavours: `text/plain` is the selected text as the browser would copy it, and `text/html` is a
-blockquote of the words and a link to the recap, anchored where the words came from, on a root that
-carries the `data-rei-call-clip` marker (`callClipHtml` in `@reintersect/tiptap`). Other apps paste
-the quote and the link; Reintersect composers read the marker. A selection inside an input or an
-editable field is left to the browser.
+Anything copied under a recap's chrome pastes into a Reintersect composer as a quote or a linked
+reference. The `recapCopy` attachment (`@reintersect/recap-svelte/clipboard`) sits on the root of
+the member recap (`MemberRecap.svelte`) and, for members, on the live call chat's scroller
+(`CallChat.svelte`); the share page shows the summary only and writes no clips. On `copy` it reads
+the selection with `recapClipsOfRange`, one clip per run of transcript segments, per chat message,
+or per run of summary units, and writes two flavours: `text/plain` is the selected text as the
+browser would copy it, and `text/html` is `recapClipboardHtml`. For a member recap url
+(`recapCallIdentity` can place the call) each quotable clip is a quote clipboard root carrying the
+quote's source and anchor, its lines, and the `data-rei-call-clip` marker (`callClipsHtml` in
+`@reintersect/tiptap`); a `text` clip, or any clip without an identity, is a blockquote of the
+words and a link to the recap anchored where the words came from. Other apps paste the words
+(and the link, for a blockquote root); Reintersect composers read the roots. A selection inside an input or an editable field is left to
+the browser.
 
 | Selection | Clip body | Pastes as |
 | --- | --- | --- |
-| Words inside the transcript that `recapTranscriptQuote` can attribute | `transcript`: the segment range, the first segment's `startMs`, the turns, and `spokenAt` from the call's timeline origin | A validated `call` quote |
+| Words inside the transcript that `recapTranscriptQuote` can attribute | `transcript`: the segment range, the first segment's `startMs`, the turns, and `spokenAt` from the call's timeline origin (`null` without one) | A `call` quote |
 | Words inside one chat message's body | `chat`: the message id, author name, send time, and a `TextAnchor` found in `projectAnchorText` of the stored body (`recapMessageAnchor`), so `start` matches what the server resolves | A `callMessage` quote |
-| Summary text, the header, a selection across the page, or words the two rows above cannot read | `text`, anchored to the first transcript segment or the message when the words sit inside one | A blockquote and a call chip anchored to the recap, never a call quote, since a summary is not what anyone said |
+| Summary or debrief text in `data-recap-text` fields | `summary`: the first unit's `CallSummaryTarget` and one line per field, snapped to word boundaries | A `callSummary` quote |
+| The header, or words the rows above cannot read | `text`, anchored to the first transcript segment, message, or summary item when the words sit inside one | A blockquote and a call chip anchored to the recap |
 
 The clip names its call by the member recap's canonical url (`source: app`). The clip schema also
-reads a share page url (`source: share`), which links bare with no `?segment=` or `?message=`
-(`callClipHref`), but no surface writes one now that the share page is summary only. "Copy as
-quote" in the recap transcript's selection toolbar and "Copy" in a recap chat message's toolbar
-(`callMessageClipHtml`, through the surface target's `copyHtml`) write the same clip.
+reads a share page url (`source: share`), which links bare with no `?segment=`, `?message=`, or
+`?item=` (`callClipHref`), but no surface writes one now that the share page is summary only.
+"Copy as quote" in the recap's selection toolbar and "Copy" in a recap chat message's toolbar
+(`callMessageClipHtml`, through the surface target's `copyHtml`) write the same roots.
 
-`PasteCallClip` (`@reintersect/tiptap-svelte`, in the posts, replies, decisions, messages and agent
-prompt composers) lands the fallback at once as whole blocks, the quoted words and the link, and
-then asks who can open the call: `resolve` for an app clip, `resolveCallShare` for a share clip. Only
-an answer with `access: "full"` upgrades the still untouched blocks to the rich form
-(`callClipRichContent`): the quote where the composer has quotes, otherwise the words and a call chip
-anchored to the moment. A member of another workspace, of no circle that can read the call, or with
-no answer keeps the words and the plain link, so a paste never exposes more than the clipboard held
-and never leaves a quote the server would refuse. The server's quote checks stay authoritative.
+In a composer with quotes (posts and replies), the quote node parses a quote root in the same
+paste, so the quote lands at once with nothing to resolve; `PasteCallClip` steps aside. Everywhere
+else (`@reintersect/tiptap-svelte`, in the messages and agent prompt composers, and in any
+composer for a clipboard with no quote root) `PasteCallClip` lands the fallback at once as
+whole blocks, the quoted words and the link, and then asks who can open the call: `resolve` for an
+app clip, `resolveCallShare` for a share clip. Only an answer with `access: "full"` upgrades the
+still untouched blocks to the rich form (`callClipRichContent`): the words and a call chip anchored
+to the moment or item. A member of another workspace, of no circle that can read the call, or with
+no answer keeps the words and the plain link, so a paste never exposes more than the clipboard held.
+The server's quote checks stay authoritative: a pasted quote the author cannot read is refused
+when the post or reply is sent.
 
-**Agents.** `agentDocToMarkdown` captions a `call` quote with `(call <id>, [s4] to [s6])` and a
-`callMessage` quote with an `<ExternalReference>` token for the recap anchored at the message, so an
+**Agents.** `agentDocToMarkdown` captions a `call` quote with `(call <id>, [s4] to [s6])`, a
+`callMessage` quote with an `<ExternalReference>` token for the recap anchored at the message, and
+a `callSummary` quote with the same token anchored at the item (`?item=`), so an
 agent can read the moment with `ReadCallTranscript` and link it back. `ReadCallTranscript` tells the
 model to link a line as the call's url with `?segment=<seq>`. In agent replies (`AgentExternalLink`),
 a recap or call room link on an app origin renders as a call chip, or as a call block when it sits
@@ -2482,7 +2528,7 @@ Each outcome is captured once, at the boundary that commits it.
 
 | Owner | Events |
 | --- | --- |
-| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started`, `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest); `call_chat_reacted` (reaction toggled, `participant_kind`, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `turn_count`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
+| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started`, `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest); `call_chat_reacted` (reaction toggled, `participant_kind`, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `source` `transcript` (with `turn_count`), `chat` or `summary`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes; chat only ever stores `transcript` quotes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
 | Dashboard (`src/lib/analytics/types.ts`) | `call_join_requested`, `call_join_failed`, `call_left`, `call_screen_share_toggled`, `call_panel_opened` (`tab` chat, context or people), `call_context_shown` (`settled_count`, `owner_count`, `open_count`, `has_last_call`), `call_context_clicked`, `call_link_copied`, `call_summary_opened` (`source` includes `search`, and `share` for a member who opened it from the share page's banner), `call_transcript_opened`, `call_transcript_copied`, `call_schedule_failed`, `call_audio_unblocked`, `call_reconnect_finished`, `call_lobby_waited`, `call_rewind_opened` (`viewer` member or guest, once per hold), `call_captions_toggled` (`on`, `viewer` member or guest; the CC pill, the `C` key or the phone sheet), `call_echo_opened` (`kind`, including `missing`, `guest` and `request`, from the stage line or a Related row), `call_related_opened` (`kind` `decision`, `commitment`, `conversation`, `reply` or `call`, a Related row opened), `call_stepped_out` (`minutes`), `call_returned` (`away_seconds`), `call_catch_up_shown` (`surface` doorway or stage, `line_count`), `call_catch_up_opened` (`kind` of the item: `note`, `action`, `ask` or `agreement`), `call_nudge_requested` (the ask tap; the send is the server's `call_nudge_sent`), `call_record_opened` (`via` key or menu, the card opened, not the post), `post_execute_submitted` (`source` `call_request` for a Do it on an echo or `call_item` for one on a live item, and `call_id`, captured only once the server accepts the run), `call_context_clicked` (`kind` includes `agenda_question`, `agenda_promise` and `agenda_point`), `call_debrief_viewed` (once per recap view, when the debrief layer has something to show), `call_debrief_source_opened` (`kind` `transcript`, `call`, `conversation`, `decision` or `connector`), `call_followup_requested` ("Draft a follow-up" started the member's agent; the kept tap is the server's `counterpart_promise_kept`), `call_decision_requested` (`mode` `make` or `update`, captured at the click on the recap's Agreed row; the decision pipeline's own events own the outcome), `call_recap_panel_opened` (`view`, `via` `button`, `timestamp` or `permalink`, `surface: "member"`; the member recap's transcript and chat panel going from closed to open), `call_recap_filtered` (`kind`, the summary chip's slug, and `surface`; captured by the member recap only, since the share page has no analytics pipeline), `external_reference_inserted` (`source: "paste_recap"` when a pasted recap clip lands as a call chip; a clip that lands as a quote is counted when it is posted, by `call_quote_posted`) |
 
 A guest's `call_joined` is attributed to the call's creator, since a guest has no analytics

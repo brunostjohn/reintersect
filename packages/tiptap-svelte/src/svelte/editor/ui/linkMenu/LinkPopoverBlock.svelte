@@ -46,6 +46,7 @@
       provider: referenceAttrs.provider,
       from: "link",
       to: display,
+      url: referenceAttrs.url,
     });
   };
 

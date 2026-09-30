@@ -55,6 +55,24 @@ const ampersandTitleContent = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "Test & Post" }] }],
 };
 
+const tableCell = (text: string) => ({
+  type: "tableCell",
+  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+  content: [textParagraphNode(text)],
+});
+
+const tableNode = (...texts: string[]) => ({
+  type: "table",
+  content: [{ type: "tableRow", content: texts.map(tableCell) }],
+});
+
+const TWO_TABLES_CONTENT = documentNode([
+  textParagraphNode("The revenue"),
+  tableNode("Revenue", "10"),
+  textParagraphNode("Then the costs"),
+  tableNode("Cost", "4"),
+]);
+
 describe("[zero.server] post.clearUnreadActivity", () => {
   it.effect(
     "marks post activity and notifications read and schedules push dismissal",
@@ -533,6 +551,41 @@ describe("[zero.server] post.create", () => {
           properties: { post_id: TEST_POST_ID },
         });
       },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect.each([
+    { tables: 0, content: validParagraphContent },
+    { tables: 2, content: TWO_TABLES_CONTENT },
+  ])("captures table_count $tables when the post is created", ({ tables, content }) =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* runMutator(postServerMutators.create, {
+        args: {
+          createdAt: EVENT_TEST_TIME,
+          eventId: createUlid(EVENT_TEST_TIME),
+          id: TEST_POST_ID,
+          title: validTitleContent,
+          content,
+          teamSlug: "frens",
+        },
+        ctx: {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        },
+      });
+
+      const created = (yield* posthog.getCapturedEvents).filter(
+        ({ event }) => event === "message_board_post_created",
+      );
+
+      expect(created).toHaveLength(1);
+      expect(created[0]?.properties).toMatchObject({ post_id: TEST_POST_ID, table_count: tables });
+    }).pipe(
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),

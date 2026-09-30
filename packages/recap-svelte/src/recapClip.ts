@@ -1,20 +1,26 @@
-import type { CallClipAnchor, CallClipBody, TextAnchor } from "@reintersect/tiptap/isomorphic";
+import type { CallClipBody, TextAnchor } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
-import type { RecapClipCall, RecapCopyOptions } from "./types";
+import type { RecapClipCall, RecapCopyOptions, RecapUnitGroup } from "./types";
 import {
   CALL_CLIP_TEXT_MAX_LENGTH,
+  CallClipAnchorSchema,
   CallClipSchema,
   createTextAnchor,
   projectAnchorText,
   resolveTextAnchor,
   TEXT_ANCHOR_EXACT_MAX_LENGTH,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Option, pipe, Schema } from "effect";
-import { elementOf, rangeBlockText, textOffsetWithin } from "./recapClipDom";
+import { Array, Match, Option, pipe, Schema } from "effect";
+import { clampRange, elementOf, rangeBlockText, textOffsetWithin } from "./recapClipDom";
+import {
+  MESSAGE_ATTRIBUTE,
+  MESSAGE_SELECTOR,
+  recapUnitGroups,
+  SEGMENT_ATTRIBUTE,
+} from "./recapClipUnits";
+import { recapSummaryBody } from "./recapSummaryClip";
+import { recapTargetOf } from "./recapTarget";
 import { readRecapRangeSlices, recapTranscriptQuote } from "./recapTranscriptQuote";
-
-// i18n-ignore: CSS selector
-const MESSAGE_SELECTOR = "[data-recap-message]";
 
 // i18n-ignore: CSS selector
 const MESSAGE_BODY_SELECTOR = '[data-recap-message-body], [data-anchor-kind="callMessage"]';
@@ -73,19 +79,14 @@ const transcriptBody = ({ range, call, options }: RecapClipBodyOptions) =>
 const chatBody = ({ range, options }: RecapClipBodyOptions) =>
   Option.gen(function* () {
     const row = yield* messageRowOf(range);
-    const container = yield* Option.fromNullable(
-      elementOf(range.startContainer)?.closest(MESSAGE_BODY_SELECTOR),
-    );
+    const container = yield* Option.fromNullable(row.querySelector(MESSAGE_BODY_SELECTOR));
     const message = yield* Option.fromNullable(options.message(row.dataset.recapMessage ?? ""));
 
-    if (!(row.contains(container) && container.contains(range.endContainer))) {
-      return yield* Option.none();
-    }
-
+    const selected = clampRange({ range, start: container, end: container });
     const anchor = yield* recapMessageAnchor({
       body: message.body,
-      selected: rangeBlockText(range),
-      start: textOffsetWithin(container, range.startContainer, range.startOffset),
+      selected: rangeBlockText(selected),
+      start: textOffsetWithin(container, selected.startContainer, selected.startOffset),
     });
 
     return {
@@ -97,43 +98,85 @@ const chatBody = ({ range, options }: RecapClipBodyOptions) =>
     } satisfies CallClipBody;
   });
 
-const textAnchorOf = (range: Range) =>
-  Option.getOrNull(
-    Option.orElse(
-      Option.flatMap(Option.fromNullable(readRecapRangeSlices(range)), ({ slices }) =>
-        Option.map(Array.head(slices), ({ seq }): CallClipAnchor => ({ kind: "segment", seq })),
-      ),
-      () =>
-        Option.flatMap(messageRowOf(range), (row) =>
-          Option.map(
-            Option.fromNullable(row.dataset.recapMessage),
-            (messageId): CallClipAnchor => ({ kind: "message", messageId }),
-          ),
-        ),
+const groupAnchor = ({ kind, first }: RecapUnitGroup) =>
+  pipe(
+    Match.value(kind).pipe(
+      Match.when("transcript", () => ({
+        kind: "segment",
+        seq: Number(first.getAttribute(SEGMENT_ATTRIBUTE)),
+      })),
+      Match.when("chat", () => ({
+        kind: "message",
+        messageId: first.getAttribute(MESSAGE_ATTRIBUTE),
+      })),
+      Match.when("summary", () => ({
+        kind: "summary",
+        target: Option.getOrNull(recapTargetOf(first)),
+      })),
+      Match.exhaustive,
     ),
+    Schema.decodeUnknownOption(CallClipAnchorSchema),
+    Option.getOrNull,
   );
 
-export interface RecapClipOfRangeOptions {
+interface RecapGroupClipOptions {
+  readonly group: RecapUnitGroup;
+  readonly call: RecapClipCall;
+  readonly options: RecapCopyOptions;
+}
+
+const groupBody = ({ group: { kind, range }, call, options }: RecapGroupClipOptions) =>
+  Match.value(kind).pipe(
+    Match.when("transcript", () => transcriptBody({ range, call, options })),
+    Match.when("chat", () => chatBody({ range, call, options })),
+    Match.when("summary", () => recapSummaryBody(range)),
+    Match.exhaustive,
+  );
+
+interface RecapClipDraft {
+  readonly call: RecapClipCall;
+  readonly body: CallClipBody;
+  readonly text: string;
+}
+
+const decodeClip = ({ call, body, text }: RecapClipDraft) =>
+  Schema.decodeUnknownOption(CallClipSchema)({
+    source: call.source,
+    title: call.title.trim(),
+    body,
+    text: text.slice(0, CALL_CLIP_TEXT_MAX_LENGTH),
+  });
+
+const groupClip = (input: RecapGroupClipOptions) => {
+  const text = rangeBlockText(input.group.range).trim();
+
+  return Option.orElse(
+    Option.flatMap(groupBody(input), (body) => decodeClip({ call: input.call, body, text })),
+    () =>
+      decodeClip({
+        call: input.call,
+        body: { _tag: "text", anchor: groupAnchor(input.group) },
+        text,
+      }),
+  );
+};
+
+export interface RecapClipsOfRangeOptions {
   readonly range: Range;
   readonly text: string;
   readonly options: RecapCopyOptions;
 }
 
-export const recapClipOfRange = ({ range, text, options }: RecapClipOfRangeOptions) =>
+export const recapClipsOfRange = ({ range, text, options }: RecapClipsOfRangeOptions) =>
   Option.gen(function* () {
     const call = yield* Option.fromNullable(options.call);
-    const clipped = yield* Option.liftPredicate(text.trim(), (value) => value.length > 0);
+    const whole = yield* Option.liftPredicate(text.trim(), (value) => value.length > 0);
 
-    const input = { range, call, options };
-    const body = Option.getOrElse(
-      Option.orElse(transcriptBody(input), () => chatBody(input)),
-      (): CallClipBody => ({ _tag: "text", anchor: textAnchorOf(range) }),
-    );
-
-    return yield* Schema.decodeUnknownOption(CallClipSchema)({
-      source: call.source,
-      title: call.title.trim(),
-      body,
-      text: clipped.slice(0, CALL_CLIP_TEXT_MAX_LENGTH),
+    const clips = Option.match(recapUnitGroups(range), {
+      onNone: () =>
+        Option.toArray(decodeClip({ call, body: { _tag: "text", anchor: null }, text: whole })),
+      onSome: (groups) => Array.filterMap(groups, (group) => groupClip({ group, call, options })),
     });
+
+    return yield* Option.liftPredicate(clips, Array.isNonEmptyArray);
   });

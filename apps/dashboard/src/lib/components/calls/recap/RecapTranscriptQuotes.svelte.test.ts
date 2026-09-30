@@ -1,8 +1,13 @@
 import { recapTranscriptFixture } from "@reintersect/recap-svelte/fixtures";
+import { makeCallQuoteNode, makeCallSummaryQuoteNode } from "@reintersect/tiptap/isomorphic";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import RecapTranscriptQuotesPlayground from "./RecapTranscriptQuotesPlayground.svelte";
-import { RECAP_QUOTE_CALL_ID, RECAP_QUOTE_POST_ID, RECAP_QUOTE_URL } from "./recapQuoteFixtures";
+import {
+  RECAP_QUOTE_CALL_ID,
+  RECAP_QUOTE_POST_ID,
+  RECAP_TIMELINE_ORIGIN_MS,
+} from "./recapQuoteFixtures";
 
 class NoopResizeObserver {
   observe() {}
@@ -105,24 +110,50 @@ describe("recap transcript quotes", () => {
     await waitFor(() => expect(toolbar()).not.toBeNull());
     await fireEvent.click(screen.getByRole("button", { name: "Reply with this" }));
 
-    expect(onReply).toHaveBeenCalledWith({
-      source: expect.objectContaining({
-        kind: "call",
-        id: RECAP_QUOTE_CALL_ID,
-        postId: RECAP_QUOTE_POST_ID,
-        fromSeq: 0,
-        toSeq: 1,
-      }),
-      turns: [
-        {
-          name: "Ada Lovelace",
-          text: "pick a launch date for the importer. Retries are the one thing",
+    expect(onReply).toHaveBeenCalledWith(
+      makeCallQuoteNode({
+        source: {
+          kind: "call",
+          id: RECAP_QUOTE_CALL_ID,
+          postId: RECAP_QUOTE_POST_ID,
+          fromSeq: 0,
+          toSeq: 1,
+          startMs: 4000,
+          spokenAt: RECAP_TIMELINE_ORIGIN_MS + 4000,
         },
-      ],
-    });
+        turns: [
+          {
+            name: "Ada Lovelace",
+            text: "pick a launch date for the importer. Retries are the one thing",
+          },
+        ],
+      }),
+    );
   });
 
-  it("copies the selection as a call clip that pastes as a quote and reads as a link elsewhere", async () => {
+  it("replies with words selected in the summary as a call summary quote", async () => {
+    const onReply = vi.fn();
+
+    render(RecapTranscriptQuotesPlayground, { select: "summary", onReply });
+
+    await waitFor(() => expect(toolbar()).not.toBeNull());
+    await fireEvent.click(screen.getByRole("button", { name: "Reply with this" }));
+
+    expect(onReply).toHaveBeenCalledWith(
+      makeCallSummaryQuoteNode({
+        source: {
+          kind: "callSummary",
+          id: RECAP_QUOTE_CALL_ID,
+          postId: RECAP_QUOTE_POST_ID,
+          teamSlug: "launch",
+          target: { _tag: "overview" },
+        },
+        lines: ["picked Thursday for the importer launch"],
+      }),
+    );
+  });
+
+  const stubClipboard = () => {
     const written: Array<Record<string, Blob>> = [];
 
     class ClipboardItemStub {
@@ -141,16 +172,56 @@ describe("recap transcript quotes", () => {
       },
     });
 
-    render(RecapTranscriptQuotesPlayground, { select: "segment" });
+    return written;
+  };
 
-    await waitFor(() => expect(toolbar()).not.toBeNull());
+  const copiedRoot = async (written: Array<Record<string, Blob>>) => {
     await fireEvent.click(screen.getByRole("button", { name: "Copy as quote" }));
     await waitFor(() => expect(written).toHaveLength(1));
 
     const html = await readBlob(written[0]?.["text/html"]);
 
-    expect(html).toContain('data-rei-call-clip="');
-    expect(html).toContain(`<a href="${RECAP_QUOTE_URL}?segment=2">Importer launch</a>`);
+    return new DOMParser().parseFromString(html, "text/html").body.firstElementChild;
+  };
+
+  it("copies the selection as a call clip that pastes as a quote and reads as a link elsewhere", async () => {
+    const written = stubClipboard();
+
+    render(RecapTranscriptQuotesPlayground, { select: "segment" });
+
+    await waitFor(() => expect(toolbar()).not.toBeNull());
+
+    const root = await copiedRoot(written);
+
+    expect(root?.hasAttribute("data-rei-call-clip")).toBe(true);
+    expect(JSON.parse(root?.getAttribute("data-quote-source") ?? "null")).toMatchObject({
+      kind: "call",
+      id: RECAP_QUOTE_CALL_ID,
+      fromSeq: 2,
+      toSeq: 2,
+    });
     expect(await readBlob(written[0]?.["text/plain"])).toBe("add telemetry this week");
+  });
+
+  it("copies summary words as a call summary quote", async () => {
+    const written = stubClipboard();
+
+    render(RecapTranscriptQuotesPlayground, { select: "summary" });
+
+    await waitFor(() => expect(toolbar()).not.toBeNull());
+
+    const root = await copiedRoot(written);
+
+    expect(JSON.parse(root?.getAttribute("data-quote-source") ?? "null")).toStrictEqual({
+      kind: "callSummary",
+      id: RECAP_QUOTE_CALL_ID,
+      postId: RECAP_QUOTE_POST_ID,
+      teamSlug: "launch",
+      target: { _tag: "overview" },
+    });
+    expect(root?.textContent).toBe("picked Thursday for the importer launch");
+    expect(await readBlob(written[0]?.["text/plain"])).toBe(
+      "picked Thursday for the importer launch",
+    );
   });
 });

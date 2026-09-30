@@ -4,6 +4,7 @@ import type {
   NotificationChannel,
   ReferenceProviderSlug,
 } from "@reintersect/effect/schema";
+import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
 import type { FilePreviewKind } from "@reintersect/effect/types";
 import type { RecapSummaryKind } from "@reintersect/recap-svelte";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
@@ -214,11 +215,16 @@ export interface FrontendAnalyticsEventProperties {
     source: "paste_url" | "paste_identifier" | "paste_recap" | "search" | "resource_ledger";
     display: ReferenceDisplay;
     method?: "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
+    embed?: EmbedProvider;
   };
   reference_display_changed: {
     provider: ReferenceProviderSlug;
     from: ReferenceDisplay;
     to: ReferenceDisplay;
+    embed?: EmbedProvider;
+  };
+  reference_embed_played: {
+    embed: EmbedProvider;
   };
   reference_preview_opened: {
     provider: ReferenceProviderSlug;

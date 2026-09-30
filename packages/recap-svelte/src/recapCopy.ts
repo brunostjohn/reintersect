@@ -1,10 +1,35 @@
+import type { CallClip } from "@reintersect/tiptap/isomorphic";
 import type { Attachment } from "svelte/attachments";
-import type { RecapCopyOptions } from "./types";
-import { callClipHtml } from "@reintersect/tiptap/isomorphic";
-import { Option } from "effect";
+import type { RecapClipCall, RecapCopyOptions } from "./types";
+import { callRecapLocation } from "@reintersect/effect/schema/externalReferences";
+import { callClipsHtml } from "@reintersect/tiptap/isomorphic";
+import { type Array, Match, Option } from "effect";
 import { on } from "svelte/events";
-import { recapClipOfRange } from "./recapClip";
+import { recapClipsOfRange } from "./recapClip";
 import { isEditableRange } from "./recapClipDom";
+
+export const recapCallIdentity = (call: RecapClipCall) =>
+  Match.value(call.source).pipe(
+    Match.tag("app", ({ url }) =>
+      Option.getOrNull(
+        Option.map(Option.fromNullable(callRecapLocation(url)), (location) => ({
+          ...location,
+          title: call.title.trim(),
+          timelineOriginMs: call.timelineOriginMs,
+        })),
+      ),
+    ),
+    Match.tag("share", () => null),
+    Match.exhaustive,
+  );
+
+interface RecapClipboardHtmlOptions {
+  readonly clips: Array.NonEmptyReadonlyArray<CallClip>;
+  readonly call: RecapClipCall;
+}
+
+export const recapClipboardHtml = ({ clips, call }: RecapClipboardHtmlOptions) =>
+  callClipsHtml({ clips, identity: recapCallIdentity(call) });
 
 const selectedRange = (root: HTMLElement) => {
   const selection = root.ownerDocument.getSelection();
@@ -27,17 +52,19 @@ export const recapCopy =
       if (!clipboard) return;
 
       Option.match(
-        Option.flatMap(selectedRange(root), ({ range, text }) =>
-          Option.map(recapClipOfRange({ range, text, options: options() }), (clip) => ({
-            clip,
-            text,
-          })),
-        ),
+        Option.gen(function* () {
+          const { range, text } = yield* selectedRange(root);
+          const current = options();
+          const call = yield* Option.fromNullable(current.call);
+          const clips = yield* recapClipsOfRange({ range, text, options: current });
+
+          return { html: recapClipboardHtml({ clips, call }), text };
+        }),
         {
           onNone: () => undefined,
-          onSome: ({ clip, text }) => {
+          onSome: ({ html, text }) => {
             event.preventDefault();
-            clipboard.setData("text/html", callClipHtml(clip));
+            clipboard.setData("text/html", html);
             clipboard.setData("text/plain", text);
           },
         },

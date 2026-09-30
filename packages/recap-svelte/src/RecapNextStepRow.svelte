@@ -6,6 +6,7 @@
   import RecapMeta from "./RecapMeta.svelte";
   import { recapCiteContext } from "./recapModel";
   import { RECAP_ROW, RECAP_ROW_MINE } from "./recapRow";
+  import { recapTargetAttributes } from "./recapTarget";
   import { formatRecapDue } from "./recapTime";
 
   interface Props {
@@ -45,8 +46,11 @@
   {/if}
 {/snippet}
 
-<li class={cn(RECAP_ROW, "flex flex-col gap-1 text-sm leading-6", step.mine && RECAP_ROW_MINE)}>
-  <p class="[text-wrap:pretty]">{step.text}</p>
+<li
+  {...recapTargetAttributes(step.target)}
+  class={cn(RECAP_ROW, "flex flex-col gap-1 text-sm leading-6", step.mine && RECAP_ROW_MINE)}
+>
+  <p data-recap-text class="[text-wrap:pretty]">{step.text}</p>
   <RecapMeta {parts} cites={step.cites} {times} {onCite} lead={step.owner ? owner : undefined} />
   {@render annotation?.(step.target, recapCiteContext(times, onCite))}
 </li>

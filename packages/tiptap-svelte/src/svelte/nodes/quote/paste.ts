@@ -3,23 +3,20 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { QUOTE_NODE_TYPE, quoteContentBlocks, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { Extension } from "@tiptap/core";
-import { Slice } from "@tiptap/pm/model";
+import { Fragment, Slice } from "@tiptap/pm/model";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
-import { Array, Option } from "effect";
-
-const pastedQuote = (slice: Slice) =>
-  Option.fromNullable(slice.content.firstChild).pipe(
-    Option.filter(
-      (node) =>
-        slice.openStart === 0 &&
-        slice.openEnd === 0 &&
-        slice.content.childCount === 1 &&
-        node.type.name === QUOTE_NODE_TYPE,
-    ),
-  );
+import { Array, Option, pipe } from "effect";
 
 const isQuote = (node: ProseMirrorNode | null): node is ProseMirrorNode =>
   node?.type.name === QUOTE_NODE_TYPE;
+
+const pastedQuotes = (slice: Slice) =>
+  pipe(
+    Option.liftPredicate(slice, ({ openStart, openEnd }) => openStart === 0 && openEnd === 0),
+    Option.map(({ content }) => content.content),
+    Option.filter(Array.isNonEmptyReadonlyArray),
+    Option.filter((nodes) => Array.every(nodes, isQuote)),
+  );
 
 const unwrapOpenStartQuote = (slice: Slice) => {
   const first = slice.content.firstChild;
@@ -58,19 +55,23 @@ const dispatchPaste = (view: EditorView, tr: Transaction) => {
   return true;
 };
 
-const insertQuote = (view: EditorView, quote: ProseMirrorNode) => {
+const insertQuotes = (view: EditorView, quotes: ReadonlyArray<ProseMirrorNode>) => {
   const { schema, selection, tr } = view.state;
   const from = selection.$from.before(1);
-  const node = schema.nodeFromJSON(
-    quoteNode({
-      source: quote.attrs.source,
-      anchor: quote.attrs.anchor,
-      content: quoteBlocks(quote),
-    }),
+  const nodes = Fragment.fromArray(
+    Array.map(quotes, (quote) =>
+      schema.nodeFromJSON(
+        quoteNode({
+          source: quote.attrs.source,
+          anchor: quote.attrs.anchor,
+          content: quoteBlocks(quote),
+        }),
+      ),
+    ),
   );
-  const after = from + node.nodeSize;
+  const after = from + nodes.size;
 
-  tr.replaceWith(from, selection.$from.after(1), node);
+  tr.replaceWith(from, selection.$from.after(1), nodes);
   if (!tr.doc.nodeAt(after)?.isTextblock) {
     tr.insert(after, schema.nodes.paragraph.create());
   }
@@ -78,8 +79,16 @@ const insertQuote = (view: EditorView, quote: ProseMirrorNode) => {
   return dispatchPaste(view, tr);
 };
 
-const insertQuoteContent = (view: EditorView, quote: ProseMirrorNode) =>
-  dispatchPaste(view, view.state.tr.replaceSelection(Slice.maxOpen(quote.content, false)));
+const insertQuotesContent = (view: EditorView, quotes: ReadonlyArray<ProseMirrorNode>) =>
+  dispatchPaste(
+    view,
+    view.state.tr.replaceSelection(
+      Slice.maxOpen(
+        Fragment.fromArray(Array.flatMap(quotes, (quote) => quote.content.content)),
+        false,
+      ),
+    ),
+  );
 
 export const QuotePaste = Extension.create({
   name: "quotePaste",
@@ -91,12 +100,13 @@ export const QuotePaste = Extension.create({
           transformPasted: (slice) => unwrapOpenEndQuote(unwrapOpenStartQuote(slice)),
 
           handlePaste: (view, _event, slice) =>
-            Option.match(pastedQuote(slice), {
+            Option.match(pastedQuotes(slice), {
               onNone: () => false,
-              onSome: (quote) =>
-                Array.isNonEmptyArray(quoteBlocks(quote)) && insertsAsBlock(view.state)
-                  ? insertQuote(view, quote)
-                  : insertQuoteContent(view, quote),
+              onSome: (quotes) =>
+                insertsAsBlock(view.state) &&
+                Array.every(quotes, (quote) => Array.isNonEmptyArray(quoteBlocks(quote)))
+                  ? insertQuotes(view, quotes)
+                  : insertQuotesContent(view, quotes),
             }),
         },
       }),

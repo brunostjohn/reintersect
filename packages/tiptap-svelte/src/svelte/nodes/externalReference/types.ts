@@ -7,6 +7,7 @@ import type {
   LinearIssueSearchResults,
   ReintersectCallReferenceDetails,
 } from "@reintersect/effect/schema";
+import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
 import type { ExternalReferenceAttrs, ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
 import type { CreateQueryOptions } from "@tanstack/svelte-query";
 
@@ -21,6 +22,7 @@ export interface ReferenceInsertedEvent {
   source: ReferenceInsertSource;
   display: ReferenceDisplay;
   method?: ReferenceInsertMethod;
+  url: string;
 }
 
 export interface ResolvedCallShare {
@@ -34,11 +36,13 @@ export interface ExternalReferenceAdapter {
     provider: ExternalReferenceProvider;
     from: ReferenceDisplay;
     to: ReferenceDisplay;
+    url: string;
   }) => void;
   onReferencePreviewOpened?: (event: {
     provider: ExternalReferenceProvider;
     surface: "chip";
   }) => void;
+  onReferenceEmbedPlayed?: (event: { embed: EmbedProvider }) => void;
   settingsHref: (provider: ExternalReferenceProvider) => string | undefined;
   accountSettingsHref: (provider: ExternalReferenceProvider) => string | undefined;
   searchQueryOptions?: (

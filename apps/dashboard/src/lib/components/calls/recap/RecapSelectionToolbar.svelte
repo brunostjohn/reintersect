@@ -1,16 +1,11 @@
 <script lang="ts">
-  import type { RecapPerson } from "@reintersect/recap-svelte";
-  import type {
-    RecapCopyOptions,
-    RecapTranscriptSelection,
-  } from "@reintersect/recap-svelte/clipboard";
-  import type { CallTranscriptSegment } from "$lib/components/calls/block/types";
-  import type { CallQuoteDraft } from "$lib/components/teams/postView/quoteHandoff";
+  import type { RecapCopyOptions } from "@reintersect/recap-svelte/clipboard";
+  import type { JSONContent } from "@tiptap/core";
+  import type { RecapToolbarSelection } from "./recapQuote";
   import Copy from "@lucide/svelte/icons/copy";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import { m } from "@reintersect/copy/messages";
-  import { recapClipOfRange } from "@reintersect/recap-svelte/clipboard";
-  import { callClipHtml } from "@reintersect/tiptap/isomorphic";
+  import { recapClipboardHtml } from "@reintersect/recap-svelte/clipboard";
   import { writeClipboardPayload } from "@reintersect/tiptap-svelte";
   import {
     COMPACT_MENU_CONTENT_CLASS,
@@ -22,20 +17,15 @@
   import { Option } from "effect";
   import { on } from "svelte/events";
   import { toast } from "svelte-sonner";
-  import { connectRecapSelection, recapQuoteDraft } from "./recapQuote";
+  import { connectRecapSelection, recapToolbarSelection } from "./recapQuote";
 
   interface Props {
-    callId: string;
-    postId: string;
-    timelineOriginMs: number;
-    segments: readonly CallTranscriptSegment[];
-    people: ReadonlyMap<string, RecapPerson>;
+    root: HTMLElement | undefined;
     clipOptions: () => RecapCopyOptions;
-    onReply: (draft: CallQuoteDraft) => void;
+    onReply: (node: JSONContent) => void;
   }
 
-  const { callId, postId, timelineOriginMs, segments, people, clipOptions, onReply }: Props =
-    $props();
+  const { root, clipOptions, onReply }: Props = $props();
 
   const ACTION_CLASS = cn(
     COMPACT_MENU_ITEM_CLASS,
@@ -44,26 +34,19 @@
 
   const isPhone = useIsPhone();
 
-  let selection = $state.raw<RecapTranscriptSelection | null>(null);
+  let selection = $state.raw<RecapToolbarSelection | null>(null);
 
-  const draft = $derived(
-    selection === null
-      ? Option.none()
-      : recapQuoteDraft({
-          slices: selection.slices,
-          segments,
-          people,
-          callId,
-          postId,
-          timelineOriginMs,
-        }),
-  );
-  const visible = $derived(selection !== null && !isPhone.current && Option.isSome(draft));
+  const visible = $derived(selection !== null && !isPhone.current);
   const measurable = $derived.by(() => {
     const range = selection?.range;
 
     return range && { getBoundingClientRect: () => range.getBoundingClientRect() };
   });
+
+  const read = (range: Range | null) =>
+    range !== null && root?.contains(range.commonAncestorContainer) === true
+      ? Option.getOrNull(recapToolbarSelection({ range, options: clipOptions() }))
+      : null;
 
   const dismiss = () => {
     selection = null;
@@ -71,21 +54,16 @@
   };
 
   const reply = () => {
-    if (Option.isSome(draft)) onReply(draft.value);
+    if (selection !== null && Option.isSome(selection.reply)) onReply(selection.reply.value);
     dismiss();
   };
 
-  const copy = async (range: Range) => {
-    const text = range.toString();
-    const clip = recapClipOfRange({ range, text, options: clipOptions() });
-
-    if (Option.isNone(clip)) {
-      toast.error(m.calls_recap_copy_failed());
-      return;
-    }
-
+  const copy = async ({ range, call, clips }: RecapToolbarSelection) => {
     try {
-      await writeClipboardPayload({ html: callClipHtml(clip.value), text });
+      await writeClipboardPayload({
+        html: recapClipboardHtml({ clips, call }),
+        text: range.toString(),
+      });
       toast.success(m.calls_recap_selection_quote_copied());
     } catch {
       toast.error(m.calls_recap_copy_failed());
@@ -93,15 +71,15 @@
   };
 
   const copyQuote = () => {
-    if (selection !== null && Option.isSome(draft)) void copy(selection.range);
+    if (selection !== null) void copy(selection);
     dismiss();
   };
 
   $effect(() =>
     connectRecapSelection({
       document,
-      onSelection: (next) => {
-        selection = next;
+      onSelection: (range) => {
+        selection = read(range);
       },
     }),
   );
@@ -142,10 +120,12 @@
       aria-label={m.calls_recap_selection_toolbar_label()}
       class={cn(COMPACT_MENU_CONTENT_CLASS, "flex min-w-0 items-center gap-0.5")}
     >
-      <button type="button" class={ACTION_CLASS} onclick={reply}>
-        <ReplyIcon class="mr-2" aria-hidden="true" />
-        {m.calls_recap_selection_reply()}
-      </button>
+      {#if Option.isSome(selection.reply)}
+        <button type="button" class={ACTION_CLASS} onclick={reply}>
+          <ReplyIcon class="mr-2" aria-hidden="true" />
+          {m.calls_recap_selection_reply()}
+        </button>
+      {/if}
       <button type="button" class={ACTION_CLASS} onclick={copyQuote}>
         <Copy class="mr-2" aria-hidden="true" />
         {m.calls_recap_selection_copy()}

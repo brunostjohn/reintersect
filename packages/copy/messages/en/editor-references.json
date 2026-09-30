@@ -193,6 +193,7 @@
   "editor_references_call_live": "Live",
   "editor_references_call_anchor_moment": "At {time} in the transcript",
   "editor_references_call_anchor_message": "A message in the call chat",
+  "editor_references_call_anchor_summary": "In the call summary",
   "editor_references_web_provider_label": "Web",
   "editor_references_web_type_link": "Link",
   "editor_references_web_settings_connect_action": "Check Web previews in workspace settings",
@@ -201,5 +202,10 @@
   "editor_references_web_rate_limited": "Web preview limit reached",
   "editor_references_web_object_name": "Page",
   "editor_references_web_inaccessible": "This page didn’t load.",
-  "editor_references_web_removed": "This page is gone."
+  "editor_references_web_removed": "This page is gone.",
+  "editor_references_embed_player_title": "{provider} player",
+  "editor_references_embed_post_title": "{provider} post",
+  "editor_references_embed_video_fallback": "{provider} video",
+  "editor_references_embed_play": "Play {title}",
+  "editor_references_embed_view_on": "View on {provider}"
 }

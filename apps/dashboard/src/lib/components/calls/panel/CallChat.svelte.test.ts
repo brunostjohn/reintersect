@@ -1,8 +1,13 @@
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
+import type { ComponentProps } from "svelte";
 import type { CallChatMessage, CallDoIt } from "$lib/components/calls/types";
+import { recapClipboardHtml } from "@reintersect/recap-svelte/clipboard";
+import { CallClipSchema, quoteNode, textParagraphNode } from "@reintersect/tiptap/isomorphic";
+import { Schema } from "effect";
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import CallChatTestHost from "./CallChat.test.svelte";
+import { callChatClipCall } from "./callChatCopy";
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
@@ -55,6 +60,20 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
+const mountHost = (props: ComponentProps<typeof CallChatTestHost>) => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const component = mount(CallChatTestHost, { target, props });
+  flushSync();
+
+  cleanups.push(async () => {
+    await unmount(component);
+    target.remove();
+  });
+
+  return target;
+};
+
 const setup = (
   viewer: "member" | "guest",
   messages = MESSAGES,
@@ -62,18 +81,7 @@ const setup = (
 ) => {
   const onSend = vi.fn();
   const onReact = vi.fn();
-  const target = document.createElement("div");
-  document.body.append(target);
-  const component = mount(CallChatTestHost, {
-    target,
-    props: { messages, viewer, onSend, onReact, systemLines },
-  });
-  flushSync();
-
-  cleanups.push(async () => {
-    await unmount(component);
-    target.remove();
-  });
+  const target = mountHost({ messages, viewer, onSend, onReact, systemLines });
 
   const editable = target.querySelector<HTMLElement>("[contenteditable=true]");
   const editor = (editable as unknown as { editor: Editor } | null)?.editor;
@@ -234,4 +242,203 @@ test("shows reaction chips in the live chat with no selection surface", async ()
   expect(target.querySelector("[data-anchor-kind]")).toBeNull();
   expect(document.querySelector('[aria-label="Actions for the selected words"]')).toBeNull();
   expect(target.querySelector('[aria-label="Selected words"]')).toBeNull();
+});
+
+const CONVERSATION = {
+  callId: "call-1",
+  postId: "post-1",
+  teamId: "team-1",
+  teamSlug: "product",
+  title: "Pricing review",
+};
+
+const copyEvent = () => {
+  const data = new Map<string, string>();
+  const event = new Event("copy", { bubbles: true, cancelable: true });
+
+  Object.defineProperty(event, "clipboardData", {
+    value: { setData: (type: string, value: string) => data.set(type, value) },
+  });
+  return { event, data };
+};
+
+const selectWords = (element: Element, words: string) => {
+  const paragraph = [...element.querySelectorAll("p")].find((candidate) =>
+    candidate.textContent?.includes(words),
+  );
+  const node = paragraph?.firstChild;
+  const start = node?.textContent?.indexOf(words) ?? -1;
+
+  if (!node || start === -1) return null;
+
+  const range = document.createRange();
+
+  range.setStart(node, start);
+  range.setEnd(node, start + words.length);
+  document.getSelection()?.removeAllRanges();
+  document.getSelection()?.addRange(range);
+  return paragraph;
+};
+
+test("copies words from a live message as a call chat quote, with no selection surface", async () => {
+  const target = mountHost({
+    messages: MESSAGES,
+    viewer: "member",
+    onSend: vi.fn(),
+    conversation: CONVERSATION,
+  });
+
+  await tick();
+  flushSync();
+
+  const priya = target.querySelector('[data-anchor-kind="callMessage"][data-anchor-id="m3"]');
+  const { event, data } = copyEvent();
+
+  selectWords(priya ?? target, "from Priya")?.dispatchEvent(event);
+
+  const written = new DOMParser().parseFromString(data.get("text/html") ?? "", "text/html").body
+    .firstElementChild;
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(data.get("text/plain")).toBe("from Priya");
+  expect(JSON.parse(written?.getAttribute("data-quote-source") ?? "null")).toStrictEqual({
+    kind: "callMessage",
+    id: "m3",
+    callId: "call-1",
+    postId: "post-1",
+    teamSlug: "product",
+    authorName: "Priya",
+    sentAt: 2 * MINUTE,
+  });
+  expect(written?.hasAttribute("data-rei-call-clip")).toBe(true);
+  expect(document.querySelector('[aria-label="Actions for the selected words"]')).toBeNull();
+  document.getSelection()?.removeAllRanges();
+});
+
+test("leaves a guest's live chat copy alone", async () => {
+  const target = mountHost({
+    messages: MESSAGES,
+    viewer: "guest",
+    onSend: vi.fn(),
+    conversation: CONVERSATION,
+  });
+
+  await tick();
+  flushSync();
+
+  expect(target.querySelector("[data-anchor-kind]")).toBeNull();
+  expect(target.querySelector("[data-recap-message]")).toBeNull();
+});
+
+const composerOf = (target: HTMLElement) =>
+  (target.querySelector("[contenteditable=true]") as unknown as { editor: Editor } | null)?.editor;
+
+const paste = (editor: Editor | undefined, html: string, text: string) => {
+  const formats = new Map([
+    ["text/html", html],
+    ["text/plain", text],
+  ]);
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+
+  Object.defineProperty(event, "clipboardData", {
+    value: {
+      getData: (type: string) => formats.get(type) ?? "",
+      files: [],
+      types: [...formats.keys()],
+    },
+  });
+  editor?.view.dom.dispatchEvent(event);
+};
+
+const quotesIn = (node: JSONContent | undefined): JSONContent[] =>
+  node?.type === "quote" ? [node] : (node?.content ?? []).flatMap(quotesIn);
+
+const transcriptHtml = (callId: string) => {
+  const call = callChatClipCall({ ...CONVERSATION, callId });
+  const clip = Schema.decodeUnknownSync(CallClipSchema)({
+    source: call.source,
+    title: call.title,
+    body: {
+      _tag: "transcript",
+      fromSeq: 3,
+      toSeq: 3,
+      startMs: 42_000,
+      spokenAt: null,
+      turns: [{ name: "Priya", text: "Ship the annual toggle" }],
+    },
+    text: "Ship the annual toggle",
+  });
+
+  return recapClipboardHtml({ clips: [clip], call });
+};
+
+test("pastes a copied live chat message into the composer as plain text", async () => {
+  const target = mountHost({
+    messages: MESSAGES,
+    viewer: "member",
+    onSend: vi.fn(),
+    conversation: CONVERSATION,
+  });
+
+  await tick();
+  flushSync();
+
+  const priya = target.querySelector('[data-anchor-kind="callMessage"][data-anchor-id="m3"]');
+  const { event, data } = copyEvent();
+
+  selectWords(priya ?? target, "from Priya")?.dispatchEvent(event);
+  document.getSelection()?.removeAllRanges();
+
+  const editor = composerOf(target);
+
+  paste(editor, data.get("text/html") ?? "", data.get("text/plain") ?? "");
+
+  expect(data.get("text/html")).toContain("data-quote-source");
+  expect(quotesIn(editor?.getJSON())).toEqual([]);
+  expect(editor?.getText().trim()).toBe("from Priya");
+});
+
+test("keeps a transcript quote from this call and flattens every other quote", async () => {
+  const target = mountHost({
+    messages: [],
+    viewer: "member",
+    onSend: vi.fn(),
+    conversation: CONVERSATION,
+  });
+
+  await tick();
+  flushSync();
+
+  const editor = composerOf(target);
+
+  paste(editor, transcriptHtml("call-1"), "Ship the annual toggle");
+
+  expect(quotesIn(editor?.getJSON()).map(({ attrs }) => attrs?.source)).toMatchObject([
+    { kind: "call", id: "call-1" },
+  ]);
+
+  editor?.commands.clearContent();
+  paste(editor, transcriptHtml("call-2"), "Ship the annual toggle");
+
+  expect(quotesIn(editor?.getJSON())).toEqual([]);
+  expect(editor?.getText()).toContain("Ship the annual toggle");
+
+  editor?.commands.clearContent();
+  editor?.commands.insertContent(
+    quoteNode({
+      source: { kind: "post", id: "post-9" },
+      anchor: { exact: "Hold the launch", prefix: "", suffix: "", start: 0 },
+      content: [textParagraphNode("Hold the launch")],
+    }),
+  );
+
+  expect(quotesIn(editor?.getJSON())).toEqual([]);
+  expect(editor?.getText().trim()).toBe("Hold the launch");
+});
+
+test("keeps tables out of the live chat composer", () => {
+  const { editor } = setup("member", []);
+
+  expect(editor?.schema.nodes.table).toBeUndefined();
+  expect(editor?.schema.nodes.quote).toBeDefined();
 });

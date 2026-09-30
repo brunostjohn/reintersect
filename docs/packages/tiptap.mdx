@@ -185,17 +185,18 @@ A document containing a quote fails to parse under any schema that omits the nod
 | --- | --- |
 | `Quote` | The node factory. Block group, `content: "block+"`, isolating, defining, selectable, draggable. |
 | `QuoteAttrsSchema`, `QuoteAttrs`, `decodeQuoteAttrs` | `{ source, anchor }`, both required. |
-| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`, `{ kind: "video", id, timeMs, label }`, `{ kind: "call", id, postId, fromSeq, toSeq, startMs, spokenAt }`, or `{ kind: "callMessage", id, callId, postId, teamSlug, authorName, sentAt }`. |
-| `QuoteConversationSourceSchema`, `QuoteVideoSourceSchema`, `QuoteCallSourceSchema`, `QuoteCallMessageSourceSchema` and their types | Members of the source union. A call source spans at most `CALL_QUOTE_MAX_SEGMENT_SPAN` (60) segments, with `toSeq >= fromSeq`. |
+| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`, `{ kind: "video", id, timeMs, label }`, `{ kind: "call", id, postId, fromSeq, toSeq, startMs, spokenAt }` (`spokenAt` nullable), `{ kind: "callMessage", id, callId, postId, teamSlug, authorName, sentAt }`, or `{ kind: "callSummary", id, postId, teamSlug, target }`. |
+| `QuoteConversationSourceSchema`, `QuoteVideoSourceSchema`, `QuoteCallSourceSchema`, `QuoteCallMessageSourceSchema`, `QuoteCallSummarySourceSchema` and their types | Members of the source union. A call source spans at most `CALL_QUOTE_MAX_SEGMENT_SPAN` (60) segments, with `toSeq >= fromSeq`. A call summary source's `target` is a `CallSummaryTarget` from `@reintersect/effect/schema/externalReferences`. |
 | `quoteNode({ source, anchor, content })` | Builds the JSON node. |
 | `makeVideoQuoteNode({ assetId, timeMs, label, text })` | A quote of one transcript line: a `video` source, an anchor of the text with empty context at `start: 0`, and one paragraph. |
 | `makeCallQuoteNode({ source, turns })`, `callQuoteTurns(quote)`, `isCallQuoteNode(node)`, `CallQuoteTurn` | A quote of speaker turns from a call transcript (`quote/call.ts`): one paragraph per turn, the name in bold followed by plain text `": <words>"` (`CALL_QUOTE_NAME_SEPARATOR`), and an anchor of the joined turn texts with empty context at `start: 0`. `callQuoteTurns` parses a node back into `{ name, text }` turns, or `None` for any other shape; the browser and the backend share both. |
+| `makeCallSummaryQuoteNode({ source, lines })`, `callSummaryQuoteLines(quote)`, `isCallSummaryQuoteNode(node)` | A quote of call summary or debrief text (`quote/callSummary.ts`): one plain paragraph per line and an anchor whose `exact` is the lines joined by a space (cut at `TEXT_ANCHOR_EXACT_MAX_LENGTH`) with empty context at `start: 0`. `callSummaryQuoteLines` reads the lines back only when every paragraph is unmarked, non-empty text. |
 | `isQuoteNode(node)` | Type check used by emptiness and projection code. |
-| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source, the `?video=…&t=…` moment search for a video, the recap's chat pane at the message (`…/call/<callId>/summary?pane=chat&message=<id>`) for a call chat message, or `undefined` for a call, whose recap link needs the circle and is resolved by tiptap-svelte's `QuoteCallLinked`. |
+| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source, the `?video=…&t=…` moment search for a video, the recap's chat pane at the message (`…/call/<callId>/summary?pane=chat&message=<id>`) for a call chat message, the recap at the summary item (`…/summary?item=<target>`, `anchoredCallRecapPath`) for a call summary, or `undefined` for a call, whose recap link needs the circle and is resolved by tiptap-svelte's `QuoteCallLinked`. |
 | `quoteAttrsToHtml`, `quoteAttrsFromHtml`, `quoteClipboardAttributes` | The `data-quote`, `data-quote-source`, and `data-quote-anchor` attributes; the latter two hold JSON. |
 | `QUOTE_CLIPBOARD_SELECTOR`, `isQuoteClipboardHtml` | The stamped clipboard root and the check that its attrs decode. |
-| `quoteCaption(attrs)` | `Quoting a post:`, `Quoting a reply:`, `Quoting the video at m:ss:`, `Quoting the call at m:ss:` (from `startMs`), or `Quoting:` for undecodable attrs. |
-| `quoteContentBlocks(nodes)` | The blocks a quote may hold: nested quotes, files, images, and their placeholders removed, empty paragraphs dropped. |
+| `quoteCaption(attrs)` | `Quoting a post:`, `Quoting a reply:`, `Quoting the video at m:ss:`, `Quoting the call at m:ss:` (from `startMs`), `Quoting the call summary:`, or `Quoting:` for undecodable attrs. |
+| `quoteContentBlocks(nodes)` | The blocks a quote may hold: nested quotes, files, images, and their placeholders removed, empty paragraphs dropped, a poll turned into its text, and a table turned into one paragraph per row with its cells joined by ` · `. |
 | `getQuoteNodes(content)`, `getQuoteSources(...contents)` | Every quote node in a document, and their decoded sources deduplicated by kind and id. |
 
 HTML is `<blockquote data-quote class="notiptap rei-quote">` with a `.rei-quote-meta` header
@@ -212,22 +213,24 @@ sibling child specs with commas when the attrs object is omitted.
 `CallClip` (`CallClipSchema`) names its call by the member recap url (`source: app`) or the share
 page url (`source: share`), carries a non-empty `title`, the selected `text`, and a body: a
 `transcript` quote draft (segment range, `startMs`, turns and a nullable `spokenAt`), a `chat`
-selection (message id, author name, send time and a `TextAnchor` on the stored message), or `text`
-with an optional segment or message anchor.
+selection (message id, author name, send time and a `TextAnchor` on the stored message), a
+`summary` selection (a `CallSummaryTarget` and one or more non-empty lines), or `text` with an
+optional segment, message, or summary anchor.
 
 | Export | Use |
 | --- | --- |
 | `CALL_CLIP_ATTRIBUTE`, `encodeCallClip`, `decodeCallClip` | The `data-rei-call-clip` attribute and its JSON form. |
-| `callClipHtml(clip)` | The `text/html` flavour: a `data-rei-content` root with the marker, a blockquote of `callClipLines`, and a paragraph linking the title to `callClipHref`. |
-| `callClipAnchor(clip)`, `callClipHref(clip)`, `callClipLines(clip)` | The segment or message the clip lands on, the recap url anchored there (a share url stays bare: share links are summary only), and the quoted lines (`Name: words` per transcript turn). |
+| `callClipsHtml({ clips, identity })` | The `text/html` flavour, one root per clip. With an `identity` (a member recap or the live call chat), each clip that `callClipQuoteNode` turns into a quote is written as a quote clipboard root (`data-rei-content`, `quoteClipboardAttributes`, the marker, and one paragraph per quoted line), so a composer with quotes parses a real `quote` on paste. Without one, or for a `text` clip, the root holds a blockquote of `callClipLines` and a paragraph linking the title to `callClipHref`. `callClipHtml(clip)` is the one-clip form with no identity. |
+| `callClipAnchor(clip)`, `callClipHref(clip)`, `callClipLines(clip)` | The segment, message, or summary target the clip lands on, the recap url anchored there (`?segment=`, `?message=`, or `?item=`; a share url stays bare: share links are summary only), and the quoted lines (`Name: words` per transcript turn). |
+| `callClipQuoteNode({ clip, identity })` | The quote node for a `transcript` (`call`), `chat` (`callMessage`), or `summary` (`callSummary`) clip, or `None` for `text`. A transcript clip without `spokenAt` takes it from `identity.timelineOriginMs` and keeps `null` when the call has no timeline origin. |
 | `callClipFallbackContent({ clip, support })` | The words as a blockquote (or paragraphs) and a link paragraph (or the bare address where the schema has no link mark). |
-| `callClipRichContent({ clip, identity, support })` | The call quote or call chat quote where the schema has quotes, otherwise the words and a call chip anchored to the moment; `None` where neither fits. A share clip's `spokenAt` comes from `identity.timelineOriginMs`. |
+| `callClipRichContent({ clip, identity, support })` | `callClipQuoteNode` where the schema has quotes, otherwise the words and a call chip anchored to the moment or summary item; `None` where neither fits. |
 
 Rules the rest of the package applies:
 
-- Quote content is text only. Document validation decodes quote attrs and rejects a nested quote
-  or a file or image inside a quote; paste and "Reply to this" build content through
-  `quoteContentBlocks`.
+- Quote content is text only. Document validation decodes quote attrs and rejects a nested quote,
+  a file or image, or a table inside a quote ("Quotes cannot contain tables"); paste and "Reply to
+  this" build content through `quoteContentBlocks`.
 - `isEmptyContent` treats a top-level quote as empty, so a quote alone is not sendable.
 - `hasInteractiveNode` counts `quote`, so documents with a quote take the interactive renderer.
 - `getAuthoredNodes` stops at quotes, so `getMentionedPersonIds`, `getMentionedPostIds`,
@@ -243,8 +246,11 @@ reply must sit in a circle the author can read ("Quotes must reference a convers
 read"), the quote must hold no files or images, the anchor must resolve at its recorded `start`
 in the source's current projection, the quote body's projection must equal the resolved text after
 normalization, and every mention or reference inside it must also appear in the source. Failures
-surface as `InvalidArgumentException` on `content`. The returned count is the `quote_count`
-property of `message_board_post_created` and `message_board_post_comment_created`.
+surface as `InvalidArgumentException` on `content`. It returns `{ count, callQuotes }`: `count` is
+the `quote_count` property of `message_board_post_created` and
+`message_board_post_comment_created`, and `callQuotes` holds one `PostedCallQuote` per new or
+changed `call`, `callMessage`, or `callSummary` quote (`source` `transcript`, `chat`, or
+`summary`), which the mutators capture as `call_quote_posted`.
 
 A `video` source quotes a moment of an uploaded video: `id` is the `fileUploadId`, `timeMs` and
 `label` follow the `videoMoment` attrs, and the anchor holds the quoted transcript line. The
@@ -257,7 +263,8 @@ an `<AssetRef time>` citation, and memory attributes the quote to the post or re
 
 A `call` source quotes speaker turns of a call: `id` is the call id, `postId` its conversation,
 `fromSeq` and `toSeq` the first and last transcript segment kept, `startMs` the first segment's
-start on the call timeline, and `spokenAt` the epoch time it was said. On the record builds one
+start on the call timeline, and `spokenAt` the epoch time it was said, `null` only when the call
+has no timeline origin (the server requires exactly that). On the record builds one
 through `makeCallQuoteNode`, and so does quoting from a recap transcript. Only finals (`seq >= 0`)
 are quotable. The backend's `validateCallQuote` and the call chat's `validateCallChatQuotes` check
 it against the stored transcript; the rules are on
@@ -273,9 +280,15 @@ checks it like a reply through `loadCallMessageQuoteContent`
 an active member of the call's circle, the stored author name and `createdAt` to match the source,
 and the anchor to resolve in the stored chat body. The call chat itself refuses it.
 
+A `callSummary` source quotes lines of a call's summary or members-only debrief: `id` is the call,
+`postId` and `teamSlug` place it, and `target` names the overview, a topic item, a next step, the
+debrief lede, an annotation, or a carried promise. `validateQuotes` checks it through
+`validateCallSummaryQuote` (`apps/backend/src/mutations/server/callSummaryQuoteValidation.ts`);
+the rules are on [Calls: The `callSummary` source](/architecture/calls#the-callsummary-source).
+
 `isEmptyContent` (`contentHelpers.ts`) treats a document made only of quotes as empty, except
-`call` quotes: a reply that is only a call quote is content, while one that is only a `callMessage`
-quote, like any other quote kind, is empty.
+`call` quotes: a reply that is only a call quote is content, while one that is only a
+`callMessage` or `callSummary` quote, like any other quote kind, is empty.
 
 The worker's `bind-post-links` job reads `getQuoteSources` from a post and its replies and binds a
 `mention` post link to each quoted conversation (a quoted reply resolves to its post, a quoted call
@@ -332,7 +345,10 @@ are the same `Label (url)` line the chip writes. Backspace and Delete select a b
 remove it, and Enter after a selected block opens a paragraph. It is registered for posts and
 comments only, in both `getBaseExtensions` and `getServerExtensions`; the projection adds a newline
 after it, the validators decode its attrs, titles reject it, and `REFERENCE_BLOCK_HEIGHT` (132) is
-its placeholder height.
+its placeholder height. A `web` block whose url `parseEmbedUrl` (`@reintersect/effect/schema/embeds`)
+recognises renders as a live embed, so `estimateBlockHeight` reserves the embed's height plus 24px
+instead: the fixed Spotify or Apple Music height, 420 for X, 640 for Instagram, or the regime width
+over the video's aspect ratio (16:9 unless known, portrait capped at 520).
 
 `display.ts` holds the pure transaction builders that switch a reference between its three forms
 (`ReferenceDisplay`: `link`, `chip`, `block`): `replaceRangeWithReference` (a chip goes inline with a
@@ -444,7 +460,8 @@ gathering reads documents through this projection.
 `convertToMarkdown` has a `span` translator for custom emoji: a
 `<span data-type="customEmoji">` becomes `:name:` with `noEscape`, so `node-html-markdown` does not
 escape the underscores in names such as `:party_parrot:`. The translator does not apply inside
-links or table cells, so a custom emoji there still has its underscores escaped.
+links, so a custom emoji there still has its underscores escaped. Table cells are translated one by
+one with the same translator (see [Tables](#tables)), so `:party_parrot:` survives there.
 
 `isJumboEmojiParagraph(children)` decides whether a paragraph renders its emoji large: every child
 is an `emoji` or `customEmoji` node or whitespace-only text, and there are between 1 and
@@ -538,6 +555,8 @@ The Svelte image node view still computes container-bounded layout concerns loca
 
 Quote nodes render a `Quoting a post:` or `Quoting a reply:` caption and each quoted line with a `> ` prefix in both conversions, followed by the author's own text, so search, memory, notifications, and agent input see what was quoted, where it came from, and what was said about it.
 
+Tables render as rows of cells joined by ` | ` in plain text and as GFM tables in Markdown (see [Tables](#tables)).
+
 `convertToPlainText(type, content, { assetMarkers: true })` swaps Tiptap's text serializers for file and image nodes so attachments stay visible to an agent: an image renders as `[image "<title or alt>" asset:<id>]` and a file as `[file "<title>" (<mime type>, <size>) asset:<id>]`, with `unknown` standing in for a missing type and the `asset:<id>` suffix omitted when the id is missing. The worker's `GetConversation` and recent-activity tools pass it so the model can open a marker with `ViewAsset` or `DownloadAsset`; search indexing and notifications leave it off. The size renders as `B`, `KB`, or `MB` with one decimal above a kilobyte.
 
 The post-id slug path is deliberately separate and frozen: the Svelte `contentToPlainText` helper and the derivation inside `slugifyPostTitle` both go through `htmlToPlainText`, and this **must stay in lockstep** — post ids embed the slugified title, and `assertPostIdValid` re-derives the slug server-side and compares lengths. Do not reroute the slug functions through `convertToPlainText`: its output differs from the browser derivation (no entity round-trip, no `removeMarkdown` pass), which would break post-id length validation.
@@ -569,6 +588,44 @@ Canonical HTML uses `div[data-type="poll"][data-poll]`, with validated JSON attr
 plain-text conversion, and Markdown preserve the question and options. Responses, voter identities,
 and lifecycle state come from the owning application records, never document attributes. Text
 anchors skip polls so live results cannot move surrounding reactions or quotes.
+
+## Tables
+
+`isomorphic/table` adds the four `@tiptap/extension-table` nodes (`TABLE_NODE_TYPES`: `table`,
+`tableRow`, `tableHeader`, `tableCell`) to `posts` and `comments` only, in both `getBaseExtensions`
+and `getServerExtensions`; every other content type rejects them. `getTableExtensions()` is the
+canonical set and `getTableExtensions({ resizable: true })` the editor's, with the same schema. A
+cell holds `paragraph+` and carries `colspan`, `rowspan`, `colwidth`, and `align` (`left`,
+`center`, `right`, or `null`); only a known alignment reaches the rendered `style`. HTML is a
+`div.tableWrapper` around the table with a `colgroup` of the stored widths. Pasted column widths
+are rounded and clamped, and widths that do not match the cell's `colspan` are dropped.
+
+| Export | Purpose |
+| --- | --- |
+| `TABLE_MAX_COLUMNS`, `TABLE_MAX_ROWS` | 20 columns and 200 rows. |
+| `TABLE_CELL_SPAN_MAX`, `TableCellSpanSchema` | `colspan` and `rowspan` from 1 to 20. |
+| `TABLE_COLWIDTH_MIN`, `TABLE_COLWIDTH_MAX`, `TableColumnWidthsSchema` | Whole-pixel widths from 40 to 1200, one per spanned column, or `null`. |
+| `TableCellAttrsSchema`, `decodeTableCellAttrs` | The cell attrs; document validation decodes `tableHeader` and `tableCell` with it. |
+| `tableShapeIssues(table)`, `tableLimitIssues(content)` | The row and column limit messages for one table, and every limit, span, width, and alignment message for every table in a document, deduplicated. |
+| `tableGrid`, `tableRowCells`, `tableColumnCount` | The table as a grid of slots with merged cells placed once (`tableGrid`), or its raw rows. |
+| `tableToMarkdown(table, renderInline?)` | A GFM table: the first row is the header, the separator row takes each header cell's alignment (`:---`, `:---:`, `---:`), a cell's paragraphs are joined with `<br>`, pipes are escaped, and slots covered by a merged cell are empty. |
+| `tableToPlainText`, `tableRows`, `tableCellText`, `TABLE_TEXT_CELL_SEPARATOR` | One line per row with cells joined by ` \| `. |
+
+Document validation reports the shape limits and a table inside a quote. Plain text and
+`projectDocumentSegments` write one line per row with cells joined by ` | ` (the node's
+`renderText` adds a blank line after the table), `projectPreviewSegments` does the same with header
+cells in bold, and `projectAnchorText` reads each cell paragraph as its own line, row by row, so
+the browser walker needs no table rule. `estimateBlockHeight` reserves a 44px header row, 37px per
+body row, and an 8px frame.
+
+On the server, `convertToMarkdown` renders tables through a `table` translator that calls
+`tableToMarkdown` with each cell's HTML translated separately, and `markdownToDocument` turns a GFM
+table into a real table (header cells from the header row, alignment kept, `<br>` read as a hard
+break). A Markdown table that breaks any limit in `tableLimitIssues` stays a code block of its raw
+text. The backend's `rejectInvalidTables` refuses member content that breaks a limit (see
+[Backend](/apps/backend)), and `message_board_post_created` and
+`message_board_post_comment_created` carry `table_count`. The editor lives in
+[`@reintersect/tiptap-svelte`](/packages/tiptap-svelte#tables).
 
 ## Workflows
 

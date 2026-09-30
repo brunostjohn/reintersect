@@ -99,7 +99,12 @@
       term: normalizedQuery,
       externalRef: linearReferenceId(issue),
     });
-    adapter.onReferenceInserted?.({ provider: issue.provider, source: "search", display: "chip" });
+    adapter.onReferenceInserted?.({
+      provider: issue.provider,
+      source: "search",
+      display: "chip",
+      url: issue.url,
+    });
     dismiss();
   };
 

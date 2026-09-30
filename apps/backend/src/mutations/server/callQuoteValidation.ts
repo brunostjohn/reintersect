@@ -1,5 +1,5 @@
 import type { CallParticipantDisplaySource } from "@reintersect/effect/calls";
-import type { AnalyticsSession } from "@reintersect/effect/services";
+import type { AnalyticsSession, CallQuoteSource } from "@reintersect/effect/services";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
 import { groupTranscriptSegments } from "@reintersect/calls";
@@ -51,9 +51,12 @@ export interface CallQuoteMatchOptions {
 }
 
 const spokenAtMatches = ({ source, call }: Pick<CallQuoteMatchOptions, "source" | "call">) =>
-  call.timelineOriginMs !== null &&
-  Math.abs(Number(call.timelineOriginMs) + source.startMs - source.spokenAt) <=
-    SPOKEN_AT_TOLERANCE_MS;
+  Option.match(Option.fromNullable(call.timelineOriginMs), {
+    onNone: () => source.spokenAt === null,
+    onSome: (originMs) =>
+      source.spokenAt !== null &&
+      Math.abs(Number(originMs) + source.startMs - source.spokenAt) <= SPOKEN_AT_TOLERANCE_MS,
+  });
 
 interface SpokenTurn {
   readonly segments: ReadonlyArray<QuotedSegment>;
@@ -186,7 +189,7 @@ export const verifyCallQuote = Effect.fn("callQuoteValidation.verify")(function*
 
   if (!callQuoteMatches({ source, turns, call, segments })) return yield* mismatch();
 
-  return { callId: source.id, turnCount: turns.length };
+  return { source: "transcript" as const, callId: source.id, turnCount: turns.length };
 });
 
 const unreadableCallQuote = () =>
@@ -228,14 +231,16 @@ export const validateCallQuote = Effect.fn("callQuoteValidation.validate")(funct
   );
 });
 
-export type CallQuoteCheck = Effect.Effect.Success<ReturnType<typeof verifyCallQuote>>;
+export type PostedCallQuote =
+  | { readonly source: "transcript"; readonly callId: string; readonly turnCount: number }
+  | { readonly source: Exclude<CallQuoteSource, "transcript">; readonly callId: string };
 
 interface CaptureCallQuotesPostedOptions {
   readonly session: AnalyticsSession;
   readonly messageId: string;
   readonly destination: "conversation" | "chat";
   readonly participantKind: "member" | "guest";
-  readonly callQuotes: ReadonlyArray<CallQuoteCheck>;
+  readonly callQuotes: ReadonlyArray<PostedCallQuote>;
 }
 
 export const captureCallQuotesPosted = ({
@@ -247,12 +252,14 @@ export const captureCallQuotesPosted = ({
 }: CaptureCallQuotesPostedOptions) =>
   Effect.forEach(
     callQuotes,
-    ({ callId, turnCount }, index) =>
+    (quote, index) =>
       session.capture("call_quote_posted", {
-        call_id: callId,
+        call_id: quote.callId,
         destination,
-        turn_count: turnCount,
         participant_kind: participantKind,
+        ...(quote.source === "transcript"
+          ? { source: quote.source, turn_count: quote.turnCount }
+          : { source: quote.source }),
         $insert_id: `quote-${messageId}-${index}`,
       }),
     { discard: true },

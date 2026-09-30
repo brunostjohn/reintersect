@@ -457,6 +457,7 @@ it("inserts the selected result as a reference node and reports the insertion", 
     provider: "github",
     source: "search",
     display: "chip",
+    url: ISSUE.target.url,
   });
 });
 

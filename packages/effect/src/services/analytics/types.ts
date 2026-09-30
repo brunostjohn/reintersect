@@ -360,6 +360,7 @@ export interface BackendAnalyticsEventProperties {
     post_id: string;
     from_draft?: boolean;
     quote_count: number;
+    table_count: number;
     circle_agent_trigger?: CircleAgentTrigger;
   };
   message_board_post_deleted: {
@@ -370,6 +371,7 @@ export interface BackendAnalyticsEventProperties {
     comment_id: string;
     post_id: string;
     quote_count: number;
+    table_count: number;
     video_moment_count?: number;
     circle_agent_trigger?: CircleAgentTrigger;
   };
@@ -1028,12 +1030,7 @@ export interface BackendAnalyticsEventProperties {
     action: "added" | "removed";
     emoji_kind: "standard" | "custom";
   };
-  call_quote_posted: {
-    call_id: string;
-    destination: "conversation" | "chat";
-    turn_count: number;
-    participant_kind: "member" | "guest";
-  };
+  call_quote_posted: CallQuotePostedProperties;
   call_ended: {
     call_id: string;
     duration_seconds: number;
@@ -1661,6 +1658,20 @@ export type CircleAgentTurnOutcome =
   | "call";
 
 export type CallScheduleSource = "app" | "agent";
+
+export type CallQuoteSource = "transcript" | "chat" | "summary";
+
+interface CallQuotePostedBase {
+  call_id: string;
+  destination: "conversation" | "chat";
+  participant_kind: "member" | "guest";
+}
+
+type CallQuotePostedProperties = CallQuotePostedBase &
+  (
+    | { source: "transcript"; turn_count: number }
+    | { source: Exclude<CallQuoteSource, "transcript"> }
+  );
 
 export type CircleAgentTurnFailureReason =
   | "model_failed"

@@ -16,6 +16,7 @@ export * from "./connectorResourceProjection";
 export * from "./connectorResources";
 export * from "./connectorTools";
 export * from "./customEmoji";
+export * from "./embeds";
 export * from "./externalReferences";
 export * from "./importWindows";
 export * from "./integrations";

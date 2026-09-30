@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
+import { normalizeAnchorNeedle } from "#isomorphic/anchor/normalizeAnchorText.ts";
+import { projectAnchorText } from "#isomorphic/anchor/projectAnchorText.ts";
 import { documentNode, paragraphNode, textNode, textParagraphNode } from "../contentBuilders";
 import { quoteNode } from "./attrs";
 import {
@@ -13,6 +15,43 @@ const anchor = { exact: "Ship it", prefix: "", suffix: "", start: 0 };
 const source = { kind: "post", id: "post-1" } as const;
 const image: JSONContent = { type: "image", attrs: { id: "upload-1" } };
 const file: JSONContent = { type: "file", attrs: { id: "upload-2" } };
+
+const HARD_BREAK: JSONContent = { type: "hardBreak" };
+const ADA_MENTION: JSONContent = {
+  type: "mention",
+  attrs: { id: "member-1", itemType: "person", text: "Ada" },
+};
+
+const cell = (type: string, ...content: JSONContent[]): JSONContent => ({ type, content });
+
+const PLAN_TABLE: JSONContent = {
+  type: "table",
+  content: [
+    {
+      type: "tableRow",
+      content: [
+        cell("tableHeader", textParagraphNode("Owner")),
+        cell("tableHeader", textParagraphNode("Status")),
+      ],
+    },
+    {
+      type: "tableRow",
+      content: [
+        cell("tableCell", paragraphNode([ADA_MENTION])),
+        cell(
+          "tableCell",
+          paragraphNode([textNode("Ship", [{ type: "bold" }])]),
+          textParagraphNode("today"),
+        ),
+      ],
+    },
+    {
+      type: "tableRow",
+      content: [cell("tableCell", paragraphNode()), cell("tableCell", textParagraphNode("Later"))],
+    },
+    { type: "tableRow", content: [cell("tableCell", paragraphNode())] },
+  ],
+};
 
 describe("quoteContentBlocks", () => {
   it("drops nested quotes, media nodes and paragraphs left empty", () => {
@@ -51,6 +90,30 @@ describe("quoteContentBlocks", () => {
     ]);
 
     expect(blocks).toEqual([textParagraphNode("Kept")]);
+  });
+
+  it("flattens a table into one paragraph per row with each cell paragraph on its own line", () => {
+    expect(quoteContentBlocks([textParagraphNode("Plan"), PLAN_TABLE])).toEqual([
+      textParagraphNode("Plan"),
+      paragraphNode([textNode("Owner"), HARD_BREAK, textNode("Status")]),
+      paragraphNode([
+        ADA_MENTION,
+        HARD_BREAK,
+        textNode("Ship", [{ type: "bold" }]),
+        HARD_BREAK,
+        textNode("today"),
+      ]),
+      paragraphNode([textNode("Later")]),
+    ]);
+  });
+
+  it("projects a flattened table to the same text as the cells it quotes", () => {
+    const sourceText = projectAnchorText(documentNode([textParagraphNode("Plan"), PLAN_TABLE]));
+    const quotedText = projectAnchorText(documentNode(quoteContentBlocks([PLAN_TABLE])));
+
+    expect(normalizeAnchorNeedle(quotedText)).toBe(
+      normalizeAnchorNeedle(sourceText.slice(sourceText.indexOf("Owner"))),
+    );
   });
 
   it("keeps marks, mentions and hard breaks", () => {

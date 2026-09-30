@@ -177,6 +177,19 @@ describe("callQuoteMatches", () => {
       callQuoteMatches({ ...MATCHING, call: { postId: "post-1", timelineOriginMs: null } }),
     ).toBe(false);
   });
+
+  it("accepts a quote without a spoken time only when the call has no timeline origin", () => {
+    const unanchored = { ...SOURCE, spokenAt: null };
+
+    expect(
+      callQuoteMatches({
+        ...MATCHING,
+        source: unanchored,
+        call: { postId: "post-1", timelineOriginMs: null },
+      }),
+    ).toBe(true);
+    expect(callQuoteMatches({ ...MATCHING, source: unanchored })).toBe(false);
+  });
 });
 
 const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
@@ -184,6 +197,7 @@ const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId
 interface SeedTranscriptOptions {
   readonly postId?: string;
   readonly teamId?: string;
+  readonly timelineOriginMs?: bigint | null;
 }
 
 const seedGuest = Effect.fn("test.seedGuest")(function* (callId: string, guestName: string) {
@@ -194,9 +208,10 @@ const seedGuest = Effect.fn("test.seedGuest")(function* (callId: string, guestNa
   });
 });
 
-const seedTranscript = Effect.fn("test.seedTranscript")(function* (
-  options: SeedTranscriptOptions = {},
-) {
+const seedTranscript = Effect.fn("test.seedTranscript")(function* ({
+  timelineOriginMs = BigInt(ORIGIN_MS),
+  ...placement
+}: SeedTranscriptOptions = {}) {
   const db = yield* PrismaService;
 
   const callId = createId();
@@ -204,10 +219,10 @@ const seedTranscript = Effect.fn("test.seedTranscript")(function* (
     callId,
     status: "live",
     startedAt: new Date(ORIGIN_MS),
-    ...options,
+    ...placement,
   });
 
-  yield* db.call.update({ where: { id: callId }, data: { timelineOriginMs: BigInt(ORIGIN_MS) } });
+  yield* db.call.update({ where: { id: callId }, data: { timelineOriginMs } });
 
   const listen = yield* db.callListenSession.create({
     data: { callId, runId: createId(), startedAt: new Date(ORIGIN_MS) },
@@ -274,6 +289,40 @@ describe("verifyCallQuote", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+
+  it.effect(
+    "accepts a quote without a spoken time from a call that has no timeline origin",
+    Effect.fn(
+      function* () {
+        const { source } = yield* seedTranscript({ timelineOriginMs: null });
+        const unanchored = { ...source, spokenAt: null };
+        const quote = makeCallQuoteNode({ source: unanchored, turns: MATCHING.turns });
+
+        const result = yield* verifyCallQuote({ quote, source: unanchored });
+
+        expect(result.turnCount).toBe(2);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "fails a quote without a spoken time from a call that has a timeline origin",
+    Effect.fn(
+      function* () {
+        const { source } = yield* seedTranscript();
+        const unanchored = { ...source, spokenAt: null };
+        const quote = makeCallQuoteNode({ source: unanchored, turns: MATCHING.turns });
+
+        const error = yield* verifyCallQuote({ quote, source: unanchored }).pipe(Effect.flip);
+
+        expect(error._tag).toBe("CallQuoteMismatchError");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
 });
 
 describe("validateQuotes with call quotes", () => {
@@ -288,7 +337,7 @@ describe("validateQuotes with call quotes", () => {
 
         expect(result).toEqual({
           count: 1,
-          callQuotes: [{ callId: source.id, turnCount: 2 }],
+          callQuotes: [{ source: "transcript", callId: source.id, turnCount: 2 }],
         });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -362,6 +411,7 @@ describe("[zero.server] comment with a call quote", () => {
           properties: {
             call_id: source.id,
             destination: "conversation",
+            source: "transcript",
             turn_count: 2,
             participant_kind: "member",
             $insert_id: `quote-${id}-0`,

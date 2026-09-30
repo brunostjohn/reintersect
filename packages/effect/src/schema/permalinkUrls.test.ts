@@ -183,6 +183,15 @@ describe("call recap permalinks", () => {
       "/circles/product/conversation/conversation-123/call/call-789/summary?source=search&pane=chat&message=chat-42",
     );
   });
+
+  it("points at a summary item without switching panes", () => {
+    expect(callRecapPath({ ...options, item: "item:1.2" })).toBe(
+      "/circles/product/conversation/conversation-123/call/call-789/summary?item=item%3A1.2",
+    );
+    expect(callRecapPath({ ...options, source: "citation", item: null })).toBe(
+      "/circles/product/conversation/conversation-123/call/call-789/summary?source=citation",
+    );
+  });
 });
 
 describe("public call recap permalinks", () => {

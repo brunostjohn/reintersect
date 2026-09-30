@@ -18,6 +18,7 @@
     viewer: CallViewerKind;
     selfIdentity: string;
     showHeader: boolean;
+    quotable?: boolean;
     teamId?: string | null;
     onRetry: (id: string) => void;
     onReact: (messageId: string, emoji: string) => void;
@@ -28,6 +29,7 @@
     viewer,
     selfIdentity,
     showHeader,
+    quotable = false,
     teamId = null,
     onRetry,
     onReact,
@@ -54,6 +56,7 @@
     }),
   });
   const canReact = $derived(message.pending !== true && message.failed !== true);
+  const anchored = $derived(quotable && canReact);
 
   const react = (emoji: string) => onReact(message.id, emoji);
 
@@ -82,6 +85,7 @@
 <article
   bind:this={article}
   {@attach longPress(hold, release)}
+  data-recap-message={anchored ? message.id : undefined}
   aria-label={m.calls_panel_chat_message_label({ name: message.name, time })}
   class={cn(
     "group relative flex gap-2.5 px-3 transition-colors duration-150",
@@ -117,6 +121,8 @@
       type="comments"
       config={READ_ONLY_RICH_TEXT_CONFIG}
       memoKey={`${message.id}:${viewer}`}
+      data-anchor-kind={anchored ? "callMessage" : undefined}
+      data-anchor-id={anchored ? message.id : undefined}
       class={cn(
         "min-w-0 break-words text-sm transition-opacity",
         message.pending === true && "opacity-60",

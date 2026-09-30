@@ -10,7 +10,14 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { makeVideoQuoteNode, type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
+import {
+  createTextAnchor,
+  makeVideoQuoteNode,
+  projectAnchorText,
+  type QuoteSource,
+  quoteContentBlocks,
+  quoteNode,
+} from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { type Context, Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runTransaction } from "#__test__/index";
@@ -19,6 +26,24 @@ import { validateQuotes } from "#mutations/server/quoteValidation";
 const SOURCE_BODY = {
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text: "The quick brown fox jumps" }] }],
+};
+
+const tableCell = (text: string) => ({
+  type: "tableCell",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const REVENUE_ROW = { type: "tableRow", content: [tableCell("Revenue"), tableCell("10")] };
+
+const TABLE_SOURCE_BODY = {
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "Numbers" }] },
+    {
+      type: "table",
+      content: [{ type: "tableRow", content: [tableCell("Metric"), tableCell("Q1")] }, REVENUE_ROW],
+    },
+  ],
 };
 
 const BRUNO_CTX = {
@@ -159,6 +184,44 @@ describe("quoteValidation.validate", () => {
 
         const { count } = yield* validateWithPrisma({
           content: quotingDocument({ kind: "post", id: testPostId(0) }, "  Brown   FOX "),
+          ctx: BRUNO_CTX,
+        });
+
+        expect(count).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "accepts a quote spanning two cells of a table row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMessageBoardPost.update({
+          where: { id: testPostId(0) },
+          data: { content: TABLE_SOURCE_BODY },
+        });
+
+        const sourceText = projectAnchorText(TABLE_SOURCE_BODY);
+        const start = sourceText.indexOf("Revenue");
+        const { count } = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({
+                source: { kind: "post", id: testPostId(0) },
+                anchor: createTextAnchor({
+                  text: sourceText,
+                  start,
+                  end: start + "Revenue\n10".length,
+                }),
+                content: quoteContentBlocks([{ type: "table", content: [REVENUE_ROW] }]),
+              }),
+            ],
+          },
           ctx: BRUNO_CTX,
         });
 

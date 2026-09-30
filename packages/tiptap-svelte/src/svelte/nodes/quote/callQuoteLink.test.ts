@@ -18,6 +18,15 @@ describe("callQuoteRecapHref", () => {
     ).toBe("/circles/eng/conversation/post-1/call/call-1/summary?source=citation&segment=12");
   });
 
+  it("links a quote whose clock time is unknown the same way", () => {
+    expect(
+      callQuoteRecapHref(
+        { id: "call-1", postId: "post-1", team: { slug: "eng" } },
+        { ...source, spokenAt: null },
+      ),
+    ).toBe("/circles/eng/conversation/post-1/call/call-1/summary?source=citation&segment=12");
+  });
+
   it("gives no link until the call row and its circle are known", () => {
     expect(callQuoteRecapHref(undefined, source)).toBeUndefined();
     expect(

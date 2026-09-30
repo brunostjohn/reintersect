@@ -131,6 +131,18 @@ describe("call quote source", () => {
     );
   });
 
+  it("accepts a quote whose call has no timeline to date it", () => {
+    const anchor = { exact: "Ship", prefix: "", suffix: "", start: 0 };
+    const undated = { ...source, spokenAt: null };
+
+    expect(Either.getOrNull(decodeQuoteAttrs({ source: undated, anchor }))?.source).toEqual(
+      undated,
+    );
+    expect(quoteCaption(makeCallQuoteNode({ source: undated, turns }).attrs)).toBe(
+      "Quoting the call at 14:32:",
+    );
+  });
+
   it("is collected with the other quote sources", () => {
     const document = { type: "doc", content: [makeCallQuoteNode({ source, turns })] };
 

@@ -3,11 +3,15 @@
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { SlashMenuItem } from "./types";
 import Code from "@lucide/svelte/icons/code";
+import { m } from "@reintersect/copy/messages";
 import { EditorIdExtension } from "@reintersect/tiptap/isomorphic";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, expect, it, vi } from "vitest";
+import { cellPosition, tableJson } from "#svelte/nodes/table/__test__/tableFixtures.ts";
+import { getSvelteTableExtensions } from "#svelte/nodes/table/extension.ts";
+import { tableSlashItem } from "#svelte/nodes/table/slashItem.ts";
 import { SlashCommandExtension } from "./extension";
 
 const { capturedOptions } = vi.hoisted(() => ({
@@ -54,6 +58,13 @@ afterEach(() => {
   }
 });
 
+const itemsIn = (editor: Editor) => {
+  const computeItems = capturedOptions.filter(({ char }) => char === "/").at(-1)?.items;
+  if (!computeItems) throw new Error("Slash command suggestion options were never captured");
+
+  return (query: string) => computeItems({ query, editor });
+};
+
 const suggestionItems = (items: SlashMenuItem[], contexts = new Map<unknown, unknown>()) => {
   const editor = new Editor({
     content: "<p></p>",
@@ -66,10 +77,23 @@ const suggestionItems = (items: SlashMenuItem[], contexts = new Map<unknown, unk
   });
   editors.push(editor);
 
-  const computeItems = capturedOptions.filter(({ char }) => char === "/").at(-1)?.items;
-  if (!computeItems) throw new Error("Slash command suggestion options were never captured");
+  return itemsIn(editor);
+};
 
-  return (query: string) => computeItems({ query, editor });
+const tableEditor = (content: string | object) => {
+  const editor = new Editor({
+    content,
+    element: document.createElement("div"),
+    extensions: [
+      StarterKit,
+      EditorIdExtension,
+      SlashCommandExtension.configure({ contexts: new Map(), items: [] }),
+      ...getSvelteTableExtensions(),
+    ],
+  });
+  editors.push(editor);
+
+  return editor;
 };
 
 const titles = async (result: SlashMenuItem[] | Promise<SlashMenuItem[]>) =>
@@ -147,4 +171,29 @@ it("offers the Granola search once a Zero provider is above the editor", async (
   expect(
     await titles(suggestionItems([], referenceContexts({ search: true, zero: true }))("")),
   ).toEqual(["Granola", "Linear"]);
+});
+
+it("offers a table where the schema has tables and the caret is outside one", async () => {
+  const editor = tableEditor({
+    type: "doc",
+    content: [tableJson({ rows: 1, columns: 1 }), { type: "paragraph" }],
+  });
+  const menuItems = itemsIn(editor);
+  editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+
+  expect(await titles(menuItems(""))).toEqual([m.editor_tables_slash_title()]);
+  expect(await titles(menuItems("spreadsheet"))).toEqual([m.editor_tables_slash_title()]);
+
+  editor.commands.setTextSelection(cellPosition(editor, 0, 0) + 2);
+
+  expect(await titles(menuItems(""))).toEqual([]);
+});
+
+it("replaces the typed command with a table", () => {
+  const editor = tableEditor("<p>/table</p>");
+
+  tableSlashItem.command({ editor, range: { from: 1, to: 7 } });
+
+  expect(editor.state.doc.firstChild?.type.name).toBe("table");
+  expect(editor.state.doc.textContent).toBe("");
 });

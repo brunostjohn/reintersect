@@ -18,4 +18,4 @@
   const timed = $derived(Array.some(cites, (seq) => times.has(seq)));
 </script>
 
-<!-- biome-ignore format: the last word and the time chips must stay in one unbreakable run with no whitespace between them -->{#if onCite !== undefined && timed}{trimmed.slice(0, split)}<span class="whitespace-nowrap">{trimmed.slice(split)}<RecapCites {cites} {times} {onCite} /></span>{:else}{text}{/if}
+<!-- biome-ignore format: the last word and the time chips must stay in one unbreakable run with no whitespace between them -->{#if onCite !== undefined && timed}{trimmed.slice(0, split)}<span class="whitespace-nowrap">{trimmed.slice(split)}<span data-recap-text-skip><RecapCites {cites} {times} {onCite} /></span></span>{:else}{text}{/if}

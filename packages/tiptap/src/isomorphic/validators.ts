@@ -9,6 +9,7 @@ import { hasIncompletePoll, PublishedPollAttrsSchema } from "#isomorphic/poll/in
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
 import { decodeQuoteAttrs } from "#isomorphic/quote/attrs.ts";
 import { hasQuotedMediaNodes } from "#isomorphic/quote/content.ts";
+import { decodeTableCellAttrs, tableShapeIssues } from "#isomorphic/table/index.ts";
 import { VideoAttrsSchema, VideoMomentAttrsSchema } from "#isomorphic/video/attrs.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
 import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
@@ -38,6 +39,8 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   ["customEmoji", decodeCustomEmojiAttrs],
   ["video", Schema.decodeUnknownEither(VideoAttrsSchema)],
   ["videoMoment", Schema.decodeUnknownEither(VideoMomentAttrsSchema)],
+  ["tableHeader", decodeTableCellAttrs],
+  ["tableCell", decodeTableCellAttrs],
 ]);
 
 const attrsIssues = (
@@ -71,8 +74,15 @@ const quoteIssues = (
         ...(hasQuotedMediaNodes(node)
           ? [{ path, message: "Quotes cannot contain files or images" }]
           : []),
+        ...(hasNode(node, "table") ? [{ path, message: "Quotes cannot contain tables" }] : []),
       ]
     : [];
+
+const tableIssues = (
+  node: JSONContent,
+  path: ReadonlyArray<PropertyKey>,
+): readonly Schema.FilterIssue[] =>
+  node.type === "table" ? Array.map(tableShapeIssues(node), (message) => ({ path, message })) : [];
 
 const knownNodeIssues = (
   node: JSONContent,
@@ -86,7 +96,13 @@ const knownNodeIssues = (
     knownNodeIssues(child, [...path, "content", index]),
   );
 
-  return [...ownIssues, ...quoteIssues(node, path), ...knownMarkIssues(node, path), ...childIssues];
+  return [
+    ...ownIssues,
+    ...quoteIssues(node, path),
+    ...tableIssues(node, path),
+    ...knownMarkIssues(node, path),
+    ...childIssues,
+  ];
 };
 
 const TiptapJsonContentSchema: Schema.Schema<JSONContent> = Schema.Record({
