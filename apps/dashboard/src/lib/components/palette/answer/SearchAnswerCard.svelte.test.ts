@@ -48,7 +48,6 @@ const decisionPost = {
     sourceRunId: "run-1",
     sourceRun: { id: "run-1", commentCountAtResolve: 4, resolutionNote: null },
     participants: [],
-    resources: [],
   },
 };
 
