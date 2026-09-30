@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => ({
   isReading: false,
   lastBrowserNotification: undefined as { onclick: (() => void) | null } | undefined,
   mutate: vi.fn(),
+  nativeClose: vi.fn(),
+  nativeCreate: vi.fn(),
+  nativeHandlers: new Map<string, () => void>(),
+  nativeOn: vi.fn(),
+  nativeRef: { id: "desktop-notification-1", namespace: "Notification", type: "instanceRef" },
+  nativeShow: vi.fn(),
   notification: vi.fn(),
   notifyReceived: vi.fn(),
   order: [] as string[],
@@ -60,6 +66,12 @@ vi.mock("@todesktop/client-core", () => ({
     focus: mocks.desktopFocus,
   },
   nativeWindow: { flashFrame: vi.fn() },
+  notification: {
+    close: mocks.nativeClose,
+    create: mocks.nativeCreate,
+    on: mocks.nativeOn,
+    show: mocks.nativeShow,
+  },
   platform: { os: { getOSPlatform: () => "darwin" } },
 }));
 
@@ -168,7 +180,23 @@ describe("FallbackNotificationStream", () => {
     mocks.order.length = 0;
     mocks.pushSubscribed = false;
     mocks.callbacks = undefined;
+    mocks.nativeHandlers.clear();
     mocks.prefetchTargets.clear();
+    mocks.desktopFocus.mockResolvedValue(undefined);
+    mocks.goto.mockResolvedValue(undefined);
+    mocks.nativeCreate.mockResolvedValue(mocks.nativeRef);
+    mocks.nativeOn.mockImplementation((eventName: string, callback: () => void) => {
+      mocks.nativeHandlers.set(eventName, callback);
+      return Promise.resolve(() => {
+        mocks.nativeHandlers.delete(eventName);
+        return Promise.resolve();
+      });
+    });
+    mocks.nativeClose.mockImplementation(() => {
+      mocks.nativeHandlers.get("close")?.();
+      return Promise.resolve();
+    });
+    mocks.nativeShow.mockResolvedValue(undefined);
     mocks.preloadCode.mockResolvedValue(undefined);
     mocks.startSubscription.mockImplementation(
       (callbacks: NotificationSubscriptionOptions | symbol) => {
@@ -213,6 +241,7 @@ describe("FallbackNotificationStream", () => {
     expect(activePrefetchTargets()).toEqual([delivery.redirectUrl]);
     expect(mocks.preloadCode.mock.calls).toEqual([["/open-notification"], [delivery.redirectUrl]]);
     expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
     expect(mocks.goto).not.toHaveBeenCalled();
     expect(mocks.mutate).not.toHaveBeenCalled();
 
@@ -337,6 +366,7 @@ describe("FallbackNotificationStream", () => {
 
     expect(mocks.toast).toHaveBeenCalledOnce();
     expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
     expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("notification_toast_presented", {
       notification_id: "notification-1",
@@ -355,6 +385,7 @@ describe("FallbackNotificationStream", () => {
 
     expect(mocks.toast).toHaveBeenCalledOnce();
     expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
@@ -367,6 +398,7 @@ describe("FallbackNotificationStream", () => {
 
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
@@ -466,6 +498,7 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.notification).toHaveBeenCalledExactlyOnceWith("New notification", {
       body: "Body",
     });
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
     expect(mocks.order).toEqual(["wakeUp", "notification"]);
   });
@@ -478,17 +511,26 @@ describe("FallbackNotificationStream", () => {
     emitStreamEvent(delivery);
 
     expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
   it("keeps the fallback for ToDesktop and requests attention while unfocused", async () => {
     mocks.isDesktop = true;
+    TestNotification.permission = "denied";
     render(FallbackNotificationStream);
     await tick();
 
     emitStreamEvent(delivery);
 
-    expect(mocks.notification).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(mocks.nativeShow).toHaveBeenCalledOnce());
+    expect(mocks.nativeCreate).toHaveBeenCalledExactlyOnceWith({
+      title: "New notification",
+      body: "Body",
+    });
+    expect(mocks.nativeOn).toHaveBeenCalledTimes(2);
+    expect(mocks.nativeOn).toHaveBeenCalledBefore(mocks.nativeShow);
+    expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
     expect(mocks.dockBounce).toHaveBeenCalledOnce();
   });
@@ -535,17 +577,38 @@ describe("FallbackNotificationStream", () => {
     await tick();
 
     emitStreamEvent(delivery);
-    mocks.lastBrowserNotification?.onclick?.();
+    await vi.waitFor(() => expect(mocks.nativeShow).toHaveBeenCalledOnce());
+    mocks.nativeHandlers.get("click")?.();
 
     expect(mocks.desktopFocus).toHaveBeenCalledExactlyOnceWith({ steal: true });
     expect(mocks.desktopFocus).toHaveBeenCalledBefore(mocks.goto);
+    expect(mocks.nativeClose).toHaveBeenCalledOnce();
+    expect(mocks.nativeClose).toHaveBeenCalledAfter(mocks.goto);
+    await vi.waitFor(() => expect(mocks.nativeHandlers.size).toBe(0));
+    expect(mocks.nativeHandlers.size).toBe(0);
     expect(window.focus).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
       "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=desktop&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
     );
   });
 
-  it.each(["closeNotification", "mutate"] as const)(
+  it("reports a desktop navigation failure after the native click", async () => {
+    mocks.isDesktop = true;
+    const error = new Error("Navigation failed");
+    mocks.goto.mockRejectedValueOnce(error);
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(delivery);
+    await vi.waitFor(() => expect(mocks.nativeShow).toHaveBeenCalledOnce());
+    mocks.nativeHandlers.get("click")?.();
+
+    await vi.waitFor(() => expect(mocks.captureException).toHaveBeenCalledWith(error));
+    expect(mocks.nativeClose).toHaveBeenCalledOnce();
+  });
+
+  it.each(["nativeClose", "mutate"] as const)(
     "opens a desktop notification even when %s throws",
     async (operation) => {
       mocks.isDesktop = true;
@@ -553,15 +616,27 @@ describe("FallbackNotificationStream", () => {
       await tick();
 
       emitStreamEvent(delivery);
+      await vi.waitFor(() => expect(mocks.nativeShow).toHaveBeenCalledOnce());
       const error = new Error("Notification cleanup failed");
-      mocks[operation].mockImplementationOnce(() => {
-        throw error;
-      });
+      if (operation === "nativeClose") {
+        mocks.nativeClose.mockRejectedValueOnce(error);
+      } else {
+        mocks.mutate.mockImplementationOnce(() => {
+          throw error;
+        });
+      }
 
-      expect(() => mocks.lastBrowserNotification?.onclick?.()).toThrow(error);
+      if (operation === "mutate") {
+        expect(() => mocks.nativeHandlers.get("click")?.()).toThrow(error);
+      } else {
+        mocks.nativeHandlers.get("click")?.();
+      }
       expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
         "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=desktop&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
       );
+      if (operation === "nativeClose") {
+        await vi.waitFor(() => expect(mocks.captureException).toHaveBeenCalledWith(error));
+      }
     },
   );
 

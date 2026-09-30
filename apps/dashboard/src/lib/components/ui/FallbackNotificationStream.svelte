@@ -3,7 +3,12 @@
   import { type NotificationDelivery, normalizeNotificationType } from "@reintersect/effect/schema";
   import { mutators, type queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
-  import { app, nativeWindow, platform } from "@todesktop/client-core";
+  import {
+    app,
+    notification as desktopNotification,
+    nativeWindow,
+    platform,
+  } from "@todesktop/client-core";
   import { Effect, Option, Schema } from "effect";
   import { getAllContexts, onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -107,16 +112,10 @@
   };
 
   const sendSystemNotification = (delivery: NotificationDelivery) => {
-    if (!("Notification" in window)) return;
-    if (!isDesktop.current && Notification.permission !== "granted") return;
-
     const [title, options] = toBrowserNotificationArgs(delivery);
-    const browserNotification = new Notification(title, options);
-    prefetchNotification(delivery);
-
-    browserNotification.onclick = () => {
+    const onClick = (close: () => void) => {
       if (isDesktop.current) {
-        void app.focus({ steal: true });
+        void app.focus({ steal: true }).catch(captureException);
       } else {
         window.focus();
       }
@@ -130,14 +129,51 @@
           origin: window.location.origin,
           redirectUrl: delivery.redirectUrl,
         }),
-      );
+      ).catch(captureException);
 
-      browserNotification.close();
+      close();
       if (!isEphemeralNotificationData(delivery.data)) {
         z.tryMutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
       }
       void closeBrowserNotificationsByIds([delivery.id]);
     };
+
+    if (isDesktop.current) {
+      prefetchNotification(delivery);
+
+      const showDesktopNotification = async () => {
+        const ref = await desktopNotification.create({ title, body: options.body });
+        const clickListener = desktopNotification.on(
+          "click",
+          () => onClick(() => void desktopNotification.close({ ref }).catch(captureException)),
+          { ref },
+        );
+        const closeListener = desktopNotification.on(
+          "close",
+          () => void clearListeners().catch(captureException),
+          { ref },
+        );
+        const clearListeners = () =>
+          Promise.all([clickListener, closeListener].map(async (listener) => (await listener)()));
+
+        try {
+          await Promise.all([clickListener, closeListener]);
+          await desktopNotification.show({ ref });
+        } catch (error) {
+          await clearListeners().catch(captureException);
+          throw error;
+        }
+      };
+
+      void showDesktopNotification().catch(captureException);
+      return;
+    }
+
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+    const browserNotification = new Notification(title, options);
+    prefetchNotification(delivery);
+    browserNotification.onclick = () => onClick(() => browserNotification.close());
   };
 
   const requestAttention = () => {

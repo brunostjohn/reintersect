@@ -20,7 +20,8 @@ The desktop app is the hosted dashboard wrapped with [ToDesktop](https://www.tod
 | `apps/dashboard/src/lib/components/DesktopRecentPostsMenu.svelte` | Desktop-only recent-post history menu scoped through the active auth member. |
 | `apps/dashboard/src/lib/components/DesktopRecentPostsMenuContent.svelte` | Member-keyed history capture, hover/focus Zero prefetch, and dropdown UI. |
 | `apps/dashboard/src/lib/stores/recentPostHistory.svelte.ts` | Per-member local recent-post ordering and retention. |
-| `apps/dashboard/src/lib/components/ui/Notifier.svelte` | Dock/taskbar badge, native notifications, attention requests. |
+| `apps/dashboard/src/lib/components/ui/Notifier.svelte` | Dock/taskbar badge and notification stream mount. |
+| `apps/dashboard/src/lib/components/ui/FallbackNotificationStream.svelte` | Native notifications, click navigation, and attention requests. |
 | `apps/dashboard/src/lib/authClient.ts` | Clears the badge count on sign-out. |
 | `apps/dashboard/src/lib/desktopApplicationMenu.ts` | Native application menu, including History navigation actions. |
 | `apps/dashboard/src/lib/utils.ts` | `leaveAppForUrl()` for external navigation. |
@@ -68,7 +69,7 @@ most-recent order; the ordering is not synchronized between devices.
 - Gate every `@todesktop/client-core` call on `useIsDesktop().current`. The hook is exactly the ToDesktop check, so a passing gate guarantees the bridge exists.
 - All `@todesktop/client-core` APIs are async RPC to the main process. The only synchronous exceptions are the `platform.*` getters that read off `window.todesktop` (`isDesktopApp`, `getBackendVersion`, `getOSPlatform`/`getOSArch`/`getOSRelease`/`getOSType`, `getElectronVersion`). `platform.os.openURL` is async and rejects for non-http(s) schemes.
 - Use `leaveAppForUrl(url)` from `$lib/utils` instead of assigning `window.location.href` for external http(s) destinations. On desktop it opens the system browser via `platform.os.openURL`; on web it falls back to same-frame navigation.
-- HTML5 `Notification` is converted to a native notification by ToDesktop without a permission grant, so the permission guard and prompt are bypassed on desktop (`Notifier.svelte`, `NotificationsList.svelte`).
+- Unfocused desktop notifications use ToDesktop's native `notification.create`/`on`/`show` API. Register the notification-specific click listener before showing it; clicks open `/open-notification` to select the workspace and destination. Desktop delivery does not need a browser notification permission grant. Browser fallback notifications still use HTML5 `Notification`, and Web Push remains owned by the Service Worker.
 - The unread badge uses `app.setBadgeCount(unread.total)` in `Notifier.svelte` and is reset to `0` on unmount and on sign-out in `authClient.ts`.
 - The native application menu has a custom History submenu between View and Window. Its Back and Forward actions use the browser history stack; add future visited-page entries to this submenu.
 - The root layout (`src/routes/+layout.svelte`) cancels window-level `dragover`/`drop` events so a dropped file never navigates the window away from the app.
