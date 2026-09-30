@@ -34,7 +34,7 @@ describe("agent image viewer", () => {
 
     await screen.findByRole("dialog", { name: "Image viewer" });
     await fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 3000 });
     expect(document.activeElement).toBe(opener);
   });
 

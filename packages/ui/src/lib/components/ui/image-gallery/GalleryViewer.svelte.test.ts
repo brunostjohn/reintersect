@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import GalleryViewer from "./GalleryViewer.svelte";
 
+const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 const photoswipe = vi.hoisted(() => {
   type Listener = (event?: unknown) => void;
 
@@ -25,7 +26,9 @@ const photoswipe = vi.hoisted(() => {
 
     addFilter() {}
 
-    init() {}
+    init() {
+      if (photoswipe.failure) throw photoswipe.failure;
+    }
 
     close() {}
 
@@ -36,14 +39,17 @@ const photoswipe = vi.hoisted(() => {
     }
   }
 
-  return { FakePhotoSwipe, instances: [] as FakePhotoSwipe[] };
+  return { FakePhotoSwipe, instances: [] as FakePhotoSwipe[], failure: null as Error | null };
 });
 
+vi.mock("@sentry/svelte", () => sentry);
 vi.mock("photoswipe", () => ({ default: photoswipe.FakePhotoSwipe }));
 
 afterEach(() => {
   cleanup();
   photoswipe.instances.length = 0;
+  photoswipe.failure = null;
+  sentry.captureException.mockClear();
   document.body.replaceChildren();
 });
 
@@ -83,4 +89,37 @@ it("renders the opened page only after the opening animation ends", async () => 
 
   photoswipe.instances[0]?.dispatch("openingAnimationEnd");
   await vi.waitFor(() => expect(renderPage).toHaveBeenCalledOnce());
+});
+
+it("reports a viewer that fails during initialization", async () => {
+  const card = document.createElement("button");
+  document.body.append(card);
+  const error = new Error("PhotoSwipe initialization failed");
+  photoswipe.failure = error;
+  const onclose = vi.fn();
+  const image: GalleryItem = {
+    key: "image-0",
+    element: card,
+    scope: "images",
+    src: "https://example.com/image.png",
+    alt: "",
+    width: 100,
+    height: 100,
+  };
+  const request: GalleryRequest = {
+    key: image.key,
+    opener: card,
+    keyboard: false,
+    source: "read_only",
+    scope: "images",
+  };
+
+  render(GalleryViewer, { images: [image], request, onclose });
+
+  await vi.waitFor(() =>
+    expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(error, {
+      tags: { operation: "image_gallery_open" },
+    }),
+  );
+  expect(onclose).toHaveBeenCalledOnce();
 });

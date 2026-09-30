@@ -1,7 +1,8 @@
-import type PhotoSwipeInstance from "photoswipe";
 import type { GalleryItem, GalleryRequest } from "./types.ts";
 import { m } from "@reintersect/copy/messages";
-import { Effect, Schema } from "effect";
+import { captureException } from "@sentry/svelte";
+import { Effect } from "effect";
+import PhotoSwipe from "photoswipe";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { toast } from "svelte-sonner";
@@ -31,8 +32,6 @@ import {
   sameSlideView,
 } from "./slides.ts";
 import { galleryOptions, softenReducedMotion } from "./viewerOptions.ts";
-
-class ViewerLoadError extends Schema.TaggedError<ViewerLoadError>()("ViewerLoadError", {}) {}
 
 interface UseGalleryViewerOptions {
   readonly images: readonly GalleryItem[];
@@ -65,7 +64,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     reportedZoom: false,
   };
 
-  let viewer = $state.raw<PhotoSwipeInstance>();
+  let viewer = $state.raw<PhotoSwipe>();
   let activeKey = $state(untrack(() => request.key));
   let thumbnailKey = $state(untrack(() => request.key));
   let sessionImages = $state.raw<readonly GalleryItem[]>([]);
@@ -131,9 +130,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     return image?.element.querySelector("img") ?? undefined;
   };
 
-  const initialize = (PhotoSwipe: typeof PhotoSwipeInstance) => {
-    const { container } = options;
-    if (!container) return;
+  const initialize = (container: HTMLElement) => {
     const index = images.findIndex((image) => image.key === request.key);
     if (index < 0) return onclose();
 
@@ -221,6 +218,9 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
   };
 
   $effect(() => {
+    const { container } = options;
+    if (!container) return;
+
     const recordKeyboard = () => {
       session.keyboardFocus = true;
     };
@@ -229,33 +229,25 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     };
     document.addEventListener("keydown", recordKeyboard, true);
     document.addEventListener("pointerdown", recordPointer, true);
-    const cancel = Effect.runCallback(
-      Effect.tryPromise({
-        try: () => import("photoswipe"),
-        catch: () => new ViewerLoadError(),
-      }).pipe(
-        Effect.match({
-          onSuccess: ({ default: PhotoSwipe }) => initialize(PhotoSwipe),
-          onFailure: () => {
-            if (documentSession) {
-              toast.error(m.ui_gallery_could_not_open_document_viewer());
-              request.onfailure?.("viewer_load");
-            } else {
-              toast.error(m.ui_gallery_could_not_open_viewer());
-              reportImageGalleryOutcome(analytics, {
-                event: "image_gallery_failed",
-                properties: { source: request.source, reason: "viewer_load" },
-              });
-            }
-            onclose();
-          },
-        }),
-      ),
-    );
+    try {
+      untrack(() => initialize(container));
+    } catch (error) {
+      captureException(error, { tags: { operation: "image_gallery_open" } });
+      if (documentSession) {
+        toast.error(m.ui_gallery_could_not_open_document_viewer());
+        request.onfailure?.("viewer_load");
+      } else {
+        toast.error(m.ui_gallery_could_not_open_viewer());
+        reportImageGalleryOutcome(analytics, {
+          event: "image_gallery_failed",
+          properties: { source: request.source, reason: "viewer_load" },
+        });
+      }
+      onclose();
+    }
     return () => {
       document.removeEventListener("keydown", recordKeyboard, true);
       document.removeEventListener("pointerdown", recordPointer, true);
-      cancel();
       const activeViewer = viewer;
       viewer = undefined;
       activeViewer?.off("destroy", handleDestroy);

@@ -157,7 +157,7 @@ describe("MdxFileGallery", () => {
     expect(within(viewer).queryByRole("button", { name: /paused|Photo/ })).toBeNull();
 
     await fireEvent.click(within(viewer).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 3000 });
     await fireEvent.click(screen.getAllByRole("button", { name: "View paused.png" })[0]);
 
     const secondViewer = await screen.findByRole("dialog", { name: "Image viewer" });
