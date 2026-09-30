@@ -42,6 +42,24 @@ describe("domOutputSpecToComponent", () => {
     );
   });
 
+  it("keeps children out of nested specs without a content hole", () => {
+    const table = [
+      "div",
+      { class: "tableWrapper" },
+      [
+        "table",
+        {},
+        ["colgroup", {}, ["col", { style: "min-width: 64px" }], ["col", {}]],
+        ["tbody", 0],
+      ],
+    ] as const;
+
+    expect(domOutputSpecToComponent(table)(["<tr><td>A</td><td>B</td></tr>"])).toBe(
+      '<div class="tableWrapper"><table><colgroup><col style="min-width: 64px"><col></colgroup>' +
+        "<tbody><tr><td>A</td><td>B</td></tr></tbody></table></div>",
+    );
+  });
+
   it("preserves mixed static and component child order", () => {
     const component = createRender(RawHtml, { html: "<strong>Component</strong>" });
     const rendered = domOutputSpecToComponent(["p", {}, "before", 0, "after"])([component]);

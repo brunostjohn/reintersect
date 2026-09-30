@@ -93,6 +93,8 @@
     if (current === -1) return;
 
     if (event.key === "Escape") {
+      if (event.target.getAttribute("aria-expanded") === "true") return;
+
       event.preventDefault();
       editor.commands.focus();
       return;

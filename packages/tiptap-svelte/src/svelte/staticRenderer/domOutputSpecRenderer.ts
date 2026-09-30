@@ -30,6 +30,9 @@ const VOID_ELEMENTS = new Set([
 const isHTMLAttributes = (value: unknown): value is Record<string, any> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const containsContentHole = (spec: unknown): boolean =>
+  spec === 0 || (Array.isArray(spec) && spec.some(containsContentHole));
+
 const renderChildSpecs = (
   specs: DOMOutputSpecChild[],
   children: SvelteRenderConfig[],
@@ -38,7 +41,7 @@ const renderChildSpecs = (
     if (spec === 0) {
       return children;
     }
-    return [renderDOMOutputSpec(spec, children)];
+    return [renderDOMOutputSpec(spec, containsContentHole(spec) ? children : [])];
   });
 
 const createAppendOnlyMixedElement = ({
