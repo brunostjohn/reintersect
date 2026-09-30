@@ -27,6 +27,7 @@
 </script>
 
 <header
+  data-desktop-titlebar-controls
   class="relative z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border/70 bg-background px-3"
 >
   <div class="flex min-w-0 flex-1 items-center gap-2">

@@ -123,7 +123,10 @@
   });
 </script>
 
-<div class="flex h-12 shrink-0 items-center gap-1 border-b border-border/70 pl-1 pr-12">
+<div
+  data-desktop-titlebar-controls
+  class="flex h-12 shrink-0 items-center gap-1 border-b border-border/70 pl-1 pr-12"
+>
   {#if panel.tabsState !== "loading"}
     <div
       bind:this={scroller}

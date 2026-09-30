@@ -62,6 +62,7 @@
   inert={!visible}
   aria-hidden={!visible}
   data-testid="post-floating-header"
+  data-desktop-titlebar-controls
   data-lightbox-chrome="up"
   class="pointer-events-none fixed z-40"
   style={`left: ${bounds.left}px; top: ${bounds.top + 12}px; width: ${bounds.width}px; --lightbox-exit: ${bounds.top + 12}px;`}

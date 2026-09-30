@@ -24,7 +24,17 @@
 }
 
 :is(html.todesktop, body.re-in-desktop-env)
-  :is(button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]) {
+  [data-desktop-titlebar-controls]
+  :is(
+    button,
+    a[href],
+    input,
+    select,
+    textarea,
+    [role="button"],
+    [role="tab"],
+    [contenteditable="true"]
+  ) {
   app-region: no-drag;
   -webkit-app-region: no-drag;
 }

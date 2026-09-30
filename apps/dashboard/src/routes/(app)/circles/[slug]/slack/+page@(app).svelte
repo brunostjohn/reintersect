@@ -66,6 +66,7 @@
 
 <div class="flex min-h-full flex-col">
   <header
+    data-desktop-titlebar-controls
     class="sticky top-0 z-30 border-b border-border/70 bg-background"
     bind:clientHeight={headerHeight}
   >

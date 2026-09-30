@@ -208,7 +208,10 @@
         {/if}
       </Resizable.PaneGroup>
       {#if showSidePanel && showDesktopTopbar}
-        <div class="absolute right-3 top-0 z-30 flex h-12 items-center">
+        <div
+          data-desktop-titlebar-controls
+          class="absolute right-3 top-0 z-30 flex h-12 items-center"
+        >
           <PanelToggleButton {panel} />
         </div>
       {/if}
