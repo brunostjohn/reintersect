@@ -8,7 +8,6 @@ interface InlineEditOptions {
 class InlineEdit {
   readonly #options: InlineEditOptions;
   #isEditing = $state(false);
-  #pendingEdit = $state(false);
   #draft = $state("");
 
   constructor(options: InlineEditOptions) {
@@ -33,15 +32,11 @@ class InlineEdit {
   };
 
   request = () => {
-    this.#pendingEdit = true;
+    this.start();
   };
 
   handleMenuCloseAutoFocus = (event: Event) => {
     event.preventDefault();
-    if (!this.#pendingEdit) return;
-
-    this.#pendingEdit = false;
-    this.start();
   };
 
   selectOnMount: Attachment<HTMLInputElement> = (node) => {

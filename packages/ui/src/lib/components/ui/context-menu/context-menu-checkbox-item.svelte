@@ -10,6 +10,7 @@
     ref = $bindable(null),
     checked = $bindable(false),
     indeterminate = $bindable(false),
+    closeOnSelect = false,
     class: className,
     children: childrenProp,
     ...restProps
@@ -22,6 +23,7 @@
   bind:ref
   bind:checked
   bind:indeterminate
+  {closeOnSelect}
   class={cn(
     COMPACT_MENU_INDICATOR_ITEM_CLASS,
     className

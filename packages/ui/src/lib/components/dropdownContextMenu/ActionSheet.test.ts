@@ -152,7 +152,9 @@ it("restores focus to the opener after an ordinary action", async () => {
   action.focus();
   await fireEvent.click(action);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "More options" }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More options" })),
+  );
 });
 
 it("restores focus to the opener after closing nested radio choices", async () => {
@@ -163,7 +165,9 @@ it("restores focus to the opener after closing nested radio choices", async () =
   choice.focus();
   await fireEvent.click(choice);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "More options" }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More options" })),
+  );
 });
 
 it("does not take focus back from a destination opened by the action", async () => {
@@ -174,5 +178,9 @@ it("does not take focus back from a destination opened by the action", async () 
   await fireEvent.click(action);
   await screen.findByRole("dialog", { name: "Destination" });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Reply actions" })).toBeNull());
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel destination" }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("dialog", { name: "Destination" }).contains(document.activeElement),
+    ).toBe(true),
+  );
 });

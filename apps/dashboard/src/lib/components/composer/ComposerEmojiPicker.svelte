@@ -25,6 +25,8 @@
   const isPhone = useIsPhone();
 
   let picked = $state(false);
+  let escaped = $state(false);
+  let triggerElement = $state<HTMLButtonElement | null>(null);
 
   const handlePick = (pick: EmojiPick) => {
     picked = true;
@@ -39,11 +41,15 @@
     mergeProps(props, { onpointerdown: preserveEditorFocus, onmousedown: preserveEditorFocus });
 
   const handleCloseAutoFocus = (event: Event) => {
-    if (picked) event.preventDefault();
+    if (picked || escaped) event.preventDefault();
+    if (escaped) triggerElement?.focus();
   };
 
   $effect(() => {
-    if (open) picked = false;
+    if (open) {
+      picked = false;
+      escaped = false;
+    }
   });
 </script>
 
@@ -67,7 +73,7 @@
   </Drawer.Root>
 {:else}
   <Popover.Root bind:open {onOpenChange}>
-    <Popover.Trigger>
+    <Popover.Trigger bind:ref={triggerElement}>
       {#snippet child({ props })}
         {@render trigger(triggerProps(props))}
       {/snippet}
@@ -76,6 +82,7 @@
       class="pointer-events-auto w-fit p-0"
       onOpenAutoFocus={(event) => event.preventDefault()}
       onCloseAutoFocus={handleCloseAutoFocus}
+      onEscapeKeydown={(event) => (escaped = !event.defaultPrevented)}
     >
       <WorkspaceEmojiPicker surface="composer" {teamId} onPick={handlePick} />
     </Popover.Content>

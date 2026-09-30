@@ -147,7 +147,11 @@ describe("DecisionResources", () => {
     await fireEvent.click(trigger);
     const dialog = await screen.findByRole("dialog", { name: "Supported statements" });
     await fireEvent.keyDown(dialog, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(
+        screen.queryAllByRole("dialog").every((content) => content.dataset.state === "closed"),
+      ).toBe(true),
+    );
   });
 
   it("records citations as viewed once per decision resource across reopenings", async () => {

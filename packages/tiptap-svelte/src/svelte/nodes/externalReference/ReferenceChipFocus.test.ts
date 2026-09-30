@@ -166,7 +166,7 @@ describe.each([false, true])(
         next.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
         flushSync();
         expect(trigger.getAttribute("aria-expanded")).toBe("false");
-        expect(document.contains(retry)).toBe(false);
+        await vi.waitFor(() => expect(document.contains(retry)).toBe(false));
       },
     );
 
@@ -179,7 +179,7 @@ describe.each([false, true])(
       retry.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       flushSync();
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
-      expect(document.contains(retry)).toBe(false);
+      await vi.waitFor(() => expect(document.contains(retry)).toBe(false));
       expect(document.activeElement).toBe(trigger);
       if (editable) {
         trigger.click();

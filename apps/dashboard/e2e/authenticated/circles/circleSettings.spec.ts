@@ -163,7 +163,7 @@ test.describe("Circle settings routes", () => {
     expect(copyIconBounds.x - (emailBounds.x + emailBounds.width)).toBeLessThan(12);
 
     await copyEmailButton.click();
-    await expect(memberDrawer.getByText("Copied")).toBeVisible();
+    await expect(memberDrawer.getByText("Copied!", { exact: true })).toBeVisible();
     await expect(memberDrawer.getByRole("button", { name: "Member", exact: true })).toBeVisible();
     await expect(memberDrawer.getByRole("button", { name: "Remove from circle…" })).toBeVisible();
 

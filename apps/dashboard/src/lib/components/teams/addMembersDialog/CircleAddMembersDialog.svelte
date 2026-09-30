@@ -178,7 +178,7 @@
 {/if}
 
 {#snippet content(mobile: boolean)}
-  <div class="flex min-w-0 flex-col gap-4">
+  <div class="flex min-w-0 flex-col gap-4 pt-1.5">
     <MemberSearchInput
       {selectedMembers}
       bind:search

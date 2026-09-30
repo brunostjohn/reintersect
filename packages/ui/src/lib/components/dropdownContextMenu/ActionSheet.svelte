@@ -49,16 +49,20 @@
 
     event.preventDefault();
     const opener = trigger?.triggerElement ?? invocation.current?.trigger;
-    const focused = opener?.ownerDocument.activeElement;
-    if (
-      actionSelected &&
-      focused &&
-      focused !== opener?.ownerDocument.body &&
-      !content?.contains(focused)
-    )
-      return;
+    const selected = actionSelected;
+    const sheet = content;
+    requestAnimationFrame(() => {
+      const focused = opener?.ownerDocument.activeElement;
+      if (
+        selected &&
+        focused &&
+        focused !== opener?.ownerDocument.body &&
+        !sheet?.contains(focused)
+      )
+        return;
 
-    opener?.focus({ preventScroll: true });
+      opener?.focus({ preventScroll: true });
+    });
   };
 </script>
 

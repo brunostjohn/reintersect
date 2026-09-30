@@ -48,7 +48,7 @@ const openMenu = async () => {
 
   await fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
   await fireEvent.pointerUp(trigger, { pointerType: "mouse", button: 0 });
-  await fireEvent.click(trigger);
+  await fireEvent.click(trigger, { detail: 1 });
 };
 
 describe("AddConnections", () => {
