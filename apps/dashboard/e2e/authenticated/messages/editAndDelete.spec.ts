@@ -149,31 +149,6 @@ test.describe("Deleting messages", () => {
 });
 
 test.describe("Message reactions", () => {
-  test("user can react to their own message", async ({ testUserPage, workspaceActors }) => {
-    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
-      page: testUserPage,
-    });
-
-    const content = `React own ${shortId()}`;
-    await sendMessage({ page: testUserPage, content });
-    await makeMessageReaction({ page: testUserPage, messageContent: content });
-  });
-
-  test("user can remove a reaction", async ({ testUserPage, workspaceActors }) => {
-    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
-      page: testUserPage,
-    });
-
-    const content = `React remove ${shortId()}`;
-    await sendMessage({ page: testUserPage, content });
-
-    const { deleteReaction } = await makeMessageReaction({
-      page: testUserPage,
-      messageContent: content,
-    });
-    await deleteReaction();
-  });
-
   test("user can remove a reaction and re-react", async ({ testUserPage, workspaceActors }) => {
     await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
       page: testUserPage,

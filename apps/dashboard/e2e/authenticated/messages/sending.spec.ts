@@ -34,36 +34,6 @@ const withMobileDmPage = async (
 };
 
 test.describe("Sending messages", () => {
-  test("admin can send a message to a user", async ({ adminPage, workspaceActors }) => {
-    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
-      page: adminPage,
-    });
-
-    const content = `Hello from admin ${shortId()}`;
-    await sendMessage({ page: adminPage, content });
-
-    await expect(adminPage.getByText(content)).toBeVisible();
-  });
-
-  test("user receives a message sent by admin", async ({
-    adminPage,
-    userPage,
-    workspaceActors,
-  }) => {
-    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
-      page: adminPage,
-    });
-
-    const content = `Cross-user msg ${shortId()}`;
-    await sendMessage({ page: adminPage, content });
-
-    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
-      page: userPage,
-    });
-
-    await expect(userPage.getByText(content)).toBeVisible();
-  });
-
   test("both users can exchange messages", async ({ adminPage, userPage, workspaceActors }) => {
     const adminMsg = `Admin says ${shortId()}`;
     const userMsg = `User says ${shortId()}`;

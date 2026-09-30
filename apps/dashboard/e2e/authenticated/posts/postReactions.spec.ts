@@ -32,21 +32,6 @@ test.describe("Creating & deleting reactions", () => {
     await deleteCircle();
   });
 
-  test("post owner can react from the post view", async ({ adminPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await post.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    await makePostReaction({ page: adminPage, title, circle });
-
-    await post.deletePost();
-  });
-
   test("phone long press opens reaction details without toggling the reaction", async ({
     adminPage,
     browser,
@@ -98,41 +83,6 @@ test.describe("Creating & deleting reactions", () => {
     }
   });
 
-  test("post owner can delete a reaction from the post view", async ({ adminPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await post.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    const { deleteReaction } = await makePostReaction({ page: adminPage, title, circle });
-    await deleteReaction();
-
-    await post.deletePost();
-  });
-
-  test("post owner can delete a reaction and re-react from the post view", async ({
-    adminPage,
-  }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await post.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    const { deleteReaction } = await makePostReaction({ page: adminPage, title, circle });
-    await deleteReaction();
-    await makePostReaction({ page: adminPage, title, circle });
-
-    await post.deletePost();
-  });
-
   test("post owner can delete a reaction, re-react, and delete the second reaction from the post view", async ({
     adminPage,
   }) => {
@@ -154,66 +104,6 @@ test.describe("Creating & deleting reactions", () => {
       circle,
     });
     await deleteSecondReaction();
-
-    await post.deletePost();
-  });
-
-  test("post owner can react from the circle page", async ({ adminPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await circleResource.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    await makePostReaction({ page: adminPage, title, circle, fromCircleView: true });
-
-    await post.deletePost();
-  });
-
-  test("post owner can delete a reaction from the circle page", async ({ adminPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await circleResource.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    const { deleteReaction } = await makePostReaction({
-      page: adminPage,
-      title,
-      circle,
-      fromCircleView: true,
-    });
-    await deleteReaction();
-
-    await post.deletePost();
-  });
-
-  test("post owner can delete a reaction and re-react from the circle page", async ({
-    adminPage,
-  }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await circleResource.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    const { deleteReaction } = await makePostReaction({
-      page: adminPage,
-      title,
-      circle,
-      fromCircleView: true,
-    });
-    await deleteReaction();
-    await makePostReaction({ page: adminPage, title, circle, fromCircleView: true });
 
     await post.deletePost();
   });
@@ -249,57 +139,6 @@ test.describe("Creating & deleting reactions", () => {
     await post.deletePost();
   });
 
-  test("non-owner can react from the post view", async ({ adminPage, userPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await post.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    await makePostReaction({ page: userPage, title, circle });
-
-    await post.deletePost();
-  });
-
-  test("non-owner can delete a reaction from the post view", async ({ adminPage, userPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await post.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    const { deleteReaction } = await makePostReaction({ page: userPage, title, circle });
-    await deleteReaction();
-
-    await post.deletePost();
-  });
-
-  test("non-owner can delete a reaction and re-react from the post view", async ({
-    adminPage,
-    userPage,
-  }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await post.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    const { deleteReaction } = await makePostReaction({ page: userPage, title, circle });
-    await deleteReaction();
-    await makePostReaction({ page: userPage, title, circle });
-
-    await post.deletePost();
-  });
-
   test("non-owner can delete a reaction, re-react, and delete the second reaction from the post view", async ({
     adminPage,
     userPage,
@@ -322,70 +161,6 @@ test.describe("Creating & deleting reactions", () => {
       circle,
     });
     await deleteSecondReaction();
-
-    await post.deletePost();
-  });
-
-  test("non-owner can react from the circle page", async ({ adminPage, userPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await circleResource.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    await userPage.goto(`/circles/${circle}`, { waitUntil: "load" });
-    await makePostReaction({ page: userPage, title, circle, fromCircleView: true });
-
-    await post.deletePost();
-  });
-
-  test("non-owner can delete a reaction from the circle page", async ({ adminPage, userPage }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await circleResource.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    await userPage.goto(`/circles/${circle}`, { waitUntil: "load" });
-    const { deleteReaction } = await makePostReaction({
-      page: userPage,
-      title,
-      circle,
-      fromCircleView: true,
-    });
-    await deleteReaction();
-
-    await post.deletePost();
-  });
-
-  test("non-owner can delete a reaction and re-react from the circle page", async ({
-    adminPage,
-    userPage,
-  }) => {
-    const post = await createPost({
-      authorMemberId: ownerMemberId,
-      circle: circleResource,
-      content: postContent,
-      title: postTitle,
-    });
-    await circleResource.navigateTo({ page: adminPage });
-    const { title } = post;
-
-    await userPage.goto(`/circles/${circle}`, { waitUntil: "load" });
-    const { deleteReaction } = await makePostReaction({
-      page: userPage,
-      title,
-      circle,
-      fromCircleView: true,
-    });
-    await deleteReaction();
-    await makePostReaction({ page: userPage, title, circle, fromCircleView: true });
 
     await post.deletePost();
   });
