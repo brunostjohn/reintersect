@@ -43,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete env.private.APOLLO_ORIGIN;
+  env.private.APP_DEPLOYMENT_ENV = "dev";
 });
 
 describe("shared recap ISR config", () => {
@@ -54,15 +55,23 @@ describe("shared recap ISR config", () => {
 });
 
 describe("shared recap server load", () => {
-  it("gives the page its own origin and permalink from the deployment", async () => {
+  it("gives the page its own origin, permalink and image origin from the deployment", async () => {
     await expect(loadRecap(FIXTURE_TOKENS.shared)).resolves.toEqual({
       shareOrigin: FIXTURE_SHARED_ORIGIN,
       pageUrl: `${FIXTURE_SHARED_ORIGIN}/call/${FIXTURE_TOKENS.shared}`,
-      imagesOrigin: null,
+      imagesOrigin: "https://dev.apollo.cdn-internal.corp.reintersect.com",
     });
   });
 
-  it("passes the image origin when the deployment has one", async () => {
+  it("serves production images from the public CDN", async () => {
+    env.private.APP_DEPLOYMENT_ENV = "production";
+
+    await expect(loadRecap(FIXTURE_TOKENS.shared)).resolves.toMatchObject({
+      imagesOrigin: "https://apollo.cdn.reintersect.com",
+    });
+  });
+
+  it("prefers an explicit image origin over the deployment's", async () => {
     env.private.APOLLO_ORIGIN = "https://apollo.cdn.test";
 
     await expect(loadRecap(FIXTURE_TOKENS.shared)).resolves.toMatchObject({

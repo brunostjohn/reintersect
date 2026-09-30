@@ -9,6 +9,10 @@ const LOCAL_SHARED_ORIGIN = "http://localhost:5178";
 
 const LOCAL_DASHBOARD_ORIGIN = "http://localhost:5173";
 
+const PRODUCTION_APOLLO_ORIGIN = "https://apollo.cdn.reintersect.com";
+
+const LOCAL_APOLLO_STAGE = "local-dev";
+
 const deploymentBuild = building && (CI !== "" || VERCEL !== "");
 
 if (deploymentBuild && APP_DEPLOYMENT_ENV === "") {
@@ -25,6 +29,11 @@ const deployedOrigin = (resource: "api" | "dashboard" | "shared") =>
 const withLocalDefault = (config: Config.Config<string>, fallback: string) =>
   dev ? Config.withDefault(config, fallback) : config;
 
+const apolloOriginFor = (stage: string) =>
+  stage === "production"
+    ? PRODUCTION_APOLLO_ORIGIN
+    : `https://${stage}.apollo.cdn-internal.corp.reintersect.com`;
+
 export const sharedBackendUrl = withLocalDefault(
   Config.string("STACK_BACKEND_PORT").pipe(
     Config.map(loopbackBackendUrl),
@@ -36,6 +45,13 @@ export const sharedBackendUrl = withLocalDefault(
 export const sharedOrigin = withLocalDefault(
   Config.string("STACK_SHARED_URL").pipe(Config.orElse(() => deployedOrigin("shared"))),
   LOCAL_SHARED_ORIGIN,
+);
+
+export const sharedApolloOrigin = withLocalDefault(
+  Config.string("APOLLO_ORIGIN").pipe(
+    Config.orElse(() => Config.map(Config.string("APP_DEPLOYMENT_ENV"), apolloOriginFor)),
+  ),
+  apolloOriginFor(LOCAL_APOLLO_STAGE),
 );
 
 export const sharedDashboardOrigin = withLocalDefault(

@@ -314,7 +314,8 @@ the count of the top spine section, such as "2 agreed".
 - **Workspace logo.** Always a rounded square. Without a logo it is the workspace initial on a
   colour from the Facehash palette, like the dashboard's `WorkspaceAvatar`.
 - **Images.** `ogImageUrl` resolves each image through the page's own ladder
-  (`apolloRecapImages`, or `PLAIN_RECAP_IMAGES` without `APOLLO_ORIGIN`) and picks the 128px JPEG
+  (`apolloRecapImages` on the `sharedApolloOrigin` CDN, or `PLAIN_RECAP_IMAGES` when no origin
+  resolves) and picks the 128px JPEG
   rung of a transformed image. The card draws faces at about 122px, and the larger rungs are WebP,
   which Resvg can't decode. The server fetches every image in parallel with a three second
   timeout and hands Satori a data URI, only for a PNG or a JPEG whose frame header Satori can read.
@@ -554,7 +555,7 @@ Values are read at runtime through `$env/dynamic/private`, fed into an Effect `C
 | `APP_DEPLOYMENT_ENV` | Yes, when deployed and to build in CI or on Vercel | The deployment, with the dashboard project's values (`production`, `dev`). Read at runtime for the server's backend and share origin and the session cookie's name (see [Signed-in viewers](#signed-in-viewers)), and at build time for the browser bundle (a Vite `define`) and the CSP `connect-src`. A build with `CI` or `VERCEL` set fails without it; `apps/shared/.env` declares it empty for typing, Turbo declares it on the `build` task, and `pr.yml` sets `undeployed`. |
 | `STACK_BACKEND_PORT`, `STACK_SHARED_URL`, `STACK_DASHBOARD_URL` | Development | From the stack: the backend's loopback port for server loads and the `/__api` proxy, the share origin for canonical and image URLs, and the dashboard origin for the RSVP page's join link. |
 | `SHARED_ISR_BYPASS_TOKEN` | Yes, to build in CI or on Vercel | The ISR `bypassToken`, at least 32 characters, read from `$env/static/private` at build time; the worker's `revalidate-public-recaps` job sends the same value as `x-prerender-revalidate`. A build with `CI` or `VERCEL` set fails without it; a local build or `vite dev` without it just has no bypass. `apps/shared/.env` declares it empty for typing, and Turbo declares it (with `CI`) on the `build` task. |
-| `APOLLO_ORIGIN` | No | Image transformation origin for avatars; without it the recap uses plain image URLs. |
+| `APOLLO_ORIGIN` | No | Overrides the image CDN origin for avatars and workspace logos on the recap and RSVP pages and their Open Graph cards. By default `sharedApolloOrigin` derives it from `APP_DEPLOYMENT_ENV` like the dashboard's `wrapApollo` (`https://apollo.cdn.reintersect.com` in production, `https://<env>.apollo.cdn-internal.corp.reintersect.com` elsewhere, `local-dev` in development). Stored images are relative keys, so a deployment that resolves no origin shows no photos anywhere. |
 
 Deployed values come from the `shared` Vercel project's Production and `staging` environments,
 except `SHARED_ISR_BYPASS_TOKEN`: the `prepare-web` release step reads it from Infisical (`staging`

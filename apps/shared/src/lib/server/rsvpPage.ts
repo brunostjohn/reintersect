@@ -13,7 +13,7 @@ import { type Cause, Config, Effect, Either, Match, Option } from "effect";
 import { firstLetter, paletteColor, personInitials } from "$lib/initials";
 import { rsvpChoiceFrom, rsvpClosedReason, rsvpTitle } from "$lib/rsvp";
 import { googleCalendarUrl } from "$lib/rsvpCalendar";
-import { sharedDashboardOrigin, sharedOrigin } from "./deployment";
+import { sharedApolloOrigin, sharedDashboardOrigin, sharedOrigin } from "./deployment";
 import { readSharedRsvp, recordSharedRsvp } from "./rsvpApi";
 import { rsvpMetaTags } from "./rsvpMeta";
 import { runShared } from "./runtime";
@@ -96,7 +96,7 @@ const rsvpCalendar = ({ rsvp: { call }, pageUrl }: RsvpCalendarOptions) =>
 const sharedRsvpPage = Effect.fn("shared.rsvp.page")(function* (token: string) {
   const origin = yield* Effect.orDie(sharedOrigin);
   const dashboardOrigin = yield* Effect.orDie(sharedDashboardOrigin);
-  const imagesOrigin = yield* Effect.orDie(Config.option(Config.string("APOLLO_ORIGIN")));
+  const imagesOrigin = yield* Effect.orDie(Config.option(sharedApolloOrigin));
 
   const rsvp = yield* readSharedRsvp(token);
   const pageUrl = sharedRsvpUrl({ origin, token });

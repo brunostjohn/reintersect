@@ -6,6 +6,7 @@ import {
 } from "@reintersect/effect/imageVariants";
 import { apolloRecapImages, PLAIN_RECAP_IMAGES } from "@reintersect/recap-svelte/images";
 import { Array, Config, Duration, Effect, Encoding, Option } from "effect";
+import { sharedApolloOrigin } from "./deployment";
 
 const OG_IMAGE_TIMEOUT = Duration.seconds(3);
 
@@ -110,7 +111,7 @@ export const loadOgCardImages = Effect.fn("shared.og.images")(function* ({
   people,
   logo,
 }: OgCardImageSources) {
-  const origin = yield* Effect.orDie(Config.option(Config.string("APOLLO_ORIGIN")));
+  const origin = yield* Effect.orDie(Config.option(sharedApolloOrigin));
 
   const [photos, logoImage] = yield* Effect.all(
     [

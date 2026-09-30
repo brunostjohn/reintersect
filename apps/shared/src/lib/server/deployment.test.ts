@@ -28,12 +28,14 @@ const importDeployment = ({ building, dev, ...env }: DeploymentBuild) => {
 };
 
 const resolveOrigins = async (build: DeploymentBuild, runtimeEnv: Record<string, string>) => {
-  const { sharedBackendUrl, sharedOrigin } = await importDeployment(build);
+  const { sharedApolloOrigin, sharedBackendUrl, sharedOrigin } = await importDeployment(build);
 
   return Effect.runSyncExit(
-    Effect.all({ backendUrl: sharedBackendUrl, shareOrigin: sharedOrigin }).pipe(
-      Effect.withConfigProvider(ConfigProvider.fromMap(new Map(Object.entries(runtimeEnv)))),
-    ),
+    Effect.all({
+      backendUrl: sharedBackendUrl,
+      shareOrigin: sharedOrigin,
+      imagesOrigin: sharedApolloOrigin,
+    }).pipe(Effect.withConfigProvider(ConfigProvider.fromMap(new Map(Object.entries(runtimeEnv))))),
   );
 };
 
@@ -76,6 +78,7 @@ describe("share app origins", () => {
       Exit.succeed({
         backendUrl: "http://127.0.0.1:20200",
         shareOrigin: "https://shared.feature-a1b2c3.reintersect.local:1355",
+        imagesOrigin: "https://local-dev.apollo.cdn-internal.corp.reintersect.com",
       }),
     );
   });
@@ -85,23 +88,32 @@ describe("share app origins", () => {
       stage: "dev",
       backendUrl: "https://dev.api-internal.corp.reintersect.com",
       shareOrigin: "https://dev.shared-internal.corp.reintersect.com",
+      imagesOrigin: "https://dev.apollo.cdn-internal.corp.reintersect.com",
     },
     {
       stage: "production",
       backendUrl: "https://api.reintersect.com",
       shareOrigin: "https://shared.reintersect.com",
+      imagesOrigin: "https://apollo.cdn.reintersect.com",
     },
-  ])("derives the $stage deployment's backend and share origin", async ({ stage, ...origins }) => {
-    const exit = await resolveOrigins(DEPLOYED_RUNTIME, { APP_DEPLOYMENT_ENV: stage });
+  ])(
+    "derives the $stage deployment's backend, share and image origin",
+    async ({ stage, ...origins }) => {
+      const exit = await resolveOrigins(DEPLOYED_RUNTIME, { APP_DEPLOYMENT_ENV: stage });
 
-    expect(exit).toStrictEqual(Exit.succeed(origins));
-  });
+      expect(exit).toStrictEqual(Exit.succeed(origins));
+    },
+  );
 
   it("falls back to the default local ports in development outside the stack", async () => {
     const exit = await resolveOrigins(LOCAL_RUNTIME, {});
 
     expect(exit).toStrictEqual(
-      Exit.succeed({ backendUrl: "http://127.0.0.1:3000", shareOrigin: "http://localhost:5178" }),
+      Exit.succeed({
+        backendUrl: "http://127.0.0.1:3000",
+        shareOrigin: "http://localhost:5178",
+        imagesOrigin: "https://local-dev.apollo.cdn-internal.corp.reintersect.com",
+      }),
     );
   });
 
