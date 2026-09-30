@@ -17,6 +17,7 @@
   import { ModeWatcher } from "mode-watcher";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import { watch } from "runed";
+  import { onMount } from "svelte";
   import { beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import {
@@ -31,6 +32,8 @@
   import { createQueryClients } from "$lib";
 
   const { children }: LayoutProps = $props();
+
+  onMount(() => document.getElementById("initial-startup")?.remove());
 
   const appUpdate = setAppUpdateContext();
 

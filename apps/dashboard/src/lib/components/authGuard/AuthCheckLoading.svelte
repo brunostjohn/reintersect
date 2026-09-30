@@ -9,9 +9,10 @@
 
   interface Props {
     class?: string;
+    delay?: number;
   }
 
-  const { class: className = "min-h-48" }: Props = $props();
+  const { class: className = "min-h-48", delay = 500 }: Props = $props();
 
   const phrases = [
     m.auth_loading_phrase_1(),
@@ -41,11 +42,11 @@
 </script>
 
 <div class={`flex w-full items-center justify-center bg-background ${className}`}>
-  <StaggeredShow delay={500}>
+  <StaggeredShow {delay}>
     <div class="flex flex-col items-center gap-5 text-center">
       <LogoOnly class="h-10 w-fit" />
       <div
-        class="grid h-6 text-sm font-medium tracking-tight"
+        class="grid h-6 text-sm font-medium tracking-tight animate-in fade-in-0 duration-300 ease-out motion-reduce:animate-none"
         aria-live="polite"
         aria-atomic="true"
       >

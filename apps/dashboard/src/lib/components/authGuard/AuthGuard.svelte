@@ -8,6 +8,7 @@
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { getAuthGuardModel } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
+  import AppStartupScreen from "$lib/components/startup/AppStartupScreen.svelte";
 
   interface Props {
     children: Snippet;
@@ -81,5 +82,9 @@
 </script>
 
 {#if authModel.decision.status === "ready"}
-  {@render children()}
+  {#key `${authContext.orgId}:${authContext.memberId}`}
+    {@render children()}
+  {/key}
+{:else}
+  <AppStartupScreen pending />
 {/if}

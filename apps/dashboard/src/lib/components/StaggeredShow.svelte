@@ -11,6 +11,8 @@
   let visible = $state(false);
 
   $effect(() => {
+    if (delay === 0) return;
+
     const timeout = setTimeout(() => {
       visible = true;
     }, delay);
@@ -19,6 +21,6 @@
   });
 </script>
 
-{#if visible}
+{#if delay === 0 || visible}
   {@render children?.()}
 {/if}

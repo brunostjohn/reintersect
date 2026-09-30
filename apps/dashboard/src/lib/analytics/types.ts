@@ -587,6 +587,10 @@ export interface FrontendAnalyticsEventProperties {
   zero_client_rotated: {
     rotation_count: number;
   };
+  app_startup_revealed: {
+    reason: "ready" | "timeout" | "offline";
+    duration_ms: number;
+  };
   onboarding_step_viewed: OnboardingStepEventProperties;
   onboarding_step_completed: OnboardingStepEventProperties;
   onboarding_step_skipped: OnboardingStepEventProperties;

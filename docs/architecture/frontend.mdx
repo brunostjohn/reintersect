@@ -21,12 +21,53 @@ The main frontend is `apps/dashboard`, a SvelteKit 5 SPA with Svelte runes, shar
 
 - `AuthGuard`
 - `ZeroInit`
-- `SetupChecklistProvider`
+- `AppStartupProvider` and `SetupChecklistProvider`
 - upload provider
-- composer and sidebars
+- sidebars, with Composer and CommandPalette mounted on first open or after idle arming
 - Intercom, FeatureBase, tracking, and notifier integrations
 - `svelte:boundary` with Sentry capture
 - `#main-content` scroll container used by the virtualized lists
+
+## First app reveal
+
+`app.html` paints an initial opaque loading surface with the auth dot logo before Svelte mounts. The root layout removes
+it on mount. `AuthGuard` shows the same loading surface until authentication resolves; the
+authenticated layout then mounts `AppStartupProvider` inside `ZeroInit`. Both use
+`AuthCheckLoading` with no entrance delay, preserving the existing logo, localized rotating phrases,
+and synchronized shimmer. The initial HTML mirrors the logo and reserves the phrase spacing so
+the mark stays in place while Svelte starts. The first phrase fades in over 300 ms, with reduced
+motion disabling its entrance animation. Both loading surfaces use a solid-color background image
+via `linear-gradient(...)`, matching auth to avoid Chrome color banding. Its children stay mounted
+at their real size behind an opaque overlay, so virtualized lists can measure and position their
+first rows. The wrapper is inert while the overlay is present. `AppStartupInteractions` owns the
+app shortcuts below the startup provider and disables them until reveal. Composer, CommandPalette,
+and desktop history navigation also wait for reveal before mounting, so their document listeners
+and dialog portals cannot take focus behind the splash. Existing open dialog state is retained.
+
+The provider waits for usable `people.meMember` and `orgs.current` data plus sidebar navigation
+and the mounted route's primary content. Non-stale cached identity and a renderable circle, person,
+or favourite can satisfy the shell before server confirmation. When navigation is empty, all three
+navigation queries must settle before revealing their empty states. Here, non-stale means the
+materialized query matches its current arguments; it does not require a fresh server round trip.
+
+Home waits for notifications, not the setup checklist or upcoming calls. Circle and post entry
+prefetches continue warming apps, calls, memory, and reference data without holding the splash.
+Visible unread sidebar circles warm their circle and feed queries; the additional entry queries
+start only on pointer, keyboard focus, or press intent.
+Circle, post, DM, agent, notifications, app streams, and circle settings routes register their
+primary data or list positioning checks. Initial list pages, empty lists, and permalink windows
+require confirmation and positioning before reveal; cached partial feed rows never bypass this.
+Circle settings retain their resolved membership permission check. An errored dependency can
+settle its check so the route can show its
+error state. Offline detection or an eight-second timeout after the authenticated provider mounts
+releases the overlay if readiness cannot complete. The ready overlay fades out over 150 ms;
+reduced motion removes that fade. Reveal happens once per authenticated app
+mount; later navigation uses the route's ordinary loading states.
+
+Read markers, viewing presence, visit writes, and shown/viewed analytics on mounted content wait
+until the startup overlay releases. A prefetch warms cache rows but does not mark content read or
+claim that it was shown. After reveal, Composer and CommandPalette mount on first open or after
+idle arming; neither holds first reveal.
 
 ## Agent chat devtools
 
