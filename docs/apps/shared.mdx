@@ -242,7 +242,7 @@ browser never sends a cookie to the backend, so no credentialed CORS is involved
   for a guest or non-member, and when the check fails or times out.
 - **The pill.** For a member, `WorkspaceBannerPill.svelte` floats a pill at the bottom centre
   (`position: fixed`, z-40, above `env(safe-area-inset-bottom)`), so nothing on the page moves. It
-  reads "In <workspace> ·" when the call lives in another workspace, the circle's emoji and name,
+  reads "In \<workspace> ·" when the call lives in another workspace, the circle's emoji and name,
   "You're in this circle", then the action: "Open in Reintersect" on a recap, "Answer in
   Reintersect" on an invite, and "Open" in another workspace or below a 20rem width. Container
   queries on the dock drop the note, then the workspace, as the width shrinks; at 320px only the

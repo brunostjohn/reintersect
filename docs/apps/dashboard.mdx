@@ -1701,7 +1701,7 @@ dashboard has no guest recap route. `MemberRecap` composes the package's `RecapD
 `RecapCites` from the slot's `RecapCiteContext`, so it jumps the transcript like a summary chip;
 `MemberRecapDocument` merges the debrief's cited segment times into `citeTimes` for that. It also
 ends the Agreed section with `RecapDecisionRow` through the same `extraRows` slot: "Decision:
-<title> · Open", "Update the decision" when the Decision is older than the call, or "Make it a
+\<title> · Open", "Update the decision" when the Decision is older than the call, or "Make it a
 decision", starting the conversation's decide flow (`useRecapDecision`); see
 [Calls: Debrief](/architecture/calls#debrief).
 "Draft a follow-up" (calls with a counterpart only, an item in the recap's ⋯ menu) goes through
@@ -2099,7 +2099,7 @@ quote dropped in chat.
 - **System lines.** `CallPanel` passes `room.doIts` to `CallChat` as `systemLines` for members
   only. `CallChat` slots each one before the first message created after its `startedAt` and renders
   it with `panel/CallChatSystemLine.svelte` (`role="status"`): a spinner and "Bruno's agent is on
-  it: <task>" while running, then a bot glyph with "Bruno's agent: <summary>" (or "is done" without
+  it: \<task>" while running, then a bot glyph with "Bruno's agent: \<summary>" (or "is done" without
   one) or "Bruno's agent couldn't finish.", followed by "Open the run". The row sets 13px
   `leading-snug` text and the 16px glyph sits in a one-line-tall (`h-[1lh]`) slot in the avatar
   column, so it stays centred on the first line however far the text wraps. These lines are never

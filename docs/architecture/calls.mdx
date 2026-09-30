@@ -483,13 +483,13 @@ The backend override replays that write and, when the sequence moved, defers aft
   `invite-email:<inviteId>:moved:<sequence>`. The job skips a cancelled or never-sent invite (a
   pending invite job reads the new time anyway), a call that is no longer scheduled, and a move a
   later move replaced (`scheduleSequence` differs). It rotates the invite token like a fresh invite
-  and sends "Moved: <title>" (`createCallMovedEmail`): the mover's face, the new time and "It was
-  <old time>", both in the recipient's zone or UTC, Join, Add to calendar and the answer links, and
+  and sends "Moved: \<title>" (`createCallMovedEmail`): the mover's face, the new time and "It was
+  \<old time>", both in the recipient's zone or UTC, Join, Add to calendar and the answer links, and
   the `METHOD:REQUEST` event with the same `UID`.
 - `send-call-reminder` for the new start, deduplicated as `reminder:<callId>:<scheduledForMs>`.
   The old reminder stays queued and skips itself because its `scheduledForMs` no longer matches.
 - The `call-moved` notification to the invited members and the organiser, minus the mover: "Ada
-  moved “Title” to <time>", with the conversation and "It was <old time>." It stays quiet when a
+  moved “Title” to \<time>", with the conversation and "It was \<old time>." It stays quiet when a
   later move replaced it.
 - `call_rescheduled` and the public page invalidation.
 
@@ -940,7 +940,7 @@ wired by `useRecapDecision`). It reads the post's `currentDecision` and `latestD
 same `queries.posts.thisPost` the conversation page uses:
 
 - With a current Decision whose latest revision is newer than the call's `endedAt`, the row reads
-  "Decision: <title> · Open" and links to the conversation at `#decision-<id>`.
+  "Decision: \<title> · Open" and links to the conversation at `#decision-<id>`.
 - With a Decision older than the call, the title links the same way and the action reads "Update
   the decision". With no Decision it reads "Make it a decision".
 - Both actions start the conversation's own decide flow unchanged: `useStartPostDecision` runs
@@ -1942,7 +1942,7 @@ state to `done` with `summary` the first 280 characters of the assistant's text
 **The system lines.** Members' chat renders each Do it as a system line between the messages,
 merged by time (`panel/CallChatSystemLine.svelte`, fed by `room.doIts` through
 `CallChat.systemLines`; guests get an empty list). Running reads "Bruno's agent is on it: Get the Q2
-numbers" with a spinner; done reads "Bruno's agent: <summary>" and failed "Bruno's agent couldn't
+numbers" with a spinner; done reads "Bruno's agent: \<summary>" and failed "Bruno's agent couldn't
 finish.", both with "Open the run" linking to `/agents/<conversationId>`. The word "agent" follows
 the viewer's agent noun preference. On the stage and in Now the pill gives way to the same states:
 "Bruno's agent is on it", "Bruno's agent is done", or "Bruno's agent couldn't finish", the settled
@@ -2173,7 +2173,7 @@ message you can read"), requires the author's display name and the send time to 
 the anchor against the message body with `resolveTextAnchor` and compares the quoted text. Its link
 opens the recap's chat pane at that message
 (`/circles/<slug>/conversation/<postId>/call/<callId>/summary?pane=chat&message=<id>`),
-its caption is "Quoting <author> in the call chat:", and `QuoteCallMessage.svelte` renders it.
+its caption is "Quoting \<author> in the call chat:", and `QuoteCallMessage.svelte` renders it.
 
 It belongs in the conversation, never in the call chat: `validateCallChatQuotes` refuses it with
 `reason: "quote"` like any quote other than a `call` quote of the same call. Unlike a `call` quote,
