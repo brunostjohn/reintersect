@@ -1,0 +1,13 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["sealed", "blue", "November"],
+  "requiredEvidenceIncludes": [["spill", "spilt"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["label"],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": ["August", "October 7"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [{ "disposition": "chosen", "statementIncludes": "blue" }]
+}

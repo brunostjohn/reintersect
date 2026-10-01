@@ -258,7 +258,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     references: referencesByKey,
     resourceRefByUrl: resourceRead.refByUrl,
   };
-  const memoryBackground = yield* gatherRelatedMemories({
+  const memoryContext = yield* gatherRelatedMemories({
     organizationId: post.team.orgId,
     projectedSegments,
     requestedBy: requestedByMemberId,
@@ -293,7 +293,6 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       parentMessageId: null,
       createdAt: post.createdAt.toISOString(),
       content: [
-        ...memoryBackground,
         ...pollResults
           .filter(({ messageId }) => messageId === post.id)
           .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}\n\n` })),
@@ -341,6 +340,10 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     members,
     references,
     messages,
+    ...Option.match(memoryContext, {
+      onNone: () => ({}),
+      onSome: (context) => ({ memoryContext: context }),
+    }),
     ...Array.match(customEmoji, {
       onEmpty: () => ({}),
       onNonEmpty: (entries) => ({

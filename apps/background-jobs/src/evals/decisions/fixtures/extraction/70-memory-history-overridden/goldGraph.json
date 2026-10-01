@@ -1,0 +1,46 @@
+{
+  "decision": {
+    "statement": "Use sealed blue bins for damaged parts in November rather than open red tubs, prioritizing fragment containment over faster inspection.",
+    "sourceMessageIds": ["storage-sealed-proposal", "storage-close"],
+    "contributorMemberIds": ["member-rowan", "member-mira"],
+    "evidenceKeys": ["evidence-fragment-containment", "evidence-inspection-speed"],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-fragment-containment",
+      "statement": "Sealed blue bins stop loose fragments escaping.",
+      "sourceMessageIds": ["storage-sealed-proposal"],
+      "contributorMemberIds": ["member-rowan"]
+    },
+    {
+      "key": "evidence-inspection-speed",
+      "statement": "Open red tubs are quicker to inspect, but the team prioritized containing loose fragments over that speed advantage.",
+      "sourceMessageIds": ["storage-open-proposal", "storage-close"],
+      "contributorMemberIds": ["member-sela", "member-mira"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-sealed-blue-bins",
+      "statement": "Use sealed blue bins for damaged parts in November.",
+      "sourceMessageIds": ["storage-sealed-proposal", "storage-close"],
+      "contributorMemberIds": ["member-rowan", "member-mira"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-open-red-tubs",
+      "statement": "Use open red tubs for damaged parts in November because they are quicker to inspect.",
+      "sourceMessageIds": ["storage-open-proposal", "storage-close"],
+      "contributorMemberIds": ["member-sela", "member-mira"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["evidence-fragment-containment", "evidence-inspection-speed"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

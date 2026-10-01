@@ -1,8 +1,8 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
-import type { DecisionContentSegment } from "@reintersect/decisions";
 import type { ProjectedSegment } from "@reintersect/tiptap/isomorphic/projection";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { DECISION_MEMORY_CONTEXT_MAX_LENGTH } from "@reintersect/decisions";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe } from "effect";
 import { logMemoryExtrasOff, memoryExtrasEnabled } from "#memory/extrasFlag";
@@ -12,13 +12,9 @@ const DECISION_MEMORY_JOB = "gather-post-decision";
 
 const BACKGROUND_HEADING = "Background from memory:";
 
-const BACKGROUND_MAX_LENGTH = 1200;
-
 const ENTITY_PAGE_LIMIT = 3;
 
 const MENTIONED_PEOPLE_LIMIT = 5;
-
-const NO_SEGMENTS: ReadonlyArray<DecisionContentSegment> = [];
 
 const mentionedMemberId = (segment: ProjectedSegment) =>
   segment.type === "mention" && segment.attrs.itemType === "person"
@@ -37,7 +33,7 @@ const withinBudget = (lines: ReadonlyArray<BackgroundLine>) =>
     (budget, { entity, text }) => {
       const line = `- ${entity}: ${text}`;
 
-      return budget.length + line.length + 1 > BACKGROUND_MAX_LENGTH
+      return budget.length + line.length + 1 > DECISION_MEMORY_CONTEXT_MAX_LENGTH
         ? budget
         : { kept: [...budget.kept, line], length: budget.length + line.length + 1 };
     },
@@ -64,7 +60,7 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
 
     if (!memoryOn) {
       return yield* logMemoryOff({ job: DECISION_MEMORY_JOB, organizationId }).pipe(
-        Effect.as(NO_SEGMENTS),
+        Effect.as(Option.none<string>()),
       );
     }
 
@@ -72,7 +68,7 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
 
     if (!extrasOn) {
       return yield* logMemoryExtrasOff({ job: DECISION_MEMORY_JOB, organizationId }).pipe(
-        Effect.as(NO_SEGMENTS),
+        Effect.as(Option.none<string>()),
       );
     }
 
@@ -91,7 +87,7 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
     ]);
     const resolver = Array.findFirst(members, (member) => member.id === requestedBy);
 
-    if (Option.isNone(resolver)) return NO_SEGMENTS;
+    if (Option.isNone(resolver)) return Option.none<string>();
 
     const scopes: ReadonlyArray<MemoryScope> = [
       { kind: "circle", organizationId, teamId },
@@ -120,20 +116,18 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
       ),
     );
 
-    if (!Array.isNonEmptyReadonlyArray(lines)) return NO_SEGMENTS;
+    if (!Array.isNonEmptyReadonlyArray(lines)) return Option.none<string>();
 
     yield* Effect.annotateCurrentSpan({
       "decision.memory.entities": entities.length,
       "decision.memory.lines": lines.length,
     });
 
-    return [
-      { type: "text", text: `${BACKGROUND_HEADING}\n${lines.join("\n")}\n\n` },
-    ] satisfies ReadonlyArray<DecisionContentSegment>;
+    return Option.some(`${BACKGROUND_HEADING}\n${lines.join("\n")}`);
   },
   Effect.catchAllCause((cause) =>
     Effect.logWarning("Could not read the memory background for a decision", { cause }).pipe(
-      Effect.as(NO_SEGMENTS),
+      Effect.as(Option.none<string>()),
     ),
   ),
 );

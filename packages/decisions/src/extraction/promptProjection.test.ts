@@ -64,6 +64,28 @@ const prepareExtraction = Effect.fn("test.prepareDecisionExtraction")(function* 
 });
 
 describe("extraction conversation projection", () => {
+  it.effect("keeps remembered background visible outside all authored message text", () =>
+    Effect.gen(function* () {
+      const memoryContext = "Background from memory:\n- Release: Earlier releases used Friday.";
+      const prepared = yield* decodePreparedDecisionConversation({
+        ...conversation,
+        memoryContext,
+      });
+      const { modelInput } = prepareDecisionExtraction(prepared);
+
+      expect(modelInput.memoryContext).toBe(memoryContext);
+      expect(prepared.conversation.messages).toEqual(conversation.messages);
+      expect(
+        modelInput.post.content
+          .map((segment) => (segment.type === "text" ? segment.text : ""))
+          .join(""),
+      ).not.toContain(memoryContext);
+      expect(
+        prepared.index.messages.values().every((message) => !message.text.includes(memoryContext)),
+      ).toBe(true);
+    }),
+  );
+
   it.effect("shows attachment context to extraction without making it quotable", () =>
     Effect.gen(function* () {
       const input = {

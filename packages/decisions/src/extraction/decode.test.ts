@@ -102,6 +102,31 @@ const appEvidenceWire = {
 } satisfies DecisionExtractionWire;
 
 describe("decision extraction decode", () => {
+  it.effect("rejects a memory-only quotation while retaining authored message grounding", () =>
+    Effect.gen(function* () {
+      const memoryContext = "The team previously chose a daily restart.";
+      const input = { ...conversation, memoryContext };
+      const extraction = yield* decodeDecisionExtraction(input, wire);
+      const error = yield* decodeDecisionExtraction(input, {
+        ...wire,
+        evidence: [
+          {
+            ...wire.evidence[0],
+            statement: memoryContext,
+            sources: [{ messageId: "message-1", quote: memoryContext }],
+          },
+        ],
+      }).pipe(Effect.flip);
+
+      expect(extraction.outcome).toBe("decided");
+      expectIssue(error.issues, {
+        code: "quote_mismatch",
+        path: ["evidence", 0, "sources", 0, "quote"],
+        message: "Quote does not appear verbatim in its cited message",
+      });
+    }),
+  );
+
   it.effect("restores persistent member identities from the supplied request context", () =>
     Effect.gen(function* () {
       const preparedConversation = yield* prepareDecisionConversation(conversation);

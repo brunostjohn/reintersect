@@ -26,6 +26,7 @@ export const DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH = 200;
 export const DECISION_OBJECT_REFERENCE_EMOJI_MAX_LENGTH = 100;
 export const DECISION_OBJECT_REFERENCE_DESCRIPTION_MAX_LENGTH = 1000;
 export const DECISION_OBJECT_REFERENCE_SUMMARY_MAX_LENGTH = 2000;
+export const DECISION_MEMORY_CONTEXT_MAX_LENGTH = 1200;
 
 const DecisionObjectReferenceFields = {
   referenceId: IdentifierSchema,
@@ -222,6 +223,9 @@ const DecisionConversationFieldsSchema = Schema.Struct({
   members: Schema.Array(DecisionMemberSchema).pipe(Schema.minItems(1)),
   references: Schema.optional(Schema.Array(DecisionObjectReferenceSchema)),
   messages: Schema.Array(DecisionMessageSchema).pipe(Schema.minItems(1)),
+  memoryContext: Schema.optional(
+    Schema.String.pipe(Schema.maxLength(DECISION_MEMORY_CONTEXT_MAX_LENGTH)),
+  ),
   customEmoji: Schema.optional(Schema.Array(DecisionCustomEmojiSchema)),
 });
 

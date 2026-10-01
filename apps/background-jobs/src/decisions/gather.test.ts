@@ -12,6 +12,7 @@ import { Cause, Effect, Layer, Logger, Option, Tracer } from "effect";
 import { vi } from "vitest";
 import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { gatherDecisionConversation } from "#decisions/gather";
+import { MemoryFeatureGateOverride } from "#memory/flag";
 import { appActorRow, memberActorRow } from "#testFixtures/actors";
 
 const document = (content: JSONContent[]): JSONContent => ({
@@ -33,6 +34,60 @@ const memoryLayer = Layer.mergeAll(
 const noResources = { postResource: { findMany: () => Effect.succeed([]) } };
 
 describe("decision conversation gathering", () => {
+  it.effect("keeps recalled memory outside the root author's content and quote index", () => {
+    const author = memberActorRow({ id: "author-1", user: { name: "Mira Holt" } });
+    const layer = Layer.mergeAll(
+      memoryLayer,
+      Layer.succeed(AgentMemory, {
+        entities: {
+          page: () =>
+            Effect.succeed({
+              entity: "Workshop",
+              facts: [{ text: "The previous storage plan used red tubs." }],
+            }),
+        },
+      } as never),
+      Layer.succeed(PrismaService, {
+        member: { findMany: () => Effect.succeed([author.member]) },
+        team: { findFirst: () => Effect.succeed({ name: "Workshop" }) },
+        ...noResources,
+      } as never),
+    );
+    const post = {
+      id: "post-1",
+      teamId: "team-1",
+      team: { orgId: "organization-1" },
+      author,
+      createdAt: new Date("2026-09-30T17:00:00.000Z"),
+      reactions: [],
+      title: document([{ type: "text", text: "Storage plan" }]),
+      content: document([{ type: "text", text: "Use sealed blue bins." }]),
+    } as never;
+
+    return Effect.gen(function* () {
+      const gathered = yield* gatherDecisionConversation({
+        post,
+        comments: [],
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "author-1",
+        referenceTime: "2026-09-30T18:00:00.000Z",
+        timezone: "UTC",
+      });
+      const prepared = yield* prepareDecisionConversation(gathered);
+
+      expect(gathered.memoryContext).toBe(
+        "Background from memory:\n- Workshop: The previous storage plan used red tubs.",
+      );
+      expect(gathered.messages[0]?.content).toEqual([
+        { type: "text", text: "Use sealed blue bins.\n" },
+      ]);
+      expect(Option.getOrThrow(prepared.index.messages.get("post-1")).text).not.toContain(
+        "red tubs",
+      );
+    }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(layer));
+  });
+
   it.effect("adds local image and file readings as non-citable message context", () => {
     const findFiles = vi.fn(() =>
       Effect.succeed([

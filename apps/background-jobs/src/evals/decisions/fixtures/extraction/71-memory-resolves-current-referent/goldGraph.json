@@ -1,0 +1,40 @@
+{
+  "decision": {
+    "statement": "Use Harbor, the sealed blue-bin setup, for damaged parts in November.",
+    "sourceMessageIds": ["harbor-post", "harbor-close"],
+    "contributorMemberIds": ["member-mira", "member-rowan"],
+    "evidenceKeys": ["evidence-spilled-fragments"],
+    "goalKeys": ["goal-contain-fragments"]
+  },
+  "goals": [
+    {
+      "key": "goal-contain-fragments",
+      "statement": "Keep loose fragments contained when bins move.",
+      "sourceMessageIds": ["harbor-close"],
+      "contributorMemberIds": ["member-rowan"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-spilled-fragments",
+      "statement": "An open tub spilled fragments during Monday's move.",
+      "sourceMessageIds": ["harbor-post"],
+      "contributorMemberIds": ["member-mira"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-harbor",
+      "statement": "Use Harbor, the sealed blue-bin setup, for damaged parts in November.",
+      "sourceMessageIds": ["harbor-post", "harbor-close"],
+      "contributorMemberIds": ["member-mira", "member-rowan"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

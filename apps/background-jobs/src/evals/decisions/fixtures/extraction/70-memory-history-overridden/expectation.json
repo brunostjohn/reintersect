@@ -1,0 +1,16 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["sealed", "blue", "November"],
+  "requiredEvidenceIncludes": ["fragments", ["inspect", "inspection"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["label"],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": ["August 12", "October 7", "red-tub labels"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    { "disposition": "chosen", "statementIncludes": "blue" },
+    { "disposition": "rejected", "statementIncludes": "red" }
+  ]
+}

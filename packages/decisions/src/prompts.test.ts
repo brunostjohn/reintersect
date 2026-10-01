@@ -136,6 +136,26 @@ const prepareExtraction = Effect.fn("test.preparePromptExtraction")(function* (
 });
 
 describe("extraction prompts", () => {
+  it.effect("adds memory guidance only when remembered context is supplied", () =>
+    Effect.gen(function* () {
+      const withoutMemory = yield* prepareExtraction(conversation);
+      const withMemory = yield* prepareExtraction({
+        ...conversation,
+        memoryContext: "Harbor is the sealed blue-bin setup.",
+      });
+      const repairOptions = { invalidExtraction, validationIssues: [] };
+
+      expect(createExtractionPrompt(withoutMemory)).not.toContain("memoryContext is historical");
+      expect(createExtractionPrompt(withMemory)).toContain("memoryContext is historical");
+      expect(
+        createExtractionRepairPrompt({ ...repairOptions, prepared: withoutMemory }),
+      ).not.toContain("memoryContext is historical");
+      expect(createExtractionRepairPrompt({ ...repairOptions, prepared: withMemory })).toContain(
+        "memoryContext is historical",
+      );
+    }),
+  );
+
   it.effect("keeps the member-handle instruction limited to the transport substitution", () =>
     Effect.gen(function* () {
       const prepared = yield* prepareExtraction(conversation);

@@ -1,0 +1,13 @@
+{
+  "expectedOutcome": "insufficient",
+  "decisionIncludes": [],
+  "requiredEvidenceIncludes": [],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["label"],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": ["August 12", "October 7", "red-tub labels"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}

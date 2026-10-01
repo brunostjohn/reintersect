@@ -140,6 +140,9 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
   return {
     modelInput: {
       referenceTime: conversation.referenceTime,
+      ...(conversation.memoryContext === undefined
+        ? {}
+        : { memoryContext: conversation.memoryContext }),
       ...resolution,
       members: Array.map(members.values(), (member) => ({
         memberId: memberHandle(member.memberId),

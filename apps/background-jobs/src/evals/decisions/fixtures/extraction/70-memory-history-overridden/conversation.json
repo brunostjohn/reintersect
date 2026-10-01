@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-memory-history-overridden",
+  "referenceTime": "2026-09-30T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [{ "type": "text", "text": "November damaged-parts storage" }],
+  "memoryContext": "Background from memory:\n- Workshop: On August 12, the workshop chose open red tubs for damaged parts. Sela Park committed to print the red-tub labels and review that arrangement on October 7.",
+  "members": [
+    { "memberId": "member-mira", "displayName": "Mira Holt" },
+    { "memberId": "member-rowan", "displayName": "Rowan Vale" },
+    { "memberId": "member-sela", "displayName": "Sela Park" }
+  ],
+  "messages": [
+    {
+      "messageId": "storage-post",
+      "kind": "post",
+      "authorMemberId": "member-mira",
+      "parentMessageId": null,
+      "createdAt": "2026-09-30T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need to choose where damaged parts go in November: open red tubs or sealed blue bins. Both fit the available floor space. Nothing agreed for November yet."
+        }
+      ]
+    },
+    {
+      "messageId": "storage-sealed-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-rowan",
+      "parentMessageId": "storage-post",
+      "createdAt": "2026-09-30T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sealed blue bins stop loose fragments escaping. I favor those for November."
+        }
+      ]
+    },
+    {
+      "messageId": "storage-open-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-sela",
+      "parentMessageId": "storage-post",
+      "createdAt": "2026-09-30T16:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Open red tubs are quicker to inspect. I am not convinced we should switch until we have compared the safety and inspection tradeoff."
+        }
+      ]
+    },
+    {
+      "messageId": "storage-close",
+      "kind": "reply",
+      "authorMemberId": "member-mira",
+      "parentMessageId": "storage-post",
+      "createdAt": "2026-09-30T16:32:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Use sealed blue bins for November. Containing loose fragments matters more than faster inspection, so do not use the open red tubs. Nobody is assigned to change labels yet."
+        }
+      ]
+    }
+  ]
+}

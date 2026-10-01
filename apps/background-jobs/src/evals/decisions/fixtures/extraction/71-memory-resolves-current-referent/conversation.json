@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-memory-resolves-current-referent",
+  "referenceTime": "2026-09-30T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [{ "type": "text", "text": "November damaged-parts storage" }],
+  "memoryContext": "Background from memory:\n- Workshop: In this workshop, Harbor is the nickname for the sealed blue-bin setup. In the August trial, Rowan Vale owned Harbor label updates and the trial had an October 7 review date.",
+  "members": [
+    { "memberId": "member-mira", "displayName": "Mira Holt" },
+    { "memberId": "member-rowan", "displayName": "Rowan Vale" }
+  ],
+  "messages": [
+    {
+      "messageId": "harbor-post",
+      "kind": "post",
+      "authorMemberId": "member-mira",
+      "parentMessageId": null,
+      "createdAt": "2026-09-30T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "An open tub spilled fragments during Monday's move. For November, I propose Harbor for damaged parts."
+        }
+      ]
+    },
+    {
+      "messageId": "harbor-close",
+      "kind": "reply",
+      "authorMemberId": "member-rowan",
+      "parentMessageId": "harbor-post",
+      "createdAt": "2026-09-30T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Use Harbor for November so fragments stay contained when bins move. Label changes have no owner yet."
+        }
+      ]
+    }
+  ]
+}

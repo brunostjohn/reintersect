@@ -99,6 +99,12 @@ runs and machines, so saved artifacts replay and rejudge cleanly, and
 
 ## Corpus shape
 
+Fixtures 69 and 70 hold the same historical memory and discussion, changing only the final reply:
+one leaves the current choice open, while the other adopts a choice contrary to that memory.
+Fixture 71 uses remembered context to resolve an explicitly adopted nickname. All three keep
+historical ownership and review dates out of the current extraction. Memory is supplied through
+the conversation-level `memoryContext` field, not a member's message or a citation target.
+
 Fixtures 01 to 11 are the original smoke suite. Fixtures 12 to 27 were added 2026-08-15 as the
 hard expansion: eight insufficient cases, three counterfactual pairs (13/17 acceptance flip,
 22/23 request-versus-acceptance ownership, 24/25 deadline-versus-review-date), and adversarial
@@ -121,12 +127,11 @@ of 13, an approval carried by a `:ship_it:` reply and reactions read through the
 legend, and a reaction-only write-up that must stay insufficient. Fixtures 54 to 65 exercise
 external resources. Fixture 66 is an independently authored counterfactual of 47: one sentence
 changes a coverage proposal into a personal commitment, requiring exactly one owned action.
-The full corpus has 68 fixtures: 56 decided and 12 insufficient.
+The full corpus has 71 fixtures: 58 decided and 13 insufficient.
 
-Each of the 56 decided fixture directories holds a full `goldGraph.json`, used by
-`extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
-fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
-answer, not a gap.
+Each of the 58 decided fixture directories holds a full `goldGraph.json`, used by
+`extract-corpus-graded` for node/edge/source/contributor precision and recall. Decided fixtures can
+correctly carry zero gold goals: an empty goals array is a real answer, not a gap.
 
 Gold is the required baseline, not a ceiling. Additional substantive nodes and contributors are
 reported as enrichment rather than critical failures. Critical integrity is reserved for a wrong
@@ -200,7 +205,7 @@ pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction --o
 
 For an approved model run, use `extract-corpus-runs-graded` with the same selectors. Include 54 and
 55 for all twelve resource cases. Existing `smoke` remains the thirteen original selectors; full
-`candidate` and `baseline` profiles discover all 68 fixtures. Composition resource coverage is a
+`candidate` and `baseline` profiles discover all 71 fixtures. Composition resource coverage is a
 separate follow-up and is not established by this extraction corpus.
 
 ## Attachment context cases

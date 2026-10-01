@@ -3,7 +3,7 @@ import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { PosthogService } from "@reintersect/effect/services";
 import { projectDocumentSegments } from "@reintersect/tiptap/isomorphic/projection";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { afterEach, vi } from "vitest";
 import { gatherRelatedMemories } from "#decisions/gatherMemories";
 
@@ -96,7 +96,7 @@ describe("gatherRelatedMemories", () => {
         Effect.succeed(entityPage(options.entity, 1)),
       );
 
-      const segments = yield* gather.pipe(Effect.provide(stubLayer(page)));
+      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
 
       expect(page.mock.calls.map(([options]) => options)).toStrictEqual([
         {
@@ -114,8 +114,9 @@ describe("gatherRelatedMemories", () => {
         },
         expect.objectContaining({ entity: "All Hands" }),
       ]);
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({ type: "text" });
+      expect(Option.getOrThrow(context)).toBe(
+        `Background from memory:\n- Fabia Moretti: ${FACT_TEXT}\n- All Hands: ${FACT_TEXT}`,
+      );
     }),
   );
 
@@ -125,12 +126,11 @@ describe("gatherRelatedMemories", () => {
         Effect.succeed(entityPage(options.entity, 3)),
       );
 
-      const segments = yield* gather.pipe(Effect.provide(stubLayer(page)));
-      const [segment] = segments;
-      const text = segment?.type === "text" ? segment.text : "";
+      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
+      const text = Option.getOrThrow(context);
 
       expect(text.startsWith("Background from memory:\n")).toBe(true);
-      expect(text.trimEnd().length).toBeLessThanOrEqual(1200);
+      expect(text.length).toBeLessThanOrEqual(1200);
       expect(text.split("\n- ")).toHaveLength(3);
     }),
   );
@@ -139,9 +139,9 @@ describe("gatherRelatedMemories", () => {
     Effect.gen(function* () {
       const page = vi.fn(() => Effect.die(new Error("Postgres is unreachable")));
 
-      const segments = yield* gather.pipe(Effect.provide(stubLayer(page)));
+      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
 
-      expect(segments).toStrictEqual([]);
+      expect(context).toEqual(Option.none());
     }),
   );
 
@@ -150,9 +150,9 @@ describe("gatherRelatedMemories", () => {
     const page = vi.fn(() => Effect.succeed(entityPage("Fabia Moretti", 1)));
 
     return Effect.gen(function* () {
-      const segments = yield* gather.pipe(Effect.provide(stubLayer(page)));
+      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
 
-      expect(segments).toStrictEqual([]);
+      expect(context).toEqual(Option.none());
       expect(page).not.toHaveBeenCalled();
     });
   });
