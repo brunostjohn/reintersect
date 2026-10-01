@@ -43,9 +43,12 @@ Extraction can use this context to interpret what a member says, but it cannot q
 or treat its contents alone as a decision or assignment. Grounding uses the member's message text;
 composition receives only grounded extraction, so an attachment is not a direct citation target.
 The context is saved in the run checkpoint, and later deletion of an upload does not invalidate a
-message citation. An uploaded file whose derivative is still processing when gathering runs
-contributes only a marker to that checkpoint; the same run does not revisit it after processing
-finishes.
+message citation. Before saving the checkpoint, gathering rereads selected files and images whose
+derivatives are still pending, stopping as soon as they settle. It makes at most five rereads with
+jittered two-second delays, for at most 12 seconds of scheduled waiting plus database read time.
+Only the first six non-video attachments per message participate. A derivative still pending after
+that budget contributes the available marker or partial reading; the saved checkpoint remains
+frozen for the rest of that run.
 
 ```ts
 import {

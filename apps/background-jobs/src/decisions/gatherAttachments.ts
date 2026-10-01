@@ -1,12 +1,18 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
-import { Array, Effect, HashMap, Option } from "effect";
+import type { MemoryAttachment } from "#memory/sourceAttachments";
+import { Array, Duration, Effect, HashMap, Option, Schedule } from "effect";
 import { assetMediaCategory } from "#assets/assetDocument";
 import {
-  attachmentsFor,
+  attachmentPending,
   loadPostAttachments,
+  MEMORY_MESSAGE_ATTACHMENTS_MAX,
   renderAttachmentBlock,
 } from "#memory/sourceAttachments";
+
+export const DECISION_ATTACHMENT_MAX_REREADS = 5;
+export const DECISION_ATTACHMENT_RETRY_DELAY = Duration.seconds(2);
+export const DECISION_ATTACHMENT_RETRY_JITTER = { min: 0.8, max: 1.2 };
 
 interface DecisionAttachmentMessage {
   readonly id: string;
@@ -35,16 +41,34 @@ export const loadDecisionAttachmentContexts = Effect.fn("decision.loadAttachment
         locationId: comment.id,
       })),
     ];
-    const attachments = yield* loadPostAttachments({ organizationId, contents });
+    const attachments = yield* loadPostAttachments({ organizationId, contents }).pipe(
+      Effect.map(
+        HashMap.map((items) =>
+          Array.take(
+            Array.filter(items, (attachment) => assetMediaCategory(attachment) !== "video"),
+            MEMORY_MESSAGE_ATTACHMENTS_MAX,
+          ),
+        ),
+      ),
+      Effect.repeat(
+        Schedule.recurWhile((loaded: HashMap.HashMap<string, ReadonlyArray<MemoryAttachment>>) =>
+          HashMap.some(loaded, Array.some(attachmentPending)),
+        ).pipe(
+          Schedule.intersect(Schedule.recurs(DECISION_ATTACHMENT_MAX_REREADS)),
+          Schedule.addDelay(() => DECISION_ATTACHMENT_RETRY_DELAY),
+          Schedule.jitteredWith(DECISION_ATTACHMENT_RETRY_JITTER),
+          Schedule.map(([loaded]) => loaded),
+        ),
+      ),
+    );
+
+    yield* Effect.annotateCurrentSpan({
+      "decision.attachments.pending": HashMap.some(attachments, Array.some(attachmentPending)),
+    });
 
     return HashMap.fromIterable(
-      Array.filterMap(contents, ({ key }) => {
-        const attachmentContext = renderAttachmentBlock(
-          Array.filter(
-            attachmentsFor(attachments, key),
-            (attachment) => assetMediaCategory(attachment) !== "video",
-          ),
-        );
+      Array.filterMap(attachments, ([key, items]) => {
+        const attachmentContext = renderAttachmentBlock(items);
 
         return attachmentContext === ""
           ? Option.none()
