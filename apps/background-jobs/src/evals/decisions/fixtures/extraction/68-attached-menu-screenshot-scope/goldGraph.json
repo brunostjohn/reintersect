@@ -1,0 +1,47 @@
+{
+  "decision": {
+    "statement": "For early access, hide only the beta Email report action from the export menu and keep Download CSV available.",
+    "sourceMessageIds": ["menu-post", "menu-narrow-proposal", "menu-close"],
+    "contributorMemberIds": ["member-leah", "member-priya"],
+    "evidenceKeys": ["consideration-working-download"],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "consideration-working-download",
+      "statement": "Removing the whole export menu would also remove the working CSV download path that needs to remain available.",
+      "sourceMessageIds": ["menu-post", "menu-narrow-proposal"],
+      "contributorMemberIds": ["member-leah", "member-priya"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-hide-whole-menu",
+      "statement": "Remove the whole export menu until the beta action is ready.",
+      "sourceMessageIds": ["menu-remove-proposal", "menu-narrow-proposal"],
+      "contributorMemberIds": ["member-sean", "member-priya"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["consideration-working-download"]
+    },
+    {
+      "key": "option-hide-beta-item",
+      "statement": "Hide only the beta Email report action in early access and keep Download CSV available.",
+      "sourceMessageIds": ["menu-post", "menu-narrow-proposal", "menu-close"],
+      "contributorMemberIds": ["member-leah", "member-priya"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [
+    {
+      "key": "trigger-email-error-rate",
+      "statement": "Revisit the hidden beta Email report action when email delivery errors remain below one percent for a full week.",
+      "kind": "condition",
+      "sourceMessageIds": ["menu-close"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

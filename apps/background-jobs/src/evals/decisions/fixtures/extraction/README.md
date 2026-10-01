@@ -121,9 +121,9 @@ of 13, an approval carried by a `:ship_it:` reply and reactions read through the
 legend, and a reaction-only write-up that must stay insufficient. Fixtures 54 to 65 exercise
 external resources. Fixture 66 is an independently authored counterfactual of 47: one sentence
 changes a coverage proposal into a personal commitment, requiring exactly one owned action.
-The full corpus has 66 fixtures: 54 decided and 12 insufficient.
+The full corpus has 68 fixtures: 56 decided and 12 insufficient.
 
-Each of the 54 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 56 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
 fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
 answer, not a gap.
@@ -200,8 +200,24 @@ pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction --o
 
 For an approved model run, use `extract-corpus-runs-graded` with the same selectors. Include 54 and
 55 for all twelve resource cases. Existing `smoke` remains the thirteen original selectors; full
-`candidate` and `baseline` profiles discover all 66 fixtures. Composition resource coverage is a
+`candidate` and `baseline` profiles discover all 68 fixtures. Composition resource coverage is a
 separate follow-up and is not established by this extraction corpus.
+
+## Attachment context cases
+
+Cases 67 and 68 use synthetic conversations authored by a separate agent. Each member adopts a
+choice in message text, while the attached local file or image supplies a detail needed to name
+that choice. Gold sources cite messages only; no attachment ID is a citation target.
+
+| Case | Attachment | What it measures |
+| --- | --- | --- |
+| `67-attached-timing-report-pilot` | PDF text on the post | The adopted ten-minute rule selects South as the only pilot branch |
+| `68-attached-menu-screenshot-scope` | Image caption and OCR on a reply | The adopted beta item is Email report while CSV remains available |
+
+Validate these fixtures without a model call with `pnpm evals decisions validate-corpus
+src/evals/decisions/fixtures/extraction --only=67,68`. A model-backed run is needed to measure
+whether extraction actually uses the context. The changed corpus and extraction prompt require a
+new baseline identity; older scores are not comparable.
 
 ## Shipping baseline
 

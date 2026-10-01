@@ -1,0 +1,48 @@
+{
+  "decision": {
+    "statement": "Pilot return-desk appointments at South branch in October because it is the only branch above the ten-minute median handling-time threshold; keep North and East on walk-ins.",
+    "sourceMessageIds": ["pilot-post", "pilot-threshold-proposal", "pilot-close"],
+    "contributorMemberIds": ["member-mara", "member-tess"],
+    "evidenceKeys": ["consideration-ten-minute-rule"],
+    "goalKeys": ["goal-focus-one-pilot"]
+  },
+  "goals": [
+    {
+      "key": "goal-focus-one-pilot",
+      "statement": "Use the one available appointment pilot where return-desk handling takes longest.",
+      "sourceMessageIds": ["pilot-post", "pilot-close"],
+      "contributorMemberIds": ["member-mara"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "consideration-ten-minute-rule",
+      "statement": "The team can staff one pilot and agreed to use the branch whose median return handling time exceeds ten minutes.",
+      "sourceMessageIds": ["pilot-post", "pilot-threshold-proposal", "pilot-close"],
+      "contributorMemberIds": ["member-mara", "member-tess"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-east-convenience",
+      "statement": "Pilot return-desk appointments at East branch because it is easier to staff.",
+      "sourceMessageIds": ["pilot-east-proposal", "pilot-threshold-proposal", "pilot-close"],
+      "contributorMemberIds": ["member-owen", "member-tess", "member-mara"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["consideration-ten-minute-rule"]
+    },
+    {
+      "key": "option-south-threshold",
+      "statement": "Pilot return-desk appointments at South branch, the sole branch above the ten-minute handling-time threshold.",
+      "sourceMessageIds": ["pilot-post", "pilot-threshold-proposal", "pilot-close"],
+      "contributorMemberIds": ["member-mara", "member-tess"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

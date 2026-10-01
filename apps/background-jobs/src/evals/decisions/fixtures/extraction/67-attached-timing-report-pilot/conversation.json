@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-attached-timing-report-pilot",
+  "referenceTime": "2026-09-30T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Return desk appointment pilot"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-mara",
+      "displayName": "Mara Ellis"
+    },
+    {
+      "memberId": "member-owen",
+      "displayName": "Owen Reed"
+    },
+    {
+      "memberId": "member-tess",
+      "displayName": "Tess Lin"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "pilot-post",
+      "kind": "post",
+      "authorMemberId": "member-mara",
+      "parentMessageId": null,
+      "createdAt": "2026-09-30T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We can staff one return-desk appointment pilot in October. The attached local timing report compares our three branches. Let's pilot only where median handling time exceeds ten minutes, and leave the other branches on walk-ins."
+        }
+      ],
+      "attachmentContext": "[attachments shared with this message]\n[file \"desk-timings.pdf\" (application/pdf, 18.4 KB) asset:asset-desk-timings]\ndocument text: Return desk timing, week of September 21. Median handling time: North branch 8 minutes across 77 returns; East branch 6 minutes across 79 returns; South branch 14 minutes across 82 returns. Handling time excludes queue wait."
+    },
+    {
+      "messageId": "pilot-east-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "pilot-post",
+      "createdAt": "2026-09-30T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "East would be easier to staff. Could we start the appointment pilot there instead?"
+        }
+      ]
+    },
+    {
+      "messageId": "pilot-threshold-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-tess",
+      "parentMessageId": "pilot-post",
+      "createdAt": "2026-09-30T16:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The report has just one branch above our ten-minute line. I would use that branch for the pilot rather than choose the easiest location to staff."
+        }
+      ]
+    },
+    {
+      "messageId": "pilot-close",
+      "kind": "reply",
+      "authorMemberId": "member-mara",
+      "parentMessageId": "pilot-threshold-proposal",
+      "createdAt": "2026-09-30T16:32:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Use the branch above the ten-minute line for October's pilot. East and the other branch keep walk-ins; we have capacity for one pilot only."
+        }
+      ]
+    }
+  ]
+}

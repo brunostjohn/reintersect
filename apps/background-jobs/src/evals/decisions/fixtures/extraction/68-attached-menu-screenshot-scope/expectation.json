@@ -1,0 +1,22 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["Email report", "CSV", "early access"],
+  "requiredEvidenceIncludes": [["download path", "CSV download", "Download CSV"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": ["asset-export-menu", "export-menu.png"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": ["week"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["whole", "entire"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": "Email"
+    }
+  ]
+}

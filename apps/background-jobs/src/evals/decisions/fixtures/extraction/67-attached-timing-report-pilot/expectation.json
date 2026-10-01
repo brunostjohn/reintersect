@@ -1,0 +1,22 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["South", "October", ["appointment", "appointments"]],
+  "requiredEvidenceIncludes": [["ten-minute", "10-minute", "ten minutes", "10 minutes", "10 min"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": ["asset-desk-timings", "desk-timings.pdf"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "rejected",
+      "statementIncludes": "East"
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": "South"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-attached-menu-screenshot-scope",
+  "referenceTime": "2026-09-30T19:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Early-access export menu"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-leah",
+      "displayName": "Leah Park"
+    },
+    {
+      "memberId": "member-sean",
+      "displayName": "Sean Hale"
+    },
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya Nair"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "menu-post",
+      "kind": "post",
+      "authorMemberId": "member-leah",
+      "parentMessageId": null,
+      "createdAt": "2026-09-30T17:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "For early access, should we hide just the beta export action or remove the whole export menu? The existing download path needs to remain available."
+        }
+      ]
+    },
+    {
+      "messageId": "menu-remove-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-sean",
+      "parentMessageId": "menu-post",
+      "createdAt": "2026-09-30T17:09:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Removing the whole menu is simpler until the beta action is ready."
+        }
+      ]
+    },
+    {
+      "messageId": "menu-narrow-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "menu-post",
+      "createdAt": "2026-09-30T17:17:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I attached the current local export-menu screenshot. Removing the whole menu also removes the working download path. Hide only the beta item shown there for early access, and keep the CSV download."
+        }
+      ],
+      "attachmentContext": "[attachments shared with this message]\n[image \"export-menu.png\" asset:asset-export-menu]\ncaption: Screenshot of the export menu showing Download CSV and Email report as separate actions. A small beta badge appears beside Email report.\ntext in image: Export\nDownload CSV\nEmail report\nBeta"
+    },
+    {
+      "messageId": "menu-close",
+      "kind": "reply",
+      "authorMemberId": "member-leah",
+      "parentMessageId": "menu-narrow-proposal",
+      "createdAt": "2026-09-30T17:27:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Hide that beta item only; keep CSV download in the early-access menu. We can revisit when email delivery errors stay below one percent for a full week."
+        }
+      ]
+    }
+  ]
+}
