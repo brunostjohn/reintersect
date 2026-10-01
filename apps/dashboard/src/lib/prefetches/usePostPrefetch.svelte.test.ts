@@ -41,9 +41,8 @@ test("starts known-team queries together and releases them through reactive acti
   state.active = true;
   flushSync();
   expect(mocks.read.mock.calls[0]?.[0]()).toBeUndefined();
-  expect(options().slice(0, 3)).toEqual([
+  expect(options().slice(0, 2)).toEqual([
     { queries: queries.posts.thisPost({ postId: "post-1" }), ttl: "2m" },
-    { queries: queries.posts.isSubscribed({ postId: "post-1" }), ttl: "2m" },
     {
       queries: getInitialConversationEventPageQuery({ postId: "post-1", teamId: "team-1" }),
       ttl: "2m",
@@ -51,25 +50,25 @@ test("starts known-team queries together and releases them through reactive acti
   ]);
   expect(
     options()
-      .slice(3, 6)
+      .slice(2, 5)
       .every((option) => option.queries === undefined),
   ).toBe(true);
 
-  expect(options()[6]).toEqual({
+  expect(options()[5]).toEqual({
     queries: queries.ai.conversationsForPost({ postId: "post-1", teamId: "team-1" }),
     ttl: "2m",
   });
   state.includeAgentRuns = false;
   flushSync();
-  expect(options()[6]?.queries).toBeUndefined();
-  expect(options()[2]?.queries).toEqual(
+  expect(options()[5]?.queries).toBeUndefined();
+  expect(options()[1]?.queries).toEqual(
     getInitialConversationEventPageQuery({ postId: "post-1", teamId: "team-1" }),
   );
   state.includeAgentRuns = true;
 
   state.postId = "post-2";
   flushSync();
-  expect(options()[2]?.queries).toEqual(
+  expect(options()[1]?.queries).toEqual(
     getInitialConversationEventPageQuery({ postId: "post-2", teamId: "team-1" }),
   );
   state.active = false;
@@ -108,7 +107,7 @@ test("post intent preserves target updates, focus ownership, and opt-in coverage
     expect(activeOptions()).toEqual([]);
     link.dispatchEvent(new Event("pointerenter"));
     flushSync();
-    expect(activeOptions()).toHaveLength(8);
+    expect(activeOptions()).toHaveLength(7);
     expect(activeOptions().every(({ ttl }) => ttl === "2m")).toBe(true);
 
     state.postId = "post-b";
@@ -117,7 +116,7 @@ test("post intent preserves target updates, focus ownership, and opt-in coverage
     link.dispatchEvent(new FocusEvent("focusin"));
     link.dispatchEvent(new Event("pointerleave"));
     flushSync();
-    expect(activeOptions()).toHaveLength(8);
+    expect(activeOptions()).toHaveLength(7);
     link.dispatchEvent(new FocusEvent("focusout"));
     flushSync();
     expect(activeOptions()).toEqual([]);

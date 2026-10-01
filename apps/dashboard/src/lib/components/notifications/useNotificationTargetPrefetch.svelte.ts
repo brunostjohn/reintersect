@@ -20,13 +20,20 @@ export const useNotificationTargetPrefetch = (
   const circleTarget = $derived(target?.kind === "circle" ? target : undefined);
   const circleAppsTarget = $derived(target?.kind === "circleApps" ? target : undefined);
   const agentTarget = $derived(target?.kind === "agent" ? target : undefined);
-  const circleSlug = $derived(
-    target?.kind === "circle" || target?.kind === "circleApps" ? target.circleSlug : undefined,
+  const circleSlug = $derived(target && "circleSlug" in target ? target.circleSlug : undefined);
+  const memberships = useZeroQuery(() => (circleSlug ? queries.circles.myCircles() : undefined), {
+    ttl: "1m",
+  });
+  const cachedCircle = $derived(
+    memberships.stale
+      ? undefined
+      : memberships.current?.find(({ team }) => team?.slug === circleSlug)?.team,
   );
 
   usePostPrefetch(() => ({
     active: postTarget !== undefined,
     postId: postTarget?.postId,
+    teamId: cachedCircle?.id,
     replyId: postTarget?.replyId,
     includeAgentRuns: true,
     includeEntryData: includeEntryData(),
@@ -51,36 +58,48 @@ export const useNotificationTargetPrefetch = (
   }));
 
   const _circlePrefetch = usePrefetch(() => ({
-    queries: circleSlug ? queries.circles.thisCircle({ circleSlug }) : undefined,
+    queries:
+      circleSlug && (circleTarget || circleAppsTarget)
+        ? queries.circles.thisCircle({ circleSlug })
+        : undefined,
     ttl: "1m",
   }));
 
   const circleQuery = useZeroQuery(
-    () => (circleSlug ? queries.circles.thisCircle({ circleSlug }) : undefined),
+    () =>
+      circleSlug && (circleTarget || circleAppsTarget) && !cachedCircle
+        ? queries.circles.findBySlug({ teamSlug: circleSlug })
+        : undefined,
     { ttl: "1m" },
+  );
+  const circle = $derived(
+    cachedCircle ??
+      (!circleQuery.stale && circleQuery.current?.slug === circleSlug
+        ? circleQuery.current
+        : undefined),
   );
 
   useCircleFeedPrefetch({
     getTarget: () =>
-      circleTarget && !circleQuery.stale
-        ? { circleSlug: circleTarget.circleSlug, teamId: circleQuery.current?.id }
+      circleTarget && circle
+        ? { circleSlug: circleTarget.circleSlug, teamId: circle.id }
         : undefined,
     ttl: "1m",
   });
 
   useCircleEntryPrefetch(() => ({
     target:
-      circleTarget && !circleQuery.stale && circleQuery.current
-        ? { circleSlug: circleTarget.circleSlug, teamId: circleQuery.current.id }
+      circleTarget && circle
+        ? { circleSlug: circleTarget.circleSlug, teamId: circle.id }
         : undefined,
     ttl: "1m",
   }));
 
   useAppConversationPrefetch(() => ({
     target:
-      circleAppsTarget && !circleQuery.stale && circleQuery.current
+      circleAppsTarget && circle
         ? {
-            teamId: circleQuery.current.id,
+            teamId: circle.id,
             streamId: circleAppsTarget.streamId,
             showAll: circleAppsTarget.showAll,
           }

@@ -31,10 +31,6 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
     queries: postId === undefined ? undefined : queries.posts.thisPost({ postId }),
     ttl: options.ttl,
   }));
-  usePrefetch(() => ({
-    queries: postId === undefined ? undefined : queries.posts.isSubscribed({ postId }),
-    ttl: options.ttl,
-  }));
   const postQuery = useZeroQuery(
     () =>
       postId !== undefined && options.teamId === undefined
@@ -50,7 +46,10 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
     return { postId, teamId };
   });
   usePrefetch(() => ({
-    queries: eventTarget ? getInitialConversationEventPageQuery(eventTarget) : undefined,
+    queries:
+      eventTarget && options.replyId === undefined
+        ? getInitialConversationEventPageQuery(eventTarget)
+        : undefined,
     ttl: options.ttl,
   }));
 

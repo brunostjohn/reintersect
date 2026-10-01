@@ -425,11 +425,27 @@ TTL and release when intent ends. `AppPrefetches` does not keep the list mounted
 visible notification list still owns its page queries, and unread badges keep their independent
 count source.
 
-Notification items warm post/reply, direct-message, circle, or agent destinations while the
-virtualizer marks their rows interactive. Downgrading or unmounting a row releases its ownership;
+Notification items warm post/reply, direct-message, circle, or agent destinations on navigation
+intent, or while the virtualizer marks an unread row interactive. Read notifications warm only
+on intent. Losing both eligibility paths, or unmounting a row, releases its ownership;
 preloads and dependent materializations use a one-minute TTL, subject to normal shared-view
 retention. Let Zero deduplicate overlapping queries. Do not keep a session-wide visited-URL set:
 it prevents later row upgrades and remounts from warming a destination after TTL expiry.
+
+Post targets warm the opening conversation-event page. Reply permalinks instead warm the target
+event and its backward/forward windows; both paths keep post content and agent runs warm.
+The shared `usePostPrefetch` makes that choice for notification, navigation-intent, and route
+callers. Subscription state is already included in `posts.thisPost.subscribers`; the shared hook
+does not warm `posts.isSubscribed` separately. A mounted virtual list still owns its live opening
+query and missing-target fallback.
+
+Search results retain their circle ID through the Meilisearch, instant-result, and frecency
+adapters. Palette post, reply, and Decision rows pass that ID to `usePostPrefetch`, allowing
+event queries to start alongside post content. Notification targets preserve the circle slug
+from their URL and reuse the matching, non-stale `circles.myCircles` membership. Cached circle
+targets start feed and entry preloads immediately; uncached circle/app targets resolve identity
+through `circles.findBySlug` while full details warm independently. Uncached post targets retain
+the post-query fallback. Reply windows still require the target event's cursor.
 
 `favourites.mine` keeps its team, person, and agent-conversation access branches parent-driven
 with `flip: false`. The October 1 production comparison reduced browser round-trip time for an

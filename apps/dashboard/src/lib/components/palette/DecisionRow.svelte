@@ -20,6 +20,7 @@
   usePostPrefetch(() => ({
     active: intent.active,
     postId: result.postId,
+    teamId: result.teamId,
     includeAgentRuns: true,
     includeEntryData: true,
     ttl: INTENT_PREFETCH_TTL,

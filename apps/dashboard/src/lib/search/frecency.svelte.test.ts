@@ -28,7 +28,12 @@ interface RowInput {
   selectedFileUploadId?: string;
   selectedDecision?: { id: string; postId: string; titleText: string; summaryText: string };
   selectedCircle?: { id: string; name: string; slug: string; emoji: string; description: null };
-  selectedPost?: { id: string; aiGeneratedTitle: string | null; team?: typeof DESIGN };
+  selectedPost?: {
+    id: string;
+    aiGeneratedTitle: string | null;
+    teamId: string;
+    team?: typeof DESIGN;
+  };
   selectedFileUpload?: {
     id: string;
     fileName: string;
@@ -232,6 +237,18 @@ describe("recentResultOf", () => {
     expect(recentResultOf({ key: "action:home", row: action }, [home])).toBe(home);
     expect(recentResultOf({ key: "action:home", row: action }, [])).toBeNull();
   });
+
+  it("omits a recent decision until its selected post supplies the team ID", () => {
+    const decision = row({
+      id: "r3",
+      query: "ship",
+      type: "decision",
+      createdAt: 3,
+      selectedDecision: { id: "d1", postId: "p1", titleText: "Ship", summaryText: "" },
+    });
+
+    expect(recentResultOf({ key: "decision:p1", row: decision }, [])).toBeNull();
+  });
 });
 
 describe("recentResultOf for files and post-only decisions", () => {
@@ -251,7 +268,7 @@ describe("recentResultOf for files and post-only decisions", () => {
       selectedFileUploadId: "u1",
       selectedFileUpload: upload(null),
       selectedPostId: "p1",
-      selectedPost: { id: "p1", aiGeneratedTitle: "Launch", team: DESIGN },
+      selectedPost: { id: "p1", aiGeneratedTitle: "Launch", teamId: DESIGN.id, team: DESIGN },
     });
 
     expect(recentResultOf({ key: "file:u1", row: pick }, [])).toMatchObject({
@@ -298,7 +315,12 @@ describe("recentResultOf for files and post-only decisions", () => {
       type: "decision",
       createdAt: 1,
       selectedPostId: "p1",
-      selectedPost: { id: "p1", aiGeneratedTitle: "Ship on Friday", team: DESIGN },
+      selectedPost: {
+        id: "p1",
+        aiGeneratedTitle: "Ship on Friday",
+        teamId: DESIGN.id,
+        team: DESIGN,
+      },
     });
 
     expect(recentResultOf({ key: "decision:p1", row: pick }, [])).toMatchObject({

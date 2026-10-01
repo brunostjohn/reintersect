@@ -64,15 +64,14 @@ beforeEach(() => {
 const STAMP = 1_756_000_000_000;
 
 const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
-const inactive = Array.from({ length: 12 }, () => ({ queries: undefined, ttl: "2m" }));
+const inactive = Array.from({ length: 11 }, () => ({ queries: undefined, ttl: "2m" }));
 const active = [
   { queries: queries.posts.thisPost({ postId: "post-1" }), ttl: "2m" },
-  { queries: queries.posts.isSubscribed({ postId: "post-1" }), ttl: "2m" },
   {
     queries: getInitialConversationEventPageQuery({ postId: "post-1", teamId: "circle-1" }),
     ttl: "2m",
   },
-  ...inactive.slice(3, 7),
+  ...inactive.slice(2, 6),
   { queries: queries.referenceContexts.forPost({ postId: "post-1" }), ttl: "2m" },
   {
     queries: queries.events.replyReferences({ postId: "post-1", teamId: "circle-1" }),
@@ -86,7 +85,7 @@ const active = [
     queries: queries.events.threadReadWatermarks({ postId: "post-1", teamId: "circle-1" }),
     ttl: "2m",
   },
-  ...inactive.slice(11),
+  ...inactive.slice(10),
 ];
 
 describe("PostReference", () => {
@@ -152,7 +151,7 @@ describe("PostReference", () => {
           : "/circles/product/conversation/post-1#reply-reply-1",
       );
       await fireEvent(view.getByRole("link"), new Event("pointerenter"));
-      expect(options()[3]).toEqual({
+      expect(options()[2]).toEqual({
         queries: queries.events.conversationEventByRowKey({
           postId: "post-1",
           teamId: "circle-1",

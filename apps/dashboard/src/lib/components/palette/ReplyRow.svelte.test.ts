@@ -18,6 +18,7 @@ const MEMBER_REPLY: ReplySearchResult = {
   id: "reply-1",
   title: "The deploy gate moved to Thursday.",
   context: "Launch",
+  teamId: "circle-1",
   postId: "post-1",
   postTitle: "Launch plan",
   circleSlug: "launch",

@@ -10,7 +10,7 @@ describe("resolveNotificationPrefetchTarget", () => {
         "/circles/all-hands/conversation/post-1#reply-reply-1",
         APP_URL,
       ),
-    ).toEqual({ kind: "post", postId: "post-1", replyId: "reply-1" });
+    ).toEqual({ kind: "post", circleSlug: "all-hands", postId: "post-1", replyId: "reply-1" });
   });
 
   it("preloads the child row targeted by a subreply permalink", () => {
@@ -19,7 +19,7 @@ describe("resolveNotificationPrefetchTarget", () => {
         "https://app.reintersect.com/circles/all-hands/conversation/post-1#reply-parent-1-subreply-child-1",
         APP_URL,
       ),
-    ).toEqual({ kind: "post", postId: "post-1", replyId: "child-1" });
+    ).toEqual({ kind: "post", circleSlug: "all-hands", postId: "post-1", replyId: "child-1" });
   });
 
   it("ignores legacy comment hashes while still preloading the post", () => {
@@ -28,7 +28,7 @@ describe("resolveNotificationPrefetchTarget", () => {
         "/circles/all-hands/conversation/post-1#comment-reply-1",
         APP_URL,
       ),
-    ).toEqual({ kind: "post", postId: "post-1", replyId: undefined });
+    ).toEqual({ kind: "post", circleSlug: "all-hands", postId: "post-1", replyId: undefined });
   });
 
   it("resolves a dm target from a people path", () => {

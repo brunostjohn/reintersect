@@ -107,6 +107,7 @@ describe("createZeroInstantSource", () => {
       posts: [
         {
           id: "p1",
+          teamId: team.id,
           aiGeneratedTitle: "Design review",
           team,
           author: {
@@ -122,7 +123,7 @@ describe("createZeroInstantSource", () => {
           postId: "p2",
           titleText: "Ship the design",
           summaryText: "",
-          currentForPost: { team },
+          currentForPost: { teamId: team.id, team },
         },
       ],
       agents: [{ id: "a1", title: "Design notes", lastMessageAt: 5 }],
@@ -154,10 +155,12 @@ describe("createZeroInstantSource", () => {
       "circle:c1",
     ]);
     expect(source.results.find(({ key }) => key === "post:p1")).toMatchObject({
+      teamId: "c1",
       circleSlug: "design",
       author: { kind: "member", name: "Ada", avatarUrl: null },
     });
     expect(source.results.find(({ key }) => key === "decision:p2")).toMatchObject({
+      teamId: "c1",
       circleSlug: "design",
       decisionId: "d1",
     });
@@ -169,6 +172,7 @@ describe("createZeroInstantSource", () => {
     expect(
       postResultOf({
         id: "p3",
+        teamId: team.id,
         aiGeneratedTitle: "Build failed",
         team,
         author: {
@@ -186,6 +190,7 @@ describe("createZeroInstantSource", () => {
     expect(
       postResultOf({
         id: "p4",
+        teamId: team.id,
         aiGeneratedTitle: "Design review",
         team,
         author: { id: "m1", kind: "member", member: { id: "m1" } },

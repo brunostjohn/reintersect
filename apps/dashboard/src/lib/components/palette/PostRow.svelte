@@ -17,7 +17,11 @@
 
   const { result, onSelect }: Props = $props();
 
-  const prefetch = usePostPrefetchIntent(() => ({ postId: result.id, includeAgentRuns: true }));
+  const prefetch = usePostPrefetchIntent(() => ({
+    postId: result.id,
+    teamId: result.teamId,
+    includeAgentRuns: true,
+  }));
   const circle = $derived([result.circleEmoji, result.circleName].filter(Boolean).join(" "));
   const appAvatar = $derived<AppAvatar>(
     result.author?.avatarUrl ? { kind: "image", url: result.author.avatarUrl } : { kind: "glyph" },

@@ -60,6 +60,7 @@ export interface SearchAuthor {
 }
 
 export interface PostSearchResult extends SearchResultBase<"post"> {
+  teamId: string;
   circleSlug: string;
   circleEmoji: string | null;
   circleName: string;
@@ -68,6 +69,7 @@ export interface PostSearchResult extends SearchResultBase<"post"> {
 }
 
 export interface ReplySearchResult extends SearchResultBase<"reply"> {
+  teamId: string;
   postId: string;
   parentReplyId?: string;
   postTitle: string;
@@ -87,6 +89,7 @@ export interface CircleSearchResult extends SearchResultBase<"circle"> {
 }
 
 export interface DecisionSearchResult extends SearchResultBase<"decision"> {
+  teamId: string;
   postId: string;
   decisionId?: string;
   circleSlug: string;

@@ -99,7 +99,14 @@ export const recentResultOf = (
     Match.when("member", () => (row.selectedMember ? memberResultOf(row.selectedMember) : null)),
     Match.when("decision", () => {
       if (row.selectedDecision) {
-        return decisionResultOf(row.selectedDecision, row.selectedDecision.post?.team);
+        const { post } = row.selectedDecision;
+        if (!post) return null;
+
+        return decisionResultOf({
+          decision: row.selectedDecision,
+          teamId: post.teamId,
+          team: post.team,
+        });
       }
 
       return row.selectedPost ? decisionResultOfPost(row.selectedPost) : null;

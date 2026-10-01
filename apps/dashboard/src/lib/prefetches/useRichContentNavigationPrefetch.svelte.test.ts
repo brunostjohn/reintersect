@@ -4,7 +4,6 @@ import {
   getConversationEventPageQuery,
   getInitialAgentConversationEventPageQuery,
   getInitialCircleFeedQuery,
-  getInitialConversationEventPageQuery,
   getInitialDmMessagesQuery,
   queries,
 } from "@reintersect/zero";
@@ -92,7 +91,7 @@ describe("navigation intent query contracts", () => {
     ]);
   });
 
-  it("warms the destination initial page and the exact reply window without treating it as initial completion", () => {
+  it("warms the exact reply window without also warming the initial page", () => {
     const component = render();
     component.setTarget({
       kind: "post",
@@ -110,8 +109,6 @@ describe("navigation intent query contracts", () => {
     };
     expect(activeQueries()).toEqual([
       queries.posts.thisPost({ postId: "post-1" }),
-      queries.posts.isSubscribed({ postId: "post-1" }),
-      getInitialConversationEventPageQuery(scope),
       queries.events.conversationEventByRowKey({ ...scope, rowKey: "reply-1" }),
       getConversationEventPageQuery({ ...window, dir: "backward" }),
       getConversationEventPageQuery({ ...window, dir: "forward" }),
@@ -129,6 +126,6 @@ describe("navigation intent query contracts", () => {
       href: "/target",
     });
     flushSync();
-    expect(activeQueries()).toHaveLength(4);
+    expect(activeQueries()).toHaveLength(2);
   });
 });

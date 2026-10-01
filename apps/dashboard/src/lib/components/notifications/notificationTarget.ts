@@ -3,7 +3,7 @@ import { parseReplyPermalinkHash } from "@reintersect/effect/schema";
 const AGENT_CONVERSATION_LIST_SEGMENT = "all";
 
 export type NotificationPrefetchTarget =
-  | { kind: "post"; postId: string; replyId?: string }
+  | { kind: "post"; postId: string; circleSlug: string; replyId?: string }
   | { kind: "dm"; memberId: string }
   | { kind: "circle"; circleSlug: string }
   | { kind: "circleApps"; circleSlug: string; streamId?: string; showAll: boolean }
@@ -64,7 +64,7 @@ export const resolveNotificationPrefetchTarget = (
     const permalink = parseReplyPermalinkHash(url.hash);
     const replyId = permalink?.replyId;
 
-    return { kind: "post", postId, replyId };
+    return { kind: "post", postId, circleSlug, replyId };
   } catch {
     return;
   }

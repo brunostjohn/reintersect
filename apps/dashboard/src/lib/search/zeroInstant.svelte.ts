@@ -49,6 +49,7 @@ interface CircleSource {
 
 interface PostSource {
   readonly id: string;
+  readonly teamId: string;
   readonly aiGeneratedTitle: string | null;
   readonly team?: CircleSource;
   readonly author?: ActorIdentitySource;
@@ -59,6 +60,12 @@ interface DecisionSource {
   readonly postId: string;
   readonly titleText: string;
   readonly summaryText: string;
+}
+
+interface DecisionResultOptions {
+  decision: DecisionSource;
+  teamId: string;
+  team?: CircleSource;
 }
 
 interface MemberSource {
@@ -143,21 +150,24 @@ export const postResultOf = (post: PostSource): PostSearchResult => ({
   id: post.id,
   title: post.aiGeneratedTitle || UNTITLED_POST,
   context: post.team?.name ?? "",
+  teamId: post.teamId,
   circleSlug: post.team?.slug ?? "",
   circleEmoji: post.team?.emoji ?? null,
   circleName: post.team?.name ?? "",
   author: searchAuthorOf(post.author),
 });
 
-export const decisionResultOf = (
-  decision: DecisionSource,
-  team: CircleSource | undefined,
-): DecisionSearchResult => ({
+export const decisionResultOf = ({
+  decision,
+  team,
+  teamId,
+}: DecisionResultOptions): DecisionSearchResult => ({
   key: resultKey("decision", decision.postId),
   kind: "decision",
   id: decision.postId,
   title: decision.titleText,
   context: team?.name ?? "",
+  teamId,
   postId: decision.postId,
   decisionId: decision.id,
   circleSlug: team?.slug ?? "",
@@ -170,6 +180,7 @@ export const decisionResultOfPost = (post: PostSource): DecisionSearchResult => 
   id: post.id,
   title: post.aiGeneratedTitle || UNTITLED_POST,
   context: post.team?.name ?? "",
+  teamId: post.teamId,
   postId: post.id,
   circleSlug: post.team?.slug ?? "",
   circleName: post.team?.name ?? "",
@@ -305,9 +316,11 @@ export const createZeroInstantSource = (options: ZeroInstantSourceOptions) => {
   const results = $derived<SearchResult[]>([
     ...(wantsPosts ? (postsQuery.current ?? []).map(postResultOf) : []),
     ...(wantsDecisions
-      ? (decisionsQuery.current ?? []).map((decision) =>
-          decisionResultOf(decision, decision.currentForPost?.team),
-        )
+      ? (decisionsQuery.current ?? []).flatMap((decision) => {
+          const post = decision.currentForPost;
+
+          return post ? [decisionResultOf({ decision, teamId: post.teamId, team: post.team })] : [];
+        })
       : []),
     ...(wantsAgentConversations
       ? (agentConversationsQuery.current ?? []).map(agentConversationResultOf)

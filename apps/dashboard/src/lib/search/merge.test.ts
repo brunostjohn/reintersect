@@ -24,6 +24,7 @@ const decision = (
   id: postId,
   title: `Decision ${postId}`,
   context: "Zero context",
+  teamId: "team-1",
   postId,
   circleSlug: "general",
   circleName: "General",

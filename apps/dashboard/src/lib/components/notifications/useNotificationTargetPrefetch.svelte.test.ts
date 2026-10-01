@@ -23,7 +23,10 @@ const mocks = vi.hoisted(() => ({
     ...args,
   })),
   thisCircleQuery: vi.fn((args: { circleSlug: string }) => ({ kind: "thisCircle", ...args })),
-  watermarkQuery: vi.fn((args: { postId: string }) => ({ kind: "watermark", ...args })),
+  findCircleQuery: vi.fn((args: { teamSlug: string }) => ({ kind: "findCircle", ...args })),
+  myCirclesQuery: vi.fn(() => ({ kind: "myCircles" })),
+  nextMemberships: [] as Array<{ team: { id: string; slug: string } }>,
+  membershipsStale: false,
   dmConversationQuery: vi.fn((args: { fromMemberId: string }) => ({
     kind: "dmConversation",
     ...args,
@@ -64,10 +67,14 @@ vi.mock("@reintersect/zero", () => ({
       conversationsForPost: mocks.agentRunsQuery,
       queuedMessages: mocks.agentQueuedMessagesQuery,
     },
-    circles: { thisCircle: mocks.thisCircleQuery },
+    circles: {
+      thisCircle: mocks.thisCircleQuery,
+      findBySlug: mocks.findCircleQuery,
+      myCircles: mocks.myCirclesQuery,
+    },
     events: { conversationEventByRowKey: mocks.eventByRowKeyQuery },
     people: { conversation: mocks.dmConversationQuery, person: mocks.personQuery },
-    posts: { isSubscribed: mocks.watermarkQuery, thisPost: mocks.postQuery },
+    posts: { thisPost: mocks.postQuery },
   },
 }));
 
@@ -96,13 +103,17 @@ vi.mock("$lib/components/zero", () => ({
     mocks.materializeOptions(typeof options === "function" ? options() : options);
     return {
       get stale() {
-        return getQuery()?.kind === "thisCircle" && mocks.nextCircleStale;
+        if (getQuery()?.kind === "myCircles") return mocks.membershipsStale;
+        return (
+          ["thisCircle", "findCircle"].includes(getQuery()?.kind ?? "") && mocks.nextCircleStale
+        );
       },
       get current() {
         const query = getQuery();
         if (query === undefined) return undefined;
         if (query.kind === "eventByRowKey") return mocks.getSingleRow?.() ?? mocks.nextSingleRow;
-        if (query.kind === "thisCircle") return mocks.nextCircleRow;
+        if (query.kind === "myCircles") return mocks.nextMemberships;
+        if (query.kind === "thisCircle" || query.kind === "findCircle") return mocks.nextCircleRow;
         return mocks.getPostRow?.(query.postId) ?? mocks.nextPostRow;
       },
     };
@@ -124,6 +135,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.prefetchOptions.length = 0;
   mocks.nextCircleRow = undefined;
+  mocks.nextMemberships = [];
+  mocks.membershipsStale = false;
   mocks.nextCircleStale = false;
   mocks.nextPostRow = undefined;
   mocks.nextSingleRow = undefined;
@@ -132,6 +145,89 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+test.each([
+  ["/circles/all-hands/conversation/post-1", "events"],
+  ["/circles/all-hands/conversation/post-1#reply-reply-1", "eventByRowKey"],
+  ["/circles/all-hands", "circleFeed"],
+])("starts %s content before detail queries resolve", (url, kind) => {
+  mocks.nextMemberships = [{ team: { id: "team-cached", slug: "all-hands" } }];
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => url);
+  });
+  flushSync();
+
+  expect([...activePrefetches()]).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        queries: expect.objectContaining({ kind, teamId: "team-cached" }),
+      }),
+    ]),
+  );
+  expect(mocks.findCircleQuery).not.toHaveBeenCalled();
+  dispose();
+});
+
+test("uses the lightweight circle lookup while full details are unavailable", () => {
+  mocks.nextCircleRow = { id: "team-lightweight", slug: "all-hands" };
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => "/circles/all-hands");
+  });
+  flushSync();
+
+  expect([...activePrefetches()]).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        queries: expect.objectContaining({ kind: "circleFeed", teamId: "team-lightweight" }),
+      }),
+    ]),
+  );
+  expect(mocks.findCircleQuery).toHaveBeenCalledWith({ teamSlug: "all-hands" });
+  dispose();
+});
+
+test.each(["stale", "different-slug"])("does not use %s cached circle identity", (state) => {
+  mocks.nextMemberships = [
+    { team: { id: "wrong-team", slug: state === "stale" ? "all-hands" : "other" } },
+  ];
+  mocks.membershipsStale = state === "stale";
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => "/circles/all-hands/conversation/post-1");
+  });
+  flushSync();
+
+  expect([...activePrefetches()]).toEqual([
+    { queries: { kind: "post", postId: "post-1" }, ttl: "1m" },
+  ]);
+  dispose();
+});
+
+test("changes the cached circle ID with the notification destination", () => {
+  const state = $state({ url: "/circles/all-hands/conversation/post-1" });
+  mocks.nextMemberships = [
+    { team: { id: "team-1", slug: "all-hands" } },
+    { team: { id: "team-2", slug: "design" } },
+  ];
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => state.url);
+  });
+  flushSync();
+
+  expect(mocks.prefetchOptions[1]?.().queries).toMatchObject({
+    teamId: "team-1",
+    postId: "post-1",
+  });
+  state.url = "/circles/design/conversation/post-2";
+  flushSync();
+  expect(mocks.prefetchOptions[1]?.().queries).toMatchObject({
+    teamId: "team-2",
+    postId: "post-2",
+  });
+  state.url = "/people/member-1";
+  flushSync();
+  expect(mocks.prefetchOptions[1]?.().queries).toBeUndefined();
+  dispose();
+});
 
 test("an earlier target finishes its dependent reply preloads after another target mounts", () => {
   const loaded = $state({ post: false, reply: false });
@@ -192,13 +288,10 @@ test("prefetches post details before the reply target's team is known", () => {
     flushSync();
   });
 
-  expect(mocks.materializeOptions).toHaveBeenCalledTimes(3);
+  expect(mocks.materializeOptions).toHaveBeenCalledTimes(4);
   expect(mocks.materializeOptions.mock.calls.every(([options]) => options.ttl === "1m")).toBe(true);
   expect(activePrefetches()).toEqual(
-    new Set([
-      { queries: { kind: "post", postId: "post-1" }, ttl: "1m" },
-      { queries: { kind: "watermark", postId: "post-1" }, ttl: "1m" },
-    ]),
+    new Set([{ queries: { kind: "post", postId: "post-1" }, ttl: "1m" }]),
   );
 
   dispose();
@@ -210,40 +303,38 @@ test("prefetches the person, conversation, and first messages page for dm target
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[12]?.()).toEqual({
+  expect(mocks.prefetchOptions[11]?.()).toEqual({
     queries: { kind: "person", memberId: "member-9" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[13]?.()).toEqual({
+  expect(mocks.prefetchOptions[12]?.()).toEqual({
     queries: { kind: "dmConversation", fromMemberId: "member-9" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[14]?.()).toEqual({
+  expect(mocks.prefetchOptions[13]?.()).toEqual({
     queries: { kind: "dmInitial", personId: "member-9" },
     ttl: "1m",
   });
-  for (const slot of mocks.prefetchOptions.slice(0, 7)) {
+  for (const slot of mocks.prefetchOptions.slice(0, 6)) {
     expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
   }
 
   dispose();
 });
 
-test("prefetches events and agent runs for notification targets", () => {
+test("prefetches the initial events and agent runs for post targets", () => {
   mocks.nextPostRow = { teamId: "team-1" };
 
   const dispose = $effect.root(() => {
-    useNotificationTargetPrefetch(
-      () => "/circles/all-hands/conversation/post-3#reply-parent-3-subreply-child-3",
-    );
+    useNotificationTargetPrefetch(() => "/circles/all-hands/conversation/post-3");
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[2]?.()).toEqual({
+  expect(mocks.prefetchOptions[1]?.()).toEqual({
     queries: { kind: "events", postId: "post-3", teamId: "team-1" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[6]?.()).toEqual({
+  expect(mocks.prefetchOptions[5]?.()).toEqual({
     queries: { kind: "agentRuns", postId: "post-3", teamId: "team-1" },
     ttl: "1m",
   });
@@ -262,7 +353,9 @@ test("prefetches the permalink single and its window halves for reply targets", 
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[3]?.()).toEqual({
+  expect(mocks.prefetchOptions[1]?.().queries).toBeUndefined();
+  expect(mocks.prefetchOptions.filter((getOptions) => getOptions().queries)).toHaveLength(5);
+  expect(mocks.prefetchOptions[2]?.()).toEqual({
     queries: {
       kind: "eventByRowKey",
       postId: "post-4",
@@ -271,7 +364,7 @@ test("prefetches the permalink single and its window halves for reply targets", 
     },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[4]?.()).toEqual({
+  expect(mocks.prefetchOptions[3]?.()).toEqual({
     queries: {
       kind: "page",
       postId: "post-4",
@@ -282,7 +375,7 @@ test("prefetches the permalink single and its window halves for reply targets", 
     },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[5]?.()).toEqual({
+  expect(mocks.prefetchOptions[4]?.()).toEqual({
     queries: {
       kind: "page",
       postId: "post-4",
@@ -306,7 +399,7 @@ test("skips the permalink prefetches for post targets without a reply hash", () 
     flushSync();
   });
 
-  for (const slot of mocks.prefetchOptions.slice(3, 6)) {
+  for (const slot of mocks.prefetchOptions.slice(2, 5)) {
     expect(slot()).toEqual({ queries: undefined, ttl: "1m" });
   }
 
@@ -314,7 +407,7 @@ test("skips the permalink prefetches for post targets without a reply hash", () 
 });
 
 test("prefetches the circle and its feed for circle targets", () => {
-  mocks.nextCircleRow = { id: "team-9" };
+  mocks.nextCircleRow = { id: "team-9", slug: "all-hands" };
 
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(() => "/circles/all-hands");
@@ -362,7 +455,7 @@ test.each(["/circles/next", "/circles/next/app-streams"])(
 );
 
 test("prefetches the circle and resolved stream scope for circle apps targets", () => {
-  mocks.nextCircleRow = { id: "team-9" };
+  mocks.nextCircleRow = { id: "team-9", slug: "all-hands" };
 
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(() => "/circles/all-hands/app-streams?stream=stream-1");
@@ -460,10 +553,7 @@ test("releases every preload on row downgrade and rearms on upgrade", () => {
 
   state.active = true;
   flushSync();
-  expect(mocks.prefetchOptions[2]?.().queries).toEqual({
-    kind: "events",
-    postId: "post-rearm",
-    teamId: "team-rearm",
-  });
+  expect(mocks.prefetchOptions[1]?.().queries).toBeUndefined();
+  expect(mocks.prefetchOptions[2]?.().queries).toBeDefined();
   dispose();
 });

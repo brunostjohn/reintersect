@@ -1,9 +1,10 @@
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji/storyCustomEmoji";
 import NotificationItem from "./NotificationItem.svelte";
 import NotificationTextHarness from "./NotificationTextHarness.test.svelte";
+import { useNotificationTargetPrefetch } from "./useNotificationTargetPrefetch.svelte";
 
 vi.mock("$lib/components/authGuard/context", () => ({
   AUTH_CTX_KEY: Symbol("auth"),
@@ -30,6 +31,7 @@ interface NotificationOverrides {
   plainBody?: string;
   richBody?: unknown;
   data?: unknown;
+  redirectUrl?: string | null;
 }
 
 const notification = (
@@ -39,6 +41,7 @@ const notification = (
     plainBody = "Fabia wants the settings rewrite to land before the mobile shell",
     richBody = null,
     data = {},
+    redirectUrl = null,
   }: NotificationOverrides = {},
 ) =>
   ({
@@ -49,7 +52,7 @@ const notification = (
     richSubject: null,
     richBody,
     notificationType: "new-circle-post",
-    redirectUrl: null,
+    redirectUrl,
     avatar: null,
     data,
     relevance,
@@ -253,5 +256,35 @@ describe("NotificationItem agent reply author", () => {
 
     expect(stack?.contains(markOf(container))).toBe(true);
     expect(stack?.children.length).toBe(4);
+  });
+});
+
+describe("NotificationItem destination preloads", () => {
+  const redirectUrl = "/circles/engineering/conversation/post-1#reply-reply-1";
+  const destination = () => vi.mocked(useNotificationTargetPrefetch).mock.lastCall?.[0]();
+
+  it("releases a read target and rearms it when marked unread", async () => {
+    const component = render(NotificationItem, {
+      notification: notification(null, false, { redirectUrl }),
+    });
+    expect(destination()).toBe(redirectUrl);
+
+    await component.rerender({ notification: notification(null, true, { redirectUrl }) });
+    expect(destination()).toBeUndefined();
+
+    await component.rerender({ notification: notification(null, false, { redirectUrl }) });
+    expect(destination()).toBe(redirectUrl);
+  });
+
+  it("preloads an already-read destination only while focus intent is active", async () => {
+    render(NotificationItem, { notification: notification(null, true, { redirectUrl }) });
+    expect(destination()).toBeUndefined();
+
+    await fireEvent.focusIn(screen.getByRole("link"));
+    expect(vi.mocked(useNotificationTargetPrefetch).mock.lastCall?.[1]?.()).toBe(true);
+    expect(destination()).toBe(redirectUrl);
+
+    await fireEvent.focusOut(screen.getByRole("link"));
+    expect(destination()).toBeUndefined();
   });
 });

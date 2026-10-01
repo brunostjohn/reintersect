@@ -18,6 +18,7 @@
 
   const prefetch = usePostPrefetchIntent(() => ({
     postId: result.postId,
+    teamId: result.teamId,
     replyId: result.id,
     includeAgentRuns: true,
   }));

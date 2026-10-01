@@ -195,9 +195,11 @@ prefetch derives only the team ID and page size as query arguments, so navigatio
 updates retain its handle when those are unchanged.
 
 Post/reply references and notification post targets share `usePostPrefetch(() => ({ active,
-postId, teamId, replyId, ttl }))`: one reactive callback supplies flat options. It owns post details,
-subscription state, the canonical initial event page, and optional reply-target warming. When
-`includeEntryData` is enabled it also warms reference contexts, reply references, post and thread
+postId, teamId, replyId, ttl }))`: one reactive callback supplies flat options. It owns post details
+and either the canonical initial event page or reply-target warming. Subscription state comes
+from the existing `posts.thisPost.subscribers` relation; do not warm a separate
+`posts.isSubscribed` query. When `includeEntryData` is enabled it also warms reference contexts,
+reply references, post and thread
 read watermarks, and the feature-gated calls query. Supplying a known `teamId` starts event warming
 without waiting for post details. Do not snapshot the active boolean at initialization or introduce
 a separate cache/context for these rows.

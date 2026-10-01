@@ -151,7 +151,10 @@
 
   const z = useZero();
   useNotificationTargetPrefetch(
-    () => (interactive.ready || entryIntent.active ? notification.redirectUrl : undefined),
+    () =>
+      entryIntent.active || (interactive.ready && !notification.isRead)
+        ? notification.redirectUrl
+        : undefined,
     () => entryIntent.active,
   );
 
