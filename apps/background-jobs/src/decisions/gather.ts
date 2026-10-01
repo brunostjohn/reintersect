@@ -172,9 +172,24 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   };
   const memoryContext = yield* gatherRelatedMemories({
     organizationId: post.team.orgId,
-    projectedSegments,
+    postId: post.id,
     requestedBy: requestedByMemberId,
     teamId: post.teamId,
+    referenceTime,
+    title: projectedTitle,
+    body: projectedPost,
+    closeout: [
+      ...Array.flatMap(Option.toArray(projectedResolutionNote), (note) => note.segments),
+      ...pipe(
+        anchorReplyId,
+        Option.flatMap((id) =>
+          Array.findFirst(projectedComments, ({ comment }) => comment.id === id),
+        ),
+        Option.orElse(() => Array.last(projectedComments)),
+        Option.map(({ segments }) => segments),
+        Option.getOrElse(() => []),
+      ),
+    ],
   });
   const attachmentContexts = yield* loadDecisionAttachmentContexts({
     organizationId: post.team.orgId,

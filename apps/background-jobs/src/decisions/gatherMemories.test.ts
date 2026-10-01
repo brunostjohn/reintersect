@@ -1,159 +1,397 @@
+import type { MemoryScope, RetrieveOptions } from "@reintersect/agent-memory";
 import { describe, expect, it } from "@effect/vitest";
-import { AgentMemory } from "@reintersect/agent-memory";
-import { PrismaService } from "@reintersect/database";
+import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
+import {
+  AGENT_MEMORY_CURRENT_WHERE,
+  agentMemoryAccessibleBy,
+  PrismaService,
+} from "@reintersect/database";
 import { PosthogService } from "@reintersect/effect/services";
+import { externalReferenceText } from "@reintersect/tiptap/isomorphic";
 import { projectDocumentSegments } from "@reintersect/tiptap/isomorphic/projection";
-import { Effect, Layer, Option } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";
 import { afterEach, vi } from "vitest";
-import { gatherRelatedMemories } from "#decisions/gatherMemories";
+import {
+  type GatherRelatedMemoriesOptions,
+  gatherRelatedMemories,
+} from "#decisions/gatherMemories";
 
-const extras = vi.hoisted(() => ({ enabled: true }));
+const flags = vi.hoisted(() => ({ memory: true, extras: true, memoryStalls: false }));
+
+vi.mock("#memory/flag", async () => {
+  const { Effect: EffectModule } = await import("effect");
+
+  return {
+    logMemoryOff: () => EffectModule.void,
+    memoryEnabled: () =>
+      flags.memoryStalls ? EffectModule.never : EffectModule.sync(() => flags.memory),
+  };
+});
 
 vi.mock("#memory/extrasFlag", async () => {
   const { Effect: EffectModule } = await import("effect");
 
   return {
     logMemoryExtrasOff: () => EffectModule.void,
-    memoryExtrasEnabled: () => EffectModule.succeed(extras.enabled),
+    memoryExtrasEnabled: () => EffectModule.sync(() => flags.extras),
   };
 });
 
 afterEach(() => {
-  extras.enabled = true;
+  flags.memory = true;
+  flags.extras = true;
+  flags.memoryStalls = false;
 });
 
 const ORGANIZATION_ID = "organization-1";
-const RESOLVER_MEMBER_ID = "member-resolver";
-const MENTIONED_MEMBER_ID = "member-mentioned";
+
+const REQUESTED_BY = "member-resolver";
+
+const REQUESTED_USER_ID = "user-resolver";
+
 const TEAM_ID = "circle-1";
 
-const FACT_TEXT = "F".repeat(500);
+const POST_ID = "post-current";
 
-const projectedSegments = projectDocumentSegments({
+const REFERENCE_TIME = "2026-09-30T10:00:00.000Z";
+
+const SUBJECT = { memberId: REQUESTED_BY, orgId: ORGANIZATION_ID, userId: REQUESTED_USER_ID };
+
+const SCOPES: ReadonlyArray<MemoryScope> = [
+  { kind: "circle", organizationId: ORGANIZATION_ID, teamId: TEAM_ID },
+  { kind: "workspace", organizationId: ORGANIZATION_ID },
+];
+
+const LINEAR_REFERENCE = {
+  provider: "linear" as const,
+  identifier: "REI-123",
+  url: "https://linear.app/acme/issue/REI-123/fix#comment-1",
+  title: "Indexer handoff",
+};
+
+const TITLE_SEGMENTS = projectDocumentSegments({
   type: "doc",
   content: [
     {
       type: "paragraph",
       content: [
-        { type: "text", text: "Does " },
+        { type: "text", text: "  Indexer  " },
         {
           type: "mention",
-          attrs: { id: MENTIONED_MEMBER_ID, itemType: "person", text: "Fabia Moretti" },
+          attrs: { id: "member-fabia", itemType: "person", text: "Fabia Moretti" },
         },
-        { type: "text", text: " still own the indexer?" },
+        { type: "text", text: " tracks " },
+        { type: "externalReference", attrs: LINEAR_REFERENCE },
+        { type: "text", text: ` ${"t".repeat(230)}` },
       ],
     },
   ],
 });
 
-const entityPage = (entity: string, facts: number) => ({
-  entity,
-  aliases: [],
-  facts: Array.from({ length: facts }, (_, index) => ({
-    id: `memory-${entity}-${index}`,
-    text: FACT_TEXT,
-    kind: "knowledge" as const,
-    salience: "useful" as const,
-    scope: { kind: "workspace" as const, organizationId: ORGANIZATION_ID },
-    aboutMemberId: null,
-    createdAt: new Date("2026-09-10T09:00:00.000Z"),
-    dueAt: null,
-    decisionId: null,
-  })),
-  relations: [],
-  decisions: [],
-  commitments: [],
-  lastSeenAt: new Date("2026-09-10T09:00:00.000Z"),
+const BODY_SEGMENTS = projectDocumentSegments({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: `Body  ${"b".repeat(700)}` }] }],
 });
 
-const stubLayer = (page: ReturnType<typeof vi.fn>) =>
-  Layer.mergeAll(
-    Layer.succeed(AgentMemory, { entities: { page } } as never),
+const CLOSEOUT_SEGMENTS = projectDocumentSegments({
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Resolution followed " },
+        {
+          type: "mention",
+          attrs: { id: "member-bruno", itemType: "person", text: "Bruno St John" },
+        },
+        { type: "text", text: ` ${"c".repeat(500)}` },
+      ],
+    },
+  ],
+});
+
+const OPTIONS: GatherRelatedMemoriesOptions = {
+  organizationId: ORGANIZATION_ID,
+  postId: POST_ID,
+  requestedBy: REQUESTED_BY,
+  teamId: TEAM_ID,
+  referenceTime: REFERENCE_TIME,
+  title: TITLE_SEGMENTS,
+  body: BODY_SEGMENTS,
+  closeout: CLOSEOUT_SEGMENTS,
+};
+
+interface MemoryHit {
+  readonly id: string;
+}
+
+interface MemoryRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly text: string;
+  readonly provenance: ReadonlyArray<{
+    readonly observedAt: Date;
+    readonly sourceKind: string;
+  }>;
+}
+
+interface MemoryQuery {
+  readonly where: unknown;
+  readonly select: unknown;
+}
+
+interface HarnessOptions {
+  readonly hits?: ReadonlyArray<MemoryHit>;
+  readonly rows?: ReadonlyArray<MemoryRow>;
+  readonly retrieve?: (
+    options: RetrieveOptions,
+  ) => Effect.Effect<ReadonlyArray<MemoryHit>, unknown>;
+  readonly findMany?: (query: MemoryQuery) => Effect.Effect<ReadonlyArray<MemoryRow>, unknown>;
+  readonly member?: { readonly id: string; readonly userId: string } | null;
+}
+
+const memoryRow = ({
+  id,
+  kind = "knowledge",
+  observedAt = "2026-09-25T12:00:00.000Z",
+  sourceKind = "post",
+  text = `Authoritative ${id}`,
+}: {
+  readonly id: string;
+  readonly kind?: string;
+  readonly observedAt?: string;
+  readonly sourceKind?: string;
+  readonly text?: string;
+}): MemoryRow => ({
+  id,
+  kind,
+  text,
+  provenance: [{ observedAt: new Date(observedAt), sourceKind }],
+});
+
+const makeHarness = ({
+  hits = [{ id: "memory-1" }],
+  rows = [memoryRow({ id: "memory-1" })],
+  retrieve = () => Effect.succeed(hits),
+  findMany = () => Effect.succeed(rows),
+  member = { id: REQUESTED_BY, userId: REQUESTED_USER_ID },
+}: HarnessOptions = {}) => {
+  const retrieveMemory = vi.fn(retrieve);
+  const findMember = vi.fn(() => Effect.succeed(member));
+  const findMemories = vi.fn(findMany);
+  const layer = Layer.mergeAll(
+    Layer.succeed(AgentMemory, { retrieve: retrieveMemory } as never),
     Layer.succeed(PosthogService, {} as never),
     Layer.succeed(PrismaService, {
-      member: {
-        findMany: () =>
-          Effect.succeed([
-            { id: RESOLVER_MEMBER_ID, userId: "user-resolver", user: { name: "Bruno St John" } },
-            { id: MENTIONED_MEMBER_ID, userId: "user-fabia", user: { name: "Fabia Moretti" } },
-          ]),
-      },
-      team: { findFirst: () => Effect.succeed({ name: "All Hands" }) },
+      member: { findFirst: findMember },
+      agentMemory: { findMany: findMemories },
     } as never),
   );
 
-const gather = gatherRelatedMemories({
-  organizationId: ORGANIZATION_ID,
-  projectedSegments,
-  requestedBy: RESOLVER_MEMBER_ID,
-  teamId: TEAM_ID,
-});
+  return { findMember, findMemories, layer, retrieveMemory };
+};
+
+const gather = (layer: Layer.Layer<AgentMemory | PrismaService | PosthogService>) =>
+  gatherRelatedMemories(OPTIONS).pipe(Effect.provide(layer));
 
 describe("gatherRelatedMemories", () => {
-  it.effect("reads a page for every mentioned person and for the circle", () =>
+  it.effect("queries title, body, and closeout labels with bounded projected text", () =>
     Effect.gen(function* () {
-      const page = vi.fn((options: { readonly entity: string }) =>
-        Effect.succeed(entityPage(options.entity, 1)),
+      const harness = makeHarness();
+
+      yield* gather(harness.layer);
+
+      const query = harness.retrieveMemory.mock.calls[0]?.[0];
+      const queryTitle =
+        `Indexer Fabia Moretti tracks ${externalReferenceText(LINEAR_REFERENCE)} ${"t".repeat(230)}`
+          .slice(0, 200)
+          .trimEnd();
+      const queryBody = `Body ${"b".repeat(700)}`.slice(0, 600).trimEnd();
+      const queryCloseout = `Resolution followed Bruno St John ${"c".repeat(500)}`
+        .slice(0, 400)
+        .trimEnd();
+
+      expect(query?.query).toBe(
+        `Title: ${queryTitle}\nBody: ${queryBody}\nCloseout: ${queryCloseout}`,
       );
+      expect(query).toMatchObject({
+        entityIndex: false,
+        hops: 0,
+        limit: 32,
+        scopes: SCOPES,
+        subject: SUBJECT,
+      });
+      expect(harness.findMember).toHaveBeenCalledWith({
+        where: { id: REQUESTED_BY, organizationId: ORGANIZATION_ID },
+        select: { id: true, userId: true },
+      });
+    }),
+  );
 
-      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
+  it.effect("drops absent rows, caps context facts, and preserves search rank", () =>
+    Effect.gen(function* () {
+      const absentIds = Array.from({ length: 8 }, (_, index) => `absent-${index + 1}`);
+      const eligibleIds = Array.from({ length: 10 }, (_, index) => `eligible-${index + 1}`);
+      const hits = [...absentIds, ...eligibleIds].map((id) => ({ id }));
+      const harness = makeHarness({
+        hits,
+        rows: eligibleIds
+          .slice()
+          .reverse()
+          .map((id) => memoryRow({ id })),
+      });
 
-      expect(page.mock.calls.map(([options]) => options)).toStrictEqual([
-        {
-          entity: "Fabia Moretti",
-          limit: 3,
-          scopes: [
-            { kind: "circle", organizationId: ORGANIZATION_ID, teamId: TEAM_ID },
-            { kind: "workspace", organizationId: ORGANIZATION_ID },
+      const context = yield* gather(harness.layer);
+      const query = harness.findMemories.mock.calls[0]?.[0];
+      const eligibleProvenance = {
+        conversationId: null,
+        observedAt: { lte: new Date(REFERENCE_TIME) },
+        AND: [
+          { OR: [{ postId: null }, { post: { teamId: TEAM_ID } }] },
+          { OR: [{ callId: null }, { call: { teamId: TEAM_ID } }] },
+        ],
+      };
+
+      expect(harness.retrieveMemory).toHaveBeenCalledWith({
+        entityIndex: false,
+        hops: 0,
+        limit: 32,
+        query: expect.any(String),
+        scopes: SCOPES,
+        subject: SUBJECT,
+      });
+      expect(query).toMatchObject({
+        where: {
+          id: { in: hits.map(({ id }) => id) },
+          ...AGENT_MEMORY_CURRENT_WHERE,
+          ...agentMemoryAccessibleBy(SUBJECT),
+          scopeKey: { in: SCOPES.map(scopeKey) },
+          AND: [
+            { OR: [{ validUntil: null }, { validUntil: { gt: expect.any(Date) } }] },
+            { provenance: { none: { postId: POST_ID } } },
+            { provenance: { some: eligibleProvenance } },
           ],
-          subject: {
-            memberId: RESOLVER_MEMBER_ID,
-            orgId: ORGANIZATION_ID,
-            userId: "user-resolver",
+        },
+        select: {
+          id: true,
+          kind: true,
+          text: true,
+          provenance: {
+            where: eligibleProvenance,
+            orderBy: [{ observedAt: "desc" }, { sourceKind: "asc" }, { id: "asc" }],
+            take: 1,
+            select: { observedAt: true, sourceKind: true },
           },
         },
-        expect.objectContaining({ entity: "All Hands" }),
-      ]);
-      expect(Option.getOrThrow(context)).toBe(
-        `Background from memory:\n- Fabia Moretti: ${FACT_TEXT}\n- All Hands: ${FACT_TEXT}`,
-      );
+      });
+      const contextLines = Option.getOrThrow(context).split("\n");
+      const renderedIds = contextLines.slice(1).map((line) => line.match(/id=([^;]+)/u)?.[1]);
+
+      expect(renderedIds).toEqual(eligibleIds.slice(0, 8));
+      expect(contextLines).toHaveLength(9);
     }),
   );
 
-  it.effect("stops adding lines once the background reaches its cap", () =>
+  it.effect("keeps metadata and whole facts within the 1200-character context budget", () =>
     Effect.gen(function* () {
-      const page = vi.fn((options: { readonly entity: string }) =>
-        Effect.succeed(entityPage(options.entity, 3)),
+      const longText = "L".repeat(1000);
+      const shortText = "A later concise fact remains complete.";
+      const harness = makeHarness({
+        hits: [{ id: "long" }, { id: "short" }],
+        rows: [
+          memoryRow({ id: "long", text: longText }),
+          memoryRow({ id: "short", text: shortText }),
+        ],
+      });
+
+      const context = Option.getOrThrow(yield* gather(harness.layer));
+
+      expect(context.length).toBeLessThanOrEqual(1200);
+      expect(context).toContain(longText);
+      expect(context).not.toContain(shortText);
+      expect(context).toContain(
+        "kind=knowledge; observedAt=2026-09-25T12:00:00.000Z; sourceKind=post",
       );
+      expect(context).not.toContain("id=short");
 
-      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
-      const text = Option.getOrThrow(context);
+      const oversized = makeHarness({
+        hits: [{ id: "oversized" }, { id: "short" }],
+        rows: [
+          memoryRow({ id: "oversized", text: "X".repeat(1200) }),
+          memoryRow({ id: "short", text: shortText }),
+        ],
+      });
+      const laterContext = Option.getOrThrow(yield* gather(oversized.layer));
 
-      expect(text.startsWith("Background from memory:\n")).toBe(true);
-      expect(text.length).toBeLessThanOrEqual(1200);
-      expect(text.split("\n- ")).toHaveLength(3);
+      expect(laterContext).not.toContain("X".repeat(1200));
+      expect(laterContext).toContain(shortText);
     }),
   );
 
-  it.effect("never fails the gather when the memory read breaks", () =>
+  it.effect("returns nothing when resolver identity or retrieved candidates are absent", () =>
     Effect.gen(function* () {
-      const page = vi.fn(() => Effect.die(new Error("Postgres is unreachable")));
+      const missingResolver = makeHarness({ member: null });
+      const emptyRetrieval = makeHarness({ hits: [], rows: [] });
 
-      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
-
-      expect(context).toEqual(Option.none());
+      expect(yield* gather(missingResolver.layer)).toEqual(Option.none());
+      expect(missingResolver.retrieveMemory).not.toHaveBeenCalled();
+      expect(yield* gather(emptyRetrieval.layer)).toEqual(Option.none());
+      expect(emptyRetrieval.findMemories).not.toHaveBeenCalled();
     }),
   );
 
-  it.effect("hands back nothing while the memory extras are off", () => {
-    extras.enabled = false;
-    const page = vi.fn(() => Effect.succeed(entityPage("Fabia Moretti", 1)));
+  it.effect("returns nothing when either memory feature gate is disabled", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness();
 
-    return Effect.gen(function* () {
-      const context = yield* gather.pipe(Effect.provide(stubLayer(page)));
+      flags.memory = false;
+      expect(yield* gather(harness.layer)).toEqual(Option.none());
+      expect(harness.retrieveMemory).not.toHaveBeenCalled();
+      expect(harness.findMember).not.toHaveBeenCalled();
 
-      expect(context).toEqual(Option.none());
-      expect(page).not.toHaveBeenCalled();
-    });
-  });
+      flags.memory = true;
+      flags.extras = false;
+      expect(yield* gather(harness.layer)).toEqual(Option.none());
+      expect(harness.retrieveMemory).not.toHaveBeenCalled();
+      expect(harness.findMember).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("returns nothing on timeout or typed read failure", () =>
+    Effect.gen(function* () {
+      const stalledGate = makeHarness();
+      flags.memoryStalls = true;
+      const gateRunning = yield* Effect.fork(gather(stalledGate.layer));
+
+      yield* TestClock.adjust("3 seconds");
+
+      expect(yield* Fiber.join(gateRunning)).toEqual(Option.none());
+      flags.memoryStalls = false;
+
+      const stalled = makeHarness({ retrieve: () => Effect.never });
+      const running = yield* Effect.fork(gather(stalled.layer));
+
+      yield* TestClock.adjust("3 seconds");
+
+      expect(yield* Fiber.join(running)).toEqual(Option.none());
+
+      const failed = makeHarness({ retrieve: () => Effect.fail("memory index unavailable") });
+
+      expect(yield* gather(failed.layer)).toEqual(Option.none());
+    }),
+  );
+
+  it.effect("preserves defects from the optional memory lookup", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ retrieve: () => Effect.dieMessage("unexpected bug") });
+      const exit = yield* gather(harness.layer).pipe(Effect.exit);
+
+      expect(Exit.isFailure(exit)).toBe(true);
+
+      if (Exit.isFailure(exit)) {
+        expect(Cause.isDie(exit.cause)).toBe(true);
+        expect(Cause.pretty(exit.cause)).toContain("unexpected bug");
+      }
+    }),
+  );
 });

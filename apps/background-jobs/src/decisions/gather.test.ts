@@ -22,7 +22,7 @@ const document = (content: JSONContent[]): JSONContent => ({
 
 const memoryLayer = Layer.mergeAll(
   Layer.succeed(AgentMemory, {
-    entities: { page: () => Effect.succeed({ entity: "", facts: [] }) },
+    retrieve: () => Effect.succeed([]),
   } as never),
   Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(false) } as never),
   Layer.succeed(
@@ -48,6 +48,7 @@ describe("decision conversation gathering", () => {
       memoryLayer,
       Layer.succeed(PrismaService, {
         member: {
+          findFirst: () => Effect.succeed(null),
           findMany: ({ where }: { where: { deactivated?: boolean } }) =>
             Effect.succeed(where.deactivated === false ? roster : []),
         },
@@ -97,20 +98,30 @@ describe("decision conversation gathering", () => {
 
   it.effect("keeps recalled memory outside the root author's content and quote index", () => {
     const author = memberActorRow({ id: "author-1", user: { name: "Mira Holt" } });
+    const retrieve = vi.fn((_options: Parameters<AgentMemory["retrieve"]>[0]) =>
+      Effect.succeed([{ id: "memory-1" }]),
+    );
     const layer = Layer.mergeAll(
       memoryLayer,
-      Layer.succeed(AgentMemory, {
-        entities: {
-          page: () =>
-            Effect.succeed({
-              entity: "Workshop",
-              facts: [{ text: "The previous storage plan used red tubs." }],
-            }),
-        },
-      } as never),
+      Layer.succeed(AgentMemory, { retrieve } as never),
       Layer.succeed(PrismaService, {
-        member: { findMany: () => Effect.succeed([author.member]) },
-        team: { findFirst: () => Effect.succeed({ name: "Workshop" }) },
+        member: {
+          findMany: () => Effect.succeed([author.member]),
+          findFirst: () => Effect.succeed(author.member),
+        },
+        agentMemory: {
+          findMany: () =>
+            Effect.succeed([
+              {
+                id: "memory-1",
+                kind: "decision",
+                text: "The previous storage plan used red tubs.",
+                provenance: [
+                  { sourceKind: "post", observedAt: new Date("2026-08-12T18:00:00.000Z") },
+                ],
+              },
+            ]),
+        },
         ...noResources,
       } as never),
     );
@@ -124,22 +135,56 @@ describe("decision conversation gathering", () => {
       title: document([{ type: "text", text: "Storage plan" }]),
       content: document([{ type: "text", text: "Use sealed blue bins." }]),
     } as never;
+    const comments = [
+      {
+        id: "anchor-1",
+        author,
+        createdAt: new Date("2026-09-30T17:05:00.000Z"),
+        repliesToId: null,
+        reactions: [],
+        content: document([{ type: "text", text: "Approved Harbor for damaged parts." }]),
+      },
+      {
+        id: "later-1",
+        author,
+        createdAt: new Date("2026-09-30T17:06:00.000Z"),
+        repliesToId: null,
+        reactions: [],
+        content: document([{ type: "text", text: "The unrelated shelf needs cleaning." }]),
+      },
+    ] as never;
 
     return Effect.gen(function* () {
       const gathered = yield* gatherDecisionConversation({
         post,
-        comments: [],
-        anchorReplyId: Option.none(),
-        resolutionNote: Option.none(),
+        comments,
+        anchorReplyId: Option.some("anchor-1"),
+        resolutionNote: Option.some({
+          messageId: "note-1",
+          createdAt: "2026-09-30T18:00:00.000Z",
+          document: document([
+            { type: "text", text: "Harbor means sealed blue bins for November." },
+          ]),
+        }),
         requestedByMemberId: "author-1",
         referenceTime: "2026-09-30T18:00:00.000Z",
         timezone: "UTC",
       });
       const prepared = yield* prepareDecisionConversation(gathered);
 
-      expect(gathered.memoryContext).toBe(
-        "Background from memory:\n- Workshop: The previous storage plan used red tubs.",
+      expect(gathered.memoryContext).toContain("The previous storage plan used red tubs.");
+      expect(gathered.memoryContext).toContain("2026-08-12");
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.stringContaining("Approved Harbor for damaged parts."),
+        }),
       );
+      const query = retrieve.mock.calls[0]?.[0]?.query;
+
+      expect(query).toContain("Storage plan");
+      expect(query).toContain("Use sealed blue bins.");
+      expect(query).toContain("Harbor means sealed blue bins for November.");
+      expect(query).not.toContain("unrelated shelf");
       expect(gathered.messages[0]?.content).toEqual([
         { type: "text", text: "Use sealed blue bins.\n" },
       ]);
@@ -200,7 +245,7 @@ describe("decision conversation gathering", () => {
     );
     const layer = Layer.merge(
       Layer.succeed(PrismaService, {
-        member: { findMany: () => Effect.succeed([]) },
+        member: { findMany: () => Effect.succeed([]), findFirst: () => Effect.succeed(null) },
         team: { findFirst: () => Effect.succeed(null) },
         fileUpload: { findMany: findFiles },
         ...noResources,
@@ -275,7 +320,7 @@ describe("decision conversation gathering", () => {
     );
     const layer = Layer.merge(
       Layer.succeed(PrismaService, {
-        member: { findMany },
+        member: { findMany, findFirst: () => Effect.succeed(null) },
         team: { findFirst: () => Effect.succeed(null) },
         ...noResources,
       } as never),
@@ -380,7 +425,10 @@ describe("decision conversation gathering", () => {
     );
     const layer = Layer.merge(
       Layer.succeed(PrismaService, {
-        member: { findMany: vi.fn(() => Effect.succeed([])) },
+        member: {
+          findMany: vi.fn(() => Effect.succeed([])),
+          findFirst: () => Effect.succeed(null),
+        },
         team: { findMany: circles, findFirst: () => Effect.succeed(null) },
         ...noResources,
         teamMessageBoardPost: { findMany: posts },
@@ -553,7 +601,10 @@ describe("decision conversation gathering", () => {
       Effect.provide(
         Layer.merge(
           Layer.succeed(PrismaService, {
-            member: { findMany: vi.fn(() => Effect.succeed(options.fetchedMembers ?? [])) },
+            member: {
+              findMany: vi.fn(() => Effect.succeed(options.fetchedMembers ?? [])),
+              findFirst: () => Effect.succeed(null),
+            },
             team: { findFirst: () => Effect.succeed(null) },
             customEmoji: {
               findMany: vi.fn(() => Effect.succeed(options.customEmojiRows ?? [])),
@@ -676,7 +727,7 @@ describe("decision conversation gathering", () => {
     });
     const layer = Layer.merge(
       Layer.succeed(PrismaService, {
-        member: { findMany: memberFindMany },
+        member: { findMany: memberFindMany, findFirst: () => Effect.succeed(null) },
         team: { findFirst: () => Effect.succeed(null) },
         customEmoji: { findMany: customEmojiFindMany },
         ...noResources,
@@ -995,13 +1046,16 @@ describe("decision resource gathering", () => {
       Effect.provide(
         Layer.mergeAll(
           Layer.succeed(PrismaService, {
-            member: { findMany: vi.fn(() => Effect.succeed([])) },
+            member: {
+              findMany: vi.fn(() => Effect.succeed([])),
+              findFirst: () => Effect.succeed(null),
+            },
             team: { findFirst: () => Effect.succeed(null) },
             postResource: { findMany: postResource },
             connectorResource: { findMany: connectorResource },
           } as never),
           Layer.succeed(AgentMemory, {
-            entities: { page: () => Effect.succeed({ entity: "", facts: [] }) },
+            retrieve: () => Effect.succeed([]),
           } as never),
           Layer.succeed(PosthogService, {
             isFeatureEnabled: () => Effect.succeed(false),

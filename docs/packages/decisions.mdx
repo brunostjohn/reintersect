@@ -50,13 +50,25 @@ Only the first six non-video attachments per message participate. A derivative s
 that budget contributes the available marker or partial reading; the saved checkpoint remains
 frozen for the rest of that run.
 
-The existing related-memory lookup supplies at most 1,200 characters of `memoryContext` beside the
-conversation messages. `DECISION_MEMORY_CONTEXT_MAX_LENGTH` owns the shared schema and gather
-limit. This historical background can clarify names and references but is excluded
-from every member's authored content and quote index. It cannot establish a current choice,
-ownership, evidence, or review trigger by itself. Extraction must cite the original supplied
-messages or resource parts under their existing source rules. Composition does not receive this
-background directly. Memory retrieval, feature gates, scoping, and the text budget are unchanged.
+Related-memory gathering searches the conversation topic through `AgentMemory.retrieve`, using
+bounded title, post, and closeout text. The closeout includes the resolution note and the anchor
+reply, or the latest reply when no anchor is present. It requests at most 32 candidates without
+graph expansion, under the resolver's identity and the current circle and workspace scopes, and
+retains at most eight facts after revalidation and provenance filtering.
+The database rechecks those exact scopes, current status, expiry, and access after search. Memories
+with any provenance from the current post are excluded, including earlier generated Decisions.
+Each accepted memory must have earlier shared provenance outside private agent conversations and
+other circles; its ID, kind, observed date, and source kind accompany the complete fact.
+
+The optional lookup has a three-second budget and returns no background on timeout or a typed
+lookup failure. Whole facts and their metadata must fit within the existing 1,200-character
+`memoryContext` cap; oversized facts are skipped. `DECISION_MEMORY_CONTEXT_MAX_LENGTH` owns the
+shared schema and gather limit. Both memory feature gates still apply.
+This historical background sits beside the conversation messages and can clarify names and
+references, but is excluded from every member's authored content and quote index. It cannot
+establish a current choice, ownership, evidence, or review trigger by itself. Extraction must cite
+the supplied messages or resource parts under their existing source rules. Composition does not
+receive this background directly.
 
 Plain-text names in the existing projected messages can add active organization members to the
 directory. Decisions and memory tools share the same resolver: prefer exact display-name matches,

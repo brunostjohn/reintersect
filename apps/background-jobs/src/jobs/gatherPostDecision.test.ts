@@ -31,7 +31,7 @@ describe("GatherPostDecision", () => {
       const layer = Layer.mergeAll(
         createAllDbsLayer({ seed: true }),
         Layer.succeed(AgentMemory, {
-          entities: { page: () => Effect.succeed({ entity: "", facts: [] }) },
+          retrieve: () => Effect.succeed([]),
         } as never),
         Layer.succeed(DecisionPipelineScheduler, {
           scheduleExtraction,

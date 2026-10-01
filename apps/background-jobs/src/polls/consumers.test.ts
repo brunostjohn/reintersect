@@ -86,10 +86,13 @@ const fixture = () => {
       forSubject: () => ({ capture: () => Effect.void }),
     } as never),
     Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(false) } as never),
-    Layer.succeed(AgentMemory, {} as never),
+    Layer.succeed(AgentMemory, { retrieve: () => Effect.succeed([]) } as never),
     Layer.succeed(PrismaService, {
       poll: { findMany: findPolls },
-      member: { findMany: () => Effect.succeed([{ id: "member-1", user: author.member?.user }]) },
+      member: {
+        findFirst: () => Effect.succeed({ id: "member-1", userId: "user-1" }),
+        findMany: () => Effect.succeed([{ id: "member-1", user: author.member?.user }]),
+      },
       memberAgentConversation: { findFirst: () => Effect.succeed(null) },
       call: { findFirst: () => Effect.succeed(null) },
       teamMessageBoardPost: {
