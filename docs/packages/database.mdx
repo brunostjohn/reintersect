@@ -218,6 +218,12 @@ same 63-byte reason as `AgentTask_*`. The sandbox row gained two nullable column
 reload. There is no separate terminal cap column: `previewMaxUntil` is already the runtime-session
 cap and doubles as the hard limit on how long a terminal can keep the sandbox awake.
 
+`MemberAgentConversationAssistantMessage` uses `(conversationId, createdAt DESC, id ASC)` for latest-
+message lookups, replacing the conversation-only index. Prisma records the key directions but cannot
+represent PostgreSQL `NULLS FIRST` or `NULLS LAST`; migration
+`20261017120000_agent_assistant_message_order_index` keeps the explicit clauses matching Zero's
+ordering. Both sort fields are required, so null placement does not change stored-row order.
+
 ## Prisma schema layout
 
 The root schema is `prisma/schema.prisma`, with domain model files under `prisma/*.prisma`.

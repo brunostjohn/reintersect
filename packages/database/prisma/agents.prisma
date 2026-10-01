@@ -517,7 +517,7 @@ model MemberAgentConversationAssistantMessage {
   attachments           MemberAgentConversationAttachment[]      @relation("AgentAssistantMessageAttachments")
   agentMemoryProvenance AgentMemoryProvenance[]
 
-  @@index([conversationId])
+  @@index([conversationId, createdAt(sort: Desc), id(sort: Asc)])
   @@index([triggeredById])
 }
 
