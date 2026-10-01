@@ -8,7 +8,15 @@ import { isConversationGenerating } from "$lib/components/agents/model";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { hasUnreadResponse, isResponseRead } from "./unreadResponse";
 
-type Conversation = QueryResultType<typeof queries.ai.conversations>[number];
+type Conversation = Pick<
+  QueryResultType<typeof queries.ai.conversations>[number],
+  | "id"
+  | "readStates"
+  | "lastRespondedAt"
+  | "lastRespondedById"
+  | "ongoingStreamId"
+  | "generationRequestedAt"
+>;
 
 export type UnreadVariant = "self" | "other";
 

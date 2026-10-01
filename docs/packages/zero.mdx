@@ -542,8 +542,10 @@ at that point; later sections do not produce another page impression.
 `queries.ai.unfinishedConversations({ since })` feeds the empty state on `/agents`. It walks the
 caller's `memberAgentConversationParticipant` rows newer than `since` (an epoch-millis filter the
 dashboard pins to the start of the local day minus fourteen days, so the hash stays stable per
-day), keeps only accessible top-level conversations, and embeds the usual conversation relations
-plus `codingSandbox -> repositories` through `withCodingRelated`. Ranking (running, failed, open
+day), keeps only accessible top-level conversations, and embeds the caller's read state and
+`codingSandbox -> repositories` through `withCodingRelated`. Its outer conversation existence
+check uses `flip: false` to start from the caller's indexed participation rows. Owner profiles,
+share details, mute state, and initiation events are not consumed by these suggestions. Ranking (running, failed, open
 pull request, open todos), the four-row cap, and dismissals are presentation logic in the
 dashboard's `newConversation/engine`; the query only scopes and orders. Note the coding relation
 ships repository and sandbox identifiers to every member who can read the conversation.
@@ -566,7 +568,10 @@ metadata and models without fanning out transcript queries.
 The sidebar's initial query fetches eleven conversations: ten displayed rows and one overflow
 row for the See more link. Its preload uses the same helper and limit. An active conversation
 outside the displayed ten uses a separate singular query; the full conversation list keeps its
-own paginated query.
+own paginated query. `ai.sidebarConversations` keeps its conversation access check parent-driven
+with `flip: false`. Its embedded conversation carries read/mute/initiation state plus at most one
+raw member grant and one raw circle grant, sufficient for the shared icon. It does not hydrate
+owner or share profiles. The full list and lazy sharing dialog retain their detailed queries.
 
 `AGENT_CONVERSATION_EVENTS_PAGE_SIZE` is 30. Destination loading and transcript prefetching
 both use `getInitialAgentConversationEventPageQuery`, preserving the exact query identity.

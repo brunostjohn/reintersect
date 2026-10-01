@@ -33,7 +33,9 @@
   import { testIdProps } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLLIElement> {
-    agent: QueryResultType<typeof queries.ai.conversations>[number];
+    agent: NonNullable<
+      QueryResultType<typeof queries.ai.sidebarConversations>[number]["conversation"]
+    >;
   }
 
   const { agent, class: className, ...rest }: Props = $props();

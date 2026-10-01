@@ -711,6 +711,70 @@ describe("ai seeded shared conversations", () => {
 
 describe("ai.sidebarConversations", () => {
   it.effect(
+    "keeps sidebar status and bounded share presence without profiles",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+
+        yield* seedParticipant({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID });
+        yield* grantMemberShare({ conversationId, memberId: AUSTIN_MEMBER_ID });
+        yield* grantCircleShare({ conversationId, teamId: FRENS_TEAM_ID });
+        yield* db.memberAgentConversationRead.create({
+          data: { conversationId, memberId: BRUNO_MEMBER_ID, lastReadAt: at(5) },
+        });
+        yield* db.memberAgentConversationMute.create({
+          data: { conversationId, memberId: BRUNO_MEMBER_ID },
+        });
+        yield* seedSystemEvent({
+          conversationId,
+          sortPath: "a0",
+          kind: "agent_initiation",
+          data: {},
+        });
+
+        const rows = yield* runZQL(
+          aiQueries.sidebarConversations.fn({
+            args: { limit: 11, dir: "backward" },
+            ctx: brunoContext,
+          }),
+        );
+        const conversation = rows.find(
+          (row) => row.conversationId === conversationId,
+        )?.conversation;
+
+        expect(conversation?.readStates?.lastReadAt).toBe(at(5).getTime());
+        expect(conversation?.mutes?.memberId).toBe(BRUNO_MEMBER_ID);
+        expect(conversation?.systemEvents?.kind).toBe("agent_initiation");
+        expect(conversation?.sharedWithMembers).toHaveLength(1);
+        expect(conversation?.sharedWithCircles).toHaveLength(1);
+        expect(conversation?.sharedWithMembers[0]).not.toHaveProperty("member");
+        expect(conversation?.sharedWithCircles[0]).not.toHaveProperty("team");
+        expect(conversation).not.toHaveProperty("member");
+
+        const unfinished = yield* unfinishedConversations(brunoContext, at(0));
+        const suggestion = unfinished.find(
+          (row) => row.conversationId === conversationId,
+        )?.conversation;
+
+        expect(suggestion?.readStates?.lastReadAt).toBe(at(5).getTime());
+        expect(suggestion).not.toHaveProperty("member");
+        expect(suggestion).not.toHaveProperty("mutes");
+        expect(suggestion).not.toHaveProperty("systemEvents");
+        expect(suggestion).not.toHaveProperty("sharedWithCircles");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "orders by the caller's participation, not conversation activity",
     () =>
       Effect.gen(function* () {
@@ -955,9 +1019,8 @@ describe("ai.unfinishedConversations", () => {
 
         expect(ids).not.toContain(unshared);
         expect(ids).toContain(shared);
-        expect(sharedRow?.conversation?.sharedWithMembers?.map(({ memberId }) => memberId)).toEqual(
-          [FABIA_MEMBER_ID],
-        );
+        expect(sharedRow?.conversation?.id).toBe(shared);
+        expect(sharedRow?.conversation).not.toHaveProperty("sharedWithMembers");
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

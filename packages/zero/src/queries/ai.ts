@@ -12,6 +12,7 @@ import {
   hasAccessToTeam,
   paginateOptional,
   WithPagination,
+  withAgentInitiation,
   withCodingRelated,
   withConversationFilter,
   withConversationRelated,
@@ -171,10 +172,19 @@ export const aiQueries = {
       paginateOptional(
         builder.memberAgentConversationParticipant
           .where("memberId", "=", ctx.memberId)
-          .whereExists("conversation", (conversation) =>
-            accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+          .whereExists(
+            "conversation",
+            (conversation) =>
+              accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+            { flip: false },
           )
-          .related("conversation", withConversationRelated(ctx)),
+          .related("conversation", (conversation) =>
+            withAgentInitiation(conversation)
+              .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
+              .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
+              .related("sharedWithMembers", (share) => share.limit(1))
+              .related("sharedWithCircles", (share) => share.limit(1)),
+          ),
         {
           limit,
           dir,
@@ -189,11 +199,18 @@ export const aiQueries = {
       builder.memberAgentConversationParticipant
         .where("memberId", "=", ctx.memberId)
         .where("lastParticipatedAt", ">=", since)
-        .whereExists("conversation", (conversation) =>
-          accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+        .whereExists(
+          "conversation",
+          (conversation) =>
+            accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+          { flip: false },
         )
         .related("conversation", (conversation) =>
-          withCodingRelated(withConversationRelated(ctx)(conversation)),
+          withCodingRelated(
+            conversation.related("readStates", (read) =>
+              read.where("memberId", "=", ctx.memberId).one(),
+            ),
+          ),
         )
         .orderBy("lastParticipatedAt", "desc")
         .orderBy("id", "desc")

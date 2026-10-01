@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { mutators, type queries } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 
-type Conversation = QueryResultType<typeof queries.ai.conversations>[number];
+type Conversation = Pick<QueryResultType<typeof queries.ai.conversations>[number], "id" | "mutes">;
 
 class ConversationMuteState {
   #z = useZero();
