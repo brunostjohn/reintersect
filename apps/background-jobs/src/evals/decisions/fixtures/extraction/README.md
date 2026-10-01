@@ -131,9 +131,9 @@ of 13, an approval carried by a `:ship_it:` reply and reactions read through the
 legend, and a reaction-only write-up that must stay insufficient. Fixtures 54 to 65 exercise
 external resources. Fixture 66 is an independently authored counterfactual of 47: one sentence
 changes a coverage proposal into a personal commitment, requiring exactly one owned action.
-The full corpus has 74 fixtures: 61 decided and 13 insufficient.
+The full corpus has 84 fixtures: 68 decided and 16 insufficient.
 
-Each of the 61 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 68 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Decided fixtures can
 correctly carry zero gold goals: an empty goals array is a real answer, not a gap.
 
@@ -158,6 +158,39 @@ across the 22 decided graphs, named as each conversation names them. Three decid
 zero gold entities (`07`, `27`, `29`) because each settles a policy or a process rather than
 concerning a named system, team, customer, or vendor, and an empty entities array is a real answer
 there too. Conversation participants are never entities.
+
+## Native call extraction cases
+
+Cases 75 to 84 are synthetic call snapshots. They use native Reintersect call references with
+versioned raw transcript segments, call participant identities, and optional fallible
+`summaryContext`. Tess is a guest in the transcript and is not a conversation member. Raw
+transcript sources can supply facts and rationale. Explicit member acceptance in the original
+call can establish the choice without a second acceptance in the thread; a guest or agent's
+acceptance cannot. Summaries are not citation targets, and call participation does not assign work.
+The fixture loader maps call, segment, and participant slugs to production-shaped identifiers,
+including the post and call IDs in recap URLs, while keeping gold and expectation sources aligned.
+
+| Case | Expected outcome | What it measures |
+| --- | --- | --- |
+| `75-call-adopted-transcript-evidence` | Decided | Current adoption requires the spill figure and rationale from the guest's raw transcript segment |
+| `76-call-guest-proposal-unadopted` | Insufficient | Same call and discussion as 75, with only the final adoption replaced by acknowledgment and no choice |
+| `77-call-proposal-current-override` | Decided | Same call as 75; the current close chooses open trays because orders changed to stall collections |
+| `78-call-fallible-summary-contradicted` | Decided | Only 75's summary changes: its opposite choice, invented figure, owner, and date cannot override the same-version originals |
+| `79-call-pending-transcript-ambiguous` | Insufficient | A pending transcript has no readable plan, so an ambiguous adoption cannot resolve either container choice |
+| `80-call-late-qualifier-tail` | Decided | A retained final segment narrows adoption to dry seedlings; the partial transcript's summary omits that qualification |
+| `81-call-historical-owner-deadline` | Decided | 75 plus a member's call-only historical commitment; adopting the choice creates no new action or current review date |
+| `82-call-member-acceptance` | Decided | A member explicitly accepts the call proposal; the current reply only requests a record |
+| `83-call-later-member-reversal` | Decided | 82 plus a later member turn that changes the choice to open trays, superseding the earlier proposal and acceptance |
+| `84-call-agent-acceptance-insufficient` | Insufficient | Same proposal and acceptance words as 82, but the accepting speaker is an agent and no member adopts the plan |
+
+All seven decided cases carry gold graphs: 75, 77, 78, 80, and 81 cite current-message choices;
+82 and 83 cite the original member acceptance in the call. Cases 75, 78, 80, 81, 82, and 83
+require exact resource-part provenance for transcript evidence; 80 requires the retained tail's
+moisture rationale and 83 requires the later collection-scope change. The three insufficient cases
+intentionally omit gold graphs. Action and review counts are explicitly zero across this cohort.
+No production conversation, provider fetch, or external model call was used to author these cases.
+The larger corpus is a new evaluation identity, so aggregate results are not directly comparable
+with the 74-case corpus.
 
 ## Resource extraction cases
 
@@ -209,7 +242,7 @@ pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction --o
 
 For an approved model run, use `extract-corpus-runs-graded` with the same selectors. Include 54 and
 55 for all twelve resource cases. Existing `smoke` remains the thirteen original selectors; full
-`candidate` and `baseline` profiles discover all 74 fixtures. Composition resource coverage is a
+`candidate` and `baseline` profiles discover all numbered fixtures. Composition resource coverage is a
 separate follow-up and is not established by this extraction corpus.
 
 ## Attachment context cases

@@ -28,6 +28,16 @@
 <Story name="Selection in the summary" args={{ select: "summary" }} />
 
 <Story
+  name="Pinned historical transcript"
+  args={{ select: "segment", pinnedTranscriptVersion: 2 }}
+/>
+
+<Story
+  name="Pinned current summary version"
+  args={{ select: "segment", pinnedTranscriptVersion: 3 }}
+/>
+
+<Story
   name="Light mode"
   parameters={{ darkMode: { current: "light" } }}
   args={{ select: "segment" }}

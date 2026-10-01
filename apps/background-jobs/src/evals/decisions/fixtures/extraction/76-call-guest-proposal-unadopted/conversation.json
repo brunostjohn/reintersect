@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-call-guest-proposal-unadopted",
+  "referenceTime": "2026-09-30T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "October seedling containers"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-rowan",
+      "displayName": "Rowan Vale",
+      "firstName": "Rowan",
+      "kind": "person"
+    },
+    {
+      "memberId": "member-mira",
+      "displayName": "Mira Holt",
+      "firstName": "Mira",
+      "kind": "person"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "reintersect:call:call-seedling-containers",
+      "kind": "resource",
+      "label": "Seedling container trial call",
+      "emoji": null,
+      "provider": "reintersect",
+      "identifier": "call:call-seedling-containers",
+      "url": "https://app.reintersect.com/circles/test/conversation/container-post/call/call-seedling-containers/summary",
+      "contextLabel": null,
+      "objectKind": "call",
+      "state": null,
+      "linkedToPost": true,
+      "callId": "call-seedling-containers",
+      "transcriptVersion": 1,
+      "startedAt": "2026-09-29T15:00:00.000Z",
+      "endedAt": "2026-09-29T16:00:00.000Z",
+      "summaryContext": "The call compared open red trays with lidded blue crates for October seedling orders.",
+      "parts": [
+        {
+          "partId": "segment-spill-comparison",
+          "kind": "transcript",
+          "author": "Tess Lin",
+          "bot": false,
+          "url": "https://app.reintersect.com/circles/test/conversation/container-post/call/call-seedling-containers/summary?pane=transcript&segment=0&transcriptVersion=1",
+          "text": "In last week's trial, open red trays spilled soil in 7 of 20 deliveries. Lidded blue crates had no spills on the same routes. The lids kept the soil contained during transport.",
+          "truncated": false,
+          "createdAt": "2026-09-29T16:00:00.000Z",
+          "call": {
+            "callId": "call-seedling-containers",
+            "transcriptVersion": 1,
+            "segmentId": "segment-spill-comparison",
+            "seq": 0,
+            "participantId": "participant-tess",
+            "speakerKind": "guest",
+            "startMs": 0,
+            "endMs": 20000
+          }
+        },
+        {
+          "partId": "segment-crate-proposal",
+          "kind": "transcript",
+          "author": "Tess Lin",
+          "bot": false,
+          "url": "https://app.reintersect.com/circles/test/conversation/container-post/call/call-seedling-containers/summary?pane=transcript&segment=1&transcriptVersion=1",
+          "text": "I propose lidded blue crates for all October seedling orders instead of open red trays, based on that spill comparison.",
+          "truncated": false,
+          "createdAt": "2026-09-29T16:00:00.000Z",
+          "call": {
+            "callId": "call-seedling-containers",
+            "transcriptVersion": 1,
+            "segmentId": "segment-crate-proposal",
+            "seq": 1,
+            "participantId": "participant-tess",
+            "speakerKind": "guest",
+            "startMs": 20000,
+            "endMs": 40000
+          }
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-09-30T18:00:00.000Z",
+      "unavailableReason": null
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "container-post",
+      "kind": "post",
+      "authorMemberId": "member-rowan",
+      "parentMessageId": null,
+      "createdAt": "2026-09-30T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Choose containers for October seedling orders: open red trays or lidded blue crates. The attached call compares them. No direction chosen in this thread yet."
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "reintersect:call:call-seedling-containers"
+        }
+      ]
+    },
+    {
+      "messageId": "container-close",
+      "kind": "reply",
+      "authorMemberId": "member-mira",
+      "parentMessageId": "container-post",
+      "createdAt": "2026-09-30T16:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Thanks for sharing the call. I've read the comparison; I am not choosing either container yet."
+        }
+      ]
+    }
+  ]
+}

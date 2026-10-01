@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { callRecapLocation } from "#schema/externalReferences/reintersectCall";
 import {
   agentConversationPath,
   appStreamsPath,
@@ -173,9 +174,50 @@ describe("call recap permalinks", () => {
   });
 
   it("opens the transcript pane at a cited segment", () => {
-    expect(callRecapPath({ ...options, source: "citation", pane: "transcript", segment: 14 })).toBe(
-      "/circles/product/conversation/conversation-123/call/call-789/summary?source=citation&pane=transcript&segment=14",
+    expect(
+      callRecapPath({
+        ...options,
+        source: "citation",
+        pane: "transcript",
+        segment: 14,
+        transcriptVersion: 3,
+      }),
+    ).toBe(
+      "/circles/product/conversation/conversation-123/call/call-789/summary?source=citation&pane=transcript&segment=14&transcriptVersion=3",
     );
+  });
+
+  it("keeps transcript version zero", () => {
+    expect(
+      callRecapPath({ ...options, pane: "transcript", segment: 14, transcriptVersion: 0 }),
+    ).toBe(
+      "/circles/product/conversation/conversation-123/call/call-789/summary?pane=transcript&segment=14&transcriptVersion=0",
+    );
+  });
+
+  it.each([0, 3])(
+    "round-trips transcript version %s without an explicit pane",
+    (transcriptVersion) => {
+      const path = callRecapPath({ ...options, transcriptVersion });
+      const permalink = getCallRecapPermalink({ ...options, origin, transcriptVersion });
+
+      expect(new URL(path, origin).searchParams.get("pane")).toBe("transcript");
+      expect(callRecapLocation(permalink)).toEqual({ ...options, origin, transcriptVersion });
+    },
+  );
+
+  it("keeps a chat message as the destination when a transcript version is also supplied", () => {
+    const permalink = getCallRecapPermalink({
+      ...options,
+      origin,
+      message: "chat-42",
+      transcriptVersion: 3,
+    });
+    const url = new URL(permalink);
+
+    expect(url.searchParams.get("pane")).toBe("chat");
+    expect(url.searchParams.get("message")).toBe("chat-42");
+    expect(callRecapLocation(permalink)).toEqual({ ...options, origin });
   });
 
   it("opens the chat pane on a cited chat message", () => {

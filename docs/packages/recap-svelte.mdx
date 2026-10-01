@@ -53,6 +53,17 @@ leaves instead, so the guest page evaluates only what it renders:
   too. A summary clip takes the first unit's target and one line per `data-recap-text` field in
   the selection, snapped to word boundaries.
 
+`recapCopy` normally writes structured call clips with the recap's identity. Its optional
+`payloadOf({ clips, call, text })` callback receives every clip in the selection and the source call,
+then returns the HTML and plain text for the clipboard. The dashboard uses it when a Decision
+citation opens a historical transcript: transcript clips remain plain and link to their pinned
+version. Summary-only and chat-only selections keep quote-native identity without carrying the
+transcript pin. A mixed selection containing historical transcript text becomes plain quote blocks
+with each source URL as its visible link text, so agent-prompt paste targets retain the selected
+words and links even when they do not support structured call clips. Reply is hidden only for
+selections containing historical transcript text. Selecting a current summary time chip switches
+the transcript to that summary's version.
+
 Inside the package, files import their siblings directly and reach other workspace packages only
 through leaves: the `@reintersect/ui/components/*` components, `@reintersect/ui/utils`,
 `./isMobile`, `./overflowFade` and `./customEmojiImage`,

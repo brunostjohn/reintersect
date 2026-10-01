@@ -26,7 +26,7 @@ export const ProvenanceMessageSourceSchema = Schema.Struct({
   quote: Schema.NullOr(NonEmptyText),
 });
 
-export const ProvenanceResourceSourceSchema = Schema.Struct({
+const ProvenanceExternalResourceSourceSchema = Schema.Struct({
   kind: Schema.Literal("resource"),
   provider: ProvenanceResourceProviderSchema,
   ref: NonEmptyText,
@@ -49,6 +49,32 @@ export const ProvenanceResourceSourceSchema = Schema.Struct({
   ),
 });
 
+export const ProvenanceCallMetadataSchema = Schema.Struct({
+  callId: NonEmptyText,
+  transcriptVersion: Schema.Int.pipe(Schema.nonNegative()),
+  segmentId: NonEmptyText,
+  seq: Schema.Int.pipe(Schema.nonNegative()),
+  participantId: NonEmptyText,
+  speakerKind: Schema.Literal("member", "guest", "agent"),
+  startMs: Schema.Int.pipe(Schema.nonNegative()),
+  endMs: Schema.Int.pipe(Schema.nonNegative()),
+}).pipe(Schema.filter(({ startMs, endMs }) => endMs >= startMs));
+
+export const ProvenanceCallResourceSourceSchema = Schema.Struct({
+  ...ProvenanceExternalResourceSourceSchema.fields,
+  provider: Schema.Literal("reintersect"),
+  part: Schema.Struct({
+    ...ProvenanceExternalResourceSourceSchema.fields.part.fields,
+    kind: Schema.Literal("transcript"),
+    call: ProvenanceCallMetadataSchema,
+  }),
+});
+
+export const ProvenanceResourceSourceSchema = Schema.Union(
+  ProvenanceExternalResourceSourceSchema,
+  ProvenanceCallResourceSourceSchema,
+);
+
 export const ProvenanceSourceSchema = Schema.Union(
   ProvenanceMessageSourceSchema,
   ProvenanceResourceSourceSchema,
@@ -68,6 +94,9 @@ export const ProvenanceMarksSchema = Schema.mutable(Schema.Array(ProvenanceMarkS
 export type ProvenanceMessageSourceKind = typeof ProvenanceMessageSourceKindSchema.Type;
 export type ProvenanceResourcePartKind = typeof ProvenanceResourcePartKindSchema.Type;
 export type ProvenanceMessageSource = typeof ProvenanceMessageSourceSchema.Type;
+export type ProvenanceCallMetadata = typeof ProvenanceCallMetadataSchema.Type;
+export type ProvenanceCallResourceSource = typeof ProvenanceCallResourceSourceSchema.Type;
+export type ProvenanceExternalResourceSource = typeof ProvenanceExternalResourceSourceSchema.Type;
 export type ProvenanceResourceSource = typeof ProvenanceResourceSourceSchema.Type;
 export type ProvenanceSource = typeof ProvenanceSourceSchema.Type;
 export type ProvenanceSourceKind = ProvenanceSource["kind"];

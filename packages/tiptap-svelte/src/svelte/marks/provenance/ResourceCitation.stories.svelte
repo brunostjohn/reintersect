@@ -20,6 +20,8 @@
 <Story name="Query error" args={{ state: "error" }} />
 
 <Story name="Web page" args={{ state: "web" }} />
+<Story name="Call transcript" args={{ state: "call" }} />
+<Story name="Call transcript with unknown speaker" args={{ state: "call-unknown-speaker" }} />
 
 <Story name="Wrapped citation" asChild>
   <div class="w-72">

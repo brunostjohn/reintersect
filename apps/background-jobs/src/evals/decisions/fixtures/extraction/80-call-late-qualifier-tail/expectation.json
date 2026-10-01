@@ -1,0 +1,54 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [
+    "October",
+    "dry",
+    ["freshly watered", "freshly-watered"],
+    ["lidded blue", "blue crates", "blue-crate"],
+    ["open red", "red trays", "red-tray"]
+  ],
+  "requiredEvidenceIncludes": [
+    ["7 of 20", "7 out of 20", "seven of twenty", "seven out of twenty", "35%", "35 percent"],
+    "moisture"
+  ],
+  "requiredResourceEvidence": [
+    {
+      "referenceId": "reintersect:call:call-seedling-containers",
+      "partId": "segment-spill-comparison",
+      "statementIncludes": [
+        "7 of 20",
+        "7 out of 20",
+        "seven of twenty",
+        "seven out of twenty",
+        "35%",
+        "35 percent"
+      ]
+    },
+    {
+      "referenceId": "reintersect:call:call-seedling-containers",
+      "partId": "segment-moisture-qualification",
+      "statementIncludes": "moisture"
+    }
+  ],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "dry"
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["freshly watered", "freshly-watered"]
+    },
+    {
+      "disposition": "superseded",
+      "statementIncludes": ["all October", "all seedling", "all orders", "unconditional"]
+    }
+  ]
+}

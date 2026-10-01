@@ -1,4 +1,4 @@
-import type { DecisionConversation } from "@reintersect/decisions";
+import type { DecisionCallReference, DecisionConversation } from "@reintersect/decisions";
 import type { DecisionEvalExpectation } from "#evals/decisions/extraction/assertions";
 import type { GoldDecisionGraph } from "#evals/decisions/graph/gold";
 import { describe, expect, it } from "vitest";
@@ -95,6 +95,150 @@ describe("deterministicDecisionEvalId", () => {
 });
 
 describe("mapDecisionFixtureIdentifiers", () => {
+  it("maps native call identities, links, and evidence without turning participants into members", () => {
+    const name = "75-native-call.json";
+    const mapId = (id: string) => deterministicDecisionEvalId(name, id);
+    const referenceId = "reintersect:call:call-one";
+    const url =
+      "https://app.reintersect.com/circles/test/conversation/post-one/call/call-one/summary";
+    const call = {
+      callId: "call-one",
+      transcriptVersion: 2,
+      segmentId: "segment-one",
+      seq: 9,
+      participantId: "participant-guest",
+      speakerKind: "guest",
+      startMs: 100,
+      endMs: 200,
+    } as const;
+    const resource = {
+      referenceId,
+      kind: "resource",
+      provider: "reintersect",
+      objectKind: "call",
+      identifier: "call:call-one",
+      url,
+      label: "Planning call",
+      emoji: null,
+      contextLabel: null,
+      state: null,
+      linkedToPost: true,
+      callId: call.callId,
+      transcriptVersion: call.transcriptVersion,
+      startedAt: null,
+      endedAt: conversation.referenceTime,
+      summaryContext: "A generated synopsis.",
+      parts: [
+        {
+          partId: call.segmentId,
+          kind: "transcript",
+          author: "Guest One",
+          bot: false,
+          url: `${url}?pane=transcript&segment=9&transcriptVersion=2`,
+          text: "The trial had seven spills.",
+          truncated: false,
+          createdAt: conversation.referenceTime,
+          call,
+        },
+        {
+          partId: "segment-two",
+          kind: "transcript",
+          author: null,
+          bot: false,
+          url: null,
+          text: "Use closed crates.",
+          truncated: false,
+          createdAt: conversation.referenceTime,
+          call: { ...call, segmentId: "segment-two", seq: 10 },
+        },
+      ],
+      coverage: "complete",
+      omittedKinds: [],
+      capturedAt: conversation.referenceTime,
+      unavailableReason: null,
+    } satisfies DecisionCallReference;
+    const source = { referenceId, partId: call.segmentId };
+    const mapped = mapDecisionFixtureIdentifiers({
+      name,
+      conversation: {
+        ...conversation,
+        references: [resource],
+        title: [{ type: "reference", kind: "resource", referenceId }],
+        messages: [
+          {
+            ...conversation.messages[0],
+            content: [{ type: "reference", kind: "resource", referenceId }],
+          },
+        ],
+      },
+      expectation: {
+        ...expectation,
+        requiredResourceEvidence: [{ ...source, statementIncludes: "seven" }],
+      },
+      goldGraph: {
+        ...goldGraph,
+        decision: { ...goldGraph.decision, resourceSources: [source] },
+        evidence: [
+          {
+            key: "spills",
+            statement: "The trial had seven spills.",
+            kind: "metric",
+            sourceMessageIds: [],
+            contributorMemberIds: [],
+            resourceSources: [source],
+          },
+        ],
+      },
+    });
+    const mappedSource = {
+      referenceId: `reintersect:call:${mapId(call.callId)}`,
+      partId: mapId(call.segmentId),
+    };
+    const mappedUrl = `https://app.reintersect.com/circles/test/conversation/${mapId("post-one")}/call/${mapId(call.callId)}/summary`;
+
+    expect(mapped.conversation.references?.[0]).toMatchObject({
+      referenceId: mappedSource.referenceId,
+      identifier: `call:${mapId(call.callId)}`,
+      callId: mapId(call.callId),
+      url: mappedUrl,
+      summaryContext: resource.summaryContext,
+      parts: [
+        {
+          partId: mappedSource.partId,
+          author: "Guest One",
+          text: resource.parts[0].text,
+          url: `${mappedUrl}?pane=transcript&segment=9&transcriptVersion=2`,
+          call: {
+            ...call,
+            callId: mapId(call.callId),
+            segmentId: mappedSource.partId,
+            participantId: mapId(call.participantId),
+          },
+        },
+        {
+          partId: mapId("segment-two"),
+          url: null,
+          call: { segmentId: mapId("segment-two"), participantId: mapId(call.participantId) },
+        },
+      ],
+    });
+    expect(mapped.conversation.title[0]).toMatchObject({ referenceId: mappedSource.referenceId });
+    expect(mapped.conversation.messages[0]?.content[0]).toMatchObject({
+      referenceId: mappedSource.referenceId,
+    });
+    expect(mapped.conversation.members).toHaveLength(2);
+    expect(mapped.conversation.members.map(({ memberId }) => memberId)).not.toContain(
+      mapId(call.participantId),
+    );
+    expect(mapped.expectation.requiredResourceEvidence?.[0]).toEqual({
+      ...mappedSource,
+      statementIncludes: "seven",
+    });
+    expect(mapped.goldGraph?.decision.resourceSources).toEqual([mappedSource]);
+    expect(mapped.goldGraph?.evidence[0]?.resourceSources).toEqual([mappedSource]);
+    expect(mapped.goldGraph?.decision.sourceMessageIds).toEqual([mapId("reply-one")]);
+  });
+
   it("preserves canonical resource IDs across segments, expectations, and gold while mapping internal references", () => {
     const referenceId = "web:https://example.com/guide";
     const resource = {

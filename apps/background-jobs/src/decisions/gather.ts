@@ -11,7 +11,9 @@ import {
   projectDocumentSegments,
 } from "@reintersect/tiptap/isomorphic/projection";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { budgetDecisionCallReferences } from "#decisions/callParts";
 import { loadDecisionAttachmentContexts } from "#decisions/gatherAttachments";
+import { loadDecisionCallReferences } from "#decisions/gatherCalls";
 import { gatherDecisionMembers } from "#decisions/gatherMembers";
 import { gatherRelatedMemories } from "#decisions/gatherMemories";
 import {
@@ -156,12 +158,24 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     postId: post.id,
     projectedSegments,
   });
+  const callRead = yield* loadDecisionCallReferences({
+    organizationId: post.team.orgId,
+    postId: post.id,
+    teamId: post.teamId,
+    requestedByMemberId,
+    referenceTime,
+  });
+  const callMetadata = budgetDecisionCallReferences({ references: callRead.references, room: 0 });
   const resourceMetadata = budgetDecisionResourceReferences({
     resources: resourceRead.resources,
     room: 0,
     capturedAt: referenceTime,
   });
-  const references = [...objectReferences.references, ...resourceMetadata.references];
+  const references = [
+    ...objectReferences.references,
+    ...resourceMetadata.references,
+    ...callMetadata.references,
+  ];
   const referencesByKey = HashMap.fromIterable(
     Array.map(references, (reference) => [decisionObjectReferenceKey(reference), reference]),
   );
@@ -269,6 +283,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     ...(ambiguousMemberNames.length > 0 ? { ambiguousMemberNames } : {}),
     references,
     messages,
+    ...(callRead.omitted ? { callsOmitted: true } : {}),
     ...Option.match(memoryContext, {
       onNone: () => ({}),
       onSome: (context) => ({ memoryContext: context }),
@@ -284,15 +299,24 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       }),
     }),
   };
+  const materialRoom = DECISION_CONVERSATION_MAX_LENGTH - JSON.stringify(baseConversation).length;
+  const callBudget = budgetDecisionCallReferences({
+    references: callRead.references,
+    room: materialRoom,
+  });
   const resourceBudget = budgetDecisionResourceReferences({
     resources: resourceRead.resources,
-    room: DECISION_CONVERSATION_MAX_LENGTH - JSON.stringify(baseConversation).length,
+    room: materialRoom - callBudget.used,
     capturedAt: referenceTime,
   });
   yield* annotateDecisionResourceBudget(resourceBudget);
   const unvalidatedConversation = {
     ...baseConversation,
-    references: [...objectReferences.references, ...resourceBudget.references],
+    references: [
+      ...objectReferences.references,
+      ...resourceBudget.references,
+      ...callBudget.references,
+    ],
   };
   const encodedLength = JSON.stringify(unvalidatedConversation).length;
 

@@ -20,6 +20,7 @@
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
   import { watch } from "runed";
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -40,6 +41,7 @@
   import RecapMenu from "./RecapMenu.svelte";
   import RecapSelectionToolbar from "./RecapSelectionToolbar.svelte";
   import RecapShare from "./RecapShare.svelte";
+  import { recapClipsClipboardPayload } from "./recapClipboard";
   import { recapCrumb } from "./recapCrumb";
   import { copyRecapMarkdown } from "./recapExport";
   import { followUpGuests, followUpMessage } from "./recapFollowUp";
@@ -70,6 +72,7 @@
     focusSeq: number | undefined;
     focusMessageId: string | undefined;
     focusItem: CallSummaryTarget | undefined;
+    pinnedTranscriptVersion?: number;
     summaryView: RecapSummaryView;
   }
 
@@ -82,6 +85,7 @@
     focusSeq,
     focusMessageId,
     focusItem,
+    pinnedTranscriptVersion,
     summaryView,
   }: Props = $props();
 
@@ -96,6 +100,11 @@
     $state.raw<ZeroVirtualListController<CallRecapSegmentRow, SegmentStartRow>>();
   let chatList = $state.raw<ZeroVirtualListController<CallRecapChatMessageRow, MessageStartRow>>();
   let copyRoot = $state<HTMLDivElement>();
+  let activePinnedTranscriptVersion = $state(untrack(() => pinnedTranscriptVersion));
+
+  $effect(() => {
+    activePinnedTranscriptVersion = pinnedTranscriptVersion;
+  });
 
   const post = $derived(postQuery.current ?? null);
   const record = $derived(callQuery.current?.postId === postId ? callQuery.current : null);
@@ -125,6 +134,10 @@
   const conversationHref = $derived(resolve(`/circles/${teamSlug}/conversation/${postId}`));
 
   const transcriptVersion = $derived(record ? recapTranscriptVersion(record) : 0);
+  const historicalTranscript = $derived(
+    activePinnedTranscriptVersion !== undefined &&
+      activePinnedTranscriptVersion !== transcriptVersion,
+  );
   const citeSeqs = $derived(summaryCiteSeqs(recap?.summary ?? null));
   const citedQuery = useZeroQuery(() =>
     record && ended && citeSeqs.length > 0
@@ -151,7 +164,14 @@
       ? {
           source: {
             _tag: "app",
-            url: getCallRecapPermalink({ origin: DASHBOARD_URL, callId, postId, teamSlug }),
+            url: getCallRecapPermalink({
+              origin: DASHBOARD_URL,
+              callId,
+              postId,
+              teamSlug,
+              pane: activePinnedTranscriptVersion === undefined ? undefined : "transcript",
+              transcriptVersion: activePinnedTranscriptVersion,
+            }),
           },
           title: recap.title.trim() || m.calls_recap_call_title_fallback(),
           timelineOriginMs,
@@ -258,6 +278,16 @@
     });
   };
 
+  const changePane = (pane: RecapPane) => {
+    if (pane !== "transcript") activePinnedTranscriptVersion = undefined;
+    replacePaneParam(pane);
+  };
+
+  const citeSummarySegment = (seq: number) => {
+    activePinnedTranscriptVersion = transcriptVersion;
+    replaceSegmentParam(seq, transcriptVersion);
+  };
+
   const draftFollowUp = (call: RecapCall, name: string) => {
     const guests = followUpGuests({
       participants: record?.participants ?? [],
@@ -275,7 +305,7 @@
         bind:controller={transcriptList}
         {callId}
         teamId={record.teamId}
-        {transcriptVersion}
+        transcriptVersion={activePinnedTranscriptVersion ?? transcriptVersion}
         people={recapPeople}
         {gaps}
         {pane}
@@ -295,7 +325,12 @@
     {/if}
   {/snippet}
 
-  <div bind:this={copyRoot} style:display="contents" {@attach recapCopy(clipOptions)}>
+  <div
+    bind:this={copyRoot}
+    style:display="contents"
+    {@attach recapCopy(clipOptions, ({ clips, call, text }) =>
+      recapClipsClipboardPayload({ clips, call, text, historicalTranscript }))}
+  >
     <MemberRecapDocument
       call={recap}
       {callId}
@@ -315,8 +350,8 @@
       pageScroller={appShell.mainContent}
       {retrying}
       onRetrySummary={() => void retry()}
-      onCite={replaceSegmentParam}
-      onPaneChange={replacePaneParam}
+      onCite={citeSummarySegment}
+      onPaneChange={changePane}
       onPanelOpen={panelOpened}
       onViewChange={changeView}
       transcriptPane={deleted ? undefined : transcriptPane}
@@ -366,7 +401,12 @@
   />
 
   {#if ended && !deleted}
-    <RecapSelectionToolbar root={copyRoot} {clipOptions} onReply={replyWithQuote} />
+    <RecapSelectionToolbar
+      root={copyRoot}
+      {clipOptions}
+      {historicalTranscript}
+      onReply={replyWithQuote}
+    />
   {/if}
 {:else if missing}
   <div class="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">

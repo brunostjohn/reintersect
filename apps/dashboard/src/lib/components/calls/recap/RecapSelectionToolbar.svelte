@@ -5,7 +5,6 @@
   import Copy from "@lucide/svelte/icons/copy";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import { m } from "@reintersect/copy/messages";
-  import { recapClipboardHtml } from "@reintersect/recap-svelte/clipboard";
   import { writeClipboardPayload } from "@reintersect/tiptap-svelte";
   import {
     COMPACT_MENU_CONTENT_CLASS,
@@ -14,18 +13,20 @@
     Popover,
     useIsPhone,
   } from "@reintersect/ui";
-  import { Option } from "effect";
+  import { Array, Option } from "effect";
   import { on } from "svelte/events";
   import { toast } from "svelte-sonner";
+  import { isTranscriptClip, recapClipsClipboardPayload } from "./recapClipboard";
   import { connectRecapSelection, recapToolbarSelection } from "./recapQuote";
 
   interface Props {
     root: HTMLElement | undefined;
     clipOptions: () => RecapCopyOptions;
+    historicalTranscript: boolean;
     onReply: (node: JSONContent) => void;
   }
 
-  const { root, clipOptions, onReply }: Props = $props();
+  const { root, clipOptions, historicalTranscript, onReply }: Props = $props();
 
   const ACTION_CLASS = cn(
     COMPACT_MENU_ITEM_CLASS,
@@ -37,6 +38,9 @@
   let selection = $state.raw<RecapToolbarSelection | null>(null);
 
   const visible = $derived(selection !== null && !isPhone.current);
+  const historicalTranscriptSelection = $derived(
+    historicalTranscript && selection !== null && Array.some(selection.clips, isTranscriptClip),
+  );
   const measurable = $derived.by(() => {
     const range = selection?.range;
 
@@ -60,10 +64,9 @@
 
   const copy = async ({ range, call, clips }: RecapToolbarSelection) => {
     try {
-      await writeClipboardPayload({
-        html: recapClipboardHtml({ clips, call }),
-        text: range.toString(),
-      });
+      await writeClipboardPayload(
+        recapClipsClipboardPayload({ clips, call, text: range.toString(), historicalTranscript }),
+      );
       toast.success(m.calls_recap_selection_quote_copied());
     } catch {
       toast.error(m.calls_recap_copy_failed());
@@ -120,7 +123,7 @@
       aria-label={m.calls_recap_selection_toolbar_label()}
       class={cn(COMPACT_MENU_CONTENT_CLASS, "flex min-w-0 items-center gap-0.5")}
     >
-      {#if Option.isSome(selection.reply)}
+      {#if !historicalTranscriptSelection && Option.isSome(selection.reply)}
         <button type="button" class={ACTION_CLASS} onclick={reply}>
           <ReplyIcon class="mr-2" aria-hidden="true" />
           {m.calls_recap_selection_reply()}

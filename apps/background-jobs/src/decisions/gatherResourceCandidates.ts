@@ -1,4 +1,4 @@
-import type { DecisionResourceReference } from "@reintersect/decisions";
+import type { DecisionExternalResourceReference } from "@reintersect/decisions";
 import type {
   ConnectorResourceLink,
   ConnectorResourceProviderValue,
@@ -26,7 +26,7 @@ const RESOURCE_ROW_SELECT = {
 
 const resourceProvider = (
   provider: ConnectorResourceProviderValue,
-): Option.Option<DecisionResourceReference["provider"]> =>
+): Option.Option<DecisionExternalResourceReference["provider"]> =>
   Match.value(provider).pipe(
     Match.when("Web", () => Option.some("web" as const)),
     Match.when("Reintersect", () => Option.none()),

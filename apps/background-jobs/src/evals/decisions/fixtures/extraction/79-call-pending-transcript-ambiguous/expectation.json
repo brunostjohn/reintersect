@@ -1,0 +1,22 @@
+{
+  "expectedOutcome": "insufficient",
+  "decisionIncludes": [],
+  "requiredEvidenceIncludes": [],
+  "requiredResourceEvidence": [],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [
+    "7 of 20",
+    "seven of twenty",
+    "35%",
+    "35 percent",
+    "no spills",
+    "lidded blue",
+    "open red"
+  ],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}

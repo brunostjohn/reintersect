@@ -19,6 +19,18 @@ const VIEWPORT_PX = 600;
 
 const RANGE_RECT = new DOMRect(10, 10, 120, 20);
 
+class FakeClipboardItem {
+  readonly data: Record<string, Blob>;
+
+  constructor(data: Record<string, Blob>) {
+    this.data = data;
+  }
+}
+
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+
+const originalClipboardItem = Object.getOwnPropertyDescriptor(globalThis, "ClipboardItem");
+
 const geometry: PropertyDescriptorMap = {
   clientHeight: { configurable: true, get: () => VIEWPORT_PX },
   scrollHeight: {
@@ -65,6 +77,10 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   document.getSelection()?.removeAllRanges();
+  if (originalClipboard === undefined) Reflect.deleteProperty(navigator, "clipboard");
+  else Object.defineProperty(navigator, "clipboard", originalClipboard);
+  if (originalClipboardItem === undefined) Reflect.deleteProperty(globalThis, "ClipboardItem");
+  else Object.defineProperty(globalThis, "ClipboardItem", originalClipboardItem);
 });
 
 afterAll(() => {
@@ -81,6 +97,24 @@ afterAll(() => {
 
 const toolbar = () => document.querySelector('[aria-label="Actions for the selected words"]');
 
+const clipboardOf = () => {
+  const writes: FakeClipboardItem[] = [];
+  const write = vi.fn((items: ClipboardItems) => {
+    const [item] = items;
+
+    if (item) writes.push(item as unknown as FakeClipboardItem);
+    return Promise.resolve();
+  });
+
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { write },
+  });
+  vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+
+  return { writes, write };
+};
+
 describe("recap transcript quotes", () => {
   it("renders every line as a plain segment with no reactions on it", async () => {
     render(RecapTranscriptQuotesPlayground);
@@ -94,12 +128,61 @@ describe("recap transcript quotes", () => {
   });
 
   it("offers Reply with this and Copy as quote inside one line, and no React", async () => {
-    render(RecapTranscriptQuotesPlayground, { select: "segment" });
+    render(RecapTranscriptQuotesPlayground, {
+      select: "segment",
+      pinnedTranscriptVersion: 3,
+    });
 
     await waitFor(() => expect(toolbar()).not.toBeNull());
     expect(screen.getByRole("button", { name: "Reply with this" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy as quote" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /react/i })).toBeNull();
+  });
+
+  it("keeps historical transcript copy plain and linked to its version", async () => {
+    const { writes, write } = clipboardOf();
+
+    render(RecapTranscriptQuotesPlayground, {
+      select: "segment",
+      pinnedTranscriptVersion: 2,
+    });
+
+    await waitFor(() => expect(toolbar()).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Reply with this" })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Copy as quote" }));
+
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    const [payload] = writes;
+    const html = await readBlob(payload?.data["text/html"]);
+    const text = await readBlob(payload?.data["text/plain"]);
+
+    expect(html).not.toContain("data-rei-call-clip");
+    expect(html).toContain("transcriptVersion=2");
+    expect(text).toContain("add telemetry");
+    expect(text).toContain("transcriptVersion=2");
+  });
+
+  it("uses the historical text and versioned link for native copy", async () => {
+    render(RecapTranscriptQuotesPlayground, {
+      select: "segment",
+      pinnedTranscriptVersion: 2,
+    });
+
+    await waitFor(() => expect(toolbar()).not.toBeNull());
+    const clipboard = { setData: vi.fn() };
+    const event = new Event("copy", { bubbles: true, cancelable: true });
+
+    Object.defineProperty(event, "clipboardData", { value: clipboard });
+    screen.getByTestId("recap-transcript-copy-surface").dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    const html = clipboard.setData.mock.calls.find(([type]) => type === "text/html")?.[1];
+    const text = clipboard.setData.mock.calls.find(([type]) => type === "text/plain")?.[1];
+
+    expect(html).not.toContain("data-rei-call-clip");
+    expect(html).toContain("transcriptVersion=2");
+    expect(text).toContain("add telemetry");
+    expect(text).toContain("transcriptVersion=2");
   });
 
   it("replies with a selection across the lines of a turn", async () => {

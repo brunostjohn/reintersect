@@ -1,8 +1,14 @@
 import type { DecisionContentSegment, DecisionConversation } from "@reintersect/decisions";
 import type { DecisionEvalExpectation } from "#evals/decisions/extraction/assertions";
-import type { GoldDecisionGraph } from "#evals/decisions/graph/gold";
+import type { GoldDecisionGraph, GoldResourceSource } from "#evals/decisions/graph/gold";
 import { createHash } from "node:crypto";
-import { Array } from "effect";
+import {
+  callPath,
+  parsePermalinkPath,
+  parseReintersectCallRef,
+  reintersectCallRef,
+} from "@reintersect/effect/schema";
+import { Array, Option } from "effect";
 
 const CUID2_BODY_LENGTH = 23;
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
@@ -14,6 +20,12 @@ export const deterministicDecisionEvalId = (fixtureName: string, slug: string) =
 
   return `${letter}${body.slice(0, CUID2_BODY_LENGTH)}`;
 };
+
+const mapResourceReferenceId = (name: string, referenceId: string) =>
+  Option.match(parseReintersectCallRef(referenceId), {
+    onNone: () => referenceId,
+    onSome: (callId) => reintersectCallRef(deterministicDecisionEvalId(name, callId)),
+  });
 
 interface MapDecisionFixtureIdentifiersOptions {
   readonly name: string;
@@ -33,13 +45,33 @@ export const mapDecisionConversationIdentifiers = ({
 }: MapDecisionConversationIdentifiersOptions): DecisionConversation => {
   const mapId = (slug: string) => deterministicDecisionEvalId(name, slug);
   const mapNullableId = (id: string | null) => (id === null ? null : mapId(id));
+  const mapCallUrl = (value: string) => {
+    const url = new URL(value);
+    const target = parsePermalinkPath(url.pathname);
+
+    if (target?.kind !== "call" && target?.kind !== "callRecap") return value;
+
+    url.pathname = `${callPath({
+      teamSlug: target.teamSlug,
+      postId: mapId(target.postId),
+      callId: mapId(target.callId),
+    })}${target.kind === "callRecap" ? "/summary" : ""}`;
+
+    return url.toString();
+  };
   const mapSegments = (segments: readonly DecisionContentSegment[]) =>
     Array.map(segments, (segment) => {
       if (segment.type === "personMention") {
         return { ...segment, memberId: mapId(segment.memberId) };
       }
-      if (segment.type === "reference" && segment.kind !== "resource") {
-        return { ...segment, referenceId: mapId(segment.referenceId) };
+      if (segment.type === "reference") {
+        return {
+          ...segment,
+          referenceId:
+            segment.kind === "resource"
+              ? mapResourceReferenceId(name, segment.referenceId)
+              : mapId(segment.referenceId),
+        };
       }
 
       return segment;
@@ -69,11 +101,36 @@ export const mapDecisionConversationIdentifiers = ({
             memberId: mapId(match.memberId),
           })),
         }),
-    references: Array.map(conversation.references ?? [], (reference) => ({
-      ...reference,
-      referenceId:
-        reference.kind === "resource" ? reference.referenceId : mapId(reference.referenceId),
-    })),
+    references: Array.map(conversation.references ?? [], (reference) => {
+      if (reference.kind === "resource" && reference.provider === "reintersect") {
+        const callId = mapId(reference.callId);
+
+        return {
+          ...reference,
+          referenceId: reintersectCallRef(callId),
+          identifier: `call:${callId}`,
+          callId,
+          url: mapCallUrl(reference.url),
+          parts: Array.map(reference.parts, (part) => ({
+            ...part,
+            partId: mapId(part.partId),
+            url: part.url === null ? null : mapCallUrl(part.url),
+            call: {
+              ...part.call,
+              callId,
+              segmentId: mapId(part.call.segmentId),
+              participantId: mapId(part.call.participantId),
+            },
+          })),
+        };
+      }
+
+      return {
+        ...reference,
+        referenceId:
+          reference.kind === "resource" ? reference.referenceId : mapId(reference.referenceId),
+      };
+    }),
     messages: Array.map(conversation.messages, (message) => ({
       ...message,
       messageId: mapId(message.messageId),
@@ -100,9 +157,26 @@ export const mapDecisionFixtureIdentifiers = ({
 }: MapDecisionFixtureIdentifiersOptions) => {
   const mapId = (slug: string) => deterministicDecisionEvalId(name, slug);
   const mapIds = (slugs: readonly string[]) => Array.map(slugs, mapId);
-  const mapSourceIds = <A extends { sourceMessageIds: readonly string[] }>(node: A) => ({
+  const mapResourceSource = <A extends GoldResourceSource>(source: A) => {
+    const referenceId = mapResourceReferenceId(name, source.referenceId);
+
+    return referenceId === source.referenceId
+      ? source
+      : { ...source, referenceId, partId: mapId(source.partId) };
+  };
+  const mapSourceIds = <
+    A extends {
+      sourceMessageIds: readonly string[];
+      resourceSources?: readonly GoldResourceSource[];
+    },
+  >(
+    node: A,
+  ) => ({
     ...node,
     sourceMessageIds: mapIds(node.sourceMessageIds),
+    ...(node.resourceSources === undefined
+      ? {}
+      : { resourceSources: Array.map(node.resourceSources, mapResourceSource) }),
   });
   const mapStatementIds = <
     A extends { sourceMessageIds: readonly string[]; contributorMemberIds: readonly string[] },
@@ -119,6 +193,14 @@ export const mapDecisionFixtureIdentifiers = ({
       ...item,
       ownerMemberId: mapId(item.ownerMemberId),
     })),
+    ...(expectation.requiredResourceEvidence === undefined
+      ? {}
+      : {
+          requiredResourceEvidence: Array.map(
+            expectation.requiredResourceEvidence,
+            mapResourceSource,
+          ),
+        }),
   };
   const mappedGoldGraph: GoldDecisionGraph | null =
     goldGraph === null

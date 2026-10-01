@@ -1,10 +1,12 @@
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type {
+  DecisionCallReference,
   DecisionContentSegment,
   DecisionConversationFields,
   DecisionMessage,
   DecisionReaction,
 } from "./schemas";
+import { reintersectCallRef } from "@reintersect/effect/schema";
 import { Array, HashSet, Option } from "effect";
 import { makeDecisionValidationIssue } from "#shared/validation";
 import { decisionObjectReferenceKey } from "./types";
@@ -133,6 +135,44 @@ const messageIssues = ({
   }),
 ];
 
+const callReferenceIssues = (reference: DecisionCallReference, index: number) => [
+  ...(reference.referenceId === reintersectCallRef(reference.callId)
+    ? []
+    : [
+        conversationInvariant(
+          ["references", index, "referenceId"],
+          "A call reference must use its canonical call identity",
+        ),
+      ]),
+  ...(reference.identifier === `call:${reference.callId}`
+    ? []
+    : [
+        conversationInvariant(
+          ["references", index, "identifier"],
+          "A call reference identifier must name its call",
+        ),
+      ]),
+  ...Array.flatMap(reference.parts, (part, partIndex) => [
+    ...(part.call.callId === reference.callId &&
+    part.call.transcriptVersion === reference.transcriptVersion
+      ? []
+      : [
+          conversationInvariant(
+            ["references", index, "parts", partIndex, "call"],
+            "A transcript part must belong to the reference's call and transcript version",
+          ),
+        ]),
+    ...(part.partId === part.call.segmentId
+      ? []
+      : [
+          conversationInvariant(
+            ["references", index, "parts", partIndex, "partId"],
+            "A transcript part identity must match its segment",
+          ),
+        ]),
+  ]),
+];
+
 const resourceIssues = (conversation: DecisionConversationFields) =>
   Array.flatMap(conversation.references ?? [], (reference, index) => {
     if (reference.kind !== "resource") return [];
@@ -142,6 +182,7 @@ const resourceIssues = (conversation: DecisionConversationFields) =>
     const incomplete = truncated || reference.omittedKinds.length > 0;
 
     return [
+      ...(reference.provider === "reintersect" ? callReferenceIssues(reference, index) : []),
       ...duplicateIds({ path: ["references", index, "parts"], field: "partId", values: partIds }),
       ...(reference.unavailableReason !== null && reference.parts.length > 0
         ? [

@@ -39,7 +39,13 @@
 
 <div class="flex max-w-full flex-col gap-8 p-4 text-foreground">
   <p class="max-w-prose text-[14.5px] leading-relaxed">
-    {#if state === "web"}
+    {#if state === "call" || state === "call-unknown-speaker"}
+      The call settled the rollout plan after the retry deadline had expired.
+      <InteractiveProvenance sources={[source]}>
+        We can ship the first pass by Tuesday
+      </InteractiveProvenance>
+      and verify the fallback with support.
+    {:else if state === "web"}
       <InteractiveProvenance sources={[source]}>
         Pasted links appear as cards with a title and an image.
       </InteractiveProvenance>

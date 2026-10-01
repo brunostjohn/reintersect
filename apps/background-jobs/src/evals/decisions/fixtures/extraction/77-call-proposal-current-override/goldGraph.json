@@ -1,0 +1,40 @@
+{
+  "decision": {
+    "statement": "Use open red trays for October seedling collections, rejecting the call's lidded blue-crate proposal because every order is now collected at the stall.",
+    "sourceMessageIds": ["container-close"],
+    "contributorMemberIds": ["member-mira"],
+    "evidenceKeys": ["evidence-stall-collections"],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-stall-collections",
+      "statement": "Every October order will now be collected at the stall, so the call's transport spill comparison no longer governs the container choice.",
+      "sourceMessageIds": ["container-close"],
+      "contributorMemberIds": ["member-mira"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-open-red-trays",
+      "statement": "Use open red trays for October seedling collections.",
+      "sourceMessageIds": ["container-close"],
+      "contributorMemberIds": ["member-mira"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-lidded-blue-crates",
+      "statement": "Use lidded blue crates for all October seedling orders.",
+      "sourceMessageIds": ["container-close"],
+      "contributorMemberIds": ["member-mira"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["evidence-stall-collections"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

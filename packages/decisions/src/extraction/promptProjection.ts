@@ -27,6 +27,15 @@ const projectResourceMaterial = (
   index: ConversationIndex,
   reference: DecisionResourceReference,
 ) => ({
+  ...(reference.provider === "reintersect"
+    ? {
+        callId: reference.callId,
+        transcriptVersion: reference.transcriptVersion,
+        startedAt: reference.startedAt,
+        endedAt: reference.endedAt,
+        summaryContext: reference.summaryContext,
+      }
+    : {}),
   linkedToPost: reference.linkedToPost,
   sharedIn: pipe(
     index.messages.values(),
@@ -44,6 +53,7 @@ const projectResourceMaterial = (
     createdAt: part.createdAt,
     truncated: part.truncated,
     text: part.text,
+    ...("call" in part ? { call: part.call } : {}),
   })),
 });
 
@@ -140,6 +150,7 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
   return {
     modelInput: {
       referenceTime: conversation.referenceTime,
+      ...(conversation.callsOmitted === true ? { callsOmitted: true } : {}),
       ...(conversation.memoryContext === undefined
         ? {}
         : { memoryContext: conversation.memoryContext }),

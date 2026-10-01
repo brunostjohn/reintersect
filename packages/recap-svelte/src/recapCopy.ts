@@ -31,6 +31,19 @@ interface RecapClipboardHtmlOptions {
 export const recapClipboardHtml = ({ clips, call }: RecapClipboardHtmlOptions) =>
   callClipsHtml({ clips, identity: recapCallIdentity(call) });
 
+interface RecapCopyPayloadOptions {
+  readonly clips: Array.NonEmptyReadonlyArray<CallClip>;
+  readonly call: RecapClipCall;
+  readonly text: string;
+}
+
+interface RecapCopyPayload {
+  readonly html: string;
+  readonly text: string;
+}
+
+type RecapCopyPayloadOf = (options: RecapCopyPayloadOptions) => RecapCopyPayload;
+
 const selectedRange = (root: HTMLElement) => {
   const selection = root.ownerDocument.getSelection();
 
@@ -44,7 +57,13 @@ const selectedRange = (root: HTMLElement) => {
 };
 
 export const recapCopy =
-  (options: () => RecapCopyOptions): Attachment<HTMLElement> =>
+  (
+    options: () => RecapCopyOptions,
+    payloadOf: RecapCopyPayloadOf = ({ clips, call, text }) => ({
+      html: recapClipboardHtml({ clips, call }),
+      text,
+    }),
+  ): Attachment<HTMLElement> =>
   (root) =>
     on(root, "copy", (event) => {
       const clipboard = event.clipboardData;
@@ -58,14 +77,15 @@ export const recapCopy =
           const call = yield* Option.fromNullable(current.call);
           const clips = yield* recapClipsOfRange({ range, text, options: current });
 
-          return { html: recapClipboardHtml({ clips, call }), text };
+          return { clips, call, text };
         }),
         {
           onNone: () => undefined,
-          onSome: ({ html, text }) => {
+          onSome: (selection) => {
+            const payload = payloadOf(selection);
             event.preventDefault();
-            clipboard.setData("text/html", html);
-            clipboard.setData("text/plain", text);
+            clipboard.setData("text/html", payload.html);
+            clipboard.setData("text/plain", payload.text);
           },
         },
       );

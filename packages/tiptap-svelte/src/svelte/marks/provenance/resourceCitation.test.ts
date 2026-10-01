@@ -9,6 +9,8 @@ import {
 import ResourceCitationHarness from "./ResourceCitationHarness.test.svelte";
 import { resourcePartLabel } from "./resourceCitation";
 import {
+  CALL_CITATION_SOURCE,
+  CALL_CITATION_UNKNOWN_SPEAKER_SOURCE,
   RESOURCE_CITATION_ISSUE,
   RESOURCE_CITATION_SOURCE,
   RESOURCE_CITATION_WEB_SOURCE,
@@ -75,6 +77,50 @@ describe("resource citations", () => {
       RESOURCE_CITATION_SOURCE.part.url,
     );
     expect(pills(target)).toEqual([]);
+  });
+
+  it("renders the captured call speaker, time, quote, and versioned part link", () => {
+    const { target } = render({ source: CALL_CITATION_SOURCE });
+
+    expect(target.textContent).toContain(CALL_CITATION_SOURCE.label);
+    expect(target.textContent).toContain("At 14:32 in the transcript");
+    expect(target.textContent).toContain("Speaker: Avery Lane");
+    expect(target.querySelector("mark")?.textContent).toBe(CALL_CITATION_SOURCE.quote);
+    expect(target.querySelector("a[target=_blank]")?.getAttribute("href")).toBe(
+      CALL_CITATION_SOURCE.part.url,
+    );
+    expect(target.querySelector("a[target=_blank]")?.getAttribute("aria-label")).toBe(
+      "Open this moment in the call transcript, 14:32",
+    );
+  });
+
+  it("labels a saved call segment with no captured speaker", () => {
+    const { target } = render({ source: CALL_CITATION_UNKNOWN_SPEAKER_SOURCE });
+
+    expect(target.textContent).toContain("Speaker: Unknown");
+    expect(target.querySelector("mark")?.textContent).toBe(
+      CALL_CITATION_UNKNOWN_SPEAKER_SOURCE.quote,
+    );
+    expect(target.querySelector("a[target=_blank]")?.getAttribute("href")).toBe(
+      CALL_CITATION_UNKNOWN_SPEAKER_SOURCE.part.url,
+    );
+  });
+
+  it.each([false, true])("keeps a call navigable without a part permalink (phone: %s)", (phone) => {
+    device.phone = phone;
+    const onNavigate = vi.fn();
+    const { target } = render({
+      source: {
+        ...CALL_CITATION_SOURCE,
+        part: { ...CALL_CITATION_SOURCE.part, url: null },
+      },
+      onNavigate,
+    });
+    const open = target.querySelector<HTMLAnchorElement>("a[target=_blank]");
+
+    expect(open?.getAttribute("href")).toBe(CALL_CITATION_SOURCE.url);
+    open?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(onNavigate).toHaveBeenCalledOnce();
   });
 
   it("takes the live title and state once the record arrives", () => {

@@ -1,0 +1,26 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["open", "red", "October", ["collect", "pickup", "pick-up"]],
+  "requiredEvidenceIncludes": [
+    ["collected at the stall", "collect at the stall", "stall collection", "pickup", "pick-up"]
+  ],
+  "requiredResourceEvidence": [],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["open red", "red trays", "red-tray"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["lidded blue", "blue crates", "blue-crate"],
+      "dispositionReasonIncludes": ["collect", "pickup", "pick-up"]
+    }
+  ]
+}

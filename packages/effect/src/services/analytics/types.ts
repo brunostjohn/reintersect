@@ -967,6 +967,8 @@ export interface BackendAnalyticsEventProperties {
     action_owner_count: number;
     resource_count: number;
     resource_cited_count: number;
+    call_resource_count: number;
+    call_cited_count: number;
     resource_citation_count: number;
     resource_partial_count: number;
     resource_unavailable_count: number;

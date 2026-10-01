@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeProvenanceAttrs,
   type ProvenanceAttrs,
+  type ProvenanceCallResourceSource,
   provenanceAttrsFromHtml,
   provenanceAttrsToHtml,
   provenanceMark,
@@ -92,6 +93,67 @@ describe("provenance HTML attributes", () => {
     expect(
       Either.isLeft(
         decodeProvenanceAttrs({ sources: [{ kind: "resource", ref: "x", quote: "quoted" }] }),
+      ),
+    ).toBe(true);
+  });
+
+  it("round-trips native call snapshots and rejects incomplete transcript metadata", () => {
+    const source = {
+      kind: "resource",
+      provider: "reintersect",
+      ref: "reintersect:call:call-1",
+      label: "Capacity call",
+      url: "https://app.reintersect.com/circles/team/conversation/post-1/call/call-1/summary",
+      part: {
+        partId: "segment-7",
+        kind: "transcript",
+        url: "https://app.reintersect.com/circles/team/conversation/post-1/call/call-1/summary?pane=transcript&segment=7&transcriptVersion=2",
+        author: "Dana",
+        bot: false,
+        call: {
+          callId: "call-1",
+          transcriptVersion: 2,
+          segmentId: "segment-7",
+          seq: 7,
+          participantId: "guest-1",
+          speakerKind: "guest",
+          startMs: 120_000,
+          endMs: 122_000,
+        },
+      },
+      quote: "Batching processed 120 requests each minute.",
+      excerpt: "Batching processed 120 requests each minute. We can use that capacity.",
+      via: null,
+    } satisfies ProvenanceCallResourceSource;
+    const attrs = { sources: [source] };
+    const rendered = provenanceAttrsToHtml(attrs);
+    const parsed = provenanceAttrsFromHtml(spanWithSources(rendered["data-provenance-sources"]));
+
+    expect(Either.getOrThrow(decodeProvenanceAttrs(parsed))).toEqual(attrs);
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({
+          sources: [{ ...source, part: { ...source.part, kind: "summary" } }],
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({
+          sources: [{ ...source, part: { ...source.part, call: undefined } }],
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({
+          sources: [
+            {
+              ...source,
+              part: { ...source.part, call: { ...source.part.call, transcriptVersion: -1 } },
+            },
+          ],
+        }),
       ),
     ).toBe(true);
   });

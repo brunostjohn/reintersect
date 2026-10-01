@@ -15,6 +15,7 @@
     focusSeq={data.focusSeq}
     focusMessageId={data.focusMessageId}
     focusItem={data.focusItem}
+    pinnedTranscriptVersion={data.pinnedTranscriptVersion}
     summaryView={data.summaryView}
   />
 {/key}

@@ -1,6 +1,6 @@
 import type { Prisma } from "@reintersect/database";
 import type {
-  DecisionResourceReference,
+  DecisionExternalResourceReference,
   DecisionResourceUnavailableReason,
 } from "@reintersect/decisions";
 import type { ConnectorResourceLink, ExternalReferenceTarget } from "@reintersect/effect/schema";
@@ -15,11 +15,11 @@ export type ResourceRow = Pick<
 
 export type DecisionResourceTarget = Extract<
   ExternalReferenceTarget,
-  { readonly provider: DecisionResourceReference["provider"] }
+  { readonly provider: DecisionExternalResourceReference["provider"] }
 >;
 
 export interface ResourceCandidate {
-  readonly provider: DecisionResourceReference["provider"];
+  readonly provider: DecisionResourceTarget["provider"];
   readonly link: ConnectorResourceLink;
   readonly attrs: ExternalReferenceAttrs | null;
   readonly linkedToPost: boolean;

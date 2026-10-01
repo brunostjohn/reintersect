@@ -1,0 +1,14 @@
+{
+  "expectedOutcome": "insufficient",
+  "decisionIncludes": [],
+  "requiredEvidenceIncludes": [],
+  "requiredResourceEvidence": [],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["crate", "tray"],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}

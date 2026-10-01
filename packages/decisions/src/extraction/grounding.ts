@@ -6,6 +6,7 @@ import { checked } from "#shared/validation";
 import { validateActionOwnership } from "./actionOwnershipValidation";
 import {
   normalizeQuotedStatement,
+  validateCallAdoption,
   validateQuotedSources,
   validateReviewTrigger,
 } from "./fieldValidation";
@@ -34,6 +35,22 @@ export const validateExtractionGrounding = (
       statement,
     });
   const decisionResult = normalizeStatement(["decision"], wire.decision);
+  const adoptionIssues = [
+    ...validateCallAdoption({
+      index: conversationIndex,
+      path: ["decision", "sources"],
+      sources: wire.decision.sources,
+    }),
+    ...Array.flatMap(wire.options, (option, index) =>
+      option.disposition === "chosen"
+        ? validateCallAdoption({
+            index: conversationIndex,
+            path: ["options", index, "sources"],
+            sources: option.sources,
+          })
+        : [],
+    ),
+  ];
   const evidenceResults = Array.map(wire.evidence, (item, index) =>
     normalizeStatement(["evidence", index], item),
   );
@@ -95,6 +112,7 @@ export const validateExtractionGrounding = (
 
   return checked(normalized, [
     ...decisionResult.issues,
+    ...adoptionIssues,
     ...Array.flatMap(goalResults, (result) => result.issues),
     ...Array.flatMap(entitySourceIssues, (issues) => issues),
     ...Array.flatMap(goalCriteriaIssues, (issues) => issues),

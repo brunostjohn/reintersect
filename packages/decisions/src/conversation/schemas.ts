@@ -4,6 +4,7 @@ import {
   CUSTOM_EMOJI_NAME_MAX_LENGTH,
   CUSTOM_EMOJI_NAME_MIN_LENGTH,
 } from "@reintersect/effect/schema/customEmoji";
+import { ProvenanceCallMetadataSchema } from "@reintersect/tiptap/isomorphic";
 import { Schema } from "effect";
 import {
   ConversationTextSchema,
@@ -118,6 +119,28 @@ export const DecisionResourceReferenceSchema = Schema.Struct({
   unavailableReason: Schema.NullOr(DecisionResourceUnavailableReasonSchema),
 });
 
+export const DecisionCallResourcePartSchema = Schema.Struct({
+  ...DecisionResourcePartSchema.fields,
+  kind: Schema.Literal("transcript"),
+  call: ProvenanceCallMetadataSchema,
+});
+
+export const DecisionCallReferenceSchema = Schema.Struct({
+  ...DecisionResourceReferenceSchema.fields,
+  provider: Schema.Literal("reintersect"),
+  objectKind: Schema.Literal("call"),
+  callId: IdentifierSchema,
+  transcriptVersion: Schema.Int.pipe(Schema.nonNegative()),
+  startedAt: Schema.NullOr(TimestampSchema),
+  endedAt: TimestampSchema,
+  summaryContext: Schema.NullOr(
+    Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_SUMMARY_MAX_LENGTH)),
+  ),
+  parts: Schema.Array(DecisionCallResourcePartSchema).pipe(
+    Schema.maxItems(DECISION_RESOURCE_PARTS_MAX),
+  ),
+});
+
 export const DecisionObjectReferenceSchema = Schema.Union(
   Schema.Struct({
     ...DecisionObjectReferenceFields,
@@ -152,6 +175,7 @@ export const DecisionObjectReferenceSchema = Schema.Union(
     ),
   }),
   DecisionResourceReferenceSchema,
+  DecisionCallReferenceSchema,
 );
 
 export const DecisionObjectReferenceKindSchema = Schema.Literal("circle", "post", "resource");
@@ -237,6 +261,7 @@ const DecisionConversationFieldsSchema = Schema.Struct({
   memoryContext: Schema.optional(
     Schema.String.pipe(Schema.maxLength(DECISION_MEMORY_CONTEXT_MAX_LENGTH)),
   ),
+  callsOmitted: Schema.optional(Schema.Boolean),
   customEmoji: Schema.optional(Schema.Array(DecisionCustomEmojiSchema)),
 });
 
@@ -248,8 +273,13 @@ export type DecisionMemberKind = typeof DecisionMemberKindSchema.Type;
 export type DecisionMember = typeof DecisionMemberSchema.Type;
 export type DecisionObjectReference = typeof DecisionObjectReferenceSchema.Type;
 export type DecisionObjectReferenceKind = typeof DecisionObjectReferenceKindSchema.Type;
-export type DecisionResourceReference = typeof DecisionResourceReferenceSchema.Type;
-export type DecisionResourcePart = typeof DecisionResourcePartSchema.Type;
+export type DecisionExternalResourceReference = typeof DecisionResourceReferenceSchema.Type;
+export type DecisionCallReference = typeof DecisionCallReferenceSchema.Type;
+export type DecisionCallResourcePart = typeof DecisionCallResourcePartSchema.Type;
+export type DecisionResourceReference = DecisionExternalResourceReference | DecisionCallReference;
+export type DecisionResourcePart =
+  | typeof DecisionResourcePartSchema.Type
+  | DecisionCallResourcePart;
 export type DecisionResourcePartKind = typeof DecisionResourcePartKindSchema.Type;
 export type DecisionResourceUnavailableReason = typeof DecisionResourceUnavailableReasonSchema.Type;
 export type DecisionContentSegment = typeof DecisionContentSegmentSchema.Type;

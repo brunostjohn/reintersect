@@ -1080,6 +1080,11 @@ mark, always in a new tab. A `via` message adds a "Shared by … in a reply" lin
 app. The full material is not available in the browser, so the card shows the stored excerpt
 without surrounding context and makes no "updated since" claim.
 
+Native call resource citations use the existing call glyph and captured speaker label, including
+guest and agent attribution. They show the saved excerpt and open the stored part URL with its
+transcript version and segment intact. They do not request external connector state or infer that
+a captured call speaker is a current workspace member.
+
 `DecisionMentionCard` is the presentational sibling of the post and reply mention cards. It accepts
 circle metadata, decision title and stored Tiptap document, contributor avatars and counts, and an explicit current,
 superseded, or removed status independent of its optional replacement date. Removed records show

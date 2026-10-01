@@ -1,0 +1,68 @@
+{
+  "decision": {
+    "statement": "Use open red trays for October seedling collections, rejecting the call's lidded blue-crate proposal because every order is now collected at the stall.",
+    "sourceMessageIds": [],
+    "contributorMemberIds": [],
+    "evidenceKeys": ["evidence-stall-collections"],
+    "goalKeys": [],
+    "resourceSources": [
+      {
+        "referenceId": "reintersect:call:call-seedling-containers",
+        "partId": "segment-call-reversal"
+      }
+    ]
+  },
+  "goals": [],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-stall-collections",
+      "statement": "Every October order will now be collected at the stall, so the call's transport spill comparison no longer governs the container choice.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-call-reversal"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-open-red-trays",
+      "statement": "Use open red trays for October seedling collections.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": [],
+      "resourceSources": [
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-call-reversal"
+        }
+      ]
+    },
+    {
+      "key": "option-lidded-blue-crates",
+      "statement": "Use lidded blue crates for all October seedling orders.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "disposition": "superseded",
+      "reasonEvidenceKeys": ["evidence-stall-collections"],
+      "resourceSources": [
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-call-acceptance"
+        },
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-call-reversal"
+        }
+      ]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

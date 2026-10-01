@@ -5,7 +5,7 @@ import type { Checked, DecisionValidationIssue, DecisionValidationPath } from "#
 import type { DecisionSource } from "./nodeSchemas";
 import type { ResolvedSource, ResourceSourceReference, SourceReference } from "./types";
 import { Array, Either, Option, pipe } from "effect";
-import { decisionObjectReferenceKey } from "#conversation/types";
+import { decisionObjectReferenceKey, isAppMember } from "#conversation/types";
 import { checked, makeDecisionValidationIssue } from "#shared/validation";
 import { isMessageSource, isResourceSource } from "./sources";
 
@@ -210,6 +210,40 @@ export const validateQuotedSources = (
     ...resolvedSources.issues,
     ...validateSourceQuotes({ path: options.path, sources: resolvedSources.value }),
   ];
+};
+
+export const validateCallAdoption = (options: ValidateQuotedSourcesOptions) => {
+  const sources = resolveSources(options).value;
+  const citesCall = Array.some(
+    sources,
+    (resolved) => resolved.kind === "resource" && resolved.reference.provider === "reintersect",
+  );
+  const citesMember = Array.some(sources, (resolved) => {
+    if (resolved.source.quote === null) return false;
+    if (resolved.kind === "message") {
+      return Option.exists(
+        options.index.members.get(resolved.message.authorMemberId),
+        (member) => !isAppMember(member),
+      );
+    }
+
+    return (
+      resolved.reference.provider === "reintersect" &&
+      "call" in resolved.part &&
+      resolved.part.call.speakerKind === "member"
+    );
+  });
+
+  return citesCall && !citesMember
+    ? [
+        makeDecisionValidationIssue({
+          code: "extraction_invariant",
+          path: options.path,
+          message:
+            "A call-backed choice requires quoted human member acceptance from a conversation message or original call transcript",
+        }),
+      ]
+    : [];
 };
 
 export const validateReviewTrigger = (options: ValidateReviewTriggerOptions) =>

@@ -31,7 +31,10 @@ const memoryLayer = Layer.mergeAll(
   ),
 );
 
-const noResources = { postResource: { findMany: () => Effect.succeed([]) } };
+const noResources = {
+  postResource: { findMany: () => Effect.succeed([]) },
+  call: { findMany: () => Effect.succeed([]) },
+};
 
 describe("decision conversation gathering", () => {
   it.effect("adds unique plain-text names and retains ambiguity beside a known participant", () => {
@@ -1028,13 +1031,15 @@ describe("decision resource gathering", () => {
     readonly comments?: readonly unknown[];
     readonly postRows?: readonly unknown[];
     readonly connectorRows?: readonly unknown[];
+    readonly callRows?: readonly unknown[];
+    readonly callSegments?: readonly unknown[];
     readonly material: Layer.Layer<DecisionSourceMaterial>;
   }) => {
     const postResource = vi.fn(() => Effect.succeed(options.postRows ?? []));
     const connectorResource = vi.fn(() => Effect.succeed(options.connectorRows ?? []));
 
     return gatherDecisionConversation({
-      post: { ...resourcePost, content: options.content } as never,
+      post: { ...resourcePost, teamId: "team-1", content: options.content } as never,
       comments: (options.comments ?? []) as never,
       anchorReplyId: Option.none(),
       resolutionNote: Option.none(),
@@ -1048,8 +1053,10 @@ describe("decision resource gathering", () => {
           Layer.succeed(PrismaService, {
             member: {
               findMany: vi.fn(() => Effect.succeed([])),
-              findFirst: () => Effect.succeed(null),
+              findFirst: () => Effect.succeed(options.callRows ? resourcePost.author.member : null),
             },
+            call: { findMany: () => Effect.succeed(options.callRows ?? []) },
+            callTranscriptSegment: { findMany: () => Effect.succeed(options.callSegments ?? []) },
             team: { findFirst: () => Effect.succeed(null) },
             postResource: { findMany: postResource },
             connectorResource: { findMany: connectorResource },
@@ -1065,6 +1072,79 @@ describe("decision resource gathering", () => {
       ),
     );
   };
+
+  it.effect("keeps native call evidence separate and fits it beside external material", () =>
+    Effect.forEach([0, 270_000], (messageLength) =>
+      Effect.gen(function* () {
+        const callRows = Array.from({ length: 4 }, (_, index) => ({
+          id: `call-${index}`,
+          postId: "post-1",
+          title: "Storage discussion",
+          createdAt: new Date("2026-08-14T15:00:00.000Z"),
+          startedAt: new Date("2026-08-14T16:00:00.000Z"),
+          endedAt: new Date("2026-08-14T17:00:00.000Z"),
+          timelineOriginMs: BigInt(Date.parse("2026-08-14T16:00:00.000Z")),
+          transcriptVersion: 2,
+          summaryTranscriptVersion: null,
+          summary: null,
+          processingStatus: "ready",
+          processingFailure: null,
+          degraded: false,
+          degradedGapMinutes: null,
+          team: { slug: "product" },
+          _count: { offRecordPeriods: 0 },
+        }));
+        const callSegments = Array.from({ length: 4 }, (_, seq) => ({
+          id: `segment-${seq}`,
+          seq,
+          participantId: "guest-1",
+          startMs: seq * 10_000,
+          endMs: seq * 10_000 + 1000,
+          text: `${"Transcript detail. ".repeat(700)} Original ending ${seq}.`,
+          participant: { kind: "guest", guestName: "Tess", member: null },
+        }));
+        const { conversation } = yield* gatherWithResources({
+          content: document([
+            { type: "text", text: `${"x".repeat(messageLength / 2)} Record the call. ` },
+            chip(),
+            { type: "text", text: ` ${"y".repeat(messageLength / 2)}` },
+          ]),
+          callRows,
+          callSegments,
+          material: materialFor({
+            linear: { parts: [part("body", "External evidence. ".repeat(600))], omittedKinds: [] },
+          }),
+        });
+        const calls = conversation.references?.filter(
+          (reference) => reference.kind === "resource" && reference.provider === "reintersect",
+        );
+        const prepared = yield* prepareDecisionConversation(conversation);
+
+        expect(JSON.stringify(conversation).length).toBeLessThanOrEqual(300_000);
+        expect(conversation.callsOmitted).toBe(true);
+        expect(calls).toHaveLength(3);
+        expect(calls?.[0]?.parts.length).toBeGreaterThan(0);
+        expect(conversation.members.map(({ memberId }) => memberId)).toEqual(["author-1"]);
+        expect(Option.getOrThrow(prepared.index.messages.get("post-1")).text).not.toContain(
+          "Transcript detail.",
+        );
+        for (const call of calls ?? []) {
+          expect(call.identifier).toBe(`call:${call.callId}`);
+          for (const captured of call.parts) {
+            expect(captured.text).toBe(callSegments[captured.call.seq]?.text);
+            expect(captured.truncated).toBe(false);
+            expect(captured.url).toContain("transcriptVersion=2");
+          }
+        }
+        if (messageLength > 0) {
+          expect(calls?.every((call) => call.coverage === "partial")).toBe(true);
+          expect(calls?.flatMap((call) => call.parts).some(({ call }) => call.seq === 3)).toBe(
+            true,
+          );
+        }
+      }),
+    ),
+  );
 
   it.effect("canonicalizes a Granola share link and note link to one linked resource", () =>
     Effect.gen(function* () {

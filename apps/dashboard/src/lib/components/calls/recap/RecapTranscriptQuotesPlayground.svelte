@@ -11,6 +11,7 @@
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { Toaster } from "svelte-sonner";
   import RecapSelectionToolbar from "./RecapSelectionToolbar.svelte";
+  import { recapClipsClipboardPayload } from "./recapClipboard";
   import {
     RECAP_QUOTE_PEOPLE,
     recapQuoteClipOptions,
@@ -19,17 +20,23 @@
 
   interface Props {
     select?: RecapStorySelection;
+    pinnedTranscriptVersion?: number;
     onReply?: (node: JSONContent) => void;
   }
 
-  const { select, onReply = () => undefined }: Props = $props();
+  const { select, pinnedTranscriptVersion, onReply = () => undefined }: Props = $props();
 
   const SETTLE_MS = 120;
 
+  const SUMMARY_TRANSCRIPT_VERSION = 3;
   const { segments } = recapTranscriptFixture;
   const call = recapCallFixture();
   const summary = RECAP_SUMMARY_FIXTURES.decide;
   const times = new Map<number, number>();
+  const historicalTranscript = $derived(
+    pinnedTranscriptVersion !== undefined && pinnedTranscriptVersion !== SUMMARY_TRANSCRIPT_VERSION,
+  );
+  const clipOptions = () => recapQuoteClipOptions(pinnedTranscriptVersion);
 
   setIsPhoneContext();
 
@@ -54,7 +61,9 @@
 <Tooltip.Provider delayDuration={700}>
   <div
     bind:this={frame}
-    {@attach recapCopy(recapQuoteClipOptions)}
+    data-testid="recap-transcript-copy-surface"
+    {@attach recapCopy(clipOptions, ({ clips, call, text }) =>
+      recapClipsClipboardPayload({ clips, call, text, historicalTranscript }))}
     class="flex h-[min(34rem,calc(100dvh-2rem))] w-[min(28rem,calc(100vw-2rem))] flex-col bg-background px-4 pb-4 pt-10 text-foreground"
   >
     {#if select === "summary"}
@@ -73,7 +82,7 @@
       </RecapListViewport>
     {/if}
   </div>
-  <RecapSelectionToolbar root={frame} clipOptions={recapQuoteClipOptions} {onReply} />
+  <RecapSelectionToolbar root={frame} {clipOptions} {historicalTranscript} {onReply} />
 </Tooltip.Provider>
 
 <Toaster />

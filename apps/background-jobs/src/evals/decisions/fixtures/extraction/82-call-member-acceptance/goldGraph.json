@@ -1,0 +1,64 @@
+{
+  "decision": {
+    "statement": "Use lidded blue crates instead of open red trays for October seedling orders, based on the call's spill comparison.",
+    "sourceMessageIds": [],
+    "contributorMemberIds": [],
+    "evidenceKeys": ["evidence-spill-comparison"],
+    "goalKeys": [],
+    "resourceSources": [
+      {
+        "referenceId": "reintersect:call:call-seedling-containers",
+        "partId": "segment-call-acceptance"
+      }
+    ]
+  },
+  "goals": [],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-spill-comparison",
+      "statement": "Open red trays spilled soil in 7 of 20 trial deliveries, while lidded blue crates had no spills on the same routes because the lids kept soil contained during transport.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-spill-comparison"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-lidded-blue-crates",
+      "statement": "Use lidded blue crates for October seedling orders.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": [],
+      "resourceSources": [
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-call-acceptance"
+        }
+      ]
+    },
+    {
+      "key": "option-open-red-trays",
+      "statement": "Use open red trays for October seedling orders.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["evidence-spill-comparison"],
+      "resourceSources": [
+        {
+          "referenceId": "reintersect:call:call-seedling-containers",
+          "partId": "segment-call-acceptance"
+        }
+      ]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

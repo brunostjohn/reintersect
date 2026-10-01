@@ -107,6 +107,7 @@ export interface CallRecapLocation {
   readonly callId: string;
   readonly postId: string;
   readonly teamSlug: string;
+  readonly transcriptVersion?: number;
 }
 
 export const callRecapLocation = (value: string) =>
@@ -115,14 +116,20 @@ export const callRecapLocation = (value: string) =>
       Option.flatMap((url) => {
         const target = parsePermalinkPath(url.pathname);
 
-        return target?.kind === "call" || target?.kind === "callRecap"
-          ? Option.some<CallRecapLocation>({
-              origin: url.origin,
-              callId: target.callId,
-              postId: target.postId,
-              teamSlug: target.teamSlug,
-            })
-          : Option.none();
+        if (target?.kind !== "call" && target?.kind !== "callRecap") return Option.none();
+
+        const transcriptVersion =
+          url.searchParams.get("pane") === "transcript"
+            ? Option.getOrUndefined(decodeSegment(url.searchParams.get("transcriptVersion")))
+            : undefined;
+
+        return Option.some<CallRecapLocation>({
+          origin: url.origin,
+          callId: target.callId,
+          postId: target.postId,
+          teamSlug: target.teamSlug,
+          ...(transcriptVersion === undefined ? {} : { transcriptVersion }),
+        });
       }),
     ),
   );
@@ -133,7 +140,11 @@ export interface AnchoredCallRecapUrlOptions {
 }
 
 export const anchoredCallRecapUrl = ({ location, anchor }: AnchoredCallRecapUrlOptions) =>
-  getCallRecapPermalink({ ...location, ...callRecapAnchorParams(anchor) });
+  getCallRecapPermalink({
+    ...location,
+    ...(location.transcriptVersion === undefined ? {} : { pane: "transcript" }),
+    ...callRecapAnchorParams(anchor),
+  });
 
 export interface AnchoredCallRecapPathOptions {
   readonly location: Omit<CallRecapLocation, "origin">;

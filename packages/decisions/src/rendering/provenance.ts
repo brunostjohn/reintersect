@@ -1,7 +1,12 @@
 import type { ProvenanceSource } from "@reintersect/tiptap/isomorphic";
 import type { DecisionGraphIndex } from "#composition/types";
 import type { PreparedDecisionConversation } from "#conversation/types";
-import type { DecisionResourceReference, DecisionResourceSource, DecisionSource } from "#schemas";
+import type {
+  DecisionResourcePart,
+  DecisionResourceReference,
+  DecisionResourceSource,
+  DecisionSource,
+} from "#schemas";
 import type { DecisionValidationPath } from "#shared/types";
 import type { ProvenanceResolver } from "./types";
 import { provenanceMark, quoteExcerpt } from "@reintersect/tiptap/isomorphic";
@@ -70,7 +75,7 @@ interface LocatedResourceSource {
 const resourceMark = (
   conversation: PreparedDecisionConversation,
   { path, source }: LocatedResourceSource,
-) =>
+): Effect.Effect<ProvenanceSource, DecisionReferenceError> =>
   pipe(
     conversation.index.references.get(
       decisionObjectReferenceKey({ kind: "resource", referenceId: source.referenceId }),
@@ -81,25 +86,44 @@ const resourceMark = (
     Effect.mapError(() => unknownReference([...path, "referenceId"])),
     Effect.flatMap((reference) =>
       pipe(
-        Array.findFirst(reference.parts, (part) => part.partId === source.partId),
+        Array.findFirst<DecisionResourcePart>(
+          reference.parts,
+          (part) => part.partId === source.partId,
+        ),
         Effect.mapError(() => unknownReference([...path, "partId"])),
-        Effect.map(
-          (part): ProvenanceSource => ({
-            kind: "resource",
-            provider: reference.provider,
-            ref: reference.referenceId,
-            label: reference.label,
-            url: reference.url,
-            part: {
-              partId: part.partId,
-              kind: part.kind,
-              url: part.url,
-              author: part.author,
-              bot: part.bot,
-            },
-            quote: source.quote,
-            excerpt: quoteExcerpt(part.text, source.quote),
-            via: sharingMessage(conversation, reference.referenceId),
+        Effect.flatMap((part) =>
+          Effect.gen(function* () {
+            const captured = {
+              kind: "resource" as const,
+              provider: reference.provider,
+              ref: reference.referenceId,
+              label: reference.label,
+              url: reference.url,
+              part: {
+                partId: part.partId,
+                kind: part.kind,
+                url: part.url,
+                author: part.author,
+                bot: part.bot,
+              },
+              quote: source.quote,
+              excerpt: quoteExcerpt(part.text, source.quote),
+              via: sharingMessage(conversation, reference.referenceId),
+            };
+
+            if (reference.provider !== "reintersect") {
+              return {
+                ...captured,
+                provider: reference.provider,
+              } satisfies ProvenanceSource;
+            }
+            if (!("call" in part)) return yield* unknownReference([...path, "partId"]);
+
+            return {
+              ...captured,
+              provider: reference.provider,
+              part: { ...captured.part, kind: "transcript", call: part.call },
+            } satisfies ProvenanceSource;
           }),
         ),
       ),

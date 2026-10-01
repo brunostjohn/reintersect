@@ -8,7 +8,12 @@ import {
   connectorResourceProviderOfTarget,
   connectorResourceRefDetails,
 } from "@reintersect/effect/schema";
-import { Array, Effect, HashMap, Option, Order, pipe } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, Order, pipe, Schema } from "effect";
+
+class DecisionCallUnavailableError extends Schema.TaggedError<DecisionCallUnavailableError>()(
+  "DecisionCallUnavailableError",
+  { callId: Schema.String, message: Schema.String },
+) {}
 
 interface CreateDecisionResourcesOptions {
   decisionId: string;
@@ -35,6 +40,55 @@ export const createDecisionResourcesInTransaction = Effect.fn("decision.createRe
       where: { id: teamId },
       select: { orgId: true },
     });
+    const callReferences = Array.filter(
+      references,
+      (reference) => reference.provider === "reintersect" && reference.objectKind === "call",
+    );
+
+    if (callReferences.length > 0) {
+      const callsWithParts = Array.filter(callReferences, ({ parts }) => parts.length > 0);
+      const calls = yield* db.call.findMany({
+        where: {
+          id: { in: Array.map(callReferences, ({ callId }) => callId) },
+          organizationId: team.orgId,
+          teamId,
+          postId: conversation.conversation.conversationId,
+          status: "ended",
+          recapDeletedAt: null,
+        },
+        select: {
+          id: true,
+          transcriptSegments: {
+            where: {
+              transcriptVersion: {
+                in: Array.map(callsWithParts, ({ transcriptVersion }) => transcriptVersion),
+              },
+            },
+            select: { transcriptVersion: true },
+          },
+        },
+      });
+      const availableCallIds = HashSet.fromIterable(Array.map(calls, ({ id }) => id));
+      const availableVersions = HashSet.fromIterable(
+        Array.flatMap(calls, ({ id, transcriptSegments }) =>
+          Array.map(transcriptSegments, ({ transcriptVersion }) => `${id}:${transcriptVersion}`),
+        ),
+      );
+      const missing = Array.findFirst(
+        callReferences,
+        ({ callId, transcriptVersion, parts }) =>
+          !HashSet.has(availableCallIds, callId) ||
+          (parts.length > 0 && !HashSet.has(availableVersions, `${callId}:${transcriptVersion}`)),
+      );
+
+      if (Option.isSome(missing)) {
+        return yield* new DecisionCallUnavailableError({
+          callId: missing.value.callId,
+          message: "A cited call transcript is unavailable",
+        });
+      }
+    }
+
     yield* db.connectorResource.createMany({
       data: Array.map(references, (reference) => {
         const link = {

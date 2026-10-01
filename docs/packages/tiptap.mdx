@@ -46,7 +46,7 @@ workers, and other non-UI consumers: `documentNode`, `textNode`, `headingNode`, 
 document layouts and their readers stay in the owning product package; the Decisions layout lives
 in `@reintersect/decisions`.
 
-`ProvenanceSourceSchema` is a closed union of two source shapes. A message source cites a `post`,
+`ProvenanceSourceSchema` is a closed union of message and resource sources. A message source cites a `post`,
 `reply`, or `resolution_note` by ref with an optional quote. A `resource` source cites external
 material behind a Linear, GitHub, or Granola reference: the canonical `ref` (the connector
 resource's `externalRef`), the provider, a stored `label` and `url` so the citation stays
@@ -68,6 +68,12 @@ and dims surrounding context without live external source-text reads. Reply cita
 existing live-message lookup and plain-text projection. External citation cards compare the live
 resource's `externalUpdatedAt` against the decision timestamp to show the same edited notice as
 reply citations. Missing update metadata cannot establish whether the source changed.
+
+The native call resource variant uses `provider: "reintersect"`. Its
+transcript part carries `ProvenanceCallMetadataSchema`: call ID, transcript version, segment ID,
+sequence, participant ID, speaker kind, and start/end offsets. The saved quote and excerpt remain
+readable without a live call query. The part URL pins the recap's transcript version and segment,
+so a later transcript version cannot silently replace the cited passage.
 
 Use these helpers instead of repeating raw Tiptap object literals outside the package. Mention
 nodes are built with `makeMentionNode` (optional labels default to null) or the `personMentionNode`

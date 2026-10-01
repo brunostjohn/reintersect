@@ -1,6 +1,10 @@
 import type { LinearReferenceDetails } from "@reintersect/effect/schema";
-import type { ProvenanceResourceSource } from "@reintersect/tiptap/isomorphic";
+import type {
+  ProvenanceCallResourceSource,
+  ProvenanceExternalResourceSource,
+} from "@reintersect/tiptap/isomorphic";
 import type { ConnectorRecordFixture } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import {
   connectorRecordOf,
   WEB_DETAILS_HERO,
@@ -25,7 +29,7 @@ export const RESOURCE_CITATION_ISSUE: LinearReferenceDetails = {
   updatedAt: "2026-09-20T17:00:00.000Z",
 };
 
-export const RESOURCE_CITATION_SOURCE: ProvenanceResourceSource = {
+export const RESOURCE_CITATION_SOURCE = {
   kind: "resource",
   provider: "linear",
   ref: "linear:issue:REI-482",
@@ -40,7 +44,7 @@ export const RESOURCE_CITATION_SOURCE: ProvenanceResourceSource = {
   },
   quote: "the cursor expires after ninety seconds, so the second page always 401s",
   via: { kind: "reply", ref: REPLY_ID },
-};
+} satisfies ProvenanceExternalResourceSource;
 
 export const RESOURCE_CITATION_POST_ID = "post-citation-story";
 
@@ -83,6 +87,71 @@ export const RESOURCE_CITATION_POST = {
 
 export const RESOURCE_CITATION_CIRCLE = { id: "team-citation-story", slug: "platform" };
 
+const CALL_ID = "call-citation-story";
+const CALL_PATH = {
+  origin: "https://app.reintersect.com",
+  callId: CALL_ID,
+  postId: RESOURCE_CITATION_POST_ID,
+  teamSlug: "platform",
+};
+
+export const CALL_CITATION_SOURCE: ProvenanceCallResourceSource = {
+  kind: "resource",
+  provider: "reintersect",
+  ref: `reintersect:call:${CALL_ID}`,
+  label: "Decide how to handle expired cursors",
+  url: getCallRecapPermalink(CALL_PATH),
+  part: {
+    partId: "transcript:segment-12:v4",
+    kind: "transcript",
+    url: getCallRecapPermalink({
+      ...CALL_PATH,
+      pane: "transcript",
+      segment: 12,
+      transcriptVersion: 4,
+    }),
+    author: "Avery Lane",
+    bot: false,
+    call: {
+      callId: CALL_ID,
+      transcriptVersion: 4,
+      segmentId: "segment-12-v4",
+      seq: 12,
+      participantId: "member-avery",
+      speakerKind: "member",
+      startMs: 872_000,
+      endMs: 876_500,
+    },
+  },
+  quote: "We can ship the first pass by Tuesday, then verify the fallback with support.",
+  via: null,
+};
+
+export const CALL_CITATION_UNKNOWN_SPEAKER_SOURCE: ProvenanceCallResourceSource = {
+  ...CALL_CITATION_SOURCE,
+  part: {
+    ...CALL_CITATION_SOURCE.part,
+    partId: "transcript:segment-13:v4",
+    url: getCallRecapPermalink({
+      ...CALL_PATH,
+      pane: "transcript",
+      segment: 13,
+      transcriptVersion: 4,
+    }),
+    author: null,
+    call: {
+      ...CALL_CITATION_SOURCE.part.call,
+      segmentId: "segment-13-v4",
+      seq: 13,
+      participantId: "guest-unknown",
+      speakerKind: "guest",
+      startMs: 877_000,
+      endMs: 879_000,
+    },
+  },
+  quote: "Let's confirm the handoff with the support team.",
+};
+
 export type ResourceCitationStoryState =
   | "web"
   | "rich-context"
@@ -94,10 +163,13 @@ export type ResourceCitationStoryState =
   | "post-linked"
   | "removed"
   | "missing"
-  | "error";
+  | "error"
+  | "call"
+  | "call-unknown-speaker";
 
 export const resourceCitationRecord = (state: ResourceCitationStoryState) => {
   if (state === "web") return connectorRecordOf(WEB_DETAILS_HERO);
+  if (state === "call" || state === "call-unknown-speaker") return undefined;
   if (state === "edited")
     return {
       ...connectorRecordOf(RESOURCE_CITATION_ISSUE),
@@ -112,6 +184,8 @@ export const resourceCitationRecord = (state: ResourceCitationStoryState) => {
 
 export const resourceCitationSource = (state: ResourceCitationStoryState) => {
   if (state === "web") return RESOURCE_CITATION_WEB_SOURCE;
+  if (state === "call") return CALL_CITATION_SOURCE;
+  if (state === "call-unknown-speaker") return CALL_CITATION_UNKNOWN_SPEAKER_SOURCE;
   if (state === "partial-markdown")
     return {
       ...RESOURCE_CITATION_SOURCE,
@@ -189,7 +263,7 @@ export const resourceCitationZeroContext = (read: () => ResourceCitationZeroStat
   },
 });
 
-export const RESOURCE_CITATION_WEB_SOURCE: ProvenanceResourceSource = {
+export const RESOURCE_CITATION_WEB_SOURCE = {
   ...RESOURCE_CITATION_SOURCE,
   provider: "web",
   ref: `web:${WEB_DETAILS_HERO.url}`,
@@ -198,4 +272,4 @@ export const RESOURCE_CITATION_WEB_SOURCE: ProvenanceResourceSource = {
   part: { partId: "body", kind: "body", url: null, author: null, bot: false },
   quote: "A pasted link turns into a card with a title and an image.",
   via: null,
-};
+} satisfies ProvenanceExternalResourceSource;

@@ -103,6 +103,42 @@ Member and message identifiers are opaque branded strings in the index. They are
 CUIDs. Ordinary lookup absence remains `Option`; validation owners turn model-controlled missing
 references into typed issues and collect them before the stage boundary fails.
 
+## Native call evidence
+
+The worker gathers at most three ended calls on the resolved post, before the run's reference time,
+under the resolver's current circle access. A fourth matching call sets `callsOmitted`. Native calls
+use `DecisionCallReference` (`kind: "resource"`, `provider: "reintersect"`, `objectKind: "call"`)
+and the existing resource-source wire shape. Generic external-resource gathering still excludes
+Reintersect references.
+
+Each quotable part preserves one original transcript segment, its captured speaker, call and
+participant IDs, transcript version, sequence, and offsets. Call participants do not enter the
+conversation's member directory. The selector reuses transcript turn grouping, prioritizes the
+closing turns and summary-cited neighborhoods, and retains whole segment text within the per-call
+40,000-character and 250-part limits and the conversation's 300,000-character limit. Omitted,
+degraded, and off-record material makes coverage partial. Pending or empty transcripts retain
+unavailable metadata. A failed summary does not hide an available original transcript.
+Segments with invalid provenance metadata, including reversed time ranges, are omitted before
+selection and make coverage partial. If none remain valid, the call carries `provider_error`.
+
+A decoded summary from the same transcript version contributes at most 2,000 characters of
+`summaryContext`; it is not a citation target. Explicit member acceptance in an original call
+transcript can establish the decision and chosen option without repetition in the thread. A later
+correction or reversal in the call or thread governs. The deterministic guard requires a quoted
+human conversation message or a quoted member transcript part on call-backed choices; semantic
+acceptance is measured by evals. Guest proposals, agent statements, and generated summaries alone
+cannot establish adoption. Action ownership keeps its existing conversation-message sources;
+call-only ownership and old deadlines do not establish current tasks or reviews.
+
+Rendered call provenance saves the exact quote, bounded excerpt, transcript identity and a recap
+URL pinned by `transcriptVersion` and `segment`. The transcript pane reads that version; summary
+and sharing behavior remain tied to the current recap. Before publication, the existing transaction
+rechecks the call's post, organization, circle, ended status and recap availability, plus the saved
+transcript version for contentful references. Deleting or rescoping a call before that check blocks
+publication. A published quote remains a historical snapshot; later deletion does not rewrite
+Decision history. The committed `decision_published` event adds `call_resource_count` and
+`call_cited_count` to its existing resource counts.
+
 ## Pipeline
 
 Production decision generation uses three durable jobs. Every job payload contains only `decisionRunId`.

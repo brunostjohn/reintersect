@@ -59,10 +59,14 @@ the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTime
 `schema/permalinkUrls.ts` builds a post path with those params and an optional reply hash. The same
 module builds call links: `callPath` and `getCallPermalink`
 (`/circles/<slug>/conversation/<postId>/call/<callId>`), `callRecapPath` and
-`getCallRecapPermalink` (the same plus `/summary` and an optional `?segment=`, `?source=`,
-`?item=`, and `?pane=chat&message=`), and
+`getCallRecapPermalink` (the same plus `/summary` and an optional `?segment=`, `?transcriptVersion=`,
+`?source=`, `?item=`, and `?pane=chat&message=`), and
 `parsePermalinkPath` answers `call` or `callRecap` with `{ postId, teamSlug, callId }` for either
 path.
+`transcriptVersion` pins a native Decision citation to the captured transcript and defaults an
+omitted `pane` to `transcript`; an explicit pane or chat-message target still takes precedence. The member recap
+uses that version only for its transcript pane; an unavailable old version must not select the
+same segment sequence in a newer transcript.
 `schema/callRelationship.ts` is the relationship snapshot contract (`CallRelationshipSchema`,
 `CircleRelationshipsSchema`, `CallRelationshipsSchema` and `CircleRelationshipsQuerySchema`) shared
 by the worker's `loadCircleRelationships`, the backend's relationships endpoints and the dashboard.

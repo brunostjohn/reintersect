@@ -2,6 +2,7 @@
   import type { ProvenanceResourceSource } from "@reintersect/tiptap/isomorphic";
   import type { ConnectorResourceRow } from "#svelte/nodes/externalReference/connectorRow.ts";
   import Bot from "@lucide/svelte/icons/bot";
+  import Video from "@lucide/svelte/icons/video";
   import { m } from "@reintersect/copy/messages";
   import {
     connectorResourceProviderOfTarget,
@@ -9,6 +10,7 @@
     targetOfConnectorResource,
     withoutTypographicDashes,
   } from "@reintersect/effect/schema";
+  import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { quoteRange, textDocument } from "@reintersect/tiptap/isomorphic";
   import { useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -35,37 +37,52 @@
   const decisionContext = useDecisionContext();
   const rowQuery = useZeroQuery(
     () =>
-      queries.connectorResources.byRef({
-        provider: connectorResourceProviderOfTarget(source.provider),
-        externalRef: source.ref,
-        url: "",
-      }),
+      source.provider === "reintersect"
+        ? undefined
+        : queries.connectorResources.byRef({
+            provider: connectorResourceProviderOfTarget(source.provider),
+            externalRef: source.ref,
+            url: "",
+          }),
     { ttl: "1m" },
   );
   const row = $derived(rowQuery.current as ConnectorResourceRow | undefined);
   const record = $derived(row ? connectorRecordOfRow(row) : undefined);
-  const provider = $derived(referenceProviders[source.provider]);
-  const Icon = $derived(provider.Icon);
-  const title = $derived(withoutTypographicDashes(row?.title ?? source.label));
-  const resourceTarget = $derived(
-    Option.getOrUndefined(
-      targetOfConnectorResource({
-        provider: connectorResourceProviderOfTarget(source.provider),
-        externalRef: source.ref,
-        url: source.url,
-      }),
+  const call = $derived(source.provider === "reintersect" ? source.part.call : undefined);
+  const Icon = $derived(
+    source.provider === "reintersect" ? Video : referenceProviders[source.provider].Icon,
+  );
+  const title = $derived(
+    withoutTypographicDashes(
+      source.provider === "reintersect" ? source.label : (row?.title ?? source.label),
     ),
   );
+  const resourceTarget = $derived(
+    source.provider === "reintersect"
+      ? undefined
+      : Option.getOrUndefined(
+          targetOfConnectorResource({
+            provider: connectorResourceProviderOfTarget(source.provider),
+            externalRef: source.ref,
+            url: source.url,
+          }),
+        ),
+  );
   const resourceCopy = $derived(
-    provider.cardCopy({
-      provider: source.provider,
-      identifier: resourceTarget?.identifier ?? source.ref,
-      url: resourceTarget?.url ?? source.url,
-      title: source.label,
-    }),
+    source.provider === "reintersect"
+      ? undefined
+      : referenceProviders[source.provider].cardCopy({
+          provider: source.provider,
+          identifier: resourceTarget?.identifier ?? source.ref,
+          url: resourceTarget?.url ?? source.url,
+          title: source.label,
+        }),
   );
   const state = $derived(
-    record && source.provider !== "granola" && record.syncedAt !== null
+    record &&
+      source.provider !== "granola" &&
+      source.provider !== "reintersect" &&
+      record.syncedAt !== null
       ? connectorResourceStateOf(record)
       : undefined,
   );
@@ -76,10 +93,21 @@
       decisionTimestamp != null &&
       row.externalUpdatedAt > decisionTimestamp,
   );
-  const href = $derived(source.part.url ?? row?.url ?? source.url);
-  const partLabel = $derived(resourcePartLabel(source.part, source.provider));
+  const href = $derived(
+    source.provider === "reintersect"
+      ? (source.part.url ?? source.url)
+      : (source.part.url ?? row?.url ?? source.url),
+  );
+  const partLabel = $derived(
+    call
+      ? m.editor_references_call_anchor_moment({ time: formatVideoTimestamp(call.startMs) })
+      : resourcePartLabel(source.part, source.provider),
+  );
   const excerpt = $derived.by(() => {
-    const content = linearDescriptionDocument(source.excerpt ?? source.quote, source.quote);
+    const content =
+      source.provider === "reintersect"
+        ? textDocument(source.excerpt ?? source.quote)
+        : linearDescriptionDocument(source.excerpt ?? source.quote, source.quote);
     return citationExcerptText(content) === "" ? textDocument(source.quote) : content;
   });
   const quote = $derived(
@@ -87,9 +115,16 @@
       ? source.quote
       : citationExcerptText(linearDescriptionDocument(source.quote)),
   );
-  const navigationLabel = $derived(
-    m.editor_provenance_resource_open_label({ resource: title, provider: provider.label }),
-  );
+  const navigationLabel = $derived.by(() => {
+    if (call) return m.editor_quote_call_link_label({ time: formatVideoTimestamp(call.startMs) });
+
+    if (source.provider === "reintersect") return title;
+
+    return m.editor_provenance_resource_open_label({
+      resource: title,
+      provider: referenceProviders[source.provider].label,
+    });
+  });
 </script>
 
 <div class="relative flex gap-2.5 rounded-[9px] px-2.5 py-2 transition-colors hover:bg-muted/60">
@@ -112,7 +147,7 @@
       {:else if state}
         <span class={REFERENCE_PILL_CLASS}>{state.label}</span>
       {/if}
-      {#if isPhone.current}
+      {#if isPhone.current && href !== null}
         <a
           {href}
           target="_blank"
@@ -138,6 +173,12 @@
       {partLabel}
     </p>
 
+    {#if source.provider === "reintersect"}
+      <p class="mt-1 text-xs text-muted-foreground">
+        {m.calls_stage_speaker()}: {source.part.author ?? m.editor_provenance_unknown_author()}
+      </p>
+    {/if}
+
     <p class="mt-1"><CitationExcerpt content={excerpt} {quote} /></p>
 
     {#if editedSinceDecision}
@@ -146,7 +187,7 @@
       </p>
     {/if}
 
-    {#if gone}
+    {#if gone && resourceCopy}
       <p class="mt-1 text-xs text-muted-foreground">{resourceCopy.removed}</p>
     {/if}
 
@@ -155,7 +196,7 @@
     {/if}
   </div>
 
-  {#if !isPhone.current}
+  {#if !isPhone.current && href !== null}
     <a
       {href}
       target="_blank"

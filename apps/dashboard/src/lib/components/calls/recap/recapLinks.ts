@@ -28,24 +28,39 @@ const RecapPaneParam = Schema.Literal(
 
 const SegmentParam = Schema.NumberFromString.pipe(Schema.int(), Schema.nonNegative());
 
+const TranscriptVersionParam = SegmentParam;
+
 const MessageParam = Schema.NonEmptyTrimmedString;
 
 const decodeSource = Schema.decodeUnknownOption(SummarySource);
 
 const decodeSegment = Schema.decodeUnknownOption(SegmentParam);
 
+const decodeTranscriptVersion = Schema.decodeUnknownOption(TranscriptVersionParam);
+
 const decodeMessage = Schema.decodeUnknownOption(MessageParam);
 
 const decodePane = Schema.decodeUnknownOption(RecapPaneParam);
 
-export const readRecapParams = (url: URL) => ({
-  source: Option.getOrUndefined(decodeSource(url.searchParams.get("source"))),
-  focusSeq: Option.getOrUndefined(decodeSegment(url.searchParams.get("segment"))),
-  focusMessageId: Option.getOrUndefined(decodeMessage(url.searchParams.get("message"))),
-  focusItem: Option.getOrUndefined(decodeCallSummaryTargetParam(url.searchParams.get("item"))),
-  initialPane: Option.getOrElse(decodePane(url.searchParams.get("pane")), () => "summary" as const),
-  summaryView: parseRecapSummaryView(url.searchParams.get("show")),
-});
+export const readRecapParams = (url: URL) => {
+  const initialPane = Option.getOrElse(
+    decodePane(url.searchParams.get("pane")),
+    () => "summary" as const,
+  );
+
+  return {
+    source: Option.getOrUndefined(decodeSource(url.searchParams.get("source"))),
+    focusSeq: Option.getOrUndefined(decodeSegment(url.searchParams.get("segment"))),
+    focusMessageId: Option.getOrUndefined(decodeMessage(url.searchParams.get("message"))),
+    focusItem: Option.getOrUndefined(decodeCallSummaryTargetParam(url.searchParams.get("item"))),
+    initialPane,
+    pinnedTranscriptVersion:
+      initialPane === "transcript"
+        ? Option.getOrUndefined(decodeTranscriptVersion(url.searchParams.get("transcriptVersion")))
+        : undefined,
+    summaryView: parseRecapSummaryView(url.searchParams.get("show")),
+  };
+};
 
 const replaceParams = (edit: (params: URLSearchParams) => void) => {
   const url = new URL(location.href);
@@ -54,23 +69,33 @@ const replaceParams = (edit: (params: URLSearchParams) => void) => {
   replaceState(url, page.state);
 };
 
-export const replaceSegmentParam = (seq: number) =>
+export const replaceSegmentParam = (seq: number, transcriptVersion?: number) =>
   replaceParams((params) => {
-    params.set("segment", String(seq));
     params.delete("message");
     params.delete("item");
     params.delete("pane");
+    params.delete("segment");
     params.delete("source");
+    params.delete("transcriptVersion");
+    params.set("pane", "transcript");
+    params.set("segment", String(seq));
+    if (transcriptVersion !== undefined) params.set("transcriptVersion", String(transcriptVersion));
   });
 
 export const replacePaneParam = (pane: RecapPane) =>
   replaceParams((params) => {
+    const transcriptVersion =
+      params.get("pane") === "transcript" ? params.get("transcriptVersion") : null;
+
     params.delete("segment");
     params.delete("message");
     params.delete("item");
     params.delete("source");
+    params.delete("transcriptVersion");
     if (pane === "summary") params.delete("pane");
     else params.set("pane", pane);
+    if (pane === "transcript" && transcriptVersion !== null)
+      params.set("transcriptVersion", transcriptVersion);
   });
 
 export const replaceViewParam = (view: RecapSummaryView) =>
@@ -87,6 +112,7 @@ export const shareableRecapUrl = () => {
   url.searchParams.delete("message");
   url.searchParams.delete("item");
   url.searchParams.delete("pane");
+  url.searchParams.delete("transcriptVersion");
   url.searchParams.delete("show");
   return url.toString();
 };

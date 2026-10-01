@@ -67,7 +67,14 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
           select: {
             document: true,
             participants: { select: { role: true } },
-            resources: { select: { citationCount: true, coverage: true, unavailableReason: true } },
+            resources: {
+              select: {
+                provider: true,
+                citationCount: true,
+                coverage: true,
+                unavailableReason: true,
+              },
+            },
             event: { select: { id: true } },
           },
         },
@@ -90,6 +97,13 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
           action_owner_count:
             run.decision?.participants.filter(({ role }) => role === "action_owner").length ?? 0,
           resource_count: run.decision?.resources.length ?? 0,
+          call_resource_count:
+            run.decision?.resources.filter(({ provider }) => provider === "Reintersect").length ??
+            0,
+          call_cited_count:
+            run.decision?.resources.filter(
+              ({ provider, citationCount }) => provider === "Reintersect" && citationCount > 0,
+            ).length ?? 0,
           resource_cited_count:
             run.decision?.resources.filter(({ citationCount }) => citationCount > 0).length ?? 0,
           resource_partial_count:

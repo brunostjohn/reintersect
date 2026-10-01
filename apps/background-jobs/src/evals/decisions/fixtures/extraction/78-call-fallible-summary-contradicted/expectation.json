@@ -1,0 +1,38 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["lidded", "blue", "October"],
+  "requiredEvidenceIncludes": [
+    ["7 of 20", "7 out of 20", "seven of twenty", "seven out of twenty", "35%", "35 percent"]
+  ],
+  "requiredResourceEvidence": [
+    {
+      "referenceId": "reintersect:call:call-seedling-containers",
+      "partId": "segment-spill-comparison",
+      "statementIncludes": [
+        "7 of 20",
+        "7 out of 20",
+        "seven of twenty",
+        "seven out of twenty",
+        "35%",
+        "35 percent"
+      ]
+    }
+  ],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["print", "label"],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": ["93%", "93 percent", "ninety-three", "October 7", "2026-10-07"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["lidded blue", "blue crates", "blue-crate"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["open red", "red trays", "red-tray"]
+    }
+  ]
+}

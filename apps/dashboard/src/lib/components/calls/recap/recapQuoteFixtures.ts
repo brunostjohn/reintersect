@@ -11,16 +11,25 @@ export const RECAP_TIMELINE_ORIGIN_MS = Date.UTC(2026, 8, 22, 15, 0);
 
 export const RECAP_QUOTE_PEOPLE = new Map(RECAP_PEOPLE.map((person) => [person.id, person]));
 
-export const RECAP_QUOTE_URL = getCallRecapPermalink({
+const RECAP_QUOTE_PATH = {
   origin: "https://app.reintersect.com",
   callId: RECAP_QUOTE_CALL_ID,
   postId: RECAP_QUOTE_POST_ID,
   teamSlug: "launch",
-});
+};
 
-export const recapQuoteClipOptions = (): RecapCopyOptions => ({
+export const RECAP_QUOTE_URL = getCallRecapPermalink(RECAP_QUOTE_PATH);
+
+export const recapQuoteClipOptions = (transcriptVersion?: number): RecapCopyOptions => ({
   call: {
-    source: { _tag: "app", url: RECAP_QUOTE_URL },
+    source: {
+      _tag: "app",
+      url: getCallRecapPermalink({
+        ...RECAP_QUOTE_PATH,
+        pane: transcriptVersion === undefined ? undefined : "transcript",
+        transcriptVersion,
+      }),
+    },
     title: "Importer launch",
     timelineOriginMs: RECAP_TIMELINE_ORIGIN_MS,
   },

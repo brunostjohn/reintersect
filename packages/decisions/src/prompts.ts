@@ -72,6 +72,14 @@ const extractionInstructionsFor = ({ modelInput }: PreparedDecisionExtraction) =
       : [
           "ambiguousMemberNames lists names with multiple workspace matches. Those names alone cannot identify an owner, even when only one matching member participates here. Resolve ownership only through a unique full name, an explicit member mention, or the owner's own commitment or acceptance under the existing ownership rules. Never guess between matching people.",
         ]),
+    ...(modelInput.callsOmitted === true ||
+    modelInput.references.some(
+      (reference) => reference.kind === "resource" && reference.provider === "reintersect",
+    )
+      ? [
+          "Native call resources describe completed calls on this conversation. Their transcript parts contain original words and can establish citable evidence through { referenceId, partId, quote }. Cite only text present in the selected transcript part; its call metadata identifies the speaker, time and captured transcript version. For these native resources, the message-based adoption rules above also allow explicit human workspace-member acceptance recorded in an original transcript part with call.speakerKind member. That acceptance can establish a governing decision or chosen option without repeated adoption in a post or reply. Cite the member's original acceptance in the transcript or current conversation message. Guest-only proposals and agent speech cannot establish that acceptance. summaryContext is a generated reading aid: never quote or cite it, and never treat its proposals or action items as member adoption. Read the full chronology of the call and conversation; later corrections, reversals and qualifications supersede earlier acceptance, including changes near the end of a call. Call speakers do not become conversation contributors or action owners; ownershipSources still comes only from current conversation members' messages. When callsOmitted, partial coverage or unavailableReason indicates missing call material, do not use it to resolve an ambiguous reference such as 'what we agreed on the call'; return insufficient when the current messages and available original sources leave the governing choice unclear.",
+        ]
+      : []),
   ].join("\n\n");
 
 export const createExtractionPrompt = (prepared: PreparedDecisionExtraction) => {

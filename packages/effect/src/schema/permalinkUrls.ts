@@ -95,6 +95,7 @@ export const callCardPath = ({ callId, ...conversation }: CallPathOptions) =>
 
 export interface CallRecapPathOptions extends CallPathOptions {
   segment?: number | null;
+  transcriptVersion?: number | null;
   source?: string | null;
   message?: string | null;
   item?: string | null;
@@ -103,16 +104,24 @@ export interface CallRecapPathOptions extends CallPathOptions {
 
 const callRecapQuery = ({
   segment,
+  transcriptVersion,
   source,
   message,
   item,
   pane,
-}: Pick<CallRecapPathOptions, "segment" | "source" | "message" | "item" | "pane">) => {
+}: Pick<
+  CallRecapPathOptions,
+  "segment" | "transcriptVersion" | "source" | "message" | "item" | "pane"
+>) => {
   const params = new URLSearchParams();
 
   if (source !== null && source !== undefined) params.set("source", source);
   if (pane !== null && pane !== undefined) params.set("pane", pane);
   if (segment !== null && segment !== undefined) params.set("segment", String(segment));
+  if (transcriptVersion !== null && transcriptVersion !== undefined) {
+    params.set("transcriptVersion", String(transcriptVersion));
+    if (!params.has("pane")) params.set("pane", "transcript");
+  }
   if (item !== null && item !== undefined) params.set("item", item);
   if (message !== null && message !== undefined) {
     params.set("pane", "chat");
@@ -126,13 +135,14 @@ const callRecapQuery = ({
 
 export const callRecapPath = ({
   segment,
+  transcriptVersion,
   source,
   message,
   item,
   pane,
   ...call
 }: CallRecapPathOptions) =>
-  `${callPath(call)}/summary${callRecapQuery({ segment, source, message, item, pane })}`;
+  `${callPath(call)}/summary${callRecapQuery({ segment, transcriptVersion, source, message, item, pane })}`;
 
 export interface CallRecapPermalinkOptions extends CallRecapPathOptions {
   origin: string;

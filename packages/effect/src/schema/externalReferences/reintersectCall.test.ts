@@ -101,6 +101,15 @@ describe("callRecapLocation", () => {
       undefined,
     );
   });
+
+  it("preserves an explicit transcript version when anchoring a copied transcript clip", () => {
+    const location = callRecapLocation(`${RECAP}?pane=transcript&segment=3&transcriptVersion=0`);
+
+    expect(location?.transcriptVersion).toBe(0);
+    expect(
+      location && anchoredCallRecapUrl({ location, anchor: { kind: "segment", seq: 9 } }),
+    ).toBe(`${RECAP}?pane=transcript&segment=9&transcriptVersion=0`);
+  });
 });
 
 describe("anchoredCallRecapPath", () => {

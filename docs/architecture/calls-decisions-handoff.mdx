@@ -1,12 +1,12 @@
 ---
 title: "Calls and Decisions"
-description: "What the Decisions pipeline needs so ended calls feed the Decision record, what the calls side already provides, and the interim behaviour."
+description: "How ended calls feed Decision evidence, citation identity, and the remaining recap integration work."
 ---
 
-This page is for whoever owns Decisions (`packages/decisions`, the `gather-post-decision`,
-`extract-post-decision` and `compose-post-decision` jobs, and the `decision` Zero mutators). The
-calls side changed no Decisions code. It split the vocabulary and connected the recap to the
-existing decide flow; making calls real evidence for the record is Decisions work.
+Ended calls on a conversation now enter the Decisions gather checkpoint as native resource
+evidence. The worker reads original transcript segments with captured speaker and version metadata;
+AI summaries supply bounded navigation context. See [Native call evidence](/packages/decisions#native-call-evidence)
+for the gathering, adoption, budgeting, publication, and citation contracts.
 
 ## The three words
 
@@ -20,7 +20,7 @@ See the [glossary](/reference/glossary). Agent-facing call text heads agreements
 "Agreed on the call (not a Decision)", and the circle agent's prompt says a call's agreements are
 not a Decision and that `StartDecision` records one only when asked.
 
-## Interim behaviour
+## Recap entry point
 
 The member recap ends its Agreed section with one row about the conversation's current Decision
 (`apps/dashboard/src/lib/components/calls/recap/RecapDecisionRow.svelte`, wired by
@@ -36,13 +36,10 @@ anchorReplyId: null, resolutionNote: null })` with `mode: "resolve"`, `isUpdate`
 `source: "call_recap"`. The click captures `call_decision_requested { call_id, mode }`; the run's
 own events follow as usual. No call id reaches the pipeline.
 
-`gather-post-decision` reads only the post, its non-agent replies, reactions, an optional resolution
-note and, behind `memoryExtras`, up to 1,200 characters of "Background from memory" from entity pages
-(`decisions/gatherMemories.ts`). So a Decision made or updated from a recap is built from the
-thread. A call's agreements reach it only by accident: the call mirror writes each agreement as a
-`decision`-kind memory, and one may land on an entity page as an uncited background line. This is a
-known, accepted gap: until the steps below land, "Update the decision" can publish a revision that
-ignores the call.
+The gather step discovers ended calls from the resolved post, so this entry point does not need a
+call ID to make call evidence available. Explicit member acceptance in the original call transcript
+can establish the choice, just as a post, reply, or resolution note can. Later corrections or
+reversals govern. A generated recap agreement by itself cannot produce a formal Decision.
 
 ## What the calls side already provides
 
@@ -58,53 +55,18 @@ ignores the call.
 | Links | `getCallRecapPermalink` in `@reintersect/effect/schema`, and the recap's `segment=` parameter for a moment |
 | Memory | `memory/callMirrorWrites.ts` mirrors each agreement as a `decision`-kind memory with call provenance (call id, cited segment) |
 
-## What the Decisions side needs to do
+## Remaining recap integration
 
-1. **Gather ended calls as evidence.** In `gather-post-decision`, load the post's calls that ended
-   before the run started with a ready summary that decodes. For each, project the `agreed` items,
-   the open questions and the transcript segments they cite, with speaker attribution, into the
-   `DecisionConversation`. A synthetic message per cited moment, the way the resolution note is
-   projected today, keeps extraction's `messageId` sources working. `DecisionMessageSchema.kind`
-   (`post`, `reply`, `resolution_note`) and `PROVENANCE_SOURCE_KINDS` in
-   `packages/tiptap/src/isomorphic/provenance/attrs.ts` both need a call kind. Bump
-   `DECISION_GATHER_VERSION`, and cap the calls and segments by a character budget the way
-   `executeCallsSection` does.
-2. **Extract call agreements as candidate statements.** An agreement is what the room said it
-   agreed, not a settled fact: the extraction should weigh it against the thread and attribute it
-   to whoever spoke the cited segment, guests included. `DecisionMemberSchema` requires a
-   `memberId`, so guests need a participant shape of their own (a name and their company, never a
-   member link).
-3. **Cite call moments in the composed Decision.** Compose cites a call moment through the
-   existing `call` quote source (`QuoteCallSourceSchema`), and publication checks it with the
-   `verifyCallQuote` rule so a quoted line always matches the transcript. The rendered quote links
-   to the recap at that segment.
-4. **Pass the call to "Update the decision".** Give the `decide` mutator an optional `callId`
-   (in `DecideArgsSchema`), keep it on the run's private data, and let gather put that call's
-   evidence first. The recap's `useRecapDecision` then passes it; today it deliberately passes
-   nothing.
-5. **Say which agreements a Decision covers.** Extraction can map each call agreement it used to
-   its graph nodes. Expose that mapping somewhere the dashboard can read through Zero (the private
-   run row is excluded from the client schema), keyed by `callId`, the summary it read and the item
-   ref. The recap then
-   shows a per-row state such as "In the decision" beside each agreed item.
-6. **Let agents cite a call.** `StartDecision` (`circleAgent/outcomeTools.ts`) takes no arguments.
-   An optional `callId`, filled from `GetCalls` or `GetCall`, lets the circle agent start or update
-   a Decision from a call someone names, with the same pipeline behaviour as step 4. Its prompt then
-   says when to pass it.
+The implementation includes original call evidence, captured speaker attribution, versioned
+citations, and ten Decisions eval cases (75–84). It keeps the existing recap entry point.
 
-## Open questions
+- **Explicit call priority:** the mutator and `StartDecision` do not accept a call ID. Gathering uses
+  the latest three eligible calls. Add explicit selection if members need to select an older call.
+- **Agreement coverage:** no per-summary-item mapping or “In the decision” state is stored. Add it
+  when the recap needs to show which agreements a Decision covers.
+- **Versioned quote formats:** native Decision provenance carries a transcript version. The
+  separate `QuoteCallSourceSchema` used by authored call quotes keeps its existing contract.
 
-- **Guests in the record.** Decisions are members-only and guests never read them, but a guest's
-  words would now shape one. Is attribution by name and company enough, and should a guest's
-  statement count as evidence or only as context?
-- **Which calls.** Every ended call on the conversation, or only those since the latest revision?
-  Long calls need a budget either way.
-- **Transcript versions.** `QuoteCallSourceSchema` carries no transcript version, and
-  `verifyCallQuote` checks against the current summary version. A re-transcribed call could stop
-  matching a quote an older revision stored.
-- **Anchoring.** Should a Decision made from a recap anchor on the call, the way
-  `reply_and_resolve` anchors on a reply?
-- **Evals.** `apps/background-jobs/src/evals/decisions` has no call fixtures yet; the call summary
-  evals in `evals/calls` already cover agreements and can seed them.
-- **Coverage copy.** The recap's per-row state and what "Update the decision" says once the
-  pipeline reads calls both need copy and a story when the data exists.
+The source contracts and fixture checks are local implementation evidence. Model eval reports and
+rendered interaction checks establish their own validation boundaries; this page does not assert
+that the changes are merged or deployed.
