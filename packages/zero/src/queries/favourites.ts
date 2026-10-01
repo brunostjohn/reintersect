@@ -17,14 +17,20 @@ export const favouriteQueries = {
       .whereExists("owner", isMember(ctx), { scalar: true })
       .where(({ exists, or }) =>
         or(
-          exists("team", hasAccess(ctx)),
-          exists("person", (person) =>
-            isActive(person)
-              .where("organizationId", "=", ctx.orgId)
-              .where("id", "!=", ctx.memberId),
+          exists("team", hasAccess(ctx), { flip: false }),
+          exists(
+            "person",
+            (person) =>
+              isActive(person)
+                .where("organizationId", "=", ctx.orgId)
+                .where("id", "!=", ctx.memberId),
+            { flip: false },
           ),
-          exists("memberAgentConversation", (conversation) =>
-            accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+          exists(
+            "memberAgentConversation",
+            (conversation) =>
+              accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+            { flip: false },
           ),
         ),
       )

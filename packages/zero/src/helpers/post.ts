@@ -29,7 +29,7 @@ export const myPostSub =
   (ctx: WithMemberId) =>
   <T extends Query<"teamMessageBoardPostSubscriber", BuilderSchema>>(q: T) =>
     q
-      .whereExists("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId), { scalar: true })
+      .whereExists("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId))
       .one()
       .related("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId).one());
 

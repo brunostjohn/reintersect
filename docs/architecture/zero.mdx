@@ -76,9 +76,9 @@ Use helpers like `hasAccess(ctx)`, `bySlug(ctx, slug)`, `isMember(ctx)`, `isAdmi
 
 ## Scalar subqueries
 
-Use `{ scalar: true }` only when the subquery returns at most one row, usually because it is pinned by `id` or a unique application-level key like `team.slug + orgId`.
+Use `{ scalar: true }` when literal filters inside the callback identify at most one row independently of the outer row. Prefer a declared primary or unique key; a one-to-one relation per parent is insufficient. Existing circle slug lookups rely on the writer-enforced uniqueness of `(slug, orgId)`: circle creation rejects duplicates, its server handler delegates to that check, and Slack import resolves collisions before creation. The database currently indexes this pair without a unique constraint.
 
-Do not use scalar subqueries for search, many-side membership listings, or intentional multi-row existence checks.
+Do not use scalar subqueries for search, many-side membership listings, or intentional multi-row existence checks. The installed IVM resolver leaves unsupported non-simple scalar forms correlated, while the SQL executor can choose an unrelated first match. Multi-circle subscription and reply regressions reproduce this difference; do not describe every unsupported hint as always returning zero rows.
 
 ## Frontend bindings
 
@@ -343,6 +343,9 @@ Use `await query.analyze()` on expensive entries. Treat `readRowCount` as the ma
 signal and compare it with `syncedRowCount`; inspect `dbScansByQuery` and `sqlitePlans` when SQLite
 reads too much. `hydrateTotal` includes transport and scheduling delay, so compare it with
 `hydrateServer` and the analysis `elapsed` value before attributing a slow result to the query plan.
+The installed analyzer builds its pipeline before starting the returned `elapsed` timer. Record
+wall-clock round trip separately: a planner change can reduce that time while `elapsed` and
+read counts stay unchanged. Neither number alone is navigation-ready time.
 See the [Zero inspector guide](https://zero.rocicorp.dev/docs/debug/inspector) for field semantics.
 
 For an already authenticated app in Aside, its [developer REPL](https://docs.aside.com/help/developers)

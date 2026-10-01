@@ -60,8 +60,16 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 
 ### Selected thread navigation
 
+`replies.threadNotificationMute` resolves its authorized comment through a scalar lookup pinned
+to the literal root reply ID. Comment primary-key uniqueness proves resolvability; its nested
+post access check and caller membership filter remain required. The membership check cannot
+be scalar from `memberId` alone because one member can belong to multiple circles.
+
 `events.threadReplyTail({ postId, teamId, rootReplyId })` returns at most one authorized,
 live reply event: the selected thread's latest subreply, or its root when it has no subreplies.
+The parent lookup resolves a scalar event ID from the literal `rootReplyId`; the unique
+`TeamMessageBoardPostEvent.replyId` constraint proves at-most-one-row cardinality. Keep the root
+post and live-reply checks in that lookup.
 The dashboard keeps this subscription active while following a thread. A loaded thread boundary
 supplies an immediate destination but does not prove continued live-query coverage: pagination can
 leave that boundary outside its subscribed windows. A newer tail result takes precedence over the
@@ -86,7 +94,9 @@ The DM badge shares the sidebar's exact `people.myPeople()` query and sums its i
 Both consumers reuse the query through the Zero binding; do not add a badge-only subscription
 or a second cache. Keep the people list and conversation relation uncapped so totals remain exact.
 The parent filters active profiles in the workspace; the conversation relation also checks the
-recipient's active profile. Existing message mutations maintain the counters and Zero synchronizes
+recipient's active profile once through a scalar lookup pinned to `ctx.memberId` (Member primary
+key). Keep its name and deactivation predicates. Existing message mutations maintain the counters
+and Zero synchronizes
 their changes. The badge's completeness follows the shared people query.
 
 ### Notification badges
@@ -421,6 +431,23 @@ preloads and dependent materializations use a one-minute TTL, subject to normal 
 retention. Let Zero deduplicate overlapping queries. Do not keep a session-wide visited-URL set:
 it prevents later row upgrades and remounts from warming a destination after TTL expiry.
 
+`favourites.mine` keeps its team, person, and agent-conversation access branches parent-driven
+with `flip: false`. The October 1 production comparison reduced browser round-trip time for an
+empty favourites result without changing predicates or returned relations. Recheck populated
+accounts before generalizing the latency result.
+
+`decisions.anyVisible` keeps the outer decision-to-post access check parent-driven with
+`flip: false`, preserving the newest-first limit while avoiding the measured flipped access-join
+read amplification. The nested team access predicate is unchanged. `posts.authoredByMe` and
+`replies.authoredByMe` also keep their outer access checks parent-driven so their small newest-first
+limits do not scan the full accessible-post population.
+
+`decisions.currentForPost`, `byId`, and `nextForPost` resolve their access-check post once with
+a scalar callback pinned to `Post.id = postId`. The current relation targets unique
+`Post.currentDecisionId`; history relations target the post primary key. Existing circle/session
+access filters stay inside the lookup. Populated comparisons preserved decision content while
+reducing reads from 17 to 14, 32 to 20, and 13 to 6 respectively.
+
 ### Decision citations
 
 `citations.citedSource` accepts a provenance `kind` and `ref`, then returns the accessible owning
@@ -432,8 +459,19 @@ embedded circle supplies the slug used by citation and quote navigation without 
 `circles.byId` pins the circle id through `hasAccessToTeam`, so its membership subquery covers
 `TeamMember @@unique([teamId, memberId])` with two literals and stays resolvable. Scoping it as
 `whereExists("teamMembers", isTeamMember(ctx), { scalar: true })` leaves `memberId` as the only
-literal, which matches one row per circle the caller belongs to, resolves to no id, and returns zero
-rows for every caller. See the `zero-scalar-check` skill.
+literal, which can match one row per circle the caller belongs to. The SQL executor can then
+choose the wrong membership. Keep that check correlated unless a literal team ID is available.
+`circles.members` and `meMember` retain scalar team lookups by `(slug, orgId)`, relying on
+writer-enforced slug uniqueness. Their membership checks, including `thisCircle`'s check,
+remain correlated because `memberId` alone can match multiple circles. Multi-circle and
+cross-workspace regression tests cover these paths. See the scalar rules in
+[Zero architecture](/architecture/zero#scalar-subqueries).
+
+`myPostSub`, `myCommentSub`, and `posts.isSubscribed` retain ordinary correlated membership
+checks because `memberId` alone cannot identify one `TeamMember` across circles.
+`replies.replyById` uses `inAccessibleTeam(ctx)` without unpinned post/team scalar hints.
+These changes repair reproduced SQL-executor omissions; production IVM comparisons returned
+identical rows and counters.
 
 ### Files
 
@@ -682,11 +720,10 @@ post and `mentionedIn` the ones into it, every kind together, newest first, each
 and each carrying the far post with its circle. A far post is gated by `inAccessibleTeam(ctx)` inside
 its own leg, so a link into a circle the member cannot see never arrives, and the near end needs no
 gate because the post row itself is already authorized. None of the three legs takes
-`{ scalar: true }`: a subquery that is not pinned by a literal id resolves to no row.
+`{ scalar: true }`: the varying related post is not independently resolvable from a literal ID.
 `queries.posts.replyHint({ postId, replyId })` returns the one `PostReplyHint` row of a reply; its
 access guard pins the post id inside the scalar subquery
-(`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`), because a nested scalar
-without a pinned literal resolves to no row.
+(`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`), so the post lookup resolves independently of the outer hint row.
 
 `mutators.post.dismissResource` stamps `dismissedAt` on a bound row or inserts a `boundBy: dismissed`
 tombstone for a related one, `mutators.post.restoreResource` reverses either, and

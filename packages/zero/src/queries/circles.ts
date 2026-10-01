@@ -27,13 +27,7 @@ export const circleQueries = {
       isActiveTeamMember(
         builder.teamMember.whereExists(
           "team",
-          (q) =>
-            bySlug(
-              ctx,
-              circleSlug,
-            )(q).whereExists("teamMembers", isTeamMember(ctx), {
-              scalar: true,
-            }),
+          (q) => bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx)),
           { scalar: true },
         ),
       )
@@ -114,7 +108,7 @@ export const circleQueries = {
       builder.team
         .where("slug", "=", circleSlug)
         .where("orgId", "=", ctx.orgId)
-        .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
+        .whereExists("teamMembers", isTeamMember(ctx))
         .related("teamMembers", (q) =>
           isActiveTeamMember(q)
             .related("member", (q) => q.related("user").one())

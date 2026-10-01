@@ -17,6 +17,7 @@ describe("people.myPeople unread counters", () => {
   it.effect("preserves badge totals through unread transitions and participant deactivation", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
+      const viewer = yield* db.user.findUniqueOrThrow({ where: { id: BRUNO_USER_ID } });
 
       yield* db.memberChatConversation.deleteMany({});
       yield* db.memberChatConversation.createMany({
@@ -63,6 +64,14 @@ describe("people.myPeople unread counters", () => {
         );
       expect(total(unread)).toBe(4);
       expect(total(unread)).toBe(total(original));
+
+      yield* db.user.update({ where: { id: BRUNO_USER_ID }, data: { firstName: null } });
+      expect(yield* readCounters).toEqual([]);
+      yield* db.user.update({
+        where: { id: BRUNO_USER_ID },
+        data: { firstName: viewer.firstName },
+      });
+      expect(total(yield* readCounters)).toBe(4);
 
       yield* db.memberChatConversation.updateMany({
         where: { toMemberId: BRUNO_MEMBER_ID },

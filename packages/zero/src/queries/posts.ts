@@ -113,7 +113,7 @@ export const postQueries = {
     ({ args: { postId }, ctx }) =>
       builder.teamMessageBoardPostSubscriber
         .where("postId", "=", postId)
-        .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId), { scalar: true })
+        .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId))
         .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one())
         .one(),
   ),
@@ -143,7 +143,7 @@ export const postQueries = {
       builder.teamMessageBoardPost
         .where("authorId", "=", ctx.memberId)
         .where("seeded", "=", false)
-        .whereExists("team", hasAccess(ctx))
+        .whereExists("team", hasAccess(ctx), { flip: false })
         .orderBy("createdAt", "desc")
         .limit(limit ?? AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT),
   ),

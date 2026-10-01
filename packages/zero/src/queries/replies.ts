@@ -4,7 +4,6 @@ import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
   commentReactions,
-  hasAccess,
   hasAccessToTeam,
   inAccessiblePost,
   inAccessibleTeam,
@@ -20,7 +19,11 @@ export const repliesQueries = {
     ({ args: { rootReplyId }, ctx }) =>
       builder.teamMessageBoardPostCommentThreadSubscriber
         .where("commentId", "=", rootReplyId)
-        .whereExists("comment", inAccessiblePost(ctx))
+        .whereExists(
+          "comment",
+          (comment) => inAccessiblePost(ctx)(comment.where("id", "=", rootReplyId)),
+          { scalar: true },
+        )
         .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId))
         .one(),
   ),
@@ -42,9 +45,7 @@ export const repliesQueries = {
   replyById: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     builder.teamMessageBoardPostComment
       .where("id", "=", id)
-      .whereExists("post", (q) => q.whereExists("team", hasAccess(ctx), { scalar: true }), {
-        scalar: true,
-      })
+      .whereExists("post", inAccessibleTeam(ctx))
       .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("subscribers", myCommentSub(ctx))
@@ -67,7 +68,7 @@ export const repliesQueries = {
     ({ args: { limit }, ctx }) =>
       builder.teamMessageBoardPostComment
         .where("authorId", "=", ctx.memberId)
-        .whereExists("post", inAccessibleTeam(ctx))
+        .whereExists("post", inAccessibleTeam(ctx), { flip: false })
         .orderBy("createdAt", "desc")
         .limit(limit ?? AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT),
   ),

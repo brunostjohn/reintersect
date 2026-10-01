@@ -28,8 +28,10 @@ export const decisionQueries = {
     Schema.Struct({ postId: Schema.String }),
     ({ args: { postId }, ctx }) =>
       withDecisionContent(
-        builder.teamMessageBoardPostDecision.whereExists("currentForPost", (post) =>
-          post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
+        builder.teamMessageBoardPostDecision.whereExists(
+          "currentForPost",
+          (post) => post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
+          { scalar: true },
         ),
       ).one(),
   ),
@@ -40,7 +42,11 @@ export const decisionQueries = {
         builder.teamMessageBoardPostDecision
           .where("id", "=", decisionId)
           .where("postId", "=", postId)
-          .whereExists("post", inAccessibleTeamBySession(ctx)),
+          .whereExists(
+            "post",
+            (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
+            { scalar: true },
+          ),
       ).one(),
   ),
   runById: defineQuery(Schema.Struct({ runId: Schema.String }), ({ args: { runId }, ctx }) =>
@@ -58,7 +64,11 @@ export const decisionQueries = {
       builder.teamMessageBoardPostDecision
         .where("postId", "=", postId)
         .where("createdAt", ">", createdAfter)
-        .whereExists("post", inAccessibleTeamBySession(ctx))
+        .whereExists(
+          "post",
+          (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
+          { scalar: true },
+        )
         .orderBy("createdAt", "asc")
         .orderBy("id", "asc")
         .limit(1)
@@ -77,7 +87,7 @@ export const decisionQueries = {
     Schema.Struct({ limit: Schema.optional(Schema.Number) }),
     ({ args: { limit }, ctx }) =>
       builder.teamMessageBoardPostDecision
-        .whereExists("post", (post) => post.whereExists("team", hasAccess(ctx)))
+        .whereExists("post", (post) => post.whereExists("team", hasAccess(ctx)), { flip: false })
         .orderBy("createdAt", "desc")
         .limit(limit ?? ANY_VISIBLE_DECISIONS_DEFAULT_LIMIT),
   ),

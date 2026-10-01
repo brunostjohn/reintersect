@@ -10,6 +10,7 @@ import {
   FABIA_MEMBER_ID,
   FABIA_TEAM_ID,
   FABIA_USER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
@@ -142,6 +143,82 @@ describe("circles.findBySlug", () => {
       yield* db.teamMember.update({ where: membership, data: { disabled: false } });
       yield* deactivateMember(BRUNO_MEMBER_ID);
       expect(yield* queryCircleBySlug(brunoContext, "all-hands")).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("circle membership queries", () => {
+  it.effect("resolves each circle when the caller belongs to more than one", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      for (const teamId of [ALL_HANDS_TEAM_ID, FRENS_TEAM_ID]) {
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId } });
+        const circle = yield* runZQL(
+          circleQueries.thisCircle.fn({ args: { circleSlug: team.slug }, ctx: brunoContext }),
+        );
+        const members = yield* runZQL(
+          circleQueries.members.fn({
+            args: { circleSlug: team.slug, searchValue: undefined },
+            ctx: brunoContext,
+          }),
+        );
+        const membership = yield* runZQL(
+          circleQueries.meMember.fn({ args: { teamSlug: team.slug }, ctx: brunoContext }),
+        );
+
+        expect(circle?.id).toBe(teamId);
+        expect(members.some(({ memberId }) => memberId === BRUNO_MEMBER_ID)).toBe(true);
+        expect(members.every((member) => member.teamId === teamId)).toBe(true);
+        expect(membership?.teamId).toBe(teamId);
+      }
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("scopes duplicate slugs to the caller's workspace", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
+      const sandboxCircleId = "duplicate-all-hands-sandbox";
+
+      yield* db.team.create({
+        data: {
+          id: sandboxCircleId,
+          name: "Sandbox All Hands",
+          slug: "all-hands",
+          emoji: "👩‍💻",
+          orgId: SANDBOX_ORG_ID,
+          teamMembers: {
+            create: {
+              memberId: sandboxContext.memberId,
+              role: "owner",
+            },
+          },
+        },
+      });
+
+      for (const [ctx, teamId] of [
+        [brunoContext, ALL_HANDS_TEAM_ID],
+        [sandboxContext, sandboxCircleId],
+      ] as const) {
+        const circle = yield* runZQL(
+          circleQueries.thisCircle.fn({ args: { circleSlug: "all-hands" }, ctx }),
+        );
+        const members = yield* runZQL(
+          circleQueries.members.fn({
+            args: { circleSlug: "all-hands", searchValue: undefined },
+            ctx,
+          }),
+        );
+        const membership = yield* runZQL(
+          circleQueries.meMember.fn({ args: { teamSlug: "all-hands" }, ctx }),
+        );
+
+        expect(circle?.id).toBe(teamId);
+        expect(members.some(({ memberId }) => memberId === ctx.memberId)).toBe(true);
+        expect(members.every((member) => member.teamId === teamId)).toBe(true);
+        expect(membership?.teamId).toBe(teamId);
+      }
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

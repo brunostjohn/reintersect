@@ -3,14 +3,17 @@ import { createId } from "@paralleldrive/cuid2";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FRENS_TEAM_ID,
   PrismaService,
+  REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { builder } from "#builder";
 import { myPostSub, postReactions, topCommenters } from "#helpers/index";
+import { postQueries } from "#queries/posts";
 
 describe("postReactions", () => {
   it.effect(
@@ -121,18 +124,54 @@ describe("myPostSub", () => {
   const brunoCtx = { memberId: BRUNO_MEMBER_ID };
 
   it.effect(
-    "should return posts with subscription info",
+    "returns the member's subscription in each of their circles",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
+
+        const posts = yield* Effect.all(
+          [ALL_HANDS_TEAM_ID, FRENS_TEAM_ID].map((teamId) =>
+            Effect.gen(function* () {
+              const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+                where: { teamId },
+              });
+              const membership = yield* db.teamMember.findUniqueOrThrow({
+                where: { teamId_memberId: { teamId, memberId: BRUNO_MEMBER_ID } },
+              });
+              const subscriber = yield* db.teamMessageBoardPostSubscriber.upsert({
+                where: {
+                  postId_teamMemberId: { postId: post.id, teamMemberId: membership.id },
+                },
+                create: { id: createId(), postId: post.id, teamMemberId: membership.id },
+                update: {},
+              });
+
+              return { post, subscriber };
+            }),
+          ),
+        );
         const result = yield* runZQL(
           builder.teamMessageBoardPost
-            .where("teamId", "=", FRENS_TEAM_ID)
-            .related("subscribers", myPostSub(brunoCtx))
-            .limit(1),
+            .where(
+              "id",
+              "IN",
+              posts.map(({ post }) => post.id),
+            )
+            .related("subscribers", myPostSub(brunoCtx)),
         );
 
-        expect(result).toHaveLength(1);
-        expect(result[0]).toHaveProperty("subscribers");
+        expect(result).toHaveLength(2);
+        for (const { post, subscriber } of posts) {
+          expect(result.find(({ id }) => id === post.id)?.subscribers?.id).toBe(subscriber.id);
+          expect(
+            yield* runZQL(
+              postQueries.isSubscribed.fn({
+                args: { postId: post.id },
+                ctx: { ...brunoCtx, userId: BRUNO_USER_ID, orgId: REINTERSECT_ORG_ID },
+              }),
+            ),
+          ).toMatchObject({ id: subscriber.id });
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

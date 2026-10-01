@@ -9,6 +9,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
@@ -113,6 +114,28 @@ describe("replies.threadNotificationMute", () => {
         expect(visible?.teamMemberId).toBe(brunoTeamMember.id);
         expect(visible?.notificationsMuted).toBe(true);
         expect(foreign).toBeUndefined();
+        expect(
+          yield* queryThreadNotificationMute(austinSession, ALL_HANDS_MENTION_VISUAL_COMMENT_ID),
+        ).toMatchObject({ teamMemberId: austinTeamMember.id, notificationsMuted: false });
+        expect(yield* queryThreadNotificationMute(brunoSession, "missing-root")).toBeUndefined();
+
+        yield* db.teamMessageBoardPostCommentThreadSubscriber.update({
+          where: { id: visible?.id },
+          data: { notificationsMuted: false },
+        });
+
+        expect(
+          yield* queryThreadNotificationMute(brunoSession, ALL_HANDS_MENTION_VISUAL_COMMENT_ID),
+        ).toMatchObject({ teamMemberId: brunoTeamMember.id, notificationsMuted: false });
+
+        yield* db.teamMember.update({
+          where: { id: brunoTeamMember.id },
+          data: { disabled: true },
+        });
+
+        expect(
+          yield* queryThreadNotificationMute(brunoSession, ALL_HANDS_MENTION_VISUAL_COMMENT_ID),
+        ).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -179,6 +202,48 @@ const austinSession = {
   orgId: REINTERSECT_ORG_ID,
   userId: AUSTIN_USER_ID,
 };
+
+describe("replies.replyById", () => {
+  it.effect("resolves replies across accessible posts and circles", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const frensPost = yield* db.teamMessageBoardPost.findFirstOrThrow({
+        where: { teamId: FRENS_TEAM_ID },
+      });
+      const sandboxMember = yield* db.member.findFirstOrThrow({
+        where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+      });
+
+      for (const postId of [ALL_HANDS_LAUNCH_RETRO_POST_ID, frensPost.id]) {
+        const reply = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: `scalar-reply-${postId}`,
+            postId,
+            authorId: BRUNO_MEMBER_ID,
+            content: validParagraphContent,
+          },
+        });
+        const visible = yield* runZQL(
+          repliesQueries.replyById.fn({ args: { id: reply.id }, ctx: brunoSession }),
+        );
+        const foreign = yield* runZQL(
+          repliesQueries.replyById.fn({
+            args: { id: reply.id },
+            ctx: { ...brunoSession, memberId: sandboxMember.id, orgId: SANDBOX_ORG_ID },
+          }),
+        );
+
+        expect(visible).toMatchObject({ id: reply.id, postId });
+        expect(foreign).toBeUndefined();
+      }
+      expect(
+        yield* runZQL(
+          repliesQueries.replyById.fn({ args: { id: "missing-reply" }, ctx: brunoSession }),
+        ),
+      ).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
 
 const seedAuthoredReplies = Effect.fn("test.seedAuthoredReplies")(function* () {
   const db = yield* PrismaService;

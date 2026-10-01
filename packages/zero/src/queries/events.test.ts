@@ -640,6 +640,10 @@ describe("events.threadReplyTail", () => {
           }),
         ).toBeUndefined();
         expect(yield* query(brunoCtx, FABIA_TEAM_ID)).toBeUndefined();
+
+        yield* db.teamMessageBoardPostComment.delete({ where: { id: root.id } });
+
+        expect(yield* query(brunoCtx)).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

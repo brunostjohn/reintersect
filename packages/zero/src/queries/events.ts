@@ -195,11 +195,14 @@ export const eventQueries = {
         .where(({ or, cmp, exists }) =>
           or(
             cmp("replyId", "=", rootReplyId),
-            exists("parent", (parent) =>
-              parent
-                .where("rootPostId", "=", postId)
-                .where("replyId", "=", rootReplyId)
-                .whereExists("reply", (reply) => reply.where("postId", "=", postId)),
+            exists(
+              "parent",
+              (parent) =>
+                parent
+                  .where("rootPostId", "=", postId)
+                  .where("replyId", "=", rootReplyId)
+                  .whereExists("reply", (reply) => reply.where("postId", "=", postId)),
+              { scalar: true },
             ),
           ),
         )
