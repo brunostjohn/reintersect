@@ -1,10 +1,8 @@
 import type { ThreadComposerState } from "./threadComposerState.svelte";
 import type { ConversationListController, ThreadFollowRequest } from "./types";
-import { m } from "@reintersect/copy/messages";
 import { sortPathRootId } from "@reintersect/database/ulid";
 import { queries } from "@reintersect/zero";
 import { untrack } from "svelte";
-import { toast } from "svelte-sonner";
 import { analytics } from "$lib/analytics";
 import { useZeroQuery } from "$lib/components/zero";
 
@@ -102,12 +100,12 @@ export const threadFollow = (options: () => ThreadFollowOptions) => {
     });
   });
   $effect(() => {
-    if (!active) return;
+    if (!active || request?.started) return;
     const fail = () => {
       controller?.stopFollowing();
       request = undefined;
-      toast.error(m.circles_thread_follow_failed());
     };
+
     if (!tail.stale && (tail.error || (tail.complete && !tail.current?.replyId))) {
       fail();
       return;

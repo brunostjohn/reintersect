@@ -326,7 +326,53 @@ describe("thread following", () => {
     flushSync();
     expect(controller.followingKey).toBeNull();
     expect(composer.floatingTargetId).toBe("root");
-    expect(mocks.error).toHaveBeenCalledOnce();
+    expect(mocks.error).not.toHaveBeenCalled();
     expect(mocks.queries[0]?.()).toBeUndefined();
   });
+
+  it.each(["timeout", "empty", "error"])(
+    "silently abandons an unresolved lookup on %s",
+    (failure) => {
+      vi.useFakeTimers();
+      const { composer, controller, query } = mount([row("middle")]);
+      composer.open("root");
+      flushSync();
+      if (failure === "empty") query.complete = true;
+      if (failure === "error") query.error = new Error("query failed");
+      flushSync();
+      vi.advanceTimersByTime(10_000);
+      flushSync();
+      expect(mocks.error).not.toHaveBeenCalled();
+      expect(controller.followingKey).toBeNull();
+      expect(composer.floatingTargetId).toBe("root");
+      expect(mocks.queries[0]?.()).toBeUndefined();
+    },
+  );
+
+  it.each(["timeout", "empty", "error"])(
+    "preserves locally established following on lookup %s",
+    (failure) => {
+      vi.useFakeTimers();
+      const { composer, controller, query } = mount([
+        row("root", null),
+        row("last"),
+        row("next", null),
+      ]);
+      composer.open("root");
+      flushSync();
+      expect(controller.followingKey).toBe("last");
+      if (failure === "empty") query.complete = true;
+      if (failure === "error") query.error = new Error("query failed");
+      flushSync();
+      vi.advanceTimersByTime(10_000);
+      flushSync();
+      expect(mocks.error).not.toHaveBeenCalled();
+      expect(controller.followingKey).toBe("last");
+      query.error = undefined;
+      query.complete = true;
+      query.current = { id: "remote-event", sortPath: `${rootEventId}Z1`, replyId: "remote" };
+      flushSync();
+      expect(controller.followingKey).toBe("remote");
+    },
+  );
 });
