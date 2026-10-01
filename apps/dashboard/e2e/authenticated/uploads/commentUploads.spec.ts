@@ -5,6 +5,7 @@ import {
   createCircle,
   createCommentThread,
   createPost,
+  fillEditor,
   shortId,
   type TestCircle,
   testImagePath,
@@ -93,7 +94,7 @@ test.describe("File uploads in comments", () => {
       const composer = floatingComposer(adminPage);
       const editor = floatingEditor(adminPage);
       const draft = `Keep this ${viewport.name} draft while choosing an image.`;
-      await editor.fill(draft);
+      await fillEditor({ locator: composer, text: draft });
 
       const fileChooserPromise = adminPage.waitForEvent("filechooser");
       await composer.getByRole("button", { name: "Attach file", exact: true }).click();
@@ -144,7 +145,7 @@ test.describe("File uploads in comments", () => {
       const composer = floatingComposer(adminPage);
       const editor = floatingEditor(adminPage);
       const content = `Durable image reply from ${viewport.name} ${shortId()}`;
-      await editor.fill(content);
+      await fillEditor({ locator: composer, text: content });
       await attachFile({
         page: adminPage,
         filePath: testImagePath,

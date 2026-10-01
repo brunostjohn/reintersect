@@ -1135,11 +1135,23 @@ const SEEDED_RUNNING_CONVERSATIONS = [
   { id: "ltcvresponding", ongoingStreamId: "ltcvstreamresponding", hasError: false },
   { id: "ltcvrespondingfailed", ongoingStreamId: "ltcvstreamboth", hasError: true },
 ];
+const SEEDED_GENERATION_HEARTBEAT_TTL = Duration.minutes(5);
 
 export const restoreSeededRunningConversations = () =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
+    const redis = yield* RedisClientService;
+
     const updatedAt = new Date();
+
+    yield* Effect.forEach(
+      SEEDED_RUNNING_CONVERSATIONS,
+      ({ id, ongoingStreamId }) =>
+        redis.set(`generation:heartbeat:${id}:${ongoingStreamId}`, String(updatedAt.getTime()), {
+          expire: SEEDED_GENERATION_HEARTBEAT_TTL,
+        }),
+      { discard: true },
+    );
 
     yield* Effect.forEach(
       SEEDED_RUNNING_CONVERSATIONS,

@@ -222,11 +222,11 @@ test.describe("Composer TipTap menus", () => {
     await expect(details).not.toBeVisible();
     await adminPage.clock.fastForward(1);
     await expect(details).toBeVisible();
+    await adminPage.clock.resume();
     await expect(details.getByText(userName, { exact: true })).toBeVisible();
-    const cardHeight = await details.evaluate((element) => element.getBoundingClientRect().height);
     const sharedCircleCount = details.getByRole("button", { name: /circle with you/u });
     await expect(sharedCircleCount).toBeVisible();
-    await adminPage.clock.resume();
+    const cardHeight = await details.evaluate((element) => element.getBoundingClientRect().height);
     await sharedCircleCount.hover();
     const sharedCircles = adminPage.getByLabel("Shared circles");
     await expect(sharedCircles).toContainText(circle.name);

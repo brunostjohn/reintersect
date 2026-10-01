@@ -60,7 +60,9 @@ test.each([false, true])(
       expect(preview().active).toBe(false);
       expect(viewer().active).toBe(false);
 
-      trigger.dispatchEvent(new Event("pointerenter"));
+      const pointerEnter = new Event("pointerenter");
+      Object.defineProperty(pointerEnter, "pointerType", { value: phone ? "touch" : "mouse" });
+      trigger.dispatchEvent(pointerEnter);
       flushSync();
       expect(preview().active).toBe(!phone);
       expect(viewer().active).toBe(false);
@@ -70,7 +72,7 @@ test.each([false, true])(
 
       trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       flushSync();
-      expect(preview().active).toBe(!phone);
+      expect(preview().active).toBe(true);
       trigger.click();
       flushSync();
       expect(preview().active).toBe(false);

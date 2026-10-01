@@ -503,6 +503,7 @@ describe("ZeroVirtualList DOM contract", () => {
   });
 
   test("ensuring a visible reply leaves scroll position unchanged and adds no highlight", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const source = sourceOf(8);
     serveFrom(source);
     const scroller = createScroller(400);
@@ -522,6 +523,7 @@ describe("ZeroVirtualList DOM contract", () => {
     expect(rendered.container.querySelector("[data-navigation-target]")).toBeNull();
     expect(rendered.container.querySelector("[data-permalink-target]")).toBeNull();
     rendered.unmount();
+    vi.unstubAllGlobals();
   });
 
   test("in-page navigation replaces the old permalink highlight and retriggers its destination", async () => {

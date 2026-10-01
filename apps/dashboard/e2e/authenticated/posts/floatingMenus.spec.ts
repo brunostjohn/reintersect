@@ -68,14 +68,18 @@ const clickViewportBottomRight = async (page: Page) => {
   await page.mouse.click(point.x, point.y);
 };
 
+const replaceEditorText = async (editor: Locator, text: string) => {
+  await editor.click();
+  await editor.fill(text);
+};
+
 const expectEditorMenusInView = async ({
   page,
   editor,
   outside,
   outsideClick,
 }: EditorMenuOptions) => {
-  await expect(editor).toBeVisible();
-  await editor.fill("Floating menu visibility");
+  await replaceEditorText(editor, "Floating menu visibility");
   await doubleClickFirstEditorWord(editor);
 
   const toolbar = page.getByRole("toolbar", { name: "Text formatting" });
@@ -94,21 +98,21 @@ const expectEditorMenusInView = async ({
   }
   await expect(toolbar).not.toBeVisible();
 
-  await editor.fill("@visible");
+  await replaceEditorText(editor, "@visible");
 
   const mentionMenu = page.getByLabel("Mention suggestions");
   await expectFloatingMenuInView(mentionMenu);
   await page.keyboard.press("Escape");
   await expect(mentionMenu).not.toBeVisible();
 
-  await editor.fill("/");
+  await replaceEditorText(editor, "/");
 
   const slashMenu = page.getByRole("menu", { name: "Block commands" });
   await expectFloatingMenuInView(slashMenu);
   await page.keyboard.press("Escape");
   await expect(slashMenu).not.toBeVisible();
 
-  await editor.fill(":rocket");
+  await replaceEditorText(editor, ":rocket");
 
   const emojiMenu = page.getByLabel("Emoji suggestions");
   await expectFloatingMenuInView(emojiMenu);
@@ -233,7 +237,7 @@ test.describe("floating editor menus", () => {
 
     await post.navigateTo({ page: adminPage });
     const editor = adminPage.getByTestId("post-floating-composer").getByRole("textbox");
-    await editor.fill("Floating toolbar follows scrolling");
+    await replaceEditorText(editor, "Floating toolbar follows scrolling");
     await doubleClickFirstEditorWord(editor);
 
     const toolbar = adminPage.getByRole("toolbar", { name: "Text formatting" });

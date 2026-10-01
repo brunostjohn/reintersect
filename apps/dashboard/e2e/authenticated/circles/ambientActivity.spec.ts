@@ -24,6 +24,19 @@ test.describe("Circle ambient activity", () => {
       await waitForCircleSidebarItem(userPage, circle.name);
       const circleButton = userPage.getByTestId("circleButton").filter({ hasText: circle.name });
       const sidebarBadge = getCircleSidebarBadge(userPage, circle.name);
+      const expectActivitySeen = () =>
+        expect
+          .poll(
+            async () => {
+              const { lastSeenActivityId, team } = await getCircleActivityWatermark({
+                memberId: workspaceActors.user.memberId,
+                teamId: circle.id,
+              });
+              return team.latestActivityId !== null && lastSeenActivityId === team.latestActivityId;
+            },
+            { timeout: 30_000 },
+          )
+          .toBe(true);
 
       await expect(circleButton).not.toHaveAccessibleName(/New activity/);
       await expect(sidebarBadge).not.toBeVisible();
@@ -42,18 +55,7 @@ test.describe("Circle ambient activity", () => {
       await expect(circleButton).not.toHaveAccessibleName(/New activity/);
       await expect(sidebarBadge).not.toBeVisible();
 
-      await expect
-        .poll(
-          async () => {
-            const { lastSeenActivityId, team } = await getCircleActivityWatermark({
-              memberId: workspaceActors.user.memberId,
-              teamId: circle.id,
-            });
-            return team.latestActivityId !== null && lastSeenActivityId === team.latestActivityId;
-          },
-          { timeout: 30_000 },
-        )
-        .toBe(true);
+      await expectActivitySeen();
       await awaitServerMutations(userPage);
       await userPage.goto("/", { waitUntil: "load" });
       await waitForCircleSidebarItem(userPage, circle.name);
@@ -77,6 +79,7 @@ test.describe("Circle ambient activity", () => {
 
       await awaitServerMutations(userPage);
       await circle.navigateTo({ page: userPage });
+      await expectActivitySeen();
       await awaitServerMutations(userPage);
 
       await userPage.goto("/", { waitUntil: "load" });

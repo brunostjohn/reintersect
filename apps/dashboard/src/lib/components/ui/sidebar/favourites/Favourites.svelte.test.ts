@@ -30,6 +30,10 @@ vi.mock("$app/state", () => ({
 
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
 
+vi.mock("$lib/prefetches/useCircleEntryPrefetch.svelte", () => ({
+  useCircleEntryPrefetch: vi.fn(),
+}));
+
 vi.mock("@reintersect/zero", () => ({ queries: anyStub, mutators: anyStub }));
 
 vi.mock("@reintersect/zero-svelte", () => ({

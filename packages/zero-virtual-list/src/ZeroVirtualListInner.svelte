@@ -212,7 +212,6 @@
     cancelLanding: () => lander.cancel(),
     landEnd: () => {
       target.abandon();
-      flushSync();
       lander.land({
         target: () => {
           const scroller = getScrollElement();
@@ -229,7 +228,6 @@
       navigationHighlight = ensureVisible ? null : { key };
       hasNavigated = true;
       if (rowFollow.land({ key, smooth: smoothFollow })) return;
-      flushSync();
 
       const targetOf = () => {
         const index = composite.indexOfKey(key);
@@ -253,7 +251,6 @@
       };
       const scroller = getScrollElement();
       const offset = targetOf();
-      if (ensureVisible && offset === scroller?.scrollTop) return;
 
       const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (smooth && scroller !== null && offset !== null) {

@@ -93,6 +93,7 @@ interface InsertMentionOptions {
 
 const insertMention = async ({ editor, page, target }: InsertMentionOptions) => {
   const textbox = editor.getByRole("textbox");
+  await textbox.click({ trial: true });
   await textbox.focus();
   await textbox.pressSequentially(`@${target.firstName.toLowerCase()}`);
   await expect(

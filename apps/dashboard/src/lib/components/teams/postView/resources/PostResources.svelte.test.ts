@@ -47,6 +47,9 @@ vi.mock("$lib/hooks", () => ({
 vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ memberId: mocks.viewerMemberId }),
 }));
+vi.mock("$lib/prefetches/usePostPrefetch.svelte", () => ({
+  usePostPrefetchIntent: () => ({ intent: () => undefined }),
+}));
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (getQuery: () => { kind: string }) => {
     const { kind } = getQuery();

@@ -15,10 +15,11 @@ test.describe("Circle description", () => {
     await circle.navigateToSettings({ page: adminPage, section: "general" });
 
     const descriptionField = adminPage.getByRole("textbox", { name: "Description" });
-    const saveStatus = adminPage.getByRole("status");
+    const saveStatus = adminPage.locator("svelte=CircleDescriptionForm").getByRole("status");
 
     await expect(descriptionField).toBeEmpty();
 
+    await descriptionField.click();
     await descriptionField.fill("Initial circle description");
     await expect(saveStatus).toHaveText("Saving…");
     await expect(saveStatus).toHaveText("Saved");
@@ -33,6 +34,7 @@ test.describe("Circle description", () => {
 
     await circle.navigateToSettings({ page: adminPage, section: "general" });
 
+    await descriptionField.click();
     await descriptionField.fill(description);
     await expect(saveStatus).not.toHaveText("Saved");
     await expect(saveStatus).toHaveText("Saving…");
@@ -57,6 +59,7 @@ test.describe("Circle description", () => {
 
     await circle.navigateToSettings({ page: adminPage, section: "general" });
 
+    await descriptionField.click();
     await descriptionField.fill("");
     await expect(saveStatus).toHaveText("Saving…");
     await expect(saveStatus).toHaveText("Saved");

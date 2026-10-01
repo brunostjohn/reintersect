@@ -68,12 +68,12 @@ test("animates later bookmark additions but not initial display or circle naviga
   }
 });
 
-test("keeps the partial member list in a loading state", async () => {
+test("shows known identities while marking the member list loading", async () => {
   const { rerender } = render(TeamWrapperPlayground, { state: "detail-incomplete" });
   const roster = screen.getByRole("list", { name: m.circles_sidebar_members_label() });
 
   expect(roster.getAttribute("aria-busy")).toBe("true");
-  expect(within(roster).queryByText("Story Member")).toBeNull();
+  expect(within(roster).getByText("Story Member")).toBeTruthy();
   expect(within(roster).queryByText("Ada Lovelace")).toBeNull();
 
   await rerender({ state: "populated" });

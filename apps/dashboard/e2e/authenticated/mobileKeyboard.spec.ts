@@ -281,6 +281,7 @@ test.describe("Mobile keyboard typing stability", () => {
 
           try {
             const draft = "Keep this draft after dismissing the keyboard";
+            await editor.click();
             await editor.fill(draft);
             await openKeyboard(page);
             const pageScroll = await main.evaluate((element) => element.scrollTop);
@@ -313,6 +314,7 @@ test.describe("Mobile keyboard typing stability", () => {
             await expect
               .poll(() => viewport.evaluate((element) => element.scrollTop))
               .toBeGreaterThan(0);
+            await editor.press("ControlOrMeta+Home");
             await viewport.evaluate((element) => {
               element.scrollTop = 0;
             });

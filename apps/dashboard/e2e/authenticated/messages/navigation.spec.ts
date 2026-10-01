@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, waitForPeopleSidebar } from "$e2e/fixtures";
+import { shortId, test, waitForPeopleSidebar } from "$e2e/fixtures";
 
 test.describe("Navigation", () => {
   test("mobile sidebar leaves a conversation on the first tap", async ({
@@ -62,11 +62,10 @@ test.describe("Navigation", () => {
     await adminPage.setViewportSize({ width: 393, height: 780 });
     await adminPage.goto(`/people/${workspaceActors.user.memberId}`, { waitUntil: "load" });
 
-    const content = "A long message that fills the conversation. ".repeat(80);
-    await adminPage
-      .getByRole("group", { name: "Message composer" })
-      .getByRole("textbox")
-      .fill(content);
+    const content = `${shortId()} ${"A long message that fills the conversation. ".repeat(80)}`;
+    const editor = adminPage.getByRole("group", { name: "Message composer" }).getByRole("textbox");
+    await editor.click();
+    await editor.fill(content);
     await adminPage.getByTestId("sendMessageButton").click();
     await expect(adminPage.getByText(content, { exact: true })).toBeVisible();
 
@@ -130,11 +129,10 @@ test.describe("Navigation", () => {
     await adminPage.setViewportSize({ width: 1024, height: 600 });
     await adminPage.goto(`/people/${workspaceActors.user.memberId}`, { waitUntil: "load" });
 
-    const content = "A long message that fills the conversation. ".repeat(80);
-    await adminPage
-      .getByRole("group", { name: "Message composer" })
-      .getByRole("textbox")
-      .fill(content);
+    const content = `${shortId()} ${"A long message that fills the conversation. ".repeat(80)}`;
+    const editor = adminPage.getByRole("group", { name: "Message composer" }).getByRole("textbox");
+    await editor.click();
+    await editor.fill(content);
     await adminPage.getByTestId("sendMessageButton").click();
     await expect(adminPage.getByText(content, { exact: true })).toBeVisible();
 

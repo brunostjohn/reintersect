@@ -435,6 +435,12 @@ uses zero overscan and remains gated on row interactivity.
 
 Use `controller.ensureVisible(rowKey, cursor?)` after a local send to reveal a reply without a navigation highlight. It loads an absent destination through the existing target query flow, leaves visible replies in place, and otherwise moves only enough to reveal them between the configured viewport insets. Tall replies already spanning the visible area remain in place; offscreen tall replies reveal their start. Ordinary `navigateToKey` behavior remains centered and highlighted.
 
+Row and end landings must not synchronously flush Svelte's active update batch: callers can
+navigate from reactive effects, including the initial unread-message check. Let `Lander`
+reconcile pending DOM measurements across frames, even when the first offset matches the
+current scroll position. A stale scroll extent can otherwise hide a destination that still needs
+to be revealed.
+
 Use `controller.followKey(rowKey, cursor?)` to keep a selected interior row's bottom above the
 bottom viewport inset. It can run from a reactive effect: landing must not synchronously flush
 Svelte's active update batch; the row-follow effect reconciles pending measurements. Starting or

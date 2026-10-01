@@ -10,6 +10,7 @@ import {
   type TestPost,
 } from "$e2e/fixtures";
 import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import { fillEditor } from "$e2e/fixtures/tiptap";
 import { collectFailures } from "$e2e/fixtures/virtualLists";
 
 type TestThread = Awaited<ReturnType<typeof createCommentThread>>;
@@ -248,7 +249,7 @@ test.describe("floating reply composer", () => {
     const draft = "Keep this draft while I choose a thread.";
     const editor = floatingEditor(adminPage);
     const otherThreadContent = "Another thread by the same author.";
-    await editor.fill(otherThreadContent);
+    await fillEditor({ locator: floatingComposer(adminPage), text: otherThreadContent });
     await floatingComposer(adminPage).getByTestId("sendReplyButton").click();
     await awaitServerMutations(adminPage);
     const otherThread = adminPage.locator('[id^="reply-"]').filter({ hasText: otherThreadContent });
@@ -474,8 +475,7 @@ test.describe("floating reply composer", () => {
   }, testInfo) => {
     await Promise.all([post.navigateTo({ page: adminPage }), post.navigateTo({ page: userPage })]);
 
-    const userTyping = userPage.getByTestId("post-floating-composer").getByRole("textbox");
-    await userTyping.pressSequentially("Typing at the post");
+    await fillEditor({ locator: floatingComposer(userPage), text: "Typing at the post" });
 
     const typingLabel = `${workspaceActors.user.name} is typing…`;
     const adminComposer = floatingComposer(adminPage);
@@ -698,7 +698,11 @@ const phoneTest = test.extend({
 phoneTest("attachment touch preserves the existing editor focus", async ({ adminPage, post }) => {
   await adminPage.goto(post.url);
   const editor = floatingEditor(adminPage);
-  await editor.fill("Keep typing while choosing an attachment");
+  await fillEditor({
+    locator: floatingComposer(adminPage),
+    text: "Keep typing while choosing an attachment",
+  });
+  await expect(editor).toBeFocused();
   await editor.evaluate((element) => {
     element.setAttribute("data-blur-count", "0");
     element.addEventListener("blur", () => {

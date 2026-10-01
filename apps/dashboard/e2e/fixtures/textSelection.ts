@@ -70,7 +70,7 @@ const measureTextSpan = (locator: Locator, text: string) =>
   }, text);
 
 export const selectTextIn = async ({ page, locator, text }: SelectTextInOptions) => {
-  await locator.scrollIntoViewIfNeeded();
+  await locator.hover();
   const { start, end, rect } = await measureTextSpan(locator, text);
 
   await page.mouse.move(start.x, start.y);

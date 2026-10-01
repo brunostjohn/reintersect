@@ -141,7 +141,7 @@ test.describe("Send key behavior", () => {
 
     const content = `Mod enter mode ${shortId()}`;
     const editor = adminPage.getByRole("textbox");
-    await editor.fill(content);
+    await fillEditor({ locator: adminPage.locator("body"), text: content });
 
     await editor.press("Enter");
     await expect(editor.locator("p")).toHaveCount(2);
@@ -162,7 +162,7 @@ test.describe("Send key behavior", () => {
 
     const content = `Enter mode flip ${shortId()}`;
     const editor = adminPage.getByRole("textbox");
-    await editor.fill(content);
+    await fillEditor({ locator: adminPage.locator("body"), text: content });
 
     await editor.press("ControlOrMeta+Enter");
     await expect(editor.locator("p")).toHaveCount(2);

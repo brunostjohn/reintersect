@@ -8,6 +8,11 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
 vi.mock("$app/state", () => ({ page: { url: new URL("https://app.test/circles/product") } }));
 
+vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/zero-svelte")>()),
+  usePrefetch: vi.fn(),
+}));
+
 vi.mock("@reintersect/zero", () => ({
   queries: { circles: { thisCircle: (args: unknown) => ({ name: "circles.thisCircle", args }) } },
   mutators: { teamMember: { setNotificationMode: (args: unknown) => ({ args }) } },

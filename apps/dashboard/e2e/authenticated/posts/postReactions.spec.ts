@@ -60,6 +60,7 @@ test.describe("Creating & deleting reactions", () => {
         await post.navigateTo({ page: phonePage });
         const chip = phonePage.locator("svelte=PostView").getByRole("button", { name: /😂/ });
         await expect(chip).toBeVisible();
+        await chip.click({ trial: true });
         const bounds = await chip.boundingBox();
         if (!bounds) throw new Error("Reaction chip has no bounds");
 

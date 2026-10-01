@@ -14,6 +14,9 @@ const { readQuery, prefetch, phone, cardProps } = vi.hoisted(() => ({
 
 vi.mock("@reintersect/zero-svelte", () => ({ useZeroQuery: readQuery, usePrefetch: prefetch }));
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: readQuery }));
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
+  useFeatureFlag: () => ({ flagValue: false }),
+}));
 vi.mock("$lib/utils", () => ({
   wrapApollo: (key: string | null | undefined) => (key ? `https://apollo.test/${key}` : undefined),
 }));
@@ -61,15 +64,7 @@ beforeEach(() => {
 const STAMP = 1_756_000_000_000;
 
 const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
-const inactive = [
-  { queries: undefined, ttl: "2m" },
-  { queries: undefined, ttl: "2m" },
-  { queries: undefined, ttl: "2m" },
-  { queries: undefined, ttl: "2m" },
-  { queries: undefined, ttl: "2m" },
-  { queries: undefined, ttl: "2m" },
-  { queries: undefined, ttl: "2m" },
-];
+const inactive = Array.from({ length: 12 }, () => ({ queries: undefined, ttl: "2m" }));
 const active = [
   { queries: queries.posts.thisPost({ postId: "post-1" }), ttl: "2m" },
   { queries: queries.posts.isSubscribed({ postId: "post-1" }), ttl: "2m" },
@@ -77,7 +72,21 @@ const active = [
     queries: getInitialConversationEventPageQuery({ postId: "post-1", teamId: "circle-1" }),
     ttl: "2m",
   },
-  ...inactive.slice(3),
+  ...inactive.slice(3, 7),
+  { queries: queries.referenceContexts.forPost({ postId: "post-1" }), ttl: "2m" },
+  {
+    queries: queries.events.replyReferences({ postId: "post-1", teamId: "circle-1" }),
+    ttl: "2m",
+  },
+  {
+    queries: queries.events.postReadWatermark({ postId: "post-1", teamId: "circle-1" }),
+    ttl: "2m",
+  },
+  {
+    queries: queries.events.threadReadWatermarks({ postId: "post-1", teamId: "circle-1" }),
+    ttl: "2m",
+  },
+  ...inactive.slice(11),
 ];
 
 describe("PostReference", () => {
