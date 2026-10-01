@@ -77,6 +77,14 @@ even if the span itself ends. Constructor detachment alone does not protect agai
 creating another active span before it launches its own loop. Verify retention across repeated
 iterations with the production span processor, alongside tests for trace links and shutdown.
 
+Live-call audio batches, transcription results, interim publications, segment-write batches,
+and minute passes use `calls/live/eventSpan.ts` to start independent finite traces. Each carries
+an OpenTelemetry link containing its originating lifecycle span's trace and span IDs. Child
+operations stay parented within that event and export when it finishes; the call can remain open
+without retaining every completed event in Sentry's child-span collection. Ending a child span
+alone does not remove it from that collection. Keep event spans around individual iterations,
+outside the repeated loop, and preserve the links when changing these boundaries.
+
 ## Shutdown and stalls
 
 `src/shutdown.ts` owns the process lifecycle. `runWorkerMain` replaces `BunRuntime.runMain` and keeps

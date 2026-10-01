@@ -11,6 +11,7 @@ import type {
 import { Array, Clock, Duration, Effect, Option, Ref, Schedule } from "effect";
 import { quotableFinals } from "./agendaCheck";
 import { LIVE_MINUTE, LIVE_MINUTE_HOOK_TIMEOUT } from "./constants";
+import { withCallEventSpan } from "./eventSpan";
 import { bestEffort, memberIdentitiesOf, publishAgenda, publishTopics } from "./fanout";
 import { keepHeadline } from "./headline";
 import { readHeadline } from "./headlineStore";
@@ -155,7 +156,7 @@ export const runLiveMinutes = Effect.fn("calls.live.minutes")(function* ({
 
     yield* shareHookEchoes({ session, echoes: outcome.echoes });
     yield* shareAgenda(outcome.agenda);
-  }).pipe(Effect.withSpan("calls.live.minute"));
+  }).pipe(withCallEventSpan("calls.live.minute"));
 
   return yield* minute.pipe(
     Effect.unlessEffect(offRecord),

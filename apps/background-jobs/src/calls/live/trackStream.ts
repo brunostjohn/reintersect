@@ -19,6 +19,7 @@ import {
   Schedule,
   Stream,
 } from "effect";
+import { withCallEventSpan } from "./eventSpan";
 import { EMPTY_SEND_CLOCK, pruneBefore, recordSend, wallMsAt } from "./sendClock";
 
 const SAMPLE_RATE = 16_000;
@@ -81,7 +82,7 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
   const utterance = yield* Ref.make(Option.none<string>());
   const pumpDone = yield* Deferred.make<void>();
 
-  const sendBatch = Effect.fn("calls.live.sendAudio")(function* (frames: Chunk.Chunk<Int16Array>) {
+  const sendBatch = Effect.fnUntraced(function* (frames: Chunk.Chunk<Int16Array>) {
     const socket = yield* Ref.get(current);
 
     if (Option.isNone(socket)) return;
@@ -95,7 +96,7 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
     yield* socket.value.connection
       .send(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))
       .pipe(Effect.catchTag("LiveTranscriptionError", () => Effect.void));
-  });
+  }, withCallEventSpan("calls.live.sendAudio"));
 
   const utteranceId = Ref.get(utterance).pipe(
     Effect.flatMap(
@@ -107,7 +108,7 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
     ),
   );
 
-  const handleResult = Effect.fn("calls.live.trackResult")(function* (
+  const handleResult = Effect.fnUntraced(function* (
     socket: OpenSocket,
     result: LiveTranscriptionResult,
   ) {
@@ -150,7 +151,7 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
         : text.split(/\s+/).length,
       final: result.final,
     });
-  });
+  }, withCallEventSpan("calls.live.trackResult"));
 
   const attempt = Effect.gen(function* () {
     const connection = yield* transcription.connect({

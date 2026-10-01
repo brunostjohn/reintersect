@@ -24,6 +24,7 @@ import {
   Stream,
 } from "effect";
 import { LIVE_HOOK_TIMEOUT } from "./constants";
+import { withCallEventSpan } from "./eventSpan";
 import {
   bestEffort,
   memberIdentitiesOf,
@@ -221,9 +222,7 @@ export const makeSegmentWriter = Effect.fn("calls.live.segmentWriter")(function*
     });
   });
 
-  const writeBatch = Effect.fn("calls.live.writeBatch")(function* (
-    drafts: Chunk.Chunk<LiveSegmentDraft>,
-  ) {
+  const writeBatch = Effect.fnUntraced(function* (drafts: Chunk.Chunk<LiveSegmentDraft>) {
     const batch = Chunk.toReadonlyArray(drafts);
     const first = yield* Ref.getAndUpdate(nextSeq, (seq) => seq + batch.length);
     const segments = Array.map(batch, (draft, index) =>
@@ -240,7 +239,7 @@ export const makeSegmentWriter = Effect.fn("calls.live.segmentWriter")(function*
         onSuccess: () => Effect.forEach(segments, fanOut, { discard: true }),
       }),
     );
-  });
+  }, withCallEventSpan("calls.live.writeBatch"));
 
   const writer = yield* Mailbox.toStream(finals).pipe(
     Stream.groupedWithin(BATCH_SIZE, BATCH_WINDOW),

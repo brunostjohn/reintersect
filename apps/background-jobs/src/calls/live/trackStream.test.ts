@@ -3,8 +3,16 @@ import type {
   LiveTranscriptionResult,
 } from "@reintersect/effect/services";
 import type { LiveSegmentDraft, TrackSocketState } from "#calls/live/types";
+import { Tracer as OtelTracer } from "@effect/opentelemetry";
 import { describe, expect, it } from "@effect/vitest";
+import {
+  InMemorySpanExporter,
+  NodeTracerProvider,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-node";
 import { LiveTranscription, LiveTranscriptionError } from "@reintersect/effect/services";
+import { getSpanDescendants } from "@sentry/node";
+import { SentrySpanProcessor } from "@sentry/opentelemetry";
 import {
   Array,
   Deferred,
@@ -118,6 +126,59 @@ const startTrack = Effect.gen(function* () {
 });
 
 describe("runTrackTranscription", () => {
+  it.effect(
+    "exports linked audio and result traces without retaining them under the live call",
+    () => {
+      const fake = makeFakeTranscription();
+      const exporter = new InMemorySpanExporter();
+      const provider = new NodeTracerProvider({
+        spanProcessors: [new SentrySpanProcessor(), new SimpleSpanProcessor(exporter)],
+      });
+      const telemetry = OtelTracer.layerWithoutOtelTracer.pipe(
+        Layer.provide(Layer.succeed(OtelTracer.OtelTracer, provider.getTracer("call-events-test"))),
+      );
+
+      return Effect.gen(function* () {
+        const call = yield* OtelTracer.currentOtelSpan;
+        const track = yield* startTrack;
+        const retainedBefore = getSpanDescendants(call).length;
+        const results = yield* Effect.fromNullable(fake.sockets[0]?.results);
+
+        yield* Effect.forEach(
+          Array.range(1, 100),
+          () =>
+            Queue.offerAll(track.audio, Array.makeBy(10, frame)).pipe(
+              Effect.zipRight(results.offer(transcript({}))),
+              Effect.zipRight(settle),
+            ),
+          { discard: true },
+        );
+
+        const events = exporter
+          .getFinishedSpans()
+          .filter(
+            ({ name }) => name === "calls.live.sendAudio" || name === "calls.live.trackResult",
+          );
+
+        expect(fake.sockets[0]?.sent).toHaveLength(100);
+        expect(track.drafts).toHaveLength(100);
+        expect(events).toHaveLength(200);
+        expect(new Set(events.map((span) => span.spanContext().traceId)).size).toBe(200);
+        expect(events.every((span) => span.parentSpanContext === undefined)).toBe(true);
+        expect(
+          events.every((span) => span.links[0]?.context.traceId === call.spanContext().traceId),
+        ).toBe(true);
+        expect(getSpanDescendants(call)).toHaveLength(retainedBefore);
+
+        yield* Fiber.interrupt(track.fiber);
+      }).pipe(
+        Effect.withSpan("call.run"),
+        Effect.provide([fake.layer, telemetry]),
+        Effect.ensuring(Effect.promise(() => provider.shutdown())),
+      );
+    },
+  );
+
   it.effect("sends audio in 100 ms batches and keeps the socket alive every 5 seconds", () => {
     const fake = makeFakeTranscription();
 

@@ -29,6 +29,7 @@ import {
   CallEchoWire,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Duration, Effect, Option, Queue, Ref, Schema, Stream } from "effect";
+import { withCallEventSpan } from "./eventSpan";
 import { readHeadline } from "./headlineStore";
 import { listMoments } from "./momentStore";
 import { readLiveWindow } from "./window";
@@ -293,13 +294,13 @@ export const makeInterimPublisher = Effect.fn("calls.live.makeInterimPublisher")
   const pending = yield* Queue.sliding<LiveSegmentDraft>(1);
   const lastFinalId = yield* Ref.make(Option.none<string>());
 
-  const publish = Effect.fn("calls.live.publishInterim")(function* (draft: LiveSegmentDraft) {
+  const publish = Effect.fnUntraced(function* (draft: LiveSegmentDraft) {
     const finalized = yield* Ref.get(lastFinalId);
 
     if (Option.contains(finalized, draft.id)) return;
 
     yield* session.publish({ topic: CALL_TRANSCRIPT_SEGMENT_TOPIC, payload: interimWire(draft) });
-  });
+  }, withCallEventSpan("calls.live.publishInterim"));
 
   yield* Stream.fromQueue(pending).pipe(
     Stream.throttle({ cost: () => 1, units: 1, duration: INTERIM_INTERVAL, strategy: "shape" }),
