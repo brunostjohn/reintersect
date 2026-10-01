@@ -36,6 +36,17 @@ conversation plus one `ConversationIndex` with ordered member and message lookup
 carry their author, kind, parent, and deterministic grounding text; the root message text is the
 authored title followed by the root content.
 
+Gathering also attaches bounded `attachmentContext` to a post or reply when its content includes
+uploaded local files or images. The worker reads their available captions, OCR, and extracted text
+from uploads belonging to that message and organization. It skips videos and remote resources.
+Extraction can use this context to interpret what a member says, but it cannot quote the attachment
+or treat its contents alone as a decision or assignment. Grounding uses the member's message text;
+composition receives only grounded extraction, so an attachment is not a direct citation target.
+The context is saved in the run checkpoint, and later deletion of an upload does not invalidate a
+message citation. An uploaded file whose derivative is still processing when gathering runs
+contributes only a marker to that checkpoint; the same run does not revisit it after processing
+finishes.
+
 ```ts
 import {
   DecisionExtractionContext,

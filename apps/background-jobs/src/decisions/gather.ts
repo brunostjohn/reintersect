@@ -12,6 +12,7 @@ import {
   projectDocumentSegments,
 } from "@reintersect/tiptap/isomorphic/projection";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { loadDecisionAttachmentContexts } from "#decisions/gatherAttachments";
 import { gatherRelatedMemories } from "#decisions/gatherMemories";
 import {
   type DECISION_REACTION_QUERY,
@@ -263,6 +264,13 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     requestedBy: requestedByMemberId,
     teamId: post.teamId,
   });
+  const attachmentContexts = yield* loadDecisionAttachmentContexts({
+    organizationId: post.team.orgId,
+    post,
+    comments,
+  });
+  const attachmentContextFor = (messageId: string) =>
+    Option.getOrElse(HashMap.get(attachmentContexts, messageId), () => ({}));
 
   const resolutionNoteMessages = pipe(
     projectedResolutionNote,
@@ -291,6 +299,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
           .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}\n\n` })),
         ...decisionSegments({ ...segmentContext, segments: projectedPost }),
       ],
+      ...attachmentContextFor(post.id),
       ...decisionMessageReactions({
         signals: reactions.signalsByMessageId,
         messageId: post.id,
@@ -309,6 +318,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
           .filter(({ messageId }) => messageId === comment.id)
           .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}` })),
       ],
+      ...attachmentContextFor(comment.id),
       ...decisionMessageReactions({
         signals: reactions.signalsByMessageId,
         messageId: comment.id,

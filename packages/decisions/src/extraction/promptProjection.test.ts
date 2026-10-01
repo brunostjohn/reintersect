@@ -1,7 +1,10 @@
 import type { DecisionConversation } from "#conversation/schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import { prepareDecisionConversation } from "#conversation/index";
+import {
+  decodePreparedDecisionConversation,
+  prepareDecisionConversation,
+} from "#conversation/index";
 import { prepareDecisionExtraction } from "#extraction/context";
 
 const conversation = {
@@ -61,6 +64,45 @@ const prepareExtraction = Effect.fn("test.prepareDecisionExtraction")(function* 
 });
 
 describe("extraction conversation projection", () => {
+  it.effect("shows attachment context to extraction without making it quotable", () =>
+    Effect.gen(function* () {
+      const input = {
+        ...conversation,
+        messages: conversation.messages.map((message) =>
+          message.kind === "resolution_note"
+            ? message
+            : { ...message, attachmentContext: "Image caption: release gate is amber" },
+        ),
+      } satisfies DecisionConversation;
+      const prepared = yield* prepareDecisionConversation(input);
+      const { modelInput } = prepareDecisionExtraction(prepared);
+
+      expect(modelInput.post.attachmentContext).toBe("Image caption: release gate is amber");
+      expect(modelInput.replies[0]?.attachmentContext).toBe("Image caption: release gate is amber");
+      expect(Option.getOrThrow(prepared.index.messages.get("post-1")).text).not.toContain(
+        "release gate is amber",
+      );
+      expect(Option.getOrThrow(prepared.index.messages.get("reply-1")).text).not.toContain(
+        "release gate is amber",
+      );
+    }),
+  );
+
+  it.effect("accepts a truncated attachment block with its marker", () =>
+    Effect.gen(function* () {
+      const attachmentContext = `${"a".repeat(8000)} [truncated]`;
+      const prepared = yield* decodePreparedDecisionConversation({
+        ...conversation,
+        messages: conversation.messages.map((message) =>
+          message.kind === "post" ? { ...message, attachmentContext } : message,
+        ),
+      });
+      const { modelInput } = prepareDecisionExtraction(prepared);
+
+      expect(modelInput.post.attachmentContext).toBe(attachmentContext);
+    }),
+  );
+
   it.effect("projects optional closeout sources without exposing the stored resolution mode", () =>
     Effect.gen(function* () {
       const { modelInput: projected } = yield* prepareExtraction(conversation);

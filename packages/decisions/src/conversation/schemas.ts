@@ -187,6 +187,7 @@ export const DecisionMessageSchema = Schema.Struct({
   parentMessageId: Schema.NullOr(IdentifierSchema),
   createdAt: TimestampSchema,
   content: Schema.Array(DecisionContentSegmentSchema).pipe(Schema.minItems(1)),
+  attachmentContext: Schema.optional(Schema.String.pipe(Schema.maxLength(8192))),
   reactions: Schema.optional(
     Schema.Array(DecisionReactionSchema).pipe(Schema.maxItems(DECISION_REACTION_MAX_EMOJI)),
   ),

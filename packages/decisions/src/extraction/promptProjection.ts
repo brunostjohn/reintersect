@@ -96,6 +96,9 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
     parentMessageId: message.parentMessageId,
     createdAt: message.createdAt,
     content: projectSegments(message.content),
+    ...(message.attachmentContext === undefined
+      ? {}
+      : { attachmentContext: message.attachmentContext }),
     ...projectReactions(message.reactions),
   });
   const customEmoji = Array.match(conversation.customEmoji ?? [], {
@@ -155,6 +158,9 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
         createdAt: root.createdAt,
         title: projectSegments(conversation.title),
         content: projectSegments(root.content),
+        ...(root.attachmentContext === undefined
+          ? {}
+          : { attachmentContext: root.attachmentContext }),
         ...projectReactions(root.reactions),
       },
       replies: Array.filterMap(messages.values(), (message) =>

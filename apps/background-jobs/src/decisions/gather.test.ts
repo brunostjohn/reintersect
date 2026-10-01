@@ -33,6 +33,120 @@ const memoryLayer = Layer.mergeAll(
 const noResources = { postResource: { findMany: () => Effect.succeed([]) } };
 
 describe("decision conversation gathering", () => {
+  it.effect("adds local image and file readings as non-citable message context", () => {
+    const findFiles = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "image-1",
+          fileName: "status.png",
+          mimeType: "image/png",
+          fileSize: 40,
+          uploadLocation: "Post",
+          locationId: "post-1",
+          derivative: {
+            caption: "A status dashboard with an amber release gate.",
+            ocrText: "Release gate: amber",
+            extractedText: "",
+            summaryShort: "",
+            summaryText: "",
+            derivationRevision: 1,
+          },
+          videoAsset: null,
+        },
+        {
+          id: "file-1",
+          fileName: "timing.txt",
+          mimeType: "text/plain",
+          fileSize: 30,
+          uploadLocation: "Comment",
+          locationId: "reply-1",
+          derivative: {
+            caption: "",
+            ocrText: "",
+            extractedText: "Pilot p95 was 180 ms.",
+            summaryShort: "",
+            summaryText: "",
+            derivationRevision: 1,
+          },
+          videoAsset: null,
+        },
+        {
+          id: "video-1",
+          fileName: "demo.mp4",
+          mimeType: "video/mp4",
+          fileSize: 100,
+          uploadLocation: "Post",
+          locationId: "post-1",
+          derivative: null,
+          videoAsset: null,
+        },
+      ]),
+    );
+    const layer = Layer.merge(
+      Layer.succeed(PrismaService, {
+        member: { findMany: () => Effect.succeed([]) },
+        team: { findFirst: () => Effect.succeed(null) },
+        fileUpload: { findMany: findFiles },
+        ...noResources,
+      } as never),
+      memoryLayer,
+    );
+    const post = {
+      id: "post-1",
+      teamId: "team-1",
+      team: { orgId: "organization-1" },
+      author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
+      createdAt: new Date("2026-08-14T17:00:00.000Z"),
+      reactions: [],
+      title: document([{ type: "text", text: "Release gate" }]),
+      content: document([
+        { type: "text", text: "Use the attached status." },
+        { type: "image", attrs: { id: "image-1" } },
+        { type: "video", attrs: { id: "video-1" } },
+      ]),
+    } as never;
+    const comments = [
+      {
+        id: "reply-1",
+        author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
+        createdAt: new Date("2026-08-14T17:15:00.000Z"),
+        repliesToId: null,
+        reactions: [],
+        content: document([
+          { type: "text", text: "The timing report supports a pilot." },
+          { type: "file", attrs: { id: "file-1" } },
+        ]),
+      },
+    ] as never;
+
+    return Effect.gen(function* () {
+      const gathered = yield* gatherDecisionConversation({
+        post,
+        comments,
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "author-1",
+        referenceTime: "2026-08-14T18:00:00.000Z",
+        timezone: "UTC",
+      });
+
+      expect(gathered.messages[0]?.attachmentContext).toContain("Release gate: amber");
+      expect(gathered.messages[1]?.attachmentContext).toContain("Pilot p95 was 180 ms.");
+      expect(JSON.stringify(gathered)).not.toContain("video-1");
+      expect(gathered.messages[0]?.content).toEqual([
+        { type: "text", text: "Use the attached status.\n" },
+      ]);
+      expect(findFiles).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: "Uploaded",
+            member: { organizationId: "organization-1" },
+          }),
+        }),
+      );
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("resolves organization members including deactivated members", () => {
     const findMany = vi.fn(() =>
       Effect.succeed([
