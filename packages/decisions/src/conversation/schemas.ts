@@ -221,6 +221,17 @@ const DecisionConversationFieldsSchema = Schema.Struct({
   resolution: Schema.optional(DecisionResolutionContextSchema),
   title: Schema.Array(DecisionContentSegmentSchema).pipe(Schema.minItems(1)),
   members: Schema.Array(DecisionMemberSchema).pipe(Schema.minItems(1)),
+  memberNameMatches: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200)),
+        memberId: IdentifierSchema,
+      }),
+    ),
+  ),
+  ambiguousMemberNames: Schema.optional(
+    Schema.Array(Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200))),
+  ),
   references: Schema.optional(Schema.Array(DecisionObjectReferenceSchema)),
   messages: Schema.Array(DecisionMessageSchema).pipe(Schema.minItems(1)),
   memoryContext: Schema.optional(

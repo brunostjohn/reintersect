@@ -148,6 +148,17 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
         memberId: memberHandle(member.memberId),
         displayName: memberPromptName(member),
       })),
+      ...(conversation.memberNameMatches === undefined
+        ? {}
+        : {
+            memberNameMatches: Array.map(conversation.memberNameMatches, ({ name, memberId }) => ({
+              name,
+              memberId: memberHandle(memberId),
+            })),
+          }),
+      ...(conversation.ambiguousMemberNames === undefined
+        ? {}
+        : { ambiguousMemberNames: conversation.ambiguousMemberNames }),
       references: Array.map(index.references.values(), (reference) => ({
         ...projectDecisionObjectReference({
           reference,

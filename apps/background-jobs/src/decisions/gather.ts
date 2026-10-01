@@ -1,11 +1,10 @@
+import type { ACTOR_IDENTITY_SELECT, Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
-import { type ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import {
   DecisionConversationSchema,
   decisionObjectReferenceKey,
   prepareDecisionConversation,
 } from "@reintersect/decisions";
-import { actorIdentity, userDisplayName } from "@reintersect/effect/utils";
 import { getCustomEmojiAttrs } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
   type ProjectedSegment,
@@ -13,6 +12,7 @@ import {
 } from "@reintersect/tiptap/isomorphic/projection";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { loadDecisionAttachmentContexts } from "#decisions/gatherAttachments";
+import { gatherDecisionMembers } from "#decisions/gatherMembers";
 import { gatherRelatedMemories } from "#decisions/gatherMemories";
 import {
   type DECISION_REACTION_QUERY,
@@ -54,13 +54,6 @@ type CommentForDecision = Prisma.TeamMessageBoardPostCommentGetPayload<{
   };
 }>;
 
-interface MemberReference {
-  readonly memberId: string;
-  readonly displayName: string;
-  readonly firstName?: string;
-  readonly kind?: "app";
-}
-
 interface GatherDecisionConversationOptions {
   post: PostForDecision;
   comments: readonly CommentForDecision[];
@@ -75,55 +68,10 @@ interface GatherDecisionConversationOptions {
   timezone: string;
 }
 
-interface NamedMember {
-  readonly id: string;
-  readonly user: {
-    readonly firstName: string | null;
-    readonly lastName: string | null;
-    readonly name: string;
-  };
-}
-
-const memberNames = (member: NamedMember) => {
-  const displayName = userDisplayName(member.user);
-
-  return { displayName, firstName: member.user.firstName?.trim() || displayName };
-};
-
-const APP_DISPLAY_NAME_MAX_LENGTH = 200;
-
-const authorReference = (author: PostForDecision["author"]) => {
-  const identity = actorIdentity(author);
-
-  return Option.match(identity.memberId, {
-    onNone: () => ({
-      memberId: identity.id,
-      displayName: identity.name.slice(0, APP_DISPLAY_NAME_MAX_LENGTH),
-      kind: "app" as const,
-    }),
-    onSome: (memberId) => ({
-      memberId,
-      displayName: identity.name,
-      firstName: identity.firstName,
-    }),
-  });
-};
-
-const isMissingName = (member: NamedMember) =>
-  member.user.name.trim() === "" || (member.user.firstName?.trim() ?? "") === "";
-
-const mentionedMemberId = (segment: ProjectedSegment): Option.Option<string> =>
-  segment.type === "mention" && segment.attrs.itemType === "person"
-    ? Option.some(segment.attrs.id)
-    : Option.none();
-
 const segmentTexts = (segments: readonly ProjectedSegment[]) =>
   Array.filterMap(segments, (segment) =>
     segment.type === "text" ? Option.some(segment.text) : Option.none(),
   );
-
-const uniqueMembers = (members: readonly MemberReference[]) =>
-  Array.dedupeWith(members, (left, right) => left.memberId === right.memberId);
 
 export const gatherDecisionConversation = Effect.fn("decision.gatherConversation")(function* ({
   post,
@@ -134,8 +82,6 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   referenceTime,
   timezone,
 }: GatherDecisionConversationOptions) {
-  const db = yield* PrismaService;
-
   const pollResults = yield* loadPollResults({
     postId: post.id,
     documents: [post, ...comments].map(({ id, content }) => ({
@@ -145,8 +91,6 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   });
   const reactions = yield* gatherDecisionReactions({ orgId: post.team.orgId, post, comments });
 
-  const authors = [post.author, ...Array.map(comments, (comment) => comment.author)];
-  const authorMembers = Array.map(authors, authorReference);
   const projectedTitle = projectDocumentSegments(post.title);
   const projectedPost = projectDocumentSegments(post.content);
   const projectedComments = Array.map(comments, (comment) => ({
@@ -161,53 +105,21 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       segments: projectDocumentSegments(document),
     }),
   );
-  const projectedSegments = Array.flatten([
+  const projectedMessages = [
     projectedTitle,
     projectedPost,
     ...Array.map(projectedComments, (item) => item.segments),
     ...Array.map(Option.toArray(projectedResolutionNote), (note) => note.segments),
-  ]);
-  const lookupMemberIds = pipe(
-    projectedSegments,
-    Array.filterMap(mentionedMemberId),
-    Array.append(requestedByMemberId),
-    Array.appendAll(reactions.reactorMemberIds),
-    HashSet.fromIterable,
-    Array.fromIterable,
-  );
-  const fetchedMembers = yield* Effect.if(lookupMemberIds.length === 0, {
-    onTrue: () => Effect.succeed([]),
-    onFalse: () =>
-      db.member.findMany({
-        where: {
-          id: { in: lookupMemberIds },
-          organizationId: post.team.orgId,
-        },
-        include: { user: true },
-      }),
+  ];
+  const projectedSegments = Array.flatten(projectedMessages);
+  const { members, memberNameMatches, ambiguousMemberNames } = yield* gatherDecisionMembers({
+    organizationId: post.team.orgId,
+    postId: post.id,
+    authors: [post.author, ...Array.map(comments, (comment) => comment.author)],
+    messageSegments: projectedMessages,
+    requestedByMemberId,
+    reactorMemberIds: reactions.reactorMemberIds,
   });
-  const members = uniqueMembers([
-    ...authorMembers,
-    ...Array.map(fetchedMembers, (member) => ({
-      memberId: member.id,
-      ...memberNames(member),
-    })),
-  ]);
-  const membersMissingNames = pipe(
-    [
-      ...Array.filterMap(authors, (author) => Option.fromNullable(author.member)),
-      ...fetchedMembers,
-    ],
-    Array.filter(isMissingName),
-    Array.map((author) => author.id),
-    Array.dedupe,
-  );
-
-  if (Array.isNonEmptyReadonlyArray(membersMissingNames)) {
-    yield* Effect.logWarning("Decision conversation member is missing a name").pipe(
-      Effect.annotateLogs({ memberIds: membersMissingNames, postId: post.id }),
-    );
-  }
 
   const memberIds = HashSet.fromIterable(Array.map(members, (member) => member.memberId));
   const personMemberIds = pipe(
@@ -338,6 +250,8 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     },
     title: decisionSegments({ ...segmentContext, segments: projectedTitle }),
     members,
+    ...(memberNameMatches.length > 0 ? { memberNameMatches } : {}),
+    ...(ambiguousMemberNames.length > 0 ? { ambiguousMemberNames } : {}),
     references,
     messages,
     ...Option.match(memoryContext, {

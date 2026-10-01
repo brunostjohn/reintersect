@@ -136,6 +136,44 @@ const prepareExtraction = Effect.fn("test.preparePromptExtraction")(function* (
 });
 
 describe("extraction prompts", () => {
+  it.effect(
+    "projects resolved names to the same member handles in initial and repair prompts",
+    () =>
+      Effect.gen(function* () {
+        const prepared = yield* prepareExtraction({
+          ...conversation,
+          memberNameMatches: [{ name: "Mara", memberId }],
+        });
+
+        expect(prepared.modelInput.memberNameMatches).toEqual([{ name: "Mara", memberId: "m1" }]);
+        expect(createExtractionPrompt(prepared)).toContain("use its mapped memberId");
+        expect(
+          createExtractionRepairPrompt({ prepared, invalidExtraction, validationIssues: [] }),
+        ).toContain("use its mapped memberId");
+      }),
+  );
+
+  it.effect("carries member ambiguity into extraction and repair only when supplied", () =>
+    Effect.gen(function* () {
+      const withoutAmbiguity = yield* prepareExtraction(conversation);
+      const withAmbiguity = yield* prepareExtraction({
+        ...conversation,
+        ambiguousMemberNames: ["Fabia"],
+      });
+
+      expect(withAmbiguity.modelInput.ambiguousMemberNames).toEqual(["Fabia"]);
+      expect(createExtractionPrompt(withoutAmbiguity)).not.toContain("ambiguousMemberNames lists");
+      expect(createExtractionPrompt(withAmbiguity)).toContain("ambiguousMemberNames lists");
+      expect(
+        createExtractionRepairPrompt({
+          prepared: withAmbiguity,
+          invalidExtraction,
+          validationIssues: [],
+        }),
+      ).toContain("ambiguousMemberNames lists");
+    }),
+  );
+
   it.effect("adds memory guidance only when remembered context is supplied", () =>
     Effect.gen(function* () {
       const withoutMemory = yield* prepareExtraction(conversation);

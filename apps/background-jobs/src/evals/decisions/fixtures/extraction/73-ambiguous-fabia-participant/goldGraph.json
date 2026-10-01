@@ -1,0 +1,31 @@
+{
+  "decision": {
+    "statement": "Use reusable trays for all herb seedlings on Saturday.",
+    "sourceMessageIds": ["tray-post", "tray-agreement", "tray-close"],
+    "contributorMemberIds": ["member-mira", "member-fabia-jones"],
+    "evidenceKeys": ["evidence-sagging-flats"],
+    "goalKeys": ["goal-stable-pots"]
+  },
+  "goals": [
+    {
+      "key": "goal-stable-pots",
+      "statement": "Keep seedling pots stable in transit.",
+      "sourceMessageIds": ["tray-post"],
+      "contributorMemberIds": ["member-mira"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-sagging-flats",
+      "statement": "The cardboard flats sag after watering.",
+      "sourceMessageIds": ["tray-post"],
+      "contributorMemberIds": ["member-mira"]
+    }
+  ],
+  "options": [],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

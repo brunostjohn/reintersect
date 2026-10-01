@@ -99,6 +99,10 @@ runs and machines, so saved artifacts replay and rejudge cleanly, and
 
 ## Corpus shape
 
+Fixtures 72 to 74 cover a plain-text assignment to Tim beside Timothy, an ambiguous Fabia name
+when one candidate already participates, and a unique full-name assignment. The ambiguity cases
+carry `ambiguousMemberNames`; directory presence alone must not resolve the owner.
+
 Fixtures 69 and 70 hold the same historical memory and discussion, changing only the final reply:
 one leaves the current choice open, while the other adopts a choice contrary to that memory.
 Fixture 71 uses remembered context to resolve an explicitly adopted nickname. All three keep
@@ -127,9 +131,9 @@ of 13, an approval carried by a `:ship_it:` reply and reactions read through the
 legend, and a reaction-only write-up that must stay insufficient. Fixtures 54 to 65 exercise
 external resources. Fixture 66 is an independently authored counterfactual of 47: one sentence
 changes a coverage proposal into a personal commitment, requiring exactly one owned action.
-The full corpus has 71 fixtures: 58 decided and 13 insufficient.
+The full corpus has 74 fixtures: 61 decided and 13 insufficient.
 
-Each of the 58 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 61 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Decided fixtures can
 correctly carry zero gold goals: an empty goals array is a real answer, not a gap.
 
@@ -205,7 +209,7 @@ pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction --o
 
 For an approved model run, use `extract-corpus-runs-graded` with the same selectors. Include 54 and
 55 for all twelve resource cases. Existing `smoke` remains the thirteen original selectors; full
-`candidate` and `baseline` profiles discover all 71 fixtures. Composition resource coverage is a
+`candidate` and `baseline` profiles discover all 74 fixtures. Composition resource coverage is a
 separate follow-up and is not established by this extraction corpus.
 
 ## Attachment context cases

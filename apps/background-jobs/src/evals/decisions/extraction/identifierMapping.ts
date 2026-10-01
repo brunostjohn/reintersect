@@ -61,6 +61,14 @@ export const mapDecisionConversationIdentifiers = ({
       ...member,
       memberId: mapId(member.memberId),
     })),
+    ...(conversation.memberNameMatches === undefined
+      ? {}
+      : {
+          memberNameMatches: Array.map(conversation.memberNameMatches, (match) => ({
+            ...match,
+            memberId: mapId(match.memberId),
+          })),
+        }),
     references: Array.map(conversation.references ?? [], (reference) => ({
       ...reference,
       referenceId:

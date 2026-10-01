@@ -1,0 +1,17 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["reusable", "trays", "Saturday"],
+  "requiredEvidenceIncludes": ["sag"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-fabia-smith",
+      "statementIncludes": "label"
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}

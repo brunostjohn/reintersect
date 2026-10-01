@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-unique-tim-not-timothy",
+  "referenceTime": "2026-09-30T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Herb packets for the garden fair"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-mira",
+      "displayName": "Mira Holt",
+      "firstName": "Mira",
+      "kind": "person"
+    },
+    {
+      "memberId": "member-timothy",
+      "displayName": "Timothy Chen",
+      "firstName": "Timothy",
+      "kind": "person"
+    },
+    {
+      "memberId": "member-tim",
+      "displayName": "Tim Harper",
+      "firstName": "Tim",
+      "kind": "person"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "packet-post",
+      "kind": "post",
+      "authorMemberId": "member-mira",
+      "parentMessageId": null,
+      "createdAt": "2026-09-30T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "For Saturday's fair, I propose mixed herb packets with six seeds each of basil, dill, and chives. Bundling keeps the garden stall quick to restock."
+        }
+      ]
+    },
+    {
+      "messageId": "packet-agreement",
+      "kind": "reply",
+      "authorMemberId": "member-timothy",
+      "parentMessageId": "packet-post",
+      "createdAt": "2026-09-30T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed on mixed herb packets. Six seeds of each herb fit our envelopes."
+        }
+      ]
+    },
+    {
+      "messageId": "packet-close",
+      "kind": "reply",
+      "authorMemberId": "member-mira",
+      "parentMessageId": "packet-post",
+      "createdAt": "2026-09-30T16:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Settled: sell mixed herb packets on Saturday with six seeds each of basil, dill, and chives. Tim, print the mixed-herb packet labels by Friday."
+        }
+      ]
+    }
+  ],
+  "memberNameMatches": [
+    {
+      "name": "Tim",
+      "memberId": "member-tim"
+    }
+  ]
+}

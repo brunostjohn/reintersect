@@ -118,6 +118,23 @@ describe("prepareDecisionConversation", () => {
     }),
   );
 
+  it.effect("rejects name bindings to members outside the conversation directory", () =>
+    Effect.gen(function* () {
+      const error = yield* prepareDecisionConversation({
+        ...conversation,
+        memberNameMatches: [{ name: "Tim", memberId: "missing-member" }],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["memberNameMatches", 0, "memberId"],
+          message: "Unknown member reference",
+        },
+      ]);
+    }),
+  );
+
   it.effect("rejects duplicate and unknown object references", () =>
     Effect.gen(function* () {
       const reference = {

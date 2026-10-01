@@ -16,9 +16,10 @@ import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { containsSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, Ref, Schema } from "effect";
+import { loadActiveMemberNames, resolveUniqueMemberName } from "#ai/memberNames";
 import { promptMemoryText } from "#ai/prompts/index";
 import { ToolAudience } from "#ai/tools/audience";
-import { formatDisplayName, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
+import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { circleScopeRefusal } from "#ai/tools/memoryAudience";
 import { GithubCoding } from "#services/githubCoding";
 
@@ -311,10 +312,6 @@ const isActiveWorkspaceMember = Effect.fn("ai.memoryLib.isActiveWorkspaceMember"
   return Option.isSome(member);
 });
 
-const MEMBER_NAME_LOOKUP_LIMIT = 200;
-
-const firstToken = (name: string) => name.split(" ")[0] ?? "";
-
 const matchWorkspaceMemberByName = Effect.fn("ai.memoryLib.matchWorkspaceMemberByName")(function* ({
   name,
   organizationId,
@@ -322,29 +319,9 @@ const matchWorkspaceMemberByName = Effect.fn("ai.memoryLib.matchWorkspaceMemberB
   readonly name: string;
   readonly organizationId: string;
 }) {
-  const db = yield* PrismaService;
+  const members = yield* withSafeToolFailure(loadActiveMemberNames({ organizationId }));
 
-  const wanted = name.toLowerCase();
-  const members = yield* withSafeToolFailure(
-    db.member.findMany({
-      where: { organizationId, deactivated: false },
-      select: { id: true, user: { select: { name: true, firstName: true, lastName: true } } },
-      take: MEMBER_NAME_LOOKUP_LIMIT,
-    }),
-  );
-  const named = Array.filterMap(members, (member) =>
-    Option.map(Option.fromNullable(formatDisplayName(member.user)), (display) => ({
-      memberId: member.id,
-      display: display.toLowerCase(),
-    })),
-  );
-  const exact = Array.filter(named, ({ display }) => display === wanted);
-  const matches =
-    exact.length > 0 ? exact : Array.filter(named, ({ display }) => firstToken(display) === wanted);
-
-  if (matches.length !== 1) return Option.none<string>();
-
-  return Option.map(Array.head(matches), ({ memberId }) => memberId);
+  return Option.fromNullable(resolveUniqueMemberName(name, members));
 });
 
 interface SubjectRuleOptions {

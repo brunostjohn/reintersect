@@ -187,6 +187,11 @@ export const conversationInvariants = (
 
   return [
     ...duplicateIds({ path: ["members"], field: "memberId", values: memberIdValues }),
+    ...Array.flatMap(conversation.memberNameMatches ?? [], (match, index) =>
+      HashSet.has(memberIds, match.memberId)
+        ? []
+        : [unknownReference(["memberNameMatches", index, "memberId"], "member")],
+    ),
     ...duplicateIds({ path: ["messages"], field: "messageId", values: messageIdValues }),
     ...duplicateIds({
       path: ["references"],

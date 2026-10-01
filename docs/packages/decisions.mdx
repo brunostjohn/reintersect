@@ -58,6 +58,19 @@ ownership, evidence, or review trigger by itself. Extraction must cite the origi
 messages or resource parts under their existing source rules. Composition does not receive this
 background directly. Memory retrieval, feature gates, scoping, and the text budget are unchanged.
 
+Plain-text names in the existing projected messages can add active organization members to the
+directory. Decisions and memory tools share the same resolver: prefer exact display-name matches,
+then exact first-name matches, and resolve only one match. There is no prefix or fuzzy matching;
+`Tim` does not resolve to `Timothy`. The directory lookup reads all active member names so a later
+row cannot hide a collision. Duplicate names remain in `ambiguousMemberNames`, including when one
+candidate already participates. Unique matches travel as `memberNameMatches` with their member
+handles so extraction uses the resolved identity. Only inputs with name metadata receive the
+extra ownership guidance. Name comparison uses the same Unicode case matching and apostrophe
+equivalence for scanning and resolution. Gather caps member labels and first names at 200 characters
+and omits longer name-match metadata without changing the authored message text.
+Membership in the directory does not prove ownership; existing ownership source rules still apply.
+Quoted-source attribution remains unchanged.
+
 ```ts
 import {
   DecisionExtractionContext,

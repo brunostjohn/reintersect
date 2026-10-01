@@ -1,0 +1,24 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [
+    ["mixed herb", "mixed-herb"],
+    "Saturday",
+    ["six", "6"],
+    "basil",
+    "dill",
+    "chives"
+  ],
+  "requiredEvidenceIncludes": ["envelope"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-tim",
+      "statementIncludes": "label"
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}

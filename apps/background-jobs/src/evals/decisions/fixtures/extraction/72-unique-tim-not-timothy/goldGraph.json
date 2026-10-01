@@ -1,0 +1,40 @@
+{
+  "decision": {
+    "statement": "Sell mixed herb packets at Saturday's fair with six seeds each of basil, dill, and chives.",
+    "sourceMessageIds": ["packet-post", "packet-agreement", "packet-close"],
+    "contributorMemberIds": ["member-mira", "member-timothy"],
+    "evidenceKeys": ["evidence-envelope-capacity"],
+    "goalKeys": ["goal-quick-restocking"]
+  },
+  "goals": [
+    {
+      "key": "goal-quick-restocking",
+      "statement": "Keep the garden stall quick to restock.",
+      "sourceMessageIds": ["packet-post"],
+      "contributorMemberIds": ["member-mira"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "evidence-envelope-capacity",
+      "statement": "Six seeds of each herb fit the available envelopes.",
+      "sourceMessageIds": ["packet-agreement"],
+      "contributorMemberIds": ["member-timothy"]
+    }
+  ],
+  "options": [],
+  "actionItems": [
+    {
+      "key": "action-print-packet-labels",
+      "statement": "print the mixed-herb packet labels",
+      "ownerMemberId": "member-tim",
+      "ownershipKind": "directly_assigned",
+      "dueText": "by Friday",
+      "ownershipSourceMessageIds": ["packet-close"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

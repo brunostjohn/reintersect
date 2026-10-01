@@ -19,6 +19,7 @@ const conversation = {
     { memberId: "member-one", displayName: "One" },
     { memberId: "member-two", displayName: "Two" },
   ],
+  memberNameMatches: [{ name: "Two", memberId: "member-two" }],
   messages: [
     {
       messageId: "post-one",
@@ -184,6 +185,7 @@ describe("mapDecisionFixtureIdentifiers", () => {
       deterministicDecisionEvalId("01-fixture", "post-one"),
     );
     expect(mapped.conversation.messages[1]?.authorMemberId).toBe(memberTwo);
+    expect(mapped.conversation.memberNameMatches).toEqual([{ name: "Two", memberId: memberTwo }]);
     expect(mapped.conversation.messages[0]?.content[1]).toEqual({
       type: "personMention",
       memberId: memberTwo,

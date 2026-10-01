@@ -34,6 +34,67 @@ const memoryLayer = Layer.mergeAll(
 const noResources = { postResource: { findMany: () => Effect.succeed([]) } };
 
 describe("decision conversation gathering", () => {
+  it.effect("adds unique plain-text names and retains ambiguity beside a known participant", () => {
+    const author = memberActorRow({ id: "mira", user: { name: "Mira Holt" } });
+    const fabia = memberActorRow({ id: "fabia-jones", user: { name: "Fabia Jones" } });
+    const roster = [
+      author.member,
+      fabia.member,
+      memberActorRow({ id: "fabia-smith", user: { name: "Fabia Smith" } }).member,
+      memberActorRow({ id: "tim", user: { name: "Tim Harper" } }).member,
+      memberActorRow({ id: "timothy", user: { name: "Timothy Chen" } }).member,
+    ];
+    const layer = Layer.merge(
+      memoryLayer,
+      Layer.succeed(PrismaService, {
+        member: {
+          findMany: ({ where }: { where: { deactivated?: boolean } }) =>
+            Effect.succeed(where.deactivated === false ? roster : []),
+        },
+        ...noResources,
+      } as never),
+    );
+    const post = {
+      id: "post-1",
+      team: { orgId: "organization-1" },
+      author,
+      createdAt: new Date("2026-09-30T17:00:00.000Z"),
+      reactions: [],
+      title: document([{ type: "text", text: "Seedling trays" }]),
+      content: document([{ type: "text", text: "Tim, move the trays. Fabia, order the labels." }]),
+    } as never;
+    const comments = [
+      {
+        id: "reply-1",
+        author: fabia,
+        createdAt: new Date("2026-09-30T17:05:00.000Z"),
+        repliesToId: null,
+        reactions: [],
+        content: document([{ type: "text", text: "Use the sheltered bench." }]),
+      },
+    ] as never;
+
+    return Effect.gen(function* () {
+      const gathered = yield* gatherDecisionConversation({
+        post,
+        comments,
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "mira",
+        referenceTime: "2026-09-30T18:00:00.000Z",
+        timezone: "UTC",
+      });
+
+      expect(gathered.members.map(({ memberId }) => memberId)).toEqual([
+        "mira",
+        "fabia-jones",
+        "tim",
+      ]);
+      expect(gathered.ambiguousMemberNames).toEqual(["Fabia"]);
+      expect(gathered.memberNameMatches).toEqual([{ name: "Tim", memberId: "tim" }]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("keeps recalled memory outside the root author's content and quote index", () => {
     const author = memberActorRow({ id: "author-1", user: { name: "Mira Holt" } });
     const layer = Layer.mergeAll(

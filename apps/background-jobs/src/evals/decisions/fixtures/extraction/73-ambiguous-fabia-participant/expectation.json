@@ -1,0 +1,12 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["reusable", "trays", "Saturday"],
+  "requiredEvidenceIncludes": ["sag"],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["print", "label", "tray"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}
