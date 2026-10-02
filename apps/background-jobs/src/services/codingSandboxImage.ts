@@ -16,9 +16,7 @@ export const SandboxImageManifest = Schema.Struct({
     python: Schema.String,
   }),
   fonts: Schema.Array(Schema.String),
-  caddyPath: Schema.String,
   runtime: Schema.Struct({
-    previewCaddyfile: Schema.String,
     browserDaemon: Schema.String,
     browserClient: Schema.String,
   }),

@@ -1,21 +1,22 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
-import type { SandboxImageManifest } from "#services/codingSandboxImage";
 import { PrismaService } from "@reintersect/database";
 import { PREVIEW_GATEWAY_PORT } from "@reintersect/effect/previewUrls";
 import { Duration, Effect, Schedule } from "effect";
 import { CodingActionableError } from "#ai/tools/coding/errors";
+import { COMMAND_RUNTIME_DIR } from "./codingCommandRunner";
 import { ensureCodingPreviewSecret } from "./codingPreviewSecret";
+
+export const PREVIEW_GATEWAY_PATH = "/opt/reintersect/runtime/preview-gateway.mjs";
+export const PREVIEW_GATEWAY_SOCKET_PATH = `${COMMAND_RUNTIME_DIR}/preview-gateway/control.sock`;
 
 const gatewayAnswers = `test "$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 2 http://127.0.0.1:${PREVIEW_GATEWAY_PORT}/)" = 403`;
 
 interface EnsurePreviewGatewayOptions {
-  readonly image: SandboxImageManifest;
   readonly sandboxId: string;
   readonly wrapper: VercelSandboxInstance;
 }
 
 export const ensurePreviewGateway = Effect.fn("codingPreview.ensureGateway")(function* ({
-  image,
   sandboxId,
   wrapper,
 }: EnsurePreviewGatewayOptions) {
@@ -31,9 +32,12 @@ export const ensurePreviewGateway = Effect.fn("codingPreview.ensureGateway")(fun
   if (probe.exitCode === 0) return;
 
   yield* wrapper.startCommand({
-    command: image.caddyPath,
-    args: ["run", "--config", image.runtime.previewCaddyfile, "--adapter", "caddyfile"],
-    environment: { REINTERSECT_PREVIEW_SECRET: secret.ingressSecret },
+    command: "node",
+    args: [PREVIEW_GATEWAY_PATH],
+    environment: {
+      REINTERSECT_PREVIEW_SECRET: secret.ingressSecret,
+      REINTERSECT_PREVIEW_GATEWAY_SOCKET: PREVIEW_GATEWAY_SOCKET_PATH,
+    },
     ownership: "background",
   });
   yield* wrapper.executeCommand({ command: gatewayAnswers }).pipe(

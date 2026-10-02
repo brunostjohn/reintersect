@@ -1,9 +1,12 @@
 import type { IncomingHttpHeaders, Server } from "node:http";
+import type { ClientHttp2Session, IncomingHttpStatusHeader } from "node:http2";
 import type { Socket } from "node:net";
+import type { TLSSocket } from "node:tls";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { request as httpsRequest } from "node:https";
+import { connect as connectHttp2 } from "node:http2";
+import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,8 +46,30 @@ interface ProxiedResponse {
   readonly body: string;
 }
 
+interface Http2Response extends ProxiedResponse {
+  readonly headers: IncomingHttpHeaders & IncomingHttpStatusHeader;
+  readonly arrivals: ReadonlyArray<number>;
+}
+
+interface Http2RequestOptions {
+  readonly path: string;
+  readonly authority?: string;
+}
+
+interface UpstreamRequest {
+  readonly headers: IncomingHttpHeaders;
+  readonly socket: Socket;
+}
+
+interface WebSocketEcho {
+  readonly alpnProtocol: TLSSocket["alpnProtocol"];
+  readonly echo: string;
+}
+
 const ROOT = "previews.test";
 const HOST = `3000-app.${ROOT}`;
+const DOWN_HOST = `5000-down.${ROOT}`;
+const CONCURRENT_REQUESTS = 50;
 const WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const TEXT_FRAME = 0x81;
 const MASK_BIT = 0x80;
@@ -53,12 +78,19 @@ const packaged = createRequire(import.meta.url);
 const proxyModuleUrl = pathToFileURL(
   packaged.resolve("@reintersect/sandbox-image/runtime/browser-proxy.mjs"),
 ).href;
+const http1OnlyAgent = new HttpsAgent({ ALPNProtocols: ["http/1.1"], rejectUnauthorized: false });
 
-const seenHeaders: Array<IncomingHttpHeaders> = [];
+const upstreamRequests: Array<UpstreamRequest> = [];
+const upstreamConnections: Array<Socket> = [];
 const upgradedSockets = new Set<Socket>();
 
 const upstreamServer = createServer((request, response) => {
-  seenHeaders.push(request.headers);
+  upstreamRequests.push({ headers: request.headers, socket: request.socket });
+  if (request.url === "/hold") {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.flushHeaders();
+    return;
+  }
   if (request.url !== "/events") {
     response.writeHead(200, { "content-type": "text/plain" });
     response.end("hello");
@@ -73,6 +105,7 @@ const upstreamServer = createServer((request, response) => {
   setTimeout(() => response.end(), 900);
 });
 
+upstreamServer.on("connection", (socket: Socket) => upstreamConnections.push(socket));
 upstreamServer.on("upgrade", (request, socket: Socket) => {
   const accept = createHash("sha1")
     .update(`${request.headers["sec-websocket-key"]}${WEBSOCKET_GUID}`)
@@ -102,7 +135,11 @@ const listen = (server: Server) =>
     });
   });
 
-const state: { proxy?: PreviewProxy; dir?: string } = {};
+const state: {
+  proxy?: PreviewProxy;
+  dir?: string;
+  startProxy?: () => Promise<PreviewProxy>;
+} = {};
 
 const proxyRequest = (host: string, path: string, onChunk?: (chunk: string) => void) =>
   new Promise<ProxiedResponse>((resolve, reject) => {
@@ -133,6 +170,40 @@ const proxyRequest = (host: string, path: string, onChunk?: (chunk: string) => v
     request.end();
   });
 
+const connectProxy = (port?: number) =>
+  new Promise<ClientHttp2Session>((resolve, reject) => {
+    const session = connectHttp2(`https://127.0.0.1:${port}`, {
+      servername: HOST,
+      rejectUnauthorized: false,
+    });
+
+    session.on("error", reject);
+    session.once("connect", () => resolve(session));
+  });
+
+const http2Request = (
+  session: ClientHttp2Session,
+  { path, authority = HOST }: Http2RequestOptions,
+) =>
+  new Promise<Http2Response>((resolve, reject) => {
+    const startedAt = Date.now();
+    const stream = session.request({ ":path": path, ":authority": authority });
+    const chunks: Array<string> = [];
+    const arrivals: Array<number> = [];
+
+    stream.setEncoding("utf8");
+    stream.on("data", (chunk: string) => {
+      chunks.push(chunk);
+      arrivals.push(Date.now() - startedAt);
+    });
+    stream.on("response", (headers) => {
+      stream.on("end", () =>
+        resolve({ status: headers[":status"] ?? 0, headers, body: chunks.join(""), arrivals }),
+      );
+    });
+    stream.on("error", reject);
+  });
+
 const zeroMaskedTextFrame = (text: string) => {
   const payload = Buffer.from(text);
 
@@ -144,13 +215,13 @@ const zeroMaskedTextFrame = (text: string) => {
 };
 
 const websocketEcho = (text: string) =>
-  new Promise<string>((resolve, reject) => {
+  new Promise<WebSocketEcho>((resolve, reject) => {
     const request = httpsRequest({
       host: "127.0.0.1",
       port: state.proxy?.port,
       path: "/ws",
       servername: HOST,
-      rejectUnauthorized: false,
+      agent: http1OnlyAgent,
       headers: {
         host: HOST,
         connection: "Upgrade",
@@ -160,9 +231,12 @@ const websocketEcho = (text: string) =>
       },
     });
 
-    request.on("upgrade", (_response, socket: Socket) => {
+    request.on("upgrade", (_response, socket: TLSSocket) => {
       socket.once("data", (frame: Buffer) => {
-        resolve(frame.subarray(2, 2 + frame[1]).toString());
+        resolve({
+          alpnProtocol: socket.alpnProtocol,
+          echo: frame.subarray(2, 2 + frame[1]).toString(),
+        });
         socket.destroy();
       });
       socket.write(zeroMaskedTextFrame(text));
@@ -175,15 +249,24 @@ beforeAll(async () => {
   const proxyModule: BrowserProxyModule = await import(proxyModuleUrl);
   const dir = await mkdtemp(join(tmpdir(), "reintersect-browser-proxy-"));
   const certificate = await proxyModule.generateProxyCertificate({ dir, root: ROOT });
-  const proxy = await proxyModule.createPreviewProxy(certificate);
   const upstreamPort = await listen(upstreamServer);
+  const closedServer = createServer();
+  const downPort = await listen(closedServer);
+  const startProxy = async () => {
+    const proxy = await proxyModule.createPreviewProxy(certificate);
 
-  proxy.route(HOST, { port: upstreamPort, protocol: "http" });
-  Object.assign(state, { proxy, dir });
+    proxy.route(HOST, { port: upstreamPort, protocol: "http" });
+    proxy.route(DOWN_HOST, { port: downPort, protocol: "http" });
+    return proxy;
+  };
+
+  await new Promise((resolve) => closedServer.close(resolve));
+  Object.assign(state, { proxy: await startProxy(), dir, startProxy });
 });
 
 afterAll(async () => {
   await state.proxy?.close();
+  http1OnlyAgent.destroy();
   for (const socket of upgradedSockets) socket.destroy();
   upstreamServer.closeAllConnections();
   await new Promise((resolve) => upstreamServer.close(resolve));
@@ -193,12 +276,22 @@ afterAll(async () => {
 describe("browser preview proxy", () => {
   it("forwards the public host and scheme to the upstream", async () => {
     const response = await proxyRequest(HOST, "/");
-    const headers = seenHeaders.at(-1);
+    const headers = upstreamRequests.at(-1)?.headers;
 
     expect(response).toEqual({ status: 200, body: "hello" });
     expect(headers?.host).toBe(HOST);
     expect(headers?.["x-forwarded-host"]).toBe(HOST);
     expect(headers?.["x-forwarded-proto"]).toBe("https");
+  });
+
+  it("reuses one upstream connection across sequential requests", async () => {
+    const connectionsBefore = upstreamConnections.length;
+
+    await proxyRequest(HOST, "/");
+    await proxyRequest(HOST, "/");
+
+    expect(upstreamRequests.at(-1)?.socket).toBe(upstreamRequests.at(-2)?.socket);
+    expect(upstreamConnections.length - connectionsBefore).toBeLessThanOrEqual(1);
   });
 
   it("streams server-sent events before the upstream closes", async () => {
@@ -213,8 +306,11 @@ describe("browser preview proxy", () => {
     expect(arrivals[0]).toBeLessThan(600);
   });
 
-  it("pipes WebSocket upgrades to the upstream", async () => {
-    await expect(websocketEcho("ping")).resolves.toBe("echo:ping");
+  it("pipes HTTP/1.1 WebSocket upgrades to the upstream", async () => {
+    await expect(websocketEcho("ping")).resolves.toEqual({
+      alpnProtocol: "http/1.1",
+      echo: "echo:ping",
+    });
   });
 
   it("answers 502 for an unrouted host", async () => {
@@ -222,5 +318,83 @@ describe("browser preview proxy", () => {
       status: 502,
       body: '{"error":"preview_not_routed"}',
     });
+  });
+
+  it("negotiates HTTP/2 and routes by the request authority", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const response = await http2Request(session, { path: "/" });
+    const headers = upstreamRequests.at(-1)?.headers ?? {};
+
+    session.close();
+    expect(session.alpnProtocol).toBe("h2");
+    expect(response).toMatchObject({ status: 200, body: "hello" });
+    expect(headers.host).toBe(HOST);
+    expect(headers["x-forwarded-host"]).toBe(HOST);
+    expect(headers["x-forwarded-proto"]).toBe("https");
+    expect(Object.keys(headers).filter((name) => name.startsWith(":"))).toEqual([]);
+  });
+
+  it("drops connection-specific upstream headers from HTTP/2 responses", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const response = await http2Request(session, { path: "/" });
+
+    session.close();
+    expect(response.headers["content-type"]).toBe("text/plain");
+    expect(response.headers.connection).toBeUndefined();
+    expect(response.headers["keep-alive"]).toBeUndefined();
+    expect(response.headers["transfer-encoding"]).toBeUndefined();
+  });
+
+  it("streams server-sent events over HTTP/2 as separate chunks", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const response = await http2Request(session, { path: "/events" });
+
+    session.close();
+    expect(response.body).toBe("data: tick 1\n\ndata: tick 2\n\ndata: tick 3\n\n");
+    expect(response.arrivals.length).toBeGreaterThanOrEqual(3);
+    expect(response.arrivals[0]).toBeLessThan(600);
+    expect(Math.max(...response.arrivals) - Math.min(...response.arrivals)).toBeGreaterThanOrEqual(
+      150,
+    );
+  });
+
+  it("serves many concurrent requests on one HTTP/2 session", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const responses = await Promise.all(
+      Array.from({ length: CONCURRENT_REQUESTS }, () => http2Request(session, { path: "/" })),
+    );
+
+    session.close();
+    expect(responses.map(({ status, body }) => ({ status, body }))).toEqual(
+      Array.from({ length: CONCURRENT_REQUESTS }, () => ({ status: 200, body: "hello" })),
+    );
+  });
+
+  it("answers JSON errors over HTTP/2 for unrouted and unreachable hosts", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const unrouted = await http2Request(session, { path: "/", authority: `4000-other.${ROOT}` });
+    const unreachable = await http2Request(session, { path: "/", authority: DOWN_HOST });
+
+    session.close();
+    expect(unrouted).toMatchObject({ status: 502, body: '{"error":"preview_not_routed"}' });
+    expect(unreachable).toMatchObject({ status: 503, body: '{"error":"waiting_for_server"}' });
+    expect(unreachable.headers["retry-after"]).toBe("2");
+  });
+
+  it("tears down in-flight HTTP/2 streams on close", async () => {
+    const proxy = await state.startProxy?.();
+    const session = await connectProxy(proxy?.port);
+    const stream = session.request({ ":path": "/hold", ":authority": HOST });
+    const sessionClosed = new Promise((resolve) => session.once("close", resolve));
+    const streamClosed = new Promise((resolve) => {
+      stream.once("close", resolve);
+      stream.once("error", resolve);
+    });
+
+    stream.resume();
+    await new Promise((resolve) => stream.once("response", resolve));
+    await proxy?.close();
+    await Promise.all([sessionClosed, streamClosed]);
+    expect(session.destroyed).toBe(true);
   });
 });

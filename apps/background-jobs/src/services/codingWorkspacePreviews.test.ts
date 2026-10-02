@@ -9,6 +9,7 @@ import {
   CurrentUser,
   VercelSandbox,
   type VercelSandboxInstance,
+  VercelSandboxOperationFailedError,
 } from "@reintersect/effect/services";
 import { ConfigProvider, Effect, Fiber, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -16,6 +17,7 @@ import { StartPreviewParameters } from "#ai/tools/coding/previewSchemas";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingEnvironmentVariables } from "./codingEnvironmentVariables";
+import { PREVIEW_GATEWAY_SOCKET_PATH } from "./codingPreviewGateway";
 import { listPreviews, stopPreview } from "./codingPreviewRegistry";
 import { startPreview } from "./codingWorkspacePreviews";
 import { CodingWorkspaceSetup } from "./codingWorkspaceSetup";
@@ -37,9 +39,23 @@ interface FixtureOptions {
   readonly openRepositoryIds?: ReadonlyArray<string>;
   readonly probeExitCodes?: Readonly<Record<number, number>>;
   readonly listening?: string;
+  readonly warmOutcome?: WarmOutcome;
 }
 
 type PreviewRow = MemberAgentConversationCodingPreview;
+
+type WarmOutcome = "accepted" | "refused" | "errored" | "stalled";
+
+const WARM_URL = "http://gateway/warm";
+
+const warmResults = {
+  accepted: Effect.succeed({ exitCode: 0, stdout: '{"status":"started"}', stderr: "", output: "" }),
+  refused: Effect.succeed({ exitCode: 7, stdout: "", stderr: "", output: "" }),
+  errored: Effect.fail(
+    new VercelSandboxOperationFailedError({ message: "failed", operation: "command.run" }),
+  ),
+  stalled: Effect.never,
+} satisfies Record<WarmOutcome, Effect.Effect<unknown, unknown>>;
 
 const definedFields = (data: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
@@ -145,7 +161,11 @@ const fixture = (options: FixtureOptions = {}) =>
       executeCommand: ({ command }: { command: string }) =>
         Ref.update(invocations, (calls) => [...calls, command]).pipe(
           Effect.zipRight(Ref.get(probeExits)),
-          Effect.map((exits) => commandResult(command, exits)),
+          Effect.flatMap((exits) =>
+            command.endsWith(WARM_URL)
+              ? warmResults[options.warmOutcome ?? "accepted"]
+              : Effect.succeed(commandResult(command, exits)),
+          ),
         ),
     } as unknown as VercelSandboxInstance;
     const leases = yield* Ref.make<ReadonlyMap<string, CodingSandboxLease>>(
@@ -312,6 +332,14 @@ const publishing = (options: Parameters<typeof startPreview>[0]) =>
 
 const eventNames = (events: Ref.Ref<ReadonlyArray<CapturedEvent>>) =>
   Ref.get(events).pipe(Effect.map((values) => values.map(({ event }) => event)));
+
+const warmCommands = (invocations: Ref.Ref<ReadonlyArray<string>>) =>
+  Ref.get(invocations).pipe(
+    Effect.map((calls) => calls.filter((command) => command.endsWith(WARM_URL))),
+  );
+
+const warmCommand = (port: number, url = "") =>
+  `curl --silent --show-error --max-time 2 --unix-socket '${PREVIEW_GATEWAY_SOCKET_PATH}' -X POST -H 'content-type: application/json' --data '{"port":${port},"protocol":"http","host":"${url.slice("https://".length)}"}' ${WARM_URL}`;
 
 describe("coding preview tools", () => {
   it.scoped("publishes, lists, and stops a sandbox app without any command", () =>
@@ -495,6 +523,50 @@ describe("coding preview tools", () => {
         expect(yield* Ref.get(test.sandboxUpdates)).toHaveLength(1);
       }).pipe(Effect.provide(test.layer));
     }),
+  );
+
+  it.scoped("asks the preview gateway to warm every active port and skips waiting ones", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ probeExitCodes: { 3002: 7 } });
+      yield* Effect.gen(function* () {
+        const [web, api, waiting] = yield* publishing({
+          ports: [
+            { port: 3000, protocol: "http" as const },
+            { port: 3001, protocol: "http" as const },
+            { port: 3002, protocol: "http" as const },
+          ],
+        });
+        const warms = yield* warmCommands(test.invocations);
+
+        expect(waiting).toMatchObject({ port: 3002, status: "waiting_for_server" });
+        expect(web?.url).toMatch(
+          /^https:\/\/3000-[a-z0-9-]+\.test-stack\.reintersect\.local:1355$/u,
+        );
+        expect(warms).toHaveLength(2);
+        expect(warms).toEqual(
+          expect.arrayContaining([warmCommand(3000, web?.url), warmCommand(3001, api?.url)]),
+        );
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped.each(["refused", "errored", "stalled"] as const)(
+    "returns the same published previews when the warmup request is %s",
+    (warmOutcome) =>
+      Effect.gen(function* () {
+        const test = yield* fixture({ warmOutcome });
+        yield* Effect.gen(function* () {
+          const previews = yield* publishing(input);
+
+          expect(previews).toEqual([expect.objectContaining({ port: 5173, status: "active" })]);
+          expect(previews[0]?.reason).toBeUndefined();
+          expect(previews).toEqual(yield* listPreviews());
+          expect(yield* warmCommands(test.invocations)).toEqual([
+            warmCommand(5173, previews[0]?.url),
+          ]);
+          expect(yield* eventNames(test.events)).toEqual(["agent_coding_preview_activated"]);
+        }).pipe(Effect.provide(test.layer));
+      }),
   );
 
   it.scoped("reports a protocol mismatch without retrying or activating", () =>

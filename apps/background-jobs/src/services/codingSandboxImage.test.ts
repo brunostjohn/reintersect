@@ -22,8 +22,9 @@ describe("coding sandbox image manifest", () => {
       python: manifest.tools.python,
     });
     expect(SANDBOX_IMAGE_MANIFEST.fonts).toContain("Inter");
-    expect(SANDBOX_IMAGE_MANIFEST.caddyPath).toBe(manifest.caddyPath);
-    expect(SANDBOX_IMAGE_MANIFEST.runtime.previewCaddyfile).toBe(manifest.runtime.previewCaddyfile);
+    expect(manifest).not.toHaveProperty("caddyPath");
+    expect(Object.keys(manifest.tools)).not.toContain("caddy");
+    expect(Object.keys(manifest.runtime)).not.toContain("previewCaddyfile");
     expect(Object.keys(SANDBOX_IMAGE_MANIFEST.runtime)).not.toContain("screenshotRunner");
     expect(SANDBOX_IMAGE_MANIFEST.playwright).toStrictEqual({
       version: manifest.playwright.version,
@@ -58,13 +59,25 @@ describe("coding sandbox image manifest", () => {
     );
 
     const { playwright: _playwright, ...withoutPlaywright } = manifest;
-    const { previewCaddyfile: _previewCaddyfile, ...runtimeWithoutGateway } = manifest.runtime;
 
     expect(decodeImageManifest(base64(withoutPlaywright))).toStrictEqual(Option.none());
-    expect(
-      decodeImageManifest(base64({ ...manifest, runtime: runtimeWithoutGateway })),
-    ).toStrictEqual(Option.none());
     expect(decodeImageManifest(base64("not json"))).toStrictEqual(Option.none());
     expect(decodeImageManifest("not base64")).toStrictEqual(Option.none());
+  });
+
+  it("still decodes a released image that carries the Caddy keys", () => {
+    const released = {
+      ...manifest,
+      tools: { ...manifest.tools, caddy: "2.11.4" },
+      caddyPath: "/opt/reintersect/bin/caddy",
+      runtime: {
+        ...manifest.runtime,
+        previewCaddyfile: "/opt/reintersect/runtime/preview.Caddyfile",
+      },
+    };
+
+    expect(decodeImageManifest(base64(released))).toStrictEqual(
+      Option.some(SANDBOX_IMAGE_MANIFEST),
+    );
   });
 });

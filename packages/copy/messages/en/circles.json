@@ -250,7 +250,6 @@
   "circles_unread_pill_label": "unread",
   "circles_unread_all_read": "All replies read",
   "circles_unread_reply_load_failed": "Could not load that reply. Try again.",
-  "circles_thread_follow_failed": "Could not reach the latest reply. Select the thread pill to try again.",
   "circles_run_default_title": "{nounTitle} run",
   "circles_run_actions_label": "Run actions",
   "circles_run_again": "Run again",

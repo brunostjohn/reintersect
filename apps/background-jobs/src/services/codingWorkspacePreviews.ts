@@ -15,6 +15,7 @@ import {
   previewSummary,
 } from "./codingPreviewRegistry";
 import { resolvePreviewTarget } from "./codingPreviewTarget";
+import { warmPreviews } from "./codingPreviewWarm";
 
 interface ReservePreviewOptions {
   readonly request: PreviewPortRequest;
@@ -120,7 +121,7 @@ export const startPreview = Effect.fn("codingPreview.start")(function* (
     previews: Array.map(ready, ({ preview }) => preview),
   }).pipe(Effect.when(() => ready.length > 0));
 
-  return yield* Effect.forEach(probed, ({ request, preview, reason }) =>
+  const previews = yield* Effect.forEach(probed, ({ request, preview, reason }) =>
     Effect.gen(function* () {
       const updated = yield* db.memberAgentConversationCodingPreview.update({
         where: { id: preview.id },
@@ -148,4 +149,8 @@ export const startPreview = Effect.fn("codingPreview.start")(function* (
       });
     }),
   );
+
+  yield* warmPreviews({ wrapper: target.wrapper, previews });
+
+  return previews;
 });

@@ -134,8 +134,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 ARG PLAYWRIGHT_VERSION=1.57.0
 ARG CDP_VERSION=0.34.0
 ARG DEVTOOLS_PROTOCOL_VERSION=0.0.1702366
-ARG CADDY_VERSION=2.11.4
-ARG CADDY_SHA256=527fbf917c39189a1e3b31d34fa955601680b2d5c8055d2a87b8b9588dec7bb9
+ARG ES_MODULE_LEXER_VERSION=3.0.2
 ARG MOUNT_S3_VERSION=1.24.0
 ARG MOUNT_S3_SHA256=410e9e1cf25d45d0b26cb19fa53475ba22f179ae46b636d0345a3cd08a4d4a3b
 ARG YQ_VERSION=4.53.6
@@ -324,26 +323,6 @@ RUN <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${CADDY_VERSION:?}"
-expected="${CADDY_SHA256:?}"
-archive="/tmp/caddy.tar.gz"
-
-curl --fail --silent --show-error --location \
-  "https://github.com/caddyserver/caddy/releases/download/v${version}/caddy_${version}_linux_amd64.tar.gz" \
-  --output "$archive"
-printf '%s  %s\n' "$expected" "$archive" | sha256sum --check --status
-tar -xzf "$archive" -C /tmp caddy
-install -d -m 755 /opt/reintersect/bin
-install -m 755 /tmp/caddy /opt/reintersect/bin/caddy
-rm -f "$archive" /tmp/caddy
-
-/opt/reintersect/bin/caddy version
-EOF
-
-RUN <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-
 version="${YQ_VERSION:?}"
 expected="${YQ_SHA256:?}"
 binary="/tmp/yq"
@@ -471,8 +450,28 @@ ENV REINTERSECT_IMAGE_MANIFEST=/etc/reintersect/image.json
 ENV REINTERSECT=1
 ENV REINTERSECT_SANDBOX=1
 
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+export HOME=/root
+version="${ES_MODULE_LEXER_VERSION:?}"
+runtime=/opt/reintersect/runtime
+
+install -d -m 755 "$runtime"
+npm install --prefix "$runtime" --no-save --no-package-lock --no-audit --no-fund \
+  "es-module-lexer@${version}"
+rm -f "$runtime/package.json" "$runtime/package-lock.json" "$runtime/node_modules/.package-lock.json"
+npm cache clean --force
+
+chown -R root:root "$runtime/node_modules"
+chmod -R u=rwX,go=rX "$runtime/node_modules"
+
+test "$(node -p "require('$runtime/node_modules/es-module-lexer/package.json').version")" = "$version"
+EOF
+
 COPY --chmod=644 motd.txt /etc/motd
-COPY runtime/ /opt/reintersect/runtime/
+COPY --exclude=**/node_modules runtime/ /opt/reintersect/runtime/
 COPY --chown=reintersect:reintersect --chmod=600 runtime/attachments-config /reintersect/sandbox/.reintersect-attachments/config
 COPY --chmod=755 boot.sh verify.sh /opt/reintersect/
 
@@ -561,7 +560,6 @@ install -d -m 755 /etc/reintersect
 
 jq -n \
   --arg manifestHash "${MANIFEST_HASH:-unbuilt}" \
-  --arg caddy "${CADDY_VERSION:?}" \
   --arg playwright "${PLAYWRIGHT_VERSION:?}" \
   --arg cdp "${CDP_VERSION:?}" \
   --argjson script "$(boolean command -v script)" \
@@ -570,10 +568,8 @@ jq -n \
   '{
     schemaVersion: 1,
     manifestHash: $manifestHash,
-    tools: ($tools + { caddy: $caddy, script: $script }),
-    caddyPath: "/opt/reintersect/bin/caddy",
+    tools: ($tools + { script: $script }),
     runtime: {
-      previewCaddyfile: "/opt/reintersect/runtime/preview.Caddyfile",
       browserDaemon: "/opt/reintersect/runtime/browser-daemon.mjs",
       browserClient: "/opt/reintersect/runtime/browser-client.mjs"
     },

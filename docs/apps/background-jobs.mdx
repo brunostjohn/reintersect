@@ -1662,31 +1662,50 @@ With `PREVIEW_PROXY_ROOT` configured, command launches default
 Explicit command/environment values take precedence. Vite apps receive the preview host allowance
 without source edits; a server started before this default must be restarted through `StartCommand`.
 
-The managed gateway is baked into the sandbox image: the Caddy binary at the manifest's `caddyPath`
-(`/opt/reintersect/bin/caddy`, pinned and checksum-verified at image build) and the Caddyfile at
-`runtime.previewCaddyfile` (`/opt/reintersect/runtime/preview.Caddyfile`, from `sandbox/runtime/`).
-Nothing is downloaded or written per sandbox. `ensurePreviewGateway` probes
-`http://127.0.0.1:3199/` for the expected `403` and starts `caddy run --config <previewCaddyfile>
---adapter caddyfile` as a background command with the ingress secret in its environment only,
-retrying the probe eight times. Vercel exposes only port 3199. Caddy has no admin listener or
-persisted expanded configuration, accepts an opaque ingress credential in a private header,
-validates routing headers, and connects only to an allowed loopback port. An upstream `502`, which means the
-dev server is not listening yet, is rewritten to `503` with `{"error":"waiting_for_server"}`,
+The managed gateway is the Node script `/opt/reintersect/runtime/preview-gateway.mjs`, baked into
+the sandbox image from `sandbox/runtime/`. The worker names it with the constant
+`PREVIEW_GATEWAY_PATH` in `codingPreviewGateway.ts`, not a manifest key, and nothing is downloaded
+or written per sandbox. `ensurePreviewGateway` probes `http://127.0.0.1:3199/` for the expected
+`403` and otherwise starts `node <PREVIEW_GATEWAY_PATH>` as a background command with two
+variables in its environment only: `REINTERSECT_PREVIEW_SECRET`, the ingress secret, and
+`REINTERSECT_PREVIEW_GATEWAY_SOCKET`, set to `PREVIEW_GATEWAY_SOCKET_PATH`
+(`/reintersect/sandbox/.reintersect/preview-gateway/control.sock`). It then retries the probe up
+to eight times on a jittered 250 ms schedule and fails with `PREVIEW_UNAVAILABLE` if the gateway
+never answers. Vercel exposes only port 3199. The gateway accepts an opaque ingress credential in
+a private header, validates routing headers, connects only to an allowed loopback port, and keeps
+its control routes on the unix socket. A failed upstream connection, which means the dev server
+is not listening yet, becomes `503` with `{"error":"waiting_for_server"}`,
 `Cache-Control: private, no-store`, and `Retry-After: 2`, which the preview Worker passes through
-unchanged. The worker owns browser
-authorization; registry changes require no gateway reload. HTTP and HTTPS loopback apps work;
-self-signed upstream TLS is allowed only on loopback. Native streaming preserves SSE and WebSockets.
-Request-associated Caddy error logs are excluded so original request headers cannot leak credentials.
+unchanged. The worker owns browser authorization; registry changes require no gateway reload.
+HTTP and HTTPS loopback apps work; self-signed upstream TLS is allowed only on loopback. Native
+streaming preserves SSE and WebSockets. The gateway never logs requests, so request headers
+cannot leak credentials. Its routing rules, control routes, warm crawler and learned
+modulepreload are in [Sandbox image](/operations/sandbox-image#the-preview-gateway).
+
+After the activation writes, `startPreview` calls `warmPreviews` (`codingPreviewWarm.ts`) for
+every summary whose status is `active`, all at once. Each is one
+`curl --max-time 2 --unix-socket <socket> -X POST http://gateway/warm` with
+`{ port, protocol, host }`, where `host` is the public preview host. The gateway answers `202`
+straight away and crawls the Vite module graph in the background, so the dev server has started
+transforming it before anyone opens the link. `StartPreview` waits for these requests, but
+they are best effort and bounded: curl stops after 2 seconds and an Effect timeout after 3, a
+non-zero exit or a sandbox error is logged as a warning, and none of them changes the
+`StartPreview` result. Previews still waiting for their
+server are skipped; the gateway warms them itself on their first document request. The spans are
+`codingPreview.warmActive` and, per port, `codingPreview.warm` with `preview.port` and
+`preview.warm_exit_code`.
 
 The first preview activation creates the server-only one-to-one sandbox secret with an
 insert-if-absent write and reads the stored value. The random 32-byte credential remains immutable
-for the logical sandbox row. Only Caddy's command-scoped environment receives it; it never enters
-app environments, argv, model results or the Zero schema. The backend reads the same row after
-authorization.
+for the logical sandbox row. Only the gateway's command-scoped environment receives it; it never
+enters app environments, argv, model results or the Zero schema. The backend loads the same row
+with the preview and returns the credential only in an `authorized` answer.
 
-Authorized preview traffic renews a 30-minute idle lease, bounded by eight hours from the actual
-provider session creation time. The existing stop job requeues at the renewed deadline rather
-than adding a job for every request. Browsers cannot restart sandboxes. Every new provider session
+Each backend preview authorization renews a 30-minute idle lease, bounded by eight hours from the
+actual provider session creation time. The preview Worker's 60-second grant means an active
+viewer reaches the backend about once a minute rather than once per request; see
+[Preview URL proxy](/apps/preview-url-proxy#preview-grant). The existing stop job requeues at the
+renewed deadline rather than adding a job for every request. Browsers cannot restart sandboxes. Every new provider session
 invalidates previous processes and active previews until the agent restarts the app. Activation,
 unpublication and terminal activation failure emit the corresponding typed `agent_coding_preview_*`
 event at the committed outcome boundary, with IDs and protocol only.

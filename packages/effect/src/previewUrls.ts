@@ -9,6 +9,9 @@ export const PREVIEW_SECRET_HEADER = "X-Reintersect-Preview-Secret";
 export const PREVIEW_PORT_HEADER = "X-Reintersect-Preview-Port";
 export const PREVIEW_PROTOCOL_HEADER = "X-Reintersect-Preview-Protocol";
 export const PREVIEW_HOST_HEADER = "X-Reintersect-Preview-Host";
+export const PREVIEW_VIEWER_HEADER = "X-Reintersect-Preview-Viewer";
+export const PREVIEW_GRANT_COOKIE_SUFFIX = "preview_grant";
+export const PREVIEW_GRANT_REFRESH_MS = 15 * 1000;
 
 export const PREVIEW_RESERVED_PORTS = [PREVIEW_GATEWAY_PORT, 2019, 22, 2375, 2376] as const;
 
@@ -32,23 +35,27 @@ export const PreviewAuthorizationRequest = Schema.Struct({
 });
 export type PreviewAuthorizationRequest = typeof PreviewAuthorizationRequest.Type;
 
+export const PreviewTarget = Schema.Struct({
+  origin: Schema.String,
+  port: PreviewPort,
+  protocol: PreviewProtocol,
+  secret: Schema.String.pipe(Schema.minLength(1)),
+});
+export type PreviewTarget = typeof PreviewTarget.Type;
+
+export const PreviewRedirectOrigin = Schema.Struct({
+  port: PreviewPort,
+  protocol: PreviewProtocol,
+  origin: Schema.String,
+});
+export type PreviewRedirectOrigin = typeof PreviewRedirectOrigin.Type;
+
 export const PreviewAuthorizationResponse = Schema.Union(
   Schema.Struct({
     status: Schema.Literal("authorized"),
-    target: Schema.Struct({
-      origin: Schema.String,
-      port: PreviewPort,
-      protocol: PreviewProtocol,
-      secret: Schema.String.pipe(Schema.minLength(1)),
-    }),
+    target: PreviewTarget,
     allowedOrigin: Schema.NullOr(Schema.String),
-    redirectOrigins: Schema.Array(
-      Schema.Struct({
-        port: PreviewPort,
-        protocol: PreviewProtocol,
-        origin: Schema.String,
-      }),
-    ),
+    redirectOrigins: Schema.Array(PreviewRedirectOrigin),
   }),
   Schema.Struct({ status: Schema.Literal("login") }),
   Schema.Struct({

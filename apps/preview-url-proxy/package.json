@@ -7,11 +7,12 @@
     "#*": "./src/*.ts"
   },
   "scripts": {
+    "bench": "node bench/pageLoad.ts",
     "build": "wrangler deploy --dry-run --outdir dist --env staging",
     "dev": "wrangler dev --config .stack/wrangler.json",
     "typegen": "wrangler types --env-interface CloudflareBindings --include-runtime false --strict-vars false --env-file .dev.vars.example",
-    "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsgo --noEmit",
+    "typecheck": "tsgo --noEmit && tsgo --noEmit -p bench",
+    "typecheck:ci": "tsgo --noEmit && tsgo --noEmit -p bench",
     "test": "vitest run",
     "test:changed": "vitest related --run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
@@ -24,9 +25,12 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@effect/platform-node": "catalog:effect",
     "@effect/vitest": "catalog:effect",
+    "@playwright/test": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
+    "@types/node": "^20.19.43",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"

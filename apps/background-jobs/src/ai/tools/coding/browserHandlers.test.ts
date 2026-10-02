@@ -51,7 +51,6 @@ const fixture = ({ result = PAGE, preview = PREVIEW_ROW }: FixtureOptions = {}) 
   const image = {
     ...SANDBOX_IMAGE_MANIFEST,
     runtime: {
-      previewCaddyfile: "/caddy",
       browserDaemon: "/opt/reintersect/runtime/browser-daemon.mjs",
       browserClient: "/opt/reintersect/runtime/browser-client.mjs",
     },

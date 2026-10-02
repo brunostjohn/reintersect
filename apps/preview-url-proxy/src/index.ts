@@ -3,8 +3,9 @@ import {
   isPreviewHostname,
   PREVIEW_CONTROL_CONTRACT_VERSION,
 } from "@reintersect/effect/previewUrls";
-import { Effect, Match, Option } from "effect";
-import { authorize } from "#control";
+import { Clock, Effect, Match, Option } from "effect";
+import { collectRenewal, issueGrant, previewViewer, readGrant, startRenewal } from "#access";
+import { PreviewControl } from "#control";
 import { WorkerEnv } from "#platform";
 import { proxyRequest } from "#proxy";
 import { loginResponse, preflightResponse, unavailable } from "#responses";
@@ -37,6 +38,7 @@ export const PreviewProxy = HttpLayerRouter.add(
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const env = yield* WorkerEnv;
+    const control = yield* PreviewControl;
 
     const publicUrl = publicUrlOf(request, env);
 
@@ -59,14 +61,60 @@ export const PreviewProxy = HttpLayerRouter.add(
       request.method === "OPTIONS" &&
       Option.isSome(origin) &&
       Headers.has(request.headers, "access-control-request-method");
-    const result = yield* authorize({
-      request,
-      publicUrl,
-      origin,
-      purpose: preflight ? "preflight" : "request",
-    });
+    const sameOrigin = Option.isNone(origin) || origin.value === publicUrl.origin;
+    const firstParty = sameOrigin && !preflight;
+    const viewer = yield* previewViewer(request.headers, publicUrl.hostname);
+    const grantable = Option.filter(viewer.sth, () => firstParty);
+    const now = yield* Clock.currentTimeMillis;
 
-    return yield* Match.value(result).pipe(
+    const [opened, grant] = yield* Effect.timed(
+      readGrant({
+        headers: request.headers,
+        host: publicUrl.hostname,
+        keys: viewer.keys,
+        sth: grantable,
+        now,
+      }),
+    );
+
+    if (Option.isSome(grant)) {
+      const renewal = yield* startRenewal({
+        grant: grant.value,
+        now,
+        publicUrl,
+        session: viewer.session,
+      });
+
+      return yield* proxyRequest({
+        request,
+        publicUrl,
+        authorized: {
+          status: "authorized",
+          target: grant.value.target,
+          redirectOrigins: grant.value.redirectOrigins,
+          allowedOrigin: null,
+        },
+        viewer: viewer.key,
+        auth: { desc: "grant", elapsed: opened },
+        grant: collectRenewal({
+          renewal,
+          keys: viewer.keys,
+          host: publicUrl.hostname,
+          sth: grantable,
+        }),
+      });
+    }
+
+    const [authorizing, decision] = yield* Effect.timed(
+      control.authorize({
+        publicUrl,
+        origin: firstParty ? Option.none() : origin,
+        purpose: preflight ? "preflight" : "request",
+        session: viewer.session,
+      }),
+    );
+
+    return yield* Match.value(decision).pipe(
       Match.when({ status: "unavailable" }, ({ reason }) =>
         Effect.succeed(unavailable(UNAVAILABLE_STATUS[reason], reason)),
       ),
@@ -85,7 +133,19 @@ export const PreviewProxy = HttpLayerRouter.add(
           (value) => value !== publicUrl.origin && value !== authorized.allowedOrigin,
         )
           ? Effect.succeed(unavailable(403, "Origin not allowed"))
-          : proxyRequest({ request, publicUrl, authorized }),
+          : proxyRequest({
+              request,
+              publicUrl,
+              authorized,
+              viewer: viewer.key,
+              auth: { desc: "authorize", elapsed: authorizing },
+              grant: issueGrant({
+                keys: viewer.keys,
+                host: publicUrl.hostname,
+                sth: grantable,
+                result: authorized,
+              }),
+            }),
       ),
       Match.exhaustive,
     );

@@ -139,7 +139,6 @@ const fixture = Effect.gen(function* () {
   const image = {
     ...SANDBOX_IMAGE_MANIFEST,
     runtime: {
-      previewCaddyfile: "/caddy",
       browserDaemon: "/daemon.mjs",
       browserClient: "/client.mjs",
     },

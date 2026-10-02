@@ -1,6 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { createPreviewHostname, isPreviewHostname, PreviewPort } from "./previewUrls";
+import {
+  createPreviewHostname,
+  isPreviewHostname,
+  PREVIEW_GRANT_REFRESH_MS,
+  PREVIEW_HOST_HEADER,
+  PREVIEW_PORT_HEADER,
+  PREVIEW_PROTOCOL_HEADER,
+  PREVIEW_REAUTHORIZE_MS,
+  PREVIEW_SECRET_HEADER,
+  PREVIEW_VIEWER_HEADER,
+  PreviewPort,
+} from "./previewUrls";
 
 describe("preview hostnames", () => {
   const options = {
@@ -47,4 +58,20 @@ describe("preview hostnames", () => {
       expect(Schema.is(PreviewPort)(port)).toBe(false);
     },
   );
+});
+
+describe("preview private contract", () => {
+  it.each([
+    PREVIEW_SECRET_HEADER,
+    PREVIEW_PORT_HEADER,
+    PREVIEW_PROTOCOL_HEADER,
+    PREVIEW_HOST_HEADER,
+    PREVIEW_VIEWER_HEADER,
+  ])("keeps %s inside the gateway-stripped header prefix", (header) => {
+    expect(header.startsWith("X-Reintersect-Preview-")).toBe(true);
+  });
+
+  it("refreshes grants before the reauthorization window closes", () => {
+    expect(PREVIEW_GRANT_REFRESH_MS).toBeLessThan(PREVIEW_REAUTHORIZE_MS);
+  });
 });

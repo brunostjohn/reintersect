@@ -6,19 +6,21 @@ description: "Authenticated agent previews, sandbox gateway ownership, local dev
 `apps/preview-url-proxy` is one Effect `HttpLayerRouter` catch-all route served through
 `HttpLayerRouter.toWebHandler` from `src/entrypoint.ts`, running inside a native Cloudflare
 Worker. Each registered preview has a stable hostname and routes through one authenticated
-Caddy gateway inside its Vercel sandbox. The Worker uses the existing Better Auth session
-cookie and calls the backend through `HttpClient` to authorize every request, then passes
-bytes to the gateway through the platform `Fetch` service so raw streams, bodiless statuses
-and WebSocket upgrades survive untouched. It has no database connection.
+Node preview gateway inside its Vercel sandbox. The Worker uses the existing Better Auth session
+cookie to authorize a viewer with the backend through `HttpClient`, then hands the browser a
+sealed 60-second grant cookie and verifies that grant locally on later requests, so a module
+waterfall does not pay a backend round trip per file. It passes bytes to the gateway through
+the platform `Fetch` service so raw streams, bodiless statuses and WebSocket upgrades survive
+untouched. It has no database connection.
 
 ```mermaid
 flowchart LR
-  Browser --> Worker
-  Worker -->|Session cookie and service credential| Backend
+  Browser -->|Session cookie and grant cookie| Worker
+  Worker -->|Only without a valid grant| Backend
   Backend --> Database
   Worker -->|HTTPS and persisted sandbox secret| Ingress[Vercel ingress]
-  Ingress --> Caddy
-  Caddy -->|Literal loopback address| Application
+  Ingress --> Gateway[Preview gateway]
+  Gateway -->|Literal loopback address| Application
 ```
 
 ## Ownership
@@ -29,21 +31,25 @@ flowchart LR
 | Session, membership, conversation sharing, routing and lease authorization | `apps/backend/src/previews` |
 | Private control endpoints and validated login returns | `apps/backend/src/routes/previews.ts` |
 | Request filtering, streaming, redirects and WebSockets | `apps/preview-url-proxy/src` |
-| Secret initialization, gateway, tools and command lifecycle | `apps/background-jobs/src/services/codingPreview*` and `codingWorkspacePreviews.ts` |
+| Grant sealing, renewal and settled authorization answers | `apps/preview-url-proxy/src/grant.ts`, `access.ts` and `control.ts` |
+| Page-load bench | `apps/preview-url-proxy/bench` |
+| Secret initialization, gateway start, warmup, tools and command lifecycle | `apps/background-jobs/src/services/codingPreview*` and `codingWorkspacePreviews.ts` |
+| Sandbox gateway, warm crawler and learned modulepreload | `sandbox/runtime/preview-*.mjs`, see [Sandbox image](/operations/sandbox-image#the-preview-gateway) |
 | Preview link cards in replies | `PREVIEW_META` in the agent MDX catalog and dashboard `MdxPreview.svelte` |
 | Local Wrangler runtime and exact alias ownership | `packages/dev-stack/src/preview-*.ts` |
 | Prepared artifacts, release credentials and deployment checks | `.github/scripts/preview-*` |
 
 The first preview activation creates 32 random bytes once per sandbox database record using an
-insert-if-absent write. Later activations, Caddy and the backend read the stored value. The
+insert-if-absent write. Later activations, the gateway and the backend read the stored value. The
 one-to-one `MemberAgentConversationCodingSandboxSecret` table is excluded entirely from Zero.
 Restarts, later turns and provider rebuilds reuse that credential; deleting the owning record
-cascades to the credential. Caddy receives it only in its command-scoped environment.
+cascades to the credential. The gateway receives it only in its command-scoped environment.
 
-Only gateway port 3199 is exposed through Vercel. Caddy's admin API is disabled, its static
-configuration restricts upstreams to literal loopback addresses, and publishing ports changes
-the database registry without reloading Caddy. Vercel terminates external TLS, so this path uses
-HTTPS plus the sandbox credential rather than end-to-end mTLS.
+Only gateway port 3199 is exposed through Vercel. The gateway's control routes listen on a
+mode-600 unix socket inside the sandbox, never on that port; it connects only to literal
+loopback addresses, and publishing ports changes the database registry without touching the
+gateway. Vercel terminates external TLS, so this path uses HTTPS plus the sandbox credential
+rather than end-to-end mTLS.
 
 ## Agent workflow
 
@@ -58,7 +64,9 @@ Omitting `ports` publishes every port currently listening: `discoverPreviewPorts
 presents every active preview with the `Preview` component using the returned URL verbatim; the
 dashboard has no other preview surface. `ListPreviews` and `GetWorkStatus` report current links,
 re-probing only previews that are `Active` and still bound to the live runtime session.
-`StopPreview` removes access; `StopCommand` continues to own process termination.
+`StopPreview` removes access; `StopCommand` continues to own process termination. Before
+returning, `StartPreview` asks the gateway to warm every active port, best effort; see
+[authenticated previews](/apps/background-jobs#authenticated-previews).
 
 `StartPreview` takes no `repositoryId`. `commandId` only attributes a repository, and attribution
 is session-bound: `resolvePreviewTarget` compares the requested command's `vercelSessionId` with the
@@ -79,10 +87,12 @@ against `queries.ai.codingPreviews({ conversationId })` by hostname and renders 
 row matches. While the query is loading or errored it falls back to a plain link rather than
 claiming a state it cannot see.
 
-Authenticated requests renew a 30-minute idle lease within an eight-hour limit measured from
-the actual provider session's creation. An open connection keeps its authorization until it
-closes. Idle expiration does not stop an active agent turn. Browser requests never resume a stopped
-sandbox. The agent must restart the application and activate its existing preview again.
+Each backend authorization renews a 30-minute idle lease within an eight-hour limit measured
+from the actual provider session's creation. Requests served from a grant do not reach the
+backend, so an active viewer renews the lease about once a minute, through the grant renewal
+described below. An open connection keeps its authorization until it closes. Idle expiration
+does not stop an active agent turn. Browser requests never resume a stopped sandbox. The agent
+must restart the application and activate its existing preview again.
 
 ## Authentication and application compatibility
 
@@ -94,9 +104,80 @@ Personal-environment exposure is decided by the preview row, not by a live comma
 preview is reachable only while the conversation still has exactly one participant. Sharing the
 conversation therefore closes it without any write to the preview. Session checks bypass Better
 Auth's cookie cache, including the dashboard's already-signed-in preview return path.
-The backend loads the preview, sandbox, command and workspace routing metadata in one Prisma
-read. Independent credential and redirect-registry reads run concurrently after authorization
-and lease renewal succeed; access decisions are never reused across requests.
+The backend loads the preview with its sandbox, workspace and gateway credential in one Prisma
+read, then runs the origin check, session, membership and conversation access, availability,
+lease renewal and one read of the sandbox's registered previews (the redirect origins) in
+sequence. `authorizePreview` knows nothing about grants; the grant only changes how often the
+Worker asks.
+
+### Preview grant
+
+After a same-origin request is `authorized`, the Worker adds a sealed grant cookie to that
+response: `__Host-<prefix>.preview_grant`, where the prefix is
+`PREVIEW_PROXY_AUTH_COOKIE_PREFIX`, with `HttpOnly`, `Secure`, `SameSite=Lax` and `Path=/`.
+`grant.ts` derives two keys from `PREVIEW_PROXY_SERVICE_SECRET` with HKDF-SHA-256, so there is
+no new secret: an AES-GCM-256 key (`info` `preview-grant-v1`) that seals the grant, and an
+HMAC-SHA-256 key (`preview-viewer-v1`) for the viewer key below. The payload is
+`{ v: 1, host, exp, sth, target, redirectOrigins }`:
+
+- `sth` is the base64url SHA-256 of the session-token cookie the Worker would forward to the
+  backend, so a grant belongs to one browser session.
+- `target` is the authorized gateway origin, port, protocol and sandbox secret, and
+  `redirectOrigins` is the same list an authorize answer carries. The secret only ever leaves
+  the Worker encrypted.
+- `exp` is 60 seconds (`PREVIEW_REAUTHORIZE_MS`) after minting. The cookie's `Max-Age` is the
+  eight-hour session limit; `exp` is what bounds its use.
+
+The value is a random 12-byte IV followed by the ciphertext, base64url. The host is bound as
+AES-GCM additional data and compared again after decryption, so a grant copied to another
+preview host does not open, and the decoded JSON must match the schema exactly.
+
+A request uses the grant only when it is first party: it has no `Origin` header or one equal
+to the preview's own origin, and it is not a CORS preflight. The Worker opens the grant for the
+request's host, requires its `sth` to equal the hash of the current session cookie and `exp` to
+be in the future, and proxies to the sealed target without calling the backend. Everything else
+takes the authorize path: a missing, tampered, expired or mismatched grant, a request without a
+session cookie, a cross-origin request and every preflight. A first-party `authorized` answer on
+that path mints a fresh grant on its response. WebSocket handshakes use a valid grant like any
+other first-party request, but a WebSocket handshake response never sets a grant cookie. A grant whose
+`Set-Cookie` header would exceed 3,800 bytes is not set at all, so a sandbox with enough
+registered previews to overflow the browser's cookie limit keeps authorizing every request
+instead of breaking.
+
+In the last 15 seconds of a grant (`PREVIEW_GRANT_REFRESH_MS`), the request is still served
+from the grant, and renewal starts in the background: a daemon fiber calls authorize, and
+`ctx.waitUntil` keeps it alive after the response is returned. The response never waits for it.
+When the upstream response arrives, the Worker attaches a new grant only if the renewal has
+already finished with `authorized`; otherwise the next request mints its grant from the stored
+answer described next.
+
+`PreviewControl` in `control.ts` keeps each `authorized` answer for five seconds in an
+isolate-local map keyed by backend URL, service secret, session cookie, hostname, origin and
+purpose, capped at 1,000 live entries (a full map stores nothing new until entries expire).
+First-party requests authorize with a `null` origin so documents and subresources share a key.
+A later request with the same key, including a renewal or an expired-grant request, uses the
+stored answer instead of calling the backend. Denials, `login` answers and failures are never
+stored. In-flight authorizations are deliberately not shared: workerd does not let one request
+await I/O started by another, so no request ever waits on another request's work, and
+concurrent requests without a grant each call the backend. `PreviewKeyring` caches the derived
+keys per service secret on the same terms, storing them only once derivation completes.
+
+Access changes therefore reach a viewer who holds a grant when that grant expires instead of on
+the next request. Removing a share, deactivating a member, `StopPreview` and any other change to
+the backend's answer take effect within 60 seconds of the grant being minted, and because a
+grant can be minted from a stored answer up to five seconds old, the worst case is about 65
+seconds after the backend's last decision. Signing out or switching accounts in the browser
+changes or clears the session cookie, so `sth` stops matching and the very next request takes
+the authorize path. A session revoked elsewhere while this browser still sends its cookie falls
+under the same grant window.
+
+When a session cookie is present, the Worker also forwards a viewer key to the gateway in
+`X-Reintersect-Preview-Viewer`: the first 16 bytes of HMAC-SHA-256 over `host|sth`, base64url.
+It names one browser session on one preview host without revealing the session token or linking
+the same person across hosts. The gateway uses it only to key learned modulepreload recordings
+and strips it with the other private headers.
+
+### Routing and application compatibility
 
 Routing is keyed on the runtime session. `startPreview` stamps the sandbox's current
 `runtimeSession.id` onto the preview row, and `previewAvailability` answers
@@ -106,24 +187,28 @@ change therefore invalidates the previous session's previews without deleting th
 agent restarts the app and publishes the same port again.
 
 A preview that is registered but has nothing listening yet reads the same way end to end. The
-sandbox Caddyfile turns an upstream `502` into `503` with `{"error":"waiting_for_server"}`,
-`Cache-Control: private, no-store`, and `Retry-After: 2`, and the Worker passes that body and those
-headers through unchanged. `UNAVAILABLE_STATUS` maps the gateway's own `waiting_for_server` to the
-same `503` through `unavailable()`, which always sets `private, no-store`. Both paths give the
-browser one retryable answer instead of a cached gateway error.
+sandbox gateway answers a failed upstream connection with `503` and
+`{"error":"waiting_for_server"}`, `Cache-Control: private, no-store`, and `Retry-After: 2`, and
+the Worker passes that body and those headers through unchanged. `UNAVAILABLE_STATUS` maps the
+backend's own `waiting_for_server` answer to the same `503` through `unavailable()`, which always
+sets `private, no-store`. Both paths give the browser one retryable answer instead of a cached
+gateway error.
 
 Unauthenticated document navigation uses the owning dashboard's `/auth`; API requests and
 WebSocket handshakes receive authorization errors. Return destinations must be registered
-previews. Platform cookies and private routing headers never reach the app. Application cookies
-and Authorization headers remain available, while parent-domain and platform Set-Cookie
-responses are blocked.
+previews. Cloud session cookies, the grant cookie of the configured prefix (in every
+environment) and private routing headers never reach the app; the local stack's
+`reintersect-localdev` session cookie still does, as before. Application cookies and
+Authorization headers remain available, while parent-domain and platform Set-Cookie responses
+are blocked, including any attempt by the app to set the grant cookie.
 
 Paths and bodies pass through unchanged. HTTP and self-signed loopback HTTPS, uploads,
 incremental SSE and text/binary WebSockets are supported within provider limits. Redirects to
 registered loopback ports use their stored public URLs. Same-conversation previews support
-credentialed CORS; valid preflights are cookie-free and actual requests still authorize.
-Applications may need trusted-host, public-origin, API-origin or HMR configuration. The proxy
-does not rewrite JavaScript or embedded localhost URLs.
+credentialed CORS; valid preflights are cookie-free and actual cross-origin requests always take
+the authorize path, never the grant. Applications may need trusted-host, public-origin,
+API-origin or HMR configuration. Nothing in the chain rewrites JavaScript or embedded localhost
+URLs; the only change to a response body is the gateway's learned modulepreload links in HTML.
 
 When `PREVIEW_PROXY_ROOT` is configured, `StartCommand` supplies
 `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` with that controlled preview domain and its subdomains.
@@ -134,10 +219,74 @@ preview can then attach to the new command while retaining its URL.
 
 ## Caching
 
-Responses with validators use `private, no-cache`, allowing browsers to reuse unchanged bodies
-after authorization and upstream revalidation. A `304` need not repeat the original validator.
-Explicit upstream `no-store`, Set-Cookie responses and SSE remain `private, no-store`; neither
-shared caching nor fresh browser caching can bypass authorization.
+The Worker replaces every upstream `Cache-Control`, taking the first matching row:
+
+| Upstream response | Sent to the browser |
+| --- | --- |
+| `no-store`, any `Set-Cookie`, or `text/event-stream` | `private, no-store` |
+| `immutable` in `Cache-Control` | `private, max-age=31536000, immutable` |
+| an `ETag` or `Last-Modified` validator, or a `304` | `private, no-cache` |
+| anything else | `private, no-store` |
+
+Vite serves its version-hashed optimized dependencies as `max-age=31536000,immutable`. Those
+used to be rewritten to `private, no-cache`, so every reload revalidated every dependency
+through authorization; now a reload takes them from the browser's own cache without a request.
+Those bytes stay in that browser after its access ends, and `private` keeps them out of shared
+caches. Responses with validators still revalidate through the Worker under the grant or an
+authorization, and a `304` need not repeat the original validator.
+
+The Worker appends only `Origin` to `Vary`, after any upstream value. It used to append `Cookie`
+as well, but the grant cookie rotates every minute, so every cached entry would stop matching
+on the next request and the browser cache would never be reused.
+
+## Measuring
+
+Every proxied response carries `Server-Timing` entries after any the app sent itself:
+
+| Entry | Added by | Measures |
+| --- | --- | --- |
+| `rei-auth;dur=…;desc=grant` | Worker | opening and checking the grant cookie |
+| `rei-auth;dur=…;desc=authorize` | Worker | the authorize call, including a stored-answer hit |
+| `rei-upstream;dur=…` | Worker | the fetch to the sandbox gateway, until response headers |
+| `rei-app;dur=…` | gateway | from sending the request to the app until its response headers |
+
+The gap between `rei-upstream` and `rei-app` is the Cloudflare to Vercel network path, Vercel
+ingress and the gateway itself. The `preview.proxyRequest` span carries the same `grant` or `authorize` value as its
+`preview.auth` annotation. An HTML document the gateway rewrote with learned modulepreload
+links carries `x-reintersect-preload` with the number of links it inserted.
+
+The grant exists because of the per-request authorization cost. In one dogfood session on
+2026-09-24, the production backend handled 2,000 to 3,400 `preview.authorize` calls a minute,
+each with about eight Prisma queries; `db_query` p90 reached 790 ms, and `preview.control.route`
+ran at a p50 of 0.3 to 3 seconds and a p90 of 3 to 9.6 seconds. With grants, expect about one
+`preview.authorize` a minute per viewer per preview host; `rei-auth desc=authorize` showing up
+often in a bench is the signal to look at the backend queries again.
+
+`apps/preview-url-proxy/bench` measures page loads from a laptop through a real preview,
+optionally against the same app on localhost:
+
+```sh
+pnpm --filter @reintersect/preview-url-proxy bench -- --login --preview https://<preview host>/
+pnpm --filter @reintersect/preview-url-proxy bench -- --preview https://<preview host>/ \
+  --local http://localhost:5173/ --runs 5 --ready '#app'
+```
+
+- `--login` opens a headed Chromium, waits until you have signed in and landed back on the
+  preview host, and saves the storage state. Run it once, and again whenever the bench reports
+  that a run landed on another host or an error status, which is what an expired session looks
+  like.
+- `--storage` holds those session cookies. It defaults to `bench-results/preview-state.json`
+  in this package, which is gitignored; a path elsewhere inside the worktree prints a warning.
+- Each of `--runs` (default 3) opens a fresh browser context for a cold load, then reloads it
+  for a warm load. A run records navigation time (`loadEventStart`), first contentful paint, the
+  time until the `--ready` selector is visible, request count, transferred bytes, requests
+  served from cache, critical-path depth from the CDP initiator chain, and the summed `rei-*`
+  timings, with `rei-auth` also counted per `desc`. `--headed` shows the browser.
+- Output goes to `--out`, by default `bench-results/<timestamp>`: `results.json` and one HAR per
+  target and run, with cookies and credential headers redacted and bodies omitted. The printed
+  report gives p50 and p90 per metric, preview minus local deltas, and a pass or fail against
+  the targets: cold preview at most local plus 2 seconds, warm preview at most 2 seconds, on
+  `readyMs` when `--ready` is set and on `navigationMs` otherwise.
 
 ## Local development and deployment
 
@@ -184,8 +333,10 @@ node --test .github/scripts/preview-*.test.mjs .github/scripts/release-workflow.
 pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env staging --dry-run --outdir dist
 ```
 
-Run service-backed runtime and Zero tests through `pnpm stack exec --`.
+The package `typecheck` also checks `bench/` through its own `tsconfig.json`. Run service-backed
+runtime and Zero tests through `pnpm stack exec --`.
 
-Local verification does not establish the deployed Cloudflare → Vercel → Caddy chain. Staging
-browser and protocol acceptance, including Vite HMR, sharing revocation and concurrent real
-worktrees, remains required before production promotion.
+Local verification does not establish the deployed Cloudflare → Vercel → gateway chain. Staging
+browser and protocol acceptance, including Vite HMR, sharing revocation within the grant window,
+immediate sign-out and concurrent real worktrees, remains required before production promotion,
+and the bench against staging is the check for load times.

@@ -31,7 +31,6 @@ export const activatePreviewLease = Effect.fn("codingPreview.activateLease")(fun
   const db = yield* PrismaService;
 
   yield* ensurePreviewGateway({
-    image: target.image,
     sandboxId: target.sandboxId,
     wrapper: target.wrapper,
   }).pipe(Effect.onError(() => captureActivationFailure(previews)));

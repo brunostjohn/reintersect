@@ -1,5 +1,6 @@
 import { Context } from "effect";
 
+/** @effect-leakable-service */
 export class WorkerEnv extends Context.Tag("PreviewProxy/WorkerEnv")<
   WorkerEnv,
   CloudflareBindings

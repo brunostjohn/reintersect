@@ -24,11 +24,11 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | documents | poppler-utils (`pdftotext`, `pdftoppm`, `pdfinfo`, `pdftocairo`), qpdf, Ghostscript (`gs`), pandoc, Tesseract with `tesseract-ocr-eng`, and headless LibreOffice (`libreoffice-core`, `-writer`, `-calc`, `-impress`) reached as `soffice`. It runs its own `apt-get update` and cleanup so LibreOffice and pandoc stay out of the apt block's layer; it asserts every binary resolves |
 | python | Pillow plus pinned document libraries in the image's Python 3.14: pypdf, pdfplumber, python-docx, openpyxl, XlsxWriter, python-pptx, ReportLab, odfpy, pandas, Markdown, and pytesseract. The block imports every module before the layer commits |
 | playwright | Playwright and Chromium with its system dependencies under `/opt/playwright`, plus `chrome-remote-interface` and `devtools-protocol` for browser scripts |
-| caddy | Caddy at `/opt/reintersect/bin/caddy`, pinned and checksum-verified |
 | mount-s3 | Mountpoint for Amazon S3, checksum-verified and installed as a local `.deb` so apt pulls `fuse` and `libfuse2`, reachable at `/usr/bin/mount-s3` |
 | relocate | moves `/vercel` to `/reintersect`, renames the account to `reintersect`, and deletes the old root |
 | banner | the login banner, replacing Ubuntu's dynamic motd |
 | git | the GitHub credential helper in `reintersect`'s global git config |
+| runtime modules | `es-module-lexer` at `ES_MODULE_LEXER_VERSION`, installed with npm into `/opt/reintersect/runtime/node_modules`, root-owned and world-readable, asserting the installed version. It runs before the runtime scripts are copied, so editing a script does not reinstall it, and that `COPY` excludes every `node_modules`, so nothing from a developer checkout replaces the baked install |
 | manifest | writes `/etc/reintersect/image.json` |
 
 For documents, reach for LibreOffice when the output must keep the layout of an Office or
@@ -91,7 +91,7 @@ repoints the account, and deletes the directory.
 | `/reintersect/sandbox/.reintersect-attachments` | mode 700, the attachment credential directory |
 | `/reintersect/sandbox/.reintersect-attachments/config` | mode 600, the baked Mountpoint AWS profile |
 | `/mnt/reintersect-attachments` | the attachment mount point |
-| `/opt/reintersect/bin` | Caddy and any other vendored binaries, first on `PATH` |
+| `/opt/reintersect/bin` | `yq` and any other vendored binaries, first on `PATH` |
 | `/opt/playwright` | Playwright package and browsers |
 | `/etc/reintersect/image.json` | the baked manifest |
 
@@ -127,7 +127,10 @@ template literals.
 | `/opt/reintersect/runtime/command-runner.mjs` | every agent command, in `pipe` or `pty` mode | a fixed path in the worker |
 | `/opt/reintersect/runtime/command-input.mjs` | stdin delivery to a running command | a fixed path in the worker |
 | `/opt/reintersect/runtime/cache-runtime.py` | workspace cache prepare and restore | a fixed path in the worker |
-| `/opt/reintersect/runtime/preview.Caddyfile` | the preview gateway Caddy config | `runtime.previewCaddyfile` |
+| `/opt/reintersect/runtime/preview-gateway.mjs` | the preview gateway on port 3199 | `PREVIEW_GATEWAY_PATH`, a fixed path in the worker |
+| `/opt/reintersect/runtime/preview-preload.mjs` | the gateway's learned modulepreload recorder and injector | imported by the gateway |
+| `/opt/reintersect/runtime/preview-warm.mjs` | the gateway's warm crawler | imported by the gateway |
+| `/opt/reintersect/runtime/node_modules/es-module-lexer` | import parsing for the warm crawler | resolved by Node from `preview-warm.mjs` |
 | `/opt/reintersect/runtime/browser-daemon.mjs` | the long-lived browser behind every `Browser*` tool | `runtime.browserDaemon` |
 | `/opt/reintersect/runtime/browser-client.mjs` | one `Browser*` tool call, forwarded to the daemon | `runtime.browserClient` |
 | `/opt/reintersect/runtime/browser-*.mjs` | the daemon's modules: protocol, session, ops, inspection, scripts, and the preview proxy | imported by the daemon |
@@ -145,7 +148,9 @@ or unreadable listing path, 3, 4 and 5 for the search guards, with ripgrep's 0, 
 tolerated in each pipeline stage.
 
 The directory is exported as `@reintersect/sandbox-image/runtime/*` so worker code and its tests
-read the same bytes the image ships.
+read the same bytes the image ships. `sandbox/package.json` pins `es-module-lexer` as a
+dependency at the same version as `ES_MODULE_LEXER_VERSION`, so the runtime tests import the
+crawler against the parser the image bakes; change the two together.
 
 `command-runner.mjs` resolves its state directory from `REINTERSECT_RUNTIME_DIR`, defaulting to
 `/reintersect/sandbox/.reintersect`, so the worker sets one environment variable rather than
@@ -155,9 +160,8 @@ The browser tools talk to one daemon per sandbox, described in [The browser daem
 `browser-protocol.mjs` is the contract both sides share: op names, error codes, size caps, and
 the client exit codes. The worker mirrors it in TypeScript.
 
-The preview Caddyfile answers an upstream `502` with `503` and
-`{"error":"waiting_for_server"}`, so a dev server that has not finished booting reads as a
-retryable wait rather than a gateway failure.
+The preview gateway, its warm crawler and its learned modulepreload are described in
+[The preview gateway](#the-preview-gateway).
 
 The cache runtime is Python, not JavaScript: it is executed with `python3`, and the extension
 follows the interpreter.
@@ -167,8 +171,8 @@ sandbox that uses it:
 
 | Check | What it proves |
 | --- | --- |
-| `runtime-scripts` | every `.mjs` file passes `node --check`, the three `.sh` files pass `bash -n`, and the Python parses with `ast.parse` |
-| `runtime-caddyfile` | `caddy validate --adapter caddyfile` accepts the config with `REINTERSECT_PREVIEW_SECRET` set |
+| `runtime-scripts` | every `.mjs` file, including the three `preview-*.mjs` gateway modules, passes `node --check`, the three `.sh` files pass `bash -n`, and the Python parses with `ast.parse` |
+| `runtime-preview-gateway` | the gateway starts on loopback with a control socket in front of a fake Vite app: a request without the secret gets `403`; a routed request reaches the app with `X-Forwarded-Proto: https`, its public Host and no `X-Reintersect-Preview-*` header, and returns `rei-app` server timing; three server-sent events arrive incrementally; a WebSocket echo comes back; a closed port answers `503` with `{"error":"waiting_for_server"}`; the same `curl --unix-socket` `/warm` command the worker sends gets `202`, after which `GET /status` reports a `done` warm covering all three modules; and a direct `warmPreview` call crawls the entry and its static import |
 | `runtime-browser` | the daemon starts with a 5 second idle timeout, answers `ping`, navigates a `data:text/html` page whose snapshot carries `[ref=`, clicks by ref, writes a screenshot with the PNG magic number, runs an `evalScript` that reads `page.title()` and a `cdp()` `Runtime.evaluate` with `CDP` loaded, closes, then exits on idle and removes its socket |
 | `runtime-browser-proxy` | through the public-origin proxy, a page served as `https://3000-verify.verify.reintersect.test/` sees `X-Forwarded-Proto: https` and its real Host, receives three server-sent events incrementally, and gets a WebSocket echo back; `SIGTERM` then shuts the daemon down cleanly |
 | `banner` | `/etc/motd` exists and non-interactive login shells stay silent |
@@ -181,6 +185,127 @@ The git block bakes the GitHub credential helper into `/reintersect/.gitconfig` 
 build time. The commit author cannot be baked with it: it names the GitHub App bot of the current
 stage, so acquisition writes `user.name` and `user.email` into the same global config once, on a
 newly created sandbox only, after reading the current values back.
+
+## The preview gateway
+
+`preview-gateway.mjs` is the only process Vercel ingress reaches for previews. It replaced Caddy,
+keeping the same routing rules, so that code Reintersect owns sits in the request path: that is
+what lets the gateway report app timing, warm the dev server and inject learned modulepreload
+links. The worker starts it with `node /opt/reintersect/runtime/preview-gateway.mjs` as a
+background command:
+
+| Variable | Purpose |
+| --- | --- |
+| `REINTERSECT_PREVIEW_SECRET` | the sandbox's ingress secret; the process exits 1 without it |
+| `REINTERSECT_PREVIEW_GATEWAY_SOCKET` | the control socket, `/reintersect/sandbox/.reintersect/preview-gateway/control.sock`; when empty the gateway serves traffic with no control socket |
+
+`SIGTERM` and `SIGINT` close both listeners, every piped WebSocket and the upstream agents. The
+module also exports `createPreviewGateway({ secret, socketPath, port, host })`, which the
+background-jobs runtime tests and `verify.sh` drive directly.
+
+### Routing
+
+The gateway listens on `0.0.0.0:3199` with a 65-second keep-alive timeout and no request
+timeout, so long uploads and streams are not cut off. A request is routed only when all of
+these hold; anything else gets an empty `403`, which is also what the worker's readiness probe
+of `GET /` expects:
+
+- `X-Reintersect-Preview-Secret` equals the secret, compared in constant time.
+- `X-Reintersect-Preview-Port` is 1024 to 65535 and not 2019, 2375, 2376 or 3199.
+- `X-Reintersect-Preview-Host` is a lowercase host name with an optional port.
+- `X-Reintersect-Preview-Protocol` and `X-Forwarded-Proto` are each `http` or `https`.
+
+A routed request goes to `127.0.0.1` on that port and nowhere else. Every
+`X-Reintersect-Preview-*` header is removed, as are hop-by-hop headers (`Connection`,
+`Keep-Alive`, `Proxy-Authorization`, `Proxy-Authenticate`, `Proxy-Connection`, `TE`, `Trailer`,
+`Transfer-Encoding`, `Upgrade` and anything named in `Connection`). `Host` and
+`X-Forwarded-Host` become the public host, `X-Forwarded-Proto` is kept, and the socket address
+is appended to `X-Forwarded-For`. An HTTPS upstream gets the public host as SNI and may present a
+self-signed certificate, which only loopback can do here. Response headers are flushed at once
+and the body streams, so server-sent events arrive as they are written, and
+`rei-app;dur=<ms>` (request sent to response headers) is appended to any `Server-Timing` the
+app set. WebSocket upgrades are piped over a raw TCP or TLS socket to the same port.
+
+Upstream requests reuse per-protocol keep-alive agents with no socket cap that keep up to 64
+idle sockets, so a module waterfall does not pay a TCP or TLS handshake per file. When the
+upstream request fails before the app answers, the gateway returns `503` with
+`{"error":"waiting_for_server"}`, `Cache-Control: private, no-store` and `Retry-After: 2` (a
+WebSocket upgrade gets the same response written to the raw socket), so a dev server that has
+not finished booting reads as a retryable wait rather than a gateway failure. A failure after
+headers were sent closes the response instead.
+
+The gateway has no manifest key: the worker names it with the constant `PREVIEW_GATEWAY_PATH`.
+The manifest only lost `caddyPath`, `runtime.previewCaddyfile` and `tools.caddy`, and
+`SandboxImageManifest` ignores keys it does not know, so a manifest from an image built before
+the gateway still decodes. See [Gateway rollout](#gateway-rollout) for what that means during a
+deploy.
+
+### Control socket
+
+The control server listens only on the unix socket. The gateway creates its directory with mode
+700, removes a stale socket file, and sets the socket to mode 600, so only the account running
+the gateway can reach it and nothing reaches it through port 3199.
+
+| Route | Answer |
+| --- | --- |
+| `POST /warm` with `{ port, protocol, host }` | `202` `{"status":"started"}` and a crawl in the background; `202` `{"status":"running"}` when that port already has one running; `400` `{"error":"invalid_request"}` for a body that fails the routing rules above |
+| `GET /status` | `200` `{"warms":{…}}` with each port's `state` (`running`, `done` or `failed`), crawled `modules` and `ms` |
+| anything else | `404` `{"error":"not_found"}` |
+
+The gateway also starts a warm by itself on the first document request
+(`Sec-Fetch-Dest: document`) for a port that has no warm yet or whose last warm failed, so a
+preview opened after a gateway restart, or one that was still waiting for its server at publish
+time, is warmed anyway. Warm state lives in memory and is lost when the gateway exits. A failed warm writes one
+line to stderr; requests are never logged.
+
+### Warm crawler
+
+`preview-warm.mjs` exports `warmPreview({ port, protocol, host, limit, concurrency, budgetMs })`,
+defaulting to 5,000 modules, 32 concurrent requests and a 60-second budget. It fetches `/`
+straight from the app on loopback with the public `Host`, `X-Forwarded-Host` and
+`X-Forwarded-Proto: https`. If the HTML does not mention `/@vite/client`, it stops and reports
+`vite: false`; the crawler is Vite-only. Otherwise it queues every `<script type="module">`
+source, parses inline module scripts, and walks the import graph with `es-module-lexer`:
+
+- static imports and re-exports first; string-literal dynamic imports only once the static queue
+  is empty and no static fetch is in flight;
+- same origin and `GET` only, each URL once, skipping bare specifiers, template-literal dynamic
+  imports and type-only imports;
+- one keep-alive agent capped at the concurrency, with requests still open five seconds after the
+  budget destroyed.
+
+Each fetch makes Vite transform that module, so the graph is usually transformed before the
+first person opens the link. The result is `{ vite, modules, ms, urls }`.
+
+### Learned modulepreload
+
+`preview-preload.mjs` learns which module scripts a real browser loaded for a page and replays
+them as `<link rel="modulepreload">` on the next load of that page, so the browser requests the
+whole graph at once instead of discovering it one import level per round trip.
+
+- **Recording.** Recordings are keyed by the viewer key the Worker forwards in
+  `X-Reintersect-Preview-Viewer`; a request without one is neither recorded nor rewritten. A `GET`
+  with `Sec-Fetch-Dest: document` opens a recording for its port and pathname and closes that
+  viewer's previous one. A request with `Sec-Fetch-Dest: script` and `Sec-Fetch-Mode: cors` (a
+  module script) to the same port whose answer is a `200` JavaScript response or a `304` is
+  appended in request order, with its query string. A recording closes on the viewer's next
+  document request, or when a script arrives more than 10 seconds after the previous one, and
+  holds at most 3,000 URLs.
+- **Merging.** A closed recording that captured anything replaces the manifest for that port and
+  pathname: the new URLs first, then earlier entries whose pathname the new recording did not
+  see, capped at 3,000. A module whose query changed, such as a new Vite `?v=` hash, replaces its
+  old URL rather than piling up beside it. Manifests are an in-memory LRU of 200 port and
+  pathname entries and are lost when the gateway restarts.
+- **Injection.** On a document request that has a manifest, the gateway strips `If-None-Match`
+  and `If-Modified-Since` so the app answers with a full body instead of `304`. A `200`
+  `text/html` response with no `Content-Encoding` and no nonce or `'strict-dynamic'` in its
+  `Content-Security-Policy` gets one link for each manifest URL the page does not already
+  reference in a `src` or `href`. Only the start of the document is buffered, up to `</head>` or
+  256 KiB, whichever comes first, and the rest streams through. Links go before `</head>`; when
+  the document ends without one, they go after `<body>`, then after `<html>`, then after the
+  doctype, never before it. A 256 KiB prefix with no `</head>` is sent unchanged. An injected
+  response drops `Content-Length` and carries `x-reintersect-preload` with the number of links
+  inserted. Every other response passes through untouched.
 
 ## The browser daemon
 
@@ -238,16 +363,21 @@ without leaving it:
 
 1. At start it generates a 30-day EC P-256 certificate for `*.<root>` with the `openssl` CLI and
    computes the SHA-256 SPKI pin of its public key.
-2. It starts a `node:https` server on an ephemeral loopback port.
+2. It starts a `node:http2` secure server with `allowHTTP1` on an ephemeral loopback port, so
+   Chromium negotiates HTTP/2 and multiplexes a module waterfall over one connection, while
+   WebSocket upgrades still arrive over HTTP/1.1.
 3. Chromium launches with `--host-resolver-rules=MAP *.<root> 127.0.0.1:<port>` and
    `--ignore-certificate-errors-spki-list=<pin>`.
 4. `openPreview` with a `route` registers `host -> { port, protocol }` and navigates to
    `https://<host>/`.
 
-The proxy forwards each request to `127.0.0.1:<port>` with the original `Host`,
-`X-Forwarded-Host`, and `X-Forwarded-Proto: https`, the same three headers the preview Caddyfile
-sets, and streams the response without buffering, so server-sent events arrive as they are
-written. `upgrade` requests are piped over a raw socket, so WebSockets work. An unrouted host
+The proxy forwards each request to `127.0.0.1:<port>` with the original `Host` (taken from
+`:authority` on HTTP/2), `X-Forwarded-Host`, and `X-Forwarded-Proto: https`, the same three
+headers the preview gateway sets. Upstream requests reuse per-protocol keep-alive agents of at
+most 64 sockets each; the HTTPS agent accepts the app's self-signed certificate. Connection-specific
+response headers, which HTTP/2 forbids, are dropped, and the response streams without buffering,
+so server-sent events arrive as they are written. `upgrade` requests are piped over a raw socket,
+so WebSockets work. An unrouted host
 answers `502` with `{"error":"preview_not_routed"}`; an upstream that refuses answers `503` with
 `{"error":"waiting_for_server"}`, matching the gateway.
 
@@ -312,7 +442,7 @@ during the smoke step.
 It no longer creates the workspace state directories: the image owns them, and `identity-state-directories`
 proves it.
 
-`/opt/reintersect/verify.sh` is the acceptance suite, 55 checks. It runs as `reintersect`, prints
+`/opt/reintersect/verify.sh` is the acceptance suite, 54 checks. It runs as `reintersect`, prints
 `ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
 the absence of `/vercel`, every tool version the manifest records, the presence of the extra
 command-line tools, a Pillow TrueType render, the document libraries and a docx to PDF round trip, the login banner, the five baked-runtime checks
@@ -530,3 +660,20 @@ Replacement is owned by that next turn, never by a background sweep. The nightly
 `sweep-expired-coding-sandboxes` job removes a stale-image sandbox only once it is already
 `Stopped` or `Stopping`, so a running or mid-provision sandbox keeps its commands, previews, and
 pending continuations until its own conversation rebuilds it.
+
+### Gateway rollout
+
+The worker starts `preview-gateway.mjs` from a fixed path, so it needs an image that contains
+it. Until `release` moves `CODING_SANDBOX_IMAGE` to the new tag, which takes the image build
+plus the smoke run, a newly deployed worker keeps meeting sandboxes on the previous image. Their
+manifests still decode. A sandbox whose Caddy gateway is already running keeps answering the
+readiness probe with `403`, so its previews keep working, and Caddy strips the viewer header like
+any other `X-Reintersect-Preview-*` header. A sandbox that needs its gateway started fails
+`StartPreview` with `PREVIEW_UNAVAILABLE`, and its warm request fails quietly. Nothing else
+depends on the gateway, so the gap only affects publishing.
+
+The opposite order is worse. A worker built before the gateway requires `caddyPath` and
+`runtime.previewCaddyfile`, so it cannot decode the new image's manifest and fails acquisition of
+every sandbox on that image with `CodingEnvironmentUnavailableError`, which takes down every
+coding turn rather than only publishing. Let the application deploy land before the image
+release, and check that before re-running or forcing `release`.

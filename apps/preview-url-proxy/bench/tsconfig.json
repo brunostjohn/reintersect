@@ -1,0 +1,12 @@
+{
+  "extends": ["../../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["./**/*.ts"]
+}

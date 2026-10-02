@@ -8,6 +8,7 @@ ATTACHMENT_DIR="$WORKSPACE_DIR/.reintersect-attachments"
 ATTACHMENT_MOUNT_DIR=/mnt/reintersect-attachments
 RUNTIME_DIR=/opt/reintersect/runtime
 BROWSER_CHECK_SCRIPT=/tmp/reintersect-verify-browser.mjs
+GATEWAY_CHECK_SCRIPT=/tmp/reintersect-verify-gateway.mjs
 PILLOW_SCREENSHOT=/tmp/reintersect-verify-pillow.png
 
 json_mode=0
@@ -122,15 +123,253 @@ runtime_scripts_parse() {
     node --check "$RUNTIME_DIR/browser-inspect.mjs" &&
     node --check "$RUNTIME_DIR/browser-proxy.mjs" &&
     node --check "$RUNTIME_DIR/browser-scripts.mjs" &&
+    node --check "$RUNTIME_DIR/preview-gateway.mjs" &&
+    node --check "$RUNTIME_DIR/preview-preload.mjs" &&
+    node --check "$RUNTIME_DIR/preview-warm.mjs" &&
     bash -n "$RUNTIME_DIR/list-files.sh" &&
     bash -n "$RUNTIME_DIR/search-files.sh" &&
     bash -n "$RUNTIME_DIR/similar-paths.sh" &&
     python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$RUNTIME_DIR/cache-runtime.py"
 }
 
-preview_caddyfile_validates() {
-  REINTERSECT_PREVIEW_SECRET=dummy /opt/reintersect/bin/caddy validate \
-    --config "$RUNTIME_DIR/preview.Caddyfile" --adapter caddyfile
+write_gateway_check() {
+  cat >"$GATEWAY_CHECK_SCRIPT" <<'NODE'
+import { execFile } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, request } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+const [runtimeDir] = process.argv.slice(2);
+const runtime = (file) => import(pathToFileURL(`${runtimeDir}/${file}`).href);
+const { createPreviewGateway } = await runtime("preview-gateway.mjs");
+const { warmPreview } = await runtime("preview-warm.mjs");
+const secret = "verify-preview-secret";
+const host = "5173-verify.verify.reintersect.test";
+const stateDir = mkdtempSync("/tmp/rpg-");
+const socketPath = `${stateDir}/control.sock`;
+const modules = {
+  "/@vite/client": "export {};",
+  "/src/main.js": 'import "./dep.js";',
+  "/src/dep.js": "export const ready = true;",
+};
+
+const fail = (message) => {
+  console.error(`preview gateway check: ${message}`);
+  rmSync(stateDir, { recursive: true, force: true });
+  process.exit(1);
+};
+
+setTimeout(() => fail("timed out"), 30_000).unref();
+
+const accept = (key) =>
+  createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+const listening = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+const app = createServer((incoming, response) => {
+  if (Object.keys(incoming.headers).some((name) => name.startsWith("x-reintersect-preview-"))) {
+    response.writeHead(500).end();
+    return;
+  }
+
+  if (incoming.url === "/events") {
+    response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    response.flushHeaders();
+    for (const frame of [1, 2, 3]) {
+      setTimeout(() => response.write(`data: tick ${frame}\n\n`), frame * 300);
+    }
+    setTimeout(() => response.end(), 1_200);
+    return;
+  }
+
+  if (modules[incoming.url] !== undefined) {
+    response.writeHead(200, { "content-type": "text/javascript" });
+    response.end(modules[incoming.url]);
+    return;
+  }
+
+  const title = `${incoming.headers["x-forwarded-proto"]} ${incoming.headers.host}`;
+
+  response.writeHead(200, { "content-type": "text/html" });
+  response.end(
+    `<!doctype html><title>${title}</title>` +
+      '<script type="module" src="/@vite/client"></script>' +
+      '<script type="module" src="/src/main.js"></script>',
+  );
+});
+
+app.on("upgrade", (incoming, socket) => {
+  socket.write(
+    `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(incoming.headers["sec-websocket-key"])}\r\n\r\n`,
+  );
+  socket.on("data", (frame) => {
+    const mask = frame.subarray(2, 6);
+    const payload = Buffer.from(frame.subarray(6, 6 + (frame[1] & 0x7f)).map((byte, index) => byte ^ mask[index % 4]));
+    const reply = Buffer.from(`echo:${payload}`);
+
+    socket.write(Buffer.concat([Buffer.from([0x81, reply.length]), reply]));
+  });
+});
+
+const appPort = await listening(app);
+const idle = createServer();
+const idlePort = await listening(idle);
+
+await new Promise((resolve) => idle.close(resolve));
+
+const gateway = await createPreviewGateway({ secret, socketPath, port: 0, host: "127.0.0.1" });
+const routed = (port) => ({
+  "x-reintersect-preview-secret": secret,
+  "x-reintersect-preview-port": String(port),
+  "x-reintersect-preview-host": host,
+  "x-reintersect-preview-protocol": "http",
+  "x-forwarded-proto": "https",
+});
+const get = (path, headers) =>
+  new Promise((resolve, reject) => {
+    const started = performance.now();
+
+    request({ host: "127.0.0.1", port: gateway.port, path, headers, agent: false }, (response) => {
+      const chunks = [];
+      const arrivals = [];
+
+      response.on("data", (chunk) => {
+        chunks.push(chunk);
+        arrivals.push(performance.now() - started);
+      });
+      response.on("end", () =>
+        resolve({
+          status: response.statusCode,
+          headers: response.headers,
+          body: Buffer.concat(chunks).toString(),
+          arrivals,
+        }),
+      );
+    })
+      .on("error", reject)
+      .end();
+  });
+
+const forbidden = await get("/", {});
+
+if (forbidden.status !== 403) fail(`unauthenticated request answered ${forbidden.status}`);
+
+const page = await get("/", routed(appPort));
+
+if (page.status !== 200 || !page.body.includes(`<title>https ${host}</title>`)) {
+  fail(`routed request answered ${page.status}`);
+}
+if (!String(page.headers["server-timing"]).includes("rei-app")) fail("no rei-app server timing");
+
+const events = await get("/events", routed(appPort));
+const frames = events.body.match(/data: tick \d/g) ?? [];
+
+if (frames.length !== 3 || events.arrivals.at(-1) - events.arrivals[0] < 300) {
+  fail(`events arrived at ${events.arrivals}`);
+}
+
+const echo = await new Promise((resolve) => {
+  const key = randomBytes(16).toString("base64");
+  const upgrade = request({
+    host: "127.0.0.1",
+    port: gateway.port,
+    path: "/ws",
+    agent: false,
+    headers: {
+      ...routed(appPort),
+      connection: "Upgrade",
+      upgrade: "websocket",
+      "sec-websocket-key": key,
+      "sec-websocket-version": "13",
+    },
+  });
+
+  upgrade.on("upgrade", (response, socket) => {
+    const mask = randomBytes(4);
+    const payload = Buffer.from("ping").map((byte, index) => byte ^ mask[index % 4]);
+
+    if (response.headers["sec-websocket-accept"] !== accept(key)) resolve("bad accept");
+    socket.on("data", (frame) => {
+      resolve(frame.subarray(2, 2 + (frame[1] & 0x7f)).toString());
+      socket.destroy();
+    });
+    socket.write(Buffer.concat([Buffer.from([0x81, 0x80 | payload.length]), mask, payload]));
+  });
+  upgrade.on("response", (response) => resolve(`status ${response.statusCode}`));
+  upgrade.on("error", (error) => resolve(error.message));
+  upgrade.end();
+});
+
+if (echo !== "echo:ping") fail(`websocket returned ${echo}`);
+
+const waiting = await get("/", routed(idlePort));
+
+if (waiting.status !== 503 || waiting.body !== '{"error":"waiting_for_server"}') {
+  fail(`idle port answered ${waiting.status} ${waiting.body}`);
+}
+
+const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+const warmCommand = [
+  "curl --silent --show-error --max-time 2",
+  `--unix-socket ${quote(socketPath)}`,
+  "-X POST -H 'content-type: application/json'",
+  `--data ${quote(JSON.stringify({ port: appPort, protocol: "http", host }))}`,
+  "http://gateway/warm",
+].join(" ");
+const accepted = await promisify(execFile)("bash", [
+  "-c",
+  `${warmCommand} --write-out '\n%{http_code}'`,
+]).catch((error) => fail(`warm request failed: ${error.message}`));
+
+if (accepted.stdout.trim().split("\n").at(-1) !== "202") {
+  fail(`warm request answered ${accepted.stdout}`);
+}
+
+const controlStatus = () =>
+  new Promise((resolve, reject) => {
+    request({ socketPath, path: "/status", agent: false }, (response) => {
+      const chunks = [];
+
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString())));
+    })
+      .on("error", reject)
+      .end();
+  });
+const settledWarm = async () => {
+  for (const _attempt of Array.from({ length: 100 })) {
+    const status = (await controlStatus()).warms[appPort];
+
+    if (status?.state !== "running") return status;
+    await delay(100);
+  }
+};
+const status = await settledWarm();
+
+if (status?.state !== "done" || status.modules !== Object.keys(modules).length) {
+  fail(`warm status ${JSON.stringify(status)}`);
+}
+
+const warm = await warmPreview({ port: appPort, host });
+const crawled = ["/src/main.js", "/src/dep.js"].every((url) => warm.urls.includes(url));
+
+if (warm.vite !== true || !crawled) {
+  fail(`warm crawled ${JSON.stringify(warm)}`);
+}
+
+await gateway.close();
+app.closeAllConnections();
+app.close();
+rmSync(stateDir, { recursive: true, force: true });
+process.exit(0);
+NODE
+}
+
+preview_gateway_roundtrip() {
+  write_gateway_check
+  (cd "$RUNTIME_DIR" && node "$GATEWAY_CHECK_SCRIPT" "$RUNTIME_DIR")
 }
 
 write_browser_check() {
@@ -436,7 +675,6 @@ check tool-ghostscript tool_matches ghostscript gs --version
 check tool-pandoc tool_matches pandoc pandoc --version
 check tool-tesseract tool_matches tesseract tesseract --version
 check tool-libreoffice tool_matches libreoffice libreoffice_version_output
-check tool-caddy tool_matches caddy /opt/reintersect/bin/caddy version
 check tool-mount-s3 tool_matches mount-s3 mount-s3 --version
 check tool-fd fd --version
 check tool-bat bat --version
@@ -450,7 +688,7 @@ check python-document-libraries python_document_libraries_import
 check documents-docx-to-pdf docx_converts_to_pdf
 check banner banner_is_login_shell_only
 check runtime-scripts runtime_scripts_parse
-check runtime-caddyfile preview_caddyfile_validates
+check runtime-preview-gateway preview_gateway_roundtrip
 check runtime-browser browser_daemon_roundtrip basic
 check runtime-browser-proxy browser_daemon_roundtrip proxy
 

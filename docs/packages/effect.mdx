@@ -31,8 +31,10 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/previewUrls`
 - `@reintersect/effect/codingTerminal`
 
-The `previewUrls` entrypoint contains the Effect 3 control request/response schemas, gateway
-header names, reserved-port validation, lease durations and stable hostname construction.
+The `previewUrls` entrypoint contains the Effect 3 control request/response schemas (including the
+`PreviewTarget` and `PreviewRedirectOrigin` structs the Worker's grant reuses), gateway and viewer
+header names, the grant cookie suffix and refresh window, reserved-port validation, lease durations
+and stable hostname construction.
 It imports no backend services and can be consumed by the Cloudflare Worker. Secrets in an
 authorized control response are server-only and must never enter browser or analytics output.
 `PREVIEW_ROOTS` names the production and staging preview roots. Run its service-free checks with

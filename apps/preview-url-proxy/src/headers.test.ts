@@ -1,8 +1,19 @@
 import { Headers } from "@effect/platform";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { sessionCookieHeader } from "#cookies";
 import { AUTHORIZATION, PUBLIC_URL } from "#fixtures";
-import { responseHeaders, upstreamHeaders } from "#headers";
+import { responseHeaders, serverTiming, upstreamHeaders } from "#headers";
+
+const cacheHeaders = (headers: Headers.Input) =>
+  responseHeaders({
+    status: 200,
+    headers: Headers.fromInput(headers),
+    publicUrl: new URL(PUBLIC_URL),
+    target: AUTHORIZATION.target,
+    redirectOrigins: [],
+    allowedOrigin: null,
+  });
 
 describe("preview credential boundary", () => {
   it("sends only the existing platform session token to the control service", () => {
@@ -21,6 +32,8 @@ describe("preview credential boundary", () => {
     const headers = upstreamHeaders({
       publicUrl: new URL(`${PUBLIC_URL}/nested?x=1`),
       target: AUTHORIZATION.target,
+      viewer: Option.none(),
+      authCookiePrefix: "reintersect",
       headers: Headers.fromInput({
         cookie:
           "app=one; __Secure-reintersect.session_token=production; reintersect-staging.session_data=cache; reintersect-localdev.session_token=local; customer.session_token=customer",
@@ -29,6 +42,7 @@ describe("preview credential boundary", () => {
         "X-Reintersect-Preview-Secret": "bad",
         "x-forwarded-proto": "http",
         "x-forwarded-host": "evil.test",
+        "X-Reintersect-Preview-Viewer": "spoofed",
         connection: "keep-alive, x-nominated",
         "x-nominated": "bad",
       }),
@@ -42,8 +56,42 @@ describe("preview credential boundary", () => {
     expect(headers["x-reintersect-preview-secret"]).toBe("gateway-secret");
     expect(headers["x-forwarded-proto"]).toBe("https");
     expect(headers["x-forwarded-host"]).toBeUndefined();
+    expect(headers["x-reintersect-preview-viewer"]).toBeUndefined();
     expect(headers["x-nominated"]).toBeUndefined();
     expect(headers.host).toBe("sandbox-one.vercel.run");
+  });
+
+  it("withholds the configured local grant cookie from the app", () => {
+    const headers = upstreamHeaders({
+      publicUrl: new URL(PUBLIC_URL),
+      target: AUTHORIZATION.target,
+      viewer: Option.none(),
+      authCookiePrefix: "reintersect-localdev",
+      headers: Headers.fromInput({
+        cookie:
+          "app=one; __Host-reintersect-localdev.preview_grant=sealed; reintersect-localdev.session_token=local",
+      }),
+    });
+
+    expect(headers.cookie).toBe("app=one; reintersect-localdev.session_token=local");
+  });
+
+  it("forwards the viewer key only when one is known", () => {
+    const options = {
+      publicUrl: new URL(PUBLIC_URL),
+      target: AUTHORIZATION.target,
+      authCookiePrefix: "reintersect",
+      headers: Headers.fromInput({ "X-Reintersect-Preview-Viewer": "spoofed" }),
+    };
+
+    expect(
+      upstreamHeaders({ ...options, viewer: Option.some("viewer-key") })[
+        "x-reintersect-preview-viewer"
+      ],
+    ).toBe("viewer-key");
+    expect(
+      upstreamHeaders({ ...options, viewer: Option.none() })["x-reintersect-preview-viewer"],
+    ).toBeUndefined();
   });
 
   it("blocks platform gateway leaks and rewrites loopback redirects", () => {
@@ -142,7 +190,83 @@ describe("preview credential boundary", () => {
       });
 
       expect(result["cache-control"]).toBe(expected);
-      expect(result.vary).toBe("Cookie, Origin");
+      expect(result.vary).toBe("Origin");
+    },
+  );
+
+  it.each([
+    {
+      headers: { "cache-control": "public, max-age=31536000, immutable" },
+      expected: "private, max-age=31536000, immutable",
+    },
+    {
+      headers: { "cache-control": "max-age=31536000,immutable", etag: '"dep-v1"' },
+      expected: "private, max-age=31536000, immutable",
+    },
+    {
+      headers: { "cache-control": "public, max-age=31536000, Immutable" },
+      expected: "private, max-age=31536000, immutable",
+    },
+    {
+      headers: { "cache-control": "IMMUTABLE", "last-modified": "Mon, 14 Sep 2026 12:00:00 GMT" },
+      expected: "private, max-age=31536000, immutable",
+    },
+    {
+      headers: { "cache-control": "max-age=31536000, immutable", "set-cookie": "app=session" },
+      expected: "private, no-store",
+    },
+    {
+      headers: { "cache-control": "no-store, immutable", etag: '"dep-v1"' },
+      expected: "private, no-store",
+    },
+    {
+      headers: { "cache-control": "immutable", "content-type": "text/event-stream; charset=utf-8" },
+      expected: "private, no-store",
+    },
+    {
+      headers: { "cache-control": "max-age=60, notimmutable", etag: '"dep-v1"' },
+      expected: "private, no-cache",
+    },
+    { headers: { "cache-control": "immutable-ish" }, expected: "private, no-store" },
+    { headers: { etag: '"dep-v1"' }, expected: "private, no-cache" },
+  ])("keeps only storable immutable responses cached: $headers", ({ headers, expected }) => {
+    expect(cacheHeaders(headers)["cache-control"]).toBe(expected);
+  });
+
+  it("appends only Origin to the upstream Vary", () => {
+    expect(cacheHeaders({}).vary).toBe("Origin");
+    expect(cacheHeaders({ vary: "Accept-Encoding" }).vary).toBe("Accept-Encoding, Origin");
+    expect(cacheHeaders({ etag: '"v1"', "cache-control": "immutable" }).vary).not.toContain(
+      "Cookie",
+    );
+  });
+});
+
+describe("serverTiming", () => {
+  it("appends worker entries after the app's own timings", () => {
+    expect(
+      serverTiming(Option.some("db;dur=12, app;desc=render"), [
+        { name: "rei-auth", dur: 3.456, desc: "grant" },
+        { name: "rei-upstream", dur: 40 },
+      ]),
+    ).toBe("db;dur=12, app;desc=render, rei-auth;dur=3.5;desc=grant, rei-upstream;dur=40");
+  });
+
+  it("formats worker entries alone and rounds to one decimal", () => {
+    expect(
+      serverTiming(Option.none(), [
+        { name: "rei-auth", dur: 120.04, desc: "authorize" },
+        { name: "rei-upstream", dur: 0.06 },
+      ]),
+    ).toBe("rei-auth;dur=120;desc=authorize, rei-upstream;dur=0.1");
+  });
+
+  it.each(["has space", 'quote"d', "semi;colon", "comma,list", ""])(
+    "omits an unsafe description: %j",
+    (desc) => {
+      expect(serverTiming(Option.none(), [{ name: "rei-auth", dur: 1, desc }])).toBe(
+        "rei-auth;dur=1",
+      );
     },
   );
 });

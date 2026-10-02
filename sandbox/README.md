@@ -44,9 +44,12 @@ pytesseract and Pillow.
 Dockerfile              vendored vercel/sandbox base stages plus the Reintersect layers,
                         one provisioning heredoc RUN per concern, apt packages in the first
 motd.txt                the login banner, installed at /etc/motd
-runtime/                sandbox-side scripts baked to /opt/reintersect/runtime
+runtime/                sandbox-side scripts baked to /opt/reintersect/runtime, including the
+                        preview gateway (preview-gateway.mjs) and its preload and warm modules
 boot.sh                 idempotent per-session start of dbus, avahi, and dockerd, then the runtime lock
 verify.sh               the acceptance suite and the manifest writer
 scripts/                the local build, verify, shell, and hash entry points
+package.json            exports runtime/ and manifest.json to the worker, and pins es-module-lexer
+                        at the same version as the Dockerfile's ES_MODULE_LEXER_VERSION
 manifest.json           committed output of verify --json
 ```

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "d1f652e54fd4",
+  "manifestHash": "5bb39b2e2aa5",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -8,7 +8,7 @@
     "uv": "0.12",
     "python": "3.14.x",
     "rg": "15.1",
-    "gh": "2.101",
+    "gh": "2.102",
     "jq": "1.8",
     "tmux": "3.6",
     "git-lfs": "3.7",
@@ -22,12 +22,9 @@
     "tesseract": "5.5",
     "libreoffice": "26.2",
     "mount-s3": "1.24",
-    "caddy": "2.11.4",
     "script": true
   },
-  "caddyPath": "/opt/reintersect/bin/caddy",
   "runtime": {
-    "previewCaddyfile": "/opt/reintersect/runtime/preview.Caddyfile",
     "browserDaemon": "/opt/reintersect/runtime/browser-daemon.mjs",
     "browserClient": "/opt/reintersect/runtime/browser-client.mjs"
   },

@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { request as httpRequest } from "node:http";
-import { createServer, request as httpsRequest } from "node:https";
+import { Agent as HttpAgent, request as httpRequest } from "node:http";
+import { createSecureServer } from "node:http2";
+import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { connect as netConnect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import { promisify } from "node:util";
@@ -10,7 +11,15 @@ import { promisify } from "node:util";
 const execFilePromise = promisify(execFile);
 const NOT_ROUTED_BODY = '{"error":"preview_not_routed"}';
 const WAITING_BODY = '{"error":"waiting_for_server"}';
+const UPSTREAM_MAX_SOCKETS = 64;
 const REPLACED_HEADERS = new Set(["host", "x-forwarded-host", "x-forwarded-proto"]);
+const CONNECTION_HEADERS = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "transfer-encoding",
+  "upgrade",
+]);
 
 export const generateProxyCertificate = async ({ dir, root }) => {
   const keyPath = `${dir}/key.pem`;
@@ -46,21 +55,28 @@ export const generateProxyCertificate = async ({ dir, root }) => {
   return { key, cert, pin, keyPath, certPath };
 };
 
-const hostOf = (request) => (request.headers.host ?? "").split(":")[0].toLowerCase();
+const authorityOf = (request) => request.headers[":authority"] ?? request.headers.host ?? "";
 
-const forwardedHeaders = (request, host) => ({
+const hostOf = (request) => authorityOf(request).split(":")[0].toLowerCase();
+
+const forwardedHeaders = (request) => ({
   ...Object.fromEntries(
-    Object.entries(request.headers).filter(([name]) => !REPLACED_HEADERS.has(name)),
+    Object.entries(request.headers).filter(
+      ([name]) => !name.startsWith(":") && !REPLACED_HEADERS.has(name),
+    ),
   ),
-  host: request.headers.host ?? host,
-  "x-forwarded-host": request.headers.host ?? host,
+  host: authorityOf(request),
+  "x-forwarded-host": authorityOf(request),
   "x-forwarded-proto": "https",
 });
 
-const rawRequestHead = (request, host) =>
+const responseHeaders = (headers) =>
+  Object.fromEntries(Object.entries(headers).filter(([name]) => !CONNECTION_HEADERS.has(name)));
+
+const rawRequestHead = (request) =>
   [
     `${request.method} ${request.url} HTTP/${request.httpVersion}`,
-    ...Object.entries(forwardedHeaders(request, host)).flatMap(([name, value]) =>
+    ...Object.entries(forwardedHeaders(request)).flatMap(([name, value]) =>
       Array.isArray(value) ? value.map((item) => `${name}: ${item}`) : [`${name}: ${value}`],
     ),
     "",
@@ -84,7 +100,12 @@ const answerJson = (response, status, body) => {
   response.end(body);
 };
 
-const forwardRequest = (routes) => (request, response) => {
+const track = (sockets, socket) => {
+  sockets.add(socket);
+  socket.once("close", () => sockets.delete(socket));
+};
+
+const forwardRequest = (routes, upstreams) => (request, response) => {
   const host = hostOf(request);
   const target = routes.get(host);
 
@@ -93,19 +114,22 @@ const forwardRequest = (routes) => (request, response) => {
     return;
   }
 
-  const send = target.protocol === "https" ? httpsRequest : httpRequest;
+  const { send, agent } = upstreams[target.protocol];
   const upstream = send({
     host: "127.0.0.1",
     port: target.port,
     method: request.method,
     path: request.url,
-    headers: forwardedHeaders(request, host),
-    agent: false,
-    ...(target.protocol === "https" ? { rejectUnauthorized: false, servername: host } : {}),
+    headers: forwardedHeaders(request),
+    agent,
+    ...(target.protocol === "https" ? { servername: host } : {}),
   });
 
   upstream.on("response", (upstreamResponse) => {
-    response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
+    response.writeHead(
+      upstreamResponse.statusCode ?? 502,
+      responseHeaders(upstreamResponse.headers),
+    );
     response.flushHeaders();
     upstreamResponse.pipe(response);
   });
@@ -114,7 +138,7 @@ const forwardRequest = (routes) => (request, response) => {
   request.pipe(upstream);
 };
 
-const forwardUpgrade = (routes, upgraded) => (request, socket, head) => {
+const forwardUpgrade = (routes, sockets) => (request, socket, head) => {
   const host = hostOf(request);
   const target = routes.get(host);
 
@@ -134,32 +158,43 @@ const forwardUpgrade = (routes, upgraded) => (request, socket, head) => {
       : netConnect(target.port, "127.0.0.1");
   const ready = target.protocol === "https" ? "secureConnect" : "connect";
 
-  upgraded.add(socket);
-  upgraded.add(upstream);
+  track(sockets, upstream);
   upstream.once(ready, () => {
-    upstream.write(rawRequestHead(request, host));
+    upstream.write(rawRequestHead(request));
     if (head.length > 0) upstream.write(head);
     socket.pipe(upstream);
     upstream.pipe(socket);
   });
   upstream.on("error", () => socket.destroy());
   socket.on("error", () => upstream.destroy());
-  upstream.on("close", () => {
-    upgraded.delete(upstream);
-    socket.destroy();
-  });
-  socket.on("close", () => {
-    upgraded.delete(socket);
-    upstream.destroy();
-  });
+  upstream.on("close", () => socket.destroy());
+  socket.on("close", () => upstream.destroy());
 };
 
 export const createPreviewProxy = async ({ key, cert }) => {
   const routes = new Map();
-  const upgraded = new Set();
-  const server = createServer({ key, cert }, forwardRequest(routes));
+  const sockets = new Set();
+  const upstreams = {
+    http: {
+      send: httpRequest,
+      agent: new HttpAgent({ keepAlive: true, maxSockets: UPSTREAM_MAX_SOCKETS }),
+    },
+    https: {
+      send: httpsRequest,
+      agent: new HttpsAgent({
+        keepAlive: true,
+        maxSockets: UPSTREAM_MAX_SOCKETS,
+        rejectUnauthorized: false,
+      }),
+    },
+  };
+  const server = createSecureServer(
+    { key, cert, allowHTTP1: true },
+    forwardRequest(routes, upstreams),
+  );
 
-  server.on("upgrade", forwardUpgrade(routes, upgraded));
+  server.on("connection", (socket) => track(sockets, socket));
+  server.on("upgrade", forwardUpgrade(routes, sockets));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
   return {
@@ -167,12 +202,12 @@ export const createPreviewProxy = async ({ key, cert }) => {
     route: (host, target) => {
       routes.set(host.toLowerCase(), {
         port: Number(target.port),
-        protocol: target.protocol ?? "http",
+        protocol: target.protocol === "https" ? "https" : "http",
       });
     },
     close: () => {
-      server.closeAllConnections();
-      for (const socket of upgraded) socket.destroy();
+      for (const socket of sockets) socket.destroy();
+      for (const { agent } of Object.values(upstreams)) agent.destroy();
       return new Promise((resolve) => server.close(() => resolve()));
     },
   };

@@ -47,7 +47,7 @@ const fixture = ({ runs, files = {} }: FixtureOptions) => {
     row: { id: "sandbox-row" },
     image: {
       ...SANDBOX_IMAGE_MANIFEST,
-      runtime: { previewCaddyfile: "/caddy", browserDaemon: DAEMON, browserClient: CLIENT },
+      runtime: { browserDaemon: DAEMON, browserClient: CLIENT },
       cdp: { version: "0.33.0", packagePath: "/opt/playwright/cdp" },
     },
     wrapper: {
