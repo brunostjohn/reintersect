@@ -8,18 +8,11 @@
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useIsDesktop } from "$lib/hooks";
   import { posthog } from "$lib/posthog";
+  import { browserTimeZone } from "$lib/utils/browserTimeZone";
 
   const isDesktop = useIsDesktop();
   const zero = useZero();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-
-  const browserTimeZone = () => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return undefined;
-    }
-  };
 
   $effect(() => {
     const member = meMemberQuery.current;

@@ -15,7 +15,7 @@ export interface CachedAccountModelsOptions {
   readonly accountId: string;
 }
 
-interface AccountModelsOptions extends CachedAccountModelsOptions {
+export interface ListAccountModelsOptions extends CachedAccountModelsOptions {
   readonly userId: string;
 }
 
@@ -63,11 +63,11 @@ const writeCachedModels = Effect.fn("UserModelCredentials.modelList.write")(func
     );
 });
 
-const accountModels = Effect.fn("UserModelCredentials.modelList.account")(function* ({
+export const listAccountModels = Effect.fn("UserModelCredentials.modelList.account")(function* ({
   provider,
   accountId,
   userId,
-}: AccountModelsOptions) {
+}: ListAccountModelsOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
   const cached = yield* cachedAccountModels({ provider, accountId });
@@ -105,7 +105,7 @@ export const listUserModels = Effect.fn("UserModelCredentials.listUserModels")(f
   const listings = yield* Effect.forEach(
     usable,
     (account) =>
-      accountModels({ provider, accountId: account.id, userId }).pipe(
+      listAccountModels({ provider, accountId: account.id, userId }).pipe(
         Effect.tapError((error) =>
           Effect.logWarning("Skipping a model account whose models failed to load", {
             provider,

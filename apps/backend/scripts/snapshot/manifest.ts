@@ -116,6 +116,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "OpenAICodexAuth",
   "AnthropicClaudeCodeAuth",
   "ModelAccountScopedLimit",
+  "ModelLimitSchedule",
   "AgentEnvironmentVariable",
   "AgentEnvironmentVariableSecret",
   "AppStreamSecret",

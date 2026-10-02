@@ -1,6 +1,6 @@
 import type { SessionCtx } from "#helpers/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { profileName } from "@reintersect/effect/clientUtils";
+import { nextWarmup, profileName } from "@reintersect/effect/clientUtils";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -45,10 +45,35 @@ const requireSelfMember = (ctx: SessionCtx) =>
 export const memberClientMutators = {
   setTimeZone: defineEffectMutator(
     Schema.Struct({ timeZone: TimeZoneSchema }),
-    Effect.fn("member.setTimeZone.client")(function* ({ args: { timeZone }, ctx: { memberId } }) {
+    Effect.fn("member.setTimeZone.client")(function* ({
+      args: { timeZone },
+      ctx: { memberId, userId },
+    }) {
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       yield* tx.mutate.member.update({ id: memberId, timeZone });
+
+      const schedule = yield* tx
+        .run(builder.modelLimitSchedule.where("userId", "=", userId).one())
+        .pipe(Effect.map(Option.fromNullable));
+      const scheduleUpdate = schedule.pipe(
+        Option.filter((row) => row.timeZone !== timeZone),
+        Option.flatMap(({ enabled, resetMinute, weekdays }) =>
+          nextWarmup({ resetMinute, weekdays, timeZone, after: new Date(now) }).pipe(
+            Option.map(({ sendAt }) => ({
+              userId,
+              timeZone,
+              nextRunAt: enabled ? sendAt.getTime() : null,
+              updatedAt: now,
+            })),
+          ),
+        ),
+      );
+
+      yield* Effect.transposeMapOption(scheduleUpdate, (update) =>
+        tx.mutate.modelLimitSchedule.update(update),
+      );
     }),
   ),
   setAgentInitiationsEnabled: defineEffectMutator(

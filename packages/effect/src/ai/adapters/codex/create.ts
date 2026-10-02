@@ -25,6 +25,7 @@ export const createCodex = Effect.fn("createCodex")(function* (
   if (Array.isEmptyReadonlyArray(accounts)) return yield* new Cause.NoSuchElementException();
 
   const affinityKey = Option.some(options.sessionId ?? `adapter:${createId()}`);
+  const pinnedAccountId = Option.fromNullable(options.accountId);
   const conversation = Option.all({
     client: redis,
     conversationId: Option.fromNullable(options.sessionId),
@@ -46,6 +47,7 @@ export const createCodex = Effect.fn("createCodex")(function* (
         provider: "OpenAICodex",
         userId,
         affinityKey,
+        pinnedAccountId,
         send: (credentials) =>
           Option.match(Option.fromNullable(credentials.accountId), {
             onNone: () =>

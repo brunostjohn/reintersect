@@ -4,6 +4,7 @@ import type { AiEventProperties, AiPromptRef } from "@reintersect/effect/service
 import type { Duration, Schema } from "effect";
 
 export interface SubscriptionAdapterOptions {
+  readonly accountId?: string;
   readonly instructions: string | undefined;
   readonly model: ModelDetails;
   readonly modelProvider: ModelProvider;

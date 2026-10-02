@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Cron, Option } from "effect";
-import { scheduledCrons } from "#cronsList";
+import { type CronJobEntry, localDevelopmentCrons, scheduledCrons } from "#cronsList";
 import { jobs } from "#jobsList";
+
+const EVERY_MINUTE = `${Array.join(Array.makeBy(60, String), ",")} * * * *`;
 
 describe("scheduledCrons", () => {
   it("only schedules registered jobs under unique scheduler ids", () => {
@@ -30,6 +32,33 @@ describe("scheduledCrons", () => {
 
     expect(Option.map(next, (date) => date.toISOString())).toEqual(
       Option.some("2026-09-24T11:05:00.000Z"),
+    );
+  });
+
+  it("sweeps model limit schedules every minute in both registries and forces every schedule on a manual run", () => {
+    const registries: ReadonlyArray<CronJobEntry> = [...scheduledCrons, ...localDevelopmentCrons];
+    const entries = Array.filter(
+      registries,
+      ({ jobId }) => jobId === "sweep-model-limit-schedules",
+    );
+
+    expect(
+      Array.map(entries, ({ manualRunPayload, payload, schedule, schedulerId }) => ({
+        manualRunPayload,
+        payload,
+        pattern: schedule.pattern,
+        schedulerId,
+      })),
+    ).toStrictEqual(
+      Array.replicate(
+        {
+          manualRunPayload: { forceDue: true },
+          payload: { forceDue: false },
+          pattern: EVERY_MINUTE,
+          schedulerId: "sweep-model-limit-schedules",
+        },
+        2,
+      ),
     );
   });
 });

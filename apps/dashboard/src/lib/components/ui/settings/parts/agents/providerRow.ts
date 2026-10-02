@@ -1,4 +1,5 @@
 import type { ModelAccountKind, ModelProvider } from "@reintersect/database";
+import type { ModelWarmupOutcome } from "@reintersect/database/zero";
 import { Array, Match, Option, Order } from "effect";
 
 export const providerDisplayName = (provider: ModelProvider) =>
@@ -44,6 +45,10 @@ export interface ConnectedProviderRecord {
   readonly organizationName?: string | null;
   readonly planName?: string | null;
   readonly scopedLimits?: readonly ScopedLimitRecord[];
+  readonly warmupDayLocal?: string | null;
+  readonly warmupOutcome?: ModelWarmupOutcome | null;
+  readonly warmupAt?: Timestamp;
+  readonly warmupResetsAt?: Timestamp;
 }
 
 export interface ProviderRow {
@@ -64,6 +69,10 @@ export interface ProviderRow {
   readonly organizationName: string | null;
   readonly planName: string | null;
   readonly scopedLimits: readonly ScopedLimit[];
+  readonly warmupDayLocal: string | null;
+  readonly warmupOutcome: ModelWarmupOutcome | null;
+  readonly warmupAt: Date | null;
+  readonly warmupResetsAt: Date | null;
 }
 
 const PROVIDER_ORDER: readonly ModelProvider[] = ["AnthropicClaudeCode", "OpenAICodex"];
@@ -134,6 +143,10 @@ export const toProviderRow = (record: ConnectedProviderRecord): ProviderRow => (
   organizationName: nonEmpty(record.organizationName),
   planName: nonEmpty(record.planName),
   scopedLimits: inFamilyOrder(Array.map(record.scopedLimits ?? [], toScopedLimit)),
+  warmupDayLocal: nonEmpty(record.warmupDayLocal),
+  warmupOutcome: record.warmupOutcome ?? null,
+  warmupAt: toDate(record.warmupAt),
+  warmupResetsAt: toDate(record.warmupResetsAt),
 });
 
 export const groupByProvider = (rows: readonly ProviderRow[]) =>

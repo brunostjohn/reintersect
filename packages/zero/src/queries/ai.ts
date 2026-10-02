@@ -37,6 +37,9 @@ export const aiQueries = {
   modelProviders: defineQuery(Schema.Struct({}), ({ ctx }) =>
     builder.thirdPartyModelAuth.where("userId", "=", ctx.userId).related("scopedLimits"),
   ),
+  limitSchedule: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    builder.modelLimitSchedule.where("userId", "=", ctx.userId).one(),
+  ),
   conversation: defineQuery(
     Schema.Struct({
       id: Schema.String,

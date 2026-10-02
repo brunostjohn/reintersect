@@ -6,9 +6,11 @@ import type {
 } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
-import { Cause, Effect, Exit, Layer, Option, Queue, Runtime, TestClock } from "effect";
+import { Array, Cause, Effect, Exit, Layer, Option, Queue, Runtime, TestClock } from "effect";
 import { sendWithFailover } from "#ai/adapters/sendWithFailover";
 import { ModelCredentialsMissingError } from "#errors/index";
+import { bindingKey } from "#services/modelAccounts/binding";
+import { RedisClientService } from "#services/redis";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 
 type ClaudeCredentials = AllPossibleModelAuthTypesWithIgnoredDBAKeys<"AnthropicClaudeCode">;
@@ -26,6 +28,8 @@ interface RunOptions {
   readonly failover?: boolean;
   readonly signal?: AbortSignal;
   readonly modelId?: string;
+  readonly affinityKey?: string;
+  readonly pinnedAccountId?: string;
 }
 
 const PROVIDER = ModelProvider.AnthropicClaudeCode;
@@ -35,6 +39,7 @@ const LATER_RESET = 1_791_288_000;
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const FABLE_MODEL_ID = "claude-fable-5-1";
 const FABLE_RESET = 1_790_964_000;
+const AFFINITY_KEY = "conversation-1";
 
 const SUCCESS_HEADERS = {
   "anthropic-ratelimit-unified-5h-reset": "1790792400",
@@ -131,6 +136,9 @@ const account = (id: string, createdAt: string): ModelAccount => ({
 const ACCOUNT_A = account("account-a", "2026-01-01T00:00:00Z");
 const ACCOUNT_B = account("account-b", "2026-02-01T00:00:00Z");
 
+const sessionUsed = (usedPercent: number) =>
+  Option.some({ usedPercent, resetsAt: Option.some(new Date(SOONER_RESET * 1000)) });
+
 const credentialsFor = (accountId: string): ClaudeCredentials => ({
   type: "AnthropicClaudeCode",
   id: accountId,
@@ -149,11 +157,20 @@ const makeHarness = Effect.fn("test.sendWithFailover.harness")(function* (
   const recorded = yield* Queue.unbounded<RecordUsageOptions>();
   const marks: Mark[] = [];
   const sent: string[] = [];
+  const listed: string[] = [];
+  const redisCommands: string[] = [];
+  const redisValues = new Map<string, unknown>();
 
-  const layer = Layer.succeed(UserModelCredentialsProvider, {
-    listAccounts: () => Effect.succeed(accounts),
+  const credentialsLayer = Layer.succeed(UserModelCredentialsProvider, {
+    listAccounts: ({ userId }: { readonly userId: string }) =>
+      Effect.sync(() => listed.push(userId)).pipe(Effect.as(accounts)),
     getCredentials: ({ accountId }: { readonly accountId: string }) =>
-      Effect.succeed(Option.some(credentialsFor(accountId))),
+      Effect.succeed(
+        Option.map(
+          Array.findFirst(accounts, ({ id }) => id === accountId),
+          ({ id }) => credentialsFor(id),
+        ),
+      ),
     recordUsage: (options: RecordUsageOptions) => Queue.offer(recorded, options),
     markLimited: ({ accountId, until, family }: MarkLimitedOptions) =>
       Effect.sync(() =>
@@ -164,6 +181,17 @@ const makeHarness = Effect.fn("test.sendWithFailover.harness")(function* (
         marks.push({ kind: "revoked", accountId, until: Option.none(), family: Option.none() }),
       ),
   } as unknown as typeof UserModelCredentialsProvider.Service);
+  const redisLayer = Layer.succeed(RedisClientService, {
+    get: (key: string) => Effect.sync(() => redisCommands.push(`get ${key}`)).pipe(Effect.as(null)),
+    set: (key: string, value: unknown) =>
+      Effect.sync(() => {
+        redisCommands.push(`set ${key}`);
+        redisValues.set(key, value);
+      }).pipe(Effect.as(true)),
+    expire: (key: string) =>
+      Effect.sync(() => redisCommands.push(`expire ${key}`)).pipe(Effect.as(true)),
+  } as never);
+  const layer = Layer.merge(credentialsLayer, redisLayer);
 
   const send = (credentials: ClaudeCredentials) => {
     sent.push(credentials.accessToken);
@@ -177,19 +205,22 @@ const makeHarness = Effect.fn("test.sendWithFailover.harness")(function* (
     failover = true,
     signal = new AbortController().signal,
     modelId = "claude-opus-4-5",
+    affinityKey,
+    pinnedAccountId,
   }: RunOptions = {}) =>
     sendWithFailover({
       provider: PROVIDER,
       userId: "user-1",
       modelId: Option.some(modelId),
-      affinityKey: Option.none(),
+      affinityKey: Option.fromNullable(affinityKey),
+      pinnedAccountId: Option.fromNullable(pinnedAccountId),
       url: MESSAGES_URL,
       signal,
       failover,
       send,
     }).pipe(Effect.provide(layer));
 
-  return { recorded, marks, sent, run, layer };
+  return { recorded, marks, sent, listed, redisCommands, redisValues, run, layer };
 });
 
 describe("sendWithFailover", () => {
@@ -219,6 +250,7 @@ describe("sendWithFailover", () => {
       ]);
       expect(usage.accountId).toBe(ACCOUNT_B.id);
       expect(usage.clearsLimit).toBe(true);
+      expect(usage.throttled).toBe(true);
       expect(usage.usage.session).toEqual(
         Option.some({ usedPercent: 51, resetsAt: Option.some(new Date(SOONER_RESET * 1000)) }),
       );
@@ -485,6 +517,84 @@ describe("sendWithFailover", () => {
       Runtime.isFiberFailure(rejection) && Cause.squash(rejection[Runtime.FiberFailureCauseId]),
     ).toHaveProperty("name", "AbortError");
   });
+
+  it.effect(
+    "sends to the pinned account without ranking accounts or binding the conversation",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+
+        const busy = { ...ACCOUNT_A, session: sessionUsed(90) };
+        const idle = { ...ACCOUNT_B, session: sessionUsed(10) };
+        const harness = yield* makeHarness([busy, idle], {
+          [busy.id]: succeeded,
+          [idle.id]: succeeded,
+        });
+
+        const pinned = yield* harness.run({ affinityKey: AFFINITY_KEY, pinnedAccountId: busy.id });
+        const usage = yield* Queue.take(harness.recorded);
+
+        expect(pinned.status).toBe(200);
+        expect(harness.sent).toEqual(["access-account-a"]);
+        expect(harness.listed).toEqual([]);
+        expect(harness.redisCommands).toEqual([]);
+        expect(usage.accountId).toBe(busy.id);
+        expect(usage.throttled).toBe(true);
+
+        yield* harness.run({ affinityKey: AFFINITY_KEY });
+
+        expect(harness.sent).toEqual(["access-account-a", "access-account-b"]);
+        expect(
+          harness.redisValues.get(
+            bindingKey({ userId: "user-1", provider: PROVIDER, affinityKey: AFFINITY_KEY }),
+          ),
+        ).toBe(idle.id);
+      }),
+  );
+
+  it.effect(
+    "marks a usage-limited pinned account and returns its failure without failing over",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+
+        const harness = yield* makeHarness([ACCOUNT_A, ACCOUNT_B], {
+          [ACCOUNT_A.id]: usageLimited(SOONER_RESET),
+          [ACCOUNT_B.id]: succeeded,
+        });
+
+        const response = yield* harness.run({ pinnedAccountId: ACCOUNT_A.id });
+
+        expect(response.status).toBe(429);
+        expect(response.headers.has("x-reintersect-exhausted-accounts")).toBe(false);
+        expect(yield* Effect.promise(() => response.text())).toContain(String(SOONER_RESET));
+        expect(harness.sent).toEqual(["access-account-a"]);
+        expect(harness.marks).toEqual([
+          {
+            kind: "limited",
+            accountId: ACCOUNT_A.id,
+            until: Option.some(new Date(SOONER_RESET * 1000)),
+            family: Option.none(),
+          },
+        ]);
+      }),
+  );
+
+  it.effect("fails with missing credentials when the pinned account has none", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness([ACCOUNT_A, ACCOUNT_B], {
+        [ACCOUNT_A.id]: succeeded,
+        [ACCOUNT_B.id]: succeeded,
+      });
+
+      const exit = yield* Effect.exit(harness.run({ pinnedAccountId: "account-removed" }));
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new ModelCredentialsMissingError({ provider: PROVIDER })),
+      );
+      expect(harness.sent).toEqual([]);
+    }),
+  );
 
   it.effect("fails with missing credentials when the provider has no accounts", () =>
     Effect.gen(function* () {

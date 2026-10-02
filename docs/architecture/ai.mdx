@@ -2430,6 +2430,13 @@ left or eight failovers are spent, so the rules above apply as they do with one 
 [Model account routing](/packages/effect#model-account-routing) for the router and the failover
 table.
 
+Scheduled warm-ups are the exception. Automatic limit management sends one short message per
+account, pinned to that account (`accountId`), and a pinned send never fails over: a usage limit or
+a rejected credential becomes that account's recorded outcome instead of spending another account's
+window. The schedule stores the member's time zone, and `member.setTimeZone`, which the dashboard
+calls whenever the browser's zone differs, moves the schedule to the new zone and recomputes
+`nextRunAt`, so the reset keeps its wall-clock time after the member travels.
+
 ### Reporting
 
 Failures reach the client as a `data-agentError` part on the assistant message

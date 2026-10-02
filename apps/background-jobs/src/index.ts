@@ -33,6 +33,8 @@ import { MainLive } from "#layers";
 import { ConnectorSchedulerLive } from "#memory/connectorScheduler";
 import { InitiationSchedulerLive } from "#memory/initiations/scheduler";
 import { MemorySchedulerLive } from "#memory/scheduler";
+import { WarmupSchedulerLive } from "#modelWarmup/scheduler";
+import { WarmupSenderLive } from "#modelWarmup/sender";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
 import { NotificationRelevanceSchedulerLive } from "#notifications/relevanceScheduler";
 import { RetoolRPCService } from "#retoolRpc/index";
@@ -131,6 +133,7 @@ const JobSchedulingLive = Layer.mergeAll(
   SlackImportSchedulerLive,
   CircleAgentSchedulerLive,
   CircleAgentCheckBackSchedulerLive,
+  WarmupSchedulerLive,
 ).pipe(
   Layer.provide(
     Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, RedisClientService.Default),
@@ -154,6 +157,7 @@ const CallMinuteModelWorkerLive = CallMinuteModelLive.pipe(Layer.provide(WorkerD
 const CircleAgentCallCreatorWorkerLive = CircleAgentCallCreatorLive.pipe(
   Layer.provide(WorkerDependenciesLive),
 );
+const WarmupSenderWorkerLive = WarmupSenderLive.pipe(Layer.provide(MainLive));
 const CallListenerLive = Layer.mergeAll(
   CallRoomSessions.Default,
   DeepgramLiveTranscriptionLive,
@@ -163,6 +167,7 @@ const CallListenerLive = Layer.mergeAll(
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(CallListenerLive),
   Layer.provide(CircleAgentCallCreatorWorkerLive),
+  Layer.provide(WarmupSenderWorkerLive),
   Layer.provide(
     CallSideEffectsLive.pipe(
       Layer.provideMerge(

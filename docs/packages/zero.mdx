@@ -751,6 +751,39 @@ Restore and item-skip mutations resolve the caller's own row by `id`, `userId`, 
 `organizationId` together and replay their client effects on the server. The backend has explicit
 overrides for profile update, dismissal, and completion.
 
+### Automatic limit management
+
+`queries.ai.limitSchedule({})` returns the caller's own `modelLimitSchedule` row, or `undefined`
+before they first save one. The table is keyed by `userId`, which comes from the injected context,
+so a person has one schedule across every workspace and nobody can read another person's. The row
+carries `enabled`, `resetMinute` (minutes after local midnight), `weekdays` (Cron weekdays, Sunday
+is 0), `providers`, `timeZone` and `nextRunAt`, the instant the worker's sweep next sends the
+warm-ups.
+
+`mutators.ai.setLimitSchedule({ enabled, resetMinute, weekdays, providers, timeZone })`
+(`src/mutations/ai/limitSchedule.ts`) upserts that row. Its arguments decode through
+`LimitScheduleArgsSchema`, exported from `@reintersect/zero/mutations` for the backend override:
+`resetMinute` is an integer from 0 to 1380 and a multiple of 60 (`Schema.multipleOf(60)`), because
+Claude floors the start of its 5-hour window to the hour, so a reset at any other minute could not
+be hit; `weekdays` is a non-empty list of integers from 0 to 6; `providers` is a non-empty
+`ModelProvider` list; and `timeZone` uses the same `TimeZoneSchema` as `member.setTimeZone`. The
+mutator sorts and dedupes the weekdays and providers, then computes the next occurrence with
+`nextWarmup` from `@reintersect/effect/clientUtils` at `Clock` time; a zone `nextWarmup` cannot
+resolve fails with `InvalidArgumentException` on `timeZone`. `nextRunAt` is that occurrence's
+`sendAt` while the schedule is on and null while it is off. An existing row keeps its `createdAt`;
+`updatedAt` is always the mutation time. The backend override in
+`apps/backend/src/mutations/server/ai/limitSchedule.ts` replays the client effect, then captures
+`model_limit_schedule_changed` with `change` set to `enabled`, `disabled` or `updated`. It sends
+`updated` only when an enabled schedule's reset minute, weekday set or provider set changed, so a
+repeated save or a zone change alone captures nothing.
+
+`mutators.member.setTimeZone({ timeZone })` also moves the caller's schedule. After writing
+`Member.timeZone`, it reads the user's `modelLimitSchedule` row and, when its `timeZone` differs,
+writes the new zone and recomputes `nextRunAt` with `nextWarmup` at the mutation time (null while
+the schedule is off), so the reset keeps its wall-clock time after the member travels. A missing
+row, an unchanged zone, or a zone `nextWarmup` cannot resolve leaves the schedule untouched. See
+[Retry policy](/architecture/ai#retry-policy) for the pinned warm-up sends.
+
 ### Agent memory
 
 `queries.memories` is the dashboard's whole read path into `@reintersect/agent-memory`:

@@ -332,7 +332,7 @@ describe("crons", () => {
     );
   });
 
-  it("keeps the agent recovery sweeps, poll closures, the resource resolver and the video reconcile as local development crons", () => {
+  it("keeps the agent recovery sweeps, poll closures, the resource resolver, the video reconcile and the model limit sweep as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "recover-backfills",
       "process-poll-closures",
@@ -342,6 +342,7 @@ describe("crons", () => {
       "force-release-stuck-generations",
       "resolve-connector-resources",
       "reconcile-video-assets",
+      "sweep-model-limit-schedules",
     ]);
   });
 

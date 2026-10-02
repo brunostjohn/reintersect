@@ -36,4 +36,5 @@ export interface CreateCodexOptions {
   serviceTier?: CodexServiceTier;
   sessionId?: string;
   model?: ModelDetails;
+  accountId?: string;
 }

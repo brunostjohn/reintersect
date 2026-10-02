@@ -211,6 +211,14 @@ const frequentCrons = [
     schedule: everyHours({ hours: 1, minute: 5, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "slack-import-sweep-hourly",
   },
+  {
+    jobId: "sweep-model-limit-schedules",
+    manualRunPayload: { forceDue: true },
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { forceDue: false },
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-model-limit-schedules",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [
@@ -405,6 +413,14 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 2, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reconcile-video-assets-frequent",
+  },
+  {
+    jobId: "sweep-model-limit-schedules",
+    manualRunPayload: { forceDue: true },
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { forceDue: false },
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-model-limit-schedules",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

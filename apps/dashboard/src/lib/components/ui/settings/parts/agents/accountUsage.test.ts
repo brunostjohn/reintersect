@@ -36,6 +36,10 @@ const row = (overrides: Partial<ProviderRow> = {}): ProviderRow => ({
   organizationName: null,
   planName: null,
   scopedLimits: [],
+  warmupDayLocal: null,
+  warmupOutcome: null,
+  warmupAt: null,
+  warmupResetsAt: null,
   ...overrides,
 });
 

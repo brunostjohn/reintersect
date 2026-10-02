@@ -1651,10 +1651,12 @@ The service is addressed by account:
   then `id`), including accounts whose refresh failed; callers filter.
 - `getCredentials({ userId, credentialsType, accountId })` reads one row by id and answers
   `Option.none()` unless it belongs to that user and provider.
-- `recordUsage({ userId, accountId, usage, clearsLimit })` writes a `UsageSnapshot` in one
-  `updateMany` that matches only while `usageObservedAt` is null or older than 30 seconds, so a
-  burst of responses writes once. An absent window is written as null, `planType` is written only
-  when known and never erased, and `clearsLimit` also nulls `limitedUntil`.
+- `recordUsage({ userId, accountId, usage, clearsLimit, throttled })` writes a `UsageSnapshot` in
+  one `updateMany`. With `throttled: true` it matches only while `usageObservedAt` is null or older
+  than 30 seconds, so a burst of responses writes once; with `throttled: false` the write always
+  lands. An absent window is written as null, `planType` is written only when known and never
+  erased, and `clearsLimit` also nulls `limitedUntil`. The per-family rows are written whenever the
+  account row is.
 - `markLimited({ userId, accountId, until })` sets `limitedUntil` and is not throttled.
   `markRevoked` stamps `refreshFailedAt`, the same "needs reconnection" signal a rejected refresh
   sets.
@@ -1673,8 +1675,9 @@ Model lists are per account too. `listUserModels` returns the union over the acc
 `refreshFailedAt`, each read from `reintersect::{models}::${provider}::${accountId}` (one hour) or
 listed and cached, deduplicated by model id with the oldest account winning. An account whose
 listing fails is logged and skipped; the call fails only when no account is usable
-(`ModelCredentialsMissingError`) or every usable account failed. `cachedAccountModels` is the
-cache-only read the router uses.
+(`ModelCredentialsMissingError`) or every usable account failed. The one-account read-through,
+`listAccountModels({ provider, accountId, userId })`, is exported for callers that need a single
+account's models, and `cachedAccountModels` is the cache-only read the router uses.
 
 `LocalUserModelCredentialsLive` (evals) reports one account, `local:${provider}`, when that CLI's
 credentials exist, ignores `accountId`, and treats every usage write as a no-op. The test fixture in
@@ -1794,6 +1797,14 @@ error card names the account count and the soonest reset. A user with no account
 Failover is invisible to the member, so it is recorded on the span (`model_accounts.attempts`,
 `model_accounts.failover_causes`) and in one log line per move, not in product analytics.
 
+**Pinned sends.** `createClaudeCode` and `createCodex` take an optional `accountId`, which reaches
+`sendWithFailover` as `pinnedAccountId`. A pinned send never calls `selectAccount`, so it neither
+ranks by headroom nor reads or writes the binding, and it never moves to another account. A failed
+`failover: true` response still goes through `failoverDecision`, so a usage limit or a revoked
+token is marked on the account exactly as above, and then that account's failure is returned. A
+pinned account without credentials fails with `ModelCredentialsMissingError`. A 2xx response records
+its usage headers as usual, and the span carries `model_accounts.pinned`.
+
 **The fetch boundary.** An adapter's `fetch` must reject exactly as a plain `fetch` would. A `send`
 rejection (an abort or a network error) is carried as a defect, and `runAtFetchBoundary(runtime)`
 in `fetchBoundary.ts` runs the Effect with `Runtime.runPromiseExit` and throws `Cause.squash` of
@@ -1808,9 +1819,10 @@ Usage reaches `ThirdPartyModelAuth` in two ways. Both produce a `UsageSnapshot` 
 and an optional `planType`) and write it with `recordUsage`.
 
 **Response headers.** On every 2xx response, `sendWithFailover` forks `recordUsage` with
-`clearsLimit: true` as a daemon that logs its failures, so capture never blocks the stream, and an
-account that has just served a request stops counting as limited.
-`readUsageSnapshot(provider, headers)` in `src/ai/adapters/usageHeaders.ts` parses:
+`clearsLimit: true` and `throttled: true` as a daemon that logs its failures, so capture never
+blocks the stream, and an account that has just served a request stops counting as limited.
+`readUsageSnapshot({ provider, headers, modelId })` in `src/ai/adapters/usageHeaders.ts` parses
+the headers below; it and the `UsageSnapshot` type are exported from `@reintersect/effect/ai`:
 
 - Anthropic: `anthropic-ratelimit-unified-5h-utilization` and `-7d-utilization` are **fractions**
   from 0 to 1, multiplied by 100; `-5h-reset` and `-7d-reset` are epoch seconds. Extra usage is
@@ -1848,9 +1860,13 @@ endpoint behind the CLI's own usage view, with that adapter's CLI headers:
 Both schemas ignore unknown keys. The backend's `ModelRPC.RefreshAccountUsage`
 (`apps/backend/src/refreshAccountUsage.ts`) calls them when Settings opens: for each of the caller's
 Claude and Codex accounts without `refreshFailedAt`, with concurrency 2, it fetches usage when the
-last observation is older than 60 seconds and records it with `clearsLimit: false`, and it calls
-`refreshAccountIdentity` when `accountKind` is still unknown. It logs and skips any account that
-fails, answers `{ refreshed }` (the count of usage writes), and Zero delivers the updated rows.
+last observation is older than 60 seconds and records it with `clearsLimit: false` and
+`throttled: true`, and it calls `refreshAccountIdentity` when `accountKind` is still unknown. It
+logs and skips any account that fails, answers `{ refreshed }` (the count of usage writes), and
+Zero delivers the updated rows.
+
+A caller whose observation must land, such as a verification read straight after a deliberate send,
+passes `throttled: false` so the 30-second guard cannot drop it.
 
 ### Account identity
 
@@ -2561,6 +2577,55 @@ constants on it from `APP_STAGE`: `appUrl`, `backendUrl` and `shareUrl`. In deve
 `:3000` and `:5178` (`:5177` and `:3007` for the first two under Playwright). The share app imports
 the same function from `clientUtils` because its browser bundle can't load `appUrl.ts`, which reads
 `process.env` at module load.
+
+### Limit schedules
+
+`src/utils/limitSchedule.ts` holds the time rules of automatic limit management and is in both
+barrels. The dashboard and the Zero mutators (`ai.setLimitSchedule`, `member.setTimeZone`) import it
+from `@reintersect/effect/clientUtils`; the worker's warm-up jobs import it from
+`@reintersect/effect/utils`.
+
+`SESSION_WINDOW` is `Duration.hours(5)`, the session window a warm-up starts. `DEFAULT_RESET_MINUTE`
+(660, so 11:00) and `DEFAULT_WARMUP_WEEKDAYS` (`[1, 2, 3, 4, 5]`, Monday to Friday) are what an
+unsaved schedule shows, and they match the `ModelLimitSchedule` column defaults. Weekdays are Cron
+weekdays, so Sunday is 0.
+
+`nextWarmup({ resetMinute, weekdays, timeZone, after })` answers `Option<WarmupOccurrence>`.
+`resetAt` is the first instant on a chosen weekday whose wall clock in `timeZone` reads
+`resetMinute` and that is more than `SESSION_WINDOW` after `after`; `sendAt` is `resetAt` minus
+`SESSION_WINDOW`, so it is the first send strictly after `after`, and a send exactly at `after`
+moves to the next chosen day; `dayLocal` is the reset's local `YYYY-MM-DD` from `memberLocalDay`.
+It answers `None` for a zone `DateTime.zoneMakeNamed` cannot resolve, an empty weekday list, a
+weekday outside 0 to 6, or a `resetMinute` that is not an integer from 0 to 1439. Daylight saving
+time follows these rules:
+
+- The send is the reset instant minus five hours, not the reset's wall time minus five hours.
+  When a transition falls inside the window, the reset keeps its wall time and the send's wall time
+  moves by an hour: a 06:00 New York reset on the spring-forward Sunday sends at 00:00, and a 06:00
+  London reset on the fall-back Sunday sends at 01:00.
+- Weekdays and `dayLocal` belong to the reset day, not the send day. A Monday 03:00 reset sends at
+  22:00 on Sunday, and only a Monday in `weekdays` produces it.
+- A reset inside the spring-forward gap moves to the first valid instant after it, so a 02:30 reset
+  in New York lands at 03:30 that day.
+- The fall-back night still yields one occurrence per local day. Cron resolves the repeated reset
+  time to its earlier instant, and the next call from that occurrence's `sendAt` moves to the next
+  day rather than to the repeat. When `after` is so late that the earlier instant is not more than
+  five hours ahead, `nextWarmup` takes the later instant of the same wall time instead of skipping
+  the day.
+
+`sendMinuteOfDay(resetMinute)` answers `{ minute, dayBefore }`: the wall-clock minute five hours
+before the reset, and whether that falls on the previous day (any reset before 05:00). It ignores
+daylight saving time, because it only labels the send time under the dashboard's reset picker.
+
+`hasNoSessionWindow(evidence)` takes a `SessionWindowEvidence` (`provider`, `usageObservedAt`,
+`sessionUsedPercent`, `sessionResetsAt`, `weeklyUsedPercent` and `weeklyResetsAt`, the dates as
+`Date | null`), which a dashboard `ProviderRow` and the worker's account state both satisfy. It is
+true only for an `OpenAICodex` account whose usage has been observed with a weekly window (a weekly
+percentage or reset) and no session window (neither a session percentage nor a reset), as a
+ChatGPT Pro account reports. A Claude account, an account never observed, and an account observed
+with no windows at all are never reported as missing one. The worker records such an account's
+warm-up as `NoSessionWindow` without sending, and the dashboard's `eligibleProviders` leaves Codex
+out of the schedule when every Codex account matches.
 
 ## Errors
 

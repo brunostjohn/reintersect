@@ -22,6 +22,7 @@ export const recordUsage = Effect.fn("UserModelCredentials.recordUsage")(functio
   accountId,
   usage,
   clearsLimit,
+  throttled,
 }: RecordUsageOptions) {
   const db = yield* PrismaService;
 
@@ -30,14 +31,11 @@ export const recordUsage = Effect.fn("UserModelCredentials.recordUsage")(functio
   const session = windowColumns(usage.session);
   const weekly = windowColumns(usage.weekly);
   const staleBefore = new Date(now - Duration.toMillis(USAGE_WRITE_INTERVAL));
+  const stale = { OR: [{ usageObservedAt: null }, { usageObservedAt: { lt: staleBefore } }] };
 
   const { count } = yield* db.thirdPartyModelAuth
     .updateMany({
-      where: {
-        id: accountId,
-        userId,
-        OR: [{ usageObservedAt: null }, { usageObservedAt: { lt: staleBefore } }],
-      },
+      where: { id: accountId, userId, ...(throttled ? stale : {}) },
       data: {
         sessionUsedPercent: session.usedPercent,
         sessionResetsAt: session.resetsAt,
@@ -78,6 +76,7 @@ export const recordUsage = Effect.fn("UserModelCredentials.recordUsage")(functio
 
   yield* Effect.annotateCurrentSpan({
     "model_account.clears_limit": clearsLimit,
+    "model_account.throttled": throttled,
     "model_account.usage_written": count > 0,
     "model_account.scoped_limits": usage.scoped.length,
   });

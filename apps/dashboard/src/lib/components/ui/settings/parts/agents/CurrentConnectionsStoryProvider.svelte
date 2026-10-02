@@ -1,13 +1,17 @@
 <script module lang="ts">
+  import type { LimitScheduleRecord } from "./limitSchedule";
   import type { ConnectedProviderRecord } from "./providerRow";
 
   export type StoryAccounts = "loading" | "error" | readonly ConnectedProviderRecord[];
+
+  export type StorySchedule = "loading" | "error" | LimitScheduleRecord;
 </script>
 
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { ModelRPC } from "@reintersect/backend/client";
   import { Tooltip } from "@reintersect/ui";
+  import { LimitScheduleArgsSchema } from "@reintersect/zero/mutations";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { Array, Effect, Schema } from "effect";
   import { onDestroy, setContext, untrack } from "svelte";
@@ -23,6 +27,7 @@
   const SETTLED = { type: "success" as const };
 
   const decodeDisconnect = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }));
+  const decodeSchedule = Schema.decodeUnknownSync(LimitScheduleArgsSchema);
 
   interface StoryMutateRequest {
     readonly mutator: { readonly mutatorName: string };
@@ -32,9 +37,10 @@
   interface Props {
     children: Snippet;
     accounts: StoryAccounts;
+    schedule?: StorySchedule;
   }
 
-  const { children, accounts }: Props = $props();
+  const { children, accounts, schedule }: Props = $props();
 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -43,6 +49,7 @@
   const pace = new Pace("instant");
 
   let rows = $state(untrack(() => accounts));
+  let scheduleRow = $state(untrack(() => schedule));
 
   const view = () => {
     if (rows === "loading") return { current: undefined, details: UNKNOWN };
@@ -51,16 +58,32 @@
     return { current: rows, details: COMPLETE };
   };
 
-  const viewFor = (queryName: string | undefined) =>
-    queryName === "ai.modelProviders" ? view() : { current: undefined, details: COMPLETE };
+  const scheduleView = () => {
+    if (scheduleRow === "loading") return { current: undefined, details: UNKNOWN };
+    if (scheduleRow === "error") return { current: undefined, details: ERRORED };
+
+    return { current: scheduleRow, details: COMPLETE };
+  };
+
+  const viewFor = (queryName: string | undefined) => {
+    if (queryName === "ai.modelProviders") return view();
+    if (queryName === "ai.limitSchedule") return scheduleView();
+
+    return { current: undefined, details: COMPLETE };
+  };
 
   const mutateRaw = ({ mutator, args }: StoryMutateRequest) => {
     const disconnects = mutator.mutatorName === "ai.disconnectProvider";
+    const schedules = mutator.mutatorName === "ai.setLimitSchedule";
 
     if (disconnects && rows !== "loading" && rows !== "error") {
       const { id } = decodeDisconnect(args);
 
       rows = Array.filter(rows, (row) => row.id !== id);
+    }
+
+    if (schedules && scheduleRow !== "loading" && scheduleRow !== "error") {
+      scheduleRow = { ...decodeSchedule(args), nextRunAt: null };
     }
 
     return { client: Promise.resolve(SETTLED), server: Promise.resolve(SETTLED) };

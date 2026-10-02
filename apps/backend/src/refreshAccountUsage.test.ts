@@ -69,6 +69,7 @@ interface RecordedUsage {
   readonly userId: string;
   readonly accountId: string;
   readonly clearsLimit: boolean;
+  readonly throttled: boolean;
 }
 
 const NOW = new Date("2026-09-30T12:00:00.000Z");
@@ -129,8 +130,8 @@ const credentialsLayer = (overrides: Partial<CredentialsService>) =>
 
 const recordInto =
   (recorded: Ref.Ref<readonly RecordedUsage[]>) =>
-  ({ userId, accountId, clearsLimit }: RecordedUsage) =>
-    Ref.update(recorded, Array.append({ userId, accountId, clearsLimit }));
+  ({ userId, accountId, clearsLimit, throttled }: RecordedUsage) =>
+    Ref.update(recorded, Array.append({ userId, accountId, clearsLimit, throttled }));
 
 const byAccountId = (recorded: readonly RecordedUsage[]) =>
   Array.sortWith(recorded, ({ accountId }) => accountId, Order.string);
@@ -187,8 +188,8 @@ describe("refreshAccountUsage", () => {
           "codex-unreported",
         ]);
         expect(byAccountId(yield* Ref.get(recorded))).toEqual([
-          { userId: "user", accountId: "claude-unobserved", clearsLimit: false },
-          { userId: "user", accountId: "codex-stale", clearsLimit: false },
+          { userId: "user", accountId: "claude-unobserved", clearsLimit: false, throttled: true },
+          { userId: "user", accountId: "codex-stale", clearsLimit: false, throttled: true },
         ]);
       }),
   );

@@ -1294,6 +1294,17 @@ export interface BackendAnalyticsEventProperties {
     model_provider: string;
     remaining_accounts: number;
   };
+  model_limit_schedule_changed: {
+    change: ModelLimitScheduleAnalyticsChange;
+    reset_minute: number;
+    weekday_count: number;
+    model_providers: readonly string[];
+  };
+  model_window_warmup_finished: {
+    model_provider: string;
+    outcome: ModelWarmupAnalyticsOutcome;
+    send_delay_seconds: number;
+  };
   mcp_client_connected: {
     mcp_client_id: string;
     target_workspace_id: string;
@@ -1708,6 +1719,18 @@ export type AgentHistoryEventSkipReason = "invalid_ui_message" | "invalid_system
 export type AgentHistoryLoadPurpose = "generation" | "compaction";
 
 export type ConnectionScope = "member" | "workspace";
+
+export type ModelLimitScheduleAnalyticsChange = "enabled" | "disabled" | "updated";
+
+export type ModelWarmupAnalyticsOutcome =
+  | "started"
+  | "already_running"
+  | "no_session_window"
+  | "needs_reconnect"
+  | "limited"
+  | "unverified"
+  | "failed"
+  | "missed";
 
 export type CustomEmojiScope = "workspace" | "circle";
 

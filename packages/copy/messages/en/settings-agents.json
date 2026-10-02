@@ -245,5 +245,22 @@
   "settings_agents_accounts_filter_placeholder": "Filter accounts…",
   "settings_agents_accounts_no_match": "No accounts match",
   "settings_agents_connect_already_connected_title": "That account is already connected",
-  "settings_agents_connect_already_connected_body": "To add a different {provider} account, sign out of {site} in this browser or use a private window, then connect again."
+  "settings_agents_connect_already_connected_body": "To add a different {provider} account, sign out of {site} in this browser or use a private window, then connect again.",
+  "settings_agents_limits_heading": "Automatic limit management",
+  "settings_agents_limits_label": "Reset your 5-hour limits on a schedule",
+  "settings_agents_limits_description": "Reintersect sends a short message to each connected account so its 5-hour limit resets when you want. Each message uses a tiny amount of your plan.",
+  "settings_agents_limits_reset_label": "Fresh limits at",
+  "settings_agents_limits_sends_at": "Sends a short message at {time}",
+  "settings_agents_limits_sends_at_day_before": "Sends a short message at {time} the night before",
+  "settings_agents_limits_days_label": "Days",
+  "settings_agents_limits_providers_label": "Accounts",
+  "settings_agents_limits_status_started": "Started at {startedAt} · resets at {resetsAt}",
+  "settings_agents_limits_status_already_running": "Skipped, a 5-hour window was already running",
+  "settings_agents_limits_status_needs_reconnect": "Couldn't start, reconnect this account",
+  "settings_agents_limits_status_limited": "Skipped, this account is at its limit",
+  "settings_agents_limits_status_no_window": "Skipped, this plan has no 5-hour limit",
+  "settings_agents_limits_status_unverified": "Sent at {sentAt}, reset time not confirmed",
+  "settings_agents_limits_status_failed": "Couldn't start at {sentAt}",
+  "settings_agents_limits_status_missed": "Missed the {plannedAt} start",
+  "settings_agents_limits_load_failed": "Couldn't load your limit schedule"
 }

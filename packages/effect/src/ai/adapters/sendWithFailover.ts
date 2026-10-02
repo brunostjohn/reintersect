@@ -55,7 +55,7 @@ const recordObservedUsage = Effect.fn("ModelAccounts.recordObservedUsage")(funct
   yield* Option.match(readUsageSnapshot({ provider, headers, modelId }), {
     onNone: () => Effect.void,
     onSome: (usage) =>
-      umc.recordUsage({ userId, accountId, usage, clearsLimit: true }).pipe(
+      umc.recordUsage({ userId, accountId, usage, clearsLimit: true, throttled: true }).pipe(
         Effect.catchTag("UserModelCredentialsProviderError", (error) =>
           Effect.logWarning("Failed to record model account usage", { accountId, error }),
         ),
@@ -70,6 +70,7 @@ export interface SendWithFailoverOptions<MP extends ModelProvider> {
   readonly userId: string;
   readonly modelId: Option.Option<string>;
   readonly affinityKey: Option.Option<string>;
+  readonly pinnedAccountId: Option.Option<string>;
   readonly url: string;
   readonly signal: AbortSignal;
   readonly failover: boolean;
@@ -85,6 +86,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
   userId,
   modelId,
   affinityKey,
+  pinnedAccountId,
   url,
   signal,
   failover,
@@ -109,18 +111,20 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
   );
 
   const attempt = Effect.gen(function* () {
-    const { excluded } = yield* Ref.get(state);
-    const selected = yield* selectAccount({
-      userId,
-      provider,
-      modelId,
-      affinityKey,
-      exclude: excluded,
+    const selected = yield* Option.match(pinnedAccountId, {
+      onNone: () =>
+        Ref.get(state).pipe(
+          Effect.flatMap(({ excluded }) =>
+            selectAccount({ userId, provider, modelId, affinityKey, exclude: excluded }),
+          ),
+          Effect.map(Option.map(({ id }) => id)),
+        ),
+      onSome: (pinned) => Effect.succeedSome(pinned),
     });
 
     if (Option.isNone(selected)) return yield* exhausted;
 
-    const accountId = selected.value.id;
+    const accountId = selected.value;
     const credentials = yield* umc.getCredentials({ userId, credentialsType: provider, accountId });
 
     if (Option.isNone(credentials)) {
@@ -167,7 +171,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
 
   return yield* attempt.pipe(
     Effect.retry({
-      while: (error) => error._tag === "AccountFailedOver",
+      while: (error) => error._tag === "AccountFailedOver" && Option.isNone(pinnedAccountId),
       times: MAX_ACCOUNT_FAILOVERS,
     }),
     Effect.catchTags({
@@ -178,6 +182,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
       Effect.flatMap(Ref.get(state), ({ attempts, causes }) =>
         Effect.annotateCurrentSpan({
           "model_accounts.provider": provider,
+          "model_accounts.pinned": Option.isSome(pinnedAccountId),
           "model_accounts.attempts": attempts,
           "model_accounts.failover_causes": Array.join(causes, ","),
         }),

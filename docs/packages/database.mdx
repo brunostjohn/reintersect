@@ -658,6 +658,24 @@ account, so a user can connect several accounts per provider. The tokens stay in
   provider's own display name such as "Max 20x" or "Business", while `planType` stays the
   normalized key. All three are null until the provider reports them. `persistCredentials` and
   `recordIdentity` write only known values, so a lookup that learns less never erases one.
+- Warm-up columns, synced the same way, hold the latest automatic limit management result for the
+  account: `warmupDayLocal` (the run's local day as an ISO date), `warmupOutcome` (a
+  `ModelWarmupOutcome`), `warmupAt` (when the outcome was recorded), and `warmupResetsAt` (the
+  5-hour reset the send started or found). The worker writes them only while `warmupDayLocal` is
+  null or earlier than the run's day, so the first outcome per account per day wins.
+
+`ModelWarmupOutcome` is `Started`, `AlreadyRunning` (a 5-hour window was already open),
+`NoSessionWindow` (the plan has only weekly limits), `NeedsReconnect`, `Limited`, `Unverified`
+(sent, but no window was confirmed), `Failed`, or `Missed` (the send time passed without a run).
+
+`ModelLimitSchedule` is one user's automatic limit management schedule, keyed by `userId` and
+cascading from `user`. `enabled` defaults to `false`; `resetMinute` is the minute of the day the
+member wants fresh limits (default `660`, 11:00); `weekdays` uses Effect `Cron` numbering (0 is
+Sunday, default Monday to Friday) and applies to the reset day; `providers` lists the
+`ModelProvider` values to warm; `timeZone` is the member's IANA zone. `nextRunAt` is the next send
+instant and is null while the schedule is disabled; `@@index([nextRunAt])` serves the worker's due
+sweep. The table syncs to Zero, where `weekdays` and `providers` arrive as `json<number[]>()` and
+`json<ModelProvider[]>()`.
 
 Usage writes bump `updatedAt` as often as every 30 seconds per account while agents run, so a
 reader that reacts to credential changes watches `id` and `refreshFailedAt` instead, as the
@@ -673,6 +691,11 @@ fell through to the email or its own id matches a later connect only when that c
 the same value; otherwise reconnecting the account inserts a second row beside the stale one.
 Backfilled Claude rows hold the bare account uuid with no organization; the identity refresh and the
 connect flow move them to their organization key.
+
+`20261019120000_model_limit_schedule` creates the `ModelWarmupOutcome` enum, adds the four nullable
+warm-up columns, and creates `ModelLimitSchedule` with its `nextRunAt` index and its foreign key to
+`user`. The SQL is Prisma's own output, so `weekdays` and `providers` carry no `NOT NULL`, matching
+the PGlite, dev, and e2e databases that are built from the schema; Prisma writes always set them.
 
 ## Web pages and reference models
 

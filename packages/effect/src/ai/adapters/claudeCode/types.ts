@@ -38,4 +38,5 @@ export interface ClaudeCodeTimeouts {
 export interface CreateClaudeCodeOptions extends ClaudeCodeConfig {
   timeouts?: ClaudeCodeTimeouts;
   affinityKey?: string;
+  accountId?: string;
 }

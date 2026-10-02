@@ -288,6 +288,7 @@ describe("local model accounts", () => {
           planType: Option.none(),
         },
         clearsLimit: true,
+        throttled: true,
       });
       yield* provider.markLimited({ ...account, until: FAR_FUTURE, family: Option.none() });
       yield* provider.markRevoked(account);

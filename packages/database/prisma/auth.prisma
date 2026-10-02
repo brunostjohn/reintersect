@@ -28,6 +28,7 @@ model User {
   oauthConsents            OAuthConsent[]
   mcpWorkspaceSelections   McpWorkspaceSelection[]
   thirdPartyModelAuths     ThirdPartyModelAuth[]
+  modelLimitSchedule       ModelLimitSchedule?
   userWebPushSubscriptions UserWebPushSubscription[]
   domainJoinDismissals     WorkspaceDomainJoinDismissal[]
   slackImportMatches       SlackImportPerson[]

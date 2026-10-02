@@ -331,6 +331,9 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
   memory summary model.
 - `SummarizeDocument`
 - `SweepExpiredCodingSandboxes`
+- `SweepModelLimitSchedules` (`sweep-model-limit-schedules`, payload `{ forceDue }`, concurrency 1,
+  always on, every minute): enqueues the model window warm-ups that are due. See
+  [Model window warm-ups](#model-window-warm-ups).
 - `SweepPendingTaskContinuations`
 - `SweepRepositoryMemoryAvailability`
 - `SweepStaleGenerations`
@@ -354,6 +357,9 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `TeardownCodingSandbox`
 - `TransformImage`
 - `WakeCodingSandbox`
+- `WarmModelAccount` (`warm-model-account`, payload `{ authId, userId, dayLocal, plannedAt }`,
+  concurrency 4, always on): sends one model window warm-up on one account. See
+  [Model window warm-ups](#model-window-warm-ups).
 - `WatchCodingCommand`
 - `WatchConnection`
 - `WriteCallDebrief` (`write-call-debrief`, payload `{ callId }`, concurrency 2, agent memory group):
@@ -2389,6 +2395,121 @@ Poll authoring remains limited to post and reply mutators. The legacy `/chat` ro
 content before enqueueing, and `upsertChatAndGetMessages` repeats that check before persisting a
 user turn so queued or internal callers cannot introduce orphaned poll blocks into agent chats.
 
+## Model window warm-ups
+
+`warm-model-account` (`src/jobs/warmModelAccount.ts`, logic in `src/modelWarmup/`) opens a
+member's 5-hour Claude or ChatGPT usage window ahead of the reset time they chose in Settings ›
+Agents. The payload is `{ authId, userId, dayLocal, plannedAt }`: one connected account, the
+member's local reset day, and the planned send instant in epoch milliseconds. It sits in the
+always-on part of `jobs`, outside `agentMemoryJobs` and `decisionJobs`, so it also runs under
+`pnpm stack e2e`.
+
+Each run:
+
+1. Loads the account and the member's `ModelLimitSchedule`. It stops without writing anything when
+   the account is gone, the schedule is missing or off, the account's provider is not in
+   `schedule.providers`, or `warmupDayLocal` is already on or after `dayLocal`.
+2. Records `Missed` once `now - plannedAt` exceeds `WARMUP_GRACE` (15 minutes, `grace.ts`).
+3. Checks the account in `classify.ts` and records the first skip that applies: `NeedsReconnect`
+   (`refreshFailedAt`), `Limited` (`usingExtraUsage` while the weekly window is at 100% and its
+   reset is still ahead, so paid overage is never spent but a flag left over from an earlier
+   limit does not skip the account for good), `AlreadyRunning`, `Limited` (`limitedUntil` in the
+   future), then `NoSessionWindow` (`hasNoSessionWindow` from `@reintersect/effect/utils`, the rule
+   the dashboard shares: an observed Codex account with a weekly window and no 5-hour window).
+   Claude uses the stored usage only, because its usage endpoint rate-limits hard. Nothing
+   refreshes its stored extra-usage flag while the account is skipped, which is why that skip
+   needs a current weekly limit. Codex first reads `wham/usage` and judges a fresh view, falling
+   back to the stored values when the read fails. A successful read is stored with
+   `recordUsage({ throttled: false, clearsLimit: false })` before the checks run, so a skip such as
+   `NoSessionWindow`, `AlreadyRunning` or `Limited` still leaves the dashboard the usage behind it; a
+   failed write is logged and the run carries on. An idle Codex account reports a rolling reset of
+   `observedAt + 5h` at 0% used, so a Codex window counts as running only when usage is above zero
+   or the reset sits more than 2 minutes before `observedAt + 5h`.
+4. Picks the model (`model.ts`): the newest Haiku for Claude (`resolveCheapModel`), and for Codex
+   the first listed model that is not a mini or nano model (the Codex `/models` priority order,
+   which is Codex's own default) at effort `low`. A failed listing raises `WarmupModelListFailed`,
+   which step 5 retries. A listing with no such model records `Failed` at once, without a retry.
+5. Sends `"Reply with OK."` through `WarmupSender` (`sender.ts`), which builds the subscription
+   adapter with `accountId`, so the send is pinned to this account and never fails over. It allows
+   16 output tokens, no SDK retries, no telemetry and 60 seconds. Failures become
+   `WarmupSendFailed` with a closed `reason` and the status code (`failure.ts`). The model pick and
+   the send are retried together on `Schedule.exponential("5 seconds")`, jittered, at most three
+   times and never past the grace period, for a failed model listing and for network, 5xx,
+   overloaded and short rate-limit send failures. A listing that still fails records `Failed`. A
+   final send failure records `NeedsReconnect` (credentials missing or rejected), `AlreadyRunning`
+   (5-hour usage limit), `Limited` (any other usage, weekly or billing limit), `Unverified` (the
+   60-second timeout, which is not retried because the send may still have started the window) or
+   `Failed`.
+6. Verifies (`verify.ts`). Claude reads the `anthropic-ratelimit-unified-5h-*` response headers: a
+   reset within 2 minutes of `sentAt + 5h`, or within 1 minute of the UTC hour floor of `sentAt`
+   plus 5 hours (Anthropic has returned both), is `Started`, any other reset is `AlreadyRunning`,
+   and no window is `Unverified`. Codex waits 15 seconds, then reads `wham/usage` up to three times
+   20 seconds apart. Usage above zero, or two reads agreeing on a reset near `sentAt + 5h`, is
+   `Started`; a fixed reset elsewhere is `AlreadyRunning`; a reset that keeps rolling is
+   `Unverified`. When every read fails, the response headers stand in, and they need usage above
+   zero. The snapshot the verdict rests on is written with
+   `recordUsage({ throttled: false, clearsLimit: true })`: for Codex, the last read with a 5-hour
+   window, or the last read when none had one, so a final read that comes back without the window
+   never erases the window an earlier read saw.
+7. Records the outcome with `recordWarmupOutcome` (`record.ts`), a guarded
+   `updateMany where { id, userId, warmupDayLocal null or < dayLocal }`, so the first writer for an
+   account and day wins and repeated deliveries are no-ops. Only a write that changed a row captures
+   `model_window_warmup_finished` (`model_provider`, `outcome`, `send_delay_seconds`) with
+   `$insert_id` `model_window_warmup:<authId>:<dayLocal>`. `warmupAt` is the send instant for a
+   send, the planned send instant (`plannedAt`) for `Missed`, so the dashboard names the start
+   that was missed, and the evaluation instant otherwise. `send_delay_seconds` is measured from
+   `plannedAt` to the send or evaluation instant, so a `Missed` row still reports how late the
+   miss was noticed. `warmupResetsAt` is set for `Started` and `AlreadyRunning` when the reset is
+   known.
+
+`onFinalFailure` records `Failed` for anything that escaped the run, through the same guarded
+write. `WarmupSenderLive` is provided to the job layers in `src/index.ts` from `MainLive`.
+
+### The minutely sweep
+
+`sweep-model-limit-schedules` (`src/jobs/sweepModelLimitSchedules.ts`, logic in
+`src/modelWarmup/sweep.ts`) fans the warm-ups out. It runs every minute from both `frequentCrons`
+and `localDevelopmentCrons` under the scheduler id `sweep-model-limit-schedules`, with concurrency
+1 and payload `{ forceDue: false }`, and it is always on too. Each tick reads `Clock` once, loads
+up to 500 enabled `ModelLimitSchedule` rows with `nextRunAt <= now`, oldest first, and handles
+four schedules at a time. Each schedule runs under `Effect.exit`: a failure is logged with the
+`userId` only, the other schedules carry on, and the tick then fails with the combined cause so
+BullMQ retries it. The span carries `model_warmup.due`, `model_warmup.enqueued`,
+`model_warmup.missed` and `model_warmup.failed`.
+
+For each schedule:
+
+1. The occurrence is `plannedAt = nextRunAt`, the send instant. `dayLocal` is the member's local
+   date of `plannedAt + 5h`, the reset.
+2. It loads the member's accounts for the selected `providers` whose `warmupDayLocal` is null or
+   earlier than `dayLocal`.
+3. Within `WARMUP_GRACE` of `plannedAt`, it enqueues one `warm-model-account` per account through
+   the `WarmupScheduling` tag (`src/modelWarmup/scheduling.ts`; `WarmupSchedulerLive` in
+   `scheduler.ts` is part of `JobSchedulingLive`) with the idempotency key `<authId>-<dayLocal>`.
+   Past the grace period it records `Missed` for each account through `recordWarmupOutcome`
+   instead.
+4. Only then does it advance `nextRunAt`, with a guarded
+   `updateMany where { userId, nextRunAt: <the value it read> }`, to the send instant of the next
+   `nextWarmup` after `max(now, plannedAt)`, or to null when there is none.
+
+Enqueue comes before advance. A crash between the two leaves the schedule due, so the next tick
+enqueues again, and the BullMQ job id plus the job's own per-day check turn the repeat into a
+no-op. The guard on the observed `nextRunAt` lets a settings change saved during the sweep win
+over the advance. Advancing from `max(now, plannedAt)` means an outage records one `Missed` for
+the stale occurrence and then jumps to the next future one, instead of replaying every missed day.
+
+Daylight saving needs no special case in the sweep. `nextWarmup` finds the reset instant in the
+member's zone and subtracts five hours from that instant, so the send follows the clock change.
+On a fall-back night a reset time inside the repeated hour can come up twice for the same local
+day: when an advance starts inside the repeated hour, `nextWarmup` takes the later instant. The
+per-day check (`warmupDayLocal < dayLocal`) skips every account that already has an outcome for
+that day, and the job id dedupes one that is still in flight, so each account gets one outcome.
+
+The cron's `manualRunPayload` is `{ forceDue: true }`. A forced run from the Crons devtools panel
+takes every enabled schedule whatever its `nextRunAt`, plans the send at `now` with `dayLocal`
+from `now + 5h`, never records `Missed`, and leaves `nextRunAt` alone. It still skips accounts
+that already have an outcome for that day.
+
 ## Scheduled cron jobs
 
 `src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt`, `everyHours` or `everyMinutes` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone. An entry may also declare `manualRunPayload`, the payload `enqueueCronRun` sends instead of `payload` when a human runs that cron from the cron devtools panel; the scheduler template keeps `payload`, so the recurring occurrences are untouched.
@@ -2462,7 +2583,7 @@ Nightly reindexes get six total attempts with one-minute exponential backoff and
 
 Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
-Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`) plus `resolve-connector-resources`, `reconcile-video-assets`, and `process-poll-closures`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`) plus `resolve-connector-resources`, `reconcile-video-assets`, `process-poll-closures`, and `sweep-model-limit-schedules`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
 
 To run a deployed cron once without waiting for its tick, use the dashboard devtools Crons panel instead of editing the registry. It lists `scheduledCrons` and enqueues a job under the entry's scheduler id with the template's payload and options but without the `cron` check-in block, so the run does the work and leaves the Sentry monitor untouched. See [Crons devtools](/architecture/frontend#crons-devtools).
 

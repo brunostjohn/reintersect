@@ -862,6 +862,28 @@ see
   `AlreadyConnectedNotice`, which says to sign out of claude.ai or chatgpt.com, or use a private
   window, to add a different account.
 
+  At the bottom of the Agents overview, `LimitScheduleSetting` is the "Automatic limit management" section. It
+  reads `queries.ai.limitSchedule({})` and `queries.ai.modelProviders({})`, renders nothing while
+  either loads or when no connected account has a 5-hour window (`eligibleProviders` in
+  `limitSchedule.ts`, which applies the warm-up job's `hasNoSessionWindow` rule from
+  `@reintersect/effect/clientUtils`, so a ChatGPT Pro account whose usage reports only a weekly
+  window hides it). The rule reads the stored usage alone, never the last warm-up outcome: the
+  warm-up stores the usage it read before recording `NoSessionWindow`, and a plan that regains its
+  5-hour window becomes eligible again at its next usage refresh. The section shows an inline error
+  with Retry when the schedule read fails. A switch
+  row turns the schedule on. While it is on, `LimitScheduleControls` adds the reset time (a `Select` of the 24
+  whole hours in `RESET_TIME_OPTIONS`, because Claude floors the start of its 5-hour window to the
+  hour and `mutators.ai.setLimitSchedule` rejects any other minute with `Schema.multipleOf(60)`;
+  under it, the send time five hours earlier from `sendMinuteOfDay`, "the night before" when the
+  reset is before 5 AM), weekday chips Monday to Sunday (a `ToggleGroup` whose last pressed day
+  cannot be cleared), and provider checkboxes only when both providers are eligible (the last
+  checked one cannot be unchecked). `LimitScheduleStatusList` then prints one line for each account
+  of a chosen provider whose warm-up outcome is under 24 hours old (`warmupStatus`). Every change
+  sends the whole draft (`scheduleDraft` plus the change, with the browser's zone from
+  `$lib/utils/browserTimeZone`) through `mutators.ai.setLimitSchedule`, optimistically, with no
+  saving state; a failure toasts through `useZeroMutation`. The controls bind their values through
+  getter and setter pairs, so an ignored click leaves the control showing the stored value.
+
   The connectors surface is scope-split across two pages that share components:
   `/settings/agents/connectors` is strictly personal, while `/settings/workspace/connectors`
   (admin/owner-gated via `AdminOnlyWorkspaceSettings`, in the Workspace nav group) lists

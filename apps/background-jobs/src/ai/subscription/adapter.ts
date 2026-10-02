@@ -9,6 +9,7 @@ import { Effect, Match } from "effect";
 const OPENAI_PROVIDER_OPTIONS: ProviderOptions = { openai: { strictJsonSchema: false } };
 
 export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function* ({
+  accountId,
   instructions,
   model,
   modelProvider,
@@ -18,6 +19,7 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
 }: SubscriptionAdapterOptions) {
   const runtime = yield* Effect.runtime<RedisClientService | KeyValueStore.KeyValueStore>();
 
+  const pinned = accountId === undefined ? {} : { accountId };
   const sharedSettings = {
     maxOutputTokens: model.maxOutputTokens,
     reasoning: reasoningEffort === "max" ? undefined : reasoningEffort,
@@ -30,6 +32,7 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
         reasoningEffort,
         reasoningSummary: "auto",
         model,
+        ...pinned,
       }).pipe(
         Effect.map((codex) => ({
           ...sharedSettings,
@@ -40,7 +43,7 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
       ),
     ),
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-      createClaudeCode(userId, { runtime, timeouts: { messages: timeout } }).pipe(
+      createClaudeCode(userId, { runtime, timeouts: { messages: timeout }, ...pinned }).pipe(
         Effect.map((anthropic) => ({
           ...sharedSettings,
           instructions,

@@ -12,6 +12,12 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
     BackendAnalyticsEventProperties["model_provider_connect_failed"]["reason"]
   >();
   expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["model_limit_schedule_changed"]["change"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["model_window_warmup_finished"]["outcome"]
+  >();
+  expectTypeOf<string>().not.toExtend<
     BackendAnalyticsEventProperties["decision_failed"]["failure_code"]
   >();
   expectTypeOf<string>().not.toExtend<
@@ -116,5 +122,30 @@ it("keeps the share page banner to the call, a closed surface and a boolean", ()
     call_id: string;
     banner_surface: "recap" | "rsvp";
     other_workspace: boolean;
+  }>();
+});
+
+it("keeps the limit schedule change to a closed change, counts and provider names", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["model_limit_schedule_changed"]>().toEqualTypeOf<{
+    change: "enabled" | "disabled" | "updated";
+    reset_minute: number;
+    weekday_count: number;
+    model_providers: readonly string[];
+  }>();
+});
+
+it("keeps the window warm-up result to a provider, a closed outcome and a delay", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["model_window_warmup_finished"]>().toEqualTypeOf<{
+    model_provider: string;
+    outcome:
+      | "started"
+      | "already_running"
+      | "no_session_window"
+      | "needs_reconnect"
+      | "limited"
+      | "unverified"
+      | "failed"
+      | "missed";
+    send_delay_seconds: number;
   }>();
 });

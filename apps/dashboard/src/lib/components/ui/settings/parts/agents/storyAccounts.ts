@@ -1,3 +1,4 @@
+import type { ModelWarmupOutcome } from "@reintersect/database/zero";
 import type { ConnectedProviderRecord } from "./providerRow";
 
 const MINUTE = 60_000;
@@ -5,6 +6,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const DAY = 24 * HOUR;
+
+const SESSION_WINDOW = 5 * HOUR;
 
 const FRIDAY = 5;
 
@@ -89,6 +92,10 @@ export const truckloadAccounts = (now: number) => {
     accountKind: null,
     organizationName: null,
     planName: null,
+    warmupDayLocal: null,
+    warmupOutcome: null,
+    warmupAt: null,
+    warmupResetsAt: null,
     ...overrides,
   });
 
@@ -237,4 +244,61 @@ export const truckloadAccounts = (now: number) => {
   ];
 
   return [...claude, ...codex].map(account);
+};
+
+export const warmup = (outcome: ModelWarmupOutcome, sentAt: number) => ({
+  warmupDayLocal: new Date(sentAt + SESSION_WINDOW).toLocaleDateString("en-CA"),
+  warmupOutcome: outcome,
+  warmupAt: sentAt,
+  warmupResetsAt: outcome === "Started" ? sentAt + SESSION_WINDOW : null,
+});
+
+export const limitScheduleAccounts = (now: number) => {
+  const account = (overrides: StoryAccount): ConnectedProviderRecord => ({
+    provider: "AnthropicClaudeCode",
+    refreshFailedAt: null,
+    createdAt: now - 30 * DAY,
+    usageObservedAt: now - 4 * MINUTE,
+    ...overrides,
+  });
+
+  return {
+    claude: account({
+      id: "claude_bruno",
+      accountEmail: "bruno@reintersect.com",
+      ...CLAUDE_MAX_20X,
+      sessionUsedPercent: 18,
+      sessionResetsAt: now + 3 * HOUR,
+      weeklyUsedPercent: 41,
+      weeklyResetsAt: now + 4 * DAY,
+    }),
+    claudeWork: account({
+      id: "claude_bruno_acme",
+      accountEmail: "bruno@reintersect.com",
+      createdAt: now - 12 * DAY,
+      ...CLAUDE_TEAM,
+      sessionUsedPercent: 52,
+      sessionResetsAt: now + HOUR + 20 * MINUTE,
+      weeklyUsedPercent: 63,
+      weeklyResetsAt: now + 2 * DAY,
+    }),
+    codexPlus: account({
+      id: "codex_bruno",
+      accountEmail: "bruno@reintersect.com",
+      createdAt: now - 21 * DAY,
+      ...CODEX_PLUS,
+      sessionUsedPercent: 9,
+      sessionResetsAt: now + 4 * HOUR,
+      weeklyUsedPercent: 27,
+      weeklyResetsAt: now + 5 * DAY,
+    }),
+    codexPro: account({
+      id: "codex_ops",
+      accountEmail: "ops@reintersect.com",
+      createdAt: now - 9 * DAY,
+      ...CODEX_PRO,
+      weeklyUsedPercent: 34,
+      weeklyResetsAt: now + 3 * DAY,
+    }),
+  };
 };

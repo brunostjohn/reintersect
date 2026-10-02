@@ -176,6 +176,45 @@ describe("toProviderRow", () => {
 
     expect(row).toMatchObject({ organizationName: null, planName: null });
   });
+
+  it("turns the warm-up timestamps Zero sends as numbers into dates", () => {
+    const row = toProviderRow(
+      record({
+        warmupDayLocal: "2026-07-21",
+        warmupOutcome: "Started",
+        warmupAt: CONNECTED_AT + DAY,
+        warmupResetsAt: CONNECTED_AT + DAY + 5 * HOUR,
+      }),
+    );
+
+    expect(row).toMatchObject({
+      warmupDayLocal: "2026-07-21",
+      warmupOutcome: "Started",
+      warmupAt: new Date(CONNECTED_AT + DAY),
+      warmupResetsAt: new Date(CONNECTED_AT + DAY + 5 * HOUR),
+    });
+  });
+
+  it("treats an account that was never warmed up as having no warm-up", () => {
+    expect(toProviderRow(record())).toMatchObject({
+      warmupDayLocal: null,
+      warmupOutcome: null,
+      warmupAt: null,
+      warmupResetsAt: null,
+    });
+  });
+
+  it("keeps a warm-up without a confirmed reset time", () => {
+    const row = toProviderRow(
+      record({ warmupOutcome: "Unverified", warmupAt: CONNECTED_AT, warmupResetsAt: undefined }),
+    );
+
+    expect(row).toMatchObject({
+      warmupOutcome: "Unverified",
+      warmupAt: new Date(CONNECTED_AT),
+      warmupResetsAt: null,
+    });
+  });
 });
 
 describe("groupByProvider", () => {

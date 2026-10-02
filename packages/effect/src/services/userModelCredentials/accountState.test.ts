@@ -265,6 +265,7 @@ describe("recordUsage", () => {
           accountId: ACCOUNT_ID,
           usage: usage({ usingExtraUsage: true, planType: Option.some("max") }),
           clearsLimit: false,
+          throttled: true,
         }),
       );
 
@@ -289,6 +290,7 @@ describe("recordUsage", () => {
           accountId: ACCOUNT_ID,
           usage: usage({ session: Option.some({ usedPercent, resetsAt: Option.none() }) }),
           clearsLimit: false,
+          throttled: true,
         });
 
       const stored = yield* withRow(
@@ -315,11 +317,48 @@ describe("recordUsage", () => {
     }),
   );
 
+  it.effect("writes an unthrottled observation over one taken five seconds earlier", () =>
+    Effect.gen(function* () {
+      yield* TestClock.adjust("40 seconds");
+
+      const recent = { ...blankRow, sessionUsedPercent: 10, usageObservedAt: new Date(35_000) };
+      const record = (throttled: boolean) =>
+        scopedAfter({
+          row: recent,
+          scopedLimits: [],
+          body: recordUsage({
+            userId: OWNER,
+            accountId: ACCOUNT_ID,
+            usage: usage({ scoped: [fableUsage(20)] }),
+            clearsLimit: false,
+            throttled,
+          }),
+        });
+
+      const written = yield* record(false);
+      const skipped = yield* record(true);
+
+      expect(written.stored.sessionUsedPercent).toBe(40);
+      expect(written.stored.usageObservedAt).toStrictEqual(new Date(40_000));
+      expect(written.scoped).toStrictEqual([
+        { ...fableRow, usedPercent: 20, limitedUntil: null, observedAt: new Date(40_000) },
+      ]);
+      expect(skipped.stored).toStrictEqual(recent);
+      expect(skipped.scoped).toStrictEqual([]);
+    }),
+  );
+
   it.effect("keeps the known plan when the observation carries none", () =>
     Effect.gen(function* () {
       const stored = yield* withRow(
         { ...blankRow, planType: "pro" },
-        recordUsage({ userId: OWNER, accountId: ACCOUNT_ID, usage: usage({}), clearsLimit: false }),
+        recordUsage({
+          userId: OWNER,
+          accountId: ACCOUNT_ID,
+          usage: usage({}),
+          clearsLimit: false,
+          throttled: true,
+        }),
       );
 
       expect(stored.planType).toBe("pro");
@@ -332,11 +371,23 @@ describe("recordUsage", () => {
 
       const kept = yield* withRow(
         limited,
-        recordUsage({ userId: OWNER, accountId: ACCOUNT_ID, usage: usage({}), clearsLimit: false }),
+        recordUsage({
+          userId: OWNER,
+          accountId: ACCOUNT_ID,
+          usage: usage({}),
+          clearsLimit: false,
+          throttled: true,
+        }),
       );
       const cleared = yield* withRow(
         limited,
-        recordUsage({ userId: OWNER, accountId: ACCOUNT_ID, usage: usage({}), clearsLimit: true }),
+        recordUsage({
+          userId: OWNER,
+          accountId: ACCOUNT_ID,
+          usage: usage({}),
+          clearsLimit: true,
+          throttled: true,
+        }),
       );
 
       expect(kept.limitedUntil).toStrictEqual(LIMITED_UNTIL);
@@ -353,6 +404,7 @@ describe("recordUsage", () => {
           accountId: ACCOUNT_ID,
           usage: usage({}),
           clearsLimit: true,
+          throttled: true,
         }),
       );
 
@@ -377,6 +429,7 @@ describe("recordUsage", () => {
             ],
           }),
           clearsLimit: false,
+          throttled: true,
         }),
       });
 
@@ -408,6 +461,7 @@ describe("recordUsage", () => {
             accountId: ACCOUNT_ID,
             usage: usage({ scoped: [fableUsage(20)] }),
             clearsLimit,
+            throttled: true,
           }),
         });
 
@@ -433,6 +487,7 @@ describe("recordUsage", () => {
           accountId: ACCOUNT_ID,
           usage: usage({ scoped: [fableUsage(100)] }),
           clearsLimit: true,
+          throttled: true,
         }),
       });
 
@@ -450,6 +505,7 @@ describe("recordUsage", () => {
           accountId: ACCOUNT_ID,
           usage: usage({ scoped: [fableUsage(100)] }),
           clearsLimit: true,
+          throttled: true,
         }),
       });
 

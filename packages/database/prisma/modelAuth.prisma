@@ -1,8 +1,8 @@
 model ThirdPartyModelAuth {
-  id                                   String                   @id @unique @default(cuid())
+  id                                   String                    @id @unique @default(cuid())
   userId                               String
-  user                                 User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  provider                             ModelProvider            @default(OpenAICodex)
+  user                                 User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider                             ModelProvider             @default(OpenAICodex)
   codexProviderSpecifics               OpenAICodexAuth?
   anthropicClaudeCodeProviderSpecifics AnthropicClaudeCodeAuth?
   scopedLimits                         ModelAccountScopedLimit[]
@@ -24,11 +24,15 @@ model ThirdPartyModelAuth {
   sessionResetsAt                      DateTime?
   weeklyUsedPercent                    Float?
   weeklyResetsAt                       DateTime?
-  usingExtraUsage                      Boolean                  @default(false)
+  usingExtraUsage                      Boolean                   @default(false)
   usageObservedAt                      DateTime?
   limitedUntil                         DateTime?
-  createdAt                            DateTime                 @default(now())
-  updatedAt                            DateTime                 @updatedAt
+  warmupDayLocal                       String?
+  warmupOutcome                        ModelWarmupOutcome?
+  warmupAt                             DateTime?
+  warmupResetsAt                       DateTime?
+  createdAt                            DateTime                  @default(now())
+  updatedAt                            DateTime                  @updatedAt
   metadata                             Json?
 
   @@unique([userId, provider, providerAccountId])
@@ -57,6 +61,32 @@ model ModelAccountScopedLimit {
 enum ModelAccountKind {
   Personal
   Organization
+}
+
+enum ModelWarmupOutcome {
+  Started
+  AlreadyRunning
+  NoSessionWindow
+  NeedsReconnect
+  Limited
+  Unverified
+  Failed
+  Missed
+}
+
+model ModelLimitSchedule {
+  userId      String          @id
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled     Boolean         @default(false)
+  resetMinute Int             @default(660)
+  weekdays    Int[]           @default([1, 2, 3, 4, 5])
+  providers   ModelProvider[]
+  timeZone    String
+  nextRunAt   DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([nextRunAt])
 }
 
 model OpenAICodexAuth {

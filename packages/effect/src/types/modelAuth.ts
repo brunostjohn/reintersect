@@ -181,6 +181,7 @@ export interface RecordUsageOptions {
   readonly accountId: string;
   readonly usage: UsageSnapshot;
   readonly clearsLimit: boolean;
+  readonly throttled: boolean;
 }
 
 export interface MarkLimitedOptions {

@@ -62,7 +62,13 @@ const refreshUsage = Effect.fn("model.refreshAccountUsage.usage")(function* ({
 
   if (Option.isNone(usage)) return false;
 
-  yield* umc.recordUsage({ userId, accountId, usage: usage.value, clearsLimit: false });
+  yield* umc.recordUsage({
+    userId,
+    accountId,
+    usage: usage.value,
+    clearsLimit: false,
+    throttled: true,
+  });
 
   return true;
 }, skipFailedAccount("Skipping a model account whose usage failed to refresh"));

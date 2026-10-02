@@ -14,6 +14,7 @@
   import AgentInitiationsSetting from "./AgentInitiationsSetting.svelte";
   import CircleAgentModelSetting from "./CircleAgentModelSetting.svelte";
   import CurrentConnections from "./CurrentConnections.svelte";
+  import LimitScheduleSetting from "./LimitScheduleSetting.svelte";
 
   const CONNECTIONS_HREF = "/settings/agents/connectors";
   const ENVIRONMENT_VARIABLES_HREF = "/settings/agents/env-vars";
@@ -123,4 +124,6 @@
   {#if circleAgentFlag.flagValue}
     <CircleAgentModelSetting />
   {/if}
+
+  <LimitScheduleSetting />
 </section>
