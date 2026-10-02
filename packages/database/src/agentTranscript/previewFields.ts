@@ -5,8 +5,21 @@ export const PREVIEW_TEXT_MAX_LENGTH = 512;
 
 const ELLIPSIS = "…";
 
-export const truncatePreviewText = (text: string, maxLength = PREVIEW_TEXT_MAX_LENGTH) =>
-  text.length > maxLength ? `${text.slice(0, maxLength - ELLIPSIS.length)}${ELLIPSIS}` : text;
+const HIGH_SURROGATE_FIRST = 0xd8_00;
+
+const HIGH_SURROGATE_LAST = 0xdb_ff;
+
+const isHighSurrogate = (code: number) =>
+  code >= HIGH_SURROGATE_FIRST && code <= HIGH_SURROGATE_LAST;
+
+export const truncatePreviewText = (text: string, maxLength = PREVIEW_TEXT_MAX_LENGTH) => {
+  if (text.length <= maxLength) return text;
+
+  const cut = Math.max(0, maxLength - ELLIPSIS.length);
+  const end = isHighSurrogate(text.charCodeAt(cut - 1)) ? cut - 1 : cut;
+
+  return `${text.slice(0, end)}${ELLIPSIS}`;
+};
 
 export const PreviewText = Schema.transform(Schema.String, Schema.String, {
   strict: true,

@@ -399,6 +399,20 @@ describe("summarizeTranscript", () => {
     expect(lastText).toHaveLength(280);
   });
 
+  it("keeps the capped last text well formed when an emoji straddles the cut", () => {
+    const { lastText } = summarize(
+      parts(
+        { type: "step-start" },
+        { type: "text", state: "done", text: `${"a".repeat(278)}😀${"b".repeat(40)}` },
+      ),
+    );
+
+    expect(lastText).toBe(`${"a".repeat(278)}…`);
+    expect(lastText).not.toMatch(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+    );
+  });
+
   it("has no last text when the reply has no text segment", () => {
     expect(
       summarize(
