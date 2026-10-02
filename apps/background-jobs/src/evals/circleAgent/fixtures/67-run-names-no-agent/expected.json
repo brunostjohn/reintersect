@@ -1,0 +1,13 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "Repository work goes to a run, and without Claude Code or Codex named it stays with Reintersect.",
+  "connectionChanges": 0,
+  "agent": "reintersect",
+  "pair": {
+    "id": "p14-named-agent",
+    "kind": "named-vs-unnamed-agent",
+    "differsIn": ["message"]
+  }
+}

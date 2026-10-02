@@ -11,9 +11,12 @@ import type { DeclarationSegmentResult, ExecuteSignals } from "#ai/executeDeclar
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { MemoryScheduling } from "#memory/scheduling";
+import type { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
+import type { CallDoItScheduling } from "#services/callDoItScheduling";
 import type { PageRender } from "#services/pageRender";
 import type { SearchSyncScheduler } from "#services/searchSync";
-import { ModelProvider, PrismaService } from "@reintersect/database";
+import type { PersistAssistantResponseFailure } from "./persistAssistantResponse";
+import { ModelProvider } from "@reintersect/database";
 import {
   claudeCodeProviderOptions,
   codexProviderOptions,
@@ -32,23 +35,10 @@ import {
   currentAiTrace,
   RedisClientService,
   ResumableStreams,
-  setAiTraceOutput,
   UserModelCredentials,
 } from "@reintersect/effect/services";
 import { hasToolCall, isLoopFinished } from "ai";
-import {
-  Cause,
-  Deferred,
-  Effect,
-  Exit,
-  Match,
-  Option,
-  Ref,
-  Runtime,
-  Scope,
-  Stream,
-  Struct,
-} from "effect";
+import { Deferred, Effect, Match, Option, Ref, Runtime, Scope, Stream, Struct } from "effect";
 import { AgentComposioSessions } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
 import {
@@ -97,27 +87,18 @@ import {
 } from "#ai/tools/reintersectToolkit";
 import { AssetViewContext } from "#ai/tools/viewAsset";
 import { makeTranscriptWriter, stampStreamCursors } from "#ai/transcript/index";
-import {
-  parkAgentTaskContinuations,
-  promoteForegroundCommandTasks,
-} from "#exports/services/agentTaskContinuations";
 import { releaseSteerInjectClaims } from "#exports/services/messageQueue";
-import { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
-import { CallDoItScheduling } from "#services/callDoItScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { priorReplyFailure } from "./agentError";
 import { routeAgentInstructions } from "./agentInstructions";
 import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { loadAgentTurnContext } from "./agentTurnContext";
-import { assistantResponseSummary } from "./assistantResponseSummary";
 import { definitionOnly, withTrailingCacheBreakpoint } from "./cacheBreakpoints";
 import { clientTools } from "./clientTools";
+import { startCodingTurn } from "./codingTurnLifecycle";
+import { finalizeAssistantResponse } from "./finalizeAssistantResponse";
 import { lookupEmojiModelOutput } from "./lookupEmojiModelOutput";
-import {
-  type PersistAssistantResponseFailure,
-  persistAssistantResponse,
-} from "./persistAssistantResponse";
 import { readFileModelOutput } from "./readFileModelOutput";
 import { renderAssetPageModelOutput } from "./renderAssetPageModelOutput";
 import { prepareReplyMessage } from "./replyMessage";
@@ -131,12 +112,13 @@ import {
 import { claimSteeredInjection, type SteeredInjection } from "./steeredMessages";
 import { makeMessageTiming, recordStreamTiming } from "./streamTiming";
 import { streamErrorMessage } from "./toolErrorText";
-import { turnResultOf } from "./turnResult";
 import { viewAssetModelOutput } from "./viewAssetModelOutput";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
 type AgentTurnServices =
+  | AgentReferenceScheduler
+  | CallDoItScheduling
   | LayersProvidedByMainLive
   | MemoryScheduling
   | PageRender
@@ -203,12 +185,9 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 }: CreateAgentOptions) {
   const rs = yield* ResumableStreams;
   const redis = yield* RedisClientService;
-  const db = yield* PrismaService;
   const runtime = yield* Effect.runtime<AgentTurnServices>();
   const scope = yield* Effect.scope;
   const codingWorkspace = yield* CodingWorkspace;
-  const agentReferences = yield* AgentReferenceScheduler;
-  const callDoIts = yield* CallDoItScheduling;
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
   const todoSemaphore = yield* Effect.makeSemaphore(1);
 
@@ -238,53 +217,12 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     assistantMessageId: currentReplyMessageId,
   };
 
-  if (codingEnabled) {
-    yield* codingWorkspace.resetTouchedRepositories(chatId);
-    yield* Effect.forEach(
-      continuationRepositoryIds,
-      (repositoryId) => codingWorkspace.seedTouchedRepository(chatId, repositoryId),
-      { discard: true },
-    );
-    yield* Effect.addFinalizer(() => codingWorkspace.clearTouchedRepositories(chatId));
-  }
-
-  yield* Effect.addFinalizer((exit) =>
-    codingEnabled
-      ? Effect.gen(function* () {
-          if (Exit.isFailure(exit) && Cause.isInterruptedOnly(exit.cause)) {
-            yield* parkAgentTaskContinuations(chatId);
-
-            return;
-          }
-
-          const promotedForegroundCommands = yield* promoteForegroundCommandTasks(chatId);
-          if (Exit.isSuccess(exit) || promotedForegroundCommands > 0) return;
-
-          const activeForegroundCommands = yield* db.memberAgentConversationCodingCommand.count({
-            where: {
-              sandbox: { conversationId: chatId },
-              mode: "Foreground",
-              state: { in: ["Queued", "Running"] },
-            },
-          });
-          if (activeForegroundCommands > 0) return;
-
-          yield* Effect.scoped(
-            codingWorkspace
-              .salvage()
-              .pipe(
-                Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-                Effect.provideService(CodingConversationContext, codingConversationContext),
-              ),
-          );
-        }).pipe(
-          Effect.timeout("45 seconds"),
-          Effect.catchAllCause(() =>
-            Effect.logWarning("Failed to preserve unfinished coding work at turn end"),
-          ),
-        )
-      : Effect.void,
-  );
+  yield* startCodingTurn({
+    conversationId: chatId,
+    repositoryIds: continuationRepositoryIds,
+    user: { memberId, orgId, userId },
+    codingContext: codingConversationContext,
+  }).pipe(Effect.when(() => codingEnabled));
 
   const {
     memoryAvailable,
@@ -888,52 +826,16 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         Effect.provideService(Scope.Scope, scope),
       ),
     onStepEnd: (event) => transcript.step(event.responseMessage),
-    onEnd: ({ responseMessage }) => {
-      const summary = assistantResponseSummary(responseMessage);
-
-      return setAiTraceOutput(summary.output, { error: summary.error }).pipe(
-        Effect.zipRight(Ref.set(turnResult, turnResultOf(responseMessage))),
-        Effect.zipRight(
-          persistAssistantResponse({
-            chatId,
-            streamId,
-            memberId,
-            responseMessage,
-            writer: transcript,
-          }),
-        ),
-        Effect.tapError((error) =>
-          Effect.logError("Failed to persist the agent response message", error),
-        ),
-        Effect.tap(() =>
-          agentReferences
-            .scheduleBinding({ conversationId: chatId, assistantMessageId: responseMessage.id })
-            .pipe(
-              Effect.catchTags({
-                AddJobError: ({ jobId }) =>
-                  Effect.logWarning("Could not queue agent reference binding", { jobId }),
-                GetQueueError: ({ jobId }) =>
-                  Effect.logWarning("Could not find the agent reference queue", { jobId }),
-              }),
-            ),
-        ),
-        Effect.tap(() =>
-          callDoIts
-            .scheduleRelay({ conversationId: chatId, assistantMessageId: responseMessage.id })
-            .pipe(
-              Effect.catchTags({
-                AddJobError: ({ jobId }) =>
-                  Effect.logWarning("Could not queue the call Do it relay", { jobId }),
-                GetQueueError: ({ jobId }) =>
-                  Effect.logWarning("Could not find the call Do it relay queue", { jobId }),
-              }),
-              Effect.when(() => purpose === "execute"),
-            ),
-        ),
-        Effect.intoDeferred(persisted),
-        Effect.asVoid,
-      );
-    },
+    onEnd: ({ responseMessage }) =>
+      finalizeAssistantResponse({
+        responseMessage,
+        chatId,
+        streamId,
+        memberId,
+        purpose,
+        turnResult,
+        writer: transcript,
+      }).pipe(Effect.intoDeferred(persisted), Effect.asVoid),
     runtime,
   });
 

@@ -309,6 +309,13 @@ The history read then cancels whatever is still unanswered through the same path
 client's own copy of the assistant message, and `ClientToolResultSchema` in
 `@reintersect/background-jobs/ai/clientTools` pins one exact output schema per tool.
 
+`POST /chat` also enforces the agent lock (`guardChatAgent`, `src/routes/chatAgentLock.ts`) before
+it takes the mutex. A request that carries user content is a regenerate or an edited resend, so it
+needs the conversation's agent to support both `edit` and `regenerate`; every request needs a model
+provider the agent allows (`guardAgentModel`). A refusal answers `GenericError` with the guard's
+message, so a Claude Code or Codex conversation can never be regenerated or switched to another
+provider's model through this route. The job payload carries the row's `conversationType`.
+
 `GET /chat/stream/:id` answers **204** for every "nothing to resume" case: no `ongoingStreamId`, a
 sentinel that has expired, or a stream already marked done. That status is a contract, not a
 convenience: the AI SDK's `reconnectToStream` reads 204 as a no-op and treats any other non-2xx as a
@@ -435,6 +442,52 @@ runaway command. Never log the interactive token or terminal bytes.
 row to `Provisioning` with a compare-and-set, clears `wakeFailedAt`, and enqueues one
 `wake-coding-sandbox` attempt. A failed enqueue reverts the row to `Stopped` with `wakeFailedAt`.
 `Running` and `Provisioning` rows answer their state; other states fail with `GenericError`.
+
+## Claude Code and Codex routes
+
+The backend owns three things for [Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents):
+paging task chunks, resetting a lost session, and the server side of the agent lock and panel tabs.
+
+`src/routes/chatTasks.ts` is the `ChatTasks` HttpApi group behind the paid middleware, one group for
+the two chunk routes that `src/routes/chatTaskChunks.ts` implements:
+
+| Route | Returns |
+| --- | --- |
+| `GET /chat/:id/tasks/:taskId/parts?afterCursor=` | `{ chunks: [{ cursor, parts }], cursor, hasMore }`, 16 chunks a page, from `MemberAgentConversationTaskPartChunk`: a subagent's transcript as UI message parts. |
+| `GET /chat/:id/tasks/:taskId/output?afterCursor=` | `{ chunks: [{ cursor, stream, content }], cursor, hasMore }`, 32 chunks a page, from `MemberAgentConversationTaskOutputChunk`: a background command's output, `stream` being `Stdout` or `Stderr`. |
+
+Both read the task only through `agentConversationAccessibleBy`, so anyone who can read the
+conversation can page its tasks, and anything else, including a task in another conversation,
+answers `NotFound`. `afterCursor` defaults to 0 and `cursor` echoes it when the page is empty. The
+chunk tables are excluded from Zero, which is why these are HTTP routes: the dashboard follows the
+task row through Zero and pages the chunks here, polling once a second while the task runs.
+
+`POST /chat/:id/agent-session/reset` (chat HttpApi group, paid, `src/routes/chatAgentSession.ts`)
+backs the `session-unrecoverable` error card's Start fresh session action. It answers `NotFound`
+unless the caller owns the conversation or holds an edit share, `NotAllowed` for a Reintersect
+agent conversation or while another holder keeps the conversation's generation lock
+(`acquireGenerationLock`, held for the whole reset). It deletes the S3 backup first, then
+`HarnessSessions.startFresh` rotates `harnessSessionId` and clears `resumeState`, `contextDigest`,
+`backupKey` and `backupAt` while keeping `deliveredThrough`, `instructions` and `toolSpecs`, so the
+undelivered input goes out again under the frozen tools and the context block is resent. A failed
+deletion leaves the row untouched. Repeating the call is harmless; `agent_harness_session_reset`
+is captured only when an earlier session was discarded.
+
+The agent lock guards from `@reintersect/zero/mutations` run inside the shared mutators, so the
+server replays them in every override that reuses the client body. On top of them,
+`guardAgentRollout` (`src/mutations/server/ai/agentRollout.ts`) refuses to create a `claudeCode` or
+`codex` conversation while `agentHarnessesEnabled` is off for the caller; `createConversation`,
+`startGeneration` (only when it inserts the conversation), and `executePost` call it. Existing
+harness conversations are not re-checked here; the worker refuses their turns instead.
+
+`panelTab.add` has a server override (`src/mutations/server/panelTab.ts`) that checks the tab's
+`targetId` before running the client body. A `commandTerminal` tab needs a coding command the caller
+can read in that conversation (`readableCodingCommandById`, which hides a command started with
+personal environment variables from everyone except the owner of a conversation no one else has
+joined), and a `subagent` tab needs a `Subagent` task in that conversation
+(`readableConversationTaskById`); anything else fails with `NotAllowedException`. The override on
+`remove` kills the tmux session only for a closed `terminal` tab; closing a `commandTerminal` tab
+leaves its command running.
 
 ## Search answer
 

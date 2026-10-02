@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { ChainPartProps } from "./types";
-  import { m } from "@reintersect/copy/messages";
   import { useDisclosure } from "$lib/components/agents/disclosure";
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
@@ -11,6 +10,7 @@
   } from "$lib/components/agents/parts/itemDetail";
   import StepDetailFailure from "$lib/components/agents/parts/StepDetailFailure.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import { multiChoiceAnswerLine, multiChoiceReplyLine } from "./multiChoiceAnswer";
 
   interface Props extends ChainPartProps<"tool-multiChoice"> {
     partIndex: number;
@@ -36,34 +36,6 @@
   const failureShown = $derived(wantOpen && itemDetail.status === "error");
 
   useChainItemDetailPrefetch(() => ({ partIndex, active: expandable && intent.active }));
-
-  interface Answer {
-    question: string;
-    selected: "reply" | "userTyped" | "skipped";
-    reply?: string;
-    answer?: string;
-  }
-
-  const answers = $derived(
-    answered.state === "output-available" ? (answered.output.answers ?? []) : [],
-  );
-
-  const answerLine = (answer: Answer) => {
-    if (answer.selected === "skipped") return m.common_status_skipped();
-    if (answer.selected === "userTyped") return answer.answer ?? "";
-
-    const question =
-      answered.state === "output-available"
-        ? answered.input.questions.find(({ title }) => title === answer.question)
-        : undefined;
-    const isRecommended = question?.replies.some(
-      ({ reply, recommended }) => reply === answer.reply && recommended === true,
-    );
-
-    return isRecommended
-      ? m.agents_activity_questions_answer_recommended({ reply: answer.reply ?? "" })
-      : (answer.reply ?? "");
-  };
 </script>
 
 <ChainStep
@@ -77,16 +49,27 @@
   <ChainPartActivity {part} {shimmer} />
 
   {#snippet detail()}
-    <div class="flex flex-col gap-3">
-      {#each answers as answer, index (index)}
-        <div class="flex flex-col gap-1">
-          <p class="text-muted-foreground text-sm">{answer.question}</p>
-          <p class="border-muted-foreground/30 text-foreground border-l-2 pl-3 text-sm">
-            {answerLine(answer)}
-          </p>
-        </div>
-      {/each}
-    </div>
+    {#if answered.state === "output-available"}
+      <div class="flex flex-col gap-3">
+        {#each answered.output.answers ?? [] as answer, index (index)}
+          {@const question = answered.input.questions.find(({ title }) => title === answer.question)}
+          <div class="flex flex-col gap-1">
+            <p class="text-muted-foreground text-sm">{answer.question}</p>
+            <div class="border-muted-foreground/30 text-foreground border-l-2 pl-3 text-sm">
+              {#if answer.selected === "replies"}
+                <ul class="marker:text-muted-foreground/50 list-disc space-y-0.5 pl-4">
+                  {#each answer.replies as reply, replyIndex (replyIndex)}
+                    <li>{multiChoiceReplyLine(question, reply)}</li>
+                  {/each}
+                </ul>
+              {:else}
+                <p>{multiChoiceAnswerLine(question, answer)}</p>
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
   {/snippet}
 </ChainStep>
 <StepDetailFailure failed={failureShown} {isLast} onRetry={itemDetail.retry} />

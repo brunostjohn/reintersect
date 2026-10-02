@@ -2,9 +2,19 @@ import { composeStories, type composeStory } from "@storybook/sveltekit";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as agentLabel from "$lib/components/agents/composer/AgentLabel.stories.svelte";
+import * as agentMenu from "$lib/components/agents/composer/AgentMenu.stories.svelte";
 import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
+import * as bottomAccessories from "$lib/components/agents/composer/BottomAccessories.stories.svelte";
+import * as noModelProvider from "$lib/components/agents/composer/NoModelProvider.stories.svelte";
 import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
 import * as conversationTopbar from "$lib/components/agents/conversation/ConversationTopbar.stories.svelte";
+import * as backgroundCommandStep from "$lib/components/agents/harness/BackgroundCommandStep.stories.svelte";
+import * as harnessCoverage from "$lib/components/agents/harness/HarnessCoverage.stories.svelte";
+import * as harnessDetailStep from "$lib/components/agents/harness/HarnessDetailStep.stories.svelte";
+import * as harnessToolActivity from "$lib/components/agents/harness/HarnessToolActivity.stories.svelte";
+import * as subagentGroupActivity from "$lib/components/agents/harness/SubagentGroupActivity.stories.svelte";
+import * as subagentStep from "$lib/components/agents/harness/SubagentStep.stories.svelte";
 import * as agentCallLinks from "$lib/components/agents/mdx/AgentCallLinks.stories.svelte";
 import * as mdxAssetRef from "$lib/components/agents/mdx/components/MdxAssetRef.stories.svelte";
 import * as mdxGallery from "$lib/components/agents/mdx/components/MdxGallery.stories.svelte";
@@ -13,12 +23,18 @@ import * as mdxVideo from "$lib/components/agents/mdx/components/MdxVideo.storie
 import * as mdxVideoMoment from "$lib/components/agents/mdx/components/MdxVideoMoment.stories.svelte";
 import * as messageAttachments from "$lib/components/agents/messages/MessageAttachments.stories.svelte";
 import * as messageAttachmentVideo from "$lib/components/agents/messages/MessageAttachmentVideo.stories.svelte";
+import * as activityTab from "$lib/components/agents/panel/activity/ActivityTab.stories.svelte";
+import * as subagentTab from "$lib/components/agents/panel/activity/SubagentTab.stories.svelte";
 import * as conversationPanel from "$lib/components/agents/panel/ConversationPanel.stories.svelte";
 import * as conversationPanelDrawer from "$lib/components/agents/panel/ConversationPanelDrawer.stories.svelte";
 import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
+import * as commandTerminalTab from "$lib/components/agents/panel/terminal/CommandTerminalTab.stories.svelte";
 import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalKeyBar.stories.svelte";
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
+import * as agentErrorCard from "$lib/components/agents/parts/AgentErrorCard.stories.svelte";
 import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.stories.svelte";
+import * as queueRunning from "$lib/components/agents/queue/QueueRunning.stories.svelte";
+import * as agentKindChip from "$lib/components/agents/rows/AgentKindChip.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
 import * as doItButton from "$lib/components/calls/echo/DoItButton.stories.svelte";
@@ -128,7 +144,9 @@ import * as messageBoardPostPreview from "$lib/components/teams/MessageBoardPost
 import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.stories.svelte";
 import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
 import * as appConversationNotice from "$lib/components/teams/postView/AppConversationNotice.stories.svelte";
+import * as agentRunCard from "$lib/components/teams/postView/agentRuns/AgentRunCard.stories.svelte";
 import * as deleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.stories.svelte";
+import * as executeConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.stories.svelte";
 import * as postVideoMoments from "$lib/components/teams/postView/PostVideoMomentsPlayground.stories.svelte";
 import * as replyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.stories.svelte";
 import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
@@ -198,16 +216,32 @@ const modules = {
   panelTabStrip,
   terminalKeyBar,
   terminalTab,
+  commandTerminalTab,
+  activityTab,
+  subagentTab,
   mdxImage,
   mdxGallery,
   mdxAssetRef,
+  agentErrorCard,
   assetReadGroupActivity,
+  harnessToolActivity,
+  harnessDetailStep,
+  harnessCoverage,
+  subagentStep,
+  subagentGroupActivity,
+  backgroundCommandStep,
+  queueRunning,
   mdxVideo,
   mdxVideoMoment,
   agentCallLinks,
   messageAttachments,
   messageAttachmentVideo,
   attachmentRail,
+  agentMenu,
+  agentLabel,
+  noModelProvider,
+  bottomAccessories,
+  agentKindChip,
   sharedAccessDialog,
   shareConversationPopover,
   reactionChip,
@@ -229,6 +263,8 @@ const modules = {
   deleteReplyDialog,
   deletePostDialog,
   appConversationNotice,
+  executeConversationDialog,
+  agentRunCard,
   appStreamsRow,
   appStreamStrip,
   appStreamChip,
@@ -379,6 +415,193 @@ describe("portable Svelte CSF stories", () => {
     expect(screen.getByText("Viewed 7 pages from sample.pdf.")).not.toBeNull();
   });
 
+  it("reads a fetched page like our own page read and opens onto its summary", async () => {
+    const story = composed.harnessDetailStep.WebPageRead;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(container.textContent).toContain("Read svelte.dev/docs/svelte/$effect.");
+
+    const row = container.querySelector<HTMLElement>("[data-part-activity]");
+    if (row) await fireEvent.click(row);
+
+    expect(await screen.findByText("Summary")).not.toBeNull();
+    expect(screen.getByText("Prompt")).not.toBeNull();
+  });
+
+  it("keeps a harness's bookkeeping out of the chain", async () => {
+    const story = composed.harnessCoverage.QuietBookkeeping;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(container.textContent).toContain("Started pnpm dev in the background.");
+    expect(container.textContent).not.toContain("ToolSearch");
+    expect(container.textContent).not.toContain("TaskOutput");
+    expect(container.textContent).not.toContain("b7k2m9q4x.output");
+  });
+
+  it("reads Codex's shell reads as reads and its plan as the todo step", async () => {
+    const story = composed.harnessCoverage.CodexReadsAndPlan;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(container.textContent).toContain("Updated the todos. 0 of 3 done.");
+    expect(container.textContent).not.toContain("sed -n");
+    expect(container.textContent).not.toContain("rg -n");
+  });
+
+  it("says stopped for tools left running on a turn that ended", async () => {
+    const story = composed.harnessCoverage.StoppedTurn;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    const trigger = container.querySelector<HTMLElement>("button");
+    if (trigger) await fireEvent.click(trigger);
+    await tick();
+
+    expect(container.textContent).toContain("Stopped reading src/lib/retry.ts.");
+    expect(container.textContent).toContain("Stopped using LSP.");
+    expect(container.textContent).not.toContain("Running");
+  });
+
+  it("names every run card step instead of saying Working…", async () => {
+    const story = composed.harnessCoverage.RunCardLabels;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(container.querySelectorAll("[data-run-card-label]")).toHaveLength(12);
+    expect(container.textContent).not.toContain("Working…");
+  });
+
+  it("counts the running subagents in a group of twelve", async () => {
+    const story = composed.subagentGroupActivity.TwelveSubagents;
+    render(story.Component, { props: story.props });
+    await tick();
+
+    expect(screen.getByRole("img", { name: "Running 9 of 12 subagents…" })).not.toBeNull();
+  });
+
+  it("freezes a subagent whose turn ended and offers Open only with navigation", async () => {
+    const frozen = composed.subagentStep.LiveRunningWithNoLiveTurn;
+    const { container } = render(frozen.Component, { props: frozen.props });
+    await tick();
+
+    expect(container.textContent).toContain("Still running a subagent to");
+
+    const frozenRow = container.querySelector<HTMLElement>("[data-part-activity]");
+    if (frozenRow) await fireEvent.click(frozenRow);
+
+    expect(await screen.findByText("Brief")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Open subagent: / })).toBeNull();
+    cleanup();
+
+    const withOpen = composed.subagentStep.LiveWithOpen;
+    const view = render(withOpen.Component, { props: withOpen.props });
+    await tick();
+
+    const row = view.container.querySelector<HTMLElement>("[data-part-activity]");
+    if (row) await fireEvent.click(row);
+
+    expect(await screen.findByRole("button", { name: "Open subagent: Subagent" })).not.toBeNull();
+  });
+
+  it("lists twelve running subagents oldest first and drops the section when nothing runs", async () => {
+    const twelve = composed.queueRunning.TwelveRunning;
+    const { container } = render(twelve.Component, { props: twelve.props });
+    await tick();
+
+    const rows = container.querySelectorAll("[data-running-task]");
+
+    expect(screen.getByRole("button", { name: "12 Running" })).not.toBeNull();
+    expect(rows).toHaveLength(12);
+    expect(rows[0]?.textContent).toContain("Map the command rows");
+    cleanup();
+
+    const idle = composed.queueRunning.NothingRunning;
+    const view = render(idle.Component, { props: idle.props });
+    await tick();
+
+    expect(view.container.querySelector("[data-running-task]")).toBeNull();
+    expect(view.container.textContent).not.toContain("Running");
+  });
+
+  it("makes a running row clickable only when navigation offers its action", async () => {
+    const withNavigation = composed.queueRunning.WithNavigation;
+    render(withNavigation.Component, { props: withNavigation.props });
+    await tick();
+
+    expect(
+      screen.getByRole("button", { name: "Open subagent: Map the command rows" }),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Show output: Start the dev server" }),
+    ).not.toBeNull();
+    cleanup();
+
+    const withoutNavigation = composed.queueRunning.WithoutNavigation;
+    render(withoutNavigation.Component, { props: withoutNavigation.props });
+    await tick();
+
+    expect(screen.queryByRole("button", { name: /^Open subagent: / })).toBeNull();
+  });
+
+  it("offers a fresh session only to a member who can write", async () => {
+    const writer = composed.agentErrorCard.FreshSession;
+    render(writer.Component, { props: writer.props });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "Start fresh session" })).not.toBeNull();
+    cleanup();
+
+    const reader = composed.agentErrorCard.FreshSessionReadOnly;
+    render(reader.Component, { props: reader.props });
+    await tick();
+
+    expect(screen.getByText("Couldn't restore Claude Code's session")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Start fresh session" })).toBeNull();
+  });
+
+  it("tells a read-only viewer of an attached command that they can't type", async () => {
+    const story = composed.commandTerminalTab.ReadOnlyViewer;
+    render(story.Component, { props: story.props });
+
+    expect(await screen.findByText("View only. You need edit access to type here.")).not.toBeNull();
+  });
+
+  it("lists running work first in the Activity tab and opens the requested output", async () => {
+    const story = composed.activityTab.ClaudeCodeWithOutputOpen;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(
+      [...container.querySelectorAll<HTMLElement>("[data-activity-section]")].map(
+        (section) => section.dataset.activitySection,
+      ),
+    ).toStrictEqual(["running", "finished"]);
+    expect(
+      screen
+        .getByRole("button", { name: "Output: pnpm dev --port 3000" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("heads a subagent tab with its description and shows the missing state", async () => {
+    const completed = composed.subagentTab.Completed;
+    render(completed.Component, { props: completed.props });
+    await tick();
+
+    expect(
+      screen.getByRole("heading", { name: "Audit the billing webhook retries" }),
+    ).not.toBeNull();
+    cleanup();
+
+    const missing = composed.subagentTab.Missing;
+    render(missing.Component, { props: missing.props });
+    await tick();
+
+    expect(screen.getByText("Subagent not available")).not.toBeNull();
+  });
+
   it("renders the asset citation chip only once its file resolves", async () => {
     const loading = composed.mdxAssetRef.Loading;
     render(loading.Component, { props: loading.props });
@@ -426,6 +649,59 @@ describe("portable Svelte CSF stories", () => {
 
     expect(await screen.findByText("Add members")).not.toBeNull();
     expect(screen.getByText("Add to favorites")).not.toBeNull();
+  });
+
+  it("puts the agent picker beside the model menu on a new conversation", async () => {
+    const story = composed.bottomAccessories.PickerOnANewConversation;
+    render(story.Component, { props: story.props });
+
+    expect(await screen.findByRole("button", { name: "Agent: Reintersect" })).not.toBeNull();
+    expect(await screen.findByRole("button", { name: /^Model: / })).not.toBeNull();
+  });
+
+  it("shows a locked harness conversation's agent as a label without its provider icon", async () => {
+    const story = composed.bottomAccessories.LockedLabelClaudeCode;
+    render(story.Component, { props: story.props });
+
+    expect(await screen.findByText("Claude Code")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Agent: / })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Model: Claude Opus 5.5" })).not.toBeNull();
+  });
+
+  it("gates a locked agent the member has not connected", async () => {
+    const story = composed.bottomAccessories.GatedOwnConversation;
+    render(story.Component, { props: story.props });
+
+    expect(await screen.findByText("This conversation runs on Codex")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Connect OpenAI Codex" })).not.toBeNull();
+  });
+
+  it("puts the remembered agent beside its own models in the execute dialog", async () => {
+    const story = composed.executeConversationDialog.CodexPicked;
+    render(story.Component, { props: story.props });
+
+    const dialog = await screen.findByRole("dialog");
+
+    expect(await within(dialog).findByRole("button", { name: "Agent: Codex" })).not.toBeNull();
+    expect(
+      await within(dialog).findByRole("button", { name: "Model: GPT-5.6-Sol" }),
+    ).not.toBeNull();
+  });
+
+  it("starts the execute dialog on Reintersect when the remembered agent is not connected", async () => {
+    const story = composed.executeConversationDialog.CodexNeedsConnecting;
+    render(story.Component, { props: story.props });
+
+    expect(await screen.findByRole("button", { name: "Agent: Reintersect" })).not.toBeNull();
+  });
+
+  it("names the agent on a harness run card", async () => {
+    const story = composed.agentRunCard.ClaudeCodeRun;
+    const { container } = render(story.Component, { props: story.props });
+
+    await waitFor(() =>
+      expect(container.querySelector("[data-agent-kind]")?.textContent).toContain("Claude Code"),
+    );
   });
 
   it.each([

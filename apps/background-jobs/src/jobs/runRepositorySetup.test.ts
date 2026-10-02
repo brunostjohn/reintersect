@@ -3,7 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Effect, Layer, Option } from "effect";
-import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
+import {
+  CodingActionableError,
+  CodingEnvironmentUnavailableError,
+  CodingGithubUnavailableError,
+} from "#ai/tools/coding/errors";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { RunRepositorySetup } from "./runRepositorySetup";
@@ -207,7 +211,7 @@ describe("RunRepositorySetup", () => {
 
       yield* RunRepositorySetup.onFinalFailure?.(
         payload,
-        Cause.fail(new CodingEnvironmentUnavailableError({ message: "gone" })),
+        Cause.fail(new CodingGithubUnavailableError({ operation: "setup", message: "gone" })),
       ).pipe(Effect.provide(test.layer)) ?? Effect.void;
 
       expect(test.task.state).toBe("Lost");

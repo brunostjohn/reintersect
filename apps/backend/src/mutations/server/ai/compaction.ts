@@ -10,6 +10,7 @@ import {
   CompactConversationArgsSchema,
   consumeBankedCompaction,
   EnqueueCompactionArgsSchema,
+  guardAgentModel,
   guardCompactable,
   insertCompactionRows,
 } from "@reintersect/zero/mutations";
@@ -113,6 +114,8 @@ export const aiCompactionServerMutators = {
 
       const conversation = yield* guardCompactable({ conversationId, memberId, now });
 
+      yield* guardAgentModel({ conversationType: conversation.conversationType, modelProvider });
+
       yield* Effect.transposeMapOption(Option.fromNullable(queuedMessageId), (rowId) =>
         consumeBankedCompaction({ conversationId, queuedMessageId: rowId, now }),
       );
@@ -140,6 +143,7 @@ export const aiCompactionServerMutators = {
               chatId: conversationId,
               memberId,
               systemEventId,
+              conversationType: conversation.conversationType,
               modelProvider,
               modelId,
               reasoningEffort,

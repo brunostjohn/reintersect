@@ -1,10 +1,12 @@
 import type { AgentTurnResult } from "@reintersect/effect/services";
 import type { AgentStreamEnd } from "#ai/agentStream";
 import type { DeclarationSegmentResult } from "#ai/executeDeclaration";
+import type { CreateAgentOptions } from "#ai/index";
 import type { AgentTurnMemoryRecord } from "#ai/tools/conversationContext";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
 import {
+  ConversationTypeSchema,
   Cuid2Schema,
   ModelProviderSchema,
   ReasoningEffort,
@@ -27,6 +29,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  Match,
   Number,
   Option,
   pipe,
@@ -35,6 +38,8 @@ import {
 } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import { trackGenerationHeartbeat } from "#ai/generationHeartbeat";
+import { finishMismatchedAgentTurn } from "#ai/harness/mismatchedAgentTurn";
+import { harnessTurnPrompt, runHarnessAgent } from "#ai/harness/runHarnessAgent";
 import {
   agentTurnInput,
   agentTurnTraceInit,
@@ -185,6 +190,7 @@ export const RunGeneration = createJob({
     initiationId: Schema.optional(Schema.String),
     queuedMessageId: Schema.optional(Schema.String),
     chatId: Schema.String,
+    conversationType: ConversationTypeSchema,
     modelProvider: ModelProviderSchema,
     modelId: Schema.String,
     streamId: Schema.String,
@@ -203,6 +209,7 @@ export const RunGeneration = createJob({
     newUiMessage,
     modelProvider,
     chatId,
+    conversationType,
     modelId,
     streamId,
     eventId,
@@ -436,31 +443,41 @@ export const RunGeneration = createJob({
       Effect.forkScoped,
     );
 
-    const [{ purpose, initiatedFromPostId }, { organization, promptVariables, user, userData }] =
-      yield* Effect.all(
-        [
-          db.memberAgentConversation
-            .findUnique({
-              where: { id: chatId },
-              select: { purpose: true, initiatedFromPostId: true },
-            })
-            .pipe(
-              Effect.map(Option.fromNullable),
-              Effect.map(
-                Option.getOrElse(() => ({ purpose: "chat" as const, initiatedFromPostId: null })),
-              ),
+    const [
+      { purpose, initiatedFromPostId, conversationType: storedConversationType },
+      { organization, promptVariables, user, userData },
+    ] = yield* Effect.all(
+      [
+        db.memberAgentConversation
+          .findUnique({
+            where: { id: chatId },
+            select: { purpose: true, initiatedFromPostId: true, conversationType: true },
+          })
+          .pipe(
+            Effect.map(Option.fromNullable),
+            Effect.map(
+              Option.getOrElse(() => ({
+                purpose: "chat" as const,
+                initiatedFromPostId: null,
+                conversationType: "reintersect" as const,
+              })),
             ),
-          loadAgentPromptContext({ chatId, memberId }),
-        ],
-        { concurrency: "unbounded" },
-      );
+          ),
+        loadAgentPromptContext({ chatId, memberId }),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const harnessConversation = storedConversationType !== "reintersect";
 
     const [
       { codingEnabled, compiledPrompt, promptRef },
       { reasoningEffortToUse, contextWindow, cheapModel, model },
     ] = yield* Effect.all(
       [
-        compileAgentPrompt({ organization, promptVariables, purpose, user }).pipe(
+        Effect.if(harnessConversation, {
+          onTrue: () => Effect.succeed(harnessTurnPrompt(purpose)),
+          onFalse: () => compileAgentPrompt({ organization, promptVariables, purpose, user }),
+        }).pipe(
           Effect.tap(({ codingEnabled: enabled }) =>
             touchCodingSandboxTurn({ conversationId: chatId }).pipe(Effect.when(() => enabled)),
           ),
@@ -513,6 +530,7 @@ export const RunGeneration = createJob({
             stream_id: streamId,
             model_id: modelId,
             model_provider: modelProvider,
+            agent_kind: storedConversationType,
             duration_ms: failedAt - turnStartedAt,
             outcome: "history_invalid",
             conversation_purpose: purpose,
@@ -548,6 +566,7 @@ export const RunGeneration = createJob({
           stream_id: streamId,
           model_id: modelId,
           model_provider: modelProvider,
+          agent_kind: storedConversationType,
           duration_ms: respondedAt - turnStartedAt,
           conversation_purpose: purpose,
           turn_trigger: turnTrigger,
@@ -674,6 +693,7 @@ export const RunGeneration = createJob({
             duration_ms: respondedAt - turnStartedAt,
             model_id: modelId,
             model_provider: modelProvider,
+            agent_kind: storedConversationType,
             $insert_id: `task-outcome-recorded-${streamId}`,
           });
         }).pipe(Effect.when(() => purpose === "execute" && !responseAlreadyPersisted));
@@ -698,6 +718,7 @@ export const RunGeneration = createJob({
         stream_id: streamId,
         model_id: modelId,
         model_provider: modelProvider,
+        agent_kind: storedConversationType,
         turn_trigger: turnTrigger,
         conversation_purpose: purpose,
         queue_wait_ms: queuedMessage
@@ -746,7 +767,7 @@ export const RunGeneration = createJob({
         Effect.fork,
       );
 
-      const agentFiber = yield* runAgent({
+      const agentOptions = {
         codingEnabled,
         attributionMemberId,
         modelProvider,
@@ -774,7 +795,30 @@ export const RunGeneration = createJob({
         streamEnd,
         nudgeResult,
         memoryRecord,
-      }).pipe(Effect.as(undefined), Effect.fork);
+      } satisfies CreateAgentOptions;
+      const agentTurn = Match.value(storedConversationType).pipe(
+        Match.when(
+          (rowType) => rowType !== conversationType,
+          (rowType) =>
+            finishMismatchedAgentTurn({
+              ...agentOptions,
+              conversationType: rowType,
+              queuedConversationType: conversationType,
+            }),
+        ),
+        Match.when("reintersect", () => runAgent(agentOptions)),
+        Match.orElse((kind) =>
+          runHarnessAgent({
+            ...agentOptions,
+            kind,
+            owner: { memberId: chat.memberId, organizationId: chat.organizationId },
+            instructionsContext: { user, workspace: organization },
+            clientToolResult,
+            continuing: turnTrigger === "user" && newUiMessage === undefined,
+          }),
+        ),
+      );
+      const agentFiber = yield* agentTurn.pipe(Effect.asVoid, Effect.fork);
 
       const interrupt = redis.synchronizedFiberInterrupt(streamId);
 

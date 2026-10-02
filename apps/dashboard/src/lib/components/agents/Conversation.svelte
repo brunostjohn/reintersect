@@ -4,7 +4,9 @@
   import { m } from "@reintersect/copy/messages";
   import { cn, IsTabletOrBelow, Resizable, useIsPhone } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
+  import { watch } from "runed";
   import { untrack } from "svelte";
+  import { provideConversationActivity } from "$lib/components/agents/activity/conversationActivity.svelte";
   import {
     AgentConversationNotFound,
     ConversationCore,
@@ -23,11 +25,15 @@
     PanelToggleButton,
   } from "$lib/components/agents/panel";
   import {
+    ActivityNavigator,
+    provideActivityNavigator,
+  } from "$lib/components/agents/panel/activity";
+  import {
     PaneMotion,
     paneGroupContentWidth,
   } from "$lib/components/agents/panel/paneMotion.svelte";
   import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
-  import { useTitle } from "$lib/hooks";
+  import { useAgentHarnessesFlag, useTitle } from "$lib/hooks";
   import { PANEL_MAX_PERCENT, PANEL_MIN_PERCENT } from "$lib/preferences";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
@@ -71,12 +77,33 @@
   setComposerSendContext(core.composerSend);
   provideConversationDisclosure(() => core.conversationId);
 
+  const agentHarnesses = useAgentHarnessesFlag();
+  const activityEnabled = $derived(
+    core.capabilities.activity &&
+      (agentHarnesses.flagValue || core.conversationType !== "reintersect"),
+  );
+
+  const conversationActivity = provideConversationActivity(() => ({
+    conversationId: core.conversationId,
+    turnLive: core.turnPhase === "working",
+    enabled: activityEnabled,
+  }));
   const panel = new ConversationPanelState({
     conversationId: () => core.conversationId,
+    conversationType: () => core.conversationType,
+    activityEnabled: () => activityEnabled,
     canWrite: () => core.canWrite,
     isPhone: () => isPhone.current,
   });
   const paneMotion = new PaneMotion();
+
+  provideActivityNavigator(
+    new ActivityNavigator({
+      panel,
+      task: (taskId) => conversationActivity.byId(taskId),
+      enabled: () => activityEnabled,
+    }),
+  );
 
   let awayFromBottom = $state(false);
   let listController = $state.raw<ZeroVirtualListController<AgentEventRow>>();
@@ -121,6 +148,14 @@
       ignoreInputs: false,
       preventDefault: true,
     }),
+  );
+
+  watch(
+    () => agentHarnesses.flagValue,
+    (enabled) => {
+      if (!(enabled || core.agentLocked)) core.session.setAgentOverride("reintersect");
+    },
+    { lazy: true },
   );
 
   $effect(() => {

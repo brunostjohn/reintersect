@@ -1,19 +1,22 @@
 import type { McpPrincipal, McpSession } from "#mcp/types";
 import { HttpServerRequest } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { AGENT_RECALL_TOKEN_PREFIX } from "@reintersect/effect/utils";
 import { Clock, Effect, Option, Redacted } from "effect";
 import { McpWorkspace } from "#mcp/services/index";
 import { SUPPORTED_MCP_PROTOCOL_VERSIONS } from "#mcp/utils/constants";
+import { recallTokenPrincipal } from "#mcp/utils/recallTokenPrincipal";
 import { unauthorized, unsupportedProtocolVersion } from "#mcp/utils/rpcErrors";
 import { authenticateApiKey } from "#public/auth/principal";
 import { BetterAuth } from "#services/index";
 
 export const API_KEY_CLIENT_ID = "api-key";
 const API_KEY_CLIENT_NAME = "API key";
+const API_KEY_PREFIX = "rei_";
 
-const apiKeyToken = (authorization: string | undefined) =>
+const bearerToken = (authorization: string | undefined, prefix: string) =>
   Option.fromNullable(authorization).pipe(
-    Option.filter((value) => value.startsWith("Bearer rei_")),
+    Option.filter((value) => value.startsWith(`Bearer ${prefix}`)),
     Option.map((value) => Redacted.make(value.slice("Bearer ".length))),
   );
 
@@ -57,6 +60,7 @@ const apiKeyPrincipal = Effect.fn("mcp.resolvePrincipal.apiKey")(function* ({
       orgId: principal.workspaceId,
     },
     apiKeyAccess: principal.access,
+    allowedTools: null,
   } satisfies McpPrincipal;
 });
 
@@ -77,7 +81,18 @@ export const resolvePrincipal = Effect.fn("mcp.resolvePrincipal")(function* (
   const client = Option.getOrNull(mcpSession);
   const clientUserAgent = request.headers["user-agent"] ?? null;
   const vendorClient = request.headers["x-anthropic-client"] ?? null;
-  const apiKey = apiKeyToken(request.headers.authorization);
+  const recallToken = bearerToken(request.headers.authorization, AGENT_RECALL_TOKEN_PREFIX);
+  const apiKey = bearerToken(request.headers.authorization, API_KEY_PREFIX);
+
+  if (Option.isSome(recallToken)) {
+    return yield* recallTokenPrincipal({
+      client,
+      clientUserAgent,
+      protocolVersion,
+      token: recallToken.value,
+      vendorClient,
+    }).pipe(Effect.catchAll(() => unauthorized));
+  }
 
   if (Option.isSome(apiKey)) {
     return yield* apiKeyPrincipal({
@@ -123,5 +138,6 @@ export const resolvePrincipal = Effect.fn("mcp.resolvePrincipal")(function* (
     vendorClient,
     workspace: Option.getOrNull(binding),
     apiKeyAccess: null,
+    allowedTools: null,
   } satisfies McpPrincipal;
 });

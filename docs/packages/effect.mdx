@@ -30,6 +30,9 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/test`
 - `@reintersect/effect/previewUrls`
 - `@reintersect/effect/codingTerminal`
+- `@reintersect/effect/ai` (the Vercel AI SDK bridge, including the `HarnessAgent` wrapper)
+- `@reintersect/effect/ai/harness` (Claude Code and Codex adapters, pinned bootstraps, failure
+  classification; see [Claude Code and Codex harnesses](#claude-code-and-codex-harnesses))
 
 The `previewUrls` entrypoint contains the Effect 3 control request/response schemas (including the
 `PreviewTarget` and `PreviewRedirectOrigin` structs the Worker's grant reuses), gateway and viewer
@@ -571,6 +574,24 @@ bookmarks and folders in one circle.
 trimmed `displayName` or `CIRCLE_AGENT_DISPLAY_NAME`, with no member, user, avatar, or stream, and
 `hasActorIdentitySource` is true for it.
 
+### Agent kinds and capabilities
+
+`schema/conversationType.ts` is the browser-safe contract for which agent runs a conversation (see
+[Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents)). The dashboard's
+gating and the server guards in `@reintersect/zero/mutations` both read it, so there is one table to
+change.
+
+| Export | Description |
+| --- | --- |
+| `ConversationTypeSchema` | `Schema.Enums(ConversationType)`: `reintersect`, `claudeCode`, `codex`. Required on the `run-generation` and `compact-conversation` payloads. |
+| `HARNESS_MODEL_PROVIDER` | `claudeCode` to `AnthropicClaudeCode`, `codex` to `OpenAICodex`. |
+| `lockedModelProvider(conversationType)` | `Option` of the provider a harness conversation is locked to; `none` for `reintersect`. |
+| `conversationTypeAllowsProvider(conversationType, modelProvider)` | Whether a model of that provider may run the conversation. |
+| `AgentCapabilities`, `AGENT_CAPABILITIES` | Per agent: `edit`, `regenerate`, `compact`, `steer`, `copy`, `subagents`, `activity`. Claude Code lacks `edit`, `regenerate`, and `copy`; Codex also lacks `compact`, `subagents`, and `activity`. An unsupported option is hidden in the dashboard, never shown disabled. |
+
+`MultiChoiceOutput` in `schema/agentClientTools.ts` gained a `{ selected: "replies", replies }`
+answer for multi-select questions, next to `reply`, `userTyped`, and `skipped`.
+
 ### Granola
 
 `@reintersect/effect/schema` models three integration providers: `IntegrationProviderSchema` carries
@@ -1089,8 +1110,14 @@ Command lookup and execution also target the current `Session` directly, so watc
 input delivery and helper starts cannot silently create another VM after a stop race. Agent work
 resumes explicitly when acquiring the sandbox through the normal service entrypoint.
 `runtimeSession` reports the actual provider session ID, creation
-time, status and expiry; `domain(port)` resolves its ingress origin; `updatePorts([port])` changes
-existing named-sandbox ingress configuration (creation options do not update existing sandboxes).
+time, status and expiry; `domain(port)` resolves its ingress origin; `ensurePorts(ports)` adds any
+missing ports to an existing named sandbox by writing the union with the ports it already exposes,
+so it never drops one (creation options do not update existing sandboxes). New coding sandboxes
+expose `SANDBOX_EXPOSED_PORTS`: the preview gateway and `HARNESS_BRIDGE_PORT` (3198), which
+`PREVIEW_RESERVED_PORTS` keeps out of previews. Re-acquiring an existing sandbox re-applies the
+requested network policy only when the current one differs; for `allow-all`, an allow map with a
+`*` host and no denied subnets already counts as applied, because that is how a harness credential
+rule over unrestricted egress reads back, and replacing it would delete the rule mid-turn.
 Commands store the real session ID for generation fencing. Preview analytics expose
 `agent_coding_preview_activated`, `agent_coding_preview_unpublished`, and
 `agent_coding_preview_activation_failed`; payloads contain scoped IDs and protocol, never URLs,
@@ -1105,6 +1132,27 @@ the stop job has claimed. Failures map through `toVercelSandboxError` under the
 only inside `interactiveSocketUrl`, and never log, annotate or capture it. The file methods
 (`readFile`, `readBinaryFile`, `writeFile`, `writeFiles`, `deleteFile`) live in `sandboxFiles.ts`
 and are bound onto the instance in its constructor.
+
+`harnessSession({ workingDirectory, environment, credential })` (`harnessSession.ts`) wraps the
+native sandbox in the `HarnessV1NetworkSandboxSession` that harness agents need. `stop` and
+`destroy` do nothing because our services own the sandbox lifecycle; `defaultWorkingDirectory` is
+the configured workspace; `run` and `spawn`, including on `restricted()`, merge the configured
+environment under each call's own; installed request transformations are recorded and exposed as
+`installedTransformations`. A command, environment value or file write that contains the real
+credential, current or rotated away, fails with `HarnessCredentialBrokerError` before it reaches
+the shared sandbox. `reissueCredential(next)` swaps a rotated token into the recorded rules that
+carried the current one and re-adds them through the same policy manager, which replaces rules
+with the same match and header names. The recorded rules hold the real token: never log them. The
+wrapper reads the native sandbox once, so call `ensurePorts([HARNESS_BRIDGE_PORT])` before it, and
+the sandbox must already have a running session.
+
+The installed rules live in the sandbox's network policy (an allow map whose hosts carry
+transformation rules), not in the wrapper, and survive the turn because re-acquisition keeps the
+policy. `clearCredentialRules` on the instance (`networkPolicy.ts`) rewrites the current policy
+without them: an allow map that permits every host becomes `allow-all` again, any other keeps its
+hosts, and a policy with no rules is left untouched. The worker calls it at the start of every
+harness turn, the coding runtime's `stopSandbox` calls it before stopping, and the stuck-generation
+sweep calls it through `clearHarnessCredentialRules`.
 
 `vercelSandbox/interactive.ts` holds the controller's PTY contract. Health-check
 `interactiveHealthUrl(url)` (`https://<host>/health`) until it answers, then connect to
@@ -1587,6 +1635,28 @@ the stored content).
 The `circle-agent` boolean flag is typed in `src/types/featureFlags.ts`. See
 [Circle agent](/architecture/circle-agent#analytics).
 
+Claude Code and Codex agents ([architecture](/architecture/ai#claude-code-and-codex-agents)) add
+`agent_kind` (`ConversationType`: `reintersect`, `claudeCode`, or `codex`, taken from the
+conversation row) to the agent outcome events: `agent_turn_started`, `agent_turn_completed`,
+`agent_turn_failed`, `agent_task_outcome_recorded`, `agent_conversation_compacted`,
+`agent_client_tool_resolved`, and `agent_execute_started`. Segment any agent funnel by it rather
+than by `model_provider`, because a Reintersect conversation can run on the same providers.
+`circle_agent_turn_completed` gains an optional `agent_kind`, present when the turn planned a run,
+`agent_unavailable` in `CircleAgentTurnFailureReason`, and an optional `agent_unavailable_reason`
+(`CircleAgentRunUnavailableReason`: `not_enabled`, `not_connected`, `signed_out`, or
+`model_unavailable`) for a run that named Claude Code or Codex and could not start. The new server
+event `agent_harness_session_reset` (`conversation_id`, `agent_kind`, `reason`:
+`AgentHarnessSessionResetReason`, `backup_unreadable` or `backup_missing`) is captured by
+`POST /chat/:id/agent-session/reset` only when an earlier session was actually discarded. The
+`agent-harnesses` boolean flag is typed in `src/types/featureFlags.ts`.
+
+The dashboard's own events live in `apps/dashboard/src/lib/analytics/types.ts`. `agent_kind` is on
+`agent_message_send_failed` and `post_execute_submitted`, the conversation nudge
+`blocked_reason` gains `missingForAgent`, and the new `agent_activity_opened` (`conversation_id`,
+`agent_kind`, `activity_surface`: `activity` or `subagent`, `source`: `menu`, `transcript`, or
+`activity`) records the member opening the Activity tab or a subagent tab. Picking an
+agent has no event: the turn it starts is the outcome.
+
 ### Model provider credentials
 
 `src/services/userModelCredentials` connects a user's own Claude or ChatGPT subscription. Both
@@ -1757,7 +1827,9 @@ account runs out.
   `earliest-limited`, or `none`).
 
 Every adapter instance routes with an affinity key. `runAgent` passes the chat id (`affinityKey` to
-`createClaudeCode`, `sessionId` to `createCodex`) and compaction passes the conversation id. Any
+`createClaudeCode`, `sessionId` to `createCodex`) and compaction passes the conversation id. A
+Claude Code or Codex harness turn calls `selectAccount` itself with the conversation id, so it
+shares that binding. Any
 other instance generates `adapter:${createId()}` once at creation: with no key, consecutive steps
 of one multi-step loop would alternate accounts as each response updates usage, losing the prompt
 cache on every step.
@@ -1784,6 +1856,14 @@ wrapped as an `APICallError`, classified by `classifyProviderFailure`, and passe
 | `AIProviderCredentialsRejectedCause`, not revoked | Yes | Nothing: excluded for this request only |
 | `AIProviderBillingCause` | Yes | Nothing: excluded for this request only, since billing can be model or context specific |
 | Overloaded, unavailable, or rejected request | No | Nothing |
+
+`markFailedAccount({ userId, accountId, family, decision })`, in
+`src/services/modelAccounts/failover.ts` and exported from `@reintersect/effect/services`, writes
+the Persisted column: `Limit` marks the whole account, `LimitModel` only the given model family,
+`Revoked` calls `markRevoked`, and `SkipOnce` writes nothing. A failed write is logged as a warning.
+It is shared with the worker's Claude Code and Codex harness turns. Those turns cannot fail over
+mid-turn, so when a turn's main stream fails with a provider cause, `markHarnessAccount` applies
+the same decision to the conversation's bound account.
 
 A cause that does not fail over is rebuilt into a `Response` from the text, so the SDK and
 `agentStream` behave as they did with one account. A cause that does excludes the account,
@@ -1989,20 +2069,22 @@ the native audit did not independently recover its complete implementation. The 
 entrypoint, user agent, system prefix, fingerprint salt, and checksum seed form **one profile** in
 `constants.ts` and are deliberately not configurable.
 
-Sonnet 5.5 support uses `@ai-sdk/anthropic` `4.0.68`, with its transitive `@ai-sdk/provider`
-`4.0.19` and `@ai-sdk/provider-utils` `5.0.51`. The existing `ai` `7.0.107`, `@ai-sdk/provider`
-`4.0.17`, and `@ai-sdk/provider-utils` `5.0.45` remain in the named `ai` catalog.
-The core and shared type upgrades made for Opus 5.5 preserve readonly JSON compatibility.
-Svelte `5.0.107`, harness `1.0.117`, the Claude/Codex harness adapters
-`1.0.121`/`1.0.119`, and `@ai-sdk/otel` `1.0.107` align the corresponding exported types.
-`@ai-sdk/openai` `4.0.71` aligns the Codex adapter's JSON provider-option types with that graph.
-The Effect harness wrappers accept the SDK's `ToolApprovalResponse` entries directly for
-continuations and retain text-only session output with no additional callbacks or stop conditions.
+The named `ai` catalog moves as one family: `ai` `7.0.123`, `@ai-sdk/anthropic` `4.0.69`,
+`@ai-sdk/openai` `4.0.82`, `@ai-sdk/provider` `4.0.20`, `@ai-sdk/provider-utils` `5.0.52`,
+`@ai-sdk/otel` `1.0.123`, `@ai-sdk/svelte` `5.0.123`, `@ai-sdk/harness` `1.0.134` with
+`@ai-sdk/harness-claude-code` `1.0.138` and `@ai-sdk/harness-codex` `1.0.136`, and
+`@ai-sdk/sandbox-vercel` `1.0.134`. The family was brand new when it landed, so every one of those
+versions is listed in `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`; a bump updates both
+places. The unused `harness-deepagents`, `harness-opencode`, `harness-pi`, and `sandbox-just-bash`
+packages were removed, and `apps/backend` no longer depends on any harness package.
 
-Version-specific patch registrations preserve timing and streamed message-id behavior in both
-installed cores: `patches/ai.patch` applies to `ai@7.0.16`, retained by older harness integrations,
-while `patches/ai@7.0.107.patch` applies to the upgraded core. Do not register either patch against
-every `ai` version; their generated-code contexts differ.
+One patch, `patches/ai@7.0.123.patch`, registered under the versioned `ai@7.0.123` key, carries the
+reasoning and step timing and the streamed message-id reducer branch (see
+[Step timing and the `ai` patch](/architecture/ai#step-timing-and-the-ai-patch)). There is no longer
+an older `ai` core in the lockfile, so there is no second patch; an SDK bump fails the install with
+`ERR_PNPM_UNUSED_PATCH` until the patch is re-created for the new version. The Codex harness
+adapter carries its own patch, described under
+[Claude Code and Codex harnesses](#claude-code-and-codex-harnesses).
 
 Only `POST https://api.anthropic.com/v1/messages` is rewritten, and the origin is checked before any
 credential is attached, so an OAuth token can never be handed to a proxy or a caller-chosen host.
@@ -2093,6 +2175,90 @@ regenerate the golden fixtures together. Never bump only the user agent, only a 
 checksum constant. The same applies to `@ai-sdk/anthropic`: if its serialized request boundary
 moves, re-run the provider-contract test in `fetch.test.ts` before trusting the unit helpers. Every
 test here uses synthetic credentials and a fake transport; no live account call is part of CI.
+
+### Claude Code and Codex harnesses
+
+These are the package pieces behind the Claude Code and Codex agents, which run the real CLIs in
+the conversation's sandbox ([architecture](/architecture/ai#claude-code-and-codex-agents)).
+
+`src/ai/vercelSdk/harnessAgent.ts` and `harnessAgentSession.ts`, exported from
+`@reintersect/effect/ai`, wrap the SDK's `HarnessAgent` and its session. `createSession` takes
+`sessionId`, `resumeFrom`, `continueFrom`, and `sandboxSession`. `stream` and `continueStream`
+require a `Scope` and tie the harness's abort signal to it, so closing the scope aborts the turn.
+`steer({ session, text })` calls the SDK's experimental steer. The session exposes `sessionId`,
+`isResume`, `hasUnfinishedTurn()`, and `detach` and `destroy` as Effects. Every failure is an
+`AiGenerationError`. `stream` does not fail when the turn fails: the failure
+arrives as an `error` part, which the worker classifies. The old `promptTurn`, `continueTurn`, and
+`suspendTurn` helpers are gone.
+
+`@reintersect/effect/ai/harness` (`src/ai/harness/`) owns the adapters:
+
+| Export | Purpose |
+| --- | --- |
+| `HarnessKind` | `claudeCode` or `codex`: every `ConversationType` except `reintersect`. |
+| `HarnessAdapters`, `HarnessAdaptersLive` | The tag whose `build(BuildHarnessOptions)` returns a `BuiltHarness` (`{ harness, headers }`). Claude Code is `createClaudeCode` with `CLAUDE_CODE_OAUTH_TOKEN`, the effort, `forwardSubagentText`, and an empty `BRIDGE_CHANNEL_TOKEN` for the CLI; Codex is `createCodex` with `CODEX_API_KEY`, `OPENAI_BASE_URL` set to the Codex backend, a shell environment policy that inherits everything except the bridge token, `CODEX_API_KEY`, and `AI_GATEWAY_API_KEY`, and the `ChatGPT-Account-ID` header when the account id is known. Callers always pass `port: HARNESS_BRIDGE_PORT`, because the adapters otherwise take the sandbox's first port, the preview gateway. The worker's fixture harness replaces this layer in tests and end-to-end runs. |
+| `harnessBootstraps` | The pinned bootstrap recipe per kind, decoded from `claudeCodeBootstrap.json` and `codexBootstrap.json`. `build` returns it from `getBootstrap`. |
+| `classifyHarnessFailure({ error, provider })` | Maps bridge error text onto the existing `AIProviderCause` leaves (overloaded, credentials rejected, usage limit, billing, rate limited, unavailable, request rejected) by status code and wording, and anything else onto `AiMessageStreamOpaqueCause`. |
+
+The worker is a Bun-compiled binary, so the adapters' habit of reading their bridge files from
+`import.meta.url` at runtime would fail. `pnpm --filter @reintersect/effect harness:bootstrap`
+(`scripts/generateHarnessBootstrap.ts`) captures each adapter's recipe instead: its `bridge.mjs`, a
+`package.json` pinned to our CLI versions (`CLAUDE_CODE_VERSION` and `CLAUDE_AGENT_SDK_VERSION` in
+`src/ai/adapters/claudeCode/constants.ts`, `CODEX_CLIENT_VERSION` in the Codex credentials adapter:
+Claude Code `2.1.284`, Agent SDK `0.3.284`, Codex `0.159.0`), the matching `pnpm-workspace.yaml`,
+and a lockfile made with the sandbox's pnpm version (`install --lockfile-only`), written as JSON next
+to `bootstrap.ts`. Those constants are the one source of truth for the versions the sandbox runs and
+the transports mirror. The sandbox image's pnpm refuses packages published less than a day ago even
+on a frozen install, so a pinned CLI version must be at least 24 hours old; the generator's second
+pass, a frozen install with that pnpm, fails when it is not. `bootstrap.test.ts` is the drift test:
+it fails when the recipe's bridge, file list, or commands no longer match the installed adapter, when
+the manifest does not carry the pins, or when the lockfile does not lock them. Re-run the generator
+after a CLI bump and after any adapter patch or adapter version change.
+
+The sandbox image prebakes both recipes, so a harness session finds the bootstrap marker and never
+installs a CLI ([sandbox image](/operations/sandbox-image#harness-clis-and-memory-hooks)).
+`harness:bootstrap` ends by running `harness:image` (`scripts/generateHarnessImageFiles.ts`), which
+rewrites `sandbox/harness/` from the committed recipes without resolving anything: one folder per
+recipe with its files, and `bootstraps.json` with each bootstrap directory under
+`/reintersect/.ai-sdk-harness/`, the folder name, the marker file name, and the commands. The marker
+comes from the library itself: the script runs `createHarnessSandboxTemplate(...).prepare` against an
+in-memory session whose `HOME` is `/reintersect` and records the `.bootstrap-<identity>.ok` it
+writes. A regenerated recipe therefore changes the image's manifest hash and tag, and
+`bootstrap.test.ts` also fails when `sandbox/harness/` no longer matches the recipes or the marker the
+library computes. `harness:image` runs on its own too, with no network.
+
+`patches/@ai-sdk__harness-codex@1.0.136.patch`, registered under the versioned
+`@ai-sdk/harness-codex@1.0.136` key in `pnpm-workspace.yaml`, changes the Codex adapter's bridge
+(`dist/bridge/index.mjs`) and its tool list (`dist/index.js`, `dist/index.d.ts`):
+
+| Change | Effect |
+| --- | --- |
+| Plans | A `turn/plan/updated` notification for the active turn becomes a provider-executed `update_plan` call with input `{ explanation?, plan: [{ step, status }] }` (`inProgress` becomes `in_progress`, unknown statuses are dropped) and the result `Plan updated`. `update_plan` joins `CODEX_BUILTIN_TOOLS` as a read-only tool. |
+| Command actions | Each shell call's `bash` input carries Codex's `commandActions` when there are any: `read`, `listFiles`, `search`, or `unknown`, each with its `command` and the optional `name`, `path`, and `query`. The `bash` input schema accepts them. |
+| Reasoning separators | A reasoning summary delta whose `summaryIndex` differs from the previous one starts with a blank line, so the streamed text matches the completed summary instead of running the parts together and repeating the tail. |
+
+The worker side of each change is under
+[AI: Inline media, Codex plans, and command actions](/architecture/ai#inline-media-codex-plans-and-command-actions).
+
+After any adapter patch or adapter version change, run
+`pnpm --filter @reintersect/effect harness:bootstrap` again. The sandbox never runs the installed
+package: it runs the `bridge.mjs` embedded in `claudeCodeBootstrap.json` or `codexBootstrap.json`.
+A patch that is not regenerated into that JSON never reaches the sandbox, and `bootstrap.test.ts`
+fails because the embedded bridge no longer matches the installed one. A version bump also leaves
+the versioned patch key unused, which fails the install with `ERR_PNPM_UNUSED_PATCH` until the
+patch is re-created for the new version.
+
+`src/errors/harness.ts` holds the worker's typed turn failures: `HarnessDisabledError`,
+`HarnessCredentialsMissingError` and `HarnessCredentialsStaleError` (each with `provider`),
+`HarnessSandboxUnavailableError`, and `HarnessSessionRestoreError` (with `provider`).
+`HarnessCredentialBrokerError` lives with the sandbox errors in `@reintersect/effect/services`.
+
+`agentHarnessesEnabled({ orgId, userId })` (`src/services/agentHarnessesFlag.ts`, exported from
+`@reintersect/effect/services`) is the rollout check the worker, the backend, and the circle agent
+share: true outside production (the `dev` constant), otherwise the PostHog `agent-harnesses` flag
+for the user with the `organization` group, and false when the evaluation fails.
+`UserModelCredentials.isListedFixtureModel(modelId)` tells the worker a model id is one of
+`FIXTURE_MODEL_DETAILS`, which include `fixture:codex` on `OpenAICodex`.
 
 ### Composio
 
@@ -2676,8 +2842,8 @@ a subpath entrypoint because it must stay importable without the server-capable 
 `@reintersect/decisions` and `@reintersect/agent-memory` both build on it; Decisions re-exports it
 from its transport module for its own callers.
 
-`src/utils/redactSecrets.ts` is the shared output scrubber behind sandbox command output and agent
-memory extraction. `redactExactValues(value, sensitiveValues)` replaces known configured values;
+`src/utils/redactSecrets.ts` is the shared output scrubber behind sandbox command output, agent
+memory extraction, and the Claude Code and Codex stream. `redactExactValues(value, sensitiveValues)` replaces known configured values;
 its internal floor `EXACT_VALUE_MIN_LENGTH` (4) is the length below which a value is left alone,
 because a two- or three-character secret would blank out ordinary text. `redactSecrets(value, sensitiveValues)` adds
 the shape pass: `SECRET_KEY_NAME`
@@ -2686,6 +2852,12 @@ looks secret, so `DOCKER_HOST=unix:///var/run/docker.sock` survives while `GH_TO
 One exemption: a matched value that is a shell reference (`$VAR`, `"$VAR"`, or `'$VAR'`) is kept
 verbatim, because the reference is the useful part and it carries no secret. Both helpers are
 exported from `@reintersect/effect/utils`.
+
+`trailingSecretPrefixLength(value, sensitiveValues)` is the streaming companion: the length of the
+longest tail of `value` that is the start of one of the sensitive values (same length floor). A
+stream redactor holds that many characters back until the next chunk shows whether a secret
+completes across the boundary. The harness stream redactor and the harness task output reader in the
+worker share it.
 
 `src/utils/assetThumbnailToken.ts` exports `assetThumbnailToken`, `verifyAssetThumbnailToken`, and
 `assetThumbnailPath` for signed thumbnail URLs; see [Files and assets](/architecture/files#thumbnails).

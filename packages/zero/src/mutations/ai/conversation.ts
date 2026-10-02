@@ -4,6 +4,7 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { ownedAgentConversationById, writableAgentConversationById } from "#helpers/index";
+import { guardAgentModel } from "./agentLock.ts";
 
 const writableConversationInReplica = Effect.fn("ai.writableConversationInReplica")(
   function* (options: { id: string; memberId: string }) {
@@ -13,9 +14,9 @@ const writableConversationInReplica = Effect.fn("ai.writableConversationInReplic
       builder.memberAgentConversation.where("id", "=", options.id).one(),
     );
 
-    if (replicated == null) return false;
+    if (replicated == null) return Option.none();
 
-    yield* tx
+    const writable = yield* tx
       .run(
         writableAgentConversationById(
           { memberId: options.memberId },
@@ -24,7 +25,7 @@ const writableConversationInReplica = Effect.fn("ai.writableConversationInReplic
       )
       .pipe(Effect.andThen(Option.fromNullable));
 
-    return true;
+    return Option.some(writable);
   },
 );
 
@@ -91,7 +92,14 @@ export const aiConversationClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      if (!(yield* writableConversationInReplica({ id, memberId }))) return;
+      const conversation = yield* writableConversationInReplica({ id, memberId });
+
+      if (Option.isNone(conversation)) return;
+
+      yield* guardAgentModel({
+        conversationType: conversation.value.conversationType,
+        modelProvider,
+      });
 
       yield* tx.mutate.memberAgentConversation.update({ id, modelProvider, modelId });
     }),
@@ -108,7 +116,7 @@ export const aiConversationClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      if (!(yield* writableConversationInReplica({ id, memberId }))) return;
+      if (Option.isNone(yield* writableConversationInReplica({ id, memberId }))) return;
 
       yield* tx.mutate.memberAgentConversation.update({ id, reasoningEffort });
     }),

@@ -11,6 +11,7 @@
   import type { ConversationCore } from "./conversationCore.svelte";
   import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
   import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
+  import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
@@ -235,6 +236,9 @@ The terminal now takes the surface of the card it sits in, and selection still r
     reactionsEnabled: true,
     feedbackApi: { clear: () => Promise.resolve(), set: () => Promise.resolve() },
     turnRewrite: { regenerate: () => undefined, retryReply: () => undefined },
+    conversationType: "reintersect",
+    agentLocked: true,
+    capabilities: AGENT_CAPABILITIES.reintersect,
   } as unknown as ConversationCore);
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

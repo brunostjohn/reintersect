@@ -1,3 +1,4 @@
+import type { TerminalDimensions } from "@reintersect/effect/codingTerminal";
 import type { TerminalSurfaceOptions } from "./types.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -18,6 +19,7 @@ export class TerminalSurface {
   readonly terminal: Terminal;
   readonly #node: HTMLElement;
   readonly #fitAddon = new FitAddon();
+  readonly #fixed: TerminalDimensions | undefined;
   readonly #onMeasured: () => void;
   readonly #subscriptions: ReadonlyArray<{ dispose: () => void }>;
   readonly #observer: ResizeObserver;
@@ -26,7 +28,7 @@ export class TerminalSurface {
   #fitFrame = 0;
 
   constructor(options: TerminalSurfaceOptions) {
-    const { node } = options;
+    const { node, fixed } = options;
     const terminal = new Terminal({
       cursorBlink: true,
       fontFamily: TERMINAL_FONT_FAMILY,
@@ -36,14 +38,16 @@ export class TerminalSurface {
       scrollOnUserInput: true,
       scrollback: 10_000,
       theme: resolveTerminalTheme(node),
+      ...fixed,
     });
 
     this.terminal = terminal;
     this.#node = node;
+    this.#fixed = fixed;
     this.#onMeasured = options.onMeasured;
 
     terminal.attachCustomKeyEventHandler(options.onKey);
-    terminal.loadAddon(this.#fitAddon);
+    if (fixed === undefined) terminal.loadAddon(this.#fitAddon);
     terminal.open(node);
 
     this.#subscriptions = [
@@ -52,7 +56,7 @@ export class TerminalSurface {
       terminal.onResize(options.onResize),
     ];
     this.#observer = new ResizeObserver(() => this.scheduleFit());
-    this.#observer.observe(node);
+    if (fixed === undefined) this.#observer.observe(node);
   }
 
   get measured() {
@@ -75,7 +79,13 @@ export class TerminalSurface {
     });
   }
 
+  setInputEnabled(enabled: boolean) {
+    this.terminal.options.disableStdin = !enabled;
+    this.terminal.options.cursorBlink = enabled;
+  }
+
   scheduleFit() {
+    if (this.#fixed !== undefined) return this.#markMeasured();
     if (this.#fitFrame !== 0) return;
 
     this.#fitFrame = requestAnimationFrame(() => {
@@ -85,6 +95,8 @@ export class TerminalSurface {
   }
 
   fitNow() {
+    if (this.#fixed !== undefined) return this.#markMeasured();
+
     const { terminal } = this;
     const node = this.#node;
     const proposed = this.#fitAddon.proposeDimensions();
@@ -97,6 +109,10 @@ export class TerminalSurface {
     const fittedRows = Math.max(1, Math.floor(rows));
     if (terminal.cols !== cols || terminal.rows !== fittedRows) terminal.resize(cols, fittedRows);
 
+    this.#markMeasured();
+  }
+
+  #markMeasured() {
     if (this.#measured) return;
 
     this.#measured = true;

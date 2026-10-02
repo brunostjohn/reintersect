@@ -15,6 +15,7 @@ export * from "./connectorReferences";
 export * from "./connectorResourceProjection";
 export * from "./connectorResources";
 export * from "./connectorTools";
+export * from "./conversationType";
 export * from "./customEmoji";
 export * from "./embeds";
 export * from "./externalReferences";

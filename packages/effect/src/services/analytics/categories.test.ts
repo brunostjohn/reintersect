@@ -36,6 +36,14 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
     BackendAnalyticsEventProperties["agent_conversation_compacted"]["reason"]
   >();
   expectTypeOf<string>().not.toExtend<
+    NonNullable<BackendAnalyticsEventProperties["circle_agent_turn_completed"]["failure_reason"]>
+  >();
+  expectTypeOf<string>().not.toExtend<
+    NonNullable<
+      BackendAnalyticsEventProperties["circle_agent_turn_completed"]["agent_unavailable_reason"]
+    >
+  >();
+  expectTypeOf<string>().not.toExtend<
     BackendAnalyticsEventProperties["agent_history_event_skipped"]["reason"]
   >();
   expectTypeOf<string>().not.toExtend<

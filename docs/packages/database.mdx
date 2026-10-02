@@ -48,9 +48,13 @@ Package exports include:
   the kitchen-sink variant manifest, shared by `prisma db seed` and the load generators; also the
   `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
   serialization (`scriptToSSEBody`, `drainScriptChunks`) and positional transcript alignment
-  (`scriptRequestTranscript`) shared by the dashboard agent devtools and Playwright fixtures
+  (`scriptRequestTranscript`) shared by the dashboard agent devtools and Playwright fixtures; and
+  the captured Claude Code and Codex turns as typed part arrays
+  ([Harness fixtures](#harness-fixtures))
 - `@reintersect/database/agentTranscript`: the pure fold that turns an assistant reply's parts into
-  the [transcript tier](#agent-transcript-tiers) rows, with its key helpers and part predicates
+  the [transcript tier](#agent-transcript-tiers) rows, with its key helpers and part predicates,
+  and the classifiers and parsers for Claude Code and Codex parts
+  ([Harness parts in the transcript](#harness-parts-in-the-transcript))
 - `@reintersect/database/agentTranscript/prisma`: the server-only Prisma adapters for those rows
   (create and update mappers, includes, reassembly, and the direct-write helpers)
 - `@reintersect/database/localModelCredentials`: `readLocalModelCredentials`, a plain async reader
@@ -189,15 +193,16 @@ delete, so deleting a `VideoAsset` removes its cues and reactions. `VideoAsset` 
 ## Agent conversation tasks
 
 `MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background
-work a conversation owns, whatever started it. `kind` is `AgentTaskKind` (`Command` or
-`RepositorySetup`); `state` is `AgentTaskState` (`Running`, `Completed`, `Failed`, `Cancelled`, or
-`Lost`). It links optionally to the command it wraps (`commandId`, unique, `SetNull`), to the
-repository it set up (`repositoryId`), and to the member who started it
-(`initiatedByMemberId`, relation `AgentTaskInitiatedBy`), and it stores a bounded `summary`,
-`startedAt`, and `finishedAt`. Indexes cover `(conversationId, state)`,
-`(continuationState, finishedAt)`, `(repositoryId, kind, state)`, and `initiatedByMemberId`.
-Prisma's generated constraint names are overridden with explicit `AgentTask_*` maps because the
-model name is long enough for PostgreSQL's 63-byte identifier limit to truncate and collide.
+work a conversation owns, whatever started it. `kind` is `AgentTaskKind` (`Command`,
+`RepositorySetup`, or, for harness conversations, `Subagent` and `BackgroundCommand`); `state` is
+`AgentTaskState` (`Running`, `Completed`, `Failed`, `Cancelled`, or `Lost`). It links optionally
+to the command it wraps (`commandId`, unique, `SetNull`), to the repository it set up
+(`repositoryId`), and to the member who started it (`initiatedByMemberId`, relation
+`AgentTaskInitiatedBy`), and it stores a bounded `summary`, `startedAt`, and `finishedAt`. Indexes
+cover `(conversationId, state)`, `(continuationState, finishedAt)`, `(repositoryId, kind, state)`,
+and `initiatedByMemberId`. Prisma's generated constraint names are overridden with explicit
+`AgentTask_*` maps because the model name is long enough for PostgreSQL's 63-byte identifier limit
+to truncate and collide.
 
 The continuation columns moved here with it. `continuationState`, `continuationClaimId`,
 `continuationClaimedAt`, and `continuationConsumedAt`, and the
@@ -214,9 +219,11 @@ published preview was started with personal environment variables, which is what
 authorization reads before letting anyone but the sole participant through.
 
 `MemberAgentConversationPanelTab` stores each member's side-panel tabs for a conversation (`kind`
-is `AgentConversationPanelTabKind`, currently only `terminal`; `position` is a fractional index like
-`MemberFavourite.position`). Its constraint and index names use explicit `PanelTab_*` maps for the
-same 63-byte reason as `AgentTask_*`. The sandbox row gained two nullable columns for the terminal:
+is `AgentConversationPanelTabKind`: `terminal`, `activity`, `subagent`, or `commandTerminal`;
+`position` is a fractional index like `MemberFavourite.position`). `targetId` has no foreign key:
+it names the task a `subagent` tab shows or the coding command a `commandTerminal` tab attaches
+to. Its constraint and index names use explicit `PanelTab_*` maps for the same 63-byte reason as
+`AgentTask_*`. The sandbox row gained two nullable columns for the terminal:
 `terminalIdleUntil` is the idle lease that open terminals renew, mirroring `previewIdleUntil`, and
 `wakeFailedAt` durably records that the last wake attempt failed so the dashboard can say so after a
 reload. There is no separate terminal cap column: `previewMaxUntil` is already the runtime-session
@@ -227,6 +234,43 @@ message lookups, replacing the conversation-only index. Prisma records the key d
 represent PostgreSQL `NULLS FIRST` or `NULLS LAST`; migration
 `20261017120000_agent_assistant_message_order_index` keeps the explicit clauses matching Zero's
 ordering. Both sort fields are required, so null placement does not change stored-row order.
+
+Harness tasks are keyed by the harness's tool call: `toolCallId` is unique per conversation
+(`AgentTask_conversationId_toolCallId_key`; rows without one never collide), `assistantMessageId`
+names the assistant message that was current when the task started (after a steer split, the new
+segment's message), and `activity` holds its latest one-line progress. A subagent's transcript is appended to `MemberAgentConversationTaskPartChunk` (`parts`,
+PrismaJson `AgentTaskPartChunkParts`, an array of AI SDK UI message parts) and a background
+command's output to `MemberAgentConversationTaskOutputChunk` (`stream`, `content`, the same shape
+as `MemberAgentConversationCodingCommandOutputChunk`). Both are unique on `(taskId, cursor)`,
+cascade with the task, and are excluded from Zero sync; the dashboard pages them through backend
+routes instead.
+
+`MemberAgentConversationHarnessSession` holds one Claude Code or Codex session per conversation,
+keyed by `conversationId` (cascade) and excluded from Zero sync. `harnessSessionId` (a cuid, unique)
+is the id the harness session runs under and the value the sandbox's session marker must match;
+Start fresh session rotates it. The row also stores the harness's opaque `resumeState` (PrismaJson
+`HarnessResumeState`), the `instructions` and `toolSpecs` (PrismaJson `HarnessToolSpecs`) frozen at
+the first turn, the `deliveredThrough` event `sortPath` cursor, the `contextDigest` of the last
+context block sent, and the `backupKey` and `backupAt` of the latest native session backup. The
+payload types live in `src/agentHarness.ts`. During a turn the row also carries the agent recall
+token: `recallTokenHash` (the SHA-256 of the token, unique as `HarnessSession_recallTokenHash_key`),
+`recallTokenMemberId` (a plain member id with no relation), and `recallTokenExpiresAt`, all cleared
+when the turn ends; see [Agent recall tokens](/architecture/mcp#agent-recall-tokens). Writes go through the worker's `HarnessSessions`
+service, which the backend's session reset route also uses, and sandbox teardown deletes the row;
+see [Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents).
+
+`MemberAgentConversation.conversationType` (`ConversationType`: `reintersect`, `claudeCode`,
+`codex`) is now required with default `reintersect`: it says which agent runs the conversation and
+never changes after creation. `MemberAgentConversationCodingCommand.interactive` (default `false`)
+records that a command was started with `interactive`, which runs it in a PTY; the dashboard only
+offers to attach a terminal to a running interactive command.
+
+Migration `20261020120000_agent_harnesses` carries all of this: the new enum values, the
+`conversationType` backfill and `NOT NULL`, the task, panel tab, and command columns, the three new
+tables, and the drop of the unused resume-state column the conversation row used to carry, which
+the session table replaces. A job queued before the deploy without `conversationType` on its payload
+fails to decode in the new worker; see
+[Deploy follow-ups](/operations/deployment#deploy-follow-ups).
 
 ## Agent transcript tiers
 
@@ -271,18 +315,21 @@ code can import it. It exports the row and summary types from `src/agentTranscri
   part closes the open span as its own `text`, `error`, `update` or `outcome` segment. Every other
   part becomes an item of the current span: a `step-start` marker or a chain part opens or extends
   the span's chain, and a part that is not a chain part (the marker itself, an empty settled
-  reasoning part, a hidden coding tool) is a hidden item. `foldStep({ boundary, parts })` folds the
-  parts after a `FoldBoundary`, the resumable state of a partial fold, and returns the next boundary.
-  The empty starting boundary and the helper that puts a fold's closers and items back in part order
-  stay inside the module.
+  reasoning part, a hidden coding tool, a hidden harness tool) is a hidden item. A Codex
+  `fileChange` covered by an earlier `apply_patch` is also hidden
+  ([Harness parts in the transcript](#harness-parts-in-the-transcript)).
+  `foldStep({ boundary, parts })` folds the parts after a `FoldBoundary`, the resumable state of a
+  partial fold, and returns the next boundary. The empty starting boundary and the helper that puts
+  a fold's closers and items back in part order stay inside the module.
 - Keys. `transcriptSegmentKey(messageId, anchor)` is the dashboard's segment row key,
   `transcriptItemId(messageId, partIndex)` is the item id, and `transcriptChildId` and
   `transcriptChildSortPath` derive a segment's child event id and sort path from its turn event
   (see [Agent conversation events](/architecture/ai#agent-conversation-events)).
   `TRANSCRIPT_FOOTER_ANCHOR` is 2,147,483,647.
 - Part predicates. `isErrorPart`, `isProgressUpdatePart`, `isTaskOutcomePart` and `isChainPart`
-  are the fold's classifiers; `getReasoningHeading` and
-  `startsWithReasoningHeading` read a reasoning part's leading `**Heading**` line.
+  are the fold's classifiers; `getReasoningHeading` and `startsWithReasoningHeading` read a
+  reasoning part's leading `**Heading**` line. `isChainPart` asks `isHarnessChainPart` about any
+  part that is not a coding tool, a reasoning part or one of our own chain tools.
 - Tool names. `CODING_TOOL_NAMES`, `BROWSER_TOOL_NAMES` and `RETIRED_CODING_TOOL_NAMES` with their
   types, which `@reintersect/background-jobs/ai/codingToolNames` re-exports.
 
@@ -290,39 +337,44 @@ Its projections fill the JSON columns:
 
 - `projectItemPreview(item)` builds an item's `preview`. A hidden item keeps only its `type`; a
   reasoning item keeps its truncated heading, state and timing; a tool item keeps its call id, state,
-  timing, approval and a slim per-tool input and output. `hasDetail` says whether the detail row holds
-  more than the preview. Long strings are truncated to 512 characters, with two exceptions. A
-  pending `multiChoice` (input available, no output) keeps its question set whole, because each
-  answer echoes its question title exactly, so it is exempt from the 4KB preview budget. Cited web
-  source URLs are also kept whole so their links still open; sources whose URL is over 2048
-  characters are dropped.
+  timing, approval and a slim per-tool input and output. A tool preview's `type` is `tool-<name>` or
+  `dynamic-tool`, and a `dynamic-tool` preview also keeps its `toolName`. `hasDetail` says whether
+  the detail row holds more than the preview. Long strings are truncated to 512 characters
+  (`PREVIEW_COMMAND_MAX_LENGTH` exports that length for commands), with two exceptions. A pending
+  `multiChoice` (input available, no output) keeps its question set whole, including each
+  question's `multiSelect` flag, because each answer echoes its question title exactly, so it is
+  exempt from the 4KB preview budget. Cited web source URLs are also kept whole so their links
+  still open; sources whose URL is over 2048 characters are dropped.
 - `summarizeChain({ segment, items, timing, chainOrdinal })` builds a chain's `summary`: `complete`,
   the step range, `chainOrdinal`, the visible `itemCount`, connector `toolCalls` counted per slug,
-  newly `connectedSlugs`, the answered `questionCount`, and `startedAt`, `finishedAt` and `durationMs`
-  from the message's step timing.
+  newly `connectedSlugs`, the answered `questionCount`, the optional `subagentCount` and
+  `webSearchCount` of a harness chain, and `startedAt`, `finishedAt` and `durationMs` from the
+  message's step timing.
 - `summarizeTranscript({ fold })` builds the message's `transcriptSummary`: part and step counts,
   `lastSegment`, `chainCount` (the number of chain segments), the unanswered `multiChoice` and
   `createConnection` calls in `pendingClientTools`, the last `outcome` and `latestProgress`, web
   search `citations`, and the `inlineAttachmentIds` that text parts reference. `latestActivity`
   (`TranscriptLatestActivity`) is the last settled chain part, a finished reasoning part or a tool
-  call with a settled output, as `{ partIndex, preview }` with the item's slim reasoning or tool
-  preview, or `null` before any step settles. Its `partIndex` and `latestProgress.anchor` share the
-  message's part index, so a reader shows whichever is newer, as the post view's run cards do while
-  they are not watching the stream. `fileChangeFingerprints` carries the fold boundary's
-  fingerprints of the file changes already shown, so a live fold resumed from the persisted prefix
-  keeps hiding repeated edits. `facts`
+  call (a `tool-` part or a `dynamic-tool` part) with a settled output, as `{ partIndex, preview }`
+  with the item's slim reasoning or tool preview, or `null` before any step settles. Its
+  `partIndex` and `latestProgress.anchor` share the message's part index, so a reader shows
+  whichever is newer, as the post view's run cards do while they are not watching the stream.
+  `fileChangeFingerprints` carries the fold boundary's fingerprints of the file changes already
+  shown, and the `patch:` coverage keys of the Codex patches already seen, so a live fold resumed
+  from the persisted prefix keeps hiding repeated edits and covered `fileChange` parts. `facts`
   (`TranscriptFacts`) covers every chain: it merges their `toolCalls` per slug in first-call order,
-  dedupes their `connectedSlugs` in first-seen order and sums their `questionCount`, with the same
-  `summarizeFacts` helper that `summarizeChain` uses. `lastText` is the last text segment's text, trimmed and capped at 280
+  dedupes their `connectedSlugs` in first-seen order, sums their `questionCount` and counts
+  `subagentCount` and `webSearchCount`, with the same exported `summarizeFacts(items)` helper that
+  `summarizeChain` uses. `lastText` is the last text segment's text, trimmed and capped at 280
   characters with `…`, or `null` when the reply has no text segment. `lastSegment` is a
   `PersistedSegmentSummary` of the last outline segment before the footer: its `anchor`, `kind`,
   `complete` and step range, and for a chain a `summary` with the chain's own `startedAt` and its
   `chainOrdinal`.
-- `boundaryFromPersisted({ persistedSteps, persistedParts, lastSegment })` rebuilds the fold
-  boundary of the persisted prefix from the message row alone, so a live fold can resume with
-  `foldStep` where the tiers stop: the part and step counts, the next span's anchor, and the open
-  chain when `lastSegment` is an incomplete chain. It leaves `fileChangeFingerprints` empty. New live
-  chains are numbered from the summary's `chainCount`.
+- `boundaryFromPersisted({ persistedSteps, persistedParts, lastSegment, fileChangeFingerprints })`
+  rebuilds the fold boundary of the persisted prefix from the message row alone, so a live fold can
+  resume with `foldStep` where the tiers stop: the part and step counts, the next span's anchor, the
+  open chain when `lastSegment` is an incomplete chain, and a copy of the summary's
+  `fileChangeFingerprints`. New live chains are numbered from the summary's `chainCount`.
 
 The row builders turn a reply into neutral rows keyed by column name, with JSON columns holding plain
 values or `null` and no Prisma types or dates:
@@ -381,6 +433,171 @@ adapters and stays out of that barrel because it loads the Prisma client:
 
 `transcriptMessageData`, `insertTranscriptRows` and `toPrismaSegmentCreate` live in
 `src/agentTranscript/prismaWrite.ts` and are re-exported from the same entrypoint.
+
+### Harness parts in the transcript
+
+A Claude Code or Codex reply is persisted raw: its tool parts keep the CLI's own names
+(`tool-read`, `tool-bash`, `tool-apply_patch`, a `dynamic-tool` part for an MCP tool or Codex's
+`fileChange`) instead of the Reintersect coding tool names
+([AI: A harness turn, start to release](/architecture/ai#a-harness-turn-start-to-release)). The
+fold, the preview projection and the summaries therefore know those names
+(`src/agentTranscript/harnessTools.ts`, `codexPatch.ts`, `previewHarness.ts` and
+`previewHarnessFiles.ts`). The rules read the part alone, not the conversation's type, and the
+dashboard's live fold runs the same `foldStep` and `projectItemPreview`, so a live step and its
+persisted row agree.
+
+`harnessToolName(part)` is the name every rule keys on: the part type without its `tool-` prefix,
+or a `dynamic-tool` part's `toolName`, as an `Option`. Text, reasoning, `data-agentError`, host
+tools (persisted as `tool-<name>` under our own tool names) and harness questions (rewritten to
+`tool-multiChoice` by the worker) fold under the rules above.
+
+#### Which harness parts are visible
+
+`isChainPart` falls through to `isHarnessChainPart(part)` for a part that is not one of ours. Rules
+are checked in this order:
+
+| Part | Visible as a chain item |
+| --- | --- |
+| `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate` | Only when the call is `output-available` and its output carries a task list (`tasks`, each with a `subject` and a `status`). A task call without a list is hidden. |
+| `update_plan` | When its input decodes as a plan (`plan` entries with a `step` and a `status`), or once the call has left `input-streaming` and `input-available`. An unsettled call with no readable plan is hidden. |
+| A quiet tool, `HARNESS_QUIET_TOOL_NAMES`: `ToolSearch`, `TaskOutput`, `TaskStop`, `EnterPlanMode`, `ListMcpResources`, `ListMcpResourcesTool`, `ReadMcpResource`, `ReadMcpResourceTool`, `ReadMcpResourceDirTool`, `RefreshMcpTools`, `WaitForMcpServers` | Never. |
+| A `read` of Claude's own output (`readsOwnOutput`): a `file_path` under `/tmp/claude-…/` that is a task output file (`…/tasks/….output`) or a tool result file (`…/tool-results/…`) | Never. `isQuietHarnessPart` covers this row and the one above. |
+| `read` or `fileChange` in `input-streaming` | Not yet. The own-output rule and the coverage rule below need the complete input. |
+| Any other `dynamic-tool` part | Yes, unless it is a covered `fileChange` (below). |
+| A name in `HARNESS_CHAIN_TOOL_NAMES`: `read`, `write`, `edit`, `bash`, `glob`, `grep`, `webSearch`, `Agent`, `Task`, `WebFetch`, `Skill`, `NotebookEdit`, `ExitPlanMode`, `Monitor`, `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate`, `LSP`, `apply_patch`, `update_plan`, `view_image` | Yes. |
+| Any other `tool-` part with `providerExecuted: true` | Yes, so a CLI tool we have not named still shows. Host tools are not provider-executed, so they stay under our own rules. |
+| Anything else | No. |
+
+Apart from the cases above, the rules ignore the part's state, so a step is visible from its first
+streamed chunk. A hidden item is still written with its detail, and it does not count towards a
+chain's `itemCount`, so a trailing chain that holds only bookkeeping is dropped when the reply is
+sealed.
+
+Codex reports one edit twice: the `apply_patch` call, then a `fileChange` `dynamic-tool` part per
+file. `dedupeFileChanges` (`src/agentTranscript/fileChanges.ts`), which the fold runs on every item,
+hides the second report:
+
+- An `apply_patch` call past `input-streaming`, whose input is the patch envelope as a string, adds
+  coverage keys `patch:<event>:<path>` to the fold boundary's `fileChangeFingerprints`
+  (`codexPatchCoverageKeys`). `Add File` covers `create`, `Delete File` covers `delete`, and
+  `Update File` covers `modify`; an update with `Move to` covers `modify` and `delete` of the old
+  path and `modify` and `create` of the new one. A leading `./` is dropped from the path.
+- A later `fileChange` whose input decodes as `{ event, path }` (`codexFileChangeOf`) is folded
+  hidden when a key covers it (`coversFileChange`): the same event, and the same path or one path
+  ending with the other at a `/` boundary, so a relative and an absolute spelling of one file
+  match.
+
+Coverage only runs forward: a `fileChange` that arrives before its patch, or without one, stays
+visible. Because the keys sit in `fileChangeFingerprints`, they travel in the message's
+`transcriptSummary` and in every fold boundary, so the worker's step cache and a live fold resumed
+with `boundaryFromPersisted` keep hiding a covered `fileChange` across a step or a reconnect.
+
+#### Harness previews
+
+`projectItemPreview` looks for a tool's slim payload in order: the coding tools
+(`previewCoding.ts`), our own chain tools by part type (`previewConnectors.ts`), then
+`harnessToolPayload({ name, source })` by harness tool name. Strings are truncated to 512
+characters, and `hasDetail` is `false` only when the preview holds everything the part does.
+
+| Tool | Input kept | Output kept |
+| --- | --- | --- |
+| `bash` | `command` (unwrapped with `unwrapShellCommand`, then truncated), `description`, `run_in_background`, and Codex's `commandActions` (`type`, `command`, `name`, `path`, `query`) | `exitCode`, `status`, `interrupted`, `isImage`, `backgroundTaskId`. No `stdout`, `stderr` or `output`. |
+| `read`, `view_image` | `file_path`, `path`, `offset`, `limit` | `type` and `file` (`filePath`, `numLines`, `startLine`, `totalLines`). No file content. |
+| `glob`, `grep` | `pattern`, `path`, `glob` | `numFiles`, `numLines`, `mode` |
+| `write`, `edit`, `NotebookEdit` | `file_path`, `notebook_path`, `edit_mode` | `type`, `filePath`, and a derived `changes` list of `{ path, status, additions, deletions }`. No content, `structuredPatch` or `originalFile`. |
+| `apply_patch` | The envelope string becomes `files`, a list of `{ operation, path, movePath, additions, deletions }` from `parseCodexPatch`: the first 12, with `filesTruncated: true` beyond that | `{ exitCode }` read from a leading `Exit code: N` line, otherwise `{}` |
+| `fileChange` (`dynamic-tool`) | `event`, `path` | `event`, `path` |
+| `webSearch` | `query` | `type`, `query`, and `sources`, a list of `{ url, title }` found up to four levels deep in the output, deduplicated by URL, without URLs over 2048 characters: the first 10, with `sourcesTruncated: true` beyond that |
+| `WebFetch` | `url`, `prompt` | `{}` |
+| `Agent`, `Task` | `description`, `subagent_type`, `run_in_background` | `status`, `isAsync`, `agentId`. No prompt or result. |
+| `update_plan` | `explanation` and `plan` (`step`, `status`) | `{}` |
+| `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate` | `{}` | `tasks` (`subject`, `status`, `activeForm`): the first 20, with `tasksTruncated: true` beyond that |
+| `ExitPlanMode` | `plan` | `plan` |
+| `Skill` | `skill` | `{}` |
+| `Monitor` | `description`, `command`, `ws.url` | `{}` |
+| Any other visible harness tool (`LSP`, an MCP `dynamic-tool` part, an unnamed provider-executed tool) | None | None |
+
+The last row's preview is `{ type, toolName, toolCallId, state, errorText, hasDetail: true }`, with
+`toolName` and `errorText` only when the part has them. A hidden item's preview is
+`{ type, hidden: true, hasDetail: true }`. An input or output is only present when the part has
+one, so `{}` above means the key exists and is empty.
+
+Three rows derive fields rather than copy them:
+
+- **`bash`.** `commandActions` are kept only when the unwrapped command is shorter than
+  `PREVIEW_COMMAND_MAX_LENGTH` (512, the length a preview truncates at). The dashboard turns a
+  command that only reads into read, list and search rows, and it needs the whole command to do
+  that, so a preview of a longer command carries neither the full command nor its actions and the
+  dashboard keeps it a command on both the preview and the detail.
+- **`write`, `edit`, `NotebookEdit`.** `changes` appears once the call has an output and holds one
+  entry with `status` `created` or `modified`. A `write` is `created` with the content's line count
+  for `type: "create"`, otherwise `modified` with the `structuredPatch` line counts. An `edit` uses
+  its output's `structuredPatch` when it has hunks, and otherwise the line counts of the input's
+  `old_string` and `new_string`. A `NotebookEdit` is `modified`, counting `new_source` lines only
+  for `edit_mode: "insert"`.
+- **`apply_patch`.** `additions` and `deletions` count the `+` and `-` lines of each file's
+  section. A non-zero `exitCode` is how a reader tells a failed patch from an applied one.
+
+One change outside the harness payloads serves the same turns: a pending `multiChoice` preview keeps
+each question's `multiSelect` flag, so a multi-select question from Claude Code or Codex renders as
+multi-select before its detail loads.
+
+#### Harness facts in summaries
+
+`summarizeFacts(items)`, exported and shared by `summarizeChain` and `summarizeTranscript`, counts
+two more facts over the visible items:
+
+- `subagentCount`: the `tool-Agent` and `tool-Task` calls.
+- `webSearchCount`: the `tool-webSearch` calls, the CLI's own web search.
+
+Both are optional on `TranscriptFacts` and left out when zero, so the summary of a chain without
+them is unchanged. They appear on each chain's `summary` and on the message's
+`transcriptSummary.facts`. `latestActivity` accepts a settled `dynamic-tool` part as well as a
+`tool-` part, so an MCP call or an uncovered `fileChange` can be the latest activity; its preview
+is the same slim preview as the item's.
+
+#### Harness helpers
+
+The dashboard normalises harness items for rendering
+([Harness steps in the transcript](/apps/dashboard#harness-steps-in-the-transcript)) and imports
+the parsers from here, so it reads a command or a patch the same way the preview projection did:
+
+- Classification. `harnessToolName`, `isHarnessChainPart`, `isQuietHarnessPart`, `readsOwnOutput`,
+  `isDynamicToolPart`, `DYNAMIC_TOOL_PART_TYPE`, `HARNESS_CHAIN_TOOL_NAMES` and
+  `HARNESS_QUIET_TOOL_NAMES`, with the types `HarnessChainToolName`, `HarnessQuietToolName` and
+  `HarnessPartShape`.
+- Shell commands. `unwrapShellCommand(command)` strips a `/bin/sh -lc '…'` or `"…"` wrapper (also
+  `bash` and `zsh`) and undoes its quoting, and returns any other command unchanged.
+  `commandReads(input, command)` takes a `bash` input and its unwrapped command and returns the
+  reads the command stands for, as an `Option` of a non-empty `ShellRead` list (`read` with a
+  `path`, `search` with an optional `query` and `path`, `list` with an optional `path`). When the
+  input has `commandActions` they decide: `read`, `listFiles` and `search` map across, and any
+  `unknown` action, or a `read` naming no file, returns none. Otherwise `parseShellReads(command)`
+  parses the command conservatively; its accepted pipelines are listed with the dashboard's steps.
+- Codex patches. `codexPatchSections(envelope)` splits an `apply_patch` envelope at its
+  `*** Add File:`, `*** Delete File:` and `*** Update File:` headers into
+  `{ operation, path, movePath, lines }`, leaving the envelope markers and the `*** Move to:` line
+  out of `lines`. `parseCodexPatch(envelope)` returns each file with `additions` and `deletions`
+  instead of its lines. `codexPatchCoverageKeys`, `codexFileChangeOf` and `coversFileChange` are
+  the coverage rule above.
+- Diff stats. `diffLineStats(lines)` counts the lines starting with `+` and `-`,
+  `structuredPatchStats(hunks)` does so over Claude's `structuredPatch` hunks (the
+  `StructuredPatchHunk` schema), `replacementStats(before, after)` counts the lines of each side,
+  and `contentLines(content)` splits content into lines without a trailing empty one.
+- `PREVIEW_COMMAND_MAX_LENGTH`, the length a preview truncates a command at.
+
+#### Harness fixtures
+
+`@reintersect/database/agentFixtures` exports captured harness turns as typed part arrays
+(`src/agentFixtures/harness.ts`), shared by the fold, preview and summary tests here and by the
+dashboard's harness tests and stories:
+
+| Export | Holds |
+| --- | --- |
+| `HARNESS_CLAUDE_TURN_PARTS` | A Claude Code turn: a `write`, a `read`, `bash` calls, an `edit`, reasoning and text, and a quiet `ToolSearch` that must fold hidden. |
+| `HARNESS_CODEX_TURN_PARTS` | A Codex turn: two `apply_patch` calls, each followed by the `fileChange` it covers, shell `bash` calls, reasoning and text. |
+| `HARNESS_CLAUDE_ACTIVITY_PARTS` | A background `bash` with a `backgroundTaskId`, a background `Agent` call, and a `read` of the task's own output file that must fold hidden. |
+| `HARNESS_PENDING_MULTI_SELECT_PART` | A pending `tool-multiChoice` whose second question is `multiSelect`. |
 
 ## Prisma schema layout
 
@@ -916,7 +1133,11 @@ and `ASSET_SOURCES`. Whole groups stay behind:
 - MCP and OAuth provider state: `OAuthApplication`, `OAuthAccessToken`, `OAuthConsent`,
   `McpWorkspaceSelection`.
 - Telemetry and raw command output: `SearchQuery`, `UserWebPushSubscription`, sandbox secrets,
-  coding command environments, and `MemberAgentConversationCodingCommandOutputChunk`.
+  coding command environments, `MemberAgentConversationCodingCommandOutputChunk`, and
+  `MemberAgentConversationTaskOutputChunk`.
+- Harness sessions: `MemberAgentConversationHarnessSession`. Its `resumeState` carries the bridge
+  token for a live harness session and its `backupKey` names a production object, so neither is
+  useful or safe locally; a restored harness conversation starts a fresh session.
 - Backfill execution state: `BackfillRun`, `BackfillRunItem`, and `BackfillRunEvent`. Runs may span
   workspaces and must not be restored into a local worker for recovery.
 - Derived file rows: `FileUploadDerivative` and `VideoAssetTranscriptCue`. `VideoAsset` and
@@ -929,8 +1150,8 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
   `subscription` (the status stays so paid gates still behave), `organization.metadata`, and the ban
   columns are null. `emailVerified` becomes true, `twoFactorEnabled` false, `normalizedEmail` is
   recomputed, and `invitation.email` becomes `invite-<id>@example.invalid`.
-- Harness state: `MemberAgentConversation.harnessState`, `ongoingStreamId`, and the generation
-  request columns are null.
+- Stream state: `MemberAgentConversation.ongoingStreamId` and the generation request columns are
+  null. Harness sessions are not exported at all (see above).
 - Provider session ids: sandbox, preview, repository, and command rows get `snapshot-<id>`
   placeholders that keep their unique constraints, `githubInstallationId` becomes `snapshot`,
   sandbox state `Expired`, and preview state `Stopped`.
@@ -942,7 +1163,8 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
   reset to `Disabled` with a null `continuationClaimId`, `continuationClaimedAt`, and
   `continuationConsumedAt`, and a `Running` task becomes `Lost`. Nothing survives the export to
   finish that work, so a restored workspace reads it as a task that stopped reporting rather than as
-  one still waiting for a continuation turn.
+  one still waiting for a continuation turn. `MemberAgentConversationTaskPartChunk` rows follow
+  their exported tasks, so a restored subagent keeps its transcript.
 
 Two guards run alongside: a column whose name matches `/token|secret|password|apikey|encrypted/i`
 aborts its table, and every emitted line is matched against `SECRET_PATTERNS`, the GitHub, GitLab,

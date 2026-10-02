@@ -35,6 +35,9 @@
     {#if question?.subtitle}
       <p class="text-muted-foreground text-sm">{question.subtitle}</p>
     {/if}
+    {#if question?.multiSelect}
+      <p class="text-muted-foreground text-[13px]">{m.agents_multi_choice_multi_select_hint()}</p>
+    {/if}
   </div>
   <div class="text-muted-foreground -mr-1 flex shrink-0 items-center gap-1">
     {#if questionCount > 1}

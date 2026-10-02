@@ -13,6 +13,7 @@ describe("buildStartGenerationArgs", () => {
   it("builds start args and a sending receipt for a new message", () => {
     const { start, receipt } = buildStartGenerationArgs({
       conversationId: "conversation-1",
+      conversationType: "claudeCode",
       content,
       model,
       attachmentIds: ["file-1"],
@@ -26,6 +27,7 @@ describe("buildStartGenerationArgs", () => {
     });
     expect(start).toMatchObject({
       conversationId: "conversation-1",
+      conversationType: "claudeCode",
       startedAt: 5000,
       modelProvider: "OpenAICodex",
       modelId: "gpt-5",
@@ -39,6 +41,7 @@ describe("buildStartGenerationArgs", () => {
     expect(receipt).toStrictEqual({
       id: start.userMessage.id,
       conversationId: "conversation-1",
+      conversationType: "claudeCode",
       message: {
         id: start.userMessage.id,
         role: "user",
@@ -53,6 +56,7 @@ describe("buildStartGenerationArgs", () => {
   it("keeps a caller-provided message id", () => {
     const { receipt, start } = buildStartGenerationArgs({
       conversationId: "conversation-1",
+      conversationType: "reintersect",
       content,
       model,
       attachmentIds: [],
@@ -64,5 +68,7 @@ describe("buildStartGenerationArgs", () => {
     expect(receipt.id).toBe("message-1");
     expect(start.userMessage.id).toBe("message-1");
     expect(start.attachmentIds).toStrictEqual([]);
+    expect(start.conversationType).toBe("reintersect");
+    expect(receipt.conversationType).toBe("reintersect");
   });
 });

@@ -15,6 +15,12 @@
 
 <Story name="Error, recovered" args={{ scene: "recovered" }} />
 
+<Story name="Error, Claude Code" args={{ scene: "harnessError" }} />
+
+<Story name="Error, session lost" args={{ scene: "sessionLost" }} />
+
+<Story name="Error, session lost, read-only" args={{ scene: "sessionLostReadOnly" }} />
+
 <Story name="Progress update" args={{ scene: "update" }} />
 
 <Story name="Outcome, complete" args={{ scene: "complete" }} />

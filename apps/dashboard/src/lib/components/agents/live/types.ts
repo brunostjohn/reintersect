@@ -90,7 +90,12 @@ export interface LiveItem {
 
 export type LiveChainCounts = Pick<
   TranscriptChainSummary,
-  "itemCount" | "toolCalls" | "connectedSlugs" | "questionCount"
+  | "itemCount"
+  | "toolCalls"
+  | "connectedSlugs"
+  | "questionCount"
+  | "subagentCount"
+  | "webSearchCount"
 >;
 
 export interface LiveChainPatch {

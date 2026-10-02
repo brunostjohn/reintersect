@@ -10,6 +10,10 @@
   import { Array } from "effect";
   import { untrack } from "svelte";
   import { useDisclosure } from "$lib/components/agents/disclosure";
+  import {
+    isHarnessConversation,
+    projectHarnessDetail,
+  } from "$lib/components/agents/harness/harnessItems";
   import ChainSummary from "$lib/components/agents/messages/ChainSummary.svelte";
   import {
     formatWorkingLabel,
@@ -52,12 +56,19 @@
   const itemsQueryRequest = $derived(
     getAgentChainItemsQuery({ conversationId: segment.conversationId, segmentId: segment.id }),
   );
+  const harness = $derived(
+    isHarnessConversation(core.conversationType)
+      ? { live: turn.turnActive, toolTiming: turn.toolTiming }
+      : undefined,
+  );
+  const projectDetail = $derived(harness === undefined ? undefined : projectHarnessDetail(harness));
 
   provideSegmentContexts(() => ({ conversationId: core.conversationId, turn, segment }));
   provideItemDetailScope(() => ({
     conversationId: segment.conversationId,
     messageId: segment.assistantMessageId,
     livePart: (partIndex) => liveItems.find((item) => item.partIndex === partIndex)?.part,
+    project: projectDetail,
   }));
 
   const complete = $derived(segment.complete || patch?.complete === true);
@@ -168,9 +179,10 @@
     durationMs: clock.displayedMs > 0 ? clock.displayedMs : undefined,
     usedApps: [],
     totalCalls: toolSlugs.length,
-    webSearchCalls: 0,
+    webSearchCalls: (summary?.webSearchCount ?? 0) + (patch?.added.webSearchCount ?? 0),
     connectedApps: [],
     questionCount: (summary?.questionCount ?? 0) + (patch?.added.questionCount ?? 0),
+    subagentCount: (summary?.subagentCount ?? 0) + (patch?.added.subagentCount ?? 0),
   });
   const workingLabel = $derived(formatWorkingLabel(line, clock.displayedMs));
   const workingName = $derived(formatWorkingLabel(line));
@@ -288,6 +300,7 @@
                 nowMs={clock.nowMs}
                 conversationId={segment.conversationId}
                 reveal={stepReveal}
+                {harness}
               />
 
               {#if failed || retrying}

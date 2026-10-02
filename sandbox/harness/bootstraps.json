@@ -1,0 +1,19 @@
+{
+  "claudeCode": {
+    "source": "claude-code",
+    "directory": "/reintersect/.ai-sdk-harness/.harness-bootstrap/claude-code",
+    "marker": ".bootstrap-ed9c534dacaa846a.ok",
+    "commands": [
+      "pnpm install --frozen-lockfile --store-dir .pnpm-store",
+      "./node_modules/.bin/claude --version"
+    ]
+  },
+  "codex": {
+    "source": "codex",
+    "directory": "/reintersect/.ai-sdk-harness/.harness-bootstrap/codex",
+    "marker": ".bootstrap-d3039a9bffe5a556.ok",
+    "commands": [
+      "pnpm install --frozen-lockfile --store-dir .pnpm-store"
+    ]
+  }
+}

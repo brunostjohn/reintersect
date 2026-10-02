@@ -99,6 +99,7 @@ vi.mock("@reintersect/zero", () => ({
 const AGENT: ConversationFixture = {
   id: "conversation-1",
   title: "Ship the thing",
+  conversationType: "reintersect",
   memberId: "member-me",
   ongoingStreamId: null,
   hasError: false,

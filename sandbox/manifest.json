@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "55a130f12cd5",
+  "manifestHash": "b8c52e4bff20",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -37,6 +37,11 @@
   "cdp": {
     "version": "0.34.0",
     "packagePath": "/opt/playwright/lib/node_modules/chrome-remote-interface"
+  },
+  "harness": {
+    "claudeCode": "2.1.284",
+    "codex": "0.159.0",
+    "agentPlugin": "0.4.0"
   },
   "fonts": ["DejaVu Sans", "Noto Sans", "Inter", "Noto Color Emoji"]
 }

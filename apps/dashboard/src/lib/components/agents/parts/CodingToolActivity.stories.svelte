@@ -1,11 +1,12 @@
 <script module lang="ts">
   import type { TranscriptPart } from "@reintersect/database/agentTranscript";
   import type { ChainPartItem } from "./chainGroups";
-  import type { CodingToolPart } from "./codingActivity";
+  import type { CodingToolPart, CommandOutput } from "./codingActivity";
   import type { CodingShowcaseGroup, CodingShowcaseItem } from "./codingShowcaseFixtures";
   import type { ChainPart, IndexedChainPart } from "./types";
   import { Tooltip } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { HARNESS_CODING_FIXTURES } from "$lib/components/agents/harness/harnessShowcaseFixtures";
   import AgentDiffBlock from "./AgentDiffBlock.svelte";
   import BrowserGroupActivity from "./BrowserGroupActivity.svelte";
   import ChainItemDetailPlayground from "./ChainItemDetailPlayground.svelte";
@@ -109,7 +110,31 @@
 
   const noop = () => undefined;
 
+  const DETACHED_COMMAND = "pnpm --filter @reintersect/dashboard test --watch";
+
+  const detachedCommandPart: CodingToolPart = {
+    type: "tool-RunCommand",
+    state: "output-available",
+    toolCallId: "showcase-detached-command",
+    input: { command: DETACHED_COMMAND },
+    output: {
+      commandId: "showcase-detached-command",
+      command: DETACHED_COMMAND,
+      status: "running",
+      startedAt: new Date(Date.now() - 95_000).toISOString(),
+      output: " RUN  v3 dashboard\n Waiting for file changes...\n",
+      detached: true,
+    } satisfies CommandOutput,
+  };
+
   const DEMO_TICK_MS = 1400;
+
+  const HARNESS_GROUP: CodingShowcaseGroup = {
+    title: "Claude Code and Codex",
+    description:
+      "Harness file and shell steps normalised into coding parts, from captured turns where possible. Shell commands are detached: their output is saved on the part and nothing is fetched.",
+    items: HARNESS_CODING_FIXTURES,
+  };
 </script>
 
 <script lang="ts">
@@ -318,6 +343,12 @@
 
 <Story name="Retired tools"> {@render groupPage("Retired tools")} </Story>
 
+<Story name="Claude Code and Codex">
+  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+    <div class="mx-auto max-w-3xl">{@render groupCard(HARNESS_GROUP)}</div>
+  </main>
+</Story>
+
 <Story name="Conversation chain">
   <Tooltip.Provider>
     <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
@@ -457,6 +488,26 @@
           <CommandActivity
             part={commandControlsPart}
             partIndex={0}
+            isLast
+            shimmer={false}
+            onStop={noop}
+            onSendInput={noop}
+          />
+        </div>
+
+        <header class="mt-10 mb-6">
+          <h2 class="text-base font-medium">Detached command from Claude Code or Codex</h2>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            The command runs inside the agent's own session, so the row shows its saved output and
+            the elapsed timer without Send input or Stop, even with handlers wired, and nothing is
+            fetched for it.
+          </p>
+        </header>
+
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          <CommandActivity
+            part={detachedCommandPart}
+            partIndex={1}
             isLast
             shimmer={false}
             onStop={noop}

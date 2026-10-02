@@ -17,6 +17,8 @@ import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
   EnqueueMessageArgsSchema,
+  guardAgentModel,
+  guardCapability,
   insertSteerRows,
   isGenerationActive,
   pendingAssistantTurn,
@@ -266,6 +268,7 @@ export const aiQueueServerMutators = {
         assistantEventId,
         participantId,
         startedAt,
+        conversationType,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -295,6 +298,10 @@ export const aiQueueServerMutators = {
       yield* Effect.if(isGenerationActive(conversation, now), {
         onTrue: () =>
           Effect.gen(function* () {
+            yield* guardCapability({
+              conversationType: conversation.conversationType,
+              capability: "steer",
+            });
             yield* guardNewUserMessage(userMessage.id, conversationId);
 
             const sortPath = yield* clampedNextSortPath(conversationId, eventId, now);
@@ -341,6 +348,7 @@ export const aiQueueServerMutators = {
               assistantEventId,
               participantId,
               startedAt,
+              conversationType,
               modelProvider,
               modelId,
               reasoningEffort,
@@ -408,6 +416,10 @@ export const aiQueueServerMutators = {
         Effect.if(isGenerationActive(conversation, now), {
           onTrue: () =>
             Effect.gen(function* () {
+              yield* guardCapability({
+                conversationType: conversation.conversationType,
+                capability: "steer",
+              });
               yield* guardNewUserMessage(userMessageId, conversationId);
 
               const sortPath = yield* clampedNextSortPath(conversationId, eventId, now);
@@ -470,6 +482,10 @@ export const aiQueueServerMutators = {
             }),
           onFalse: () =>
             Effect.gen(function* () {
+              yield* guardAgentModel({
+                conversationType: conversation.conversationType,
+                modelProvider,
+              });
               yield* validateModelSelection({
                 modelProvider,
                 userId,
@@ -608,6 +624,7 @@ export const aiQueueServerMutators = {
                         parts: [{ type: "data-userContent" as const, data: content }],
                       },
                       chatId: conversationId,
+                      conversationType: conversation.conversationType,
                       modelProvider,
                       modelId,
                       streamId,

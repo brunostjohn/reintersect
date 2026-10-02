@@ -22,7 +22,7 @@ const row = (overrides: Partial<AgentConversationRow>) =>
       },
       { createdAt: SECOND_AT, id: "assistant-empty", segments: [] },
     ],
-    conversationType: null,
+    conversationType: "reintersect",
     createdAt: FIRST_AT,
     deletedAt: null,
     id: "conversation-1",

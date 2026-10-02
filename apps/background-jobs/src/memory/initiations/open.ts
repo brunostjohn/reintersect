@@ -1,4 +1,4 @@
-import type { Prisma } from "@reintersect/database";
+import type { ConversationType, Prisma } from "@reintersect/database";
 import type { Cause } from "effect";
 import type { InitiationModel } from "#memory/initiations/model";
 import { createId } from "@paralleldrive/cuid2";
@@ -142,9 +142,9 @@ const createInitiatedConversation = Effect.fn("memory.initiations.createConversa
   const systemEventId = createId();
   const eventId = createUlid(now.getTime());
 
-  yield* db.$transaction(
+  return yield* db.$transaction(
     Effect.gen(function* () {
-      yield* db.memberAgentConversation.create({
+      const conversation = yield* db.memberAgentConversation.create({
         data: {
           id: conversationId,
           memberId: initiation.memberId,
@@ -168,11 +168,14 @@ const createInitiatedConversation = Effect.fn("memory.initiations.createConversa
             },
           },
         },
+        select: { conversationType: true },
       });
 
       yield* db.memberAgentConversationEvent.create({
         data: { id: eventId, conversationId, sortPath: eventId, systemEventId },
       });
+
+      return conversation;
     }),
   );
 });
@@ -205,12 +208,14 @@ const failInitiation = Effect.fn("memory.initiations.fail")(function* ({
 
 interface OpenInitiatedTurnOptions {
   readonly conversationId: string;
+  readonly conversationType: ConversationType;
   readonly initiation: PendingInitiation;
   readonly model: InitiationModel;
 }
 
 const openInitiatedTurn = Effect.fn("memory.initiations.openTurn")(function* ({
   conversationId,
+  conversationType,
   initiation,
   model,
 }: OpenInitiatedTurnOptions) {
@@ -227,6 +232,7 @@ const openInitiatedTurn = Effect.fn("memory.initiations.openTurn")(function* ({
   yield* initiationScheduling
     .scheduleInitiatedTurn({
       chatId: conversationId,
+      conversationType,
       initiationId: initiation.id,
       memberId: initiation.memberId,
       modelId: model.modelId,
@@ -325,16 +331,19 @@ export const openInitiatedConversation = Effect.fn("memory.initiations.open")(fu
 
   const conversationId = createId();
 
-  yield* createInitiatedConversation({
+  const { conversationType } = yield* createInitiatedConversation({
     body: body.value,
     conversationId,
     initiation,
     model: model.value,
     now,
   });
-  yield* openInitiatedTurn({ conversationId, initiation, model: model.value }).pipe(
-    Effect.onError((cause) => failInitiation({ cause, conversationId, initiationId })),
-  );
+  yield* openInitiatedTurn({
+    conversationId,
+    conversationType,
+    initiation,
+    model: model.value,
+  }).pipe(Effect.onError((cause) => failInitiation({ cause, conversationId, initiationId })));
   yield* notify("agent-conversation-initiated", {
     payload: { conversationId, body: INITIATION_NOTIFICATION_BODIES[initiation.trigger] },
     idempotencyKey: conversationId,

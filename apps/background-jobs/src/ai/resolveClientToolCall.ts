@@ -103,6 +103,7 @@ export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(funct
   output,
   subject,
 }: ResolveClientToolCallOptions<Name>) {
+  const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
 
   const resolved = yield* reviseClientToolCalls({
@@ -131,21 +132,27 @@ export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(funct
 
   const resolvedAt = yield* Clock.currentTimeMillis;
 
-  yield* analytics
-    .forSubject(subject)
-    .capture(
-      "agent_client_tool_resolved",
-      {
-        conversation_id: chatId,
-        message_id: messageId,
-        tool_call_id: toolCallId,
-        tool_name: toolName,
-        resolution: "answered",
-        $insert_id: `agent-client-tool-${messageId}-${toolCallId}`,
-      },
-      { timestamp: new Date(resolvedAt) },
-    )
-    .pipe(Effect.catchAllCause(() => Effect.void));
+  yield* db.memberAgentConversation
+    .findUnique({ where: { id: chatId }, select: { conversationType: true } })
+    .pipe(
+      Effect.flatMap(Option.fromNullable),
+      Effect.flatMap(({ conversationType }) =>
+        analytics.forSubject(subject).capture(
+          "agent_client_tool_resolved",
+          {
+            conversation_id: chatId,
+            message_id: messageId,
+            tool_call_id: toolCallId,
+            tool_name: toolName,
+            resolution: "answered",
+            agent_kind: conversationType,
+            $insert_id: `agent-client-tool-${messageId}-${toolCallId}`,
+          },
+          { timestamp: new Date(resolvedAt) },
+        ),
+      ),
+      Effect.catchAllCause(() => Effect.void),
+    );
 
   return resolved;
 });

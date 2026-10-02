@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type { PendingSend } from "./pendingSendTypes";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -33,6 +34,17 @@ vi.mock("svelte", async (importOriginal) => ({
   onDestroy: (callback: () => void) => mocks.destroy.push(callback),
 }));
 vi.mock("./pendingSendContext.svelte", () => ({ usePendingSendContext: () => mocks.pending }));
+vi.mock("@reintersect/effect/schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@reintersect/effect/schema")>();
+
+  return {
+    ...actual,
+    AGENT_CAPABILITIES: {
+      ...actual.AGENT_CAPABILITIES,
+      codex: { ...actual.AGENT_CAPABILITIES.codex, steer: false },
+    },
+  };
+});
 
 vi.mock("@reintersect/zero", () => ({
   mutators: {
@@ -80,11 +92,15 @@ const ACTIVE = {
   isStopping: false,
 } as unknown as GenerationControlState;
 const content = { type: "doc", content: [] };
-const createInputs = (generation: GenerationControlState = IDLE) => {
+const createInputs = (
+  generation: GenerationControlState = IDLE,
+  conversationType: ConversationType = "reintersect",
+) => {
   const chat = { id: "conversation-one", messages: [] } as unknown as AgentChat;
   return {
     chat,
     chatId: "conversation-one" as string | undefined,
+    conversationType,
     generation,
     isCompacting: false,
     turnPhase: () => "settled" as const,
@@ -187,8 +203,56 @@ test("retains a rejected send inline without restoring the composer", async () =
       conversation_id: "conversation-one",
       message_id: "user-one",
       stage: "submission",
+      agent_kind: "reintersect",
     }),
   );
+});
+
+test.each(["start", "steer"] as const)(
+  "sends the conversation's agent with a %s and reports it on failure",
+  async (kind) => {
+    mocks.server = () => Promise.reject(new Error("refused"));
+    const inputs = createInputs(kind === "steer" ? ACTIVE : IDLE, "claudeCode");
+    const send = createComposerSend(() => inputs);
+    const action = kind === "start" ? send.send : send.steer;
+
+    await action(content, { userMessageId: "user-one", attachmentIds: [] });
+
+    expect(lastMutation().args.conversationType).toBe("claudeCode");
+    expect(send.pendingMessage("user-one")?.conversationType).toBe("claudeCode");
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "agent_message_send_failed",
+      expect.objectContaining({ send_kind: kind, agent_kind: "claudeCode" }),
+    );
+  },
+);
+
+test("reports the agent a queued send was made with after the view changes agent", async () => {
+  const server = Promise.withResolvers<void>();
+  mocks.server = () => server.promise;
+  const inputs = createInputs(ACTIVE, "claudeCode");
+  const send = createComposerSend(() => inputs);
+
+  await send.send(content, { userMessageId: "user-one", attachmentIds: [] });
+  inputs.conversationType = "reintersect";
+  server.reject(new Error("refused"));
+  await server.promise.catch(() => undefined);
+
+  expect(lastMutation().name).toBe("enqueueMessage");
+  expect(mocks.capture).toHaveBeenCalledWith(
+    "agent_message_send_failed",
+    expect.objectContaining({ send_kind: "queue", agent_kind: "claudeCode" }),
+  );
+});
+
+test("does not steer an agent that cannot take guidance mid-turn", async () => {
+  const inputs = createInputs(ACTIVE, "codex");
+  const send = createComposerSend(() => inputs);
+
+  expect(send.canSteer).toBe(false);
+  expect(await send.steer(content)).toBe("rejected");
+  expect(mocks.mutate).not.toHaveBeenCalled();
+  expect(createComposerSend(() => createInputs(ACTIVE)).canSteer).toBe(true);
 });
 
 test("retries the exact mutation once after a lost acknowledgement", async () => {

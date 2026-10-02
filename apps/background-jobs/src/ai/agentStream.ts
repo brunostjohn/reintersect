@@ -90,12 +90,13 @@ const providerDelaySchedule = Schedule.identity<AgentStreamAttemptFailure>().pip
   ),
 );
 
-const RETRY_SCHEDULE = Schedule.exponential(RETRY_BASE).pipe(
-  Schedule.union(Schedule.spaced(RETRY_CAP)),
-  Schedule.jittered,
-  Schedule.intersect(Schedule.recurs(AGENT_STREAM_MAX_RETRIES)),
-  Schedule.intersect(providerDelaySchedule),
-);
+const retrySchedule = (retryLimit: number) =>
+  Schedule.exponential(RETRY_BASE).pipe(
+    Schedule.union(Schedule.spaced(RETRY_CAP)),
+    Schedule.jittered,
+    Schedule.intersect(Schedule.recurs(retryLimit)),
+    Schedule.intersect(providerDelaySchedule),
+  );
 
 interface ProviderErrorPart {
   readonly type: "error";
@@ -142,6 +143,7 @@ export interface RunAgentStreamOptions {
   readonly writer: UIMessageStreamWriter<AgentUIMessage>;
   readonly provider: ModelProvider;
   readonly priorFailure?: AgentErrorData;
+  readonly retryLimit?: number;
   readonly openStream: (
     attempt: number,
   ) => Effect.Effect<
@@ -167,6 +169,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
   writer,
   provider,
   priorFailure,
+  retryLimit = AGENT_STREAM_MAX_RETRIES,
   openStream,
 }: RunAgentStreamOptions) {
   const turnScope = yield* Effect.scope;
@@ -174,6 +177,8 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
   const declined = yield* Ref.make(false);
   const attempts = yield* Ref.make(0);
   const lastCause = yield* Ref.make(Option.none<AIProviderCause>());
+
+  const maxAttempts = retryLimit + 1;
 
   const attempt = Effect.gen(function* () {
     const attemptNumber = (yield* Ref.get(attempts)) + 1;
@@ -205,7 +210,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
           const providerCause = classifyGenerationCause({ cause: error.cause, provider, now });
           const retryable =
             !alreadyEmitted &&
-            attemptNumber <= AGENT_STREAM_MAX_RETRIES &&
+            attemptNumber <= retryLimit &&
             Option.exists(providerCause, isRetryableProviderFailure);
 
           yield* Ref.set(lastCause, providerCause);
@@ -223,7 +228,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
         name: "agent_attempt",
         input: { attempt: attemptNumber, provider },
         failureOutput: attemptFailureOutput,
-        properties: { attempt: attemptNumber, max_attempts: AGENT_STREAM_MAX_RETRIES + 1 },
+        properties: { attempt: attemptNumber, max_attempts: maxAttempts },
       }),
     );
   });
@@ -239,7 +244,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
               cause,
               phase: "retrying",
               attempt: attemptNumber,
-              maxAttempts: AGENT_STREAM_MAX_RETRIES + 1,
+              maxAttempts,
               ...Option.match(providerFailureRetryDelay(cause), {
                 onNone: () => ({}),
                 onSome: (delay) => ({ nextAttemptAt: now + Duration.toMillis(delay) }),
@@ -287,7 +292,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
               cause: recovered,
               phase: "recovered",
               attempt: count,
-              maxAttempts: AGENT_STREAM_MAX_RETRIES + 1,
+              maxAttempts,
             }),
           ),
       }),
@@ -301,7 +306,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
 
   return yield* attempt.pipe(
     Effect.tapError((failure) => Effect.when(announceRetry(failure), () => failure.retryable)),
-    Effect.retry({ schedule: RETRY_SCHEDULE, while: (failure) => failure.retryable }),
+    Effect.retry({ schedule: retrySchedule(retryLimit), while: (failure) => failure.retryable }),
     Effect.zipRight(announceRecovery),
     Effect.zipRight(announceCompletion),
     Effect.catchTag("AgentStreamAttemptFailure", announceFailure),

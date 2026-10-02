@@ -488,6 +488,7 @@ test("prefetches the opened chat's first-frame queries for agent targets", () =>
     conversationId: "conversation-6",
     initiatedFromPostId: undefined,
     copiedFromId: undefined,
+    activity: false,
   });
 
   dispose();

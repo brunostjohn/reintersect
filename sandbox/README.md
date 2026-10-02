@@ -45,7 +45,12 @@ Dockerfile              vendored vercel/sandbox base stages plus the Reintersect
                         one provisioning heredoc RUN per concern, apt packages in the first
 motd.txt                the login banner, installed at /etc/motd
 runtime/                sandbox-side scripts baked to /opt/reintersect/runtime, including the
-                        preview gateway (preview-gateway.mjs) and its preload and warm modules
+                        preview gateway (preview-gateway.mjs) and its preload and warm modules,
+                        plus the memory hook wrapper and the Claude Code and Codex hook configs
+                        installed at system paths
+harness/                the pinned harness bootstraps and their markers, prebaked into
+                        /reintersect/.ai-sdk-harness; generated, rerun harness:bootstrap in
+                        packages/effect after any adapter or pin change
 boot.sh                 idempotent per-session start of dbus, avahi, and dockerd, then the runtime lock
 verify.sh               the acceptance suite and the manifest writer
 scripts/                the local build, verify, shell, and hash entry points

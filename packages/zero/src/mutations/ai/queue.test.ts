@@ -5,6 +5,7 @@ import {
   AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  type ConversationType,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   PrismaService,
@@ -43,10 +44,12 @@ const doc = (text: string) =>
 
 interface SeedQueueConversationOptions {
   readonly active?: boolean;
+  readonly conversationType?: ConversationType;
 }
 
 const seedQueueConversation = Effect.fn("test.seedQueueConversation")(function* ({
   active,
+  conversationType,
 }: SeedQueueConversationOptions = {}) {
   const db = yield* PrismaService;
 
@@ -61,6 +64,7 @@ const seedQueueConversation = Effect.fn("test.seedQueueConversation")(function* 
       modelProvider: "OpenAICodex",
       modelId: "gpt-5",
       ...(active === true && { ongoingStreamId: createId() }),
+      ...(conversationType !== undefined && { conversationType }),
     },
   });
 
@@ -138,6 +142,8 @@ const startGenerationArgs = (conversationId: string) => {
     modelId: "gpt-5",
   };
 };
+
+const notAllowed = (message: string) => ({ _tag: "NotAllowedException", message });
 
 describe("[zero.client] ai queue", () => {
   it.effect(
@@ -696,6 +702,125 @@ describe("[zero.client] ai queue", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(conversation.queuePausedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "steers an active Codex run from the composer and from the queue",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({
+          active: true,
+          conversationType: "codex",
+        });
+        const queueRowId = createId();
+        const rowId = yield* enqueue(conversationId, "a1");
+
+        const steer = yield* runMutator(aiQueueClientMutators.steerGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            userMessage: { id: createId(), content: doc("steer the harness") },
+            queueRowId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const sendNow = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            queuedMessageId: rowId,
+            userMessageId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(steer).toStrictEqual(Exit.succeed(undefined));
+        expect(sendNow).toStrictEqual(Exit.succeed(undefined));
+
+        const rows = yield* db.memberAgentConversationQueuedMessage.findMany({
+          where: { id: { in: [queueRowId, rowId] } },
+          select: { kind: true },
+        });
+
+        expect(rows).toStrictEqual([{ kind: "Steer" }, { kind: "Steer" }]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "forwards the requested agent when steering falls back to a fresh turn",
+    Effect.fn(
+      function* () {
+        const { conversationId } = yield* seedQueueConversation({ conversationType: "claudeCode" });
+
+        const failure = yield* runMutator(aiQueueClientMutators.steerGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            conversationType: "codex",
+            userMessage: { id: createId(), content: doc("switch agents") },
+            queueRowId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+
+        expect(failure).toMatchObject(
+          notAllowed("This conversation is locked to claudeCode and cannot switch to codex."),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "fires a queued row on an idle harness conversation only with a model its agent runs",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { conversationId } = yield* seedQueueConversation({ conversationType: "claudeCode" });
+        const rowId = yield* enqueue(conversationId, "a1");
+
+        const refused = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            queuedMessageId: rowId,
+            userMessageId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+
+        expect(refused).toMatchObject(
+          notAllowed("A claudeCode conversation cannot run OpenAICodex models."),
+        );
+        expect(
+          (yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+            where: { id: rowId },
+          })).status,
+        ).toBe("Pending");
+
+        const fired = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            modelProvider: "AnthropicClaudeCode",
+            modelId: "claude-opus-4",
+            queuedMessageId: rowId,
+            userMessageId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(fired).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.conversationType).toBe("claudeCode");
+        expect(conversation.modelProvider).toBe("AnthropicClaudeCode");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

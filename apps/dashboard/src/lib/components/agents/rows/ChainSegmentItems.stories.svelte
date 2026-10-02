@@ -22,3 +22,9 @@
 <Story name="Full chain" args={{ section: "chain" }} />
 
 <Story name="Full parts, no scope" args={{ section: "fullParts" }} />
+
+<Story name="Claude Code turn" args={{ section: "claudeCode" }} />
+
+<Story name="Claude Code turn with subagents" args={{ section: "claudeSubagents" }} />
+
+<Story name="Codex turn" args={{ section: "codex" }} />

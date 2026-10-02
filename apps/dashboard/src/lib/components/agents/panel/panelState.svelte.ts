@@ -1,27 +1,57 @@
+import type { ConversationType } from "@reintersect/database/browser";
+import type { AgentActivitySource, AgentActivitySurface } from "$lib/analytics/types";
 import type { ReorderIntent } from "$lib/dnd/sortable";
-import type { PanelTabKind } from "./tabKinds.ts";
-import type { PanelMoveDirection, PanelTabRow, PanelTabsState } from "./types.ts";
+import type { MenuPanelTabKind, ProgrammaticPanelTabKind } from "./tabKinds.ts";
+import type {
+  ActivityFocus,
+  ActivityOpenRequest,
+  CommandTerminalRequest,
+  PanelMoveDirection,
+  PanelTabRow,
+  PanelTabsState,
+  SubagentTabRequest,
+} from "./types.ts";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { getAgentConversationOpenQueries, mutators } from "@reintersect/zero";
 import { PANEL_TAB_LIMIT, PANEL_TAB_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { SvelteSet } from "svelte/reactivity";
+import { toast } from "svelte-sonner";
+import { analytics } from "$lib/analytics";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import { moveIntent } from "$lib/dnd/sortable";
 import { useConversationPanelPreferences } from "$lib/preferences/conversationPanel.svelte";
-import { PANEL_TAB_KINDS } from "./tabKinds.ts";
+import { commandTerminalTitle } from "./commandTerminal";
+import { planTabOpen } from "./panelTabOpening";
+import {
+  isPanelTabKind,
+  MENU_PANEL_TAB_KIND_LIST,
+  MENU_PANEL_TAB_KINDS,
+  panelTabKindAvailable,
+} from "./tabKinds.ts";
+import { subagentTabTitle } from "./tabTitles";
 
 export interface ConversationPanelStateOptions {
   readonly conversationId: () => string | undefined;
+  readonly conversationType: () => ConversationType;
+  readonly activityEnabled: () => boolean;
   readonly canWrite: () => boolean;
   readonly isPhone?: () => boolean;
 }
+
+type OpenTabRequest =
+  | { readonly kind: "activity"; readonly title: string }
+  | { readonly kind: ProgrammaticPanelTabKind; readonly targetId: string; readonly title: string };
 
 const NO_TABS: ReadonlyArray<PanelTabRow> = [];
 
 const toDropPosition = (direction: PanelMoveDirection) =>
   direction === "left" ? ("before" as const) : ("after" as const);
+
+const targetOf = (request: OpenTabRequest) =>
+  request.kind === "activity" ? null : request.targetId;
 
 export class ConversationPanelState {
   readonly #options: ConversationPanelStateOptions;
@@ -44,7 +74,20 @@ export class ConversationPanelState {
     errorMessage: m.agents_panel_move_tab_failed(),
     key: (args: { id: string }) => args.id,
   }));
-  readonly #tabs = $derived.by(() => this.#query.current ?? NO_TABS);
+  readonly #capabilities = $derived.by(() => ({
+    ...AGENT_CAPABILITIES[this.#options.conversationType()],
+    activity: this.#options.activityEnabled(),
+  }));
+  readonly #tabs = $derived.by(
+    () =>
+      this.#query.current?.filter(
+        (row): row is PanelTabRow =>
+          isPanelTabKind(row.kind) && panelTabKindAvailable(row.kind, this.#capabilities),
+      ) ?? NO_TABS,
+  );
+  readonly #menuKinds = $derived.by(() =>
+    MENU_PANEL_TAB_KIND_LIST.filter(({ kind }) => panelTabKindAvailable(kind, this.#capabilities)),
+  );
   readonly #tabsState = $derived.by((): PanelTabsState => {
     if (this.#query.error !== undefined) return "error";
     if (this.#query.details === undefined || this.#query.loading) return "loading";
@@ -53,7 +96,11 @@ export class ConversationPanelState {
   });
   #drawerOpen = $state(false);
   #focusSignal = $state(0);
+  #focusTabId: string | undefined;
+  #activityFocus = $state<ActivityFocus>();
   readonly #reportedBusyTabIds = new SvelteSet<string>();
+  readonly #lastUsed = new Map<string, number>();
+  #useCount = 0;
   readonly #isPhone = $derived.by(() => this.#options.isPhone?.() ?? false);
   readonly #activeTabId = $derived.by(() => {
     const conversationId = this.#options.conversationId();
@@ -62,9 +109,6 @@ export class ConversationPanelState {
 
     return this.#tabs.find(({ id }) => id === stored)?.id ?? this.#tabs[0]?.id;
   });
-  readonly #canAddTerminal = $derived.by(
-    () => this.#options.canWrite() && this.#tabs.length < PANEL_TAB_LIMIT,
-  );
 
   constructor(options: ConversationPanelStateOptions) {
     this.#options = options;
@@ -99,6 +143,10 @@ export class ConversationPanelState {
     return this.#tabs;
   }
 
+  get menuKinds() {
+    return this.#menuKinds;
+  }
+
   get tabsState() {
     return this.#tabsState;
   }
@@ -111,13 +159,27 @@ export class ConversationPanelState {
     return this.#options.canWrite();
   }
 
-  get canAddTerminal() {
-    return this.#canAddTerminal;
+  get conversationType() {
+    return this.#options.conversationType();
   }
 
   get focusSignal() {
     return this.#focusSignal;
   }
+
+  get activityFocus() {
+    return this.#activityFocus;
+  }
+
+  canAdd = (kind: MenuPanelTabKind) => {
+    const definition = MENU_PANEL_TAB_KINDS[kind];
+
+    if (!definition.allowsMany && this.#tabs.some((tab) => tab.kind === kind)) return true;
+
+    return (
+      (!definition.requiresWrite || this.#options.canWrite()) && this.#tabs.length < PANEL_TAB_LIMIT
+    );
+  };
 
   isTabBusy = (tabId: string) => this.#reportedBusyTabIds.has(tabId);
 
@@ -150,7 +212,19 @@ export class ConversationPanelState {
   };
 
   requestFocus = () => {
-    this.#focusSignal += 1;
+    this.#requestFocusFor(this.#activeTabId);
+  };
+
+  claimFocus = (tabId: string) => {
+    if (this.#focusTabId !== tabId) return false;
+
+    this.#focusTabId = undefined;
+
+    return true;
+  };
+
+  consumeActivityFocus = (nonce: number) => {
+    if (this.#activityFocus?.nonce === nonce) this.#activityFocus = undefined;
   };
 
   retry = () => {
@@ -160,14 +234,22 @@ export class ConversationPanelState {
   activate = (id: string) => {
     const conversationId = this.#options.conversationId();
 
+    this.#useCount += 1;
+    this.#lastUsed.set(id, this.#useCount);
+
     if (conversationId !== undefined) this.#prefs.setActiveTab(conversationId, id);
   };
 
-  addTab = (kind: PanelTabKind) => {
-    const conversationId = this.#options.conversationId();
-    const definition = PANEL_TAB_KINDS[kind];
+  addTab = (kind: MenuPanelTabKind) => {
+    if (kind === "activity") {
+      this.openActivity({ source: "menu" });
+      return;
+    }
 
-    if (conversationId === undefined || !this.#canAddTerminal) return;
+    const conversationId = this.#options.conversationId();
+    const definition = MENU_PANEL_TAB_KINDS[kind];
+
+    if (conversationId === undefined || !this.canAdd(kind)) return;
 
     const titles = new Set(this.#tabs.map(({ title }) => title));
     const ordinal = Array.from({ length: PANEL_TAB_LIMIT + 1 }, (_, index) => index + 1).find(
@@ -182,9 +264,41 @@ export class ConversationPanelState {
       title: definition.defaultTitle(ordinal ?? this.#tabs.length + 1),
       position: generateKeyBetween(this.#tabs.at(-1)?.position ?? null, null),
     });
-    this.activate(id);
-    this.setOpen(true);
-    this.requestFocus();
+    this.#reveal(id);
+  };
+
+  openActivity = ({ source, taskId }: ActivityOpenRequest) => {
+    if (!this.#capabilities.activity) return;
+
+    const opened = this.#openTab({
+      kind: "activity",
+      title: MENU_PANEL_TAB_KINDS.activity.defaultTitle(1),
+    });
+
+    if (!opened) return;
+
+    this.#activityFocus = taskId === undefined ? undefined : { taskId, nonce: this.#focusSignal };
+    this.#captureOpened("activity", source);
+  };
+
+  openSubagent = ({ taskId, description, source }: SubagentTabRequest) => {
+    if (!this.#capabilities.activity) return;
+
+    const opened = this.#openTab({
+      kind: "subagent",
+      targetId: taskId,
+      title: subagentTabTitle(description),
+    });
+
+    if (opened) this.#captureOpened("subagent", source);
+  };
+
+  openCommandTerminal = ({ commandId, command }: CommandTerminalRequest) => {
+    this.#openTab({
+      kind: "commandTerminal",
+      targetId: commandId,
+      title: commandTerminalTitle(command),
+    });
   };
 
   renameTab = (id: string, title: string) => {
@@ -223,4 +337,63 @@ export class ConversationPanelState {
 
     if (intent !== null) this.reorder(intent);
   };
+
+  #openTab(request: OpenTabRequest) {
+    const conversationId = this.#options.conversationId();
+    const id = createId();
+
+    if (conversationId === undefined) return false;
+
+    const plan = planTabOpen({
+      tabs: this.#tabs,
+      kind: request.kind,
+      targetId: targetOf(request),
+      id,
+      lastUsed: this.#lastUsed,
+    });
+
+    if (plan.type === "reveal") {
+      this.#reveal(plan.id);
+      return true;
+    }
+
+    if (plan.type === "full") {
+      toast(m.agents_panel_tab_limit_reached({ limit: PANEL_TAB_LIMIT }));
+      return false;
+    }
+
+    if (plan.replaced !== undefined) void this.#remove.mutate({ id: plan.replaced.id });
+
+    void this.#add.mutate({ ...request, id, conversationId, position: plan.position });
+
+    if (plan.move !== undefined) this.reorder(plan.move);
+
+    this.#reveal(id);
+
+    return true;
+  }
+
+  #captureOpened(surface: AgentActivitySurface, source: AgentActivitySource) {
+    const conversationId = this.#options.conversationId();
+
+    if (conversationId === undefined) return;
+
+    analytics.capture("agent_activity_opened", {
+      conversation_id: conversationId,
+      agent_kind: this.#options.conversationType(),
+      activity_surface: surface,
+      source,
+    });
+  }
+
+  #requestFocusFor(tabId: string | undefined) {
+    this.#focusTabId = tabId;
+    this.#focusSignal += 1;
+  }
+
+  #reveal(id: string) {
+    this.activate(id);
+    this.setOpen(true);
+    this.#requestFocusFor(id);
+  }
 }

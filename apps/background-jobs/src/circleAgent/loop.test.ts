@@ -578,6 +578,7 @@ const OUTCOME_OPTIONS = {
   emoji: { cap: 0, usable: [] },
   limitReached: Effect.succeed(false),
   requestAsks: false,
+  requestNamesAgents: [],
 } as const;
 
 const runOutcomeLoop = Effect.gen(function* () {

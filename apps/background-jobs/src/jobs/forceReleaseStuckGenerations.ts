@@ -1,4 +1,4 @@
-import type { ModelProvider, ReasoningEffort } from "@reintersect/database";
+import type { ConversationType, ModelProvider, ReasoningEffort } from "@reintersect/database";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
@@ -10,6 +10,8 @@ import { reclaimStaleAgentTaskContinuations } from "#exports/services/agentTaskC
 import { createJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { GenerationScheduler } from "#services/generationScheduling";
+import { clearHarnessCredentialRules } from "#services/harnessCredentialRules";
+import { HarnessSessions } from "#services/harnessSessions";
 
 const SWEEP_BATCH_SIZE = 100;
 const STUCK_GENERATION_THRESHOLD = Duration.hours(6);
@@ -38,6 +40,7 @@ interface CleanupStepOptions {
 
 interface ResumeCandidate {
   readonly assistantMessageId: string;
+  readonly conversationType: ConversationType;
   readonly persistedParts: number;
   readonly memberId: string;
   readonly message: AgentUIMessage;
@@ -137,6 +140,7 @@ const loadResumeCandidate = Effect.fn("jobs.forceRelease.loadResumeCandidate")(f
   const conversation = yield* db.memberAgentConversation.findUnique({
     where: { id: conversationId },
     select: {
+      conversationType: true,
       deletedAt: true,
       generationRequestedById: true,
       memberId: true,
@@ -189,6 +193,7 @@ const loadResumeCandidate = Effect.fn("jobs.forceRelease.loadResumeCandidate")(f
 
   return Option.some<ResumeCandidate>({
     assistantMessageId: reply.id,
+    conversationType: conversation.conversationType,
     persistedParts: reply.persistedParts,
     memberId: conversation.generationRequestedById ?? reply.triggeredById ?? conversation.memberId,
     message: reply.message as AgentUIMessage,
@@ -267,6 +272,7 @@ const resumeStuckGeneration = Effect.fn("jobs.forceRelease.resumeGeneration")(fu
     });
     yield* generations.resumeGeneration({
       chatId: conversationId,
+      conversationType: candidate.conversationType,
       ...(candidate.persistedParts === 0
         ? { assistantMessageId: candidate.assistantMessageId }
         : {}),
@@ -309,11 +315,22 @@ const releaseClearedGeneration = Effect.fn("jobs.forceRelease.releaseCleared")(f
 }: StuckGenerationOptions) {
   const redis = yield* RedisClientService;
   const codingRuntimeScheduling = yield* CodingRuntimeScheduling;
+  const harnessSessions = yield* HarnessSessions;
 
   yield* attemptCleanup(redis.synchronizedFiberInterrupt(streamId).interrupt, {
     conversationId,
     message: "Failed to interrupt a stuck generation",
   });
+  yield* attemptCleanup(clearHarnessCredentialRules(conversationId), {
+    conversationId,
+    message: "Failed to clear the credential rules of a stuck generation",
+  });
+  yield* attemptCleanup(
+    harnessSessions
+      .revokeRecallToken(conversationId)
+      .pipe(Effect.withSpan("jobs.forceRelease.revokeRecallToken")),
+    { conversationId, message: "Failed to revoke the recall token of a stuck generation" },
+  );
   yield* attemptCleanup(redis.synchronizedMutex(conversationId).forceRelease, {
     conversationId,
     message: "Failed to force release a stuck conversation mutex",

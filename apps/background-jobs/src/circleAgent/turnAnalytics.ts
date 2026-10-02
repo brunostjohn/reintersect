@@ -103,6 +103,10 @@ const captureTurnEvents = Effect.fn("circleAgent.analytics.events")(function* ({
     trigger: turn.trigger,
     outcome: summary.outcome,
     failure_reason: Option.getOrUndefined(summary.failureReason),
+    agent_kind: Option.getOrUndefined(Option.map(summary.run, ({ agent }) => agent)),
+    agent_unavailable_reason: Option.getOrUndefined(
+      Option.flatMap(summary.run, ({ unavailable }) => unavailable),
+    ),
     model_provider: Option.getOrUndefined(Option.map(summary.model, ({ provider }) => provider)),
     step_count: Option.match(summary.model, { onNone: () => 0, onSome: ({ steps }) => steps }),
     tool_call_count: Option.match(summary.model, {

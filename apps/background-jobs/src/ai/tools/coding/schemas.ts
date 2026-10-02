@@ -80,7 +80,12 @@ export const CommandResult = Schema.Struct({
   warnings: Schema.optional(Schema.Array(Schema.String)),
 });
 
-export const AgentTaskKindLiteral = Schema.Literal("command", "repositorySetup");
+export const AgentTaskKindLiteral = Schema.Literal(
+  "command",
+  "repositorySetup",
+  "subagent",
+  "backgroundCommand",
+);
 
 export const AgentTaskStateLiteral = Schema.Literal(
   "running",

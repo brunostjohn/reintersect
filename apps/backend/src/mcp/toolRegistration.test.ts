@@ -39,6 +39,7 @@ const principal: McpPrincipal = {
   clientUserAgent: null,
   vendorClient: null,
   apiKeyAccess: null,
+  allowedTools: null,
   workspace: { userId: "user_1", memberId: "member_1", orgId: "org_1" },
 };
 
@@ -524,6 +525,84 @@ describe("McpToolRegistration with an API key", () => {
         .pipe(withPrincipal({ ...principal, apiKeyAccess: "read" }));
 
       expect(result.isError).toBe(false);
+    }),
+  );
+});
+
+const recallPrincipal: McpPrincipal = {
+  ...principal,
+  clientId: "reintersect-agent",
+  scopes: "recall",
+  apiKeyAccess: "read",
+  allowedTools: ["RecallForCodingSession"],
+};
+
+describe("McpToolRegistration with an agent recall token", () => {
+  it.scoped("runs a tool on the principal's allowlist", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration();
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "RecallForCodingSession")
+        .handle({ context: "starting a coding session", prompt: "starting a session" })
+        .pipe(withPrincipal(recallPrincipal));
+
+      expect(result.isError).toBe(false);
+      expect(result.structuredContent).toMatchObject({ scopeKey: "org_1:member_1" });
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({ toolName: "RecallForCodingSession", isError: false }),
+      );
+    }),
+  );
+
+  it.scoped("refuses a tool outside the allowlist before touching its handler", () =>
+    Effect.gen(function* () {
+      const listCircles = vi.fn(() => Effect.succeed(circles));
+      const { registered, posthog, layer } = buildRegistration({ listCircles });
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "GetCircles")
+        .handle({ context: "listing circles" })
+        .pipe(withPrincipal(recallPrincipal));
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.structuredContent)).toContain("limited to specific tools");
+      expect(listCircles).not.toHaveBeenCalled();
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolName: "GetCircles",
+          isError: true,
+          errorType: "tool_not_allowed",
+        }),
+      );
+    }),
+  );
+
+  it.scoped("refuses GetMoreTools without recording a missing capability", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration();
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+      const captureMissingCapability = vi.spyOn(posthog, "captureMissingCapability");
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, MISSING_CAPABILITY_TOOL_NAME)
+        .handle({ context: "I need a tool that writes memories" })
+        .pipe(withPrincipal(recallPrincipal));
+
+      expect(result.isError).toBe(true);
+      expect(captureMissingCapability).not.toHaveBeenCalled();
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolName: MISSING_CAPABILITY_TOOL_NAME,
+          isError: true,
+          errorType: "tool_not_allowed",
+        }),
+      );
     }),
   );
 });

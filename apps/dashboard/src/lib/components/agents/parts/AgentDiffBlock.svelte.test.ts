@@ -38,9 +38,9 @@ const ruleFor = (css: string, selector: string) => {
   return start === -1 ? "" : css.slice(start, css.indexOf("}", start));
 };
 
-const renderBlock = () => {
+const renderBlock = (options: { lineNumbers?: boolean } = {}) => {
   const { container } = render(AgentDiffBlockHarness, {
-    props: { change: { patch: PATCH, path: PATH } },
+    props: { change: { patch: PATCH, path: PATH, ...options } },
   });
 
   return () => container.querySelector(`[data-file-diff="${PATH}"]`) as HTMLElement | null;
@@ -160,5 +160,16 @@ describe("AgentDiffBlock", () => {
     });
 
     await waitFor(() => expect(mountRenders()).toBe(2));
+  });
+
+  it("numbers lines by default and drops the numbers for a snippet", async () => {
+    const numbered = await waitForScroller(renderBlock());
+
+    expect(numbered.closest("pre")?.hasAttribute("data-disable-line-numbers")).toBe(false);
+    cleanup();
+
+    const snippet = await waitForScroller(renderBlock({ lineNumbers: false }));
+
+    expect(snippet.closest("pre")?.hasAttribute("data-disable-line-numbers")).toBe(true);
   });
 });

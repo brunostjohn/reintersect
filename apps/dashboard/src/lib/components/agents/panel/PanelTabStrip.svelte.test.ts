@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { moveIntent } from "$lib/dnd/sortable";
 import PanelTabStripHarness from "./PanelTabStripHarness.test.svelte";
+import { MENU_PANEL_TAB_KIND_LIST } from "./tabKinds.ts";
 
 class TestResizeObserver {
   observe() {}
@@ -34,7 +35,8 @@ const fakePanel = () => ({
   tabsState: "ready" as const,
   activeTabId: "tab-one",
   focusSignal: 0,
-  canAddTerminal: true,
+  menuKinds: MENU_PANEL_TAB_KIND_LIST,
+  canAdd: () => true,
   isTabBusy: (id: string) => id === "tab-three",
   activate: vi.fn(),
   requestFocus: vi.fn(),

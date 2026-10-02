@@ -32,6 +32,7 @@
     selectedModelId?: string;
     placeholder?: string;
     selectedProvider?: ModelProvider;
+    showProviderIcon?: boolean;
     disabled?: boolean;
     onSelect: (model: ModelDetails) => void;
   }
@@ -42,6 +43,7 @@
     selectedModelId,
     selectedProvider,
     placeholder,
+    showProviderIcon = true,
     disabled = false,
     onSelect,
   }: Props = $props();
@@ -55,8 +57,15 @@
   const checkedModelId = $derived(selectedModel?.id ?? selectedModelId);
   const triggerLabel = $derived(selectedModel?.displayName ?? selectedModelId ?? placeholder);
   const activeBranches = $derived(selectedBranchKeys(tree, checkedModelId));
-  const triggerProvider = $derived(selectedProvider ?? selectedModel?.provider);
+  const triggerProvider = $derived(
+    showProviderIcon ? (selectedProvider ?? selectedModel?.provider) : undefined,
+  );
   const triggerDisabled = $derived(disabled || status !== "ready");
+  const triggerAccessibleLabel = $derived(
+    status === "ready" && triggerLabel !== undefined
+      ? m.agents_model_menu_trigger_label({ model: triggerLabel })
+      : undefined,
+  );
 
   const leavesOnly = (nodes: readonly ModelMenuNode[]) =>
     Array.every(nodes, (node) => node.kind === "model");
@@ -85,6 +94,7 @@
           class="min-w-0 rounded-full bg-transparent"
           aria-haspopup="menu"
           aria-expanded={dropdownOpen}
+          aria-label={triggerAccessibleLabel}
         >
           {#if status === "loading"}
             <LoaderCircleIcon class="size-4 animate-spin" />
@@ -96,7 +106,7 @@
           {:else}
             {#if triggerProvider}
               {@const TriggerIcon = providerIcon(triggerProvider)}
-              <TriggerIcon class="size-4 shrink-0" />
+              <TriggerIcon class="size-4 shrink-0" aria-hidden="true" />
             {/if}
             <span class="truncate">{triggerLabel}</span>
           {/if}

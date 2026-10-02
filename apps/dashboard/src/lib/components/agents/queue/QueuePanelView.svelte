@@ -25,6 +25,7 @@
     pauseReason: QueuePauseReason | null;
     showAvatars: boolean;
     turnActive: boolean;
+    canSteer: boolean;
     compact: boolean;
     unavailable?: boolean;
     isPendingFor: (id: string) => boolean;
@@ -41,6 +42,7 @@
     pauseReason,
     showAvatars,
     turnActive,
+    canSteer,
     compact,
     unavailable = false,
     isPendingFor,
@@ -71,6 +73,7 @@
       items={queueItems}
       {showAvatars}
       {turnActive}
+      {canSteer}
       {isPendingFor}
       {onRemove}
       {onSendNow}

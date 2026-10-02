@@ -81,6 +81,7 @@ import { AppStreamApiLive } from "#routes/appStreams";
 import { AssetThumbnailRoute } from "#routes/assetThumbnail";
 import { CallRecapApiLive } from "#routes/calls/recap";
 import { CallRsvpApiLive } from "#routes/calls/rsvp";
+import { ChatTasksApiLive } from "#routes/chatTasks";
 import {
   AgentAttachmentRoutes,
   AgentEnvironmentVariablesRPCLive,
@@ -200,6 +201,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       UserApiLive,
       InviteApiLive,
       ChatApiLive,
+      ChatTasksApiLive,
       IntegrationApiLive,
       IntegrationWebhookApiLive,
       CallApiLive,

@@ -70,6 +70,7 @@
   >
     <ConversationMenuItems
       conversationId={conversation.id}
+      conversationType={conversation.conversationType}
       {canRename}
       {isOwner}
       {readState}

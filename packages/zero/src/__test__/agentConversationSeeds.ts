@@ -86,3 +86,48 @@ export const grantMemberShare = Effect.fn("test.grantMemberShare")(function* ({
     },
   });
 });
+
+export interface SeedCodingCommandOptions {
+  conversationId: string;
+  personalEnvironmentIncluded?: boolean;
+  interactive?: boolean;
+}
+
+export const seedCodingCommand = Effect.fn("test.seedCodingCommand")(function* ({
+  conversationId,
+  personalEnvironmentIncluded = false,
+  interactive = true,
+}: SeedCodingCommandOptions) {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  const sandbox = yield* db.memberAgentConversationCodingSandbox.upsert({
+    where: { conversationId },
+    create: {
+      conversationId,
+      vercelSandboxName: `sandbox-${conversationId}`,
+      state: "Running",
+      lastTurnAt: at(0),
+      expiresAt: at(60),
+    },
+    update: {},
+  });
+
+  yield* db.memberAgentConversationCodingCommand.create({
+    data: {
+      id,
+      sandboxId: sandbox.id,
+      personalEnvironmentIncluded,
+      interactive,
+      vercelSessionId: `session-${id}`,
+      vercelCommandId: `command-${id}`,
+      command: "python3",
+      cwd: "/reintersect/sandbox",
+      mode: "Background",
+      state: "Running",
+      startedAt: at(1),
+    },
+  });
+
+  return id;
+});

@@ -87,6 +87,7 @@
       isAwaitingUser,
       turnSettled: core.turnSettled,
       latestTurnCompacted: core.latestTurnCompacted,
+      capabilities: core.capabilities,
     }),
   );
 

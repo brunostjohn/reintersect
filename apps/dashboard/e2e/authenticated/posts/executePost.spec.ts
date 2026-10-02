@@ -9,6 +9,7 @@ import {
   createPost,
   disconnectFixtureModelAuth,
   getCircleShareGrants,
+  getConversationAgent,
   getConversationDeletedAt,
   getConversationGenerationState,
   getExecuteSystemEventData,
@@ -77,11 +78,22 @@ const expectTooltip = async (page: Page, trigger: Locator, text: RegExp) => {
   }).toPass({ timeout: 15_000 });
 };
 
+const dialogModelTrigger = (dialog: Locator) =>
+  dialog.getByTestId("executeModelSelector").getByRole("button", { name: /^Model: / });
+
 const pickDialogModel = async (page: Page, dialog: Locator, displayName: string) => {
-  const trigger = dialog.getByTestId("executeModelSelector").getByRole("button").first();
+  const trigger = dialogModelTrigger(dialog);
   await trigger.click();
   await page.getByRole("menuitemradio", { name: displayName }).click();
   await expect(trigger).toContainText(displayName);
+};
+
+const pickDialogAgent = async (page: Page, dialog: Locator, name: string) => {
+  const trigger = dialog.getByRole("button", { name: /^Agent: / });
+  await trigger.click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger).toHaveAccessibleName(`Agent: ${name}`);
 };
 
 const stopRun = async (page: Page, conversationId: string) => {
@@ -306,6 +318,46 @@ test.describe("execute a conversation", () => {
 
     await awaitServerMutations(adminPage);
     expect(await getConversationDeletedAt(conversationId)).not.toBeNull();
+  });
+
+  test("runs with Codex from the dialog and names Codex on the run card", async ({
+    adminPage,
+    post,
+    workspaceActors,
+  }) => {
+    const { userId } = workspaceActors.admin;
+    await connectFixtureModelAuth({ userId });
+    await connectFixtureModelAuth({ userId, provider: "OpenAICodex" });
+
+    try {
+      await post.navigateTo({ page: adminPage });
+      await executeButton(adminPage).click();
+
+      const dialog = executeDialog(adminPage);
+      await expect(dialog).toBeVisible();
+      await pickDialogAgent(adminPage, dialog, "Codex");
+      await expect(dialogModelTrigger(dialog)).toContainText("Fixture: Codex agent");
+      await dialog.getByTestId("executeConversationSubmit").click();
+      await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+      await openRunsBlock(adminPage);
+      const card = runCards(adminPage).first();
+      await expect(card.locator('[data-agent-kind="codex"]')).toContainText("Codex");
+      await expect(card).toHaveAttribute("title", /Codex/);
+
+      const conversationId = await conversationIdOf(card);
+      await awaitServerMutations(adminPage);
+      await expect
+        .poll(() => getConversationAgent(conversationId), { timeout: 15_000 })
+        .toEqual({
+          conversationType: "codex",
+          modelId: "fixture:codex",
+          modelProvider: "OpenAICodex",
+        });
+      await waitForGenerationSettled(conversationId);
+    } finally {
+      await disconnectFixtureModelAuth({ userId, provider: "OpenAICodex" });
+    }
   });
 
   test("reports progress while it works and stamps the outcome when it finishes", async ({

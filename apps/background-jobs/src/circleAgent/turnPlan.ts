@@ -1,7 +1,8 @@
 import type { CircleAgentOutcome } from "@reintersect/database/generatedClient";
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
 import type { TurnFacts, TurnPlan } from "./turnOutcomeTypes";
-import { Match, Option, String } from "effect";
+import { ConversationType } from "@reintersect/database";
+import { Array, Match, Option, pipe, String } from "effect";
 import {
   FAILED_REPLY,
   HANDOFF_ACKNOWLEDGEMENT,
@@ -32,6 +33,23 @@ const outOfTimeReport = () =>
 const reportOnly = () =>
   planned("report", TurnStep.PostReply({ lead: ReplyLead.Empty(), report: true }));
 
+const RUN_AGENT_MENTIONS = [
+  [ConversationType.claudeCode, /\bclaude(?:\s+|-)code\b/i],
+  [ConversationType.codex, /\bcodex\b/i],
+] as const;
+
+const namedRunAgent = (request: string) => {
+  const named = Array.filterMap(RUN_AGENT_MENTIONS, ([agent, pattern]) =>
+    Option.liftPredicate(agent, () => pattern.test(request)),
+  );
+
+  return pipe(
+    Array.head(named),
+    Option.filter(() => named.length === 1),
+    Option.getOrElse((): ConversationType => ConversationType.reintersect),
+  );
+};
+
 const unfinishedPlan = (facts: TurnFacts) =>
   Match.value(facts).pipe(
     Match.when({ changed: true }, outOfTimeReport),
@@ -41,6 +59,7 @@ const unfinishedPlan = (facts: TurnFacts) =>
         TurnStep.StartRun({
           lead: ReplyLead.Line({ text: HANDOFF_ACKNOWLEDGEMENT }),
           brief: request,
+          agent: namedRunAgent(request),
           report: false,
         }),
       ),
@@ -87,12 +106,13 @@ const chosenPlan = (choice: CircleAgentChoice, facts: TurnFacts) =>
           report: facts.changed,
         }),
       ),
-    StartRun: ({ acknowledgement, brief }) =>
+    StartRun: ({ acknowledgement, brief, agent }) =>
       planned(
         "run",
         TurnStep.StartRun({
           lead: acknowledgementLead(acknowledgement),
           brief,
+          agent,
           report: facts.changed,
         }),
       ),

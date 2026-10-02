@@ -1,14 +1,22 @@
 import { expect } from "@playwright/test";
-import { awaitServerMutations, getConversationGenerationState, shortId } from "$e2e/fixtures";
+import {
+  awaitServerMutations,
+  getConversationAgent,
+  getConversationGenerationState,
+  shortId,
+} from "$e2e/fixtures";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
   agentTest,
   conversationIdFromPage,
   modelSelectorTrigger,
   openAgentComposer,
+  pickAgent,
   pickAgentModel,
   sendAgentPrompt,
   sendMessageButton,
+  startHarnessConversation,
+  waitForTurnSettled,
 } from "./helpers";
 
 const test = agentTest;
@@ -94,6 +102,57 @@ test.describe("model selector", () => {
     const afterSwitch = await getConversationGenerationState(conversationId);
     expect(afterSwitch.modelId).toBe("fixture:kitchen-sink");
     expect(afterSwitch.modelProvider).toBe("AnthropicClaudeCode");
+  });
+
+  test("remembers the picked model separately for each agent", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    await openAgentComposer(adminPage);
+    await pickAgent(adminPage, "Claude Code");
+    await expect(modelSelectorTrigger(adminPage)).toContainText("Fixture: Echo");
+    await pickAgentModel(adminPage, "Fixture: Slow stream");
+
+    await pickAgent(adminPage, "Reintersect");
+    await expect(modelSelectorTrigger(adminPage)).toContainText("Fixture: Echo");
+
+    await pickAgent(adminPage, "Claude Code");
+    await expect(modelSelectorTrigger(adminPage)).toContainText("Fixture: Slow stream");
+
+    const storageKey = `reintersect::preferences::agent-model::${workspaceActors.admin.userId}`;
+    const readStored = (key: string) =>
+      adminPage.evaluate((stored) => localStorage.getItem(stored) ?? "", key);
+    await expect.poll(() => readStored(`${storageKey}::claudeCode`)).toContain("fixture:slow");
+    expect(await readStored(storageKey)).not.toContain("fixture:slow");
+  });
+
+  test("switches a Claude Code conversation's model within Claude Code only", async ({
+    adminPage,
+  }) => {
+    const conversationId = await startHarnessConversation({
+      page: adminPage,
+      agent: "Claude Code",
+      prompt: `Model within the agent ${shortId()}`,
+    });
+    await waitForTurnSettled(adminPage, conversationId);
+
+    await modelSelectorTrigger(adminPage).click();
+
+    const kitchenSink = adminPage.getByRole("menuitemradio", { name: "Fixture: Kitchen sink" });
+    await expect(kitchenSink).toBeVisible();
+    await expect(
+      adminPage.getByRole("menuitemradio", { name: "Fixture: Codex agent" }),
+    ).toHaveCount(0);
+    await kitchenSink.click();
+    await expect(adminPage.getByRole("menu")).toHaveCount(0);
+    await expect(modelSelectorTrigger(adminPage)).toContainText("Fixture: Kitchen sink");
+    await awaitServerMutations(adminPage);
+
+    expect(await getConversationAgent(conversationId)).toEqual({
+      conversationType: "claudeCode",
+      modelId: "fixture:kitchen-sink",
+      modelProvider: "AnthropicClaudeCode",
+    });
   });
 
   test.describe("short viewport", () => {

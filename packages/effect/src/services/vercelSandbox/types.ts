@@ -1,5 +1,10 @@
+import type {
+  HarnessV1NetworkSandboxSession,
+  HarnessV1RequestTransformation,
+} from "@ai-sdk/harness";
 import type { NetworkPolicy } from "@vercel/sandbox";
-import type { Redacted } from "effect";
+import type { Effect, Redacted } from "effect";
+import type { HarnessCredentialBrokerError } from "./errors";
 
 export type { NetworkPolicy as VercelSandboxNetworkPolicy } from "@vercel/sandbox";
 
@@ -94,6 +99,20 @@ export interface VercelSandboxWriteFileOptions {
 export interface VercelSandboxDeleteFileOptions {
   readonly path: string;
   readonly recursive?: boolean;
+}
+
+export interface HarnessSandboxSessionOptions {
+  readonly credential: Redacted.Redacted<string>;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly workingDirectory: string;
+}
+
+export interface HarnessSandboxSession {
+  readonly installedTransformations: Effect.Effect<ReadonlyArray<HarnessV1RequestTransformation>>;
+  readonly reissueCredential: (
+    next: Redacted.Redacted<string>,
+  ) => Effect.Effect<void, HarnessCredentialBrokerError>;
+  readonly session: HarnessV1NetworkSandboxSession;
 }
 
 export interface VercelSandboxGitCloneOptions {

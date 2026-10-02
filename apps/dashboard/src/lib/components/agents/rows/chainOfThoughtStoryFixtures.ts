@@ -4,15 +4,28 @@ import type {
   TranscriptPart,
   TranscriptTiming,
 } from "@reintersect/database/agentTranscript";
+import type { ConversationType } from "@reintersect/database/browser";
+import type { ConversationTask } from "$lib/components/agents/activity/types";
+import type { ConversationCore } from "$lib/components/agents/conversation";
+import type { HarnessToolTimings } from "$lib/components/agents/harness/types";
+import type { LiveItem } from "$lib/components/agents/live";
 import type { AgentSegmentEventRow } from "$lib/components/agents/model";
 import type { ChainPart } from "$lib/components/agents/parts/types";
 import {
+  HARNESS_CLAUDE_ACTIVITY_PARTS,
+  HARNESS_CLAUDE_TURN_PARTS,
+  HARNESS_CODEX_TURN_PARTS,
+} from "@reintersect/database/agentFixtures";
+import {
+  foldAssistantTranscript,
   projectItemPreview,
   summarizeChain,
   transcriptItemId,
+  transcriptSegmentKey,
 } from "@reintersect/database/agentTranscript";
-import { Option, Schema } from "effect";
-import { STORY_CONVERSATION_ID, storyTurn } from "./segmentRowStoryFixtures";
+import { Option, Schema, Struct } from "effect";
+import { conversationTask } from "$lib/components/agents/activity/taskFixtures";
+import { STORY_CONVERSATION_ID, storyCore, storyTurn } from "./segmentRowStoryFixtures";
 
 export interface ChainStoryBlock {
   title: string;
@@ -401,24 +414,43 @@ const QueryArgs = Schema.Struct({
 
 const decodeArgs = Schema.decodeUnknownOption(QueryArgs);
 
-const sceneOf = (block: ChainStoryBlock, index: number) => {
-  const messageId = `chain-story-${index}`;
-  const segmentId = `segment-${messageId}`;
-  const timing = timingFor(block.parts.length);
-  const active = block.active === true;
-  const items: TranscriptItem[] = block.parts.map((blockPart, offset) => ({
+interface ChainSceneSource {
+  title: string;
+  note: string;
+  items: ReadonlyArray<TranscriptItem>;
+  active: boolean;
+  live?: boolean;
+  toolTiming?: HarnessToolTimings;
+}
+
+const blockSource = ({ title, note, parts, active }: ChainStoryBlock): ChainSceneSource => ({
+  title,
+  note,
+  active: active === true,
+  items: parts.map((blockPart, offset) => ({
     partIndex: FIRST_PART_INDEX + offset,
     stepIndex: offset,
     segmentAnchor: 0,
     hidden: false,
     part: blockPart as TranscriptPart,
-  }));
+  })),
+});
+
+const sceneOf = (
+  { title, note, items, active, live = false, toolTiming }: ChainSceneSource,
+  index: number,
+) => {
+  const messageId = `chain-story-${index}`;
+  const segmentId = `segment-${messageId}`;
+  const stepCount = items.reduce((count, { stepIndex }) => Math.max(count, stepIndex + 1), 0);
+  const timing = timingFor(stepCount);
+  const visible = items.filter(({ hidden }) => !hidden);
   const segment: TranscriptChainSegment = {
     kind: "chain",
     anchor: 0,
     complete: !active,
     firstStepIndex: 0,
-    lastStepIndex: Math.max(0, block.parts.length - 1),
+    lastStepIndex: Math.max(0, stepCount - 1),
     startedAt: timing.startedAt,
   };
   const row: AgentSegmentEventRow = {
@@ -434,64 +466,81 @@ const sceneOf = (block: ChainStoryBlock, index: number) => {
       part: null,
       summary: summarizeChain({ segment, items, timing, chainOrdinal: 0 }),
     },
+    ...(live ? { live: true, key: transcriptSegmentKey(messageId, segment.anchor) } : {}),
   };
+  const liveItems: LiveItem[] = live
+    ? visible.map((item) => ({
+        key: transcriptItemId(messageId, item.partIndex),
+        partIndex: item.partIndex,
+        stepIndex: item.stepIndex,
+        hidden: false,
+        part: item.part as LiveItem["part"],
+        preview: projectItemPreview(item),
+      }))
+    : [];
 
   return {
     scene: {
-      title: block.title,
-      note: block.note,
+      title,
+      note,
       row,
       turn: storyTurn({
         messageId,
         timing,
         startedAt: timing.startedAt,
+        liveItems: () => liveItems,
+        ...(toolTiming === undefined ? {} : { toolTiming }),
         ...(active
           ? { turnActive: true, chainsActive: true, settled: false, streaming: true }
           : {}),
       }),
     },
     segmentId,
-    itemRows: items.map((item) => ({
-      id: transcriptItemId(messageId, item.partIndex),
-      partIndex: item.partIndex,
-      stepIndex: item.stepIndex,
-      type: item.part.type,
-      toolCallId: "toolCallId" in item.part ? item.part.toolCallId : null,
-      hidden: false,
-      preview: projectItemPreview(item),
-    })),
-    details: items.map((item) => ({
+    itemRows: live
+      ? []
+      : visible.map((item) => ({
+          id: transcriptItemId(messageId, item.partIndex),
+          partIndex: item.partIndex,
+          stepIndex: item.stepIndex,
+          type: item.part.type,
+          toolCallId: "toolCallId" in item.part ? item.part.toolCallId : null,
+          hidden: false,
+          preview: projectItemPreview(item),
+        })),
+    details: visible.map((item) => ({
       itemId: transcriptItemId(messageId, item.partIndex),
       part: item.part,
     })),
   };
 };
 
-export const chainStoryCatalogue = (blocks: ReadonlyArray<ChainStoryBlock>) => {
-  const built = blocks.map(sceneOf);
+const viewForScenes = (built: ReadonlyArray<ReturnType<typeof sceneOf>>) => {
   const itemsBySegment = new Map(built.map(({ segmentId, itemRows }) => [segmentId, itemRows]));
   const detailsById = new Map(
     built.flatMap(({ details }) => details.map((detail) => [detail.itemId, detail] as const)),
   );
 
-  return {
-    scenes: built.map(({ scene }) => scene),
-    viewFor: (queryName: string | undefined, args: unknown): ChainStoryView | undefined => {
-      const { segmentId, itemId } = Option.getOrElse(decodeArgs(args), () => ({
-        segmentId: undefined,
-        itemId: undefined,
-      }));
+  return (queryName: string | undefined, args: unknown): ChainStoryView | undefined => {
+    const { segmentId, itemId } = Option.getOrElse(decodeArgs(args), () => ({
+      segmentId: undefined,
+      itemId: undefined,
+    }));
 
-      if (queryName === "ai.chainItems") {
-        return { current: itemsBySegment.get(segmentId ?? "") ?? [], details: COMPLETE };
-      }
-      if (queryName === "ai.chainItemDetail") {
-        return { current: detailsById.get(itemId ?? ""), details: COMPLETE };
-      }
+    if (queryName === "ai.chainItems") {
+      return { current: itemsBySegment.get(segmentId ?? "") ?? [], details: COMPLETE };
+    }
+    if (queryName === "ai.chainItemDetail") {
+      return { current: detailsById.get(itemId ?? ""), details: COMPLETE };
+    }
 
-      return undefined;
-    },
+    return undefined;
   };
+};
+
+export const chainStoryCatalogue = (blocks: ReadonlyArray<ChainStoryBlock>) => {
+  const built = blocks.map((block, index) => sceneOf(blockSource(block), index));
+
+  return { scenes: built.map(({ scene }) => scene), viewFor: viewForScenes(built) };
 };
 
 export const FULL_CHAIN_PARTS: ReadonlyArray<ChainPart> = [
@@ -499,3 +548,324 @@ export const FULL_CHAIN_PARTS: ReadonlyArray<ChainPart> = [
   ...CODING_BLOCKS.flatMap(({ parts }) => parts),
   ...TOOL_BLOCKS.flatMap(({ parts }) => parts),
 ];
+
+type RawPart = Record<string, unknown> & { type: string };
+
+type TaskState = ConversationTask["state"];
+
+interface HarnessStoryBlock {
+  title: string;
+  note: string;
+  parts: ReadonlyArray<RawPart>;
+  shape: "collapsed" | "working" | "open";
+  tasks?: ReadonlyArray<ConversationTask>;
+  toolTiming?: HarnessToolTimings;
+}
+
+export interface HarnessStory {
+  conversationType: Exclude<ConversationType, "reintersect">;
+  blocks: ReadonlyArray<HarnessStoryBlock>;
+}
+
+const SECOND_MS = 1000;
+
+const NOW_MS = Date.now();
+
+const chainOnly = (parts: ReadonlyArray<unknown>) =>
+  (parts as ReadonlyArray<RawPart>).filter(({ type }) => type !== "text");
+
+const leftRunning = (parts: ReadonlyArray<RawPart>, count: number) => {
+  const taken = parts.slice(0, count);
+
+  return taken.map(
+    (rawPart, index): RawPart =>
+      index === taken.length - 1
+        ? { ...Struct.omit(rawPart, "output"), type: rawPart.type, state: "input-available" }
+        : rawPart,
+  );
+};
+
+const CLAUDE_UNAME_CALL = "toolu_013pt3Hpez8bUkn9bRvTdx2p";
+
+const CLAUDE_COMMAND_CALL = "toolu_01J5HmMZhwN3F7FgjxQ8Q1Wj";
+
+const CLAUDE_SUBAGENT_CALL = "toolu_01F29zprcFtGYnUJZHkSZbuD";
+
+const CLAUDE_TURN = chainOnly([...HARNESS_CLAUDE_TURN_PARTS, ...HARNESS_CLAUDE_ACTIVITY_PARTS]);
+
+const CLAUDE_MID_TURN = leftRunning(CLAUDE_TURN, 7);
+
+const CLAUDE_TIMING: HarnessToolTimings = {
+  [CLAUDE_UNAME_CALL]: {
+    startedAt: NOW_MS - 18 * SECOND_MS,
+    finishedAt: NOW_MS - 15.7 * SECOND_MS,
+  },
+};
+
+const settledTask = (durationMs: number) => ({
+  state: "Completed" as const,
+  startedAt: NOW_MS - 4 * 60 * SECOND_MS,
+  finishedAt: NOW_MS - 4 * 60 * SECOND_MS + durationMs,
+  updatedAt: NOW_MS - 4 * 60 * SECOND_MS + durationMs,
+});
+
+const CLAUDE_TASKS = [
+  conversationTask({
+    id: "task-claude-ticks",
+    kind: "BackgroundCommand",
+    toolCallId: CLAUDE_COMMAND_CALL,
+    ...settledTask(40 * SECOND_MS),
+  }),
+  conversationTask({
+    id: "task-claude-subagent",
+    kind: "Subagent",
+    toolCallId: CLAUDE_SUBAGENT_CALL,
+    summary: "There are **7** entries in `/reintersect/sandbox`.",
+    ...settledTask(84 * SECOND_MS),
+  }),
+];
+
+const CODEX_TURN = chainOnly(HARNESS_CODEX_TURN_PARTS);
+
+const CODEX_MID_TURN = leftRunning(CODEX_TURN, 8);
+
+const SUBAGENT_BRIEFS = [
+  "Map the command rows",
+  "Find every queue row",
+  "Read the panel tab kinds",
+];
+
+const SUBAGENT_ACTIVITIES = [
+  "Reading CommandActivity.svelte",
+  "Searching queue/ for QueueTodoRow",
+  "Reading panel/tabKinds.ts",
+];
+
+const reasoningStep = (text: string): RawPart => ({ type: "reasoning", state: "done", text });
+
+const fanOutParts = (scene: string): RawPart[] => [
+  { type: "step-start" },
+  reasoningStep(
+    "**Splitting the audit**\n\nThree areas can be read in parallel, so each gets its own subagent while the dev server starts.",
+  ),
+  ...SUBAGENT_BRIEFS.map((description, index) => ({
+    type: "tool-Agent",
+    toolCallId: `toolu_${scene}_agent_${index}`,
+    state: "output-available",
+    providerExecuted: true,
+    input: {
+      description,
+      prompt: `${description}. Report file paths only.`,
+      subagent_type: "Explore",
+      run_in_background: true,
+    },
+    output: {
+      isAsync: true,
+      status: "async_launched",
+      agentId: `${scene}agent${index}`,
+      description,
+    },
+  })),
+  {
+    type: "tool-bash",
+    toolCallId: `toolu_${scene}_server`,
+    state: "output-available",
+    providerExecuted: true,
+    input: { command: "pnpm dev", description: "Start the dev server", run_in_background: true },
+    output: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: `${scene}server` },
+  },
+];
+
+interface FanOutTasksOptions {
+  scene: string;
+  subagents: ReadonlyArray<TaskState>;
+  server: TaskState;
+}
+
+const fanOutTask = (state: TaskState, index: number) =>
+  state === "Running"
+    ? {
+        state,
+        startedAt: NOW_MS - (index + 1) * 23 * SECOND_MS,
+        activity: SUBAGENT_ACTIVITIES[index] ?? null,
+      }
+    : { summary: `${SUBAGENT_BRIEFS[index]}: done.`, ...settledTask((index + 2) * 9 * SECOND_MS) };
+
+const fanOutTasks = ({ scene, subagents, server }: FanOutTasksOptions) => [
+  ...subagents.map((state, index) =>
+    conversationTask({
+      id: `task-${scene}-agent-${index}`,
+      kind: "Subagent",
+      toolCallId: `toolu_${scene}_agent_${index}`,
+      description: SUBAGENT_BRIEFS[index] ?? "",
+      ...fanOutTask(state, index),
+    }),
+  ),
+  conversationTask({
+    id: `task-${scene}-server`,
+    kind: "BackgroundCommand",
+    toolCallId: `toolu_${scene}_server`,
+    ...(server === "Running"
+      ? {
+          state: server,
+          startedAt: NOW_MS - 134 * SECOND_MS,
+          activity: "Local: http://localhost:5173/",
+        }
+      : settledTask(40 * SECOND_MS)),
+  }),
+];
+
+const STOPPED_FAN_OUT: RawPart[] = [
+  ...fanOutParts("stopped").slice(0, 2),
+  {
+    type: "tool-Agent",
+    toolCallId: "toolu_stopped_agent",
+    state: "input-available",
+    providerExecuted: true,
+    input: {
+      description: "Audit the retry callers",
+      prompt: "Find every caller of retry().",
+      subagent_type: "Explore",
+    },
+  },
+];
+
+const SETTLED_FAN_OUT_TASKS = {
+  subagents: ["Completed", "Completed", "Completed"],
+  server: "Completed",
+} satisfies Omit<FanOutTasksOptions, "scene">;
+
+export const HARNESS_STORIES = {
+  claudeCode: {
+    conversationType: "claudeCode",
+    blocks: [
+      {
+        title: "Settled",
+        note: "A captured Claude Code turn, read from its item previews: a write, a read, a shell command, an edit, a grep through the shell read as a file search, a background command and a background subagent. The tool search and the read of the task's output file stay out. The summary counts the subagent.",
+        parts: CLAUDE_TURN,
+        shape: "collapsed",
+        tasks: CLAUDE_TASKS,
+        toolTiming: CLAUDE_TIMING,
+      },
+      {
+        title: "Settled, open",
+        note: "The same turn with every step in view. Each step opens onto its full part.",
+        parts: CLAUDE_TURN,
+        shape: "open",
+        tasks: CLAUDE_TASKS,
+        toolTiming: CLAUDE_TIMING,
+      },
+      {
+        title: "Working",
+        note: "The turn mid-flight, streamed live: open, with the shell command still running.",
+        parts: CLAUDE_MID_TURN,
+        shape: "working",
+      },
+      {
+        title: "Stopped",
+        note: "The turn ended while that command was still running, so the step reads as stopped.",
+        parts: CLAUDE_MID_TURN,
+        shape: "open",
+      },
+    ],
+  },
+  claudeSubagents: {
+    conversationType: "claudeCode",
+    blocks: [
+      {
+        title: "Working",
+        note: "Three subagents fan out while the dev server starts in the background. The group counts the two still running, and every row reads its state from the conversation's task rows.",
+        parts: fanOutParts("working"),
+        shape: "working",
+        tasks: fanOutTasks({
+          scene: "working",
+          subagents: ["Running", "Running", "Completed"],
+          server: "Running",
+        }),
+      },
+      {
+        title: "Settled",
+        note: "The same turn once every row finished. The summary counts the three subagents.",
+        parts: [...fanOutParts("settled"), reasoningStep("**Reading what came back**")],
+        shape: "collapsed",
+        tasks: fanOutTasks({ scene: "settled", ...SETTLED_FAN_OUT_TASKS }),
+      },
+      {
+        title: "Settled, open",
+        note: "The finished turn with the group in view. Open it for each subagent's row.",
+        parts: [...fanOutParts("open"), reasoningStep("**Reading what came back**")],
+        shape: "open",
+        tasks: fanOutTasks({ scene: "open", ...SETTLED_FAN_OUT_TASKS }),
+      },
+      {
+        title: "Stopped",
+        note: "The turn ended while a subagent it was waiting on was still running.",
+        parts: STOPPED_FAN_OUT,
+        shape: "open",
+      },
+    ],
+  },
+  codex: {
+    conversationType: "codex",
+    blocks: [
+      {
+        title: "Settled",
+        note: "A captured Codex turn, read from its item previews: apply_patch file changes (the duplicate fileChange events are folded away), a cat read as a file read, an rg read as a file search, and one real shell command.",
+        parts: CODEX_TURN,
+        shape: "collapsed",
+      },
+      {
+        title: "Settled, open",
+        note: "The same turn with every step in view. Each file change opens onto its patch.",
+        parts: CODEX_TURN,
+        shape: "open",
+      },
+      {
+        title: "Working",
+        note: "The turn mid-flight, streamed live, with the shell command still running.",
+        parts: CODEX_MID_TURN,
+        shape: "working",
+      },
+      {
+        title: "Stopped",
+        note: "The turn ended while that command was still running.",
+        parts: CODEX_MID_TURN,
+        shape: "open",
+      },
+    ],
+  },
+} satisfies Record<string, HarnessStory>;
+
+const harnessSource = ({
+  title,
+  note,
+  parts,
+  shape,
+  toolTiming,
+}: HarnessStoryBlock): ChainSceneSource => ({
+  title,
+  note,
+  items: foldAssistantTranscript(parts as unknown as TranscriptPart[]).items,
+  active: shape === "working",
+  live: shape === "working",
+  toolTiming,
+});
+
+export const harnessStoryCatalogue = ({ conversationType, blocks }: HarnessStory) => {
+  const scenes = blocks.map((block, index) =>
+    block.shape === "open"
+      ? { shape: "open" as const, block }
+      : { shape: "row" as const, built: sceneOf(harnessSource(block), index) },
+  );
+
+  return {
+    core: { ...storyCore, conversationType } as unknown as ConversationCore,
+    tasks: blocks.flatMap(({ shape, tasks = [] }) => (shape === "open" ? [] : tasks)),
+    scenes: scenes.map((scene) =>
+      scene.shape === "open"
+        ? { ...scene.block, shape: scene.shape, tasks: scene.block.tasks ?? [] }
+        : { ...scene.built.scene, shape: scene.shape },
+    ),
+    viewFor: viewForScenes(scenes.flatMap((scene) => (scene.shape === "row" ? [scene.built] : []))),
+  };
+};

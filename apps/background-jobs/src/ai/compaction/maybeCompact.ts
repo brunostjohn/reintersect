@@ -2,7 +2,7 @@ import type { AgentCompactionAbandonReason } from "@reintersect/effect/services"
 import type { LanguageModelUsage, ModelMessage } from "ai";
 import type { AgentTaskSnapshot } from "#ai/tools/coding/schemas";
 import type { AgentUIMessage } from "#exports/ai/index";
-import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database";
+import { COMPACTION_SYSTEM_EVENT_KIND, ConversationType } from "@reintersect/database";
 import { AnalyticsService, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Cause, Config, Duration, Effect, Either, Match, Option, Ref } from "effect";
@@ -181,6 +181,7 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
         "agent_conversation_compacted",
         {
           conversation_id: options.conversationId,
+          agent_kind: ConversationType.reintersect,
           system_event_id: begun.value.systemEventId,
           outcome,
           reason,

@@ -1,8 +1,10 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { getAgentConversationOpenQueries, mutators } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { toast } from "svelte-sonner";
@@ -11,6 +13,7 @@ import { useZeroMutation } from "$lib/components/zero";
 
 interface ConversationQueueInputs {
   conversationId: string | undefined;
+  conversationType: ConversationType;
   generation: GenerationControlState;
   modelId: string | null | undefined;
   modelVendor: (typeof ModelProviderSchema)["Type"] | null | undefined;
@@ -133,13 +136,20 @@ export class ConversationQueueState {
   }
 
   sendNow(queuedMessageId: string) {
-    const { conversationId, generation, modelId, modelVendor, modelReasoningEffort } =
-      this.#inputs();
+    const {
+      conversationId,
+      conversationType,
+      generation,
+      modelId,
+      modelVendor,
+      modelReasoningEffort,
+    } = this.#inputs();
+    const turnActive = generation.isGenerating || generation.isPending || generation.isStopping;
 
     if (conversationId === undefined || !(modelId && modelVendor)) return;
 
     if (this.#items.some((item) => item.id === queuedMessageId && item.kind === "Compact")) {
-      if (generation.isGenerating || generation.isPending || generation.isStopping) {
+      if (turnActive) {
         toast.info(m.agents_queue_stop_turn_to_compact());
         return;
       }
@@ -156,6 +166,8 @@ export class ConversationQueueState {
       });
       return;
     }
+
+    if (turnActive && !AGENT_CAPABILITIES[conversationType].steer) return;
 
     const assistantMessageId = createId();
     const now = Date.now();

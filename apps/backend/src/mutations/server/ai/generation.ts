@@ -2,7 +2,12 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, memoryEditDeduplication } from "@reintersect/background-jobs";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+import {
+  ConversationTypeSchema,
+  Cuid2Schema,
+  ModelProviderSchema,
+  ReasoningEffort,
+} from "@reintersect/effect/schema";
 import { AnalyticsService, validateModelSelection } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -16,6 +21,8 @@ import {
   aiClientMutators,
   bumpSharedParticipants,
   ContinueGenerationArgsSchema,
+  guardAgentLock,
+  guardAgentModel,
   isGenerationActive,
   pendingAssistantTurn,
   StartGenerationArgsSchema,
@@ -25,6 +32,7 @@ import {
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
+import { guardAgentRollout } from "./agentRollout.ts";
 import { commitMessageAttachments } from "./attachments.ts";
 import {
   AgentUserContentSchema,
@@ -55,13 +63,21 @@ export const aiGenerationServerMutators = {
     Schema.Struct({
       id: Cuid2Schema,
       participantId: Schema.optional(Cuid2Schema),
+      conversationType: Schema.optional(ConversationTypeSchema),
       modelProvider: ModelProviderSchema,
       modelId: Schema.String,
       reasoningEffort: Schema.optional(ReasoningEffort),
     }),
     Effect.fn("ai.createConversation.server")(function* ({
-      args: { id, participantId, modelProvider, modelId, reasoningEffort },
-      ctx: { memberId, orgId },
+      args: {
+        id,
+        participantId,
+        conversationType = "reintersect",
+        modelProvider,
+        modelId,
+        reasoningEffort,
+      },
+      ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
@@ -73,11 +89,15 @@ export const aiGenerationServerMutators = {
       yield* Option.match(existing, {
         onNone: () =>
           Effect.gen(function* () {
+            yield* guardAgentModel({ conversationType, modelProvider });
+            yield* guardAgentRollout({ conversationType, orgId, userId });
+
             yield* tx.mutate.memberAgentConversation.insert({
               id,
               memberId,
               organizationId: orgId,
               purpose: "chat",
+              conversationType,
               title: "New Chat",
               modelProvider,
               modelId,
@@ -136,6 +156,7 @@ export const aiGenerationServerMutators = {
         assistantEventId,
         participantId,
         startedAt,
+        conversationType: requestedType,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -186,23 +207,39 @@ export const aiGenerationServerMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       yield* Option.match(conversation, {
+        onSome: () => Effect.void,
+        onNone: () =>
+          tx.run(builder.memberAgentConversation.where("id", "=", conversationId).one()).pipe(
+            Effect.map(Option.fromNullable),
+            Effect.filterOrFail(
+              Option.isNone,
+              () =>
+                new NotAllowedException({
+                  message: "You don't have access to this conversation.",
+                }),
+            ),
+          ),
+      });
+
+      const conversationType = Option.match(conversation, {
+        onNone: () => requestedType ?? "reintersect",
+        onSome: (current) => current.conversationType,
+      });
+
+      yield* guardAgentLock({ conversationType, requested: requestedType });
+      yield* guardAgentModel({ conversationType, modelProvider });
+
+      yield* Option.match(conversation, {
         onNone: () =>
           Effect.gen(function* () {
-            const shadowed = yield* tx
-              .run(builder.memberAgentConversation.where("id", "=", conversationId).one())
-              .pipe(Effect.map(Option.fromNullable));
-
-            if (Option.isSome(shadowed)) {
-              return yield* new NotAllowedException({
-                message: "You don't have access to this conversation.",
-              });
-            }
+            yield* guardAgentRollout({ conversationType, orgId, userId });
 
             yield* tx.mutate.memberAgentConversation.insert({
               id: conversationId,
               memberId,
               organizationId: orgId,
               purpose: "chat",
+              conversationType,
               title: "New Chat",
               modelProvider,
               modelId,
@@ -398,6 +435,7 @@ export const aiGenerationServerMutators = {
                 parts: [{ type: "data-userContent" as const, data: userMessage.content }],
               },
               chatId: conversationId,
+              conversationType,
               modelProvider,
               modelId,
               streamId,
@@ -458,6 +496,7 @@ export const aiGenerationServerMutators = {
             payload: {
               memberId: ctx.memberId,
               chatId: conversationId,
+              conversationType: conversation.conversationType,
               ...model,
               reasoningEffort,
               streamId,

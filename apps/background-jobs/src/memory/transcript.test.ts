@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
+import { harnessFixtureMessage } from "#ai/harness/harnessFixtureMessage";
 import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { renderMemoryTranscript } from "#memory/transcript";
 
@@ -251,6 +252,83 @@ describe("renderMemoryTranscript", () => {
           "text in image: 500 from the endpoint",
         ].join("\n"),
       );
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+describe("renderMemoryTranscript on Claude Code and Codex replies", () => {
+  it.effect("keeps each reply's text and drops the harness tool parts around it", () =>
+    Effect.gen(function* () {
+      const claude = yield* harnessFixtureMessage("claudeTurn");
+      const codex = yield* harnessFixtureMessage("codexTurn");
+
+      const entries = yield* renderMemoryTranscript({
+        chat: CHAT,
+        events: [
+          userEvent("h1", "Make the spike notes."),
+          assistantEvent("h2", claude.parts),
+          assistantEvent("h3", codex.parts),
+        ],
+        sensitiveValues: [],
+      });
+      const [claudeText, codexText] = entries
+        .filter(({ role }) => role === "agent")
+        .map(({ text }) => text);
+
+      expect(entries.map(({ role }) => role)).toEqual(["person", "agent", "agent"]);
+      expect(claudeText).toMatch(/^Grep is not in my loaded tool list, so I'll check for it\./);
+      expect(claudeText).toContain("I created `spike-notes.md` with `alpha`");
+      expect(codexText).toMatch(/^Created, read, listed, edited, and searched `spike-notes.md`\./);
+      expect(
+        [
+          "GNU/Linux",
+          "structuredPatch",
+          "WebSearch",
+          "Wall time",
+          "The tool result suggests",
+        ].filter((tooling) => `${claudeText}${codexText}`.includes(tooling)),
+      ).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect.each(["claudeActivity", "claudeQuestion"] as const)(
+    "renders nothing for a %s reply that is all tool work",
+    (name) =>
+      Effect.gen(function* () {
+        const message = yield* harnessFixtureMessage(name);
+
+        const entries = yield* renderMemoryTranscript({
+          chat: CHAT,
+          events: [assistantEvent("h4", message.parts)],
+          sensitiveValues: [],
+        });
+
+        expect(entries).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the text beside a stored compaction or unknown part", () =>
+    Effect.gen(function* () {
+      const entries = yield* renderMemoryTranscript({
+        chat: CHAT,
+        events: [
+          assistantEvent("h5", [
+            {
+              type: "dynamic-tool",
+              toolName: "compaction",
+              toolCallId: "compaction-1",
+              state: "output-available",
+              input: {},
+              output: { summary: "The member is migrating the billing tables." },
+            },
+            { type: "raw", rawValue: { type: "system", subtype: "init" } },
+            { type: "text", text: "Picked up where we left off." },
+          ]),
+        ],
+        sensitiveValues: [],
+      });
+
+      expect(entries.map(({ text }) => text)).toEqual(["Picked up where we left off."]);
     }).pipe(Effect.provide(testLayer)),
   );
 });

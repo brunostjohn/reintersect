@@ -8,6 +8,7 @@ import {
   getChainTickDelayMs,
   getFailedSummary,
   getRunSummary,
+  mergeToolUsage,
   withOpenStep,
 } from "$lib/components/agents/messages/chainSummary";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
@@ -323,6 +324,50 @@ describe("getChainSummary", () => {
     );
   });
 
+  it("counts the subagents a chain ran", () => {
+    expect(
+      getChainSummary(
+        facts({ durationMs: 124_000, subagentCount: 2, questionCount: 1 }),
+        DEFAULT_WORKING_LINE,
+      ),
+    ).toBe("Worked for 2m 4s, ran 2 subagents, and asked you 1 question.");
+    expect(getChainSummary(facts({ subagentCount: 1 }), DEFAULT_WORKING_LINE)).toBe(
+      "Ran 1 subagent.",
+    );
+    expect(
+      getChainSummary(
+        facts({ durationMs: 36_000, webSearchCalls: 2, subagentCount: 3 }),
+        DEFAULT_WORKING_LINE,
+      ),
+    ).toBe("Worked for 36s. Searched the web 2 times. Ran 3 subagents.");
+    expect(getChainSummary(facts({ subagentCount: 0 }), DEFAULT_WORKING_LINE)).toBe(
+      "Worked on it.",
+    );
+  });
+
+  it("keeps a harness's own web searches when app usage resolves", () => {
+    const merged = mergeToolUsage(
+      facts({ durationMs: 36_000, webSearchCalls: 2, subagentCount: 1 }),
+      { usedApps: ["Linear"], totalCalls: 1, webSearchCalls: 1, connectedApps: [] },
+    );
+
+    expect(merged).toMatchObject({ webSearchCalls: 3, usedApps: ["Linear"], subagentCount: 1 });
+    expect(getChainSummary(merged, DEFAULT_WORKING_LINE)).toBe(
+      "Worked for 36s. Searched the web 3 times. Ran 1 subagent, used Linear once.",
+    );
+    expect(
+      getChainSummary(
+        mergeToolUsage(facts({ webSearchCalls: 2 }), {
+          usedApps: [],
+          totalCalls: 0,
+          webSearchCalls: 0,
+          connectedApps: [],
+        }),
+        DEFAULT_WORKING_LINE,
+      ),
+    ).toBe("Searched the web 2 times.");
+  });
+
   it("falls back to plain prose when the chain carries nothing worth naming", () => {
     expect(getChainSummary(facts(), DEFAULT_WORKING_LINE)).toBe("Worked on it.");
     expect(getChainSummary(facts({ durationMs: 0 }), DEFAULT_WORKING_LINE)).toBe("Worked on it.");
@@ -441,6 +486,12 @@ describe("getRunSummary", () => {
         questionCount: 0,
       }),
     ).toBe("Done in 1m 12s. Searched the web 4 times. Used Linear once.");
+  });
+
+  it("names the subagents a run started", () => {
+    expect(getRunSummary(facts({ durationMs: 72_000, subagentCount: 2 }))).toBe(
+      "Done in 1m 12s. Ran 2 subagents.",
+    );
   });
 });
 

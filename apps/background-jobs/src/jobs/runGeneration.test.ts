@@ -10,6 +10,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { TestLayer as WorkerTestLayer } from "@reintersect/background-jobs/test";
 import { ModelProvider, PrismaService } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { HarnessAdapters } from "@reintersect/effect/ai/harness";
 import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
   AgentEnvironmentEncryption,
@@ -32,7 +34,11 @@ import {
   WebReferences,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
-import { TestLayer as ServicesTestLayer } from "@reintersect/effect/test";
+import {
+  PosthogTest,
+  RedisTestLayer,
+  TestLayer as ServicesTestLayer,
+} from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, Option } from "effect";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
@@ -55,6 +61,9 @@ import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceMaterialize } from "#services/codingWorkspaceMaterialize";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
+import { HarnessBackupScheduling } from "#services/harnessBackupScheduling";
+import { HarnessSessionBackup } from "#services/harnessSessionBackup";
+import { HarnessSessions } from "#services/harnessSessions";
 import { MarketingScheduling } from "#services/marketingScheduling";
 import { PageRender } from "#services/pageRender";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
@@ -96,6 +105,12 @@ const HANDBACK_UNLOCK_ID = "run-generation-handback-unlock";
 const HANDBACK_TASK_ID = "run-generation-handback-task";
 const HANDBACK_ROW_ID = "run-generation-handback-row";
 
+const MISMATCH_CHAT_ID = "run-generation-mismatch-conversation";
+const MISMATCH_STREAM_ID = "run-generation-mismatch-stream";
+const MISMATCH_UNLOCK_ID = "run-generation-mismatch-unlock";
+const MISMATCH_EVENT_ID = createUlid(Date.UTC(2026, 8, 30, 12));
+const MISMATCH_USER_MESSAGE_ID = createId();
+
 interface ActivationRecord {
   readonly milestone: Milestone;
   readonly userId: string;
@@ -108,6 +123,7 @@ const queueDrains: string[] = [];
 const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(AgentReferenceScheduler, { scheduleBinding: () => Effect.void }),
   Layer.succeed(CallDoItScheduling, { scheduleRelay: () => Effect.void }),
+  Layer.succeed(HarnessBackupScheduling, { scheduleBackup: () => Effect.void }),
   Layer.succeed(CodingRuntimeScheduling, {
     scheduleCommandWatch: () => Effect.void,
     deferSandboxStop: () => Effect.void,
@@ -164,6 +180,9 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(Drizzle),
   unreached(FileSystem.FileSystem),
   unreached(GithubCoding),
+  unreached(HarnessAdapters),
+  unreached(HarnessSessionBackup),
+  unreached(HarnessSessions),
   unreached(HttpClient.HttpClient),
   unreached(Integrations),
   unreached(KeyValueStore.KeyValueStore),
@@ -209,6 +228,49 @@ const testLayer = Layer.mergeAll(
   MaterializeTestLayer,
   UnreachedTestLayer,
 );
+
+const streamingTestLayer = Layer.mergeAll(
+  testLayer,
+  ResumableStreams.DefaultWithoutDependencies.pipe(Layer.provide(RedisTestLayer)),
+);
+
+const seedMismatchedConversation = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: MISMATCH_CHAT_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Codex conversation",
+      purpose: "execute",
+      conversationType: "codex",
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+      generationRequestedAt: new Date(),
+      generationRequestedById: BRUNO_MEMBER_ID,
+    },
+  });
+  yield* db.memberAgentConversationUserMessage.create({
+    data: {
+      id: MISMATCH_USER_MESSAGE_ID,
+      conversationId: MISMATCH_CHAT_ID,
+      authorId: BRUNO_MEMBER_ID,
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Ship it" }] }],
+      },
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: {
+      id: MISMATCH_EVENT_ID,
+      conversationId: MISMATCH_CHAT_ID,
+      sortPath: MISMATCH_EVENT_ID,
+      userMessageId: MISMATCH_USER_MESSAGE_ID,
+    },
+  });
+});
 
 const seedClaimableConversation = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -524,6 +586,7 @@ describe("RunGeneration", () => {
           {
             memberId: BRUNO_MEMBER_ID,
             chatId: CHAT_ID,
+            conversationType: "reintersect",
             modelProvider: ModelProvider.OpenAICodex,
             modelId: MODEL_ID,
             streamId: STREAM_ID,
@@ -567,6 +630,7 @@ describe("RunGeneration", () => {
           {
             memberId: BRUNO_MEMBER_ID,
             chatId: SETTLED_CHAT_ID,
+            conversationType: "reintersect",
             continuationTaskIds: [SETTLED_TASK_ID],
             continuationRequestedAt: generationRequestedAt,
             modelProvider: ModelProvider.OpenAICodex,
@@ -614,6 +678,7 @@ describe("RunGeneration", () => {
           {
             memberId: BRUNO_MEMBER_ID,
             chatId: HANDBACK_CHAT_ID,
+            conversationType: "reintersect",
             continuationTaskIds: [HANDBACK_TASK_ID],
             continuationRequestedAt: generationRequestedAt,
             modelProvider: ModelProvider.OpenAICodex,
@@ -653,6 +718,7 @@ describe("RunGeneration", () => {
           {
             memberId: BRUNO_MEMBER_ID,
             chatId: PENDING_CHAT_ID,
+            conversationType: "reintersect",
             continuationTaskIds: [PENDING_TASK_ID],
             modelProvider: ModelProvider.OpenAICodex,
             modelId: MODEL_ID,
@@ -687,6 +753,7 @@ describe("RunGeneration", () => {
           {
             memberId: BRUNO_MEMBER_ID,
             chatId: WITHDRAWN_CHAT_ID,
+            conversationType: "reintersect",
             modelProvider: ModelProvider.OpenAICodex,
             modelId: MODEL_ID,
             streamId: WITHDRAWN_STREAM_ID,
@@ -727,6 +794,66 @@ describe("RunGeneration", () => {
 
         expect(activations).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "runs neither agent and ends with the internal card when the queued agent is not the conversation's",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* seedMismatchedConversation;
+
+        const exit = yield* RunGeneration.run(
+          {
+            memberId: BRUNO_MEMBER_ID,
+            chatId: MISMATCH_CHAT_ID,
+            conversationType: "reintersect",
+            modelProvider: ModelProvider.OpenAICodex,
+            modelId: MODEL_ID,
+            streamId: MISMATCH_STREAM_ID,
+            unlockId: MISMATCH_UNLOCK_ID,
+          },
+          Option.none(),
+        ).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+
+        const replies = yield* db.memberAgentConversationAssistantMessage.findMany({
+          where: { conversationId: MISMATCH_CHAT_ID },
+          select: { id: true },
+        });
+        const errors = yield* db.memberAgentConversationAssistantSegment.findMany({
+          where: { conversationId: MISMATCH_CHAT_ID, kind: "error" },
+          select: { assistantMessageId: true, part: true },
+        });
+        const session = yield* db.memberAgentConversationHarnessSession.findUnique({
+          where: { conversationId: MISMATCH_CHAT_ID },
+        });
+        const turnEvents = (yield* posthog.getCapturedEvents).filter(
+          ({ event, properties }) =>
+            properties?.conversation_id === MISMATCH_CHAT_ID &&
+            (event.startsWith("agent_turn_") || event === "agent_task_outcome_recorded"),
+        );
+        const failed = turnEvents.find(({ event }) => event === "agent_turn_failed");
+
+        expect(replies).toHaveLength(1);
+        expect(errors).toMatchObject([
+          {
+            assistantMessageId: replies[0]?.id,
+            part: { type: "data-agentError", data: { kind: "internal", phase: "failed" } },
+          },
+        ]);
+        expect(session).toBeNull();
+        expect(failed?.properties).toMatchObject({ outcome: "provider_error" });
+        expect(turnEvents.map(({ event, properties }) => [event, properties?.agent_kind])).toEqual([
+          ["agent_turn_started", "codex"],
+          ["agent_turn_failed", "codex"],
+          ["agent_task_outcome_recorded", "codex"],
+        ]);
+      }).pipe(Effect.provide(streamingTestLayer)),
     { timeout: 60_000 },
   );
 });

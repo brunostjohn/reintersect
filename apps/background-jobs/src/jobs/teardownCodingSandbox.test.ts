@@ -4,6 +4,7 @@ import { MeilisearchService, S3Service, VercelSandbox } from "@reintersect/effec
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { HarnessSessions } from "#services/harnessSessions";
 import { TeardownCodingSandbox } from "./teardownCodingSandbox";
 
 vi.mock("#services/codingSandboxTeardown", () => ({
@@ -22,6 +23,7 @@ describe("TeardownCodingSandbox", () => {
     const layer = Layer.mergeAll(
       Layer.succeed(CodingSandboxRuntime, {} as never),
       Layer.succeed(VercelSandbox, {} as never),
+      Layer.succeed(HarnessSessions, {} as never),
       Layer.succeed(PrismaService, {
         memberAgentConversationAttachment: {
           findMany: () =>

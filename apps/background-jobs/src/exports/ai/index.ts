@@ -405,10 +405,16 @@ export interface AgentStepTiming {
   finishedAt: number;
 }
 
+export interface AgentToolTiming {
+  startedAt: number;
+  finishedAt?: number;
+}
+
 export interface AgentMessageTiming {
   startedAt: number;
   finishedAt?: number;
   steps: AgentStepTiming[];
+  tools?: Record<string, AgentToolTiming>;
 }
 
 export interface AgentMessageUsage {
@@ -432,6 +438,7 @@ export type AgentErrorKind =
   | "provider-rejected"
   | "provider-declined"
   | "provider-unavailable"
+  | "session-unrecoverable"
   | "internal";
 
 export type AgentErrorPhase = "retrying" | "recovered" | "failed";

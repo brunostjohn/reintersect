@@ -1,6 +1,6 @@
 import type { AgentConversationContext } from "@reintersect/background-jobs/ai/tools";
 import type { CurrentUser } from "@reintersect/effect/services";
-import type { ToolDescriptor } from "#mcp/types";
+import type { McpPrincipal, ToolDescriptor } from "#mcp/types";
 import { Tool as AiTool, McpServer } from "@effect/ai";
 import { CallToolResult, Tool as McpTool } from "@effect/ai/McpSchema";
 import { getMoreToolsResult } from "@posthog/mcp";
@@ -19,6 +19,7 @@ import {
   MISSING_CAPABILITY_TOOL_TITLE,
   NO_WORKSPACE_MESSAGE,
   READ_ONLY_API_KEY_MESSAGE,
+  TOOL_NOT_ALLOWED_MESSAGE,
 } from "#mcp/utils/constants";
 import { mcpConversationContext } from "#mcp/utils/memoryToolContext";
 import { ensureNoReservedContextParameter } from "#mcp/utils/reservedParameters";
@@ -32,6 +33,9 @@ import {
 import { advertisedAnnotations, toolAnnotations, toolTitle } from "#mcp/utils/toolAnnotations";
 import { errorResult } from "#mcp/utils/toolResult";
 import { withExecuteToolCall } from "#mcp/utils/withExecuteToolCall";
+
+const toolAllowed = (principal: McpPrincipal, toolName: string) =>
+  principal.allowedTools === null || principal.allowedTools.includes(toolName);
 
 export const McpToolRegistration = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -77,6 +81,17 @@ export const McpToolRegistration = Layer.effectDiscard(
         parameters: args,
         ...common,
       };
+
+      if (!toolAllowed(principal, tool.name)) {
+        yield* posthog.captureToolCall({
+          ...capture,
+          isError: true,
+          errorType: "tool_not_allowed",
+          error: TOOL_NOT_ALLOWED_MESSAGE,
+        });
+
+        return errorResult({ message: TOOL_NOT_ALLOWED_MESSAGE });
+      }
 
       const workspaceNotRequired = Context.get(tool.annotations, WorkspaceNotRequired);
 
@@ -138,15 +153,35 @@ export const McpToolRegistration = Layer.effectDiscard(
 
       const principalOption = yield* FiberRef.get(currentMcpPrincipal);
       const prepared = yield* posthog.prepareToolCall(MISSING_CAPABILITY_TOOL_NAME, payload);
+      const common = pipe(
+        principalOption,
+        Option.map(captureCommon),
+        Option.getOrElse(() => ({})),
+      );
+      const refused = Option.exists(
+        principalOption,
+        (principal) => !toolAllowed(principal, MISSING_CAPABILITY_TOOL_NAME),
+      );
+
+      if (refused) {
+        yield* posthog.captureToolCall({
+          toolName: MISSING_CAPABILITY_TOOL_NAME,
+          intent: prepared.intent,
+          intentSource: prepared.intentSource,
+          parameters: prepared.args,
+          ...common,
+          isError: true,
+          errorType: "tool_not_allowed",
+          error: TOOL_NOT_ALLOWED_MESSAGE,
+        });
+
+        return errorResult({ message: TOOL_NOT_ALLOWED_MESSAGE });
+      }
 
       yield* posthog.captureMissingCapability({
         context: prepared.intent,
         parameters: prepared.args,
-        ...pipe(
-          principalOption,
-          Option.map(captureCommon),
-          Option.getOrElse(() => ({})),
-        ),
+        ...common,
       });
 
       const acknowledgement = getMoreToolsResult();

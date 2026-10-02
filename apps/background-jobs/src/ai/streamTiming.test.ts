@@ -236,3 +236,139 @@ describe("recordStreamTiming", () => {
     }),
   );
 });
+
+describe("recordStreamTiming for tools", () => {
+  it.effect("opens a tool on its first chunk and closes it when its result arrives", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      yield* recordStreamTiming({ part: chunk("start-step"), meta });
+      yield* TestClock.adjust("1 second");
+      const opened = yield* recordStreamTiming({
+        part: chunk("tool-input-start", { id: "call-1", toolName: "RunCommand" }),
+        meta,
+      });
+      yield* TestClock.adjust("2 seconds");
+      const called = yield* recordStreamTiming({
+        part: chunk("tool-call", { toolCallId: "call-1", toolName: "RunCommand" }),
+        meta,
+      });
+      yield* TestClock.adjust("3 seconds");
+      const finished = yield* recordStreamTiming({
+        part: chunk("tool-result", { toolCallId: "call-1", toolName: "RunCommand" }),
+        meta,
+      });
+
+      expect(opened?.timing?.tools).toEqual({ "call-1": { startedAt: 1000 } });
+      expect(called).toBeUndefined();
+      expect(finished?.timing?.tools).toEqual({ "call-1": { startedAt: 1000, finishedAt: 6000 } });
+      expect(finished?.timing?.steps).toEqual([{ startedAt: 0, finishedAt: 0 }]);
+    }),
+  );
+
+  it.effect("starts the clock at the call when no input streamed first", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      yield* TestClock.adjust("2 seconds");
+      const called = yield* recordStreamTiming({
+        part: chunk("tool-call", { toolCallId: "call-1", toolName: "ReadFile" }),
+        meta,
+      });
+
+      expect(called?.timing?.tools).toEqual({ "call-1": { startedAt: 2000 } });
+    }),
+  );
+
+  it.effect("keeps a streaming tool open through its preliminary results", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      yield* recordStreamTiming({ part: chunk("tool-call", { toolCallId: "call-1" }), meta });
+      yield* TestClock.adjust("1 second");
+      const preliminary = yield* recordStreamTiming({
+        part: chunk("tool-result", { toolCallId: "call-1", preliminary: true }),
+        meta,
+      });
+      yield* TestClock.adjust("4 seconds");
+      const finished = yield* recordStreamTiming({
+        part: chunk("tool-result", { toolCallId: "call-1", preliminary: false }),
+        meta,
+      });
+
+      expect(preliminary).toBeUndefined();
+      expect(finished?.timing?.tools).toEqual({ "call-1": { startedAt: 0, finishedAt: 5000 } });
+    }),
+  );
+
+  it.effect("closes a tool that failed or was denied, once", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      yield* recordStreamTiming({ part: chunk("tool-call", { toolCallId: "failed" }), meta });
+      yield* recordStreamTiming({ part: chunk("tool-call", { toolCallId: "denied" }), meta });
+      yield* TestClock.adjust("1 second");
+      yield* recordStreamTiming({ part: chunk("tool-error", { toolCallId: "failed" }), meta });
+      yield* TestClock.adjust("1 second");
+      const denied = yield* recordStreamTiming({
+        part: chunk("tool-output-denied", { toolCallId: "denied" }),
+        meta,
+      });
+      const repeated = yield* recordStreamTiming({
+        part: chunk("tool-error", { toolCallId: "failed" }),
+        meta,
+      });
+
+      expect(denied?.timing?.tools).toEqual({
+        failed: { startedAt: 0, finishedAt: 1000 },
+        denied: { startedAt: 0, finishedAt: 2000 },
+      });
+      expect(repeated).toBeUndefined();
+    }),
+  );
+
+  it.effect("ignores a result for a tool it never saw start", () =>
+    Effect.gen(function* () {
+      const meta = yield* makeMessageTiming([]);
+
+      const orphan = yield* recordStreamTiming({
+        part: chunk("tool-result", { toolCallId: "call-1" }),
+        meta,
+      });
+
+      expect(orphan).toBeUndefined();
+      expect((yield* Ref.get(meta)).timing.tools).toBeUndefined();
+    }),
+  );
+
+  it.effect(
+    "carries tool timing into the message it continues and drops it for a new segment",
+    () =>
+      Effect.gen(function* () {
+        const carried = {
+          startedAt: 0,
+          steps: [{ startedAt: 0, finishedAt: 5000 }],
+          tools: { "call-1": { startedAt: 1000 } },
+        };
+        const segmentReset = yield* Ref.make(false);
+        const meta = yield* makeMessageTiming([assistantMessage(carried)]);
+
+        yield* TestClock.adjust("6 seconds");
+        const finished = yield* recordStreamTiming({
+          part: chunk("tool-result", { toolCallId: "call-1" }),
+          meta,
+        });
+        yield* Ref.set(segmentReset, true);
+        const nextSegment = yield* recordStreamTiming({
+          part: chunk("start-step"),
+          meta,
+          segmentReset,
+        });
+
+        expect(finished?.timing?.tools).toEqual({
+          "call-1": { startedAt: 1000, finishedAt: 6000 },
+        });
+        expect(nextSegment?.timing?.tools).toBeUndefined();
+      }),
+  );
+});

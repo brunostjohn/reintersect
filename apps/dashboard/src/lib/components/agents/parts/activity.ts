@@ -9,6 +9,7 @@ export type PartActivityIcon =
   | { type: "ban" }
   | { type: "brain" }
   | { type: "bookOpen" }
+  | { type: "bot" }
   | { type: "camera" }
   | { type: "check" }
   | { type: "connection" }
@@ -20,11 +21,13 @@ export type PartActivityIcon =
   | { type: "git" }
   | { type: "globe" }
   | { type: "listTodo" }
+  | { type: "plan" }
   | { type: "pullRequest" }
   | { type: "pencil" }
   | { type: "pointer" }
   | { type: "questions" }
   | { type: "search" }
+  | { type: "skill" }
   | { type: "smile" }
   | { type: "terminal" }
   | { type: "toolkit"; name: string; toolkitSlug?: string }

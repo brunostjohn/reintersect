@@ -4,11 +4,12 @@
   import type { ConversationPanelState } from "./panelState.svelte";
   import type { PanelTabRow } from "./types.ts";
   import { cn } from "@reintersect/ui";
-  import { TerminalTab } from "./terminal";
+  import { ActivityTab, SubagentTab } from "./activity";
+  import { CommandTerminalTab, TerminalTab } from "./terminal";
   import { panelIdFor, tabIdFor } from "./types.ts";
 
   interface Props {
-    core: Pick<ConversationCore, "conversationId">;
+    core: Pick<ConversationCore, "conversationId" | "canWrite">;
     panel: ConversationPanelState;
     renderTab?: Snippet<[PanelTabRow, boolean]>;
   }
@@ -35,6 +36,31 @@
         {active}
         focusSignal={panel.focusSignal}
         onBusy={(busy) => panel.setTabBusy(tab.id, busy)}
+      />
+    {:else if tab.kind === "commandTerminal"}
+      <CommandTerminalTab
+        {core}
+        {tab}
+        {active}
+        focusSignal={panel.focusSignal}
+        claimFocus={() => panel.claimFocus(tab.id)}
+      />
+    {:else if tab.kind === "activity"}
+      <ActivityTab
+        {panel}
+        conversationType={panel.conversationType}
+        {active}
+        focusSignal={panel.focusSignal}
+        claimFocus={() => panel.claimFocus(tab.id)}
+      />
+    {:else if tab.kind === "subagent"}
+      <SubagentTab
+        {tab}
+        conversationId={core.conversationId}
+        conversationType={panel.conversationType}
+        {active}
+        focusSignal={panel.focusSignal}
+        claimFocus={() => panel.claimFocus(tab.id)}
       />
     {/if}
   </div>

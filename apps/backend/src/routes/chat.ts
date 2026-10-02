@@ -3,7 +3,7 @@ import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { getUserContent } from "@reintersect/background-jobs/ai";
-import { assertAgentWritesAllowed } from "@reintersect/background-jobs/services";
+import { assertAgentWritesAllowed, HarnessSessions } from "@reintersect/background-jobs/services";
 import { PrismaService } from "@reintersect/database";
 import { toSSEStream } from "@reintersect/effect";
 import { GenericError, InvalidTiptapContentError, NotFoundError } from "@reintersect/effect/errors";
@@ -23,6 +23,8 @@ import { Clock, Duration, Effect, Layer, Match, Option, Predicate, Schedule } fr
 import { Api } from "#api";
 import { CurrentPaid } from "#client";
 import { PaidMiddlewareLive } from "#middleware/index";
+import { guardChatAgent } from "#routes/chatAgentLock";
+import { resetAgentSession } from "#routes/chatAgentSession";
 import {
   codingCommandOutput,
   codingCommandStream,
@@ -30,6 +32,7 @@ import {
   stopCodingCommand,
 } from "#routes/chatCodingCommand";
 import { wakeCodingSandbox } from "#routes/chatCodingSandbox";
+import { lockChatGeneration } from "#routes/chatGenerationLock";
 import { recordChatParticipation } from "#routes/chatParticipation";
 import * as ChatStream from "#routes/chatStreamConfiguration";
 import { filterResumeStream } from "#routes/chatStreamResume";
@@ -113,7 +116,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
                 }),
               ],
             },
-            select: { id: true, memberId: true },
+            select: { id: true, memberId: true, conversationType: true },
           })
           .pipe(
             Effect.catchTag("PrismaConnectionError", (error) => Effect.die(error)),
@@ -124,21 +127,17 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
             ),
           );
 
-        const unlockId = createId();
+        yield* guardChatAgent({
+          conversationType: chat.conversationType,
+          modelProvider,
+          message: newUiMessage,
+        });
 
         const oneShot = redis.oneShot(streamId);
-        const mutex = redis.synchronizedMutex(id);
-
-        yield* mutex.unsafeLock.pipe(
-          Effect.tapError((error) => Effect.logError("Failed to lock mutex", error)),
-          Effect.mapError(() => new GenericError({ message: "Failed to lock mutex" })),
-        );
-
-        yield* mutex.passLock(unlockId).pipe(
-          Effect.onError(() => mutex.unlock.pipe(Effect.ignore)),
-          Effect.tapError((error) => Effect.logError("Failed to pass lock", error)),
-          Effect.mapError(() => new GenericError({ message: "Failed to pass lock" })),
-        );
+        const unlockId = yield* lockChatGeneration({
+          conversationId: id,
+          conversationType: chat.conversationType,
+        });
 
         const stageAndSchedule = Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
@@ -173,6 +172,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
               memberId: member.id,
               newUiMessage,
               chatId: id,
+              conversationType: chat.conversationType,
               modelProvider,
               modelId,
               streamId,
@@ -421,6 +421,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
     )
     .handle("codingCommandStop", ({ path: { id, commandId } }) => stopCodingCommand(id, commandId))
     .handle("codingSandboxWake", ({ path: { id } }) => wakeCodingSandbox(id))
+    .handle("agentSessionReset", ({ path: { id } }) => resetAgentSession(id))
     .handle(
       "stopGeneration",
       Effect.fn("chat.stop.route")(function* ({ path: { id } }) {
@@ -467,4 +468,4 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         return yield* HttpServerResponse.empty();
       }),
     ),
-).pipe(Layer.provide(PaidMiddlewareLive));
+).pipe(Layer.provide([PaidMiddlewareLive, HarnessSessions.Default]));

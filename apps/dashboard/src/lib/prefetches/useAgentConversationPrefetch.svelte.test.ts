@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { flushSync, tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,18 @@ interface QueryIdentitySource {
 interface PrefetchOptions {
   queries?: QueryIdentitySource;
   ttl?: string;
+}
+
+interface Origin {
+  initiatedFromPostId: string | null;
+  copiedFromId: string | null;
+  conversationType?: ConversationType;
+}
+
+interface IntentOptions {
+  id: string;
+  origin: Origin;
+  enabled: boolean;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -39,9 +52,9 @@ afterEach(() => {
 });
 
 const setup = async () => {
-  const options = $state({
+  const options = $state<IntentOptions>({
     id: "conversation-a",
-    origin: { initiatedFromPostId: "post-a" as string | null, copiedFromId: null as string | null },
+    origin: { initiatedFromPostId: "post-a", copiedFromId: null },
     enabled: true,
   });
   const node = document.createElement("a");
@@ -69,6 +82,29 @@ describe("agent conversation prefetch intent", () => {
     );
     options.origin = { initiatedFromPostId: null, copiedFromId: null };
     expect(activeIdentities()).toEqual(destinationIdentities({ conversationId: "conversation-a" }));
+    dispose();
+  });
+
+  it("warms the activity tasks of a harness chat whose agent has activity", async () => {
+    const { options, node, dispose } = await setup();
+    const opened = { conversationId: "conversation-a", initiatedFromPostId: "post-a" };
+    node.dispatchEvent(new Event("pointerenter"));
+    expect(activeIdentities()).toEqual(destinationIdentities(opened));
+    options.origin = { ...options.origin, conversationType: "claudeCode" };
+    expect(activeIdentities()).toEqual(destinationIdentities({ ...opened, activity: true }));
+    expect(activeOptions()).toHaveLength(8);
+    expect(activeOptions().every(({ ttl }) => ttl === "2m")).toBe(true);
+    dispose();
+  });
+
+  it("never warms activity tasks for a Reintersect chat or an agent without activity", async () => {
+    const { options, node, dispose } = await setup();
+    const opened = { conversationId: "conversation-a", initiatedFromPostId: "post-a" };
+    node.dispatchEvent(new Event("pointerenter"));
+    options.origin = { ...options.origin, conversationType: "reintersect" };
+    expect(activeIdentities()).toEqual(destinationIdentities(opened));
+    options.origin = { ...options.origin, conversationType: "codex" };
+    expect(activeIdentities()).toEqual(destinationIdentities(opened));
     dispose();
   });
 

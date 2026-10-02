@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@reintersect/database";
+import type { ConversationType, ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
@@ -17,6 +17,7 @@ export interface ScheduleInitiationOpenOptions {
 
 export interface ScheduleInitiatedTurnOptions {
   readonly chatId: string;
+  readonly conversationType: ConversationType;
   readonly initiationId: string;
   readonly memberId: string;
   readonly modelId: string;

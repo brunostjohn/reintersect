@@ -299,6 +299,66 @@ describe("foldLiveTurn", () => {
     expect(fold.items.get(0)?.map(({ partIndex }) => partIndex)).toStrictEqual([3]);
   });
 
+  it("counts the subagents and web searches a harness step adds to the open chain", () => {
+    const persisted: PersistedTurn = {
+      ...PERSISTED,
+      persistedParts: 2,
+      lastSegment: {
+        anchor: 0,
+        kind: "chain",
+        complete: false,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+        summary: { startedAt: 1000, chainOrdinal: 0 },
+      },
+    };
+    const harnessTool = (type: string, toolCallId: string, input: unknown) => ({
+      type,
+      toolCallId,
+      state: "input-available",
+      providerExecuted: true,
+      input,
+    });
+    const live = parts(
+      { type: "step-start", startedAt: 4000 },
+      harnessTool("tool-Agent", "toolu_agent_1", { description: "Map the rows" }),
+      harnessTool("tool-Task", "toolu_agent_2", { description: "Read the queue" }),
+      harnessTool("tool-webSearch", "toolu_search_1", { query: "svelte runes" }),
+    );
+    const fold = liveFold(live, persisted);
+
+    expect(fold.openChain?.patch.added).toStrictEqual({
+      itemCount: 3,
+      toolCalls: [],
+      connectedSlugs: [],
+      questionCount: 0,
+      subagentCount: 2,
+      webSearchCount: 1,
+    });
+  });
+
+  it("leaves the harness counts out of a patch that added none", () => {
+    const fold = liveFold(parts({ type: "step-start" }, { type: "reasoning", text: "**Next**" }), {
+      ...PERSISTED,
+      persistedParts: 2,
+      lastSegment: {
+        anchor: 0,
+        kind: "chain",
+        complete: false,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+        summary: { chainOrdinal: 0 },
+      },
+    });
+
+    expect(Object.keys(fold.openChain?.patch.added ?? {})).toStrictEqual([
+      "itemCount",
+      "toolCalls",
+      "connectedSlugs",
+      "questionCount",
+    ]);
+  });
+
   it("numbers new chains after the persisted open chain", () => {
     const persisted: PersistedTurn = {
       ...PERSISTED,

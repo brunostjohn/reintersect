@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type {
   ConnectorResourceProviderValue,
   NotificationAnalyticsType,
@@ -74,6 +75,10 @@ export type TextReactionSnap = "none" | "word" | "existing";
 export type MentionShareSurface = "post" | "reply" | "thread" | "agent";
 
 export type SearchSurface = "palette" | "agent_conversations";
+
+export type AgentActivitySurface = "activity" | "subagent";
+
+export type AgentActivitySource = "menu" | "transcript" | "activity";
 
 export type CircleBookmarkSurface = "sidebar" | "chips";
 
@@ -183,7 +188,7 @@ export interface ConversationNudgeEventProperties {
   target_circle_id: string;
   reply_count: number;
   top_commenter_count: number;
-  blocked_reason?: "none" | "stale" | "missingForModel";
+  blocked_reason?: "none" | "stale" | "missingForModel" | "missingForAgent";
 }
 
 export type CallParticipantKind = "member" | "guest";
@@ -316,6 +321,7 @@ export interface FrontendAnalyticsEventProperties {
     message_id: string;
     stage: "attachments" | "submission";
     send_kind: "start" | "queue" | "steer";
+    agent_kind: ConversationType;
     elapsed_ms: number;
   };
   agent_transport_error_shown: {
@@ -435,6 +441,7 @@ export interface FrontendAnalyticsEventProperties {
     conversation_id: string;
     model_id: string;
     model_provider: string;
+    agent_kind: ConversationType;
     skipped_dialog: boolean;
     source: ExecuteSource;
     call_id?: string;
@@ -879,6 +886,12 @@ export interface FrontendAnalyticsEventProperties {
     post_id: string;
     provider: string;
     cited: boolean;
+  };
+  agent_activity_opened: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    activity_surface: AgentActivitySurface;
+    source: AgentActivitySource;
   };
   agent_shared_conversation_opened: {
     conversation_id: string;

@@ -38,6 +38,7 @@ const PendingMultiChoiceInput = Schema.Struct({
     Schema.Struct({
       title: Schema.String,
       subtitle: Schema.optional(Schema.String),
+      multiSelect: Schema.optional(Schema.Boolean),
       replies: Schema.Array(
         Schema.Struct({
           reply: Schema.String,

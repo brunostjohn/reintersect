@@ -113,8 +113,12 @@ non-matching identity next to the widened filter.
   substantive parts drops with its event, which is what makes copy-while-generating safe. The
   copied message keeps the source's `completedAt`, or takes the copy time when the source was
   still generating.
-  `harnessState` is never copied (it is external-harness resume state; two conversations must
-  not share a session), and neither are shares, feedback, or `initiatedFromPostId`. Copies over
+  The copy never gets a `MemberAgentConversationHarnessSession` row (that table holds the
+  external harness's resume state, frozen instructions, and delivery cursor, and two conversations
+  must not share a session), and shares, feedback, and `initiatedFromPostId` are not copied either.
+  Claude Code and Codex conversations cannot be copied at all: their agent lacks the `copy`
+  capability, so the menu item is hidden and the mutator refuses (see
+  [Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents)). Copies over
   `MAX_COPY_EVENTS` events, or over `MAX_COPY_ROWS` (10,000) rows, are refused with the same "too
   large to copy" error. The row count is every root event plus twice each copied assistant
   message's segments and items, since each segment brings a child event and each item a detail.
@@ -219,6 +223,10 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   claim suffixes when the run ends (success or failure: an injected steer is in the transcript
   either way) and releases them on a `responseAlreadyPersisted` replay so the drain can answer them
   as a fresh turn.
+- A Claude Code or Codex turn has no `prepareStep`. A turn-scoped fiber claims steer rows once a
+  second after the first `start-step` and hands each to the CLI's own steer; an accepted steer arms
+  the same boundary, and a refused one is released and goes out with the next prompt (see
+  [Steer, compaction, execute declaration, and continue](/architecture/ai#steer-compaction-execute-declaration-and-continue)).
 - A mid-run compaction arms the same boundary through `armSegmentBoundary`, so it splits the
   assistant message the same way and the checkpoint lands between A and B (see
   [Context compaction](/architecture/ai#context-compaction)). Arming is idempotent per
@@ -277,8 +285,8 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   jittered-fractional-indexing key: clients mint it (jittered) and pass it as an argument; mutator
   bodies validate it and recompute deterministically (`jitterBits: 0`) when it is stale or
   malformed, so an invalid client key can never be stored or poison later midpoints.
-- Todos live in the `todos` Json column on the conversation (never in `harnessState`), written by
-  the agent-only tools `SetTodos` (wholesale todo list), `AddTodo` (append mid-run),
+- Todos live in the `todos` Json column on the conversation (never in harness resume state),
+  written by the agent-only tools `SetTodos` (wholesale todo list), `AddTodo` (append mid-run),
   `MarkTodoDone` (complete one item and auto-advance the first pending item to in_progress), and
   `UpdateTodoStatus` (reopen an item or move the single in_progress marker), and treated as
   read-only by the dashboard. Tool calls within a step run in parallel, so every todo

@@ -50,7 +50,7 @@ test.describe("model gap", () => {
     await openSharedConversation(adminPage, conversationId);
     await expect(adminPage.getByTestId("no-model-provider")).toBeVisible({ timeout: 15_000 });
 
-    await gate.getByRole("button").first().click();
+    await gate.getByRole("button", { name: /^Model: / }).click();
     await userPage.getByRole("menuitemradio", { name: "Fixture: Echo" }).click();
 
     await expect

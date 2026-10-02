@@ -2,6 +2,7 @@ import type { McpSession } from "#mcp/types";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { agentRecallTokenHash } from "@reintersect/effect/utils";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { McpWorkspace } from "#mcp/services/index";
@@ -53,6 +54,7 @@ interface ResolveOptions {
   headers?: Record<string, string>;
   mcpSession?: Option.Option<McpSession>;
   apiKey?: ApiKeyStubOptions;
+  prisma?: PrismaService;
 }
 
 const API_KEY_MEMBER_ID = "tz4a98xxat96iws9zmbrgj3a";
@@ -97,19 +99,23 @@ const resolveWith = (session: OAuthSession | null, options: ResolveOptions = {})
           resolve: () => Effect.succeedSome(binding),
           set: () => Effect.die("unused"),
         } as unknown as McpWorkspace),
-        Layer.succeed(PrismaService, {
-          member: {
-            findUnique: () =>
-              Effect.succeed({
-                id: API_KEY_MEMBER_ID,
-                userId: "user_1",
-                organizationId: "org_1",
-                deactivated,
-                user: { banned: false },
-                organization: { subscriptions: [{ status: "active" }] },
-              }),
-          },
-        } as unknown as PrismaService),
+        Layer.succeed(
+          PrismaService,
+          options.prisma ??
+            ({
+              member: {
+                findUnique: () =>
+                  Effect.succeed({
+                    id: API_KEY_MEMBER_ID,
+                    userId: "user_1",
+                    organizationId: "org_1",
+                    deactivated,
+                    user: { banned: false },
+                    organization: { subscriptions: [{ status: "active" }] },
+                  }),
+              },
+            } as unknown as PrismaService),
+        ),
       ),
     ),
   );
@@ -222,6 +228,156 @@ describe("resolvePrincipal with an API key", () => {
       const outcome = yield* resolveWithApiKey("rei_live_key", { deactivated: true });
 
       expect(HttpServerResponse.isServerResponse(outcome) && outcome.status).toBe(401);
+    }),
+  );
+});
+
+const RECALL_TOKEN = "reirecall_live_token";
+const RECALL_MEMBER_ID = "member_recall";
+
+interface RecallStubOptions {
+  readonly expiresAt?: Date | null;
+  readonly deactivated?: boolean;
+  readonly banned?: boolean | null;
+  readonly organizationId?: string;
+}
+
+const recallPrisma = ({
+  expiresAt = new Date(Date.now() + 60_000),
+  deactivated = false,
+  banned = null,
+  organizationId = "org_1",
+}: RecallStubOptions) =>
+  ({
+    memberAgentConversationHarnessSession: {
+      findUnique: ({ where }: { where: { recallTokenHash: string } }) =>
+        Effect.succeed(
+          where.recallTokenHash === agentRecallTokenHash(RECALL_TOKEN)
+            ? {
+                conversationId: "conversation_1",
+                recallTokenMemberId: RECALL_MEMBER_ID,
+                recallTokenExpiresAt: expiresAt,
+                conversation: { organizationId: "org_1" },
+              }
+            : null,
+        ),
+    },
+    member: {
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Effect.succeed(
+          where.id === RECALL_MEMBER_ID
+            ? {
+                id: RECALL_MEMBER_ID,
+                userId: "user_2",
+                organizationId,
+                deactivated,
+                user: { banned },
+              }
+            : null,
+        ),
+    },
+  }) as unknown as PrismaService;
+
+const resolveWithRecallToken = (token: string, prisma: PrismaService) =>
+  resolveWith(makeSession(), {
+    headers: { authorization: `Bearer ${token}` },
+    prisma,
+  });
+
+const isUnauthorized = (outcome: unknown) =>
+  HttpServerResponse.isServerResponse(outcome) && outcome.status === 401;
+
+describe("resolvePrincipal with an agent recall token", () => {
+  it.live("binds the token's member to a principal limited to recall", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(RECALL_TOKEN, recallPrisma({}));
+
+      expect(HttpServerResponse.isServerResponse(outcome)).toBe(false);
+      expect(outcome).toMatchObject({
+        userId: "user_2",
+        clientId: "reintersect-agent",
+        clientName: "Reintersect agent",
+        clientVersion: null,
+        sessionId: null,
+        tokenId: "conversation_1",
+        scopes: "recall",
+        protocolVersion: "2025-06-18",
+        apiKeyAccess: "read",
+        allowedTools: ["RecallForCodingSession"],
+        workspace: { userId: "user_2", memberId: RECALL_MEMBER_ID, orgId: "org_1" },
+      });
+    }),
+  );
+
+  it.live("answers 401 once the token has expired", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(
+        RECALL_TOKEN,
+        recallPrisma({ expiresAt: new Date(Date.now() - 60_000) }),
+      );
+
+      expect(isUnauthorized(outcome)).toBe(true);
+    }),
+  );
+
+  it.live("answers 401 for a token without an expiry", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(
+        RECALL_TOKEN,
+        recallPrisma({ expiresAt: null }),
+      );
+
+      expect(isUnauthorized(outcome)).toBe(true);
+    }),
+  );
+
+  it.live("answers 401 for a token whose hash matches no session", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken("reirecall_unknown_token", recallPrisma({}));
+
+      expect(isUnauthorized(outcome)).toBe(true);
+    }),
+  );
+
+  it.live("answers 401 for a deactivated member", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(
+        RECALL_TOKEN,
+        recallPrisma({ deactivated: true }),
+      );
+
+      expect(isUnauthorized(outcome)).toBe(true);
+    }),
+  );
+
+  it.live("answers 401 for a banned user", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(RECALL_TOKEN, recallPrisma({ banned: true }));
+
+      expect(isUnauthorized(outcome)).toBe(true);
+    }),
+  );
+
+  it.live("answers 401 for a member of another workspace than the conversation", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(
+        RECALL_TOKEN,
+        recallPrisma({ organizationId: "org_2" }),
+      );
+
+      expect(isUnauthorized(outcome)).toBe(true);
+    }),
+  );
+
+  it.live("answers 401 when the session lookup fails", () =>
+    Effect.gen(function* () {
+      const outcome = yield* resolveWithRecallToken(RECALL_TOKEN, {
+        memberAgentConversationHarnessSession: {
+          findUnique: () => Effect.fail({ _tag: "PrismaConnectionError", message: "unreachable" }),
+        },
+      } as unknown as PrismaService);
+
+      expect(isUnauthorized(outcome)).toBe(true);
     }),
   );
 });

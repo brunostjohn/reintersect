@@ -3,11 +3,16 @@ import type { JSONContent } from "@tiptap/core";
 import type { CircleAgentReplyRoom } from "./contextTypes";
 import type { CircleAgentChatOrigin } from "./outcomeTools";
 import type { AgentReplyDocumentOptions } from "./replyTypes";
-import type { CarryOutTurnOptions, CircleAgentTurnResult } from "./turnOutcomeTypes";
+import type {
+  CarryOutTurnOptions,
+  CircleAgentRunAttempt,
+  CircleAgentTurnResult,
+} from "./turnOutcomeTypes";
 import { documentNode, paragraphNode } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Effect, Match, Option } from "effect";
 import {
+  agentUnavailableReply,
   CALL_NOT_SCHEDULED_REPLY,
   CHAT_HANDOFF_LINE,
   CHAT_POINTER_LINE,
@@ -79,6 +84,10 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
   const result: CircleAgentTurnResult = {
     outcome: plan.outcome,
     failureReason: plan.failureReason,
+    run: Option.map(
+      Option.liftPredicate(plan.step, TurnStep.$is("StartRun")),
+      ({ agent }): CircleAgentRunAttempt => ({ agent, unavailable: Option.none() }),
+    ),
   };
 
   yield* Effect.annotateCurrentSpan({
@@ -102,8 +111,8 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
   const postContent = (content: JSONContent) =>
     writes.postReply({ turn, member: writeMember, content });
 
-  const postNoModel = Effect.fn("circleAgent.postNoModel")(function* (
-    reason: "none" | "stale",
+  const postNotice = Effect.fn("circleAgent.postNotice")(function* (
+    lead: ReadonlyArray<JSONContent>,
     report: boolean,
   ) {
     const footer = yield* reportFor(report);
@@ -117,7 +126,6 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
           room,
         }).pipe(Effect.map((document) => document.content ?? Array.empty<JSONContent>())),
     });
-    const lead = reason === "none" ? noModelReply(replyMember) : staleModelReply(replyMember);
     const content = yield* validateTiptapDocument({
       type: "comments",
       document: documentNode([paragraphNode(lead), ...reportContent]),
@@ -125,6 +133,12 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
 
     yield* postContent(content);
   });
+
+  const postNoModel = (reason: "none" | "stale", report: boolean) =>
+    postNotice(
+      reason === "none" ? noModelReply(replyMember) : staleModelReply(replyMember),
+      report,
+    );
 
   const postLed = (lead: ReplyLead, report: boolean) =>
     reportFor(report).pipe(
@@ -146,6 +160,7 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
 
     return Effect.when(postLed(lead, report), () => explicit || report).pipe(
       Effect.as<CircleAgentTurnResult>({
+        ...result,
         outcome: "failed",
         failureReason: Option.some("write_failed"),
       }),
@@ -155,6 +170,7 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
   const postUnscheduledCall = (report: boolean) =>
     postLed(ReplyLead.Line({ text: CALL_NOT_SCHEDULED_REPLY }), report).pipe(
       Effect.as<CircleAgentTurnResult>({
+        ...result,
         outcome: "failed",
         failureReason: Option.some("write_failed"),
       }),
@@ -201,8 +217,8 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
         Effect.as(result),
       ),
     PostNoModel: ({ reason, report }) => postNoModel(reason, report).pipe(Effect.as(result)),
-    StartRun: ({ lead, brief, report }) =>
-      writes.startRun({ turn, member: writeMember, brief }).pipe(
+    StartRun: ({ lead, brief, agent, report }) =>
+      writes.startRun({ turn, member: writeMember, brief, agent }).pipe(
         Effect.andThen(reportFor(report)),
         Effect.flatMap((entries) =>
           ledReply({
@@ -222,6 +238,18 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
               ),
             ),
             Match.orElse(() => postFailedRun(report)),
+          ),
+        ),
+        Effect.catchTag("AgentRunAgentUnavailableError", ({ agent: named, reason }) =>
+          postNotice(
+            agentUnavailableReply({ agent: named, reason, member: replyMember }),
+            report,
+          ).pipe(
+            Effect.as<CircleAgentTurnResult>({
+              outcome: "no_model",
+              failureReason: Option.some("agent_unavailable"),
+              run: Option.some({ agent: named, unavailable: Option.some(reason) }),
+            }),
           ),
         ),
       ),
@@ -265,6 +293,7 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
   return yield* performed.pipe(
     Effect.catchTag("AgentWriteAccessLostError", () =>
       Effect.succeed<CircleAgentTurnResult>({
+        ...result,
         outcome: "failed",
         failureReason: Option.some("access_lost"),
       }),

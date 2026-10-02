@@ -253,8 +253,9 @@ describe("[zero.server] ai.createConversation", () => {
 
         expect(conversation.memberId).toBe(BRUNO_MEMBER_ID);
         expect(conversation.organizationId).toBe(REINTERSECT_ORG_ID);
+        expect(conversation.conversationType).toBe("reintersect");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
     ),
   );
 
@@ -281,7 +282,7 @@ describe("[zero.server] ai.createConversation", () => {
         expect(conversation.memberId).toBe(FABIA_MEMBER_ID);
         expect(conversation.title).toBe("New Chat");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
     ),
   );
 });
@@ -435,6 +436,7 @@ describe("[zero.server] ai.startGeneration", () => {
         expect(generationJobs[0]?.idempotencyKey).toBe(args.streamId);
         expect(generationJobs[0]?.payload).toMatchObject({
           chatId: conversationId,
+          conversationType: "reintersect",
           streamId: args.streamId,
           eventId: args.eventId,
           assistantMessageId: args.assistantMessageId,
@@ -1393,6 +1395,7 @@ describe("[zero.server] ai.continueGeneration", () => {
         expect(generationJobs[0]?.idempotencyKey).toBe(streamId);
         expect(generationJobs[0]?.payload).toMatchObject({
           chatId: conversationId,
+          conversationType: "reintersect",
           streamId,
           memberId: BRUNO_MEMBER_ID,
           modelProvider: "OpenAICodex",

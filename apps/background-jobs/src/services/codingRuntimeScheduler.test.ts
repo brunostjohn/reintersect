@@ -9,7 +9,11 @@ import {
   CODING_SANDBOX_STOP_DELAY,
 } from "#exports/services/codingRuntime";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
-import { CodingRuntimeSchedulerLive } from "./codingRuntimeScheduler";
+import {
+  CodingRuntimeSchedulerLive,
+  HARNESS_BACKUP_DELAY,
+  scheduleHarnessBackup,
+} from "./codingRuntimeScheduler";
 
 const PrismaLayer = Layer.succeed(PrismaService, {
   memberAgentConversationCodingSandbox: {
@@ -86,6 +90,7 @@ const continuationFixture = (options: ContinuationFixtureOptions = {}) => {
               Effect.succeed({
                 id: "conversation-1",
                 organizationId: "organization-1",
+                conversationType: "claudeCode",
                 modelProvider: "openai.responses",
                 modelId: "gpt-5",
                 reasoningEffort: "high",
@@ -187,7 +192,37 @@ describe("CodingRuntimeScheduler", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("claims every pending task into one generation", () => {
+  it.effect("schedules a harness backup for every turn under an id derived from the turn", () =>
+    Effect.gen(function* () {
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduleHarnessBackup({ conversationId: "conversation-1", turnId: "stream-1" });
+      yield* scheduleHarnessBackup({ conversationId: "conversation-1", turnId: "stream-2" });
+
+      const options = {
+        delay: Duration.toMillis(HARNESS_BACKUP_DELAY),
+        attempts: 3,
+        backoff: { type: "exponential", delay: 1000 },
+      };
+
+      expect(yield* jobs.getScheduledJobs).toStrictEqual([
+        {
+          jobId: "backup-harness-session",
+          payload: { conversationId: "conversation-1" },
+          idempotencyKey: "conversation-1-stream-1",
+          options,
+        },
+        {
+          jobId: "backup-harness-session",
+          payload: { conversationId: "conversation-1" },
+          idempotencyKey: "conversation-1-stream-2",
+          options,
+        },
+      ]);
+    }).pipe(Effect.provide(BackgroundJobsTestLayer)),
+  );
+
+  it.effect("claims every pending task into one generation stamped with the agent kind", () => {
     const fixture = continuationFixture({
       tasks: [{ id: "task-1" }, { id: "task-2" }, { id: "task-3" }],
     });
@@ -207,6 +242,7 @@ describe("CodingRuntimeScheduler", () => {
           continuationTaskIds: ["task-1", "task-2", "task-3"],
           continuationRequestedAt: new Date(0),
           memberId: "member-2",
+          conversationType: "claudeCode",
           modelProvider: "openai.responses",
           modelId: "gpt-5",
           reasoningEffort: "high",

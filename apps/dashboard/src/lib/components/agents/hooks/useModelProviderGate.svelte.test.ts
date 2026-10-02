@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   connectedProviders,
@@ -22,9 +23,11 @@ const CONNECTED = {
   refreshFailedAt: null,
 };
 
+type Provider = "AnthropicClaudeCode" | "OpenAICodex";
+
 const readGate = <T>(
   read: (gate: ReturnType<typeof useModelProviderGate>) => T,
-  inputs?: { requiredProvider?: "AnthropicClaudeCode" | "OpenAICodex" | null },
+  inputs?: { requiredProvider?: Provider | null; lockedAgent?: ConversationType },
 ) => read(useModelProviderGate(inputs === undefined ? undefined : () => inputs));
 
 beforeEach(() => resetConnectedProviders());
@@ -114,6 +117,70 @@ describe("useModelProviderGate", () => {
     );
   });
 
+  it("blocks with 'missingForAgent' when the locked agent's provider is not connected", () => {
+    resetConnectedProviders({ current: [CONNECTED] });
+
+    expect(
+      readGate((gate) => gate.blockedBy, {
+        requiredProvider: "OpenAICodex",
+        lockedAgent: "codex",
+      }),
+    ).toBe("missingForAgent");
+  });
+
+  it("reports 'missingForAgent' ahead of 'none' when nothing is connected", () => {
+    resetConnectedProviders({ notFound: true });
+
+    expect(readGate((gate) => gate.blockedBy, { lockedAgent: "claudeCode" })).toBe(
+      "missingForAgent",
+    );
+  });
+
+  it("scopes 'stale' to the locked provider even while another provider is usable", () => {
+    resetConnectedProviders({
+      current: [
+        { ...CONNECTED, provider: "OpenAICodex" },
+        { ...CONNECTED, refreshFailedAt: Date.now() },
+      ],
+    });
+
+    const inputs = { lockedAgent: "claudeCode" } as const;
+
+    expect(readGate((gate) => gate.blockedBy, inputs)).toBe("stale");
+    expect(readGate((gate) => gate.staleProviders, inputs)).toEqual(["AnthropicClaudeCode"]);
+  });
+
+  it("ignores other stale providers and the model's provider once the locked one is usable", () => {
+    resetConnectedProviders({
+      current: [CONNECTED, { ...CONNECTED, provider: "OpenAICodex", refreshFailedAt: Date.now() }],
+    });
+
+    const inputs = {
+      requiredProvider: "OpenAICodex",
+      lockedAgent: "claudeCode",
+    } as const;
+
+    expect(readGate((gate) => gate.blockedBy, inputs)).toBeUndefined();
+    expect(readGate((gate) => gate.staleProviders, inputs)).toEqual([]);
+  });
+
+  it("gates a Reintersect conversation by its model's provider, not by the agent", () => {
+    resetConnectedProviders({ current: [CONNECTED] });
+
+    expect(
+      readGate((gate) => gate.blockedBy, {
+        requiredProvider: "OpenAICodex",
+        lockedAgent: "reintersect",
+      }),
+    ).toBe("missingForModel");
+  });
+
+  it("still fails open for a locked agent while the query is loading", () => {
+    resetConnectedProviders({ loading: true });
+
+    expect(readGate((gate) => gate.blockedBy, { lockedAgent: "claudeCode" })).toBeUndefined();
+  });
+
   it("reports only the stale providers, not every connected one", () => {
     resetConnectedProviders({
       current: [
@@ -143,6 +210,22 @@ describe("useModelProviderGate", () => {
     expect(
       readGate((gate) => gate.blockedBy, { requiredProvider: "AnthropicClaudeCode" }),
     ).toBeUndefined();
+  });
+
+  it("keeps a locked agent usable while one of its provider's accounts is healthy", () => {
+    resetConnectedProviders({
+      current: [
+        { ...CONNECTED, id: "auth_claude_stale", refreshFailedAt: Date.now() },
+        { ...CONNECTED, id: "auth_claude_healthy" },
+        { ...CONNECTED, id: "auth_codex_1", provider: "OpenAICodex", refreshFailedAt: Date.now() },
+      ],
+    });
+
+    const inputs = { lockedAgent: "claudeCode" } as const;
+
+    expect(readGate((gate) => gate.blockedBy, inputs)).toBeUndefined();
+    expect(readGate((gate) => gate.staleProviders, inputs)).toEqual([]);
+    expect(readGate((gate) => gate.staleProviders)).toEqual(["OpenAICodex"]);
   });
 
   it("marks a provider stale once every one of its accounts needs reconnecting", () => {

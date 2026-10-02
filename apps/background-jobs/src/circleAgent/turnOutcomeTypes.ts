@@ -1,4 +1,8 @@
-import type { CircleAgentOutcome, CircleAgentTurn } from "@reintersect/database/generatedClient";
+import type {
+  CircleAgentOutcome,
+  CircleAgentTurn,
+  ConversationType,
+} from "@reintersect/database/generatedClient";
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
 import type { Option, Record } from "effect";
 import type { ScheduleCircleCallOptions, StagedCall } from "./callTypes";
@@ -6,6 +10,7 @@ import type { CircleAgentCircle, CircleAgentContext, CircleAgentMember } from ".
 import type { CircleAgentChatOrigin, CircleAgentChoice } from "./outcomeTools";
 import type { CircleAgentActionRecord } from "./turnTypes";
 import type {
+  AgentRunAgentUnavailableReason,
   ChatWriteTurn,
   PostAgentReplyOptions,
   ReactToSourceOptions,
@@ -47,9 +52,15 @@ export interface CarryOutTurnOptions {
   readonly actions: ReadonlyArray<CircleAgentActionRecord>;
 }
 
+export interface CircleAgentRunAttempt {
+  readonly agent: ConversationType;
+  readonly unavailable: Option.Option<AgentRunAgentUnavailableReason>;
+}
+
 export interface CircleAgentTurnResult {
   readonly outcome: CircleAgentOutcome;
   readonly failureReason: Option.Option<CircleAgentTurnFailureReason>;
+  readonly run: Option.Option<CircleAgentRunAttempt>;
 }
 
 export type ReplyLead = Data.TaggedEnum<{
@@ -64,7 +75,12 @@ export type TurnStep = Data.TaggedEnum<{
   PostNothing: Record.ReadonlyRecord<never, never>;
   PostReply: { readonly lead: ReplyLead; readonly report: boolean };
   PostNoModel: { readonly reason: "none" | "stale"; readonly report: boolean };
-  StartRun: { readonly lead: ReplyLead; readonly brief: string; readonly report: boolean };
+  StartRun: {
+    readonly lead: ReplyLead;
+    readonly brief: string;
+    readonly agent: ConversationType;
+    readonly report: boolean;
+  };
   StartDecision: { readonly report: boolean };
   React: { readonly key: string; readonly report: boolean };
   StartChat: {
@@ -79,7 +95,7 @@ export type TurnStep = Data.TaggedEnum<{
 
 export const TurnStep = Data.taggedEnum<TurnStep>();
 
-export interface TurnPlan extends CircleAgentTurnResult {
+export interface TurnPlan extends Pick<CircleAgentTurnResult, "outcome" | "failureReason"> {
   readonly step: TurnStep;
 }
 

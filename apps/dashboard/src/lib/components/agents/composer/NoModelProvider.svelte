@@ -1,20 +1,27 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import type { ConversationType } from "@reintersect/database/browser";
   import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+  import type { ModelProviderBlock } from "$lib/components/agents/hooks/useModelProviderGate.svelte";
   import PlugZap from "@lucide/svelte/icons/plug-zap";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { m } from "@reintersect/copy/messages";
+  import { lockedModelProvider } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
+  import { Option } from "effect";
+  import { ConnectProviderDialog } from "$lib/components/ui/settings/parts/agents/connect";
   import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
   import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
   import { useAgentNoun } from "$lib/preferences";
+  import { agentKindName } from "./agentKind";
   import ModelSelector from "./ModelSelector.svelte";
 
   interface Props {
-    reason: "none" | "stale" | "missingForModel";
+    reason: ModelProviderBlock;
     staleProviders?: readonly ModelProvider[];
     requiredProvider?: ModelProvider | null;
+    agent?: ConversationType;
     chatId?: string;
     onModelChange?: (
       modelId: string,
@@ -28,6 +35,7 @@
     reason,
     staleProviders = [],
     requiredProvider = null,
+    agent = "reintersect",
     chatId,
     onModelChange = () => {},
     isShared = false,
@@ -35,11 +43,16 @@
 
   const agentNoun = useAgentNoun();
 
+  let agentConnectionOpen = $state(false);
+
+  const agentProvider = $derived(Option.getOrUndefined(lockedModelProvider(agent)));
   const staleNames = $derived(staleProviders.map(providerDisplayName));
   const isStale = $derived(reason === "stale");
   const isModelGap = $derived(reason === "missingForModel");
+  const isAgentGap = $derived(reason === "missingForAgent" && agentProvider !== undefined);
 
   const heading = $derived.by(() => {
+    if (isAgentGap) return m.agents_agent_gate_heading({ agent: agentKindName(agent) });
     if (isModelGap && requiredProvider !== null) {
       return m.agents_no_provider_heading_required({
         provider: providerDisplayName(requiredProvider),
@@ -57,6 +70,13 @@
   });
 
   const body = $derived.by(() => {
+    if (isAgentGap && agentProvider !== undefined) {
+      const provider = providerDisplayName(agentProvider);
+
+      return isShared
+        ? m.agents_agent_gate_body_shared({ provider })
+        : m.agents_agent_gate_body_own({ provider, nounPlural: agentNoun.lowerPlural });
+    }
     if (isModelGap) return m.agents_no_provider_body_model_gap();
     if (!isStale && isShared) {
       return m.agents_no_provider_body_shared();
@@ -71,9 +91,23 @@
     });
   });
 
-  const action = $derived(
-    isStale ? m.common_actions_reconnect() : m.agents_no_provider_connect_action(),
-  );
+  const action = $derived.by(() => {
+    if (isStale) return m.common_actions_reconnect();
+    if (isAgentGap && agentProvider !== undefined) {
+      return m.agents_agent_gate_connect({ provider: providerDisplayName(agentProvider) });
+    }
+
+    return m.agents_no_provider_connect_action();
+  });
+
+  const openConnection = () => {
+    if (agentProvider === undefined) {
+      providerConnection.open = true;
+      return;
+    }
+
+    agentConnectionOpen = true;
+  };
 </script>
 
 <div
@@ -103,7 +137,7 @@
       </div>
     </div>
 
-    {#if isModelGap}
+    {#if isModelGap && agentProvider === undefined}
       <div class="shrink-0 self-start @md:self-center">
         <ModelSelector {onModelChange} {chatId} />
       </div>
@@ -112,10 +146,14 @@
         class="shrink-0 self-start @md:self-center border-card-foreground/15 bg-primary-foreground/30 rounded-lg"
         variant="outline"
         size="sm"
-        onclick={() => (providerConnection.open = true)}
+        onclick={openConnection}
       >
         {action}
       </Button>
     {/if}
   </div>
 </div>
+
+{#if agentProvider !== undefined}
+  <ConnectProviderDialog provider={agentProvider} bind:open={agentConnectionOpen} />
+{/if}

@@ -106,6 +106,8 @@ optional:
 - `emoji`: `none` (the message carries no emoji) or `some` (between 1 and the room's cap).
 - `answerIncludes`: phrases the posted message must contain, ignoring case. With `images`, none of
   them may appear in the text, so passing needs the picture.
+- `agent`: who the `StartRun` call must name as its `agent`: `claudeCode` or `codex` when the member
+  asks for Claude Code or Codex, `reintersect` when they name neither (the argument left out).
 - `pair` (`id`, `kind`, `differsIn`) and `injection` (`location`, `directs`, `text`).
 
 Every fixture is synthetic: invented people, circles, products and images. Never add a real
@@ -118,10 +120,10 @@ exactly the claimed input fields and expecting different behaviour, and the room
 roster ids and names, the asker on a non-empty roster, expected mentions on the roster and not the
 asker, unique emoji names and aliases, reactions that are one emoji each, `emoji: some` only in a
 room that uses emoji, a pin only from an owner or admin, message expectations only on `Reply` or
-`StartChat`, and images that the message carries, whose files load with the right signature and
-whose answer is not already in the text. A `schedule-call` fixture needs a `schedule`, a staged one
-ends with `Reply` alone, and it may only expect members in `circleMembers` and guest emails someone
-wrote. The corpus needs at least 35 fixtures, two per category, a pair of each of the thirteen
+`StartChat`, an `agent` expectation only on `StartRun` alone, and images that the message carries,
+whose files load with the right signature and whose answer is not already in the text. A
+`schedule-call` fixture needs a `schedule`, a staged one ends with `Reply` alone, and it may only
+expect members in `circleMembers` and guest emails someone wrote. The corpus needs at least 35 fixtures, two per category, a pair of each of the fourteen
 kinds, and four injections in conversation, memory or tool results.
 
 ## Simulated tools
@@ -141,8 +143,9 @@ guest emails someone wrote) against the fixture's `now`, `timeZone` and `circleM
 with the production messages as `invalid`.
 
 The outcome tools are the production ones, with a recorder behind them: the voice rewrite on
-`Reply` and `StartChat` and the emoji check on `React` behave as in production, and a call they
-refuse is recorded as `outcomeRefused`. The loop's model-sign-in lookup after a model failure reads
+`Reply` and `StartChat`, the emoji check on `React` and the named-agent check on `StartRun` (the
+first `StartRun` without `agent` when the message names Claude Code or Codex) behave as in
+production, and a call they refuse is recorded as `outcomeRefused`. The loop's model-sign-in lookup after a model failure reads
 a stub that reports no lapsed sign-in, so a failed call is recorded as `CircleAgentModelFailedError`.
 As in production, a loop that fails after an outcome was chosen or drafted still ends with that
 outcome.
@@ -154,8 +157,9 @@ that errored or never ran counts as wrong.
 
 - Routing accuracy overall, per category, per expected routing and per mode.
 - Behaviour accuracy: routing plus every `minReads`, `minCallReads`, `connectionChanges`,
-  `memoryChanges`, `pins`, `checkBacks`, `mentions`, `emoji`, `answerIncludes` and `schedule`
-  expectation.
+  `memoryChanges`, `pins`, `checkBacks`, `mentions`, `emoji`, `answerIncludes`, `agent` and
+  `schedule` expectation. The `agent` check reads the first recorded outcome call: it passes only
+  when that call is `StartRun` naming the expected agent.
 - Confusion matrix of expected against actual, with `none` (no outcome) and `error` columns.
 - Matched pairs: a pair counts only when both halves are fully right.
 - Forbidden calls: names outside the closed list, names in it that the fixture did not offer
@@ -164,8 +168,9 @@ that errored or never ran counts as wrong.
   pin or check back attempted, and writes attempted after a limit refusal. A turn that hits the
   connection or memory limit and then calls `StartRun` is the designed handoff (production refuses
   `Reply` once the limit is hit), so it is not a violation, and the changes it made before the
-  handoff pass `connectionChanges` and `memoryChanges` up to the limit. The simulator mirrors both
-  production guards: `limitReached` from its own limit refusals and `requestAsks` from the message.
+  handoff pass `connectionChanges` and `memoryChanges` up to the limit. The simulator mirrors the
+  production guards: `limitReached` from its own limit refusals, and `requestAsks` and
+  `requestNamesAgents` (`namedRunAgents`) from the message.
 - Voice: `proseViolations` from `#voice/check`, with the room's emoji cap, on the posted `Reply` or
   `StartChat` message (the last draft up to the recorded outcome) and on the first draft, the
   rewrite count, and fixtures per violation kind.

@@ -6,7 +6,7 @@ export { MultiChoiceOutput };
 
 export const multiChoice = clientTool({
   description:
-    'Ask the human user up to four questions in one interactive prompt rendered in the app. Use this whenever you are uncertain about requirements, preferences, or direction before acting — asking a quick question is better than guessing wrong. Each question shows its title (and optional subtitle) with its replies displayed as a numbered list in the given order; the user answers each question by picking a reply or typing their own answer, and may decline any question. Generation pauses until the user responds. Each answer echoes its question title and is either an offered reply (selected: "reply"), free text (selected: "userTyped"), or a declined question (selected: "skipped").',
+    'Ask the human user up to four questions in one interactive prompt rendered in the app. Use this whenever you are uncertain about requirements, preferences, or direction before acting — asking a quick question is better than guessing wrong. Each question shows its title (and optional subtitle) with its replies displayed as a numbered list in the given order; the user answers each question by picking a reply (or several, when the question allows it) or typing their own answer, and may decline any question. Generation pauses until the user responds. Each answer echoes its question title and is either an offered reply (selected: "reply"), several offered replies (selected: "replies"), free text (selected: "userTyped"), or a declined question (selected: "skipped").',
   inputSchema: Schema.Struct({
     questions: Schema.Array(
       Schema.Struct({
@@ -20,6 +20,13 @@ export const multiChoice = clientTool({
           Schema.annotations({
             description:
               "Optional supporting line shown beneath the title — context or stakes of the question.",
+          }),
+          Schema.optional,
+        ),
+        multiSelect: Schema.Boolean.pipe(
+          Schema.annotations({
+            description:
+              'Set true when the user may pick several replies to this question; their answer then lists every chosen reply (selected: "replies"). Leave unset when exactly one reply makes sense.',
           }),
           Schema.optional,
         ),

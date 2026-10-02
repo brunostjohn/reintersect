@@ -1,6 +1,6 @@
 import type { CodingToolName, CodingToolPart } from "./codingActivity";
 import type { FileChangeEntry } from "./codingFileChanges";
-import type { ChainPart, IndexedChainPart } from "./types";
+import type { IndexedViewChainPart, ViewChainPart } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
 import {
@@ -15,14 +15,14 @@ import { isGroupableBrowserStep } from "./codingBrowserActivity";
 import { ELLIPSIS } from "./sentence";
 
 export interface GroupedCodingPart {
-  part: ChainPart;
+  part: ViewChainPart;
   codingPart: CodingToolPart;
   partIndex: number;
 }
 
 export interface ChainPartItem {
   kind: "part";
-  part: ChainPart;
+  part: ViewChainPart;
   partIndex: number;
 }
 
@@ -77,13 +77,18 @@ export interface CountedLabelParts {
 }
 
 const EXPLORATION_TOOLS = new Set<CodingToolName>(["ListFiles", "SearchFiles"]);
-const MUTATION_TOOLS = new Set<CodingToolName>(["EditFile", "CreateFile", "DeleteFile"]);
+const MUTATION_TOOLS = new Set<CodingToolName>([
+  "EditFile",
+  "CreateFile",
+  "WriteFile",
+  "DeleteFile",
+]);
 const COMMAND_TOOLS = new Set<CodingToolName>(["RunCommand", "StartCommand", "RunCode"]);
 
 const isSettledFailure = (part: CodingToolPart) =>
   part.state === "output-error" || part.state === "output-denied";
 
-const asGroupedPart = (part: ChainPart, partIndex: number): GroupedCodingPart | undefined => {
+const asGroupedPart = (part: ViewChainPart, partIndex: number): GroupedCodingPart | undefined => {
   const codingPart = getCodingToolPart(part);
 
   return codingPart ? { part, codingPart, partIndex } : undefined;
@@ -116,7 +121,21 @@ const groupableBrowser = (grouped: GroupedCodingPart | undefined) =>
   grouped && isGroupableBrowserStep(grouped.codingPart) ? grouped : undefined;
 
 const deferrableExploration = (grouped: GroupedCodingPart | undefined) =>
-  grouped && EXPLORATION_TOOLS.has(getCodingToolName(grouped.codingPart)) ? grouped : undefined;
+  grouped &&
+  EXPLORATION_TOOLS.has(getCodingToolName(grouped.codingPart)) &&
+  !isSettledFailure(grouped.codingPart)
+    ? grouped
+    : undefined;
+
+const TRANSPARENT_PARTS = new Set<ViewChainPart["type"]>([
+  "tool-SetTodos",
+  "tool-TodoWrite",
+  "tool-AddTodo",
+  "tool-MarkTodoDone",
+  "tool-UpdateTodoStatus",
+]);
+
+const isTransparentPart = ({ part }: IndexedViewChainPart) => TRANSPARENT_PARTS.has(part.type);
 
 type GroupKind = Exclude<ChainRenderItem["kind"], "part">;
 
@@ -132,9 +151,7 @@ const pushRun = (items: ChainRenderItem[], kind: GroupKind, pending: GroupedCodi
   pending.length = 0;
 };
 
-export const groupCodingChainParts = (
-  parts: ReadonlyArray<IndexedChainPart>,
-): ChainRenderItem[] => {
+const groupOpaqueParts = (parts: ReadonlyArray<IndexedViewChainPart>): ChainRenderItem[] => {
   const items: ChainRenderItem[] = [];
   const pendingReads: GroupedCodingPart[] = [];
   const deferredExploration: GroupedCodingPart[] = [];
@@ -224,6 +241,50 @@ export const groupCodingChainParts = (
   flushExploration();
 
   return items;
+};
+
+interface AnchoredRow {
+  readonly anchor: number;
+  readonly item: ChainPartItem;
+}
+
+interface RowPlacement {
+  readonly anchor: number;
+  readonly rows: ReadonlyArray<AnchoredRow>;
+}
+
+const LEADING_ANCHOR = -1;
+
+const UNPLACED: RowPlacement = { anchor: LEADING_ANCHOR, rows: [] };
+
+const itemPartIndexes = (item: ChainRenderItem) =>
+  item.kind === "part" ? [item.partIndex] : item.parts.map(({ partIndex }) => partIndex);
+
+export const groupCodingChainParts = (
+  parts: ReadonlyArray<IndexedViewChainPart>,
+): ChainRenderItem[] => {
+  const items = groupOpaqueParts(parts.filter((indexed) => !isTransparentPart(indexed)));
+  const itemIndexByPart = new Map(
+    items.flatMap((item, itemIndex) =>
+      itemPartIndexes(item).map((partIndex) => [partIndex, itemIndex] as const),
+    ),
+  );
+  const { rows } = Array.reduce(parts, UNPLACED, (placed, indexed): RowPlacement => {
+    if (!isTransparentPart(indexed)) {
+      return { ...placed, anchor: itemIndexByPart.get(indexed.partIndex) ?? placed.anchor };
+    }
+
+    const item: ChainPartItem = { kind: "part", ...indexed };
+
+    return { ...placed, rows: [...placed.rows, { anchor: placed.anchor, item }] };
+  });
+  const rowsAfter = (anchor: number) =>
+    rows.filter((row) => row.anchor === anchor).map(({ item }) => item);
+
+  return [
+    ...rowsAfter(LEADING_ANCHOR),
+    ...items.flatMap((item, itemIndex) => [item, ...rowsAfter(itemIndex)]),
+  ];
 };
 
 const inputPathOf = ({ codingPart }: GroupedCodingPart) => {

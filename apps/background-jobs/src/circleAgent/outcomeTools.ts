@@ -1,12 +1,16 @@
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { StagedCall } from "./callTypes";
 import type { CircleAgentEmoji } from "./contextTypes";
+import type { CircleRunAgent } from "./writeTypes";
 import { Tool, Toolkit } from "@effect/ai";
+import { ConversationType } from "@reintersect/database";
 import { effectToolkitToAiSdkToolset, InvocationStatus } from "@reintersect/effect/ai";
 import { Array, Data, Effect, identity, Match, Option, Record, Ref, Schema } from "effect";
 import { proseFeedback, proseViolations } from "#voice/check";
 import { isLongReply } from "./longReply";
+import { unnamedRunAgentMessage } from "./namedRunAgents";
 import { reactionKeyFor } from "./reactionKey";
+import { CircleRunAgentSchema } from "./writeTypes";
 
 export type CircleAgentChatOrigin = "requested" | "converted";
 
@@ -15,7 +19,11 @@ export type CircleAgentChoice = Data.TaggedEnum<{
   React: { readonly key: string };
   StartChat: { readonly message: string; readonly origin: CircleAgentChatOrigin };
   ScheduleCall: { readonly message: string; readonly call: StagedCall };
-  StartRun: { readonly acknowledgement: string; readonly brief: string };
+  StartRun: {
+    readonly acknowledgement: string;
+    readonly brief: string;
+    readonly agent: ConversationType;
+  };
   StartDecision: Record.ReadonlyRecord<never, never>;
   StayQuiet: Record.ReadonlyRecord<never, never>;
 }>;
@@ -34,6 +42,7 @@ export interface MakeOutcomeToolsOptions extends OutcomeToolNamesOptions {
   readonly emoji: Pick<CircleAgentEmoji, "cap" | "usable">;
   readonly limitReached: Effect.Effect<boolean>;
   readonly requestAsks: boolean;
+  readonly requestNamesAgents: ReadonlyArray<CircleRunAgent>;
 }
 
 export const withStagedCall = (
@@ -138,7 +147,7 @@ const StartChat = Tool.make("StartChat", {
 
 const StartRun = Tool.make("StartRun", {
   description:
-    "Hand the request to a run that does the work, and end the turn. Use it when the request needs more than one change in a connected app, more than two memory changes, anything touching code or a repository, or more than a short answer.",
+    "Hand the request to a run that does the work, and end the turn. Use it when the request needs more than one change in a connected app, more than two memory changes, anything touching code or a repository, or more than a short answer. Use it as well whenever the member asks for Claude Code or Codex to do the work.",
   parameters: {
     acknowledgement: boundedText(
       200,
@@ -147,6 +156,14 @@ const StartRun = Tool.make("StartRun", {
     brief: boundedText(
       4000,
       "Everything the run needs to do the work: the goal, the specifics from the request and the conversation, and what finished looks like.",
+    ),
+    agent: Schema.optional(
+      CircleRunAgentSchema.pipe(
+        Schema.annotations({
+          description:
+            "Who does the run. Set it only when the member explicitly asks for Claude Code (claudeCode) or Codex (codex) to do this work. Leave it out otherwise, and Reintersect does the run.",
+        }),
+      ),
     ),
   },
   success: OutcomeRecorded,
@@ -201,9 +218,14 @@ export const outcomeToolNames = ({ mode, decisions, handoff }: OutcomeToolNamesO
 interface OutcomeState {
   readonly recorded: Option.Option<CircleAgentChoice>;
   readonly pending: Option.Option<CircleAgentChoice>;
+  readonly agentNudged: boolean;
 }
 
-const INITIAL_STATE: OutcomeState = { recorded: Option.none(), pending: Option.none() };
+const INITIAL_STATE: OutcomeState = {
+  recorded: Option.none(),
+  pending: Option.none(),
+  agentNudged: false,
+};
 
 const ALREADY_ENDED: OutcomeRecorded = { recorded: false, message: ALREADY_ENDED_MESSAGE };
 
@@ -306,6 +328,28 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
         )
       : reactWith(emoji);
 
+  const startRun = ({ acknowledgement, brief, agent }: Tool.Parameters<typeof StartRun>) => {
+    const choice = CircleAgentChoice.StartRun({
+      acknowledgement,
+      brief,
+      agent: agent ?? ConversationType.reintersect,
+    });
+
+    return settle((current) =>
+      agent === undefined &&
+      Array.isNonEmptyReadonlyArray(options.requestNamesAgents) &&
+      !current.agentNudged
+        ? ([
+            { recorded: false, message: unnamedRunAgentMessage(options.requestNamesAgents) },
+            { ...current, pending: Option.some(choice), agentNudged: true },
+          ] as const)
+        : ([
+            { recorded: true, message: RECORDED_MESSAGE },
+            { ...current, recorded: Option.some(choice) },
+          ] as const),
+    );
+  };
+
   const tools = yield* effectToolkitToAiSdkToolset({
     toolkit: OutcomeToolkit,
     runtime,
@@ -323,8 +367,7 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
               toolName: StartChat.name,
               message: RECORDED_MESSAGE,
             }),
-          StartRun: ({ acknowledgement, brief }) =>
-            record(CircleAgentChoice.StartRun({ acknowledgement, brief })),
+          StartRun: startRun,
           StartDecision: () => record(CircleAgentChoice.StartDecision()),
           StayQuiet: () => record(CircleAgentChoice.StayQuiet()),
         } satisfies Toolkit.HandlersFrom<(typeof OutcomeToolkit)["tools"]>),

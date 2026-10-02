@@ -10,6 +10,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
+  import { conversationTypeAllowsProvider } from "@reintersect/effect/schema";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
@@ -22,6 +23,7 @@
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useExecutePost } from "$lib/hooks";
+  import { useAgentHarnessesFlag } from "$lib/hooks/useAgentHarnessesFlag.svelte";
   import { useAgentNoun } from "$lib/preferences";
   import { canWriteRun, isTerminalRunPhase } from "./agentRunPermissions";
 
@@ -41,10 +43,16 @@
   const z = useZero();
   const executePost = useExecutePost();
   const replyComposer = useReplyComposerTarget();
-  const providerGate = useModelProviderGate(() => ({ requiredProvider: run.modelProvider }));
+  const providerGate = useModelProviderGate(() => ({
+    requiredProvider: run.modelProvider,
+    lockedAgent: run.conversationType,
+  }));
+  const agentHarnessesFlag = useAgentHarnessesFlag();
   const conversation = useZeroQuery(() => queries.ai.conversation({ id: run.id }));
   const myCircles = useZeroQuery(() => queries.circles.myCircles());
 
+  const agent = $derived(run.conversationType);
+  const agentAvailable = $derived(agent === "reintersect" || agentHarnessesFlag.flagValue);
   const isOwner = $derived(run.memberId === auth.memberId);
   const isMuted = $derived(run.mutes != null);
   const runPath = $derived(resolve(`/agents/${run.id}`));
@@ -67,7 +75,7 @@
   );
 
   const runAgainModel = $derived(
-    run.modelProvider && run.modelId
+    run.modelProvider && run.modelId && conversationTypeAllowsProvider(agent, run.modelProvider)
       ? {
           provider: run.modelProvider,
           modelId: run.modelId,
@@ -112,6 +120,7 @@
     void executePost({
       postId,
       teamId,
+      agent,
       model: runAgainModel,
       source: "run_menu",
       skippedDialog: true,
@@ -132,7 +141,7 @@
     </DropdownContextMenu.Item>
   {/if}
 
-  {#if terminal && !providerGate.blocked}
+  {#if terminal && agentAvailable && !providerGate.blocked}
     <DropdownContextMenu.Item
       closeOnSelect
       disabled={runAgainModel === undefined}

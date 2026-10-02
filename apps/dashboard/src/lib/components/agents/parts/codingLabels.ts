@@ -31,7 +31,7 @@ import {
   RETIRED_TOOL_ACTIONS,
 } from "./codingBrowserActivity";
 import { BROWSER_ACTIVITY_LABELS, RETIRED_ACTIVITY_LABELS } from "./codingBrowserLabels";
-import { ELLIPSIS, ongoingLabel, settledLabel } from "./sentence";
+import { ELLIPSIS, lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
 type CodingActivityIconType =
   | "bookOpen"
@@ -77,7 +77,12 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
   if (name === "SearchFiles") return { type: "folderSearch" };
   if (name === "EditFile") return { type: "pencil" };
   if (name === "PublishFiles" || name === "CaptureScreenshot") return { type: "upload" };
-  if (name === "CreateFile" || name === "DeleteFile" || name === "DownloadAsset") {
+  if (
+    name === "CreateFile" ||
+    name === "WriteFile" ||
+    name === "DeleteFile" ||
+    name === "DownloadAsset"
+  ) {
     return { type: "file" };
   }
   if (
@@ -104,6 +109,7 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   GitDiff: m.agents_activity_coding_action_git_diff(),
   EditFile: m.agents_activity_coding_action_edit_file(),
   CreateFile: m.agents_activity_coding_action_create_file(),
+  WriteFile: m.agents_activity_coding_action_edit_file(),
   DeleteFile: m.agents_activity_coding_action_delete_file(),
   RunCommand: m.agents_activity_coding_action_run_command(),
   StartCommand: m.agents_activity_coding_action_start_command(),
@@ -524,6 +530,7 @@ const CODING_ACTIVITY_LABELS: Record<
   ],
   EditFile: (context) => mutationLabel(context, m.agents_activity_coding_editing()),
   CreateFile: (context) => mutationLabel(context, m.agents_activity_coding_creating()),
+  WriteFile: (context) => mutationLabel(context, m.agents_activity_coding_editing()),
   DeleteFile: (context) => mutationLabel(context, m.agents_activity_coding_deleting()),
   RunCommand: ({ settled }) => [
     textSegment(
@@ -619,14 +626,33 @@ const CODING_ACTIVITY_LABELS: Record<
   ],
 };
 
+const stoppedLabel = (ongoing: ReadonlyArray<CodingLabelSegment>): CodingLabelSegment[] => {
+  const lastIndex = ongoing.length - 1;
+
+  return [
+    textSegment(m.agents_activity_step_stopped_lead()),
+    ...ongoing.map((segment, index) => {
+      const lead = index === 0 && segment.kind === "text" ? lowerFirst(segment.text) : segment.text;
+      const text = index === lastIndex && lead.endsWith(ELLIPSIS) ? `${lead.slice(0, -1)}.` : lead;
+
+      return { ...segment, text };
+    }),
+  ];
+};
+
 export const getCodingActivityLabelParts = (part: CodingToolPart): CodingLabelSegment[] => {
   const name = getCodingToolName(part);
+  const path = displayInputPath(part);
+  const query = getInputQuery(part);
+
+  if (part.stopped === true) {
+    return stoppedLabel(CODING_ACTIVITY_LABELS[name]({ part, path, query, settled: false }));
+  }
+
   const failed = terminalFailureLabel(part, name);
 
   if (failed) return failed;
 
-  const path = displayInputPath(part);
-  const query = getInputQuery(part);
   const settled = part.state === "output-available" && !part.preliminary;
 
   return CODING_ACTIVITY_LABELS[name]({ part, path, query, settled });

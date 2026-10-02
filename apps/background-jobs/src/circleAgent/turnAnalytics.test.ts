@@ -38,6 +38,7 @@ interface Capture {
 const SUMMARY: CircleAgentTurnSummary = {
   outcome: "answer",
   failureReason: Option.none(),
+  run: Option.none(),
   model: Option.some({ provider: ModelProvider.OpenAICodex, steps: 4, toolCalls: 3 }),
   connectionsAvailable: true,
 };
@@ -125,6 +126,82 @@ describe("recordCircleAgentTurnAnalytics", () => {
         const [completed] = yield* Ref.get(captures);
 
         expect(completed?.properties).toMatchObject({ outcome: "call" });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "tells a run on a named agent that could not start apart from a turn with no model",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+
+        const { turn } = yield* seedTurn;
+        const record = (summary: CircleAgentTurnSummary) =>
+          recordCircleAgentTurnAnalytics({
+            turn,
+            circleId: "circle-1",
+            summary,
+            startedAt: 0,
+          }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        yield* record({
+          ...SUMMARY,
+          outcome: "no_model",
+          failureReason: Option.some("agent_unavailable"),
+          run: Option.some({ agent: "claudeCode", unavailable: Option.some("not_connected") }),
+          model: Option.none(),
+        });
+        yield* record({
+          ...SUMMARY,
+          outcome: "no_model",
+          run: Option.some({ agent: "reintersect", unavailable: Option.none() }),
+          model: Option.none(),
+        });
+        yield* record({ ...SUMMARY, outcome: "no_model", model: Option.none() });
+        yield* record({
+          ...SUMMARY,
+          outcome: "run",
+          run: Option.some({ agent: "codex", unavailable: Option.none() }),
+        });
+
+        const completed = Array.filterMap(yield* Ref.get(captures), ({ event, properties }) =>
+          event === "circle_agent_turn_completed"
+            ? Option.some({
+                outcome: properties.outcome,
+                failure_reason: properties.failure_reason,
+                agent_kind: properties.agent_kind,
+                agent_unavailable_reason: properties.agent_unavailable_reason,
+              })
+            : Option.none(),
+        );
+
+        expect(completed).toStrictEqual([
+          {
+            outcome: "no_model",
+            failure_reason: "agent_unavailable",
+            agent_kind: "claudeCode",
+            agent_unavailable_reason: "not_connected",
+          },
+          {
+            outcome: "no_model",
+            failure_reason: undefined,
+            agent_kind: "reintersect",
+            agent_unavailable_reason: undefined,
+          },
+          {
+            outcome: "no_model",
+            failure_reason: undefined,
+            agent_kind: undefined,
+            agent_unavailable_reason: undefined,
+          },
+          {
+            outcome: "run",
+            failure_reason: undefined,
+            agent_kind: "codex",
+            agent_unavailable_reason: undefined,
+          },
+        ]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

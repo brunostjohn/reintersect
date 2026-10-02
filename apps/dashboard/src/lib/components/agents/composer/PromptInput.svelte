@@ -58,6 +58,7 @@
     slashCommands: createAgentSlashCommands({
       compact: () => void core.composerSend.compact(),
       canCompact: () => core.composerSend.canCompact,
+      capabilities: () => core.capabilities,
     }),
   });
   useLocalEditorDraft({

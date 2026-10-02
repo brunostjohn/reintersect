@@ -12,7 +12,12 @@ export {
 } from "./compactionPrompt";
 export { promptContextValue, promptMemoryText, promptProfileText } from "./contextValue";
 export { CUSTOM_EMOJI_NOTATION_SECTION } from "./customEmojiSection";
-export { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
+export {
+  DEV_EXECUTE_PROMPT,
+  DEV_HARNESS_EXECUTE_PROMPT,
+  DEV_HARNESS_PROMPT,
+  DEV_PROMPT,
+} from "./devPrompt";
 export {
   EXECUTE_DECLARATION_KIND,
   EXECUTE_DECLARATION_NUDGE,
@@ -32,6 +37,7 @@ export {
 } from "./executionBriefSection";
 export { EXTERNAL_REFERENCES_SECTION } from "./externalReferencesSection";
 export { favouritesSection, type MemberFavouriteLabels } from "./favouritesSection";
+export { HARNESS_QUESTION_TOOL_NOTE, HARNESS_SANDBOX_SECTION } from "./harnessSection";
 export {
   MEMORY_CIRCLE_PROFILE_LIMIT,
   MEMORY_QUERY_CHAR_CAP,

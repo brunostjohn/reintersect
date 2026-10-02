@@ -132,7 +132,7 @@ const PrismaTestLayer = Layer.succeed(PrismaService, {
       Effect.sync(() => {
         store.conversations.push(data);
 
-        return data;
+        return { conversationType: "reintersect", ...data };
       }),
     deleteMany: (request: Record<string, unknown>) =>
       Effect.sync(() => {
@@ -240,6 +240,7 @@ describe("openInitiatedConversation", () => {
         idempotencyKey: `agent-initiation-${INITIATION_ID}`,
         payload: {
           chatId: conversation?.id,
+          conversationType: "reintersect",
           initiationId: INITIATION_ID,
           memberId: MEMBER_ID,
           modelId: "gpt-5.6-luna",

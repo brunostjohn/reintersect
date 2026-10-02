@@ -72,7 +72,7 @@ export const useAgentRunActivity = (
   });
 
   const displayedMs = $derived(Math.max(latchedMs, measuredMs));
-  const facts = $derived(getRunFacts({ message, summary }));
+  const facts = $derived(getRunFacts({ message, summary, conversationType: run.conversationType }));
   const toolProviders = useToolProviders(() => facts.toolSlugs);
   const toolUsage = $derived(getToolUsage(toolProviders.entries));
   const connectedToolkits = useToolkitNames(() => facts.connectedSlugs);
@@ -90,6 +90,7 @@ export const useAgentRunActivity = (
     const text = getRunningLine({
       message,
       summary,
+      conversationType: run.conversationType,
       entries: toolProviders.entries,
       metadataReady: toolProviders.ready,
       toolkitName: connectedToolkits.nameFor,
@@ -117,9 +118,10 @@ export const useAgentRunActivity = (
             durationMs: displayedMs,
             usedApps: toolUsage.connectedAppProviders.map(({ name }) => name),
             totalCalls: toolUsage.connectedAppCalls,
-            webSearchCalls: toolUsage.webSearchCalls,
+            webSearchCalls: toolUsage.webSearchCalls + facts.webSearchCalls,
             connectedApps: connectedToolkits.connectedNames,
             questionCount: facts.questionCount,
+            subagentCount: facts.subagentCount,
           });
 
         return { text, key: `settled:${text}` };

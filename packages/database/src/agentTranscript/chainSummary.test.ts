@@ -7,6 +7,9 @@ import type {
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_VARIANTS,
+  HARNESS_CLAUDE_ACTIVITY_PARTS,
+  HARNESS_CLAUDE_TURN_PARTS,
+  HARNESS_CODEX_TURN_PARTS,
   pendingChoiceMessage,
   pendingConnectMessage,
 } from "#agentFixtures/index";
@@ -214,6 +217,41 @@ const CODING_TURN = parts(
   { type: "text", state: "done", text: "All done." },
 );
 
+const harnessTool = (type: string, toolCallId: string, input: unknown) => ({
+  type,
+  toolCallId,
+  state: "output-available",
+  input,
+  output: {},
+  providerExecuted: true,
+});
+
+const RESEARCH_TURN = parts(
+  { type: "step-start", startedAt: 1000 },
+  harnessTool("tool-webSearch", "search-1", { query: "sandbox network policy" }),
+  harnessTool("tool-Agent", "agent-1", { description: "Read the docs", subagent_type: "Explore" }),
+  harnessTool("tool-TaskOutput", "output-1", { task_id: "agent-1" }),
+  execute("x1", ["COMPOSIO_SEARCH_WEB"]),
+  { type: "text", state: "done", text: "Found the policy." },
+  { type: "step-start", startedAt: 4000 },
+  harnessTool("tool-webSearch", "search-2", { query: "sandbox credentials" }),
+  {
+    type: "tool-webSearch",
+    toolCallId: "search-3",
+    state: "input-streaming",
+    input: { query: "sandbox egress" },
+    providerExecuted: true,
+  },
+  harnessTool("tool-Task", "task-1", { description: "Check the egress rules" }),
+);
+
+const HARNESS_CASES: TimedCase[] = [
+  { name: "harness.claudeTurn", parts: parts(...HARNESS_CLAUDE_TURN_PARTS) },
+  { name: "harness.codexTurn", parts: parts(...HARNESS_CODEX_TURN_PARTS) },
+  { name: "harness.claudeActivity", parts: parts(...HARNESS_CLAUDE_ACTIVITY_PARTS) },
+  { name: "harness.research", parts: RESEARCH_TURN },
+];
+
 const GOLDEN_LIKE = {
   stepSpans: parts(
     { type: "step-start" },
@@ -282,6 +320,7 @@ const CASES: TimedCase[] = [
   { name: "appChains", parts: APP_CHAINS, timing: APP_CHAINS_TIMING },
   { name: "appChainsUntimed", parts: APP_CHAINS },
   { name: "codingTurn", parts: CODING_TURN, timing: CODING_TURN_TIMING },
+  ...HARNESS_CASES,
 ];
 
 const summariesOf = ({ parts: messageParts, timing }: TimedCase) => {
@@ -400,6 +439,62 @@ describe("summarizeChain", () => {
             .itemCount,
       ),
     ).toStrictEqual([8, 3]);
+  });
+});
+
+describe("summarizeChain over harness turns", () => {
+  it("counts each chain's visible subagent and native web search calls", () => {
+    expect(summariesOf({ name: "harness.research", parts: RESEARCH_TURN })).toStrictEqual([
+      {
+        complete: true,
+        startedAt: 1000,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+        chainOrdinal: 0,
+        itemCount: 3,
+        toolCalls: [{ slug: "COMPOSIO_SEARCH_WEB", count: 1 }],
+        connectedSlugs: [],
+        questionCount: 0,
+        subagentCount: 1,
+        webSearchCount: 1,
+      },
+      {
+        complete: false,
+        startedAt: 4000,
+        firstStepIndex: 1,
+        lastStepIndex: 1,
+        chainOrdinal: 1,
+        itemCount: 3,
+        toolCalls: [],
+        connectedSlugs: [],
+        questionCount: 0,
+        subagentCount: 1,
+        webSearchCount: 2,
+      },
+    ]);
+  });
+
+  it("counts the subagent of a chain that holds only harness steps", () => {
+    const [summary, ...rest] = summariesOf({
+      name: "harness.claudeActivity",
+      parts: parts(...HARNESS_CLAUDE_ACTIVITY_PARTS),
+    });
+
+    expect(rest).toStrictEqual([]);
+    expect(summary).toMatchObject({ itemCount: 2, subagentCount: 1 });
+    expect(summary).not.toHaveProperty("webSearchCount");
+  });
+
+  it.each([
+    { name: "harness.claudeTurn", parts: parts(...HARNESS_CLAUDE_TURN_PARTS), chains: 3 },
+    { name: "harness.codexTurn", parts: parts(...HARNESS_CODEX_TURN_PARTS), chains: 1 },
+  ])("leaves both counts off $name's chains, which ran neither", (timedCase) => {
+    const summaries = summariesOf(timedCase);
+
+    expect(summaries).toHaveLength(timedCase.chains);
+    expect(
+      summaries.filter((summary) => "subagentCount" in summary || "webSearchCount" in summary),
+    ).toStrictEqual([]);
   });
 });
 

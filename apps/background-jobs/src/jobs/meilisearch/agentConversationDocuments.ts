@@ -69,7 +69,7 @@ export const buildAgentConversationDocument = Effect.fn(
     circleIds: Array.map(row.sharedWithCircles, ({ teamId }) => teamId),
     messageIds,
     messageCount: row.messageCount,
-    agentKind: row.conversationType ?? "reintersect",
+    agentKind: row.conversationType,
     purpose: row.purpose,
     createdAt: toEpochSeconds(row.createdAt),
     updatedAt: toEpochSeconds(row.updatedAt),

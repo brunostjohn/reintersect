@@ -4,7 +4,7 @@
   import { getToolUsage } from "$lib/components/agents/parts/activity";
   import { useToolkitNames } from "$lib/components/agents/parts/useToolkitNames.svelte";
   import { useToolProviders } from "$lib/components/agents/parts/useToolProviders.svelte";
-  import { getChainSummary } from "./chainSummary";
+  import { getChainSummary, mergeToolUsage } from "./chainSummary";
 
   interface Props {
     facts: ChainFacts;
@@ -21,12 +21,11 @@
 </script>
 
 {getChainSummary(
-  {
-    ...facts,
+  mergeToolUsage(facts, {
     usedApps: usage.connectedAppProviders.map(({ name }) => name),
     totalCalls: usage.connectedAppCalls,
     webSearchCalls: usage.webSearchCalls,
     connectedApps: connectedToolkits.connectedNames,
-  },
+  }),
   line,
 )}

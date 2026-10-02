@@ -7,10 +7,12 @@ import type {
   TranscriptToolState,
 } from "#agentTranscript/types";
 import { Array, Option, Predicate, Schema } from "effect";
+import { DYNAMIC_TOOL_PART_TYPE, harnessToolName } from "#agentTranscript/harnessTools";
 import { codingToolName, getReasoningHeading } from "#agentTranscript/parts";
 import { codingToolPayload } from "#agentTranscript/previewCoding";
 import { connectorToolPayload } from "#agentTranscript/previewConnectors";
 import { PreviewText, truncatePreviewText } from "#agentTranscript/previewFields";
+import { harnessToolPayload } from "#agentTranscript/previewHarness";
 
 const DETAIL_EXEMPT_KEYS: ReadonlySet<string> = new Set([
   "providerMetadata",
@@ -31,7 +33,11 @@ const TOOL_STATES = [
 ] as const satisfies ReadonlyArray<TranscriptToolState>;
 
 const ToolPart = Schema.Struct({
-  type: Schema.TemplateLiteral("tool-", Schema.String),
+  type: Schema.Union(
+    Schema.TemplateLiteral("tool-", Schema.String),
+    Schema.Literal(DYNAMIC_TOOL_PART_TYPE),
+  ),
+  toolName: Schema.optional(Schema.String),
   toolCallId: Schema.String,
   state: Schema.Literal(...TOOL_STATES),
   preliminary: Schema.optional(Schema.Boolean),
@@ -112,12 +118,16 @@ const toolPreview = (part: TranscriptPart) =>
       const source = { state: fields.state, input, output, errorText };
       const payload = Option.match(codingToolName(part), {
         onSome: (name) => Option.some<TranscriptToolPayload>(codingToolPayload({ name, source })),
-        onNone: () => connectorToolPayload({ ...source, type: fields.type }),
+        onNone: () =>
+          Option.orElse(connectorToolPayload({ ...source, type: fields.type }), () =>
+            Option.flatMap(harnessToolName(fields), (name) => harnessToolPayload({ name, source })),
+          ),
       });
 
       return Option.match(payload, {
         onNone: () => ({
           type: fields.type,
+          ...(fields.toolName === undefined ? {} : { toolName: fields.toolName }),
           toolCallId: fields.toolCallId,
           state: fields.state,
           ...(errorText === undefined ? {} : { errorText: truncatePreviewText(errorText) }),

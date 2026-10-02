@@ -152,12 +152,23 @@ export const getInitialAgentConversationMessagesQuery = ({
     start: null,
   });
 
+export const getAgentConversationTasksQuery = ({
+  conversationId,
+}: Parameters<typeof queries.ai.conversationTasks>[0]) =>
+  queries.ai.conversationTasks({ conversationId });
+
+export const getAgentConversationRunningTasksQuery = ({
+  conversationId,
+}: Parameters<typeof queries.ai.conversationRunningTasks>[0]) =>
+  queries.ai.conversationRunningTasks({ conversationId });
+
 type AgentConversationQueryResult = ReturnType<typeof queries.ai.conversation>;
 
 interface AgentConversationOpenQueriesOptions {
   conversationId: string;
   initiatedFromPostId?: string | null;
   copiedFromId?: string | null;
+  activity?: boolean;
 }
 
 interface AgentConversationOpenQueries {
@@ -168,12 +179,15 @@ interface AgentConversationOpenQueries {
   panelTabs: ReturnType<typeof queries.panelTabs.forConversation>;
   startedFromPost: ReturnType<typeof queries.posts.recent> | undefined;
   copiedFrom: AgentConversationQueryResult | undefined;
+  tasks: ReturnType<typeof getAgentConversationTasksQuery> | undefined;
+  runningTasks: ReturnType<typeof getAgentConversationRunningTasksQuery> | undefined;
 }
 
 export const getAgentConversationOpenQueries = ({
   conversationId,
   initiatedFromPostId,
   copiedFromId,
+  activity,
 }: AgentConversationOpenQueriesOptions): AgentConversationOpenQueries => ({
   conversation: queries.ai.conversation({ id: conversationId }),
   rootMessages: getInitialAgentConversationMessagesQuery({ conversationId }),
@@ -185,6 +199,9 @@ export const getAgentConversationOpenQueries = ({
       ? undefined
       : queries.posts.recent({ postIds: [initiatedFromPostId] }),
   copiedFrom: copiedFromId == null ? undefined : queries.ai.conversation({ id: copiedFromId }),
+  tasks: activity === true ? getAgentConversationTasksQuery({ conversationId }) : undefined,
+  runningTasks:
+    activity === true ? getAgentConversationRunningTasksQuery({ conversationId }) : undefined,
 });
 
 export const getAgentChainItemsQuery = ({

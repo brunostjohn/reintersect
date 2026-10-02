@@ -329,6 +329,18 @@ describe("startCommand", () => {
     }).pipe(Effect.provide(fixture.layer));
   });
 
+  it.scoped("records an interactive command as running under a terminal", () => {
+    const fixture = startFixture();
+
+    return Effect.gen(function* () {
+      yield* startCommand({ command: "python3", interactive: true, background: true });
+      yield* startCommand({ command: "pnpm test", background: false });
+
+      expect(fixture.launches.map(({ args }) => args[4])).toStrictEqual(["pty", "pipe"]);
+      expect(fixture.created.map(({ interactive }) => interactive)).toStrictEqual([true, false]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
   it.scoped("disables the continuation of a foreground command task", () => {
     const fixture = startFixture();
 

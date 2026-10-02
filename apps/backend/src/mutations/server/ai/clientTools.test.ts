@@ -55,6 +55,7 @@ it.effect(
           memberId: BRUNO_MEMBER_ID,
           organizationId: REINTERSECT_ORG_ID,
           title: "Pending tool",
+          conversationType: "codex",
         },
       });
       yield* db.memberAgentConversationAssistantMessage.create({
@@ -98,9 +99,11 @@ it.effect(
           payload: { deleteKey: NotificationKeys.agentConversation(conversationId) },
         }),
       ]);
-      expect(captured.filter(({ event }) => event === "agent_client_tool_resolved")).toHaveLength(
-        1,
-      );
+      expect(captured.filter(({ event }) => event === "agent_client_tool_resolved")).toEqual([
+        expect.objectContaining({
+          properties: expect.objectContaining({ resolution: "rejected", agent_kind: "codex" }),
+        }),
+      ]);
 
       const detail = yield* db.memberAgentConversationAssistantItemDetail.findUniqueOrThrow({
         where: { itemId: transcriptItemId(messageId, 0) },

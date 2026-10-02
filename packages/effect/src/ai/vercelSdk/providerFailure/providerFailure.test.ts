@@ -2,7 +2,9 @@ import { ModelProvider } from "@reintersect/database";
 import { APICallError } from "ai";
 import { Duration, Option } from "effect";
 import { describe, expect, it } from "vitest";
+import { AIProviderOverloadedCause, AiMessageStreamOpaqueCause } from "#errors/index";
 import {
+  classifyGenerationCause,
   classifyProviderFailure,
   isRetryableProviderFailure,
   providerFailureRetryDelay,
@@ -57,6 +59,54 @@ describe("classifyProviderFailure", () => {
         provider: ModelProvider.AnthropicClaudeCode,
         now: NOW,
       }),
+    ).toStrictEqual(Option.none());
+  });
+});
+
+describe("classifyGenerationCause", () => {
+  it("passes a cause that already is a provider failure through unchanged", () => {
+    const cause = new AIProviderOverloadedCause({
+      provider: ModelProvider.AnthropicClaudeCode,
+      status: Option.none(),
+      retryAfterMillis: Option.some(5000),
+      originalError: Option.some(apiCallError({ status: 401 })),
+      message: "Claude Code is overloaded",
+    });
+
+    const classified = classifyGenerationCause({
+      cause,
+      provider: ModelProvider.AnthropicClaudeCode,
+      now: NOW,
+    });
+
+    expect(Option.getOrThrow(classified)).toBe(cause);
+  });
+
+  it("still classifies the provider call behind any other cause", () => {
+    const cause = new AiMessageStreamOpaqueCause({
+      message: "stream failed",
+      originalError: Option.some(apiCallError({ status: 529 })),
+    });
+
+    const classified = classifyGenerationCause({
+      cause,
+      provider: ModelProvider.AnthropicClaudeCode,
+      now: NOW,
+    });
+
+    expect(Option.map(classified, ({ _tag }) => _tag)).toStrictEqual(
+      Option.some("AIProviderOverloadedCause"),
+    );
+  });
+
+  it("finds nothing to classify when the cause carries no provider call", () => {
+    const cause = new AiMessageStreamOpaqueCause({
+      message: "stream failed",
+      originalError: Option.some(new Error("socket hang up")),
+    });
+
+    expect(
+      classifyGenerationCause({ cause, provider: ModelProvider.OpenAICodex, now: NOW }),
     ).toStrictEqual(Option.none());
   });
 });

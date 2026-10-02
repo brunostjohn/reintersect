@@ -16,6 +16,7 @@ describe("CircleAgentScheduling", () => {
       yield* scheduling.scheduleRunGeneration({
         memberId: "member-1",
         chatId: "chat-1",
+        conversationType: "claudeCode",
         modelProvider: "AnthropicClaudeCode",
         modelId: "claude-model",
         reasoningEffort: "high",
@@ -31,6 +32,7 @@ describe("CircleAgentScheduling", () => {
           payload: {
             memberId: "member-1",
             chatId: "chat-1",
+            conversationType: "claudeCode",
             modelProvider: "AnthropicClaudeCode",
             modelId: "claude-model",
             streamId: "stream-1",

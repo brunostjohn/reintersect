@@ -5,6 +5,7 @@ import type {
   ReplyCircle,
   ReplyMember,
 } from "./replyTypes.ts";
+import type { AgentRunAgentUnavailableReason, CircleRunAgent } from "./writeTypes.ts";
 import {
   MentionIdSchema,
   makeMentionNode,
@@ -70,6 +71,44 @@ export const staleModelReply = (member: ReplyMember) => [
   memberMention(member),
   textNode(" signs in to their model again in Settings. Mention me again after that."),
 ];
+
+const RUN_AGENT_NAMES = {
+  claudeCode: "Claude Code",
+  codex: "Codex",
+} as const satisfies Record<CircleRunAgent, string>;
+
+interface AgentUnavailableReplyOptions {
+  readonly agent: CircleRunAgent;
+  readonly reason: AgentRunAgentUnavailableReason;
+  readonly member: ReplyMember;
+}
+
+export const agentUnavailableReply = ({ agent, reason, member }: AgentUnavailableReplyOptions) => {
+  const name = RUN_AGENT_NAMES[agent];
+  const lead = `I can't start a ${name} run`;
+
+  return Match.value(reason).pipe(
+    Match.when("not_enabled", () => [
+      textNode(`${lead} because ${name} isn't available in this workspace yet.`),
+    ]),
+    Match.when("not_connected", () => [
+      textNode(`${lead} until `),
+      memberMention(member),
+      textNode(` connects ${name} in Settings. Mention me again after that.`),
+    ]),
+    Match.when("signed_out", () => [
+      textNode(`${lead} until `),
+      memberMention(member),
+      textNode(` signs in to ${name} again in Settings. Mention me again after that.`),
+    ]),
+    Match.when("model_unavailable", () => [
+      textNode(`${lead} because no ${name} model is available to `),
+      memberMention(member),
+      textNode(" right now. Check the connection in Settings, then mention me again."),
+    ]),
+    Match.exhaustive,
+  );
+};
 
 export const actionSucceededLine = (toolkitName: string) => `Made a change in ${toolkitName}.`;
 

@@ -60,11 +60,13 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
     .findUnique({ where: { id: chatId } })
     .pipe(Effect.map(Option.fromNullable));
 
-  const model = Option.flatMap(conversation, ({ modelProvider, modelId, reasoningEffort }) =>
-    Option.all({
-      modelProvider: Option.fromNullable(modelProvider),
-      modelId: Option.fromNullable(modelId),
-    }).pipe(Option.map((selection) => ({ ...selection, reasoningEffort }))),
+  const model = Option.flatMap(
+    conversation,
+    ({ conversationType, modelProvider, modelId, reasoningEffort }) =>
+      Option.all({
+        modelProvider: Option.fromNullable(modelProvider),
+        modelId: Option.fromNullable(modelId),
+      }).pipe(Option.map((selection) => ({ ...selection, conversationType, reasoningEffort }))),
   );
 
   if (Option.isNone(model)) {
@@ -134,6 +136,7 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
       memberId,
       chatId,
       newUiMessage: resolved.value,
+      conversationType: model.value.conversationType,
       modelProvider: model.value.modelProvider,
       modelId: model.value.modelId,
       reasoningEffort: model.value.reasoningEffort ?? undefined,

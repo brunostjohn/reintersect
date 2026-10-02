@@ -559,6 +559,7 @@ describe("maybeCompactContext", () => {
       expect(captured[0]?.distinctId).toBe(USER.userId);
       expect(captured[0]?.properties).toMatchObject({
         conversation_id: CONVERSATION_ID,
+        agent_kind: "reintersect",
         system_event_id: "system-1",
         outcome: "compacted",
         trigger: "automatic",

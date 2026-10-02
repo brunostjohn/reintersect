@@ -23,10 +23,10 @@
   import TerminalKeyBar from "./TerminalKeyBar.svelte";
   import TerminalStatusLine from "./TerminalStatusLine.svelte";
   import TerminalTabEmptyState from "./TerminalTabEmptyState.svelte";
+  import TerminalViewport from "./TerminalViewport.svelte";
   import { liveTerminalTransport } from "./terminalConnection";
   import { TERMINAL_BACKGROUND_SLEEP_MS, TerminalSleepTimer } from "./terminalSleepTimer";
   import { deriveTerminalView, WAKE_FALLBACK_MS } from "./terminalState";
-  import "@xterm/xterm/css/xterm.css";
 
   interface Props {
     core: Pick<ConversationCore, "conversationId">;
@@ -207,13 +207,10 @@
 {#if view.tag !== "loading"}
   <div class="flex h-full flex-col">
     {#if view.showTerminal}
-      <div
-        aria-label={m.agents_terminal_tab_label({ title: tab.title })}
-        class="interactive-terminal relative min-h-0 flex-1 px-2 pt-2"
-        role="application"
-      >
-        <div {@attach session.attachment} class="h-full w-full"></div>
-      </div>
+      <TerminalViewport
+        attachment={session.attachment}
+        label={m.agents_terminal_tab_label({ title: tab.title })}
+      />
 
       {#if view.statusLine}
         <TerminalStatusLine action={view.action} message={view.statusLine} onAction={runAction} />
@@ -227,41 +224,3 @@
     {/if}
   </div>
 {/if}
-
-<style>
-  /* biome-ignore-all lint/complexity/noImportantStyles: xterm writes these values inline from its theme and its bundled stylesheet */
-  .interactive-terminal :global(.xterm) {
-    height: 100%;
-  }
-
-  .interactive-terminal :global(.xterm .xterm-viewport) {
-    background-color: transparent;
-  }
-
-  .interactive-terminal :global(.xterm .xterm-scrollable-element) {
-    background-color: transparent !important;
-  }
-
-  .interactive-terminal :global(.xterm .xterm-scrollable-element > .scrollbar.vertical) {
-    width: 10px !important;
-  }
-
-  .interactive-terminal :global(.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider) {
-    box-sizing: border-box !important;
-    width: 10px !important;
-    border: 2px solid transparent !important;
-    border-radius: 9999px !important;
-    background-color: hsl(var(--muted-foreground) / 0.3) !important;
-    background-clip: padding-box !important;
-  }
-
-  .interactive-terminal
-    :global(.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover) {
-    background-color: hsl(var(--muted-foreground) / 0.5) !important;
-  }
-
-  .interactive-terminal
-    :global(.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active) {
-    background-color: hsl(var(--muted-foreground) / 0.6) !important;
-  }
-</style>

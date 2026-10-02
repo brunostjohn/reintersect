@@ -25,6 +25,7 @@ export const InitiationSchedulerLive = Layer.effect(
       }),
       scheduleInitiatedTurn: Effect.fn("memory.initiations.scheduleTurn")(function* ({
         chatId,
+        conversationType,
         initiationId,
         memberId,
         modelId,
@@ -37,6 +38,7 @@ export const InitiationSchedulerLive = Layer.effect(
           payload: {
             memberId,
             chatId,
+            conversationType,
             modelProvider,
             modelId,
             reasoningEffort,

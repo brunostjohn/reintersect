@@ -152,6 +152,10 @@
       "types": "./src/ai/vercelSdk/clientTool.ts",
       "default": "./src/ai/vercelSdk/clientTool.ts"
     },
+    "./ai/harness": {
+      "types": "./src/ai/harness/index.ts",
+      "default": "./src/ai/harness/index.ts"
+    },
     "./product": {
       "types": "./src/product.ts",
       "default": "./src/product.ts"
@@ -168,6 +172,8 @@
   "scripts": {
     "build": "NODE_OPTIONS=--max-old-space-size=8192 tsdown",
     "format": "biome format --write .",
+    "harness:bootstrap": "node scripts/generateHarnessBootstrap.ts && pnpm run harness:image",
+    "harness:image": "node scripts/generateHarnessImageFiles.ts",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "vitest run --passWithNoTests",
@@ -243,15 +249,11 @@
     "@ai-sdk/harness": "catalog:ai",
     "@ai-sdk/harness-claude-code": "catalog:ai",
     "@ai-sdk/harness-codex": "catalog:ai",
-    "@ai-sdk/harness-deepagents": "catalog:ai",
-    "@ai-sdk/harness-opencode": "catalog:ai",
-    "@ai-sdk/harness-pi": "catalog:ai",
     "@ai-sdk/mcp": "catalog:ai",
     "@ai-sdk/openai": "catalog:ai",
     "@ai-sdk/otel": "catalog:ai",
     "@ai-sdk/provider": "catalog:ai",
     "@ai-sdk/provider-utils": "catalog:ai",
-    "@ai-sdk/sandbox-just-bash": "catalog:ai",
     "@ai-sdk/sandbox-vercel": "catalog:ai",
     "@ai-sdk/svelte": "catalog:ai",
     "@axiomhq/js": "catalog:",

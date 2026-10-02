@@ -1,30 +1,45 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
-import { writableAgentConversationById } from "#helpers/index";
+import { accessibleAgentConversationById, writableAgentConversationById } from "#helpers/index";
+import { guardCapability } from "#mutations/ai/agentLock";
 import { resolveAppendPosition, resolveBetweenPosition } from "#mutations/position";
 
 export const PANEL_TAB_LIMIT = 8;
 
 export const PANEL_TAB_TITLE_MAX_LENGTH = 60;
 
-const PanelTabKindSchema = Schema.Literal("terminal");
-
 const PanelTabTitleSchema = Schema.Trim.pipe(
   Schema.nonEmptyString(),
   Schema.maxLength(PANEL_TAB_TITLE_MAX_LENGTH),
 );
 
-export const AddPanelTabArgsSchema = Schema.Struct({
+const PanelTabPlacementFields = {
   id: Cuid2Schema,
   conversationId: Cuid2Schema,
-  kind: PanelTabKindSchema,
   title: PanelTabTitleSchema,
   position: Schema.String,
-});
+};
+
+export const AddPanelTabArgsSchema = Schema.Union(
+  Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("terminal") }),
+  Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("activity") }),
+  Schema.Struct({
+    ...PanelTabPlacementFields,
+    kind: Schema.Literal("commandTerminal"),
+    targetId: Cuid2Schema,
+  }),
+  Schema.Struct({
+    ...PanelTabPlacementFields,
+    kind: Schema.Literal("subagent"),
+    targetId: Cuid2Schema,
+  }),
+);
+
+export type AddPanelTabArgs = typeof AddPanelTabArgsSchema.Type;
 
 export const RenamePanelTabArgsSchema = Schema.Struct({
   id: Cuid2Schema,
@@ -54,16 +69,43 @@ const findOwnedPanelTab = Effect.fn("panelTab.findOwned")(function* (memberId: s
   return yield* tx.run(ownedPanelTab(memberId, id)).pipe(Effect.map(Option.fromNullable));
 });
 
+const panelTabTarget = (args: AddPanelTabArgs) =>
+  Match.value(args).pipe(
+    Match.when({ kind: "commandTerminal" }, ({ targetId }) => targetId),
+    Match.when({ kind: "subagent" }, ({ targetId }) => targetId),
+    Match.orElse(() => null),
+  );
+
+const panelTabConversationAccess = (kind: AddPanelTabArgs["kind"]) =>
+  Match.value(kind).pipe(
+    Match.when("terminal", () => writableAgentConversationById),
+    Match.orElse(() => accessibleAgentConversationById),
+  );
+
+const showsActivity = (kind: AddPanelTabArgs["kind"]) => kind === "activity" || kind === "subagent";
+
+interface PanelTabIdentity {
+  readonly kind: string;
+  readonly targetId: string | null;
+}
+
+const isAlreadyOpen = (
+  tabs: ReadonlyArray<PanelTabIdentity>,
+  { kind, targetId }: PanelTabIdentity,
+) =>
+  kind === "activity"
+    ? tabs.some((tab) => tab.kind === kind)
+    : targetId !== null && tabs.some((tab) => tab.kind === kind && tab.targetId === targetId);
+
 export const panelTabClientMutators = {
   add: defineEffectMutator(
     AddPanelTabArgsSchema,
-    Effect.fn("panelTab.add.client")(function* ({
-      args: { id, conversationId, kind, title, position },
-      ctx,
-    }) {
+    Effect.fn("panelTab.add.client")(function* ({ args, ctx }) {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
+      const { id, conversationId, kind, title, position } = args;
+      const targetId = panelTabTarget(args);
       const existing = yield* tx.run(
         builder.memberAgentConversationPanelTab.where("id", "=", id).one(),
       );
@@ -71,12 +113,22 @@ export const panelTabClientMutators = {
       if (existing) return;
 
       const conversation = yield* tx.run(
-        writableAgentConversationById(ctx, conversationId)(builder.memberAgentConversation).one(),
+        panelTabConversationAccess(kind)(
+          ctx,
+          conversationId,
+        )(builder.memberAgentConversation).one(),
       );
 
-      yield* Effect.fail(
-        new NotAllowedException({ message: "You can't add tabs to this conversation." }),
-      ).pipe(Effect.when(() => conversation === undefined));
+      if (conversation === undefined) {
+        return yield* new NotAllowedException({
+          message: "You can't add tabs to this conversation.",
+        });
+      }
+
+      yield* guardCapability({
+        conversationType: conversation.conversationType,
+        capability: "activity",
+      }).pipe(Effect.when(() => showsActivity(kind)));
 
       const tabs = yield* tx.run(
         builder.memberAgentConversationPanelTab
@@ -85,6 +137,8 @@ export const panelTabClientMutators = {
           .orderBy("position", "asc")
           .orderBy("id", "asc"),
       );
+
+      if (isAlreadyOpen(tabs, { kind, targetId })) return;
 
       yield* Effect.fail(
         new NotAllowedException({ message: `You can open up to ${PANEL_TAB_LIMIT} tabs here.` }),
@@ -97,6 +151,7 @@ export const panelTabClientMutators = {
         memberId: ctx.memberId,
         conversationId,
         kind,
+        targetId,
         title,
         position: resolveAppendPosition(last?.position ?? null, position),
         createdAt: now,

@@ -35,6 +35,11 @@ const ERROR_COPY: Record<AgentErrorKind, { title: string; detail: string }> = {
     title: "Claude is unreachable",
     detail: "The provider did not respond. This is usually brief.",
   },
+  "session-unrecoverable": {
+    title: "Couldn't restore Claude Code's session",
+    detail:
+      "Claude Code's workspace was replaced and its earlier session couldn't be restored. A fresh session keeps this conversation, but Claude Code starts without its earlier working memory.",
+  },
   internal: {
     title: "Reintersect ran into an internal error",
     detail: "Reintersect could not finish this turn. The team has been notified.",

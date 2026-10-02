@@ -11,7 +11,7 @@ import { createPreloadRecorder, openPreloadExchange } from "./preview-preload.mj
 
 const PORT_PATTERN =
   /^(102[4-9]|10[3-9][0-9]|1[1-9][0-9]{2}|[2-9][0-9]{3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$/;
-const RESERVED_PORTS = new Set(["2019", "2375", "2376", "3199"]);
+const RESERVED_PORTS = new Set(["2019", "2375", "2376", "3198", "3199"]);
 const HOST_PATTERN = /^[a-z0-9][a-z0-9.-]+(:[0-9]{1,5})?$/;
 const SCHEME_PATTERN = /^https?$/;
 const PROTOCOLS = new Set(["http", "https"]);

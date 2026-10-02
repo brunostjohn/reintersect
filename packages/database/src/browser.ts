@@ -4,6 +4,11 @@ import type {
 } from "@reintersect/calls";
 import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
+import type {
+  AgentTaskPartChunkPartsPayload,
+  HarnessJsonObject,
+  HarnessToolSpecsPayload,
+} from "./agentHarness";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
 import type { AgentConversationTodosPayload } from "./agentTodos";
 import type {
@@ -37,6 +42,9 @@ declare global {
     type AgentConversationTodos = AgentConversationTodosPayload;
     type MemberAgentConversationArtifactData = LinkArtifactData;
     type AgentSystemEventData = AgentSystemEventPayload;
+    type HarnessResumeState = HarnessJsonObject;
+    type HarnessToolSpecs = HarnessToolSpecsPayload;
+    type AgentTaskPartChunkParts = AgentTaskPartChunkPartsPayload;
     type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
     type WorkspaceIntegrationMetadata = WorkspaceIntegrationMetadataPayload;
     type CallSummary = CallSummaryPayload;
@@ -114,6 +122,12 @@ export type {
   WorkspaceIntegration,
   WorkspaceLinearIntegrationAuth,
 } from "../generatedClient/client";
+export type {
+  AgentTaskPartChunkPartsPayload,
+  HarnessJsonObject,
+  HarnessToolSpec,
+  HarnessToolSpecsPayload,
+} from "./agentHarness";
 export type {
   AgentCompactionDonePayload,
   AgentCompactionPendingPayload,

@@ -34,6 +34,9 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/circleAgent` | Reintersect's turn inside circle conversations: turn state and action ledger, context, prompt, tools, loop, reply writes, typing, and the `CircleAgentScheduling` tag. See [Circle agent](/architecture/circle-agent). |
 | `src/ai/transcript` | The per-turn transcript writer: `writer.ts` (`makeTranscriptWriter`), `stepRows.ts` (incremental step rows over a frozen prefix cache), `diffRows.ts` (the fingerprint diff), `writeDiff.ts` (`writeTranscriptDiff`, the one-transaction write), `storedRows.ts` (`loadAssistantTranscriptRows` and the stored fingerprints), the tier-row insert helper `createTranscriptRows`, and `stampStreamCursors`. See [Agent transcript writer](#agent-transcript-writer). |
 | `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience. |
+| `src/ai/harness` | The Claude Code and Codex runtime: turn resource, prompt, stream, release, controls, and the fixture harness. See [Claude Code and Codex turns](#claude-code-and-codex-turns). |
+| `src/ai/harness/activity` | The activity recorder that turns Claude Code's task events into task rows, subagent transcripts, and background command output. |
+| `src/services/harnessSessions.ts`, `harnessSessionBackup.ts`, `harnessBackupScheduling.ts`, `harnessCredentialRules.ts` | The session row store, native session backup and restore, the backup scheduling tag, and the stuck-sweep credential cleanup. |
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Waitlist RPCs and the seven generic Backfill Central RPCs. |
@@ -154,6 +157,9 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `AddWaitlistContactToAttioAndLoops`
 - `BackfillAgentMemory`
 - `BackfillPageRenders`
+- `BackupHarnessSession` (`backup-harness-session`, payload `{ conversationId }`, long-running
+  stall class): archives a Claude Code or Codex conversation's native session files to S3 after a
+  turn. Described under [Claude Code and Codex turns](#claude-code-and-codex-turns).
 - `CaptionCustomEmoji`
 - `CircleAgentTurn`
 - `BindAgentMessageReferences`
@@ -417,7 +423,8 @@ Jobs never import `BackgroundJobs`. Its scheduling signature is derived from `jo
 includes every job, so a job file importing it makes TypeScript report a circular base expression.
 A job that enqueues other work depends instead on a narrow `Context.Tag` scheduler such as
 `GenerationScheduler`, `SearchSyncScheduler`, `ImageTransformScheduler`, `VideoScheduling`,
-`MemoryScheduling`, `CallScheduling`, `CallDoItScheduling`, or `CircleAgentScheduling`;
+`MemoryScheduling`, `CallScheduling`, `CallDoItScheduling`, `CircleAgentScheduling`, or
+`HarnessBackupScheduling`;
 `WatchConnection` and `ForceReleaseStuckGenerations`, for example, reach `run-generation` through
 `GenerationScheduler`, because `BackgroundJobs` is provided *into* `JobSchedulingLive`, not to job
 `run` functions. Each live implementation is the only importer of `BackgroundJobs` for its domain
@@ -801,7 +808,9 @@ The full design, the failure table and the operating notes are in
 rather than one `message` JSON. `runAgent` creates one
 `makeTranscriptWriter({ conversationId, streamId })` (`src/ai/transcript/writer.ts`) per turn and
 hands the same writer to `persistAssistantResponse` and `persistAssistantSegment`, so every tier
-write of the turn, across steer and compaction splits, goes through it. The write path as a whole
+write of the turn, across steer and compaction splits, goes through it. A Claude Code or Codex turn
+does the same from `streamHarnessReply`
+(see [How a harness reply is written](#how-a-harness-reply-is-written)). The write path as a whole
 is in [Write path](/architecture/ai#write-path).
 
 - **Step writes.** The AI SDK's `onStepEnd` calls `step(responseMessage)`. The writer builds the
@@ -830,7 +839,8 @@ is in [Write path](/architecture/ai#write-path).
   for a sealed message are no-ops. Deleting the dropped chain's segment cascades to its child event,
   and its items move to a `null` `segmentId` in the same diff.
 - **Continuations.** `prepareReplyMessage` picks the last assistant message to continue but leaves
-  it sealed, and `runAgent` calls `reopen(messageId)` on the turn's writer. Reopening is only writer
+  it sealed, and `runAgent` (or `streamHarnessReply` for a Claude Code or Codex turn) calls
+  `reopen(messageId)` on the turn's writer. Reopening is only writer
   state: it forgets the message's fingerprints, step cache and seal and marks it reopening. The next write for
   that message clears `completedAt` in the same transaction as its rows, without the
   `completedAt IS NULL` guard (a reopened seal sets the new `completedAt` the same way). A turn
@@ -900,16 +910,23 @@ heartbeat key is missing or when `updatedAt` is older than six hours. The six-ho
 backstop for a key that outlives its run; a Redis read failure counts as alive, so a Redis outage
 cannot reap the whole table. For each dead stream the job clears `ongoingStreamId` and
 `generationRequestedAt` without `hasError` and without pausing the queue, interrupts the dead fiber,
-force releases the conversation mutex, returns claimed queued messages and coding continuations to
-`Pending`, and deletes orphaned pending compactions.
+clears any Claude Code or Codex credential rules left on the conversation's sandbox
+(`clearHarnessCredentialRules`, which skips `reintersect` conversations and `Expired` sandboxes and
+never resumes a stopped VM), revokes the conversation's memory recall token
+(`HarnessSessions.revokeRecallToken`), force releases the conversation mutex, returns claimed queued
+messages and coding continuations to `Pending`, and deletes orphaned pending compactions. A dead
+harness turn never ran its release, so without those steps its credential rule would stay installed
+and its recall token would stay valid until it expired.
 
 It then resumes the turn once. The latest event's assistant message is resumable when it carries no
 `metadata.recovery`, no `metadata.timing.finishedAt`, and either no `metadata.traceId` or one equal
 to the dead stream. The job takes the conversation mutex with `unsafeLock`, stamps
 `metadata.recovery = { resumedFromStreamId, at }` on that message, passes the lock to a fresh
 `unlockId`, stages `generationRequestedAt`/`generationRequestedById` and clears `hasError`, then
-schedules `run-generation` through `GenerationScheduler.resumeGeneration` with the stored model, a
-fresh `streamId` and no user message. A partial reply (`persistedParts` above zero) is resumed with
+schedules `run-generation` through `GenerationScheduler.resumeGeneration` with the stored model, the
+conversation row's `conversationType`, a fresh `streamId` and no user message. The payload requires
+`conversationType`, so the resumed job runs the conversation's own agent: a dead Claude Code or
+Codex turn resumes as a harness turn. A partial reply (`persistedParts` above zero) is resumed with
 no placeholder id, the payload `ai.continueGeneration` uses, so `prepareReplyMessage` continues it
 under its own id from its history. A placeholder that died before its first step reassembles to no
 parts and is left out of the history, so it is resumed with its own id as the placeholder id
@@ -923,6 +940,190 @@ stop and a continuation schedule, which is the error card with Try again. That i
 sees on a second death, on a reply that already finished, on a conversation with no reply to
 continue, and when a newer run already holds the conversation lock. On a first death they see the
 spinner for up to a minute and then the same reply carrying on.
+
+## Claude Code and Codex turns
+
+A conversation whose `conversationType` is `claudeCode` or `codex` runs the real CLI in its sandbox
+instead of `runAgent`. The design, the credential model, and the known limits are in
+[AI: Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents); this section maps
+it onto the worker. `run-generation` and `compact-conversation` both require `conversationType` on
+their payload, and `runGeneration` refuses a payload that disagrees with the row.
+
+| Path under `src/ai/harness` | Role |
+| --- | --- |
+| `runHarnessAgent.ts` | Entry from `runGeneration`: prepares the reply, starts the coding turn, builds and freezes the tools, loads or builds the instructions, and builds the prompt. |
+| `harnessTurnOpener.ts`, `harnessTurn.ts` | `openSelectedHarnessTurn` picks the fixture harness or the real one; `openHarnessTurn` is the scoped turn resource (flag, lease, bridge port, session row, restore, credentials, environment, sandbox session, adapter, `createSession`). |
+| `harnessTurnRelease.ts` | `releaseHarnessTurn` (settle, detach, save resume state, clear transformations, schedule the backup) and `abortUnfinishedHarnessTurn`. |
+| `harnessPrompt.ts`, `harnessContext.ts`, `harnessTurnInput.ts` | The cursor prompt, the digest-gated context block, and the lead line for answers and continues. |
+| `harnessStream.ts`, `harnessInlineMedia.ts`, `harnessRedaction.ts`, `harnessQuestionStream.ts`, `harnessSideChannels.ts` | The part pipeline: inline media omission, redaction, compaction settling, side channels (activity, compaction, and todos from Claude's `TodoWrite` or Codex's `update_plan`), question presentation, and error classification. |
+| `harnessTurnStream.ts`, `harnessReplyStream.ts` | `streamHarnessTurn` wires the harness stream into the shared reply and owns the turn's finalizers; `streamHarnessReply` owns the reply's transcript writer, the resumable stream, and the final persist. |
+| `harnessInstructions.ts`, `harnessTools.ts`, `harnessToolSpecs.ts`, `harnessImages.ts` | Frozen instructions from the PostHog prompts, the tool subset, frozen tool specs, and images written into the sandbox for the CLI to open. |
+| `harnessCredentials.ts`, `harnessResumeState.ts`, `harnessPaths.ts` | Credential resolution and rotation, resume state trimming and secret extraction, and the config and backup paths. |
+| `harnessSteer.ts`, `harnessQuestions.ts`, `harnessCompaction.ts`, `harnessExecute.ts` | Steering, question mapping and the answer prompt, the `/compact` job branch, and the execute declaration follow-up. |
+| `harnessTurnFailure.ts`, `harnessTurnCap.ts`, `mismatchedAgentTurn.ts` | Error cards for typed failures, the four-hour cap, and the refusal of a mismatched payload. |
+| `harnessSandboxFiles.ts` | Reads slices of a file in the leased sandbox (256 KB per read, cut at a UTF-8 boundary) for task output. |
+| `fixtureHarness*.ts`, `harnessFixtureTurn.ts`, `__fixtures__/` | The scripted fixture harness and the captured Claude Code and Codex part streams (`.ndjson`) its tests replay. `harnessFixtureMessage.ts` folds a capture into a UI message for tests. |
+
+`omitHarnessInlineMedia` (`harnessInlineMedia.ts`) is the first stage of `harnessUIStream`. It
+replaces every base64 image or PDF payload in a `tool-result` output or a `raw` value with
+`{ omitted: true, mediaType, bytes }` before redaction, so neither the persisted message nor the
+subagent part chunks the activity recorder writes from `raw` parts ever hold the bytes (the
+matching rules are under
+[AI: Inline media, Codex plans, and command actions](/architecture/ai#inline-media-codex-plans-and-command-actions)).
+
+`harnessUIStream` takes three side channels: `onRaw`, `onCompaction`, and `onTodos`. `onTodos`
+receives the input of every `TodoWrite` or `update_plan` call, and the turn wires it to
+`writeHarnessTodos`, which decodes either shape (`HarnessTodoWrite`: a Claude todo list, or a Codex
+plan whose `step` becomes the todo's content, as an object or as a JSON string) and replaces the
+conversation's todos under the turn's todo semaphore. Todo ids are `harness-` plus a SHA-256 prefix
+of the content, so a re-sent list keeps its ids. Compaction and the fixture message helper pass a
+no-op `onTodos`.
+
+### How a harness reply is written
+
+A harness reply is stored the way a Reintersect reply is, through the
+[agent transcript writer](#agent-transcript-writer). `streamHarnessReply` (`harnessReplyStream.ts`)
+does for a harness turn what `runAgent` does for its own:
+
+- It creates one `makeTranscriptWriter({ conversationId, streamId })` for the turn and passes it,
+  with the UI stream writer, to the turn's `execute` callback as `{ writer, transcript }`.
+- When `prepareReplyMessage` returned a `seedMessage`, the turn continues a reply that is already
+  sealed (a question answer, Try again, or the reaper's resume of a partial reply), so it calls
+  `transcript.reopen(reply.replyMessageId)` before the stream is created.
+- `onStepEnd` calls `transcript.step(responseMessage)`. The harness stream carries `start-step` and
+  `finish-step` parts, so the tiers grow once per CLI step.
+- `onEnd` runs `finalizeAssistantResponse` (`src/ai/finalizeAssistantResponse.ts`, shared with
+  `runAgent`): it records the trace output and the turn result, calls `persistAssistantResponse`
+  with the writer, which seals the reply and then runs the bookkeeping transaction, and schedules
+  reference binding and, for an execute run, the call Do it relay. Its result goes into a
+  `Deferred` that `streamHarnessReply` awaits after the stream drains, so a seal or bookkeeping
+  failure fails the turn.
+- The resumable stream is created from `stampStreamCursors({ stream, seed: reply.seed })`, so
+  harness turns send the same `data-streamCursor` chunks and resume by step.
+
+`streamHarnessTurn` passes the same writer to `splitSteerSegments({ ..., writer })`. A steer split
+seals the current segment and opens the next one through `persistAssistantSegment`, then sets the
+turn's `currentReplyMessageId` `Ref` to the new segment's id; a failed split keeps streaming into
+the current segment and reopens it on the writer. The execute follow-up prompt
+(`declareHarnessOutcome`) writes its chunks under the current reply id, so its steps land on the
+same message.
+
+Tool parts are stored as the harness sent them, under its own tool names (`tool-read`,
+`tool-bash`, `tool-apply_patch`, a `dynamic-tool` part for Codex's `fileChange` and for MCP tools).
+The worker does not map them onto the Reintersect coding tools. Which of them are visible, and
+what a collapsed row keeps, is decided by the fold and the preview projection in
+[`@reintersect/database/agentTranscript`](/packages/database#harness-parts-in-the-transcript).
+`finishMismatchedAgentTurn` goes through `streamHarnessReply` as well, so its internal error card
+is written as an `error` segment by the same writer.
+
+### Activity recorder
+
+`makeHarnessActivityRecorder` (`activity/`) is created per turn with the conversation, a `Ref` to
+the current reply's assistant message id, a sandbox file reader, and the turn's redaction secrets.
+Its `onRaw` receives every Claude Code `raw` part and decodes the ones it tracks: `system` events
+`task_started`, `task_progress`, `task_updated`, and `task_notification`, and `assistant` or `user`
+messages carrying `parent_tool_use_id`, which belong to a subagent. `task_started` opens a task row
+when `harnessTaskKind` recognises it: `task_type: "local_agent"` (or only a `subagent_type`) is a
+`Subagent`, and `local_bash` with `is_backgrounded` is a `BackgroundCommand`; ambient and
+`skip_transcript` tasks are ignored. Rows are keyed by the harness's `toolCallId`, unique per
+conversation, and carry the `assistantMessageId` that is current when the task starts. The `Ref` is
+the turn's `currentReplyMessageId`, which a steer split advances, so a task started after a split
+names the new segment's message.
+
+A flusher fiber writes buffered changes every 500 ms: the task's `activity` line (at most 80
+characters, written at most once a second) and new subagent part chunks. Subagent messages become AI
+SDK UI parts with the tool names the main transcript uses (`Bash` becomes `tool-bash`,
+`mcp__harness-tools__X` becomes `tool-X`, any other `mcp__` tool a `dynamic-tool`), appended to
+`MemberAgentConversationTaskPartChunk`. A poller fiber reads each background command's output file
+every 2 seconds (Claude writes it to `/tmp/claude-1000/-reintersect-sandbox/<session_id>/tasks/<task_id>.output`,
+or to the `output_file` a notification names), redacts it, and appends
+`MemberAgentConversationTaskOutputChunk` rows, stopping at 1 MB with a truncation line. Task end
+statuses map `completed` to `Completed`, `failed` to `Failed`, and `killed` or `stopped` to
+`Cancelled`. Ending a task first flushes that task's pending part chunks (`flushTaskParts`) and
+only then writes the finished state, so a settled subagent row always has its final transcript.
+
+The bridge ends the CLI query with the turn, so at turn end `reconcile({ sandboxAlive })` stops both
+fibers, reads final output while the sandbox is alive, flushes, persists recorded ends, and settles
+every harness task still `Running`: `Cancelled` when the sandbox is alive, `Lost` when the turn
+failed because it went away. `markHarnessTasksLost` does the same for teardown, the idle stop job,
+and a sandbox rebuild. The dashboard reads the rows through Zero and the chunks through the backend
+task routes.
+
+### Session backup job
+
+`releaseHarnessTurn` schedules the backup through the `HarnessBackupScheduling` tag, so the runtime
+never imports `BackgroundJobs`. `HarnessBackupSchedulerLive` (in `services/codingRuntimeScheduler.ts`,
+merged into `JobSchedulingLive`) enqueues `backup-harness-session` one minute out with the key
+`<conversationId>-<streamId>` and three attempts on exponential backoff.
+
+The job loads the conversation, returns unless it is `claudeCode` or `codex`, and runs
+`HarnessSessionBackup.backup`, annotating the outcome on its span:
+
+| Outcome | When |
+| --- | --- |
+| `busy` | The conversation is generating (`ongoingStreamId` or `generationRequestedAt` set) and still is after four rechecks 30 seconds apart. |
+| `unavailable` | The sandbox row is not `Running`, or there is no session row. |
+| `foreign` | The sandbox's `.reintersect-session` marker names a different `harnessSessionId`. |
+| `empty` | None of the backup paths exist. |
+| `oversized` | The archive is over 256 MB (`HARNESS_BACKUP_MAX_BYTES`). |
+| `discarded` | A generation started while archiving (nothing is uploaded), or the row vanished before `recordBackup` (the fresh upload is deleted). |
+| `saved` | Uploaded to `harness-sessions/<orgId>/<conversationId>/<revision>.tar.gz`, recorded in `backupKey` and `backupAt`, and the previous archive deleted. |
+
+It reads the sandbox with `getSandboxWithoutResume` and never takes the conversation mutex. The
+archive covers `claudeCode/projects`, `claudeCode/todos`, and `claudeCode/tasks`, or `codex/sessions`,
+relative to `/reintersect/.reintersect-harness`. `restoreIfNeeded` runs inside `openHarnessTurn` and
+is described in [AI: Session backup and restore](/architecture/ai#session-backup-and-restore).
+Teardown deletes the backup object and the session row when the conversation is deleted or its
+sandbox retention expired.
+
+### Compaction for harness conversations
+
+`compact-conversation` matches on the payload's `conversationType`. `reintersect` keeps the
+summarizer path; the others go to `compactHarnessConversation`, which opens a harness turn through
+the same `openSelectedHarnessTurn` with no tools and the frozen instructions and specs, sends
+`/compact`, and completes the pending compaction event from the harness's summary within
+`COMPACTION_SUMMARIZE_TIMEOUT`. A missing session row abandons with `nothing_to_compact`, a timeout
+with `timed_out`, a failed turn or missing summary with `summarizer_failed`. Codex abandons the event
+immediately with a warning, since the dashboard never offers it the command.
+
+### Fixture harness
+
+With `AGENT_FIXTURE_MODELS=1`, a harness conversation whose model is any listed fixture model runs
+`FixtureHarnessAdaptersLive` and `fixtureHarnessSandboxSession()` instead of a sandbox and a CLI:
+Claude Code conversations use the `AnthropicClaudeCode` fixtures such as `fixture:echo`, and Codex
+conversations use `fixture:codex`. The fixture turn skips the flag, the lease, the bridge port, the
+restore, the credential lookup, and the backup, but still goes through `createSession`, the
+installed-transformation check, the stream pipeline, the transcript writer, and resume state. A
+fixture reply is therefore written as tier rows under the harness's tool names, with the same step
+writes, seal, stream cursors, and steer splits as a real turn, so local runs and end-to-end tests
+exercise the fold and the previews on harness parts. The prompt text, with system metadata stripped
+and lowercased, picks a script by the first keyword it contains:
+
+| Keyword | Script |
+| --- | --- |
+| `/compact` at the start | Claude compaction, ending with the same unclosed-step error the real CLI sends |
+| `unauthorized` | A turn failure the classifier reads as rejected credentials |
+| `ask me` | A question |
+| `subagent` | A subagent with a transcript (Claude Code only) |
+| `background` | A background command with output (Claude Code only) |
+| `web search` | A web search step |
+| `make a plan` | A Codex plan: an `update_plan` call in progress, a shell read and a search plus listing that carry `commandActions`, then the plan completed (Codex only) |
+| `edit files` | File writes and reads plus shell commands (Claude's `write`, `read`, `bash`; Codex's `apply_patch` and shell) |
+| `long task` | A long-running tool call that waits for a steer, for stop and steer tests |
+| anything else | An echo of the prompt |
+
+A keyword a profile has no script for falls through to the next one. Claude Code has no plan
+script, and Codex has no subagent, background, or compaction script. Codex end-to-end runs also need
+an `OpenAICodex` fixture credential: `connectFixtureModelAuth({ userId, provider: "OpenAICodex" })`
+from `e2e/fixtures/agentChat.ts`.
+
+The turn tests (`harnessTurnStream.test.ts` and its neighbours, through
+`harnessTurnTestSupport.ts`) run the fixture harness against the test database and read the reply
+back from the tier rows with `assistantTranscriptInclude` and `assembleAssistantMessageRow`, because
+the stored `message` JSON holds no parts. The same captured turns are also kept as typed UI part
+arrays in `@reintersect/database/agentFixtures`
+([Harness fixtures](/packages/database#harness-fixtures)), which the database and dashboard tests
+use.
 
 ## Image transforms
 
@@ -1255,7 +1456,10 @@ name to each conversation and creates it from a prebaked image: `CODING_SANDBOX_
 back to the stock runtime. See [Sandbox image](/operations/sandbox-image) for what the image
 contains and how it is published. The image sets `REINTERSECT=1` and `REINTERSECT_SANDBOX=1` so
 every process inside can tell it runs in a Reintersect sandbox (the coding prompt names both), and
-creation opens only the preview gateway port.
+creation opens `SANDBOX_EXPOSED_PORTS`: the preview gateway port 3199 and the harness bridge port
+3198 (`HARNESS_BRIDGE_PORT`). Sandboxes created before the bridge port existed get it on their next
+Claude Code or Codex turn through `ensurePorts`, which writes the union with the ports already
+exposed so it never drops the gateway.
 
 `SANDBOX_WORKSPACE_DIR` is `/reintersect/sandbox` and is the image's real workspace root;
 repositories live under `/reintersect/sandbox/repositories`. `@reintersect/background-jobs/services`
@@ -1379,7 +1583,9 @@ fails and the agent has to open a new branch.
 ### Agent tasks and continuations
 
 `MemberAgentConversationTask` is the one row for background work a conversation owns, whatever
-started it. `AgentTaskKind` is `Command` or `RepositorySetup`; `AgentTaskState` is `Running`,
+started it. `AgentTaskKind` is `Command` or `RepositorySetup`, plus `Subagent` and
+`BackgroundCommand` for the Claude Code tasks the
+[activity recorder](#activity-recorder) writes; `AgentTaskState` is `Running`,
 `Completed`, `Failed`, `Cancelled`, or `Lost`. `Lost` is the state nothing reported: a job that died
 without a terminal transition, or a command whose sandbox was rebuilt underneath it. It reads as a
 failure to the model with a recovery instruction rather than as a task that is still running. The
@@ -1765,7 +1971,10 @@ variables in its environment only: `REINTERSECT_PREVIEW_SECRET`, the ingress sec
 `REINTERSECT_PREVIEW_GATEWAY_SOCKET`, set to `PREVIEW_GATEWAY_SOCKET_PATH`
 (`/reintersect/sandbox/.reintersect/preview-gateway/control.sock`). It then retries the probe up
 to eight times on a jittered 250 ms schedule and fails with `PREVIEW_UNAVAILABLE` if the gateway
-never answers. Vercel exposes only port 3199. The gateway accepts an opaque ingress credential in
+never answers. It calls `ensurePorts([PREVIEW_GATEWAY_PORT])` rather than replacing the port list,
+so it never removes the harness bridge port. Vercel exposes port 3199 and the harness bridge port
+3198, and both are in `PREVIEW_RESERVED_PORTS` and the gateway's own reserved set, so a preview can
+never publish either. The gateway accepts an opaque ingress credential in
 a private header, validates routing headers, connects only to an allowed loopback port, and keeps
 its control routes on the unix socket. A failed upstream connection, which means the dev server
 is not listening yet, becomes `503` with `{"error":"waiting_for_server"}`,

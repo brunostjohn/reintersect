@@ -1,4 +1,6 @@
+import type { AgentCapabilities } from "@reintersect/effect/schema";
 import type { ConversationSession } from "./conversationSession.svelte";
+import { AGENT_CAPABILITIES, conversationTypeAllowsProvider } from "@reintersect/effect/schema";
 import { getAgentConversationOpenQueries, queries } from "@reintersect/zero";
 import { hasSharePermission } from "@reintersect/zero/helpers";
 import { useZeroQuery } from "@reintersect/zero-svelte";
@@ -17,6 +19,16 @@ import { conversationHasShares } from "$lib/components/agents/rows";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { dev } from "$lib/utils";
 
+const UNKNOWN_AGENT_CAPABILITIES: AgentCapabilities = {
+  edit: false,
+  regenerate: false,
+  compact: false,
+  steer: true,
+  copy: false,
+  subagents: false,
+  activity: false,
+};
+
 interface ConversationRecordInputs {
   conversationId: () => string | undefined;
   session: () => ConversationSession;
@@ -31,7 +43,12 @@ export class ConversationRecord {
   readonly #rootsSettled;
   readonly #conversationReady;
   readonly #conversationConfirmed;
+  readonly #conversationType;
+  readonly #agentLocked;
+  readonly #conversationTypeKnown;
+  readonly #capabilities;
   readonly #devForcedModel;
+  readonly #modelOverrideAllowed;
   readonly #modelId;
   readonly #modelVendor;
   readonly #modelReasoningEffort;
@@ -70,12 +87,34 @@ export class ConversationRecord {
     );
     this.#conversationConfirmed = $derived(this.#convo.complete && this.#conversationReady);
 
+    this.#conversationType = $derived(
+      this.#conversationReady && this.#convo.current !== undefined
+        ? this.#convo.current.conversationType
+        : (session().agentOverride ?? "reintersect"),
+    );
+    this.#agentLocked = $derived(
+      this.#conversationReady || session().createdConversationId !== undefined,
+    );
+    this.#conversationTypeKnown = $derived(this.#agentLocked || conversationId() === undefined);
+    this.#capabilities = $derived(
+      this.#conversationTypeKnown
+        ? AGENT_CAPABILITIES[this.#conversationType]
+        : UNKNOWN_AGENT_CAPABILITIES,
+    );
+
     this.#devForcedModel = $derived(dev ? (agentDevtoolsSeam.store?.forcedModel ?? null) : null);
+    this.#modelOverrideAllowed = $derived.by(() => {
+      const vendor = session().modelVendorOverride;
+
+      return vendor === null || conversationTypeAllowsProvider(this.#conversationType, vendor);
+    });
     this.#modelId = $derived(
-      session().modelIdOverride ?? this.#convo.current?.modelId ?? this.#devForcedModel?.modelId,
+      (this.#modelOverrideAllowed ? session().modelIdOverride : null) ??
+        this.#convo.current?.modelId ??
+        this.#devForcedModel?.modelId,
     );
     this.#modelVendor = $derived(
-      session().modelVendorOverride ??
+      (this.#modelOverrideAllowed ? session().modelVendorOverride : null) ??
         this.#convo.current?.modelProvider ??
         this.#devForcedModel?.vendor,
     );
@@ -171,6 +210,18 @@ export class ConversationRecord {
 
   get conversationConfirmed() {
     return this.#conversationConfirmed;
+  }
+
+  get conversationType() {
+    return this.#conversationType;
+  }
+
+  get agentLocked() {
+    return this.#agentLocked;
+  }
+
+  get capabilities() {
+    return this.#capabilities;
   }
 
   get modelId() {

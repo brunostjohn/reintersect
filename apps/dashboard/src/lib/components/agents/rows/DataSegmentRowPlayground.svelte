@@ -1,10 +1,21 @@
 <script lang="ts">
   import type { AgentErrorData } from "@reintersect/background-jobs/ai";
+  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
   import DataSegmentRow from "./DataSegmentRow.svelte";
   import SegmentRowStoryHost from "./SegmentRowStoryHost.svelte";
   import { storyCore, storySegmentRow, storyTurn } from "./segmentRowStoryFixtures";
 
-  type DataScene = "error" | "retrying" | "recovered" | "update" | "complete" | "failed";
+  type DataScene =
+    | "error"
+    | "retrying"
+    | "recovered"
+    | "update"
+    | "complete"
+    | "failed"
+    | "harnessError"
+    | "sessionLost"
+    | "sessionLostReadOnly";
 
   interface Props {
     scene?: DataScene;
@@ -24,6 +35,21 @@
     ...fields,
   });
 
+  const lostSession = error({
+    kind: "session-unrecoverable",
+    title: "Couldn't restore Claude Code's session",
+    detail:
+      "Claude Code's workspace was replaced and its earlier session couldn't be restored. A fresh session keeps this conversation, but Claude Code starts without its earlier working memory.",
+    retryable: false,
+  });
+
+  const claudeCodeCore = (canWrite: boolean) =>
+    ({
+      ...storyCore,
+      capabilities: AGENT_CAPABILITIES.claudeCode,
+      canWrite,
+    }) as unknown as ConversationCore;
+
   const errorRow = (data: AgentErrorData, anchor = ANCHOR) =>
     storySegmentRow({ kind: "error", anchor, part: { type: "data-agentError", data } });
 
@@ -34,11 +60,16 @@
       part: { type, toolCallId: `story-${type}`, state: "input-available", input },
     });
 
-  const settled = (row: ReturnType<typeof errorRow>) => ({ turn: storyTurn(), rows: [row] });
+  const settled = (row: ReturnType<typeof errorRow>, core: ConversationCore = storyCore) => ({
+    core,
+    turn: storyTurn(),
+    rows: [row],
+  });
 
   const SCENES = {
     error: () => settled(errorRow(error())),
     retrying: () => ({
+      core: storyCore,
       turn: storyTurn({ turnActive: true, chainsActive: true, settled: false, streaming: true }),
       rows: [
         errorRow(error()),
@@ -65,6 +96,20 @@
           reason: "The preview never started, so the rows could not be measured in a browser.",
         }),
       ),
+    harnessError: () =>
+      settled(
+        errorRow(
+          error({
+            kind: "provider-declined",
+            title: "Claude declined to continue",
+            detail: "Claude stopped partway through this reply.",
+            retryable: false,
+          }),
+        ),
+        claudeCodeCore(true),
+      ),
+    sessionLost: () => settled(errorRow(lostSession), claudeCodeCore(true)),
+    sessionLostReadOnly: () => settled(errorRow(lostSession), claudeCodeCore(false)),
   } satisfies Record<DataScene, () => unknown>;
 
   const current = $derived(SCENES[scene]());
@@ -73,7 +118,7 @@
 {#key scene}
   <SegmentRowStoryHost>
     {#each current.rows as row (row.id)}
-      <DataSegmentRow core={storyCore} turn={current.turn} {row} />
+      <DataSegmentRow core={current.core} turn={current.turn} {row} />
     {/each}
   </SegmentRowStoryHost>
 {/key}

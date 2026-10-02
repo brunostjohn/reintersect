@@ -1,39 +1,23 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { countConversationEvents, shortId } from "$e2e/fixtures";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
   agentTest,
+  clearComposer,
+  compactedRow,
+  compactItem,
   conversationIdFromPage,
   conversationRows,
   openAgentComposer,
   pickAgentModel,
+  runCompactCommand,
   sendAgentPrompt,
   sendMessageButton,
+  slashMenu,
   stopGeneratingButton,
 } from "./helpers";
 
 const test = agentTest;
-
-const slashMenu = (page: Page) => page.getByRole("menu", { name: "Conversation commands" });
-
-const compactItem = (page: Page) =>
-  slashMenu(page).getByRole("menuitem", { name: "Compact context" });
-
-const compactedRow = (page: Page) => page.getByText(/Compacted context\./);
-
-const clearComposer = async (input: Locator) => {
-  await input.press("ControlOrMeta+a");
-  await input.press("Backspace");
-};
-
-const runCompactCommand = async (page: Page, input: Locator) => {
-  await input.click();
-  await input.pressSequentially("/compact");
-  await expect(compactItem(page)).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect(slashMenu(page)).not.toBeVisible();
-  await expect(input).not.toContainText("/compact");
-};
 
 test.describe("agent slash commands", () => {
   test("offers Linear before history, adds conversation commands after history, and sends unmatched paths", async ({

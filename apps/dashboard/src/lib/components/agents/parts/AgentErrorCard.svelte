@@ -15,17 +15,19 @@
 
   interface Props {
     data: AgentErrorData;
+    canWrite?: boolean;
     onRetry?: () => void;
     onDismiss?: () => void;
     class?: string;
   }
 
-  const { data, onRetry, onDismiss, class: className }: Props = $props();
+  const { data, canWrite = false, onRetry, onDismiss, class: className }: Props = $props();
 
   const isRetrying = $derived(data.phase === "retrying");
   const isRecovered = $derived(data.phase === "recovered");
   const actions = $derived(errorActions(data));
   const canRetry = $derived(actions.retry && onRetry !== undefined);
+  const canStartFresh = $derived(actions.freshSession && canWrite && onRetry !== undefined);
   const progress = $derived(retryProgress(data));
 
   const resetsIn = $derived(
@@ -87,12 +89,18 @@
         </div>
       </div>
 
-      {#if canRetry || actions.reconnect || onDismiss}
+      {#if canRetry || canStartFresh || actions.reconnect || onDismiss}
         <div class="flex shrink-0 items-center gap-2 @md:self-center">
           {#if canRetry}
             <Button variant={actions.reconnect ? "ghost" : "outline"} size="sm" onclick={onRetry}>
               <RotateCcw class="size-3.5" />
               {m.common_actions_try_again()}
+            </Button>
+          {/if}
+          {#if canStartFresh}
+            <Button variant="outline" size="sm" onclick={onRetry}>
+              <RotateCcw class="size-3.5" />
+              {m.agents_errors_start_fresh_session()}
             </Button>
           {/if}
           {#if onDismiss}

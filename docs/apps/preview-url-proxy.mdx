@@ -45,7 +45,12 @@ one-to-one `MemberAgentConversationCodingSandboxSecret` table is excluded entire
 Restarts, later turns and provider rebuilds reuse that credential; deleting the owning record
 cascades to the credential. The gateway receives it only in its command-scoped environment.
 
-Only gateway port 3199 is exposed through Vercel. The gateway's control routes listen on a
+Vercel exposes two sandbox ports: gateway port 3199, the only one previews ever reach, and port 3198
+(`HARNESS_BRIDGE_PORT`), the WebSocket the worker uses to drive Claude Code and Codex agents. The
+worker never routes preview traffic to 3198: both ports are in `PREVIEW_RESERVED_PORTS`, so
+`StartPreview` refuses them and port discovery skips them, and the gateway's `RESERVED_PORTS` in
+`sandbox/runtime/preview-gateway.mjs` refuses both as well, so the gateway and the worker agree.
+The gateway's control routes listen on a
 mode-600 unix socket inside the sandbox, never on that port; it connects only to literal
 loopback addresses, and publishing ports changes the database registry without touching the
 gateway. Vercel terminates external TLS, so this path uses HTTPS plus the sandbox credential

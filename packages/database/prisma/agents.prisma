@@ -7,11 +7,10 @@ model MemberAgentConversation {
   parentId                String?
   parent                  MemberAgentConversation?                     @relation(fields: [parentId], references: [id], name: "parent", onDelete: Cascade)
   purpose                 AgentConversationPurpose                     @default(chat)
-  conversationType        ConversationType?
+  conversationType        ConversationType                             @default(reintersect)
   title                   String?
   modelProvider           ModelProvider?
   modelId                 String?
-  harnessState            Json?
   todoListVersion         String?
   todoListCompletedAt     DateTime?
   /// [AgentConversationTodos]
@@ -59,6 +58,7 @@ model MemberAgentConversation {
   copies                  MemberAgentConversation[]                    @relation("copiedFrom")
   mutes                   MemberAgentConversationMute[]
   codingSandbox           MemberAgentConversationCodingSandbox?
+  harnessSession          MemberAgentConversationHarnessSession?
   queuedMessages          MemberAgentConversationQueuedMessage[]
   attachmentUploads       FileUpload[]
   agentMemoryCursor       AgentMemoryConversationCursor?
@@ -119,6 +119,8 @@ enum AgentCodingCommandState {
 enum AgentTaskKind {
   Command
   RepositorySetup
+  Subagent
+  BackgroundCommand
 }
 
 enum AgentTaskState {
@@ -139,6 +141,9 @@ enum AgentTaskContinuationState {
 
 enum AgentConversationPanelTabKind {
   terminal
+  activity
+  subagent
+  commandTerminal
 }
 
 enum AgentCodingCommandOutputStream {
@@ -268,6 +273,7 @@ model MemberAgentConversationCodingCommand {
   command                     String
   cwd                         String
   mode                        AgentCodingCommandMode
+  interactive                 Boolean                                           @default(false)
   state                       AgentCodingCommandState                           @default(Queued)
   startedAt                   DateTime?
   finishedAt                  DateTime?
@@ -306,7 +312,10 @@ model MemberAgentConversationTask {
   repository             MemberAgentConversationCodingRepository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull, map: "AgentTask_repositoryId_fkey")
   initiatedByMemberId    String?
   initiatedByMember      Member?                                  @relation("AgentTaskInitiatedBy", fields: [initiatedByMemberId], references: [id], onDelete: SetNull, map: "AgentTask_initiatedByMemberId_fkey")
+  toolCallId             String?
+  assistantMessageId     String?
   summary                String?                                  @db.Text
+  activity               String?
   continuationState      AgentTaskContinuationState               @default(Disabled)
   continuationClaimId    String?
   continuationClaimedAt  DateTime?
@@ -315,7 +324,10 @@ model MemberAgentConversationTask {
   finishedAt             DateTime?
   createdAt              DateTime                                 @default(now())
   updatedAt              DateTime                                 @updatedAt
+  partChunks             MemberAgentConversationTaskPartChunk[]
+  outputChunks           MemberAgentConversationTaskOutputChunk[]
 
+  @@unique([conversationId, toolCallId], map: "AgentTask_conversationId_toolCallId_key")
   @@index([conversationId, state], map: "AgentTask_conversationId_state_idx")
   @@index([continuationState, finishedAt], map: "AgentTask_continuationState_finishedAt_idx")
   @@index([repositoryId, kind, state], map: "AgentTask_repositoryId_kind_state_idx")
@@ -329,6 +341,7 @@ model MemberAgentConversationPanelTab {
   conversationId String
   conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade, map: "PanelTab_conversationId_fkey")
   kind           AgentConversationPanelTabKind
+  targetId       String?
   title          String
   position       String
   createdAt      DateTime                      @default(now())
@@ -351,6 +364,30 @@ model MemberAgentConversationCodingCommandOutputChunk {
   @@index([commandId, createdAt], map: "CodingCommandOutputChunk_commandId_createdAt_idx")
 }
 
+model MemberAgentConversationTaskPartChunk {
+  id        String                      @id @default(cuid())
+  taskId    String
+  task      MemberAgentConversationTask @relation(fields: [taskId], references: [id], onDelete: Cascade, map: "AgentTaskPartChunk_taskId_fkey")
+  cursor    Int
+  /// [AgentTaskPartChunkParts]
+  parts     Json
+  createdAt DateTime                    @default(now())
+
+  @@unique([taskId, cursor], map: "AgentTaskPartChunk_taskId_cursor_key")
+}
+
+model MemberAgentConversationTaskOutputChunk {
+  id        String                         @id @default(cuid())
+  taskId    String
+  task      MemberAgentConversationTask    @relation(fields: [taskId], references: [id], onDelete: Cascade, map: "AgentTaskOutputChunk_taskId_fkey")
+  cursor    Int
+  stream    AgentCodingCommandOutputStream
+  content   String                         @db.Text
+  createdAt DateTime                       @default(now())
+
+  @@unique([taskId, cursor], map: "AgentTaskOutputChunk_taskId_cursor_key")
+}
+
 model MemberAgentConversationCodingCommandEnvironment {
   id                   String                               @id @default(cuid())
   commandId            String                               @unique
@@ -358,6 +395,26 @@ model MemberAgentConversationCodingCommandEnvironment {
   encryptedEnvironment String                               @db.Text
   createdAt            DateTime                             @default(now())
   updatedAt            DateTime                             @updatedAt
+}
+
+model MemberAgentConversationHarnessSession {
+  conversationId       String                  @id
+  conversation         MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, map: "HarnessSession_conversationId_fkey")
+  harnessSessionId     String                  @unique(map: "HarnessSession_harnessSessionId_key") @default(cuid())
+  /// [HarnessResumeState]
+  resumeState          Json?
+  instructions         String                  @db.Text
+  /// [HarnessToolSpecs]
+  toolSpecs            Json
+  deliveredThrough     String?
+  contextDigest        String?
+  backupKey            String?
+  backupAt             DateTime?
+  recallTokenHash      String?                 @unique(map: "HarnessSession_recallTokenHash_key")
+  recallTokenMemberId  String?
+  recallTokenExpiresAt DateTime?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
 }
 
 model MemberAgentConversationRead {

@@ -9,6 +9,7 @@
     path: string;
     additions?: number;
     deletions?: number;
+    lineNumbers?: boolean;
   }
 
   interface DiffViewInput {
@@ -16,10 +17,11 @@
     path: string;
   }
 
-  const { patch, path, additions, deletions }: Props = $props();
+  const { patch, path, additions, deletions, lineNumbers = true }: Props = $props();
 
   const renderedPatch = $derived(patch);
   const renderedPath = $derived(path);
+  const renderedLineNumbers = $derived(lineNumbers);
 
   let container = $state<HTMLElement>();
   let renderer = $state.raw<FileDiff>();
@@ -104,7 +106,11 @@
       .at(0);
 
   const diffView: Attachment<HTMLElement> = (node) => {
-    const instance = new FileDiff(OPTIONS, undefined, true);
+    const instance = new FileDiff(
+      { ...OPTIONS, disableLineNumbers: !renderedLineNumbers },
+      undefined,
+      true,
+    );
 
     container = node;
     renderer = instance;

@@ -9,6 +9,8 @@ import {
   getAgentChainItemsQuery,
   getAgentConversationEventPageQuery,
   getAgentConversationOpenQueries,
+  getAgentConversationRunningTasksQuery,
+  getAgentConversationTasksQuery,
   getAppConversationPageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
@@ -169,6 +171,26 @@ describe("getAgentConversationOpenQueries", () => {
     );
     expect(open.startedFromPost).toBeUndefined();
     expect(open.copiedFrom).toBeUndefined();
+    expect(open.tasks).toBeUndefined();
+    expect(open.runningTasks).toBeUndefined();
+  });
+
+  it("adds the activity queries only when the conversation shows activity", () => {
+    const open = getAgentConversationOpenQueries({ conversationId: "chat-1", activity: true });
+    const bare = getAgentConversationOpenQueries({ conversationId: "chat-1", activity: false });
+
+    expect(open.tasks && queryIdentity(open.tasks)).toBe(
+      queryIdentity(queries.ai.conversationTasks({ conversationId: "chat-1" })),
+    );
+    expect(open.runningTasks && queryIdentity(open.runningTasks)).toBe(
+      queryIdentity(queries.ai.conversationRunningTasks({ conversationId: "chat-1" })),
+    );
+    expect(open.tasks).toEqual(getAgentConversationTasksQuery({ conversationId: "chat-1" }));
+    expect(open.runningTasks).toEqual(
+      getAgentConversationRunningTasksQuery({ conversationId: "chat-1" }),
+    );
+    expect(bare.tasks).toBeUndefined();
+    expect(bare.runningTasks).toBeUndefined();
   });
 
   it("adds the header chips' queries only when the conversation has an origin", () => {

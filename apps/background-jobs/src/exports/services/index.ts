@@ -37,6 +37,7 @@ export {
 } from "#services/codingRuntimeScheduling";
 export { SANDBOX_WORKSPACE_DIR } from "#services/codingWorkspaceTypes";
 export { GithubCoding } from "#services/githubCoding";
+export { HarnessSessions } from "#services/harnessSessions";
 export { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 export { SearchSyncScheduler } from "#services/searchSync";
 export { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";

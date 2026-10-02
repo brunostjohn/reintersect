@@ -97,6 +97,7 @@ describe("[zero.server] ai compaction", () => {
           chatId: conversationId,
           memberId: BRUNO_MEMBER_ID,
           systemEventId: args.systemEventId,
+          conversationType: "reintersect",
           modelProvider: "OpenAICodex",
           modelId: "gpt-5.5",
         });

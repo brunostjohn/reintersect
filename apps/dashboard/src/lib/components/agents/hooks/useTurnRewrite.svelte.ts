@@ -3,13 +3,16 @@ import type { JSONContent } from "@tiptap/core";
 import type { AgentChat } from "$lib/components/agents/live";
 import type { ChatSkeletonEvent } from "./chatSkeletons";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 import { captureException } from "@sentry/sveltekit";
-import { Array, Option, Schema } from "effect";
+import { Array, Cause, Exit, Match, Option, Schema } from "effect";
+import { toast } from "svelte-sonner";
 import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { errorRecovery } from "$lib/components/agents/parts/agentErrorPresentation";
+import { resetAgentSession } from "./agentSessionReset";
 import { chatSkeletons } from "./chatSkeletons";
 
 interface TurnRewriteEvent extends ChatSkeletonEvent {
@@ -20,6 +23,7 @@ interface TurnRewriteEvent extends ChatSkeletonEvent {
 interface UseTurnRewriteInputs {
   chat: AgentChat;
   conversationId: string | undefined;
+  regenerateSupported: boolean;
   latestTurnCompacted: boolean;
   turnSettled: boolean;
   rootEvents: readonly TurnRewriteEvent[];
@@ -107,38 +111,71 @@ export class TurnRewriteState {
   };
 
   continueReply = async (assistantMessageId: string) => {
-    const { conversationId, onGenerationQueued, onGenerationRejected } = this.#inputs();
+    const { conversationId } = this.#inputs();
 
     if (!this.canRewrite || conversationId === undefined) return;
 
     this.#inFlight = true;
 
     try {
-      const { server } = this.#z.mutate(
-        mutators.ai.continueGeneration({
-          conversationId,
-          assistantMessageId,
-          streamId: createId(),
-          posthogSessionId: currentAnalyticsSessionId(),
-        }),
-      );
-      const staged = await server.catch((error: unknown) => ({ type: "error" as const, error }));
+      await this.#continueGeneration(conversationId, assistantMessageId);
+    } finally {
+      this.#inFlight = false;
+    }
+  };
 
-      if (staged.type === "error") {
-        onGenerationRejected(staged.error);
+  startFreshReply = async (assistantMessageId: string) => {
+    const { conversationId } = this.#inputs();
+
+    if (!this.canRewrite || conversationId === undefined) return;
+
+    this.#inFlight = true;
+
+    try {
+      const reset = await resetAgentSession(conversationId);
+
+      if (Exit.isFailure(reset)) {
+        captureException(Cause.squash(reset.cause));
+        toast.error(m.agents_errors_fresh_session_failed());
         return;
       }
 
-      onGenerationQueued();
+      await this.#continueGeneration(conversationId, assistantMessageId);
     } finally {
       this.#inFlight = false;
     }
   };
 
   retryReply = (assistantMessageId: string, error: AgentErrorData) =>
-    errorRecovery(error.kind) === "regenerate"
-      ? this.regenerate(assistantMessageId)
-      : this.continueReply(assistantMessageId);
+    Match.value(errorRecovery(error.kind)).pipe(
+      Match.when("fresh-session", () => this.startFreshReply(assistantMessageId)),
+      Match.when(
+        (recovery) => recovery === "regenerate" && this.#inputs().regenerateSupported,
+        () => this.regenerate(assistantMessageId),
+      ),
+      Match.orElse(() => this.continueReply(assistantMessageId)),
+    );
+
+  #continueGeneration = async (conversationId: string, assistantMessageId: string) => {
+    const { onGenerationQueued, onGenerationRejected } = this.#inputs();
+
+    const { server } = this.#z.mutate(
+      mutators.ai.continueGeneration({
+        conversationId,
+        assistantMessageId,
+        streamId: createId(),
+        posthogSessionId: currentAnalyticsSessionId(),
+      }),
+    );
+    const staged = await server.catch((error: unknown) => ({ type: "error" as const, error }));
+
+    if (staged.type === "error") {
+      onGenerationRejected(staged.error);
+      return;
+    }
+
+    onGenerationQueued();
+  };
 
   resendEditedMessage = async ({ content, userMessageId }: ResendEditedMessageOptions) => {
     const { chat, conversationId, rootEvents } = this.#inputs();

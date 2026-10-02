@@ -1,8 +1,11 @@
-import type { Tool } from "ai";
+import type { ConversationType } from "@reintersect/database";
+import type { FlexibleSchema, Tool } from "ai";
 import type { MakeOutcomeToolsOptions } from "./outcomeTools";
 import { describe, expect, it } from "@effect/vitest";
 import { customReactionKey } from "@reintersect/effect/schema";
+import { asSchema } from "ai";
 import { Array, Effect, Option, Order } from "effect";
+import { namedRunAgents } from "./namedRunAgents";
 import {
   CircleAgentChoice,
   makeOutcomeTools,
@@ -31,6 +34,7 @@ const optionsFor = (overrides: Partial<MakeOutcomeToolsOptions> = {}): MakeOutco
   emoji: EMOJI,
   limitReached: Effect.succeed(false),
   requestAsks: false,
+  requestNamesAgents: [],
   ...overrides,
 });
 
@@ -141,11 +145,73 @@ describe("makeOutcomeTools", () => {
           CircleAgentChoice.StartRun({
             acknowledgement: "Starting a run to draft the incident timeline.",
             brief: "Draft the incident timeline from this conversation.",
+            agent: "reintersect",
           }),
         ),
       );
       expect(yield* decision.choice).toStrictEqual(Option.some(CircleAgentChoice.StartDecision()));
       expect(yield* quiet.choice).toStrictEqual(Option.some(CircleAgentChoice.StayQuiet()));
+    }),
+  );
+
+  it.effect.each(["claudeCode", "codex"] as const)(
+    "records the %s agent a member named for the run",
+    (agent) =>
+      Effect.gen(function* () {
+        const { tools, choice } = yield* makeOutcomeTools(optionsFor({ mode: "explicit" }));
+
+        const recorded = yield* callTool(tools.StartRun, {
+          acknowledgement: "Starting a run to add retry backoff.",
+          brief: "Add retry backoff to the renewal worker.",
+          agent,
+        });
+
+        expect(recorded).toEqual(RECORDED);
+        expect(yield* choice).toStrictEqual(
+          Option.some(
+            CircleAgentChoice.StartRun({
+              acknowledgement: "Starting a run to add retry backoff.",
+              brief: "Add retry backoff to the renewal worker.",
+              agent,
+            }),
+          ),
+        );
+      }),
+  );
+
+  it.effect("rejects an agent outside Claude Code and Codex without recording a run", () =>
+    Effect.gen(function* () {
+      const { tools, choice } = yield* makeOutcomeTools(optionsFor({ mode: "explicit" }));
+
+      const outcomes = yield* Effect.forEach(["reintersect", "cursor"], (agent) =>
+        callTool(tools.StartRun, { acknowledgement: "Starting.", brief: "Work", agent }).pipe(
+          Effect.exit,
+        ),
+      );
+
+      expect(Array.map(outcomes, ({ _tag }) => _tag)).toStrictEqual(["Failure", "Failure"]);
+      expect(yield* choice).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("describes the agent parameter as Claude Code or Codex only", () =>
+    Effect.gen(function* () {
+      const { tools } = yield* makeOutcomeTools(optionsFor({ mode: "explicit" }));
+
+      const inputSchema: FlexibleSchema<unknown> | undefined = tools.StartRun?.inputSchema;
+      const schema = yield* Effect.promise(async () => await asSchema(inputSchema).jsonSchema);
+
+      expect(schema).toMatchObject({
+        properties: {
+          agent: {
+            enum: ["claudeCode", "codex"],
+            description: expect.stringContaining(
+              "explicitly asks for Claude Code (claudeCode) or Codex (codex)",
+            ),
+          },
+        },
+        required: ["acknowledgement", "brief"],
+      });
     }),
   );
 
@@ -184,6 +250,7 @@ describe("makeOutcomeTools", () => {
           CircleAgentChoice.StartRun({
             acknowledgement: "Starting a run for the rest.",
             brief: "Save the third fact; the first two are saved.",
+            agent: "reintersect",
           }),
         ),
       );
@@ -428,6 +495,100 @@ describe("makeOutcomeTools reactions", () => {
   );
 });
 
+describe("makeOutcomeTools named run agents", () => {
+  const RUN = {
+    acknowledgement: "Starting a run to write the parser tests.",
+    brief: "Write unit tests for the parser.",
+  };
+
+  const NAMES_CODEX = optionsFor({
+    mode: "explicit",
+    requestNamesAgents: namedRunAgents("@Reintersect get Codex to write unit tests for the parser"),
+  });
+
+  const runBy = (agent: ConversationType) =>
+    Option.some(CircleAgentChoice.StartRun({ ...RUN, agent }));
+
+  it.effect("refuses a run without an agent once when the request names one", () =>
+    Effect.gen(function* () {
+      const { tools, choice } = yield* makeOutcomeTools(NAMES_CODEX);
+
+      const refused = yield* callTool(tools.StartRun, RUN);
+
+      expect(refused).toStrictEqual({
+        recorded: false,
+        message:
+          "The request names Codex, so nothing was recorded yet. Call StartRun again with agent set to codex if the member wants Codex to do this work, or without agent if they do not.",
+      });
+      expect(yield* choice).toStrictEqual(runBy("reintersect"));
+    }),
+  );
+
+  it.effect("records the retry that sets the agent", () =>
+    Effect.gen(function* () {
+      const { tools, choice } = yield* makeOutcomeTools(NAMES_CODEX);
+
+      yield* callTool(tools.StartRun, RUN);
+      const retried = yield* callTool(tools.StartRun, { ...RUN, agent: "codex" });
+
+      expect(retried).toEqual(RECORDED);
+      expect(yield* choice).toStrictEqual(runBy("codex"));
+    }),
+  );
+
+  it.effect("records a Reintersect run when the retry still leaves the agent out", () =>
+    Effect.gen(function* () {
+      const { tools, choice } = yield* makeOutcomeTools(NAMES_CODEX);
+
+      yield* callTool(tools.StartRun, RUN);
+      const retried = yield* callTool(tools.StartRun, RUN);
+
+      expect(retried).toEqual(RECORDED);
+      expect(yield* choice).toStrictEqual(runBy("reintersect"));
+    }),
+  );
+
+  it.effect("records a run that sets the agent on the first call", () =>
+    Effect.gen(function* () {
+      const { tools, choice } = yield* makeOutcomeTools(NAMES_CODEX);
+
+      expect(yield* callTool(tools.StartRun, { ...RUN, agent: "claudeCode" })).toEqual(RECORDED);
+      expect(yield* choice).toStrictEqual(runBy("claudeCode"));
+    }),
+  );
+
+  it.effect.each([
+    "@Reintersect write unit tests for the parser",
+    "@Reintersect ask Claude to write unit tests for the parser",
+  ])("records a run without an agent at once for %j", (text) =>
+    Effect.gen(function* () {
+      const { tools, choice } = yield* makeOutcomeTools(
+        optionsFor({ mode: "explicit", requestNamesAgents: namedRunAgents(text) }),
+      );
+
+      expect(yield* callTool(tools.StartRun, RUN)).toEqual(RECORDED);
+      expect(yield* choice).toStrictEqual(runBy("reintersect"));
+    }),
+  );
+
+  it.effect("names both agents when the request names both", () =>
+    Effect.gen(function* () {
+      const { tools } = yield* makeOutcomeTools(
+        optionsFor({
+          mode: "explicit",
+          requestNamesAgents: namedRunAgents("Codex or Claude Code can take this"),
+        }),
+      );
+
+      const refused = yield* callTool(tools.StartRun, RUN);
+
+      expect(refused).toMatchObject({ recorded: false });
+      expect(refused?.message).toContain("names Claude Code and Codex");
+      expect(refused?.message).toContain("agent set to claudeCode or codex");
+    }),
+  );
+});
+
 describe("withStagedCall", () => {
   const call = {
     callId: "call-staged",
@@ -458,7 +619,11 @@ describe("withStagedCall", () => {
   });
 
   it("leaves every other ending alone", () => {
-    const run = CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" });
+    const run = CircleAgentChoice.StartRun({
+      acknowledgement: "Starting.",
+      brief: "Work",
+      agent: "reintersect",
+    });
     const chat = CircleAgentChoice.StartChat({ message: "Here.", origin: "requested" });
 
     expect(withStagedCall(Option.some(run), Option.some(call))).toStrictEqual(Option.some(run));

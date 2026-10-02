@@ -8,6 +8,7 @@ export type ExecuteRun = NonNullable<
 export type AgentRunActivityInput = Pick<
   ExecuteRun,
   | "id"
+  | "conversationType"
   | "createdAt"
   | "ongoingStreamId"
   | "generationRequestedAt"

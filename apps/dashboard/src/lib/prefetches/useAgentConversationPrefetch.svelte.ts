@@ -1,4 +1,6 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type { TTL } from "@reintersect/database/zero";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
@@ -6,6 +8,7 @@ import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svel
 interface ConversationOrigin {
   initiatedFromPostId?: string | null;
   copiedFromId?: string | null;
+  conversationType?: ConversationType;
 }
 
 interface ConversationPrefetchOptions {
@@ -21,10 +24,21 @@ export const useAgentConversationPrefetch = (getOptions: () => ConversationPrefe
   const ttl = $derived(options.ttl);
   const initiatedFromPostId = $derived(options.origin?.initiatedFromPostId);
   const copiedFromId = $derived(options.origin?.copiedFromId);
+  const conversationType = $derived(options.origin?.conversationType);
+  const activity = $derived(
+    conversationType !== undefined &&
+      conversationType !== "reintersect" &&
+      AGENT_CAPABILITIES[conversationType].activity,
+  );
   const open = $derived(
     id === undefined
       ? undefined
-      : getAgentConversationOpenQueries({ conversationId: id, initiatedFromPostId, copiedFromId }),
+      : getAgentConversationOpenQueries({
+          conversationId: id,
+          initiatedFromPostId,
+          copiedFromId,
+          activity,
+        }),
   );
 
   usePrefetch(() => ({ queries: open?.conversation, ttl }));
@@ -34,6 +48,8 @@ export const useAgentConversationPrefetch = (getOptions: () => ConversationPrefe
   usePrefetch(() => ({ queries: open?.panelTabs, ttl }));
   usePrefetch(() => ({ queries: open?.startedFromPost, ttl }));
   usePrefetch(() => ({ queries: open?.copiedFrom, ttl }));
+  usePrefetch(() => ({ queries: open?.tasks, ttl }));
+  usePrefetch(() => ({ queries: open?.runningTasks, ttl }));
 };
 
 export const useAgentConversationPrefetchIntent = (

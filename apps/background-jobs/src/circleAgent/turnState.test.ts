@@ -421,13 +421,14 @@ describe("persistPlan", () => {
   );
 
   it.effect(
-    "round-trips reaction, chat and pointer plans",
+    "round-trips reaction, chat, pointer and named-agent run plans",
     () =>
       Effect.gen(function* () {
         const plans = [
           { kind: "react", key: "custom:emoji-1" },
           { kind: "chat", message: "The rollout ships Friday.", origin: "converted" },
           { kind: "pointer", chatId: "chat-1" },
+          { kind: "run", acknowledgement: "Starting.", brief: "Add backoff.", agent: "codex" },
         ] as const;
 
         const states = yield* Effect.forEach(plans, (plan, index) =>
@@ -455,6 +456,37 @@ describe("persistPlan", () => {
         expect(yield* persistPlan({ turnId: turn.id, plan: { kind: "decision" } })).toBe(false);
         expect(yield* readTurnState(turn.id)).toEqual(
           Option.some({ status: "completed", plan: Option.none() }),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reads a run plan stored without an agent as a Reintersect run",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const turn = yield* claim({ replyId: "reply-run" });
+
+        yield* db.circleAgentTurn.update({
+          where: { id: turn.id },
+          data: {
+            plan: { kind: "run", acknowledgement: "Starting.", brief: "Draft it." },
+            status: "acting",
+          },
+        });
+
+        expect(yield* readTurnState(turn.id)).toEqual(
+          Option.some({
+            status: "acting",
+            plan: Option.some({
+              kind: "run",
+              acknowledgement: "Starting.",
+              brief: "Draft it.",
+              agent: "reintersect",
+            }),
+          }),
         );
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,

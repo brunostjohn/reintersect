@@ -12,16 +12,22 @@ const AGENT_TASK_LIST_LIMIT = 50;
 const AGENT_TASK_KIND_LABELS = {
   Command: "command",
   RepositorySetup: "repository setup",
+  Subagent: "subagent",
+  BackgroundCommand: "background command",
 } as const satisfies Record<AgentTaskKind, string>;
 
 const AGENT_TASK_SNAPSHOT_KINDS = {
   Command: "command",
   RepositorySetup: "repositorySetup",
+  Subagent: "subagent",
+  BackgroundCommand: "backgroundCommand",
 } as const satisfies Record<AgentTaskKind, string>;
 
 export const AGENT_TASK_SNAPSHOT_KIND_LABELS = {
   command: "command",
   repositorySetup: "repository setup",
+  subagent: "subagent",
+  backgroundCommand: "background command",
 } as const satisfies Record<(typeof AGENT_TASK_SNAPSHOT_KINDS)[AgentTaskKind], string>;
 
 export type AgentTaskContinuationStart = "AwaitingCompletion" | "Disabled";

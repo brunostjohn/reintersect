@@ -35,6 +35,10 @@ const AnsweredPart = Schema.Struct({
   output: Schema.Struct({ answers: Schema.Array(Schema.Unknown) }),
 });
 
+const SUBAGENT_PART_TYPES: ReadonlySet<string> = new Set(["tool-Agent", "tool-Task"]);
+
+const WEB_SEARCH_PART_TYPE = "tool-webSearch";
+
 const toolSlugsOf = (part: TranscriptPart) =>
   pipe(
     Schema.decodeUnknownOption(ExecutePart)(part),
@@ -94,6 +98,8 @@ const visiblePartsOf = (items: readonly TranscriptItem[]) =>
 export const summarizeFacts = (items: readonly TranscriptItem[]) => {
   const parts = visiblePartsOf(items);
   const toolSlugs = Array.flatMap(parts, toolSlugsOf);
+  const subagentCount = Array.filter(parts, ({ type }) => SUBAGENT_PART_TYPES.has(type)).length;
+  const webSearchCount = Array.filter(parts, ({ type }) => type === WEB_SEARCH_PART_TYPE).length;
 
   return {
     toolCalls: Array.map(Array.dedupe(toolSlugs), (slug) => ({
@@ -115,6 +121,8 @@ export const summarizeFacts = (items: readonly TranscriptItem[]) => {
         onSome: ({ output }) => total + output.answers.length,
       }),
     ),
+    ...(subagentCount > 0 ? { subagentCount } : {}),
+    ...(webSearchCount > 0 ? { webSearchCount } : {}),
   };
 };
 

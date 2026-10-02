@@ -23,6 +23,7 @@ import { loadCircleAgentContext } from "./context";
 import { CircleAgentHandoff } from "./contextTypes";
 import { runCircleAgentOutcomeLoop } from "./loop";
 import { resolveCircleAgentModel } from "./model";
+import { namedRunAgents } from "./namedRunAgents";
 import {
   type CircleAgentChatOffer,
   CircleAgentChoice,
@@ -90,6 +91,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     emoji: context.emoji,
     limitReached: Ref.get(limitReached),
     requestAsks: context.source.text.includes("?"),
+    requestNamesAgents: namedRunAgents(context.source.text),
   };
   const offeredOutcomes = outcomeToolNames(outcomeOptions);
   const outcome = yield* makeOutcomeTools(outcomeOptions);
@@ -175,8 +177,8 @@ const planForChoice = (choice: CircleAgentChoice) =>
       Option.some<CircleAgentPlan>({ kind: "chat", message, origin }),
     ScheduleCall: ({ message, call }) =>
       Option.some<CircleAgentPlan>({ kind: "call", message, call }),
-    StartRun: ({ acknowledgement, brief }) =>
-      Option.some<CircleAgentPlan>({ kind: "run", acknowledgement, brief }),
+    StartRun: ({ acknowledgement, brief, agent }) =>
+      Option.some<CircleAgentPlan>({ kind: "run", acknowledgement, brief, agent }),
     StartDecision: () => Option.some<CircleAgentPlan>({ kind: "decision" }),
     StayQuiet: () => Option.none<CircleAgentPlan>(),
   });
@@ -197,8 +199,8 @@ export const endingFromPlan = (plan: CircleAgentPlan) =>
       react: ({ key }) => chose(CircleAgentChoice.React({ key })),
       chat: ({ message, origin }) => chose(CircleAgentChoice.StartChat({ message, origin })),
       call: ({ message, call }) => chose(CircleAgentChoice.ScheduleCall({ message, call })),
-      run: ({ acknowledgement, brief }) =>
-        chose(CircleAgentChoice.StartRun({ acknowledgement, brief })),
+      run: ({ acknowledgement, brief, agent }) =>
+        chose(CircleAgentChoice.StartRun({ acknowledgement, brief, agent })),
       decision: () => chose(CircleAgentChoice.StartDecision()),
       pointer: ({ chatId }) => CircleAgentTurnEnding.Moved({ chatId }),
     }),

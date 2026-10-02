@@ -15,6 +15,7 @@ export const GenerationSchedulerLive = Layer.effect(
       scheduleGeneration: Effect.fn("generation.scheduleGeneration")(function* ({
         memberId,
         chatId,
+        conversationType,
         newUiMessage,
         modelProvider,
         modelId,
@@ -33,6 +34,7 @@ export const GenerationSchedulerLive = Layer.effect(
           payload: {
             memberId,
             chatId,
+            conversationType,
             newUiMessage,
             modelProvider,
             modelId,
@@ -46,6 +48,7 @@ export const GenerationSchedulerLive = Layer.effect(
       resumeGeneration: Effect.fn("generation.resumeGeneration")(function* ({
         memberId,
         chatId,
+        conversationType,
         assistantMessageId,
         modelProvider,
         modelId,
@@ -64,6 +67,7 @@ export const GenerationSchedulerLive = Layer.effect(
           payload: {
             memberId,
             chatId,
+            conversationType,
             assistantMessageId,
             modelProvider,
             modelId,

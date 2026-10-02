@@ -5,13 +5,14 @@
 
   interface Props {
     onRetry: () => void;
+    message?: string;
   }
 
-  const { onRetry }: Props = $props();
+  const { onRetry, message = m.agents_panel_load_failed() }: Props = $props();
 </script>
 
 <div class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
-  <p class="text-[13px] text-muted-foreground">{m.agents_panel_load_failed()}</p>
+  <p class="text-[13px] text-muted-foreground">{message}</p>
   <Button variant="outline" size="sm" class="h-8 gap-1.5 text-[13px]" onclick={onRetry}>
     <RotateCw />
     {m.common_actions_retry()}

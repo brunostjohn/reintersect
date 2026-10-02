@@ -101,6 +101,7 @@ class CallDoIt {
       conversation_id: conversationId,
       model_id: model.modelId,
       model_provider: model.provider,
+      agent_kind: "reintersect",
       skipped_dialog: true,
       source,
       call_id: callId,

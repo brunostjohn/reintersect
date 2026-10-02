@@ -35,14 +35,19 @@
   const noop = () => undefined;
 </script>
 
-{#snippet frame(title: string, note: string, output: CommandOutput, running = false)}
+{#snippet frame(
+  title: string,
+  note: string,
+  output: CommandOutput,
+  elapsedMs: number | undefined,
+)}
   <section class="mb-8">
     <h2 class="text-foreground text-xs font-medium tracking-wide uppercase">{title}</h2>
     <p class="text-muted-foreground mt-1 mb-2 text-xs leading-5">{note}</p>
     <CommandTerminal
       {output}
       chunks={output.outputChunks ?? []}
-      elapsedMs={running ? 42_000 : 18_000}
+      {elapsedMs}
       onStop={noop}
       onSendInput={noop}
     />
@@ -57,22 +62,25 @@
         "Running, no output yet",
         "The command started but has not printed anything, so the card waits with its controls.",
         RUNNING,
-        true,
+        42_000,
       )}
       {@render frame(
         "Completed with output",
         "Recorded output chunks replay into the terminal with their colours.",
         completed({ outputChunks: CHUNKS }),
+        18_000,
       )}
       {@render frame(
         "Completed with a head and tail",
         "A long run keeps its first and last lines, with the omitted middle marked.",
         completed({ head: "RUN dashboard\n", tail: "12 tests passed\n" }),
+        18_000,
       )}
       {@render frame(
         "Completed without output",
         "The command printed nothing, so the card says so.",
         completed({}),
+        18_000,
       )}
       {@render frame(
         "Failed",
@@ -83,6 +91,19 @@
           output: "1 test failed\n",
           modelOutputTruncated: true,
         }),
+        18_000,
+      )}
+      {@render frame(
+        "Detached, still running",
+        "Claude Code or Codex runs this in its own session, so the card shows saved output without Send input or Stop.",
+        { ...RUNNING, output: "Waiting for file changes...\n", detached: true },
+        42_000,
+      )}
+      {@render frame(
+        "Never timed",
+        "The command has no recorded start, so the header leaves the duration out.",
+        completed({ output: "12 tests passed\n" }),
+        undefined,
       )}
     </div>
   </main>

@@ -1,5 +1,6 @@
 // i18n-ignore-file: story fixture content standing in for agent-authored run data
 import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
+import type { ConversationType } from "@reintersect/database/browser";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
 
 export type RunStoryState =
@@ -171,12 +172,22 @@ const runDetails = (state: RunStoryState) => {
   }
 };
 
+const agentFields = (agent: ConversationType) =>
+  agent === "codex"
+    ? { conversationType: agent, modelId: "gpt-5.6-sol", modelProvider: "OpenAICodex" }
+    : { conversationType: agent };
+
 interface RunStoryViewOptions {
   state: RunStoryState;
   now: number;
+  agent?: ConversationType;
 }
 
-export const runStoryView = ({ state, now }: RunStoryViewOptions) => ({
-  current: runRow(state, now),
-  details: runDetails(state),
-});
+export const runStoryView = ({ state, now, agent = "reintersect" }: RunStoryViewOptions) => {
+  const run = runRow(state, now);
+
+  return {
+    current: run === undefined ? undefined : { ...run, ...agentFields(agent) },
+    details: runDetails(state),
+  };
+};

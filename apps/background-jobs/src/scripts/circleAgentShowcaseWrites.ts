@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@reintersect/database";
+import type { ConversationType, ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { ReplyMember } from "#circleAgent/replyTypes";
@@ -68,6 +68,7 @@ export interface Scene {
 
 export interface ShowcaseRun {
   readonly conversationId: string;
+  readonly conversationType: ConversationType;
   readonly assistantMessageId: string;
   readonly assistantEventId: string;
   readonly streamId: string;
@@ -194,13 +195,13 @@ export const startShowcaseRun = Effect.fn("circleAgentShowcase.startRun")(functi
     },
     ctx: scene.owner.ctx,
   });
-  yield* db.memberAgentConversation.update({
+  const { conversationType } = yield* db.memberAgentConversation.update({
     where: { id: run.conversationId },
     data: { title },
-    select: { id: true },
+    select: { conversationType: true },
   });
 
-  return run;
+  return { ...run, conversationType };
 });
 
 export const scheduleShowcaseGeneration = Effect.fn("circleAgentShowcase.scheduleGeneration")(
@@ -213,6 +214,7 @@ export const scheduleShowcaseGeneration = Effect.fn("circleAgentShowcase.schedul
       scheduling.scheduleRunGeneration({
         memberId: scene.owner.ctx.memberId,
         chatId: run.conversationId,
+        conversationType: run.conversationType,
         ...run.model,
         streamId: run.streamId,
         unlockId,

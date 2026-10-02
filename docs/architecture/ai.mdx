@@ -216,6 +216,11 @@ makes `getTurnPhase` report `working` (edits and regenerates stay closed and the
 visible), turns the composer into queue mode, and the worker drain refuses to run while it holds,
 so a worker crash can never freeze a conversation for longer than the stale bound.
 
+A Claude Code conversation takes the same mutator and queue path, but the job hands the work to the
+CLI instead of `summarizeCompaction`; a Codex conversation never offers `/compact` and its mutators
+refuse it. See
+[Steer, compaction, execute declaration, and continue](#steer-compaction-execute-declaration-and-continue).
+
 ### Conversation titles
 
 `createTitle` (`apps/background-jobs/src/ai/createTitle.ts`) runs as a forked fiber beside the
@@ -1850,11 +1855,12 @@ attempts against a stream that does not exist yet. The worker excludes the curre
 placeholder event from the model context via the `assistantMessageId` in the job payload.
 `runAgent` then settles the reply id once through `prepareReplyMessage`: when the history ends
 with an assistant message (a client-tool result or a connection resume) that message continues
-under its own id, and its `completedAt` is cleared before the stream starts; otherwise the payload
-id, or a fresh one for coding continuations, gets its placeholder upserted before the stream
-starts. `insertAssistantPlaceholder` writes the same metadata-only row, event and `pendingTurnRows`
-as `startGeneration`, creating the tier rows with `skipDuplicates`, so it leaves rows the send
-already wrote in place. Coding tools such as `PublishFiles` read that id from a `Ref` on
+under its own id and is reopened on the turn's transcript writer before the stream starts, so its
+first write clears `completedAt`; otherwise the payload id, or a fresh one for coding
+continuations, gets its placeholder upserted before the stream starts.
+`insertAssistantPlaceholder` writes the same metadata-only row, event and `pendingTurnRows` as
+`startGeneration`, creating the tier rows with `skipDuplicates`, so it leaves rows the send already
+wrote in place. Coding tools such as `PublishFiles` read that id from a `Ref` on
 `CodingConversationContext`, steer and compaction segments advance the same `Ref` once the next
 segment's placeholder exists, compaction anchors its checkpoint on it, and `onEnd` seals the real
 response into that row.
@@ -1882,7 +1888,7 @@ lifecycle, counts). The transaction never carries the reply, so a multi-megabyte
 outlive its timeout, and when bookkeeping fails the sealed reply stays visible under its
 placeholder event while the job's failure path clears the lifecycle with `hasError`. A sealed
 message ignores later steps, and both the `Step` and `Seal` writes only update a message whose
-`completedAt` is null, which is why `prepareReplyMessage` reopens a continued reply first.
+`completedAt` is null, which is why a continued reply is reopened on the writer first.
 
 A steer or compaction split goes through `persistAssistantSegment`. It seals segment A, then opens
 segment B's metadata-only row, event and `pendingTurnRows` in the transaction that also stamps A's
@@ -2231,7 +2237,7 @@ Chain-of-thought rows need to know when a step began, and the SDK's `step-start`
 can only be correlated to its steps positionally, by counting `step-start` occurrences, which is how
 the transcript fold derives each segment's `firstStepIndex` and `lastStepIndex`.
 
-`patches/ai.patch` therefore stamps `startedAt: Date.now()` onto the part itself, in three places:
+`patches/ai@7.0.123.patch` therefore stamps `startedAt: Date.now()` onto the part itself, in three places:
 the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` type. The same patch
 stamps `startedAt` on `reasoning-start` and `finishedAt` on `reasoning-end` in the same three
 places (`ReasoningUIPart`), which is what lets a reasoning row read `Thinking… (12s)` and settle
@@ -2245,10 +2251,12 @@ covers the browser's live stream and the worker's persisted `responseMessage`. E
 its own clock into the marker it writes, so the marker is only a fallback; the number the UI counts
 from is the turn anchor below. `startedAt` is optional because assistant messages persisted before
 the patch carry bare `step-start` parts; every reader tolerates its absence and falls back to
-`metadata.timing`. The patch is registered under the unversioned `ai` key in
-`pnpm-workspace.yaml`, so an SDK bump fails to apply loudly instead of dropping the field.
-`pnpm patch-commit` writes a versioned key and a second patch file; move that file over
-`patches/ai.patch`, restore the `ai` key, and run `pnpm install` again.
+`metadata.timing`. The patch is registered under the versioned `ai@7.0.123` key in
+`pnpm-workspace.yaml` and edits only `dist/index.js` and `dist/index.d.ts`, the one bundle that
+ships the reducer and the UI message schema. An SDK bump leaves that key unused, which pnpm
+rejects as `ERR_PNPM_UNUSED_PATCH`, so the install fails loudly instead of dropping the field:
+re-create the patch with `pnpm patch ai@<version>` and `pnpm patch-commit`, then delete the old key
+and patch file.
 
 ### One reasoning row per thought
 
@@ -2328,7 +2336,14 @@ stages `generationRequestedAt` before scheduling so tool answers get the same si
 `POST /chat` starts no turns of its own: it re-triggers generation on a conversation the member
 already owns (regenerate and edited-message resends persist their turn through the Zero mutators
 first), and an unknown or foreign conversation id fails `NotFoundError` before anything is
-scheduled.
+scheduled. `lockChatGeneration` (`routes/chatGenerationLock.ts`) takes the conversation lock by
+conversation type. A Claude Code or Codex conversation goes through `acquireGenerationLock`, like
+the Zero mutators: the previous run persists its reply (and the composer unblocks) before it
+releases the lock, and a harness run still aborts and detaches its session after that, so an answer
+posted in that window waits for the lock instead of failing. A Reintersect conversation tries the
+lock once: while the previous run still holds it the request fails `GenericError` ("Failed to lock
+mutex") and the dashboard shows its transport error card, which
+`e2e/authenticated/agents/errorStates.spec.ts` relies on when it regenerates straight after a reply.
 
 ## Environment variables
 
@@ -2351,7 +2366,10 @@ scheduled.
 properties) and emit one PostHog `$ai_generation` per attempt through `AiObservability` on every
 exit (success, failure, or interruption) with `$ai_provider: openrouter`, the OpenRouter slug as
 `$ai_model`, and the provider-reported cost as `$ai_total_cost_usd`. Agent turns run on the
-member's own Claude Code or Codex subscription through the Vercel AI SDK instead.
+member's own Claude Code or Codex subscription through the Vercel AI SDK instead. That covers two
+routes: the Reintersect agent calls the provider from the worker through the adapters below, and a
+Claude Code or Codex agent conversation runs the provider's own CLI in the sandbox
+([Claude Code and Codex agents](#claude-code-and-codex-agents)).
 
 Codex requests go through `packages/effect/src/ai/adapters/codex`, an in-repo transport that mirrors
 the Codex CLI at 0.159.0 and sends that pin as the `version` header on every call. Each turn builds
@@ -2492,6 +2510,14 @@ outranks the persisted copy, and lets `endedInFailure` clear `hasError` on persi
 continuation runs, the trailing message hides its `failed` card; a second failure replaces the part
 again. The server override captures `agent_reply_continued` after the transaction commits.
 
+A Claude Code or Codex turn whose earlier session cannot be restored into a replaced sandbox
+(`HarnessSessionRestoreError`, see [Session backup and restore](#session-backup-and-restore)) ends
+with a `session-unrecoverable` card instead of the internal one. Its only action, Start fresh
+session, is shown to members who can write and routes through `errorRecovery`'s `fresh-session`
+branch: `TurnRewriteState.startFreshReply` calls `POST /chat/:id/agent-session/reset` and then
+continues the reply exactly like Try again. Sending a new message without the action fails the same
+way, because the session row still points at the lost session.
+
 A worker that dies mid-turn continues the same reply without anyone pressing anything.
 `run-generation` refreshes a Redis heartbeat for its stream while it runs, and
 `force-release-stuck-generations` sweeps every minute and once at worker startup for conversations
@@ -2512,6 +2538,408 @@ Validation reads the provider model list through a one-hour Redis cache keyed
 a provider round trip each; a corrupt entry or an unavailable Redis logs a warning and falls back
 to a live fetch.
 
+## Claude Code and Codex agents
+
+A member can run a conversation on the real Claude Code or Codex CLI instead of the Reintersect
+agent, on their own linked subscription. `MemberAgentConversation.conversationType` (`reintersect`,
+`claudeCode`, or `codex`) is set when the conversation is created and never changes. Model and
+effort can still change between turns, but only within the locked provider (`HARNESS_MODEL_PROVIDER`:
+`AnthropicClaudeCode` or `OpenAICodex`). The CLI does not run in the worker: an `@ai-sdk/harness`
+bridge inside the conversation's Vercel Sandbox runs it and streams its events back over a
+WebSocket on `HARNESS_BRIDGE_PORT` (3198). The CLI owns its conversation history, so each turn sends
+only new input and persists what streams back. A harness conversation starts from the agent picker
+beside the model menu, from an execute run on a post, or from an `@Reintersect` mention that names
+Claude Code or Codex (`StartRun`'s `agent`, see [Circle agent](/architecture/circle-agent)).
+Everything sits behind the `agent-harnesses` flag ([Rollout](#rollout)).
+
+The worker runtime is `apps/background-jobs/src/ai/harness/`
+([Background jobs](/apps/background-jobs#claude-code-and-codex-turns)); the adapters, the Effect
+wrappers, and the harness sandbox session are in
+[`@reintersect/effect`](/packages/effect#claude-code-and-codex-harnesses); the tables are under
+[Agent conversation tasks](/packages/database#agent-conversation-tasks); the dashboard surfaces are
+under [Claude Code and Codex in the dashboard](/apps/dashboard#claude-code-and-codex-in-the-dashboard).
+
+### A harness turn, start to release
+
+1. **The row decides.** `startGeneration`, `createConversation`, and `executePost` write
+   `conversationType` on insert, and every `run-generation` and `compact-conversation` scheduler
+   stamps it on the payload from the row. `runGeneration` still reads the row and trusts it: a
+   payload whose type disagrees ends the turn with an internal error card
+   (`finishMismatchedAgentTurn`) instead of running the wrong agent. The fork sits at the agent call,
+   `runAgent` for `reintersect` and `runHarnessAgent` for the rest. Everything around it is shared:
+   the conversation mutex, the heartbeat, `prepareReplyMessage`, the transcript writer, the
+   resumable stream, `finalizeAssistantResponse`, `startCodingTurn`, and the turn's analytics and
+   trace, which name the prompts `reintersect-harness` and `reintersect-harness-execute`.
+2. **The turn is a scoped resource.** `openHarnessTurn` (`harnessTurn.ts`) acquires, in order: the
+   flag check (`agentHarnessesEnabled`), the sandbox lease (`CodingWorkspace.sandbox()`), a
+   `clearCredentialRules` call on that lease, the bridge port (`ensurePorts`), the
+   `MemberAgentConversationHarnessSession` row (created on the first turn), the session restore when
+   the sandbox was replaced, fresh credentials, the bridge environment, the harness sandbox session,
+   the adapter from `HarnessAdapters`, and finally
+   `createSession({ sessionId, sandboxSession, resumeFrom })`. It then fails with
+   `HarnessCredentialBrokerError` unless at least one credential transformation was installed,
+   brokers the turn's memory recall token
+   ([Memory in harness sessions](#memory-in-harness-sessions)), and forks two turn-scoped fibers:
+   credential rotation and a
+   keep-alive that, every 10 minutes, extends the sandbox session to 35 minutes and touches the
+   coding turn so the idle stop job cannot stop the sandbox under a long turn. The stored resume
+   state keeps its `bridge` entry only when `pgrep` still finds the bridge process; otherwise the
+   adapter spawns a new bridge and resumes from the CLI's own files.
+3. **The prompt is a cursor.** `buildHarnessPrompt` (`harnessPrompt.ts`) renders every user message
+   and non-compaction system event after the row's `deliveredThrough` `sortPath`, the same way the
+   Reintersect agent sees them. A context block (`harnessContext.ts`: the prompt suffix without the
+   GitHub access paragraph, plus the memory block) goes first only when its SHA-256 differs from
+   `contextDigest`. A client-tool answer leads the prompt
+   ([Questions become the next prompt](#questions-become-the-next-prompt)); a continue with no new
+   events sends `Continue from where you stopped.`; with nothing at all to send the turn ends with
+   `HarnessNothingToSendError`. The cursor and the digest advance in a finalizer, and only once the
+   prompt reached the harness.
+4. **The stream reuses our pipeline.** `harnessUIStream` (`harnessStream.ts`) passes harness parts
+   through inline media omission, secret redaction, compaction settling, the side channels (`raw`
+   parts to the activity recorder, the `compaction` tool result to a compaction system event, and
+   the input of Claude's `TodoWrite` or Codex's `update_plan` to the conversation's `todos`),
+   question presentation, and `failOnHarnessErrors`, which turns an `error` part into an
+   `AiGenerationError` classified by `classifyHarnessFailure`.
+   `streamHarnessTurn` (`harnessTurnStream.ts`) feeds that into the shared `toUIMessageStream`,
+   `observeExecuteSignals`, and `splitSteerSegments`. `runAgentStream` runs with `retryLimit: 0`,
+   because a harness turn cannot be replayed.
+5. **The reply persists as transcript tiers.** `streamHarnessReply` (`harnessReplyStream.ts`)
+   creates one `makeTranscriptWriter({ conversationId, streamId })` per turn, the same writer
+   `runAgent` uses ([Write path](#write-path)). The harness stream carries its own `start-step` and
+   `finish-step` parts, so the AI SDK's `onStepEnd` writes each step with
+   `transcript.step(responseMessage)`, and `onEnd` runs `finalizeAssistantResponse`, whose
+   `persistAssistantResponse` seals the reply before the bookkeeping transaction. A seal that fails
+   fails the turn, as it does for the Reintersect agent. When `prepareReplyMessage` continues the
+   last assistant message (a question answer, Try again, or the stuck-generation resume of a partial
+   reply), that message is sealed, so the turn calls `transcript.reopen(replyMessageId)` before the
+   stream starts. Step and seal writes only update a message whose `completedAt` is null, so a
+   continued reply that was not reopened would never be written again. The stream is published
+   through `stampStreamCursors({ stream, seed })`, seeded with the continued reply's parts, so a
+   tab that reattaches mid-turn resumes a harness reply at a step boundary like any other.
+   `splitSteerSegments` receives the same writer (`{ writer }`): a steer split seals segment A and
+   opens segment B through `persistAssistantSegment`, then moves the turn's `currentReplyMessageId`
+   to B. The activity recorder and the compaction side channel read that id when they write, so a
+   task row or a compaction event created after a split names the segment that is current. When
+   the split's transaction fails, the stream continues as A and A is reopened on the writer. Tool
+   parts are persisted raw, under the harness's own tool names (`read`, `write`, `edit`, `bash`,
+   `Agent`, Codex's `apply_patch`, `fileChange`, and `update_plan`): the worker does not map them
+   onto the Reintersect coding tools, and only the pipeline stages above (media omission,
+   redaction, and the question rewrite) change what is stored. The database fold classifies them
+   ([Harness parts in the transcript](/packages/database#harness-parts-in-the-transcript)) and the
+   dashboard's `normalizeHarnessItem` maps each visible item onto the step shapes the chain already
+   renders.
+6. **Release runs on every exit**, stop and worker shutdown included. The stream's finalizers first
+   release steer claims, record what was delivered, reconcile task rows, and abort a harness turn left
+   waiting for a tool result. `releaseHarnessTurn` (`harnessTurnRelease.ts`) then waits up to 5 s for
+   the turn to settle, calls `detach()` (7 s), saves the resume state without any continuation
+   (falling back to the previous state minus its bridge when detach fails), clears the credential
+   transformations (jittered retries within 12 s), revokes the recall token (3 s), and schedules
+   `backup-harness-session`. Each step
+   has its own budget and logs instead of failing, so a slow step never blocks the next. A turn still
+   running after `HARNESS_TURN_CAP` (four hours) ends with an internal error card.
+
+### Inline media, Codex plans, and command actions
+
+Tool results and raw subagent messages can carry whole files as base64, such as an image or a PDF
+the CLI read. `omitHarnessInlineMedia` (`harnessInlineMedia.ts`) runs first in `harnessUIStream`,
+ahead of redaction, persistence, and the activity recorder. It walks every `tool-result` output and
+every `raw` value and replaces each base64 payload with `{ omitted: true, mediaType, bytes }`,
+where `bytes` is the decoded size. A payload is a base64 string under a `base64` key, or under
+`data`, `blob`, or `image_data` when the same object names its media type (`mediaType`,
+`media_type`, `mimeType`, or a `type` such as `image/png`). A payload nested in an object of
+`type: "pdf"` is `application/pdf`, and one with no known type is `application/octet-stream`. The
+CLI's own history keeps the media; only what we stream, store, and record loses it.
+
+Codex has no `TodoWrite`. Its app server announces plan changes as `turn/plan/updated`, and our
+patch to the Codex bridge turns each one into a provider-executed `update_plan` call with input
+`{ explanation?, plan: [{ step, status }] }` and the result `Plan updated`. The todo side channel
+decodes either shape, maps each `step` to a todo's content, and replaces the conversation's `todos`
+the same way a `TodoWrite` does.
+
+The same patch forwards each Codex shell call's `commandActions` on its `bash` input: Codex's own
+reading of the command as `read` (with `name` and `path`), `listFiles`, `search` (with `query` and
+`path`), or `unknown`. The dashboard uses them to show a command that only reads as read, list,
+and search steps ([Harness steps in the transcript](/apps/dashboard#harness-steps-in-the-transcript)).
+
+It also fixes multi-part reasoning summaries. Codex streams a summary as several parts, each delta
+tagged with a `summaryIndex`, and the completed item joins the parts with a blank line. The
+unpatched bridge appended deltas with no separator, then emitted whatever the completed text had
+beyond that length as one more delta, so the parts ran together and the tail repeated. The patch
+starts a delta with a blank line when its `summaryIndex` changes, so the streamed text matches the
+final summary. The patch and the bootstrap it requires are described under
+[Claude Code and Codex harnesses](/packages/effect#claude-code-and-codex-harnesses).
+
+### In the chain of thought
+
+The persisted parts keep the CLI's shapes. The transcript fold in `@reintersect/database` decides
+which of them are visible steps. It hides the CLI's bookkeeping (tool lookups, task output polls
+and stops, MCP resource listing, and Claude reading its own task output files) and a Codex
+`fileChange` that an earlier `apply_patch` already covers, and it projects a slim preview of each
+visible step for the collapsed row
+([Harness parts in the transcript](/packages/database#harness-parts-in-the-transcript)). The
+dashboard decides how each visible step reads. It shows `WebFetch` as a web page read, and shows a
+shell command that only reads, lists, or searches as those steps, from Codex's `commandActions` or
+a conservative parser that leaves anything with side effects as a command. A tool still unfinished
+once its turn is no longer live reads Stopped instead of running forever. The full mapping is under
+[Harness steps in the transcript](/apps/dashboard#harness-steps-in-the-transcript).
+
+### Credentials stay outside the sandbox
+
+A harness turn runs on the conversation's bound model account. `resolveHarnessCredentials`
+(`harnessCredentials.ts`) picks the account with `selectAccount`, with `affinityKey` set to the
+conversation id, so it uses the same per-(user, provider, conversation) binding a Reintersect turn
+in that conversation would use. It rebinds only under the multi-account rules: the bound account is
+limited, revoked, or does not serve the model. It then reads that one account by its row id
+through `UserModelCredentialsProvider.getCredentials`. That call stays the only code that refreshes
+a token, so no refresh token ever leaves the worker. When no account can be chosen, the turn fails
+with the credentials card: stale if a linked account's login was rejected, and missing otherwise.
+The adapter gets the access token as `CLAUDE_CODE_OAUTH_TOKEN`, or as `CODEX_API_KEY` with
+`OPENAI_BASE_URL` set to the ChatGPT Codex backend and that account's own id sent as
+`ChatGPT-Account-ID`. The sandbox only ever holds a placeholder:
+the adapter asks the harness sandbox session to install request transformations, Vercel network
+policy rules that swap the placeholder for the real bearer on the provider's own requests outside
+the VM. The session wrapper fails any command, environment value, or file write that contains the
+real token, current or rotated away, with `HarnessCredentialBrokerError`, and a turn that ends up
+with no installed transformation stops before any prompt is sent.
+
+A turn-scoped fiber (`keepCredentialFresh`) re-reads the same account by its row id every 60
+seconds (jittered), so a refresh never moves the turn to another account. It also rewrites the
+conversation's binding, because the CLI's requests never touch the binding's sliding TTL. When the
+access token changed, it calls `reissueCredential`, which swaps the new token into the same rules.
+Nothing else would remove the rules: re-acquiring a sandbox no longer resets its network policy, and
+a leftover rule lets anything in the shared sandbox replay the placeholder. They are therefore
+cleared at turn start (`clearCredentialRules` on the lease), when `createSession` fails, at release
+(`setRequestTransformations([])`), when the idle stop job or teardown stops the sandbox
+(`CodingSandboxRuntime.stopSandbox` clears before it stops), and for every conversation
+`force-release-stuck-generations` reaps (`clearHarnessCredentialRules`).
+
+A harness turn never fails over mid-turn, because the CLI fetches through the Vercel transformation
+and never through the Claude or Codex fetch wrapper. When the turn's main stream ends failed with a
+provider cause, `markHarnessAccount` applies the wrapper's `failoverDecision` to the bound account
+through the shared `markFailedAccount` (`modelAccounts/failover.ts` in `@reintersect/effect`):
+
+- a usage limit, or a rate limit too long to retry in place, marks the account limited until the
+  reported reset, only for the model's family when the provider scoped the limit to one model;
+- a revoked login stamps `refreshFailedAt`;
+- a skip-once cause (a rejected but not revoked login, or a billing failure) leaves the account
+  alone, and an overloaded, unavailable, or rejected request marks nothing.
+
+The turn itself ends with the provider's card. The next turn then rebinds through `selectAccount`.
+A fixture turn has no account row and marks nothing.
+
+The bridge environment carries the workspace environment variables, plus personal ones in a private
+conversation, the same set coding commands get. Names that would reroute harness authentication are
+dropped with a warning: `AI_GATEWAY_API_KEY`, `AI_GATEWAY_BASE_URL`, `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, `CLAUDE_CODE_OAUTH_TOKEN`,
+`CODEX_API_KEY`, `OPENAI_BASE_URL`, and `BRIDGE_CHANNEL_TOKEN`, along with the four memory recall
+variables (`REINTERSECT_API_KEY`, `REINTERSECT_API_URL`, `REINTERSECT_AGENT_HOME`, and
+`REINTERSECT_AGENT_RECALL_ONLY`), which the worker always sets itself after the member's values
+([Memory in harness sessions](#memory-in-harness-sessions)). `CLAUDE_CONFIG_DIR` is set to
+`/reintersect/.reintersect-harness/claudeCode`, or `CODEX_HOME` to
+`/reintersect/.reintersect-harness/codex`. Claude's CLI gets an empty
+`BRIDGE_CHANNEL_TOKEN`, and Codex's shell environment policy inherits everything except the bridge
+token, `CODEX_API_KEY`, and `AI_GATEWAY_API_KEY`.
+
+`redactHarnessParts` (`harnessRedaction.ts`) scrubs everything we stream or persist of the forwarded
+values, the bridge token, and the credential placeholders, because Claude's shell still inherits its
+placeholder. Command tools (`bash`, `exec`, `exec_command`) and errors also get the pattern pass of
+`redactSecrets`. A streamed delta holds back any tail that could be the start of a secret
+(`trailingSecretPrefixLength`) until the next delta or the part's end settles it, a command tool's
+input deltas are withheld until the complete call arrives, and NUL characters are stripped.
+
+### Memory in harness sessions
+
+The sandbox image bakes in the Reintersect agent plugin and system-level hook config, so Claude Code
+and Codex run `reintersect-memory-hook` on their prompt and session events. Those hooks call
+`RecallForCodingSession` on `POST <backend>/mcp`. `recallEnvironment` (`harnessRecallBroker.ts`)
+sets `REINTERSECT_AGENT_RECALL_ONLY=1`, `REINTERSECT_API_URL` (the backend URL),
+`REINTERSECT_AGENT_HOME` (`/reintersect/.reintersect-harness/memory`), and `REINTERSECT_API_KEY`
+after the member's forwarded variables, so a member variable never replaces them. The key is a
+placeholder: `aisdkhc_` plus the base64url SHA-256 of the `harnessSessionId`, stable for the
+session so the plugin's local identity survives across turns. After the model credential check,
+`brokerRecallToken` mints a fresh `reirecall_` token for the turn, stores only its hash on the
+session row with the member's id and an expiry of `HARNESS_TURN_CAP` plus 10 minutes
+(`HarnessSessions.issueRecallToken`), and adds one Vercel request transformation that swaps the
+placeholder for the token on requests to the backend's `/mcp`. Memory is an enhancement, so a
+failed store or rule install is logged and the turn goes on without recall. Release clears the
+rule with the others and then revokes the token (`revokeRecallToken`). Every other path that clears
+the rules revokes it too, logging a failure: the idle stop job and sandbox teardown just before
+`CodingSandboxRuntime.stopSandbox`, and `force-release-stuck-generations` right after
+`clearHarnessCredentialRules`, while the dead turn still holds the lock. The backend restricts the
+token to `RecallForCodingSession` ([Agent recall tokens](/architecture/mcp#agent-recall-tokens)),
+so the session captures nothing, and the hooks' requests never appear in the transcript; the
+placeholder joins the turn's redaction set. A fixture turn brokers nothing. A local dev stack's
+`.local` backend is unreachable from a Vercel sandbox, so recall only works on deployed stages.
+
+### Session backup and restore
+
+The CLI keeps its history in native files under its config directory, so replacing the sandbox
+loses the session. After every turn, release schedules `backup-harness-session` a minute out; it
+tars `projects/`, `todos/`, and `tasks/` for Claude Code or `sessions/` for Codex, uploads the
+archive to `harness-sessions/<orgId>/<conversationId>/<revision>.tar.gz`, points `backupKey` at it,
+and deletes the previous one ([Background jobs](/apps/background-jobs#claude-code-and-codex-turns)
+has the skip rules). Codex's `.tmp/plugins` bundle is deliberately not backed up.
+
+A marker file, `.reintersect-session` in the config directory, holds the row's `harnessSessionId`.
+When a turn finds the marker missing or different, the sandbox was replaced, and
+`HarnessSessionBackup.restoreIfNeeded` downloads and extracts the backup before the session starts,
+checks that files landed, then writes the marker. A session with no backup and no earlier turns just
+writes the marker. Every failure, including a session that had turns but has no backup, is
+`HarnessSessionRestoreError`, which ends the turn with the `session-unrecoverable` card. Its Start
+fresh session action calls `POST /chat/:id/agent-session/reset`
+([Backend](/apps/backend#claude-code-and-codex-routes)), which rotates `harnessSessionId`, drops the
+resume state, the digest and the backup, and keeps `deliveredThrough`, `instructions`, and
+`toolSpecs`; the dashboard then continues the reply like Try again ([Recovery](#recovery)). The new
+session starts without the lost one's memory; only input after the cursor reaches it.
+
+### Frozen instructions and the tool subset
+
+The first turn freezes two things on the session row. `instructions` is the compiled PostHog prompt
+`reintersect-harness` (chat) or `reintersect-harness-execute` (execute), or its dev mirror
+(`DEV_HARNESS_PROMPT`, `DEV_HARNESS_EXECUTE_PROMPT`) in development, followed by the external
+references and custom emoji sections. `toolSpecs` is each tool's name, description, and canonical
+JSON input schema, sorted by name (`harnessToolSpecs.ts`). Every later turn sends the stored copies:
+a frozen tool that still exists runs its current handler behind the frozen description and schema
+(input is validated by the current one), a removed tool answers "This tool is no longer available
+in this conversation.", and a tool added later never reaches an existing conversation. Freezing
+keeps a deploy from changing a live session under the CLI; Codex in particular fingerprints its turn
+configuration in the resume state and starts a new thread when it changes.
+
+The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToolset`
+(`harnessTools.ts`) offers only what they cannot do:
+
+| Group | Tools |
+| --- | --- |
+| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
+| Memory | `MEMORY_TOOL_NAMES` when memory is available, `MEMORY_EXTRAS_TOOL_NAMES` when memory extras are on |
+| Private conversations only | `GetRecentActivity` |
+| Repositories and publishing | `ListRepositories`, `OpenRepository`, `CommitChanges`, `SubmitDraftPullRequest`, `CheckPullRequest`, `DownloadAsset`, `PublishFiles` |
+| Previews and browser | `StartPreview`, `ListPreviews`, `StopPreview`, and `BROWSER_TOOL_NAMES` |
+| Connected apps | The turn's Composio tools |
+| Client tools | `createConnection`; Codex also gets `multiChoice` |
+| Execute runs only | `TaskComplete`, `TaskFailed` |
+
+Tool results reach the CLI as JSON text, so the image-returning tools (`ViewAsset`,
+`RenderAssetPage`, `LookupEmoji`, `BrowserScreenshot`) write their images under
+`/reintersect/sandbox/.reintersect/harness-images` and return the paths for the CLI to open
+(`harnessImages.ts`). The prompt's sandbox section (`HARNESS_SANDBOX_SECTION`) tells the CLI its
+shell cannot push, so code leaves only through `CommitChanges` and `SubmitDraftPullRequest`, and the
+turn ends with the same `assertTouchedRepositoriesPublished` check the Reintersect agent runs.
+
+### Questions become the next prompt
+
+A harness question suspends the CLI's turn on a tool result, and continuing that turn later does not
+work: in the build spike, reattaching and calling `continueStream` with the answer produced no parts
+after `start`, whether the answer came 15 seconds or five minutes later. So an answer is never sent
+into the suspended turn. Claude Code asks with its built-in `askUserQuestions` tool, and
+`presentHarnessQuestions` rewrites that call into our `tool-multiChoice` part when it fits the card
+(one to four questions, each with at least two options; `allowMultiple` becomes `multiSelect`), or
+into plain text when it does not, and drops the tool's own result. Codex has no question tool of its
+own, so it gets `multiChoice` as a host client tool. When the turn ends waiting on the answer, the
+turn's finalizer aborts the pending harness turn and release saves the resume state without its
+continuation. The member answers through the usual client-tool path (`clientToolResult` on
+`run-generation`), and `renderQuestionAnswerPrompt` makes the answer the lead of the next prompt:
+"The member answered the questions you asked." followed by one numbered line per question, or the
+declined wording when every question was skipped. Other client tools, such as `createConnection`,
+lead the next prompt as `The member answered your <tool> request:` with the output as JSON. The
+question card gained multi-select for every agent: a `multiSelect` question answers
+`{ selected: "replies", replies }` (`MultiChoiceOutput` in `@reintersect/effect/schema`).
+
+### Steer, compaction, execute declaration, and continue
+
+- **Steer.** After the turn's first `start-step`, a turn-scoped fiber claims pending steer rows every
+  second (`claimPendingSteers`) and hands each one to `agent.steer` with a 30-second timeout. An
+  accepted steer is consumed and arms the segment boundary the Reintersect agent uses, so the reply
+  splits around the steer bubble. A refused steer is released, steering stops for the rest of the
+  turn, and the row goes out with the next prompt, because the delivery cursor only advances over
+  steers that landed in an unbroken run. A steer whose user event landed before the prompt was
+  built is already in the prompt: `streamHarnessTurn` claims it with `{streamId}-context` (the
+  `eventIds` the prompt carried), as `upsertChatAndGetMessages` does for the Reintersect agent, so
+  the fiber never sends it twice and the reply does not split around it. Only a steer sent while
+  the turn is streaming splits the reply. The split runs in `splitSteerSegments` with the turn's
+  transcript writer, so segment A is sealed and segment B gets its own placeholder rows before B's
+  first step is written. Both CLIs accept steers.
+- **`/compact`.** Only Claude Code compacts on request. The `compact-conversation` job's harness
+  branch (`compactHarnessConversation`) opens a harness turn with no tools, sends `/compact` as the
+  prompt under the same 15-minute cap as the Reintersect summarizer, and completes the pending
+  compaction event from the harness's `compaction` result. Claude ends that turn with a terminal
+  "unclosed step content" error right after the compaction part, which `settleCompactionTurn`
+  drops. A Codex request, which the dashboard never offers and the mutator rejects, is abandoned
+  with a warning. A compaction the CLI does on its own inside a normal turn arrives as the same part
+  and becomes a compaction system event plus `agent_conversation_compacted`.
+- **Execute declaration.** `TaskComplete` and `TaskFailed` are host tools and the turn ends
+  naturally; a `stopWhen` would only suspend the CLI. When an execute turn ends undeclared and is not
+  waiting on the member, `declareHarnessOutcome` sends one follow-up prompt with the same nudge
+  `needsDeclaration` gives the Reintersect agent, streamed into the same reply.
+- **Continue.** Try again and stuck-generation recovery schedule `run-generation` with no new input.
+  The harness receives `Continue from where you stopped.` unless new events arrived after the
+  cursor, in which case those events are the prompt. When the history ends with an assistant
+  message, the turn continues that reply under its own id and reopens it on the transcript writer,
+  so the new steps land on the same reply.
+
+Edit and regenerate do not exist for harness conversations: the CLI owns its history and cannot
+rewrite it. Try again always continues.
+
+### Capabilities
+
+`AGENT_CAPABILITIES` (`packages/effect/src/schema/conversationType.ts`) is the one table the
+dashboard and the server guards both read:
+
+| Capability | Reintersect | Claude Code | Codex |
+| --- | --- | --- | --- |
+| `edit` | yes | no | no |
+| `regenerate` | yes | no | no |
+| `compact` | yes | yes | no |
+| `steer` | yes | yes | yes |
+| `copy` | yes | no | no |
+| `subagents` | no | yes | no |
+| `activity` | yes | yes | no |
+
+An option an agent does not support is hidden, never rendered disabled. That covers the edit and
+regenerate message actions, `/compact` in the slash menu, Make a copy in the conversation menu, and
+the Activity panel tab, and applies to anything later work adds. The server enforces the same
+table: `guardCapability`, `guardAgentModel`, and `guardAgentLock`
+([Zero](/packages/zero#agent-lock-guards)) run inside the mutators and their server overrides, and
+`POST /chat` checks edit, regenerate, and the provider before it schedules
+([Backend](/apps/backend#agent-chat-streams)).
+
+### Rollout
+
+`agentHarnessesEnabled({ orgId, userId })` in `@reintersect/effect/services` is true outside
+production and otherwise evaluates the PostHog `agent-harnesses` flag for the user with the
+workspace as the `organization` group; an evaluation failure counts as off. The dashboard reads the
+same flag (on in development). With it off, the agent picker and the execute dialog's agent choice
+are hidden, the server overrides of `createConversation`, `startGeneration`, and `executePost` refuse
+to create a harness conversation (`guardAgentRollout`), `openHarnessTurn` fails with
+`HarnessDisabledError`, and an `@Reintersect` run naming a CLI replies that it is not available. An
+existing harness conversation keeps its locked label. The deploy checklist (migration, PostHog
+prompts, the flag, queued jobs) is under
+[Deploy follow-ups](/operations/deployment#deploy-follow-ups).
+
+Local work and end-to-end tests never start a real CLI: with fixture models on, a listed fixture
+model runs the scripted fixture harness instead
+([Background jobs](/apps/background-jobs#fixture-harness)).
+
+### Known limits
+
+- Harness shells cannot fetch or push private repositories; publishing goes through our tools.
+- Forwarded environment variables are fixed when the bridge starts and change only after it
+  respawns. Redaction is ours alone, so the model provider sees their raw values in tool output.
+- Tool results reach the CLI as JSON text; image tools answer with a sandbox path.
+- Codex reports no subagents and no background tasks, and cannot compact on request. Its plans
+  become todos only through our bridge patch, which has to be re-created on every adapter bump.
+- Subagents and harness background shells end with the turn. Rows still running when it ends are
+  settled `Cancelled`, or `Lost` when the sandbox went away.
+- A foreground `bash` the CLI moves to the background mid-run is not tracked as a task.
+- A conversation keeps the tool set and instructions it started with.
+- `classifyHarnessFailure` matches bridge error text, so a message it has not seen becomes an
+  internal error card.
+- A bridge token minted during a turn is only known at detach, so it joins the redaction set from
+  the next turn on. Raw subagent parts get the exact-value pass only.
+- `HarnessSessions.recordBackup` matches the row by `conversationId` alone, so a backup that
+  finishes just after Start fresh session can attach the discarded session's archive to the new
+  row.
+
 ## Guidelines
 
 - Never expose provider keys to frontend, mobile, or desktop clients.
@@ -2523,5 +2951,6 @@ to a live fetch.
 
 - `/architecture/agent-collaboration`
 - `/packages/effect`
+- `/apps/background-jobs`
 - `/operations/observability`
 - `/reference/env-vars`

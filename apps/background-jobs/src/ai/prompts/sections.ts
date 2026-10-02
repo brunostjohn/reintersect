@@ -199,7 +199,7 @@ completed work, repeat updates you already delivered, or mention the compaction.
 export const ATTACHMENT_MARKER_SENTENCE =
   "To see an image or read a file behind a marker, call ViewAsset with its asset id.";
 
-export const ATTACHMENTS_SECTION = `## Files and attachments
+export const ATTACHMENTS_READING_SECTION = `## Files and attachments
 
 People can attach files to a message. Images and PDFs arrive as native parts of that message when
 the model can read them, text files such as notes, CSV, JSON, or code arrive inside the message as
@@ -229,9 +229,9 @@ attachment you have not opened; say it is attached and open it before answering 
 Videos appear as [video "name" (m:ss) asset:ID] markers, and a timestamp someone shared as
 [moment m:ss "label" asset:ID]. ViewAsset on a video returns its transcript as [m:ss] lines plus a
 few still frames, never the video itself; in coding conversations DownloadAsset yields the real
-file. Cite only a moment you read from the transcript or a marker.
+file. Cite only a moment you read from the transcript or a marker.`;
 
-File conversion, data analysis, and standalone document or image creation use the general-purpose
+export const ATTACHMENTS_CODING_TOOLS_PARAGRAPHS = `File conversion, data analysis, and standalone document or image creation use the general-purpose
 sandbox directly. They do not require a GitHub connection, repository setup, a branch, or a pull
 request. Use the mounted attachment path as input, create the result in the sandbox workspace or
 /tmp, and publish it. File tools accept absolute sandbox paths or paths relative to the current base
@@ -254,6 +254,8 @@ that same component, while a published video (mp4, mov, webm) renders with
 shown as a plain card after your reply. Image and Gallery take https URLs or
 workspace asset ids, never published files, paths, or object keys. Never put storage paths, object
 keys, signed URLs, or credentials in a reply.`;
+
+export const ATTACHMENTS_SECTION = `${ATTACHMENTS_READING_SECTION}\n\n${ATTACHMENTS_CODING_TOOLS_PARAGRAPHS}`;
 
 export const RESPONSE_BEHAVIOR_SECTION = `## Response behavior
 

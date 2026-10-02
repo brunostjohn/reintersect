@@ -3,7 +3,7 @@
   import type { AgentSegmentEventRow } from "$lib/components/agents/model";
   import type { AllParts } from "$lib/components/agents/parts/types";
   import type { TurnView } from "$lib/components/agents/turns";
-  import { canRegenerateMessage } from "$lib/components/agents/messages/canRegenerate";
+  import { canRetryMessage } from "$lib/components/agents/messages/canRegenerate";
   import {
     isProgressUpdatePart,
     isTaskOutcomePart,
@@ -31,8 +31,8 @@
     part !== null && isTaskOutcomePart(part) ? toTaskOutcome(part) : undefined,
   );
   const heldError = $derived(turn.turnActive && errorData?.phase === "failed");
-  const canRegenerate = $derived(
-    canRegenerateMessage({
+  const canRetry = $derived(
+    canRetryMessage({
       messageId: turn.messageId,
       lastAssistantMessageId: core.turns.lastAssistantMessageId,
       isAwaitingUser: core.turns.isAwaitingUser,
@@ -49,7 +49,8 @@
     {#if !heldError}
       <AgentErrorCard
         data={errorData}
-        onRetry={canRegenerate
+        canWrite={core.canWrite}
+        onRetry={canRetry
           ? () => core.turnRewrite.retryReply(turn.messageId, errorData)
           : undefined}
       />

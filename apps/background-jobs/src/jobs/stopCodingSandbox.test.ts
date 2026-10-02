@@ -8,6 +8,7 @@ import {
   CodingSandboxRuntimeError,
 } from "#exports/services/codingSandboxRuntime";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { HarnessSessions } from "#services/harnessSessions";
 import { StopCodingSandbox } from "./stopCodingSandbox";
 
 interface FixtureOptions {
@@ -41,6 +42,7 @@ const fixture = (options: FixtureOptions = {}) =>
     const invalidations = yield* Ref.make(0);
     const taskUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
     const sandboxUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
+    const revocations = yield* Ref.make<ReadonlyArray<string>>([]);
 
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
@@ -122,8 +124,21 @@ const fixture = (options: FixtureOptions = {}) =>
         scheduleContinuations: () => Effect.void,
         scheduleRepositorySetup: () => Effect.void,
       }),
+      Layer.succeed(HarnessSessions, {
+        revokeRecallToken: (conversationId: string) =>
+          Ref.update(revocations, (values) => [...values, conversationId]),
+      } as unknown as HarnessSessions),
     );
-    return { row, stops, deferrals, invalidations, taskUpdates, sandboxUpdates, layer };
+    return {
+      row,
+      stops,
+      deferrals,
+      invalidations,
+      taskUpdates,
+      sandboxUpdates,
+      revocations,
+      layer,
+    };
   });
 
 describe("preview-aware sandbox stop", () => {
@@ -137,6 +152,7 @@ describe("preview-aware sandbox stop", () => {
       expect(yield* Ref.get(test.stops)).toBe(0);
       expect(yield* Ref.get(test.invalidations)).toBe(0);
       expect(yield* Ref.get(test.deferrals)).toEqual([1_800_000]);
+      expect(yield* Ref.get(test.revocations)).toEqual([]);
     }),
   );
   it.effect("a renewal winning the atomic claim prevents shutdown", () =>
@@ -212,6 +228,17 @@ describe("preview-aware sandbox stop", () => {
       expect(yield* Ref.get(test.invalidations)).toBe(1);
     }),
   );
+  it.effect("revokes the harness recall token before the provider stop clears its rules", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ failStop: true });
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer), Effect.exit);
+      expect(yield* Ref.get(test.revocations)).toEqual(["conversation"]);
+      expect(yield* Ref.get(test.stops)).toBe(1);
+    }),
+  );
   it.effect("fails running command tasks and cancels running setup tasks", () =>
     Effect.gen(function* () {
       const test = yield* fixture({
@@ -249,6 +276,14 @@ describe("preview-aware sandbox stop", () => {
           }),
         }),
       );
+      expect(updates).toContainEqual({
+        where: {
+          conversationId: "conversation",
+          kind: { in: ["Subagent", "BackgroundCommand"] },
+          state: "Running",
+        },
+        data: { state: "Lost", finishedAt: expect.any(Date) },
+      });
     }),
   );
   it.effect("retries an already claimed stop and ignores obsolete revisions", () =>

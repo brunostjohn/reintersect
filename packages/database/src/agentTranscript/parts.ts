@@ -6,6 +6,7 @@ import {
   type CodingToolName,
   RETIRED_CODING_TOOL_NAMES,
 } from "#agentTranscript/codingToolNames";
+import { isHarnessChainPart } from "#agentTranscript/harnessTools";
 
 const TOOL_PART_PREFIX = "tool-";
 
@@ -101,7 +102,7 @@ export const isChainPart = (part: TranscriptPart) =>
     onNone: () =>
       part.type === "reasoning"
         ? hasWords(part.text) || part.state === "streaming"
-        : CHAIN_PART_TYPES.has(part.type),
+        : CHAIN_PART_TYPES.has(part.type) || isHarnessChainPart(part),
   });
 
 export const closerKind = (part: TranscriptPart) => {

@@ -2,6 +2,7 @@ import type { Chat } from "@ai-sdk/svelte";
 import type { AgentDataParts, AgentUIMessage, AllTools } from "@reintersect/background-jobs/ai";
 import type { ClientToolName, ClientTools } from "@reintersect/background-jobs/ai/clientTools";
 import type { UIMessagePart } from "ai";
+import type { HarnessNormalizedPart } from "$lib/components/agents/harness/types";
 import type { CodingToolName } from "./codingActivity";
 
 export type AllParts = UIMessagePart<AgentDataParts, AllTools>;
@@ -32,6 +33,15 @@ export type ChainPart = Extract<AllParts, { type: ChainPartName | `tool-${Coding
 
 export interface IndexedChainPart {
   part: ChainPart;
+  partIndex: number;
+}
+
+export type ViewPart = AllParts | HarnessNormalizedPart;
+
+export type ViewChainPart = ChainPart | HarnessNormalizedPart;
+
+export interface IndexedViewChainPart {
+  part: ViewChainPart;
   partIndex: number;
 }
 

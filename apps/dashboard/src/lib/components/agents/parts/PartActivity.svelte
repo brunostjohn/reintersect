@@ -3,12 +3,15 @@
   import type { PartActivity } from "$lib/components/agents/parts/activity";
   import BanIcon from "@lucide/svelte/icons/ban";
   import BookDashedIcon from "@lucide/svelte/icons/book-dashed";
+  import BookMarkedIcon from "@lucide/svelte/icons/book-marked";
   import BookOpenIcon from "@lucide/svelte/icons/book-open";
+  import BotIcon from "@lucide/svelte/icons/bot";
   import BrainIcon from "@lucide/svelte/icons/brain";
   import CameraIcon from "@lucide/svelte/icons/camera";
   import CircleIcon from "@lucide/svelte/icons/circle";
   import CheckCircleIcon from "@lucide/svelte/icons/circle-check";
   import CircleHelpIcon from "@lucide/svelte/icons/circle-help";
+  import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
   import FileCodeIcon from "@lucide/svelte/icons/file-code";
   import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
   import FolderSearchIcon from "@lucide/svelte/icons/folder-search";
@@ -52,6 +55,8 @@
     <BrainIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "bookOpen"}
     <BookOpenIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "bot"}
+    <BotIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "camera"}
     <CameraIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "check"}
@@ -74,6 +79,8 @@
     <GlobeIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "listTodo"}
     <ListTodoIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "plan"}
+    <ClipboardListIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "pullRequest"}
     <GitPullRequestIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "pencil"}
@@ -84,6 +91,8 @@
     <CircleHelpIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "search"}
     <SearchIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "skill"}
+    <BookMarkedIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "smile"}
     <SmileIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "terminal"}

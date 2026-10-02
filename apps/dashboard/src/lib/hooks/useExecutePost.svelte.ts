@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type { JSONContent } from "@tiptap/core";
 import type { ExecuteSource } from "$lib/analytics/types";
 import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
@@ -15,6 +16,7 @@ import { standardErrorHandler } from "$lib/utils";
 export interface ExecutePostOptions {
   postId: string;
   teamId: string;
+  agent: ConversationType;
   model: AgentModelSelection;
   note?: JSONContent;
   focusReplyId?: string;
@@ -29,6 +31,7 @@ export const useExecutePost = () => {
   return async ({
     postId,
     teamId,
+    agent,
     model,
     note,
     focusReplyId,
@@ -51,6 +54,7 @@ export const useExecutePost = () => {
         assistantEventId: createUlid(now + 1),
         streamId: createId(),
         startedAt: now,
+        conversationType: agent,
         modelProvider: model.provider,
         modelId: model.modelId,
         reasoningEffort: model.reasoningEffort,
@@ -78,6 +82,7 @@ export const useExecutePost = () => {
       conversation_id: conversationId,
       model_id: model.modelId,
       model_provider: model.provider,
+      agent_kind: agent,
       skipped_dialog: skippedDialog,
       source,
     });

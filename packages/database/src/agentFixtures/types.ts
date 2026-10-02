@@ -25,6 +25,7 @@ export const AGENT_ERROR_KINDS = [
   "provider-rejected",
   "provider-declined",
   "provider-unavailable",
+  "session-unrecoverable",
   "internal",
 ] as const;
 

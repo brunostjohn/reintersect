@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@reintersect/database";
+import type { ConversationType, ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
@@ -7,6 +7,7 @@ import { Context, type Effect } from "effect";
 export interface ScheduleGenerationOptions {
   readonly memberId: string;
   readonly chatId: string;
+  readonly conversationType: ConversationType;
   readonly newUiMessage: AgentUIMessage;
   readonly modelProvider: ModelProvider;
   readonly modelId: string;
@@ -18,6 +19,7 @@ export interface ScheduleGenerationOptions {
 export interface ResumeGenerationOptions {
   readonly memberId: string;
   readonly chatId: string;
+  readonly conversationType: ConversationType;
   readonly assistantMessageId?: string;
   readonly modelProvider: ModelProvider;
   readonly modelId: string;

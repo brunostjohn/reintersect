@@ -1,6 +1,7 @@
 import type { AIProviderCause } from "#errors/index";
-import { Data, Duration, Match, Option, Predicate, type Record } from "effect";
+import { Data, Duration, Effect, Match, Option, Predicate, type Record } from "effect";
 import { isRetryableProviderFailure } from "#ai/vercelSdk/providerFailure/index";
+import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 
 export type AccountFailover = Data.TaggedEnum<{
   Limit: { readonly until: Date };
@@ -53,3 +54,30 @@ export const failoverDecision = (
     AIProviderRequestRejectedCause: () => Option.none(),
     AIProviderUnavailableCause: () => Option.none(),
   });
+
+export interface MarkFailedAccountOptions {
+  readonly userId: string;
+  readonly accountId: string;
+  readonly family: Option.Option<string>;
+  readonly decision: AccountFailover;
+}
+
+export const markFailedAccount = Effect.fn("ModelAccounts.markFailedAccount")(function* ({
+  userId,
+  accountId,
+  family,
+  decision,
+}: MarkFailedAccountOptions) {
+  const umc = yield* UserModelCredentialsProvider;
+
+  yield* AccountFailover.$match(decision, {
+    Limit: ({ until }) => umc.markLimited({ userId, accountId, until, family: Option.none() }),
+    LimitModel: ({ until }) => umc.markLimited({ userId, accountId, until, family }),
+    Revoked: () => umc.markRevoked({ userId, accountId }),
+    SkipOnce: () => Effect.void,
+  }).pipe(
+    Effect.catchTag("UserModelCredentialsProviderError", (markError) =>
+      Effect.logWarning("Failed to mark the model account", { accountId, error: markError }),
+    ),
+  );
+});

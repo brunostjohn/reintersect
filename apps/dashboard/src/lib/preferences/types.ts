@@ -1,6 +1,11 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import { Schema } from "effect";
 
 export type SendKey = "enter" | "mod-enter";
+
+export type AgentAvailability = "ready" | "connect" | "reconnect";
+
+export type AgentAvailabilityByKind = Readonly<Record<ConversationType, AgentAvailability>>;
 
 export interface SendKeyPreferences {
   messages: SendKey;

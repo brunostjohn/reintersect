@@ -80,6 +80,7 @@ const CONVERSATIONS = 'SELECT id FROM "MemberAgentConversation" WHERE "organizat
 const USER_MESSAGES = `SELECT id FROM "MemberAgentConversationUserMessage" WHERE "conversationId" IN (${CONVERSATIONS})`;
 const ASSISTANT_MESSAGES = `SELECT id FROM "MemberAgentConversationAssistantMessage" WHERE "conversationId" IN (${CONVERSATIONS})`;
 const SANDBOXES = `SELECT id FROM "MemberAgentConversationCodingSandbox" WHERE "conversationId" IN (${CONVERSATIONS})`;
+const TASKS = `SELECT id FROM "MemberAgentConversationTask" WHERE "conversationId" IN (${CONVERSATIONS})`;
 const FILE_UPLOADS = `SELECT id FROM "fileUploads" WHERE "memberId" IN (${MEMBERS})`;
 const MEMORIES = 'SELECT id FROM "AgentMemory" WHERE "organizationId" = $1';
 const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organizationId" = $1';
@@ -123,6 +124,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "MemberAgentConversationCodingSandboxSecret",
   "MemberAgentConversationCodingCommandEnvironment",
   "MemberAgentConversationCodingCommandOutputChunk",
+  "MemberAgentConversationHarnessSession",
+  "MemberAgentConversationTaskOutputChunk",
   "FileUploadDerivative",
   "CallGuestCredential",
   "fileUploadParts",
@@ -254,7 +257,6 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     table: "MemberAgentConversation",
     where: ORGANIZATION_OWNED,
     overrides: {
-      harnessState: "NULL",
       ongoingStreamId: "NULL",
       generationRequestedAt: "NULL",
       generationRequestedById: "NULL",
@@ -362,6 +364,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
       continuationClaimId: "NULL",
     },
   },
+  { table: "MemberAgentConversationTaskPartChunk", where: `"taskId" IN (${TASKS})` },
   { table: "AgentMemory", where: ORGANIZATION_OWNED },
   { table: "AgentMemoryEntity", where: ORGANIZATION_OWNED },
   { table: "AgentMemoryEntityAlias", where: ORGANIZATION_OWNED },

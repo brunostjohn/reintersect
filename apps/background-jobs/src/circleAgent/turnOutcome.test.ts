@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import type { CircleAgentChoice as Choice } from "./outcomeTools";
 import type {
@@ -28,6 +29,8 @@ import { carryOutTurn } from "./turnOutcome";
 import { CircleAgentTurnEnding, CircleAgentWrites } from "./turnOutcomeTypes";
 import {
   AgentDecisionRunMissingError,
+  AgentRunAgentUnavailableError,
+  type AgentRunAgentUnavailableReason,
   AgentRunModelUnavailableError,
   AgentWriteAccessLostError,
 } from "./writeTypes";
@@ -57,12 +60,34 @@ const NO_MODEL_TEXT =
   "I can't reply until Maya connects a model in Settings. Mention me again after that.";
 const STALE_MODEL_TEXT =
   "I can't reply until Maya signs in to their model again in Settings. Mention me again after that.";
+const AGENT_UNAVAILABLE_TEXTS = [
+  [
+    "claudeCode",
+    "not_enabled",
+    "I can't start a Claude Code run because Claude Code isn't available in this workspace yet.",
+  ],
+  [
+    "claudeCode",
+    "not_connected",
+    "I can't start a Claude Code run until Maya connects Claude Code in Settings. Mention me again after that.",
+  ],
+  [
+    "codex",
+    "signed_out",
+    "I can't start a Codex run until Maya signs in to Codex again in Settings. Mention me again after that.",
+  ],
+  [
+    "codex",
+    "model_unavailable",
+    "I can't start a Codex run because no Codex model is available to Maya right now. Check the connection in Settings, then mention me again.",
+  ],
+] as const;
 
 type Trigger = CircleAgentOutcomeTurn["trigger"];
 
 type WriteCall =
   | { readonly method: "postReply"; readonly content: JSONContent }
-  | { readonly method: "startRun"; readonly brief: string }
+  | { readonly method: "startRun"; readonly brief: string; readonly agent: ConversationType }
   | { readonly method: "startDecision" }
   | { readonly method: "react"; readonly key: string }
   | {
@@ -99,8 +124,8 @@ const writesStub = (calls: Ref.Ref<ReadonlyArray<WriteCall>>, failures: WriteFai
       Ref.update(calls, Array.append<WriteCall>({ method: "postReply", content })).pipe(
         Effect.andThen(failWith(failures.postReply)),
       ),
-    startRun: ({ brief }) =>
-      Ref.update(calls, Array.append<WriteCall>({ method: "startRun", brief })).pipe(
+    startRun: ({ brief, agent }) =>
+      Ref.update(calls, Array.append<WriteCall>({ method: "startRun", brief, agent })).pipe(
         Effect.andThen(failWith(failures.startRun)),
       ),
     startDecision: () =>
@@ -140,14 +165,14 @@ const turnFor = (trigger: Trigger, threadRootId: string | null): CircleAgentOutc
   trigger,
 });
 
-const contextFor = (decisions: boolean): CircleAgentOutcomeContext => ({
+const contextFor = (decisions: boolean, request: string): CircleAgentOutcomeContext => ({
   member: { memberId: "member_1", userId: "user_1", orgId: "org_1", name: "Maya", timeZone: null },
   conversation: {
     postId: "post_1",
     title: "Billing migration",
     circle: { id: "circle_1", name: "Billing", slug: "billing" },
   },
-  source: { replyId: Option.some("reply_1"), text: REQUEST },
+  source: { replyId: Option.some("reply_1"), text: request },
   capabilities: { memory: true, memoryExtras: false, decisions, pin: false },
   threadBrief: THREAD_BRIEF,
   emoji: { cap: 2, usable: [], legend: "" },
@@ -177,6 +202,7 @@ interface RunOptions {
   readonly changed?: boolean;
   readonly decisions?: boolean;
   readonly failures?: WriteFailures;
+  readonly request?: string;
 }
 
 const nodeText = (node: JSONContent): string =>
@@ -202,13 +228,14 @@ const carryOut = ({
   changed = false,
   decisions = true,
   failures = {},
+  request = REQUEST,
 }: RunOptions) =>
   Effect.gen(function* () {
     const calls = yield* Ref.make<ReadonlyArray<WriteCall>>([]);
 
     const exit = yield* carryOutTurn({
       turn: turnFor(trigger, threadRootId),
-      context: contextFor(decisions),
+      context: contextFor(decisions, request),
       ending,
       actions: changed ? [readAction, changeAction] : [readAction],
     }).pipe(Effect.provide(Layer.merge(writesStub(calls, failures), prismaStub)), Effect.exit);
@@ -223,6 +250,9 @@ const carryOut = ({
       briefs: Array.filterMap(recorded, (call) =>
         call.method === "startRun" ? Option.some(call.brief) : Option.none(),
       ),
+      agents: Array.filterMap(recorded, (call) =>
+        call.method === "startRun" ? Option.some(call.agent) : Option.none(),
+      ),
       calls: recorded,
       posted: Option.map(posted, summarize),
       content: posted,
@@ -232,9 +262,13 @@ const carryOut = ({
 interface Expected {
   readonly outcome: CircleAgentTurnResult["outcome"];
   readonly failureReason?: CircleAgentTurnResult["failureReason"];
+  readonly run?: CircleAgentTurnResult["run"];
   readonly methods: ReadonlyArray<WriteCall["method"]>;
   readonly posted?: { readonly texts: ReadonlyArray<string>; readonly block: unknown };
 }
+
+const ranOn = (agent: ConversationType) =>
+  Option.some({ agent, unavailable: Option.none<AgentRunAgentUnavailableReason>() });
 
 const expectTurn = (options: RunOptions, expected: Expected) =>
   carryOut(options).pipe(
@@ -244,6 +278,7 @@ const expectTurn = (options: RunOptions, expected: Expected) =>
           Exit.succeed({
             outcome: expected.outcome,
             failureReason: expected.failureReason ?? Option.none(),
+            run: expected.run ?? Option.none(),
           }),
         );
         expect(run.methods).toEqual(expected.methods);
@@ -272,7 +307,9 @@ describe("carryOutTurn when the model staged a call", () => {
         ),
       });
 
-      expect(run.exit).toEqual(Exit.succeed({ outcome: "call", failureReason: Option.none() }));
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "call", failureReason: Option.none(), run: Option.none() }),
+      );
       expect(run.methods).toEqual(["scheduleCall", "postReply"]);
       expect(Option.getOrNull(run.posted)?.texts[0]).toBe(SCHEDULED_TEXT);
       expect(referenceBlocks(run.content)).toEqual([
@@ -299,7 +336,11 @@ describe("carryOutTurn when the model staged a call", () => {
       });
 
       expect(run.exit).toEqual(
-        Exit.succeed({ outcome: "failed", failureReason: Option.some("write_failed") }),
+        Exit.succeed({
+          outcome: "failed",
+          failureReason: Option.some("write_failed"),
+          run: Option.none(),
+        }),
       );
       expect(run.methods).toEqual(["scheduleCall", "postReply"]);
       expect(Option.getOrNull(run.posted)).toEqual({
@@ -322,7 +363,11 @@ describe("carryOutTurn when the model staged a call", () => {
       });
 
       expect(run.exit).toEqual(
-        Exit.succeed({ outcome: "failed", failureReason: Option.some("access_lost") }),
+        Exit.succeed({
+          outcome: "failed",
+          failureReason: Option.some("access_lost"),
+          run: Option.none(),
+        }),
       );
       expect(run.methods).toEqual(["scheduleCall"]);
     }),
@@ -352,11 +397,17 @@ describe("carryOutTurn when the model chose", () => {
     Effect.gen(function* () {
       const run = yield* carryOut({
         ending: reply(
-          CircleAgentChoice.StartRun({ acknowledgement: "Starting a run.", brief: "Do the work" }),
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting a run.",
+            brief: "Do the work",
+            agent: "reintersect",
+          }),
         ),
       });
 
-      expect(run.exit).toEqual(Exit.succeed({ outcome: "run", failureReason: Option.none() }));
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "run", failureReason: Option.none(), run: ranOn("reintersect") }),
+      );
       expect(run.methods).toEqual(["startRun", "postReply"]);
       expect(run.briefs).toEqual(["Do the work"]);
       expect(Option.getOrNull(run.posted)).toEqual({ texts: ["Starting a run."], block: runBlock });
@@ -372,12 +423,14 @@ describe("carryOutTurn when the model chose", () => {
             CircleAgentChoice.StartRun({
               acknowledgement: "Starting a run.",
               brief: "Do the work",
+              agent: "reintersect",
             }),
           ),
           changed: true,
         },
         {
           outcome: "run",
+          run: ranOn("reintersect"),
           methods: ["startRun", "postReply"],
           posted: { texts: ["Starting a run.", REPORT_LINE], block: runBlock },
         },
@@ -387,10 +440,17 @@ describe("carryOutTurn when the model chose", () => {
   it.effect("StartRun with a blank acknowledgement uses the fallback", () =>
     expectTurn(
       {
-        ending: reply(CircleAgentChoice.StartRun({ acknowledgement: "   ", brief: "Do the work" })),
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "   ",
+            brief: "Do the work",
+            agent: "reintersect",
+          }),
+        ),
       },
       {
         outcome: "run",
+        run: ranOn("reintersect"),
         methods: ["startRun", "postReply"],
         posted: { texts: [RUN_ACKNOWLEDGEMENT_FALLBACK], block: runBlock },
       },
@@ -403,7 +463,11 @@ describe("carryOutTurn when the model chose", () => {
       expectTurn(
         {
           ending: reply(
-            CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" }),
+            CircleAgentChoice.StartRun({
+              acknowledgement: "Starting.",
+              brief: "Work",
+              agent: "reintersect",
+            }),
           ),
           failures: {
             startRun: new AgentRunModelUnavailableError({ memberId: "member_1", reason }),
@@ -411,6 +475,7 @@ describe("carryOutTurn when the model chose", () => {
         },
         {
           outcome: "no_model",
+          run: ranOn("reintersect"),
           methods: ["startRun", "postReply"],
           posted: { texts: [NO_MODEL_TEXT], block: null },
         },
@@ -423,7 +488,11 @@ describe("carryOutTurn when the model chose", () => {
       expectTurn(
         {
           ending: reply(
-            CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" }),
+            CircleAgentChoice.StartRun({
+              acknowledgement: "Starting.",
+              brief: "Work",
+              agent: "reintersect",
+            }),
           ),
           failures: {
             startRun: new AgentRunModelUnavailableError({ memberId: "member_1", reason }),
@@ -432,6 +501,7 @@ describe("carryOutTurn when the model chose", () => {
         {
           outcome: "failed",
           failureReason: Option.some("write_failed"),
+          run: ranOn("reintersect"),
           methods: ["startRun", "postReply"],
           posted: { texts: [FAILED_REPLY], block: null },
         },
@@ -451,7 +521,11 @@ describe("carryOutTurn when the model chose", () => {
       });
 
       expect(run.exit).toEqual(
-        Exit.succeed({ outcome: "failed", failureReason: Option.some("write_failed") }),
+        Exit.succeed({
+          outcome: "failed",
+          failureReason: Option.some("write_failed"),
+          run: ranOn("reintersect"),
+        }),
       );
       expect(Option.getOrNull(run.posted)).toEqual({ texts: [FAILED_REPLY], block: null });
       expect(JSON.stringify(Option.getOrNull(run.content))).not.toContain(STALE_MODEL_TEXT);
@@ -461,7 +535,13 @@ describe("carryOutTurn when the model chose", () => {
   it.effect("StartRun whose run model cannot be used posts nothing on a follow-up", () =>
     expectTurn(
       {
-        ending: reply(CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" })),
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting.",
+            brief: "Work",
+            agent: "reintersect",
+          }),
+        ),
         trigger: "implicit",
         failures: {
           startRun: new AgentRunModelUnavailableError({
@@ -473,6 +553,7 @@ describe("carryOutTurn when the model chose", () => {
       {
         outcome: "failed",
         failureReason: Option.some("write_failed"),
+        run: ranOn("reintersect"),
         methods: ["startRun"],
       },
     ),
@@ -481,7 +562,13 @@ describe("carryOutTurn when the model chose", () => {
   it.effect("StartRun whose run model cannot be used reports the change on a follow-up", () =>
     expectTurn(
       {
-        ending: reply(CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" })),
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting.",
+            brief: "Work",
+            agent: "reintersect",
+          }),
+        ),
         trigger: "implicit",
         changed: true,
         failures: {
@@ -494,6 +581,7 @@ describe("carryOutTurn when the model chose", () => {
       {
         outcome: "failed",
         failureReason: Option.some("write_failed"),
+        run: ranOn("reintersect"),
         methods: ["startRun", "postReply"],
         posted: { texts: [REPORT_LINE], block: null },
       },
@@ -503,7 +591,13 @@ describe("carryOutTurn when the model chose", () => {
   it.effect("StartRun without a usable model after a change adds the report", () =>
     expectTurn(
       {
-        ending: reply(CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" })),
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting.",
+            brief: "Work",
+            agent: "reintersect",
+          }),
+        ),
         changed: true,
         failures: {
           startRun: new AgentRunModelUnavailableError({ memberId: "member_1", reason: "no_model" }),
@@ -511,8 +605,90 @@ describe("carryOutTurn when the model chose", () => {
       },
       {
         outcome: "no_model",
+        run: ranOn("reintersect"),
         methods: ["startRun", "postReply"],
         posted: { texts: [NO_MODEL_TEXT, REPORT_LINE], block: null },
+      },
+    ),
+  );
+
+  it.effect.each(["claudeCode", "codex"] as const)(
+    "StartRun hands the %s agent the member named to the run",
+    (agent) =>
+      Effect.gen(function* () {
+        const run = yield* carryOut({
+          ending: reply(
+            CircleAgentChoice.StartRun({
+              acknowledgement: "Starting a run.",
+              brief: "Work",
+              agent,
+            }),
+          ),
+        });
+
+        expect(run.exit).toEqual(
+          Exit.succeed({ outcome: "run", failureReason: Option.none(), run: ranOn(agent) }),
+        );
+        expect(run.agents).toEqual([agent]);
+        expect(Option.getOrNull(run.posted)).toEqual({
+          texts: ["Starting a run."],
+          block: runBlock,
+        });
+      }),
+  );
+
+  it.effect.each(AGENT_UNAVAILABLE_TEXTS)(
+    "StartRun for %s when %s posts why instead of a run",
+    ([agent, reason, text]) =>
+      Effect.gen(function* () {
+        const run = yield* carryOut({
+          ending: reply(
+            CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work", agent }),
+          ),
+          failures: {
+            startRun: new AgentRunAgentUnavailableError({ memberId: "member_1", agent, reason }),
+          },
+        });
+
+        expect(run.exit).toEqual(
+          Exit.succeed({
+            outcome: "no_model",
+            failureReason: Option.some("agent_unavailable"),
+            run: Option.some({ agent, unavailable: Option.some(reason) }),
+          }),
+        );
+        expect(run.methods).toEqual(["startRun", "postReply"]);
+        expect(run.agents).toEqual([agent]);
+        expect(Option.getOrNull(run.posted)).toEqual({ texts: [text], block: null });
+      }),
+  );
+
+  it.effect("StartRun for an unusable agent on a follow-up after a change adds the report", () =>
+    expectTurn(
+      {
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting.",
+            brief: "Work",
+            agent: "claudeCode",
+          }),
+        ),
+        trigger: "implicit",
+        changed: true,
+        failures: {
+          startRun: new AgentRunAgentUnavailableError({
+            memberId: "member_1",
+            agent: "claudeCode",
+            reason: "not_connected",
+          }),
+        },
+      },
+      {
+        outcome: "no_model",
+        failureReason: Option.some("agent_unavailable"),
+        run: Option.some({ agent: "claudeCode", unavailable: Option.some("not_connected") }),
+        methods: ["startRun", "postReply"],
+        posted: { texts: [AGENT_UNAVAILABLE_TEXTS[1][2], REPORT_LINE], block: null },
       },
     ),
   );
@@ -521,7 +697,9 @@ describe("carryOutTurn when the model chose", () => {
     Effect.gen(function* () {
       const run = yield* carryOut({ ending: reply(CircleAgentChoice.StartDecision()) });
 
-      expect(run.exit).toEqual(Exit.succeed({ outcome: "decision", failureReason: Option.none() }));
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "decision", failureReason: Option.none(), run: Option.none() }),
+      );
       expect(run.methods).toEqual(["startDecision", "postReply"]);
       expect(Option.getOrNull(run.content)).toEqual({
         type: "doc",
@@ -563,6 +741,7 @@ describe("carryOutTurn when the model chose something it was not offered", () =>
       {
         outcome: "handoff",
         failureReason: Option.some("invalid_outcome"),
+        run: ranOn("reintersect"),
         methods: ["startRun", "postReply"],
         posted: { texts: [HANDOFF_ACKNOWLEDGEMENT], block: runBlock },
       },
@@ -593,7 +772,11 @@ describe("carryOutTurn when the model chose something it was not offered", () =>
       const run = yield* carryOut({ ending: reply(CircleAgentChoice.StayQuiet()) });
 
       expect(run.exit).toEqual(
-        Exit.succeed({ outcome: "handoff", failureReason: Option.some("invalid_outcome") }),
+        Exit.succeed({
+          outcome: "handoff",
+          failureReason: Option.some("invalid_outcome"),
+          run: ranOn("reintersect"),
+        }),
       );
       expect(run.methods).toEqual(["startRun", "postReply"]);
       expect(run.briefs).toEqual([REQUEST]);
@@ -608,14 +791,63 @@ describe.each(["Exhausted", "Silent"] as const)("carryOutTurn when the loop was 
     Effect.gen(function* () {
       const run = yield* carryOut({ ending });
 
-      expect(run.exit).toEqual(Exit.succeed({ outcome: "handoff", failureReason: Option.none() }));
+      expect(run.exit).toEqual(
+        Exit.succeed({
+          outcome: "handoff",
+          failureReason: Option.none(),
+          run: ranOn("reintersect"),
+        }),
+      );
       expect(run.methods).toEqual(["startRun", "postReply"]);
       expect(run.briefs).toEqual([REQUEST]);
+      expect(run.agents).toEqual(["reintersect"]);
       expect(Option.getOrNull(run.posted)).toEqual({
         texts: [HANDOFF_ACKNOWLEDGEMENT],
         block: runBlock,
       });
     }),
+  );
+
+  it.effect.each([
+    ["Have Claude Code fix the retry job", "claudeCode"],
+    ["Put claude-code on the retry job", "claudeCode"],
+    ["Ask CODEX to fix the retry job", "codex"],
+    ["Fix the retry job", "reintersect"],
+    ["Should Claude Code or Codex fix the retry job", "reintersect"],
+    ["Fix the retry job in the codexes repo", "reintersect"],
+  ] as const)("on a mention saying %s hands the run to %s", ([request, agent]) =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({ ending, request });
+
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "handoff", failureReason: Option.none(), run: ranOn(agent) }),
+      );
+      expect(run.briefs).toEqual([request]);
+      expect(run.agents).toEqual([agent]);
+    }),
+  );
+
+  it.effect("on a mention naming an agent that cannot be used posts why", () =>
+    expectTurn(
+      {
+        ending,
+        request: "Get Codex to fix the retry job",
+        failures: {
+          startRun: new AgentRunAgentUnavailableError({
+            memberId: "member_1",
+            agent: "codex",
+            reason: "signed_out",
+          }),
+        },
+      },
+      {
+        outcome: "no_model",
+        failureReason: Option.some("agent_unavailable"),
+        run: Option.some({ agent: "codex", unavailable: Option.some("signed_out") }),
+        methods: ["startRun", "postReply"],
+        posted: { texts: [AGENT_UNAVAILABLE_TEXTS[2][2]], block: null },
+      },
+    ),
   );
 
   it.effect("on a mention after a change reports and starts no run", () =>
@@ -804,12 +1036,19 @@ describe("carryOutTurn when a write fails", () => {
   it.effect("records lost access after starting a run", () =>
     expectTurn(
       {
-        ending: reply(CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" })),
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting.",
+            brief: "Work",
+            agent: "reintersect",
+          }),
+        ),
         failures: { postReply: accessLost },
       },
       {
         outcome: "failed",
         failureReason: Option.some("access_lost"),
+        run: ranOn("reintersect"),
         methods: ["startRun", "postReply"],
         posted: { texts: ["Starting."], block: runBlock },
       },
@@ -868,7 +1107,9 @@ describe("carryOutTurn reactions", () => {
     Effect.gen(function* () {
       const run = yield* carryOut({ ending: reply(CircleAgentChoice.React({ key: "👍" })) });
 
-      expect(run.exit).toEqual(Exit.succeed({ outcome: "reaction", failureReason: Option.none() }));
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "reaction", failureReason: Option.none(), run: Option.none() }),
+      );
       expect(run.calls).toEqual([{ method: "react", key: "👍" }]);
     }),
   );
@@ -904,7 +1145,9 @@ describe("carryOutTurn chats", () => {
         ending: reply(CircleAgentChoice.StartChat({ message: LONG_ANSWER, origin: "converted" })),
       });
 
-      expect(run.exit).toEqual(Exit.succeed({ outcome: "chat", failureReason: Option.none() }));
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "chat", failureReason: Option.none(), run: Option.none() }),
+      );
       expect(run.calls[0]).toEqual({
         method: "startChat",
         threadRootId: THREAD_ROOT_ID,

@@ -1,6 +1,7 @@
 import type { AgentUIMessage, WebSearchSource } from "@reintersect/background-jobs/ai";
 import type { TranscriptSummary, TranscriptTiming } from "@reintersect/database/agentTranscript";
 import type { ChatStatus } from "ai";
+import type { HarnessToolTimings } from "$lib/components/agents/harness/types";
 import type { LiveChainPatch, LiveItem, LiveTurns } from "$lib/components/agents/live";
 import type {
   AgentEventRow,
@@ -29,6 +30,7 @@ export interface TurnView {
   readonly message: AssistantMessageRow | undefined;
   readonly summary: TranscriptSummary | undefined;
   readonly timing: TranscriptTiming | undefined;
+  readonly toolTiming?: HarnessToolTimings;
   readonly startedAt: number | undefined;
   readonly revealPending: boolean;
   readonly streaming: boolean;

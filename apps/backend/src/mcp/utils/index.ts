@@ -4,6 +4,7 @@ export * from "./guarded";
 export * from "./jsonRpcError";
 export * from "./observeHandshake";
 export * from "./readJsonRpcMessages";
+export * from "./recallTokenPrincipal";
 export * from "./recordActivity";
 export * from "./reservedParameters";
 export * from "./resolvePrincipal";

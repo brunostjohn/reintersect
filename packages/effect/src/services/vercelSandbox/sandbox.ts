@@ -1,4 +1,5 @@
 import type {
+  HarnessSandboxSessionOptions,
   VercelSandboxCommandOptions,
   VercelSandboxCommandResult,
   VercelSandboxCredentials,
@@ -9,15 +10,24 @@ import type {
 } from "./types";
 import { Buffer } from "node:buffer";
 import { Sandbox as SdkSandbox } from "@vercel/sandbox";
-import { Clock, Duration, Effect, Redacted, Ref } from "effect";
+import { Array, Clock, Duration, Effect, Redacted, Ref } from "effect";
 import { VercelSandboxCommand } from "./command";
 import { decodeFileListing, fileListingCommand } from "./fileListing";
+import { makeHarnessSandboxSession } from "./harnessSession";
+import { clearCredentialRules } from "./networkPolicy";
 import { vercelSandboxFiles } from "./sandboxFiles";
 import { vercelSandboxSdkEffect } from "./sdk";
 
 const MINIMUM_TIMEOUT_EXTENSION_MS = 60_000;
 
 type VercelSandboxFiles = ReturnType<typeof vercelSandboxFiles>;
+
+const exposedPorts = (sandbox: SdkSandbox) =>
+  vercelSandboxSdkEffect({
+    operation: "sandbox.routes",
+    resourceId: sandbox.name,
+    try: () => Promise.resolve(sandbox.routes.map(({ port }) => port)),
+  });
 
 const result = async (
   command: Awaited<ReturnType<SdkSandbox["runCommand"]>>,
@@ -104,18 +114,42 @@ export class VercelSandboxInstance {
       ),
     );
 
-  readonly updatePorts = Effect.fn("vercelSandbox.instance.updatePorts")(
-    (ports: ReadonlyArray<number>) =>
-      Ref.get(this.sandbox).pipe(
-        Effect.flatMap((sandbox) =>
-          vercelSandboxSdkEffect({
-            operation: "sandbox.updatePorts",
-            resourceId: sandbox.name,
-            try: (signal) => sandbox.update({ ports: [...ports] }, { signal }),
-          }),
-        ),
-      ),
-  );
+  readonly ensurePorts = Effect.fn("vercelSandbox.instance.ensurePorts")(function* (
+    this: VercelSandboxInstance,
+    ports: ReadonlyArray<number>,
+  ) {
+    const sandbox = yield* Ref.get(this.sandbox);
+
+    const exposed = yield* exposedPorts(sandbox);
+    if (Array.isEmptyReadonlyArray(Array.difference(ports, exposed))) return;
+
+    yield* vercelSandboxSdkEffect({
+      operation: "sandbox.updatePorts",
+      resourceId: sandbox.name,
+      try: (signal) => sandbox.update({ ports: Array.union(exposed, ports) }, { signal }),
+    });
+
+    const updated = yield* exposedPorts(sandbox);
+    if (Array.isEmptyReadonlyArray(Array.difference(ports, updated))) return;
+
+    const refreshed = yield* vercelSandboxSdkEffect({
+      operation: "sandbox.refreshRoutes",
+      resourceId: sandbox.name,
+      try: (signal) =>
+        SdkSandbox.get({ ...this.credentials, name: sandbox.name, resume: false, signal }),
+    });
+
+    yield* Ref.set(this.sandbox, refreshed);
+  });
+
+  readonly harnessSession = Effect.fn("vercelSandbox.instance.harnessSession")(function* (
+    this: VercelSandboxInstance,
+    options: HarnessSandboxSessionOptions,
+  ) {
+    const sandbox = yield* Ref.get(this.sandbox);
+
+    return yield* makeHarnessSandboxSession(sandbox, options);
+  });
 
   get start() {
     return Effect.gen(this, function* () {
@@ -155,6 +189,10 @@ export class VercelSandboxInstance {
 
   get commitLease() {
     return Ref.set(this.leaseCommitted, true);
+  }
+
+  get clearCredentialRules() {
+    return Ref.get(this.sandbox).pipe(Effect.flatMap(clearCredentialRules));
   }
 
   readonly extendTimeout = Effect.fn("vercelSandbox.instance.extendTimeout")(function* (

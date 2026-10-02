@@ -11,7 +11,7 @@
   interface Props {
     output: CommandOutput;
     chunks: ReadonlyArray<CommandOutputChunk>;
-    elapsedMs: number;
+    elapsedMs?: number;
     conversationId?: string;
     onStop?: (commandId: string) => void;
     onSendInput?: (commandId: string) => void;
@@ -24,6 +24,7 @@
   let inputOpen = $state(false);
 
   const running = $derived(isCommandRunning(output.status));
+  const controllable = $derived(running && !output.detached);
   const outputText = $derived.by(() => {
     if (chunks.length > 0) return "";
     if (output.output) return output.output;
@@ -105,7 +106,9 @@
       {#if running}
         <span class="bg-brand-400 size-1.5 rounded-full motion-safe:animate-pulse"></span>
       {/if}
-      {formatElapsed(elapsedMs)}
+      {#if elapsedMs !== undefined}
+        {formatElapsed(elapsedMs)}
+      {/if}
     </span>
   </div>
 
@@ -129,12 +132,12 @@
     </p>
   {/if}
 
-  {#if (output.modelOutputTruncated && !conversationId) || (running && (conversationId || onStop || onSendInput))}
+  {#if (output.modelOutputTruncated && !conversationId) || (controllable && (conversationId || onStop || onSendInput))}
     <div class="flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2 text-[11px]">
       {#if output.modelOutputTruncated && !conversationId}
         <span class="text-zinc-400">{m.agents_activity_command_output_truncated()}</span>
       {/if}
-      {#if running && (conversationId || onSendInput)}
+      {#if controllable && (conversationId || onSendInput)}
         <button
           type="button"
           class="ml-auto text-zinc-300 hover:text-white"
@@ -143,7 +146,7 @@
           {m.agents_activity_command_send_input()}
         </button>
       {/if}
-      {#if running && (conversationId || onStop)}
+      {#if controllable && (conversationId || onStop)}
         <button
           type="button"
           class="text-red-300 hover:text-red-200"

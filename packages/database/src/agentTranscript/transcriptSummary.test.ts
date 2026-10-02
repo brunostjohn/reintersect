@@ -2,6 +2,10 @@ import type { TranscriptPart } from "./types.ts";
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_VARIANTS,
+  HARNESS_CLAUDE_ACTIVITY_PARTS,
+  HARNESS_CLAUDE_TURN_PARTS,
+  HARNESS_CODEX_TURN_PARTS,
+  HARNESS_PENDING_MULTI_SELECT_PART,
   multiChoicePart,
   pendingChoiceMessage,
   pendingConnectMessage,
@@ -224,6 +228,62 @@ const ATTACHED_TURN = parts(
     text: '<FileDownload label="Chart" attachmentId="file_2" /> <VideoMoment assetId="video_2" time="4" /> <Image attachmentId="file_3" /> <FileDownload attachmentId="file_1" />',
   },
 );
+
+const CLAUDE_TURN = parts(...HARNESS_CLAUDE_TURN_PARTS);
+
+const CODEX_TURN = parts(...HARNESS_CODEX_TURN_PARTS);
+
+const CLAUDE_ACTIVITY = parts(...HARNESS_CLAUDE_ACTIVITY_PARTS);
+
+const harnessTool = (type: string, toolCallId: string, input: unknown) => ({
+  type,
+  toolCallId,
+  state: "output-available",
+  input,
+  output: {},
+  providerExecuted: true,
+});
+
+const mcpTool = (toolCallId: string, state: string) => ({
+  type: "dynamic-tool",
+  toolName: "mcp__linear__list_issues",
+  toolCallId,
+  state,
+  input: { team: "ENG" },
+  ...(state === "output-available" ? { output: { issues: [] } } : {}),
+  providerExecuted: true,
+});
+
+const RESEARCH_TURN = parts(
+  { type: "step-start", startedAt: 1000 },
+  harnessTool("tool-webSearch", "search-1", { query: "sandbox network policy" }),
+  harnessTool("tool-Task", "task-1", { description: "Read the docs" }),
+  execute("exec-1", ["COMPOSIO_SEARCH_WEB"]),
+  { type: "text", state: "done", text: "Found the policy." },
+  { type: "step-start", startedAt: 4000 },
+  harnessTool("tool-Agent", "agent-1", { description: "Check the egress rules" }),
+  harnessTool("tool-webSearch", "search-2", { query: "sandbox egress" }),
+  harnessTool("tool-webSearch", "search-3", { query: "sandbox credentials" }),
+  harnessTool("tool-TaskOutput", "output-1", { task_id: "agent-1" }),
+);
+
+const MCP_TURN = parts(
+  { type: "step-start", startedAt: 1000 },
+  { type: "reasoning", state: "done", text: "**Checking Linear**" },
+  mcpTool("mcp-1", "output-available"),
+  mcpTool("mcp-2", "input-available"),
+);
+
+const activityAt = (messageParts: readonly TranscriptPart[], partIndex: number) => ({
+  partIndex,
+  preview: projectItemPreview({
+    partIndex,
+    stepIndex: 0,
+    segmentAnchor: 0,
+    hidden: false,
+    part: messageParts[partIndex] as TranscriptPart,
+  }),
+});
 
 describe("summarizeTranscript", () => {
   it("lists the multiple-choice prompt that waits on the user with its full input", () => {
@@ -527,9 +587,115 @@ describe("summarizeTranscript", () => {
     { name: "facts", parts: FACTS_TURN },
     { name: "pendingChoice", parts: parts(...pendingChoiceMessage().parts) },
     { name: "pendingConnect", parts: parts(...pendingConnectMessage().parts) },
+    { name: "claudeTurn", parts: CLAUDE_TURN },
+    { name: "codexTurn", parts: CODEX_TURN },
+    { name: "claudeActivity", parts: CLAUDE_ACTIVITY },
+    { name: "research", parts: RESEARCH_TURN },
+    { name: "mcp", parts: MCP_TURN },
   ])("keeps the $name summary plain data", ({ parts: messageParts }) => {
     const summary = summarize(messageParts);
 
     expect(JSON.parse(JSON.stringify(summary))).toStrictEqual(summary);
+  });
+});
+
+describe("summarizeTranscript over harness turns", () => {
+  it("merges the subagent and native web search counts of every chain", () => {
+    const summary = summarize(RESEARCH_TURN);
+
+    expect(summary.chainCount).toBe(2);
+    expect(summary.facts).toStrictEqual({
+      toolCalls: [{ slug: "COMPOSIO_SEARCH_WEB", count: 1 }],
+      connectedSlugs: [],
+      questionCount: 0,
+      subagentCount: 2,
+      webSearchCount: 3,
+    });
+  });
+
+  it("counts the background subagent of a chain that holds only harness steps", () => {
+    expect(summarize(CLAUDE_ACTIVITY).facts).toStrictEqual({
+      toolCalls: [],
+      connectedSlugs: [],
+      questionCount: 0,
+      subagentCount: 1,
+    });
+  });
+
+  it.each([
+    { name: "Claude Code", parts: CLAUDE_TURN },
+    { name: "Codex", parts: CODEX_TURN },
+  ])("leaves both counts off a $name turn that ran neither", ({ parts: messageParts }) => {
+    expect(summarize(messageParts).facts).toStrictEqual({
+      toolCalls: [],
+      connectedSlugs: [],
+      questionCount: 0,
+    });
+  });
+
+  it("lists a pending harness multi-select question with its full input", () => {
+    const { input } = HARNESS_PENDING_MULTI_SELECT_PART as { input: unknown };
+
+    expect(
+      summarize(parts({ type: "step-start" }, HARNESS_PENDING_MULTI_SELECT_PART))
+        .pendingClientTools,
+    ).toStrictEqual([{ toolCallId: "call_fixture_question_1", type: "tool-multiChoice", input }]);
+    expect(input).toMatchObject({ questions: [{}, { multiSelect: true }] });
+  });
+
+  it("describes a Claude Code turn by its last settled harness step", () => {
+    const { latestActivity } = summarize(CLAUDE_TURN);
+
+    expect(latestActivity).toStrictEqual(activityAt(CLAUDE_TURN, 15));
+    expect(latestActivity?.preview).toMatchObject({
+      type: "tool-bash",
+      toolCallId: "toolu_01MvxevFiVvjsNQ4okTBb77w",
+      state: "output-available",
+    });
+  });
+
+  it("describes a Codex turn by its last settled harness step", () => {
+    const { latestActivity } = summarize(CODEX_TURN);
+
+    expect(latestActivity).toStrictEqual(activityAt(CODEX_TURN, 12));
+    expect(latestActivity?.preview).toMatchObject({
+      type: "tool-bash",
+      toolCallId: "call_0KOKqCSzdcsZu4ThmvMuoHMH",
+    });
+  });
+
+  it("passes over quiet harness tools and reads of the agent's own output", () => {
+    expect(summarize(CLAUDE_TURN.slice(0, 12)).latestActivity).toStrictEqual(
+      activityAt(CLAUDE_TURN, 8),
+    );
+    expect(summarize(CLAUDE_ACTIVITY).latestActivity).toStrictEqual(activityAt(CLAUDE_ACTIVITY, 2));
+  });
+
+  it("takes a settled MCP dynamic tool as the latest activity, but not one still running", () => {
+    const { latestActivity } = summarize(MCP_TURN);
+
+    expect(latestActivity).toStrictEqual(activityAt(MCP_TURN, 2));
+    expect(latestActivity?.preview).toMatchObject({
+      type: "dynamic-tool",
+      toolName: "mcp__linear__list_issues",
+      toolCallId: "mcp-1",
+      state: "output-available",
+    });
+  });
+
+  it("keeps a Codex file notice as the latest activity even though its patch already showed it", () => {
+    const turn = CODEX_TURN.slice(0, 4);
+    const { latestActivity } = summarize(turn);
+
+    expect(foldAssistantTranscript(turn).items.at(-1)).toMatchObject({
+      partIndex: 3,
+      hidden: true,
+    });
+    expect(latestActivity).toStrictEqual(activityAt(turn, 3));
+    expect(latestActivity?.preview).toMatchObject({
+      type: "dynamic-tool",
+      toolName: "fileChange",
+      state: "output-available",
+    });
   });
 });

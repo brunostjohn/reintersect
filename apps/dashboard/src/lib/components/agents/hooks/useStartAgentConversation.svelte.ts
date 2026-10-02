@@ -84,6 +84,7 @@ export const useStartAgentConversation = ({
     const conversationId = createId();
     const { start: args, receipt } = buildStartGenerationArgs({
       conversationId,
+      conversationType: "reintersect",
       content: plainTextDoc(trimmed),
       model,
       attachmentIds: [],

@@ -29,7 +29,11 @@ const [file, args, environment] =
   mode === "pty"
     ? [
         "script",
-        ["-qfec", `/bin/sh -lc ${shellQuote(command)}`, "/dev/null"],
+        [
+          "-qfec",
+          `stty cols 120 rows 40 2>/dev/null; /bin/sh -lc ${shellQuote(command)}`,
+          "/dev/null",
+        ],
         {
           ...childEnvironment,
           TERM: childEnvironment.TERM ?? "xterm-256color",

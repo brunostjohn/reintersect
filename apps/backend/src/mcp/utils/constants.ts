@@ -15,6 +15,8 @@ export const SUPPORTED_MCP_PROTOCOL_VERSIONS: ReadonlyArray<string> = [
 
 export const READ_ONLY_API_KEY_MESSAGE =
   "This API key is read-only. Create a key with read-write access under Settings → Developer → API keys to use this tool.";
+export const TOOL_NOT_ALLOWED_MESSAGE =
+  "This connection is limited to specific tools and cannot call this one.";
 export const MISSING_CAPABILITY_TOOL_TITLE = "Get More Tools";
 
 export const MISSING_CAPABILITY_STATUS = {

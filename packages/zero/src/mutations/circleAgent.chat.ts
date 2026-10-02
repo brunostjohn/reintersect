@@ -145,6 +145,7 @@ export const circleAgentChatMutators = {
         memberId: ctx.memberId,
         organizationId: ctx.orgId,
         purpose: "chat",
+        conversationType: "reintersect",
         title,
         initiatedFromPostId: post.id,
         initiatedFromReplyId: threadRootId,

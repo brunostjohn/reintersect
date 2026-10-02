@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 
 export const PREVIEW_GATEWAY_PORT = 3199;
+export const HARNESS_BRIDGE_PORT = 3198;
+export const SANDBOX_EXPOSED_PORTS = [PREVIEW_GATEWAY_PORT, HARNESS_BRIDGE_PORT] as const;
 export const PREVIEW_CONTROL_CONTRACT_VERSION = 1;
 export const PREVIEW_IDLE_LEASE_MS = 30 * 60 * 1000;
 export const PREVIEW_MAX_SESSION_MS = 8 * 60 * 60 * 1000;
@@ -13,7 +15,14 @@ export const PREVIEW_VIEWER_HEADER = "X-Reintersect-Preview-Viewer";
 export const PREVIEW_GRANT_COOKIE_SUFFIX = "preview_grant";
 export const PREVIEW_GRANT_REFRESH_MS = 15 * 1000;
 
-export const PREVIEW_RESERVED_PORTS = [PREVIEW_GATEWAY_PORT, 2019, 22, 2375, 2376] as const;
+export const PREVIEW_RESERVED_PORTS = [
+  PREVIEW_GATEWAY_PORT,
+  HARNESS_BRIDGE_PORT,
+  2019,
+  22,
+  2375,
+  2376,
+] as const;
 
 export const PREVIEW_ROOTS = {
   production: "previews.reintersect.com",

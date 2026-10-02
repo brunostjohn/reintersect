@@ -26,6 +26,7 @@ export const aiClientMutators = {
   ...aiLimitScheduleClientMutators,
 };
 
+export { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
 export {
   areAttachmentsFinalizedFor,
   isFinalizedAttachmentFor,

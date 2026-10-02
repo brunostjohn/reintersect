@@ -10,6 +10,7 @@ import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zer
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, HashSet, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
+import { guardAgentRollout } from "./agentRollout.ts";
 import { AgentUserContentSchema } from "./contentSchemas.ts";
 import {
   claimCallDoIt,
@@ -27,7 +28,10 @@ export const aiExecuteServerMutators = {
       ...ExecutePostArgsSchema.fields,
       note: Schema.optional(AgentUserContentSchema),
     }),
-    Effect.fn("ai.executePost.server")(function* ({ args: { note, call, ...args }, ctx }) {
+    Effect.fn("ai.executePost.server")(function* ({
+      args: { note, call, conversationType = "reintersect", ...args },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
       const scheduleJob = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
@@ -81,6 +85,8 @@ export const aiExecuteServerMutators = {
         ),
       );
 
+      yield* guardAgentRollout({ conversationType, orgId: ctx.orgId, userId: ctx.userId });
+
       yield* validateModelSelection({
         modelProvider: args.modelProvider,
         userId: ctx.userId,
@@ -102,7 +108,7 @@ export const aiExecuteServerMutators = {
       );
 
       yield* aiExecuteClientMutators.executePost.effect({
-        args: { ...args, note: validatedNote, call },
+        args: { ...args, conversationType, note: validatedNote, call },
         ctx,
       });
 
@@ -162,6 +168,7 @@ export const aiExecuteServerMutators = {
             payload: {
               memberId: ctx.memberId,
               chatId: args.conversationId,
+              conversationType,
               modelProvider: args.modelProvider,
               modelId: args.modelId,
               streamId: args.streamId,
@@ -181,6 +188,7 @@ export const aiExecuteServerMutators = {
           resource_count: resourceCount,
           linked_post_count: HashSet.size(linkedPostIds),
           call_id: call?.callId ?? null,
+          agent_kind: conversationType,
         }),
         ...Option.match(callDoIt, {
           onNone: () => [],

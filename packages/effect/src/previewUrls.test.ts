@@ -52,7 +52,7 @@ describe("preview hostnames", () => {
     expect(isPreviewHostname(options.root, options.root)).toBe(false);
   });
 
-  it.each([22, 2019, 2375, 2376, 3199, 0, 65_536, 3000.5])(
+  it.each([22, 2019, 2375, 2376, 3198, 3199, 0, 65_536, 3000.5])(
     "rejects management or invalid port %s",
     (port) => {
       expect(Schema.is(PreviewPort)(port)).toBe(false);

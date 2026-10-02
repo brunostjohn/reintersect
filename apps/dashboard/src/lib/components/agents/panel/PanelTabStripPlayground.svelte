@@ -26,6 +26,8 @@
   const core = { conversationId: STORY_CONVERSATION_ID, canWrite: true };
   const panel = new ConversationPanelState({
     conversationId: () => core.conversationId,
+    conversationType: () => "claudeCode",
+    activityEnabled: () => true,
     canWrite: () => core.canWrite,
   });
 

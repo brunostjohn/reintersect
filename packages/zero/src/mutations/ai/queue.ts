@@ -13,6 +13,7 @@ import {
   resolveAppendPosition,
   resolveBetweenPosition,
 } from "#mutations/position";
+import { guardAgentModel, guardCapability } from "./agentLock.ts";
 import { upsertMessageAttachments } from "./attachments.ts";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
@@ -328,6 +329,7 @@ export const aiQueueClientMutators = {
         assistantEventId,
         participantId,
         startedAt,
+        conversationType,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -351,17 +353,24 @@ export const aiQueueClientMutators = {
 
       yield* Effect.if(isGenerationActive(conversation, now), {
         onTrue: () =>
-          insertSteerRows({
-            conversationId,
-            memberId: ctx.memberId,
-            queueRowId,
-            eventId,
-            sortPath: eventId,
-            userMessage,
-            attachmentIds,
-            participantId,
-            conversation,
-            now,
+          Effect.gen(function* () {
+            yield* guardCapability({
+              conversationType: conversation.conversationType,
+              capability: "steer",
+            });
+
+            yield* insertSteerRows({
+              conversationId,
+              memberId: ctx.memberId,
+              queueRowId,
+              eventId,
+              sortPath: eventId,
+              userMessage,
+              attachmentIds,
+              participantId,
+              conversation,
+              now,
+            });
           }),
         onFalse: () =>
           aiGenerationClientMutators.startGeneration.effect({
@@ -373,6 +382,7 @@ export const aiQueueClientMutators = {
               assistantEventId,
               participantId,
               startedAt,
+              conversationType,
               modelProvider,
               modelId,
               reasoningEffort,
@@ -433,6 +443,11 @@ export const aiQueueClientMutators = {
         Effect.if(isGenerationActive(conversation, now), {
           onTrue: () =>
             Effect.gen(function* () {
+              yield* guardCapability({
+                conversationType: conversation.conversationType,
+                capability: "steer",
+              });
+
               yield* upsertParticipant({ conversationId, memberId, participantId, now });
 
               yield* tx.mutate.memberAgentConversationUserMessage.upsert({
@@ -477,6 +492,11 @@ export const aiQueueClientMutators = {
             }),
           onFalse: () =>
             Effect.gen(function* () {
+              yield* guardAgentModel({
+                conversationType: conversation.conversationType,
+                modelProvider,
+              });
+
               yield* tx.mutate.memberAgentConversationQueuedMessage.update({
                 id: queuedMessageId,
                 status: "Consumed",

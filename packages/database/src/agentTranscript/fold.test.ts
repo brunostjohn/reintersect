@@ -2,12 +2,17 @@ import type { FoldBoundary, TranscriptFold, TranscriptPart, TranscriptStepFold }
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_VARIANTS,
+  HARNESS_CLAUDE_ACTIVITY_PARTS,
+  HARNESS_CLAUDE_TURN_PARTS,
+  HARNESS_CODEX_TURN_PARTS,
+  HARNESS_PENDING_MULTI_SELECT_PART,
   pendingChoiceMessage,
   pendingConnectMessage,
 } from "#agentFixtures/index";
 import { assembleAssistantParts } from "./assemble.ts";
 import { foldAssistantTranscript, foldStep } from "./fold.ts";
 import { isChainPart } from "./parts.ts";
+import { transcriptRows } from "./rows.ts";
 
 const parts = (...values: unknown[]) => values as TranscriptPart[];
 
@@ -83,6 +88,27 @@ const editFile = (toolCallId: string, changes: unknown[]) => ({
   state: "output-available",
   toolCallId,
   output: { summary: "Edited files", changes },
+});
+
+const UPDATE_PATCH = "*** Begin Patch\n*** Update File: src/a.ts\n@@\n-a\n+b\n*** End Patch\n";
+
+const applyPatch = (toolCallId: string, input: string, state = "output-available") => ({
+  type: "tool-apply_patch",
+  toolCallId,
+  state,
+  input,
+  ...(state === "output-available" ? { output: "Exit code: 0\n" } : {}),
+  providerExecuted: true,
+});
+
+const fileChange = (toolCallId: string, event: string, path: string) => ({
+  type: "dynamic-tool",
+  toolName: "fileChange",
+  toolCallId,
+  state: "output-available",
+  input: { event, path },
+  output: { event, path },
+  providerExecuted: true,
 });
 
 const GOLDEN = {
@@ -351,6 +377,91 @@ const GOLDEN = {
       state: "input-available",
       toolCallId: "file",
       input: { path: "src/index.ts" },
+    },
+  ),
+  codexCoverage: parts(
+    { type: "step-start", startedAt: 1000 },
+    fileChange("early", "modify", "src/a.ts"),
+    applyPatch("patch-1", UPDATE_PATCH),
+    fileChange("covered", "modify", "/reintersect/sandbox/src/a.ts"),
+    fileChange("other-file", "modify", "src/b.ts"),
+    fileChange("other-event", "delete", "src/a.ts"),
+    applyPatch("patch-2", UPDATE_PATCH),
+    fileChange("covered-again", "modify", "./src/a.ts"),
+  ),
+  streamingPatch: parts(
+    { type: "step-start", startedAt: 1000 },
+    applyPatch("patch-1", "*** Begin Patch\n*** Update File: src/a.t", "input-streaming"),
+    fileChange("change", "modify", "src/a.t"),
+  ),
+  harnessOnly: parts(
+    { type: "step-start", startedAt: 1000 },
+    {
+      type: "tool-bash",
+      state: "output-available",
+      toolCallId: "bash-1",
+      input: { command: "pnpm test" },
+      output: { exitCode: 0, output: "", status: "completed" },
+      providerExecuted: true,
+    },
+  ),
+  quietOnly: parts(
+    { type: "step-start", startedAt: 1000 },
+    {
+      type: "tool-ToolSearch",
+      state: "output-available",
+      toolCallId: "search-1",
+      input: { query: "select:WebFetch" },
+      output: { matches: ["WebFetch"] },
+      providerExecuted: true,
+    },
+  ),
+  harnessTodos: parts(
+    { type: "step-start", startedAt: 1000 },
+    {
+      type: "tool-TaskCreate",
+      state: "output-available",
+      toolCallId: "task-create",
+      input: { subject: "Add jitter" },
+      output: { task: { id: "1", subject: "Add jitter" } },
+      providerExecuted: true,
+    },
+    {
+      type: "tool-TaskList",
+      state: "output-available",
+      toolCallId: "task-list",
+      input: {},
+      output: { tasks: [{ subject: "Add jitter", status: "in_progress" }] },
+      providerExecuted: true,
+    },
+    {
+      type: "tool-TaskUpdate",
+      state: "input-available",
+      toolCallId: "task-update",
+      input: { taskId: "1", status: "completed" },
+      providerExecuted: true,
+    },
+    {
+      type: "tool-update_plan",
+      state: "input-streaming",
+      toolCallId: "plan-streaming",
+      input: { plan: [{ step: "Read" }] },
+      providerExecuted: true,
+    },
+    {
+      type: "tool-update_plan",
+      state: "input-available",
+      toolCallId: "plan-ready",
+      input: { plan: [{ step: "Read the parser", status: "in_progress" }] },
+      providerExecuted: true,
+    },
+    {
+      type: "tool-update_plan",
+      state: "output-available",
+      toolCallId: "plan-unreadable",
+      input: { steps: [] },
+      output: "Plan updated",
+      providerExecuted: true,
     },
   ),
 };
@@ -811,15 +922,142 @@ describe("foldStep", () => {
   });
 });
 
+describe("harness parts", () => {
+  const hiddenToolCalls = (messageParts: readonly TranscriptPart[]) =>
+    foldAssistantTranscript(messageParts).items.flatMap(({ hidden, part }) =>
+      hidden && "toolCallId" in part ? [part.toolCallId] : [],
+    );
+
+  it("shows every Claude Code step except the tool search", () => {
+    expect(hiddenToolCalls(HARNESS_CLAUDE_TURN_PARTS)).toStrictEqual([
+      "toolu_01As46UsAjSoVvp66SFAzzvr",
+    ]);
+  });
+
+  it("shows every Codex step and hides only the file notices its patches already showed", () => {
+    expect(hiddenToolCalls(HARNESS_CODEX_TURN_PARTS)).toStrictEqual([
+      "harness-file-change-1ceBXabnVr2VAhVw",
+      "harness-file-change-QOrupEC47KuKtiAp",
+    ]);
+    expect(
+      foldAssistantTranscript(HARNESS_CODEX_TURN_PARTS).boundary.fileChangeFingerprints,
+    ).toStrictEqual(["patch:create:spike-notes.md", "patch:modify:spike-notes.md"]);
+  });
+
+  it("shows the background command and subagent but not the read of its own output", () => {
+    expect(hiddenToolCalls(HARNESS_CLAUDE_ACTIVITY_PARTS)).toStrictEqual([
+      "toolu_01KTAGM8ZRqWjYTyVGSXHR96",
+    ]);
+  });
+
+  it("shows a pending multi-select question in the chain", () => {
+    const transcript = foldAssistantTranscript(
+      parts({ type: "step-start", startedAt: 1000 }, HARNESS_PENDING_MULTI_SELECT_PART),
+    );
+
+    expect(outline(transcript)).toStrictEqual(["chain:0"]);
+    expect(shownIn(transcript, 0)).toStrictEqual([1]);
+  });
+
+  it("hides a file notice only after a patch that covers its event and file", () => {
+    const transcript = foldAssistantTranscript(GOLDEN.codexCoverage);
+
+    expect(shownIn(transcript, 0)).toStrictEqual([1, 2, 4, 5, 6]);
+    expect(transcript.items[3]).toMatchObject({ partIndex: 3, hidden: true });
+    expect(transcript.items[7]).toMatchObject({ partIndex: 7, hidden: true });
+    expect(transcript.items[3]).not.toHaveProperty("displayPart");
+    expect(transcript.boundary.fileChangeFingerprints).toStrictEqual(["patch:modify:src/a.ts"]);
+  });
+
+  it("carries patch coverage across the fold boundary", () => {
+    const prefix = foldAssistantTranscript(GOLDEN.codexCoverage.slice(0, 3));
+    const step = foldStep({ boundary: prefix.boundary, parts: GOLDEN.codexCoverage.slice(3) });
+
+    expect(step.items.map(({ partIndex, hidden }) => [partIndex, hidden])).toStrictEqual([
+      [3, true],
+      [4, false],
+      [5, false],
+      [6, false],
+      [7, true],
+    ]);
+  });
+
+  it("takes no coverage from a patch whose input is still streaming", () => {
+    const transcript = foldAssistantTranscript(GOLDEN.streamingPatch);
+
+    expect(shownIn(transcript, 0)).toStrictEqual([1, 2]);
+    expect(transcript.boundary.fileChangeFingerprints).toStrictEqual([]);
+  });
+
+  it("keeps a harness-only chain when the reply settles, but not a quiet one", () => {
+    const settledKinds = (messageParts: readonly TranscriptPart[]) =>
+      transcriptRows({
+        conversationId: "conversation",
+        parentEvent: { id: "parent", sortPath: "parent" },
+        message: { id: "message", parts: messageParts },
+        settled: true,
+      }).segments.map(({ kind, anchor }) => `${kind}:${anchor}`);
+
+    expect(settledKinds(GOLDEN.harnessOnly)).toStrictEqual(["chain:0", "footer:2147483647"]);
+    expect(settledKinds(HARNESS_CLAUDE_ACTIVITY_PARTS)).toStrictEqual([
+      "chain:0",
+      "footer:2147483647",
+    ]);
+    expect(settledKinds(GOLDEN.quietOnly)).toStrictEqual(["footer:2147483647"]);
+  });
+
+  it("shows task tools only as a task list and plans once they have one or settle", () => {
+    const transcript = foldAssistantTranscript(GOLDEN.harnessTodos);
+
+    expect(outline(transcript)).toStrictEqual(["chain:0"]);
+    expect(shownIn(transcript, 0)).toStrictEqual([2, 5, 6]);
+  });
+
+  it("shows a task tool once its task list settles", () => {
+    const pending = foldAssistantTranscript(
+      parts(
+        { type: "step-start" },
+        { type: "tool-TaskList", state: "input-available", toolCallId: "list", input: {} },
+      ),
+    );
+    const settled = foldAssistantTranscript(
+      parts(
+        { type: "step-start" },
+        {
+          type: "tool-TaskList",
+          state: "output-available",
+          toolCallId: "list",
+          input: {},
+          output: { tasks: [] },
+        },
+      ),
+    );
+
+    expect(shownIn(pending, 0)).toStrictEqual([]);
+    expect(shownIn(settled, 0)).toStrictEqual([1]);
+  });
+});
+
 const FIXTURE_CASES = [
   ...ASSISTANT_VARIANTS.map(({ name, message }) => ({ name, parts: parts(...message.parts) })),
   { name: "pendingChoice", parts: parts(...pendingChoiceMessage().parts) },
   { name: "pendingConnect", parts: parts(...pendingConnectMessage().parts) },
 ];
 
+const HARNESS_CASES = [
+  { name: "harness.claudeTurn", parts: parts(...HARNESS_CLAUDE_TURN_PARTS) },
+  { name: "harness.codexTurn", parts: parts(...HARNESS_CODEX_TURN_PARTS) },
+  { name: "harness.claudeActivity", parts: parts(...HARNESS_CLAUDE_ACTIVITY_PARTS) },
+  {
+    name: "harness.pendingMultiSelect",
+    parts: parts({ type: "step-start" }, HARNESS_PENDING_MULTI_SELECT_PART),
+  },
+];
+
 const CASES = [
   ...Object.entries(GOLDEN).map(([name, messageParts]) => ({ name, parts: messageParts })),
   ...FIXTURE_CASES,
+  ...HARNESS_CASES,
 ];
 
 describe("agent kitchen-sink fixtures", () => {

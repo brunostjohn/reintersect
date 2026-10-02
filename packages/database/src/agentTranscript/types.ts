@@ -100,7 +100,8 @@ export interface TranscriptToolApproval {
 }
 
 export interface TranscriptToolItemPreview {
-  type: `tool-${string}`;
+  type: `tool-${string}` | "dynamic-tool";
+  toolName?: string;
   toolCallId: string;
   state: TranscriptToolState;
   preliminary?: boolean;
@@ -142,6 +143,8 @@ export interface TranscriptFacts {
   toolCalls: TranscriptToolCallCount[];
   connectedSlugs: string[];
   questionCount: number;
+  subagentCount?: number;
+  webSearchCount?: number;
 }
 
 export interface TranscriptChainSummary extends TranscriptFacts {
@@ -268,3 +271,51 @@ export interface TranscriptRows {
 }
 
 export type TranscriptTierRows = Pick<TranscriptRows, "segments" | "events" | "items" | "details">;
+
+export interface HarnessPartShape {
+  readonly type: string;
+  readonly toolName?: string;
+  readonly state?: string;
+  readonly input?: unknown;
+  readonly output?: unknown;
+  readonly providerExecuted?: boolean;
+}
+
+export interface TranscriptDiffStats {
+  additions: number;
+  deletions: number;
+}
+
+export type CodexPatchOperation = "Add" | "Delete" | "Update";
+
+export interface CodexPatchSection {
+  operation: CodexPatchOperation;
+  path: string;
+  movePath?: string;
+  lines: string[];
+}
+
+export interface CodexPatchFile extends TranscriptDiffStats {
+  operation: CodexPatchOperation;
+  path: string;
+  movePath?: string;
+}
+
+export type CodexFileChangeEvent = "create" | "modify" | "delete";
+
+export interface CodexFileChange {
+  event: CodexFileChangeEvent;
+  path: string;
+}
+
+export type ShellRead =
+  | { readonly kind: "read"; readonly path: string }
+  | { readonly kind: "search"; readonly query?: string; readonly path?: string }
+  | { readonly kind: "list"; readonly path?: string };
+
+export type ShellFlag = readonly [name: string, value: string | undefined];
+
+export interface ParsedShellArgs {
+  readonly flags: ReadonlyArray<ShellFlag>;
+  readonly positionals: ReadonlyArray<string>;
+}

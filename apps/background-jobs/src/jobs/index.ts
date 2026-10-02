@@ -9,6 +9,7 @@ export * from "./backfillPageRenders";
 export * from "./backfillPostBindings";
 export * from "./backfillProvenanceResources";
 export * from "./backfillVideoFileNodes";
+export * from "./backupHarnessSession";
 export * from "./bindAgentMessageReferences";
 export * from "./bindPostLinks";
 export * from "./bindPostResources";

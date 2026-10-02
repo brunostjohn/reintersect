@@ -146,6 +146,13 @@ That step-awareness is what keeps them from looping: a fixture that emitted the 
 call every time would be re-entered forever, because the agent loop runs the tool and calls the
 model again.
 
+Claude Code and Codex conversations follow the same rule: with fixture models on, a listed fixture
+model in a harness conversation runs the scripted fixture harness instead of a sandbox and a real
+CLI (`fixture:codex` for Codex, any `AnthropicClaudeCode` fixture for Claude Code), and keywords in
+the prompt pick the scenario: a subagent, a background command, a question, a failure, a web
+search, file edits, a long steerable task, or `/compact`. The keyword table is in
+[Background jobs: Fixture harness](/apps/background-jobs#fixture-harness).
+
 Fixture models keep the turn free, and memory follows them. Agent memory itself never runs on fixture
 credentials: extraction, profile summaries, and consolidation reach OpenRouter with the live `AI_KEY`.
 A turn that ran on a `fixture:*` model therefore resolves to no memory route at all, so the extraction

@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@reintersect/database";
+import type { ConversationType, ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
@@ -7,6 +7,7 @@ import { Context } from "effect";
 export interface ScheduleCircleAgentRunGenerationOptions {
   readonly memberId: string;
   readonly chatId: string;
+  readonly conversationType: ConversationType;
   readonly modelProvider: ModelProvider;
   readonly modelId: string;
   readonly reasoningEffort?: ReasoningEffort;

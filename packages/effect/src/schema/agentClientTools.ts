@@ -76,6 +76,20 @@ export const MultiChoiceOutput = Schema.Struct({
       ),
       Schema.Struct({
         question: Schema.String,
+        selected: Schema.Literal("replies"),
+        replies: Schema.Array(Schema.String).pipe(
+          Schema.minItems(1),
+          Schema.annotations({
+            description: "Every chosen reply, exactly as offered, in the order they were offered.",
+          }),
+        ),
+      }).pipe(
+        Schema.annotations({
+          description: "The user picked several of the offered replies on a multi-select question.",
+        }),
+      ),
+      Schema.Struct({
+        question: Schema.String,
         selected: Schema.Literal("userTyped"),
         answer: Schema.String,
       }).pipe(

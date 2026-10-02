@@ -126,6 +126,7 @@ describe("[zero.server] ai.executePost", () => {
         expect(generationJobs[0]?.idempotencyKey).toBe(args.streamId);
         expect(generationJobs[0]?.payload).toMatchObject({
           chatId: args.conversationId,
+          conversationType: "reintersect",
           streamId: args.streamId,
           assistantMessageId: args.assistantMessageId,
           assistantEventId: args.assistantEventId,
@@ -235,6 +236,7 @@ describe("[zero.server] ai.executePost", () => {
           target_circle_id: ALL_HANDS_TEAM_ID,
           resource_count: 1,
           linked_post_count: 1,
+          agent_kind: "reintersect",
         });
 
         const jobs = yield* bgJobs.getScheduledJobs;

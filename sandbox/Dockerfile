@@ -442,6 +442,60 @@ sudo -u reintersect git config --global credential.https://github.com.helper '!g
 test "$(sudo -u reintersect git config --global --get credential.https://github.com.helper)" = '!gh auth git-credential'
 EOF
 
+RUN --mount=type=bind,source=harness,target=/tmp/reintersect-harness <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+sources=/tmp/reintersect-harness
+index="$sources/bootstraps.json"
+harnesses="$(jq -r 'keys[]' "$index")"
+
+for harness in $harnesses; do
+  recipe_files="$sources/$(jq -er --arg harness "$harness" '.[$harness].source' "$index")"
+  directory="$(jq -er --arg harness "$harness" '.[$harness].directory' "$index")"
+  marker="$(jq -er --arg harness "$harness" '.[$harness].marker' "$index")"
+  mapfile -t commands < <(jq -r --arg harness "$harness" '.[$harness].commands[]' "$index")
+
+  sudo -u reintersect -H install -d "$directory"
+  sudo -u reintersect -H cp -R "$recipe_files/." "$directory/"
+  cd "$directory"
+  for command in "${commands[@]}"; do
+    sudo -u reintersect -H bash -c "$command" </dev/null
+  done
+  sudo -u reintersect -H touch "$directory/$marker"
+done
+
+cd /
+install -D -m 644 "$index" /opt/reintersect/harness/bootstraps.json
+rm -rf /reintersect/.cache/pnpm
+
+for harness in $harnesses; do
+  test -f "$(jq -r --arg harness "$harness" '.[$harness].directory + "/" + .[$harness].marker' "$index")"
+done
+EOF
+
+ARG AGENT_PLUGIN_VERSION=0.4.0
+ARG AGENT_PLUGIN_SHA256=a724e8a5d97d7e84b7c56e41ee8609582441abb7e2b8705f629c3114d72b7e02
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+version="${AGENT_PLUGIN_VERSION:?}"
+expected="${AGENT_PLUGIN_SHA256:?}"
+bundle="/tmp/reintersect-agent.mjs"
+
+curl --fail --silent --show-error --location \
+  "https://raw.githubusercontent.com/reintersect/agent-plugins/v${version}/plugins/claude-code/dist/reintersect-agent.mjs" \
+  --output "$bundle"
+printf '%s  %s\n' "$expected" "$bundle" | sha256sum --check --status
+install -d -m 755 /opt/reintersect/agent-plugin
+install -m 644 "$bundle" /opt/reintersect/agent-plugin/reintersect-agent.mjs
+printf '%s  %s\n' "$expected" reintersect-agent.mjs >/opt/reintersect/agent-plugin/reintersect-agent.mjs.sha256
+rm -f "$bundle"
+
+node --check /opt/reintersect/agent-plugin/reintersect-agent.mjs
+EOF
+
 ENV HOME=/reintersect
 ENV PATH=/opt/reintersect/bin:/reintersect/.local/bin:/reintersect/.global/pnpm/bin:/reintersect/.global/npm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright/browsers
@@ -474,6 +528,11 @@ COPY --chmod=644 motd.txt /etc/motd
 COPY --exclude=**/node_modules runtime/ /opt/reintersect/runtime/
 COPY --chown=reintersect:reintersect --chmod=600 runtime/attachments-config /reintersect/sandbox/.reintersect-attachments/config
 COPY --chmod=755 boot.sh verify.sh /opt/reintersect/
+COPY --chmod=755 runtime/reintersect-memory-hook /opt/reintersect/bin/reintersect-memory-hook
+RUN install -d -m 755 /etc/claude-code /etc/codex
+COPY --chmod=644 runtime/claude-code-managed-settings.json /etc/claude-code/managed-settings.json
+COPY --chmod=644 runtime/codex-hooks.json /etc/codex/hooks.json
+COPY --chmod=644 runtime/codex-config.toml /etc/codex/config.toml
 
 ARG MANIFEST_HASH
 ARG IMAGE_TAG
@@ -556,12 +615,23 @@ boolean() {
   if "$@" >/dev/null 2>&1; then printf 'true'; else printf 'false'; fi
 }
 
+harness_version() {
+  directory="$(jq -er --arg harness "$1" '.[$harness].directory' /opt/reintersect/harness/bootstraps.json)"
+  jq -er --arg package "$2" '.dependencies[$package]' "$directory/package.json"
+}
+
+claude_code_version="$(harness_version claudeCode @anthropic-ai/claude-code)"
+codex_version="$(harness_version codex @openai/codex)"
+
 install -d -m 755 /etc/reintersect
 
 jq -n \
   --arg manifestHash "${MANIFEST_HASH:-unbuilt}" \
   --arg playwright "${PLAYWRIGHT_VERSION:?}" \
   --arg cdp "${CDP_VERSION:?}" \
+  --arg claudeCode "$claude_code_version" \
+  --arg codex "$codex_version" \
+  --arg agentPlugin "${AGENT_PLUGIN_VERSION:?}" \
   --argjson script "$(boolean command -v script)" \
   --argjson tools "$(tool_versions | jq -Rn '[inputs | split("\t")] | map({ key: .[0], value: .[1] }) | from_entries')" \
   --argjson fonts "$(present_fonts | jq -Rn '[inputs]')" \
@@ -582,6 +652,11 @@ jq -n \
     cdp: {
       version: $cdp,
       packagePath: "/opt/playwright/lib/node_modules/chrome-remote-interface"
+    },
+    harness: {
+      claudeCode: $claudeCode,
+      codex: $codex,
+      agentPlugin: $agentPlugin
     },
     fonts: $fonts
   }' >/etc/reintersect/image.json

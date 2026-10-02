@@ -6,6 +6,7 @@
     path: string;
     patch: string;
     additions?: number;
+    lineNumbers?: boolean;
   }
 
   interface Props {
@@ -16,5 +17,10 @@
 </script>
 
 <Tooltip.Provider>
-  <AgentDiffBlock patch={change.patch} path={change.path} additions={change.additions} />
+  <AgentDiffBlock
+    patch={change.patch}
+    path={change.path}
+    additions={change.additions}
+    lineNumbers={change.lineNumbers}
+  />
 </Tooltip.Provider>

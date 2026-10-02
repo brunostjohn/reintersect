@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConversationType } from "@reintersect/database/browser";
   import type {
     ModelDetails,
     ModelProviderSchema,
@@ -6,15 +7,15 @@
   } from "@reintersect/effect/schema";
   import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
   import type { ModelMenuStatus } from "./types";
+  import { lockedModelProvider } from "@reintersect/effect/schema";
   import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
-  import { createQuery } from "@tanstack/svelte-query";
+  import { Option } from "effect";
   import { watch } from "runed";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { LastAgentModelStore } from "$lib/preferences/agentModel.svelte";
+  import { DefaultAgentModelStore } from "./defaultAgentModel.svelte";
   import ModelMenu from "./ModelMenu.svelte";
   import { resolveSelectedModel } from "./modelMenuTree";
-  import { availableModelsQueryOptions } from "./modelQueries";
   import ReasoningEffortSelector from "./ReasoningEffortSelector.svelte";
 
   interface Props {
@@ -24,22 +25,24 @@
       modelReasoningEffort: ReasoningEffort | undefined,
     ) => void;
     chatId?: string;
+    agent?: ConversationType;
   }
 
-  let { onModelChange = () => {}, chatId }: Props = $props();
+  const { onModelChange = () => {}, chatId, agent = "reintersect" }: Props = $props();
 
   const ctx = useAuthContext();
   const z = useZero();
   const convo = useZeroQuery(() =>
     chatId === undefined ? undefined : queries.ai.conversation({ id: chatId }),
   );
-  const lastAgentModel = new LastAgentModelStore(ctx.userId);
-  const availableModelQuery = createQuery(() => availableModelsQueryOptions(ctx.userId));
+  const defaultModel = new DefaultAgentModelStore(ctx.userId, () => agent);
 
   let modelIdOverride = $state<string | null>(null);
   let modelVendorOverride = $state<(typeof ModelProviderSchema)["Type"] | null>(null);
   let modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
   let hasModelReasoningEffortOverride = $state(false);
+
+  const provider = $derived(Option.getOrUndefined(lockedModelProvider(agent)));
 
   const modelId = $derived(modelIdOverride ?? convo.current?.modelId ?? undefined);
   const modelVendor = $derived(modelVendorOverride ?? convo.current?.modelProvider ?? undefined);
@@ -49,10 +52,10 @@
       : (convo.current?.reasoningEffort ?? undefined),
   );
 
-  const models = $derived(availableModelQuery.data?.models ?? []);
+  const models = $derived(defaultModel.models);
   const status = $derived.by((): ModelMenuStatus => {
-    if (availableModelQuery.isLoading) return "loading";
-    if (availableModelQuery.isError) return "error";
+    if (defaultModel.loading) return "loading";
+    if (defaultModel.failed) return "error";
     if (models.length > 0) return "ready";
 
     return "empty";
@@ -70,7 +73,7 @@
     onModelChange(selection.modelId, selection.provider, selection.reasoningEffort);
   };
 
-  watch([() => chatId, () => onModelChange], () => {
+  watch([() => chatId, () => onModelChange, () => agent], () => {
     modelIdOverride = null;
     modelVendorOverride = null;
     modelReasoningEffortOverride = undefined;
@@ -78,11 +81,11 @@
   });
 
   watch(
-    [() => chatId, () => onModelChange, () => availableModelQuery.data],
-    ([nextChatId, , data]) => {
-      if (nextChatId !== undefined || data === undefined) return;
+    [() => chatId, () => onModelChange, () => agent, () => defaultModel.models],
+    ([nextChatId]) => {
+      if (nextChatId !== undefined || !defaultModel.ready) return;
 
-      const selection = lastAgentModel.resolve(data.models);
+      const { selection } = defaultModel;
       if (selection) applySelection(selection);
     },
   );
@@ -94,7 +97,7 @@
       reasoningEffort: model.reasoningEfforts?.[0],
     };
     applySelection(selection);
-    lastAgentModel.set(selection);
+    defaultModel.remember(selection);
 
     if (!chatId) return;
 
@@ -115,7 +118,7 @@
 
     if (modelId && modelVendor) {
       onModelChange(modelId, modelVendor, reasoningEffort);
-      lastAgentModel.set({ modelId, provider: modelVendor, reasoningEffort });
+      defaultModel.remember({ modelId, provider: modelVendor, reasoningEffort });
     }
 
     if (!chatId) return;
@@ -136,12 +139,13 @@
   {status}
   selectedModelId={modelId}
   selectedProvider={modelVendor}
+  showProviderIcon={provider === undefined}
   onSelect={(model) => void handleModelChange(model)}
 />
 
 <ReasoningEffortSelector
   efforts={reasoningEffortsForSelectedModel}
   selectedEffort={modelReasoningEffort}
-  disabled={availableModelQuery.isLoading || (chatId !== undefined && convo.current === undefined)}
+  disabled={defaultModel.loading || (chatId !== undefined && convo.current === undefined)}
   onChange={(effort) => void handleReasoningEffortChange(effort)}
 />

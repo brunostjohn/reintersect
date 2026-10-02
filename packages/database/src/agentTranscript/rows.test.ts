@@ -3,6 +3,10 @@ import { Array, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_VARIANTS,
+  HARNESS_CLAUDE_ACTIVITY_PARTS,
+  HARNESS_CLAUDE_TURN_PARTS,
+  HARNESS_CODEX_TURN_PARTS,
+  HARNESS_PENDING_MULTI_SELECT_PART,
   pendingChoiceMessage,
   pendingConnectMessage,
 } from "#agentFixtures/index";
@@ -124,6 +128,16 @@ const metadataOf = (message: unknown) => (message as { metadata?: unknown }).met
 
 const mergedFacts = (summaries: readonly TranscriptChainSummary[]) => {
   const calls = Array.flatMap(summaries, ({ toolCalls }) => toolCalls);
+  const subagentCount = Array.reduce(
+    summaries,
+    0,
+    (total, chain) => total + (chain.subagentCount ?? 0),
+  );
+  const webSearchCount = Array.reduce(
+    summaries,
+    0,
+    (total, chain) => total + (chain.webSearchCount ?? 0),
+  );
 
   return {
     toolCalls: Array.map(Array.dedupe(Array.map(calls, ({ slug }) => slug)), (slug) => ({
@@ -134,6 +148,8 @@ const mergedFacts = (summaries: readonly TranscriptChainSummary[]) => {
     })),
     connectedSlugs: Array.dedupe(Array.flatMap(summaries, ({ connectedSlugs }) => connectedSlugs)),
     questionCount: Array.reduce(summaries, 0, (total, { questionCount }) => total + questionCount),
+    ...(subagentCount > 0 ? { subagentCount } : {}),
+    ...(webSearchCount > 0 ? { webSearchCount } : {}),
   };
 };
 
@@ -146,6 +162,18 @@ const FIXTURE_CASES = [
   { name: "pendingChoice", parts: parts(...pendingChoiceMessage().parts), metadata: undefined },
   { name: "pendingConnect", parts: parts(...pendingConnectMessage().parts), metadata: undefined },
   { name: "empty", parts: parts(), metadata: undefined },
+  { name: "harness.claudeTurn", parts: parts(...HARNESS_CLAUDE_TURN_PARTS), metadata: undefined },
+  { name: "harness.codexTurn", parts: parts(...HARNESS_CODEX_TURN_PARTS), metadata: undefined },
+  {
+    name: "harness.claudeActivity",
+    parts: parts(...HARNESS_CLAUDE_ACTIVITY_PARTS),
+    metadata: undefined,
+  },
+  {
+    name: "harness.pendingMultiSelect",
+    parts: parts({ type: "step-start" }, HARNESS_PENDING_MULTI_SELECT_PART),
+    metadata: undefined,
+  },
 ];
 
 describe("transcriptRows", () => {
@@ -380,6 +408,18 @@ describe("transcriptRows", () => {
     const summaries = Array.filterMap(segments, ({ summary }) => Option.fromNullable(summary));
 
     expect(message.transcriptSummary.facts).toStrictEqual(mergedFacts(summaries));
+  });
+
+  it("stores a harness chain's subagent count and latest step on the rows", () => {
+    const { segments, message } = rowsOf(parts(...HARNESS_CLAUDE_ACTIVITY_PARTS));
+
+    expect(segments.map(({ kind }) => kind)).toStrictEqual(["chain", "footer"]);
+    expect(segments[0]?.summary).toMatchObject({ itemCount: 2, subagentCount: 1 });
+    expect(segments[0]?.summary).not.toHaveProperty("webSearchCount");
+    expect(message.transcriptSummary).toMatchObject({
+      facts: { subagentCount: 1 },
+      latestActivity: { partIndex: 2, preview: { type: "tool-Agent" } },
+    });
   });
 
   it("drops a trailing chain that shows nothing only once the turn is settled", () => {

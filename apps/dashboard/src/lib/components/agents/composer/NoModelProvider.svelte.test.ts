@@ -3,11 +3,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import NoModelProvider from "$lib/components/agents/composer/NoModelProvider.svelte";
 import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 
+interface DialogProps {
+  readonly provider?: string;
+  readonly open: boolean;
+}
+
+const mocks = vi.hoisted(() => ({
+  modelSelector: vi.fn(),
+  dialog: { props: undefined as DialogProps | undefined },
+}));
+
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
-vi.mock("$lib/components/agents/composer/ModelSelector.svelte", () => ({ default: () => {} }));
+vi.mock("$lib/components/agents/composer/ModelSelector.svelte", () => ({
+  default: () => mocks.modelSelector(),
+}));
+vi.mock("$lib/components/ui/settings/parts/agents/connect", () => ({
+  ConnectProviderDialog: (_anchor: unknown, props: DialogProps) => {
+    mocks.dialog.props = props;
+  },
+}));
 
 beforeEach(() => {
   cleanup();
+  vi.clearAllMocks();
+  mocks.dialog.props = undefined;
   providerConnection.open = false;
 });
 
@@ -57,5 +76,49 @@ describe("NoModelProvider", () => {
     expect(
       screen.getByText("This conversation runs on a provider you haven't connected"),
     ).toBeTruthy();
+  });
+
+  it("asks the owner to connect the locked agent's provider without offering a model switch", async () => {
+    render(NoModelProvider, {
+      props: { reason: "missingForAgent", agent: "codex", chatId: "chat1" },
+    });
+
+    expect(screen.getByText("This conversation runs on Codex")).toBeTruthy();
+    expect(screen.getByText(/^Connect OpenAI Codex to reply\./)).toBeTruthy();
+    expect(mocks.modelSelector).not.toHaveBeenCalled();
+    expect(mocks.dialog.props?.provider).toBe("OpenAICodex");
+    expect(mocks.dialog.props?.open).toBe(false);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Connect OpenAI Codex" }));
+
+    expect(mocks.dialog.props?.open).toBe(true);
+    expect(providerConnection.open).toBe(false);
+  });
+
+  it("tells a shared reader the locked agent needs their own connection", () => {
+    render(NoModelProvider, {
+      props: { reason: "missingForAgent", agent: "claudeCode", chatId: "chat1", isShared: true },
+    });
+
+    expect(screen.getByText("This conversation runs on Claude Code")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You can read this shared conversation, but replying needs your own Claude Code connection.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect Claude Code" })).toBeTruthy();
+  });
+
+  it("reconnects the locked agent's own provider when its credentials go stale", async () => {
+    render(NoModelProvider, {
+      props: { reason: "stale", agent: "claudeCode", staleProviders: ["AnthropicClaudeCode"] },
+    });
+
+    expect(screen.getByText("Claude Code needs reconnecting")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+    expect(mocks.dialog.props?.provider).toBe("AnthropicClaudeCode");
+    expect(mocks.dialog.props?.open).toBe(true);
+    expect(providerConnection.open).toBe(false);
   });
 });

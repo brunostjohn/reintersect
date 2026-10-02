@@ -76,6 +76,16 @@
 />
 
 <Story
+  name="Narrowed to one provider"
+  args={{
+    models: CODEX_MODELS,
+    selectedModelId: "gpt-5.6-sol",
+    selectedProvider: "OpenAICodex",
+    showProviderIcon: false,
+  }}
+/>
+
+<Story
   name="Fixtures only"
   args={{
     models: FIXTURE_MODELS,

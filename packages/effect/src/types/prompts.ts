@@ -9,9 +9,16 @@ export type ReintersectAgentPromptArgs = {
   workspaceName: string;
 };
 
+export type ReintersectHarnessPromptArgs = Pick<
+  ReintersectAgentPromptArgs,
+  "agentSessionUrl" | "userFirstName" | "userLastName" | "userEmail" | "workspaceName"
+>;
+
 export type PromptsAndArgs = {
   "reintersect-agent": ReintersectAgentPromptArgs;
   "reintersect-agent-execute": ReintersectAgentPromptArgs;
+  "reintersect-harness": ReintersectHarnessPromptArgs;
+  "reintersect-harness-execute": ReintersectHarnessPromptArgs;
   "title-generator": undefined;
   "context-compaction": undefined;
   "sherlock-general": {

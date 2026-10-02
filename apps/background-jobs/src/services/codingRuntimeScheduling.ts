@@ -1,7 +1,41 @@
-import type { PrismaService } from "@reintersect/database";
-import type { Duration, Effect } from "effect";
+import type {
+  PrismaConnectionError,
+  PrismaDbConstraintError,
+  PrismaForeignKeyConstraintError,
+  PrismaInputValidationError,
+  PrismaMissingRequiredValueError,
+  PrismaRecordNotFoundError,
+  PrismaRelatedRecordNotFoundError,
+  PrismaRelationViolationError,
+  PrismaService,
+  PrismaTransactionConflictError,
+  PrismaUniqueConstraintError,
+  PrismaValueOutOfRangeError,
+  PrismaValueTooLongError,
+} from "@reintersect/database";
+import type { MutexLockNotOwnedError, RedisError } from "@reintersect/effect/errors";
+import type { Duration, Effect, ParseResult } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { Context, Schema } from "effect";
+
+type SchedulingLookupError = PrismaConnectionError | AddJobError | GetQueueError;
+
+type ScheduleContinuationsError =
+  | SchedulingLookupError
+  | MutexLockNotOwnedError
+  | ParseResult.ParseError
+  | RedisError
+  | PrismaDbConstraintError
+  | PrismaForeignKeyConstraintError
+  | PrismaInputValidationError
+  | PrismaMissingRequiredValueError
+  | PrismaRecordNotFoundError
+  | PrismaRelatedRecordNotFoundError
+  | PrismaRelationViolationError
+  | PrismaTransactionConflictError
+  | PrismaUniqueConstraintError
+  | PrismaValueOutOfRangeError
+  | PrismaValueTooLongError;
 
 export const CodingRepositorySetupPayload = Schema.Struct({
   conversationId: Schema.String,
@@ -28,7 +62,7 @@ export interface CodingRuntimeSchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleSandboxStop: (
     conversationId: string,
-  ) => Effect.Effect<void, unknown, PrismaService>;
+  ) => Effect.Effect<void, SchedulingLookupError, PrismaService>;
   readonly scheduleCacheSave: (options: {
     readonly conversationId: string;
     readonly memberId: string;
@@ -37,10 +71,10 @@ export interface CodingRuntimeSchedulingService {
   }) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly resumeCommandWatches: (
     conversationId: string,
-  ) => Effect.Effect<void, unknown, PrismaService>;
+  ) => Effect.Effect<void, SchedulingLookupError, PrismaService>;
   readonly scheduleContinuations: (
     conversationId: string,
-  ) => Effect.Effect<void, unknown, PrismaService>;
+  ) => Effect.Effect<void, ScheduleContinuationsError, PrismaService>;
   readonly scheduleRepositorySetup: (
     options: CodingRepositorySetupPayload,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;

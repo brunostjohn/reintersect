@@ -29,6 +29,8 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | banner | the login banner, replacing Ubuntu's dynamic motd |
 | git | the GitHub credential helper in `reintersect`'s global git config |
 | runtime modules | `es-module-lexer` at `ES_MODULE_LEXER_VERSION`, installed with npm into `/opt/reintersect/runtime/node_modules`, root-owned and world-readable, asserting the installed version. It runs before the runtime scripts are copied, so editing a script does not reinstall it, and that `COPY` excludes every `node_modules`, so nothing from a developer checkout replaces the baked install |
+| harness | the Claude Code and Codex bootstraps, installed as `reintersect` from `sandbox/harness/` with their bootstrap markers, so a harness session never installs a CLI. See [Harness CLIs and memory hooks](#harness-clis-and-memory-hooks) |
+| agent plugin | the Reintersect agent plugin bundle at `/opt/reintersect/agent-plugin/reintersect-agent.mjs`, pinned by `AGENT_PLUGIN_VERSION` and checksum-verified against `AGENT_PLUGIN_SHA256` |
 | manifest | writes `/etc/reintersect/image.json` |
 
 For documents, reach for LibreOffice when the output must keep the layout of an Office or
@@ -91,8 +93,14 @@ repoints the account, and deletes the directory.
 | `/reintersect/sandbox/.reintersect-attachments` | mode 700, the attachment credential directory |
 | `/reintersect/sandbox/.reintersect-attachments/config` | mode 600, the baked Mountpoint AWS profile |
 | `/mnt/reintersect-attachments` | the attachment mount point |
-| `/opt/reintersect/bin` | `yq` and any other vendored binaries, first on `PATH` |
+| `/reintersect/.ai-sdk-harness/.harness-bootstrap/claude-code` | the prebaked Claude Code bridge, its `node_modules`, and its bootstrap marker |
+| `/reintersect/.ai-sdk-harness/.harness-bootstrap/codex` | the prebaked Codex bridge, its `node_modules`, and its bootstrap marker |
+| `/opt/reintersect/bin` | `yq`, the memory hook wrapper, and any other vendored binaries, first on `PATH` |
+| `/opt/reintersect/harness/bootstraps.json` | the bootstrap index the harness block installed from, read by `verify.sh` and the manifest block |
+| `/opt/reintersect/agent-plugin` | the agent plugin bundle and its `.sha256` file |
 | `/opt/playwright` | Playwright package and browsers |
+| `/etc/claude-code/managed-settings.json` | Claude Code's managed policy settings, holding the memory hooks |
+| `/etc/codex/hooks.json` and `/etc/codex/config.toml` | Codex's system config layer, holding the memory hooks |
 | `/etc/reintersect/image.json` | the baked manifest |
 
 The relocation block creates every one of those directories with `install -d`, so neither
@@ -124,7 +132,7 @@ template literals.
 
 | Path | What runs it | Reached through |
 | --- | --- | --- |
-| `/opt/reintersect/runtime/command-runner.mjs` | every agent command, in `pipe` or `pty` mode | a fixed path in the worker |
+| `/opt/reintersect/runtime/command-runner.mjs` | every agent command, in `pipe` or `pty` mode; `pty` mode sizes the terminal to 120 columns by 40 rows with `stty` before the command starts, matching the dashboard's `COMMAND_TERMINAL_DIMENSIONS` | a fixed path in the worker |
 | `/opt/reintersect/runtime/command-input.mjs` | stdin delivery to a running command | a fixed path in the worker |
 | `/opt/reintersect/runtime/cache-runtime.py` | workspace cache prepare and restore | a fixed path in the worker |
 | `/opt/reintersect/runtime/preview-gateway.mjs` | the preview gateway on port 3199 | `PREVIEW_GATEWAY_PATH`, a fixed path in the worker |
@@ -162,6 +170,11 @@ the client exit codes. The worker mirrors it in TypeScript.
 
 The preview gateway, its warm crawler and its learned modulepreload are described in
 [The preview gateway](#the-preview-gateway).
+
+`sandbox/runtime/` also carries the memory hook wrapper and its hook configs. The image installs
+them at their system paths, described in
+[Harness CLIs and memory hooks](#harness-clis-and-memory-hooks); the copies under
+`/opt/reintersect/runtime` are inert.
 
 The cache runtime is Python, not JavaScript: it is executed with `python3`, and the extension
 follows the interpreter.
@@ -399,6 +412,109 @@ loopback only. `ignoreHTTPSErrors` is not used.
 protocol definitions that match the baked Chromium closely enough. `puppeteer-core` is
 deliberately not baked.
 
+## Harness CLIs and memory hooks
+
+Members run Claude Code or Codex as harness sessions in the conversation's sandbox. Before a
+session starts, the `@ai-sdk/harness` runtime applies the adapter's bootstrap recipe: it reads
+`<stateDir>/<bootstrapDir>/.bootstrap-<identity>.ok`, where the state directory is
+`$HOME/.ai-sdk-harness` and the identity is a hash of the recipe, and does nothing when that marker
+exists. Without it, the runtime writes the recipe's files, runs its commands (`pnpm install`, and
+`claude --version` for Claude Code), and writes the marker. The image does that work at build
+time, so a session finds the marker and never installs a CLI.
+
+### Prebaked bootstraps
+
+`sandbox/harness/` is generated. Never edit it by hand:
+
+| Path | Contents |
+| --- | --- |
+| `sandbox/harness/claude-code/` | the Claude Code recipe's `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and `bridge.mjs`, byte for byte |
+| `sandbox/harness/codex/` | the Codex recipe's `package.json`, `pnpm-lock.yaml`, and `bridge.mjs` |
+| `sandbox/harness/bootstraps.json` | per harness kind: `source` (the folder above), `directory` (the absolute bootstrap directory under `/reintersect/.ai-sdk-harness/`), `marker` (the marker file name), and `commands` (the recipe commands in order) |
+
+`pnpm --filter @reintersect/effect harness:image`
+(`packages/effect/scripts/generateHarnessImageFiles.ts`) writes them from the committed recipes in
+`harnessBootstraps` and resolves nothing over the network. It does not reimplement the marker: it hands each recipe to the library's
+`createHarnessSandboxTemplate`, runs `prepare` against an in-memory session whose `HOME` probe
+answers `/reintersect`, and records the files the library writes, the commands it runs in the
+bootstrap directory, and the `.bootstrap-<identity>.ok` it writes last.
+
+The harness block mounts `sandbox/harness/` read-only for the length of one `RUN`
+(`--mount=type=bind`), so no layer keeps the sources. For each entry in `bootstraps.json` it
+creates the directory, copies the files, runs the commands in order, and touches the marker, all as
+`reintersect` with `HOME=/reintersect` through `sudo -u reintersect -H`. Any failing command fails
+the build. It then installs the index at `/opt/reintersect/harness/bootstraps.json`, drops pnpm's
+metadata cache, and asserts every marker exists.
+
+Any adapter version change, adapter patch, or CLI pin change must rerun
+`pnpm --filter @reintersect/effect harness:bootstrap`. It rewrites the recipe JSON and then runs
+`harness:image`, which rewrites `sandbox/harness/`. That changes the manifest hash and so the image
+tag, which ships a new image whose markers match the new recipe identities. Until that image is
+live, sessions install the new recipe themselves, as they did before the image carried it.
+`bootstrap.test.ts` fails when the two drift: it drives the same template against a recording
+session and requires the marker path, the commands, the file list, and every file's bytes to match
+`sandbox/harness/`, which may hold only `bootstraps.json` and one folder per harness.
+
+### Agent plugin
+
+`AGENT_PLUGIN_VERSION` (0.4.0) and `AGENT_PLUGIN_SHA256` pin
+`plugins/claude-code/dist/reintersect-agent.mjs` at the `v<version>` tag of
+`reintersect/agent-plugins`. The agent plugin block downloads it from `raw.githubusercontent.com`,
+checks it with `sha256sum --check` like the yq block, installs it at
+`/opt/reintersect/agent-plugin/reintersect-agent.mjs` (mode 644), writes the expected digest
+beside it as `reintersect-agent.mjs.sha256`, and runs `node --check` on it. Both `ARG`s sit
+directly above the block rather than at the top of the stage, so a plugin bump rebuilds only the
+layers after it.
+
+`AGENT_PLUGIN_SHA256` is the digest of that file in the agent-plugins `v0.4.0` release, which
+carries the recall-only mode. A plugin bump changes both `ARG`s together; the checksum step fails
+the build when the downloaded bundle does not match.
+
+Nothing is installed as a Claude Code or Codex plugin: no MCP server, no skills, no commands. Only
+the bundle's hook entry point runs.
+
+### Memory hooks
+
+`/opt/reintersect/bin/reintersect-memory-hook` (from `sandbox/runtime/reintersect-memory-hook`,
+mode 755) is a POSIX `sh` wrapper. Unless `REINTERSECT_AGENT_RECALL_ONLY` is `1` and
+`REINTERSECT_API_KEY` is not empty, it drains stdin and exits 0 without output, so any other
+Claude Code or Codex run in the sandbox is unaffected. Otherwise it runs
+`node /opt/reintersect/agent-plugin/reintersect-agent.mjs hook <host> <event>`. The worker sets
+`REINTERSECT_AGENT_RECALL_ONLY`, `REINTERSECT_API_URL`, `REINTERSECT_API_KEY`, and
+`REINTERSECT_AGENT_HOME` for harness turns.
+
+Both CLIs read the hooks from a system tier, so nothing is installed per session and the Agent
+SDK's `settingSources` do not matter:
+
+| Path | Source | Why it applies |
+| --- | --- | --- |
+| `/etc/claude-code/managed-settings.json` | `sandbox/runtime/claude-code-managed-settings.json` | Claude Code always loads the managed policy tier from disk, whatever `settingSources` the SDK passes |
+| `/etc/codex/hooks.json` | `sandbox/runtime/codex-hooks.json` | Codex loads `hooks.json` from each config layer's folder and treats the system layer (`/etc/codex/`) as managed, so its hooks run without a trust review |
+| `/etc/codex/config.toml` | `sandbox/runtime/codex-config.toml` | the system layer's own config, which sets `[features] hooks = true` explicitly; the feature is stable and on by default in Codex 0.159 |
+
+The two hook files list the same hooks, call the wrapper by its absolute path with the host
+argument `claudeCode` or `codex`, and set no `statusMessage`:
+
+| Event | Matcher | Event argument | Timeout (s) | Async |
+| --- | --- | --- | --- | --- |
+| `SessionStart` | `startup\|clear\|fork` | `session-start` | 20 | yes |
+| `SessionStart` | `resume\|compact` | `session-start` | 5 | no |
+| `UserPromptSubmit` | none | `user-prompt` | 6 | no |
+| `PostToolUse` | `Bash\|Edit\|Write\|MultiEdit\|NotebookEdit\|Read\|SubagentHandback` | `post-tool` | 3 | no |
+| `PostToolUse` | `.*` | `background-recall` | 20 | yes |
+| `PostToolUseFailure` | `Bash\|Edit\|Write\|MultiEdit\|NotebookEdit\|Read` | `post-tool-failure` | 3 | no |
+| `SubagentStart` | none | `subagent-start` | 6 | no |
+
+They follow the plugin's own `plugins/claude-code/hooks/hooks.json` and `codex-hooks.json` without
+the capture hooks (`Stop`, `SubagentStop`, `PreCompact`, `SessionEnd`) and without status
+messages. Codex has no `PostToolUseFailure` event and ignores that entry.
+
+| Manifest key | Value |
+| --- | --- |
+| `harness.claudeCode` | the Claude Code version pinned in the installed bootstrap's `package.json` |
+| `harness.codex` | the Codex version pinned in the installed bootstrap's `package.json` |
+| `harness.agentPlugin` | `AGENT_PLUGIN_VERSION` |
+
 ## Login banner
 
 `sandbox/motd.txt` is installed at `/etc/motd`, and Ubuntu's `/etc/update-motd.d` is removed so
@@ -442,13 +558,15 @@ during the smoke step.
 It no longer creates the workspace state directories: the image owns them, and `identity-state-directories`
 proves it.
 
-`/opt/reintersect/verify.sh` is the acceptance suite, 54 checks. It runs as `reintersect`, prints
+`/opt/reintersect/verify.sh` is the acceptance suite, 60 checks. It runs as `reintersect`, prints
 `ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
 the absence of `/vercel`, every tool version the manifest records, the presence of the extra
 command-line tools, a Pillow TrueType render, the document libraries and a docx to PDF round trip, the login banner, the five baked-runtime checks
-above, one boot status line, the runtime lock, the Docker engine, an mDNS publish and resolve, and
-a Unix socket round trip under the workspace state directory. The build-time assertions in the
-provisioning blocks own what they already prove, so verify does not repeat them.
+above, the prebaked harness CLIs and their markers, the agent plugin bundle, the memory hook
+wrapper and its hook configs, one boot status line, the runtime lock, the Docker engine, an mDNS
+publish and resolve, and a Unix socket round trip under the workspace state directory. The
+build-time assertions in the provisioning blocks own what they already prove, so verify does not
+repeat them.
 
 `runtime-immutable` runs right after the boot line and asserts that `sudo rm -f` of
 `command-runner.mjs` fails and the file survives. When `/opt/reintersect` carries no immutable
@@ -456,7 +574,7 @@ attribute, which is the Docker case above, the check prints `warn runtime-immuta
 failing, so the local loop and CI stay green while the smoke step on a real sandbox proves the
 lock.
 
-Twenty-seven of those checks belong to the account, the baked directories, and the toolchain this
+Thirty-three of those checks belong to the account, the baked directories, and the toolchain this
 image adds:
 
 | Check | What it proves |
@@ -487,6 +605,12 @@ image adds:
 | `tool-libreoffice` | `soffice --headless --version` matches the manifest |
 | `python-document-libraries` | one `python3 -c` imports every document library |
 | `documents-docx-to-pdf` | python-docx writes a one-line docx, `soffice --headless --convert-to pdf` converts it with a throwaway profile, and `pdftotext` reads the line back |
+| `harness-claude-code` | the prebaked `claude --version` in the Claude Code bootstrap's `node_modules/.bin` matches the pin in its `package.json` and `harness.claudeCode` in the manifest |
+| `harness-codex` | the prebaked `codex --version` matches the pin in the Codex bootstrap's `package.json` and `harness.codex` |
+| `harness-markers` | both bootstrap markers named in `/opt/reintersect/harness/bootstraps.json` exist, empty and owned by `reintersect` |
+| `agent-plugin` | the plugin bundle matches the baked `AGENT_PLUGIN_SHA256` |
+| `agent-memory-hook` | the wrapper is executable and exits 0 with no output when the recall variables are unset |
+| `agent-hook-configs` | both hook files parse and every hook command is the wrapper, and `/etc/codex/config.toml` parses |
 | `runtime-immutable` | `sudo rm -f` cannot delete a baked runtime script while the lock holds |
 
 Flags:
@@ -514,7 +638,8 @@ overlay2; without it a Docker-in-Docker `docker run` fails to mount its snapshot
 
 Editing a provisioning block invalidates that block and every block after it, so a change high in
 the order still rebuilds Playwright. Changing only `boot.sh`, `verify.sh`, or a `scripts/` entry
-rebuilds just the final layers.
+rebuilds just the final layers. A regenerated `sandbox/harness/` or an agent plugin bump rebuilds
+from the harness or agent plugin block onwards, all of which sit after Playwright.
 
 ## Hash and tag scheme
 

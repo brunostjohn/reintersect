@@ -26,6 +26,7 @@ export const CircleAgentSchedulerLive = Layer.effect(
       scheduleRunGeneration: Effect.fn("circleAgent.scheduleRunGeneration")(function* ({
         memberId,
         chatId,
+        conversationType,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -46,6 +47,7 @@ export const CircleAgentSchedulerLive = Layer.effect(
           payload: {
             memberId,
             chatId,
+            conversationType,
             modelProvider,
             modelId,
             streamId,

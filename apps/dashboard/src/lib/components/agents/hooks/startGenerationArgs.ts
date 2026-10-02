@@ -1,4 +1,5 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { ConversationType } from "@reintersect/database/browser";
 import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
 import type { AgentUserContent } from "./optimisticTurn";
 import type { PendingSend } from "./pendingSendTypes";
@@ -8,6 +9,7 @@ import { markSendReveal } from "$lib/components/agents/model";
 
 export interface BuildStartGenerationArgsOptions {
   conversationId: string;
+  conversationType: ConversationType;
   content: AgentUserContent;
   model: AgentModelSelection;
   attachmentIds: readonly string[];
@@ -18,6 +20,7 @@ export interface BuildStartGenerationArgsOptions {
 
 export const buildStartGenerationArgs = ({
   conversationId,
+  conversationType,
   content,
   model,
   attachmentIds,
@@ -40,6 +43,7 @@ export const buildStartGenerationArgs = ({
     assistantEventId,
     participantId,
     startedAt,
+    conversationType,
     modelProvider: model.provider,
     modelId: model.modelId,
     reasoningEffort: model.reasoningEffort,
@@ -56,6 +60,7 @@ export const buildStartGenerationArgs = ({
   const receipt: PendingSend = {
     id: messageId,
     conversationId,
+    conversationType,
     message,
     mutation: { kind: "start", args: start },
     status: "sending",

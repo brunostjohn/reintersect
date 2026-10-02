@@ -5,7 +5,8 @@ import type {
   CircleAgentTrigger,
 } from "@reintersect/database/generatedClient";
 import { createId } from "@paralleldrive/cuid2";
-import { PrismaService } from "@reintersect/database";
+import { ConversationType, PrismaService } from "@reintersect/database";
+import { ConversationTypeSchema } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Match, Option, Schema } from "effect";
 import { StagedCallSchema } from "./callTypes";
 import {
@@ -171,6 +172,9 @@ export const CircleAgentPlanSchema = Schema.Union(
     kind: Schema.Literal("run"),
     acknowledgement: Schema.String,
     brief: Schema.String,
+    agent: Schema.optionalWith(ConversationTypeSchema, {
+      default: () => ConversationType.reintersect,
+    }),
   }),
   Schema.Struct({ kind: Schema.Literal("decision") }),
   Schema.Struct({ kind: Schema.Literal("react"), key: Schema.String }),

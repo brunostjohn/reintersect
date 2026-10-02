@@ -1,25 +1,37 @@
 import type { AgentErrorData, AgentErrorKind } from "@reintersect/background-jobs/ai";
 import { m } from "@reintersect/copy/messages";
+import { Match } from "effect";
 
 export interface AgentErrorActions {
   readonly retry: boolean;
   readonly reconnect: boolean;
+  readonly freshSession: boolean;
 }
 
 const RECONNECT_KINDS: readonly AgentErrorKind[] = ["provider-credentials", "provider-billing"];
 const REGENERATE_KINDS: readonly AgentErrorKind[] = ["provider-declined", "provider-rejected"];
+const NO_ACTIONS: AgentErrorActions = { retry: false, reconnect: false, freshSession: false };
 
 export const errorRecovery = (kind: AgentErrorKind) =>
-  REGENERATE_KINDS.includes(kind) ? ("regenerate" as const) : ("continue" as const);
+  Match.value(kind).pipe(
+    Match.when("session-unrecoverable", () => "fresh-session" as const),
+    Match.when(
+      (value) => REGENERATE_KINDS.includes(value),
+      () => "regenerate" as const,
+    ),
+    Match.orElse(() => "continue" as const),
+  );
 
 /**
  * `retryable` decides whether the worker retries on its own; it never hides the manual button. A
  * member who topped up their plan or waited out a window knows something the classifier does not.
  */
-export const errorActions = ({ kind, phase }: AgentErrorData): AgentErrorActions =>
-  phase === "failed"
-    ? { retry: true, reconnect: RECONNECT_KINDS.includes(kind) }
-    : { retry: false, reconnect: false };
+export const errorActions = ({ kind, phase }: AgentErrorData): AgentErrorActions => {
+  if (phase !== "failed") return NO_ACTIONS;
+  if (kind === "session-unrecoverable") return { ...NO_ACTIONS, freshSession: true };
+
+  return { ...NO_ACTIONS, retry: true, reconnect: RECONNECT_KINDS.includes(kind) };
+};
 
 const MINUTE = 60;
 const HOUR = MINUTE * 60;

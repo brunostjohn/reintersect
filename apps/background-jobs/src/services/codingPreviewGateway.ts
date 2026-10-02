@@ -26,7 +26,7 @@ export const ensurePreviewGateway = Effect.fn("codingPreview.ensureGateway")(fun
     where: { sandboxId },
     select: { ingressSecret: true },
   });
-  yield* wrapper.updatePorts([PREVIEW_GATEWAY_PORT]);
+  yield* wrapper.ensurePorts([PREVIEW_GATEWAY_PORT]);
   const probe = yield* wrapper.executeCommand({ command: gatewayAnswers });
 
   if (probe.exitCode === 0) return;

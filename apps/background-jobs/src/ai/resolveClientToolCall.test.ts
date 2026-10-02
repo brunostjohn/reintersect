@@ -119,7 +119,12 @@ const seedReply = Effect.fn("test.seedReply")(function* (sealed: boolean) {
   });
 
   yield* db.memberAgentConversation.create({
-    data: { id: CONVERSATION_ID, memberId: BRUNO_MEMBER_ID, organizationId: REINTERSECT_ORG_ID },
+    data: {
+      id: CONVERSATION_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      conversationType: "claudeCode",
+    },
   });
   yield* db.memberAgentConversationAssistantMessage.create({
     data: {
@@ -297,6 +302,7 @@ describe("resolveClientToolCall", () => {
             tool_call_id: TOOL_CALL_ID,
             tool_name: "multiChoice",
             resolution: "answered",
+            agent_kind: "claudeCode",
             $insert_id: `agent-client-tool-${REPLY_ID}-${TOOL_CALL_ID}`,
           },
           timestamp: new Date(RESOLVED_AT),

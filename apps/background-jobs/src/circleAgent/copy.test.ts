@@ -7,6 +7,7 @@ import {
   actionFailedLine,
   actionSucceededLine,
   actionUnknownLine,
+  agentUnavailableReply,
   forgotLine,
   memoryChangeFailedLine,
   noModelReply,
@@ -44,6 +45,40 @@ describe("model replies", () => {
       text("I can't reply until "),
       personMention,
       text(" signs in to their model again in Settings. Mention me again after that."),
+    ]);
+  });
+});
+
+describe("agent unavailable replies", () => {
+  it("names Claude Code when it is not available in the workspace", () => {
+    expect(agentUnavailableReply({ agent: "claudeCode", reason: "not_enabled", member })).toEqual([
+      text(
+        "I can't start a Claude Code run because Claude Code isn't available in this workspace yet.",
+      ),
+    ]);
+  });
+
+  it("names Codex and the member who needs to connect it", () => {
+    expect(agentUnavailableReply({ agent: "codex", reason: "not_connected", member })).toEqual([
+      text("I can't start a Codex run until "),
+      personMention,
+      text(" connects Codex in Settings. Mention me again after that."),
+    ]);
+  });
+
+  it("names Claude Code and the member who needs to sign in again", () => {
+    expect(agentUnavailableReply({ agent: "claudeCode", reason: "signed_out", member })).toEqual([
+      text("I can't start a Claude Code run until "),
+      personMention,
+      text(" signs in to Claude Code again in Settings. Mention me again after that."),
+    ]);
+  });
+
+  it("names Codex when none of its models can be used", () => {
+    expect(agentUnavailableReply({ agent: "codex", reason: "model_unavailable", member })).toEqual([
+      text("I can't start a Codex run because no Codex model is available to "),
+      personMention,
+      text(" right now. Check the connection in Settings, then mention me again."),
     ]);
   });
 });
@@ -144,6 +179,12 @@ const RENDERED_LINES = [
   inlineText(forgotLine(circle, ".")),
   memoryChangeFailedLine("remember"),
   memoryChangeFailedLine("forget"),
+  ...Array.flatMap(["claudeCode", "codex"] as const, (agent) =>
+    Array.map(
+      ["not_enabled", "not_connected", "signed_out", "model_unavailable"] as const,
+      (reason) => inlineText(agentUnavailableReply({ agent, reason, member })),
+    ),
+  ),
 ];
 
 describe("voice", () => {

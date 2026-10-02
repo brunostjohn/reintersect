@@ -63,6 +63,7 @@ describe("useExecutePost", () => {
     const result = await execute({
       postId: "post-id",
       teamId: "team-id",
+      agent: "reintersect",
       model,
       note,
       source: "actions_bar",
@@ -81,6 +82,7 @@ describe("useExecutePost", () => {
       assistantEventId: "ulid-1700000000001",
       streamId: "stream-id",
       startedAt: 1_700_000_000_000,
+      conversationType: "reintersect",
       modelProvider: "OpenAICodex",
       modelId: "gpt-5.5",
       reasoningEffort: "medium",
@@ -93,10 +95,35 @@ describe("useExecutePost", () => {
       conversation_id: "conversation-id",
       model_id: "gpt-5.5",
       model_provider: "OpenAICodex",
+      agent_kind: "reintersect",
       skipped_dialog: false,
       source: "actions_bar",
     });
     expect(mocks.openAgentRunsFor).toHaveBeenCalledWith("post-id");
+  });
+
+  it("starts the run on the chosen agent and reports that agent", async () => {
+    mocks.mutate.mockReturnValue({
+      client: Promise.resolve({ type: "success" }),
+      server: Promise.resolve({ type: "success" }),
+    });
+
+    await useExecutePost()({
+      postId: "post-id",
+      teamId: "team-id",
+      agent: "codex",
+      model,
+      source: "dropdown",
+      skippedDialog: true,
+    });
+
+    expect(mocks.executePost).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationType: "codex", modelProvider: "OpenAICodex" }),
+    );
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "post_execute_submitted",
+      expect.objectContaining({ agent_kind: "codex", skipped_dialog: true, source: "dropdown" }),
+    );
   });
 
   it("omits the note key entirely when nothing was written", async () => {
@@ -108,6 +135,7 @@ describe("useExecutePost", () => {
     await useExecutePost()({
       postId: "post-id",
       teamId: "team-id",
+      agent: "reintersect",
       model,
       source: "dropdown",
       skippedDialog: true,
@@ -126,6 +154,7 @@ describe("useExecutePost", () => {
     const result = await useExecutePost()({
       postId: "post-id",
       teamId: "team-id",
+      agent: "codex",
       model,
       source: "actions_bar",
       skippedDialog: false,

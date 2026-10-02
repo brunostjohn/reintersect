@@ -135,6 +135,7 @@ describe("useStartAgentConversation", () => {
     const [args] = mocks.mutate.mock.calls[0] as [MutationArgs & Record<string, unknown>];
 
     expect(args).toMatchObject({
+      conversationType: "reintersect",
       modelId: "gpt-5",
       modelProvider: "OpenAICodex",
       posthogSessionId: "session-1",

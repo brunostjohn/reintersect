@@ -1,6 +1,7 @@
 export * from "./hover.svelte";
 export * from "./isMac.svelte";
 export * from "./queryArgs.svelte";
+export * from "./useAgentHarnessesFlag.svelte";
 export * from "./useAgentMemoryFeature.svelte";
 export * from "./useCallsLiveFeature.svelte";
 export * from "./useCircle.svelte";

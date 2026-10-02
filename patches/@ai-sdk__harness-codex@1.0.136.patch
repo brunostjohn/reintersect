@@ -1,0 +1,234 @@
+diff --git a/dist/bridge/index.mjs b/dist/bridge/index.mjs
+index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38f0a59c2a 100644
+--- a/dist/bridge/index.mjs
++++ b/dist/bridge/index.mjs
+@@ -809,7 +809,9 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 	let lastCumulativeUsageKey;
+ 	const textByItem = /* @__PURE__ */ new Map();
+ 	const reasoningByItem = /* @__PURE__ */ new Map();
++	const reasoningSummaryIndexByItem = /* @__PURE__ */ new Map();
+ 	const nativeToolCalls = /* @__PURE__ */ new Map();
++	let planUpdateCount = 0;
+ 	let resolveCompletion = () => {};
+ 	const completion = new Promise((resolve) => {
+ 		resolveCompletion = resolve;
+@@ -963,7 +965,11 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 				activeThreadId,
+ 				activeTurnId
+ 			}) && typeof params.itemId === "string" && typeof params.delta === "string") {
+-				const text = (reasoningByItem.get(params.itemId) ?? "") + params.delta;
++				const previousSummaryIndex = reasoningSummaryIndexByItem.get(params.itemId);
++				const summaryIndex = typeof params.summaryIndex === "number" ? params.summaryIndex : previousSummaryIndex;
++				const separator = previousSummaryIndex != null && summaryIndex !== previousSummaryIndex ? "\n\n" : "";
++				reasoningSummaryIndexByItem.set(params.itemId, summaryIndex);
++				const text = (reasoningByItem.get(params.itemId) ?? "") + separator + params.delta;
+ 				reasoningByItem.set(params.itemId, text);
+ 				emitStreamEvent({
+ 					type: "item.updated",
+@@ -975,6 +981,35 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 				});
+ 				return;
+ 			}
++			if (notification.method === "turn/plan/updated" && params != null && matchesActiveTurn({
++				params,
++				activeThreadId,
++				activeTurnId
++			})) {
++				const input = normalizePlanUpdate(params);
++				if (input == null) return;
++				planUpdateCount += 1;
++				const id = `update_plan_${activeTurnId}_${planUpdateCount}`;
++				emitStreamEvent({
++					type: "item.started",
++					item: {
++						type: "native_tool",
++						id,
++						tool: "update_plan",
++						input: JSON.stringify(input)
++					}
++				});
++				emitStreamEvent({
++					type: "item.completed",
++					item: {
++						type: "native_tool",
++						id,
++						tool: "update_plan",
++						result: "Plan updated"
++					}
++				});
++				return;
++			}
+ 			if (notification.method === "thread/tokenUsage/updated" && params != null && matchesActiveTurn({
+ 				params,
+ 				activeThreadId,
+@@ -1085,7 +1120,8 @@ function normalizeItem({ item, textByItem, reasoningByItem }) {
+ 		command: typeof item.command === "string" ? item.command : "",
+ 		exit_code: typeof item.exitCode === "number" ? item.exitCode : void 0,
+ 		aggregated_output: typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : void 0,
+-		status: normalizeCommandStatus(item.status)
++		status: normalizeCommandStatus(item.status),
++		command_actions: normalizeCommandActions(item.commandActions)
+ 	};
+ 	if (item.type === "mcpToolCall") {
+ 		const result = asRecord$2(item.result);
+@@ -1135,6 +1171,43 @@ function normalizeCommandStatus(value) {
+ 	if (value === "inProgress") return "in_progress";
+ 	return "failed";
+ }
++function normalizeCommandActions(value) {
++	if (!Array.isArray(value)) return [];
++	return value.flatMap((entry) => {
++		const action = asRecord$2(entry);
++		if (typeof action?.command !== "string") return [];
++		if (action.type !== "read" && action.type !== "listFiles" && action.type !== "search") return [{
++			type: "unknown",
++			command: action.command
++		}];
++		return [{
++			type: action.type,
++			command: action.command,
++			...typeof action.name === "string" ? { name: action.name } : {},
++			...typeof action.path === "string" ? { path: action.path } : {},
++			...typeof action.query === "string" ? { query: action.query } : {}
++		}];
++	});
++}
++function normalizePlanUpdate(params) {
++	if (!Array.isArray(params.plan)) return;
++	return {
++		...typeof params.explanation === "string" && params.explanation.length > 0 ? { explanation: params.explanation } : {},
++		plan: params.plan.flatMap((entry) => {
++			const value = asRecord$2(entry);
++			const status = normalizePlanStepStatus(value?.status);
++			return typeof value?.step === "string" && status != null ? [{
++				step: value.step,
++				status
++			}] : [];
++		})
++	};
++}
++function normalizePlanStepStatus(value) {
++	if (value === "pending") return "pending";
++	if (value === "inProgress") return "in_progress";
++	if (value === "completed") return "completed";
++}
+ function matchesActiveTurn({ params, activeThreadId, activeTurnId }) {
+ 	const nestedTurn = asRecord$2(params.turn);
+ 	const turnId = typeof params.turnId === "string" ? params.turnId : typeof nestedTurn?.id === "string" ? nestedTurn.id : void 0;
+@@ -1844,7 +1917,10 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+ 				toolCallId: id,
+ 				toolName: toCommonName(nativeName),
+ 				nativeName,
+-				input: JSON.stringify({ command: item.command ?? "" }),
++				input: JSON.stringify({
++					command: item.command ?? "",
++					...item.command_actions != null && item.command_actions.length > 0 ? { commandActions: item.command_actions } : {}
++				}),
+ 				providerExecuted: true
+ 			});
+ 			else if (event.type === "item.completed") send({
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 7b51073322bc0603d266716cea7d6803a4356cea..3366b5bf185ec4542423e5cdf2a6c0e42e4e55a5 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -64,10 +64,24 @@ type CodexHarnessSettings = {
+ declare const CODEX_BUILTIN_TOOLS: {
+   readonly bash: HarnessV1BuiltinTool<{
+     command: string;
++    commandActions?: {
++      type: "read" | "listFiles" | "search" | "unknown";
++      command: string;
++      name?: string | undefined;
++      path?: string | undefined;
++      query?: string | undefined;
++    }[] | undefined;
+   }, unknown>;
+   readonly webSearch: HarnessV1BuiltinTool<{
+     query: string;
+   }, unknown>;
++  readonly update_plan: HarnessV1BuiltinTool<{
++    explanation?: string | undefined;
++    plan: {
++      step: string;
++      status: "pending" | "in_progress" | "completed";
++    }[];
++  }, unknown>;
+   readonly apply_patch: {
+     readonly toolUseKind: "edit";
+     readonly deferLoading?: boolean;
+@@ -781,10 +795,24 @@ export declare const VERSION: string;
+ export declare const codex: import("@ai-sdk/harness").HarnessV1<{
+   readonly bash: import("@ai-sdk/harness").HarnessV1BuiltinTool<{
+     command: string;
++    commandActions?: {
++      type: "read" | "listFiles" | "search" | "unknown";
++      command: string;
++      name?: string | undefined;
++      path?: string | undefined;
++      query?: string | undefined;
++    }[] | undefined;
+   }, unknown>;
+   readonly webSearch: import("@ai-sdk/harness").HarnessV1BuiltinTool<{
+     query: string;
+   }, unknown>;
++  readonly update_plan: import("@ai-sdk/harness").HarnessV1BuiltinTool<{
++    explanation?: string | undefined;
++    plan: {
++      step: string;
++      status: "pending" | "in_progress" | "completed";
++    }[];
++  }, unknown>;
+   readonly apply_patch: {
+     readonly toolUseKind: "edit";
+     readonly deferLoading?: boolean;
+diff --git a/dist/index.js b/dist/index.js
+index 85ae4ef1ee39413d9f27cd668d1a703349deea03..2cb8689b46d3ae5e07bddc1ca4f319838b6a76b4 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -411,7 +411,21 @@ const CODEX_BUILTIN_TOOLS = {
+ 		nativeName: "shell",
+ 		toolUseKind: "bash",
+ 		description: "Execute a shell command",
+-		inputSchema: z.object({ command: z.string() })
++		inputSchema: z.object({
++			command: z.string(),
++			commandActions: z.array(z.object({
++				type: z.enum([
++					"read",
++					"listFiles",
++					"search",
++					"unknown"
++				]),
++				command: z.string(),
++				name: z.string().optional(),
++				path: z.string().optional(),
++				query: z.string().optional()
++			})).optional()
++		})
+ 	}),
+ 	webSearch: commonTool("webSearch", {
+ 		nativeName: "web_search",
+@@ -436,6 +450,23 @@ const CODEX_BUILTIN_TOOLS = {
+ 			})
+ 		}),
+ 		toolUseKind: "readonly"
++	},
++	update_plan: {
++		...tool({
++			description: "Update the task plan",
++			inputSchema: z.object({
++				explanation: z.string().optional(),
++				plan: z.array(z.object({
++					step: z.string(),
++					status: z.enum([
++						"pending",
++						"in_progress",
++						"completed"
++					])
++				}))
++			})
++		}),
++		toolUseKind: "readonly"
+ 	}
+ };
+ /**

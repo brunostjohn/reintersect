@@ -29,6 +29,7 @@
       "!**/.cursor",
       "!**/borderBeam/vendor",
       "!sandbox/runtime",
+      "!sandbox/harness",
       "!**/.claude",
       "!pnpm-lock.yaml"
     ]

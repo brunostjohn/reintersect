@@ -4,9 +4,13 @@ import {
   VercelSandbox,
   VercelSandboxCommandNotFoundError,
   type VercelSandboxInstance,
+  VercelSandboxOperationFailedError,
 } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
-import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import {
+  CodingSandboxRuntime,
+  CodingSandboxRuntimeError,
+} from "#exports/services/codingSandboxRuntime";
 import { CodingSandboxRuntimeLive } from "./codingSandboxRuntime";
 
 interface RuntimeLayerOptions {
@@ -205,6 +209,47 @@ describe("CodingSandboxRuntime", () => {
           content: "two\n",
         },
       ]);
+    }),
+  );
+
+  it.effect("clears credential rules before stopping, and stops even when the clear fails", () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = [];
+      const stopWith = (clear: Effect.Effect<void, VercelSandboxOperationFailedError>) =>
+        CodingSandboxRuntime.pipe(
+          Effect.flatMap((runtime) => runtime.stopSandbox("sandbox")),
+          Effect.provide(
+            CodingSandboxRuntimeLive.pipe(
+              Layer.provide(
+                Layer.succeed(VercelSandbox, {
+                  getSandboxWithoutResume: () =>
+                    Effect.succeed({
+                      clearCredentialRules: clear.pipe(
+                        Effect.tap(() => Effect.sync(() => steps.push("clear"))),
+                      ),
+                      stop: Effect.sync(() => {
+                        steps.push("stop");
+                      }),
+                    } as unknown as VercelSandboxInstance),
+                } as unknown as VercelSandbox),
+              ),
+            ),
+          ),
+        );
+
+      yield* stopWith(Effect.void);
+
+      const failure = yield* stopWith(
+        Effect.fail(
+          new VercelSandboxOperationFailedError({
+            message: "The Vercel sandbox operation failed",
+            operation: "sandbox.clearCredentialRules",
+          }),
+        ),
+      ).pipe(Effect.flip);
+
+      expect(steps).toStrictEqual(["clear", "stop", "stop"]);
+      expect(failure).toBeInstanceOf(CodingSandboxRuntimeError);
     }),
   );
 

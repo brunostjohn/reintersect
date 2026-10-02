@@ -13,15 +13,18 @@ const EMPTY_PARTS: readonly unknown[] = [];
 
 const EMPTY_ATTACHMENTS: readonly MessageAttachment[] = [];
 
+const TimingSpan = Schema.Struct({
+  startedAt: Schema.Number,
+  finishedAt: Schema.optional(Schema.Number),
+});
+
 const decodeTiming = Schema.decodeUnknownOption(
   Schema.Struct({
     metadata: Schema.Struct({
       timing: Schema.Struct({
-        startedAt: Schema.Number,
-        finishedAt: Schema.optional(Schema.Number),
-        steps: Schema.Array(
-          Schema.Struct({ startedAt: Schema.Number, finishedAt: Schema.optional(Schema.Number) }),
-        ),
+        ...TimingSpan.fields,
+        steps: Schema.Array(TimingSpan),
+        tools: Schema.optional(Schema.Record({ key: Schema.String, value: TimingSpan })),
       }),
     }),
   }),
@@ -45,6 +48,7 @@ export class ConversationTurnView implements TurnView {
   readonly #message;
   readonly #summary;
   readonly #timing;
+  readonly #toolTiming;
   readonly #streaming;
   readonly #liveItemParts;
   readonly #liveTextParts;
@@ -70,6 +74,7 @@ export class ConversationTurnView implements TurnView {
         Option.map(decodeTiming(this.#message?.message), ({ metadata }) => metadata.timing),
       ),
     );
+    this.#toolTiming = $derived(this.#timing?.tools);
     this.#streaming = $derived(this.#turnActive && inputs.chatStatus() === "streaming");
     this.#liveItemParts = $derived.by(() => {
       const live = inputs.live();
@@ -156,6 +161,10 @@ export class ConversationTurnView implements TurnView {
 
   get timing() {
     return this.#timing;
+  }
+
+  get toolTiming() {
+    return this.#toolTiming;
   }
 
   get startedAt() {

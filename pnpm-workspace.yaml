@@ -8,20 +8,22 @@ enableGlobalVirtualStore: false
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@reintersect/*'
-  - '@ai-sdk/anthropic@4.0.60'
-  - '@ai-sdk/anthropic@4.0.68'
-  - '@ai-sdk/harness@1.0.117'
-  - '@ai-sdk/harness-claude-code@1.0.121'
-  - '@ai-sdk/harness-codex@1.0.119'
-  - '@ai-sdk/otel@1.0.107'
-  - '@ai-sdk/openai@4.0.71'
-  - '@ai-sdk/gateway@4.0.87'
-  - '@ai-sdk/provider@4.0.17'
-  - '@ai-sdk/provider@4.0.19'
-  - '@ai-sdk/provider-utils@5.0.45'
-  - '@ai-sdk/provider-utils@5.0.51'
-  - '@ai-sdk/svelte@5.0.107'
-  - 'ai@7.0.107'
+  - '@ai-sdk/anthropic@4.0.69'
+  - '@ai-sdk/azure@4.0.86'
+  - '@ai-sdk/deepseek@3.0.57'
+  - '@ai-sdk/devtools@1.0.26'
+  - '@ai-sdk/gateway@4.0.101'
+  - '@ai-sdk/harness@1.0.134'
+  - '@ai-sdk/harness-claude-code@1.0.138'
+  - '@ai-sdk/harness-codex@1.0.136'
+  - '@ai-sdk/mcp@2.0.63'
+  - '@ai-sdk/openai@4.0.82'
+  - '@ai-sdk/otel@1.0.123'
+  - '@ai-sdk/provider@4.0.20'
+  - '@ai-sdk/provider-utils@5.0.52'
+  - '@ai-sdk/sandbox-vercel@1.0.134'
+  - '@ai-sdk/svelte@5.0.123'
+  - 'ai@7.0.123'
   # Pulled in by @reintersect/svelte-language-server. Both are first-party Svelte packages
   # (sveltejs/language-tools) that svelte-check already depended on before this fork.
   - 'svelte2tsx'
@@ -413,28 +415,24 @@ catalogs:
     effect-query: 0.2.1
 
   ai:
-    "@ai-sdk/anthropic": 4.0.68
-    "@ai-sdk/azure": 4.0.8
-    "@ai-sdk/devtools": 1.0.10
-    "@ai-sdk/harness": 1.0.117
-    "@ai-sdk/harness-claude-code": 1.0.121
-    "@ai-sdk/harness-codex": 1.0.119
-    "@ai-sdk/harness-deepagents": 1.0.18
-    "@ai-sdk/harness-opencode": 1.0.19
-    "@ai-sdk/harness-pi": 1.0.19
-    "@ai-sdk/mcp": 2.0.7
-    "@ai-sdk/openai": 4.0.71
-    "@ai-sdk/otel": 1.0.107
-    "@ai-sdk/provider": 4.0.17
-    "@ai-sdk/provider-utils": 5.0.45
-    "@ai-sdk/sandbox-just-bash": 1.0.19
-    "@ai-sdk/sandbox-vercel": 1.0.19
-    "@ai-sdk/svelte": 5.0.107
+    "@ai-sdk/anthropic": 4.0.69
+    "@ai-sdk/azure": 4.0.86
+    "@ai-sdk/devtools": 1.0.26
+    "@ai-sdk/harness": 1.0.134
+    "@ai-sdk/harness-claude-code": 1.0.138
+    "@ai-sdk/harness-codex": 1.0.136
+    "@ai-sdk/mcp": 2.0.63
+    "@ai-sdk/openai": 4.0.82
+    "@ai-sdk/otel": 1.0.123
+    "@ai-sdk/provider": 4.0.20
+    "@ai-sdk/provider-utils": 5.0.52
+    "@ai-sdk/sandbox-vercel": 1.0.134
+    "@ai-sdk/svelte": 5.0.123
     "@composio/core": 0.16.0
     "@composio/vercel": 0.11.1
     "@openrouter/ai-sdk-provider": 3.0.0
     "@shadcn/helpers": 0.2.0
-    ai: 7.0.107
+    ai: 7.0.123
     ai-sdk-provider-codex-cli: 1.2.2
     resumable-stream: 2.2.12
 
@@ -615,14 +613,14 @@ peerDependencyRules:
     'drizzle-orm>@effect/sql-pg': '0.53'
 
 patchedDependencies:
+  '@ai-sdk/harness-codex@1.0.136': patches/@ai-sdk__harness-codex@1.0.136.patch
   '@better-auth/stripe': patches/@better-auth__stripe.patch
   '@effect/ai@0.37.0': patches/@effect__ai@0.37.0.patch
   '@effect/experimental': patches/@effect__experimental.patch
   '@egoist/tipc': patches/@egoist__tipc.patch
   '@rivetkit/framework-base': patches/@rivetkit__framework-base.patch
   '@rocicorp/zero@1.8.0': patches/@rocicorp__zero@1.8.0.patch
-  'ai@7.0.16': patches/ai.patch
-  'ai@7.0.107': patches/ai@7.0.107.patch
+  'ai@7.0.123': patches/ai@7.0.123.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
   photoswipe@5.4.4: patches/photoswipe@5.4.4.patch

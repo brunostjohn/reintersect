@@ -1,4 +1,5 @@
 export type FeatureFlagsAndTypes = {
+  "agent-harnesses": { type: boolean; payload: never };
   "agent-memory": { type: boolean; payload: never };
   agents: { type: boolean; payload: never };
   agentsType: { type: "base" | "withCoding" | undefined; payload: never };

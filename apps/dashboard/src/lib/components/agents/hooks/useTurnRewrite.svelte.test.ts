@@ -1,14 +1,20 @@
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { AgentErrorKind, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { AgentChat } from "$lib/components/agents/live";
+import { agentErrorData } from "@reintersect/database/agentFixtures";
+import { Exit } from "effect";
 import { assert, describe, expect, it, vi } from "vitest";
 import { useTurnRewrite } from "./useTurnRewrite.svelte";
 
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn((_request: unknown) => ({ server: Promise.resolve({ type: "success" }) })),
+  resetAgentSession: vi.fn(),
+  toastError: vi.fn(),
 }));
 
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));
+vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError } }));
 vi.mock("$lib/analytics/session", () => ({ currentAnalyticsSessionId: () => undefined }));
+vi.mock("./agentSessionReset", () => ({ resetAgentSession: mocks.resetAgentSession }));
 vi.mock("@reintersect/zero", () => ({
   mutators: {
     ai: {
@@ -40,6 +46,10 @@ interface RootEventFixture {
   assistantMessage?: { id: string };
 }
 
+interface CreateRewriteOptions {
+  readonly regenerateSupported?: boolean;
+}
+
 const makeChat = () => {
   const calls: ChatCall[] = [];
   const chat = {
@@ -57,24 +67,29 @@ const makeChat = () => {
   return { calls, chat };
 };
 
-const createRewrite = (rootEvents: readonly RootEventFixture[]) => {
+const createRewrite = (
+  rootEvents: readonly RootEventFixture[],
+  { regenerateSupported = true }: CreateRewriteOptions = {},
+) => {
   const { calls, chat } = makeChat();
+  const inputs = {
+    chat: chat as unknown as AgentChat,
+    conversationId: "conversation-a",
+    regenerateSupported,
+    latestTurnCompacted: false,
+    turnSettled: true,
+    rootEvents,
+    onGenerationQueued: vi.fn(),
+    onGenerationRejected: vi.fn(),
+  };
   const holder: { rewrite?: ReturnType<typeof useTurnRewrite> } = {};
   const cleanup = $effect.root(() => {
-    holder.rewrite = useTurnRewrite(() => ({
-      chat: chat as unknown as AgentChat,
-      conversationId: "conversation-a",
-      latestTurnCompacted: false,
-      turnSettled: true,
-      rootEvents,
-      onGenerationQueued: vi.fn(),
-      onGenerationRejected: vi.fn(),
-    }));
+    holder.rewrite = useTurnRewrite(() => inputs);
   });
   const { rewrite } = holder;
   assert(rewrite);
 
-  return { calls, chat, cleanup, rewrite };
+  return { calls, chat, cleanup, inputs, rewrite };
 };
 
 describe("useTurnRewrite", () => {
@@ -150,6 +165,87 @@ describe("useTurnRewrite", () => {
     const [[sent]] = chat.sendMessage.mock.calls as unknown as [[AgentUIMessage]];
 
     expect(() => structuredClone(sent)).not.toThrow();
+
+    cleanup();
+  });
+
+  it.each<[boolean, AgentErrorKind, "regenerate" | "continue"]>([
+    [true, "provider-declined", "regenerate"],
+    [true, "provider-overloaded", "continue"],
+    [false, "provider-declined", "continue"],
+    [false, "provider-overloaded", "continue"],
+  ])(
+    "with regenerate supported %s, retries a %s failure by %s",
+    async (regenerateSupported, kind, route) => {
+      const { cleanup, rewrite } = createRewrite([], { regenerateSupported });
+      const regenerate = vi.spyOn(rewrite, "regenerate").mockResolvedValue(undefined);
+      const continueReply = vi.spyOn(rewrite, "continueReply").mockResolvedValue(undefined);
+
+      await rewrite.retryReply("assistant-1", agentErrorData({ kind, phase: "failed" }));
+
+      expect(regenerate).toHaveBeenCalledTimes(route === "regenerate" ? 1 : 0);
+      expect(continueReply).toHaveBeenCalledTimes(route === "continue" ? 1 : 0);
+      expect([...regenerate.mock.calls, ...continueReply.mock.calls]).toStrictEqual([
+        ["assistant-1"],
+      ]);
+
+      cleanup();
+    },
+  );
+
+  it("starts a fresh session and then continues the reply when the session was lost", async () => {
+    const { cleanup, inputs, rewrite } = createRewrite([], { regenerateSupported: false });
+    const order: string[] = [];
+
+    mocks.resetAgentSession.mockImplementationOnce(() => {
+      order.push("reset");
+
+      return Promise.resolve(Exit.void);
+    });
+    mocks.mutate.mockImplementationOnce((mutation) => {
+      order.push((mutation as { name: string }).name);
+
+      return { server: Promise.resolve({ type: "success" }) };
+    });
+
+    await rewrite.retryReply(
+      "assistant-1",
+      agentErrorData({ kind: "session-unrecoverable", phase: "failed" }),
+    );
+
+    expect(order).toStrictEqual(["reset", "continue"]);
+    expect(mocks.resetAgentSession).toHaveBeenCalledWith("conversation-a");
+    expect(mocks.mutate).toHaveBeenCalledWith({
+      name: "continue",
+      args: expect.objectContaining({
+        conversationId: "conversation-a",
+        assistantMessageId: "assistant-1",
+      }),
+    });
+    expect(inputs.onGenerationQueued).toHaveBeenCalledOnce();
+    expect(rewrite.canRewrite).toBe(true);
+
+    cleanup();
+  });
+
+  it("keeps the reply as it is and says so when the fresh session could not be started", async () => {
+    const { cleanup, inputs, rewrite } = createRewrite([], { regenerateSupported: false });
+
+    mocks.resetAgentSession.mockResolvedValueOnce(
+      Exit.fail(new Error("A reply is still running.")),
+    );
+
+    await rewrite.retryReply(
+      "assistant-1",
+      agentErrorData({ kind: "session-unrecoverable", phase: "failed" }),
+    );
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Couldn't start a fresh session. Try again in a moment.",
+    );
+    expect(inputs.onGenerationQueued).not.toHaveBeenCalled();
+    expect(rewrite.canRewrite).toBe(true);
 
     cleanup();
   });

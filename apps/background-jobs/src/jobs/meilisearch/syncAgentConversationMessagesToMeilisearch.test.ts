@@ -14,7 +14,7 @@ const paragraph = (text: string) => ({
 
 const CONVERSATION = {
   assistantMessages: [],
-  conversationType: null,
+  conversationType: "reintersect",
   createdAt: CREATED_AT,
   deletedAt: null,
   id: "conversation-1",

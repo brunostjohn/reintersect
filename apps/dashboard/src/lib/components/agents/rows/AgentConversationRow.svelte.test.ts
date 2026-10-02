@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentConversationRowTestHost from "$lib/components/agents/rows/AgentConversationRowTestHost.svelte";
@@ -81,6 +82,7 @@ vi.mock("@reintersect/zero", () => ({
 interface ConversationFixture {
   id: string;
   title: string | null;
+  conversationType?: ConversationType;
   memberId?: string;
   lastMessageAt: number;
   ongoingStreamId?: string | null;
@@ -98,6 +100,7 @@ interface ConversationFixture {
 const CONVERSATION: ConversationFixture = {
   id: "conversation-1",
   title: "Ship the thing",
+  conversationType: "reintersect",
   memberId: "member-me",
   lastMessageAt: new Date(2026, 0, 1).getTime(),
   ongoingStreamId: null,
@@ -187,6 +190,27 @@ describe("AgentConversationRow", () => {
     expect(screen.getByText("Opus 4.5")).toBeTruthy();
     expect(screen.getByText("Max")).toBeTruthy();
     expect(screen.getByText("12 messages")).toBeTruthy();
+    expect(document.querySelector("[data-agent-kind]")).toBeNull();
+  });
+
+  it("names a Claude Code conversation's agent and leaves the mark to that chip", () => {
+    renderRow({
+      ...CONVERSATION,
+      conversationType: "claudeCode",
+      modelProvider: "AnthropicClaudeCode",
+      modelId: "claude-opus-5-5",
+      messageCount: 3,
+    });
+
+    expect(screen.getByText("Claude Code")).toBeTruthy();
+    expect(screen.getByText("Opus 5.5")).toBeTruthy();
+    expect(screen.getAllByTitle("Claude icon")).toHaveLength(1);
+  });
+
+  it("names a Codex conversation's agent before it has any other metadata", () => {
+    renderRow({ ...CONVERSATION, conversationType: "codex" });
+
+    expect(screen.getByText("Codex")).toBeTruthy();
   });
 
   it("maps the reasoning effort onto its display label", () => {
@@ -328,6 +352,18 @@ describe("AgentConversationRow", () => {
     const item = await openMenu();
 
     expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it.each([
+    ["reintersect", true],
+    ["claudeCode", false],
+    ["codex", false],
+  ] as const)("offers Make a copy on a %s conversation: %s", async (conversationType, offered) => {
+    renderRow({ ...CONVERSATION, conversationType });
+
+    await openMenu();
+
+    expect(screen.queryByRole("menuitem", { name: "Make a copy" }) !== null).toBe(offered);
   });
 
   it("marks the conversation read from the menu", async () => {

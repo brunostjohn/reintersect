@@ -7,11 +7,15 @@ import BottomAccessories from "./BottomAccessories.svelte";
 const mocks = vi.hoisted(() => ({
   mountEditor: vi.fn(),
   mountClientTools: vi.fn(),
+  mountPicker: vi.fn(),
+  mountLabel: vi.fn(),
+  gateInputs: vi.fn(),
   refresh: vi.fn().mockResolvedValue(undefined),
 }));
 const gate = $state({ loading: true, blockedBy: undefined as "none" | undefined });
 const models = $state({ isFetchedAfterMount: false, isError: false });
 const clientTools = $state({ promptBlocked: false });
+const flag = $state({ flagValue: false });
 
 vi.mock("@reintersect/tiptap-svelte", () => ({ Tiptap: () => mocks.mountEditor() }));
 vi.mock("@tanstack/svelte-query", () => ({
@@ -22,8 +26,18 @@ vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ userId: "user-1" }),
 }));
 vi.mock("$lib/components/agents/hooks", () => ({
-  useModelProviderGate: () => gate,
+  useModelProviderGate: (inputs: () => unknown) => {
+    mocks.gateInputs(inputs);
+    return gate;
+  },
   useClientTools: () => clientTools,
+}));
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({ useFeatureFlag: () => flag }));
+vi.mock("./AgentPicker.svelte", () => ({
+  default: (_anchor: unknown, props: unknown) => mocks.mountPicker(props),
+}));
+vi.mock("./AgentLabel.svelte", () => ({
+  default: (_anchor: unknown, props: unknown) => mocks.mountLabel(props),
 }));
 vi.mock("./modelQueries", () => ({
   availableModelsQueryOptions: () => ({}),
@@ -45,6 +59,7 @@ beforeEach(() => {
   models.isFetchedAfterMount = false;
   models.isError = false;
   clientTools.promptBlocked = false;
+  flag.flagValue = false;
 });
 
 it("does not mount the prefilled editor until provider and model checks finish", async () => {
@@ -131,4 +146,78 @@ it("does not bypass model errors for a read-only conversation", () => {
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Stop generating" })).toBeNull();
   expect(mocks.mountClientTools).not.toHaveBeenCalled();
+});
+
+interface AgentCoreOptions {
+  readonly conversationId?: string;
+  readonly agentLocked: boolean;
+  readonly conversationType: "reintersect" | "claudeCode" | "codex";
+}
+
+const renderBar = ({ conversationId, agentLocked, conversationType }: AgentCoreOptions) => {
+  gate.loading = false;
+  models.isFetchedAfterMount = true;
+
+  render(BottomAccessories, {
+    core: {
+      conversationId,
+      agentLocked,
+      conversationType,
+      canWrite: conversationId !== undefined,
+      session: { setModelOverrides: vi.fn(), setAgentOverride: vi.fn(), chat: {} },
+      generation: { isGenerating: false },
+      composerSend: { canSteer: false },
+    },
+    attachments: { items: [], hasAttachments: false },
+    tiptap: { isAttached: false, isBlank: true },
+  } as unknown as ComponentProps<typeof BottomAccessories>);
+};
+
+const lastGateInputs = () => mocks.gateInputs.mock.calls.at(-1)?.[0]();
+
+it("offers the agent picker on a new conversation once the rollout flag is on", () => {
+  flag.flagValue = true;
+  renderBar({ agentLocked: false, conversationType: "reintersect" });
+
+  expect(mocks.mountPicker).toHaveBeenCalledOnce();
+  expect(mocks.mountPicker.mock.calls[0]?.[0]).toMatchObject({ selected: "reintersect" });
+  expect(mocks.mountLabel).not.toHaveBeenCalled();
+  expect(lastGateInputs()).toMatchObject({ lockedAgent: undefined });
+});
+
+it("shows no agent control on a new conversation while the flag is off", () => {
+  renderBar({ agentLocked: false, conversationType: "reintersect" });
+
+  expect(mocks.mountPicker).not.toHaveBeenCalled();
+  expect(mocks.mountLabel).not.toHaveBeenCalled();
+});
+
+it("labels a locked harness conversation and gates on its provider even with the flag off", () => {
+  renderBar({
+    conversationId: "chat-1",
+    agentLocked: true,
+    conversationType: "codex",
+  });
+
+  expect(mocks.mountLabel.mock.calls[0]?.[0]).toMatchObject({ agent: "codex" });
+  expect(mocks.mountPicker).not.toHaveBeenCalled();
+  expect(lastGateInputs()).toMatchObject({ lockedAgent: "codex" });
+});
+
+it("labels a Reintersect conversation only when the flag is on", () => {
+  renderBar({ conversationId: "chat-1", agentLocked: true, conversationType: "reintersect" });
+  expect(mocks.mountLabel).not.toHaveBeenCalled();
+  cleanup();
+
+  flag.flagValue = true;
+  renderBar({ conversationId: "chat-1", agentLocked: true, conversationType: "reintersect" });
+  expect(mocks.mountLabel.mock.calls[0]?.[0]).toMatchObject({ agent: "reintersect" });
+});
+
+it("renders no agent control while an existing conversation's row is still loading", () => {
+  flag.flagValue = true;
+  renderBar({ conversationId: "chat-1", agentLocked: false, conversationType: "reintersect" });
+
+  expect(mocks.mountPicker).not.toHaveBeenCalled();
+  expect(mocks.mountLabel).not.toHaveBeenCalled();
 });

@@ -63,7 +63,8 @@
     meta?.author === undefined || meta.author.memberId === auth.memberId,
   );
   const canEdit = $derived(
-    isLastUserMessage &&
+    core.capabilities.edit &&
+      isLastUserMessage &&
       turnSettled &&
       content !== undefined &&
       isOwnMessage &&

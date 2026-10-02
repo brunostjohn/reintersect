@@ -4,11 +4,10 @@
   import { m } from "@reintersect/copy/messages";
   import { IsPhone, Tooltip } from "@reintersect/ui";
   import Shortcut from "$lib/components/Shortcut.svelte";
-  import { PANEL_TAB_KIND_LIST } from "./tabKinds.ts";
 
   interface Props {
     core: Pick<ConversationCore, "canWrite">;
-    panel: Pick<ConversationPanelState, "addTab">;
+    panel: Pick<ConversationPanelState, "addTab" | "menuKinds">;
   }
 
   const { core, panel }: Props = $props();
@@ -21,7 +20,7 @@
 
 <div class="flex h-full items-center justify-center px-4">
   <div class="flex w-full max-w-md flex-col gap-2">
-    {#each PANEL_TAB_KIND_LIST as kind (kind.kind)}
+    {#each panel.menuKinds as kind (kind.kind)}
       {@const locked = kind.requiresWrite && !core.canWrite}
       {#snippet row(props: Record<string, unknown>)}
         <button
@@ -35,7 +34,7 @@
         >
           <kind.icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="truncate">{kind.label}</span>
-          {#if !isPhone.current}
+          {#if kind.shortcut && !isPhone.current}
             <span class="ml-auto rounded-md bg-muted/70 px-2 py-0.5">
               <Shortcut
                 ctrl={kind.shortcut.ctrl}

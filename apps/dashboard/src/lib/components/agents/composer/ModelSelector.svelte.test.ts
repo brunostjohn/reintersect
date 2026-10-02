@@ -1,6 +1,15 @@
+import type { ModelDetails } from "@reintersect/effect/schema";
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { lastAgentModelStorageKey } from "$lib/preferences/agentModel.svelte";
 import ModelSelectorFixture from "./ModelSelectorFixture.svelte";
+
+interface MenuProps {
+  readonly models: readonly ModelDetails[];
+  readonly showProviderIcon: boolean;
+}
+
+const menu = vi.hoisted(() => ({ props: undefined as MenuProps | undefined }));
 
 vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ userId: "model-selector-test" }),
@@ -10,7 +19,11 @@ vi.mock("@reintersect/zero-svelte", () => ({
   useZeroQuery: () => ({ current: undefined }),
 }));
 vi.mock("./modelQueries", () => ({ availableModelsQueryOptions: () => ({}) }));
-vi.mock("./ModelMenu.svelte", () => ({ default: () => {} }));
+vi.mock("./ModelMenu.svelte", () => ({
+  default: (_anchor: unknown, props: MenuProps) => {
+    menu.props = props;
+  },
+}));
 vi.mock("./ReasoningEffortSelector.svelte", () => ({ default: () => {} }));
 const query = $state({
   data: {
@@ -27,7 +40,19 @@ vi.mock("@tanstack/svelte-query", () => ({
   }),
 }));
 
+const CLAUDE = { id: "claude-a", provider: "AnthropicClaudeCode", reasoningEfforts: ["high"] };
+const CLAUDE_REMEMBERED = {
+  id: "claude-b",
+  provider: "AnthropicClaudeCode",
+  reasoningEfforts: ["low"],
+};
+const CODEX = { id: "codex-a", provider: "OpenAICodex", reasoningEfforts: ["medium"] };
+
+const menuModelIds = () => menu.props?.models.map((model) => model.id);
+
 beforeEach(() => {
+  localStorage.clear();
+  menu.props = undefined;
   query.data = {
     models: [{ id: "test-model", provider: "OpenAICodex", reasoningEfforts: ["low", "medium"] }],
   };
@@ -70,4 +95,60 @@ it("replaces the initial fixture selection when a newly connected provider suppl
   await vi.waitFor(() =>
     expect(onModelChange).toHaveBeenLastCalledWith("codex-model", "OpenAICodex", "medium"),
   );
+});
+
+it("offers every provider's models to the Reintersect agent with provider icons", async () => {
+  query.data = { models: [CLAUDE, CODEX] };
+  render(ModelSelectorFixture, { onModelChange: vi.fn() });
+
+  await vi.waitFor(() => expect(menuModelIds()).toEqual(["claude-a", "codex-a"]));
+  expect(menu.props?.showProviderIcon).toBe(true);
+});
+
+it("narrows a harness agent to its provider's models and drops the trigger icon", async () => {
+  query.data = { models: [CLAUDE, CODEX] };
+  const onModelChange = vi.fn();
+  render(ModelSelectorFixture, { onModelChange, agent: "codex" });
+
+  await vi.waitFor(() =>
+    expect(onModelChange).toHaveBeenLastCalledWith("codex-a", "OpenAICodex", "medium"),
+  );
+  expect(menuModelIds()).toEqual(["codex-a"]);
+  expect(menu.props?.showProviderIcon).toBe(false);
+});
+
+it("switches to the new agent's remembered model when the agent changes", async () => {
+  localStorage.setItem(
+    lastAgentModelStorageKey("model-selector-test", "claudeCode"),
+    JSON.stringify({ modelId: "claude-b", provider: "AnthropicClaudeCode" }),
+  );
+  query.data = { models: [CODEX, CLAUDE, CLAUDE_REMEMBERED] };
+  const onModelChange = vi.fn();
+  const view = render(ModelSelectorFixture, { onModelChange, agent: "reintersect" });
+
+  await vi.waitFor(() =>
+    expect(onModelChange).toHaveBeenLastCalledWith("codex-a", "OpenAICodex", "medium"),
+  );
+  await view.rerender({ onModelChange, agent: "claudeCode" });
+
+  await vi.waitFor(() =>
+    expect(onModelChange).toHaveBeenLastCalledWith("claude-b", "AnthropicClaudeCode", "low"),
+  );
+  expect(menuModelIds()).toEqual(["claude-a", "claude-b"]);
+});
+
+it("switches to the new agent's default model when it has none remembered", async () => {
+  query.data = { models: [CLAUDE, CODEX] };
+  const onModelChange = vi.fn();
+  const view = render(ModelSelectorFixture, { onModelChange, agent: "claudeCode" });
+
+  await vi.waitFor(() =>
+    expect(onModelChange).toHaveBeenLastCalledWith("claude-a", "AnthropicClaudeCode", "high"),
+  );
+  await view.rerender({ onModelChange, agent: "codex" });
+
+  await vi.waitFor(() =>
+    expect(onModelChange).toHaveBeenLastCalledWith("codex-a", "OpenAICodex", "medium"),
+  );
+  expect(menuModelIds()).toEqual(["codex-a"]);
 });

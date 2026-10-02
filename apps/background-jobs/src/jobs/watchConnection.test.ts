@@ -171,6 +171,7 @@ const harness = ({
         findUnique: () =>
           Effect.succeed({
             id: CHAT_ID,
+            conversationType: "codex",
             modelProvider: "OpenAICodex",
             modelId,
             reasoningEffort: null,
@@ -342,6 +343,7 @@ describe("WatchConnection", () => {
           expect(scheduled).toHaveLength(1);
           expect(scheduled[0]).toMatchObject({
             chatId: CHAT_ID,
+            conversationType: "codex",
             memberId: payload.memberId,
             modelId: "gpt-5",
             unlockId: passed[0],

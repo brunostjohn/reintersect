@@ -8,15 +8,19 @@
   import SquareIcon from "@lucide/svelte/icons/square";
   import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
-  import { Button } from "@reintersect/ui";
+  import { Button, Separator } from "@reintersect/ui";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
   import { useClientTools, useModelProviderGate } from "$lib/components/agents/hooks";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { cmdOrCtrl } from "$lib/hooks/isMac.svelte";
+  import { useAgentHarnessesFlag } from "$lib/hooks/useAgentHarnessesFlag.svelte";
   import { standardErrorHandler } from "$lib/utils";
+  import AgentLabel from "./AgentLabel.svelte";
+  import AgentPicker from "./AgentPicker.svelte";
   import AttachmentMenu from "./AttachmentMenu.svelte";
   import AttachmentRail from "./AttachmentRail.svelte";
+  import { agentControl } from "./agentKind";
   import { getComposerAction } from "./composerAction";
   import ModelSelector from "./ModelSelector.svelte";
   import { availableModelsQueryOptions, refreshAvailableModels } from "./modelQueries";
@@ -51,10 +55,12 @@
 
   const chatId = $derived(core.conversationId);
   const modelVendor = $derived(core.modelVendor);
+  const agent = $derived(core.conversationType);
   const isShared = $derived(core.isGuestConversation);
   const turnStartedByMe = $derived(core.runTriggeredByMe);
   const canUseExistingConversation = $derived(chatId !== undefined && core.canWrite);
   const onModelChange = $derived(core.session.setModelOverrides);
+  const lockedAgent = $derived(core.agentLocked ? agent : undefined);
 
   const clientTools = useClientTools(() => ({
     chat: core.session.chat,
@@ -69,7 +75,20 @@
     refetchOnMount: "always",
   }));
 
-  const modelProviders = useModelProviderGate(() => ({ requiredProvider: modelVendor }));
+  const modelProviders = useModelProviderGate(() => ({
+    requiredProvider: modelVendor,
+    lockedAgent,
+  }));
+
+  const agentHarnessesFlag = useAgentHarnessesFlag();
+  const agentControlMode = $derived(
+    agentControl({
+      flagEnabled: agentHarnessesFlag.flagValue,
+      locked: core.agentLocked,
+      conversationId: chatId,
+      conversationType: agent,
+    }),
+  );
 
   let editorReady = $state(false);
 
@@ -163,6 +182,7 @@
     reason={modelProviders.blockedBy}
     staleProviders={modelProviders.staleProviders}
     requiredProvider={modelVendor}
+    agent={lockedAgent}
     {chatId}
     {onModelChange}
     {isShared}
@@ -191,10 +211,18 @@
           <p class="text-muted-foreground">{m.common_forms_ask_anything_placeholder()}</p>
         </div>
       {/if}
-      <div class="mt-5 flex w-full items-center justify-between gap-2 px-3 pb-3">
+      <div class="@container mt-5 flex w-full items-center justify-between gap-2 px-3 pb-3">
         <AttachmentMenu {attachments} />
         <div class="ml-auto flex min-w-0 items-center gap-2">
-          <ModelSelector {onModelChange} {chatId} />
+          {#if agentControlMode === "picker"}
+            <AgentPicker selected={agent} onChange={core.session.setAgentOverride} />
+          {:else if agentControlMode === "label"}
+            <AgentLabel {agent} />
+          {/if}
+          {#if agentControlMode !== "none"}
+            <Separator orientation="vertical" class="h-4 shrink-0" />
+          {/if}
+          <ModelSelector {onModelChange} {chatId} {agent} />
 
           <Button
             size="icon"

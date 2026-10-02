@@ -3,6 +3,7 @@
   import type { PanelTabRow } from "./types.ts";
   import { Tooltip } from "@reintersect/ui";
   import ConversationPanelDrawer from "./ConversationPanelDrawer.svelte";
+  import { MENU_PANEL_TAB_KIND_LIST } from "./tabKinds.ts";
 
   interface Props {
     tabs: PanelTabRow[];
@@ -28,7 +29,8 @@
     get activeTabId() {
       return tabs[0]?.id;
     },
-    canAddTerminal: true,
+    menuKinds: MENU_PANEL_TAB_KIND_LIST,
+    canAdd: () => true,
     focusSignal: 0,
     setOpen: (next: boolean) => {
       open = next;

@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import { flushSync } from "svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useConversationQueue } from "./useConversationQueue.svelte";
@@ -47,14 +48,35 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("$lib/components/agents/model", () => ({ markSendReveal: () => 1000 }));
+vi.mock("@reintersect/effect/schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@reintersect/effect/schema")>();
+
+  return {
+    ...actual,
+    AGENT_CAPABILITIES: {
+      ...actual.AGENT_CAPABILITIES,
+      codex: { ...actual.AGENT_CAPABILITIES.codex, steer: false },
+    },
+  };
+});
 vi.mock("svelte-sonner", () => ({ toast: { info: vi.fn() } }));
 
 const IDLE_GENERATION = { isGenerating: false, isPending: false, isStopping: false };
+const ACTIVE_GENERATION = { isGenerating: true, isPending: false, isStopping: false };
 
-const createQueue = (conversationId: string | undefined) =>
+interface CreateQueueOptions {
+  readonly conversationType?: ConversationType;
+  readonly generation?: typeof IDLE_GENERATION;
+}
+
+const createQueue = (
+  conversationId: string | undefined,
+  { conversationType = "reintersect", generation = IDLE_GENERATION }: CreateQueueOptions = {},
+) =>
   useConversationQueue(() => ({
     conversationId,
-    generation: IDLE_GENERATION as never,
+    conversationType,
+    generation: generation as never,
     modelId: "gpt-5",
     modelVendor: "OpenAICodex" as const,
     modelReasoningEffort: undefined,
@@ -139,3 +161,23 @@ test("stays quiet when resuming without a conversation", () => {
 
   dispose();
 });
+
+test.each([
+  ["reintersect", ACTIVE_GENERATION, 1],
+  ["codex", ACTIVE_GENERATION, 0],
+  ["codex", IDLE_GENERATION, 1],
+] as const)(
+  "sends a queued row now for %s only when it can steer the running turn",
+  (conversationType, generation, calls) => {
+    const dispose = $effect.root(() => {
+      const queue = createQueue("conversation-one", { conversationType, generation });
+
+      flushSync();
+      queue.sendNow("queued-one");
+    });
+
+    expect(mocks.mutate).toHaveBeenCalledTimes(calls);
+
+    dispose();
+  },
+);

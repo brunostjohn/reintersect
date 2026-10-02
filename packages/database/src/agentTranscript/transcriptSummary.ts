@@ -10,6 +10,7 @@ import type {
 import { Array, Option, pipe, Schema } from "effect";
 import { assembleAssistantParts } from "#agentTranscript/assemble";
 import { summarizeFacts } from "#agentTranscript/chainSummary";
+import { isDynamicToolPart } from "#agentTranscript/harnessTools";
 import {
   isChainPart,
   isToolPart,
@@ -82,7 +83,7 @@ const isSettledActivityPart = (part: TranscriptPart) => {
   if (!isChainPart(part)) return false;
   if (part.type === "reasoning") return part.state !== "streaming";
 
-  return isToolPart(part) && SETTLED_TOOL_STATES.has(part.state);
+  return (isToolPart(part) || isDynamicToolPart(part)) && SETTLED_TOOL_STATES.has(part.state);
 };
 
 const isActivityPreview = (

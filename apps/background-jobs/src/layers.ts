@@ -7,6 +7,7 @@ import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { HarnessAdaptersLive } from "@reintersect/effect/ai/harness";
 import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
   AgentEnvironmentEncryption,
@@ -68,6 +69,8 @@ import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceMaterializeLive } from "#services/codingWorkspaceMaterialize";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
+import { HarnessSessionBackup } from "#services/harnessSessionBackup";
+import { HarnessSessions } from "#services/harnessSessions";
 import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { VideoMedia } from "#services/videoMedia";
@@ -171,6 +174,10 @@ const CodingWorkspaceSetupLayer = CodingWorkspaceSetup.Default.pipe(
 const CodingSandboxRuntimeLayer = CodingSandboxRuntimeLive.pipe(
   Layer.provide(VercelSandbox.Default),
 );
+const HarnessSessionsLayer = HarnessSessions.Default.pipe(Layer.provide(PrismaLayer));
+const HarnessSessionBackupLayer = HarnessSessionBackup.Default.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, S3Service.Default, VercelSandbox.Default)),
+);
 const AgentMemoryLayer = AgentMemory.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(PrismaLayer, MeilisearchLayer)),
 );
@@ -244,6 +251,9 @@ export const MainLive = Layer.mergeAll(
   CodingWorkspaceSetupLayer,
   GithubCodingLayer,
   CodingWorkspaceLayer,
+  HarnessSessionsLayer,
+  HarnessSessionBackupLayer,
+  HarnessAdaptersLive,
   IntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(

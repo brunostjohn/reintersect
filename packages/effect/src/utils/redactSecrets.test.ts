@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactSecrets } from "./redactSecrets";
+import { redactSecrets, trailingSecretPrefixLength } from "./redactSecrets";
 
 describe("redactSecrets", () => {
   it("redacts common command and output credential forms", () => {
@@ -47,5 +47,21 @@ describe("redactSecrets", () => {
     expect(redactSecrets("prefix-token token", ["token", "prefix-token"])).toBe(
       "[Redacted] [Redacted]",
     );
+  });
+});
+
+describe("trailingSecretPrefixLength", () => {
+  it("measures the longest trailing piece that could start a sensitive value", () => {
+    expect(trailingSecretPrefixLength("output sk-live", ["sk-live-secret", "sk-l"])).toBe(7);
+    expect(trailingSecretPrefixLength("output s", ["sk-live-secret"])).toBe(1);
+  });
+
+  it("holds nothing back once the value is complete or cannot continue", () => {
+    expect(trailingSecretPrefixLength("sk-live-secret", ["sk-live-secret"])).toBe(0);
+    expect(trailingSecretPrefixLength("output done", ["sk-live-secret"])).toBe(0);
+  });
+
+  it("ignores values too short for exact redaction", () => {
+    expect(trailingSecretPrefixLength("output ab", ["abc"])).toBe(0);
   });
 });

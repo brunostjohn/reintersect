@@ -117,7 +117,19 @@ export interface ChainFacts {
   webSearchCalls: number;
   connectedApps: string[];
   questionCount: number;
+  subagentCount?: number;
 }
+
+export type ToolUsageFacts = Pick<
+  ChainFacts,
+  "usedApps" | "totalCalls" | "webSearchCalls" | "connectedApps"
+>;
+
+export const mergeToolUsage = (facts: ChainFacts, usage: ToolUsageFacts): ChainFacts => ({
+  ...facts,
+  ...usage,
+  webSearchCalls: facts.webSearchCalls + usage.webSearchCalls,
+});
 
 const usedClause = (usedApps: string[], totalCalls: number, explicitSingleCount = false) => {
   if (usedApps.length > 1) {
@@ -172,6 +184,9 @@ const questionClause = ({ count, addressed }: QuestionClauseOptions) => {
   ];
 };
 
+const subagentClause = ({ subagentCount = 0 }: ChainFacts) =>
+  subagentCount > 0 ? [m.agents_activity_summary_ran_subagents({ count: subagentCount })] : [];
+
 const joinClauses = (clauses: string[]) => {
   if (clauses.length < 3) return clauses.join(", ");
 
@@ -215,6 +230,7 @@ export const getChainSummary = (facts: ChainFacts, line: WorkingLine) => {
           })
         : undefined;
     const trailingClauses = [
+      ...subagentClause(facts),
       ...appClauses(facts, true),
       ...questionClause({ count: questionCount, addressed: true }),
     ];
@@ -230,6 +246,7 @@ export const getChainSummary = (facts: ChainFacts, line: WorkingLine) => {
           }),
         ]
       : []),
+    ...subagentClause(facts),
     ...appClauses(facts),
     ...questionClause({ count: questionCount, addressed: true }),
   ];
@@ -248,12 +265,14 @@ export const getRunSummary = (facts: ChainFacts) => {
       ? m.agents_activity_summary_done_in({ duration: formatDuration(durationMs) })
       : m.agents_activity_summary_done();
   const clauses = [
+    ...subagentClause(facts),
     ...appClauses(facts),
     ...questionClause({ count: questionCount, addressed: false }),
   ];
 
   if (facts.webSearchCalls > 0) {
     const webSearchClauses = [
+      ...subagentClause(facts),
       ...appClauses(facts, true),
       ...questionClause({ count: questionCount, addressed: false }),
     ];

@@ -1,4 +1,5 @@
 import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { ConversationType } from "@reintersect/database/browser";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import type { ResumeTarget } from "./types";
 import { createId } from "@paralleldrive/cuid2";
@@ -64,6 +65,7 @@ export class ConversationSession {
   modelVendorOverride = $state<ModelVendor | null>(null);
   modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
   hasModelReasoningEffortOverride = $state(false);
+  agentOverride = $state<ConversationType | null>(null);
   readonly #deps: ConversationSessionDeps;
   readonly #transport: ConversationTransport;
   #resumeQuery = "";
@@ -231,5 +233,9 @@ export class ConversationSession {
     this.modelVendorOverride = modelVendor;
     this.modelReasoningEffortOverride = modelReasoningEffort;
     this.hasModelReasoningEffortOverride = true;
+  };
+
+  setAgentOverride = (conversationType: ConversationType) => {
+    this.agentOverride = conversationType;
   };
 }

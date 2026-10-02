@@ -3,7 +3,7 @@
   import { ConversationCore } from "./conversationCore.svelte";
 
   interface Props {
-    id: string;
+    id?: string;
     oncore: (core: ConversationCore) => void;
   }
 

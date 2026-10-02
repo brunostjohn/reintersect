@@ -3,8 +3,7 @@ import type { AIProviderCause } from "#errors/index";
 import { APICallError } from "ai";
 import { Array, Clock, Effect, HashSet, Match, Option, Order, Ref, Schema } from "effect";
 import { classifyProviderFailure } from "#ai/vercelSdk/providerFailure/index";
-import { AccountFailover, failoverDecision } from "#services/modelAccounts/failover";
-import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
+import { failoverDecision, markFailedAccount } from "#services/modelAccounts/failover";
 
 export class AccountFailedOver extends Schema.TaggedError<AccountFailedOver>()(
   "AccountFailedOver",
@@ -74,8 +73,6 @@ export const failedAttempt = Effect.fn("ModelAccounts.failedAttempt")(function* 
   response,
   state,
 }: FailedAttemptOptions) {
-  const umc = yield* UserModelCredentialsProvider;
-
   const text = yield* Effect.tryPromise({
     try: () => response.text(),
     catch: (rejection) => new SendRejected({ rejection }),
@@ -102,16 +99,7 @@ export const failedAttempt = Effect.fn("ModelAccounts.failedAttempt")(function* 
 
   const { cause, decision } = failover.value;
 
-  yield* AccountFailover.$match(decision, {
-    Limit: ({ until }) => umc.markLimited({ userId, accountId, until, family: Option.none() }),
-    LimitModel: ({ until }) => umc.markLimited({ userId, accountId, until, family }),
-    Revoked: () => umc.markRevoked({ userId, accountId }),
-    SkipOnce: () => Effect.void,
-  }).pipe(
-    Effect.catchTag("UserModelCredentialsProviderError", (markError) =>
-      Effect.logWarning("Failed to mark the model account", { accountId, error: markError }),
-    ),
-  );
+  yield* markFailedAccount({ userId, accountId, family, decision });
   yield* Ref.update(state, (current) => ({
     ...current,
     excluded: HashSet.add(current.excluded, accountId),

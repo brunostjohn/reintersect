@@ -9,12 +9,10 @@ import type {
   TerminalTransport,
   TerminalTransportHandle,
 } from "./types.ts";
-import { m } from "@reintersect/copy/messages";
 import { watch } from "runed";
 import { untrack } from "svelte";
-import { toast } from "svelte-sonner";
 import { encodeBinaryInput, encodeInput, encodeResize } from "./terminalFrames";
-import { controlCharacterFor, isTerminalToggleShortcut } from "./terminalKeys";
+import { pasteClipboard, StickyCtrl } from "./terminalKeyInput.svelte";
 import { TerminalOutputBuffer } from "./terminalOutputBuffer";
 import { TerminalSurface } from "./terminalSurface";
 
@@ -44,7 +42,7 @@ export class InteractiveTerminalSession implements TerminalKeyTarget {
   #connection = $state<TerminalConnectionPhase>("idle");
   #closeReason = $state<TerminalCloseReason | null>(null);
   #exitCode = $state<number | null>(null);
-  #stickyCtrl = $state(false);
+  readonly #ctrl = new StickyCtrl();
 
   constructor(options: InteractiveTerminalSessionOptions) {
     this.#options = options;
@@ -62,8 +60,8 @@ export class InteractiveTerminalSession implements TerminalKeyTarget {
     untrack(() => {
       const surface = new TerminalSurface({
         node,
-        onKey: (event) => this.#handleKey(event),
-        onData: (data) => this.#sendInput(data),
+        onKey: (event) => this.#ctrl.handleKey(event, (sequence) => this.input(sequence)),
+        onData: (data) => this.#write?.(encodeInput(this.#ctrl.translate(data))),
         onBinary: (data) => this.#write?.(encodeBinaryInput(data)),
         onResize: () => this.#scheduleResize(),
         onMeasured: () => this.#connectIfReady(),
@@ -95,7 +93,7 @@ export class InteractiveTerminalSession implements TerminalKeyTarget {
   }
 
   get stickyCtrl() {
-    return this.#stickyCtrl;
+    return this.#ctrl.pressed;
   }
 
   get applicationCursorKeys() {
@@ -145,19 +143,11 @@ export class InteractiveTerminalSession implements TerminalKeyTarget {
   }
 
   toggleStickyCtrl() {
-    this.#stickyCtrl = !this.#stickyCtrl;
+    this.#ctrl.toggle();
   }
 
   paste() {
-    const surface = this.#surface;
-    if (!surface) return;
-
-    void navigator.clipboard.readText().then(
-      (text) => surface.terminal.paste(text),
-      () => {
-        toast(m.agents_terminal_clipboard_blocked());
-      },
-    );
+    if (this.#surface) pasteClipboard(this.#surface.terminal);
   }
 
   applyTheme() {
@@ -238,33 +228,11 @@ export class InteractiveTerminalSession implements TerminalKeyTarget {
     this.#connection = "idle";
     this.#closeReason = null;
     this.#exitCode = null;
-    this.#stickyCtrl = false;
+    this.#ctrl.release();
   }
 
   #dimensions() {
     return this.#surface?.dimensions ?? DEFAULT_DIMENSIONS;
-  }
-
-  #handleKey(event: KeyboardEvent) {
-    if (isTerminalToggleShortcut(event)) return false;
-    if (!this.#stickyCtrl || event.type !== "keydown") return true;
-    if (event.ctrlKey || event.metaKey || event.altKey) return true;
-
-    const control = controlCharacterFor(event.key);
-    if (control === undefined) return true;
-
-    event.preventDefault();
-    this.#stickyCtrl = false;
-    this.#surface?.terminal.input(control, true);
-
-    return false;
-  }
-
-  #sendInput(data: string) {
-    const control = this.#stickyCtrl && data.length === 1 ? controlCharacterFor(data) : undefined;
-    if (control !== undefined) this.#stickyCtrl = false;
-
-    this.#write?.(encodeInput(control ?? data));
   }
 
   #scheduleResize() {

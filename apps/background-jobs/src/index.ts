@@ -53,7 +53,10 @@ import {
 import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
 import { CallDebriefSchedulerLive } from "#services/callDebriefScheduler";
 import { CallDoItSchedulerLive } from "#services/callDoItScheduler";
-import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
+import {
+  CodingRuntimeSchedulerLive,
+  HarnessBackupSchedulerLive,
+} from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { CustomEmojiCaptionSchedulerLive } from "#services/customEmojiCaptionScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
@@ -114,6 +117,7 @@ const JobSchedulingLive = Layer.mergeAll(
   CallDebriefSchedulerLive,
   CallDoItSchedulerLive,
   CodingRuntimeSchedulerLive,
+  HarnessBackupSchedulerLive,
   QueuedMessageSchedulerLive,
   SearchSyncSchedulerLive,
   GenerationSchedulerLive,

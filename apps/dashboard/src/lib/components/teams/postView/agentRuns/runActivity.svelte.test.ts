@@ -72,6 +72,49 @@ const segment = (kind: "chain" | "update" | "text", anchor: number) => ({
   summary: null,
 });
 
+const latestActivity = (part: unknown, partIndex: number) => ({
+  partIndex,
+  preview: projectItemPreview({
+    partIndex,
+    stepIndex: 0,
+    segmentAnchor: partIndex,
+    hidden: false,
+    part: part as TranscriptPart,
+  }) as TranscriptLatestActivity["preview"],
+});
+
+const harnessPart = (type: string, fields: Record<string, unknown>) => ({
+  type,
+  state: "output-available",
+  providerExecuted: true,
+  ...fields,
+});
+
+const subagent = (toolCallId: string) =>
+  harnessPart("tool-Agent", {
+    toolCallId,
+    input: { description: "Count files", prompt: "Count the files." },
+    output: { status: "completed", content: [{ type: "text", text: "4" }] },
+  });
+
+const webSearch = harnessPart("tool-webSearch", {
+  toolCallId: "search-1",
+  input: { query: "svelte 5 runes" },
+  output: { results: [] },
+});
+
+const codexShell = harnessPart("tool-bash", {
+  toolCallId: "call-1",
+  input: { command: "/bin/bash -lc 'pnpm test'" },
+  output: { exitCode: 0, output: "ok\n", status: "completed" },
+});
+
+const TODOS = [
+  { content: "Read the retry helper", status: "completed", activeForm: "Reading the retry helper" },
+  { content: "Add jitter", status: "in_progress", activeForm: "Adding jitter" },
+  { content: "Run the tests", status: "pending", activeForm: "Running the tests" },
+];
+
 describe("getRunFacts", () => {
   it("aggregates tool calls across every chain part of the live message", () => {
     const facts = getRunFacts({
@@ -104,6 +147,7 @@ describe("getRunFacts", () => {
           output: { outcome: "connected", toolkitSlug: "gmail" },
         },
       ]),
+      conversationType: "reintersect",
     });
 
     expect(facts).toStrictEqual({
@@ -111,6 +155,8 @@ describe("getRunFacts", () => {
       toolSlugs: ["LINEAR_CREATE_ISSUE", "LINEAR_LIST_ISSUES", "LINEAR_CREATE_ISSUE"],
       connectedSlugs: ["gmail"],
       questionCount: 1,
+      subagentCount: 0,
+      webSearchCalls: 0,
     });
   });
 
@@ -128,27 +174,89 @@ describe("getRunFacts", () => {
             questionCount: 1,
           },
         }),
+        conversationType: "reintersect",
       }),
     ).toStrictEqual({
       totalCalls: 3,
       toolSlugs: ["LINEAR_CREATE_ISSUE", "LINEAR_CREATE_ISSUE", "LINEAR_LIST_ISSUES"],
       connectedSlugs: ["gmail"],
       questionCount: 1,
+      subagentCount: 0,
+      webSearchCalls: 0,
     });
   });
 
   it("is empty without a message or a summary", () => {
-    expect(getRunFacts({ message: undefined, summary: undefined })).toStrictEqual({
+    expect(
+      getRunFacts({ message: undefined, summary: undefined, conversationType: "reintersect" }),
+    ).toStrictEqual({
       totalCalls: 0,
       toolSlugs: [],
       connectedSlugs: [],
       questionCount: 0,
+      subagentCount: 0,
+      webSearchCalls: 0,
+    });
+  });
+
+  it("counts a Claude Code run's subagents and web searches from the live stream", () => {
+    expect(
+      getRunFacts({
+        message: message([
+          { type: "step-start" },
+          subagent("agent-1"),
+          subagent("agent-2"),
+          webSearch,
+        ]),
+        summary: undefined,
+        conversationType: "claudeCode",
+      }),
+    ).toMatchObject({ subagentCount: 2, webSearchCalls: 1 });
+  });
+
+  it("reads a Claude Code run's persisted subagent and web search counts", () => {
+    expect(
+      getRunFacts({
+        message: undefined,
+        summary: summary({
+          facts: {
+            toolCalls: [],
+            connectedSlugs: [],
+            questionCount: 0,
+            subagentCount: 2,
+            webSearchCount: 3,
+          },
+        }),
+        conversationType: "claudeCode",
+      }),
+    ).toMatchObject({ subagentCount: 2, webSearchCalls: 3 });
+  });
+
+  it("keeps a Codex run's own tools out of the connected-app facts", () => {
+    expect(
+      getRunFacts({
+        message: message([{ type: "step-start" }, codexShell]),
+        summary: undefined,
+        conversationType: "codex",
+      }),
+    ).toStrictEqual({
+      totalCalls: 0,
+      toolSlugs: [],
+      connectedSlugs: [],
+      questionCount: 0,
+      subagentCount: 0,
+      webSearchCalls: 0,
     });
   });
 });
 
 describe("getRunningLine from the live stream", () => {
-  const options = { entries: [], metadataReady: false, summary: undefined };
+  const options = {
+    entries: [],
+    metadataReady: false,
+    summary: undefined,
+    conversationType: "reintersect" as const,
+  };
 
   it("describes the newest chain part once its reasoning is done", () => {
     const line = getRunningLine({
@@ -204,6 +312,7 @@ describe("getRunningLine from the live stream", () => {
     const line = getRunningLine({
       summary: undefined,
       message: message([{ type: "step-start" }, multiExecute(["LINEAR_CREATE_ISSUE"])]),
+      conversationType: "reintersect",
       entries: [
         {
           toolSlug: "LINEAR_CREATE_ISSUE",
@@ -287,6 +396,180 @@ describe("getRunningLine from the live stream", () => {
   });
 });
 
+describe("getRunningLine in a Claude Code or Codex run", () => {
+  const options = { entries: [], metadataReady: true, summary: undefined };
+  const claude = { ...options, conversationType: "claudeCode" as const };
+  const codex = { ...options, conversationType: "codex" as const };
+  const update = progress("Tests are running. Next the build.");
+  const webFetch = harnessPart("tool-WebFetch", {
+    toolCallId: "toolu_fetch_1",
+    input: {
+      url: "https://svelte.dev/docs/svelte/$effect",
+      prompt: "When does an effect re-run?",
+    },
+    output: { url: "https://svelte.dev/docs/svelte/$effect", code: 200, result: "Often." },
+  });
+  const exitPlan = harnessPart("tool-ExitPlanMode", {
+    toolCallId: "toolu_exit_plan",
+    input: { plan: "## Add jitter" },
+    output: { plan: "## Add jitter", isAgent: false },
+  });
+  const taskList = harnessPart("tool-TaskList", {
+    toolCallId: "toolu_tasks_1",
+    input: {},
+    output: {
+      tasks: [
+        { id: "1", subject: "Read the retry helper", status: "completed", blockedBy: [] },
+        { id: "2", subject: "Add jitter", status: "in_progress", blockedBy: [] },
+        { id: "3", subject: "Run the tests", status: "pending", blockedBy: [] },
+      ],
+    },
+  });
+  const updatePlan = harnessPart("tool-update_plan", {
+    toolCallId: "call_plan_1",
+    input: {
+      plan: [
+        { step: "Read the retry helper", status: "in_progress" },
+        { step: "Add jitter", status: "pending" },
+        { step: "Run the tests", status: "pending" },
+      ],
+    },
+    output: "Plan updated",
+  });
+  const toolSearch = harnessPart("tool-ToolSearch", {
+    toolCallId: "search-1",
+    input: { query: "select:WebFetch" },
+    output: { matches: ["WebFetch"] },
+  });
+
+  it("describes a Codex run's own shell command", () => {
+    expect(
+      getRunningLine({ ...codex, message: message([{ type: "step-start" }, codexShell]) }),
+    ).toBe("Ran command.");
+  });
+
+  it("counts a finished step as newer than the last progress update", () => {
+    expect(getRunningLine({ ...claude, message: message([update]) })).toBe("Tests are running.");
+    expect(getRunningLine({ ...claude, message: message([update, subagent("agent-1")]) })).toBe(
+      "Ran a subagent to count files.",
+    );
+  });
+
+  it("describes a Claude Code run's page read, plan and task list", () => {
+    const line = (parts: unknown[]) =>
+      getRunningLine({ ...claude, message: message([{ type: "step-start" }, ...parts]) });
+
+    expect(line([webFetch])).toBe("Read svelte.dev/docs/svelte/$effect.");
+    expect(line([webFetch, exitPlan])).toBe("Proposed a plan.");
+    expect(line([webFetch, exitPlan, taskList])).toBe("Updated the todos. 1 of 3 done.");
+  });
+
+  it("describes a Codex run's plan update", () => {
+    expect(
+      getRunningLine({ ...codex, message: message([{ type: "step-start" }, updatePlan]) }),
+    ).toBe("Updated the todos. 0 of 3 done.");
+  });
+
+  it("skips the bookkeeping a Claude Code run keeps quiet", () => {
+    expect(
+      getRunningLine({
+        ...claude,
+        message: message([{ type: "step-start" }, webFetch, toolSearch]),
+      }),
+    ).toBe("Read svelte.dev/docs/svelte/$effect.");
+  });
+
+  it("describes the persisted step from its preview", () => {
+    expect(
+      getRunningLine({
+        ...claude,
+        message: undefined,
+        summary: summary({ latestActivity: latestActivity(subagent("agent-1"), 1) }),
+      }),
+    ).toBe("Ran a subagent to count files.");
+    expect(
+      getRunningLine({
+        ...codex,
+        message: undefined,
+        summary: summary({ latestActivity: latestActivity(codexShell, 1) }),
+      }),
+    ).toBe("Ran command.");
+  });
+});
+
+describe("getRunningLine for steps the chain already names", () => {
+  const options = {
+    entries: [],
+    metadataReady: true,
+    summary: undefined,
+    conversationType: "reintersect" as const,
+  };
+  const pdf = "retry-notes.pdf";
+  const docs = "https://svelte.dev/docs/svelte/$effect";
+  const page = { url: docs, title: "$effect • Svelte Docs" };
+
+  it.each([
+    ["TodoWrite", { input: { todos: TODOS } }, "Updated the todos. 1 of 3 done."],
+    [
+      "SetTodos",
+      { input: { todos: TODOS.map(({ content, status }) => ({ title: content, status })) } },
+      "Updated the todos. 1 of 3 done.",
+    ],
+    ["AddTodo", { input: { title: "Run the tests" } }, "Added a todo: Run the tests."],
+    [
+      "MarkTodoDone",
+      {
+        input: { id: "a" },
+        output: { todos: [{ id: "a", title: "Add jitter", status: "completed" }] },
+      },
+      'Marked the todo "Add jitter" done. 1 of 1 done.',
+    ],
+    [
+      "UpdateTodoStatus",
+      {
+        input: { id: "a", status: "in_progress" },
+        output: { todos: [{ id: "a", title: "Run the tests", status: "in_progress" }] },
+      },
+      'Started the todo "Run the tests". 0 of 1 done.',
+    ],
+    ["ViewAsset", { input: { assetId: "asset-1" }, output: { fileName: pdf } }, `Viewed ${pdf}.`],
+    [
+      "FindInAsset",
+      {
+        input: { assetId: "asset-1", query: "jitter" },
+        output: { fileName: pdf, results: [{}, {}] },
+      },
+      `Found 2 places in ${pdf}.`,
+    ],
+    [
+      "RenderAssetPage",
+      { input: { assetId: "asset-1", page: 3 }, output: { fileName: pdf, page: 3 } },
+      `Looked at page 3 of ${pdf}.`,
+    ],
+    ["ViewLink", { input: { url: docs }, output: page }, "Read $effect • Svelte Docs."],
+    [
+      "FindInLink",
+      { input: { url: docs, query: "untrack" }, output: page },
+      "Searched $effect • Svelte Docs for “untrack”.",
+    ],
+    [
+      "LookupEmoji",
+      { input: { emojis: [":shipit:"] }, output: { results: [{ name: "shipit" }] } },
+      "Looked up the :shipit: emoji.",
+    ],
+    ["ListEmojis", { input: {}, output: { results: [] } }, "Listed the emoji."],
+  ])("names a %s step instead of saying Working…", (tool, fields, label) => {
+    const part = { type: `tool-${tool}`, toolCallId: "step-1", state: "output-available" };
+
+    expect(
+      getRunningLine({
+        ...options,
+        message: message([{ type: "step-start" }, { output: {}, ...part, ...fields }]),
+      }),
+    ).toBe(label);
+  });
+});
+
 describe("getRunDurationMs", () => {
   it("sums closed steps from the message timing", () => {
     expect(
@@ -322,18 +605,7 @@ describe("getRunDurationMs", () => {
 });
 
 describe("getRunningLine progress and persisted steps", () => {
-  const options = { entries: [], metadataReady: false };
-
-  const latestActivity = (part: unknown, partIndex: number) => ({
-    partIndex,
-    preview: projectItemPreview({
-      partIndex,
-      stepIndex: 0,
-      segmentAnchor: partIndex,
-      hidden: false,
-      part: part as TranscriptPart,
-    }) as TranscriptLatestActivity["preview"],
-  });
+  const options = { entries: [], metadataReady: false, conversationType: "reintersect" as const };
 
   it("reads the first sentence of the newest update in the live stream", () => {
     expect(

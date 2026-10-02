@@ -52,14 +52,38 @@ const pendingConnectionMessage = (assistantMessageId: string) => ({
   ),
 });
 
+const pendingChoice = {
+  type: "tool-multiChoice",
+  toolCallId: "call-1",
+  state: "input-available",
+  input: { questions: [{ title: "Ship it?", replies: [] }, { title: "Deploy where?" }] },
+};
+
 const pendingMultiChoiceMessage = (assistantMessageId: string) => ({
   id: assistantMessageId,
-  parts: parts({
-    type: "tool-multiChoice",
-    toolCallId: "call-1",
-    state: "input-available",
-    input: { questions: [{ title: "Ship it?", replies: [] }, { title: "Deploy where?" }] },
-  }),
+  parts: parts(pendingChoice),
+});
+
+const factsChainMessage = (assistantMessageId: string, choice: unknown) => ({
+  id: assistantMessageId,
+  parts: parts(
+    { type: "step-start", startedAt: 1000 },
+    {
+      type: "tool-ExecuteConnectorTools",
+      toolCallId: "call-0",
+      state: "output-available",
+      input: { tools: [{ tool_slug: "GMAIL_SEND_EMAIL" }, { tool_slug: "GMAIL_SEND_EMAIL" }] },
+      output: { successful: true, error: null, data: { results: [] } },
+    },
+    {
+      type: "tool-createConnection",
+      toolCallId: "call-2",
+      state: "output-available",
+      input: { toolkitSlug: "linear", purpose: "read the issues assigned to you" },
+      output: { outcome: "connected", toolkitSlug: "linear" },
+    },
+    choice,
+  ),
 });
 
 interface SeedPendingOptions {
@@ -288,6 +312,52 @@ describe("[zero.client] ai.rejectClientTool", () => {
         expect(item.preview).toMatchObject({ state: "output-available" });
         expect(transcript.parts[0]).toMatchObject({ state: "output-available" });
         expect(transcript.row.transcriptSummary).toMatchObject({ pendingClientTools: [] });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "recounts every chain fact a fresh projection would and keeps the stored timing",
+    Effect.fn(
+      function* () {
+        const assistantMessageId = createId();
+        const conversationId = yield* seedPendingConversation({
+          message: factsChainMessage(assistantMessageId, pendingChoice),
+        });
+
+        const result = yield* runMutator(aiClientToolMutators.rejectClientTool, {
+          args: {
+            conversationId,
+            messageId: assistantMessageId,
+            toolCallId: "call-1",
+            toolName: "multiChoice",
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const item = yield* toolItem(assistantMessageId);
+        const fresh = transcriptRows({
+          conversationId,
+          parentEvent: { id: "fresh", sortPath: "fresh" },
+          message: factsChainMessage(
+            assistantMessageId,
+            Option.getOrThrow(cancelledClientToolPart(pendingChoice)),
+          ),
+          settled: true,
+        });
+        const chain = Array.findFirst(fresh.segments, ({ kind }) => kind === "chain");
+
+        expect(item.segment?.summary).toStrictEqual(Option.getOrThrow(chain).summary);
+        expect(item.segment?.summary).toMatchObject({
+          startedAt: 1000,
+          itemCount: 3,
+          toolCalls: [{ slug: "GMAIL_SEND_EMAIL", count: 2 }],
+          connectedSlugs: ["linear"],
+          questionCount: 2,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

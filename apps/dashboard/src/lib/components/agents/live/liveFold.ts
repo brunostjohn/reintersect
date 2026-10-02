@@ -116,12 +116,21 @@ const chainPatch = ({
   toolCalls,
   connectedSlugs,
   questionCount,
+  subagentCount,
+  webSearchCount,
 }: TranscriptChainSummary): LiveChainPatch => ({
   complete,
   lastStepIndex,
   ...(finishedAt === undefined ? {} : { finishedAt }),
   ...(durationMs === undefined ? {} : { durationMs }),
-  added: { itemCount, toolCalls, connectedSlugs, questionCount },
+  added: {
+    itemCount,
+    toolCalls,
+    connectedSlugs,
+    questionCount,
+    ...(subagentCount === undefined ? {} : { subagentCount }),
+    ...(webSearchCount === undefined ? {} : { webSearchCount }),
+  },
 });
 
 const liveBoundary = (persisted: PersistedTurn, firstPartIndex: number) => {

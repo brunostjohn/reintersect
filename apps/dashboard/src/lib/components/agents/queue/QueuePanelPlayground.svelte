@@ -127,6 +127,7 @@
         {pauseReason}
         {showAvatars}
         {turnActive}
+        canSteer
         {compact}
         isPendingFor={(id) => pending.has(id)}
         onRemove={handleRemove}

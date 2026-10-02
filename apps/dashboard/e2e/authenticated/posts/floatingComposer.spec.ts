@@ -549,7 +549,7 @@ test.describe("floating reply composer", () => {
     await post.navigateTo({ page: adminPage });
 
     await adminPage.evaluate(() => localStorage.setItem("mode-watcher-mode", "light"));
-    await adminPage.reload();
+    await post.navigateTo({ page: adminPage });
     await expect(adminPage.locator("html")).not.toHaveClass(/dark/u);
 
     const draft = "This draft survives responsive layout changes.";

@@ -120,6 +120,7 @@ export class ConversationCore {
 
     this.#queue = useConversationQueue(() => ({
       conversationId: this.#conversationId,
+      conversationType: this.#record.conversationType,
       generation: this.#generation,
       modelId: this.#record.modelId,
       modelVendor: this.#record.modelVendor,
@@ -129,6 +130,7 @@ export class ConversationCore {
     this.#composerSend = createComposerSend(() => ({
       chat: this.#session.chat,
       chatId: this.#conversationId,
+      conversationType: this.#record.conversationType,
       generation: this.#generation,
       isCompacting: this.#record.isCompacting,
       turnPhase: () => this.#turnPhase,
@@ -192,6 +194,7 @@ export class ConversationCore {
     this.#turnRewrite = useTurnRewrite(() => ({
       chat: this.#session.chat,
       conversationId: this.#conversationId,
+      regenerateSupported: this.#record.capabilities.regenerate,
       latestTurnCompacted: this.#record.latestTurnCompacted,
       turnSettled: this.#turnSettled,
       rootEvents: this.#record.rootEvents,
@@ -257,6 +260,18 @@ export class ConversationCore {
 
   get conversationConfirmed() {
     return this.#record.conversationConfirmed;
+  }
+
+  get conversationType() {
+    return this.#record.conversationType;
+  }
+
+  get agentLocked() {
+    return this.#record.agentLocked;
+  }
+
+  get capabilities() {
+    return this.#record.capabilities;
   }
 
   get modelId() {

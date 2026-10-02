@@ -1,13 +1,15 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
 import {
   connectFixtureModelAuth,
+  disconnectFixtureModelAuth,
   fillEditor,
   isolatedTest,
   setConversationTitle,
   shortId,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
+import { agentTurnRows } from "$e2e/fixtures/agentTurns";
 import { isPhoneViewport } from "$e2e/fixtures/browserContext";
 
 export const AGENT_CONVERSATION_URL_PATTERN = /\/agents\/[a-z0-9]{20,}$/;
@@ -28,14 +30,51 @@ export const agentTest = isolatedTest.extend<{ modelAuth: undefined }>({
   ],
 });
 
+export const harnessTest = agentTest.extend<{ codexAuth: undefined }>({
+  codexAuth: [
+    async ({ workspaceActors }, use) => {
+      const { userId } = workspaceActors.admin;
+
+      await connectFixtureModelAuth({ userId, provider: "OpenAICodex" });
+      await use(undefined);
+      await disconnectFixtureModelAuth({ userId, provider: "OpenAICodex" });
+    },
+    { auto: true },
+  ],
+});
+
 export const agentComposerInput = (page: Page) =>
   page.locator("svelte=BottomAccessories").getByRole("textbox");
 
 export const modelSelectorTrigger = (page: Page) =>
-  page
-    .locator("svelte=BottomAccessories")
-    .locator('button:not([aria-label="Add attachment"])')
-    .first();
+  page.locator("svelte=BottomAccessories").getByRole("button", { name: /^Model: / });
+
+export const agentPickerTrigger = (page: Page) =>
+  page.locator("svelte=BottomAccessories").getByRole("button", { name: /^Agent: / });
+
+export const agentLabel = (page: Page) => page.locator("svelte=AgentLabel").first();
+
+export type AgentName = "Reintersect" | "Claude Code" | "Codex";
+
+export type HarnessName = Exclude<AgentName, "Reintersect">;
+
+export const HARNESS_DEFAULT_MODELS = {
+  "Claude Code": "Fixture: Echo",
+  Codex: "Fixture: Codex agent",
+} as const satisfies Record<HarnessName, string>;
+
+export const pickAgent = async (page: Page, name: AgentName) => {
+  const trigger = agentPickerTrigger(page);
+  await trigger.click();
+
+  const menuItem = page.getByRole("menuitemradio", { name, exact: true });
+  const sheetRow = page
+    .locator("label")
+    .filter({ has: page.getByRole("radio", { name, exact: true }) });
+  await menuItem.or(sheetRow).first().click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger).toHaveAccessibleName(`Agent: ${name}`);
+};
 
 export const sendMessageButton = (page: Page) =>
   page.getByRole("button", { name: "Send message", exact: true });
@@ -45,6 +84,10 @@ export const stopGeneratingButton = (page: Page) =>
 
 const TRANSCRIPT_ROW = '[role="log"] [data-vrow-key]';
 
+const TURN_HEAD = "[data-turn-head]";
+
+const COLLAPSED_STEP = '[aria-expanded="false"]:not([aria-busy="true"])';
+
 export const conversationRows = (page: Page) =>
   page.locator(`${TRANSCRIPT_ROW}:not([data-vrow-key*=":"])`);
 
@@ -52,6 +95,47 @@ export const messageRows = (page: Page) =>
   page
     .locator(`${TRANSCRIPT_ROW} > [data-permalink-ring]`)
     .or(page.locator(`${TRANSCRIPT_ROW}[data-vrow-key$=":${TRANSCRIPT_FOOTER_ANCHOR}"]`));
+
+export const latestTurnRows = async (page: Page) => {
+  const head = conversationRows(page).last();
+  await expect(head.locator(TURN_HEAD)).toBeAttached({ timeout: 30_000 });
+
+  const messageId = await head.getAttribute("data-vrow-key");
+
+  if (messageId === null) throw new Error("The latest turn row has no key");
+
+  return agentTurnRows(page, messageId);
+};
+
+export const expandChainStep = async (step: Locator) => {
+  const collapsed = step.and(step.page().locator(COLLAPSED_STEP));
+
+  await expect(async () => {
+    if ((await collapsed.count()) > 0) await step.click();
+    await expect(step).toHaveAttribute("aria-expanded", "true", { timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+};
+
+export const slashMenu = (page: Page) => page.getByRole("menu", { name: "Conversation commands" });
+
+export const compactItem = (page: Page) =>
+  slashMenu(page).getByRole("menuitem", { name: "Compact context" });
+
+export const compactedRow = (page: Page) => page.getByText(/Compacted context\./);
+
+export const clearComposer = async (input: Locator) => {
+  await input.press("ControlOrMeta+a");
+  await input.press("Backspace");
+};
+
+export const runCompactCommand = async (page: Page, input: Locator) => {
+  await input.click();
+  await input.pressSequentially("/compact");
+  await expect(compactItem(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(slashMenu(page)).not.toBeVisible();
+  await expect(input).not.toContainText("/compact");
+};
 
 export const openAgentComposer = async (page: Page) => {
   await page.goto("/agents", { waitUntil: "load" });
@@ -100,6 +184,31 @@ export const conversationIdFromPage = (page: Page) => {
   }
 
   return id;
+};
+
+interface StartHarnessConversationOptions {
+  readonly page: Page;
+  readonly agent: HarnessName;
+  readonly prompt: string;
+}
+
+export const startHarnessConversation = async ({
+  page,
+  agent,
+  prompt,
+}: StartHarnessConversationOptions) => {
+  await openAgentComposer(page);
+  await pickAgent(page, agent);
+  await expect(modelSelectorTrigger(page)).toContainText(HARNESS_DEFAULT_MODELS[agent]);
+  await sendAgentPrompt(page, prompt);
+  await expect(page).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
+
+  return conversationIdFromPage(page);
+};
+
+export const waitForTurnSettled = async (page: Page, conversationId: string) => {
+  await expect(sendMessageButton(page)).toBeVisible({ timeout: 30_000 });
+  await waitForGenerationSettled(conversationId);
 };
 
 interface CreateTitledConversationOptions {

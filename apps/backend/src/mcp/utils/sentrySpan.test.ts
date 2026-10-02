@@ -21,6 +21,7 @@ const principal: McpPrincipal = {
   clientUserAgent: null,
   vendorClient: null,
   apiKeyAccess: null,
+  allowedTools: null,
   workspace: { userId: "user_1", memberId: "member_1", orgId: "org_1" },
 };
 

@@ -50,7 +50,12 @@ export const CodingSandboxRuntimeLive = Layer.effect(
     return {
       stopSandbox: (sandboxName: string) =>
         vercel.getSandboxWithoutResume(sandboxName).pipe(
-          Effect.flatMap((sandbox) => sandbox.stop),
+          Effect.flatMap((sandbox) =>
+            Effect.all([sandbox.clearCredentialRules, sandbox.stop], {
+              discard: true,
+              mode: "validate",
+            }),
+          ),
           runtimeFailure("stopSandbox", sandboxName),
           Effect.scoped,
         ),

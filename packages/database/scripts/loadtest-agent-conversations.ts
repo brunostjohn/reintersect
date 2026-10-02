@@ -116,7 +116,6 @@ const main = async () => {
         modelId: model.modelId,
         reasoningEffort: REASONING_EFFORTS[index % REASONING_EFFORTS.length],
         contextWindow: index % 5 === 0 ? 200_000 : null,
-        harnessState: index % 17 === 0 ? { resumeToken: `${ID_PREFIX}resume${index}` } : undefined,
         initiatedFromPostId: index % 29 === 0 ? testPostId(index % 200) : null,
         eventCount: 2 + (index % 17),
         messageCount: 2 + (index % 17),

@@ -1,14 +1,18 @@
 <script lang="ts">
+  import type { ConversationType } from "@reintersect/database/browser";
   import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
+  import { conversationTypeAllowsProvider } from "@reintersect/effect/schema";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
-  import { Button, Dialog } from "@reintersect/ui";
+  import { Button, Dialog, Separator } from "@reintersect/ui";
+  import AgentPicker from "$lib/components/agents/composer/AgentPicker.svelte";
   import ModelSelector from "$lib/components/agents/composer/ModelSelector.svelte";
   import NoModelProvider from "$lib/components/agents/composer/NoModelProvider.svelte";
   import { useModelProviderGate } from "$lib/components/agents/hooks";
+  import { useAgentHarnessesFlag } from "$lib/hooks/useAgentHarnessesFlag.svelte";
   import { useExecutePost } from "$lib/hooks/useExecutePost.svelte";
   import { useAgentNoun } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
@@ -26,10 +30,22 @@
 
   const agentNoun = useAgentNoun();
   const executePost = useExecutePost();
+  const agentHarnessesFlag = useAgentHarnessesFlag();
 
   let submitting = $state(false);
+  let chosenAgent = $state<ConversationType>("reintersect");
   let selection = $state<AgentModelSelection | undefined>();
-  const gate = useModelProviderGate(() => ({ requiredProvider: selection?.provider ?? null }));
+
+  const agent = $derived(agentHarnessesFlag.flagValue ? chosenAgent : "reintersect");
+  const model = $derived(
+    selection !== undefined && conversationTypeAllowsProvider(agent, selection.provider)
+      ? selection
+      : undefined,
+  );
+  const gate = useModelProviderGate(() => ({
+    requiredProvider: model?.provider ?? null,
+    lockedAgent: agent,
+  }));
 
   const tiptap = createTiptap({
     type: "resolutionNote",
@@ -47,7 +63,7 @@
   };
 
   const handleExecute = async () => {
-    if (submitting || selection === undefined || gate.blocked) return;
+    if (submitting || model === undefined || gate.blocked) return;
 
     submitting = true;
     const note = getDocStatus(tiptap.editor.state.doc).ready
@@ -56,7 +72,8 @@
     const started = await executePost({
       postId,
       teamId,
-      model: selection,
+      agent,
+      model,
       note,
       focusReplyId,
       source,
@@ -112,7 +129,8 @@
       <NoModelProvider
         reason={gate.blockedBy}
         staleProviders={gate.staleProviders}
-        requiredProvider={selection?.provider ?? null}
+        requiredProvider={model?.provider ?? null}
+        {agent}
         onModelChange={handleModelChange}
       />
     {:else}
@@ -128,9 +146,15 @@
         </p>
       </div>
     {/if}
-    <Dialog.Footer class="gap-2 sm:justify-between">
-      <div class="flex min-w-0 items-center gap-1" {...testIdProps("executeModelSelector")}>
-        <ModelSelector onModelChange={handleModelChange} />
+    <Dialog.Footer class="@container gap-2 sm:justify-between">
+      <div class="flex min-w-0 items-center gap-2">
+        {#if agentHarnessesFlag.flagValue}
+          <AgentPicker selected={agent} onChange={(kind) => (chosenAgent = kind)} />
+          <Separator orientation="vertical" class="h-4 shrink-0" />
+        {/if}
+        <div class="flex min-w-0 items-center gap-1" {...testIdProps("executeModelSelector")}>
+          <ModelSelector onModelChange={handleModelChange} {agent} />
+        </div>
       </div>
       <div class="flex items-center gap-2">
         <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}
@@ -139,7 +163,7 @@
         <Button
           class="bg-brand-600 text-white hover:bg-brand-700"
           onclick={handleExecute}
-          disabled={submitting || selection === undefined || gate.blocked}
+          disabled={submitting || model === undefined || gate.blocked}
           {...testIdProps("executeConversationSubmit")}
         >
           {m.circles_execute_action()}

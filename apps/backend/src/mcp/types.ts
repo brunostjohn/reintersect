@@ -27,6 +27,7 @@ export interface McpPrincipal {
   vendorClient: string | null;
   workspace: McpWorkspaceBinding | null;
   apiKeyAccess: "read" | "readWrite" | null;
+  allowedTools: ReadonlyArray<string> | null;
 }
 
 export interface ToolDescriptor {

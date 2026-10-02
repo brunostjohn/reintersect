@@ -1,3 +1,4 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import type { AgentChat } from "$lib/components/agents/live";
 import type { TurnPhase } from "$lib/components/agents/model";
@@ -8,6 +9,7 @@ import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { nextQueuePosition } from "@reintersect/zero/mutations";
 import { onDestroy, tick } from "svelte";
@@ -30,6 +32,7 @@ export interface AttachmentSendOptions {
 interface ComposerSendInputs {
   chat: AgentChat;
   chatId: string | undefined;
+  conversationType: ConversationType;
   generation: GenerationControlState;
   isCompacting: boolean;
   turnPhase: () => TurnPhase;
@@ -75,6 +78,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
       message_id: id,
       stage: "submission",
       send_kind: item.mutation.kind,
+      agent_kind: item.conversationType,
       elapsed_ms: Math.max(0, Date.now() - item.startedAt),
     });
   };
@@ -162,6 +166,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     const {
       chat,
       chatId,
+      conversationType,
       modelId,
       modelVendor,
       modelReasoningEffort,
@@ -175,6 +180,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     const attachmentIds = [...(attachments?.attachmentIds ?? [])];
     const { start, receipt: startReceipt } = buildStartGenerationArgs({
       conversationId,
+      conversationType,
       content,
       model: { modelId, provider: modelVendor, reasoningEffort: modelReasoningEffort },
       attachmentIds,
@@ -221,7 +227,8 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
   };
 
   const steer = async (content: AgentUserContent, attachments?: AttachmentSendOptions) => {
-    const { chatId, generation } = inputs();
+    const { chatId, conversationType, generation } = inputs();
+    if (!AGENT_CAPABILITIES[conversationType].steer) return "rejected";
     if (chatId === undefined || !generation.isGenerating || generation.isStopping)
       return "rejected";
     return await submit("steer", content, attachments);
@@ -336,8 +343,9 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
       return true;
     },
     get canSteer() {
-      const { generation, modelId, modelVendor, chatId } = inputs();
+      const { conversationType, generation, modelId, modelVendor, chatId } = inputs();
       return (
+        AGENT_CAPABILITIES[conversationType].steer &&
         Boolean(modelId && modelVendor) &&
         chatId !== undefined &&
         generation.isGenerating &&

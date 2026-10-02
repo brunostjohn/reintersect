@@ -171,6 +171,7 @@
   <DropdownContextMenu.Content onCloseAutoFocus={rename.handleMenuCloseAutoFocus}>
     <ConversationMenuItems
       conversationId={agent.id}
+      conversationType={agent.conversationType}
       {canRename}
       {isOwner}
       {readState}

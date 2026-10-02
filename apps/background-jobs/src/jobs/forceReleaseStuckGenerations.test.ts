@@ -4,17 +4,20 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
   ModelProvider,
+  PrismaConnectionError,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService, VercelSandbox } from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Duration, Effect, Layer, Option } from "effect";
 import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";
 import { makeTranscriptWriter } from "#ai/transcript/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { GenerationScheduler } from "#services/generationScheduling";
+import { HarnessSessions } from "#services/harnessSessions";
 import { ForceReleaseStuckGenerations } from "./forceReleaseStuckGenerations";
 
 const CONVERSATION_ID = "conversation-stuck";
@@ -24,7 +27,18 @@ const OWNER_MEMBER_ID = "member-owner";
 const REQUESTER_MEMBER_ID = "member-requester";
 const MODEL_ID = "gpt-5.5";
 
+const SANDBOX_NAME = "sandbox-stuck";
+
 const HEARTBEAT_KEY = `generation:heartbeat:${CONVERSATION_ID}:${STREAM_ID}`;
+
+const revokeFailure = new PrismaConnectionError({
+  cause: new Prisma.PrismaClientKnownRequestError("Timed out fetching a connection", {
+    code: "P2024",
+    clientVersion: "7",
+  }),
+  operation: "updateMany",
+  model: "MemberAgentConversationHarnessSession",
+});
 
 const partialMessage = (metadata: Record<string, unknown>) => ({
   id: ASSISTANT_MESSAGE_ID,
@@ -35,21 +49,27 @@ const partialMessage = (metadata: Record<string, unknown>) => ({
 
 interface ForceReleaseFixtureOptions {
   readonly clearedCount?: number;
+  readonly harnessSandbox?: string | null;
   readonly heartbeatAlive?: boolean;
   readonly lockHeld?: boolean;
   readonly persistedParts?: number;
   readonly reply?: Record<string, unknown> | null;
+  readonly revokeFails?: boolean;
   readonly updatedAt?: Date;
 }
 
 const forceReleaseFixture = ({
   clearedCount = 1,
+  harnessSandbox = SANDBOX_NAME,
   heartbeatAlive = false,
   lockHeld = false,
   persistedParts = 3,
   reply = partialMessage({ timing: { startedAt: 0, steps: [] }, traceId: STREAM_ID }),
+  revokeFails = false,
   updatedAt = new Date(0),
 }: ForceReleaseFixtureOptions = {}) => {
+  const sandboxLookups: Array<Record<string, unknown>> = [];
+  const clearedSandboxes: string[] = [];
   const selections: Array<Record<string, unknown>> = [];
   const latestEventReads: Array<Record<string, unknown>> = [];
   const conversationUpdates: Array<Record<string, unknown>> = [];
@@ -65,6 +85,7 @@ const forceReleaseFixture = ({
   const resumed: ResumeGenerationOptions[] = [];
   const sandboxStops: string[] = [];
   const continuationSchedules: string[] = [];
+  const revokedTokens: string[] = [];
   const calls: string[] = [];
 
   const layer = Layer.mergeAll(
@@ -81,6 +102,7 @@ const forceReleaseFixture = ({
         },
         findUnique: () =>
           Effect.succeed({
+            conversationType: "codex",
             deletedAt: null,
             generationRequestedById: REQUESTER_MEMBER_ID,
             memberId: OWNER_MEMBER_ID,
@@ -99,6 +121,15 @@ const forceReleaseFixture = ({
           calls.push("clear");
 
           return Effect.succeed({ count: clearedCount });
+        },
+      },
+      memberAgentConversationCodingSandbox: {
+        findFirst: (request: Record<string, unknown>) => {
+          sandboxLookups.push(request);
+
+          return Effect.succeed(
+            harnessSandbox === null ? null : { vercelSandboxName: harnessSandbox },
+          );
         },
       },
       memberAgentConversationAssistantMessage: {
@@ -208,11 +239,30 @@ const forceReleaseFixture = ({
           calls.push("resume");
         }),
     }),
+    Layer.succeed(VercelSandbox, {
+      getSandboxWithoutResume: (name: string) =>
+        Effect.succeed({
+          clearCredentialRules: Effect.sync(() => {
+            clearedSandboxes.push(name);
+            calls.push("clearCredentialRules");
+          }),
+        }),
+    } as unknown as VercelSandbox),
+    Layer.succeed(HarnessSessions, {
+      revokeRecallToken: (conversationId: string) =>
+        revokeFails
+          ? Effect.fail(revokeFailure)
+          : Effect.sync(() => {
+              revokedTokens.push(conversationId);
+              calls.push("revokeRecallToken");
+            }),
+    } as unknown as HarnessSessions),
   );
 
   return {
     assistantMessageUpdates,
     calls,
+    clearedSandboxes,
     continuationSchedules,
     conversationUpdates,
     conversationWrites,
@@ -224,6 +274,8 @@ const forceReleaseFixture = ({
     passedLocks,
     queuedMessageUpdates,
     resumed,
+    revokedTokens,
+    sandboxLookups,
     sandboxStops,
     selections,
     systemEventDeletes,
@@ -332,6 +384,7 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.resumed).toHaveLength(1);
       expect(fixture.resumed[0]).toMatchObject({
         chatId: CONVERSATION_ID,
+        conversationType: "codex",
         memberId: REQUESTER_MEMBER_ID,
         modelId: MODEL_ID,
         modelProvider: ModelProvider.OpenAICodex,
@@ -346,6 +399,8 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.calls).toStrictEqual([
         "clear",
         "interrupt",
+        "clearCredentialRules",
+        "revokeRecallToken",
         "forceRelease",
         "releaseQueuedClaims",
         "releaseContinuationClaims",
@@ -368,8 +423,71 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.resumed).toHaveLength(1);
       expect(fixture.resumed[0]).toMatchObject({
         chatId: CONVERSATION_ID,
+        conversationType: "codex",
         assistantMessageId: ASSISTANT_MESSAGE_ID,
       });
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("clears a dead harness turn's credential rules while its lock is still held", () => {
+    const fixture = forceReleaseFixture();
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.sandboxLookups).toStrictEqual([
+        {
+          where: {
+            conversationId: CONVERSATION_ID,
+            state: { not: "Expired" },
+            conversation: { conversationType: { not: "reintersect" } },
+          },
+          select: { vercelSandboxName: true },
+        },
+      ]);
+      expect(fixture.clearedSandboxes).toStrictEqual([SANDBOX_NAME]);
+      expect(fixture.calls.indexOf("clearCredentialRules")).toBeLessThan(
+        fixture.calls.indexOf("forceRelease"),
+      );
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("revokes a dead harness turn's recall token before the lock can pass on", () => {
+    const fixture = forceReleaseFixture();
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.revokedTokens).toStrictEqual([CONVERSATION_ID]);
+      expect(fixture.calls.indexOf("revokeRecallToken")).toBeGreaterThan(
+        fixture.calls.indexOf("clearCredentialRules"),
+      );
+      expect(fixture.calls.indexOf("revokeRecallToken")).toBeLessThan(
+        fixture.calls.indexOf("forceRelease"),
+      );
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("still releases and resumes the run when the recall token cannot be revoked", () => {
+    const fixture = forceReleaseFixture({ revokeFails: true });
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.revokedTokens).toStrictEqual([]);
+      expect(fixture.forceReleased).toStrictEqual([CONVERSATION_ID]);
+      expect(fixture.resumed).toHaveLength(1);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves the sandbox alone without a live harness sandbox", () => {
+    const fixture = forceReleaseFixture({ harnessSandbox: null });
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.clearedSandboxes).toStrictEqual([]);
+      expect(fixture.resumed).toHaveLength(1);
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -465,6 +583,7 @@ describe("ForceReleaseStuckGenerations", () => {
       ]);
       expect(fixture.interrupted).toStrictEqual([]);
       expect(fixture.forceReleased).toStrictEqual([]);
+      expect(fixture.revokedTokens).toStrictEqual([]);
       expect(fixture.queuedMessageUpdates).toStrictEqual([]);
       expect(fixture.taskUpdates).toStrictEqual([]);
       expect(fixture.systemEventDeletes).toStrictEqual([]);
@@ -567,7 +686,10 @@ describe("ForceReleaseStuckGenerations over stored replies", () => {
 
       const [resumed] = resumedHere(fixture.resumed);
 
-      expect(resumed).toMatchObject({ assistantMessageId: ASSISTANT_MESSAGE_ID });
+      expect(resumed).toMatchObject({
+        assistantMessageId: ASSISTANT_MESSAGE_ID,
+        conversationType: "reintersect",
+      });
 
       yield* db.memberAgentConversation.update({
         where: { id: CONVERSATION_ID },

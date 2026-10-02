@@ -11,7 +11,11 @@ import {
   runZQL,
   seedConversation,
 } from "#__test__/index";
-import { aiQueries } from "#queries/ai";
+import {
+  aiQueries,
+  CONVERSATION_RUNNING_TASKS_LIMIT,
+  CONVERSATION_TASKS_QUERY_LIMIT,
+} from "#queries/ai";
 
 interface SeedTaskOptions {
   conversationId: string;
@@ -166,6 +170,127 @@ describe("ai.conversationTasks", () => {
 
         const rows = yield* runZQL(
           aiQueries.conversationTasks.fn({ args: { conversationId }, ctx: brunoContext }),
+        );
+
+        expect(rows).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("ai.conversationRunningTasks", () => {
+  it.effect(
+    "returns only the running tasks, even one older than the recent window",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId, setup } = yield* seedConversationWithTasks({
+          memberId: BRUNO_MEMBER_ID,
+        });
+
+        yield* Effect.forEach(
+          Array.from({ length: CONVERSATION_TASKS_QUERY_LIMIT }, (_, index) => index),
+          (index) =>
+            seedTask({
+              conversationId,
+              kind: "Command",
+              startedAt: at(10 + index),
+              finishedAt: at(11 + index),
+              state: "Completed",
+            }),
+          { discard: true },
+        );
+
+        const recent = yield* runZQL(
+          aiQueries.conversationTasks.fn({ args: { conversationId }, ctx: brunoContext }),
+        );
+        const running = yield* runZQL(
+          aiQueries.conversationRunningTasks.fn({ args: { conversationId }, ctx: brunoContext }),
+        );
+
+        expect(recent.map(({ id }) => id)).not.toContain(setup);
+        expect(running.map(({ id }) => id)).toStrictEqual([setup]);
+        expect(running[0]?.state).toBe("Running");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "caps the running tasks at the newest ones within the limit",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId, setup } = yield* seedConversationWithTasks({
+          memberId: BRUNO_MEMBER_ID,
+        });
+        const newer = yield* Effect.forEach(
+          Array.from({ length: CONVERSATION_RUNNING_TASKS_LIMIT }, (_, index) => index),
+          (index) => seedTask({ conversationId, kind: "Command", startedAt: at(100 - index) }),
+        );
+
+        const running = yield* runZQL(
+          aiQueries.conversationRunningTasks.fn({ args: { conversationId }, ctx: brunoContext }),
+        );
+
+        expect(running.map(({ id }) => id)).toStrictEqual(newer);
+        expect(running.map(({ id }) => id)).not.toContain(setup);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes the running tasks of another conversation",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId } = yield* seedConversationWithTasks({ memberId: BRUNO_MEMBER_ID });
+        const other = yield* seedConversationWithTasks({ memberId: BRUNO_MEMBER_ID });
+
+        const rows = yield* runZQL(
+          aiQueries.conversationRunningTasks.fn({ args: { conversationId }, ctx: brunoContext }),
+        );
+
+        expect(rows.map(({ id }) => id)).not.toContain(other.setup);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns nothing to a member until the conversation is shared with them",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId, setup } = yield* seedConversationWithTasks({
+          memberId: BRUNO_MEMBER_ID,
+        });
+
+        const hidden = yield* runZQL(
+          aiQueries.conversationRunningTasks.fn({ args: { conversationId }, ctx: fabiaContext }),
+        );
+
+        yield* grantMemberShare({
+          conversationId,
+          memberId: FABIA_MEMBER_ID,
+          permission: "read",
+        });
+
+        const shared = yield* runZQL(
+          aiQueries.conversationRunningTasks.fn({ args: { conversationId }, ctx: fabiaContext }),
+        );
+
+        expect(hidden).toStrictEqual([]);
+        expect(shared.map(({ id }) => id)).toStrictEqual([setup]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hides the running tasks of a soft-deleted conversation from its owner",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId } = yield* seedConversationWithTasks({
+          memberId: BRUNO_MEMBER_ID,
+          deletedAt: at(5),
+        });
+
+        const rows = yield* runZQL(
+          aiQueries.conversationRunningTasks.fn({ args: { conversationId }, ctx: brunoContext }),
         );
 
         expect(rows).toStrictEqual([]);

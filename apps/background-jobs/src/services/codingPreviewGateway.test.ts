@@ -36,7 +36,7 @@ const fixture = ({ answering, startable }: FixtureOptions) =>
     const exposed = yield* Ref.make<ReadonlyArray<ReadonlyArray<number>>>([]);
 
     const wrapper = {
-      updatePorts: (ports: ReadonlyArray<number>) =>
+      ensurePorts: (ports: ReadonlyArray<number>) =>
         Ref.update(exposed, (calls) => [...calls, ports]),
       executeCommand: ({ command }: { readonly command: string }) =>
         Ref.update(probes, (calls) => [...calls, command]).pipe(

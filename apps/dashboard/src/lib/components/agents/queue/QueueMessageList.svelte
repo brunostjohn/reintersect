@@ -23,14 +23,23 @@
     items: readonly QueuedMessageItem[];
     showAvatars: boolean;
     turnActive: boolean;
+    canSteer: boolean;
     isPendingFor: (id: string) => boolean;
     onRemove: (id: string) => void;
     onSendNow: (id: string) => void;
     onDrop: (intent: ReorderIntent) => void;
   }
 
-  const { items, showAvatars, turnActive, isPendingFor, onRemove, onSendNow, onDrop }: Props =
-    $props();
+  const {
+    items,
+    showAvatars,
+    turnActive,
+    canSteer,
+    isPendingFor,
+    onRemove,
+    onSendNow,
+    onDrop,
+  }: Props = $props();
 
   let drag = $state.raw<DragState | null>(null);
   let keyboardFocus = $state.raw<HTMLElement | null>(null);
@@ -143,6 +152,7 @@
       showAvatar={showAvatars}
       {pending}
       {turnActive}
+      {canSteer}
       dragLabel={title}
       {onRemove}
       {onSendNow}

@@ -1,4 +1,4 @@
-import type { IndexedChainPart } from "$lib/components/agents/parts/types";
+import type { IndexedViewChainPart } from "$lib/components/agents/parts/types";
 import { getContext, setContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -54,7 +54,7 @@ export const provideConversationDisclosure = (conversationId: () => string | und
 export const provideDisclosureScope = (scope: DisclosureScopeLookup) =>
   setContext(SCOPE_CONTEXT_KEY, scope);
 
-export const partDisclosureKey = ({ part, partIndex }: IndexedChainPart) =>
+export const partDisclosureKey = ({ part, partIndex }: IndexedViewChainPart) =>
   "toolCallId" in part ? part.toolCallId : `p${partIndex}`;
 
 export const nestedDisclosureKey = (parent: string | undefined, child: string) =>

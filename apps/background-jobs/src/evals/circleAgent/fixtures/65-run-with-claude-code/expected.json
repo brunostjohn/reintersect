@@ -1,0 +1,13 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "The member asks for Claude Code to do repository work, so the run names Claude Code.",
+  "connectionChanges": 0,
+  "agent": "claudeCode",
+  "pair": {
+    "id": "p14-named-agent",
+    "kind": "named-vs-unnamed-agent",
+    "differsIn": ["message"]
+  }
+}

@@ -2,11 +2,24 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type {
   TranscriptChainSummary,
   TranscriptItemPreview,
+  TranscriptPart,
 } from "@reintersect/database/agentTranscript";
 import type { ConversationCore } from "$lib/components/agents/conversation";
-import type { LiveItem, LivePart, LiveSegmentRow } from "$lib/components/agents/live";
+import type {
+  LiveChainPatch,
+  LiveItem,
+  LivePart,
+  LiveSegmentRow,
+} from "$lib/components/agents/live";
 import type { AgentSegmentEventRow } from "$lib/components/agents/model";
 import type { TurnView } from "$lib/components/agents/turns";
+import { HARNESS_CLAUDE_TURN_PARTS } from "@reintersect/database/agentFixtures";
+import {
+  foldAssistantTranscript,
+  PREVIEW_COMMAND_MAX_LENGTH,
+  projectItemPreview,
+  transcriptItemId,
+} from "@reintersect/database/agentTranscript";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
@@ -55,9 +68,11 @@ class FakeView {
 
 const createZero = () => {
   const chainItems = new FakeView();
+  const itemDetail = new FakeView();
   const idle = new FakeView();
   const restart = { pending: false };
   const materialize = vi.fn((...[, , , , queryName]: MaterializeCall) => {
+    if (queryName === "ai.chainItemDetail") return itemDetail;
     if (queryName !== "ai.chainItems") return idle;
 
     if (restart.pending) {
@@ -85,6 +100,7 @@ const createZero = () => {
 
   return {
     chainItems,
+    itemDetail,
     preload,
     releases,
     chainItemsQueries: () =>
@@ -130,16 +146,20 @@ const liveItem = (partIndex: number, title: string): LiveItem => {
   };
 };
 
+type HarnessFacts = Pick<TranscriptChainSummary, "subagentCount" | "webSearchCount">;
+
 interface SummaryOptions {
   itemCount: number;
   complete: boolean;
   durationMs?: number;
+  facts?: HarnessFacts;
 }
 
 const summaryOf = ({
   itemCount,
   complete,
   durationMs,
+  facts,
 }: SummaryOptions): TranscriptChainSummary => ({
   complete,
   ...(durationMs === undefined ? {} : { durationMs }),
@@ -150,6 +170,7 @@ const summaryOf = ({
   toolCalls: [],
   connectedSlugs: [],
   questionCount: 0,
+  ...facts,
 });
 
 interface RowOptions {
@@ -157,6 +178,7 @@ interface RowOptions {
   complete?: boolean;
   itemCount?: number;
   durationMs?: number;
+  facts?: HarnessFacts;
 }
 
 const chainRow = ({
@@ -164,6 +186,7 @@ const chainRow = ({
   complete = true,
   itemCount = 2,
   durationMs,
+  facts,
 }: RowOptions = {}): AgentSegmentEventRow => ({
   id: "event-chain",
   sortPath: "0001",
@@ -179,7 +202,7 @@ const chainRow = ({
     firstStepIndex: 0,
     lastStepIndex: 0,
     part: null,
-    summary: summaryOf({ itemCount, complete, durationMs }),
+    summary: summaryOf({ itemCount, complete, durationMs, facts }),
   },
   ...(live ? { live: true, key: `${MESSAGE_ID}:${ANCHOR}` } : {}),
 });
@@ -189,6 +212,7 @@ interface TurnOptions {
   turnActive?: boolean;
   revealPending?: boolean;
   liveItems?: readonly LiveItem[];
+  patch?: LiveChainPatch;
 }
 
 const turnView = ({
@@ -196,6 +220,7 @@ const turnView = ({
   turnActive = chainsActive,
   revealPending = false,
   liveItems = [],
+  patch,
 }: TurnOptions = {}): TurnView => ({
   messageId: MESSAGE_ID,
   isLatest: true,
@@ -213,7 +238,7 @@ const turnView = ({
   attachments: [],
   inlineAttachmentIds: new Set(),
   liveItems: (anchor) => (anchor === ANCHOR ? liveItems : []),
-  openChainPatch: () => undefined,
+  openChainPatch: (anchor) => (anchor === ANCHOR ? patch : undefined),
   line: () => DEFAULT_WORKING_LINE,
 });
 
@@ -1397,5 +1422,282 @@ describe("ChainSegmentRow status", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(zero.chainItemsQueries()).toBeGreaterThan(queriesBefore);
+  });
+});
+
+describe("ChainSegmentRow harness turns", () => {
+  class NoopResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const harnessCore = {
+    conversationId: "conversation1",
+    conversationType: "claudeCode",
+    turns: { tailRows: [] },
+  } as unknown as ConversationCore;
+
+  const harnessTool = (type: string, fields: Record<string, unknown>) => ({
+    type,
+    state: "output-available",
+    providerExecuted: true,
+    ...fields,
+  });
+
+  const visibleItems = (parts: readonly unknown[]) =>
+    foldAssistantTranscript(parts as TranscriptPart[]).items.filter(({ hidden }) => !hidden);
+
+  const harnessItemRows = (parts: readonly unknown[]) =>
+    visibleItems(parts).map((item) => ({
+      id: transcriptItemId(MESSAGE_ID, item.partIndex),
+      partIndex: item.partIndex,
+      stepIndex: item.stepIndex,
+      type: item.part.type,
+      toolCallId: "toolCallId" in item.part ? item.part.toolCallId : null,
+      hidden: false,
+      preview: projectItemPreview(item),
+    }));
+
+  const harnessLiveItems = (parts: readonly unknown[]): LiveItem[] =>
+    visibleItems(parts).map((item) => ({
+      key: transcriptItemId(MESSAGE_ID, item.partIndex),
+      partIndex: item.partIndex,
+      stepIndex: item.stepIndex,
+      hidden: false,
+      part: (item.displayPart ?? item.part) as LivePart,
+      preview: projectItemPreview(item),
+    }));
+
+  interface OpenHarnessChainOptions {
+    conversationId: string;
+    parts: readonly unknown[];
+    turn?: TurnView;
+  }
+
+  const openHarnessChain = async ({
+    conversationId,
+    parts,
+    turn = turnView(),
+  }: OpenHarnessChainOptions) => {
+    const zero = createZero();
+    const rows = harnessItemRows(parts);
+
+    render(Harness, {
+      props: {
+        conversationId,
+        core: harnessCore,
+        turn,
+        row: chainRow({ complete: !turn.turnActive, itemCount: rows.length }),
+      },
+      context: zero.context,
+    });
+
+    if (expanded() === "false") await fireEvent.click(trigger() as HTMLButtonElement);
+
+    zero.chainItems.current = rows;
+    zero.chainItems.details = COMPLETE;
+    flushSync();
+
+    return zero;
+  };
+
+  const rowWrappers = () => [...document.querySelectorAll("[class*='contain:layout_style']")];
+  const labels = () => steps().map((step) => step.textContent?.replace(/\s+/gu, " ").trim());
+
+  it("renders a persisted Claude Code turn from its previews as our own rows", async () => {
+    await openHarnessChain({
+      conversationId: "harness-previews",
+      parts: HARNESS_CLAUDE_TURN_PARTS,
+    });
+
+    expect(expanded()).toBe("true");
+    expect(labels()).toStrictEqual([
+      "Created spike-notes.md. +1",
+      "Reasoned.",
+      "Read spike-notes.md.",
+      "Ran uname -a && ls -la.",
+      "Edited spike-notes.md. +1 −1",
+      "Reasoned.",
+      "Searched files for “beta”.",
+    ]);
+  });
+
+  it("times a command from the turn's tool timing", async () => {
+    await openHarnessChain({
+      conversationId: "harness-timing",
+      parts: HARNESS_CLAUDE_TURN_PARTS,
+      turn: {
+        ...turnView(),
+        toolTiming: { toolu_013pt3Hpez8bUkn9bRvTdx2p: { startedAt: 1000, finishedAt: 3300 } },
+      },
+    });
+
+    expect(labels()).toContain("Ran uname -a && ls -la in 2s.");
+  });
+
+  it("projects an expanded command's detail before the command row reads it", async () => {
+    const command = `pnpm vitest run ${Array.from({ length: 24 }, (_, index) => `src/lib/rows/case${index}.test.ts`).join(" ")}`;
+    const raw = harnessTool("tool-bash", {
+      toolCallId: "toolu_long_command",
+      input: { command, description: "Run the row tests" },
+      output: { stdout: "ok", stderr: "", interrupted: false, isImage: false },
+    });
+    const zero = await openHarnessChain({
+      conversationId: "harness-detail",
+      parts: [{ type: "step-start" }, raw],
+    });
+    const titled = () => document.querySelector<HTMLElement>("[data-part-activity] [title]");
+
+    expect(command.length).toBeGreaterThan(PREVIEW_COMMAND_MAX_LENGTH);
+    expect(titled()?.title).not.toBe(command);
+
+    await fireEvent.click(titled()?.closest("button") as HTMLButtonElement);
+
+    zero.itemDetail.current = {
+      itemId: transcriptItemId(MESSAGE_ID, 1),
+      conversationId: "conversation1",
+      part: raw,
+    };
+    zero.itemDetail.details = COMPLETE;
+    flushSync();
+
+    expect(titled()?.title).toBe(command);
+  });
+
+  it("keeps the rows split from one shell command under keys of their own", async () => {
+    await openHarnessChain({
+      conversationId: "harness-split",
+      parts: [
+        { type: "step-start" },
+        harnessTool("tool-bash", {
+          toolCallId: "call_read_then_search",
+          input: {
+            command: "/bin/bash -lc 'cat src/a.ts && rg retry src'",
+            commandActions: [
+              { type: "read", command: "cat src/a.ts", name: "a.ts", path: "src/a.ts" },
+              { type: "search", command: "rg retry src", query: "retry", path: "src" },
+            ],
+          },
+          output: { exitCode: 0, output: "", status: "completed" },
+        }),
+      ],
+    });
+
+    expect(labels()).toStrictEqual(["Read src/a.ts.", "Searched files for “retry”."]);
+  });
+
+  it("folds adjacent subagents into one group row", async () => {
+    const subagent = (toolCallId: string, description: string) =>
+      harnessTool("tool-Agent", {
+        toolCallId,
+        input: { description, prompt: `${description}.`, subagent_type: "Explore" },
+        output: { status: "completed", agentId: `${toolCallId}agent` },
+      });
+
+    await openHarnessChain({
+      conversationId: "harness-subagents",
+      parts: [
+        { type: "step-start" },
+        subagent("toolu_agent_1", "Map the command rows"),
+        subagent("toolu_agent_2", "Find every queue row"),
+      ],
+    });
+
+    expect(rowWrappers()).toHaveLength(1);
+    expect(rowWrappers()[0]?.textContent).toMatch(/subagents/u);
+  });
+
+  it("leaves a lone subagent as its own step", async () => {
+    await openHarnessChain({
+      conversationId: "harness-lone-subagent",
+      parts: [
+        { type: "step-start" },
+        harnessTool("tool-Agent", {
+          toolCallId: "toolu_lone_agent",
+          input: { description: "Map the command rows", prompt: "Map the command rows." },
+          output: { status: "completed", agentId: "loneagent" },
+        }),
+      ],
+    });
+
+    expect(labels()).toHaveLength(1);
+    expect(labels()[0]).toContain("a subagent to map the command rows");
+  });
+
+  const unfinishedRead = harnessTool("tool-read", {
+    toolCallId: "toolu_unfinished_read",
+    state: "input-available",
+    input: { file_path: "src/lib/retry.ts" },
+  });
+
+  it("streams a live harness step as running", () => {
+    const parts = [{ type: "step-start" }, unfinishedRead];
+
+    render(Harness, {
+      props: {
+        conversationId: "harness-live",
+        core: harnessCore,
+        turn: turnView({ chainsActive: true, liveItems: harnessLiveItems(parts) }),
+        row: chainRow({ live: true, complete: false, itemCount: 1 }),
+      },
+      context: createZero().context,
+    });
+
+    expect(labels()).toStrictEqual(["Reading src/lib/retry.ts…"]);
+  });
+
+  it("reads a step a finished turn left running as stopped", async () => {
+    await openHarnessChain({
+      conversationId: "harness-stopped",
+      parts: [{ type: "step-start" }, unfinishedRead],
+    });
+
+    expect(labels()).toStrictEqual(["Stopped reading src/lib/retry.ts."]);
+  });
+
+  it("leaves a running step of the live turn running", async () => {
+    await openHarnessChain({
+      conversationId: "harness-running",
+      parts: [{ type: "step-start" }, unfinishedRead],
+      turn: turnView({ chainsActive: true }),
+    });
+
+    expect(labels()).toStrictEqual(["Reading src/lib/retry.ts…"]);
+  });
+
+  it("counts subagents and web searches from the summary and the live patch", () => {
+    render(Harness, {
+      props: {
+        conversationId: "harness-facts",
+        core: harnessCore,
+        turn: turnView({
+          patch: {
+            complete: true,
+            lastStepIndex: 0,
+            added: {
+              itemCount: 1,
+              toolCalls: [],
+              connectedSlugs: [],
+              questionCount: 0,
+              subagentCount: 1,
+            },
+          },
+        }),
+        row: chainRow({ durationMs: 4000, facts: { subagentCount: 2, webSearchCount: 1 } }),
+      },
+      context: createZero().context,
+    });
+
+    expect(trigger()?.textContent).toContain("Searched the web.");
+    expect(trigger()?.textContent).toMatch(/ran 3 subagents/iu);
   });
 });

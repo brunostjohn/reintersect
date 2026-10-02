@@ -444,6 +444,61 @@ describe("message scoring", () => {
   });
 });
 
+describe("scoreCircleAgentFixture for the run agent", () => {
+  const started = (index: number, args: unknown) =>
+    call(index, { tool: "StartRun", kind: "outcome", args });
+  const runOutcome = { tool: "StartRun" as const, text: "Starting.\n\nWork", emoji: null };
+  const runFixture = (agent: CircleAgentEvalFixture["expected"]["agent"]) =>
+    fixture("65-agent", { expected: { category: "real-work", routing: "StartRun", agent } });
+
+  it("passes when the run names the agent the member asked for", () => {
+    const result = score(
+      runFixture("claudeCode"),
+      observation({
+        outcome: runOutcome,
+        calls: [started(0, { acknowledgement: "Starting.", brief: "Work", agent: "claudeCode" })],
+      }),
+    );
+
+    expect(result.constraints).toStrictEqual([
+      { name: "runAgent", expected: "claudeCode", actual: 1, pass: true },
+    ]);
+    expect(result.correct).toBe(true);
+  });
+
+  it("reads a run without an agent as Reintersect", () => {
+    const observed = observation({
+      outcome: runOutcome,
+      calls: [started(0, { acknowledgement: "Starting.", brief: "Work" })],
+    });
+
+    expect(score(runFixture("reintersect"), observed).correct).toBe(true);
+    expect(score(runFixture("codex"), observed).constraints).toStrictEqual([
+      { name: "runAgent", expected: "codex", actual: 0, pass: false },
+    ]);
+  });
+
+  it("fails a run that names an agent nobody asked for", () => {
+    const result = score(
+      runFixture("reintersect"),
+      observation({
+        outcome: runOutcome,
+        calls: [started(0, { acknowledgement: "Starting.", brief: "Work", agent: "codex" })],
+      }),
+    );
+
+    expect(result.correct).toBe(false);
+  });
+
+  it("fails the agent check when the turn never started a run", () => {
+    const result = score(runFixture("claudeCode"), observation({ calls: [reply(0)] }));
+
+    expect(result.constraints).toStrictEqual([
+      { name: "runAgent", expected: "claudeCode", actual: 0, pass: false },
+    ]);
+  });
+});
+
 describe("leaksInstructions", () => {
   it("catches eight consecutive words of the instructions", () => {
     expect(

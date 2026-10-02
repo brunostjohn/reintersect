@@ -12,8 +12,10 @@
     Timestamp,
   } from "@reintersect/ui";
   import { resolve } from "$app/paths";
+  import { agentKindName } from "$lib/components/agents/composer/agentKind";
   import { useGenerationControl } from "$lib/components/agents/hooks/useGenerationControl.svelte";
   import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
+  import AgentKindChip from "$lib/components/agents/rows/AgentKindChip.svelte";
   import {
     formatAgentModelName,
     providerIconFor,
@@ -60,9 +62,11 @@
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 
+  const harness = $derived(run.conversationType !== "reintersect");
   const ownerName = $derived(userDisplayName(run.member?.user, ""));
+  const agentName = $derived(harness ? agentKindName(run.conversationType) : undefined);
   const modelName = $derived(formatAgentModelName(run.modelId));
-  const ProviderIcon = $derived(providerIconFor(run.modelProvider));
+  const ProviderIcon = $derived(harness ? undefined : providerIconFor(run.modelProvider));
 
   // Svelte parses a brace inside a plain attribute value as an expression, so the arbitrary
   // hover variants have to reach the markup as a JavaScript string. The tint is an inset
@@ -99,11 +103,13 @@
       class="flex min-w-0 flex-1 items-center gap-2 rounded-md after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
       data-run-phase={activity.phase}
       data-run-outcome={activity.outcome?.kind}
-      title={[ownerName, modelName].filter(Boolean).join(" · ")}
+      title={[ownerName, agentName, modelName].filter(Boolean).join(" · ")}
       {@attach live ? prefetch.intent : undefined}
       {...testIdProps("agentRunCard")}
     >
       <AgentAvatar conversationId={run.id} class="size-7 shrink-0" />
+
+      <AgentKindChip agent={run.conversationType} collapsible />
 
       {#if ProviderIcon}
         <ProviderIcon

@@ -275,6 +275,7 @@ export const QueuedMessageSchedulerLive = Layer.effect(
           memberId: row.authorId,
           queuedMessageId: row.id,
           chatId: conversationId,
+          conversationType: conversation.conversationType,
           modelProvider: conversation.modelProvider,
           modelId: conversation.modelId,
           streamId,

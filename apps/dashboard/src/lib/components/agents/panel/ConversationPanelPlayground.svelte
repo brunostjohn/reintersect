@@ -31,6 +31,8 @@
   };
   const panel = new ConversationPanelState({
     conversationId: () => core.conversationId,
+    conversationType: () => "claudeCode",
+    activityEnabled: () => true,
     canWrite: () => core.canWrite,
   });
   panel.setOpen(true);

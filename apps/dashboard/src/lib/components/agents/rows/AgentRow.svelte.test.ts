@@ -2,6 +2,7 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ConversationCore } from "$lib/components/agents/conversation";
 import type { AgentEventRow } from "$lib/components/agents/model";
 import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -147,6 +148,7 @@ const coreFixture = (turns: ConversationTurns, retry: (id: string) => void) =>
     },
     conversationId: "conversation1",
     reactionsEnabled: false,
+    capabilities: AGENT_CAPABILITIES.reintersect,
   }) as unknown as ConversationCore;
 
 const footerEvent = (messageId: string, parentSortPath: string): AgentEventRow => ({

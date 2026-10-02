@@ -1,0 +1,8 @@
+#!/bin/sh
+
+if [ "${REINTERSECT_AGENT_RECALL_ONLY:-}" != 1 ] || [ -z "${REINTERSECT_API_KEY:-}" ]; then
+  cat >/dev/null
+  exit 0
+fi
+
+exec node /opt/reintersect/agent-plugin/reintersect-agent.mjs hook "$@"

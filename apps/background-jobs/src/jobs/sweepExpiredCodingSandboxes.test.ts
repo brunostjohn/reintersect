@@ -1,8 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { VercelSandbox, VercelSandboxOperationFailedError } from "@reintersect/effect/services";
+import {
+  S3Service,
+  VercelSandbox,
+  VercelSandboxOperationFailedError,
+} from "@reintersect/effect/services";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { HarnessSessions } from "#services/harnessSessions";
 import { SweepExpiredCodingSandboxes } from "./sweepExpiredCodingSandboxes";
 
 const IMAGE = "registry.example.com/reintersect-sandbox:staging-b5add12cec56";
@@ -29,6 +34,7 @@ describe("SweepExpiredCodingSandboxes", () => {
               id: `sandbox-${where.conversationId}`,
               vercelSandboxName: `vercel-${where.conversationId}`,
               state: "Running",
+              expiresAt: new Date(0),
             }),
           updateMany: (request: Record<string, unknown>) => {
             sandboxUpdates.push(request);
@@ -43,7 +49,15 @@ describe("SweepExpiredCodingSandboxes", () => {
         memberAgentConversationTask: {
           updateMany: () => Effect.succeed({ count: 0 }),
         },
+        memberAgentConversation: {
+          findUnique: () => Effect.succeed({ deletedAt: null }),
+        },
+        memberAgentConversationHarnessSession: {
+          findUnique: () => Effect.succeed(null),
+          deleteMany: () => Effect.succeed({ count: 0 }),
+        },
       } as unknown as PrismaService),
+      Layer.succeed(S3Service, {} as unknown as S3Service),
       Layer.succeed(CodingSandboxRuntime, {
         stopSandbox: () => Effect.void,
         inspectCommand: () => Effect.die("unused"),
@@ -62,6 +76,9 @@ describe("SweepExpiredCodingSandboxes", () => {
               )
             : Effect.void,
       } as unknown as VercelSandbox),
+      Layer.succeed(HarnessSessions, {
+        revokeRecallToken: () => Effect.void,
+      } as unknown as HarnessSessions),
     );
 
     return Effect.gen(function* () {

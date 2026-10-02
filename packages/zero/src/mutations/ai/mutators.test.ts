@@ -7,6 +7,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   COMPACTION_SYSTEM_EVENT_KIND,
+  type ConversationType,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   PrismaService,
@@ -942,6 +943,7 @@ describe("[zero.client] ai conversation mutators", () => {
 
         expect(conversation.memberId).toBe(BRUNO_MEMBER_ID);
         expect(conversation.title).toBe("New Chat");
+        expect(conversation.conversationType).toBe("reintersect");
         expect(conversation.modelProvider).toBe("OpenAICodex");
         expect(conversation.modelId).toBe("gpt-5.5");
         expect(conversation.reasoningEffort).toBe("low");
@@ -1177,6 +1179,7 @@ describe("[zero.client] ai conversation mutators", () => {
 
         expect(conversation.memberId).toBe(BRUNO_MEMBER_ID);
         expect(conversation.title).toBe("New Chat");
+        expect(conversation.conversationType).toBe("reintersect");
         expect(conversation.generationRequestedAt).not.toBeNull();
         expect(conversation.eventCount).toBe(2);
         expect(conversation.messageCount).toBe(2);
@@ -2290,6 +2293,341 @@ describe("[zero.client] ai sharing send path", () => {
 
         expect(rename).toStrictEqual(Exit.fail(new NoSuchElementException()));
         expect(remove).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const lockAgent = Effect.fn("test.lockAgent")(function* (
+  conversationId: string,
+  conversationType: ConversationType,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.update({
+    where: { id: conversationId },
+    data: { conversationType },
+  });
+});
+
+const notAllowed = (message: string) => ({ _tag: "NotAllowedException", message });
+
+describe("[zero.client] ai agent lock", () => {
+  it.effect(
+    "records the requested agent on a created conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        const result = yield* runMutator(aiClientMutators.createConversation, {
+          args: {
+            id,
+            conversationType: "claudeCode",
+            modelProvider: "AnthropicClaudeCode",
+            modelId: "claude-opus-4",
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id },
+        });
+
+        expect(conversation.conversationType).toBe("claudeCode");
+        expect(conversation.modelProvider).toBe("AnthropicClaudeCode");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to create a harness conversation on another provider's model",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        const failure = yield* runMutator(aiClientMutators.createConversation, {
+          args: {
+            id,
+            conversationType: "codex",
+            modelProvider: "AnthropicClaudeCode",
+            modelId: "claude-opus-4",
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+
+        expect(failure).toMatchObject(
+          notAllowed("A codex conversation cannot run AnthropicClaudeCode models."),
+        );
+        expect(yield* db.memberAgentConversation.findUnique({ where: { id } })).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "records the requested agent on a first send",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = createId();
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), conversationType: "codex" },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.conversationType).toBe("codex");
+        expect(conversation.modelProvider).toBe("OpenAICodex");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a first send whose model the requested agent cannot run",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = createId();
+
+        const failure = yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), conversationType: "claudeCode" },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+
+        expect(failure).toMatchObject(
+          notAllowed("A claudeCode conversation cannot run OpenAICodex models."),
+        );
+        expect(
+          yield* db.memberAgentConversation.findUnique({ where: { id: conversationId } }),
+        ).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps a Claude Code conversation locked to its agent and provider on later sends",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* lockAgent(conversationId, "claudeCode");
+
+        const openAiModel = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+        const otherAgent = yield* runMutator(aiClientMutators.startGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            conversationType: "codex",
+            modelProvider: "AnthropicClaudeCode",
+            modelId: "claude-opus-4",
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+        const anthropicModel = yield* runMutator(aiClientMutators.startGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            conversationType: "claudeCode",
+            modelProvider: "AnthropicClaudeCode",
+            modelId: "claude-opus-4",
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(openAiModel).toMatchObject(
+          notAllowed("A claudeCode conversation cannot run OpenAICodex models."),
+        );
+        expect(otherAgent).toMatchObject(
+          notAllowed("This conversation is locked to claudeCode and cannot switch to codex."),
+        );
+        expect(anthropicModel).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.conversationType).toBe("claudeCode");
+        expect(conversation.modelProvider).toBe("AnthropicClaudeCode");
+        expect(conversation.eventCount).toBe(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets a Reintersect conversation switch providers freely",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const send = yield* runMutator(aiClientMutators.startGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            modelProvider: "AnthropicClaudeCode",
+            modelId: "claude-opus-4",
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const toOpenAi = yield* runMutator(aiClientMutators.setConversationModel, {
+          args: { id: conversationId, modelProvider: "OpenAICodex", modelId: "gpt-5.5" },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(send).toStrictEqual(Exit.succeed(undefined));
+        expect(toOpenAi).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.conversationType).toBe("reintersect");
+        expect(conversation.modelProvider).toBe("OpenAICodex");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to set a model the locked agent cannot run",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* lockAgent(id, "codex");
+
+        const refused = yield* runMutator(aiClientMutators.setConversationModel, {
+          args: { id, modelProvider: "AnthropicClaudeCode", modelId: "claude-opus-4" },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+        const allowed = yield* runMutator(aiClientMutators.setConversationModel, {
+          args: { id, modelProvider: "OpenAICodex", modelId: "gpt-5.5" },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(refused).toMatchObject(
+          notAllowed("A codex conversation cannot run AnthropicClaudeCode models."),
+        );
+        expect(allowed).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id },
+        });
+
+        expect(conversation.modelProvider).toBe("OpenAICodex");
+        expect(conversation.modelId).toBe("gpt-5.5");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to regenerate or edit in a harness conversation but still continues the turn",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* lockAgent(turn.conversationId, "claudeCode");
+
+        const regenerate = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+        const edit = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: turn.userMessageId,
+            content: validParagraphContent,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+        const resume = yield* runMutator(aiClientMutators.continueGeneration, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+            streamId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(regenerate).toMatchObject(
+          notAllowed("A claudeCode conversation does not support regenerate."),
+        );
+        expect(edit).toMatchObject(notAllowed("A claudeCode conversation does not support edit."));
+        expect(resume).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.memberAgentConversationEvent.count({
+            where: { conversationId: turn.conversationId },
+          }),
+        ).toBe(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "copies a Reintersect conversation and refuses to copy a harness one",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const reintersectId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const codexId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* lockAgent(codexId, "codex");
+
+        const copyArgs = (sourceConversationId: string) => ({
+          sourceConversationId,
+          newConversationId: createId(),
+          participantId: createId(),
+          readStateId: createId(),
+        });
+        const reintersectCopy = copyArgs(reintersectId);
+        const codexCopy = copyArgs(codexId);
+
+        const copied = yield* runMutator(aiClientMutators.copyConversation, {
+          args: reintersectCopy,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const refused = yield* runMutator(aiClientMutators.copyConversation, {
+          args: codexCopy,
+          ctx: brunoContext,
+        }).pipe(Effect.flip);
+
+        expect(copied).toStrictEqual(Exit.succeed(undefined));
+        expect(refused).toMatchObject(notAllowed("A codex conversation does not support copy."));
+
+        const copy = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: reintersectCopy.newConversationId },
+        });
+
+        expect(copy.conversationType).toBe("reintersect");
+        expect(copy.copiedFromId).toBe(reintersectId);
+        expect(
+          yield* db.memberAgentConversation.findUnique({
+            where: { id: codexCopy.newConversationId },
+          }),
+        ).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

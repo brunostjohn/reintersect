@@ -56,6 +56,8 @@ const executeArgs = (postId: string) => {
 
 const layer = () => createAllDbsLayer({ seed: true });
 
+const notAllowed = (message: string) => ({ _tag: "NotAllowedException", message });
+
 describe("[zero.client] ai.executePost", () => {
   it.effect(
     "creates the circle-shared execute conversation with its hidden brief and placeholder",
@@ -101,6 +103,7 @@ describe("[zero.client] ai.executePost", () => {
         memberId: BRUNO_MEMBER_ID,
         organizationId: REINTERSECT_ORG_ID,
         purpose: "execute",
+        conversationType: "reintersect",
         initiatedFromPostId: DECISION_DEMO_POST_ID,
         title: "Execute: Patterns from the first ten onboarding calls",
         generationRequestedById: BRUNO_MEMBER_ID,
@@ -347,6 +350,52 @@ describe("[zero.client] ai.executePost", () => {
       expect(conversation).toBeNull();
       expect(
         yield* db.teamMessageBoardPostEvent.findUnique({ where: { id: args.eventId } }),
+      ).toBeNull();
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "runs a post as the requested harness only on a model that harness runs",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const claudeCode = {
+        ...executeArgs(DECISION_DEMO_POST_ID),
+        conversationType: "claudeCode" as const,
+        modelProvider: "AnthropicClaudeCode" as const,
+        modelId: "claude-opus-4",
+      };
+      const codex = {
+        ...executeArgs(DECISION_DEMO_POST_ID),
+        conversationType: "codex" as const,
+        modelProvider: "AnthropicClaudeCode" as const,
+        modelId: "claude-opus-4",
+      };
+
+      const started = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args: claudeCode,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+      const refused = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args: codex,
+        ctx: brunoContext,
+      }).pipe(Effect.flip);
+
+      expect(started).toStrictEqual(Exit.succeed(undefined));
+      expect(refused).toMatchObject(
+        notAllowed("A codex conversation cannot run AnthropicClaudeCode models."),
+      );
+
+      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        where: { id: claudeCode.conversationId },
+      });
+
+      expect(conversation.conversationType).toBe("claudeCode");
+      expect(
+        yield* db.memberAgentConversation.findUnique({ where: { id: codex.conversationId } }),
+      ).toBeNull();
+      expect(
+        yield* db.teamMessageBoardPostEvent.findUnique({ where: { id: codex.eventId } }),
       ).toBeNull();
     }, Effect.provide(layer())),
     { timeout: 30_000 },

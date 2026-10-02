@@ -3,6 +3,7 @@ import { Clock, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { accessibleAgentConversationById } from "#helpers/index";
+import { guardCapability } from "./agentLock.ts";
 import { CopyConversationArgsSchema } from "./schemas.ts";
 
 export const aiCopyClientMutators = {
@@ -29,6 +30,8 @@ export const aiCopyClientMutators = {
           )(builder.memberAgentConversation).one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* guardCapability({ conversationType: source.conversationType, capability: "copy" });
 
       yield* tx.mutate.memberAgentConversation.insert({
         id: newConversationId,

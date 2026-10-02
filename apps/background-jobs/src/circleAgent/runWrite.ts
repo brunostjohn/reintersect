@@ -1,23 +1,15 @@
+import type { StartCircleRunOptions } from "#circleAgent/writeTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import {
-  AnalyticsService,
-  RedisClientService,
-  validateModelSelection,
-} from "@reintersect/effect/services";
+import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { aiExecuteClientMutators } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, ServerZero, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, HashSet, Option, pipe, String } from "effect";
+import { circleRunModel } from "#circleAgent/runModel";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";
-import {
-  AgentRunModelUnavailableError,
-  type AgentWriteMember,
-  type StartCircleRunOptions,
-} from "#circleAgent/writeTypes";
-import { initiationModel } from "#memory/initiations/model";
 
 const RUN_NOTE_LEAD = "Requested by mentioning Reintersect in this conversation.";
 
@@ -28,31 +20,6 @@ const runNote = (brief: string) =>
     RUN_NOTE_LEAD,
     ...pipe(String.split(brief, "\n"), Array.map(String.trim), Array.filter(String.isNonEmpty)),
   ]);
-
-const circleRunModel = Effect.fn("circleAgent.circleRunModel")(function* ({
-  memberId,
-  orgId,
-  userId,
-}: AgentWriteMember) {
-  const found = yield* initiationModel({ memberId, organizationId: orgId, userId });
-  const model = yield* Option.match(found, {
-    onNone: () => Effect.fail(new AgentRunModelUnavailableError({ memberId, reason: "no_model" })),
-    onSome: Effect.succeed,
-  });
-
-  yield* validateModelSelection({ ...model, userId }).pipe(
-    Effect.catchTags({
-      ModelCredentialsMissingError: () =>
-        new AgentRunModelUnavailableError({ memberId, reason: "credentials_missing" }),
-      ModelNotAvailableError: () =>
-        new AgentRunModelUnavailableError({ memberId, reason: "model_not_available" }),
-      ReasoningEffortUnsupportedError: () =>
-        new AgentRunModelUnavailableError({ memberId, reason: "reasoning_effort_unsupported" }),
-    }),
-  );
-
-  return model;
-});
 
 interface ExecuteLedgerCountsOptions {
   readonly postId: string;
@@ -100,6 +67,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
   turn,
   member,
   brief,
+  agent: conversationType,
 }: StartCircleRunOptions) {
   const db = yield* PrismaService;
   const zero = yield* ServerZero;
@@ -111,6 +79,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.post_id": postId,
+    "circle_agent.run_agent": conversationType,
     "gen_ai.conversation.id": conversationId,
   });
 
@@ -120,7 +89,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
 
   if (Option.isSome(existing)) return;
 
-  const model = yield* circleRunModel(member);
+  const model = yield* circleRunModel({ member, agent: conversationType });
   const note = yield* validateTiptapDocument({ type: "resolutionNote", document: runNote(brief) });
   const unlockId = yield* acquireGenerationLock(conversationId);
   const startedAt = yield* Clock.currentTimeMillis;
@@ -142,6 +111,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
         assistantEventId,
         streamId,
         startedAt,
+        conversationType,
         modelProvider: model.modelProvider,
         modelId: model.modelId,
         reasoningEffort: model.reasoningEffort,
@@ -160,6 +130,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
     scheduling.scheduleRunGeneration({
       memberId: member.memberId,
       chatId: conversationId,
+      conversationType,
       modelProvider: model.modelProvider,
       modelId: model.modelId,
       reasoningEffort: model.reasoningEffort,
@@ -186,6 +157,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
         ...counts,
         call_id: null,
         origin: "circle_agent",
+        agent_kind: conversationType,
         $insert_id: `agent-execute-started-${conversationId}`,
       }),
   });

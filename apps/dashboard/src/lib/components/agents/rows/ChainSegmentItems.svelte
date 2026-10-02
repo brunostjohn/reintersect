@@ -1,12 +1,21 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
+  import type { SubagentChainRow } from "$lib/components/agents/harness/subagentGroups";
+  import type { HarnessItemOptions } from "$lib/components/agents/harness/types";
   import type { StepReveal } from "$lib/components/agents/motion";
-  import type { AssetChainRow } from "$lib/components/agents/parts/assetReadGroups";
   import type { ChainPartItem } from "$lib/components/agents/parts/chainGroups";
-  import type { ChainPart, IndexedChainPart } from "$lib/components/agents/parts/types";
+  import type {
+    ChainPart,
+    IndexedChainPart,
+    IndexedViewChainPart,
+  } from "$lib/components/agents/parts/types";
   import { Array } from "effect";
   import { untrack } from "svelte";
   import { partDisclosureKey } from "$lib/components/agents/disclosure";
+  import HarnessStep from "$lib/components/agents/harness/HarnessStep.svelte";
+  import { harnessChainItems } from "$lib/components/agents/harness/harnessItems";
+  import SubagentGroupActivity from "$lib/components/agents/harness/SubagentGroupActivity.svelte";
+  import { groupSubagents } from "$lib/components/agents/harness/subagentGroups";
   import AssetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.svelte";
   import { groupAssetReads } from "$lib/components/agents/parts/assetReadGroups";
   import BrowserGroupActivity from "$lib/components/agents/parts/BrowserGroupActivity.svelte";
@@ -35,6 +44,7 @@
     nowMs: number;
     conversationId: string;
     reveal?: StepReveal;
+    harness?: HarnessItemOptions;
   }
 
   const {
@@ -45,17 +55,31 @@
     nowMs,
     conversationId,
     reveal,
+    harness,
   }: Props = $props();
 
-  const rows = $derived(groupAssetReads(groupHeadedReasoning(groupCodingChainParts(items))));
+  const fullToolParts = $derived(
+    new Map(Array.filter([...fullParts], ([, part]) => part.type !== "reasoning")),
+  );
+  const chainItems = $derived(
+    harness === undefined
+      ? items
+      : harnessChainItems(items, { ...harness, fullParts: fullToolParts }),
+  );
+  const rows = $derived(
+    groupSubagents(groupAssetReads(groupHeadedReasoning(groupCodingChainParts(chainItems)))),
+  );
 
-  const rowKey = (row: AssetChainRow) =>
-    row.kind === "part" ? String(row.partIndex) : `${row.kind}-${row.partIndex}`;
+  const itemKey = ({ part, partIndex }: IndexedViewChainPart) =>
+    "toolCallId" in part ? `${partIndex}:${part.toolCallId}` : String(partIndex);
+
+  const rowKey = (row: SubagentChainRow) =>
+    row.kind === "part" ? itemKey(row) : `${row.kind}-${itemKey(row.parts[0])}`;
 
   untrack(() => reveal?.listMounted(Array.map(rows, rowKey)));
 
   const revealIfStreamed =
-    (row: AssetChainRow): Attachment<HTMLElement> =>
+    (row: SubagentChainRow): Attachment<HTMLElement> =>
     (node) => {
       const isNew = reveal?.isNew(rowKey(row)) ?? false;
       const streamed = untrack(() => chainActive && fullParts.has(row.partIndex));
@@ -63,16 +87,18 @@
       if (isNew && streamed) node.classList.add("animate-chain-step-reveal");
     };
 
-  const groupDisclosureKey = ({ kind, parts }: Exclude<AssetChainRow, ChainPartItem>) =>
+  const groupDisclosureKey = ({ kind, parts }: Exclude<SubagentChainRow, ChainPartItem>) =>
     `${kind}-${partDisclosureKey(parts[0])}`;
 </script>
 
 {#snippet chainPartStep(row: ChainPartItem, isLast: boolean, shimmer: boolean)}
   {@const { partIndex } = row}
-  {@const part = fullParts.get(partIndex) ?? row.part}
+  {@const part = harness === undefined ? (fullParts.get(partIndex) ?? row.part) : row.part}
   {@const codingPart = getCodingToolPart(part)}
   {@const disclosureKey = partDisclosureKey(row)}
-  {#if part.type === "tool-multiChoice"}
+  {#if part.type === "harness-step"}
+    <HarnessStep {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
+  {:else if part.type === "tool-multiChoice"}
     <MultiChoicePart {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
   {:else if part.type === "tool-ExecuteConnectorTools"}
     <MultiExecutePart {part} {isLast} {shimmer} />
@@ -96,7 +122,14 @@
   {@const isLast = index === rows.length - 1}
   {@const shimmer = chainActive && open && isLast}
   <div class="[contain:layout_style]" {@attach revealIfStreamed(row)}>
-    {#if row.kind === "reads"}
+    {#if row.kind === "subagents"}
+      <SubagentGroupActivity
+        parts={row.parts}
+        {isLast}
+        {shimmer}
+        disclosureKey={groupDisclosureKey(row)}
+      />
+    {:else if row.kind === "reads"}
       <ReadGroupActivity
         parts={row.parts}
         {isLast}

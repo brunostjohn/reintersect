@@ -1,6 +1,14 @@
 import type { CircleAgentTurn } from "@reintersect/database/generatedClient";
 import type { JSONContent } from "@tiptap/core";
+import { ConversationType } from "@reintersect/database";
 import { Schema } from "effect";
+
+export const CircleRunAgentSchema = Schema.Literal(
+  ConversationType.claudeCode,
+  ConversationType.codex,
+);
+
+export type CircleRunAgent = typeof CircleRunAgentSchema.Type;
 
 export type AgentWriteTurn = Pick<
   CircleAgentTurn,
@@ -29,6 +37,7 @@ export interface StartCircleRunOptions {
   readonly turn: AgentWriteTurn;
   readonly member: AgentWriteMember;
   readonly brief: string;
+  readonly agent: ConversationType;
 }
 
 export interface StartCircleDecisionOptions {
@@ -70,6 +79,24 @@ export type AgentRunModelUnavailableReason = typeof AgentRunModelUnavailableReas
 export class AgentRunModelUnavailableError extends Schema.TaggedError<AgentRunModelUnavailableError>()(
   "AgentRunModelUnavailableError",
   { memberId: Schema.String, reason: AgentRunModelUnavailableReason },
+) {}
+
+export const AgentRunAgentUnavailableReason = Schema.Literal(
+  "not_enabled",
+  "not_connected",
+  "signed_out",
+  "model_unavailable",
+);
+
+export type AgentRunAgentUnavailableReason = typeof AgentRunAgentUnavailableReason.Type;
+
+export class AgentRunAgentUnavailableError extends Schema.TaggedError<AgentRunAgentUnavailableError>()(
+  "AgentRunAgentUnavailableError",
+  {
+    memberId: Schema.String,
+    agent: CircleRunAgentSchema,
+    reason: AgentRunAgentUnavailableReason,
+  },
 ) {}
 
 export class AgentDecisionRunMissingError extends Schema.TaggedError<AgentDecisionRunMissingError>()(

@@ -1,4 +1,5 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { ConversationType } from "@reintersect/database/browser";
 import type { mutators } from "@reintersect/zero";
 
 export type PendingSendMutation =
@@ -9,6 +10,7 @@ export type PendingSendMutation =
 export interface PendingSend {
   readonly id: string;
   readonly conversationId: string;
+  readonly conversationType: ConversationType;
   readonly message: AgentUIMessage;
   readonly mutation: PendingSendMutation;
   readonly status: "sending" | "failed";

@@ -16,6 +16,14 @@ const error = (overrides: Partial<AgentErrorData> = {}): AgentErrorData => ({
   ...overrides,
 });
 
+const lostSession = error({
+  kind: "session-unrecoverable",
+  title: "Couldn't restore Claude Code's session",
+  detail:
+    "Claude Code's workspace was replaced and its earlier session couldn't be restored. A fresh session keeps this conversation, but Claude Code starts without its earlier working memory.",
+  retryable: false,
+});
+
 beforeEach(cleanup);
 
 describe("AgentErrorCard", () => {
@@ -103,6 +111,33 @@ describe("AgentErrorCard", () => {
     expect(screen.getByTestId("agent-error-recovered")).toBeTruthy();
     expect(screen.getByText("Anthropic is overloaded. Recovered.")).toBeTruthy();
     expect(screen.queryByTestId("agent-error-card")).toBeNull();
+  });
+
+  it("offers a fresh session in place of Try again when the earlier session is gone", async () => {
+    const onRetry = vi.fn();
+    render(AgentErrorCard, {
+      props: { data: lostSession, canWrite: true, onRetry },
+    });
+
+    expect(screen.getByText("Couldn't restore Claude Code's session")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Start fresh session" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("hides the fresh session action from a viewer who can't write", () => {
+    render(AgentErrorCard, {
+      props: { data: lostSession, canWrite: false, onRetry: vi.fn() },
+    });
+
+    expect(screen.getByText(/earlier working memory/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("hides the fresh session action on a reply that can no longer be retried", () => {
+    render(AgentErrorCard, { props: { data: lostSession, canWrite: true } });
+
+    expect(screen.queryByRole("button", { name: "Start fresh session" })).toBeNull();
   });
 
   it("counts down to the provider's reset when it gave one", () => {

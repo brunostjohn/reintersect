@@ -156,7 +156,7 @@ const fixture = (options: FixtureOptions = {}) =>
       }),
       domain: () => Effect.succeed("https://sandbox-provider.example"),
       extendTimeout: () => Effect.void,
-      updatePorts: () => Effect.void,
+      ensurePorts: () => Effect.void,
       writeFile: () => Effect.void,
       executeCommand: ({ command }: { command: string }) =>
         Ref.update(invocations, (calls) => [...calls, command]).pipe(

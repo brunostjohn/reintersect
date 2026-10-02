@@ -1,5 +1,6 @@
 import {
   AgentClientToolNameSchema,
+  ConversationTypeSchema,
   Cuid2Schema,
   ExecuteCallWindowSchema,
   ModelProviderSchema,
@@ -50,6 +51,7 @@ export const StartGenerationArgsSchema = Schema.Struct({
   assistantEventId: UlidSchema,
   participantId: Schema.optional(Cuid2Schema),
   startedAt: Schema.Int,
+  conversationType: Schema.optional(ConversationTypeSchema),
   modelProvider: ModelProviderSchema,
   modelId: Schema.String,
   reasoningEffort: Schema.optional(ReasoningEffort),
@@ -125,6 +127,7 @@ export const ExecutePostArgsSchema = Schema.Struct({
   assistantEventId: UlidSchema,
   streamId: Cuid2Schema,
   startedAt: Schema.Int,
+  conversationType: Schema.optional(ConversationTypeSchema),
   modelProvider: ModelProviderSchema,
   modelId: Schema.String,
   reasoningEffort: Schema.optional(ReasoningEffort),

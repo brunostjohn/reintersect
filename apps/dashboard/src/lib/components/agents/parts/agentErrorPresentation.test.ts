@@ -20,17 +20,23 @@ const error = (overrides: Partial<AgentErrorData> = {}): AgentErrorData => ({
 
 describe("errorActions", () => {
   it("offers a retry on any failed message", () => {
-    expect(errorActions(error())).toEqual({ retry: true, reconnect: false });
+    expect(errorActions(error())).toEqual({
+      retry: true,
+      reconnect: false,
+      freshSession: false,
+    });
   });
 
   it("still offers a retry the worker would not have taken itself", () => {
     expect(errorActions(error({ kind: "provider-usage-limit", retryable: false }))).toEqual({
       retry: true,
       reconnect: false,
+      freshSession: false,
     });
     expect(errorActions(error({ kind: "provider-rejected", retryable: false }))).toEqual({
       retry: true,
       reconnect: false,
+      freshSession: false,
     });
   });
 
@@ -38,6 +44,7 @@ describe("errorActions", () => {
     expect(errorActions(error({ phase: "retrying" }))).toEqual({
       retry: false,
       reconnect: false,
+      freshSession: false,
     });
   });
 
@@ -45,6 +52,7 @@ describe("errorActions", () => {
     expect(errorActions(error({ phase: "recovered" }))).toEqual({
       retry: false,
       reconnect: false,
+      freshSession: false,
     });
   });
 
@@ -52,10 +60,25 @@ describe("errorActions", () => {
     expect(errorActions(error({ kind: "provider-credentials", retryable: false }))).toEqual({
       retry: true,
       reconnect: true,
+      freshSession: false,
     });
     expect(errorActions(error({ kind: "provider-billing", retryable: false }))).toEqual({
       retry: true,
       reconnect: true,
+      freshSession: false,
+    });
+  });
+
+  it("offers only a fresh session when the earlier session could not be restored", () => {
+    expect(errorActions(error({ kind: "session-unrecoverable", retryable: false }))).toEqual({
+      retry: false,
+      reconnect: false,
+      freshSession: true,
+    });
+    expect(errorActions(error({ kind: "session-unrecoverable", phase: "recovered" }))).toEqual({
+      retry: false,
+      reconnect: false,
+      freshSession: false,
     });
   });
 });
@@ -74,6 +97,10 @@ describe("errorRecovery", () => {
   it("throws the partial reply away only when resending it would fail the same way", () => {
     expect(errorRecovery("provider-declined")).toBe("regenerate");
     expect(errorRecovery("provider-rejected")).toBe("regenerate");
+  });
+
+  it("starts a fresh session before continuing when the earlier one is gone", () => {
+    expect(errorRecovery("session-unrecoverable")).toBe("fresh-session");
   });
 });
 

@@ -25,6 +25,7 @@
 
   const populated = {
     id: "conversation-story",
+    conversationType: "reintersect",
     title: "Plan the Q4 launch review with the product and growth circles before Friday's sync",
     memberId: "member-story",
     member: { id: "member-story", user: person("Bruno", "St John") },

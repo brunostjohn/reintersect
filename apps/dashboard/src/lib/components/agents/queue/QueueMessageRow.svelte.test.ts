@@ -101,6 +101,7 @@ const queuedItem = (kind: "Queued" | "Compact", attachmentIds: readonly string[]
 interface RowOptions {
   readonly kind?: "Queued" | "Compact";
   readonly turnActive?: boolean;
+  readonly canSteer?: boolean;
   readonly overflowing?: boolean;
   readonly attachmentIds?: readonly string[];
   readonly attachmentRows?: readonly AttachmentRow[];
@@ -110,6 +111,7 @@ interface RowOptions {
 const renderRow = ({
   kind = "Queued",
   turnActive = true,
+  canSteer = true,
   overflowing = false,
   attachmentIds = [],
   attachmentRows,
@@ -128,6 +130,7 @@ const renderRow = ({
       showAvatar: false,
       pending: false,
       turnActive,
+      canSteer,
       dragLabel: "message from Ada Lovelace",
       onRemove,
       onSendNow,
@@ -208,6 +211,19 @@ describe("QueueMessageRow", () => {
 
     expect(sendNow().hasAttribute("disabled")).toBe(false);
     expect(sendNow().getAttribute("title")).toBe("Send now");
+  });
+
+  it("withholds send now during a turn the agent cannot steer", () => {
+    renderRow({ canSteer: false });
+
+    expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove from queue" })).not.toBeNull();
+  });
+
+  it("offers send now to an agent that cannot steer once the turn is idle", () => {
+    renderRow({ canSteer: false, turnActive: false });
+
+    expect(sendNow().hasAttribute("disabled")).toBe(false);
   });
 
   it("names a synchronized attachment from its upload row", () => {

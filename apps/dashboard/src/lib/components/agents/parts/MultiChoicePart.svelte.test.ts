@@ -1,4 +1,5 @@
 import type { TranscriptPart } from "@reintersect/database/agentTranscript";
+import type { PartByType } from "./types";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { multiChoiceFixture, previewOf } from "./chainPreviewFixtures";
@@ -9,6 +10,35 @@ afterEach(() => cleanup());
 const ANSWERED = multiChoiceFixture("output-available");
 const ANSWERED_PREVIEW = previewOf(ANSWERED, 4);
 const ANSWERED_DETAIL = ANSWERED as unknown as TranscriptPart;
+
+const THEMED_SURFACES = {
+  title: "Which surfaces should follow the new theme?",
+  multiSelect: true,
+  replies: [
+    { reply: "Terminal", replySubtitle: "Command output.", recommended: true },
+    { reply: "Diff viewer", replySubtitle: "Changed files." },
+    { reply: "Browser", replySubtitle: "The preview pane." },
+  ],
+};
+
+const multiSelectFixture = (state: "input-available" | "output-available") =>
+  ({
+    type: "tool-multiChoice",
+    toolCallId: "choice-2",
+    state,
+    input: { questions: [THEMED_SURFACES] },
+    ...(state === "output-available" && {
+      output: {
+        answers: [
+          {
+            question: THEMED_SURFACES.title,
+            selected: "replies",
+            replies: ["Terminal", "Browser"],
+          },
+        ],
+      },
+    }),
+  }) as unknown as PartByType<"tool-multiChoice">;
 
 const trigger = () => screen.getByRole("button", { name: "Asked 3 questions." });
 
@@ -23,6 +53,33 @@ describe("MultiChoicePart", () => {
     render(MultiChoicePartHarness, { part: previewOf(pending) });
 
     expect(screen.getByText("Asking questions…")).not.toBeNull();
+  });
+
+  it("keeps a pending multi-select question whole, multiSelect included, for the question card", () => {
+    const pending = multiSelectFixture("input-available");
+
+    expect(previewOf(pending).input).toStrictEqual(pending.input);
+
+    render(MultiChoicePartHarness, { part: previewOf(pending) });
+
+    expect(screen.getByText("Asking question…")).not.toBeNull();
+  });
+
+  it("lists every chosen reply of a multi-select answer once the detail loads", async () => {
+    const answered = multiSelectFixture("output-available");
+    const view = render(MultiChoicePartHarness, {
+      part: previewOf(answered, 4),
+      detail: "loading",
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Asked 1 question." }));
+    await view.rerender({ detail: answered as unknown as TranscriptPart });
+
+    expect(screen.getByText(THEMED_SURFACES.title)).not.toBeNull();
+    expect(screen.getAllByRole("listitem").map(({ textContent }) => textContent)).toStrictEqual([
+      "Terminal (Recommended)",
+      "Browser",
+    ]);
   });
 
   it("labels an answered preview with the same question count as the full part", () => {

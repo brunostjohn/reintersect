@@ -212,6 +212,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
               ),
               cwd: displayCwd,
               mode: options.background ? "Background" : "Foreground",
+              interactive: options.interactive === true,
               state: "Running",
               startedAt: now,
               nextWatchAt: now,

@@ -9,6 +9,7 @@ import {
   fabiaContext,
   grantMemberShare,
   runMutator,
+  seedCodingCommand,
   seedConversation,
 } from "#__test__/index";
 import { NotAllowedException } from "#effect/errors";
@@ -29,6 +30,31 @@ const addTab = ({
 }: AddTabOptions) =>
   runMutator(panelTabClientMutators.add, {
     args: { id, conversationId, kind: "terminal", title: "  Terminal  ", position },
+    ctx,
+  }).pipe(Effect.exit);
+
+interface AddCommandTabOptions {
+  conversationId: string;
+  commandId: string;
+  ctx?: typeof brunoContext;
+  id?: string;
+}
+
+const addCommandTab = ({
+  conversationId,
+  commandId,
+  ctx = brunoContext,
+  id = createId(),
+}: AddCommandTabOptions) =>
+  runMutator(panelTabClientMutators.add, {
+    args: {
+      id,
+      conversationId,
+      kind: "commandTerminal",
+      targetId: commandId,
+      title: "python3",
+      position: "a0",
+    },
     ctx,
   }).pipe(Effect.exit);
 
@@ -126,6 +152,220 @@ describe("[zero.client] panelTab.add", () => {
           ),
         );
         expect(yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).toHaveLength(PANEL_TAB_LIMIT);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("[zero.client] panelTab.add for a command terminal", () => {
+  it.effect(
+    "lets a reader attach to a command and keeps one tab per command",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const commandId = yield* seedCodingCommand({ conversationId });
+        const otherCommandId = yield* seedCodingCommand({ conversationId });
+        const id = createId();
+
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID, permission: "read" });
+
+        expect(
+          yield* addCommandTab({ conversationId, commandId, ctx: fabiaContext, id }),
+        ).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* addCommandTab({ conversationId, commandId, ctx: fabiaContext }),
+        ).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* addCommandTab({ conversationId, commandId: otherCommandId, ctx: fabiaContext }),
+        ).toStrictEqual(Exit.succeed(undefined));
+
+        const tabs = yield* tabsOf(FABIA_MEMBER_ID, conversationId);
+
+        expect(tabs.map(({ kind, targetId }) => ({ kind, targetId }))).toStrictEqual([
+          { kind: "commandTerminal", targetId: commandId },
+          { kind: "commandTerminal", targetId: otherCommandId },
+        ]);
+        expect(tabs[0]?.id).toBe(id);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "rejects callers who cannot read the conversation and counts against the tab limit",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const commandId = yield* seedCodingCommand({ conversationId });
+
+        expect(
+          yield* addCommandTab({ conversationId, commandId, ctx: fabiaContext }),
+        ).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "You can't add tabs to this conversation." }),
+          ),
+        );
+
+        yield* Effect.forEach(Array.range(1, PANEL_TAB_LIMIT), () => addTab({ conversationId }), {
+          discard: true,
+        });
+
+        expect(yield* addCommandTab({ conversationId, commandId })).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: `You can open up to ${PANEL_TAB_LIMIT} tabs here.`,
+            }),
+          ),
+        );
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+interface AddActivityTabOptions {
+  conversationId: string;
+  ctx?: typeof brunoContext;
+}
+
+const addActivityTab = ({ conversationId, ctx = brunoContext }: AddActivityTabOptions) =>
+  runMutator(panelTabClientMutators.add, {
+    args: { id: createId(), conversationId, kind: "activity", title: "Activity", position: "a0" },
+    ctx,
+  }).pipe(Effect.exit);
+
+interface AddSubagentTabOptions {
+  conversationId: string;
+  taskId: string;
+  ctx?: typeof brunoContext;
+}
+
+const addSubagentTab = ({ conversationId, taskId, ctx = brunoContext }: AddSubagentTabOptions) =>
+  runMutator(panelTabClientMutators.add, {
+    args: {
+      id: createId(),
+      conversationId,
+      kind: "subagent",
+      targetId: taskId,
+      title: "Audit the billing webhooks",
+      position: "a0",
+    },
+    ctx,
+  }).pipe(Effect.exit);
+
+const seedSubagentTask = (conversationId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const task = yield* db.memberAgentConversationTask.create({
+      data: {
+        conversationId,
+        kind: "Subagent",
+        description: "Audit the billing webhooks",
+        startedAt: at(0),
+      },
+    });
+
+    return task.id;
+  });
+
+const lockToCodex = (conversationId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.memberAgentConversation.update({
+      where: { id: conversationId },
+      data: { conversationType: "codex" },
+    });
+  });
+
+describe("[zero.client] panelTab.add for activity surfaces", () => {
+  it.effect(
+    "lets a reader open one Activity tab and ignores a second",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID, permission: "read" });
+
+        expect(yield* addActivityTab({ conversationId, ctx: fabiaContext })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+        expect(yield* addActivityTab({ conversationId, ctx: fabiaContext })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+        expect(
+          (yield* tabsOf(FABIA_MEMBER_ID, conversationId)).map(({ kind, targetId }) => ({
+            kind,
+            targetId,
+          })),
+        ).toStrictEqual([{ kind: "activity", targetId: null }]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps one tab per subagent for a reader",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const taskId = yield* seedSubagentTask(conversationId);
+
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID, permission: "read" });
+
+        expect(yield* addSubagentTab({ conversationId, taskId, ctx: fabiaContext })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+        expect(yield* addSubagentTab({ conversationId, taskId, ctx: fabiaContext })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+        expect(
+          (yield* tabsOf(FABIA_MEMBER_ID, conversationId)).map(({ kind, targetId }) => ({
+            kind,
+            targetId,
+          })),
+        ).toStrictEqual([{ kind: "subagent", targetId: taskId }]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "rejects Activity and subagent tabs for an agent that reports no activity",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const taskId = yield* seedSubagentTask(conversationId);
+        const unsupported = Exit.fail(
+          new NotAllowedException({
+            message: "A codex conversation does not support activity.",
+          }),
+        );
+
+        yield* lockToCodex(conversationId);
+
+        expect(yield* addActivityTab({ conversationId })).toStrictEqual(unsupported);
+        expect(yield* addSubagentTab({ conversationId, taskId })).toStrictEqual(unsupported);
+        expect(yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "counts subagent tabs against the tab limit",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const taskId = yield* seedSubagentTask(conversationId);
+
+        yield* Effect.forEach(Array.range(1, PANEL_TAB_LIMIT), () => addTab({ conversationId }), {
+          discard: true,
+        });
+
+        expect(yield* addSubagentTab({ conversationId, taskId })).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: `You can open up to ${PANEL_TAB_LIMIT} tabs here.`,
+            }),
+          ),
+        );
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

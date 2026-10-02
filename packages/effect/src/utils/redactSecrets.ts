@@ -23,11 +23,27 @@ const redactedValue = (value: string) => {
   return REDACTED;
 };
 
+const redactableValues = (sensitiveValues: Iterable<string>) =>
+  [...new Set(sensitiveValues)].filter(
+    (sensitiveValue) => sensitiveValue.length >= EXACT_VALUE_MIN_LENGTH,
+  );
+
 export const redactExactValues = (value: string, sensitiveValues: Iterable<string>) =>
-  [...new Set(sensitiveValues)]
-    .filter((sensitiveValue) => sensitiveValue.length >= EXACT_VALUE_MIN_LENGTH)
+  redactableValues(sensitiveValues)
     .sort((left, right) => right.length - left.length)
     .reduce((redacted, sensitiveValue) => redacted.replaceAll(sensitiveValue, REDACTED), value);
+
+const longestTrailingPrefix = (value: string, sensitiveValue: string) =>
+  Array.from(
+    { length: sensitiveValue.length - 1 },
+    (_, index) => sensitiveValue.length - 1 - index,
+  ).find((length) => value.endsWith(sensitiveValue.slice(0, length))) ?? 0;
+
+export const trailingSecretPrefixLength = (value: string, sensitiveValues: Iterable<string>) =>
+  redactableValues(sensitiveValues).reduce(
+    (longest, sensitiveValue) => Math.max(longest, longestTrailingPrefix(value, sensitiveValue)),
+    0,
+  );
 
 export const redactSecrets = (value: string, sensitiveValues: Iterable<string> = []) =>
   redactExactValues(value, sensitiveValues)

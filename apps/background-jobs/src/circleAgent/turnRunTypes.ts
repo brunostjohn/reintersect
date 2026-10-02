@@ -13,7 +13,7 @@ import type {
 } from "./loopTypes";
 import type { resolveCircleAgentModel } from "./model";
 import type { CircleAgentChoice } from "./outcomeTools";
-import type { CircleAgentTurnEnding } from "./turnOutcomeTypes";
+import type { CircleAgentRunAttempt, CircleAgentTurnEnding } from "./turnOutcomeTypes";
 import type { CircleAgentPlan } from "./turnState";
 import type { findCircleAgentWorkspace, runCircleAgentModel } from "./turnSteps";
 import { Context, Data, Schema } from "effect";
@@ -105,6 +105,7 @@ export interface CircleAgentModelTurn {
 export interface CircleAgentTurnSummary {
   readonly outcome: CircleAgentOutcome;
   readonly failureReason: Option.Option<CircleAgentTurnFailureReason>;
+  readonly run: Option.Option<CircleAgentRunAttempt>;
   readonly model: Option.Option<CircleAgentModelStats>;
   readonly connectionsAvailable: boolean;
 }

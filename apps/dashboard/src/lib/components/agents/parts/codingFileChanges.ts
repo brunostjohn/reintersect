@@ -14,6 +14,7 @@ export interface FileChange extends FileChangeFields {
   patch: string;
   beforeHash?: string;
   afterHash?: string;
+  snippet?: boolean;
 }
 
 export interface FileChangePreview extends FileChangeFields {
@@ -25,13 +26,13 @@ export type FileChangeEntry = FileChange | FileChangePreview;
 export const fileChangeHasHunks = (change: FileChangeEntry) =>
   "patch" in change ? change.patch.includes("@@") : change.hasHunks;
 
-export interface FileChangePatchOptions {
+export interface FileChangeDetailOptions {
   change: FileChangeEntry;
   detail: CodingToolPart | undefined;
 }
 
-export const fileChangePatch = ({ change, detail }: FileChangePatchOptions) => {
-  if ("patch" in change) return change.patch;
+const fullFileChange = ({ change, detail }: FileChangeDetailOptions) => {
+  if ("patch" in change) return change;
 
   const match = (detail && getFileChangeOutput(detail))?.changes.find(
     (candidate) =>
@@ -40,5 +41,10 @@ export const fileChangePatch = ({ change, detail }: FileChangePatchOptions) => {
       candidate.previousPath === change.previousPath,
   );
 
-  return match && "patch" in match ? match.patch : undefined;
+  return match && "patch" in match ? match : undefined;
 };
+
+export const fileChangePatch = (options: FileChangeDetailOptions) => fullFileChange(options)?.patch;
+
+export const fileChangeSnippet = (options: FileChangeDetailOptions) =>
+  fullFileChange(options)?.snippet ?? false;

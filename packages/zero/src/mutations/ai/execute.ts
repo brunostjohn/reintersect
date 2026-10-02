@@ -6,6 +6,7 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { guardAgentModel } from "./agentLock.ts";
 import { executeConversationTitle } from "./executeTitle.ts";
 import { AGENT_MESSAGE_SCHEMA_VERSION, pendingAssistantTurn } from "./generation.ts";
 import { ExecutePostArgsSchema } from "./schemas.ts";
@@ -35,6 +36,7 @@ export const aiExecuteClientMutators = {
         assistantMessageId,
         assistantEventId,
         startedAt,
+        conversationType = "reintersect",
         modelProvider,
         modelId,
         reasoningEffort,
@@ -79,11 +81,14 @@ export const aiExecuteClientMutators = {
         }),
       );
 
+      yield* guardAgentModel({ conversationType, modelProvider });
+
       yield* tx.mutate.memberAgentConversation.insert({
         id: conversationId,
         memberId: ctx.memberId,
         organizationId: ctx.orgId,
         purpose: "execute",
+        conversationType,
         initiatedFromPostId: post.id,
         title: executeConversationTitle(post.title as JSONContent),
         modelProvider,

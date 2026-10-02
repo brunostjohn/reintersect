@@ -44,7 +44,10 @@
   const name = $derived(getCodingToolName(part));
   const fileMutation = $derived(
     part.state === "output-available" &&
-      (name === "EditFile" || name === "CreateFile" || name === "DeleteFile"),
+      (name === "EditFile" ||
+        name === "CreateFile" ||
+        name === "DeleteFile" ||
+        name === "WriteFile"),
   );
   const command = $derived(name === "RunCommand" || name === "StartCommand" || name === "RunCode");
   const repository = $derived(getOpenedRepositoryOutput(part));
@@ -88,6 +91,7 @@
       : [toolError.code, toolError.correlationId].filter(Boolean).join(" · "),
   );
   const icon = $derived.by(() => {
+    if (part.stopped === true) return { type: "ban" } as const;
     if (part.state === "output-error") return { type: "alert" } as const;
     if (part.state === "output-denied") return { type: "ban" } as const;
 

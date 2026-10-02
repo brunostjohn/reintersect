@@ -113,6 +113,11 @@ import {
   VideoUploadRejectedError,
 } from "#routes/videos/errors";
 import {
+  AgentTaskChunksQuerySchema,
+  AgentTaskOutputPageSchema,
+  AgentTaskPartsPageSchema,
+} from "#schema/agentTasks";
+import {
   CallContextSchema,
   MemberProfileNameSchema,
   SearchAnswerQuerySchema,
@@ -828,6 +833,38 @@ export const ChatApi = HttpApiGroup.make("Chat")
       .addError(UnauthorizedError)
       .addError(NotFoundError)
       .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("agentSessionReset", "/chat/:id/agent-session/reset")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .addSuccess(Schema.Void)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .addError(NotAllowedError)
+      .middleware(PaidMiddleware),
+  );
+
+export const ChatTasksApi = HttpApiGroup.make("ChatTasks")
+  .add(
+    HttpApiEndpoint.get("taskParts", "/chat/:id/tasks/:taskId/parts")
+      .setPath(Schema.Struct({ id: Schema.String, taskId: Schema.String }))
+      .setUrlParams(AgentTaskChunksQuerySchema)
+      .addSuccess(AgentTaskPartsPageSchema)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("taskOutput", "/chat/:id/tasks/:taskId/output")
+      .setPath(Schema.Struct({ id: Schema.String, taskId: Schema.String }))
+      .setUrlParams(AgentTaskChunksQuerySchema)
+      .addSuccess(AgentTaskOutputPageSchema)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
   );
 
 export const SearchApi = HttpApiGroup.make("Search")
@@ -1388,6 +1425,7 @@ export const Api = HttpApi.make("Api")
   .add(UserApi)
   .add(InviteApi)
   .add(ChatApi)
+  .add(ChatTasksApi)
   .add(SearchApi)
   .add(IntegrationApi)
   .add(IntegrationWebhookApi)
@@ -1416,6 +1454,7 @@ export const ClientApi = HttpApi.make("Api")
   .add(UserApi)
   .add(InviteApi)
   .add(ChatApi)
+  .add(ChatTasksApi)
   .add(SearchApi)
   .add(IntegrationApi)
   .add(CallApi)

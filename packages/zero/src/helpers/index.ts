@@ -33,6 +33,7 @@ export {
   uniqueMemoryTexts,
 } from "./agentMemory";
 export { mySubscription } from "./appStream";
+export { type CodingCommandTarget, readableCodingCommandById } from "./codingCommand";
 export {
   commentReactions,
   inAccessiblePost,
@@ -40,6 +41,7 @@ export {
   inAccessiblePostFull,
   myCommentSub,
 } from "./comment";
+export { type ConversationTaskTarget, readableConversationTaskById } from "./conversationTask";
 export {
   activeCustomEmojiByName,
   customEmojiAliasByName,

@@ -1,6 +1,9 @@
+import type { ConversationType } from "@reintersect/database/browser";
+
 export interface ConversationFixture {
   id: string;
   title: string | null;
+  conversationType?: ConversationType;
   memberId?: string;
   ongoingStreamId?: string | null;
   hasError?: boolean;

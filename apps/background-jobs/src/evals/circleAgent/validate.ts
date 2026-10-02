@@ -56,6 +56,11 @@ const routingProblems = ({ input, expected }: CircleAgentEvalFixture) => {
       Array.dedupe(accepted).length !== accepted.length,
       "alsoAccept repeats the routing or itself",
     ),
+    ...check(
+      expected.agent !== undefined &&
+        (expected.routing !== "StartRun" || expected.alsoAccept.length > 0),
+      "an agent expectation needs StartRun alone, since only a run has an agent",
+    ),
   ];
 };
 

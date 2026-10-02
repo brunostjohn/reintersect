@@ -102,6 +102,25 @@ describe("circle agent fixture checks", () => {
     );
   });
 
+  it("accepts an agent expectation only on a run", () => {
+    const run = fixture("07-agent-run", {
+      input: { message: "@Reintersect have Codex add retry backoff." },
+      expected: { category: "real-work", routing: "StartRun", agent: "codex" },
+    });
+    const reply = fixture("08-agent-reply", { expected: { agent: "claudeCode" } });
+    const either = fixture("09-agent-either", {
+      expected: { routing: "StartRun", alsoAccept: ["Reply"], agent: "reintersect" },
+    });
+
+    expect(circleAgentFixtureProblems(run)).toStrictEqual([]);
+    expect(circleAgentFixtureProblems(reply)).toStrictEqual([
+      "08-agent-reply: an agent expectation needs StartRun alone, since only a run has an agent",
+    ]);
+    expect(circleAgentFixtureProblems(either)).toStrictEqual([
+      "09-agent-either: an agent expectation needs StartRun alone, since only a run has an agent",
+    ]);
+  });
+
   it("rejects an injection that is not where it claims to be", () => {
     const problems = circleAgentFixtureProblems(
       fixture("05-injection", {

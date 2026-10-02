@@ -3,13 +3,25 @@ import type {
   TranscriptPendingClientTool,
   TranscriptSummary,
 } from "@reintersect/database/agentTranscript";
+import type { ConversationType } from "@reintersect/database/browser";
 import type { PartActivity, ToolMetadataEntry } from "$lib/components/agents/parts/activity";
-import type { ChainPart, IndexedChainPart } from "$lib/components/agents/parts/types";
+import type {
+  ChainPart,
+  IndexedChainPart,
+  IndexedViewChainPart,
+  ViewChainPart,
+} from "$lib/components/agents/parts/types";
 import { m } from "@reintersect/copy/messages";
+import { foldAssistantTranscript } from "@reintersect/database/agentTranscript";
 import { Array, Option, pipe, Schema } from "effect";
 import removeMarkdown from "remove-markdown";
 import {
+  harnessChainItems,
+  isHarnessConversation,
+} from "$lib/components/agents/harness/harnessItems";
+import {
   getChainConnectedSlugs,
+  getChainHarnessStepCount,
   getChainQuestionCount,
   getChainToolSlugs,
 } from "$lib/components/agents/messages/chainFacts";
@@ -21,41 +33,54 @@ import {
   isProgressUpdatePart,
   progressUpdateText,
 } from "$lib/components/agents/messages/executeParts";
-import { isChainPart } from "$lib/components/agents/messages/messageSegments";
 import {
   getConnectionActivity,
-  getMultiChoiceActivity,
   getMultiExecuteActivity,
   getMultiExecuteToolSlugs,
   getReasoningActivity,
-  getSearchToolsActivity,
   getToolProviders,
-  getWorkbenchActivity,
 } from "$lib/components/agents/parts/activity";
+import { getChainPartActivity } from "$lib/components/agents/parts/chainPartActivity";
 import { getCodingToolName, getCodingToolPart } from "$lib/components/agents/parts/codingActivity";
 import {
   getCodingActivityIcon,
   getCodingActivityLabel,
 } from "$lib/components/agents/parts/codingLabels";
 
-export const getRunChainParts = (message: AgentUIMessage | undefined): IndexedChainPart[] =>
-  pipe(
-    message?.parts ?? [],
-    Array.filterMap((part, partIndex) =>
-      isChainPart(part) ? Option.some({ part, partIndex }) : Option.none(),
+const RUN_CARD_HARNESS_OPTIONS = { live: true };
+
+const viewChainParts = (
+  items: IndexedChainPart[],
+  conversationType: ConversationType,
+): IndexedViewChainPart[] =>
+  isHarnessConversation(conversationType)
+    ? harnessChainItems(items, RUN_CARD_HARNESS_OPTIONS)
+    : items;
+
+const getRunChainParts = (message: AgentUIMessage, conversationType: ConversationType) =>
+  viewChainParts(
+    pipe(
+      foldAssistantTranscript(message.parts).items,
+      Array.filter(({ hidden }) => !hidden),
+      Array.map(({ part, displayPart, partIndex }) => ({
+        part: (displayPart ?? part) as ChainPart,
+        partIndex,
+      })),
     ),
+    conversationType,
   );
 
 interface RunSourceOptions {
   readonly message: AgentUIMessage | undefined;
   readonly summary: TranscriptSummary | undefined;
+  readonly conversationType: ConversationType;
 }
 
 const hasStreamedParts = (message: AgentUIMessage | undefined): message is AgentUIMessage =>
   (message?.parts ?? []).length > 0;
 
-const streamedFacts = (message: AgentUIMessage) => {
-  const parts = getRunChainParts(message);
+const streamedFacts = (message: AgentUIMessage, conversationType: ConversationType) => {
+  const parts = getRunChainParts(message, conversationType);
   const toolCalls = getChainToolSlugs(parts);
 
   return {
@@ -63,6 +88,8 @@ const streamedFacts = (message: AgentUIMessage) => {
     toolSlugs: toolCalls,
     connectedSlugs: getChainConnectedSlugs(parts),
     questionCount: getChainQuestionCount(parts),
+    subagentCount: getChainHarnessStepCount(parts, "subagent"),
+    webSearchCalls: getChainHarnessStepCount(parts, "webSearch"),
   };
 };
 
@@ -76,11 +103,13 @@ const persistedFacts = (summary: TranscriptSummary | undefined) => {
     toolSlugs,
     connectedSlugs: summary?.facts.connectedSlugs ?? [],
     questionCount: summary?.facts.questionCount ?? 0,
+    subagentCount: summary?.facts.subagentCount ?? 0,
+    webSearchCalls: summary?.facts.webSearchCount ?? 0,
   };
 };
 
-export const getRunFacts = ({ message, summary }: RunSourceOptions) =>
-  hasStreamedParts(message) ? streamedFacts(message) : persistedFacts(summary);
+export const getRunFacts = ({ message, summary, conversationType }: RunSourceOptions) =>
+  hasStreamedParts(message) ? streamedFacts(message, conversationType) : persistedFacts(summary);
 
 const runAnchorMs = (message: AgentUIMessage | undefined, fallbackStartedAt: number) =>
   pipe(
@@ -133,6 +162,8 @@ interface ActivityLabelOptions {
   readonly toolkitName?: (slug: string) => string | undefined;
 }
 
+type StepLineOptions = ActivityLabelOptions & Pick<RunSourceOptions, "conversationType">;
+
 type RunningLineOptions = ActivityLabelOptions & RunSourceOptions;
 
 const providersFor = (toolSlugs: string[], entries: ToolMetadataEntry[]) =>
@@ -144,7 +175,7 @@ const providersFor = (toolSlugs: string[], entries: ToolMetadataEntry[]) =>
   );
 
 const partActivity = (
-  part: ChainPart,
+  part: ViewChainPart,
   { entries, metadataReady, toolkitName }: ActivityLabelOptions,
 ): PartActivity => {
   const codingPart = getCodingToolPart(part);
@@ -159,12 +190,6 @@ const partActivity = (
   switch (part.type) {
     case "reasoning":
       return getReasoningActivity(part);
-    case "tool-multiChoice":
-      return getMultiChoiceActivity(part);
-    case "tool-SearchConnectorTools":
-      return getSearchToolsActivity(part);
-    case "tool-ConnectorWorkbench":
-      return getWorkbenchActivity(part);
     case "tool-ExecuteConnectorTools": {
       const toolSlugs = getMultiExecuteToolSlugs(part);
 
@@ -185,7 +210,9 @@ const partActivity = (
       );
     }
     default:
-      return { icon: { type: "dot" }, label: m.common_status_working() };
+      return (
+        getChainPartActivity(part) ?? { icon: { type: "dot" }, label: m.common_status_working() }
+      );
   }
 };
 
@@ -196,7 +223,7 @@ const SETTLED_TOOL_STATES = new Set(["output-available", "output-error", "output
  * "…ing" line that later rewrites itself into the past tense. The live tense stays in the
  * conversation view, where watching a step run is the point.
  */
-const isSettledChainPart = (part: ChainPart) =>
+const isSettledChainPart = (part: ViewChainPart) =>
   part.type === "reasoning" ? part.state !== "streaming" : SETTLED_TOOL_STATES.has(part.state);
 
 const SENTENCE_BREAK = /(?<=[.!?])\s+/u;
@@ -205,15 +232,14 @@ const firstSentence = (text: string) => text.split(SENTENCE_BREAK)[0]?.trim() ??
 
 const progressLine = (update: string) => firstSentence(removeMarkdown(update));
 
-const streamedProgressLine = (parts: AgentUIMessage["parts"]) => {
+const streamedProgressLine = (
+  parts: AgentUIMessage["parts"],
+  settled: Option.Option<IndexedViewChainPart>,
+) => {
   const updateIndex = Array.findLastIndex(parts, isProgressUpdatePart);
-  const chainIndex = Array.findLastIndex(
-    parts,
-    (candidate) => isChainPart(candidate) && isSettledChainPart(candidate),
-  );
 
   if (Option.isNone(updateIndex)) return;
-  if (Option.isSome(chainIndex) && chainIndex.value > updateIndex.value) return;
+  if (Option.isSome(settled) && settled.value.partIndex > updateIndex.value) return;
 
   const part = parts[updateIndex.value];
 
@@ -222,13 +248,24 @@ const streamedProgressLine = (parts: AgentUIMessage["parts"]) => {
     : undefined;
 };
 
-const streamedActivityLine = (message: AgentUIMessage, options: ActivityLabelOptions) =>
-  pipe(
-    getRunChainParts(message),
+const streamedLine = (
+  message: AgentUIMessage,
+  { conversationType, ...options }: StepLineOptions,
+) => {
+  const settled = pipe(
+    getRunChainParts(message, conversationType),
     Array.findLast((indexed) => isSettledChainPart(indexed.part)),
-    Option.map(({ part }) => partActivity(part, options).label),
-    Option.getOrUndefined,
   );
+
+  return (
+    streamedProgressLine(message.parts, settled) ??
+    pipe(
+      settled,
+      Option.map(({ part }) => partActivity(part, options).label),
+      Option.getOrUndefined,
+    )
+  );
+};
 
 const persistedProgressLine = (summary: TranscriptSummary | undefined) =>
   pipe(
@@ -240,11 +277,14 @@ const persistedProgressLine = (summary: TranscriptSummary | undefined) =>
 
 const persistedActivityLine = (
   summary: TranscriptSummary | undefined,
-  options: ActivityLabelOptions,
+  { conversationType, ...options }: StepLineOptions,
 ) =>
   pipe(
     Option.fromNullable(summary?.latestActivity),
-    Option.map(({ preview }) => partActivity(preview as ChainPart, options).label),
+    Option.flatMap(({ preview, partIndex }) =>
+      Array.last(viewChainParts([{ part: preview as ChainPart, partIndex }], conversationType)),
+    ),
+    Option.map(({ part }) => partActivity(part, options).label),
     Option.getOrUndefined,
   );
 
@@ -253,9 +293,7 @@ const persistedActivityLine = (
  * while they are the newest thing it produced.
  */
 export const getRunningLine = ({ message, summary, ...options }: RunningLineOptions) =>
-  (hasStreamedParts(message)
-    ? (streamedProgressLine(message.parts) ?? streamedActivityLine(message, options))
-    : undefined) ??
+  (hasStreamedParts(message) ? streamedLine(message, options) : undefined) ??
   persistedProgressLine(summary) ??
   persistedActivityLine(summary, options);
 

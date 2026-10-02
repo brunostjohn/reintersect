@@ -45,7 +45,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
 | `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`), whose backend overrides check a `subagent` or `commandTerminal` tab's `targetId` on `add` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -518,6 +518,28 @@ validated against the post inside the mutator. Its optional `call` (`ExecuteCall
 `{ callId, echoId, fromMs, toMs }`) is copied into the `execute` system event's `data` only when set;
 see [AI: Execute runs started from a call](/architecture/ai#execute-runs-started-from-a-call).
 
+### Agent lock guards
+
+`src/mutations/ai/agentLock.ts` keeps a conversation on the agent it started with
+([Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents)). All three guards
+fail with `NotAllowedException` and read the tables in `@reintersect/effect/schema`
+(`AGENT_CAPABILITIES`, `conversationTypeAllowsProvider`), and all three are exported from
+`@reintersect/zero/mutations` for the backend.
+
+| Guard | Refuses | Called from |
+| --- | --- | --- |
+| `guardAgentLock({ conversationType, requested })` | A `conversationType` argument that differs from the stored one. | `startGeneration` |
+| `guardAgentModel({ conversationType, modelProvider })` | A model from a provider the agent is not locked to. | `createConversation`, `startGeneration`, `setConversationModel`, `executePost`, `compactConversation`, and `sendQueuedMessageNow` when it starts a turn |
+| `guardCapability({ conversationType, capability })` | An action the agent's `AGENT_CAPABILITIES` row lacks. | `editUserMessage` (`edit`), `regenerateAssistantMessage` (`regenerate`), `copyConversation` (`copy`), `compactConversation` and `enqueueCompaction` (`compact`), `steerGeneration` and `sendQueuedMessageNow` while a turn runs (`steer`), `panelTab.add` for `activity` and `subagent` tabs (`activity`) |
+
+`conversationType` is an optional argument on `StartGenerationArgsSchema`, `ExecutePostArgsSchema`,
+and `createConversation`. It defaults to `reintersect` and is written when the call inserts the
+conversation; on an existing conversation `startGeneration` only accepts the stored value.
+`steerGeneration` forwards it with the other start fields. Because the guards live in
+the shared mutator bodies, the server overrides that reuse those bodies run them again, and the
+backend adds its own rollout check on creation. `POST /chat` calls `guardAgentModel` and
+`guardCapability` directly.
+
 ### New conversation suggestions
 
 The sidebar's **New Agent** link mounts `NewConversationPrefetches` only during hover/focus intent.
@@ -575,12 +597,19 @@ raw member grant and one raw circle grant, sufficient for the shared icon. It do
 owner or share profiles. The full list and lazy sharing dialog retain their detailed queries.
 
 `AGENT_CONVERSATION_EVENTS_PAGE_SIZE` is 60. `getAgentConversationOpenQueries({ conversationId,
-initiatedFromPostId, copiedFromId })` returns every query an opened chat mounts on its first frame:
-`conversation`, the root-only `rootMessages` window, the `firstEventPage` the virtual list boots
-from, `queuedMessages`, the side panel's `panelTabs`, and, when the conversation has an origin, the
-header chips' `startedFromPost` and `copiedFrom`. `ConversationRecord`, `useConversationQueue` and
-`ConversationPanelState` read their queries from it, and every conversation prefetch warms its
-members, so a warmed chat opens from cache under the same query hashes. The list's own
+initiatedFromPostId, copiedFromId, activity })` returns every query an opened chat mounts on its
+first frame: `conversation`, the root-only `rootMessages` window, the `firstEventPage` the virtual
+list boots from, `queuedMessages`, the side panel's `panelTabs`, and, when the conversation has an
+origin, the header chips' `startedFromPost` and `copiedFrom`. With `activity: true` it also returns
+the two task queries the conversation activity mounts, `tasks` (`queries.ai.conversationTasks`) and
+`runningTasks` (`queries.ai.conversationRunningTasks`); without it both are `undefined`.
+`ConversationRecord`, `useConversationQueue` and `ConversationPanelState` read their queries from
+it, `ConversationActivity` reads `tasks` and `runningTasks` from it with `activity: true`, and
+every conversation prefetch warms its members, so a warmed chat opens from cache under the same
+query hashes. The prefetch passes `activity` only for a conversation whose agent is not Reintersect
+and has the `activity` capability, which today is Claude Code
+(see [Dashboard: Activity tab](/apps/dashboard#activity-tab)).
+The list's own
 `getAgentConversationEventPageQuery` boot page (`limit` 60, `start: null`, `dir: "backward"`) equals
 `firstEventPage`. Add a query to this set when the opened chat starts mounting it on first render.
 The same page-size constant also controls subsequent transcript pages. The page counts rows, not
@@ -619,7 +648,10 @@ owner sees and a bystander gets no rows. They add no scalar claims of their own.
   `AGENT_CONVERSATION_MESSAGES_LIMIT` (200) roots, newest first.
 - `queries.ai.chainItems({ conversationId, segmentId })` returns tier 2, the visible
   (`hidden = false`) slim item previews of one chain, ordered by `partIndex`. It runs only while a
-  chain disclosure is open or intended.
+  chain disclosure is open or intended. Visibility is decided when the row is written, so a Claude
+  Code or Codex chain returns its visible steps under the CLI's tool names and leaves out the
+  bookkeeping the fold hid
+  (see [Harness parts in the transcript](/packages/database#harness-parts-in-the-transcript)).
 - `queries.ai.chainItemDetail({ conversationId, itemId })` returns tier 3, the full original part of
   one item, as a singular query.
 - `queries.ai.turnTextSegments({ conversationId, messageId })` returns one turn's `text` segments
@@ -634,6 +666,8 @@ Build every one of these through its builder in `src/queries/index.ts`:
 `getInitialAgentConversationMessagesQuery`, `getAgentChainItemsQuery`,
 `getAgentChainItemDetailQuery` and `getAgentTurnTextSegmentsQuery`. The builders rebuild the
 arguments in a fixed order, so an open query and its prefetch share one query hash.
+`getAgentConversationTasksQuery` and `getAgentConversationRunningTasksQuery` do the same for the
+two task queries and are what `getAgentConversationOpenQueries` calls.
 `queries.ai.conversationEventByMessageId` still resolves the turn event itself: a child event carries
 only `assistantSegmentId`, and `assistantMessageId` is unique per event.
 
@@ -656,6 +690,16 @@ The mutators write the tiers through `src/mutations/ai/transcript.ts`, and
 `sendQueuedMessageNow` and the backend overrides of `startGeneration` and `sendQueuedMessageNow`
 write it. Circle agent chat answers and the backend conversation copy use the two exported helpers
 directly.
+
+`ai.rejectClientTool` (`src/mutations/ai/clientTools.ts`) edits a stored reply's tiers in place,
+while no generation is active. It replaces the pending client tool's detail part with its
+cancellation, rebuilds that item's `preview` with `projectItemPreview`, removes the call from the
+message's `transcriptSummary.pendingClientTools`, and recounts the chain's `summary`. The recount
+loads the chain's visible items with their details and only applies when the stored `itemCount`
+matches them and every detail decodes. It spreads the whole `summarizeChain` result over the stored
+summary, so every fact is recounted together (`toolCalls`, `connectedSlugs`, `questionCount`, and
+the optional `subagentCount` and `webSearchCount` of a Claude Code or Codex chain) while the stored
+`startedAt`, `finishedAt` and `durationMs` stay, because the recount runs without step timing.
 
 ### Queued message attachments
 
@@ -696,10 +740,40 @@ same `accessibleAgentConversationById` scalar gate. It is the liveness feed for 
 `queries.panelTabs.forConversation({ conversationId })` returns the caller's own
 `memberAgentConversationPanelTab` rows for that conversation, ordered by `position` then `id`. Tabs
 are personal layout: a share grantee sees only the tabs they opened, never the owner's, and the
-`conversation` scalar gate empties the list once the conversation is deleted or unshared. Adding a
-tab requires write access to the conversation; rename, remove, and reorder only touch rows the
-caller owns and are silent no-ops otherwise. Tab mutations capture no analytics because panel
-layout is UI state, not a product outcome.
+`conversation` scalar gate empties the list once the conversation is deleted or unshared. Rename,
+remove, and reorder only touch rows the caller owns and are silent no-ops otherwise. Tab mutations
+capture no analytics because panel layout is UI state, not a product outcome.
+
+`AddPanelTabArgsSchema` is a union on `kind`. A `terminal` tab needs write access to the
+conversation; `activity`, `subagent`, and `commandTerminal` tabs only need read access, so a
+read-only share can watch the agent's work. `subagent` and `commandTerminal` carry a `targetId` (a
+task id or a coding command id), which the mutator stores on the row. `activity` and `subagent` tabs
+also require the conversation's agent to have the `activity` capability (`guardCapability`), so a
+Codex conversation cannot open them. Opening a tab that is already open is a no-op: one `activity`
+tab per conversation, and one `subagent` or `commandTerminal` tab per target. The client body cannot see task
+or command rows it has not synced, so the backend override checks the target (see
+[Backend](/apps/backend#claude-code-and-codex-routes)).
+
+`queries.ai.codingCommand({ conversationId, commandId })` returns one coding command row through
+`readableCodingCommandById(ctx, { conversationId, commandId })` (`src/helpers/codingCommand.ts`):
+the command must belong to that conversation's sandbox, the conversation must be accessible through
+the scalar `accessibleAgentConversationById` gate, and a command started with personal environment
+variables stays hidden unless the caller owns a conversation no one else has joined. It feeds the
+command terminal tab (`interactive`, `state`, `outputCursor`).
+`readableConversationTaskById(ctx, { conversationId, taskId, kind })`
+(`src/helpers/conversationTask.ts`) is the matching gate for one
+task of a given kind; the `panelTab.add` override uses both.
+
+`queries.ai.conversationTasks({ conversationId })` returns the conversation's
+`memberAgentConversationTask` rows newest first (`startedAt`, then `id`), limited to
+`CONVERSATION_TASKS_QUERY_LIMIT` (50). `queries.ai.conversationRunningTasks({ conversationId })`
+returns only its `Running` rows in the same order, limited to `CONVERSATION_RUNNING_TASKS_LIMIT`
+(50), so a task that started before the 50 newest rows still reaches the Activity tab while it
+runs. Both sit behind the scalar `accessibleAgentConversationById` gate, so a
+share grantee sees the owner's tasks. The dashboard's conversation activity runs both and merges
+them by task id
+(see [Dashboard: Activity tab](/apps/dashboard#activity-tab)).
+Both are members of `getAgentConversationOpenQueries` when it is called with `activity: true`.
 
 ### Setup checklist
 

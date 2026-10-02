@@ -27,12 +27,14 @@
     showAvatar: boolean;
     pending: boolean;
     turnActive: boolean;
+    canSteer: boolean;
     dragLabel: string;
     onRemove: (id: string) => void;
     onSendNow: (id: string) => void;
   }
 
-  const { item, showAvatar, pending, turnActive, dragLabel, onRemove, onSendNow }: Props = $props();
+  const { item, showAvatar, pending, turnActive, canSteer, dragLabel, onRemove, onSendNow }: Props =
+    $props();
 
   const unavailableThumbnails = new SvelteSet<string>();
 
@@ -58,6 +60,8 @@
   const author = $derived(toMessageAuthor(item));
   const sending = $derived(item.status === "Claimed");
   const inert = $derived(pending || sending);
+  const isCompact = $derived(item.kind === "Compact");
+  const offersSendNow = $derived(isCompact || canSteer || !turnActive);
   const revealOnHover =
     "opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100";
   const actionClass = cn("size-6 [@media(hover:none)]:opacity-100", revealOnHover);
@@ -179,18 +183,19 @@
         </Queue.ItemAction>
       {/if}
 
-      {@const isCompact = item.kind === "Compact"}
-      <Queue.ItemAction
-        aria-label={m.agents_queue_send_now()}
-        title={isCompact && turnActive
-          ? m.agents_queue_stop_turn_to_compact()
-          : m.agents_queue_send_now()}
-        disabled={pending || (isCompact && turnActive)}
-        class={actionClass}
-        onclick={() => onSendNow(item.id)}
-      >
-        <SendHorizontalIcon class="size-3.5" />
-      </Queue.ItemAction>
+      {#if offersSendNow}
+        <Queue.ItemAction
+          aria-label={m.agents_queue_send_now()}
+          title={isCompact && turnActive
+            ? m.agents_queue_stop_turn_to_compact()
+            : m.agents_queue_send_now()}
+          disabled={pending || (isCompact && turnActive)}
+          class={actionClass}
+          onclick={() => onSendNow(item.id)}
+        >
+          <SendHorizontalIcon class="size-3.5" />
+        </Queue.ItemAction>
+      {/if}
 
       <Queue.ItemAction
         aria-label={m.agents_queue_remove()}

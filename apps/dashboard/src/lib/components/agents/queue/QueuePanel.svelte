@@ -28,6 +28,7 @@
   {pauseReason}
   showAvatars={core.hasMultipleParticipants}
   turnActive={core.generation.isGenerating}
+  canSteer={core.capabilities.steer}
   compact={isPhone.current}
   unavailable={core.queue.unavailable}
   isPendingFor={(id) => core.queue.isPendingFor(id)}

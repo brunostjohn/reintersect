@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { TerminalView, TerminalViewAction } from "./types.ts";
+  import type { TerminalEmptyView, TerminalViewAction } from "./types.ts";
   import { Button, cn, syncShimmerPhase } from "@reintersect/ui";
 
   interface Props {
-    view: TerminalView;
+    view: TerminalEmptyView;
     pending?: boolean;
     onAction?: (action: TerminalViewAction) => void;
   }

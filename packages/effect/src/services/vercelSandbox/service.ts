@@ -2,6 +2,7 @@ import type { VercelSandboxCreateOptions, VercelSandboxCredentials } from "./typ
 import { type NetworkPolicy, Sandbox as SdkSandbox } from "@vercel/sandbox";
 import { Config, Effect, Redacted, Ref } from "effect";
 import { VercelSandboxConfigurationError } from "./errors";
+import { applyNetworkPolicy } from "./networkPolicy";
 import { VercelSandboxInstance } from "./sandbox";
 import { vercelSandboxSdkEffect } from "./sdk";
 
@@ -15,13 +16,6 @@ const copyRecord = (value: Readonly<Record<string, string>> | undefined) =>
 
 const copyArray = <A>(value: ReadonlyArray<A> | undefined) =>
   value === undefined ? undefined : [...value];
-
-const applyNetworkPolicy = (sandbox: SdkSandbox, networkPolicy: NetworkPolicy) =>
-  vercelSandboxSdkEffect({
-    operation: "sandbox.updateNetworkPolicy",
-    resourceId: sandbox.name,
-    try: (signal) => sandbox.update({ networkPolicy }, { signal }),
-  });
 
 export class VercelSandbox extends Effect.Service<VercelSandbox>()(
   "@reintersect/effect/vercelSandbox/VercelSandbox",

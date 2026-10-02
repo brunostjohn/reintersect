@@ -23,6 +23,19 @@ describe("ClientToolResultSchema", () => {
     expect(decode(payload)).toStrictEqual(Either.right(payload));
   });
 
+  it("accepts several replies for a multi-select question and rejects an empty pick", () => {
+    const answer = (replies: ReadonlyArray<string>) => ({
+      messageId: createId(),
+      toolCallId: "toolu_01",
+      toolName: "multiChoice",
+      output: { answers: [{ question: "Which checks?", selected: "replies", replies }] },
+    });
+    const several = answer(["Lint", "Tests"]);
+
+    expect(decode(several)).toStrictEqual(Either.right(several));
+    expect(Either.isLeft(decode(answer([])))).toBe(true);
+  });
+
   it("accepts every createConnection outcome the consent card can report", () => {
     const outcomes = [
       { toolkitSlug: "gmail", outcome: "connected" },

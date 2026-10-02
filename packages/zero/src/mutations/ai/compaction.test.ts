@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  type ConversationType,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   MANUAL_COMPACTION_STALE_MS,
@@ -37,11 +38,13 @@ const doc = (text: string) =>
 interface SeedConversationOptions {
   readonly active?: boolean;
   readonly pendingCompactionAgeMs?: number;
+  readonly conversationType?: ConversationType;
 }
 
 const seedConversation = Effect.fn("test.seedCompactionConversation")(function* ({
   active,
   pendingCompactionAgeMs,
+  conversationType,
 }: SeedConversationOptions = {}) {
   const db = yield* PrismaService;
 
@@ -58,6 +61,7 @@ const seedConversation = Effect.fn("test.seedCompactionConversation")(function* 
       eventCount: 1,
       messageCount: 1,
       ...(active === true && { ongoingStreamId: createId() }),
+      ...(conversationType !== undefined && { conversationType }),
     },
   });
 
@@ -116,6 +120,8 @@ const bank = (conversationId: string, ctx = brunoContext) => {
 };
 
 const layer = () => createAllDbsLayer({ seed: true });
+
+const notAllowed = (message: string) => ({ _tag: "NotAllowedException", message });
 
 describe("[zero.client] ai compaction", () => {
   it.effect(
@@ -266,6 +272,61 @@ describe("[zero.client] ai compaction", () => {
 
       expect(row.status).toBe("Consumed");
       expect(row.consumedAt).not.toBeNull();
+      expect(
+        yield* db.memberAgentConversationSystemEvent.count({ where: { conversationId } }),
+      ).toBe(1);
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "refuses to compact or bank a compaction in a Codex conversation",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { conversationId } = yield* seedConversation({ conversationType: "codex" });
+      const compacted = yield* runMutator(aiCompactionClientMutators.compactConversation, {
+        args: compactArgs(conversationId),
+        ctx: brunoContext,
+      }).pipe(Effect.flip);
+      const banked = yield* runMutator(aiCompactionClientMutators.enqueueCompaction, {
+        args: { conversationId, id: createId(), position: "a1" },
+        ctx: brunoContext,
+      }).pipe(Effect.flip);
+
+      expect(compacted).toMatchObject(notAllowed("A codex conversation does not support compact."));
+      expect(banked).toMatchObject(notAllowed("A codex conversation does not support compact."));
+      expect(
+        yield* db.memberAgentConversationSystemEvent.count({ where: { conversationId } }),
+      ).toBe(0);
+      expect(
+        yield* db.memberAgentConversationQueuedMessage.count({ where: { conversationId } }),
+      ).toBe(0);
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "compacts a Claude Code conversation only on a model its agent runs",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { conversationId } = yield* seedConversation({ conversationType: "claudeCode" });
+      const refused = yield* runMutator(aiCompactionClientMutators.compactConversation, {
+        args: compactArgs(conversationId),
+        ctx: brunoContext,
+      }).pipe(Effect.flip);
+      const compacted = yield* runMutator(aiCompactionClientMutators.compactConversation, {
+        args: {
+          ...compactArgs(conversationId),
+          modelProvider: "AnthropicClaudeCode",
+          modelId: "claude-opus-4",
+        },
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(refused).toMatchObject(
+        notAllowed("A claudeCode conversation cannot run OpenAICodex models."),
+      );
+      expect(compacted).toStrictEqual(Exit.succeed(undefined));
       expect(
         yield* db.memberAgentConversationSystemEvent.count({ where: { conversationId } }),
       ).toBe(1);

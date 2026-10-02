@@ -1,6 +1,10 @@
 import type { LayersProvidedByMainLive } from "#layers";
 import { PrismaService } from "@reintersect/database";
-import { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+import {
+  ConversationTypeSchema,
+  ModelProviderSchema,
+  ReasoningEffort,
+} from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   CurrentUser,
@@ -8,12 +12,14 @@ import {
   UserModelCredentials,
   validateModelSelection,
 } from "@reintersect/effect/services";
-import { Effect, Exit, Option, Schema } from "effect";
+import { Effect, Exit, Match, Option, Schema } from "effect";
 import {
   abandonCompactionEvent,
   compactConversation,
   summarizeCompaction,
 } from "#ai/compaction/index";
+import { compactHarnessConversation } from "#ai/harness/harnessCompaction";
+import { openSelectedHarnessTurn } from "#ai/harness/harnessTurnOpener";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { createJob } from "#lib/jobs/index";
 import { loadConversationPrivacy } from "#services/conversationPrivacy";
@@ -25,6 +31,7 @@ export const CompactConversation = createJob({
     chatId: Schema.String,
     memberId: Schema.String,
     systemEventId: Schema.String,
+    conversationType: ConversationTypeSchema,
     modelProvider: ModelProviderSchema,
     modelId: Schema.String,
     reasoningEffort: Schema.optional(ReasoningEffort),
@@ -34,6 +41,7 @@ export const CompactConversation = createJob({
     chatId,
     memberId,
     systemEventId,
+    conversationType,
     modelProvider,
     modelId,
     reasoningEffort,
@@ -48,7 +56,7 @@ export const CompactConversation = createJob({
     const systemEvent = yield* db.memberAgentConversationSystemEvent
       .findUnique({
         where: { id: systemEventId, conversationId: chatId },
-        select: { createdAt: true },
+        select: { createdAt: true, conversation: { select: { conversationType: true } } },
       })
       .pipe(Effect.orElseSucceed(() => null));
 
@@ -80,6 +88,7 @@ export const CompactConversation = createJob({
                 "agent_conversation_compacted",
                 {
                   conversation_id: chatId,
+                  agent_kind: systemEvent.conversation.conversationType,
                   system_event_id: systemEventId,
                   outcome: "abandoned",
                   reason: "job_failed",
@@ -113,42 +122,62 @@ export const CompactConversation = createJob({
       modelId,
       reasoningEffort,
     });
-    const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
-    const personalAvailable = yield* loadConversationPrivacy(chatId).pipe(
-      Effect.provideService(CurrentUser, user),
-    );
-    const sensitiveValues = yield* resolveSensitiveValues({ personalAvailable, user });
+    const compacted = yield* Match.value(conversationType).pipe(
+      Match.when("reintersect", () =>
+        Effect.gen(function* () {
+          const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
+          const personalAvailable = yield* loadConversationPrivacy(chatId).pipe(
+            Effect.provideService(CurrentUser, user),
+          );
+          const sensitiveValues = yield* resolveSensitiveValues({ personalAvailable, user });
 
-    const { outcome, reason, tokensBefore } = yield* compactConversation({
-      chatId,
-      systemEventId,
-      user,
-      modelProvider,
-      modelId,
-      traceEnabled: !(fixtureModels && UserModelCredentials.isFixtureModelId(modelId)),
-      sensitiveValues,
-      summarize: (messages) =>
-        summarizeCompaction({
-          source: {
-            detached: {
-              conversationId: chatId,
-              modelProvider,
-              model,
-              userId: user.userId,
-              reasoningEffort: reasoningEffortToUse,
-              runtime,
-            },
-          },
-          messages,
+          return yield* compactConversation({
+            chatId,
+            systemEventId,
+            user,
+            modelProvider,
+            modelId,
+            traceEnabled: !(fixtureModels && UserModelCredentials.isFixtureModelId(modelId)),
+            sensitiveValues,
+            summarize: (messages) =>
+              summarizeCompaction({
+                source: {
+                  detached: {
+                    conversationId: chatId,
+                    modelProvider,
+                    model,
+                    userId: user.userId,
+                    reasoningEffort: reasoningEffortToUse,
+                    runtime,
+                  },
+                },
+                messages,
+              }),
+          }).pipe(Effect.map(Option.some));
         }),
-    });
+      ),
+      Match.orElse((kind) =>
+        compactHarnessConversation({
+          conversationId: chatId,
+          systemEventId,
+          user,
+          kind,
+          modelId,
+          reasoningEffort: reasoningEffortToUse,
+          openTurn: openSelectedHarnessTurn,
+        }),
+      ),
+    );
 
-    if (!systemEvent) return;
+    if (!systemEvent || Option.isNone(compacted)) return;
+
+    const { outcome, reason, tokensBefore } = compacted.value;
 
     yield* analytics.forSubject(user).capture(
       "agent_conversation_compacted",
       {
         conversation_id: chatId,
+        agent_kind: systemEvent.conversation.conversationType,
         system_event_id: systemEventId,
         outcome: yield* Schema.decodeUnknown(
           Schema.Literal("compacted", "abandoned", "already_settled"),

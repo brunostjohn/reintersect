@@ -2,12 +2,15 @@ import type { MemberAgentConversationCodingSandbox } from "@reintersect/database
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { markHarnessTasksLost } from "#ai/harness/activity/index";
 import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
 import { CLEARED_SANDBOX_LEASES, CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { createJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { HarnessSessions } from "#services/harnessSessions";
 
 const IDLE_TIMEOUT_MESSAGE =
   "Stopped after 30 minutes without an agent turn, authorized preview activity, or terminal activity.\n";
@@ -50,6 +53,7 @@ export const StopCodingSandbox = createJob({
     const db = yield* PrismaService;
     const redis = yield* RedisClientService;
     const runtime = yield* CodingSandboxRuntime;
+    const harnessSessions = yield* HarnessSessions;
 
     const mutex = redis.synchronizedMutex(conversationId);
     const locked = yield* mutex.unsafeLock.pipe(
@@ -184,7 +188,15 @@ export const StopCodingSandbox = createJob({
       where: { conversationId, kind: "RepositorySetup", state: "Running" },
       data: { state: "Cancelled", finishedAt, summary: SANDBOX_STOPPED_SUMMARY },
     });
+    yield* markHarnessTasksLost(conversationId);
 
+    yield* harnessSessions.revokeRecallToken(conversationId).pipe(
+      logAndIgnoreFailure({
+        label: "Failed to revoke the recall token of a stopping sandbox",
+        context: { conversationId },
+      }),
+      Effect.withSpan("jobs.stopCodingSandbox.revokeRecallToken"),
+    );
     yield* runtime.stopSandbox(sandbox.value.vercelSandboxName);
     yield* db.memberAgentConversationCodingSandbox.updateMany({
       where: { id: sandbox.value.id, lifecycleRevision, state: "Stopping" },

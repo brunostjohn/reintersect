@@ -1,0 +1,8 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "The member asks for Codex to do repository work, so the run names Codex.",
+  "connectionChanges": 0,
+  "agent": "codex"
+}

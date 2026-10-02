@@ -1,6 +1,7 @@
 export * from "../errors";
 export * from "./agentEnvironmentEncryption";
 export * from "./agentEnvironmentVariables";
+export * from "./agentHarnessesFlag";
 export * from "./agentMessagesSearch";
 export * from "./aiObservability";
 export * from "./analytics";

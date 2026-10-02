@@ -74,8 +74,9 @@ const recountChainSummary = Effect.fn("ai.rejectClientTool.recountChainSummary")
 
   return yield* Schema.decodeUnknownOption(StoredChainSummary)(segment.summary).pipe(
     Option.filter(({ itemCount }) => itemCount === rows.length && items.length === rows.length),
-    Option.map((stored) => {
-      const { itemCount, toolCalls, connectedSlugs, questionCount } = summarizeChain({
+    Option.map((stored) => ({
+      ...stored,
+      ...summarizeChain({
         segment: {
           kind: "chain",
           anchor: segment.anchor,
@@ -86,10 +87,8 @@ const recountChainSummary = Effect.fn("ai.rejectClientTool.recountChainSummary")
         items,
         timing: undefined,
         chainOrdinal: stored.chainOrdinal,
-      });
-
-      return { ...stored, itemCount, toolCalls, connectedSlugs, questionCount };
-    }),
+      }),
+    })),
     Effect.transposeMapOption(Schema.decodeUnknown(StoredJsonValue)),
     Effect.orDie,
   );

@@ -7,6 +7,9 @@ STATE_DIR="$WORKSPACE_DIR/.reintersect"
 ATTACHMENT_DIR="$WORKSPACE_DIR/.reintersect-attachments"
 ATTACHMENT_MOUNT_DIR=/mnt/reintersect-attachments
 RUNTIME_DIR=/opt/reintersect/runtime
+HARNESS_INDEX=/opt/reintersect/harness/bootstraps.json
+AGENT_PLUGIN_DIR=/opt/reintersect/agent-plugin
+MEMORY_HOOK=/opt/reintersect/bin/reintersect-memory-hook
 BROWSER_CHECK_SCRIPT=/tmp/reintersect-verify-browser.mjs
 GATEWAY_CHECK_SCRIPT=/tmp/reintersect-verify-gateway.mjs
 PILLOW_SCREENSHOT=/tmp/reintersect-verify-pillow.png
@@ -131,6 +134,45 @@ runtime_scripts_parse() {
     bash -n "$RUNTIME_DIR/search-files.sh" &&
     bash -n "$RUNTIME_DIR/similar-paths.sh" &&
     python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$RUNTIME_DIR/cache-runtime.py"
+}
+
+harness_field() {
+  jq -er --arg harness "$1" --arg field "$2" '.[$harness][$field]' "$HARNESS_INDEX"
+}
+
+harness_cli_matches() {
+  directory="$(harness_field "$1" directory)" || return 1
+  pinned="$(jq -er --arg package "$2" '.dependencies[$package]' "$directory/package.json")" || return 1
+  recorded="$(jq -r --arg harness "$1" '.harness[$harness]' "$MANIFEST_PATH")"
+  detected="$(detect_version "$directory/node_modules/.bin/$3" --version)"
+  [ "$detected" = "$pinned" ] && [ "$recorded" = "$pinned" ]
+}
+
+harness_markers_baked() {
+  for harness in claudeCode codex; do
+    directory="$(harness_field "$harness" directory)" || return 1
+    marker="$(harness_field "$harness" marker)" || return 1
+    [ "$(stat -c '%F %U' "$directory/$marker" 2>/dev/null)" = "regular empty file reintersect" ] || return 1
+  done
+}
+
+agent_plugin_verified() {
+  (cd "$AGENT_PLUGIN_DIR" && sha256sum --check --status reintersect-agent.mjs.sha256)
+}
+
+memory_hook_silent_without_recall() {
+  test -x "$MEMORY_HOOK" || return 1
+  output="$(printf '{}' | env -u REINTERSECT_AGENT_RECALL_ONLY -u REINTERSECT_API_KEY \
+    "$MEMORY_HOOK" claudeCode user-prompt 2>&1)" || return 1
+  [ -z "$output" ]
+}
+
+hook_configs_parse() {
+  for config in /etc/claude-code/managed-settings.json /etc/codex/hooks.json; do
+    jq -e --arg hook "$MEMORY_HOOK " \
+      '[.hooks[][].hooks[].command | startswith($hook)] | length > 0 and all' "$config" || return 1
+  done
+  python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' /etc/codex/config.toml
 }
 
 write_gateway_check() {
@@ -692,6 +734,12 @@ check runtime-scripts runtime_scripts_parse
 check runtime-preview-gateway preview_gateway_roundtrip
 check runtime-browser browser_daemon_roundtrip basic
 check runtime-browser-proxy browser_daemon_roundtrip proxy
+check harness-claude-code harness_cli_matches claudeCode @anthropic-ai/claude-code claude
+check harness-codex harness_cli_matches codex @openai/codex codex
+check harness-markers harness_markers_baked
+check agent-plugin agent_plugin_verified
+check agent-memory-hook memory_hook_silent_without_recall
+check agent-hook-configs hook_configs_parse
 
 check boot-reports boot_reports_status
 immutable_result=0

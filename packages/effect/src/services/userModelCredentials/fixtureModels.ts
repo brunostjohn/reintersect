@@ -1,5 +1,5 @@
 import type { ModelDetails } from "#schema/modelDetails";
-import { Config, Effect } from "effect";
+import { Array, Config, Effect } from "effect";
 
 export const FIXTURE_MODEL_PREFIX = "fixture:";
 
@@ -81,6 +81,13 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
     reasoningEfforts: FIXTURE_EFFORTS,
   },
   {
+    provider: "OpenAICodex",
+    id: "fixture:codex",
+    displayName: "Fixture: Codex agent",
+    description: "Runs scripted Codex turns, chosen by keywords in your message.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
     provider: "AnthropicClaudeCode",
     id: "fixture:execute-run",
     displayName: "Fixture: Execute run",
@@ -97,3 +104,6 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
     reasoningEfforts: FIXTURE_EFFORTS,
   },
 ];
+
+export const isListedFixtureModel = (modelId: string) =>
+  Array.some(FIXTURE_MODEL_DETAILS, (model) => model.id === modelId);

@@ -9,6 +9,7 @@
   } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+  import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
@@ -176,6 +177,7 @@ Reorder them from the panel if something needs to jump ahead.`;
     turns: { lastAssistantMessageId: MESSAGE_ID },
     turnSettled: settled,
     latestTurnCompacted: false,
+    capabilities: AGENT_CAPABILITIES.reintersect,
   } as unknown as ConversationCore);
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

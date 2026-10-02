@@ -53,12 +53,14 @@ interface ScenarioOptions {
   readonly failures: readonly AiGenerationError[];
   readonly chunksBeforeFailure?: number;
   readonly succeedAfterFailures?: boolean;
+  readonly retryLimit?: number;
 }
 
 const scenario = ({
   failures,
   chunksBeforeFailure = 0,
   succeedAfterFailures = true,
+  retryLimit,
 }: ScenarioOptions) =>
   Effect.gen(function* () {
     const posthog = yield* PosthogTest;
@@ -85,7 +87,12 @@ const scenario = ({
       });
 
     const fiber = yield* Effect.fork(
-      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
+      runAgentStream({
+        writer,
+        provider: ModelProvider.AnthropicClaudeCode,
+        retryLimit,
+        openStream,
+      }),
     );
 
     yield* TestClock.adjust(RETRY_WINDOW);
@@ -212,6 +219,40 @@ it.effect("gives up after the retry budget and reports the failure once", () =>
       AGENT_STREAM_MAX_RETRIES,
     );
     expect(errors.at(-1)).toMatchObject({ phase: "failed" });
+  }),
+);
+
+it.effect("surfaces a retryable failure at once when the caller allows no retries", () =>
+  Effect.gen(function* () {
+    const { errors, attempts, end, attemptSpans } = yield* scenario({
+      failures: [providerFailure(529)],
+      retryLimit: 0,
+    });
+
+    expect(attempts).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ kind: "provider-overloaded", phase: "failed", attempt: 1 });
+    expect(end).toMatchObject({ _tag: "failed", attempt: 1 });
+    expect(attemptSpans).toHaveLength(1);
+    expect(attemptSpans[0]?.properties).toMatchObject({
+      $ai_output_state: { retryable: false, provider_cause: "AIProviderOverloadedCause" },
+      max_attempts: 1,
+    });
+  }),
+);
+
+it.effect("counts attempts against the caller's retry limit", () =>
+  Effect.gen(function* () {
+    const { errors, attempts, end } = yield* scenario({
+      failures: [providerFailure(529), providerFailure(529)],
+      succeedAfterFailures: false,
+      retryLimit: 1,
+    });
+
+    expect(attempts).toBe(2);
+    expect(end).toMatchObject({ _tag: "failed", attempt: 2 });
+    expect(errors.map((error) => error.phase)).toEqual(["retrying", "failed"]);
+    expect(errors[0]).toMatchObject({ attempt: 1, maxAttempts: 2 });
   }),
 );
 

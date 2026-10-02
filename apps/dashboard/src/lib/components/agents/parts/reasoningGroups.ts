@@ -1,5 +1,5 @@
-import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { ChainRenderItem } from "./chainGroups";
+import type { ItemDetailPart } from "./itemDetail";
 import type { ReasoningPart } from "./reasoningActivity";
 import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
@@ -94,7 +94,7 @@ export const groupHeadedReasoning = (items: ReadonlyArray<ChainRenderItem>): Cha
   return rows;
 };
 
-export const resolveReasoningPart = (part: ReasoningPart, detail: TranscriptPart | undefined) =>
+export const resolveReasoningPart = (part: ReasoningPart, detail: ItemDetailPart | undefined) =>
   detail?.type === "reasoning" ? detail : part;
 
 export const reasoningRunDetail = (parts: ReadonlyArray<ReasoningPart>) =>

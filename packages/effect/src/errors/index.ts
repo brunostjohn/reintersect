@@ -7,6 +7,7 @@ export * from "./calls";
 export * from "./composio";
 export * from "./expo";
 export * from "./generic";
+export * from "./harness";
 export * from "./imageTransform";
 export * from "./integrations";
 export * from "./linkFetch";

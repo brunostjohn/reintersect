@@ -2,13 +2,40 @@ import type { Command, Sandbox as SdkSandbox } from "@vercel/sandbox";
 import { describe, expect, it } from "@effect/vitest";
 import { APIError } from "@vercel/sandbox";
 import { Effect, Fiber, Logger, Redacted, Ref } from "effect";
+import { beforeEach, vi } from "vitest";
 import { VercelSandboxCommand } from "./command";
 import { LIST_FILES_SCRIPT_PATH } from "./fileListing";
 import { VercelSandboxInstance } from "./sandbox";
 
+const get = vi.hoisted(() => vi.fn());
+
+vi.mock("@vercel/sandbox", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/sandbox")>()),
+  Sandbox: { get },
+}));
+
+beforeEach(() => {
+  get.mockReset();
+});
+
 interface CapturedLog {
   readonly level: string;
   readonly message: unknown;
+}
+
+interface SandboxRoute {
+  readonly port: number;
+  readonly subdomain: string;
+}
+
+const routesFor = (ports: ReadonlyArray<number>) =>
+  ports.map((port) => ({ port, subdomain: `port-${port}` }));
+
+function domain(this: { routes: ReadonlyArray<SandboxRoute> }, port: number) {
+  const route = this.routes.find((candidate) => candidate.port === port);
+  if (route === undefined) throw new Error(`No route for port ${port}`);
+
+  return `https://${route.subdomain}.vercel.run`;
 }
 
 interface RunCommandRequest {
@@ -128,31 +155,85 @@ describe("VercelSandboxInstance", () => {
       }),
   );
 
-  it.effect("uses actual VM identity and updates the single gateway ingress configuration", () =>
+  it.effect("uses actual VM identity and exposes a missing port without dropping others", () =>
     Effect.gen(function* () {
       const calls: Array<unknown> = [];
       const createdAt = new Date(1234);
       const sdkSandbox = {
         name: "logical-sandbox",
         expiresAt: new Date(5678),
+        routes: routesFor([3199]),
         currentSession: () => ({ sessionId: "actual-vm-session", status: "running", createdAt }),
-        domain: (port: number) => `https://gateway-${port}.example`,
-        update: (data: unknown, options: { signal: AbortSignal }) => {
+        domain,
+        update(
+          this: { routes: ReadonlyArray<SandboxRoute> },
+          data: { ports: ReadonlyArray<number> },
+          options: { signal: AbortSignal },
+        ) {
           calls.push(data);
           expect(options.signal).toBeInstanceOf(AbortSignal);
+          this.routes = routesFor(data.ports);
+
           return Promise.resolve();
         },
       } as unknown as SdkSandbox;
       const sandbox = yield* makeInstance(sdkSandbox, false);
+
       expect(yield* sandbox.runtimeSession).toEqual({
         id: "actual-vm-session",
         status: "running",
         createdAt,
         expiresAt: new Date(5678),
       });
-      yield* sandbox.updatePorts([3199]);
-      expect(calls).toEqual([{ ports: [3199] }]);
-      expect(yield* sandbox.domain(3199)).toBe("https://gateway-3199.example");
+
+      yield* sandbox.ensurePorts([3198]);
+
+      expect(calls).toEqual([{ ports: [3199, 3198] }]);
+      expect(yield* sandbox.domain(3198)).toBe("https://port-3198.vercel.run");
+      expect(yield* sandbox.domain(3199)).toBe("https://port-3199.vercel.run");
+      expect(get).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("leaves the exposed ports alone when every requested port is present", () =>
+    Effect.gen(function* () {
+      const calls: Array<unknown> = [];
+      const sdkSandbox = {
+        name: "sandbox",
+        routes: routesFor([3199, 3198]),
+        update: (data: unknown) => {
+          calls.push(data);
+
+          return Promise.resolve();
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.ensurePorts([3199]);
+      yield* sandbox.ensurePorts([3198, 3199]);
+
+      expect(calls).toEqual([]);
+    }),
+  );
+
+  it.effect("reloads the sandbox when an update leaves its routes stale", () =>
+    Effect.gen(function* () {
+      const reloaded = { name: "sandbox", routes: routesFor([3199, 3198]), domain };
+      get.mockResolvedValue(reloaded);
+      const sdkSandbox = {
+        name: "sandbox",
+        routes: routesFor([3199]),
+        domain,
+        update: () => Promise.resolve(),
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.ensurePorts([3198]);
+
+      expect(get).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "sandbox", resume: false, token: "token" }),
+      );
+      expect(yield* sandbox.domain(3198)).toBe("https://port-3198.vercel.run");
     }),
   );
 

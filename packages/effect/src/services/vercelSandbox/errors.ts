@@ -72,6 +72,11 @@ export class VercelSandboxOperationFailedError extends Schema.TaggedError<Vercel
   operationFields,
 ) {}
 
+export class HarnessCredentialBrokerError extends Schema.TaggedError<HarnessCredentialBrokerError>()(
+  "HarnessCredentialBrokerError",
+  { message: Schema.String },
+) {}
+
 export type VercelSandboxError =
   | VercelSandboxAuthenticationError
   | VercelSandboxAccessDeniedError

@@ -2,11 +2,78 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
-import { panelTabClientMutators, RemovePanelTabArgsSchema } from "@reintersect/zero/mutations";
-import { Effect, Option } from "effect";
+import { NotAllowedException } from "@reintersect/zero/effect/errors";
+import {
+  type CodingCommandTarget,
+  readableCodingCommandById,
+  readableConversationTaskById,
+  type WithMemberId,
+} from "@reintersect/zero/helpers";
+import {
+  AddPanelTabArgsSchema,
+  panelTabClientMutators,
+  RemovePanelTabArgsSchema,
+} from "@reintersect/zero/mutations";
+import { Effect, Match, Option } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
+const requireReadableCommand = Effect.fn("panelTab.requireReadableCommand")(function* (
+  ctx: WithMemberId,
+  target: CodingCommandTarget,
+) {
+  const tx = yield* TransactionService;
+
+  const command = yield* tx
+    .run(readableCodingCommandById(ctx, target)(builder.memberAgentConversationCodingCommand).one())
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Effect.fail(
+    new NotAllowedException({ message: "That command isn't available in this conversation." }),
+  ).pipe(Effect.when(() => Option.isNone(command)));
+});
+
+interface SubagentTarget {
+  readonly conversationId: string;
+  readonly taskId: string;
+}
+
+const requireReadableSubagent = Effect.fn("panelTab.requireReadableSubagent")(function* (
+  ctx: WithMemberId,
+  { conversationId, taskId }: SubagentTarget,
+) {
+  const tx = yield* TransactionService;
+
+  const task = yield* tx
+    .run(
+      readableConversationTaskById(ctx, { conversationId, taskId, kind: "Subagent" })(
+        builder.memberAgentConversationTask,
+      ).one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Effect.fail(
+    new NotAllowedException({ message: "That subagent isn't available in this conversation." }),
+  ).pipe(Effect.when(() => Option.isNone(task)));
+});
+
 export const panelTabServerMutators = {
+  add: defineServerEffectMutator(
+    AddPanelTabArgsSchema,
+    Effect.fn("panelTab.add.server")(function* ({ args, ctx }) {
+      yield* Match.value(args).pipe(
+        Match.when({ kind: "commandTerminal" }, ({ conversationId, targetId }) =>
+          requireReadableCommand(ctx, { conversationId, commandId: targetId }),
+        ),
+        Match.when({ kind: "subagent" }, ({ conversationId, targetId }) =>
+          requireReadableSubagent(ctx, { conversationId, taskId: targetId }),
+        ),
+        Match.orElse(() => Effect.void),
+      );
+
+      yield* panelTabClientMutators.add.effect({ args, ctx });
+    }),
+  ),
+
   remove: defineServerEffectMutator(
     RemovePanelTabArgsSchema,
     Effect.fn("panelTab.remove.server")(function* ({ args: { id }, ctx }) {

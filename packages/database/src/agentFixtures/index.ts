@@ -33,6 +33,12 @@ export {
   resetsAtSeconds,
 } from "./errors";
 export {
+  HARNESS_CLAUDE_ACTIVITY_PARTS,
+  HARNESS_CLAUDE_TURN_PARTS,
+  HARNESS_CODEX_TURN_PARTS,
+  HARNESS_PENDING_MULTI_SELECT_PART,
+} from "./harness";
+export {
   everyShikiBlock,
   heading,
   inlineFormatting,

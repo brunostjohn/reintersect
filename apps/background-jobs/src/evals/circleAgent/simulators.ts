@@ -37,6 +37,7 @@ import { SearchReintersect } from "#ai/tools/searchReintersect";
 import { ViewAsset } from "#ai/tools/viewAsset";
 import { ViewLink } from "#ai/tools/viewLink";
 import { MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
+import { namedRunAgents } from "#circleAgent/namedRunAgents";
 import { makeOutcomeTools } from "#circleAgent/outcomeTools";
 import { PinToCircle } from "#circleAgent/pinToCircle";
 import { ScheduleCall } from "#circleAgent/scheduleCallTool";
@@ -217,6 +218,7 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
     handoff: EVAL_CHAT_OFFER,
     emoji: { cap: emojiCapFor(input), usable: usableCustomEmoji(input) },
     requestAsks: input.message.includes("?"),
+    requestNamesAgents: namedRunAgents(input.message),
     limitReached: Effect.map(Ref.get(state), ({ calls }) =>
       Array.some(
         calls,

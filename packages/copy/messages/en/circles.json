@@ -227,6 +227,7 @@
   "circles_reply_execute": "Execute using this reply",
   "circles_reply_delete": "Delete reply",
   "circles_execute_with_noun": "Execute with {noun}",
+  "circles_execute_with_agent": "Execute with {agent}",
   "circles_reply_send_and_resolve": "Send and resolve",
   "circles_reply_unmute_thread": "Unmute thread",
   "circles_resolve_title": "Resolve this conversation?",

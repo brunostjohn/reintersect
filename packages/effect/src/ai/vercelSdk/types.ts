@@ -1,5 +1,4 @@
 import type { ServerResponse } from "node:http";
-import type { HarnessAgentSession } from "@ai-sdk/harness/agent";
 import type {
   JSONObject,
   LanguageModelV4CallOptions,
@@ -42,6 +41,7 @@ import type {
   UIMessageStreamOptions,
 } from "ai";
 import type { Effect, Runtime, Schema } from "effect";
+import type { HarnessAgentSession } from "#ai/vercelSdk/harnessAgentSession";
 
 type Callback<EVENT> = (event: EVENT) => PromiseLike<void> | void;
 
@@ -665,6 +665,7 @@ export interface HarnessAgentCallExtensions {
    * underlying harness adapter for this turn.
    */
   session: HarnessAgentSession;
+  abortSignal?: never;
 }
 
 export type ResponseMessage = AssistantModelMessage | ToolModelMessage;

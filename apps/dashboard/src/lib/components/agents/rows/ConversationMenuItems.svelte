@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConversationType } from "@reintersect/database/browser";
   import type {
     useConversationMuteState,
     useConversationReadState,
@@ -13,6 +14,7 @@
   import Share2 from "@lucide/svelte/icons/share-2";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
+  import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import { resolve } from "$app/paths";
@@ -20,6 +22,7 @@
 
   interface Props {
     conversationId: string;
+    conversationType: ConversationType;
     canRename: boolean;
     isOwner?: boolean;
     readState: ReturnType<typeof useConversationReadState>;
@@ -32,6 +35,7 @@
 
   const {
     conversationId,
+    conversationType,
     canRename,
     isOwner = true,
     readState,
@@ -66,10 +70,12 @@
   <span>{m.common_actions_copy_link()}</span>
 </DropdownContextMenu.Item>
 
-<DropdownContextMenu.Item onSelect={onCopy}>
-  <Copy class="mr-2 size-4" />
-  <span>{m.agents_menu_make_a_copy()}</span>
-</DropdownContextMenu.Item>
+{#if AGENT_CAPABILITIES[conversationType].copy}
+  <DropdownContextMenu.Item onSelect={onCopy}>
+    <Copy class="mr-2 size-4" />
+    <span>{m.agents_menu_make_a_copy()}</span>
+  </DropdownContextMenu.Item>
+{/if}
 
 {#if isOwner}
   <DropdownContextMenu.Item disabled={!canRename} onSelect={onRename}>

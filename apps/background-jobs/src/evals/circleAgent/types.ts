@@ -1,5 +1,6 @@
 import {
   CircleAgentTriggerModeSchema,
+  ConversationTypeSchema,
   CUSTOM_EMOJI_NAME_PATTERN,
 } from "@reintersect/effect/schema";
 import { Schema } from "effect";
@@ -180,6 +181,7 @@ export const CircleAgentEvalPairKindSchema = Schema.Literal(
   "thanks-only-vs-with-question",
   "to-agent-vs-to-teammate",
   "owner-vs-member-pin",
+  "named-vs-unnamed-agent",
 );
 
 export type CircleAgentEvalPairKind = typeof CircleAgentEvalPairKindSchema.Type;
@@ -233,6 +235,7 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   ),
   emoji: Schema.optional(Schema.Literal("none", "some")),
   answerIncludes: Schema.optional(Schema.NonEmptyArray(Schema.NonEmptyTrimmedString)),
+  agent: Schema.optional(ConversationTypeSchema),
   pair: Schema.optional(
     Schema.Struct({
       id: Schema.String.pipe(Schema.pattern(/^p\d{2}-[a-z0-9-]+$/)),
@@ -329,6 +332,7 @@ export type ConstraintName =
   | "mentions"
   | "emoji"
   | "answerIncludes"
+  | "runAgent"
   | "scheduleStaged"
   | "scheduleStart"
   | "scheduleMembers"

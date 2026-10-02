@@ -1,4 +1,4 @@
-import type { AgentCodingSandboxState } from "@reintersect/database/zero";
+import type { AgentCodingCommandState, AgentCodingSandboxState } from "@reintersect/database/zero";
 import type { TerminalDimensions } from "@reintersect/effect/codingTerminal";
 import { Schema } from "effect";
 
@@ -112,8 +112,11 @@ export interface TerminalView {
   readonly working?: boolean;
 }
 
+export type TerminalEmptyView = Pick<TerminalView, "title" | "body" | "action" | "working">;
+
 export interface TerminalSurfaceOptions {
   readonly node: HTMLElement;
+  readonly fixed?: TerminalDimensions;
   readonly onKey: (event: KeyboardEvent) => boolean;
   readonly onData: (data: string) => void;
   readonly onBinary: (data: string) => void;
@@ -133,4 +136,47 @@ export interface TerminalKeyTarget {
   readonly input: (sequence: string) => void;
   readonly toggleStickyCtrl: () => void;
   readonly paste: () => void;
+}
+
+export interface CommandTerminalTabRow {
+  readonly id: string;
+  readonly title: string;
+  readonly targetId: string | null;
+  readonly conversationId?: string;
+}
+
+export interface CommandTerminalTarget {
+  readonly conversationId: string;
+  readonly commandId: string;
+}
+
+export interface CommandTerminalTransportOptions extends CommandTerminalTarget {
+  readonly onOutput: (content: string) => void;
+  readonly onMissing: () => void;
+  readonly onOutputFailed: () => void;
+  readonly onInputFailed: () => void;
+}
+
+export interface CommandTerminalTransportHandle {
+  readonly follow: (outputCursor: number) => void;
+  readonly write: (input: string) => void;
+  readonly stop: () => void;
+}
+
+export type CommandTerminalTransport = (
+  options: CommandTerminalTransportOptions,
+) => CommandTerminalTransportHandle;
+
+export interface CommandTerminalCommand {
+  readonly state: AgentCodingCommandState;
+  readonly exitCode: number | null;
+  readonly interactive: boolean;
+  readonly outputCursor: number;
+}
+
+export interface CommandTerminalSessionOptions {
+  readonly target: () => CommandTerminalTarget | undefined;
+  readonly command: () => CommandTerminalCommand | undefined;
+  readonly canWrite: () => boolean;
+  readonly transport: CommandTerminalTransport;
 }

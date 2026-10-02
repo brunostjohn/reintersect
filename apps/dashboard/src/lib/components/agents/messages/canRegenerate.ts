@@ -1,4 +1,6 @@
-interface CanRegenerateOptions {
+import type { AgentCapabilities } from "@reintersect/effect/schema";
+
+interface CanRetryOptions {
   messageId: string;
   lastAssistantMessageId: string | undefined;
   isAwaitingUser: boolean;
@@ -6,11 +8,18 @@ interface CanRegenerateOptions {
   latestTurnCompacted: boolean;
 }
 
-export const canRegenerateMessage = ({
+interface CanRegenerateOptions extends CanRetryOptions {
+  capabilities: AgentCapabilities;
+}
+
+export const canRetryMessage = ({
   messageId,
   lastAssistantMessageId,
   isAwaitingUser,
   turnSettled,
   latestTurnCompacted,
-}: CanRegenerateOptions) =>
+}: CanRetryOptions) =>
   messageId === lastAssistantMessageId && turnSettled && !latestTurnCompacted && !isAwaitingUser;
+
+export const canRegenerateMessage = ({ capabilities, ...options }: CanRegenerateOptions) =>
+  capabilities.regenerate && canRetryMessage(options);

@@ -12,6 +12,7 @@ import {
   hasAccess,
   hasAccessToTeam,
   paginateOptional,
+  readableCodingCommandById,
   WithPagination,
   withAgentInitiation,
   withCodingRelated,
@@ -24,6 +25,8 @@ import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/sea
 export const UNFINISHED_CONVERSATIONS_QUERY_LIMIT = 40;
 
 export const CONVERSATION_TASKS_QUERY_LIMIT = 50;
+
+export const CONVERSATION_RUNNING_TASKS_LIMIT = 50;
 
 const EXECUTED_BY_ME_DEFAULT_LIMIT = 1;
 
@@ -375,6 +378,16 @@ export const aiQueries = {
         })
         .one(),
   ),
+  codingCommand: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+      commandId: Schema.String,
+    }),
+    ({ args: { conversationId, commandId }, ctx }) =>
+      readableCodingCommandById(ctx, { conversationId, commandId })(
+        builder.memberAgentConversationCodingCommand,
+      ).one(),
+  ),
   conversationTasks: defineQuery(
     Schema.Struct({
       conversationId: Schema.String,
@@ -388,6 +401,21 @@ export const aiQueries = {
         .orderBy("startedAt", "desc")
         .orderBy("id", "desc")
         .limit(CONVERSATION_TASKS_QUERY_LIMIT),
+  ),
+  conversationRunningTasks: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+    }),
+    ({ args: { conversationId }, ctx }) =>
+      builder.memberAgentConversationTask
+        .where("conversationId", "=", conversationId)
+        .where("state", "=", "Running")
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .orderBy("startedAt", "desc")
+        .orderBy("id", "desc")
+        .limit(CONVERSATION_RUNNING_TASKS_LIMIT),
   ),
 };
 

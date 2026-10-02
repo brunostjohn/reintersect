@@ -191,10 +191,14 @@ export const setOngoingStreamId = async (conversationId: string, streamId: strin
 
 interface DisconnectFixtureModelAuthOptions {
   userId: string;
+  provider?: ModelProvider;
 }
 
-export const disconnectFixtureModelAuth = async ({ userId }: DisconnectFixtureModelAuthOptions) =>
-  prisma.thirdPartyModelAuth.deleteMany({ where: { userId } });
+export const disconnectFixtureModelAuth = async ({
+  userId,
+  provider,
+}: DisconnectFixtureModelAuthOptions) =>
+  prisma.thirdPartyModelAuth.deleteMany({ where: { userId, provider } });
 
 export const countConversationEvents = async (conversationId: string) =>
   prisma.memberAgentConversationEvent.count({ where: { conversationId, parentId: null } });
@@ -212,6 +216,12 @@ export const getConversationGenerationState = async (conversationId: string) =>
       ongoingStreamId: true,
       reasoningEffort: true,
     },
+  });
+
+export const getConversationAgent = (conversationId: string) =>
+  prisma.memberAgentConversation.findUnique({
+    where: { id: conversationId },
+    select: { conversationType: true, modelId: true, modelProvider: true },
   });
 
 export const setConversationTitle = (conversationId: string, title: string) =>

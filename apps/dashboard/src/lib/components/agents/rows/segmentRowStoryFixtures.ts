@@ -10,6 +10,7 @@ import type { AgentSegmentEventRow, AssistantMessageRow } from "$lib/components/
 import type { ChainPart } from "$lib/components/agents/parts/types";
 import type { TurnView } from "$lib/components/agents/turns";
 import { projectItemPreview, transcriptItemId } from "@reintersect/database/agentTranscript";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 
 export const STORY_CONVERSATION_ID = "conversation-segment-story";
@@ -252,4 +253,5 @@ export const storyCore = {
   latestTurnCompacted: false,
   reactionsEnabled: true,
   turnRewrite: { retryReply: () => Promise.resolve() },
+  capabilities: AGENT_CAPABILITIES.reintersect,
 } as unknown as ConversationCore;

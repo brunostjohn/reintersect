@@ -1,6 +1,7 @@
 import type { MemoryConversationEvent } from "#memory/types";
-import { HashMap } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, HashMap } from "effect";
+import { HARNESS_FIXTURE_NAMES, harnessFixtureMessage } from "#ai/harness/harnessFixtureMessage";
 import { collectRepositoryToolEvidence, MEMORY_EVIDENCE_MAX_PARTS } from "#memory/toolEvidence";
 import { MEMORY_EVIDENCE_PART_MAX_CHARS } from "#memory/toolEvidenceText";
 
@@ -237,6 +238,16 @@ describe("collectRepositoryToolEvidence", () => {
 
     expect(entries).toHaveLength(0);
   });
+
+  it.effect("leaves Claude Code and Codex tool parts out of the repository evidence", () =>
+    Effect.gen(function* () {
+      const messages = yield* Effect.forEach(HARNESS_FIXTURE_NAMES, harnessFixtureMessage);
+
+      const entries = collect(messages.map((message, index) => event(`h${index}`, message.parts)));
+
+      expect(entries).toEqual([]);
+    }),
+  );
 
   it("drops evidence when no repository can be attributed", () => {
     const entries = collectRepositoryToolEvidence({

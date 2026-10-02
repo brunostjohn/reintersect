@@ -1,4 +1,4 @@
-import type { ModelProvider, ReasoningEffort } from "@reintersect/database";
+import type { ConversationType, ModelProvider, ReasoningEffort } from "@reintersect/database";
 import type { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
@@ -38,6 +38,7 @@ const continuationAllowed = (
 
 interface ReadyContinuationConversation {
   readonly id: string;
+  readonly conversationType: ConversationType;
   readonly modelProvider: ModelProvider;
   readonly modelId: string;
   readonly reasoningEffort: ReasoningEffort | null;
@@ -94,6 +95,7 @@ const claimContinuationGeneration = Effect.fn("codingRuntime.claimContinuationGe
         continuationTaskIds: taskIds,
         continuationRequestedAt: generationRequestedAt,
         chatId: conversationId,
+        conversationType: conversation.conversationType,
         modelProvider: conversation.modelProvider,
         modelId: conversation.modelId,
         streamId,
@@ -127,6 +129,7 @@ export const makeScheduleContinuations = (schedule: BackgroundJobs) =>
       select: {
         id: true,
         organizationId: true,
+        conversationType: true,
         modelProvider: true,
         modelId: true,
         reasoningEffort: true,

@@ -28,6 +28,9 @@ const vendorName = (provider: ModelProvider) =>
 const modelName = (provider: ModelProvider) =>
   provider === ModelProvider.AnthropicClaudeCode ? "Claude" : "Codex";
 
+const agentName = (provider: ModelProvider) =>
+  provider === ModelProvider.AnthropicClaudeCode ? "Claude Code" : "Codex";
+
 const settingsHint = "Reconnect it in Settings → Agents to keep using agents.";
 
 const windowName = (window: AIProviderLimitWindow) =>
@@ -197,6 +200,15 @@ export const declinedAgentError = (provider: ModelProvider): AgentErrorData => (
   provider,
   title: `${modelName(provider)} declined this request`,
   detail: `${vendorName(provider)}'s safety checks stopped this reply. Try a different model or rephrase.`,
+  retryable: false,
+});
+
+export const sessionUnrecoverableAgentError = (provider: ModelProvider): AgentErrorData => ({
+  kind: "session-unrecoverable",
+  phase: "failed",
+  provider,
+  title: `Couldn't restore ${agentName(provider)}'s session`,
+  detail: `${agentName(provider)}'s workspace was replaced and its earlier session couldn't be restored. A fresh session keeps this conversation, but ${agentName(provider)} starts without its earlier working memory.`,
   retryable: false,
 });
 

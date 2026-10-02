@@ -27,7 +27,7 @@ export const useChainItemDetail = (getOptions: () => ChainItemDetailOptions) => 
 
   if (scope === undefined) return DETACHED_ITEM_DETAIL;
 
-  return useItemDetail(() => {
+  const detail = useItemDetail(() => {
     const { conversationId, messageId, livePart } = scope();
     const { partIndex, enabled } = getOptions();
 
@@ -38,6 +38,20 @@ export const useChainItemDetail = (getOptions: () => ChainItemDetailOptions) => 
       livePart: livePart(partIndex),
     };
   });
+  const project = $derived(scope().project);
+  const part = $derived(
+    project === undefined || detail.part === undefined ? detail.part : project(detail.part),
+  );
+
+  return {
+    get part() {
+      return part;
+    },
+    get status() {
+      return detail.status;
+    },
+    retry: detail.retry,
+  };
 };
 
 interface ChainItemDetailPrefetchOptions {

@@ -36,6 +36,7 @@ type ClaimedTurn = Effect.Effect.Success<ReturnType<typeof claimTurn>>;
 const SUPERSEDED: CircleAgentTurnSummary = {
   outcome: "superseded",
   failureReason: Option.none(),
+  run: Option.none(),
   model: Option.none(),
   connectionsAvailable: false,
 };
@@ -43,6 +44,7 @@ const SUPERSEDED: CircleAgentTurnSummary = {
 const ACCESS_LOST: CircleAgentTurnSummary = {
   outcome: "failed",
   failureReason: Option.some("access_lost"),
+  run: Option.none(),
   model: Option.none(),
   connectionsAvailable: false,
 };

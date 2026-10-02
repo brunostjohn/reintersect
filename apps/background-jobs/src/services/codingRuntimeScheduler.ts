@@ -1,4 +1,5 @@
 import type { AgentCodingCommandState } from "@reintersect/database";
+import type { ScheduleHarnessBackupOptions } from "#services/harnessBackupScheduling";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Duration, Effect, Layer, Option } from "effect";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -8,8 +9,38 @@ import {
 } from "#exports/services/codingRuntime";
 import { makeScheduleContinuations } from "#services/codingRuntimeContinuations";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
+import { HarnessBackupScheduling } from "#services/harnessBackupScheduling";
 
 const ACTIVE_COMMAND_STATES: AgentCodingCommandState[] = ["Queued", "Running"];
+
+export const HARNESS_BACKUP_DELAY = Duration.minutes(1);
+
+export const scheduleHarnessBackup = Effect.fn("codingRuntime.scheduleHarnessBackup")(function* ({
+  conversationId,
+  turnId,
+}: ScheduleHarnessBackupOptions) {
+  const schedule = yield* BackgroundJobs;
+
+  yield* schedule("backup-harness-session", {
+    payload: { conversationId },
+    idempotencyKey: `${conversationId}-${turnId}`,
+    delay: Duration.toMillis(HARNESS_BACKUP_DELAY),
+    attempts: 3,
+    backoff: { type: "exponential", delay: 1000 },
+  });
+});
+
+export const HarnessBackupSchedulerLive = Layer.effect(
+  HarnessBackupScheduling,
+  Effect.gen(function* () {
+    const backgroundJobs = yield* BackgroundJobs;
+
+    return {
+      scheduleBackup: (options: ScheduleHarnessBackupOptions) =>
+        scheduleHarnessBackup(options).pipe(Effect.provideService(BackgroundJobs, backgroundJobs)),
+    };
+  }),
+);
 
 export const CodingRuntimeSchedulerLive = Layer.effect(
   CodingRuntimeScheduling,

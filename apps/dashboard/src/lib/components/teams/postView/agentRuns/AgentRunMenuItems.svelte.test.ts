@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
     | undefined,
   myCircles: [] as { teamId: string }[],
   gateBlocked: false,
+  gateInputs: undefined as (() => { lockedAgent?: string }) | undefined,
+  harnessFlag: true,
   nativeShare: true,
 }));
 
@@ -45,12 +47,24 @@ vi.mock("$lib/preferences", () => ({
 
 vi.mock("$lib/hooks", () => ({ useExecutePost: () => executePost }));
 
-vi.mock("$lib/components/agents/hooks", () => ({
-  useModelProviderGate: () => ({
-    get blocked() {
-      return state.gateBlocked;
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
+  useFeatureFlag: () => ({
+    get flagValue() {
+      return state.harnessFlag;
     },
   }),
+}));
+
+vi.mock("$lib/components/agents/hooks", () => ({
+  useModelProviderGate: (inputs: () => { lockedAgent?: string }) => {
+    state.gateInputs = inputs;
+
+    return {
+      get blocked() {
+        return state.gateBlocked;
+      },
+    };
+  },
 }));
 
 vi.mock("$lib/components/zero", () => ({
@@ -81,6 +95,7 @@ const run = (overrides: Record<string, unknown> = {}) =>
   ({
     id: "conversation-1",
     memberId: OWNER,
+    conversationType: "reintersect",
     modelProvider: "OpenAICodex",
     modelId: "gpt-5.1-codex",
     reasoningEffort: null,
@@ -102,6 +117,8 @@ beforeEach(() => {
   state.conversation = { sharedWithMembers: [], sharedWithCircles: [] };
   state.myCircles = [];
   state.gateBlocked = false;
+  state.gateInputs = undefined;
+  state.harnessFlag = true;
   state.nativeShare = true;
 });
 
@@ -143,6 +160,63 @@ describe("AgentRunMenuItems", () => {
     const item = await screen.findByRole("menuitem", { name: "Run again" });
 
     expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("runs a Reintersect run again on Reintersect with its model", async () => {
+    renderMenu("settled", { memberId: VIEWER });
+
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Run again" }));
+
+    expect(state.gateInputs?.().lockedAgent).toBe("reintersect");
+    expect(executePost).toHaveBeenCalledWith({
+      postId: "post-1",
+      teamId: "team-1",
+      agent: "reintersect",
+      model: { provider: "OpenAICodex", modelId: "gpt-5.1-codex", reasoningEffort: undefined },
+      source: "run_menu",
+      skippedDialog: true,
+    });
+  });
+
+  it("keeps a Claude Code run on Claude Code when it runs again", async () => {
+    renderMenu("failed", {
+      memberId: VIEWER,
+      conversationType: "claudeCode",
+      modelProvider: "AnthropicClaudeCode",
+      modelId: "claude-opus-5-5",
+      reasoningEffort: "high",
+    });
+
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Run again" }));
+
+    expect(state.gateInputs?.().lockedAgent).toBe("claudeCode");
+    expect(executePost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agent: "claudeCode",
+        model: {
+          provider: "AnthropicClaudeCode",
+          modelId: "claude-opus-5-5",
+          reasoningEffort: "high",
+        },
+      }),
+    );
+  });
+
+  it("disables Run again when the recorded model is not one the run's agent allows", async () => {
+    renderMenu("settled", { memberId: VIEWER, conversationType: "claudeCode" });
+
+    const item = await screen.findByRole("menuitem", { name: "Run again" });
+
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("hides Run again on a Codex run while the agent choice is switched off", async () => {
+    state.harnessFlag = false;
+
+    renderMenu("settled", { memberId: VIEWER, conversationType: "codex" });
+
+    expect(await screen.findByRole("menuitem", { name: "Delete run" })).toBeTruthy();
+    expect(menuItem("Run again")).toBeNull();
   });
 
   it("withholds Delete from somebody who does not own the run", async () => {

@@ -12,7 +12,7 @@ const CREATED_AT = new Date("2026-09-10T08:00:00.000Z");
 
 const CONVERSATION = {
   assistantMessages: [],
-  conversationType: null,
+  conversationType: "reintersect",
   createdAt: CREATED_AT,
   deletedAt: null,
   id: "conversation-1",

@@ -1,6 +1,6 @@
 import type { ChainRenderItem, CountedLabelParts, GroupedCodingPart } from "./chainGroups";
 import type { CodingToolPart, CodingToolState } from "./codingActivity";
-import type { ChainPart, IndexedChainPart } from "./types";
+import type { ChainPart, IndexedChainPart, ViewChainPart } from "./types";
 import { describe, expect, it } from "vitest";
 import {
   commandGroupLabel,
@@ -63,7 +63,7 @@ const search = (query: string) =>
   });
 
 interface MutationOptions {
-  tool?: "EditFile" | "CreateFile";
+  tool?: "EditFile" | "CreateFile" | "WriteFile";
   state?: CodingToolState;
   status?: string;
   additions?: number;
@@ -113,6 +113,14 @@ const browser = (
   });
 
 const reasoning = () => chainPart({ type: "reasoning", text: "thinking", state: "done" });
+
+const todos = (type = "tool-SetTodos") =>
+  chainPart({ type, state: "output-available", toolCallId: `${type}-todos`, input: { todos: [] } });
+
+const kindsOf = (parts: ChainPart[]) =>
+  groupCodingChainParts(indexed(parts)).map((item) =>
+    item.kind === "part" ? item.part.type : `${item.kind}:${item.parts.length}`,
+  );
 
 const indexed = (parts: ChainPart[]): IndexedChainPart[] =>
   parts.map((part, partIndex) => ({ part, partIndex }));
@@ -259,6 +267,46 @@ describe("groupCodingChainParts", () => {
     expect(items.map((item) => item.kind)).toEqual(["part", "part"]);
   });
 
+  it("keeps read, edit and command runs grouped across todo rows and places them after", () => {
+    expect(
+      kindsOf([read("a.ts"), todos(), read("b.ts"), todos("tool-TodoWrite"), read("c.ts")]),
+    ).toEqual(["reads:3", "tool-SetTodos", "tool-TodoWrite"]);
+    expect(kindsOf([edit("a.ts"), todos("tool-MarkTodoDone"), edit("b.ts")])).toEqual([
+      "mutations:2",
+      "tool-MarkTodoDone",
+    ]);
+    expect(
+      kindsOf([command("pnpm lint"), todos("tool-UpdateTodoStatus"), command("pnpm test")]),
+    ).toEqual(["commands:2", "tool-UpdateTodoStatus"]);
+  });
+
+  it("keeps todo rows where they fall between unrelated steps", () => {
+    expect(
+      kindsOf([todos("tool-AddTodo"), read("a.ts"), reasoning(), todos(), read("b.ts")]),
+    ).toEqual(["tool-AddTodo", "tool-ReadFile", "reasoning", "tool-SetTodos", "tool-ReadFile"]);
+    expect(kindsOf([read("a.ts"), read("b.ts"), todos(), edit("c.ts"), edit("d.ts")])).toEqual([
+      "reads:2",
+      "tool-SetTodos",
+      "mutations:2",
+    ]);
+  });
+
+  it("keeps a failed search out of an exploration run", () => {
+    const failed = chainPart({
+      type: "tool-SearchFiles",
+      state: "output-error",
+      toolCallId: "search-failed",
+      input: { query: "broken(" },
+      errorText: "regex parse error",
+    });
+
+    expect(kindsOf([search("one"), failed, search("two"), search("three")])).toEqual([
+      "tool-SearchFiles",
+      "tool-SearchFiles",
+      "exploration:2",
+    ]);
+  });
+
   it("splits runs around failed and denied reads", () => {
     const items = groupCodingChainParts(
       indexed([
@@ -288,6 +336,23 @@ describe("groupCodingChainParts", () => {
     expect(changes.map(({ change }) => change.path)).toEqual(["a.ts", "b.ts", "c.ts"]);
     expect(changes.map(({ partIndex }) => partIndex)).toEqual([0, 1, 2]);
     expect(pooledLineTotals(changes)).toEqual({ additions: 3, deletions: 0 });
+  });
+
+  it("groups a harness write with the edits around it", () => {
+    const items = groupCodingChainParts(
+      indexed([edit("a.ts", { tool: "WriteFile", status: "created" }), edit("b.ts")]),
+    );
+
+    expect(items.map((item) => item.kind)).toEqual(["mutations"]);
+
+    const [group] = items;
+
+    if (group?.kind !== "mutations") throw new Error("expected a mutations group");
+
+    expect(pooledFileChanges(group.parts).map(({ operation }) => operation)).toEqual([
+      "WriteFile",
+      "EditFile",
+    ]);
   });
 
   it("does not group a lone mutation and breaks mutation runs on reads", () => {
@@ -496,7 +561,7 @@ const GROUP_LABELS = {
   (parts: ReadonlyArray<GroupedCodingPart>) => string
 >;
 
-const partLabel = (part: ChainPart) => {
+const partLabel = (part: ViewChainPart) => {
   const codingPart = getCodingToolPart(part);
 
   return codingPart && getCodingActivityLabel(codingPart);

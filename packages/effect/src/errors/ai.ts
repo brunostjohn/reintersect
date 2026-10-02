@@ -482,24 +482,8 @@ export class AIHarnessAgentCreateSessionErrorCause extends Schema.TaggedError<AI
   },
 ) {}
 
-export class AIHarnessAgentGenerateErrorCause extends Schema.TaggedError<AIHarnessAgentGenerateErrorCause>()(
-  "AIHarnessAgentGenerateErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
 export class AIHarnessAgentStreamErrorCause extends Schema.TaggedError<AIHarnessAgentStreamErrorCause>()(
   "AIHarnessAgentStreamErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
-export class AIHarnessAgentContinueGenerateErrorCause extends Schema.TaggedError<AIHarnessAgentContinueGenerateErrorCause>()(
-  "AIHarnessAgentContinueGenerateErrorCause",
   {
     originalError: Schema.Option(Schema.Unknown),
     message: Schema.String,
@@ -514,8 +498,8 @@ export class AIHarnessAgentContinueStreamErrorCause extends Schema.TaggedError<A
   },
 ) {}
 
-export class AIHarnessAgentSessionCompactErrorCause extends Schema.TaggedError<AIHarnessAgentSessionCompactErrorCause>()(
-  "AIHarnessAgentSessionCompactErrorCause",
+export class AIHarnessAgentSteerErrorCause extends Schema.TaggedError<AIHarnessAgentSteerErrorCause>()(
+  "AIHarnessAgentSteerErrorCause",
   {
     originalError: Schema.Option(Schema.Unknown),
     message: Schema.String,
@@ -530,56 +514,8 @@ export class AIHarnessAgentSessionDetachErrorCause extends Schema.TaggedError<AI
   },
 ) {}
 
-export class AIHarnessAgentSessionStopErrorCause extends Schema.TaggedError<AIHarnessAgentSessionStopErrorCause>()(
-  "AIHarnessAgentSessionStopErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
 export class AIHarnessAgentSessionDestroyErrorCause extends Schema.TaggedError<AIHarnessAgentSessionDestroyErrorCause>()(
   "AIHarnessAgentSessionDestroyErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
-export class AIHarnessAgentSessionSuspendTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionSuspendTurnErrorCause>()(
-  "AIHarnessAgentSessionSuspendTurnErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
-export class AIHarnessAgentSessionPromptTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionPromptTurnErrorCause>()(
-  "AIHarnessAgentSessionPromptTurnErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
-export class AIHarnessAgentSessionContinueTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionContinueTurnErrorCause>()(
-  "AIHarnessAgentSessionContinueTurnErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
-export class AIHarnessAgentSessionPromptTurnWaitDoneErrorCause extends Schema.TaggedError<AIHarnessAgentSessionPromptTurnWaitDoneErrorCause>()(
-  "AIHarnessAgentSessionPromptTurnWaitDoneErrorCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
-export class AIHarnessAgentSessionContinueTurnWaitDoneErrorCause extends Schema.TaggedError<AIHarnessAgentSessionContinueTurnWaitDoneErrorCause>()(
-  "AIHarnessAgentSessionContinueTurnWaitDoneErrorCause",
   {
     originalError: Schema.Option(Schema.Unknown),
     message: Schema.String,
@@ -654,19 +590,11 @@ export const AiGenerationCause = Schema.Union(
   AIToolCallRepairErrorCause,
   AIInvalidToolInputErrorCause,
   AIHarnessAgentCreateSessionErrorCause,
-  AIHarnessAgentGenerateErrorCause,
   AIHarnessAgentStreamErrorCause,
-  AIHarnessAgentContinueGenerateErrorCause,
   AIHarnessAgentContinueStreamErrorCause,
-  AIHarnessAgentSessionCompactErrorCause,
+  AIHarnessAgentSteerErrorCause,
   AIHarnessAgentSessionDetachErrorCause,
-  AIHarnessAgentSessionStopErrorCause,
   AIHarnessAgentSessionDestroyErrorCause,
-  AIHarnessAgentSessionSuspendTurnErrorCause,
-  AIHarnessAgentSessionPromptTurnErrorCause,
-  AIHarnessAgentSessionContinueTurnErrorCause,
-  AIHarnessAgentSessionPromptTurnWaitDoneErrorCause,
-  AIHarnessAgentSessionContinueTurnWaitDoneErrorCause,
   AIValidationErrorCause,
   AIProviderOverloadedCause,
   AIProviderRateLimitedCause,

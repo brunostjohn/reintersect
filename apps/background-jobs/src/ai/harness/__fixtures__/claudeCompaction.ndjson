@@ -1,0 +1,5 @@
+{"type":"start"}
+{"type":"start-step","request":{},"warnings":[]}
+{"type":"tool-call","toolCallId":"harness-compaction-sQ1yi7qVIRVzNzww","toolName":"compaction","input":{},"dynamic":true,"providerExecuted":true}
+{"type":"tool-result","toolCallId":"harness-compaction-sQ1yi7qVIRVzNzww","toolName":"compaction","input":{},"output":{"trigger":"manual","summary":"<analysis>\nThe conversation is very short. The user asked me to run the shell command `date`, then report the date it printed and give one sentence about what the sandbox is for. I ran `date` with Bash. It returned \"Wed Sep 30 16:49:25 UTC 2026\". I had not yet given the final text reply (the date and the one-sentence sandbox description) when the summary request arrived. No files were read or modi","tokensBefore":17017,"tokensAfter":1273},"dynamic":true,"providerExecuted":true}
+{"type":"error","error":{"name":"Error","message":"HarnessAgent: received terminal finish with unclosed step content. Harness adapters must emit `finish-step` before `finish`."}}

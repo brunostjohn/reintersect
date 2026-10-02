@@ -297,6 +297,54 @@ See the `ai-evals` skill for how prompts are versioned and compared.
 The coding agent's own prompt (`CODING_AGENT_PROMPT`) ships in the worker binary, not in PostHog,
 so it needs no republish.
 
+### Claude Code and Codex agents
+
+The first deploy of the [Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents)
+needs four things in this order:
+
+1. **Migration first.** `20261020120000_agent_harnesses` makes `conversationType` required, adds
+   the harness session and task chunk tables, and drops the old resume-state column. It sorts after
+   `20261018120000_agent_transcript_tiers`, so `prisma migrate deploy` applies the transcript tiers
+   first and the harness migration after them. That holds whether an environment still needs both
+   or already has the tiers. The push workflow already runs `migrate-monorepo` before any
+   activation; do not activate a backend or worker that expects the new schema by hand ahead of it.
+2. **Publish the prompts.** Create and publish `reintersect-harness` and
+   `reintersect-harness-execute` in PostHog before anyone gets the flag, starting from the dev
+   mirrors `DEV_HARNESS_PROMPT` and `DEV_HARNESS_EXECUTE_PROMPT` in
+   `apps/background-jobs/src/ai/prompts/devPrompt.ts`. They take `agentSessionUrl`, `userFirstName`,
+   `userLastName`, `userEmail`, and `workspaceName`, and must contain the system metadata tag; the
+   worker logs an error for a prompt without it. A conversation freezes its instructions on its first
+   turn, so a later republish reaches new conversations only.
+3. **Create the flag for the internal team only.** `agent-harnesses` gates the picker, the execute
+   choice, creation on the server, the worker turn, and `@Reintersect` runs. Production evaluates it
+   per user with the workspace as the `organization` group; a missing flag reads as off.
+4. **Expect queued jobs to fail once.** `run-generation` and `compact-conversation` now require
+   `conversationType` on their payload. A job queued by the old backend and picked up by the new
+   worker fails to decode and does not run. That was accepted instead of a compatibility decoder,
+   so deploy when few turns are queued and expect a handful of those failures in the worker logs.
+
+No stored transcript needs converting for this deploy. Harness replies are written as
+[transcript tiers](/packages/database#agent-transcript-tiers), and which of their steps are
+visible is decided when the rows are written
+([Harness parts in the transcript](/packages/database#harness-parts-in-the-transcript)). A harness
+reply written by a build without those rules would keep its steps hidden, and the
+`agent-transcripts` backfill would not repair it, because it only rewrites `schemaVersion = 1`
+messages and a tiered reply is already at version 2. That case cannot exist yet: harness agents
+have never shipped, no deployed application before this build creates a `claudeCode` or `codex`
+conversation or runs a harness turn, and in this build creation, the worker turn, and
+`@Reintersect` runs all sit behind `agent-harnesses`. Every harness reply is therefore written by
+a worker that already carries the classification. A later change to those rules does not rewrite
+stored rows either. The item details keep the full parts, so such a change needs its own
+re-projection of `claudeCode` and `codex` replies.
+
+Harness turns do not wait on a sandbox image release. On an image without the prebaked bootstraps,
+the runtime installs the pinned CLIs from the bootstrap recipe on the first harness session in each
+sandbox, which is how the build's spike turns ran them. The image that prebakes them ships through
+the sandbox image pipeline and also reserves port 3198 in the preview gateway, sizes command PTYs
+to 120 columns by 40 rows, and carries the memory hooks (see
+[Sandbox image](/operations/sandbox-image#harness-clis-and-memory-hooks)). It pins the agent-plugins
+`v0.4.0` bundle by its digest in `AGENT_PLUGIN_SHA256`.
+
 ## Release recovery
 
 - Preparation failure: no database, search, Vercel, or Railway state has changed.

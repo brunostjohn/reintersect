@@ -3,6 +3,7 @@ import type { ConversationCore } from "$lib/components/agents/conversation";
 import type { AgentSegmentEventRow, AssistantMessageRow } from "$lib/components/agents/model";
 import type { TurnView } from "$lib/components/agents/turns";
 import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
@@ -138,6 +139,7 @@ const coreFixture = (turnSettled: boolean) =>
     turns: { lastAssistantMessageId: "assistant1" },
     turnSettled,
     latestTurnCompacted: false,
+    capabilities: AGENT_CAPABILITIES.reintersect,
   }) as unknown as ConversationCore;
 
 interface RenderFooterOptions {

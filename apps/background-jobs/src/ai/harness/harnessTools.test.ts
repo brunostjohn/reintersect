@@ -1,0 +1,184 @@
+import type { BuildHarnessToolsetOptions } from "./harnessTools";
+import { describe, expect, it } from "@effect/vitest";
+import { jsonSchema, tool } from "ai";
+import { Array, Effect, Predicate, pipe, type Scope } from "effect";
+import {
+  FullReintersectToolkit,
+  MEMORY_EXTRAS_TOOL_NAMES,
+  MEMORY_TOOL_NAMES,
+} from "#ai/tools/reintersectToolkit";
+import { CODING_TOOL_NAMES } from "#exports/ai/codingToolNames";
+import {
+  buildHarnessToolset,
+  HARNESS_CLIENT_TOOL_NAMES,
+  HARNESS_CODING_TOOL_NAMES,
+  HARNESS_EXECUTE_TOOL_NAMES,
+  HARNESS_KNOWLEDGE_TOOL_NAMES,
+  HARNESS_PRIVATE_TOOL_NAMES,
+} from "./harnessTools";
+
+type Toolset = Effect.Effect.Success<ReturnType<typeof buildHarnessToolset>>;
+
+interface AssembleOptions {
+  readonly kind: BuildHarnessToolsetOptions["kind"];
+  readonly purpose: BuildHarnessToolsetOptions["purpose"];
+  readonly flags: boolean;
+}
+
+const connectorTool = tool({
+  description: "Connected app tool",
+  inputSchema: jsonSchema({ type: "object", properties: {} }),
+  execute: () => "ok",
+});
+
+const assemble = ({ kind, purpose, flags }: AssembleOptions) =>
+  buildHarnessToolset({
+    kind,
+    purpose,
+    conversationId: "conversation-1",
+    user: { memberId: "member-1", orgId: "org-1", userId: "user-1" },
+    turnContext: {
+      composioTools: {
+        SearchConnectorTools: connectorTool,
+        ExecuteConnectorTools: connectorTool,
+      },
+      memoryAvailable: flags,
+      memoryExtrasAvailable: flags,
+      privateConversation: flags,
+      sessions: { personal: {} as never, workspace: {} as never },
+    },
+    memory: {} as never,
+    coding: { conversationId: "conversation-1" },
+  }) as Effect.Effect<Toolset, never, Scope.Scope>;
+
+const namesOf = (tools: Toolset) => Object.keys(tools).sort();
+
+const ALLOWED_NAMES = [
+  ...HARNESS_KNOWLEDGE_TOOL_NAMES,
+  ...MEMORY_TOOL_NAMES,
+  ...MEMORY_EXTRAS_TOOL_NAMES,
+  ...HARNESS_PRIVATE_TOOL_NAMES,
+  ...HARNESS_CODING_TOOL_NAMES,
+  ...HARNESS_CLIENT_TOOL_NAMES.codex,
+  ...HARNESS_EXECUTE_TOOL_NAMES,
+];
+
+const EXCLUDED_NAMES = pipe(
+  [...Object.keys(FullReintersectToolkit.tools), ...CODING_TOOL_NAMES],
+  Array.difference<string>(ALLOWED_NAMES),
+);
+
+describe("buildHarnessToolset", () => {
+  it.scoped("gives Codex the multiChoice client tool and Claude Code only createConnection", () =>
+    Effect.gen(function* () {
+      const codex = yield* assemble({ kind: "codex", purpose: "chat", flags: true });
+      const claudeCode = yield* assemble({ kind: "claudeCode", purpose: "chat", flags: true });
+
+      expect(namesOf(codex)).toContain("multiChoice");
+      expect(namesOf(codex)).toContain("createConnection");
+      expect(namesOf(claudeCode)).not.toContain("multiChoice");
+      expect(namesOf(claudeCode)).toContain("createConnection");
+    }),
+  );
+
+  it.scoped("adds TaskComplete and TaskFailed only to execute conversations", () =>
+    Effect.gen(function* () {
+      const chat = yield* assemble({ kind: "claudeCode", purpose: "chat", flags: true });
+      const execute = yield* assemble({ kind: "claudeCode", purpose: "execute", flags: true });
+
+      for (const name of HARNESS_EXECUTE_TOOL_NAMES) {
+        expect(namesOf(chat)).not.toContain(name);
+        expect(namesOf(execute)).toContain(name);
+      }
+    }),
+  );
+
+  it.scoped("keeps memory, memory extras and recent activity behind the turn's flags", () =>
+    Effect.gen(function* () {
+      const off = yield* assemble({ kind: "codex", purpose: "chat", flags: false });
+      const on = yield* assemble({ kind: "codex", purpose: "chat", flags: true });
+      const gated = [
+        ...MEMORY_TOOL_NAMES,
+        ...MEMORY_EXTRAS_TOOL_NAMES,
+        ...HARNESS_PRIVATE_TOOL_NAMES,
+      ];
+
+      for (const name of gated) {
+        expect(namesOf(off)).not.toContain(name);
+        expect(namesOf(on)).toContain(name);
+      }
+    }),
+  );
+
+  it.scoped("offers every listed tool, which proves each name exists, plus connected apps", () =>
+    Effect.gen(function* () {
+      const tools = yield* assemble({ kind: "codex", purpose: "execute", flags: true });
+
+      expect(namesOf(tools)).toStrictEqual(
+        [...ALLOWED_NAMES, "ExecuteConnectorTools", "SearchConnectorTools"].sort(),
+      );
+      expect(HARNESS_CODING_TOOL_NAMES.slice(0, 10)).toStrictEqual([
+        "ListRepositories",
+        "OpenRepository",
+        "CommitChanges",
+        "SubmitDraftPullRequest",
+        "CheckPullRequest",
+        "DownloadAsset",
+        "PublishFiles",
+        "StartPreview",
+        "ListPreviews",
+        "StopPreview",
+      ]);
+    }),
+  );
+
+  it.scoped("lets every conversation hand files to the person with PublishFiles", () =>
+    Effect.gen(function* () {
+      const claudeCode = yield* assemble({ kind: "claudeCode", purpose: "chat", flags: false });
+      const codex = yield* assemble({ kind: "codex", purpose: "execute", flags: true });
+
+      expect(namesOf(claudeCode)).toContain("PublishFiles");
+      expect(namesOf(codex)).toContain("PublishFiles");
+    }),
+  );
+
+  it.scoped("never offers file, search, command, todo or component tools", () =>
+    Effect.gen(function* () {
+      const tools = yield* assemble({ kind: "codex", purpose: "execute", flags: true });
+
+      expect(EXCLUDED_NAMES).toEqual(
+        expect.arrayContaining([
+          "SetTodos",
+          "AddTodo",
+          "MarkTodoDone",
+          "UpdateTodoStatus",
+          "GetComponentDetails",
+          "ReadFile",
+          "EditFile",
+          "CreateFile",
+          "DeleteFile",
+          "ListFiles",
+          "SearchFiles",
+          "RunCommand",
+          "StartCommand",
+          "AwaitTasks",
+          "GitDiff",
+        ]),
+      );
+      for (const name of EXCLUDED_NAMES) expect(namesOf(tools)).not.toContain(name);
+    }),
+  );
+
+  it.scoped("keeps OpenRepository and SubmitDraftPullRequest as streaming tools", () =>
+    Effect.gen(function* () {
+      const tools = yield* assemble({ kind: "claudeCode", purpose: "chat", flags: false });
+
+      for (const name of ["OpenRepository", "SubmitDraftPullRequest"]) {
+        const execute: unknown = tools[name]?.execute;
+        const started = Predicate.isFunction(execute) ? execute({}, {}) : undefined;
+
+        expect(Predicate.hasProperty(started, Symbol.asyncIterator)).toBe(true);
+      }
+    }),
+  );
+});

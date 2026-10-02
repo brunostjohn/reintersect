@@ -1,4 +1,4 @@
-export type { ItemDetailScope } from "./types";
+export type { ItemDetailPart, ItemDetailScope } from "./types";
 export { default as ChainItemDetailSource } from "./ChainItemDetailSource.svelte";
 export { useChainItemDetails } from "./chainItemDetails.svelte";
 export {

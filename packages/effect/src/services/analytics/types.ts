@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@reintersect/database/browser";
+import type { ConversationType, ModelProvider } from "@reintersect/database/browser";
 import type { Effect } from "effect";
 import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { RasterImageMimeType } from "#imageVariants/index";
@@ -241,6 +241,7 @@ export interface BackendAnalyticsEventProperties {
     linked_post_count: number;
     call_id: string | null;
     origin?: "post" | "circle_agent";
+    agent_kind: ConversationType;
   };
   agent_conversation_unshared: {
     conversation_id: string;
@@ -256,6 +257,11 @@ export interface BackendAnalyticsEventProperties {
   agent_conversation_copied: {
     conversation_id: string;
     source_conversation_id: string;
+  };
+  agent_harness_session_reset: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    reason: AgentHarnessSessionResetReason;
   };
   agent_message_reaction_added: {
     conversation_id: string;
@@ -481,6 +487,7 @@ export interface BackendAnalyticsEventProperties {
     stream_id: string;
     model_id: string;
     model_provider: string;
+    agent_kind: ConversationType;
     turn_trigger: AgentTurnTrigger;
     queue_wait_ms?: number;
     conversation_purpose: AgentConversationPurpose;
@@ -490,6 +497,7 @@ export interface BackendAnalyticsEventProperties {
     stream_id: string;
     model_id: string;
     model_provider: string;
+    agent_kind: ConversationType;
     duration_ms: number;
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
@@ -507,6 +515,7 @@ export interface BackendAnalyticsEventProperties {
     stream_id: string;
     model_id: string;
     model_provider: string;
+    agent_kind: ConversationType;
     duration_ms: number;
     outcome: AgentTurnFailureOutcome;
     provider_cause?: AgentProviderFailureCause;
@@ -520,6 +529,8 @@ export interface BackendAnalyticsEventProperties {
     trigger: CircleAgentTrigger;
     outcome: CircleAgentTurnOutcome;
     failure_reason?: CircleAgentTurnFailureReason;
+    agent_kind?: ConversationType;
+    agent_unavailable_reason?: CircleAgentRunUnavailableReason;
     model_provider?: string;
     step_count: number;
     tool_call_count: number;
@@ -735,6 +746,7 @@ export interface BackendAnalyticsEventProperties {
     duration_ms: number;
     model_id: string;
     model_provider: string;
+    agent_kind: ConversationType;
   };
   agent_conversation_foreign_turn: {
     conversation_id: string;
@@ -747,12 +759,14 @@ export interface BackendAnalyticsEventProperties {
     tool_call_id: string;
     tool_name: "createConnection" | "multiChoice";
     resolution: "answered" | "rejected";
+    agent_kind: ConversationType;
   };
   agent_queue_resumed: {
     conversation_id: string;
   };
   agent_conversation_compacted: {
     conversation_id: string;
+    agent_kind: ConversationType;
     system_event_id: string;
     outcome: "compacted" | "abandoned" | "already_settled";
     reason?: AgentCompactionAbandonReason;
@@ -1578,6 +1592,8 @@ export type AgentCodingWakeFailureReason =
 
 export type AgentTaskOutcome = "complete" | "failed" | "no_declaration" | "undeclared_after_nudge";
 
+export type AgentHarnessSessionResetReason = "backup_missing" | "backup_unreadable";
+
 export type AgentMemoryScopeKind = "member" | "circle" | "workspace" | "repository";
 
 export type AgentMemoryKind =
@@ -1699,7 +1715,14 @@ export type CircleAgentTurnFailureReason =
   | "access_lost"
   | "write_failed"
   | "invalid_outcome"
-  | "agents_paused";
+  | "agents_paused"
+  | "agent_unavailable";
+
+export type CircleAgentRunUnavailableReason =
+  | "not_enabled"
+  | "not_connected"
+  | "signed_out"
+  | "model_unavailable";
 
 export type AgentProviderFailureCause = AIProviderCause["_tag"] | "unclassified";
 

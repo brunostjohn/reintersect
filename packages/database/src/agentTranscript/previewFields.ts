@@ -3,6 +3,8 @@ import { Array, Option, Schema } from "effect";
 
 export const PREVIEW_TEXT_MAX_LENGTH = 512;
 
+export const PREVIEW_COMMAND_MAX_LENGTH = PREVIEW_TEXT_MAX_LENGTH;
+
 const ELLIPSIS = "…";
 
 const HIGH_SURROGATE_FIRST = 0xd8_00;

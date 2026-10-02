@@ -2,6 +2,7 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { UIMessageChunk } from "ai";
 import type { ConversationEventRow } from "$lib/components/agents/model/eventsToChatMessages";
 import type { ConversationCore } from "./conversationCore.svelte";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, assert, expect, it, vi } from "vitest";
@@ -24,8 +25,12 @@ const controls = vi.hoisted(() => ({
   stopGeneration: vi.fn(),
   disposeTurns: vi.fn(),
   events: undefined as (() => readonly unknown[]) | undefined,
-  conversation: undefined as (() => Record<string, unknown>) | undefined,
-  composerInputs: undefined as (() => { hasHistory: boolean }) | undefined,
+  conversation: undefined as (() => Record<string, unknown> | undefined) | undefined,
+  composerInputs: undefined as
+    | (() => { hasHistory: boolean; conversationType: string })
+    | undefined,
+  queueInputs: undefined as (() => { conversationType: string }) | undefined,
+  rewriteInputs: undefined as (() => { regenerateSupported: boolean }) | undefined,
   turnsInputs: undefined as Record<string, () => unknown> | undefined,
   conversationQuery: { name: "conversation" },
   replay: [] as unknown[],
@@ -118,7 +123,7 @@ vi.mock("$lib/components/agents/hooks", async () => {
 
   return {
     chatSkeletons,
-    createComposerSend: (inputs: () => { hasHistory: boolean }) => {
+    createComposerSend: (inputs: () => { hasHistory: boolean; conversationType: string }) => {
       controls.composerInputs = inputs;
       return {
         pendingMessages: [],
@@ -126,10 +131,16 @@ vi.mock("$lib/components/agents/hooks", async () => {
         hasPendingConversation: () => false,
       };
     },
-    useConversationQueue: () => ({}),
+    useConversationQueue: (inputs: () => { conversationType: string }) => {
+      controls.queueInputs = inputs;
+      return {};
+    },
     useGenerationControl: () => ({ stop: controls.stopGeneration, isStopping: false }),
     useMessageFeedback: () => ({}),
-    useTurnRewrite: () => ({}),
+    useTurnRewrite: (inputs: () => { regenerateSupported: boolean }) => {
+      controls.rewriteInputs = inputs;
+      return {};
+    },
   };
 });
 
@@ -210,7 +221,7 @@ const reasoningStep = (startedAt: number, heading: string) => [
   { type: "reasoning", state: "done", text: `**${heading}**` },
 ];
 
-const mountCore = (id = "conversation-a") => {
+const renderCore = ({ id }: { id?: string }) => {
   const captured: { core?: ConversationCore } = {};
   const view = render(ConversationCoreFixture, {
     id,
@@ -223,6 +234,8 @@ const mountCore = (id = "conversation-a") => {
 
   return { core, view };
 };
+
+const mountCore = (id = "conversation-a") => renderCore({ id });
 
 afterEach(() => {
   controls.conversation = undefined;
@@ -454,5 +467,91 @@ it("treats a trailing reply as landed once its root row completes", async () => 
   state.events = [assistantEvent({ completedAt: 5 }), userEvent];
   flushSync();
   expect(core.transportRetryable).toBe(false);
+  await view.unmount();
+});
+
+it("runs a new conversation on its chosen agent until the row exists, then follows the row", async () => {
+  const row = $state<{ current: Record<string, unknown> | undefined }>({ current: undefined });
+  controls.conversation = () => row.current;
+  const { core, view } = renderCore({});
+
+  expect(core.conversationType).toBe("reintersect");
+  expect(core.agentLocked).toBe(false);
+  expect(core.capabilities).toBe(AGENT_CAPABILITIES.reintersect);
+
+  core.session.setAgentOverride("claudeCode");
+  flushSync();
+  expect(core.conversationType).toBe("claudeCode");
+  expect(core.capabilities).toBe(AGENT_CAPABILITIES.claudeCode);
+  expect(controls.composerInputs?.().conversationType).toBe("claudeCode");
+  expect(controls.queueInputs?.().conversationType).toBe("claudeCode");
+  expect(controls.rewriteInputs?.().regenerateSupported).toBe(false);
+  expect(core.agentLocked).toBe(false);
+
+  core.session.handleConversationCreated("conversation-new");
+  flushSync();
+  expect(core.agentLocked).toBe(true);
+  expect(core.conversationType).toBe("claudeCode");
+
+  core.session.handleConversationCreateFailed();
+  flushSync();
+  expect(core.agentLocked).toBe(false);
+
+  core.session.handleConversationCreated("conversation-new");
+  row.current = { id: "conversation-new", conversationType: "codex" };
+  flushSync();
+  expect(core.conversationType).toBe("codex");
+  expect(core.agentLocked).toBe(true);
+  expect(core.capabilities).toBe(AGENT_CAPABILITIES.codex);
+  await view.unmount();
+});
+
+it("ignores a row that belongs to another conversation", async () => {
+  controls.conversation = () => ({ id: "conversation-other", conversationType: "codex" });
+  const { core, view } = mountCore();
+
+  expect(core.conversationType).toBe("reintersect");
+  await view.unmount();
+});
+
+it("hides every agent-specific control of an existing conversation until its row loads", async () => {
+  const row = $state<{ current: Record<string, unknown> | undefined }>({ current: undefined });
+  controls.conversation = () => row.current;
+  const { core, view } = mountCore();
+
+  expect(core.capabilities).toMatchObject({
+    edit: false,
+    regenerate: false,
+    compact: false,
+    copy: false,
+    activity: false,
+    steer: true,
+  });
+  expect(controls.rewriteInputs?.().regenerateSupported).toBe(false);
+
+  row.current = { id: "conversation-a", conversationType: "reintersect" };
+  flushSync();
+  expect(core.capabilities).toBe(AGENT_CAPABILITIES.reintersect);
+  expect(controls.rewriteInputs?.().regenerateSupported).toBe(true);
+  await view.unmount();
+});
+
+it("drops a model the chosen agent cannot run instead of sending it", async () => {
+  const { core, view } = renderCore({});
+
+  core.session.setModelOverrides("gpt-codex", "OpenAICodex", "medium");
+  flushSync();
+  expect(core.modelId).toBe("gpt-codex");
+  expect(core.modelVendor).toBe("OpenAICodex");
+
+  core.session.setAgentOverride("claudeCode");
+  flushSync();
+  expect(core.modelId).toBeUndefined();
+  expect(core.modelVendor).toBeUndefined();
+
+  core.session.setModelOverrides("claude-opus", "AnthropicClaudeCode", "high");
+  flushSync();
+  expect(core.modelId).toBe("claude-opus");
+  expect(core.modelVendor).toBe("AnthropicClaudeCode");
   await view.unmount();
 });

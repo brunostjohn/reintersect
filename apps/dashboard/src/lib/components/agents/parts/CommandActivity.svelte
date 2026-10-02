@@ -1,12 +1,5 @@
 <script lang="ts">
-  import type {
-    CodingToolPart,
-    CommandOutput,
-    CommandOutputChunk,
-    CommandStatus,
-  } from "./codingActivity";
-  import type { CodingLabelSegment } from "./codingLabels";
-  import { m } from "@reintersect/copy/messages";
+  import type { CodingToolPart, CommandOutput, CommandOutputChunk } from "./codingActivity";
   import { Array, Order } from "effect";
   import { untrack } from "svelte";
   import { useDisclosure } from "$lib/components/agents/disclosure";
@@ -23,13 +16,12 @@
     isCommandRunning,
     resolveCommandOutput,
   } from "./codingActivity";
-  import { getCodingActivityLabelParts, subjectSegment, textSegment } from "./codingLabels";
+  import { getCodingActivityLabelParts } from "./codingLabels";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
-  import { commandLabel } from "./commandLabel";
+  import { commandElapsedMs, commandLabelParts, streamedCommandStatus } from "./commandLabels";
   import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import PartActivity from "./PartActivity.svelte";
   import StepDetailFailure from "./StepDetailFailure.svelte";
-  import { ELLIPSIS } from "./sentence";
 
   interface Props {
     part: CodingToolPart;
@@ -105,8 +97,11 @@
   const chunks = $derived(mergeChunks(shownOutput?.outputChunks ?? [], loadedChunks));
   const output = $derived(resolveCommandOutput(shownOutput, liveOutput));
   const running = $derived(output !== undefined && isCommandRunning(output.status));
+  const detached = $derived(output?.detached === true);
   const streamCommandId = $derived(
-    initialOutput && isCommandRunning(initialOutput.status) ? initialOutput.commandId : undefined,
+    initialOutput && !detached && isCommandRunning(initialOutput.status)
+      ? initialOutput.commandId
+      : undefined,
   );
   const launchError = $derived(
     output === undefined && shownPart.state === "output-error"
@@ -128,27 +123,6 @@
   const open = $derived(wantOpen && !(detailLoading || detailFailed));
   const failureShown = $derived(wantOpen && detailFailed);
 
-  const commandStatus = (status: string): CommandStatus => {
-    switch (status) {
-      case "Completed":
-        return "completed";
-      case "Failed":
-        return "failed";
-      case "Cancelled":
-        return "cancelled";
-      case "TimedOut":
-        return "timedOut";
-      case "OutputLimitExceeded":
-        return "outputLimitExceeded";
-      case "Lost":
-        return "lost";
-      case "Queued":
-        return "queued";
-      default:
-        return "running";
-    }
-  };
-
   $effect(() => {
     if (!initialOutput || initialOutput.commandId === untrack(() => seenCommandId)) return;
 
@@ -167,7 +141,7 @@
     );
     source.onmessage = ({ data }) => {
       const next = JSON.parse(data) as CommandOutput & { status: string };
-      const status = commandStatus(next.status);
+      const status = streamedCommandStatus(next.status);
       liveOutput = { ...next, outputChunks: loadedChunks, status };
       if (!isCommandRunning(status)) source.close();
     };
@@ -176,7 +150,7 @@
   });
 
   $effect(() => {
-    const commandId = output?.commandId;
+    const commandId = detached ? undefined : output?.commandId;
     const shouldPoll = running;
     if (!(wantOpen && conversationId && commandId)) return;
 
@@ -220,69 +194,11 @@
     return () => clearInterval(timer);
   });
 
-  const elapsedMs = $derived.by(() => {
-    if (!output) return 0;
-
-    const startedAt = Date.parse(output.startedAt);
-    const finishedAt = output.finishedAt ? Date.parse(output.finishedAt) : undefined;
-
-    if (!Number.isFinite(startedAt)) return 0;
-
-    return Math.max(0, (finishedAt ?? nowMs) - startedAt);
-  });
-
-  const labelParts: CodingLabelSegment[] = $derived.by(() => {
-    if (!output) return getCodingActivityLabelParts(part);
-
-    const elapsed = formatElapsed(elapsedMs);
-    const subject = subjectSegment(commandLabel(output.command));
-
-    switch (output.status) {
-      case "queued":
-      case "running":
-        return [
-          textSegment(m.agents_activity_command_running_lead()),
-          subject,
-          textSegment(`${m.agents_activity_command_running_for({ elapsed })}${ELLIPSIS}`),
-        ];
-      case "completed":
-        return [
-          textSegment(m.agents_activity_command_ran_lead()),
-          subject,
-          textSegment(m.agents_activity_command_ran_in({ elapsed })),
-        ];
-      case "failed":
-        return [
-          textSegment(m.agents_activity_command_failed_lead()),
-          subject,
-          textSegment(m.agents_activity_command_after({ elapsed })),
-        ];
-      case "cancelled":
-        return [
-          textSegment(m.agents_activity_command_stopped_lead()),
-          subject,
-          textSegment(m.agents_activity_command_after({ elapsed })),
-        ];
-      case "timedOut":
-        return [
-          textSegment(m.agents_activity_command_timed_out_lead()),
-          subject,
-          textSegment(m.agents_activity_command_after({ elapsed })),
-        ];
-      case "lost":
-        return [
-          textSegment(m.agents_activity_command_lost_lead()),
-          subject,
-          textSegment(m.agents_activity_command_after({ elapsed })),
-        ];
-      case "outputLimitExceeded":
-        return [
-          textSegment(m.agents_activity_command_stopped_lead()),
-          subject,
-          textSegment(m.agents_activity_command_after_output_limit()),
-        ];
-    }
-  });
+  const elapsedMs = $derived(output ? commandElapsedMs({ output, nowMs }) : undefined);
+  const elapsed = $derived(elapsedMs === undefined ? undefined : formatElapsed(elapsedMs));
+  const labelParts = $derived(
+    output ? commandLabelParts({ output, elapsed }) : getCodingActivityLabelParts(part),
+  );
 
   const activity = $derived({
     icon: { type: part.state === "output-error" && !output ? "alert" : "terminal" } as const,

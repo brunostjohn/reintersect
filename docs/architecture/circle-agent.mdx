@@ -332,8 +332,18 @@ task tool belongs in a run.
 
 The outcome tools (`circleAgent/outcomeTools.ts`) only record the model's choice: `Reply { message }`
 (1 to 2000 characters), `React { emoji }`, `StartChat { message }`,
-`StartRun { acknowledgement, brief }` (up to 200 and 4000), and the argument-free `StartDecision`
-and `StayQuiet`. Nothing is posted or started until the loop ends. `React` accepts a unicode emoji,
+`StartRun { acknowledgement, brief, agent? }` (up to 200 and 4000), and the argument-free
+`StartDecision` and `StayQuiet`. Nothing is posted or started until the loop ends.
+
+`StartRun`'s optional `agent` is `claudeCode` or `codex`, set only when the member explicitly asks
+for Claude Code or Codex to do the work; without it Reintersect runs as before. A named run never
+falls back to Reintersect. `circleRunModel` checks `agentHarnessesEnabled`, then the provider's
+connection, then picks the member's most recent model on that provider or the provider's
+subscription route. When any of that fails, the turn posts a reply naming the agent and the reason
+(`AgentRunAgentUnavailableError`: `not_enabled`, `not_connected`, `signed_out`, or
+`model_unavailable`) and records the `no_model` outcome with `failure_reason: "agent_unavailable"`
+([Analytics](#analytics)). The run conversation is created locked to that agent
+([Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents)). `React` accepts a unicode emoji,
 a standard shortcode or a usable custom emoji name (`reactionKeyFor`, `reactionKey.ts`); anything
 else is refused with feedback and not recorded.
 
@@ -690,7 +700,11 @@ turn or action id (`circleAgent/turnAnalytics.ts`):
   `checkBack`), `outcome` (now also `reaction`, `chat`, `pointer`, and `call` for a turn that
   scheduled a call), optional `failure_reason` and `model_provider`, `step_count`,
   `tool_call_count`, `connection_action_count`, `memory_write_count`, `mention_count`,
-  `duration_ms`, `connections_available`.
+  `duration_ms`, `connections_available`. A turn that planned a run also carries `agent_kind`
+  (`reintersect`, `claudeCode`, or `codex`). A run that named Claude Code or Codex and could not
+  start records `outcome: "no_model"` with `failure_reason: "agent_unavailable"` and
+  `agent_unavailable_reason` (`not_enabled`, `not_connected`, `signed_out`, or
+  `model_unavailable`).
 - `circle_agent_action_taken`, one per ledger row: `turn_id`, `post_id`, `trigger`, `toolkit_slug`
   (`memory` for memory writes, `bookmarks` for pins, `check_back` for check backs), `effect`,
   `status`.

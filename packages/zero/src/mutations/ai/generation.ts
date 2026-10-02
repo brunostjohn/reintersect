@@ -3,6 +3,7 @@ import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   CompactionSystemEventDataSchema,
+  ConversationTypeSchema,
   Cuid2Schema,
   ModelProviderSchema,
   ReasoningEffort,
@@ -12,6 +13,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
+import { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
 import { upsertMessageAttachments } from "./attachments.ts";
 import { ContinueGenerationArgsSchema, StartGenerationArgsSchema } from "./schemas.ts";
 import {
@@ -208,12 +210,20 @@ export const aiGenerationClientMutators = {
     Schema.Struct({
       id: Cuid2Schema,
       participantId: Schema.optional(Cuid2Schema),
+      conversationType: Schema.optional(ConversationTypeSchema),
       modelProvider: ModelProviderSchema,
       modelId: Schema.String,
       reasoningEffort: Schema.optional(ReasoningEffort),
     }),
     Effect.fn("ai.createConversation.client")(function* ({
-      args: { id, participantId, modelProvider, modelId, reasoningEffort },
+      args: {
+        id,
+        participantId,
+        conversationType = "reintersect",
+        modelProvider,
+        modelId,
+        reasoningEffort,
+      },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -223,11 +233,14 @@ export const aiGenerationClientMutators = {
 
       if (existing) return;
 
+      yield* guardAgentModel({ conversationType, modelProvider });
+
       yield* tx.mutate.memberAgentConversation.insert({
         id,
         memberId,
         organizationId: orgId,
         purpose: "chat",
+        conversationType,
         title: "New Chat",
         modelProvider,
         modelId,
@@ -255,6 +268,7 @@ export const aiGenerationClientMutators = {
         assistantEventId,
         participantId,
         startedAt,
+        conversationType: requestedType,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -296,6 +310,14 @@ export const aiGenerationClientMutators = {
           ),
       });
 
+      const conversationType = Option.match(conversation, {
+        onNone: () => requestedType ?? "reintersect",
+        onSome: (current) => current.conversationType,
+      });
+
+      yield* guardAgentLock({ conversationType, requested: requestedType });
+      yield* guardAgentModel({ conversationType, modelProvider });
+
       yield* Option.match(conversation, {
         onNone: () =>
           tx.mutate.memberAgentConversation.insert({
@@ -303,6 +325,7 @@ export const aiGenerationClientMutators = {
             memberId,
             organizationId: orgId,
             purpose: "chat",
+            conversationType,
             title: "New Chat",
             modelProvider,
             modelId,
@@ -475,6 +498,11 @@ export const aiGenerationClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      yield* guardCapability({
+        conversationType: conversation.conversationType,
+        capability: "regenerate",
+      });
+
       if (isGenerationActive(conversation, now)) {
         return yield* new GenerationInProgressException({
           message: "A generation is already running for this conversation.",
@@ -558,6 +586,11 @@ export const aiGenerationClientMutators = {
           )(builder.memberAgentConversation).one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* guardCapability({
+        conversationType: conversation.conversationType,
+        capability: "edit",
+      });
 
       if (isGenerationActive(conversation, now)) {
         return yield* new GenerationInProgressException({

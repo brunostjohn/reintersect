@@ -31,3 +31,15 @@
 <Story name="Narrow">
   <AgentReplyRunBlockStoryHost state="settled" live={false} narrow />
 </Story>
+
+<Story name="Claude Code run">
+  <AgentReplyRunBlockStoryHost state="settled" live={false} agent="claudeCode" />
+</Story>
+
+<Story name="Codex run">
+  <AgentReplyRunBlockStoryHost state="running" live={false} agent="codex" />
+</Story>
+
+<Story name="Claude Code run, narrow">
+  <AgentReplyRunBlockStoryHost state="settled" live={false} agent="claudeCode" narrow />
+</Story>

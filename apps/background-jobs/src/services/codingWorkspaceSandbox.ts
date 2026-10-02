@@ -1,13 +1,14 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
-import { PREVIEW_GATEWAY_PORT } from "@reintersect/effect/previewUrls";
+import { SANDBOX_EXPOSED_PORTS } from "@reintersect/effect/previewUrls";
 import {
   CurrentUser,
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option, Order, pipe, Ref } from "effect";
+import { markHarnessTasksLost } from "#ai/harness/activity/index";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import {
@@ -291,7 +292,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
       image,
       name: row.vercelSandboxName,
       networkPolicy: "allow-all",
-      ports: [PREVIEW_GATEWAY_PORT],
+      ports: SANDBOX_EXPOSED_PORTS,
     })
     .pipe(environmentFailure("reopen"));
   yield* wrapper.start.pipe(environmentFailure("start up"));
@@ -381,6 +382,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
           summary: REPOSITORY_SETUP_REBUILD_SUMMARY,
         },
       });
+      yield* markHarnessTasksLost(conversationId);
       yield* restoreRepositories(row.id, wrapper, setup);
       yield* appendConversationSystemEvent({
         conversationId,

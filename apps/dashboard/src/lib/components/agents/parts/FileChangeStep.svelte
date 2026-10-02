@@ -8,7 +8,7 @@
   import AgentDiffBlock from "./AgentDiffBlock.svelte";
   import ChainStep from "./ChainStep.svelte";
   import { getCodingToolPart } from "./codingActivity";
-  import { fileChangeHasHunks, fileChangePatch } from "./codingFileChanges";
+  import { fileChangeHasHunks, fileChangePatch, fileChangeSnippet } from "./codingFileChanges";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
   import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import PartActivity from "./PartActivity.svelte";
@@ -71,7 +71,9 @@
 
   useChainItemDetailPrefetch(() => ({ partIndex, active: needsDetail && detailIntent.active }));
 
-  const patch = $derived(fileChangePatch({ change, detail: getCodingToolPart(detail.part) }));
+  const codingDetail = $derived(getCodingToolPart(detail.part));
+  const patch = $derived(fileChangePatch({ change, detail: codingDetail }));
+  const snippet = $derived(fileChangeSnippet({ change, detail: codingDetail }));
   const detailLoading = $derived(detail.status === "loading");
   const detailFailed = $derived(detail.status === "error");
   const open = $derived(wantOpen && !(detailLoading || detailFailed));
@@ -87,6 +89,7 @@
       path={change.path}
       additions={change.additions}
       deletions={change.deletions}
+      lineNumbers={!snippet}
     />
   {/if}
 {/snippet}

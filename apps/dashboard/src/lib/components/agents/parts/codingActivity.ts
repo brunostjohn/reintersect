@@ -12,7 +12,11 @@ import { Option } from "effect";
 
 export { CODING_TOOL_NAMES, RETIRED_CODING_TOOL_NAMES, type RetiredCodingToolName };
 
-export type CodingToolName = ActiveCodingToolName | RetiredCodingToolName;
+export const PSEUDO_CODING_TOOL_NAMES = ["WriteFile"] as const;
+
+export type PseudoCodingToolName = (typeof PSEUDO_CODING_TOOL_NAMES)[number];
+
+export type CodingToolName = ActiveCodingToolName | RetiredCodingToolName | PseudoCodingToolName;
 export type CodingToolState =
   | "input-streaming"
   | "input-available"
@@ -30,6 +34,7 @@ export interface CodingToolPartShape {
   output?: unknown;
   errorText?: string;
   preliminary?: boolean;
+  stopped?: boolean;
 }
 
 export type CodingToolPart = CodingToolPartShape;
@@ -83,6 +88,7 @@ export interface CommandOutput {
   omittedBytes?: number;
   omittedLines?: number;
   modelOutputTruncated?: boolean;
+  detached?: boolean;
 }
 
 export interface CommitFile {
@@ -337,7 +343,11 @@ export const getCodingToolError = (part: CodingToolPart): CodingToolError | unde
   }
 };
 
-const CODING_TOOL_NAME_SET = new Set<string>([...CODING_TOOL_NAMES, ...RETIRED_CODING_TOOL_NAMES]);
+const CODING_TOOL_NAME_SET = new Set<string>([
+  ...CODING_TOOL_NAMES,
+  ...RETIRED_CODING_TOOL_NAMES,
+  ...PSEUDO_CODING_TOOL_NAMES,
+]);
 
 export const getCodingToolPart = (
   part: { type: string } | undefined,

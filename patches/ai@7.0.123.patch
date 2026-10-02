@@ -1,0 +1,96 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 708ad390ee52de5f510889656d70841570115e02..20e0fc1c5028d008692659480c29ed4540588fab 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -2073,6 +2073,8 @@ type ReasoningUIPart = {
+    * The provider metadata.
+    */
+   providerMetadata?: ProviderMetadata;
++  startedAt?: number;
++  finishedAt?: number;
+ };
+ /**
+  * A source part of a message.
+@@ -2159,6 +2161,7 @@ type ReasoningFileUIPart = {
+  */
+ type StepStartUIPart = {
+   type: 'step-start';
++  startedAt?: number;
+ };
+ type DataUIPart<DATA_TYPES extends UIDataTypes> = ValueOf<{ [NAME in keyof DATA_TYPES & string]: {
+   type: `data-${NAME}`;
+diff --git a/dist/index.js b/dist/index.js
+index 4724448f9971b760a97b59c5f51417139bb1cb65..1d1e0a64c640da8b0e24ae86bce277d0e651ef2a 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6671,7 +6671,8 @@ function processUIMessageStream({ stream, messageMetadataSchema, dataPartSchemas
+ 						id: chunk.id,
+ 						text: "",
+ 						providerMetadata: chunk.providerMetadata,
+-						state: "streaming"
++						state: "streaming",
++						startedAt: Date.now()
+ 					};
+ 					state.activeReasoningParts[chunk.id] = reasoningPart;
+ 					state.message.parts.push(reasoningPart);
+@@ -6699,6 +6700,7 @@ function processUIMessageStream({ stream, messageMetadataSchema, dataPartSchemas
+ 					});
+ 					reasoningPart.providerMetadata = chunk.providerMetadata ?? reasoningPart.providerMetadata;
+ 					reasoningPart.state = "done";
++					reasoningPart.finishedAt = Date.now();
+ 					delete state.activeReasoningParts[chunk.id];
+ 					write();
+ 					break;
+@@ -6939,7 +6941,7 @@ function processUIMessageStream({ stream, messageMetadataSchema, dataPartSchemas
+ 					break;
+ 				}
+ 				case "start-step":
+-					state.message.parts.push({ type: "step-start" });
++					state.message.parts.push({ type: "step-start", startedAt: Date.now() });
+ 					break;
+ 				case "finish-step": break;
+ 				case "reset-step": {
+@@ -6954,7 +6956,19 @@ function processUIMessageStream({ stream, messageMetadataSchema, dataPartSchemas
+ 					break;
+ 				}
+ 				case "start":
+-					if (chunk.messageId != null) state.message.id = chunk.messageId;
++					if (chunk.messageId != null) {
++						if (chunk.messageId !== state.message.id && state.message.parts.length > 0) {
++							state.message = {
++								id: chunk.messageId,
++								metadata: void 0,
++								role: "assistant",
++								parts: []
++							};
++							state.activeTextParts = createIdMap();
++							state.activeReasoningParts = createIdMap();
++							state.partialToolCalls = createIdMap();
++						} else state.message.id = chunk.messageId;
++					}
+ 					await updateMessageMetadata(chunk.messageMetadata);
+ 					if (chunk.messageId != null || chunk.messageMetadata != null) write({ updateStatus: false });
+ 					break;
+@@ -10782,7 +10796,9 @@ const uiMessagesSchema = lazySchema(() => {
+ 				id: z.string().optional(),
+ 				text: z.string(),
+ 				state: z.enum(["streaming", "done"]).optional(),
+-				providerMetadata: providerMetadataSchema.optional()
++				providerMetadata: providerMetadataSchema.optional(),
++				startedAt: z.number().optional(),
++				finishedAt: z.number().optional()
+ 			}),
+ 			z.object({
+ 				type: z.literal("custom"),
+@@ -10818,7 +10834,10 @@ const uiMessagesSchema = lazySchema(() => {
+ 				url: z.string(),
+ 				providerMetadata: providerMetadataSchema.optional()
+ 			}),
+-			z.object({ type: z.literal("step-start") }),
++			z.object({
++				type: z.literal("step-start"),
++				startedAt: z.number().optional()
++			}),
+ 			z.object({
+ 				type: z.string().startsWith("data-"),
+ 				id: z.string().optional(),

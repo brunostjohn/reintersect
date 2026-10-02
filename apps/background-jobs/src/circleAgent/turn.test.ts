@@ -244,7 +244,8 @@ const harness = (options: HarnessOptions = {}) =>
     });
     const writesLayer = Layer.succeed(CircleAgentWrites, {
       postReply: ({ turn, content }) => recordWrite("postReply", content, turn.agentReplyId),
-      startRun: ({ turn, brief }) => recordWrite("startRun", brief, turn.agentReplyId),
+      startRun: ({ turn, brief, agent }) =>
+        recordWrite("startRun", { brief, agent }, turn.agentReplyId),
       startDecision: ({ turn }) =>
         recordWrite("startDecision", null, turn.agentReplyId).pipe(Effect.as(turn.decisionRunId)),
       react: ({ turn, key }) => recordWrite("react", key, turn.agentReplyId),
@@ -664,6 +665,7 @@ describe("runCircleAgentTurn replays a persisted plan", () => {
             CircleAgentChoice.StartRun({
               acknowledgement: "Starting a run to draft the timeline.",
               brief: "Draft the incident timeline from this thread.",
+              agent: "codex",
             }),
           ),
         });
@@ -678,6 +680,7 @@ describe("runCircleAgentTurn replays a persisted plan", () => {
           kind: "run",
           acknowledgement: "Starting a run to draft the timeline.",
           brief: "Draft the incident timeline from this thread.",
+          agent: "codex",
         });
 
         yield* h.run(payload);
@@ -688,6 +691,12 @@ describe("runCircleAgentTurn replays a persisted plan", () => {
         expect(turn).toMatchObject({ status: "completed", outcome: "run" });
         expect(countOf(yield* h.steps, "runModel")).toBe(1);
         expect(methodsOf(writes)).toEqual(["startRun", "postReply", "startRun", "postReply"]);
+        expect(writes[2]?.text).toBe(
+          JSON.stringify({
+            brief: "Draft the incident timeline from this thread.",
+            agent: "codex",
+          }),
+        );
         expect(writes[3]?.text).toContain("agentBlock");
         expect(writes[3]?.text).toContain(turn.runConversationId);
       }).pipe(Effect.provide(testLayer)),

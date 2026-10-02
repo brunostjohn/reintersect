@@ -1,26 +1,40 @@
-import type { Context, ToolApprovalResponse } from "@ai-sdk/provider-utils";
-import type { AgentCallParameters, AgentStreamParameters, ToolSet } from "ai";
+import type { Context } from "@ai-sdk/provider-utils";
+import type { AgentStreamParameters, ToolSet } from "ai";
 import type { HarnessAgentCallExtensions } from "#ai/vercelSdk/types";
 import {
   HarnessAgent as BaseHarnessAgent,
   type HarnessAgentAdapter,
-  type HarnessAgentContinueTurnState,
-  type HarnessAgentResumeSessionState,
   type HarnessAgentSettings,
   type HarnessAllTools,
 } from "@ai-sdk/harness/agent";
-import { Effect, Option } from "effect";
+import { Deferred, Effect, Exit, Option } from "effect";
 import { checkForAIErrorAndReturnTheRightCause } from "#ai/vercelSdk/errorCleanup";
 import { HarnessAgentSession } from "#ai/vercelSdk/harnessAgentSession";
 import { streamTextResultToEffect } from "#ai/vercelSdk/streamTextResultToEffect";
 import {
-  AIHarnessAgentContinueGenerateErrorCause,
   AIHarnessAgentContinueStreamErrorCause,
   AIHarnessAgentCreateSessionErrorCause,
-  AIHarnessAgentGenerateErrorCause,
+  AIHarnessAgentSteerErrorCause,
   AIHarnessAgentStreamErrorCause,
   AiGenerationError,
 } from "#errors/index";
+
+type ContinueOptions = Omit<
+  Parameters<BaseHarnessAgent["continueStream"]>[0],
+  "session" | "abortSignal"
+> & { readonly session: HarnessAgentSession };
+
+const scopeAbortSignal = Effect.gen(function* () {
+  const signal = yield* Deferred.make<AbortSignal>();
+
+  yield* Effect.forkScoped(
+    Effect.async<never>((_resume, abortSignal) => {
+      Deferred.unsafeDone(signal, Exit.succeed(abortSignal));
+    }),
+  );
+
+  return yield* Deferred.await(signal);
+});
 
 export class HarnessAgent<
   THarness extends HarnessAgentAdapter<any> = HarnessAgentAdapter,
@@ -29,7 +43,7 @@ export class HarnessAgent<
 > {
   #harnessAgent: BaseHarnessAgent<THarness, TUserTools, RUNTIME_CONTEXT>;
 
-  constructor(settings: HarnessAgentSettings<THarness, TUserTools>) {
+  constructor(settings: HarnessAgentSettings<THarness, TUserTools, RUNTIME_CONTEXT>) {
     this.#harnessAgent = new BaseHarnessAgent<THarness, TUserTools, RUNTIME_CONTEXT>(settings);
   }
 
@@ -49,36 +63,18 @@ export class HarnessAgent<
     return this.#harnessAgent.tools;
   }
 
-  createSession(options?: {
-    /**
-     * Optional stable identifier for the underlying sandbox/session.
-     * When omitted the agent generates one. Supply the original
-     * `session.sessionId` together with `resumeFrom` to reattach a
-     * previously ended session across processes.
-     */
-    sessionId?: string;
-    /**
-     * Resume payload returned by a prior `session.detach()` or
-     * `session.stop()`. Must be accompanied by the original `sessionId`; the
-     * framework validates it against `harness.lifecycleStateSchema` before
-     * handing it to the adapter.
-     */
-    resumeFrom?: HarnessAgentResumeSessionState;
-    /**
-     * Continuation payload returned by a prior `session.suspendTurn()`. Must be
-     * accompanied by the original `sessionId`; the framework validates it before
-     * handing it to the adapter.
-     */
-    continueFrom?: HarnessAgentContinueTurnState;
-  }) {
+  createSession(
+    options?: Omit<
+      NonNullable<
+        Parameters<BaseHarnessAgent<THarness, TUserTools, RUNTIME_CONTEXT>["createSession"]>[0]
+      >,
+      "abortSignal"
+    >,
+  ) {
     const harnessAgent = this.#harnessAgent;
 
     return Effect.tryPromise({
-      try: (signal) =>
-        harnessAgent.createSession({
-          ...options,
-          abortSignal: signal,
-        }),
+      try: (abortSignal) => harnessAgent.createSession({ ...options, abortSignal }),
       catch: (error) =>
         new AiGenerationError({
           cause: checkForAIErrorAndReturnTheRightCause(
@@ -90,34 +86,9 @@ export class HarnessAgent<
           ),
         }),
     }).pipe(
-      Effect.andThen((s) => new HarnessAgentSession(s)),
+      Effect.map((session) => new HarnessAgentSession(session)),
       Effect.withSpan("ai.harnessAgent.createSession"),
     );
-  }
-
-  generate(
-    options: AgentCallParameters<never, HarnessAllTools<THarness, TUserTools>, RUNTIME_CONTEXT> &
-      HarnessAgentCallExtensions,
-  ) {
-    const harnessAgent = this.#harnessAgent;
-
-    return Effect.tryPromise({
-      try: (signal) =>
-        harnessAgent.generate({
-          abortSignal: signal,
-          ...options,
-        }),
-      catch: (error) =>
-        new AiGenerationError({
-          cause: checkForAIErrorAndReturnTheRightCause(
-            error,
-            new AIHarnessAgentGenerateErrorCause({
-              message: "Failed to generate",
-              originalError: Option.some(error),
-            }),
-          ),
-        }),
-    }).pipe(Effect.withSpan("ai.harnessAgent.generate"));
   }
 
   stream(
@@ -126,80 +97,69 @@ export class HarnessAgent<
   ) {
     const harnessAgent = this.#harnessAgent;
 
-    return Effect.tryPromise({
-      try: (signal) =>
-        harnessAgent.stream({
-          ...options,
-          abortSignal: signal,
-        }),
-      catch: (error) =>
-        new AiGenerationError({
-          cause: checkForAIErrorAndReturnTheRightCause(
-            error,
-            new AIHarnessAgentStreamErrorCause({
-              message: "Failed to stream",
-              originalError: Option.some(error),
-            }),
-          ),
-        }),
-    }).pipe(
-      Effect.andThen((r) => streamTextResultToEffect(r)),
-      Effect.withSpan("ai.harnessAgent.stream"),
-    );
+    return Effect.flatMap(scopeAbortSignal, (turnSignal) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          harnessAgent.stream({
+            ...options,
+            session: options.session.__session,
+            abortSignal: AbortSignal.any([turnSignal, signal]),
+          }),
+        catch: (error) =>
+          new AiGenerationError({
+            cause: checkForAIErrorAndReturnTheRightCause(
+              error,
+              new AIHarnessAgentStreamErrorCause({
+                message: "Failed to stream",
+                originalError: Option.some(error),
+              }),
+            ),
+          }),
+      }),
+    ).pipe(Effect.map(streamTextResultToEffect), Effect.withSpan("ai.harnessAgent.stream"));
   }
 
-  continueGenerate(options: {
-    session: HarnessAgentSession;
-    toolApprovalContinuations?: readonly ToolApprovalResponse[];
-  }) {
+  continueStream(options: ContinueOptions) {
+    const harnessAgent = this.#harnessAgent;
+
+    return Effect.flatMap(scopeAbortSignal, (turnSignal) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          harnessAgent.continueStream({
+            ...options,
+            session: options.session.__session,
+            abortSignal: AbortSignal.any([turnSignal, signal]),
+          }),
+        catch: (error) =>
+          new AiGenerationError({
+            cause: checkForAIErrorAndReturnTheRightCause(
+              error,
+              new AIHarnessAgentContinueStreamErrorCause({
+                message: "Failed to continue stream",
+                originalError: Option.some(error),
+              }),
+            ),
+          }),
+      }),
+    ).pipe(Effect.map(streamTextResultToEffect), Effect.withSpan("ai.harnessAgent.continueStream"));
+  }
+
+  steer(options: { readonly session: HarnessAgentSession; readonly text: string }) {
     const harnessAgent = this.#harnessAgent;
 
     return Effect.tryPromise({
-      try: (signal) =>
-        harnessAgent.continueGenerate({
-          ...options,
-          abortSignal: signal,
-          session: options.session.__session,
-        }),
+      try: () =>
+        harnessAgent.experimental_steer({ session: options.session.__session, text: options.text }),
       catch: (error) =>
         new AiGenerationError({
           cause: checkForAIErrorAndReturnTheRightCause(
             error,
-            new AIHarnessAgentContinueGenerateErrorCause({
-              message: "Failed to continue generate",
+            new AIHarnessAgentSteerErrorCause({
+              message: "Failed to steer the running turn",
               originalError: Option.some(error),
             }),
           ),
         }),
-    }).pipe(Effect.withSpan("ai.harnessAgent.continueGenerate"));
-  }
-
-  continueStream(options: {
-    session: HarnessAgentSession;
-    toolApprovalContinuations?: readonly ToolApprovalResponse[];
-  }) {
-    const harnessAgent = this.#harnessAgent;
-
-    return Effect.tryPromise({
-      try: (signal) =>
-        harnessAgent.continueStream({
-          ...options,
-          session: options.session.__session,
-          abortSignal: signal,
-        }),
-      catch: (error) =>
-        new AiGenerationError({
-          cause: checkForAIErrorAndReturnTheRightCause(
-            error,
-            new AIHarnessAgentContinueStreamErrorCause({
-              message: "Failed to continue stream",
-              originalError: Option.some(error),
-            }),
-          ),
-        }),
-    }).pipe(
-      Effect.andThen((r) => streamTextResultToEffect(r)),
-      Effect.withSpan("ai.harnessAgent.continueStream"),
-    );
+    }).pipe(Effect.withSpan("ai.harnessAgent.steer"));
   }
 }

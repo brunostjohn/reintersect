@@ -134,7 +134,6 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
       modelProvider: "OpenAICodex",
       modelId: "gpt-5.5",
       hasMultipleParticipants: true,
-      harnessState: { resumeToken: "harness-session" },
       eventCount: eventCount ?? 3,
       messageCount: 2,
       lastRespondedById: FABIA_MEMBER_ID,
@@ -334,7 +333,6 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(copy.memberId).toBe(FABIA_MEMBER_ID);
         expect(copy.title).toBe("Copy of Quarterly digest");
         expect(copy.copiedFromId).toBe(source.conversationId);
-        expect(copy.harnessState).toBeNull();
         expect(copy.hasMultipleParticipants).toBe(true);
         expect(copy.eventCount).toBe(3);
         expect(copy.messageCount).toBe(2);

@@ -11,6 +11,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { resolveAppendPosition } from "#mutations/position";
+import { guardAgentModel, guardCapability } from "./agentLock.ts";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   isGenerationActive,
@@ -42,6 +43,11 @@ export const guardCompactable = Effect.fn("ai.compaction.guardCompactable")(func
   const tx = yield* TransactionService;
 
   const conversation = yield* writableConversation(conversationId, memberId);
+
+  yield* guardCapability({
+    conversationType: conversation.conversationType,
+    capability: "compact",
+  });
 
   if (isGenerationActive(conversation, now)) {
     return yield* new GenerationInProgressException({
@@ -165,7 +171,14 @@ export const aiCompactionClientMutators = {
   compactConversation: defineEffectMutator(
     CompactConversationArgsSchema,
     Effect.fn("ai.compactConversation.client")(function* ({
-      args: { conversationId, systemEventId, eventId, participantId, queuedMessageId },
+      args: {
+        conversationId,
+        systemEventId,
+        eventId,
+        participantId,
+        modelProvider,
+        queuedMessageId,
+      },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -178,6 +191,8 @@ export const aiCompactionClientMutators = {
       if (existing) return;
 
       const conversation = yield* guardCompactable({ conversationId, memberId, now });
+
+      yield* guardAgentModel({ conversationType: conversation.conversationType, modelProvider });
 
       yield* Effect.transposeMapOption(Option.fromNullable(queuedMessageId), (rowId) =>
         consumeBankedCompaction({ conversationId, queuedMessageId: rowId, now }),
@@ -211,7 +226,12 @@ export const aiCompactionClientMutators = {
 
       if (existing) return;
 
-      yield* writableConversation(conversationId, memberId);
+      const conversation = yield* writableConversation(conversationId, memberId);
+
+      yield* guardCapability({
+        conversationType: conversation.conversationType,
+        capability: "compact",
+      });
 
       const lastPosition = yield* lastPendingQueuedPosition(conversationId);
 

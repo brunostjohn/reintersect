@@ -1,4 +1,9 @@
-import type { AgentQueuedMessageKind, ModelProvider, ReasoningEffort } from "@reintersect/database";
+import type {
+  AgentQueuedMessageKind,
+  ConversationType,
+  ModelProvider,
+  ReasoningEffort,
+} from "@reintersect/database";
 import type { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { createId } from "@paralleldrive/cuid2";
 import {
@@ -27,6 +32,7 @@ export interface DispatchDrainOptions {
   };
   readonly conversation: {
     readonly memberId: string;
+    readonly conversationType: ConversationType;
     readonly modelProvider: ModelProvider;
     readonly modelId: string;
     readonly reasoningEffort: ReasoningEffort | null;
@@ -123,6 +129,7 @@ export const dispatchDrainCompaction = Effect.fn("messageQueue.dispatchDrainComp
         chatId: conversationId,
         memberId: row.authorId,
         systemEventId: begun.systemEventId,
+        conversationType: conversation.conversationType,
         modelProvider: conversation.modelProvider,
         modelId: conversation.modelId,
         reasoningEffort: conversation.reasoningEffort ?? undefined,

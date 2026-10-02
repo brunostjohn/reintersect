@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_VARIANTS,
   createConnectionPart,
+  HARNESS_PENDING_MULTI_SELECT_PART,
   multiChoicePart,
   pendingChoiceMessage,
   pendingConnectMessage,
@@ -828,6 +829,17 @@ describe("connector and client tool previews", () => {
     expect(previewTool({ ...part, output: { answers: [] } }).input).toStrictEqual({
       questions: [{}],
     });
+  });
+
+  it("keeps whether a pending question takes several replies", () => {
+    const projected = previewTool(HARNESS_PENDING_MULTI_SELECT_PART);
+
+    expect(projected).toStrictEqual({ ...HARNESS_PENDING_MULTI_SELECT_PART, hasDetail: false });
+    expect(
+      (projected.input as { questions: { multiSelect?: boolean }[] }).questions.map(
+        ({ multiSelect }) => multiSelect,
+      ),
+    ).toStrictEqual([undefined, true]);
   });
 
   it("keeps the question count and drops the answers once answered", () => {

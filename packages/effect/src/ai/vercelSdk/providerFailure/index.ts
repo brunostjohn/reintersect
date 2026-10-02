@@ -1,6 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
-import type { AIProviderCause, AiGenerationCause } from "#errors/index";
-import { Duration, Match, Option } from "effect";
+import type { AiGenerationCause } from "#errors/index";
+import { Duration, Match, Option, Schema } from "effect";
+import { AIProviderCause } from "#errors/index";
 import { classifyAnthropicFailure } from "./anthropic";
 import { classifyCodexFailure } from "./codex";
 import { readProviderFailure } from "./types";
@@ -37,9 +38,13 @@ export const classifyGenerationCause = ({
   provider,
   now,
 }: ClassifyGenerationCauseOptions): Option.Option<AIProviderCause> =>
-  Option.fromNullable(
-    "originalError" in cause ? Option.getOrUndefined(cause.originalError) : undefined,
-  ).pipe(Option.flatMap((error) => classifyProviderFailure({ error, provider, now })));
+  Option.liftPredicate(cause, Schema.is(AIProviderCause)).pipe(
+    Option.orElse(() =>
+      Option.fromNullable(
+        "originalError" in cause ? Option.getOrUndefined(cause.originalError) : undefined,
+      ).pipe(Option.flatMap((error) => classifyProviderFailure({ error, provider, now }))),
+    ),
+  );
 
 export const providerFailureRetryDelay = (
   cause: AIProviderCause,

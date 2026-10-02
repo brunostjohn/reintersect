@@ -1,4 +1,5 @@
 import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
+import type { ConversationType } from "@reintersect/database/browser";
 import type { ComponentProps } from "svelte";
 import type {
   AgentEventRow,
@@ -7,6 +8,7 @@ import type {
 } from "$lib/components/agents/model";
 import type { TurnView } from "$lib/components/agents/turns";
 import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssistantMessageActions from "$lib/components/agents/messages/AssistantMessageActions.svelte";
@@ -101,6 +103,7 @@ interface RenderActionsOptions {
   feedback?: { id: string; rating: "Up" | "Down"; reason: string | null };
   reactions?: MessageReaction[];
   loadedRows?: readonly AgentEventRow[];
+  conversationType?: ConversationType;
 }
 
 const messageFixture = ({ feedback, reactions }: RenderActionsOptions): AssistantMessageRow => ({
@@ -141,6 +144,7 @@ const renderActions = (options: RenderActionsOptions) => {
     conversationId,
     reactionsEnabled = false,
     loadedRows,
+    conversationType = "reintersect",
   } = options;
 
   return render(AssistantMessageActions, {
@@ -153,6 +157,7 @@ const renderActions = (options: RenderActionsOptions) => {
         turnRewrite: { regenerate: onRegenerate },
         conversationId,
         reactionsEnabled,
+        capabilities: AGENT_CAPABILITIES[conversationType],
       },
       turn: turnFixture(options),
       message: messageFixture(options),
@@ -191,6 +196,16 @@ describe("AssistantMessageActions", () => {
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
   });
+
+  it.each(["claudeCode", "codex"] as const)(
+    "withholds regenerate from a %s conversation",
+    (type) => {
+      renderActions({ conversationType: type });
+
+      expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
+    },
+  );
 
   it("withholds regenerate until the turn has settled", () => {
     renderActions({ turnSettled: false, settled: false });

@@ -44,6 +44,7 @@
   const conversations = ROWS.map((row) => ({
     id: row.id,
     title: row.title,
+    conversationType: "reintersect",
     memberId: SESSION.memberId,
     organizationId: SESSION.orgId,
     hasError: false,

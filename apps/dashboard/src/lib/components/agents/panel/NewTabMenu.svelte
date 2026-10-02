@@ -5,7 +5,6 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import Shortcut from "$lib/components/Shortcut.svelte";
-  import { PANEL_TAB_KIND_LIST } from "./tabKinds.ts";
 
   interface Props {
     core: Pick<ConversationCore, "canWrite">;
@@ -17,9 +16,7 @@
 
   const isPhone = new IsPhone();
 
-  const kinds = $derived(
-    PANEL_TAB_KIND_LIST.filter((kind) => !kind.requiresWrite || core.canWrite),
-  );
+  const kinds = $derived(panel.menuKinds.filter((kind) => !kind.requiresWrite || core.canWrite));
   const triggerClass = $derived(
     cn(
       "size-8 shrink-0 rounded-md p-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0",
@@ -58,12 +55,12 @@
     >
       {#each kinds as kind (kind.kind)}
         <DropdownContextMenu.Item
-          disabled={!panel.canAddTerminal}
+          disabled={!panel.canAdd(kind.kind)}
           onSelect={() => panel.addTab(kind.kind)}
         >
           <kind.icon class="mr-2 size-4" />
           <span>{kind.label}</span>
-          {#if !isPhone.current}
+          {#if kind.shortcut && !isPhone.current}
             <DropdownContextMenu.Shortcut class="pl-6">
               <Shortcut
                 ctrl={kind.shortcut.ctrl}

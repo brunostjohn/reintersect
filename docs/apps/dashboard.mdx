@@ -1554,9 +1554,13 @@ Tabs are server state. `ConversationPanelState` reads `queries.panelTabs.forConv
 (the caller's own rows, ordered by `position`, then `id`) and writes through the `panelTab`
 mutators: `add`, `rename`, `remove`, and `reorder`. Positions are fractional-index keys, so a
 reorder writes one row. A member can hold at most `PANEL_TAB_LIMIT` (8) tabs per conversation;
-the mutator enforces it and the "+" menu disables Terminal at the limit. Terminal tabs need write
-access, so a read-only share sees no Terminal item and an empty state that asks for edit access.
-New tabs are titled "Terminal", then the lowest free "Terminal N".
+the mutator enforces it and the "+" menu disables its items at the limit. The menu lists the
+`MENU_PANEL_TAB_KINDS` the conversation's agent supports: Terminal, and Activity unless the agent
+lacks the `activity` capability. Terminal tabs need write access, so a read-only share sees no
+Terminal item and an empty state that asks for edit access. New tabs are titled "Terminal", then
+the lowest free "Terminal N". `subagent` and `commandTerminal` tabs never appear in the menu; they
+open from activity rows (see
+[Claude Code and Codex in the dashboard](#claude-code-and-codex-in-the-dashboard)).
 
 `PanelTabStrip` is an ARIA tablist ("Panel tabs") with roving focus: arrow keys, Home, and End
 move between tabs, Delete closes, F2 or a double-click renames inline, and a middle click closes.
@@ -1628,9 +1632,265 @@ waking state.
 | `agents/panel/terminal/interactiveTerminalSession.svelte.ts` | xterm lifecycle, fit, theme, sticky Ctrl, connection phases. |
 | `agents/panel/terminal/terminalConnection.ts`, `terminalFrames.ts` | WebSocket transport, keepalive, close-code classification, retry schedules. |
 | `agents/panel/terminal/TerminalKeyBar.svelte` | Phone key bar. |
+| `agents/panel/activity/ActivityTab.svelte`, `ActivityTaskRow.svelte`, `SubagentTab.svelte`, `subagentTranscript.ts`, `TaskOutputLog.svelte` | Activity tab, its rows, the subagent transcript tab and the fold of its task parts, and in-place task output. |
+| `agents/panel/activity/taskChunkConnection.ts`, `taskChunkFeed.svelte.ts` | Paging and polling of the task chunk routes. |
+| `agents/panel/terminal/CommandTerminalTab.svelte`, `commandTerminalSession.svelte.ts`, `commandTerminalConnection.ts` | Terminal attached to a running interactive command. |
+| `agents/panel/panelTabOpening.ts`, `tabTitles.ts`, `commandTerminal.ts` | Dedupe, limit, and least recently used replacement for programmatic tabs; tab titles; `canAttachCommandTerminal`. |
 
 Paths are relative to `src/lib/components`. E2E coverage lives in
 `e2e/authenticated/agents/panel.spec.ts` and `panelPhone.spec.ts`; neither needs a sandbox.
+
+## Claude Code and Codex in the dashboard
+
+A conversation's agent comes from `MemberAgentConversation.conversationType`. `ConversationRecord`
+(`conversation/conversationRecord.svelte.ts`) owns the gating: it derives `conversationType`,
+`agentLocked`, and `capabilities` from the conversation row, and `ConversationCore` exposes the
+same three through getters that delegate to it, so every surface reads one answer.
+
+- `conversationType` is the row's type once the row is ready. Before that it is the session's
+  agent override (the picker's choice), or `reintersect`.
+- `agentLocked` is true once the row is ready or the session has created the conversation.
+- `capabilities` is `AGENT_CAPABILITIES[conversationType]` while the type is known: the agent is
+  locked, or the conversation is new and has no id yet. While an existing conversation's row is
+  still loading it is `UNKNOWN_AGENT_CAPABILITIES`, which turns everything off except `steer`, so
+  a control never appears and then disappears when the row arrives.
+- A session model override applies only when the agent can run its provider
+  (`conversationTypeAllowsProvider`); otherwise the record falls back to the row's model.
+
+The runtime behind it is described in
+[AI: Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents). Every surface below
+follows one rule: an option the agent does not support is hidden, never shown disabled.
+
+### Agent picker and lock
+
+`BottomAccessories.svelte` places the agent control left of the model menu, behind the
+`agent-harnesses` flag (on in development). `agentControl` (`agents/composer/agentKind.ts`) decides
+what it is: `AgentPicker` for a new conversation while the flag is on, the non-interactive
+`AgentLabel` once a conversation exists (also for any Claude Code or Codex conversation when the flag
+is off), and nothing for a Reintersect conversation with the flag off. The label is a tooltip
+trigger saying the agent cannot change; in a narrow composer it shows only the agent's icon and
+keeps the name for screen readers. `AgentMenu` lists the ready agents, then a Connect or Reconnect
+entry for each CLI whose subscription is missing or stale, which opens `ConnectProviderDialog` and
+selects that agent once the connection is ready.
+
+The last pick is remembered per user under `reintersect::preferences::agent-kind::<userId>`
+(`LastAgentKindStore` in `src/lib/preferences/agentModel.svelte.ts`) and falls back to Reintersect
+when the remembered agent is not ready. The model is remembered per agent:
+`reintersect::preferences::agent-model::<userId>` for Reintersect as before, with a
+`::claudeCode` or `::codex` suffix for the others. For a locked conversation `ModelSelector` lists
+only the locked provider's models and drops its provider icon, and `useModelProviderGate` is told
+the locked agent, so a member without that provider's connection, including a reader of a shared
+conversation, sees `missingForAgent` in `NoModelProvider` instead of the composer. The execute
+dialog offers the same agent choice when the flag is on; alt-click Execute uses the remembered agent
+and names it in its label; Run again keeps the run's agent; conversation list rows and run cards show
+an `AgentKindChip` for Claude Code and Codex conversations.
+
+Capabilities remove controls rather than disabling them: `/compact` leaves the slash menu without
+`compact`, the edit action and `canRegenerateMessage` need `edit` and `regenerate`, Make a copy
+leaves the conversation menu without `copy`, and the Activity tab needs `activity`. A turn whose
+earlier session cannot be restored shows the `session-unrecoverable` card with Start fresh session
+(see [AI: Recovery](/architecture/ai#recovery)).
+
+### Harness steps in the transcript
+
+Claude Code and Codex parts are persisted under the CLI's tool names. The database fold
+(`@reintersect/database/agentTranscript`) decides which of them are visible. It hides the CLI's
+bookkeeping (`HARNESS_QUIET_TOOL_NAMES`: `ToolSearch`, `TaskOutput`, `TaskStop`, `EnterPlanMode`,
+the MCP resource tools, `RefreshMcpTools`, and `WaitForMcpServers`), a `read` of Claude's own task
+output or tool result files under `/tmp/claude-…/`, a Codex `fileChange` already covered by an
+earlier `apply_patch`, task tools whose output carries no task list, and reads and file changes
+while their input is still streaming. A collapsed row holds the slim preview the fold projects; the
+full part loads as the item's detail when the row opens. The rules and the preview shapes are
+under [Harness parts in the transcript](/packages/database#harness-parts-in-the-transcript).
+
+The dashboard maps each visible item, after the fold, onto the shapes the chain already renders.
+`normalizeHarnessItem` (`agents/harness/harnessItems.ts`) is a per-item normaliser: it takes either
+a slim preview or a full part and returns the canonical view parts for it. Those are the coding
+shapes the chain already renders (`tool-ReadFile`, `tool-SearchFiles`, `tool-ListFiles`,
+`tool-RunCommand`, `tool-CreateFile`, `tool-EditFile`, `tool-DeleteFile`, and `tool-TodoWrite`),
+the dashboard-only `tool-WriteFile` for Claude's `write`, or the dashboard-only `harness-step`. One
+item can become several view parts (a shell command that reads three files) or none. View parts
+are never persisted, so fields that only make sense on screen (`stopped`, `detached`, file change
+previews) reach the canonical leaves. A part that is not a harness tool comes back unchanged. Only
+Claude Code and Codex conversations go through it (`isHarnessConversation`), so a name the fold
+classifies for every agent, such as `tool-webSearch`, is only reshaped for a harness conversation.
+
+The normaliser reaches the segment rows in two places:
+
+- **Collapsed and live rows.** `ChainSegmentRow` passes `ChainSegmentItems` a `harness` prop,
+  `{ live: turn.turnActive, toolTiming: turn.toolTiming }`, for a harness conversation and nothing
+  otherwise. With it, `ChainSegmentItems` runs `harnessChainItems(items, { ...harness, fullParts })`
+  before any grouping: each item is normalised from the full part a live turn holds, or from its
+  preview once the part is persisted. Without the prop the items pass through untouched, which is
+  the Reintersect path.
+- **Expanded rows.** `ItemDetailScope` (`parts/itemDetail/types.ts`) has an optional
+  `project: (part) => part`, and `ChainSegmentRow` sets it to `projectHarnessDetail(harness)`.
+  `useChainItemDetail` applies it to whatever part it resolves, a live part, the Zero detail, or a
+  retained part, and returns the item's first view part. So `CommandActivity`, `FileChangeStep`,
+  `CodingToolActivity`, and the harness steps receive a canonical full part without knowing the
+  conversation is a harness one.
+
+The view parts have their own types. `AllParts`, `ChainPart`, and `IndexedChainPart`
+(`parts/types.ts`) describe stored parts and stay assignable to the database's `TranscriptPart`,
+so they are what the fold, previews, and live items take. `ViewPart`, `ViewChainPart`, and
+`IndexedViewChainPart` add the dashboard-only `harness-step` and `tool-WriteFile` parts and are
+used only after normalisation: the row grouping (`chainGroups.ts`, `subagentGroups.ts`),
+`getChainPartActivity`, `partDisclosureKey`, the chain facts, and the run card activity. A
+projected item detail may be either, so `project` returns `ItemDetailPart`
+(`TranscriptPart | HarnessNormalizedPart`). Never pass a view part to a function typed on
+`ChainPart` or `TranscriptPart`.
+
+| CLI tool | Renders as |
+| --- | --- |
+| `read`, `view_image` | A file read |
+| `glob`, `grep` | A file search |
+| `write`, `edit`, `NotebookEdit`, Codex's `apply_patch` and `fileChange` | A file change |
+| `bash` | A command, or read, list, and search steps when it only reads (below). A background command is a `harness-step`. |
+| `TodoWrite`, `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate`, Codex's `update_plan` | The todo step (`harness/harnessTodos.ts`) |
+| `webSearch` | A web search step with its sources |
+| `WebFetch` | A web page read: the page as host and path, expanding to the prompt and the summary |
+| `Agent`, `Task` | A subagent step |
+| `ExitPlanMode`, `Skill`, `Monitor` | Their own steps: the proposed plan, the skill used, and what the monitor watches (`HarnessDetailStep.svelte`) |
+| Anything else | `HarnessToolActivity`, so nothing is silently dropped |
+
+Steps that are not coding shapes become `harness-step` parts rendered by
+`harness/HarnessStep.svelte`. A subagent step shows its description, a live activity line and
+elapsed time from its task row, and expands to the brief and the result with a button that opens
+its tab. `groupSubagents` (`harness/subagentGroups.ts`) runs last in `ChainSegmentItems`, after the
+coding, reasoning, and asset read grouping, on the normalised rows: two or more consecutive
+subagent steps collapse into one `subagents` row (`SubagentGroupActivity`), and a single subagent
+stays a plain step. The group's header reads each subagent's task row, or the preview's state
+while no row has synced, so it renders without any detail; each nested `SubagentStep` loads its
+own brief and result when it is opened.
+
+The harness steps load their detail through `useHarnessStepDetail`
+(`harness/harnessStepDetail.svelte.ts`), which `SubagentStep`, `BackgroundCommandStep`,
+`HarnessToolActivity`, and `HarnessDetailStep` share. A step renders from its preview. When the
+preview's `hasDetail` is true, opening the step loads the item detail (prefetch intent warms it
+first), and the projected `harness-step` replaces the preview once it arrives. The hook
+returns the `part` and `step` to render, `pending` while the detail has not loaded, `open`, `busy`
+while an opened step is still loading, `failed`, `toggle`, `retry`, and the intent attachment. A
+failed load shows `StepDetailFailure` with a retry. `HarnessDetailStep` only loads for a web page or
+a plan; a skill or monitor step already has everything in its preview.
+
+A preview carries less than its detail: a file change has line counts instead of a patch
+(`FileChangePreview`), a command has its status and exit code but not its output, and a subagent
+has its description, type, and agent id but not its brief or result. A step built from a preview
+keeps the preview's `hasDetail`. `harnessCoverage.test.ts` checks that a preview and its detail
+agree on every row's kind, call id, and file change identities.
+
+A `bash` call that only reads renders as our read, list, and search steps instead of a command
+(`harness/harnessReadCommands.ts`). The command is unwrapped from a `/bin/bash -lc '…'` or `"…"`
+wrapper (also `sh` and `zsh`) first, both for parsing and for the command shown. It splits only when
+the unwrapped command is shorter than `PREVIEW_COMMAND_MAX_LENGTH`, the length a preview truncates
+commands at, so a preview and its detail split the same way. When the input carries Codex's
+`commandActions`, they decide, and any `unknown` action keeps the call a command. Otherwise
+`parseShellReads` reads the command conservatively. It accepts one pipeline joined only by `|`,
+with no `&&`, `;`, or redirect other than `2>/dev/null` and `2>&1`, no `$` or backtick outside
+single quotes, and no unquoted glob, brace, or leading `~`. The
+first stage must be `cat`, `nl`, `head`, `tail` without follow, a print-only `sed -n`, `rg`,
+`grep`, `ls`, or `find` without an action such as `-exec` or `-delete`. Later stages may only be
+passive filters (`head`, `tail`, `sed -n`, `nl`, `sort`, `uniq`, `wc`) or an `rg` or `grep` filter,
+which turns the step into a search. Anything else stays a command, including anything that could
+write. A read that settles with a non-zero exit also stays a command, except a search that exits 1,
+which is a search with no matches. A command that reads several files becomes one row per read
+(1 to N). The rows share the item's part index and take the call ids `toolCallId`, `toolCallId:1`,
+and so on, and `ChainSegmentItems` keys a part row `partIndex:toolCallId` (a group row takes its
+kind plus its first part's key), so the split rows of one item never collide. The split rows
+render from the preview. A call that stays a command loads its detail when it is opened, and that
+detail projects to the single command part. The unwrapping and parsing (`unwrapShellCommand`,
+`commandReads`, and `parseShellReads`) live in the database package next to the fold
+([Harness helpers](/packages/database#harness-helpers)).
+
+The caller passes `live: false` once the turn is over: a tool still in `input-streaming` or
+`input-available` then becomes a failed part with `stopped: true`, which reads Stopped with a ban
+icon and no error text instead of running forever. Per-tool start and finish times come from
+`toolTiming` (the message's `metadata.timing.tools`, exposed as `TurnView.toolTiming`), falling
+back to the part's own `startedAt` and `finishedAt`.
+
+A chain's header counts come from the summary, not from its items. `ChainSegmentRow` adds the
+chain summary's `subagentCount` and `webSearchCount` to the live patch's `added` counts
+(`LiveChainCounts`), so a collapsed chain reports its subagents and web searches without loading a
+single item.
+
+The post view's run cards (`teams/postView/agentRuns/runActivity.ts`) follow the same split, keyed
+on the run's `conversationType`. While a card holds streamed parts, `getRunFacts` folds them with
+`foldAssistantTranscript`, keeps the visible items, normalises them with `harnessChainItems` for a
+harness run, and counts subagent and web search steps with `getChainHarnessStepCount`. A card that
+holds no streamed parts reads `transcriptSummary.facts` instead, `subagentCount` and
+`webSearchCount` included. `getRunningLine` normalises the summary's `latestActivity.preview` the
+same way before it picks a label, so a harness run's line reads as a file read or a command
+instead of a raw tool name.
+
+`groupCodingChainParts` (`parts/chainGroups.ts`), which every agent's chain uses, Reintersect's
+included, treats todo rows (`SetTodos`, `TodoWrite`, `AddTodo`, `MarkTodoDone`, and
+`UpdateTodoStatus`) as transparent. It groups the other parts as if the todo rows were absent, then
+places each todo row after the row or group holding the part before it, so a todo update in the
+middle of reads or edits no longer splits the group. A failed or declined search or listing stands
+alone instead of joining an exploration group, so a failure no longer leaves the group reading as
+still searching.
+
+### Activity tab
+
+`provideConversationActivity` in `Conversation.svelte` reads the conversation's task rows through
+Zero once for the whole view: the 50 newest (`queries.ai.conversationTasks`) merged by id with its
+`Running` rows (`queries.ai.conversationRunningTasks`, up to `CONVERSATION_RUNNING_TASKS_LIMIT`,
+50), so a task that started before the newest 50 still shows while it runs. The transcript steps
+and the Activity tab both read that one context. Task state only ever comes from those rows; the
+dashboard never infers that a task finished. A subagent or background command still `Running`
+while no turn is live reads "still running" with its elapsed time frozen, because those tasks end
+with their turn. A Reintersect command or repository setup that outlives the turn
+keeps a ticking clock.
+
+The context is enabled only when the agent has the `activity` capability and, for a Reintersect
+conversation, the `agent-harnesses` flag (`useAgentHarnessesFlag`, on in development) is on. With
+the flag off, a Reintersect conversation has no Activity tab and runs neither task query. A Claude
+Code conversation keeps it whatever the flag says, and Codex has no `activity` capability.
+
+`ConversationActivity` takes both task queries from
+`getAgentConversationOpenQueries({ conversationId, activity: true })`, so they share their query
+hashes with the conversation prefetch. `useAgentConversationPrefetch` asks for them only for a
+Claude Code conversation: it passes `activity` when the row's `conversationType` is not
+`reintersect` and that agent has the `activity` capability. A Reintersect conversation's task
+queries depend on the flag, which the prefetch does not read, so they are not warmed and load when
+the conversation opens.
+
+The Activity tab lists the conversation's tasks, running first, then finished newest first. A
+subagent row opens a `subagent` tab titled with its description, which pages the transcript from
+`GET /chat/:id/tasks/:taskId/parts` (rendering below). A background command row shows its output in
+place from `GET /chat/:id/tasks/:taskId/output` (a Reintersect command row from the command output
+route).
+Both poll once a second while the task is running and the view is showing, and read once
+otherwise. A subagent or background command counts as running only while its turn is live, so its
+feed stops polling when the turn ends.
+Opening the Activity tab or a subagent tab, from the menu, a transcript step, or the Activity tab
+itself, captures `agent_activity_opened`. `openSubagent` and `openCommandTerminal` reuse an open tab
+for the same target, and at the eight-tab limit a new subagent tab replaces the least recently used
+subagent tab (`planTabOpen`); any other kind shows the limit toast instead.
+
+The subagent tab (`panel/activity/SubagentTab.svelte`) renders its transcript with the main
+transcript's pieces. The task part chunks hold raw parts under the same CLI tool names the reply
+uses. `subagentTranscriptSegments` (`panel/activity/subagentTranscript.ts`) merges the chunks into
+one part list (`mergeTaskParts`, where a later part with a known `toolCallId` replaces the earlier
+one), folds it with `foldAssistantTranscript`, and keeps the text segments and the chains that have
+a visible item, so the tab hides the same bookkeeping the reply hides. Text renders through
+`AgentMarkdown`. Each chain renders through `ChainSegmentItems`, always open, with the visible
+items' full parts and `harness = { live }`, where `live` holds while the task is running or its row
+has not arrived. The tab provides no item detail scope: its items already are full parts, so a
+step expands without loading anything.
+
+### Command terminal tab
+
+An interactive command (`RunCommand` or `StartCommand` with `interactive`) that is still `Running`
+offers Open in terminal in the Activity tab (`canAttachCommandTerminal`). The `commandTerminal` tab
+(`CommandTerminalTab.svelte`) reads the command through `queries.ai.codingCommand`, follows its
+`outputCursor`, pages `GET /chat/:id/commands/:commandId/output` into xterm, and sends keystrokes to
+`POST /chat/:id/commands/:commandId/input`, batching whatever queued while the previous request was
+in flight. The terminal is fixed at 120 columns by 40 rows (`COMMAND_TERMINAL_DIMENSIONS`), the size
+the command runner gives its PTY with `stty` before the command starts. The PTY has no live resize,
+so another size needs a sandbox image change alongside the constant. Input runs a sandbox command and
+output arrives through the watcher, Zero, and the output route, so echo lags by a second or two.
+Closing the tab leaves the command running.
 
 ## Agent working lines
 
@@ -2590,7 +2850,9 @@ when it is more recent than the newest settled chain part, that chain part's act
 `getRunningLine` reads them from the streamed message once it has said something. Before that, and
 on every card that is not watching the stream, it reads the persisted summary instead:
 `latestProgress` against `latestActivity`, ordered by part index so the newer one wins, with the
-activity's slim preview passed straight to the same activity dispatch. Persisted messages no longer
+activity's slim preview passed to the same activity dispatch (for a Claude Code or Codex run it
+goes through the harness normaliser first; see
+[Harness steps in the transcript](#harness-steps-in-the-transcript)). Persisted messages no longer
 carry parts, so without the summary a card that is not watching would read `Starting…` for the
 whole run. The card reads **settled** parts only, so a step contributes one label instead
 of an "…ing" line that rewrites itself into the past tense a moment later; the live tense stays in

@@ -1,6 +1,9 @@
+import type { ConversationType } from "@reintersect/database/browser";
 import type { ModelDetails, ModelProviderSchema } from "@reintersect/effect/schema";
 
 export type ModelProvider = (typeof ModelProviderSchema)["Type"];
+
+export type HarnessKind = Exclude<ConversationType, "reintersect">;
 
 export interface ModelMenuLeaf {
   readonly kind: "model";

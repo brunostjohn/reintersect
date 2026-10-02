@@ -1,6 +1,7 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ComponentProps } from "svelte";
 import type { ConversationMessageMeta } from "$lib/components/agents/model";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import UserMessageTestHost from "$lib/components/agents/messages/UserMessageTestHost.svelte";
@@ -82,6 +83,7 @@ const core = {
   composerSend: { pendingMessage: () => undefined },
   conversationId: "convo-1",
   reactionsEnabled: true,
+  capabilities: AGENT_CAPABILITIES.reintersect,
 };
 
 interface RenderMessageOptions {
@@ -166,5 +168,28 @@ describe("UserMessage send reveal", () => {
 
     expect(container.querySelector(".animate-message-reveal")).toBeNull();
     expect(container.querySelector(".motion-reduce-reveal-fade")).toBeNull();
+  });
+});
+
+describe("UserMessage edit", () => {
+  it.each([
+    ["reintersect", true],
+    ["claudeCode", false],
+    ["codex", false],
+  ] as const)("offers edit on the last own message of a %s conversation: %s", (type, offered) => {
+    render(UserMessageTestHost, {
+      props: {
+        core: { ...core, capabilities: AGENT_CAPABILITIES[type] },
+        message: promptMessage([BUBBLE_TEXT]),
+        meta: {
+          createdAt: 0,
+          eventId: "event-1",
+          sortPath: "event-1",
+          author: { ...author, memberId: "member-1" },
+        } as unknown as ConversationMessageMeta,
+      } as unknown as ComponentProps<typeof UserMessageTestHost>,
+    });
+
+    expect(screen.queryByRole("button", { name: "Edit" }) !== null).toBe(offered);
   });
 });

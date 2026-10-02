@@ -4,6 +4,7 @@ import type {
   TranscriptPendingClientTool,
   TranscriptSummary,
 } from "@reintersect/database/agentTranscript";
+import type { ConversationType } from "@reintersect/database/browser";
 import type { ExecuteRun } from "./types";
 import { blobatarHue } from "@reintersect/ui";
 import { cleanup, render, screen } from "@testing-library/svelte";
@@ -99,9 +100,11 @@ const stored = (
 
 const run = (
   overrides: Partial<{
+    conversationType: ConversationType;
     ongoingStreamId: string | null;
     generationRequestedAt: number | null;
     hasError: boolean;
+    modelProvider: string | null;
     modelId: string | null;
     assistantMessages: StoredAssistantMessage[];
   }> = {},
@@ -110,6 +113,7 @@ const run = (
     id: "conversation-1",
     memberId: "member-1",
     member: { user: { firstName: "Ada", lastName: "Lovelace", image: null, name: null } },
+    conversationType: "reintersect",
     modelProvider: "OpenAICodex",
     modelId: "gpt-5.1-codex",
     reasoningEffort: null,
@@ -161,6 +165,31 @@ describe("AgentRunCard", () => {
     expect(link.getAttribute("href")).toBe("/agents/conversation-1");
     expect(link.getAttribute("title")).toBe("Ada Lovelace · GPT-5.1 Codex");
     expect(link.textContent).toContain("Ada Lovelace");
+    expect(document.querySelector("[data-agent-kind]")).toBeNull();
+  });
+
+  it("names a Claude Code run's agent in place of the provider mark", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        conversationType: "claudeCode",
+        modelProvider: "AnthropicClaudeCode",
+        modelId: "claude-opus-5-5",
+      }),
+    });
+
+    const link = screen.getByRole("link");
+
+    expect(link.getAttribute("title")).toBe("Ada Lovelace · Claude Code · Opus 5.5");
+    expect(link.querySelector("[data-agent-kind]")?.textContent).toContain("Claude Code");
+    expect(screen.getAllByTitle("Claude icon")).toHaveLength(1);
+  });
+
+  it("names a Codex run's agent", () => {
+    render(AgentRunCardTestHost, { run: run({ conversationType: "codex" }) });
+
+    expect(screen.getByRole("link").querySelector("[data-agent-kind]")?.textContent).toContain(
+      "Codex",
+    );
   });
 
   it("beams while the run is live and stops once it settles", () => {
@@ -415,6 +444,36 @@ describe("AgentRunCard", () => {
       "Done in 1m 12s. Used Linear 7 times.",
     );
     expect(shimmering()).toStrictEqual([]);
+  });
+
+  it("summarises a settled Claude Code run with its web searches and subagents", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        conversationType: "claudeCode",
+        assistantMessages: [
+          stored(
+            {
+              facts: {
+                toolCalls: [],
+                connectedSlugs: [],
+                questionCount: 0,
+                subagentCount: 2,
+                webSearchCount: 3,
+              },
+            },
+            {
+              startedAt: NOW - 72_000,
+              finishedAt: NOW,
+              steps: [{ startedAt: NOW - 72_000, finishedAt: NOW }],
+            },
+          ),
+        ],
+      }),
+    });
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Done in 1m 12s. Searched the web 3 times. Ran 2 subagents.",
+    );
   });
 
   it("keeps the post surface fill on the state line by default", () => {
