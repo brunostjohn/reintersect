@@ -1,4 +1,4 @@
-import type { IncomingHttpHeaders, Server } from "node:http";
+import type { IncomingHttpHeaders, Server, ServerResponse } from "node:http";
 import type { ClientHttp2Session, IncomingHttpStatusHeader } from "node:http2";
 import type { Socket } from "node:net";
 import type { TLSSocket } from "node:tls";
@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 interface ProxyTarget {
   readonly port: number;
@@ -54,6 +54,7 @@ interface Http2Response extends ProxiedResponse {
 interface Http2RequestOptions {
   readonly path: string;
   readonly authority?: string;
+  readonly method?: string;
 }
 
 interface UpstreamRequest {
@@ -69,6 +70,8 @@ interface WebSocketEcho {
 const ROOT = "previews.test";
 const HOST = `3000-app.${ROOT}`;
 const DOWN_HOST = `5000-down.${ROOT}`;
+const ONE_SHOT_HOST = `5100-oneshot.${ROOT}`;
+const WAITING_BODY = '{"error":"waiting_for_server"}';
 const CONCURRENT_REQUESTS = 50;
 const WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const TEXT_FRAME = 0x81;
@@ -83,12 +86,22 @@ const http1OnlyAgent = new HttpsAgent({ ALPNProtocols: ["http/1.1"], rejectUnaut
 const upstreamRequests: Array<UpstreamRequest> = [];
 const upstreamConnections: Array<Socket> = [];
 const upgradedSockets = new Set<Socket>();
+const oneShotRequests: Array<string> = [];
+const oneShotConnections: Array<Socket> = [];
+const oneShotServed = new WeakSet<Socket>();
+const releasable: Array<ServerResponse> = [];
 
 const upstreamServer = createServer((request, response) => {
   upstreamRequests.push({ headers: request.headers, socket: request.socket });
   if (request.url === "/hold") {
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.flushHeaders();
+    return;
+  }
+  if (request.url === "/release-later") {
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.flushHeaders();
+    releasable.push(response);
     return;
   }
   if (request.url !== "/events") {
@@ -105,7 +118,20 @@ const upstreamServer = createServer((request, response) => {
   setTimeout(() => response.end(), 900);
 });
 
+const oneShotServer = createServer((request, response) => {
+  oneShotRequests.push(`${request.method} ${request.url}`);
+  if (oneShotServed.has(request.socket)) {
+    request.socket.destroy();
+    return;
+  }
+
+  oneShotServed.add(request.socket);
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end(`served ${request.method} ${request.url}`);
+});
+
 upstreamServer.on("connection", (socket: Socket) => upstreamConnections.push(socket));
+oneShotServer.on("connection", (socket: Socket) => oneShotConnections.push(socket));
 upstreamServer.on("upgrade", (request, socket: Socket) => {
   const accept = createHash("sha1")
     .update(`${request.headers["sec-websocket-key"]}${WEBSOCKET_GUID}`)
@@ -183,11 +209,14 @@ const connectProxy = (port?: number) =>
 
 const http2Request = (
   session: ClientHttp2Session,
-  { path, authority = HOST }: Http2RequestOptions,
+  { path, authority = HOST, method = "GET" }: Http2RequestOptions,
 ) =>
   new Promise<Http2Response>((resolve, reject) => {
     const startedAt = Date.now();
-    const stream = session.request({ ":path": path, ":authority": authority });
+    const stream = session.request(
+      { ":method": method, ":path": path, ":authority": authority },
+      { endStream: true },
+    );
     const chunks: Array<string> = [];
     const arrivals: Array<number> = [];
 
@@ -250,6 +279,7 @@ beforeAll(async () => {
   const dir = await mkdtemp(join(tmpdir(), "reintersect-browser-proxy-"));
   const certificate = await proxyModule.generateProxyCertificate({ dir, root: ROOT });
   const upstreamPort = await listen(upstreamServer);
+  const oneShotPort = await listen(oneShotServer);
   const closedServer = createServer();
   const downPort = await listen(closedServer);
   const startProxy = async () => {
@@ -257,6 +287,7 @@ beforeAll(async () => {
 
     proxy.route(HOST, { port: upstreamPort, protocol: "http" });
     proxy.route(DOWN_HOST, { port: downPort, protocol: "http" });
+    proxy.route(ONE_SHOT_HOST, { port: oneShotPort, protocol: "http" });
     return proxy;
   };
 
@@ -268,8 +299,10 @@ afterAll(async () => {
   await state.proxy?.close();
   http1OnlyAgent.destroy();
   for (const socket of upgradedSockets) socket.destroy();
-  upstreamServer.closeAllConnections();
-  await new Promise((resolve) => upstreamServer.close(resolve));
+  for (const server of [upstreamServer, oneShotServer]) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
   if (state.dir !== undefined) await rm(state.dir, { recursive: true, force: true });
 });
 
@@ -370,6 +403,23 @@ describe("browser preview proxy", () => {
     );
   });
 
+  it("keeps more than 64 upstream requests open at once", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const requests = Array.from({ length: 65 }, () =>
+      http2Request(session, { path: "/release-later" }),
+    );
+
+    await vi.waitFor(() => expect(releasable).toHaveLength(65), { timeout: 5000, interval: 20 });
+    for (const response of releasable.splice(0)) response.end("released");
+
+    const responses = await Promise.all(requests);
+
+    session.close();
+    expect(responses.map(({ status, body }) => ({ status, body }))).toEqual(
+      Array.from({ length: 65 }, () => ({ status: 200, body: "released" })),
+    );
+  });
+
   it("answers JSON errors over HTTP/2 for unrouted and unreachable hosts", async () => {
     const session = await connectProxy(state.proxy?.port);
     const unrouted = await http2Request(session, { path: "/", authority: `4000-other.${ROOT}` });
@@ -377,8 +427,41 @@ describe("browser preview proxy", () => {
 
     session.close();
     expect(unrouted).toMatchObject({ status: 502, body: '{"error":"preview_not_routed"}' });
-    expect(unreachable).toMatchObject({ status: 503, body: '{"error":"waiting_for_server"}' });
+    expect(unreachable).toMatchObject({ status: 503, body: WAITING_BODY });
     expect(unreachable.headers["retry-after"]).toBe("2");
+  });
+
+  it("replays a GET once when its reused upstream socket was already closed", async () => {
+    const session = await connectProxy(state.proxy?.port);
+    const before = oneShotRequests.length;
+    const connectionsBefore = oneShotConnections.length;
+    const first = await http2Request(session, { path: "/first", authority: ONE_SHOT_HOST });
+    const second = await http2Request(session, { path: "/second", authority: ONE_SHOT_HOST });
+
+    session.close();
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(second.body).toBe("served GET /second");
+    expect(oneShotRequests.slice(before)).toEqual(["GET /first", "GET /second", "GET /second"]);
+    expect(oneShotConnections.length - connectionsBefore).toBe(2);
+  });
+
+  it("answers waiting_for_server without replaying a POST on a closed reused socket", async () => {
+    const session = await connectProxy(state.proxy?.port);
+
+    await http2Request(session, { path: "/prime", authority: ONE_SHOT_HOST });
+
+    const before = oneShotRequests.length;
+    const connectionsBefore = oneShotConnections.length;
+    const response = await http2Request(session, {
+      path: "/post",
+      authority: ONE_SHOT_HOST,
+      method: "POST",
+    });
+
+    session.close();
+    expect(response).toMatchObject({ status: 503, body: WAITING_BODY });
+    expect(oneShotRequests.slice(before)).toEqual(["POST /post"]);
+    expect(oneShotConnections.length).toBe(connectionsBefore);
   });
 
   it("tears down in-flight HTTP/2 streams on close", async () => {

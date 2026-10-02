@@ -3,12 +3,16 @@ import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { init, parse } from "es-module-lexer";
 
 const DRAIN_GRACE_MS = 5_000;
+const MAX_ENTRY_REDIRECTS = 3;
 const VITE_CLIENT_PATH = "/@vite/client";
 const HTML_ACCEPT = "text/html";
 const MODULE_ACCEPT = "*/*";
 const SCRIPT_TAG = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-const MODULE_TYPE = /(?:^|\s)type\s*=\s*(?:"module"|'module'|module(?=[\s/]|$))/i;
+const TYPE_ATTRIBUTE = /(?:^|\s)type\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
 const SRC_ATTRIBUTE = /(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
+const INLINE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const PUBLIC_PROTOCOLS = new Set(["http:", "https:"]);
 const RELATIVE_SPECIFIER = /^\.{0,2}\//;
 const JAVASCRIPT_TYPE = /javascript|ecmascript/;
 const TRANSPORTS = {
@@ -22,6 +26,8 @@ const isJavaScript = ({ status, contentType }) =>
   status === 200 && JAVASCRIPT_TYPE.test(contentType);
 
 const elapsed = (crawl) => performance.now() - crawl.startedAt;
+
+const pathOf = (url) => `${url.pathname}${url.search}`;
 
 const createCrawl = ({ port, protocol, host, limit, concurrency, budgetMs }) => {
   const base = new URL(`http://${host}/`);
@@ -70,6 +76,7 @@ const fetchPath = ({ crawl, path, accept, keep }) =>
       const head = {
         status: response.statusCode ?? 0,
         contentType: String(response.headers["content-type"] ?? "").toLowerCase(),
+        location: response.headers.location,
       };
       const chunks = keep(head) ? [] : undefined;
 
@@ -100,7 +107,7 @@ const enqueue = ({ crawl, url, kind }) => {
   if (url === null) return;
   if (url.protocol !== crawl.base.protocol || url.host !== crawl.base.host) return;
 
-  const path = `${url.pathname}${url.search}`;
+  const path = pathOf(url);
 
   if (crawl.known.has(path) || crawl.known.size >= crawl.limit) return;
   crawl.known.add(path);
@@ -134,16 +141,51 @@ const enqueueImports = ({ crawl, source, base }) => {
   }
 };
 
-const enqueueEntries = (crawl, html) => {
+const attributeValue = (attributes, pattern) =>
+  attributes
+    .match(pattern)
+    ?.slice(1)
+    .find((value) => value !== undefined);
+
+const enqueueEntries = ({ crawl, html, base }) => {
   for (const [, attributes, content] of html.matchAll(SCRIPT_TAG)) {
-    if (!MODULE_TYPE.test(attributes)) continue;
+    const type = (attributeValue(attributes, TYPE_ATTRIBUTE) ?? "").trim().toLowerCase();
+    const src = attributeValue(attributes, SRC_ATTRIBUTE);
 
-    const src = attributes.match(SRC_ATTRIBUTE);
-
-    if (src === null) enqueueImports({ crawl, source: content, base: crawl.base.href });
-    else enqueue({ crawl, url: URL.parse(src[1] ?? src[2] ?? src[3], crawl.base), kind: "static" });
+    if (src === undefined && INLINE_SCRIPT_TYPES.has(type)) {
+      enqueueImports({ crawl, source: content, base });
+    }
+    if (src !== undefined && type === "module") {
+      enqueue({ crawl, url: URL.parse(src, base), kind: "static" });
+    }
   }
 };
+
+const redirectTarget = ({ crawl, page, url }) => {
+  if (!REDIRECT_STATUSES.has(page.status) || page.location === undefined) return null;
+
+  const next = URL.parse(page.location, url);
+
+  if (next === null || !PUBLIC_PROTOCOLS.has(next.protocol)) return null;
+  if (next.host !== crawl.base.host) return null;
+
+  return new URL(pathOf(next), crawl.base);
+};
+
+const openEntry = async ({ crawl, url, redirects }) => {
+  const page = await fetchPath({ crawl, path: pathOf(url), accept: HTML_ACCEPT, keep: isHtml });
+  const next = redirects < MAX_ENTRY_REDIRECTS ? redirectTarget({ crawl, page, url }) : null;
+
+  return next === null
+    ? { ...page, url }
+    : openEntry({ crawl, url: next, redirects: redirects + 1 });
+};
+
+const probeViteClient = (crawl) =>
+  fetchPath({ crawl, path: VITE_CLIENT_PATH, accept: MODULE_ACCEPT, keep: isJavaScript }).then(
+    (response) => response.body,
+    () => undefined,
+  );
 
 const hasStaticInFlight = (crawl) => [...crawl.active].some((job) => job.kind === "static");
 
@@ -201,16 +243,20 @@ export const warmPreview = async ({
   const graceTimer = setTimeout(() => expire(crawl), budgetMs + DRAIN_GRACE_MS);
 
   try {
-    const page = await fetchPath({ crawl, path: "/", accept: HTML_ACCEPT, keep: isHtml }).catch(
-      (error) => {
-        if (crawl.expired) return undefined;
-        throw error;
-      },
-    );
+    const entry = await openEntry({ crawl, url: crawl.base, redirects: 0 }).catch((error) => {
+      if (crawl.expired) return undefined;
+      throw error;
+    });
 
-    if (page?.body?.includes(VITE_CLIENT_PATH) !== true) return summarize(crawl, false);
+    if (entry?.body === undefined) return summarize(crawl, false);
 
-    enqueueEntries(crawl, page.body);
+    const client = await probeViteClient(crawl);
+
+    if (client === undefined) return summarize(crawl, false);
+
+    crawl.known.add(VITE_CLIENT_PATH);
+    enqueueImports({ crawl, source: client, base: new URL(VITE_CLIENT_PATH, crawl.base).href });
+    enqueueEntries({ crawl, html: entry.body, base: entry.url.href });
     pump(crawl);
     await crawl.finished.promise;
 

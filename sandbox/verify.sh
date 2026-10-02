@@ -123,6 +123,7 @@ runtime_scripts_parse() {
     node --check "$RUNTIME_DIR/browser-inspect.mjs" &&
     node --check "$RUNTIME_DIR/browser-proxy.mjs" &&
     node --check "$RUNTIME_DIR/browser-scripts.mjs" &&
+    node --check "$RUNTIME_DIR/preview-control.mjs" &&
     node --check "$RUNTIME_DIR/preview-gateway.mjs" &&
     node --check "$RUNTIME_DIR/preview-preload.mjs" &&
     node --check "$RUNTIME_DIR/preview-warm.mjs" &&
@@ -348,7 +349,7 @@ const settledWarm = async () => {
 };
 const status = await settledWarm();
 
-if (status?.state !== "done" || status.modules !== Object.keys(modules).length) {
+if (status?.state !== "done" || status.modules !== Object.keys(modules).length - 1) {
   fail(`warm status ${JSON.stringify(status)}`);
 }
 

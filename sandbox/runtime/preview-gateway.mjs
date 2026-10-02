@@ -1,14 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
-import { chmod, mkdir, rm } from "node:fs/promises";
+import { once } from "node:events";
 import { createServer, Agent as HttpAgent, request as httpRequest } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { connect as netConnect } from "node:net";
-import { dirname } from "node:path";
 import { pipeline } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
 import { pathToFileURL } from "node:url";
+import { createWarmControl } from "./preview-control.mjs";
 import { createPreloadRecorder, openPreloadExchange } from "./preview-preload.mjs";
-import { warmPreview } from "./preview-warm.mjs";
 
 const PORT_PATTERN =
   /^(102[4-9]|10[3-9][0-9]|1[1-9][0-9]{2}|[2-9][0-9]{3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$/;
@@ -50,6 +49,7 @@ const SERVER_OPTIONS = {
   requestTimeout: 0,
 };
 const AGENT_OPTIONS = { keepAlive: true, maxFreeSockets: 64 };
+const REPLAYABLE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const secretMatches = (expected, received) => {
   const candidate = Buffer.from(received ?? "");
@@ -77,15 +77,6 @@ const authorizedTarget = (headers, secret) => {
   if (!validTarget({ port, host, protocol }) || !SCHEME_PATTERN.test(scheme)) return undefined;
 
   return { port: Number(port), host, servername: host.split(":")[0], scheme, protocol };
-};
-
-const warmTarget = (body) => {
-  const { port, protocol, host } = body ?? {};
-
-  if (!Number.isInteger(port) || typeof host !== "string") return undefined;
-  if (!validTarget({ port: String(port), host, protocol })) return undefined;
-
-  return { port, protocol, host };
 };
 
 const endToEndEntries = (headers) => {
@@ -142,30 +133,13 @@ const answerUnavailable = (response) => {
   response.end(WAITING_BODY);
 };
 
-const describeError = (error) =>
-  (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
-
-const startWarm = (warms, target) => {
-  const startedAt = performance.now();
-  const finish = (state, modules) =>
-    warms.set(target.port, { state, modules, startedAt, endedAt: performance.now() });
-
-  warms.set(target.port, { state: "running", modules: 0, startedAt });
-  warmPreview(target).then(
-    (result) => finish("done", result.modules),
-    (error) => {
-      finish("failed", 0);
-      process.stderr.write(
-        `preview-gateway: warm for port ${target.port} failed: ${describeError(error)}\n`,
-      );
-    },
-  );
-};
-
-const isUnwarmed = (warms, port) => (warms.get(port)?.state ?? "failed") === "failed";
+const isReplayable = (request) =>
+  REPLAYABLE_METHODS.has(request.method) &&
+  request.headers["transfer-encoding"] === undefined &&
+  (request.headers["content-length"] ?? "0") === "0";
 
 const forwardRequest =
-  ({ secret, agents, recorder, warms }) =>
+  ({ secret, agents, recorder, warming }) =>
   (request, response) => {
     const target = authorizedTarget(request.headers, secret);
 
@@ -174,14 +148,14 @@ const forwardRequest =
       return;
     }
 
-    if (request.headers["sec-fetch-dest"] === "document" && isUnwarmed(warms, target.port)) {
-      startWarm(warms, { port: target.port, protocol: target.protocol, host: target.host });
+    if (request.headers["sec-fetch-dest"] === "document") {
+      warming.warmIfCold({ port: target.port, protocol: target.protocol, host: target.host });
     }
 
     const preload = openPreloadExchange({ recorder, request, port: target.port });
     const send = target.protocol === "https" ? httpsRequest : httpRequest;
     const startedAt = performance.now();
-    const upstream = send({
+    const options = {
       host: "127.0.0.1",
       port: target.port,
       method: request.method,
@@ -191,20 +165,33 @@ const forwardRequest =
       ...(target.protocol === "https"
         ? { rejectUnauthorized: false, servername: target.servername }
         : {}),
-    });
+    };
+    const attempt = (replayable) => {
+      const upstream = send(options);
 
-    upstream.on("response", (upstreamResponse) => {
-      const headers = responseHeaders(upstreamResponse, performance.now() - startedAt);
+      upstream.on("response", (upstreamResponse) => {
+        const headers = responseHeaders(upstreamResponse, performance.now() - startedAt);
 
-      if (preload.respond({ response, upstreamResponse, headers })) return;
+        if (preload.respond({ response, upstreamResponse, headers })) return;
 
-      response.writeHead(upstreamResponse.statusCode ?? 502, headers);
-      response.flushHeaders();
-      pipeline(upstreamResponse, response, () => undefined);
-    });
-    upstream.on("error", () => answerUnavailable(response));
-    response.on("close", () => upstream.destroy());
-    request.pipe(upstream);
+        response.writeHead(upstreamResponse.statusCode ?? 502, headers);
+        response.flushHeaders();
+        pipeline(upstreamResponse, response, () => undefined);
+      });
+      upstream.on("error", () => {
+        if (replayable && upstream.reusedSocket && !response.destroyed) {
+          attempt(false).end();
+          return;
+        }
+
+        answerUnavailable(response);
+      });
+      response.on("close", () => upstream.destroy());
+
+      return upstream;
+    };
+
+    request.pipe(attempt(isReplayable(request)));
   };
 
 const connectUpstream = (target) =>
@@ -254,88 +241,6 @@ const forwardUpgrade =
     });
   };
 
-const answerJson = (response, status, payload) => {
-  const body = JSON.stringify(payload);
-
-  response.writeHead(status, {
-    "content-type": "application/json",
-    "content-length": String(Buffer.byteLength(body)),
-  });
-  response.end(body);
-};
-
-const parseJson = (text) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
-const readJson = (request) =>
-  new Promise((resolve) => {
-    const chunks = [];
-
-    request.on("data", (chunk) => chunks.push(chunk));
-    request.on("error", () => resolve(undefined));
-    request.on("end", () => resolve(parseJson(Buffer.concat(chunks).toString("utf8"))));
-  });
-
-const warmStatus = ({ state, modules, startedAt, endedAt }) => ({
-  state,
-  modules,
-  ms: Math.round((endedAt ?? performance.now()) - startedAt),
-});
-
-const answerWarm = ({ response, warms, target }) => {
-  if (target === undefined) {
-    answerJson(response, 400, { error: "invalid_request" });
-    return;
-  }
-  if (warms.get(target.port)?.state === "running") {
-    answerJson(response, 202, { status: "running" });
-    return;
-  }
-
-  answerJson(response, 202, { status: "started" });
-  startWarm(warms, target);
-};
-
-const answerControl = (warms) => (request, response) => {
-  if (request.method === "POST" && request.url === "/warm") {
-    readJson(request).then((body) => answerWarm({ response, warms, target: warmTarget(body) }));
-    return;
-  }
-  if (request.method === "GET" && request.url === "/status") {
-    const statuses = [...warms].map(([port, warm]) => [port, warmStatus(warm)]);
-
-    answerJson(response, 200, { warms: Object.fromEntries(statuses) });
-    return;
-  }
-
-  answerJson(response, 404, { error: "not_found" });
-};
-
-const listen = (server, ...address) =>
-  new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(...address, () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-
-const listenControl = async (socketPath, warms) => {
-  const control = createServer(answerControl(warms));
-
-  await mkdir(dirname(socketPath), { recursive: true, mode: 0o700 });
-  await rm(socketPath, { force: true });
-  await listen(control, socketPath);
-  await chmod(socketPath, 0o600);
-
-  return control;
-};
-
 const closeServer = (server) => {
   server.closeAllConnections();
   return new Promise((resolve) => server.close(() => resolve()));
@@ -351,16 +256,17 @@ export const createPreviewGateway = async ({
   const agents = { http: new HttpAgent(AGENT_OPTIONS), https: new HttpsAgent(AGENT_OPTIONS) };
   const upgraded = new Set();
   const recorder = createPreloadRecorder();
-  const warms = new Map();
+  const warming = createWarmControl({ validTarget });
   const server = createServer(
     SERVER_OPTIONS,
-    forwardRequest({ secret: expected, agents, recorder, warms }),
+    forwardRequest({ secret: expected, agents, recorder, warming }),
   );
 
   server.on("upgrade", forwardUpgrade({ secret: expected, upgraded }));
-  await listen(server, port, host);
+  server.listen(port, host);
+  await once(server, "listening");
 
-  const control = socketPath === undefined ? undefined : await listenControl(socketPath, warms);
+  const control = socketPath === undefined ? undefined : await warming.listen(socketPath);
   const servers = control === undefined ? [server] : [server, control];
 
   return {

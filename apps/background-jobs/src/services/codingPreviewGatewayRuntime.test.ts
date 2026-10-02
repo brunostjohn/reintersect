@@ -157,6 +157,9 @@ const preloadReceived: Array<IncomingHttpHeaders> = [];
 const viteReceived: Array<string> = [];
 const autoViteReceived: Array<string> = [];
 const held: Array<ServerResponse> = [];
+const oneShotRequests: Array<string> = [];
+const oneShotConnections: Array<Socket> = [];
+const oneShotServed = new WeakSet<Socket>();
 const reusedConnections: Array<Socket> = [];
 const upgradedSockets = new Set<Socket>();
 const ports = {
@@ -168,6 +171,7 @@ const ports = {
   vite: 0,
   slowVite: 0,
   autoVite: 0,
+  oneShot: 0,
 };
 const state: {
   module?: PreviewGatewayModule;
@@ -259,12 +263,25 @@ const viteApp =
     }, pageDelayMs);
   };
 
+const oneShotApp = (request: IncomingMessage, response: ServerResponse) => {
+  oneShotRequests.push(`${request.method} ${request.url}`);
+  if (oneShotServed.has(request.socket)) {
+    request.socket.destroy();
+    return;
+  }
+
+  oneShotServed.add(request.socket);
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end(`served ${request.method} ${request.url}`);
+};
+
 const httpUpstream = createServer(upstreamApp);
 const reuseUpstream = createServer(upstreamApp);
 const preloadUpstream = createServer(preloadApp);
 const viteUpstream = createServer(viteApp(viteReceived, 0));
 const slowViteUpstream = createServer(viteApp([], 300));
 const autoViteUpstream = createServer(viteApp(autoViteReceived, 200));
+const oneShotUpstream = createServer(oneShotApp);
 
 httpUpstream.on("upgrade", (request: IncomingMessage, socket: Socket) => {
   const accept = createHash("sha1")
@@ -286,6 +303,7 @@ httpUpstream.on("upgrade", (request: IncomingMessage, socket: Socket) => {
   });
 });
 reuseUpstream.on("connection", (socket: Socket) => reusedConnections.push(socket));
+oneShotUpstream.on("connection", (socket: Socket) => oneShotConnections.push(socket));
 
 const listen = (server: Server) =>
   new Promise<number>((resolve) => {
@@ -475,6 +493,7 @@ beforeAll(async () => {
     vite: await listen(viteUpstream),
     slowVite: await listen(slowViteUpstream),
     autoVite: await listen(autoViteUpstream),
+    oneShot: await listen(oneShotUpstream),
   });
   await closeServer(closedServer);
   Object.assign(state, {
@@ -501,6 +520,7 @@ afterAll(async () => {
       viteUpstream,
       slowViteUpstream,
       autoViteUpstream,
+      oneShotUpstream,
       state.httpsUpstream,
     ]
       .filter((server): server is Server => server !== undefined)
@@ -651,6 +671,39 @@ describe("preview gateway runtime", () => {
       "cache-control": "private, no-store",
       "retry-after": "2",
     });
+  });
+
+  it("replays a GET once when its reused upstream socket was already closed", async () => {
+    const before = oneShotRequests.length;
+    const connectionsBefore = oneShotConnections.length;
+    const first = await gatewayRequest({ path: "/first", headers: previewHeaders(ports.oneShot) });
+    const second = await gatewayRequest({
+      path: "/second",
+      headers: previewHeaders(ports.oneShot),
+    });
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(second.body).toBe("served GET /second");
+    expect(second.headers["server-timing"]).toMatch(/^rei-app;dur=\d+\.\d$/u);
+    expect(oneShotRequests.slice(before)).toEqual(["GET /first", "GET /second", "GET /second"]);
+    expect(oneShotConnections.length - connectionsBefore).toBe(2);
+  });
+
+  it("answers waiting_for_server without replaying a POST on a closed reused socket", async () => {
+    await gatewayRequest({ path: "/prime", headers: previewHeaders(ports.oneShot) });
+
+    const before = oneShotRequests.length;
+    const connectionsBefore = oneShotConnections.length;
+    const response = await gatewayRequest({
+      path: "/post",
+      method: "POST",
+      headers: previewHeaders(ports.oneShot),
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.body).toBe(WAITING_BODY);
+    expect(oneShotRequests.slice(before)).toEqual(["POST /post"]);
+    expect(oneShotConnections.length).toBe(connectionsBefore);
   });
 
   it("pipes authorized WebSocket upgrades to the app", async () => {
@@ -816,7 +869,7 @@ describe("preview gateway warm control", () => {
 
     await second;
     expect(first.status).toBe(200);
-    expect(warmed).toMatchObject({ state: "done", modules: 3 });
+    expect(warmed).toMatchObject({ state: "done", modules: 2 });
     expect(during).toEqual(warmed);
     expect(autoViteReceived.filter((path) => path === "/src/dep.ts")).toHaveLength(1);
   });
@@ -827,7 +880,7 @@ describe("preview gateway warm control", () => {
 
     expect(response.status).toBe(202);
     expect(JSON.parse(response.body)).toEqual({ status: "started" });
-    expect(status).toMatchObject({ state: "done", modules: 3 });
+    expect(status).toMatchObject({ state: "done", modules: 2 });
     expect(status?.ms).toBeGreaterThanOrEqual(0);
     expect(new Set(viteReceived)).toEqual(new Set(["/", ...Object.keys(VITE_MODULES)]));
   });
@@ -844,7 +897,7 @@ describe("preview gateway warm control", () => {
       { status: "running" },
     ]);
     expect(running?.state).toBe("running");
-    await expect(settledWarm(ports.slowVite, "done")).resolves.toMatchObject({ modules: 3 });
+    await expect(settledWarm(ports.slowVite, "done")).resolves.toMatchObject({ modules: 2 });
   });
 
   it("reports a failed warm with one stderr line when nothing listens", async () => {

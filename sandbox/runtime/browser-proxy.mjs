@@ -11,7 +11,8 @@ import { promisify } from "node:util";
 const execFilePromise = promisify(execFile);
 const NOT_ROUTED_BODY = '{"error":"preview_not_routed"}';
 const WAITING_BODY = '{"error":"waiting_for_server"}';
-const UPSTREAM_MAX_SOCKETS = 64;
+const UPSTREAM_AGENT_OPTIONS = { keepAlive: true, maxFreeSockets: 64 };
+const REPLAYABLE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const REPLACED_HEADERS = new Set(["host", "x-forwarded-host", "x-forwarded-proto"]);
 const CONNECTION_HEADERS = new Set([
   "connection",
@@ -100,6 +101,11 @@ const answerJson = (response, status, body) => {
   response.end(body);
 };
 
+const isReplayable = (request) =>
+  REPLAYABLE_METHODS.has(request.method) &&
+  request.headers["transfer-encoding"] === undefined &&
+  (request.headers["content-length"] ?? "0") === "0";
+
 const track = (sockets, socket) => {
   sockets.add(socket);
   socket.once("close", () => sockets.delete(socket));
@@ -115,7 +121,7 @@ const forwardRequest = (routes, upstreams) => (request, response) => {
   }
 
   const { send, agent } = upstreams[target.protocol];
-  const upstream = send({
+  const options = {
     host: "127.0.0.1",
     port: target.port,
     method: request.method,
@@ -123,19 +129,36 @@ const forwardRequest = (routes, upstreams) => (request, response) => {
     headers: forwardedHeaders(request),
     agent,
     ...(target.protocol === "https" ? { servername: host } : {}),
-  });
+  };
+  const client = { closed: false };
+  const attempt = (replayable) => {
+    const upstream = send(options);
 
-  upstream.on("response", (upstreamResponse) => {
-    response.writeHead(
-      upstreamResponse.statusCode ?? 502,
-      responseHeaders(upstreamResponse.headers),
-    );
-    response.flushHeaders();
-    upstreamResponse.pipe(response);
+    upstream.on("response", (upstreamResponse) => {
+      response.writeHead(
+        upstreamResponse.statusCode ?? 502,
+        responseHeaders(upstreamResponse.headers),
+      );
+      response.flushHeaders();
+      upstreamResponse.pipe(response);
+    });
+    upstream.on("error", () => {
+      if (replayable && upstream.reusedSocket && !client.closed) {
+        attempt(false).end();
+        return;
+      }
+
+      answerJson(response, 503, WAITING_BODY);
+    });
+    response.on("close", () => upstream.destroy());
+
+    return upstream;
+  };
+
+  response.on("close", () => {
+    client.closed = true;
   });
-  upstream.on("error", () => answerJson(response, 503, WAITING_BODY));
-  response.on("close", () => upstream.destroy());
-  request.pipe(upstream);
+  request.pipe(attempt(isReplayable(request)));
 };
 
 const forwardUpgrade = (routes, sockets) => (request, socket, head) => {
@@ -175,17 +198,10 @@ export const createPreviewProxy = async ({ key, cert }) => {
   const routes = new Map();
   const sockets = new Set();
   const upstreams = {
-    http: {
-      send: httpRequest,
-      agent: new HttpAgent({ keepAlive: true, maxSockets: UPSTREAM_MAX_SOCKETS }),
-    },
+    http: { send: httpRequest, agent: new HttpAgent(UPSTREAM_AGENT_OPTIONS) },
     https: {
       send: httpsRequest,
-      agent: new HttpsAgent({
-        keepAlive: true,
-        maxSockets: UPSTREAM_MAX_SOCKETS,
-        rejectUnauthorized: false,
-      }),
+      agent: new HttpsAgent({ ...UPSTREAM_AGENT_OPTIONS, rejectUnauthorized: false }),
     },
   };
   const server = createSecureServer(

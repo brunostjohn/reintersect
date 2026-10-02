@@ -58,10 +58,19 @@ interface SeenRequest {
   readonly headers: IncomingHttpHeaders;
 }
 
+interface NonViteCase {
+  readonly name: string;
+  readonly routes: FakeRoutes;
+  readonly requested: ReadonlyArray<string>;
+}
+
 const ROOT = "previews.test";
 const HOST = `5173-sbx.${ROOT}`;
 const HTML = "text/html; charset=utf-8";
 const JS = "application/javascript";
+const VITE_CLIENT_PATH = "/@vite/client";
+const KIT = "/@fs/workspace/node_modules/@sveltejs/kit/src/runtime/client";
+const GENERATED = "/.svelte-kit/generated/client";
 const packaged = createRequire(import.meta.url);
 const runtimeUrl = (file: string) =>
   pathToFileURL(packaged.resolve(`@reintersect/sandbox-image/runtime/${file}`)).href;
@@ -73,12 +82,20 @@ const { generateProxyCertificate }: BrowserProxyModule = await import(
 const viteHtml = (body: string) =>
   `<!doctype html><html><head><script type="module" src="/@vite/client"></script></head><body>${body}</body></html>`;
 
+const redirectTo = (location: string) => ({ status: 302, headers: { location } });
+
 const NOT_FOUND: FakeRoute = { status: 404, body: "not found" };
 
-const VITE_CLIENT: FakeRoute = { type: JS, body: "export const createHotContext = () => ({});" };
+const VITE_RUNTIME: FakeRoutes = {
+  [VITE_CLIENT_PATH]: {
+    type: JS,
+    body: 'import "/@vite/env";\nexport const createHotContext = () => ({});',
+  },
+  "/@vite/env": { type: JS, body: "export {};" },
+};
 
 const STATIC_MODULES = [
-  "/@vite/client",
+  "/@vite/env",
   "/src/main.ts",
   "/src/a.ts",
   "/node_modules/.vite/deps/dep.js?v=abc",
@@ -100,7 +117,7 @@ const VITE_APP: FakeRoutes = {
       ].join(""),
     ),
   },
-  "/@vite/client": VITE_CLIENT,
+  ...VITE_RUNTIME,
   "/src/main.ts": {
     type: JS,
     body: [
@@ -134,6 +151,67 @@ const VITE_APP: FakeRoutes = {
   "/src/lazy.ts": { type: JS, body: 'import "./a.ts";\nexport default 1;' },
   "/src/route.ts": { type: JS, body: 'import "./shared.ts";\nexport default 2;' },
   "/src/shared.ts": { type: JS, body: "export const shared = true;" },
+};
+
+const SVELTEKIT_MODULES = [
+  "/@vite/env",
+  `${KIT}/entry.js`,
+  `${KIT}/client.js`,
+  "/node_modules/.vite/deps/devalue.js?v=1",
+  `${GENERATED}/app.js`,
+  `${GENERATED}/nodes/0.js`,
+  `${GENERATED}/nodes/1.js`,
+  "/src/routes/+layout.svelte",
+  "/src/routes/+page.svelte",
+  "/src/lib/ui.ts",
+];
+
+const SVELTEKIT_APP: FakeRoutes = {
+  "/": {
+    type: HTML,
+    body: [
+      '<!doctype html><html><head></head><body><div style="display: contents">',
+      "<script>",
+      "  {",
+      "    const element = document.currentScript.parentElement;",
+      "    Promise.all([",
+      `      import("${KIT}/entry.js"),`,
+      `      import("${GENERATED}/app.js"),`,
+      "    ]).then(([kit, app]) => kit.start(app, element));",
+      "  }",
+      "</script>",
+      "</div></body></html>",
+    ].join("\n"),
+  },
+  ...VITE_RUNTIME,
+  [`${KIT}/entry.js`]: { type: JS, body: 'export { start } from "./client.js";' },
+  [`${KIT}/client.js`]: {
+    type: JS,
+    body: [
+      'import "/@vite/client";',
+      'import * as devalue from "/node_modules/.vite/deps/devalue.js?v=1";',
+      "export const start = () => devalue;",
+    ].join("\n"),
+  },
+  "/node_modules/.vite/deps/devalue.js?v=1": { type: JS, body: "export const parse = JSON.parse;" },
+  [`${GENERATED}/app.js`]: {
+    type: JS,
+    body: 'export const nodes = [() => import("./nodes/0.js"), () => import("./nodes/1.js")];',
+  },
+  [`${GENERATED}/nodes/0.js`]: {
+    type: JS,
+    body: 'export { default as component } from "/src/routes/+layout.svelte";',
+  },
+  [`${GENERATED}/nodes/1.js`]: {
+    type: JS,
+    body: 'export { default as component } from "/src/routes/+page.svelte";',
+  },
+  "/src/routes/+layout.svelte": { type: JS, body: "export default function Layout() {}" },
+  "/src/routes/+page.svelte": {
+    type: JS,
+    body: 'import "/src/lib/ui.ts";\nexport default function Page() {}',
+  },
+  "/src/lib/ui.ts": { type: JS, body: "export const ui = 1;" },
 };
 
 const servers: Array<Server> = [];
@@ -196,8 +274,10 @@ describe("preview warm crawler", () => {
     const paths = app.seen.map((request) => request.path);
 
     expect(result.vite).toBe(true);
-    expect(paths).toHaveLength(1 + STATIC_MODULES.length + DYNAMIC_MODULES.length);
-    expect(new Set(paths)).toEqual(new Set(["/", ...STATIC_MODULES, ...DYNAMIC_MODULES]));
+    expect(paths).toHaveLength(2 + STATIC_MODULES.length + DYNAMIC_MODULES.length);
+    expect(new Set(paths)).toEqual(
+      new Set(["/", VITE_CLIENT_PATH, ...STATIC_MODULES, ...DYNAMIC_MODULES]),
+    );
     expect(paths).toEqual(
       expect.not.arrayContaining(["/x.js", "/src/react", "/legacy.js", "/src/never.ts"]),
     );
@@ -206,6 +286,75 @@ describe("preview warm crawler", () => {
     ).toBe(false);
     expect(new Set(result.urls)).toEqual(new Set([...STATIC_MODULES, ...DYNAMIC_MODULES]));
     expect(result.modules).toBe(result.urls.length);
+  });
+
+  it("crawls a SvelteKit dev page bootstrapped by a classic inline script", async () => {
+    const app = await startApp(SVELTEKIT_APP);
+    const result = await warmPreview({ port: app.port, host: HOST });
+    const paths = app.seen.map((request) => request.path);
+
+    expect(result.vite).toBe(true);
+    expect(new Set(result.urls)).toEqual(new Set(SVELTEKIT_MODULES));
+    expect(result.modules).toBe(SVELTEKIT_MODULES.length);
+    expect(paths).toHaveLength(2 + SVELTEKIT_MODULES.length);
+    expect(new Set(paths)).toEqual(new Set(["/", VITE_CLIENT_PATH, ...SVELTEKIT_MODULES]));
+  });
+
+  it("parses classic and module inline scripts but never data or template scripts", async () => {
+    const app = await startApp({
+      "/": {
+        type: HTML,
+        body: [
+          '<script type="application/json">import("/src/json.ts")</script>',
+          '<script type="importmap">import("/src/importmap.ts")</script>',
+          '<script type="text/template">import("/src/template.ts")</script>',
+          '<script>import("/src/classic.ts")</script>',
+          '<script type="text/javascript">import("/src/text-javascript.ts")</script>',
+          `<script type='application/javascript'>import("/src/application-javascript.ts")</script>`,
+          '<script type=module>import "/src/module.ts";</script>',
+          `<script>import("/src/broken.ts"); const broken = 'open</script>`,
+        ].join(""),
+      },
+      ...VITE_RUNTIME,
+    });
+
+    await warmPreview({ port: app.port, host: HOST });
+
+    expect(new Set(app.seen.map((request) => request.path))).toEqual(
+      new Set([
+        "/",
+        VITE_CLIENT_PATH,
+        "/@vite/env",
+        "/src/classic.ts",
+        "/src/text-javascript.ts",
+        "/src/application-javascript.ts",
+        "/src/module.ts",
+      ]),
+    );
+  });
+
+  it("follows same-origin entry redirects and resolves inline imports against the final page", async () => {
+    const app = await startApp({
+      "/": redirectTo("/auth"),
+      "/auth": { status: 301, headers: { location: `https://${HOST}/auth/login` } },
+      "/auth/login": { type: HTML, body: '<script>import("./login.ts");</script>' },
+      "/auth/login.ts": { type: JS, body: 'import "/src/form.ts";' },
+      "/src/form.ts": { type: JS, body: "export {};" },
+      ...VITE_RUNTIME,
+    });
+    const result = await warmPreview({ port: app.port, host: HOST });
+    const entryRequests = app.seen.slice(0, 3);
+
+    expect(result.vite).toBe(true);
+    expect(new Set(result.urls)).toEqual(new Set(["/@vite/env", "/auth/login.ts", "/src/form.ts"]));
+    expect(entryRequests.map((request) => request.path)).toEqual(["/", "/auth", "/auth/login"]);
+    for (const request of entryRequests) {
+      expect(request.headers).toMatchObject({
+        host: HOST,
+        "x-forwarded-proto": "https",
+        accept: "text/html",
+      });
+    }
   });
 
   it("completes the static graph before requesting dynamic-only modules", async () => {
@@ -240,61 +389,82 @@ describe("preview warm crawler", () => {
     }
   });
 
-  it.each([
+  it.each<NonViteCase>([
     {
-      name: "HTML without the Vite client",
-      route: { type: HTML, body: '<script type="module" src="/src/main.ts"></script>' },
+      name: "a 404 from the Vite client",
+      routes: { "/": { type: HTML, body: viteHtml("") } },
+      requested: ["/", VITE_CLIENT_PATH],
     },
     {
-      name: "a redirect to a Vite page",
-      route: { status: 302, headers: { location: "/index.html" }, body: "" },
+      name: "an HTML fallback for the Vite client",
+      routes: {
+        "/": { type: HTML, body: viteHtml("") },
+        [VITE_CLIENT_PATH]: { type: HTML, body: viteHtml("") },
+      },
+      requested: ["/", VITE_CLIENT_PATH],
     },
-  ])("reports a non-Vite app for $name", async ({ route }) => {
-    const app = await startApp({
-      "/": route,
-      "/index.html": { type: HTML, body: viteHtml("") },
-      "/src/main.ts": { type: JS, body: "export {};" },
-    });
+    {
+      name: "a non-HTML entry",
+      routes: { "/": { type: "application/json", body: "{}" }, ...VITE_RUNTIME },
+      requested: ["/"],
+    },
+    {
+      name: "a cross-origin entry redirect",
+      routes: { "/": redirectTo("https://accounts.example.com/login"), ...VITE_RUNTIME },
+      requested: ["/"],
+    },
+    {
+      name: "more than three entry redirects",
+      routes: {
+        "/": redirectTo("/1"),
+        "/1": redirectTo("/2"),
+        "/2": redirectTo("/3"),
+        "/3": redirectTo("/4"),
+        "/4": { type: HTML, body: viteHtml("") },
+        ...VITE_RUNTIME,
+      },
+      requested: ["/", "/1", "/2", "/3"],
+    },
+  ])("reports a non-Vite app for $name", async ({ routes, requested }) => {
+    const app = await startApp(routes);
     const result = await warmPreview({ port: app.port, host: HOST });
 
     expect(result).toMatchObject({ vite: false, modules: 0, urls: [] });
-    expect(app.seen.map((request) => request.path)).toEqual(["/"]);
+    expect(app.seen.map((request) => request.path)).toEqual(requested);
   });
 
-  it("stops enqueueing once the limit of known modules is reached", async () => {
+  it("stops enqueueing once the limit of known modules, probe included, is reached", async () => {
     const app = await startApp(VITE_APP);
     const result = await warmPreview({ port: app.port, host: HOST, limit: 3 });
 
-    expect(result.modules).toBe(3);
-    expect(new Set(result.urls)).toEqual(
-      new Set(["/@vite/client", "/src/main.ts", "/src/lazy.ts"]),
-    );
+    expect(result.modules).toBe(2);
+    expect(new Set(result.urls)).toEqual(new Set(["/@vite/env", "/src/main.ts"]));
     expect(app.seen).toHaveLength(4);
   });
 
   it("starts no requests after the budget and keeps the partial results", async () => {
     const app = await startApp({
       "/": { type: HTML, body: viteHtml('<script type="module" src="/src/main.ts"></script>') },
-      "/@vite/client": VITE_CLIENT,
+      ...VITE_RUNTIME,
       "/src/main.ts": { type: JS, delayMs: 900, body: 'import "/src/after.ts";' },
       "/src/after.ts": { type: JS, body: "export {};" },
     });
     const result = await warmPreview({ port: app.port, host: HOST, budgetMs: 300 });
 
     expect(result.vite).toBe(true);
-    expect(new Set(result.urls)).toEqual(new Set(["/@vite/client", "/src/main.ts"]));
+    expect(new Set(result.urls)).toEqual(new Set(["/@vite/env", "/src/main.ts"]));
     expect(app.seen.map((request) => request.path)).not.toContain("/src/after.ts");
   });
 
   it("destroys a module that is still in flight five seconds after the budget", async () => {
     const app = await startApp({
       "/": { type: HTML, body: viteHtml('<script type="module" src="/src/main.ts"></script>') },
-      "/@vite/client": VITE_CLIENT,
+      ...VITE_RUNTIME,
       "/src/main.ts": { type: JS, hang: true },
     });
     const result = await warmPreview({ port: app.port, host: HOST, budgetMs: 100 });
 
-    expect(result).toMatchObject({ vite: true, modules: 1, urls: ["/@vite/client"] });
+    expect(result).toMatchObject({ vite: true, modules: 1, urls: ["/@vite/env"] });
     expect(result.ms).toBeGreaterThanOrEqual(5000);
   });
 
@@ -306,7 +476,7 @@ describe("preview warm crawler", () => {
           '<script type="module" src="/src/broken.ts"></script><script type="module" src="/src/ok.ts"></script>',
         ),
       },
-      "/@vite/client": VITE_CLIENT,
+      ...VITE_RUNTIME,
       "/src/broken.ts": { type: JS, body: 'import "/src/never.ts";\nconst broken = \'open' },
       "/src/ok.ts": { type: JS, body: 'import "/src/child.ts";' },
       "/src/child.ts": { type: JS, body: "export {};" },
@@ -315,7 +485,7 @@ describe("preview warm crawler", () => {
 
     expect(result.vite).toBe(true);
     expect(new Set(result.urls)).toEqual(
-      new Set(["/@vite/client", "/src/broken.ts", "/src/ok.ts", "/src/child.ts"]),
+      new Set(["/@vite/env", "/src/broken.ts", "/src/ok.ts", "/src/child.ts"]),
     );
     expect(app.seen.map((request) => request.path)).not.toContain("/src/never.ts");
   });
@@ -328,7 +498,7 @@ describe("preview warm crawler", () => {
       const app = await startApp(
         {
           "/": { type: HTML, body: viteHtml('<script type="module" src="/src/main.ts"></script>') },
-          "/@vite/client": VITE_CLIENT,
+          ...VITE_RUNTIME,
           "/src/main.ts": { type: JS, body: "export {};" },
         },
         certificate,
