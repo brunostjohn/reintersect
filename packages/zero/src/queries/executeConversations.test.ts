@@ -1,3 +1,4 @@
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
@@ -85,6 +86,29 @@ const seedExecuteConversation = Effect.fn("test.seedExecuteConversation")(functi
 
 const at = (minutes: number) => new Date(Date.UTC(2027, 0, 1, 0, minutes));
 const layer = () => createAllDbsLayer({ seed: true });
+
+const LATEST_TRANSCRIPT_SUMMARY = {
+  partCount: 2,
+  stepCount: 1,
+  lastSegment: {
+    anchor: 1,
+    kind: "text",
+    complete: true,
+    firstStepIndex: 0,
+    lastStepIndex: 0,
+    summary: null,
+  },
+  chainCount: 1,
+  facts: { toolCalls: [], connectedSlugs: [], questionCount: 0 },
+  lastText: "Here is the latest update.",
+  pendingClientTools: [],
+  outcome: null,
+  latestProgress: null,
+  latestActivity: null,
+  citations: [],
+  inlineAttachmentIds: [],
+  fileChangeFingerprints: [],
+} satisfies TranscriptSummary;
 
 describe("ai.conversationsForPost", () => {
   it.effect(
@@ -275,6 +299,8 @@ describe("ai.executionPreview", () => {
             id: latestMessageId,
             conversationId,
             message: { id: latestMessageId, role: "assistant", parts: [] },
+            schemaVersion: 2,
+            transcriptSummary: LATEST_TRANSCRIPT_SUMMARY,
             createdAt: at(2),
           },
         });
@@ -294,6 +320,8 @@ describe("ai.executionPreview", () => {
           role: "assistant",
           parts: [],
         });
+        expect(asOwner?.assistantMessages[0]?.transcriptSummary).toEqual(LATEST_TRANSCRIPT_SUMMARY);
+        expect(asOwner?.assistantMessages[0]).not.toHaveProperty("items");
         expect(asCircleMember?.id).toBe(conversationId);
       }).pipe(Effect.provide(layer())),
     { timeout: 30_000 },

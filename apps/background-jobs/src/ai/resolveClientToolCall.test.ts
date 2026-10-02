@@ -1,110 +1,353 @@
+import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  PrismaClientService,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { transcriptItemId, transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Array, Effect, Exit, Layer, Option, Order, TestClock } from "effect";
 import { resolveClientToolCall } from "./resolveClientToolCall";
 
-const SUBJECT = { memberId: "member", orgId: "workspace", userId: "user" };
-const OPTIONS = {
-  chatId: "conversation",
-  messageId: "message",
-  toolCallId: "tool-call",
-  toolName: "multiChoice" as const,
-  output: { answers: [] },
-  subject: SUBJECT,
+const CONVERSATION_ID = "client-tool-chat";
+
+const REPLY_ID = "client-tool-reply";
+
+const TOOL_CALL_ID = "choice-1";
+
+const FINISHED_AT = 2000;
+
+const RESOLVED_AT = Date.UTC(2026, 8, 30, 12);
+
+const SUBJECT = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const PARENT_ID = deterministicUlid(Date.UTC(2026, 8, 30), REPLY_ID);
+
+const PARENT_EVENT = { id: PARENT_ID, sortPath: PARENT_ID };
+
+const QUESTION = {
+  type: "tool-multiChoice",
+  toolCallId: TOOL_CALL_ID,
+  state: "input-available",
+  input: {
+    questions: [{ title: "Which inbox?", replies: [{ reply: "Personal" }, { reply: "Work" }] }],
+  },
 };
 
-const fixture = (failWrite = false, failCapture = false) => {
-  const messages = new Map<string, AgentUIMessage>([
-    [
-      "message",
-      {
-        id: "message",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-multiChoice",
-            toolCallId: "tool-call",
-            state: "input-available",
-            input: { questions: [] },
-          },
-        ],
+const ANSWER = {
+  messageId: REPLY_ID,
+  toolCallId: TOOL_CALL_ID,
+  toolName: "multiChoice",
+  output: { answers: [{ question: "Which inbox?", selected: "reply", reply: "Work" }] },
+} satisfies ClientToolResult;
+
+const parts = (...values: unknown[]) => values as AgentUIMessage["parts"];
+
+const reply = (question: unknown) =>
+  ({
+    id: REPLY_ID,
+    role: "assistant",
+    parts: parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+      question,
+    ),
+    metadata: {
+      timing: {
+        startedAt: 1000,
+        finishedAt: FINISHED_AT,
+        steps: [{ startedAt: 1000, finishedAt: FINISHED_AT }],
       },
-    ],
-  ]);
-  const captures: Array<{ subject: unknown; event: string; properties: unknown }> = [];
-  const layer = Layer.mergeAll(
-    Layer.succeed(PrismaService, {
-      memberAgentConversationAssistantMessage: {
-        findFirst: () => Effect.sync(() => ({ message: messages.get("message") })),
-        update: ({ data }: { data: { message: AgentUIMessage } }) =>
-          failWrite
-            ? Effect.fail("write-failed")
-            : Effect.sync(() => {
-                messages.set("message", data.message);
-                return { updatedAt: new Date(1_700_000_000_000) };
-              }),
-      },
-    } as unknown as PrismaService),
-    Layer.succeed(AnalyticsService, {
-      forSubject: (subject: unknown) => ({
-        capture: (event: string, properties: unknown, options: { timestamp: Date }) =>
-          failCapture
-            ? Effect.die("analytics unavailable")
-            : Effect.sync(() => {
-                expect(messages.get("message")?.parts[0]).toMatchObject({
-                  state: "output-available",
-                });
-                expect(options.timestamp).toEqual(new Date(1_700_000_000_000));
-                captures.push({ subject, event, properties });
-              }),
-      }),
-    } as unknown as AnalyticsService),
+    },
+  }) as AgentUIMessage;
+
+const ASKING = reply(QUESTION);
+
+const ANSWERED = reply({ ...QUESTION, state: "output-available", output: ANSWER.output });
+
+const QUESTION_ITEM_ID = transcriptItemId(REPLY_ID, 2);
+
+interface Capture {
+  readonly subject: unknown;
+  readonly event: string;
+  readonly properties: unknown;
+  readonly timestamp: Date;
+}
+
+interface UpdateCall {
+  readonly table: string;
+  readonly args: unknown;
+}
+
+const plain = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value));
+
+const rowsOf = (message: AgentUIMessage) =>
+  transcriptRows({
+    conversationId: CONVERSATION_ID,
+    parentEvent: PARENT_EVENT,
+    message,
+    settled: true,
+  });
+
+const byAnchor = Order.mapInput(Order.number, ({ anchor }: { anchor: number }) => anchor);
+
+const expectedRows = (message: AgentUIMessage) => {
+  const { segments, items, details } = plain(rowsOf(message));
+
+  return { segments: Array.sort(segments, byAnchor), items, details };
+};
+
+const seedReply = Effect.fn("test.seedReply")(function* (sealed: boolean) {
+  const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
+  const rows = rowsOf(ASKING);
+  const { completedAt, ...columns } = transcriptMessageData({
+    message: ASKING,
+    rows,
+    seededAt: new Date(0),
+  });
+
+  yield* db.memberAgentConversation.create({
+    data: { id: CONVERSATION_ID, memberId: BRUNO_MEMBER_ID, organizationId: REINTERSECT_ORG_ID },
+  });
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: REPLY_ID,
+      conversationId: CONVERSATION_ID,
+      ...columns,
+      completedAt: sealed ? completedAt : null,
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...PARENT_EVENT, conversationId: CONVERSATION_ID, assistantMessageId: REPLY_ID },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
+});
+
+const storedRows = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const segments = yield* db.memberAgentConversationAssistantSegment.findMany({
+    where: { assistantMessageId: REPLY_ID },
+    orderBy: { anchor: "asc" },
+    omit: { createdAt: true, updatedAt: true },
+  });
+  const items = yield* db.memberAgentConversationAssistantItem.findMany({
+    where: { assistantMessageId: REPLY_ID },
+    orderBy: { partIndex: "asc" },
+  });
+  const details = yield* db.memberAgentConversationAssistantItemDetail.findMany({
+    where: { item: { assistantMessageId: REPLY_ID } },
+    orderBy: { item: { partIndex: "asc" } },
+  });
+
+  return { segments, items, details };
+});
+
+const storedMessage = Effect.flatMap(PrismaService, (db) =>
+  db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+    where: { id: REPLY_ID },
+    select: { completedAt: true, transcriptSummary: true },
+  }),
+);
+
+const recordingUpdates = (db: PrismaService, calls: UpdateCall[]) => {
+  const record = (table: string, args: unknown) =>
+    Effect.sync(() => {
+      calls.push({ table, args });
+    });
+  const segments = db.memberAgentConversationAssistantSegment;
+  const items = db.memberAgentConversationAssistantItem;
+  const details = db.memberAgentConversationAssistantItemDetail;
+  const segmentUpdate: typeof segments.update = (args) =>
+    record("segment", args).pipe(Effect.zipRight(segments.update(args)));
+  const itemUpdate: typeof items.update = (args) =>
+    record("item", args).pipe(Effect.zipRight(items.update(args)));
+  const detailUpdate: typeof details.update = (args) =>
+    record("detail", args).pipe(Effect.zipRight(details.update(args)));
+
+  return {
+    ...db,
+    memberAgentConversationAssistantSegment: { ...segments, update: segmentUpdate },
+    memberAgentConversationAssistantItem: { ...items, update: itemUpdate },
+    memberAgentConversationAssistantItemDetail: { ...details, update: detailUpdate },
+  };
+};
+
+const failingItemUpdates = (db: PrismaService) => {
+  const items = db.memberAgentConversationAssistantItem;
+  const update: typeof items.update = () => Effect.dieMessage("simulated transcript outage");
+
+  return { ...db, memberAgentConversationAssistantItem: { ...items, update } };
+};
+
+const updatedRows = (calls: ReadonlyArray<UpdateCall>) =>
+  Array.sort(
+    Array.map(calls, ({ table, args }) => {
+      const { where } = args as { where: { id?: string; itemId?: string } };
+
+      return `${table}:${where.id ?? where.itemId}`;
+    }),
+    Order.string,
   );
 
-  return { captures, layer };
-};
+const analyticsLayer = (captures: Capture[], failCapture = false) =>
+  Layer.succeed(AnalyticsService, {
+    forSubject: (subject: unknown) => ({
+      capture: (event: string, properties: unknown, options: { timestamp: Date }) =>
+        failCapture
+          ? Effect.die("analytics unavailable")
+          : Effect.sync(() => {
+              captures.push({ subject, event, properties, timestamp: options.timestamp });
+            }),
+    }),
+  } as unknown as AnalyticsService);
 
-describe("client tool resolution analytics", () => {
-  it.effect("captures only a committed pending-to-resolved transition and ignores replay", () => {
-    const harness = fixture();
+const testLayer = (captures: Capture[], failCapture = false) =>
+  Layer.merge(createAllDbsLayer({ seed: true }), analyticsLayer(captures, failCapture));
+
+const resolve = (chatId = CONVERSATION_ID) =>
+  resolveClientToolCall({ chatId, subject: SUBJECT, ...ANSWER });
+
+describe("resolveClientToolCall", () => {
+  it.effect("writes only the answered item, its detail and the chain summary", () => {
+    const captures: Capture[] = [];
 
     return Effect.gen(function* () {
-      expect(Option.isSome(yield* resolveClientToolCall(OPTIONS))).toBe(true);
-      expect(Option.isNone(yield* resolveClientToolCall(OPTIONS))).toBe(true);
-      expect(harness.captures).toEqual([
+      const db = yield* PrismaService;
+
+      const calls: UpdateCall[] = [];
+      const chain = Option.getOrThrow(
+        Array.findFirst(rowsOf(ASKING).segments, ({ kind }) => kind === "chain"),
+      );
+
+      yield* seedReply(true);
+
+      const resolved = yield* resolve().pipe(
+        Effect.provideService(PrismaService, recordingUpdates(db, calls)),
+      );
+
+      expect(plain(Option.getOrThrow(resolved))).toStrictEqual(plain(ANSWERED));
+      expect(updatedRows(calls)).toStrictEqual(
+        Array.sort(
+          [`detail:${QUESTION_ITEM_ID}`, `item:${QUESTION_ITEM_ID}`, `segment:${chain.id}`],
+          Order.string,
+        ),
+      );
+      expect(yield* storedRows).toEqual(expectedRows(ANSWERED));
+      expect(yield* storedMessage).toStrictEqual({
+        completedAt: new Date(FINISHED_AT),
+        transcriptSummary: plain(rowsOf(ANSWERED).message.transcriptSummary),
+      });
+    }).pipe(Effect.provide(testLayer(captures)));
+  });
+
+  it.effect("clears the pending prompt on a reply that never sealed", () => {
+    const captures: Capture[] = [];
+
+    return Effect.gen(function* () {
+      yield* seedReply(false);
+      yield* resolve();
+
+      expect(yield* storedRows).toEqual(expectedRows(ANSWERED));
+      expect(yield* storedMessage).toMatchObject({
+        completedAt: null,
+        transcriptSummary: { pendingClientTools: [] },
+      });
+    }).pipe(Effect.provide(testLayer(captures)));
+  });
+
+  it.effect("captures one committed resolution and ignores the replay", () => {
+    const captures: Capture[] = [];
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const replayed: UpdateCall[] = [];
+
+      yield* seedReply(true);
+      yield* TestClock.setTime(RESOLVED_AT);
+
+      expect(Option.isSome(yield* resolve())).toBe(true);
+
+      const replay = yield* resolve().pipe(
+        Effect.provideService(PrismaService, recordingUpdates(db, replayed)),
+      );
+
+      expect(Option.isNone(replay)).toBe(true);
+      expect(replayed).toStrictEqual([]);
+      expect(captures).toStrictEqual([
         {
           subject: SUBJECT,
           event: "agent_client_tool_resolved",
           properties: {
-            conversation_id: "conversation",
-            message_id: "message",
-            tool_call_id: "tool-call",
+            conversation_id: CONVERSATION_ID,
+            message_id: REPLY_ID,
+            tool_call_id: TOOL_CALL_ID,
             tool_name: "multiChoice",
             resolution: "answered",
-            $insert_id: "agent-client-tool-message-tool-call",
+            $insert_id: `agent-client-tool-${REPLY_ID}-${TOOL_CALL_ID}`,
           },
+          timestamp: new Date(RESOLVED_AT),
         },
       ]);
-    }).pipe(Effect.provide(harness.layer));
+    }).pipe(Effect.provide(testLayer(captures)));
   });
 
-  it.effect("does not capture when persistence fails", () => {
-    const harness = fixture(true);
+  it.effect("skips a message outside the conversation", () => {
+    const captures: Capture[] = [];
 
     return Effect.gen(function* () {
-      yield* resolveClientToolCall(OPTIONS).pipe(Effect.exit);
+      yield* seedReply(true);
 
-      expect(harness.captures).toEqual([]);
-    }).pipe(Effect.provide(harness.layer));
+      expect(Option.isNone(yield* resolve("another-chat"))).toBe(true);
+      expect(yield* storedRows).toEqual(expectedRows(ASKING));
+      expect(captures).toStrictEqual([]);
+    }).pipe(Effect.provide(testLayer(captures)));
   });
+
+  it.effect("captures nothing and keeps the prompt pending when the write fails", () => {
+    const captures: Capture[] = [];
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedReply(true);
+
+      const exit = yield* resolve().pipe(
+        Effect.provideService(PrismaService, failingItemUpdates(db)),
+        Effect.exit,
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(captures).toStrictEqual([]);
+      expect(yield* storedRows).toEqual(expectedRows(ASKING));
+      expect(yield* storedMessage).toMatchObject({
+        transcriptSummary: { pendingClientTools: [{ toolCallId: TOOL_CALL_ID }] },
+      });
+    }).pipe(Effect.provide(testLayer(captures)));
+  });
+
   it.effect("keeps the committed answer when analytics fails", () => {
-    const harness = fixture(false, true);
+    const captures: Capture[] = [];
 
     return Effect.gen(function* () {
-      expect(Option.isSome(yield* resolveClientToolCall(OPTIONS))).toBe(true);
-      expect(Option.isNone(yield* resolveClientToolCall(OPTIONS))).toBe(true);
-    }).pipe(Effect.provide(harness.layer));
+      yield* seedReply(true);
+
+      expect(Option.isSome(yield* resolve())).toBe(true);
+      expect(Option.isNone(yield* resolve())).toBe(true);
+      expect(yield* storedRows).toEqual(expectedRows(ANSWERED));
+    }).pipe(Effect.provide(testLayer(captures, true)));
   });
 });

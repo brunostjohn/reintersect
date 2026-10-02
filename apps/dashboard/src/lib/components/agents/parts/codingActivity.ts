@@ -1,4 +1,5 @@
 import type { AllParts } from "$lib/components/agents/parts/types";
+import type { FileChangeEntry } from "./codingFileChanges";
 import {
   type CodingToolName as ActiveCodingToolName,
   CODING_TOOL_NAMES,
@@ -35,20 +36,8 @@ export type CodingToolPart = CodingToolPartShape;
 
 export type FileChangeStatus = "created" | "modified" | "deleted" | "renamed";
 
-export interface FileChange {
-  path: string;
-  status: FileChangeStatus;
-  previousPath?: string;
-  patch: string;
-  binary: boolean;
-  additions: number;
-  deletions: number;
-  beforeHash?: string;
-  afterHash?: string;
-}
-
 export interface FileChangeOutput {
-  changes: FileChange[];
+  changes: FileChangeEntry[];
   summary: string;
 }
 
@@ -351,9 +340,9 @@ export const getCodingToolError = (part: CodingToolPart): CodingToolError | unde
 const CODING_TOOL_NAME_SET = new Set<string>([...CODING_TOOL_NAMES, ...RETIRED_CODING_TOOL_NAMES]);
 
 export const getCodingToolPart = (
-  part: AllParts | CodingToolPartShape,
+  part: { type: string } | undefined,
 ): CodingToolPart | undefined => {
-  if (!part.type.startsWith("tool-")) return;
+  if (!part?.type.startsWith("tool-")) return;
 
   const name = part.type.slice("tool-".length);
 

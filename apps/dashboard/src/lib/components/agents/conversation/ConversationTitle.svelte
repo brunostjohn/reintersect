@@ -25,7 +25,7 @@
   {#if conversation !== undefined}
     <AgentAvatar
       conversationId={conversation.id}
-      isGenerating={isConversationGenerating(conversation)}
+      animated={isConversationGenerating(conversation)}
       class={cn("shrink-0", surface === "desktop" ? "size-6" : "size-7")}
     />
   {/if}

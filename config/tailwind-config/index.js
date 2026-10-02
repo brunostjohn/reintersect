@@ -3,6 +3,8 @@ import { fontFamily } from "tailwindcss/defaultTheme";
 import plugin from "tailwindcss/plugin";
 import tailwindcssAnimate from "tailwindcss-animate";
 
+const EASE_OUT_STRONG = "cubic-bezier(0.23, 1, 0.32, 1)";
+
 /** @type {import('tailwindcss').Config} */
 const config = {
   darkMode: "class",
@@ -106,6 +108,14 @@ const config = {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        "chain-rail-draw": {
+          from: { transform: "translateX(-50%) scaleY(0)" },
+          to: { transform: "translateX(-50%) scaleY(1)" },
+        },
+        "chain-settle-in": {
+          from: { opacity: "0", filter: "blur(2px)" },
+          to: { opacity: "1", filter: "blur(0)" },
+        },
         // bits-ui collapsible, mirroring the accordion pair above.
         "collapsible-down": {
           from: { height: "0" },
@@ -130,13 +140,16 @@ const config = {
         },
       },
       animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
+        "accordion-down": `accordion-down 0.2s ${EASE_OUT_STRONG}`,
+        "accordion-up": `accordion-up 0.2s ${EASE_OUT_STRONG}`,
         "caret-blink": "caret-blink 1.25s ease-out infinite",
+        "chain-chevron-in": `chain-step-reveal 150ms ${EASE_OUT_STRONG} both`,
+        "chain-rail-draw": `chain-rail-draw 200ms ${EASE_OUT_STRONG}`,
+        "chain-settle-in": `chain-settle-in 150ms ${EASE_OUT_STRONG} both`,
         "chain-step-reveal": "chain-step-reveal 500ms ease-out",
-        "collapsible-down": "collapsible-down 0.2s ease-out",
-        "collapsible-up": "collapsible-up 0.2s ease-out",
-        "message-reveal": "message-reveal 200ms ease-out both",
+        "collapsible-down": `collapsible-down 0.2s ${EASE_OUT_STRONG}`,
+        "collapsible-up": `collapsible-up 0.2s ${EASE_OUT_STRONG}`,
+        "message-reveal": `message-reveal 200ms ${EASE_OUT_STRONG} both`,
         "shiny-text": "shiny-text 4s infinite",
       },
     },

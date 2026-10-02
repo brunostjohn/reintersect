@@ -28,6 +28,7 @@
   const interactive = useRowInteractive(() => rowElement ?? null);
   const prefetch = useAgentConversationPrefetchIntent(() => ({
     id: row.conversationId,
+    origin: conversation,
     enabled: interactive.ready,
   }));
   const readState = useConversationReadState(() => conversation);
@@ -55,11 +56,7 @@
           class="flex h-14 items-center gap-3 py-0 pl-4 pr-14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           {...testIdProps("agentContinuityRow")}
         >
-          <AgentAvatar
-            conversationId={row.conversationId}
-            isGenerating={row.isRunning}
-            class="size-8 shrink-0"
-          />
+          <AgentAvatar conversationId={row.conversationId} class="size-8 shrink-0" />
 
           <div class="min-w-0 flex-1">
             <p class={cn("truncate text-sm font-medium", readState.hasUnread && "font-semibold")}>

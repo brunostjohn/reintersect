@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CodingToolPart } from "./codingActivity";
+  import { nestedDisclosureKey } from "$lib/components/agents/disclosure";
   import ChainStep from "./ChainStep.svelte";
   import { getCodingToolName, getFileChangeOutput } from "./codingActivity";
   import { getCodingActivityLabelParts } from "./codingLabels";
@@ -8,11 +9,13 @@
 
   interface Props {
     part: CodingToolPart;
+    partIndex: number;
     isLast: boolean;
     shimmer: boolean;
+    disclosureKey?: string;
   }
 
-  const { part, isLast, shimmer }: Props = $props();
+  const { part, partIndex, isLast, shimmer, disclosureKey }: Props = $props();
 
   const output = $derived(getFileChangeOutput(part));
   const operation = $derived(getCodingToolName(part));
@@ -29,8 +32,10 @@
     <FileChangeStep
       {change}
       {operation}
+      {partIndex}
       isLast={isLast && index === output.changes.length - 1}
       shimmer={shimmer && index === output.changes.length - 1}
+      disclosureKey={nestedDisclosureKey(disclosureKey, `change-${index}`)}
     />
   {/each}
 {:else}

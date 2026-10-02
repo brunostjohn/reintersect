@@ -1,9 +1,20 @@
 import type { AgentTaskRow, CodingToolPart } from "./codingActivity";
+import type { ChainPart } from "./types";
 import { encodeRepositorySetupProgress } from "@reintersect/effect/schema";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { flushSync, tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
-import CodingToolActivity from "./CodingToolActivity.svelte";
+import CodingToolActivityHarness from "./CodingToolActivityHarness.test.svelte";
+import CodingToolDetailHarness from "./CodingToolDetailHarness.test.svelte";
+import { previewOf } from "./chainPreviewFixtures";
+import { getCodingToolPart } from "./codingActivity";
+import {
+  codingChainParts,
+  codingShowcaseGroups,
+  commandControlsPart,
+  liveSetupPart,
+} from "./codingShowcaseFixtures";
 import { MAX_TERMINAL_ROWS, TERMINAL_FALLBACK_ROW_HEIGHT } from "./terminalSession.svelte";
 
 interface TerminalBufferMock {
@@ -218,8 +229,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    const { container } = render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    const { container } = render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(screen.getByRole("button", { name: /Edited index\.ts/ })).toBeTruthy();
@@ -254,8 +265,8 @@ describe("CodingToolActivity", () => {
         ],
       },
     } satisfies CodingToolPart;
-    const props = { part, isLast: true, shimmer: false };
-    const rendered = render(CodingToolActivity, { props });
+    const props = { part, partIndex: 0, isLast: true, shimmer: false };
+    const rendered = render(CodingToolActivityHarness, { props });
 
     screen.getByRole("button", { name: /Edited index.ts/ }).click();
 
@@ -311,8 +322,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    const { container } = render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    const { container } = render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
       context: zeroContext(),
     });
 
@@ -351,8 +362,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    const { container } = render(CodingToolActivity, {
-      props: { part, isLast: false, shimmer: false },
+    const { container } = render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: false, shimmer: false },
       context: zeroContext(),
     });
 
@@ -384,8 +395,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    const { container } = render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    const { container } = render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
       context: zeroContext(),
     });
 
@@ -418,8 +429,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
       context: zeroContext(),
     });
     screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
@@ -452,8 +463,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
       context: zeroContext(),
     });
     screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
@@ -504,8 +515,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
       context: zeroContext(),
     });
     screen.getByRole("button", { name: "Set up reintersect/reintersect." }).click();
@@ -516,9 +527,10 @@ describe("CodingToolActivity", () => {
   });
 
   it("streams a running setup task's steps into the card the tool call left empty", async () => {
-    render(CodingToolActivity, {
+    render(CodingToolActivityHarness, {
       props: {
         part: asyncSetupPart,
+        partIndex: 0,
         isLast: true,
         shimmer: false,
         conversationId: "conversation-1",
@@ -547,9 +559,10 @@ describe("CodingToolActivity", () => {
   });
 
   it("renders nothing for the setup section until the task row is known", async () => {
-    const { container } = render(CodingToolActivity, {
+    const { container } = render(CodingToolActivityHarness, {
       props: {
         part: asyncSetupPart,
+        partIndex: 0,
         isLast: true,
         shimmer: false,
         conversationId: "conversation-1",
@@ -572,9 +585,10 @@ describe("CodingToolActivity", () => {
   });
 
   it("flips to the completed label with the outcome the task recorded", async () => {
-    render(CodingToolActivity, {
+    render(CodingToolActivityHarness, {
       props: {
         part: asyncSetupPart,
+        partIndex: 0,
         isLast: true,
         shimmer: false,
         conversationId: "conversation-1",
@@ -598,9 +612,10 @@ describe("CodingToolActivity", () => {
   });
 
   it("names the failing step and its output when the setup task failed", async () => {
-    const { container } = render(CodingToolActivity, {
+    const { container } = render(CodingToolActivityHarness, {
       props: {
         part: asyncSetupPart,
+        partIndex: 0,
         isLast: true,
         shimmer: false,
         conversationId: "conversation-1",
@@ -630,9 +645,10 @@ describe("CodingToolActivity", () => {
   });
 
   it("reports a lost setup task honestly instead of leaving it running", async () => {
-    render(CodingToolActivity, {
+    render(CodingToolActivityHarness, {
       props: {
         part: asyncSetupPart,
+        partIndex: 0,
         isLast: true,
         shimmer: false,
         conversationId: "conversation-1",
@@ -677,7 +693,9 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
+    });
     screen.getByRole("button", { name: /Ran pnpm test/ }).click();
     await waitFor(() => expect(terminalMocks.wheelHandlers).toHaveLength(1));
 
@@ -721,8 +739,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(screen.getByRole("button", { name: /added\.ts/ })).toBeTruthy();
@@ -762,8 +780,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    const { container } = render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: true },
+    const { container } = render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: true },
     });
     const shimmers = container.querySelectorAll(".shimmer");
 
@@ -789,8 +807,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    const { container } = render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    const { container } = render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
 
     const activity = screen.getByRole("button", { name: /Running pnpm dev for 3s/ });
@@ -821,8 +839,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part: timedOut, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part: timedOut, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(
@@ -836,8 +854,8 @@ describe("CodingToolActivity", () => {
       output: { ...timedOut.output, commandId: "command-failed", status: "failed" },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part: failed, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part: failed, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(screen.getByRole("button", { name: "Failed to run pnpm test after 30s." })).toBeTruthy();
@@ -862,8 +880,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
     screen.getByRole("button", { name: /Running pnpm dev/ }).click();
 
@@ -893,8 +911,8 @@ describe("CodingToolActivity", () => {
         outputTruncated: false,
       },
     } satisfies CodingToolPart;
-    const props = { part, isLast: true, shimmer: false };
-    const rendered = render(CodingToolActivity, { props });
+    const props = { part, partIndex: 0, isLast: true, shimmer: false };
+    const rendered = render(CodingToolActivityHarness, { props });
 
     screen.getByRole("button", { name: /Running pnpm dev/ }).click();
 
@@ -954,8 +972,13 @@ describe("CodingToolActivity", () => {
     container.querySelector<HTMLElement>(".terminal-surface")?.style.height;
 
   it("sizes the terminal to its output rows", async () => {
-    const rendered = render(CodingToolActivity, {
-      props: { part: sizedCommandPart("sized", outputLines(6)), isLast: true, shimmer: false },
+    const rendered = render(CodingToolActivityHarness, {
+      props: {
+        part: sizedCommandPart("sized", outputLines(6)),
+        partIndex: 0,
+        isLast: true,
+        shimmer: false,
+      },
     });
     screen.getByRole("button", { name: /Ran pnpm build/ }).click();
 
@@ -964,9 +987,10 @@ describe("CodingToolActivity", () => {
   });
 
   it("caps a long output at the terminal row limit", async () => {
-    const rendered = render(CodingToolActivity, {
+    const rendered = render(CodingToolActivityHarness, {
       props: {
         part: sizedCommandPart("sized-long", outputLines(30)),
+        partIndex: 0,
         isLast: true,
         shimmer: false,
       },
@@ -998,8 +1022,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
     screen.getByRole("button", { name: /Ran pnpm test in 1s/ }).click();
 
@@ -1030,9 +1054,10 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
+    render(CodingToolActivityHarness, {
       props: {
         part,
+        partIndex: 0,
         isLast: true,
         shimmer: false,
         conversationId: "conversation-1",
@@ -1069,8 +1094,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(
@@ -1098,8 +1123,8 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(screen.getByText("Open")).toBeTruthy();
@@ -1133,7 +1158,9 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
+    });
 
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByText("1 of 3 checks failed. 1 reviewer approved it.")).toBeTruthy();
@@ -1174,7 +1201,9 @@ describe("CodingToolActivity", () => {
       },
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
+    });
 
     const card = document.querySelector<HTMLElement>("[data-commit-card]");
     expect(card).toBeTruthy();
@@ -1205,7 +1234,9 @@ describe("CodingToolActivity", () => {
       },
     } as unknown as CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
+    });
 
     const card = document.querySelector<HTMLElement>("[data-commit-card]");
     expect(card).toBeTruthy();
@@ -1238,8 +1269,8 @@ describe("CodingToolActivity", () => {
       }),
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, {
-      props: { part, isLast: true, shimmer: false },
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
     });
 
     expect(
@@ -1279,7 +1310,9 @@ describe("CodingToolActivity", () => {
       }),
     } satisfies CodingToolPart;
 
-    render(CodingToolActivity, { props: { part, isLast: true, shimmer: false } });
+    render(CodingToolActivityHarness, {
+      props: { part, partIndex: 0, isLast: true, shimmer: false },
+    });
 
     screen.getByRole("button", { name: "No file at src/indx.ts." }).click();
 
@@ -1290,5 +1323,628 @@ describe("CodingToolActivity", () => {
     expect(document.querySelector("[data-coding-tool-error]")?.getAttribute("title")).toBe(
       "PATH_NOT_FOUND",
     );
+  });
+});
+
+const SESSION = { memberId: "member-1", orgId: "organization-1", userId: "user-1" };
+
+const DETAIL_QUERY = "ai.chainItemDetail";
+
+type MaterializeCall = [
+  query: unknown,
+  refetch: () => void,
+  options: unknown,
+  args: unknown,
+  queryName: string | undefined,
+];
+
+class FakeDetailView {
+  current = $state.raw<unknown>(undefined);
+  details = $state.raw<unknown>({ type: "unknown" });
+  destroy = vi.fn();
+  updateTTL = vi.fn();
+}
+
+const detailZero = () => {
+  const view = new FakeDetailView();
+  const tasks = {
+    current: [],
+    details: { type: "complete" },
+    destroy: vi.fn(),
+    updateTTL: vi.fn(),
+  };
+  const materialize = vi.fn((...[, , , , queryName]: MaterializeCall) =>
+    queryName === DETAIL_QUERY ? view : tasks,
+  );
+  const preload = vi.fn((_request: unknown, _options: unknown) => ({
+    cleanup: vi.fn(),
+    complete: new Promise<void>(() => undefined),
+  }));
+  const destroyView = vi.fn();
+
+  return {
+    view,
+    preload,
+    destroyView,
+    context: new Map<unknown, unknown>([
+      [
+        ZERO_CONTEXT_KEY,
+        { clientID: "test", context: SESSION, current: { preload }, destroyView, materialize },
+      ],
+    ]),
+    detailRequests: () =>
+      materialize.mock.calls
+        .filter(([, , , , queryName]) => queryName === DETAIL_QUERY)
+        .map(([, , , args]) => args),
+    resolve: (part: CodingToolPart) => {
+      view.current = { itemId: "message-1:4", conversationId: "chat-1", part };
+      view.details = { type: "complete" };
+    },
+    fail: () => {
+      view.details = {
+        type: "error",
+        error: { type: "app", message: "The sync connection dropped" },
+      };
+    },
+  };
+};
+
+interface StubAnimation {
+  cancel: () => void;
+  onfinish: (() => void) | null;
+  finished: Promise<void>;
+}
+
+interface StubMotion {
+  keyframes: Keyframe[];
+  animation: StubAnimation;
+}
+
+const codingPreview = (part: CodingToolPart) =>
+  getCodingToolPart(previewOf(part as unknown as ChainPart)) ?? part;
+
+const renderPreview = (part: CodingToolPart, zero = detailZero()) => ({
+  zero,
+  ...render(CodingToolDetailHarness, {
+    props: { part: codingPreview(part), partIndex: 4 },
+    context: zero.context,
+  }),
+});
+
+const PATCH =
+  "diff --git a/src/index.ts b/src/index.ts\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -1 +1 @@\n-old value\n+new value";
+
+const editedFile = {
+  type: "tool-EditFile",
+  state: "output-available",
+  toolCallId: "edit",
+  input: { path: "src/index.ts" },
+  output: {
+    summary: "Edited src/index.ts",
+    changes: [
+      {
+        path: "src/index.ts",
+        status: "modified",
+        patch: PATCH,
+        binary: false,
+        additions: 1,
+        deletions: 1,
+      },
+    ],
+  },
+} satisfies CodingToolPart;
+
+const completedTests = {
+  type: "tool-RunCommand",
+  state: "output-available",
+  toolCallId: "tests",
+  input: { command: "pnpm test" },
+  output: {
+    commandId: "command-tests",
+    command: "pnpm test",
+    cwd: "/workspace/reintersect",
+    status: "completed",
+    exitCode: 0,
+    startedAt: "2026-08-29T18:00:00.000Z",
+    finishedAt: "2026-08-29T18:00:04.000Z",
+    output: "12 tests passed\n",
+    totalBytes: 16,
+    totalLines: 1,
+    omittedBytes: 0,
+    omittedLines: 0,
+    modelOutputTruncated: false,
+  },
+} satisfies CodingToolPart;
+
+const chunkedTests = {
+  type: "tool-RunCommand",
+  state: "output-available",
+  toolCallId: "chunked-tests",
+  input: { command: "pnpm test" },
+  output: {
+    commandId: "command-chunked-tests",
+    command: "pnpm test",
+    cwd: "/workspace/reintersect",
+    status: "completed",
+    exitCode: 0,
+    startedAt: "2026-08-29T18:00:00.000Z",
+    finishedAt: "2026-08-29T18:00:04.000Z",
+    outputChunks: [
+      { cursor: 21, stream: "Stdout", content: "RUN dashboard\n" },
+      { cursor: 85, stream: "Stdout", content: "12 tests passed\n" },
+    ],
+    modelOutputTruncated: false,
+  },
+} satisfies CodingToolPart;
+
+const commitChanges = {
+  type: "tool-CommitChanges",
+  state: "output-available",
+  toolCallId: "commit",
+  output: {
+    repository: "reintersect/reintersect",
+    sha: "d3aeaef8d0c414b8fd6f0b3a629702d3446997fd",
+    message: "feat(dashboard): render coding steps from previews",
+    filesChanged: 1,
+    additions: 12,
+    deletions: 3,
+    author: { name: "Reintersect Agent", email: "agent@reintersect.com" },
+    committedAt: "2026-08-29T18:00:00.000Z",
+    files: [
+      {
+        path: "src/lib/components/agents/parts/CodingToolActivity.svelte",
+        status: "modified",
+        additions: 12,
+        deletions: 3,
+        binary: false,
+      },
+    ],
+    filesTruncated: false,
+  },
+} satisfies CodingToolPart;
+
+const LONG_COMMAND = [
+  "python - <<'EOF'",
+  ...Array.from(
+    { length: 24 },
+    (_, line) => `    print("checking module ${line} for the cache eviction regression")`,
+  ),
+  "EOF",
+].join("\n");
+
+const longCommand = {
+  ...completedTests,
+  toolCallId: "long-command",
+  input: { command: LONG_COMMAND },
+  output: { ...completedTests.output, command: LONG_COMMAND },
+} satisfies CodingToolPart;
+
+const COMMIT_SHAS = [
+  "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "3333333ccccccccccccccccccccccccccccccccc",
+] as const;
+
+const commitFiles = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    path: `src/file-${index}.ts`,
+    status: "modified" as const,
+    additions: 1,
+    deletions: 0,
+    binary: false,
+  }));
+
+interface CommitFixtureOptions {
+  sha: string;
+  files?: ReturnType<typeof commitFiles>;
+}
+
+const commitWith = ({ sha, files = commitFiles(1) }: CommitFixtureOptions) =>
+  ({
+    ...commitChanges,
+    toolCallId: `commit-${sha.slice(0, 7)}`,
+    output: {
+      ...commitChanges.output,
+      sha,
+      message: `feat: commit ${sha.slice(0, 7)}`,
+      filesChanged: files.length,
+      files,
+      filesTruncated: false,
+    },
+  }) satisfies CodingToolPart;
+
+const openedWithSetup = {
+  type: "tool-OpenRepository",
+  state: "output-available",
+  toolCallId: "open",
+  output: {
+    repositoryId: "123",
+    fullName: "reintersect/reintersect",
+    defaultBranch: "dev",
+    branch: "reintersect/render-previews",
+    workDir: "/workspace/reintersect",
+    setup: {
+      taskId: "task-setup",
+      state: "completed",
+      durationMilliseconds: 24_100,
+      steps: [{ command: "pnpm install --frozen-lockfile", output: "Done in 24.1s\n" }],
+      warnings: [],
+    },
+  },
+} satisfies CodingToolPart;
+
+describe("CodingToolActivity item detail", () => {
+  it("fetches a previewed patch only when its step opens and holds the row closed until it lands", async () => {
+    const { zero, container } = renderPreview(editedFile);
+    const step = screen.getByRole("button", { name: /Edited index\.ts/ });
+
+    expect(zero.detailRequests()).toEqual([]);
+
+    step.click();
+    await tick();
+
+    expect(zero.detailRequests()).toEqual([{ conversationId: "chat-1", itemId: "message-1:4" }]);
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+    expect(step.getAttribute("aria-busy")).toBe("true");
+    expect(container.querySelector("[data-file-diff]")).toBeNull();
+
+    zero.resolve(editedFile);
+
+    await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"));
+    expect(step.getAttribute("aria-busy")).toBeNull();
+    await waitFor(() => {
+      const diff = container.querySelector('[data-file-diff="src/index.ts"]');
+
+      expect(diff?.shadowRoot?.textContent).toContain("new value");
+    });
+  });
+
+  it("keeps the fetched patch while the step closes", async () => {
+    const motions: StubMotion[] = [];
+
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      value(keyframes: Keyframe[]) {
+        const animation: StubAnimation = {
+          cancel: vi.fn(),
+          onfinish: null,
+          finished: new Promise<void>(() => undefined),
+        };
+
+        motions.push({ keyframes, animation });
+
+        return animation;
+      },
+    });
+
+    try {
+      const { zero, container } = renderPreview(editedFile);
+      const step = screen.getByRole("button", { name: /Edited index\.ts/ });
+
+      step.click();
+      zero.resolve(editedFile);
+      await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"));
+
+      step.click();
+      await tick();
+
+      expect(step.getAttribute("aria-expanded")).toBe("false");
+      expect(zero.destroyView).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-file-diff="src/index.ts"]')).toBeTruthy();
+
+      const closing = motions.findLast(({ keyframes }) => keyframes.at(-1)?.height === "0px");
+
+      expect(closing).toBeDefined();
+
+      closing?.animation.onfinish?.();
+      flushSync();
+
+      await waitFor(() => expect(zero.destroyView).toHaveBeenCalledTimes(1));
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    }
+  });
+
+  it("keeps a long command's one-line label when its detail loads", async () => {
+    const { zero } = renderPreview(longCommand);
+    const step = screen.getByRole("button", { name: /^Ran python/ });
+    const label = step.textContent?.replace(/\s+/gu, " ").trim();
+
+    expect(label).toContain("…");
+    expect(label).not.toContain("module 23");
+
+    step.click();
+    await tick();
+    zero.resolve(longCommand);
+
+    await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"));
+    expect(step.textContent?.replace(/\s+/gu, " ").trim()).toBe(label);
+    expect(
+      Array.from(step.querySelectorAll("[title]"), (node) => node.getAttribute("title")),
+    ).toContain(LONG_COMMAND);
+  });
+
+  it("renders a previewed command's persisted output from its detail", async () => {
+    const { zero } = renderPreview(completedTests);
+    const step = screen.getByRole("button", { name: /Ran pnpm test in 4s/ });
+
+    step.click();
+    await tick();
+
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+    expect(terminalMocks.writes).toEqual([]);
+
+    zero.resolve(completedTests);
+
+    await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"));
+    await waitFor(() => expect(terminalMocks.writes.join("")).toContain("12 tests passed"));
+  });
+
+  it("replays a previewed command's persisted output chunks once its detail lands", async () => {
+    const { zero } = renderPreview(chunkedTests);
+    const step = screen.getByRole("button", { name: /Ran pnpm test in 4s/ });
+
+    step.click();
+    zero.resolve(chunkedTests);
+
+    expect(await screen.findByRole("log", { name: "Command output" })).toBeTruthy();
+    await waitFor(() => expect(terminalMocks.writes.join("")).toContain("12 tests passed"));
+    expect(screen.queryByText("The command produced no output.")).toBeNull();
+  });
+
+  it("opens a previewed commit card at once without asking for its detail", async () => {
+    const { zero, container } = renderPreview(commitChanges);
+    const step = screen.getByRole("button", { name: /Committed d3aeaef/ });
+
+    await tick();
+
+    expect(zero.detailRequests()).toEqual([]);
+    expect(step.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector("[data-commit-card]")).not.toBeNull();
+    expect(await screen.findByText("+12")).toBeTruthy();
+    expect(screen.getByText("1 file changed")).toBeTruthy();
+  });
+
+  it("renders a chain of commit cards open from their previews without a detail query", async () => {
+    const zero = detailZero();
+
+    for (const [index, sha] of COMMIT_SHAS.entries()) {
+      render(CodingToolDetailHarness, {
+        props: { part: codingPreview(commitWith({ sha })), partIndex: index },
+        context: zero.context,
+      });
+    }
+
+    await tick();
+
+    expect(document.querySelectorAll("[data-commit-card]")).toHaveLength(3);
+    for (const step of screen.getAllByRole("button", { name: /^Committed/ })) {
+      expect(step.getAttribute("aria-expanded")).toBe("true");
+    }
+    expect(zero.detailRequests()).toEqual([]);
+  });
+
+  it("asks for one detail when a file's diff opens beside commit cards", async () => {
+    const zero = detailZero();
+
+    for (const [index, sha] of COMMIT_SHAS.entries()) {
+      render(CodingToolDetailHarness, {
+        props: { part: codingPreview(commitWith({ sha })), partIndex: index },
+        context: zero.context,
+      });
+    }
+    render(CodingToolDetailHarness, {
+      props: { part: codingPreview(editedFile), partIndex: 4 },
+      context: zero.context,
+    });
+
+    screen.getByRole("button", { name: /Edited index\.ts/ }).click();
+    await tick();
+
+    expect(zero.detailRequests()).toEqual([{ conversationId: "chat-1", itemId: "message-1:4" }]);
+  });
+
+  it("notes a cut file list and loads the rest only when asked", async () => {
+    const manyFiles = commitWith({ sha: COMMIT_SHAS[0], files: commitFiles(15) });
+    const { zero, container } = renderPreview(manyFiles);
+
+    const card = container.querySelector<HTMLElement>("[data-commit-card]");
+
+    if (card === null) throw new Error("expected the commit card to render open");
+
+    within(card)
+      .getByRole("button", { name: new RegExp(manyFiles.output.message) })
+      .click();
+    await tick();
+
+    expect(container.querySelector("[data-commit-files-truncated]")?.textContent?.trim()).toBe(
+      "Showing the first 12 of 15 files.",
+    );
+    expect(zero.detailRequests()).toEqual([]);
+
+    screen.getByRole("button", { name: "Show all files" }).click();
+    await tick();
+
+    expect(zero.detailRequests()).toEqual([{ conversationId: "chat-1", itemId: "message-1:4" }]);
+
+    zero.resolve(manyFiles);
+
+    await waitFor(() =>
+      expect(container.querySelector("[data-commit-files-truncated]")).toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: "Show all files" })).toBeNull();
+    expect(screen.getByTitle("src/file-14.ts")).toBeTruthy();
+  });
+
+  it("shows a previewed setup step's output once the repository detail lands", async () => {
+    const { zero } = renderPreview(openedWithSetup);
+    const step = screen.getByRole("button", { name: "Set up reintersect/reintersect." });
+
+    step.click();
+    await tick();
+
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+
+    zero.resolve(openedWithSetup);
+
+    const setupStep = await screen.findByRole("button", { name: /pnpm install --frozen-lockfile/ });
+
+    setupStep.click();
+
+    await waitFor(() => expect(terminalMocks.writes.join("")).toContain("Done in 24.1s"));
+  });
+
+  it("leaves a previewed step closed when its detail fails", async () => {
+    const { zero } = renderPreview(editedFile);
+    const step = screen.getByRole("button", { name: /Edited index\.ts/ });
+
+    step.click();
+    zero.fail();
+    await tick();
+
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+    expect(step.getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("says when a step's detail failed to load and asks again on Try again", async () => {
+    const { zero } = renderPreview(editedFile);
+    const step = screen.getByRole("button", { name: /Edited index\.ts/ });
+
+    expect(screen.getByRole("status").textContent?.trim()).toBe("");
+
+    step.click();
+    zero.fail();
+    await tick();
+
+    expect(screen.getByRole("status").textContent).toContain("Couldn't load the details.");
+
+    screen.getByRole("button", { name: "Try again" }).click();
+    await tick();
+
+    expect(zero.detailRequests()).toHaveLength(2);
+
+    zero.resolve(editedFile);
+
+    await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.getByRole("status").textContent?.trim()).toBe("");
+  });
+
+  it("shows a command's full working directory and labels its download", async () => {
+    render(CodingToolActivityHarness, {
+      props: { part: completedTests, partIndex: 4, isLast: true, shimmer: false },
+      context: detailZero().context,
+    });
+
+    screen.getByRole("button", { name: /Ran pnpm test in 4s/ }).click();
+
+    const cwd = await screen.findByTitle("/workspace/reintersect");
+
+    expect(cwd.classList.contains("break-all")).toBe(true);
+    expect(cwd.classList.contains("truncate")).toBe(false);
+    expect(screen.getByRole("button", { name: "Download output" })).toBeTruthy();
+  });
+
+  it("cancels the open with a second click while the detail loads", async () => {
+    const { zero } = renderPreview(editedFile);
+    const step = screen.getByRole("button", { name: /Edited index\.ts/ });
+
+    step.click();
+    await tick();
+    step.click();
+    await tick();
+
+    expect(step.getAttribute("aria-busy")).toBeNull();
+
+    zero.resolve(editedFile);
+    await tick();
+
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes a failed step on the next click and asks for its detail again on the one after", async () => {
+    const { zero } = renderPreview(editedFile);
+    const step = screen.getByRole("button", { name: /Edited index\.ts/ });
+
+    step.click();
+    zero.fail();
+    await tick();
+    step.click();
+    await tick();
+
+    expect(step.getAttribute("aria-expanded")).toBe("false");
+
+    await waitFor(() => expect(zero.destroyView).toHaveBeenCalledTimes(1));
+
+    step.click();
+    await tick();
+
+    expect(zero.detailRequests()).toHaveLength(2);
+
+    zero.resolve(editedFile);
+
+    await waitFor(() => expect(step.getAttribute("aria-expanded")).toBe("true"));
+  });
+
+  it("warms the detail while the pointer or focus rests on a step", async () => {
+    const { zero } = renderPreview(editedFile);
+
+    await fireEvent.focusIn(screen.getByRole("button", { name: /Edited index\.ts/ }));
+
+    expect(zero.preload).toHaveBeenCalledTimes(1);
+    expect(zero.preload.mock.calls[0]?.[0]).toMatchObject({
+      args: { conversationId: "chat-1", itemId: "message-1:4" },
+    });
+    expect(zero.detailRequests()).toEqual([]);
+  });
+});
+
+const PARITY_NOW = new Date("2026-08-29T18:10:00.000Z");
+
+const collapsedRows = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll("[data-part-activity]"), (row) => ({
+    label: row.textContent?.replace(/\s+/gu, " ").trim(),
+    expandable: row.tagName === "BUTTON",
+    icon: row.querySelector("[data-activity-icon] svg")?.getAttribute("class"),
+  }));
+
+const fullRows = (part: CodingToolPart) => {
+  const { container, unmount } = render(CodingToolActivityHarness, {
+    props: { part, partIndex: 4, isLast: true, shimmer: false },
+    context: detailZero().context,
+  });
+  const rows = collapsedRows(container);
+
+  unmount();
+
+  return rows;
+};
+
+const previewRows = (part: CodingToolPart) => {
+  const { container, unmount } = renderPreview(part);
+  const rows = collapsedRows(container);
+
+  unmount();
+
+  return rows;
+};
+
+const parityCases = [
+  ...codingShowcaseGroups.flatMap(({ title, items }) =>
+    items.map(({ label, part }) => ({ name: `${title}: ${label}`, part })),
+  ),
+  ...codingChainParts.map((part) => ({ name: `Chain: ${part.type}`, part })),
+  { name: "Command controls", part: commandControlsPart },
+  { name: "Live setup", part: liveSetupPart },
+  { name: "Long multi-line command", part: longCommand },
+];
+
+describe("CodingToolActivity collapsed preview parity", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(PARITY_NOW);
+  });
+
+  it.each(parityCases)("renders $name identically from its preview", ({ part }) => {
+    expect(previewRows(part)).toEqual(fullRows(part));
   });
 });

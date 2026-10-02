@@ -1,6 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { InferUIMessageChunk } from "ai";
+import type { TranscriptWriter } from "#ai/transcript/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { createId } from "@paralleldrive/cuid2";
 import { AiObservability } from "@reintersect/effect/services";
@@ -60,14 +61,13 @@ export const disarmSegmentBoundary = Effect.fnUntraced(function* (options: Segme
 
 export interface SplitSteerSegmentsOptions {
   readonly chatId: string;
-  readonly memberId: string;
   readonly modelProvider: ModelProvider;
   readonly modelId: string;
   readonly reasoningEffort?: ReasoningEffort;
   readonly boundary: Ref.Ref<Option.Option<SteerBoundarySignal>>;
   readonly currentReplyMessageId: Ref.Ref<string>;
   readonly seedMessage?: AgentUIMessage;
-  readonly beforePersist?: Effect.Effect<void>;
+  readonly writer: TranscriptWriter;
 }
 
 interface SplitterState {
@@ -122,7 +122,6 @@ export const splitSteerSegments = <E, R>(
 
           if (Option.isNone(folded)) return passthrough;
 
-          yield* options.beforePersist ?? Effect.void;
           const settled = yield* persistAssistantSegment({
             chatId: options.chatId,
             segmentMessage: folded.value,
@@ -132,10 +131,10 @@ export const splitSteerSegments = <E, R>(
               startedAt: pending.value.startedAt,
               triggeredById: pending.value.triggeredById,
             },
-            memberId: options.memberId,
             modelProvider: options.modelProvider,
             modelId: options.modelId,
             reasoningEffort: options.reasoningEffort,
+            writer: options.writer,
           });
           yield* Ref.set(options.currentReplyMessageId, pending.value.nextSegmentId);
 
@@ -181,6 +180,9 @@ export const splitSteerSegments = <E, R>(
                 cause,
                 chatId: options.chatId,
               }).pipe(
+                Effect.zipRight(
+                  Effect.flatMap(Ref.get(options.currentReplyMessageId), options.writer.reopen),
+                ),
                 Effect.as<SplitterOutput>([
                   {
                     ...state,

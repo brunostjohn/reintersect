@@ -1,29 +1,47 @@
 <script lang="ts">
-  import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+  import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
   import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { AgentEventRow, AssistantMessageRow } from "$lib/components/agents/model";
+  import type { TurnView } from "$lib/components/agents/turns";
+  import type { ZeroVirtualListController } from "$lib/components/zero";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, MessageKit, useIsPhone } from "@reintersect/ui";
-  import { isPendingClientToolPart } from "$lib/components/agents/hooks";
-  import { type ConversationMessageMeta, getMessageText } from "$lib/components/agents/model";
+  import { getAgentTurnTextSegmentsQuery } from "@reintersect/zero";
+  import { usePrefetch } from "@reintersect/zero-svelte";
+  import { Duration, Effect, Option } from "effect";
+  import { joinTurnText, loadedTurnText } from "$lib/components/agents/model";
+  import { useZero } from "$lib/components/zero";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { testIdProps } from "$lib/utils";
   import AddReactionAction from "./AddReactionAction.svelte";
   import { canRegenerateMessage } from "./canRegenerate";
   import MessageCopyButton from "./MessageCopyButton.svelte";
   import MessageFeedbackActions from "./MessageFeedbackActions.svelte";
 
+  const COPY_COMPLETE_TIMEOUT = Duration.seconds(3);
+  const COPY_LOCAL_TIMEOUT = Duration.millis(250);
+
   interface Props {
     core: ConversationCore;
-    message: AgentUIMessage;
-    meta?: ConversationMessageMeta;
+    turn: TurnView;
+    message: AssistantMessageRow | undefined;
+    summary: TranscriptSummary | undefined;
+    revealed?: boolean;
     interactive?: boolean;
+    controller?: ZeroVirtualListController<AgentEventRow>;
   }
 
-  const { core, message, meta, interactive = false }: Props = $props();
+  const {
+    core,
+    turn,
+    message,
+    summary,
+    revealed = false,
+    interactive = false,
+    controller,
+  }: Props = $props();
 
-  const chat = $derived(core.session.chat);
-  const isLastMessage = $derived(message.id === core.tail.lastRenderedMessage?.id);
-  const turnSettled = $derived(core.turnSettled);
   const feedbackApi = $derived(core.feedbackApi);
   const onRegenerate = $derived(core.turnRewrite.regenerate);
   const conversationId = $derived(core.conversationId);
@@ -32,49 +50,87 @@
   let reactionPickerOpen = $state(false);
   let feedbackReasonOpen = $state(false);
 
+  const z = useZero();
   const isPhone = useIsPhone();
+  const copyIntent = usePrefetchIntent();
+
+  const textSegmentsQuery = $derived(
+    conversationId === undefined
+      ? undefined
+      : getAgentTurnTextSegmentsQuery({ conversationId, messageId: turn.messageId }),
+  );
+
+  usePrefetch(() => ({
+    queries: copyIntent.active ? textSegmentsQuery : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
 
   const addReactionConversationId = $derived.by(() => {
     if (!reactionsEnabled || conversationId === undefined) return undefined;
-    if (meta === undefined || (meta.reactions?.length ?? 0) > 0) return undefined;
+    if (message === undefined || (message.reactions?.length ?? 0) > 0) return undefined;
     if (isPhone.current) return undefined;
 
     return conversationId;
   });
 
   const isPlaceholder = $derived(
-    message.parts.length === 1 && message.parts[0]?.type === "step-start",
+    summary === undefined ||
+      summary.partCount === 0 ||
+      (summary.partCount === 1 && summary.lastSegment?.kind === "chain"),
   );
-  const isAwaitingUser = $derived(message.parts.some(isPendingClientToolPart));
+  const isAwaitingUser = $derived((summary?.pendingClientTools.length ?? 0) > 0);
+  const hidden = $derived(isPlaceholder || isAwaitingUser || !turn.settled);
   const canRegenerate = $derived(
     canRegenerateMessage({
-      message,
-      lastAssistantMessageId: core.tail.lastAssistantMessageId,
-      turnSettled,
+      messageId: turn.messageId,
+      lastAssistantMessageId: core.turns.lastAssistantMessageId,
+      isAwaitingUser,
+      turnSettled: core.turnSettled,
       latestTurnCompacted: core.latestTurnCompacted,
     }),
   );
 
-  const copyText = () => getMessageText(message);
+  const copyText = () => {
+    const loaded = loadedTurnText(controller?.loadedRows ?? [], turn.messageId);
+
+    if (Option.isSome(loaded)) return loaded.value;
+
+    const zero = z.current;
+    const query = textSegmentsQuery;
+
+    if (zero === null || query === undefined) return "";
+
+    return Effect.tryPromise(() => zero.run(query, { type: "complete" })).pipe(
+      Effect.timeout(COPY_COMPLETE_TIMEOUT),
+      Effect.catchTag("TimeoutException", () =>
+        Effect.tryPromise(() => zero.run(query)).pipe(Effect.timeout(COPY_LOCAL_TIMEOUT)),
+      ),
+      Effect.map(joinTurnText),
+      Effect.runPromise,
+    );
+  };
 </script>
 
 <MessageKit.Actions
   {...testIdProps("assistantMessageActions")}
+  {@attach copyIntent.attach}
+  inert={hidden || undefined}
   class={cn(
-    "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100",
-    (reactionPickerOpen || feedbackReasonOpen || (isLastMessage && turnSettled)) && "opacity-100",
-    (message.parts.length === 0 ||
-      isPlaceholder ||
-      isAwaitingUser ||
-      (isLastMessage && !turnSettled)) &&
-      "pointer-events-none opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0",
+    "-ms-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100",
+    (revealed || reactionPickerOpen || feedbackReasonOpen || (turn.isLatest && turn.settled)) &&
+      "opacity-100",
+    hidden && "pointer-events-none opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0",
   )}
 >
-  <MessageCopyButton text={copyText} tooltipEnabled={interactive} />
+  <MessageCopyButton
+    text={copyText}
+    label={m.agents_activity_message_copy_reply()}
+    tooltipEnabled={interactive}
+  />
 
   <MessageFeedbackActions
-    assistantMessageId={message.id}
-    feedback={meta?.feedback}
+    assistantMessageId={turn.messageId}
+    feedback={message?.feedback?.[0]}
     api={feedbackApi}
     {interactive}
     bind:open={feedbackReasonOpen}
@@ -83,7 +139,7 @@
   {#if addReactionConversationId !== undefined}
     <AddReactionAction
       conversationId={addReactionConversationId}
-      messageId={message.id}
+      messageId={turn.messageId}
       {interactive}
       bind:open={reactionPickerOpen}
     />
@@ -98,8 +154,7 @@
         size="icon"
         class="h-8 w-8"
         aria-label={m.agents_activity_message_regenerate()}
-        disabled={chat.status !== "ready"}
-        onclick={() => onRegenerate(message.id)}
+        onclick={() => onRegenerate(turn.messageId)}
       >
         <RefreshCwIcon class="h-4 w-4" />
       </Button>

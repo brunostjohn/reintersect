@@ -51,17 +51,6 @@ export const expectNoBoundary = async (page: Page) => {
   await expect(page.getByText("Assertion failed")).toHaveCount(0);
 };
 
-export const rowPitchPercentiles = (page: Page) =>
-  page.evaluate(() => {
-    const heights = [...document.querySelectorAll("[data-virtual-sizer] [data-vrow-key]")]
-      .map((wrapper) => Math.round(wrapper.getBoundingClientRect().height))
-      .filter((height) => height > 0)
-      .sort((a, b) => a - b);
-    const at = (fraction: number) => heights[Math.floor(heights.length * fraction)] ?? 0;
-
-    return { count: heights.length, p10: at(0.1), p50: at(0.5), p90: at(0.9) };
-  });
-
 export const waitForRealRows = (page: Page, minimum = 4) =>
   page.waitForFunction(
     (min) =>

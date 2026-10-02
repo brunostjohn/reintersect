@@ -2,6 +2,7 @@ import type { ModelProvider } from "@reintersect/database";
 import type { AgentCompactionAbandonReason } from "@reintersect/effect/services";
 import type { ModelMessage } from "ai";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
+import { assistantTranscriptInclude } from "@reintersect/database/agentTranscript/prisma";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
 import { AiObservability, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
@@ -81,6 +82,7 @@ const loadCompactionWindow = Effect.fn("ai.compaction.loadWindow")(function* (
   return yield* db.memberAgentConversationEvent.findMany({
     where: {
       conversationId: chatId,
+      parentId: null,
       sortPath: {
         lt: sortPath,
         ...Option.match(checkpoint, {
@@ -94,7 +96,7 @@ const loadCompactionWindow = Effect.fn("ai.compaction.loadWindow")(function* (
       userMessage: {
         include: { author: { select: { user: { select: { firstName: true, lastName: true } } } } },
       },
-      assistantMessage: true,
+      assistantMessage: { include: assistantTranscriptInclude },
       systemEvent: true,
     },
   });

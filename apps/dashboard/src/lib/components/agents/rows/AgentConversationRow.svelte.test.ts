@@ -40,7 +40,7 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("@reintersect/zero", () => ({
-  getInitialAgentConversationEventPageQuery: vi.fn(),
+  getAgentConversationOpenQueries: vi.fn(),
   queries: {
     ai: { conversation: vi.fn() },
     circles: { myCircles: vi.fn() },
@@ -157,6 +157,15 @@ describe("AgentConversationRow", () => {
     const other = renderRow({ ...CONVERSATION, id: "conversation-2" });
 
     expect(other.container.querySelector("svg .mo-root")?.innerHTML).not.toBe(source);
+  });
+
+  it("leaves a working conversation's face in hover mode and shows the working cue instead", () => {
+    const { container } = renderRow({ ...CONVERSATION, ongoingStreamId: "stream-1" });
+    const creature = container.querySelector("svg .mo-root");
+
+    expect(creature).not.toBeNull();
+    expect(creature?.classList.contains("mo-always")).toBe(false);
+    expect(screen.getByText("Responding")).toBeTruthy();
   });
 
   it("warns on a conversation whose last response failed", () => {

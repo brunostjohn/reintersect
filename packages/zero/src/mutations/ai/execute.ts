@@ -7,8 +7,9 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { findLockedAccessiblePost } from "#mutations/lockedEntities";
 import { executeConversationTitle } from "./executeTitle.ts";
-import { AGENT_MESSAGE_SCHEMA_VERSION, assistantPlaceholderMessage } from "./generation.ts";
+import { AGENT_MESSAGE_SCHEMA_VERSION, pendingAssistantTurn } from "./generation.ts";
 import { ExecutePostArgsSchema } from "./schemas.ts";
+import { upsertTranscriptRows } from "./transcript.ts";
 
 export class ExecutePostNotFoundError extends Schema.TaggedError<ExecutePostNotFoundError>()(
   "ExecutePostNotFoundError",
@@ -142,12 +143,23 @@ export const aiExecuteClientMutators = {
         systemEventId,
       });
 
+      const assistantSortPath = clampSortPath({
+        candidate: assistantEventId,
+        lastSortPath: eventId,
+        nowMs: now,
+      });
+      const pending = pendingAssistantTurn({
+        conversationId,
+        messageId: assistantMessageId,
+        parentEvent: { id: assistantEventId, sortPath: assistantSortPath },
+        startedAt,
+      });
+
       yield* tx.mutate.memberAgentConversationAssistantMessage.insert({
         id: assistantMessageId,
         conversationId,
         triggeredById: ctx.memberId,
-        message: assistantPlaceholderMessage(assistantMessageId, startedAt),
-        schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+        ...pending.columns,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -158,9 +170,11 @@ export const aiExecuteClientMutators = {
       yield* tx.mutate.memberAgentConversationEvent.insert({
         id: assistantEventId,
         conversationId,
-        sortPath: clampSortPath({ candidate: assistantEventId, lastSortPath: eventId, nowMs: now }),
+        sortPath: assistantSortPath,
         assistantMessageId,
       });
+
+      yield* upsertTranscriptRows({ rows: pending.rows, now });
 
       yield* tx.mutate.teamMessageBoardPostEvent.insert({
         id: eventId,

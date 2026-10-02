@@ -1,9 +1,6 @@
 import type { ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import { describe, expect, it } from "vitest";
-import {
-  getWebSearchCalls,
-  getWebSearchCitations,
-} from "$lib/components/agents/parts/webSearchSources";
+import { getWebSearchCalls } from "$lib/components/agents/parts/webSearchSources";
 
 const SEARCH = { toolkitSlug: "composio_search", name: "Composio Search" };
 const LINEAR = { toolkitSlug: "linear", name: "Linear" };
@@ -223,47 +220,6 @@ describe("getWebSearchCalls", () => {
       callsOf("output-available", [
         { slug: "LINEAR_LIST_ISSUES", response: webResponse([{ url: "https://linear.app/x" }]) },
       ]),
-    ).toStrictEqual([]);
-  });
-});
-
-describe("getWebSearchCitations", () => {
-  it("indexes every url in the part, ungated by toolkit metadata and undeduped by host", () => {
-    const citationPart = part("output-available", [
-      {
-        slug: "COMPOSIO_SEARCH_WEB",
-        query: "one",
-        response: webResponse([{ url: "https://vercel.com/a" }]),
-      },
-      {
-        slug: "COMPOSIO_SEARCH_WEB",
-        query: "two",
-        response: webResponse([
-          { url: "https://vercel.com/a", title: "Same page" },
-          { url: "https://vercel.com/b", title: "Other page on the same host" },
-        ]),
-      },
-    ]);
-
-    expect(getWebSearchCitations(citationPart).map(({ url, title }) => [url, title])).toStrictEqual(
-      [
-        ["https://vercel.com/a", undefined],
-        ["https://vercel.com/b", "Other page on the same host"],
-      ],
-    );
-  });
-
-  it("returns nothing before the output lands", () => {
-    expect(
-      getWebSearchCitations(
-        part("input-available", [
-          {
-            slug: "COMPOSIO_SEARCH_WEB",
-            query: "x",
-            response: webResponse([{ url: "https://a.com" }]),
-          },
-        ]),
-      ),
     ).toStrictEqual([]);
   });
 });

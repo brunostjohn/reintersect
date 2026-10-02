@@ -2,7 +2,11 @@ import type { LiveSchema, Query, Row } from "@reintersect/database/zero";
 import type { WithMemberId } from "./types";
 import { AGENT_INITIATION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { Schema } from "effect";
-import { accessibleAgentConversation, sharedAgentConversation } from "./agentConversation";
+import {
+  accessibleAgentConversation,
+  accessibleAgentConversationById,
+  sharedAgentConversation,
+} from "./agentConversation";
 
 export const EXECUTE_CONVERSATIONS_CHIP_LIMIT = 10;
 export const EXECUTE_CONVERSATIONS_FOR_POST_LIMIT = 20;
@@ -78,6 +82,17 @@ export const agentMessageReactions = <
   q: T,
 ) => q.orderBy("createdAt", "asc").related("member", (member) => member.related("user"));
 
+const withAssistantMessageRelated =
+  (ctx: WithMemberId) =>
+  <TReturn>(message: Query<"memberAgentConversationAssistantMessage", LiveSchema, TReturn>) =>
+    message
+      .related("feedback", (feedback) => feedback.where("memberId", "=", ctx.memberId))
+      .related("attachments", (attachment) =>
+        attachment.orderBy("position", "asc").related("fileUpload"),
+      )
+      .related("reactions", agentMessageReactions)
+      .related("triggeredBy", (member) => member.related("user"));
+
 export const withEventMessageRelated =
   (ctx: WithMemberId) =>
   <T extends Query<"memberAgentConversationEvent", LiveSchema>>(q: T) =>
@@ -90,16 +105,20 @@ export const withEventMessageRelated =
           )
           .related("reactions", agentMessageReactions),
       )
-      .related("assistantMessage", (message) =>
-        message
-          .related("feedback", (feedback) => feedback.where("memberId", "=", ctx.memberId))
-          .related("attachments", (attachment) =>
-            attachment.orderBy("position", "asc").related("fileUpload"),
-          )
-          .related("reactions", agentMessageReactions)
-          .related("triggeredBy", (member) => member.related("user")),
+      .related("assistantMessage", (message) => withAssistantMessageRelated(ctx)(message))
+      .related("assistantSegment", (segment) =>
+        segment.related("assistantMessage", (message) => withAssistantMessageRelated(ctx)(message)),
       )
       .related("systemEvent");
+
+export const accessibleAgentConversationEvents =
+  (ctx: WithMemberId, conversationId: string) =>
+  <T extends Query<"memberAgentConversationEvent", LiveSchema>>(q: T) =>
+    q
+      .where("conversationId", "=", conversationId)
+      .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+        scalar: true,
+      });
 
 export const executeConversations =
   (ctx: WithMemberId) =>

@@ -1,7 +1,8 @@
 import type { CodingToolPart, CommandOutput, RepositorySetupStep } from "./codingActivity";
-import type { AllParts } from "./types";
+import type { AllParts, ChainPart } from "./types";
 import { encodeRepositorySetupProgress } from "@reintersect/effect/schema";
 import { describe, expect, it } from "vitest";
+import { previewOf } from "./chainPreviewFixtures";
 import {
   displayPath,
   formatElapsed,
@@ -19,6 +20,12 @@ import {
   getCodingActivityLabel,
   getCodingActivityLabelParts,
 } from "./codingLabels";
+import {
+  codingChainParts,
+  codingShowcaseGroups,
+  commandControlsPart,
+  liveSetupPart,
+} from "./codingShowcaseFixtures";
 
 const part = (value: unknown) => value as AllParts;
 
@@ -1160,5 +1167,50 @@ describe("browser activity", () => {
     expect(getCodingActivityIcon("BrowserSnapshot")).toEqual({ type: "bookOpen" });
     expect(getCodingActivityIcon("EvalPlaywrightScript")).toEqual({ type: "terminal" });
     expect(isHiddenCodingTool(browserPart("BrowserClick", {}).settled)).toBe(false);
+  });
+});
+
+const codingPreview = (value: CodingToolPart) =>
+  codingPart(previewOf(value as unknown as ChainPart));
+
+const SHOWCASE_PARTS = [
+  ...codingShowcaseGroups.flatMap(({ title, items }) =>
+    items.map(({ label, part: showcasePart }) => ({
+      name: `${title}: ${label}`,
+      part: showcasePart,
+    })),
+  ),
+  ...codingChainParts.map((chainPart) => ({ name: `Chain: ${chainPart.type}`, part: chainPart })),
+  { name: "Command controls", part: commandControlsPart },
+  { name: "Live setup", part: liveSetupPart },
+];
+
+describe("coding previews", () => {
+  it.each(SHOWCASE_PARTS)("labels $name identically from its preview", ({ part: full }) => {
+    expect(getCodingActivityLabelParts(codingPreview(full))).toEqual(
+      getCodingActivityLabelParts(full),
+    );
+  });
+
+  it("reads a structured failure's timeout from its message, never its raw context", () => {
+    const failure = (message: string) =>
+      codingPart({
+        type: "tool-CommitChanges",
+        state: "output-error",
+        toolCallId: `commit-${message}`,
+        errorText: JSON.stringify({
+          error: { code: "COMMIT_FAILED", message, context: "hook timed out after 30s" },
+        }),
+      });
+
+    expect(getCodingActivityLabel(failure("The pre-commit hook failed."))).toBe(
+      getCodingActivityLabel(codingPreview(failure("The pre-commit hook failed."))),
+    );
+    expect(getCodingActivityLabel(failure("The pre-commit hook failed."))).not.toContain(
+      "Timed out",
+    );
+    expect(getCodingActivityLabel(failure("The pre-commit hook timed out."))).toContain(
+      "Timed out",
+    );
   });
 });

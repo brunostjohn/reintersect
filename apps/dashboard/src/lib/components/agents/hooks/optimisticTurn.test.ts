@@ -1,4 +1,3 @@
-import type { Chat } from "@ai-sdk/svelte";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,8 +12,7 @@ vi.mock("@reintersect/zero/mutations", () => ({
 
 const { pushOptimisticTurn, removeOptimisticTurn } = await import("./optimisticTurn");
 
-const createChat = (messages: AgentUIMessage[] = []) =>
-  ({ messages }) as unknown as Chat<AgentUIMessage>;
+const createChat = (messages: AgentUIMessage[] = []) => ({ messages });
 
 const content = { type: "doc", content: [] };
 

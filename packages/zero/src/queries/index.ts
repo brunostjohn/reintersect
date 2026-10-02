@@ -83,7 +83,8 @@ export const queries = defineQueries({
 
 export { SLACK_THREAD_REPLY_LIMIT } from "#queries/slackArchive";
 
-export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
+export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 60;
+export const AGENT_CONVERSATION_MESSAGES_LIMIT = 200;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
 export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 11;
 export const APP_CONVERSATIONS_PAGE_SIZE = 25;
@@ -138,6 +139,71 @@ export const getInitialAgentConversationEventPageQuery = (options: {
     limit: AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
     start: null,
   });
+
+export const getInitialAgentConversationMessagesQuery = ({
+  conversationId,
+}: {
+  conversationId: string;
+}) =>
+  queries.ai.conversationMessages({
+    conversationId,
+    dir: "backward",
+    limit: AGENT_CONVERSATION_MESSAGES_LIMIT,
+    start: null,
+  });
+
+type AgentConversationQueryResult = ReturnType<typeof queries.ai.conversation>;
+
+interface AgentConversationOpenQueriesOptions {
+  conversationId: string;
+  initiatedFromPostId?: string | null;
+  copiedFromId?: string | null;
+}
+
+interface AgentConversationOpenQueries {
+  conversation: AgentConversationQueryResult;
+  rootMessages: ReturnType<typeof getInitialAgentConversationMessagesQuery>;
+  firstEventPage: AgentConversationEventPageQueryResult;
+  queuedMessages: ReturnType<typeof queries.ai.queuedMessages>;
+  panelTabs: ReturnType<typeof queries.panelTabs.forConversation>;
+  startedFromPost: ReturnType<typeof queries.posts.recent> | undefined;
+  copiedFrom: AgentConversationQueryResult | undefined;
+}
+
+export const getAgentConversationOpenQueries = ({
+  conversationId,
+  initiatedFromPostId,
+  copiedFromId,
+}: AgentConversationOpenQueriesOptions): AgentConversationOpenQueries => ({
+  conversation: queries.ai.conversation({ id: conversationId }),
+  rootMessages: getInitialAgentConversationMessagesQuery({ conversationId }),
+  firstEventPage: getInitialAgentConversationEventPageQuery({ conversationId }),
+  queuedMessages: queries.ai.queuedMessages({ conversationId }),
+  panelTabs: queries.panelTabs.forConversation({ conversationId }),
+  startedFromPost:
+    initiatedFromPostId == null
+      ? undefined
+      : queries.posts.recent({ postIds: [initiatedFromPostId] }),
+  copiedFrom: copiedFromId == null ? undefined : queries.ai.conversation({ id: copiedFromId }),
+});
+
+export const getAgentChainItemsQuery = ({
+  conversationId,
+  segmentId,
+}: Parameters<typeof queries.ai.chainItems>[0]) =>
+  queries.ai.chainItems({ conversationId, segmentId });
+
+export const getAgentTurnTextSegmentsQuery = ({
+  conversationId,
+  messageId,
+}: Parameters<typeof queries.ai.turnTextSegments>[0]) =>
+  queries.ai.turnTextSegments({ conversationId, messageId });
+
+export const getAgentChainItemDetailQuery = ({
+  conversationId,
+  itemId,
+}: Parameters<typeof queries.ai.chainItemDetail>[0]) =>
+  queries.ai.chainItemDetail({ conversationId, itemId });
 
 type AgentConversationsPageQuery = typeof queries.ai.conversations;
 type AgentConversationsPageQueryOptions = Parameters<AgentConversationsPageQuery>[0];

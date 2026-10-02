@@ -10,8 +10,8 @@ export interface TargetFlowOptions<TRow, TStartRow> extends NavigationOptions<TR
   permalinkID: () => string | null | undefined;
   initialSeed: HistorySeed<TStartRow> | null;
   lander: Pick<Lander, "land" | "cancel">;
-  centerTargetOf: (index: number) => number | null;
-  offsetTargetOf: (index: number, offset: number) => number | null;
+  centerTargetOf: (key: RowKey) => number | null;
+  offsetTargetOf: (key: RowKey, offset: number) => number | null;
 }
 
 export const UNVEIL_STABLE_FRAMES = 6;
@@ -272,20 +272,16 @@ export class TargetFlow<TRow, TStartRow> {
   #place(row: TRow, pending: Exclude<PendingTarget<TStartRow>, { kind: "end" } | { kind: "row" }>) {
     if (this.#pending !== pending) return;
 
-    const { run, keyOf, lander } = this.#options;
+    const { keyOf, lander } = this.#options;
     const key = keyOf(row);
     if (pending.kind === "permalink") this.#targetKey = key;
 
     this.#landingVeil = true;
     this.#pending = null;
-    const targetOf = () => {
-      const index = run.indexOfKey(key);
-      if (index === undefined) return null;
-
-      return pending.kind === "permalink"
-        ? this.#options.centerTargetOf(index)
-        : this.#options.offsetTargetOf(index, pending.offset);
-    };
+    const targetOf = () =>
+      pending.kind === "permalink"
+        ? this.#options.centerTargetOf(key)
+        : this.#options.offsetTargetOf(key, pending.offset);
     lander.land({
       target: targetOf,
       onStable: (stableFrames) => {

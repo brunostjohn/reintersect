@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { GroupedCodingPart } from "./chainGroups";
   import SquareTerminalIcon from "@lucide/svelte/icons/square-terminal";
+  import {
+    nestedDisclosureKey,
+    partDisclosureKey,
+    useDisclosure,
+  } from "$lib/components/agents/disclosure";
   import ChainStep from "./ChainStep.svelte";
   import CommandActivity from "./CommandActivity.svelte";
   import CountedLine from "./CountedLine.svelte";
@@ -11,13 +16,16 @@
     isLast: boolean;
     shimmer: boolean;
     conversationId?: string;
+    disclosureKey?: string;
   }
 
-  const { parts, isLast, shimmer, conversationId }: Props = $props();
+  const { parts, isLast, shimmer, conversationId, disclosureKey }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
 
   const labelParts = $derived(commandGroupLabelParts(parts));
 
-  let open = $state(false);
+  const open = $derived(disclosure.intent ?? false);
 </script>
 
 {#snippet detail()}
@@ -25,15 +33,17 @@
     {#each parts as entry, index (entry.partIndex)}
       <CommandActivity
         part={entry.codingPart}
+        partIndex={entry.partIndex}
         isLast={index === parts.length - 1}
         shimmer={false}
         {conversationId}
+        disclosureKey={nestedDisclosureKey(disclosureKey, partDisclosureKey(entry))}
       />
     {/each}
   </div>
 {/snippet}
 
-<ChainStep {isLast} expandable {detail} {open} onOpenChange={(next) => (open = next)}>
+<ChainStep {isLast} expandable {detail} {open} onOpenChange={disclosure.set}>
   <span
     data-activity-icon
     class="inline-flex h-5 w-4 shrink-0 items-center justify-center [&>*]:shrink-0"

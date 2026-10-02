@@ -7,6 +7,7 @@ import {
   type ModelProvider,
   PrismaService,
 } from "@reintersect/database";
+import { assistantTranscriptInclude } from "@reintersect/database/agentTranscript/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
@@ -17,10 +18,11 @@ import {
 } from "@reintersect/effect/utils";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
 import { deleteStalePendingCompactions, latestCompactionCheckpoint } from "#ai/compaction/index";
 import { eventsToModelMessages } from "#ai/eventsToModelMessages";
 import { captureNativeAttachmentsIncluded, nativeAttachmentParts } from "#ai/nativeAttachments";
-import { resolveClientToolCall } from "#ai/resolveClientToolCall";
+import { resolveClientToolCall, reviseClientToolCalls } from "#ai/resolveClientToolCall";
 import { getUserContent } from "#exports/ai/index";
 import {
   claimSteersIncludedInContext,
@@ -39,12 +41,14 @@ export const refreshConversationCounts = Effect.fn("ai.refreshConversationCounts
     SET "eventCount" = (
           SELECT count(*)::int
           FROM "MemberAgentConversationEvent" AS event
-          WHERE event."conversationId" = conversation."id"
+          WHERE event."conversationId" = conversation."id" AND event."parentId" IS NULL
         ),
         "messageCount" = (
           SELECT count(*)::int
           FROM "MemberAgentConversationEvent" AS event
-          WHERE event."conversationId" = conversation."id" AND event."systemEventId" IS NULL
+          WHERE event."conversationId" = conversation."id"
+            AND event."parentId" IS NULL
+            AND event."systemEventId" IS NULL
         ),
         "updatedAt" = (now() AT TIME ZONE 'UTC')
     WHERE conversation."id" = ${chatId}`);
@@ -211,6 +215,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
             const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
               where: {
                 conversationId: chat.id,
+                parentId: null,
                 ...(assistantMessageId === undefined
                   ? {}
                   : {
@@ -267,6 +272,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   const events = yield* db.memberAgentConversationEvent.findMany({
     where: {
       conversationId: chat.id,
+      parentId: null,
       ...Option.match(checkpoint, {
         onNone: () => ({}),
         onSome: ({ sortPath }) => ({ sortPath: { gte: sortPath } }),
@@ -283,7 +289,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
           },
         },
       },
-      assistantMessage: true,
+      assistantMessage: { include: assistantTranscriptInclude },
       systemEvent: true,
     },
   });
@@ -394,10 +400,11 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   yield* Effect.annotateCurrentSpan("cancelledClientToolCalls", cancelled.length);
   yield* Effect.forEach(
     cancelled,
-    (message) =>
-      db.memberAgentConversationAssistantMessage.update({
-        where: { id: message.id, conversationId: chat.id },
-        data: { message },
+    ({ id }) =>
+      reviseClientToolCalls({
+        conversationId: chat.id,
+        messageId: id,
+        revise: (message) => Array.head(cancelUnansweredClientTools([message]).cancelled),
       }),
     { discard: true },
   );

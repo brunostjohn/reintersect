@@ -691,6 +691,16 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
     .addError(S3Error),
 );
 
+const ChatStreamUrlParams = Schema.Struct({
+  wait: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+  step: Schema.optional(Schema.NumberFromString.pipe(Schema.int(), Schema.nonNegative())),
+}).pipe(
+  Schema.filter(({ message, step }) => (message === undefined) === (step === undefined), {
+    message: () => "message and step must be sent together",
+  }),
+);
+
 export const ChatApi = HttpApiGroup.make("Chat")
   .add(
     HttpApiEndpoint.post("chatPost", "/chat")
@@ -727,7 +737,7 @@ export const ChatApi = HttpApiGroup.make("Chat")
   .add(
     HttpApiEndpoint.get("chatStream", "/chat/stream/:id")
       .setPath(Schema.Struct({ id: Schema.String }))
-      .setUrlParams(Schema.Struct({ wait: Schema.optional(Schema.String) }))
+      .setUrlParams(ChatStreamUrlParams)
       .addSuccess(
         Schema.String.pipe(
           HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),

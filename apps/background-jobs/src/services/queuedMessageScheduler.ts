@@ -256,16 +256,18 @@ export const QueuedMessageSchedulerLive = Layer.effect(
         },
       });
 
-      yield* insertAssistantPlaceholder({
-        chatId: conversationId,
-        assistantMessageId,
-        startedAt: now,
-        triggeredById: row.authorId,
-        modelProvider: conversation.modelProvider,
-        modelId: conversation.modelId,
-        reasoningEffort: conversation.reasoningEffort ?? undefined,
-        afterSortPath: userEventId,
-      });
+      yield* db.$transaction(
+        insertAssistantPlaceholder({
+          chatId: conversationId,
+          assistantMessageId,
+          startedAt: now,
+          triggeredById: row.authorId,
+          modelProvider: conversation.modelProvider,
+          modelId: conversation.modelId,
+          reasoningEffort: conversation.reasoningEffort ?? undefined,
+          afterSortPath: userEventId,
+        }),
+      );
 
       yield* schedule("run-generation", {
         idempotencyKey: `queued-message-${row.id}-${streamId}`,

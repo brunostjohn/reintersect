@@ -48,7 +48,7 @@
   const copyState = useCopyConversation(() => agent.id);
   const rename = useInlineRename(() => ({ id: agent.id, title: agent.title }));
   const dialogs = useConversationRowDialogs();
-  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: agent.id }));
+  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: agent.id, origin: agent }));
 
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
   const isOwner = $derived(agent.memberId === auth.memberId);
@@ -68,7 +68,7 @@
 
 {#snippet agentAvatar()}
   <span class="flex size-4 shrink-0 items-center justify-center">
-    <AgentAvatar conversationId={agent.id} {isGenerating} class="size-5" />
+    <AgentAvatar conversationId={agent.id} class="size-5" />
   </span>
 {/snippet}
 

@@ -60,10 +60,11 @@ export {
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
   isGenerationActive,
+  pendingAssistantTurn,
   stampSharedReply,
   upsertParticipant,
 } from "./generation.ts";
-export { MAX_COPY_EVENTS, settledCopiedAssistantMessage } from "./messageParts.ts";
+export { MAX_COPY_EVENTS, StoredJsonValue, settledCopiedAssistantMessage } from "./messageParts.ts";
 export {
   aiQueueClientMutators,
   insertSteerRows,
@@ -92,3 +93,4 @@ export {
   SteerGenerationArgsSchema,
 } from "./schemas.ts";
 export { aiShareClientMutators } from "./share.ts";
+export { assistantMessageColumns, upsertTranscriptRows } from "./transcript.ts";

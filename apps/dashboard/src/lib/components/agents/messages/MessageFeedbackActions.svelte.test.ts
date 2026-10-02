@@ -1,8 +1,9 @@
 import type { ComponentProps } from "svelte";
 import type { MessageFeedbackApi } from "$lib/components/agents/hooks";
+import type MessageFeedbackActions from "$lib/components/agents/messages/MessageFeedbackActions.svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import MessageFeedbackActions from "$lib/components/agents/messages/MessageFeedbackActions.svelte";
+import MessageFeedbackActionsTestHost from "./MessageFeedbackActionsTestHost.svelte";
 
 const mocks = vi.hoisted(() => ({ isPhone: false }));
 
@@ -23,7 +24,7 @@ const api = {
 type FeedbackProps = ComponentProps<typeof MessageFeedbackActions>;
 
 const renderFeedback = (props: Partial<FeedbackProps> = {}) =>
-  render(MessageFeedbackActions, {
+  render(MessageFeedbackActionsTestHost, {
     props: { assistantMessageId: "assistant-1", api, interactive: true, ...props },
   });
 

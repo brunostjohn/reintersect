@@ -19,7 +19,7 @@ const appendSortPath = (conversationId: string, nowMs: number) =>
     const db = yield* PrismaService;
 
     const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-      where: { conversationId },
+      where: { conversationId, parentId: null },
       orderBy: { sortPath: "desc" },
       select: { sortPath: true },
     });
@@ -52,7 +52,7 @@ const beforePlaceholderSortPath = (
 
     return yield* db.memberAgentConversationEvent
       .findFirst({
-        where: { conversationId, sortPath: { lt: placeholder.value.sortPath } },
+        where: { conversationId, parentId: null, sortPath: { lt: placeholder.value.sortPath } },
         orderBy: { sortPath: "desc" },
         select: { sortPath: true },
       })

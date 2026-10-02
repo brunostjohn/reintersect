@@ -32,7 +32,7 @@
     <BlobatarAvatar
       {id}
       animate="hover"
-      class="size-8 [@media(hover:hover)]:group-hover/mention:[&_.mo-root]:[--mo-amp:1]"
+      class="size-8 [@media(hover:hover)]:group-hover/mention:[&_.mo-root]:[--mo-amp:1] [@media(hover:hover)]:group-hover/mention:[--blobatar-play:running]"
     />
   </span>
 {:else if type === "reintersect"}

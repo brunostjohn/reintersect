@@ -16,7 +16,7 @@ export const appendConversationSystemEvent = Effect.fn("conversationSystemEvents
     yield* db.$transaction(
       Effect.gen(function* () {
         const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-          where: { conversationId },
+          where: { conversationId, parentId: null },
           orderBy: { sortPath: "desc" },
           select: { sortPath: true },
         });

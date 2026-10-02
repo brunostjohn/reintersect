@@ -47,8 +47,7 @@
     <div
       aria-hidden="true"
       class="terminal-hover-band"
-      style:height={`${band.height}px`}
-      style:top={`${band.top}px`}
+      style:transform={`translateY(${band.top}px) scaleY(${band.height})`}
     ></div>
   {/if}
   <div
@@ -128,8 +127,11 @@
 
   .terminal-hover-band {
     position: absolute;
+    top: 0;
     right: 0;
     left: 0;
+    height: 1px;
+    transform-origin: top;
     background-color: currentColor;
     opacity: 0.05;
     pointer-events: none;
@@ -143,9 +145,7 @@
     }
 
     .terminal-hover-band {
-      transition:
-        top 60ms linear,
-        height 60ms linear;
+      transition: transform 60ms linear;
     }
   }
 

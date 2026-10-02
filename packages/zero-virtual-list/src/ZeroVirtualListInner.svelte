@@ -17,6 +17,7 @@
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
   import { RowFollow } from "./rowFollow.svelte";
+  import { RowSpans } from "./rowSpans";
   import { provideRowSync, RowSync } from "./rowSync.svelte";
   import { provideRowUpgrades } from "./rowUpgrades.svelte";
   import { provideRowVisibility, ROW_INTERACTIVE_OVERSCAN } from "./rowVisibility.svelte";
@@ -25,7 +26,7 @@
   import { provideScrollHover } from "./scrollHover.svelte";
   import { TargetFlow } from "./target.svelte";
   import { Travel } from "./travel.svelte";
-  import { createOptionsThunk } from "./virtualizerOptions.svelte";
+  import { createOptionsThunk, createRowEstimate } from "./virtualizerOptions.svelte";
 
   const LIST_SKELETON_DELAY_MS = 300;
   const VEIL_SKELETON_DELAY_MS = 120;
@@ -37,6 +38,7 @@
     getSingleQuery,
     toStartRow,
     getRowKey,
+    groupEndKey,
     compareRows,
     shouldHoldLiveRow,
     mergeHeldLiveRow,
@@ -44,6 +46,7 @@
     listDir,
     pageSize,
     itemSize,
+    estimateRowSize,
     overscan,
     viewportInsetTop = 0,
     viewportInsetBottom = 0,
@@ -53,6 +56,7 @@
     followMotion,
     stationaryReader,
     tailRows,
+    isTailRowRetired,
     endInset,
     controller = $bindable(),
     class: className,
@@ -95,6 +99,8 @@
     run,
     keyOf: getRowKey,
     tailRows: () => tailRows ?? NO_TAIL,
+    compareRows,
+    isRetired: isTailRowRetired,
   });
   // svelte-ignore state_referenced_locally
   const viewport = new EffectiveViewport({
@@ -108,6 +114,7 @@
     getListElement: () => listElement,
     ledger: () => virtualizer.ledger,
     enabled: () => initialAnchor === "end" && !target.veiled && !rowFollow.active,
+    contentSize: () => virtualizer.totalSize,
     engageAway: () => target.targetKey !== null,
     motion: () => followMotion ?? "instant",
   });
@@ -128,6 +135,7 @@
       viewport,
       getScrollElement,
       itemSize,
+      estimateRowSize,
       overscan: () => overscan,
       initialAnchor,
       edgeInsets: () => ({
@@ -140,24 +148,21 @@
   // svelte-ignore state_referenced_locally
   const lander = new Lander({ getScrollElement, ledger: virtualizer.ledger });
 
-  const sizeOfIndex = (index: number) => {
-    const measured = virtualizer.items.find((item) => item.index === index);
-    if (measured !== undefined) return measured.size;
+  // svelte-ignore state_referenced_locally
+  const spans = new RowSpans<TRow>({
+    virtualizer,
+    rows: composite,
+    estimateSize: createRowEstimate({ rows: composite, itemSize, estimateRowSize }),
+    groupEndKey,
+  });
 
-    const start = virtualizer.startOfIndex(index);
-    const next = virtualizer.startOfIndex(index + 1);
-    if (start === null || next === null) return itemSize;
-
-    return next - start;
-  };
-
-  const centerTargetOf = (index: number) => {
-    const start = virtualizer.startOfIndex(index);
+  const centerTargetOf = (key: RowKey) => {
+    const span = spans.spanOf(key);
     const scroller = getScrollElement();
-    if (start === null || scroller === null) return null;
+    if (span === undefined || scroller === null) return null;
     return navigationOffset({
-      rowStart: start,
-      rowHeight: sizeOfIndex(index),
+      rowStart: span.start,
+      rowHeight: span.size,
       viewportHeight: scroller.clientHeight,
       scrollHeight: scroller.scrollHeight,
       insetTop: Math.max(viewport.scrollPaddingStart, viewportInsetTop),
@@ -165,8 +170,9 @@
     });
   };
 
-  const offsetTargetOf = (index: number, offset: number) => {
-    const start = virtualizer.startOfIndex(index);
+  const offsetTargetOf = (key: RowKey, offset: number) => {
+    const index = composite.indexOfKey(key);
+    const start = index === undefined ? null : virtualizer.startOfIndex(index);
     return start === null ? null : Math.max(0, start + offset);
   };
 
@@ -176,7 +182,10 @@
 
     const offset = scroller.scrollTop;
     const item = virtualizer.items.find((candidate) => candidate.end > offset);
-    const row = item === undefined ? undefined : run.rows[item.index];
+    const row =
+      item === undefined || composite.isTailIndex(item.index)
+        ? undefined
+        : composite.at(item.index);
     if (item === undefined || row === undefined) return null;
 
     return {
@@ -230,18 +239,15 @@
       if (rowFollow.land({ key, smooth: smoothFollow })) return;
 
       const targetOf = () => {
-        const index = composite.indexOfKey(key);
-        if (index === undefined) return null;
-
-        if (!ensureVisible) return centerTargetOf(index);
+        if (!ensureVisible) return centerTargetOf(key);
 
         const scroller = getScrollElement();
-        const start = virtualizer.startOfIndex(index);
-        if (scroller === null || start === null) return null;
+        const span = spans.spanOf(key);
+        if (scroller === null || span === undefined) return null;
 
         return ensureVisibleOffset({
-          rowStart: start,
-          rowHeight: sizeOfIndex(index),
+          rowStart: span.start,
+          rowHeight: span.size,
           viewportHeight: scroller.clientHeight,
           scrollHeight: scroller.scrollHeight,
           insetTop: Math.max(viewport.scrollPaddingStart, viewportInsetTop),
@@ -284,7 +290,7 @@
     rows: composite,
     viewport,
     insetBottom: () => viewportInsetBottom,
-    sizeOfIndex,
+    sizeOfIndex: spans.sizeOfIndex,
     target,
   });
 
@@ -461,11 +467,12 @@
       const top = virtualizer.scrollOffset + viewportInsets().top;
       const bottom = virtualizer.scrollOffset + scroller.clientHeight - viewportInsets().bottom;
       if (bottom <= first) return "before";
-      if (top >= last + sizeOfIndex(composite.length - 1)) return "after";
+      if (top >= last + spans.sizeOfIndex(composite.length - 1)) return "after";
       return "inside";
     },
     remove: (keys: readonly RowKey[]) => rowSync.remove(keys),
     refresh: (key: RowKey, options?: RowRefreshOptions) => rowSync.refresh(key, options),
+    spanOf: (key: RowKey) => spans.spanOf(key),
     get loadedRows() {
       return run.rows;
     },
@@ -578,7 +585,7 @@
   const neighbourAt = (index: number) => {
     if (index < 0) return run.provenStart ? undefined : null;
     if (index >= composite.length) {
-      return composite.tail.length > 0 || run.provenEnd ? undefined : null;
+      return composite.isTailIndex(composite.length - 1) || run.provenEnd ? undefined : null;
     }
 
     return composite.at(index);
@@ -602,7 +609,7 @@
     aria-hidden="true"
     data-virtual-edge={edge}
     style:position="absolute"
-    style:top="{regionTop}px"
+    style:top="{regionTop - virtualizer.pendingShift}px"
     style:left="0"
     style:right="0"
     style:height="{inset}px"
@@ -638,7 +645,7 @@
     style:position="relative"
     style:width="100%"
     style:flex-shrink="0"
-    style:height="{virtualizer.totalSize}px"
+    style:height="{virtualizer.totalSize - virtualizer.pendingShift}px"
     style:visibility={target.veiled ? "hidden" : null}
   >
     {#if target.veiled}

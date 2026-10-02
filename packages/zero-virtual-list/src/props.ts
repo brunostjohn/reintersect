@@ -7,7 +7,7 @@ import type {
 } from "@reintersect/database/zero";
 import type {} from "@reintersect/zero";
 import type { Snippet } from "svelte";
-import type { RowKey } from "./types";
+import type { RowKey, RowSpan } from "./types";
 
 export type ListDir = "forward" | "backward";
 
@@ -85,6 +85,7 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   readonly viewportInsets: { top: number; bottom: number };
   remove(keys: readonly RowKey[]): void;
   refresh(key: RowKey, options?: RowRefreshOptions): void;
+  spanOf(key: RowKey): RowSpan | undefined;
   readonly loadedRows: readonly TRow[];
   readonly complete: boolean;
   readonly error: QueryErrorDetails | undefined;
@@ -102,6 +103,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   getSingleQuery: GetSingleQuery<TRow>;
   toStartRow: (row: TRow) => TStartRow;
   getRowKey: (row: TRow) => RowKey;
+  groupEndKey?: (row: TRow) => RowKey | undefined;
   compareRows?: (a: TRow, b: TRow) => number;
   shouldHoldLiveRow?: (current: TRow | undefined, incoming: TRow) => boolean;
   mergeHeldLiveRow?: (current: TRow, incoming: TRow) => TRow;
@@ -110,6 +112,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
 
   pageSize?: number;
   itemSize: number;
+  estimateRowSize?: (row: TRow) => number;
   overscan?: number;
   viewportInsetTop?: number;
   viewportInsetBottom?: number;

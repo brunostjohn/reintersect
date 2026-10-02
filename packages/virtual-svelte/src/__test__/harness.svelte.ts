@@ -103,7 +103,7 @@ export function mountAdapter(dom: HarnessDom, options: () => TestOptions | null)
     const adapter = new RunesVirtualizer(options);
     state.adapter = adapter;
     $effect.pre(() => {
-      dom.sizer.style.height = `${adapter.totalSize}px`;
+      dom.sizer.style.height = `${adapter.totalSize - adapter.pendingShift}px`;
     });
     $effect(() => {
       void state.adapter?.items;
@@ -132,6 +132,9 @@ export const fireWheel = (element: Element) => element.dispatchEvent(new Event("
 export const fireTouchStart = (element: Element) => element.dispatchEvent(new Event("touchstart"));
 
 export const fireTouchEnd = (element: Element) => element.dispatchEvent(new Event("touchend"));
+
+export const fireTouchCancel = (element: Element) =>
+  element.dispatchEvent(new Event("touchcancel"));
 
 export const fireKey = (element: Element, key: string) =>
   element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));

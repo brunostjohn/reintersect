@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { GroupedCodingPart } from "./chainGroups";
   import GlobeIcon from "@lucide/svelte/icons/globe";
+  import {
+    nestedDisclosureKey,
+    partDisclosureKey,
+    useDisclosure,
+  } from "$lib/components/agents/disclosure";
   import ChainStep from "./ChainStep.svelte";
   import CodingToolActivity from "./CodingToolActivity.svelte";
   import CountedLine from "./CountedLine.svelte";
@@ -10,13 +15,16 @@
     parts: ReadonlyArray<GroupedCodingPart>;
     isLast: boolean;
     shimmer: boolean;
+    disclosureKey?: string;
   }
 
-  const { parts, isLast, shimmer }: Props = $props();
+  const { parts, isLast, shimmer, disclosureKey }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
 
   const labelParts = $derived(browserGroupLabelParts(parts));
 
-  let open = $state(false);
+  const open = $derived(disclosure.intent ?? false);
 </script>
 
 {#snippet detail()}
@@ -24,14 +32,16 @@
     {#each parts as entry, index (entry.partIndex)}
       <CodingToolActivity
         part={entry.codingPart}
+        partIndex={entry.partIndex}
         isLast={index === parts.length - 1}
         shimmer={false}
+        disclosureKey={nestedDisclosureKey(disclosureKey, partDisclosureKey(entry))}
       />
     {/each}
   </div>
 {/snippet}
 
-<ChainStep {isLast} expandable {detail} {open} onOpenChange={(next) => (open = next)}>
+<ChainStep {isLast} expandable {detail} {open} onOpenChange={disclosure.set}>
   <span
     data-activity-icon
     class="inline-flex h-5 w-4 shrink-0 items-center justify-center [&>*]:shrink-0"

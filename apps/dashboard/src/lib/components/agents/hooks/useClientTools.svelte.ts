@@ -1,17 +1,19 @@
-import type { Chat } from "@ai-sdk/svelte";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
+import type { AgentChat, LiveItem, LiveSegmentRow } from "$lib/components/agents/live";
+import type { ConversationTurns } from "$lib/components/agents/turns";
 import {
   type ClientToolName,
   type ClientTools,
   clientTools,
 } from "@reintersect/background-jobs/ai/clientTools";
-import { isMoreAdvanced } from "$lib/components/agents/model";
+import { Array, Option, pipe } from "effect";
 
 const TOOL_PREFIX = "tool-";
 
 interface UseClientToolsInputs {
-  chat: Chat<AgentUIMessage>;
-  messagesFromZero: AgentUIMessage[];
+  chat: AgentChat;
+  turns: ConversationTurns;
   isGenerating: boolean;
 }
 
@@ -33,42 +35,82 @@ export type PendingClientTool = {
   };
 }[ClientToolName];
 
+interface PendingToolCall {
+  messageId: string;
+  part: PendingClientToolPart;
+}
+
+interface LivePendingOptions {
+  summary: TranscriptSummary | undefined;
+  tailRows: readonly LiveSegmentRow[];
+  liveItems: (chainAnchor: number) => readonly LiveItem[];
+}
+
 export const isPendingClientToolPart = (part: AgentUIMessagePart): part is PendingClientToolPart =>
   part.type.startsWith(TOOL_PREFIX) &&
   part.type.slice(TOOL_PREFIX.length) in clientTools &&
   "state" in part &&
   part.state === "input-available";
 
+const persistedPendingPart = (summary: TranscriptSummary | undefined) =>
+  pipe(
+    Array.head(summary?.pendingClientTools ?? []),
+    Option.map(
+      ({ type, toolCallId, input }) =>
+        ({ type, toolCallId, state: "input-available", input }) as PendingClientToolPart,
+    ),
+  );
+
+const openChainAnchors = (summary: TranscriptSummary | undefined) => {
+  const segment = summary?.lastSegment;
+
+  return segment?.kind === "chain" ? [segment.anchor] : [];
+};
+
+const livePendingPart = ({ summary, tailRows, liveItems }: LivePendingOptions) =>
+  pipe(
+    tailRows,
+    Array.filterMap(({ assistantSegment }) =>
+      assistantSegment.kind === "chain" ? Option.some(assistantSegment.anchor) : Option.none(),
+    ),
+    Array.prependAll(openChainAnchors(summary)),
+    Array.flatMap(liveItems),
+    Array.map(({ part }) => part),
+    Array.findFirst(isPendingClientToolPart),
+  );
+
+const chatHoldsToolCall = (chat: AgentChat, toolCallId: string) =>
+  chat.messages.some((message) =>
+    message.parts.some((part) => "toolCallId" in part && part.toolCallId === toolCallId),
+  );
+
 export class ClientToolsState {
   readonly #inputs: () => UseClientToolsInputs;
 
   #dismissedToolCallId = $state<string | null>(null);
 
-  readonly #lastMessage = $derived.by(() => {
-    const { chat, messagesFromZero } = this.#inputs();
-    const lastFromChat = chat.messages.at(-1);
-    const lastFromZero = messagesFromZero.at(-1);
+  readonly #pendingCall = $derived.by((): PendingToolCall | undefined => {
+    const { isGenerating, turns } = this.#inputs();
 
-    if (lastFromChat === undefined) return lastFromZero;
-    if (lastFromZero === undefined) return lastFromChat;
-    if (lastFromChat.id === lastFromZero.id) {
-      return isMoreAdvanced(lastFromZero, lastFromChat) ? lastFromZero : lastFromChat;
-    }
-    if (chat.status === "streaming" || chat.status === "submitted") return lastFromChat;
+    if (isGenerating || !turns.isAwaitingUser) return undefined;
 
-    return chat.messages.some((message) => message.id === lastFromZero.id)
-      ? lastFromChat
-      : lastFromZero;
-  });
+    const messageId = turns.lastAssistantMessageId;
 
-  readonly #pendingPart = $derived.by(() => {
-    if (this.#inputs().isGenerating) return undefined;
+    if (messageId === undefined) return undefined;
 
-    const lastMessage = this.#lastMessage;
+    const view = turns.view(messageId);
+    const part = Option.orElse(persistedPendingPart(view.summary), () =>
+      livePendingPart({
+        summary: view.summary,
+        tailRows: turns.tailRows,
+        liveItems: (anchor) => view.liveItems(anchor),
+      }),
+    );
 
-    if (lastMessage?.role !== "assistant") return undefined;
-
-    return lastMessage.parts.find(isPendingClientToolPart);
+    return Option.match(part, {
+      onNone: () => undefined,
+      onSome: (pending) => ({ messageId, part: pending }),
+    });
   });
 
   constructor(inputs: () => UseClientToolsInputs) {
@@ -76,34 +118,31 @@ export class ClientToolsState {
   }
 
   get pending(): PendingClientTool | undefined {
-    const part = this.#pendingPart;
+    const call = this.#pendingCall;
 
-    if (part === undefined) return undefined;
+    if (call === undefined) return undefined;
 
-    const messageId = this.#lastMessage?.id;
-
-    if (messageId === undefined) return undefined;
-
-    const { chat, messagesFromZero } = this.#inputs();
+    const { messageId, part } = call;
+    const { chat } = this.#inputs();
     const toolName = part.type.slice(TOOL_PREFIX.length) as ClientToolName;
 
     const recordOutput = async (output: ClientTools[ClientToolName]["output"]) => {
-      const chatContainsPendingCall = chat.messages.some((message) =>
-        message.parts.some(
-          (messagePart) =>
-            "toolCallId" in messagePart && messagePart.toolCallId === part.toolCallId,
-        ),
-      );
-
-      if (!chatContainsPendingCall) {
-        chat.messages = $state.snapshot(messagesFromZero) as AgentUIMessage[];
+      if (!chatHoldsToolCall(chat, part.toolCallId)) {
+        chat.messages = [
+          ...chat.messages.filter(({ id }) => id !== messageId),
+          {
+            id: messageId,
+            role: "assistant",
+            parts: [$state.snapshot(part) as AgentUIMessagePart],
+          },
+        ];
       }
 
       await chat.addToolOutput({
         tool: toolName,
         toolCallId: part.toolCallId,
         output,
-      } as Parameters<Chat<AgentUIMessage>["addToolOutput"]>[0]);
+      } as Parameters<AgentChat["addToolOutput"]>[0]);
     };
 
     return {
@@ -124,9 +163,9 @@ export class ClientToolsState {
   }
 
   get promptBlocked() {
-    const part = this.#pendingPart;
+    const call = this.#pendingCall;
 
-    return part !== undefined && part.toolCallId !== this.#dismissedToolCallId;
+    return call !== undefined && call.part.toolCallId !== this.#dismissedToolCallId;
   }
 
   get promptBlockedBy(): ClientToolName | undefined {
@@ -134,7 +173,7 @@ export class ClientToolsState {
   }
 
   dismiss() {
-    this.#dismissedToolCallId = this.#pendingPart?.toolCallId ?? null;
+    this.#dismissedToolCallId = this.#pendingCall?.part.toolCallId ?? null;
   }
 }
 

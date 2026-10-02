@@ -1432,7 +1432,7 @@ patchedDependencies:
   prisma-zero@0.1.3: fc579ecaf25555978995b8c66692ca749a9fd794b3bb5b08e1dc9359f563a83c
   rivetkit: b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8
   svelte-sonner@1.1.1: 1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1
-  svelte-streamdown@3.1.2: 9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff
+  svelte-streamdown@3.1.2: 8135c1dd0ac52abd25132ddfb64425b9346bc4b5ddbd2e834e4c542cdaee7f83
 
 importers:
 
@@ -2882,7 +2882,7 @@ importers:
         version: 1.1.1(patch_hash=1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       svelte-streamdown:
         specifier: 'catalog:'
-        version: 3.1.2(patch_hash=9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+        version: 3.1.2(patch_hash=8135c1dd0ac52abd25132ddfb64425b9346bc4b5ddbd2e834e4c542cdaee7f83)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       sveltekit-superforms:
         specifier: 'catalog:'
         version: 2.30.0(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@types/json-schema@7.0.15)(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -67496,7 +67496,7 @@ snapshots:
       runed: 0.28.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       svelte: 5.56.8(@typescript-eslint/types@8.64.0)
 
-  svelte-streamdown@3.1.2(patch_hash=9619e54311375a4e3cee86017abcf642c5a9dea35c49f9f549aa59f5871b38ff)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
+  svelte-streamdown@3.1.2(patch_hash=8135c1dd0ac52abd25132ddfb64425b9346bc4b5ddbd2e834e4c542cdaee7f83)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
     dependencies:
       '@floating-ui/dom': 1.7.6
       '@shikijs/langs': 3.23.0

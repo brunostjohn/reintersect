@@ -6,19 +6,23 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { pendingTurnRows } from "@reintersect/database/agentTranscript";
+import { toPrismaSegmentCreate } from "@reintersect/database/agentTranscript/prisma";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
 import { refreshConversationCounts } from "./upsertChatAndGetMessages";
 
 const CHAT_ID = "refresh-counts-conversation";
 const SYSTEM_EVENT_ID = "refresh-counts-system-event";
+const ASSISTANT_MESSAGE_ID = "refresh-counts-assistant-message";
+const ASSISTANT_EVENT = { id: "refresh-counts-event-3", sortPath: "refresh-counts-event-3" };
 const EPOCH = new Date(0);
 
 const PENDING_SUMMARY = { status: "pending" } satisfies AgentSystemEventPayload;
 
 describe("refreshConversationCounts", () => {
   it.effect(
-    "recomputes both counters and counts only non-system events as messages",
+    "recomputes both counters over top-level events, counting non-system ones as messages",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -44,6 +48,14 @@ describe("refreshConversationCounts", () => {
             data: PENDING_SUMMARY,
           },
         });
+        yield* db.memberAgentConversationAssistantMessage.create({
+          data: {
+            id: ASSISTANT_MESSAGE_ID,
+            conversationId: CHAT_ID,
+            message: { id: ASSISTANT_MESSAGE_ID, role: "assistant", parts: [] },
+            schemaVersion: 2,
+          },
+        });
         yield* db.memberAgentConversationEvent.createMany({
           data: [
             {
@@ -58,12 +70,23 @@ describe("refreshConversationCounts", () => {
               sortPath: "refresh-counts-event-2",
             },
             {
-              id: "refresh-counts-event-3",
+              ...ASSISTANT_EVENT,
               conversationId: CHAT_ID,
-              sortPath: "refresh-counts-event-3",
+              assistantMessageId: ASSISTANT_MESSAGE_ID,
             },
           ],
         });
+
+        const pending = pendingTurnRows({
+          conversationId: CHAT_ID,
+          parentEvent: ASSISTANT_EVENT,
+          messageId: ASSISTANT_MESSAGE_ID,
+        });
+
+        yield* db.memberAgentConversationAssistantSegment.createMany({
+          data: pending.segments.map(toPrismaSegmentCreate),
+        });
+        yield* db.memberAgentConversationEvent.createMany({ data: pending.events });
 
         yield* refreshConversationCounts(CHAT_ID);
 

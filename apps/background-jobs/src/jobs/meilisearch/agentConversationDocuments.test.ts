@@ -18,9 +18,9 @@ const row = (overrides: Partial<AgentConversationRow>) =>
       {
         createdAt: SECOND_AT,
         id: "assistant-1",
-        message: { parts: [{ type: "text", text: "The replica is caught up." }] },
+        segments: [{ part: { type: "text", text: "The replica is caught up." } }],
       },
-      { createdAt: SECOND_AT, id: "assistant-empty", message: { parts: [] } },
+      { createdAt: SECOND_AT, id: "assistant-empty", segments: [] },
     ],
     conversationType: null,
     createdAt: FIRST_AT,

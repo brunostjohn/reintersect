@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
 import {
   connectFixtureModelAuth,
   fillEditor,
@@ -42,7 +43,15 @@ export const sendMessageButton = (page: Page) =>
 export const stopGeneratingButton = (page: Page) =>
   page.getByRole("button", { name: "Stop generating", exact: true });
 
-export const conversationRows = (page: Page) => page.locator("[data-permalink-ring]");
+const TRANSCRIPT_ROW = '[role="log"] [data-vrow-key]';
+
+export const conversationRows = (page: Page) =>
+  page.locator(`${TRANSCRIPT_ROW}:not([data-vrow-key*=":"])`);
+
+export const messageRows = (page: Page) =>
+  page
+    .locator(`${TRANSCRIPT_ROW} > [data-permalink-ring]`)
+    .or(page.locator(`${TRANSCRIPT_ROW}[data-vrow-key$=":${TRANSCRIPT_FOOTER_ANCHOR}"]`));
 
 export const openAgentComposer = async (page: Page) => {
   await page.goto("/agents", { waitUntil: "load" });

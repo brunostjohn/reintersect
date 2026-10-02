@@ -5,6 +5,8 @@ import type { ReplyMember } from "#circleAgent/replyTypes";
 import type { AgentWriteMember } from "#circleAgent/writeTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import { transcriptMessageData } from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import {
@@ -14,6 +16,7 @@ import {
 } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, ServerZero, withScheduleRollback } from "@reintersect/zero/server";
 import { Effect } from "effect";
+import { createTranscriptRows } from "#ai/transcript/index";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";
 import { decisionSummaryText } from "#decisions/decisionText";
 import { recordPostResolutionActivityInTransaction } from "#decisions/resolutionActivity";
@@ -227,17 +230,38 @@ export const markRunSettled = Effect.fn("circleAgentShowcase.markRunSettled")(fu
 ) {
   const db = yield* PrismaService;
 
-  yield* db.memberAgentConversationAssistantMessage.update({
-    where: { id: run.assistantMessageId },
-    data: {
-      message: settledRunMessage({
-        id: run.assistantMessageId,
-        startedAt: run.startedAt,
-        finishedAt,
-      }),
-    },
-    select: { id: true },
+  const message = settledRunMessage({
+    id: run.assistantMessageId,
+    startedAt: run.startedAt,
+    finishedAt,
   });
+  const parentEvent = yield* db.memberAgentConversationEvent.findUniqueOrThrow({
+    where: { id: run.assistantEventId },
+    select: { id: true, sortPath: true },
+  });
+  const rows = transcriptRows({
+    conversationId: run.conversationId,
+    parentEvent,
+    message,
+    settled: true,
+  });
+
+  yield* db.$transaction(
+    Effect.gen(function* () {
+      yield* db.memberAgentConversationAssistantSegment.deleteMany({
+        where: { assistantMessageId: run.assistantMessageId },
+      });
+      yield* db.memberAgentConversationAssistantItem.deleteMany({
+        where: { assistantMessageId: run.assistantMessageId },
+      });
+      yield* db.memberAgentConversationAssistantMessage.update({
+        where: { id: run.assistantMessageId },
+        data: transcriptMessageData({ message, rows, seededAt: new Date(finishedAt) }),
+        select: { id: true },
+      });
+      yield* createTranscriptRows(rows);
+    }),
+  );
   yield* db.memberAgentConversation.update({
     where: { id: run.conversationId },
     data: { generationRequestedAt: null, lastRespondedAt: new Date(finishedAt) },

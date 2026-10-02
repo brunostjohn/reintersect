@@ -17,9 +17,9 @@ import { upsertMessageAttachments } from "./attachments.ts";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiGenerationClientMutators,
-  assistantPlaceholderMessage,
   bumpSharedParticipants,
   isGenerationActive,
+  pendingAssistantTurn,
   stampSharedReply,
   upsertParticipant,
 } from "./generation.ts";
@@ -31,6 +31,7 @@ import {
   SendQueuedMessageNowArgsSchema,
   SteerGenerationArgsSchema,
 } from "./schemas.ts";
+import { upsertTranscriptRows } from "./transcript.ts";
 
 export const nextQueuePosition = (last: string | null) =>
   generateKeyBetween(positionBound(last), null);
@@ -526,12 +527,18 @@ export const aiQueueClientMutators = {
                 now,
               });
 
+              const pending = pendingAssistantTurn({
+                conversationId,
+                messageId: assistantMessageId,
+                parentEvent: { id: assistantEventId, sortPath: assistantEventId },
+                startedAt,
+              });
+
               yield* tx.mutate.memberAgentConversationAssistantMessage.upsert({
                 id: assistantMessageId,
                 conversationId,
                 triggeredById: memberId,
-                message: assistantPlaceholderMessage(assistantMessageId, startedAt),
-                schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+                ...pending.columns,
                 modelProvider,
                 modelId,
                 reasoningEffort,
@@ -545,6 +552,8 @@ export const aiQueueClientMutators = {
                 sortPath: assistantEventId,
                 assistantMessageId,
               });
+
+              yield* upsertTranscriptRows({ rows: pending.rows, now });
             }),
         }),
       );

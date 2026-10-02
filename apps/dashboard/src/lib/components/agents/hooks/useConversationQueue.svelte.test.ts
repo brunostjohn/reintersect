@@ -24,7 +24,7 @@ vi.mock("@reintersect/zero", () => ({
       resumeQueue: "resumeQueue",
     },
   },
-  queries: { ai: { queuedMessages: (args: unknown) => args } },
+  getAgentConversationOpenQueries: (args: { conversationId: string }) => ({ queuedMessages: args }),
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({

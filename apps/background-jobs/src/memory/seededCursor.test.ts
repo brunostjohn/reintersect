@@ -1,11 +1,17 @@
+import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { PrismaService } from "@reintersect/database";
+import { PrismaClientService, PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, Layer } from "effect";
 import { skipSeededConversationEvents } from "#memory/seededCursor";
-import { loadMemoryWindow } from "#memory/watermark";
+import { loadMemoryWindow, memoryWindowHash } from "#memory/watermark";
 
 const CONVERSATION_ID = "memory-seeded-conversation";
 
@@ -43,6 +49,35 @@ const addMessage = Effect.fn("test.addMessage")(function* (sortPath: string) {
   });
 });
 
+const addReply = Effect.fn("test.addReply")(function* (sortPath: string) {
+  const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
+  const message = {
+    id: `${sortPath}-message`,
+    parts: [{ type: "step-start" }, { type: "text", text: "Seeded before the cursor started." }],
+  } satisfies TranscriptRowsOptions["message"];
+  const parentEvent = { id: `${sortPath}-event`, sortPath };
+  const rows = transcriptRows({
+    conversationId: CONVERSATION_ID,
+    parentEvent,
+    message,
+    settled: true,
+  });
+
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: message.id,
+      conversationId: CONVERSATION_ID,
+      ...transcriptMessageData({ message, rows, seededAt: SEEDED_AT }),
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...parentEvent, conversationId: CONVERSATION_ID, assistantMessageId: message.id },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
+});
+
 const seedConversation = Effect.gen(function* () {
   const db = yield* PrismaService;
 
@@ -75,6 +110,28 @@ describe("skipSeededConversationEvents", () => {
       expect(started).toBe(true);
       expect(Array.map(window.events, ({ id }) => id)).toEqual(["c-event"]);
       expect(Array.map(window.priorEvents, ({ id }) => id)).toEqual(["a-event", "b-event"]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("hashes only the top-level events it skips", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConversation;
+      yield* addReply("a5");
+      yield* skipSeededConversationEvents({
+        conversationId: CONVERSATION_ID,
+        throughEventId: "b-event",
+        extractedAt: SEEDED_AT,
+      });
+
+      const cursor = yield* db.agentMemoryConversationCursor.findUniqueOrThrow({
+        where: { conversationId: CONVERSATION_ID },
+      });
+
+      expect(cursor.lastWindowHash).toBe(
+        memoryWindowHash([{ id: "a-event" }, { id: "a5-event" }, { id: "b-event" }]),
+      );
     }).pipe(Effect.provide(testLayer)),
   );
 

@@ -1,7 +1,7 @@
-import type { Chat } from "@ai-sdk/svelte";
 import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ModelProvider } from "@reintersect/database";
 import type { ChatTransport } from "ai";
+import type { AgentChat } from "$lib/components/agents/live";
 import type { TurnPhase } from "$lib/components/agents/model";
 
 export type ForcedProviderGate = "none" | "stale" | "unblock";
@@ -12,14 +12,15 @@ export interface ForcedModel {
 }
 
 export interface AgentChatDevToolsHandle {
-  chat: Chat<AgentUIMessage>;
+  chat: AgentChat;
+  readonly liveVersion: number;
+  readonly liveTailRows: number;
   readonly conversationId: string | undefined;
   readonly ongoingStreamId: string | null;
   readonly turnPhase: TurnPhase;
   readonly reconnectAttempts: number;
   readonly hasExhaustedReconnects: boolean;
   readonly isStopping: boolean;
-  readonly renderedFrom: "chat" | "zero" | null;
 }
 
 interface AgentChatDevToolsStore {

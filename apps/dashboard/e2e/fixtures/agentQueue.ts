@@ -1,19 +1,37 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
 const prisma = new PrismaClient({ adapter });
 
 export const emptyStoppedAssistantMessage = async (conversationId: string) => {
-  const message = await prisma.memberAgentConversationAssistantMessage.findFirstOrThrow({
+  const { id } = await prisma.memberAgentConversationAssistantMessage.findFirstOrThrow({
     where: { conversationId },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
+  const parentEvent = await prisma.memberAgentConversationEvent.findUniqueOrThrow({
+    where: { assistantMessageId: id },
+    select: { id: true, sortPath: true },
+  });
+  const message = { id, parts: [] };
+  const rows = transcriptRows({ conversationId, parentEvent, message, settled: true });
 
-  await prisma.memberAgentConversationAssistantMessage.update({
-    where: { id: message.id },
-    data: { message: { id: message.id, role: "assistant", parts: [] } },
+  await prisma.$transaction(async (tx) => {
+    await tx.memberAgentConversationAssistantSegment.deleteMany({
+      where: { assistantMessageId: id },
+    });
+    await tx.memberAgentConversationAssistantItem.deleteMany({ where: { assistantMessageId: id } });
+    await tx.memberAgentConversationAssistantMessage.update({
+      where: { id },
+      data: transcriptMessageData({ message, rows, seededAt: new Date() }),
+    });
+    await insertTranscriptRows({ tx, rows: [rows] });
   });
 };
 

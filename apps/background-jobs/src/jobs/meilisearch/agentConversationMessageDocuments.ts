@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import type { AgentMessagesIndexDocument } from "@reintersect/effect/types";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { assistantTextInclude } from "@reintersect/database/agentTranscript/prisma";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
 import { Array, Effect, Option, pipe } from "effect";
 import { assistantMessageText, userMessageText } from "./agentMessageText";
@@ -25,7 +26,7 @@ export const AGENT_USER_MESSAGE_SELECT = {
 export const AGENT_ASSISTANT_MESSAGE_SELECT = {
   createdAt: true,
   id: true,
-  message: true,
+  ...assistantTextInclude,
 } as const;
 
 export interface ConversationReadership {
@@ -129,7 +130,7 @@ export const buildAssistantMessageDocument = ({
     createdAt: message.createdAt,
     messageId: message.id,
     role: "agent",
-    text: assistantMessageText(message.message),
+    text: assistantMessageText(message),
   });
 
 export interface AgentConversationMessages extends AgentMessageReadership {

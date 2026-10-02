@@ -7,6 +7,10 @@ import type {
 import type { RenderSystemEventOptions } from "#ai/renderSystemEvent";
 import type { AgentUIMessage } from "#exports/ai/index";
 import {
+  type AssistantTranscriptMessageRow,
+  assembleAssistantMessageRow,
+} from "@reintersect/database/agentTranscript/prisma";
+import {
   convertToModelMessages,
   validateUIMessages,
   validationIssues,
@@ -22,7 +26,7 @@ export interface ConversationEventWithRelations {
   readonly id: string;
   readonly sortPath: string;
   readonly userMessage: AgentConversationUserMessageRow | null;
-  readonly assistantMessage: { readonly id: string; readonly message: unknown } | null;
+  readonly assistantMessage: AssistantTranscriptMessageRow | null;
   readonly systemEvent: RenderSystemEventOptions["event"] | null;
 }
 
@@ -109,10 +113,16 @@ const renderEvent = Effect.fnUntraced(function* ({
   }
 
   if (event.assistantMessage !== null) {
-    return yield* validateUIMessages<AgentUIMessage>({
-      messages: [event.assistantMessage.message],
-    }).pipe(
-      Effect.as(Option.some({ ...event, systemEvent: null })),
+    const message = yield* Effect.orDie(assembleAssistantMessageRow(event.assistantMessage));
+
+    return yield* validateUIMessages<AgentUIMessage>({ messages: [message] }).pipe(
+      Effect.as(
+        Option.some({
+          ...event,
+          assistantMessage: { id: event.assistantMessage.id, message },
+          systemEvent: null,
+        }),
+      ),
       Effect.catchTag("AiGenerationError", (failure) =>
         skipEvent({
           ...skipped,

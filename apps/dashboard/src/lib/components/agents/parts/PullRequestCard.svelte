@@ -77,7 +77,7 @@
       </span>
       {#if stateLabel}
         <span
-          class="text-muted-foreground shrink-0 rounded-full border px-1.5 text-[10px] leading-4"
+          class="text-muted-foreground shrink-0 rounded-full border px-1.5 text-[11px] leading-4"
         >
           {stateLabel}
         </span>
@@ -98,7 +98,7 @@
       <span class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
         <span>{describePullRequestChecks(status)} {describePullRequestReviews(status)}</span>
         {#if !status.localHeadPublished}
-          <span class="text-amber-600 dark:text-amber-400">
+          <span class="text-amber-800 dark:text-amber-400">
             {m.agents_activity_pull_request_local_commits_unpublished()}
           </span>
         {/if}
@@ -106,7 +106,7 @@
 
       {#each status.checks.failing as check (check.name)}
         <span
-          class="mt-1 block break-all font-mono text-[11px] text-red-600 dark:text-red-400"
+          class="mt-1 block break-all font-mono text-[11px] text-red-700 dark:text-red-400"
           title={`${check.name}: ${conclusionLabel(check.conclusion)}`}
         >
           {check.name}: {conclusionLabel(check.conclusion)}

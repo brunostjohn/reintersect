@@ -1,8 +1,8 @@
 import type { NavigationTarget } from "@reintersect/tiptap-svelte";
 import {
   CONVERSATION_EVENTS_PAGE_SIZE,
+  getAgentConversationOpenQueries,
   getConversationEventPageQuery,
-  getInitialAgentConversationEventPageQuery,
   getInitialCircleFeedQuery,
   getInitialDmMessagesQuery,
   queries,
@@ -25,9 +25,19 @@ vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
 vi.mock("$lib/stores/circleFeedPageSize", () => ({ useCircleFeedPageSize: () => 24 }));
 vi.mock("$app/navigation", () => ({ preloadCode }));
 
+interface QueryIdentitySource {
+  query: { queryName: string };
+  args: unknown;
+}
+
 const disposers: Array<() => void> = [];
 const activeQueries = () =>
   prefetch.mock.calls.map(([options]) => options().queries).filter(Boolean);
+const queryIdentity = (request: unknown) => {
+  const { query, args } = request as QueryIdentitySource;
+
+  return `${query.queryName}:${JSON.stringify(args)}`;
+};
 const render = () => {
   const state = $state<{ target: NavigationTarget | undefined }>({ target: undefined });
   disposers.push($effect.root(() => useRichContentNavigationPrefetch(() => state.target)));
@@ -80,15 +90,15 @@ describe("navigation intent query contracts", () => {
     ]);
   });
 
-  it("warms the exact initial agent event page and queue", () => {
+  it("warms exactly the queries the opened agent chat mounts on its first frame", () => {
     const component = render();
     component.setTarget({ kind: "agent", id: "agent-1", href: "/agents/agent-1" });
     flushSync();
-    expect(activeQueries()).toEqual([
-      queries.ai.conversation({ id: "agent-1" }),
-      getInitialAgentConversationEventPageQuery({ conversationId: "agent-1" }),
-      queries.ai.queuedMessages({ conversationId: "agent-1" }),
-    ]);
+    expect(activeQueries().map(queryIdentity)).toEqual(
+      Object.values(getAgentConversationOpenQueries({ conversationId: "agent-1" }))
+        .filter(Boolean)
+        .map(queryIdentity),
+    );
   });
 
   it("warms the exact reply window without also warming the initial page", () => {

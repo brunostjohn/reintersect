@@ -2,9 +2,12 @@ import type { Milestone } from "@reintersect/effect/schema";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import { assembleAssistantMessageRow } from "@reintersect/database/agentTranscript/prisma";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
 import { AnalyticsService, Composio, RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Fiber, Layer, Option, TestClock } from "effect";
+import { Duration, Effect, Either, Fiber, Layer, Option, TestClock } from "effect";
 import { AddJobError } from "#exports/errors/index";
 import {
   GenerationScheduler,
@@ -16,6 +19,7 @@ import { WatchConnection } from "./watchConnection";
 const CHAT_ID = "chat_1";
 const MESSAGE_ID = "msg_1";
 const TOOL_CALL_ID = "call_1";
+const TURN_EVENT = { id: "01JAAAAAAAAAAAAAAAAAAAAAAA", sortPath: "01JAAAAAAAAAAAAAAAAAAAAAAA" };
 
 const payload = {
   memberId: "member_1",
@@ -111,7 +115,34 @@ const harness = ({
   const order: string[] = [];
 
   const gate = { paused };
-  const store = { message: messageWith(partState), polls: 0 };
+  const stored = transcriptRows({
+    conversationId: CHAT_ID,
+    parentEvent: TURN_EVENT,
+    message: messageWith(partState),
+    settled: true,
+  });
+  const tiers = {
+    segments: new Map(stored.segments.map((row) => [row.id, row] as const)),
+    items: new Map(stored.items.map((row) => [row.id, row] as const)),
+    details: new Map(stored.details.map((row) => [row.itemId, row] as const)),
+  };
+  const store = { polls: 0 };
+  const fromDb = <Row extends Record<string, unknown>>(row: Row) =>
+    Object.fromEntries(
+      Object.entries(row).map(([key, value]) => [key, value === Prisma.DbNull ? null : value]),
+    );
+  const storedMessage = () =>
+    Either.getOrThrow(
+      assembleAssistantMessageRow({
+        id: MESSAGE_ID,
+        message: { id: MESSAGE_ID, role: "assistant", parts: [] },
+        segments: [...tiers.segments.values()],
+        items: [...tiers.items.values()].map((item) => ({
+          ...item,
+          detail: tiers.details.get(item.id) ?? null,
+        })),
+      }),
+    ) as unknown as AgentUIMessage;
 
   const layer = Layer.mergeAll(
     Layer.succeed(Composio, {
@@ -152,20 +183,98 @@ const harness = ({
             return { id: where.id };
           }),
       },
-      memberAgentConversationAssistantMessage: {
-        findFirst: ({ where }: { where: { id: string; event: { conversationId: string } } }) =>
+      memberAgentConversationEvent: {
+        findFirst: ({ where }: { where: { conversationId: string } }) =>
           Effect.succeed(
-            messageInAnotherConversation || where.event.conversationId !== CHAT_ID
+            messageInAnotherConversation || where.conversationId !== CHAT_ID
               ? null
-              : { id: where.id, message: store.message },
+              : { ...TURN_EVENT, assistantMessage: { completedAt: new Date(0) } },
           ),
-        update: ({ data }: { data: { message: AgentUIMessage } }) => {
-          store.message = data.message;
-          persisted.push(data.message);
-
-          return Effect.succeed({ id: MESSAGE_ID, updatedAt: new Date(1_700_000_000_000) });
-        },
+        createMany: ({ data }: { data: ReadonlyArray<unknown> }) =>
+          Effect.succeed({ count: data.length }),
       },
+      memberAgentConversationAssistantMessage: {
+        findFirstOrThrow: () =>
+          Effect.succeed({
+            id: MESSAGE_ID,
+            message: { id: MESSAGE_ID, role: "assistant", parts: [] },
+            segments: [...tiers.segments.values()],
+            items: [...tiers.items.values()].map((item) => ({
+              ...item,
+              detail: tiers.details.get(item.id) ?? null,
+            })),
+          }),
+        updateMany: () =>
+          Effect.sync(() => {
+            persisted.push(storedMessage());
+
+            return { count: 1 };
+          }),
+      },
+      memberAgentConversationAssistantSegment: {
+        findMany: () => Effect.succeed([...tiers.segments.values()]),
+        createMany: ({ data }: { data: ReadonlyArray<{ id: string }> }) =>
+          Effect.sync(() => {
+            for (const row of data) tiers.segments.set(row.id, fromDb(row) as never);
+
+            return { count: data.length };
+          }),
+        update: ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            tiers.segments.set(where.id, {
+              ...tiers.segments.get(where.id),
+              ...fromDb(data),
+            } as never);
+
+            return { id: where.id };
+          }),
+        deleteMany: ({ where }: { where: { id: { in: ReadonlyArray<string> } } }) =>
+          Effect.sync(() => {
+            for (const id of where.id.in) tiers.segments.delete(id);
+
+            return { count: where.id.in.length };
+          }),
+      },
+      memberAgentConversationAssistantItem: {
+        findMany: () => Effect.succeed([...tiers.items.values()]),
+        createMany: ({ data }: { data: ReadonlyArray<{ id: string }> }) =>
+          Effect.sync(() => {
+            for (const row of data) tiers.items.set(row.id, row as never);
+
+            return { count: data.length };
+          }),
+        update: ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            tiers.items.set(where.id, { ...tiers.items.get(where.id), ...data } as never);
+
+            return { id: where.id };
+          }),
+        deleteMany: ({ where }: { where: { id: { in: ReadonlyArray<string> } } }) =>
+          Effect.sync(() => {
+            for (const id of where.id.in) tiers.items.delete(id);
+
+            return { count: where.id.in.length };
+          }),
+      },
+      memberAgentConversationAssistantItemDetail: {
+        findMany: () => Effect.succeed([...tiers.details.values()]),
+        createMany: ({ data }: { data: ReadonlyArray<{ itemId: string }> }) =>
+          Effect.sync(() => {
+            for (const row of data) tiers.details.set(row.itemId, row as never);
+
+            return { count: data.length };
+          }),
+        update: ({ where, data }: { where: { itemId: string }; data: Record<string, unknown> }) =>
+          Effect.sync(() => {
+            tiers.details.set(where.itemId, {
+              ...tiers.details.get(where.itemId),
+              ...data,
+            } as never);
+
+            return { itemId: where.itemId };
+          }),
+      },
+      $transaction: (effect: Effect.Effect<unknown>) => effect,
     } as unknown as PrismaService),
     Layer.succeed(RedisClientService, {
       get: () => Effect.sync(() => (gate.paused ? "1" : null)),
@@ -237,7 +346,7 @@ describe("WatchConnection", () => {
             modelId: "gpt-5",
             unlockId: passed[0],
           });
-          expect(scheduled[0]?.newUiMessage).toBe(persisted[0]);
+          expect(scheduled[0]?.newUiMessage).toEqual(persisted[0]);
 
           expect(activations).toEqual([{ milestone: "connectorConnected", userId: "user_1" }]);
         }),

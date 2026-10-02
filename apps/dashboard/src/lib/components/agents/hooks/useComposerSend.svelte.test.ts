@@ -1,8 +1,7 @@
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { PendingSend } from "./pendingSendTypes";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
-import { Chat } from "@ai-sdk/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
+import { AgentChat } from "$lib/components/agents/live";
 import { createComposerSend } from "./useComposerSend.svelte";
 
 interface MutationArgs {
@@ -82,7 +81,7 @@ const ACTIVE = {
 } as unknown as GenerationControlState;
 const content = { type: "doc", content: [] };
 const createInputs = (generation: GenerationControlState = IDLE) => {
-  const chat = { id: "conversation-one", messages: [] } as unknown as Chat<AgentUIMessage>;
+  const chat = { id: "conversation-one", messages: [] } as unknown as AgentChat;
   return {
     chat,
     chatId: "conversation-one" as string | undefined,
@@ -394,7 +393,10 @@ test("reconciles a failed acknowledgement only after every attachment has a fina
 });
 
 test("keeps reactive message content readable when Zero freezes mutation arguments", async () => {
-  const chat = new Chat<AgentUIMessage>({ id: "conversation-one" });
+  const chat = new AgentChat({
+    id: "conversation-one",
+    sink: { schedule: () => {}, flush: () => {} },
+  });
   const inputs = { ...createInputs(), chat };
   const send = createComposerSend(() => inputs);
   const document = {
@@ -416,4 +418,25 @@ test("keeps reactive message content readable when Zero freezes mutation argumen
 
   expect(readContent()).toEqual(document.content);
   expect(Object.isFrozen(document)).toBe(false);
+});
+
+test("never puts reactive prompt content into the chat's raw messages", async () => {
+  const chat = new AgentChat({
+    id: "conversation-one",
+    sink: { schedule: () => {}, flush: () => {} },
+  });
+  const inputs = { ...createInputs(), chat };
+  const send = createComposerSend(() => inputs);
+  const document = $state({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
+  });
+
+  await send.send(document);
+
+  expect(chat.messages.map(({ id, role }) => ({ id, role }))).toMatchObject([
+    { role: "user" },
+    { role: "assistant" },
+  ]);
+  expect(() => structuredClone(chat.messages)).not.toThrow();
 });

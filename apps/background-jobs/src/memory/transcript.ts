@@ -1,5 +1,4 @@
 import type { RenderedSystemEvent, RenderSystemEventOptions } from "#ai/renderSystemEvent";
-import type { AgentUIMessage } from "#exports/ai/index";
 import type {
   MemoryConversationEvent,
   MemoryEntryPlacement,
@@ -31,10 +30,21 @@ export interface RenderMemoryTranscriptOptions {
 const safeText = (text: string, sensitiveValues: ReadonlyArray<string>) =>
   neutralizeSystemMetadataSentinel(redactSecrets(text, sensitiveValues)).trim();
 
-export const assistantText = (message: unknown) =>
+interface TextBearingPart {
+  readonly type: string;
+  readonly text?: string;
+}
+
+const StoredMessageParts = Schema.Struct({
+  parts: Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })),
+});
+
+export const assistantText = (parts: ReadonlyArray<TextBearingPart>) =>
   pipe(
-    (message as AgentUIMessage | null)?.parts ?? [],
-    Array.filterMap((part) => (part.type === "text" ? Option.some(part.text) : Option.none())),
+    parts,
+    Array.filterMap(({ type, text }) =>
+      type === "text" ? Option.fromNullable(text) : Option.none(),
+    ),
     Array.filter((text) => text.trim().length > 0),
     Array.join("\n\n"),
   );
@@ -106,8 +116,9 @@ const assistantEntry = ({
     Option.fromNullable(event.assistantMessage),
     Option.flatMap((row) =>
       pipe(
-        safeText(assistantText(row.message), sensitiveValues),
-        Option.liftPredicate((text) => text.length > 0),
+        Schema.decodeUnknownOption(StoredMessageParts)(row.message),
+        Option.map(({ parts }) => safeText(assistantText(parts), sensitiveValues)),
+        Option.filter((text) => text.length > 0),
         Option.map(
           (text): RenderedMemoryEntry => ({
             placement,

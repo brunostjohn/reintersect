@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "#lib/components/ui/tooltip/index.js";
   import type { Snippet } from "svelte";
   import type { Tooltip as TooltipPrimitive } from "bits-ui";
 
@@ -24,12 +19,10 @@
   } & TooltipPrimitive.RootProps = $props();
 </script>
 
-<TooltipProvider>
-  <Tooltip delayDuration={60} {...restProps}>
-    <TooltipTrigger> {@render children()} </TooltipTrigger>
+<Tooltip delayDuration={60} {...restProps}>
+  <TooltipTrigger> {@render children()} </TooltipTrigger>
 
-    {#if tooltipEnabled}
-      <TooltipContent {side} class={className}> {@render tooltip()} </TooltipContent>
-    {/if}
-  </Tooltip>
-</TooltipProvider>
+  {#if tooltipEnabled}
+    <TooltipContent {side} class={className}> {@render tooltip()} </TooltipContent>
+  {/if}
+</Tooltip>

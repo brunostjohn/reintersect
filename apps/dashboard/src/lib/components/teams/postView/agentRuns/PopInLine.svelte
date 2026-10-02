@@ -1,11 +1,16 @@
+<script module lang="ts">
+  /** Matches `pop-in` and `pop-out` in the Tailwind theme's stylesheet. */
+  export const POP_IN_DURATION_MS = 360;
+
+  export const POP_IN_STAGGER_MS = 24;
+
+  export const POP_OUT_DURATION_MS = 120;
+</script>
+
 <script lang="ts">
   import { cn, Shimmer } from "@reintersect/ui";
   import { untrack } from "svelte";
-
-  /** Matches `pop-in` and `pop-out` in the Tailwind theme's stylesheet. */
-  const POP_IN_DURATION_MS = 360;
-
-  const POP_IN_STAGGER_MS = 24;
+  import { MediaQuery } from "svelte/reactivity";
 
   /** Caps the cascade so a long sentence still lands in about a second. */
   const POP_IN_MAX_STAGGER_STEPS = 6;
@@ -24,6 +29,8 @@
 
   const { text, changeKey, shimmer = false, class: className }: Props = $props();
 
+  const reducedMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
+
   let popped = $state(untrack(() => changeKey));
   let shown = $state(untrack(() => text));
   let outgoing = $state<string | undefined>();
@@ -35,6 +42,14 @@
 
   $effect(() => {
     const nextText = text;
+
+    if (reducedMotion.current) {
+      shown = nextText;
+      popped = changeKey;
+      outgoing = undefined;
+      animating = false;
+      return;
+    }
 
     if (changeKey === untrack(() => popped)) {
       shown = nextText;
@@ -57,7 +72,7 @@
         animating = false;
         outgoing = undefined;
       },
-      POP_IN_DURATION_MS + steps * POP_IN_STAGGER_MS,
+      POP_OUT_DURATION_MS + POP_IN_DURATION_MS + steps * POP_IN_STAGGER_MS,
     );
 
     return () => clearTimeout(timer);

@@ -17,7 +17,11 @@
   const canInject = $derived.by(() => {
     const { handle } = agentChatDevTools;
 
-    return handle !== null && lastAssistantIndex(handle.chat.messages) !== -1;
+    if (handle === null) return false;
+
+    void handle.liveVersion;
+
+    return lastAssistantIndex(handle.chat.messages) !== -1;
   });
 
   const inject = (kind: AgentErrorKind, phase: AgentErrorPhase) => {

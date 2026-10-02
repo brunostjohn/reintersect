@@ -53,6 +53,7 @@ export const resolveCommitInitiator = Effect.fn("ai.resolveCommitInitiator")(fun
     ? db.memberAgentConversationEvent.findMany({
         where: {
           conversationId: options.conversationId,
+          parentId: null,
           sortPath: { lt: options.checkpointSortPath },
           userMessageId: { not: null },
           OR: [{ queuedMessage: null }, { queuedMessage: { status: "Consumed" } }],

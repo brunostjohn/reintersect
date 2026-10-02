@@ -22,26 +22,55 @@ In Playwright, the summary helper skips provider calls and returns deterministic
 ## Agent conversation events
 
 Conversation history is an event log, mirroring the circle and reply feeds.
-`MemberAgentConversationEvent` carries a caller-minted ULID `id`, a `sortPath` used for ordering,
-and three nullable, unique payload foreign keys: `userMessageId`, `assistantMessageId`,
-`systemEventId`. The non-null one determines the event kind; there is no discriminator column, but
-a database CHECK constraint enforces that exactly one payload key is set. Agent threads are flat,
-so `sortPath` starts as the event `id`. The authoritative writers re-stamp it with `clampSortPath`
-from `@reintersect/database/ulid` whenever the caller-minted ULID would not sort after the
-conversation's last event, so a client with a skewed clock cannot interleave history out of order,
-and the history read tie-breaks equal paths by `id`. History order feeds straight into the model
-context, so the read in `upsertChatAndGetMessages` states its ordering explicitly rather than
-leaving it to the query planner.
+`MemberAgentConversationEvent` carries an `id`, a `sortPath` used for ordering, a nullable
+`parentId`, and four nullable, unique payload foreign keys: `userMessageId`, `assistantMessageId`,
+`systemEventId` and `assistantSegmentId`. The non-null one determines the event kind; there is no
+discriminator column, but database CHECK constraints enforce that exactly one payload key is set
+and that an event has a `parentId` exactly when it has an `assistantSegmentId`.
+
+The log is two levels deep. Root events (`parentId: null`) are user messages, assistant turns and
+system events. A root event's `id` is a caller-minted ULID and its `sortPath` starts as that `id`.
+The authoritative writers re-stamp it with `clampSortPath` from `@reintersect/database/ulid`
+whenever the caller-minted ULID would not sort after the conversation's last root event, so a client
+with a skewed clock cannot interleave history out of order, and the history read tie-breaks equal
+paths by `id`. History order feeds straight into the model context, so the read in
+`upsertChatAndGetMessages` states its ordering explicitly rather than leaving it to the query
+planner.
+
+Each assistant turn event owns one child event per outline segment of its reply (see
+[transcript tiers](/packages/database#agent-transcript-tiers)), one level deep and never nested
+further. A segment's `kind` is `chain`, `text`, `error`, `update`, `outcome` or `footer`, and every
+reply ends with exactly one `footer`. Child keys are derived rather than minted.
+Each child key starts from a deterministic ULID whose time field is the segment's
+`anchor` (the index of its first part) and whose random field is seeded from the message id. The
+child `id` is the parent event's `id` plus that ULID (`transcriptChildId`), its `sortPath` is the
+parent's `sortPath` plus the same ULID (`transcriptChildSortPath`), and the segment row reuses the
+child event's `id`. Children therefore sort directly after their turn, in anchor order and before
+the next root, and every re-fold of the same reply lands on the same keys. The footer sits at
+`TRANSCRIPT_FOOTER_ANCHOR` (2,147,483,647, the largest 32-bit integer), so it sorts after every
+other segment however many parts the reply grows.
+
+Every server query that means "the conversation's messages" adds `parentId: null`, or segment
+children leak into it. That covers the history read and the last-event lookup in
+`upsertChatAndGetMessages`, `refreshConversationCounts`, the `sortPath` clamps in
+`persistAssistantResponse` and the compaction writers, the memory watermarks, the stuck-generation
+resume lookup, conversation copy, and the Zero mutators' last-event and trailing-event reads. On
+the dashboard, `queries.ai.conversationMessages` is root-only for the same reason, while
+`queries.ai.conversationEvents` pages roots and children together as list rows (see
+[Agent transcript tiers](/packages/zero#agent-transcript-tiers)).
 
 Payloads live in their own tables, and every payload row carries `conversationId` plus its actor:
 `authorId` on user messages, nullable `triggeredById` on assistant messages, and nullable `actorId`
 on system events. The direct `conversationId` link lets the generation-job upserts refuse a message
 id that belongs to another conversation, and it makes payload rows die with the conversation
-instead of being orphaned by the event cascade. Each payload table also carries `schemaVersion`
-(`AGENT_MESSAGE_SCHEMA_VERSION` in `@reintersect/zero/mutations`) so a future `UIMessage` or Tiptap
-shape change can migrate or tolerate old rows instead of failing `validateUIMessages` at generation
-time. A row that still fails validation does not kill the conversation: `eventsToModelMessages`
-validates each assistant row and renders each system event on its own, drops the ones that fail
+instead of being orphaned by the event cascade. Each payload table also carries `schemaVersion` so
+a future `UIMessage` or Tiptap shape change can migrate or tolerate old rows instead of failing
+`validateUIMessages` at generation time. User messages and system events write
+`AGENT_MESSAGE_SCHEMA_VERSION` (1, in `@reintersect/zero/mutations`); assistant messages write the
+`schemaVersion: 2` that `transcriptRows` returns with their tier rows. A row that still fails
+validation does not kill the conversation: `eventsToModelMessages` reassembles each assistant row
+from its tiers with `assembleAssistantMessageRow` (an item without its detail row is a defect, not a
+skip), validates it, and renders each system event on its own, drops the ones that fail
 (`AiGenerationError` and `SystemEventDataInvalidError` respectively), and keeps building the
 context around the hole, so the user turns on either side merge as if the reply were never there.
 Each drop writes one warn log with the conversation id, the event id, the reason, the failing field
@@ -50,13 +79,15 @@ captures one `agent_history_event_skipped` per broken row. The whole-array valid
 residual guard; when it still fails, the turn records `agent_turn_failed` with
 `outcome: "history_invalid"`. The row itself is untouched, so the dashboard keeps rendering it. `MemberAgentConversationUserMessage.content` is a Tiptap document authored with the
 `agentPrompt` surface (lists and mentions only). `MemberAgentConversationAssistantMessage.message`
-is the raw Vercel AI SDK `UIMessage`. `MemberAgentConversationSystemEvent` carries out-of-band
-system text: a free-form `kind` plus a `data` payload (`AgentSystemEventPayload`). Legacy kinds
-store `{ summary }` and render that summary verbatim; the `execute` kind stores only
+holds only the Vercel AI SDK `UIMessage` shell (`id`, `role`, `metadata`, `parts: []`); the parts
+live in the [transcript tiers](/packages/database#agent-transcript-tiers) and
+`assembleAssistantMessageRow` puts them back together. `MemberAgentConversationSystemEvent` carries
+out-of-band system text: a free-form `kind` plus a `data` payload (`AgentSystemEventPayload`).
+Legacy kinds store `{ summary }` and render that summary verbatim; the `execute` kind stores only
 `{ kind, postId, focusReplyId?, note? }` and is rendered at run time (see "Execute runs" below). It
 is not the system prompt.
-`eventCount` and `messageCount` on the conversation are recomputed from the event table by
-`refreshConversationCounts`; `messageCount` excludes system events.
+`eventCount` and `messageCount` on the conversation are recomputed from the root events by
+`refreshConversationCounts`; `messageCount` also excludes system events.
 
 ### Context compaction
 
@@ -145,16 +176,16 @@ tool-result file for its media type and charges the flat `NATIVE_IMAGE_PART_TOKE
 `NATIVE_FILE_PART_TOKENS` budgets, so an attached screenshot no longer reads as a six-figure token
 count. Fixture models advertise no `contextWindow`, so compaction self-disables in fixture runs.
 
-The dashboard syncs only `compaction`-kind system events into the transcript page
-(`queries.ai.conversationEvents` or-branch with `exists("systemEvent", …)`); other kinds stay
-server-only. `ContextCompactionRow.svelte` renders the divider: shimmering
-"Compacting context…" with a live elapsed count while `pending` during a working turn, the
-server-computed `durationMs` once `done`, nothing for an orphaned `pending` row. That row is the
-only working signal while a compaction runs: `ConversationCore.isCompactionPending` (a `pending`
-row younger than `PENDING_COMPACTION_VISIBILITY_MAX_MS` during a working turn) drops the assistant
-message's `turnActive`, so an empty chain renders nothing and a chain with content settles into its
-summary without a shimmer until the worker starts the next message. `createTitle` still uses the
-cheap `resolveCheapModel` output; compaction does not.
+The dashboard syncs only `compaction`-kind system events into the transcript
+(`queries.ai.conversationEvents` and `queries.ai.conversationMessages` both carry an or-branch with
+`exists("systemEvent", …)`); other kinds stay server-only. `ContextCompactionRow.svelte` renders
+the divider: shimmering "Compacting context…" with a live elapsed count while `pending` during a
+working turn, the server-computed `durationMs` once `done`, nothing for an orphaned `pending` row.
+That row is the only working signal while a compaction runs: `ConversationCore.isCompactionPending`
+(a `pending` root row younger than `PENDING_COMPACTION_VISIBILITY_MAX_MS` during a working turn)
+drops the turn's `chainsActive` in `TurnView`, so `ChainSegmentRow` stops its working line and
+shimmer and settles into its summary until the worker starts the next message. `createTitle` still
+uses the cheap `resolveCheapModel` output; compaction does not.
 
 #### Manual compaction
 
@@ -1787,9 +1818,10 @@ the first unseen reply.
 
 Sending a message is one Zero mutation. `ai.startGeneration` optimistically writes the whole turn
 in a single transaction: the conversation itself when it does not exist yet ("New Chat" plus the
-model config), the user message and its event, an assistant placeholder message under the
-client-minted `assistantMessageId` with its own `assistantEventId` event, `generationRequestedAt`,
-and the +2/+2 count bumps. The server override replays the same writes authoritatively, with access
+model config), the user message and its event, an assistant placeholder under the client-minted
+`assistantMessageId` (a metadata-only message row, its own `assistantEventId` event, and the
+pending chain and footer rows from `pendingTurnRows`), `generationRequestedAt`, and the +2/+2 count
+bumps. The server override replays the same writes authoritatively, with access
 re-checked through `accessibleAgentConversationById` (a raw-id hit that the scope missed fails
 `NotAllowedException` instead of shadow-creating), a user-message id already linked to another
 conversation refused, and `sortPath` clamped for both events. It then claims the per-conversation
@@ -1818,29 +1850,71 @@ attempts against a stream that does not exist yet. The worker excludes the curre
 placeholder event from the model context via the `assistantMessageId` in the job payload.
 `runAgent` then settles the reply id once through `prepareReplyMessage`: when the history ends
 with an assistant message (a client-tool result or a connection resume) that message continues
-under its own id; otherwise the payload id, or a fresh one for coding continuations, gets its
-placeholder row upserted before the stream starts. Coding tools such as `PublishFiles` read that
-id from a `Ref` on `CodingConversationContext`, steer and compaction segments advance the same
-`Ref` once the next segment's placeholder exists, compaction anchors its checkpoint on it, and
-`onEnd` upserts the real response into that row and its pre-minted event.
+under its own id, and its `completedAt` is cleared before the stream starts; otherwise the payload
+id, or a fresh one for coding continuations, gets its placeholder upserted before the stream
+starts. `insertAssistantPlaceholder` writes the same metadata-only row, event and `pendingTurnRows`
+as `startGeneration`, creating the tier rows with `skipDuplicates`, so it leaves rows the send
+already wrote in place. Coding tools such as `PublishFiles` read that id from a `Ref` on
+`CodingConversationContext`, steer and compaction segments advance the same `Ref` once the next
+segment's placeholder exists, compaction anchors its checkpoint on it, and `onEnd` seals the real
+response into that row.
 
-Long turns checkpoint and persist in two phases. `makeAssistantCheckpoints`
-(`ai/checkpointAssistantResponse.ts`) runs on the AI SDK's `onStepEnd` and writes the in-flight
-reply into its message row with `settleStreamingParts` and the trace id, at most once every 15
-seconds and never while an earlier write is still running. It is forked off the stream, and a
-failure is only logged. A checkpoint never settles `metadata.timing`, because `timing.finishedAt`
-means the reply finished for `responseAlreadyPersisted` and for the dashboard's landed-reply check.
-At the end of the turn, `persistAssistantResponse` and `persistAssistantSegment` upsert the message
-row as a single statement outside any transaction, then run the short bookkeeping transaction
-(event, conversation, lifecycle, counts). A multi-megabyte reply therefore cannot outlive the
-transaction timeout, and when bookkeeping fails the reply stays visible through its placeholder
-event while the job's failure path clears the lifecycle with `hasError`. On reload mid-turn the
-dashboard seeds `attachToStream` with the in-flight reply reduced to its placeholder, because the
-resumable stream replays from offset 0 and would otherwise duplicate the checkpointed parts. The
-SDK's `resume-stream` trigger builds its streaming state from an empty assistant message rather than
-the current tail, so the rendered reply carries no parts at all between the stream's `start` chunk
-and its first `start-step`; `withPendingChainSegment` keeps the working line on screen across that
-gap, under the same `chain-0` key, so the row never unmounts and remounts.
+The reply is written as [transcript tiers](/packages/database#agent-transcript-tiers); its
+`message` JSON only ever holds `{ id, role, metadata }` with `parts: []`. One
+`makeTranscriptWriter` (`ai/transcript/writer.ts`) per turn owns every tier write, one at a time.
+The AI SDK's `onStepEnd` awaits `step(responseMessage)`, so a step's rows land before its
+`finish-step` chunk goes out. A step folds the reply with `transcriptRows`, diffs it against the
+fingerprints of what the writer last wrote, and writes only the created, changed and removed
+segments, items and details, plus `persistedSteps`, `persistedParts` and `transcriptSummary`. The
+first write of a message diffs against its stored rows, because the history copy of a continued
+reply has been through `settleContinuedTail` and no longer matches Postgres. Each attempt has a
+five-second timeout and a bounded, jittered retry; a step that still fails is only logged, since
+the next step's diff carries the rest.
+
+Whenever the metadata changed since its last write, a step also rewrites the metadata-only
+`message` JSON, so `timing.steps` stays durable for a resumed turn and mid-turn readers see the
+current turn anchor. It leaves `timing.finishedAt` out of that JSON and never writes `completedAt`,
+so both keep meaning the reply finished, for `responseAlreadyPersisted` and the dashboard's
+landed-reply check. At the end of the turn `persistAssistantResponse` settles the timing and trace id, calls
+`seal` (the last diff, the metadata-only JSON and `completedAt`; `TranscriptSealFailure` once its
+retries run out), and only then runs the short bookkeeping transaction (event, conversation,
+lifecycle, counts). The transaction never carries the reply, so a multi-megabyte reply cannot
+outlive its timeout, and when bookkeeping fails the sealed reply stays visible under its
+placeholder event while the job's failure path clears the lifecycle with `hasError`. A sealed
+message ignores later steps, and both the `Step` and `Seal` writes only update a message whose
+`completedAt` is null, which is why `prepareReplyMessage` reopens a continued reply first.
+
+A steer or compaction split goes through `persistAssistantSegment`. It seals segment A, then opens
+segment B's metadata-only row, event and `pendingTurnRows` in the transaction that also stamps A's
+event, `lastMessageAt` and the counts. That transaction is idempotent, so it retries a dropped
+connection or a transaction conflict before the split gives up; the writer then writes B's steps
+like any other message's.
+
+`runAgent` publishes the stream through `stampStreamCursors` (`ai/transcript/streamCursors.ts`),
+which adds a transient `data-streamCursor { messageId, step, partIndex }` chunk after every `start`
+and before every `start-step`. It counts parts the way the SDK folds them, starts from the
+continued reply's parts, and restarts at zero when a split's `start` names the next segment. It
+also drops a keyed data chunk that rewrites a part the stream did not write in the current step
+(for example a `data-agentError` rewritten in a later step, or one carried by the continued reply):
+a tab resumed with `?step=` never held that part, so the SDK would append a copy and its raw
+indexes would run one past the cursors. The rewrite still reaches the stored row, and so every tab,
+through the writer's next step write. The client-tools sink drains the same stream and only acts on
+`tool-input-available`. A tab that
+reattaches mid-turn passes `?message=&step=` to `GET /chat/stream/:id`, naming the reply and its
+`persistedSteps`, and `filterResumeStream` (`apps/backend/src/routes/chatStreamResume.ts`) drops
+every other message whose `completedAt` is set, skips the named message's step content until a
+cursor at or past that step, and forwards the rest, so the replay from offset 0 never repeats
+persisted parts. The filter works at step granularity: the step writes land once per step, so it
+resumes at the start of the first step the tab's rows do not hold and never cuts a step in half.
+Without `message` and `step` the stream passes through untouched, which is what the sending tab's
+`?wait=1` attach and the post view's run cards read (see
+[Agent chat streams](/apps/backend#agent-chat-streams)). The SDK's `resume-stream` trigger builds
+its streaming state from an empty assistant message rather than the current tail, so the SDK
+message carries no parts between the stream's `start` chunk and its first `start-step`. The
+dashboard never renders from that message: the turn's first chain is the anchor-0 segment row that
+`pendingTurnRows` wrote at send time, so it stays mounted under the same key across the gap, and
+live steps fold into rows through `LiveTurns` (see
+[Agent stream recovery](/apps/dashboard#agent-stream-recovery)).
 
 `scheduleContinuations` is gated on `queuePausedAt`: a failed or cancelled turn sets it, so pending
 task continuations stay `Pending` instead of starting a new generation from a turn that never
@@ -1861,18 +1935,23 @@ preflight with 403 before any byte moves; the Playwright origins (`http://127.0.
 listed on the development bucket today, which is why `attachments.spec.ts` opens with a
 `beforeEach` that skips every test; delete that block once the bucket allows those origins.
 
-Sending is optimistic in a fixed order. `PromptInput.submitWith` takes the rail as a `ComposerDraft`
-(the rail clears synchronously, the blob previews move to `pendingAttachmentPreviews` keyed by the
-draft's `userMessageId`, and the composer rotates to a fresh id), clears the editor, and hands
-`{ userMessageId, finalize }` to the send path. `send` pushes the user bubble and the assistant
-placeholder into `chat.messages` **before** awaiting `finalize()`, so the bubble renders its
-previews from the registry immediately; only then does it call `ai.startGeneration` with the
-finalized `attachmentIds`. A `finalize` rejection removes the optimistic pair and never mutates;
-a server rejection removes it and raises the usual banner. Either way the composer calls
-`putBack(draft)`, which restores the rail when it is still empty and otherwise cancels the draft's
-reservations. Steer never pushes a chat message, because the AI SDK stream processor replaces the
-last `chat.messages` entry mid-stream, so it finalizes first and lets the Zero optimistic row read
-the same registry entry.
+Sending is optimistic in a fixed order. `PromptInput.submitWith` sends only once every rail item
+has uploaded (`attachments.isReady`). It takes the rail as a `ComposerDraft` (the rail clears
+synchronously, the blob previews move to `pendingAttachmentPreviews` keyed by the draft's
+`userMessageId`, and the composer rotates to a fresh id), clears the editor, and hands
+`{ userMessageId, attachmentIds }` to the send path. `useComposerSend` records the send in the
+pending-send context and, for a start in the open conversation, `pushOptimisticTurn`
+(`hooks/optimisticTurn.ts`) pushes the snapshotted prompt and the assistant placeholder into
+`chat.messages` before it calls `ai.startGeneration` with those `attachmentIds`. The list does not
+render from `chat.messages`: until Zero holds the user row, the bubble is a `PendingUserRows` tail
+row built from `composerSend.pendingMessages` (`turns/pendingUserRows.svelte.ts`), and it renders
+its previews from the registry immediately. A server rejection marks the send failed and removes
+the optimistic pair from `chat.messages`, while the bubble stays in the tail with its failure line
+and Retry. The composer calls `putBack(draft)` only when the send path rejects before dispatching,
+which restores the rail when it is still empty and otherwise cancels the draft's reservations.
+Steer never pushes a chat message, because the AI SDK stream processor replaces the last
+`chat.messages` entry mid-stream; its bubble renders from the same pending tail row until Zero
+holds the user row, and both read the same registry entry.
 
 Every delivery path commits the `memberAgentConversationAttachment` rows inside the transaction that
 writes the user message, through one shared predicate (`isFinalizedAttachmentFor` /
@@ -2109,16 +2188,20 @@ and the turn records `outcome: "undeclared_after_nudge"` so the residual stays m
 `agent_task_outcome_recorded` also carries `declared_after_nudge`, which separates the runs that
 declared on their own from the ones the nudge rescued.
 - `ReportProgress({ update })` speaks mid-turn, roughly every five to ten tool calls and only when
-  something changed. It is not terminal and not a chain part: `getAssistantMessageSegments` treats it
-  as a **segment boundary**, closing the open reasoning chain and emitting an `update` segment that
-  renders as ordinary prose. The closed chain settles on its own because `AssistantMessageChain`
-  already derives `chainActive` from `turnActive && isTrailingSegment` and times each segment from
-  its own `startedAt`/step indexes.
+  something changed. It is not terminal and not a chain part: the transcript fold (`foldStep` in
+  `@reintersect/database/agentTranscript`) treats it as a **segment boundary**, completing the open
+  chain and emitting an `update` segment that `DataSegmentRow` renders as ordinary prose. The closed
+  chain settles on its own because `ChainSegmentRow` derives `chainActive` from the turn's
+  `chainsActive` and the segment's own `complete`, and times each segment from its own
+  `startedAt` and step indexes.
 
-Everything the tools need on the dashboard side lives in
-`apps/dashboard/src/lib/components/agents/messages/executeParts.ts`, a deliberate twin of the
-worker's `ai/taskOutcome.ts`, because the dashboard may only import *types* from
-`@reintersect/background-jobs/ai`.
+The dashboard's per-part guards live in
+`apps/dashboard/src/lib/components/agents/messages/executeParts.ts`: `isTaskOutcomePart` and
+`toTaskOutcome` twin the worker's `ai/taskOutcome.ts`, because the dashboard may only import
+*types* from `@reintersect/background-jobs/ai`, and `isProgressUpdatePart` sits beside them.
+`DataSegmentRow` applies them to an update or outcome segment's own part. Nothing on the dashboard
+scans a whole message for the outcome: `summarizeTranscript` records it as
+`transcriptSummary.outcome`, which the post view's run cards and `loadTaskOutcome` read.
 
 #### Telling people the run ended
 
@@ -2144,9 +2227,9 @@ Do not give it a key of its own.
 
 Chain-of-thought rows need to know when a step began, and the SDK's `step-start` part is a bare
 `{ type: "step-start" }` marker with no timestamp. `message.metadata.timing` records per-step
-`startedAt`/`finishedAt` (see `apps/background-jobs/src/ai/streamTiming.ts`), but the frontend can
-only correlate a chain segment to its steps positionally, by counting `step-start` occurrences,
-and an optimistic placeholder has no metadata at all, so it has no start time to count from.
+`startedAt`/`finishedAt` (see `apps/background-jobs/src/ai/streamTiming.ts`), but a chain segment
+can only be correlated to its steps positionally, by counting `step-start` occurrences, which is how
+the transcript fold derives each segment's `firstStepIndex` and `lastStepIndex`.
 
 `patches/ai.patch` therefore stamps `startedAt: Date.now()` onto the part itself, in three places:
 the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` type. The same patch
@@ -2154,8 +2237,8 @@ stamps `startedAt` on `reasoning-start` and `finishedAt` on `reasoning-end` in t
 places (`ReasoningUIPart`), which is what lets a reasoning row read `Thinking… (12s)` and settle
 to `Thought for 24s.` without any per-part timing in metadata. The schema edit is not cosmetic:
 zod strips unknown keys, and `eventsToModelMessages` runs `validateUIMessages` over every assistant
-row read back from Postgres and once more over the whole array, so without it every continuation run
-silently erases the timestamps the previous run wrote.
+message it reassembles from Postgres and once more over the whole array, so without it every
+continuation run silently erases the timestamps the previous run wrote.
 
 `@ai-sdk/svelte` depends on the same `ai` copy rather than bundling its own reducer, so one patch
 covers the browser's live stream and the worker's persisted `responseMessage`. Each process stamps
@@ -2171,15 +2254,23 @@ the patch carry bare `step-start` parts; every reader tolerates its absence and 
 
 Anthropic returns one reasoning part per `thinking` content block, and the summarized adaptive
 thinking that `claudeCode/thinkingDisplay.ts` requests arrives as several short blocks per turn,
-plus an empty part per `redacted_thinking` block. `getAssistantMessageSegments` in the dashboard
-folds an incoming reasoning part into the trailing reasoning row when its first line is not a bold
-heading, keeping the first part's index so the row's key and expanded state survive. The merge only
-ever joins two heading-less parts, so Claude's blocks concatenate while a Codex summary, which
-arrives as `**Heading**\n\n<body>` in one part, always keeps its own row. The row's duration
-subtracts same-clock stamps: browser `nowMs` against the browser-stamped `startedAt` while live,
-worker `finishedAt` against worker `startedAt` once Zero delivers the persisted row. Rows persisted
-before the patch read `Reasoned.`, and so does a stream that died mid-thought, since
-`settleStreamingParts` closes the part without a finish time. The body always sits in a
+plus an empty part per `redacted_thinking` block. Each part stays its own chain item in the
+transcript tiers, and the dashboard joins them only when it renders. `groupHeadedReasoning` in
+`parts/reasoningGroups.ts` turns every maximal run of adjacent heading-less reasoning parts into one
+`reasoningRun` row, keyed by the run's first part index so the row's key and expanded state survive
+as the run grows, and `Reasoning.svelte` renders it. Only heading-less parts join a run, so Claude's
+blocks read as one thought while a Codex summary, which arrives as `**Heading**\n\n<body>` in one
+part, groups separately (below). A persisted reasoning item carries only its preview: a heading-less
+preview keeps no text, only `headed`, `empty`, `hasDetail` and the part's timing. The row therefore
+mounts one `ChainItemDetailSource` per part, which fetches that part's body through
+`useChainItemDetail` while the row is open or opening and arms `useChainItemDetailPrefetch` on hover
+intent. The row opens once every part's detail is ready, and a part that is still streaming reads
+its live part instead of a query. The row's duration runs from the first part's `startedAt` to the
+last part's `finishedAt` and subtracts same-clock stamps: browser `nowMs` against the
+browser-stamped `startedAt` while live, worker `finishedAt` against worker `startedAt` once Zero
+delivers the persisted rows. Rows persisted before the patch read `Reasoned.`, and so does a stream
+that died mid-thought, since `settleStreamingParts` closes the part without a finish time. The body
+always sits in a
 height-capped scrollable box that keeps that height when the chain is expanded. While the row is
 live the box follows its own end through the same `EndFollow` the conversation uses, so a reader who
 scrolls up releases it and re-engages by scrolling back, and its top and bottom edges fade with the
@@ -2187,8 +2278,10 @@ background token only where content is hidden. The page height stops changing pe
 conversation's end-follow has nothing to chase.
 
 Codex summaries fold the other way. `groupHeadedReasoning` runs after `groupCodingChainParts` and
-turns every maximal run of adjacent heading-led parts into one expandable row, down to a run of
-one, so a Codex thought is never a timed row. `reasoningGroupTitle` titles the row with the latest
+also turns every maximal run of adjacent heading-led parts into one expandable `reasoning` row
+(`ReasoningGroupActivity.svelte`), down to a run of one, so a Codex thought is never a timed row.
+Its title needs only the heading line its preview keeps, and its body sentences come from the same
+per-part detail fetch on expand. `reasoningGroupTitle` titles the row with the latest
 heading whose closing stars have arrived, ongoing while that part streams and settled once it
 closes, so `PopInLine` cascades a finished sentence exactly once per heading. The empty part
 opened at `reasoning-start` joins the run rather
@@ -2205,9 +2298,10 @@ returns the instant the assistant row is scheduled to fade in (`Date.now()` plus
 hold between `CHAIN_HOLD_MIN_MS` and `CHAIN_HOLD_MAX_MS`), and `useComposerSend` passes it as
 `ai.startGeneration`'s `startedAt`.
 
-Both mutator layers write that argument verbatim into the placeholder's `step-start` marker and
-into a seeded `metadata.timing`, so the optimistic row and the authoritative row hold the identical
-integer and Zero's rebase moves nothing. It is deliberately not clamped like the `createdAt`
+Both mutator layers write that argument verbatim into the placeholder's pending chain (its
+`startedAt`, which its `summary` carries) and into a seeded `metadata.timing`, and the worker's
+`insertAssistantPlaceholder` writes the same pair, so the optimistic row and the authoritative row
+hold the identical integer and Zero's rebase moves nothing. It is deliberately not clamped like the `createdAt`
 arguments in `apps/backend/src/mutations/server/createdAt.ts`: clamping would make the two rows
 disagree and rebase into a visible jump in a label that only ever describes the sender's own
 conversation.
@@ -2221,8 +2315,9 @@ question still leaves out the time it spent waiting on the user.
 Two consequences are intentional. The elapsed time starts at zero when the row appears rather than
 when the user pressed enter, so the reported duration excludes the 2 to 3 s hold. It is the number
 the user actually watched. And the running value is browser-clock while the settled value is
-worker-clock, so `latchedMs` in `AssistantMessageChain.svelte` stays as the monotonic guard that
-absorbs the difference at the handoff. Paths with no placeholder, the `/chat`-posted turns
+worker-clock, so `latchedMs` in `useChainClock` (`rows/chainClock.svelte.ts`) stays as the
+monotonic guard that absorbs the difference at the handoff. Paths with no placeholder, the
+`/chat`-posted turns
 (regenerate, edited-message resends, client-tool answers) and a `watch-connection` continuation,
 carry no anchor and fall back to job-pickup time; they have no reveal hold either, so the label
 still starts near zero.
@@ -2340,8 +2435,8 @@ table.
 Failures reach the client as a `data-agentError` part on the assistant message
 (`AgentErrorData` in `apps/background-jobs/src/exports/ai/index.ts`). The part is reconciled under
 one stable id, so a single part moves through `retrying` → `recovered` or `failed` rather than
-stacking one per attempt. Because it lives in the persisted message JSON, the history keeps the
-record after a reload. All user-facing copy lives in `apps/background-jobs/src/ai/agentError.ts`,
+stacking one per attempt. Because the seal persists it as the reply's `error` segment, the history
+keeps the record after a reload. All user-facing copy lives in `apps/background-jobs/src/ai/agentError.ts`,
 which names the provider when the provider is at fault and names Reintersect when we are. When
 failover exhausted two or more accounts, the usage-limit cause carries `accountsExhausted` and the
 card reads "All N Anthropic accounts reached their limits" (or OpenAI), with the soonest reset and

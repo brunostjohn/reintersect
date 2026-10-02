@@ -93,6 +93,7 @@ const prepareE2eData = Effect.fn("devStack.prepareE2eData")(function* (
         "loadtest-notifications.ts",
         "loadtest-agents.ts",
         "loadtest-agent-conversations.ts",
+        "loadtest-agent-coding-turn.ts",
       ],
       (script) =>
         runCommand({

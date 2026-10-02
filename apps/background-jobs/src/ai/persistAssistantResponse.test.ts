@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import { TranscriptSealFailure } from "#ai/transcript/index";
 import { persistAssistantResponse, persistAssistantSegment } from "./persistAssistantResponse";
 
 const CHAT_ID = "conversation-1";
@@ -15,103 +16,170 @@ const responseMessage = {
   parts: [{ type: "text", text: "Done.", state: "done" }],
 } as AgentUIMessage;
 
-describe("persistAssistantResponse", () => {
-  it.effect("writes the reply before the bookkeeping transaction that clears the stream", () => {
-    const updateMany = vi.fn(() => Effect.succeed({ count: 1 }));
-    const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
-    const upsert = vi.fn(() => Effect.succeed({ id: responseMessage.id }));
-    const layer = Layer.succeed(PrismaService, {
-      $executeRaw: () => Effect.succeed(1),
-      $transaction: transaction,
-      memberAgentConversation: {
-        update: () => Effect.succeed({ id: CHAT_ID }),
-        updateMany,
-      },
-      memberAgentConversationAssistantMessage: {
-        upsert,
-      },
-      memberAgentConversationEvent: {
-        findFirst: () => Effect.succeed(null),
-        upsert: () => Effect.succeed({ id: "event-1" }),
-      },
-    } as never);
+const sealFailure = new TranscriptSealFailure({
+  messageId: responseMessage.id,
+  reason: "PrismaConnectionError",
+});
 
-    return persistAssistantResponse({
-      chatId: CHAT_ID,
-      streamId: STREAM_ID,
-      memberId: MEMBER_ID,
-      modelProvider: ModelProvider.AnthropicClaudeCode,
-      modelId: "claude",
-      responseMessage,
-    }).pipe(
-      Effect.provide(layer),
-      Effect.tap(() =>
+const writerWith = (seal: () => Effect.Effect<void, TranscriptSealFailure>) => ({
+  step: () => Effect.void,
+  seal: vi.fn(seal),
+  reopen: () => Effect.void,
+});
+
+const bookkeepingFixture = () => {
+  const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
+  const updateMany = vi.fn(() => Effect.succeed({ count: 1 }));
+  const upsert = vi.fn(() => Effect.succeed({ id: "assistant-2" }));
+  const segmentCreateMany = vi.fn(() => Effect.succeed({ count: 2 }));
+  const layer = Layer.succeed(PrismaService, {
+    $executeRaw: () => Effect.succeed(1),
+    $transaction: transaction,
+    memberAgentConversation: {
+      update: () => Effect.succeed({ id: CHAT_ID }),
+      updateMany,
+    },
+    memberAgentConversationAssistantMessage: { upsert },
+    memberAgentConversationAssistantSegment: { createMany: segmentCreateMany },
+    memberAgentConversationEvent: {
+      findFirst: () => Effect.succeed(null),
+      upsert: () => Effect.succeed({ id: "event-1", sortPath: "event-1" }),
+      createMany: () => Effect.succeed({ count: 2 }),
+    },
+  } as never);
+
+  return { transaction, updateMany, upsert, segmentCreateMany, layer };
+};
+
+const responseOptions = {
+  chatId: CHAT_ID,
+  streamId: STREAM_ID,
+  memberId: MEMBER_ID,
+  responseMessage,
+};
+
+const segmentOptions = {
+  chatId: CHAT_ID,
+  segmentMessage: responseMessage,
+  boundaryNow: 1000,
+  nextSegment: { id: "assistant-2", startedAt: 1000, triggeredById: MEMBER_ID },
+  modelProvider: ModelProvider.AnthropicClaudeCode,
+  modelId: "claude",
+};
+
+describe("persistAssistantResponse", () => {
+  it.effect(
+    "seals the reply with its trace id before the transaction that clears the stream",
+    () => {
+      const fixture = bookkeepingFixture();
+      const writer = writerWith(() => Effect.void);
+
+      return persistAssistantResponse({ ...responseOptions, writer }).pipe(
+        Effect.provide(fixture.layer),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            expect(writer.seal).toHaveBeenCalledOnce();
+            expect(writer.seal).toHaveBeenCalledWith({
+              ...responseMessage,
+              metadata: { traceId: STREAM_ID },
+            });
+            expect(writer.seal.mock.invocationCallOrder[0]).toBeLessThan(
+              fixture.transaction.mock.invocationCallOrder[0] ?? 0,
+            );
+            expect(fixture.transaction).toHaveBeenCalledWith(expect.anything(), {
+              timeout: 15_000,
+            });
+            expect(fixture.upsert).not.toHaveBeenCalled();
+            expect(fixture.updateMany).toHaveBeenCalledOnce();
+            expect(fixture.updateMany).toHaveBeenCalledWith({
+              where: { id: CHAT_ID, ongoingStreamId: STREAM_ID },
+              data: {
+                ongoingStreamId: null,
+                generationRequestedAt: null,
+                queuePausedAt: null,
+                lastRespondedAt: expect.any(Date),
+                lastRespondedById: MEMBER_ID,
+              },
+            });
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect("keeps the stream claimed when the reply cannot be sealed", () => {
+    const fixture = bookkeepingFixture();
+    const writer = writerWith(() => Effect.fail(sealFailure));
+
+    return persistAssistantResponse({ ...responseOptions, writer }).pipe(
+      Effect.flip,
+      Effect.provide(fixture.layer),
+      Effect.tap((failure) =>
         Effect.sync(() => {
-          expect(transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
-          expect(upsert).toHaveBeenCalledOnce();
-          expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true } }));
-          expect(upsert.mock.invocationCallOrder[0]).toBeLessThan(
-            transaction.mock.invocationCallOrder[0] ?? 0,
+          expect(failure).toStrictEqual(sealFailure);
+          expect(fixture.transaction).not.toHaveBeenCalled();
+          expect(fixture.updateMany).not.toHaveBeenCalled();
+        }),
+      ),
+    );
+  });
+});
+
+describe("persistAssistantSegment", () => {
+  it.effect("seals the segment before the transaction that opens the next one", () => {
+    const fixture = bookkeepingFixture();
+    const writer = writerWith(() => Effect.void);
+
+    return persistAssistantSegment({ ...segmentOptions, writer }).pipe(
+      Effect.provide(fixture.layer),
+      Effect.tap((settled) =>
+        Effect.sync(() => {
+          expect(settled).toStrictEqual(responseMessage);
+          expect(writer.seal).toHaveBeenCalledOnce();
+          expect(writer.seal).toHaveBeenCalledWith(responseMessage);
+          expect(writer.seal.mock.invocationCallOrder[0]).toBeLessThan(
+            fixture.transaction.mock.invocationCallOrder[0] ?? 0,
           );
-          expect(updateMany).toHaveBeenCalledOnce();
-          expect(updateMany).toHaveBeenCalledWith({
-            where: { id: CHAT_ID, ongoingStreamId: STREAM_ID },
-            data: {
-              ongoingStreamId: null,
-              generationRequestedAt: null,
-              queuePausedAt: null,
-              lastRespondedAt: expect.any(Date),
-              lastRespondedById: MEMBER_ID,
-            },
-          });
+          expect(fixture.transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
+          expect(fixture.upsert).toHaveBeenCalledOnce();
+          expect(fixture.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: { id: "assistant-2", conversationId: CHAT_ID },
+              create: expect.objectContaining({
+                id: "assistant-2",
+                message: {
+                  id: "assistant-2",
+                  role: "assistant",
+                  metadata: { timing: { startedAt: 1000, steps: [] } },
+                  parts: [],
+                },
+                persistedSteps: 0,
+                persistedParts: 0,
+                schemaVersion: 2,
+              }),
+              update: {},
+            }),
+          );
+          expect(fixture.segmentCreateMany).toHaveBeenCalledWith(
+            expect.objectContaining({ skipDuplicates: true }),
+          );
         }),
       ),
     );
   });
 
-  it.effect("writes the segment before its bounded bookkeeping transaction", () => {
-    const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
-    const upsert = vi.fn(() => Effect.succeed({ id: responseMessage.id }));
-    const layer = Layer.succeed(PrismaService, {
-      $executeRaw: () => Effect.succeed(1),
-      $transaction: transaction,
-      memberAgentConversation: { update: () => Effect.succeed({ id: CHAT_ID }) },
-      memberAgentConversationAssistantMessage: { upsert },
-      memberAgentConversationEvent: {
-        findFirst: () => Effect.succeed(null),
-        upsert: () => Effect.succeed({ id: "event-1" }),
-      },
-    } as never);
+  it.effect("opens no next segment when the current one cannot be sealed", () => {
+    const fixture = bookkeepingFixture();
+    const writer = writerWith(() => Effect.fail(sealFailure));
 
-    return persistAssistantSegment({
-      chatId: CHAT_ID,
-      segmentMessage: responseMessage,
-      boundaryNow: 1000,
-      nextSegment: { id: "assistant-2", startedAt: 1000, triggeredById: MEMBER_ID },
-      memberId: MEMBER_ID,
-      modelProvider: ModelProvider.AnthropicClaudeCode,
-      modelId: "claude",
-    }).pipe(
-      Effect.provide(layer),
-      Effect.tap(() =>
+    return persistAssistantSegment({ ...segmentOptions, writer }).pipe(
+      Effect.flip,
+      Effect.provide(fixture.layer),
+      Effect.tap((failure) =>
         Effect.sync(() => {
-          expect(transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
-          expect(upsert).toHaveBeenCalledTimes(2);
-          expect(upsert.mock.invocationCallOrder[0]).toBeLessThan(
-            transaction.mock.invocationCallOrder[0] ?? 0,
-          );
-          expect(upsert.mock.invocationCallOrder[1]).toBeGreaterThan(
-            transaction.mock.invocationCallOrder[0] ?? 0,
-          );
-
-          expect(upsert).toHaveBeenNthCalledWith(
-            1,
-            expect.objectContaining({ select: { id: true } }),
-          );
-          expect(upsert).toHaveBeenNthCalledWith(
-            2,
-            expect.objectContaining({ select: { id: true } }),
-          );
+          expect(failure).toStrictEqual(sealFailure);
+          expect(fixture.transaction).not.toHaveBeenCalled();
+          expect(fixture.upsert).not.toHaveBeenCalled();
         }),
       ),
     );

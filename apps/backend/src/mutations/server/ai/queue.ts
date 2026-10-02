@@ -16,15 +16,16 @@ import { writableAgentConversationById } from "@reintersect/zero/helpers";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
-  assistantPlaceholderMessage,
   EnqueueMessageArgsSchema,
   insertSteerRows,
   isGenerationActive,
+  pendingAssistantTurn,
   RemoveQueuedMessageArgsSchema,
   ResumeQueueArgsSchema,
   SendQueuedMessageNowArgsSchema,
   SteerGenerationArgsSchema,
   upsertParticipant,
+  upsertTranscriptRows,
 } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
@@ -548,12 +549,23 @@ export const aiQueueServerMutators = {
                 ctx: { memberId, orgId, userId },
               });
 
+              const assistantSortPath = clampSortPath({
+                candidate: assistantEventId,
+                lastSortPath: sortPath,
+                nowMs: now,
+              });
+              const pending = pendingAssistantTurn({
+                conversationId,
+                messageId: assistantMessageId,
+                parentEvent: { id: assistantEventId, sortPath: assistantSortPath },
+                startedAt,
+              });
+
               yield* tx.mutate.memberAgentConversationAssistantMessage.upsert({
                 id: assistantMessageId,
                 conversationId,
                 triggeredById: memberId,
-                message: assistantPlaceholderMessage(assistantMessageId, startedAt),
-                schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+                ...pending.columns,
                 modelProvider,
                 modelId,
                 reasoningEffort,
@@ -564,13 +576,11 @@ export const aiQueueServerMutators = {
               yield* tx.mutate.memberAgentConversationEvent.upsert({
                 id: assistantEventId,
                 conversationId,
-                sortPath: clampSortPath({
-                  candidate: assistantEventId,
-                  lastSortPath: sortPath,
-                  nowMs: now,
-                }),
+                sortPath: assistantSortPath,
                 assistantMessageId,
               });
+
+              yield* upsertTranscriptRows({ rows: pending.rows, now });
 
               const content = yield* Schema.decodeUnknown(AttachableUserContentSchema)(
                 queued.content,

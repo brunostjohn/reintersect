@@ -1,6 +1,7 @@
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { Effect, Layer } from "effect";
 import {
   decodeWorkspaceConfiguration,
@@ -38,10 +39,32 @@ const approvalPart = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const storedAssistantMessage = (message: AgentUIMessage) => {
+  const { segments, items, details } = transcriptRows({
+    conversationId: "conversation-1",
+    parentEvent: { id: "event-1", sortPath: "event-1" },
+    message,
+    settled: true,
+  });
+
+  return {
+    id: message.id,
+    message: { ...message, parts: [] },
+    segments,
+    items: items.map((item) => ({
+      ...item,
+      detail: details.find(({ itemId }) => itemId === item.id) ?? null,
+    })),
+  };
+};
+
 const prismaWithLatestMessage = (message: AgentUIMessage | null) =>
   Layer.succeed(PrismaService, {
     memberAgentConversationEvent: {
-      findFirst: () => Effect.succeed(message === null ? null : { assistantMessage: { message } }),
+      findFirst: () =>
+        Effect.succeed(
+          message === null ? null : { assistantMessage: storedAssistantMessage(message) },
+        ),
     },
   } as never);
 

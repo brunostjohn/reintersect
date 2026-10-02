@@ -9,14 +9,14 @@ const mocks = vi.hoisted(() => ({
     kind: "agentRuns",
     ...args,
   })),
-  agentConversationQuery: vi.fn((args: { id: string }) => ({ kind: "agentConversation", ...args })),
-  agentEventsQuery: vi.fn((args: { conversationId: string }) => ({
-    kind: "agentEvents",
-    ...args,
-  })),
-  agentQueuedMessagesQuery: vi.fn((args: { conversationId: string }) => ({
-    kind: "agentQueuedMessages",
-    ...args,
+  agentOpenQueries: vi.fn(({ conversationId }: { conversationId: string }) => ({
+    conversation: { kind: "agentConversation", id: conversationId },
+    rootMessages: { kind: "agentRootMessages", conversationId },
+    firstEventPage: { kind: "agentEvents", conversationId },
+    queuedMessages: { kind: "agentQueuedMessages", conversationId },
+    panelTabs: { kind: "agentPanelTabs", conversationId },
+    startedFromPost: undefined,
+    copiedFrom: undefined,
   })),
   circleFeedQuery: vi.fn((args: { teamId: string }) => ({
     kind: "circleFeed",
@@ -56,17 +56,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@reintersect/zero", () => ({
   CONVERSATION_EVENTS_PAGE_SIZE: 50,
   getConversationEventPageQuery: mocks.pageQuery,
+  getAgentConversationOpenQueries: mocks.agentOpenQueries,
   getDmMessagesPageQuery: mocks.dmMessagesQuery,
-  getInitialAgentConversationEventPageQuery: mocks.agentEventsQuery,
   getInitialCircleFeedQuery: mocks.circleFeedQuery,
   getInitialConversationEventPageQuery: mocks.eventsQuery,
   getInitialDmMessagesQuery: mocks.dmInitialQuery,
   queries: {
-    ai: {
-      conversation: mocks.agentConversationQuery,
-      conversationsForPost: mocks.agentRunsQuery,
-      queuedMessages: mocks.agentQueuedMessagesQuery,
-    },
+    ai: { conversationsForPost: mocks.agentRunsQuery },
     circles: {
       thisCircle: mocks.thisCircleQuery,
       findBySlug: mocks.findCircleQuery,
@@ -473,7 +469,7 @@ test("prefetches the circle and resolved stream scope for circle apps targets", 
   dispose();
 });
 
-test("prefetches the conversation, first events page, and queue for agent targets", () => {
+test("prefetches the opened chat's first-frame queries for agent targets", () => {
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(() => "/agents/conversation-6");
     flushSync();
@@ -482,16 +478,17 @@ test("prefetches the conversation, first events page, and queue for agent target
   expect(activePrefetches()).toEqual(
     new Set([
       { queries: { kind: "agentConversation", id: "conversation-6" }, ttl: "1m" },
-      {
-        queries: { kind: "agentEvents", conversationId: "conversation-6" },
-        ttl: "1m",
-      },
-      {
-        queries: { kind: "agentQueuedMessages", conversationId: "conversation-6" },
-        ttl: "1m",
-      },
+      { queries: { kind: "agentRootMessages", conversationId: "conversation-6" }, ttl: "1m" },
+      { queries: { kind: "agentEvents", conversationId: "conversation-6" }, ttl: "1m" },
+      { queries: { kind: "agentQueuedMessages", conversationId: "conversation-6" }, ttl: "1m" },
+      { queries: { kind: "agentPanelTabs", conversationId: "conversation-6" }, ttl: "1m" },
     ]),
   );
+  expect(mocks.agentOpenQueries).toHaveBeenLastCalledWith({
+    conversationId: "conversation-6",
+    initiatedFromPostId: undefined,
+    copiedFromId: undefined,
+  });
 
   dispose();
 });

@@ -1213,5 +1213,6 @@ it exports. The store surface has no entrypoint of its own and is reached throug
 Editing a message after it was extracted does not edit the facts. The backend's `editUserMessage`
 mutator schedules `re-extract-edited-message`, which retracts every fact whose only sources are that
 message's event (`retractSourceEvents`), rewinds the conversation cursor to the event before it
-(`rewindConversationCursor`, which clears the cursor when the edited message was the first), and
+(`rewindConversationCursor`, which only lands on root events, never on a segment child under a
+turn, and clears the cursor when the edited message was the first), and
 runs extraction again from there, so the edited wording is what gets remembered.

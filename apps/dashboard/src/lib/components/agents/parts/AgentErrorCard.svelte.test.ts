@@ -87,6 +87,16 @@ describe("AgentErrorCard", () => {
     expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
   });
 
+  it("announces a failure assertively but a self-healing retry politely", async () => {
+    const { rerender } = render(AgentErrorCard, { props: { data: error() } });
+
+    expect(screen.getByTestId("agent-error-card").getAttribute("role")).toBe("alert");
+
+    await rerender({ data: error({ phase: "retrying", attempt: 2, maxAttempts: 4 }) });
+
+    expect(screen.getByTestId("agent-error-card").getAttribute("role")).toBe("status");
+  });
+
   it("collapses to a quiet line once the retry succeeded", () => {
     render(AgentErrorCard, { props: { data: error({ phase: "recovered" }) } });
 

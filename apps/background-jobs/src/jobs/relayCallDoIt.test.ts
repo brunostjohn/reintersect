@@ -1,3 +1,4 @@
+import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscript";
 import type { CallDoItWire } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -6,9 +7,16 @@ import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   FABIA_MEMBER_ID,
+  PrismaClientService,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
+import { createUlid } from "@reintersect/database/ulid";
 import { appendDoIt, readDoIts } from "@reintersect/effect/calls";
 import { LiveKit } from "@reintersect/effect/services";
 import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
@@ -43,9 +51,25 @@ const seedRun = Effect.fn("test.seedRun")(function* ({
   withCall = true,
 }: SeedRunOptions = {}) {
   const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
   const callId = createId();
   const conversationId = createId();
   const assistantMessageId = createId();
+  const replyEvent = { id: createId(), sortPath: createUlid(0) };
+  const reply = {
+    id: assistantMessageId,
+    parts: [
+      { type: "reasoning", text: "Checking the finance sheet.", state: "done" },
+      { type: "text", text },
+    ],
+  } satisfies TranscriptRowsOptions["message"];
+  const rows = transcriptRows({
+    conversationId,
+    parentEvent: replyEvent,
+    message: reply,
+    settled: true,
+  });
 
   yield* db.call.create({
     data: {
@@ -93,9 +117,13 @@ const seedRun = Effect.fn("test.seedRun")(function* ({
     data: {
       id: assistantMessageId,
       conversationId,
-      message: { id: assistantMessageId, role: "assistant", parts: [{ type: "text", text }] },
+      ...transcriptMessageData({ message: reply, rows, seededAt: new Date(0) }),
     },
   });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...replyEvent, conversationId, assistantMessageId },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
 
   const running: CallDoItWire = {
     echoId: ECHO_ID,
@@ -120,19 +148,16 @@ describe("callDoItSummary", () => {
     const long = "word ".repeat(200);
 
     expect(
-      callDoItSummary({
-        parts: [
-          { type: "reasoning", text: "thinking" },
-          { type: "text", text: "Q2 was\n\nup 12%." },
-          { type: "text", text: "Source: finance sheet." },
-        ],
-      }),
+      callDoItSummary([
+        { type: "text", text: "Q2 was\n\nup 12%." },
+        { type: "text", text: "Source: finance sheet." },
+      ]),
     ).toStrictEqual(Option.some("Q2 was up 12%. Source: finance sheet."));
     expect(
-      Option.map(callDoItSummary({ parts: [{ type: "text", text: long }] }), (s) => s.length),
+      Option.map(callDoItSummary([{ type: "text", text: long }]), (s) => s.length),
     ).toStrictEqual(Option.some(CALL_DO_IT_SUMMARY_MAX_CHARS));
-    expect(callDoItSummary({ parts: [{ type: "text", text: "  " }] })).toStrictEqual(Option.none());
-    expect(callDoItSummary("nope")).toStrictEqual(Option.none());
+    expect(callDoItSummary([{ type: "text", text: "  " }])).toStrictEqual(Option.none());
+    expect(callDoItSummary([])).toStrictEqual(Option.none());
   });
 });
 

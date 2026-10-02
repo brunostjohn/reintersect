@@ -1,22 +1,36 @@
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import type { RunPhase } from "./types";
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
 import { describe, expect, it } from "vitest";
-import { getLastAssistantMessage, getRunPhase, isRunAttentionPhase } from "./runPhase";
+import {
+  getLastAssistantMessage,
+  getLastTranscriptSummary,
+  getRunPhase,
+  isRunAttentionPhase,
+} from "./runPhase";
 
 const NOW = 1_700_000_000_000;
 
-const message = (parts: unknown[]) =>
-  ({ id: "assistant-1", role: "assistant", parts }) as unknown as AgentUIMessage;
+const summary = (overrides: Partial<TranscriptSummary> = {}): TranscriptSummary => ({
+  partCount: 1,
+  stepCount: 1,
+  lastSegment: null,
+  chainCount: 0,
+  pendingClientTools: [],
+  outcome: null,
+  latestProgress: null,
+  latestActivity: null,
+  citations: [],
+  inlineAttachmentIds: [],
+  fileChangeFingerprints: [],
+  facts: { toolCalls: [], connectedSlugs: [], questionCount: 0 },
+  lastText: null,
+  ...overrides,
+});
 
-const pendingQuestion = message([
-  {
-    type: "tool-multiChoice",
-    toolCallId: "ask-1",
-    state: "input-available",
-    input: { questions: [] },
-  },
-]);
+const pendingQuestion = summary({
+  pendingClientTools: [{ toolCallId: "ask-1", type: "tool-multiChoice", input: { questions: [] } }],
+});
 
 const run = (
   overrides: Partial<{
@@ -31,7 +45,7 @@ describe("getRunPhase", () => {
     expect(
       getRunPhase({
         run: run({ ongoingStreamId: "stream-1", hasError: true }),
-        lastMessage: pendingQuestion,
+        summary: pendingQuestion,
         nowMs: NOW,
       }),
     ).toBe("running");
@@ -41,14 +55,14 @@ describe("getRunPhase", () => {
     expect(
       getRunPhase({
         run: run({ generationRequestedAt: NOW - 1000 }),
-        lastMessage: undefined,
+        summary: undefined,
         nowMs: NOW,
       }),
     ).toBe("queued");
     expect(
       getRunPhase({
         run: run({ generationRequestedAt: NOW - GENERATION_REQUEST_STALE_MS - 1 }),
-        lastMessage: undefined,
+        summary: undefined,
         nowMs: NOW,
       }),
     ).toBe("settled");
@@ -56,19 +70,13 @@ describe("getRunPhase", () => {
 
   it("reports a failed last turn before looking for pending questions", () => {
     expect(
-      getRunPhase({ run: run({ hasError: true }), lastMessage: pendingQuestion, nowMs: NOW }),
+      getRunPhase({ run: run({ hasError: true }), summary: pendingQuestion, nowMs: NOW }),
     ).toBe("failed");
   });
 
   it("is awaiting while the last assistant turn holds an unanswered client tool", () => {
-    expect(getRunPhase({ run: run(), lastMessage: pendingQuestion, nowMs: NOW })).toBe("awaiting");
-    expect(
-      getRunPhase({
-        run: run(),
-        lastMessage: message([{ type: "text", text: "Done.", state: "done" }]),
-        nowMs: NOW,
-      }),
-    ).toBe("settled");
+    expect(getRunPhase({ run: run(), summary: pendingQuestion, nowMs: NOW })).toBe("awaiting");
+    expect(getRunPhase({ run: run(), summary: summary(), nowMs: NOW })).toBe("settled");
   });
 });
 
@@ -77,17 +85,29 @@ describe("getLastAssistantMessage", () => {
     expect(getLastAssistantMessage({ assistantMessages: [] })).toBeUndefined();
   });
 
-  it("settles the stored message's streaming parts", () => {
-    const settled = getLastAssistantMessage({
-      assistantMessages: [
-        {
-          message: message([{ type: "text", text: "Half", state: "streaming" }]),
-        } as never,
-      ],
-    });
+  it("returns the stored metadata-only message", () => {
+    const stored = { id: "assistant-1", role: "assistant", parts: [], metadata: {} };
 
-    expect(settled?.parts[0]).toMatchObject({ type: "text", text: "Half" });
-    expect(settled?.parts[0]).not.toMatchObject({ state: "streaming" });
+    expect(
+      getLastAssistantMessage({ assistantMessages: [{ message: stored } as never] }),
+    ).toStrictEqual(stored);
+  });
+});
+
+describe("getLastTranscriptSummary", () => {
+  it("reads the newest assistant message's transcript summary", () => {
+    const stored = summary({ latestProgress: { anchor: 2, update: "Halfway there." } });
+
+    expect(
+      getLastTranscriptSummary({ assistantMessages: [{ transcriptSummary: stored } as never] }),
+    ).toStrictEqual(stored);
+  });
+
+  it("is empty before the run has an assistant message or a summary", () => {
+    expect(getLastTranscriptSummary({ assistantMessages: [] })).toBeUndefined();
+    expect(
+      getLastTranscriptSummary({ assistantMessages: [{ transcriptSummary: null } as never] }),
+    ).toBeUndefined();
   });
 });
 

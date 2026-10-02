@@ -6,6 +6,7 @@ export type {
 } from "@tanstack/virtual-core";
 export type { CorrectionBudgetOptions } from "./correctionBudget";
 export type { GateFlush, GateFlushContext } from "./gestureGate";
+export type { InputSensorsOptions } from "./inputSensors.svelte";
 export type { WithPrependAnchorOptions } from "./prependAnchor";
 export type { ScrollControlOptions } from "./scrollControl";
 export type { ScrollOwnershipOptions, WritePaths, WritePathsOptions } from "./scrollOwnership";

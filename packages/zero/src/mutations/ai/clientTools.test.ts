@@ -1,3 +1,4 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
@@ -8,12 +9,18 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { transcriptItemId, transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  assembleAssistantMessageRow,
+  assistantTranscriptInclude,
+  toPrismaSegmentCreate,
+} from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
-import { Effect, Exit, Option } from "effect";
+import { Array, Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
 import { aiClientToolMutators } from "#mutations/ai/clientTools";
-import { rejectedClientToolMessage } from "#mutations/ai/messageParts";
+import { cancelledClientToolPart } from "#mutations/ai/messageParts";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -27,48 +34,52 @@ const fabiaContext = {
   userId: FABIA_USER_ID,
 };
 
-const pendingConnectionMessage = (assistantMessageId: string, toolCallId: string) => ({
+const parts = (...values: unknown[]) => values as TranscriptPart[];
+
+const pendingConnection = {
+  type: "tool-createConnection",
+  toolCallId: "call-1",
+  state: "input-available",
+  input: { toolkitSlug: "gmail", purpose: "read your inbox" },
+};
+
+const pendingConnectionMessage = (assistantMessageId: string) => ({
   id: assistantMessageId,
-  role: "assistant" as const,
-  parts: [
-    { type: "step-start" as const },
-    { type: "text" as const, text: "Let me connect that app.", state: "done" as const },
-    {
-      type: "tool-createConnection" as const,
-      toolCallId,
-      state: "input-available" as const,
-      input: { toolkitSlug: "gmail", purpose: "read your inbox" },
-    },
-  ],
+  parts: parts(
+    { type: "step-start" },
+    { type: "text", text: "Let me connect that app.", state: "done" },
+    pendingConnection,
+  ),
 });
 
-const pendingMultiChoiceMessage = (assistantMessageId: string, toolCallId: string) => ({
+const pendingMultiChoiceMessage = (assistantMessageId: string) => ({
   id: assistantMessageId,
-  role: "assistant" as const,
-  parts: [
-    {
-      type: "tool-multiChoice" as const,
-      toolCallId,
-      state: "input-available" as const,
-      input: { questions: [{ title: "Ship it?", replies: [] }, { title: "Deploy where?" }] },
-    },
-  ],
+  parts: parts({
+    type: "tool-multiChoice",
+    toolCallId: "call-1",
+    state: "input-available",
+    input: { questions: [{ title: "Ship it?", replies: [] }, { title: "Deploy where?" }] },
+  }),
 });
 
 interface SeedPendingOptions {
-  readonly message: object;
-  readonly assistantMessageId: string;
+  readonly message: { readonly id: string; readonly parts: readonly TranscriptPart[] };
   readonly ongoingStreamId?: string;
 }
 
 const seedPendingConversation = Effect.fn("test.seedPendingConversation")(function* ({
   message,
-  assistantMessageId,
   ongoingStreamId,
 }: SeedPendingOptions) {
   const db = yield* PrismaService;
   const conversationId = createId();
   const assistantEventId = createUlid(Date.now());
+  const rows = transcriptRows({
+    conversationId,
+    parentEvent: { id: assistantEventId, sortPath: assistantEventId },
+    message,
+    settled: true,
+  });
 
   yield* db.memberAgentConversation.create({
     data: {
@@ -81,46 +92,58 @@ const seedPendingConversation = Effect.fn("test.seedPendingConversation")(functi
       ongoingStreamId: ongoingStreamId ?? null,
     },
   });
-
   yield* db.memberAgentConversationAssistantMessage.create({
     data: {
-      id: assistantMessageId,
+      id: message.id,
       conversationId,
-      message: message as PrismaJson.VercelAIUIMessage,
+      message: { id: message.id, role: "assistant", parts: [] },
+      ...rows.message,
     },
   });
   yield* db.memberAgentConversationEvent.create({
-    data: { id: assistantEventId, conversationId, sortPath: assistantEventId, assistantMessageId },
+    data: {
+      id: assistantEventId,
+      conversationId,
+      sortPath: assistantEventId,
+      assistantMessageId: message.id,
+    },
   });
+  yield* db.memberAgentConversationAssistantSegment.createMany({
+    data: Array.map(rows.segments, toPrismaSegmentCreate),
+  });
+  yield* db.memberAgentConversationEvent.createMany({ data: rows.events });
+  yield* db.memberAgentConversationAssistantItem.createMany({ data: rows.items });
+  yield* db.memberAgentConversationAssistantItemDetail.createMany({ data: rows.details });
 
   return conversationId;
 });
 
-const readMessage = Effect.fn("test.readMessage")(function* (assistantMessageId: string) {
+const readTranscript = Effect.fn("test.readTranscript")(function* (assistantMessageId: string) {
   const db = yield* PrismaService;
 
-  const row = yield* db.memberAgentConversationAssistantMessage
-    .findFirst({ where: { id: assistantMessageId } })
-    .pipe(Effect.andThen(Option.fromNullable));
+  const row = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+    where: { id: assistantMessageId },
+    include: assistantTranscriptInclude,
+  });
+  const { parts: assembled } = yield* assembleAssistantMessageRow(row);
 
-  return row.message as { parts: Array<Record<string, unknown>> };
+  return { row, parts: assembled };
 });
 
-describe("rejectedClientToolMessage", () => {
+const toolItem = Effect.fn("test.toolItem")(function* (assistantMessageId: string) {
+  const db = yield* PrismaService;
+
+  return yield* db.memberAgentConversationAssistantItem.findFirstOrThrow({
+    where: { assistantMessageId, toolCallId: "call-1" },
+    include: { detail: true, segment: true },
+  });
+});
+
+describe("cancelledClientToolPart", () => {
   it("flips a pending createConnection part to the cancelled output", () => {
-    const message = pendingConnectionMessage("message-1", "call-1");
+    const cancelled = cancelledClientToolPart(pendingConnection);
 
-    const rejected = rejectedClientToolMessage(message, {
-      toolCallId: "call-1",
-      toolName: "createConnection",
-    });
-
-    expect(Option.isSome(rejected)).toBe(true);
-
-    const { parts } = Option.getOrThrow(rejected) as { parts: Array<Record<string, unknown>> };
-
-    expect(parts[0]).toStrictEqual({ type: "step-start" });
-    expect(parts[2]).toMatchObject({
+    expect(Option.getOrThrow(cancelled)).toMatchObject({
       type: "tool-createConnection",
       toolCallId: "call-1",
       state: "output-available",
@@ -130,16 +153,14 @@ describe("rejectedClientToolMessage", () => {
   });
 
   it("flips a pending multiChoice part to all-skipped answers", () => {
-    const message = pendingMultiChoiceMessage("message-1", "call-1");
-
-    const rejected = rejectedClientToolMessage(message, {
+    const cancelled = cancelledClientToolPart({
+      type: "tool-multiChoice",
       toolCallId: "call-1",
-      toolName: "multiChoice",
+      state: "input-available",
+      input: { questions: [{ title: "Ship it?", replies: [] }, { title: "Deploy where?" }] },
     });
 
-    const { parts } = Option.getOrThrow(rejected) as { parts: Array<Record<string, unknown>> };
-
-    expect(parts[0]).toMatchObject({
+    expect(Option.getOrThrow(cancelled)).toMatchObject({
       state: "output-available",
       output: {
         answers: [
@@ -151,61 +172,27 @@ describe("rejectedClientToolMessage", () => {
   });
 
   it("returns none for an already-resolved part", () => {
-    const message = {
-      ...pendingConnectionMessage("message-1", "call-1"),
-      parts: [
-        {
-          type: "tool-createConnection",
-          toolCallId: "call-1",
-          state: "output-available",
-          input: { toolkitSlug: "gmail" },
-          output: { toolkitSlug: "gmail", outcome: "connected" },
-        },
-      ],
-    };
-
-    const rejected = rejectedClientToolMessage(message, {
-      toolCallId: "call-1",
-      toolName: "createConnection",
+    const cancelled = cancelledClientToolPart({
+      ...pendingConnection,
+      state: "output-available",
+      output: { toolkitSlug: "gmail", outcome: "connected" },
     });
 
-    expect(Option.isNone(rejected)).toBe(true);
-  });
-
-  it("returns none when the tool call id does not match", () => {
-    const message = pendingConnectionMessage("message-1", "call-1");
-
-    const rejected = rejectedClientToolMessage(message, {
-      toolCallId: "call-other",
-      toolName: "createConnection",
-    });
-
-    expect(Option.isNone(rejected)).toBe(true);
-  });
-
-  it("returns none for a message without parts", () => {
-    const rejected = rejectedClientToolMessage(
-      { id: "message-1", role: "assistant" },
-      {
-        toolCallId: "call-1",
-        toolName: "createConnection",
-      },
-    );
-
-    expect(Option.isNone(rejected)).toBe(true);
+    expect(Option.isNone(cancelled)).toBe(true);
   });
 });
 
 describe("[zero.client] ai.rejectClientTool", () => {
   it.effect(
-    "persists the cancellation for the conversation owner",
+    "settles the item detail, its preview, and the pending summary for the owner",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
         const assistantMessageId = createId();
         const conversationId = yield* seedPendingConversation({
-          message: pendingConnectionMessage(assistantMessageId, "call-1"),
-          assistantMessageId,
+          message: pendingConnectionMessage(assistantMessageId),
         });
+        const before = yield* toolItem(assistantMessageId);
 
         const options = {
           args: {
@@ -217,7 +204,6 @@ describe("[zero.client] ai.rejectClientTool", () => {
           ctx: brunoContext,
         };
         const result = yield* runTransaction(aiClientToolMutators.rejectClientTool.effect(options));
-        const db = yield* PrismaService;
         const persisted = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
           where: { id: assistantMessageId },
         });
@@ -228,11 +214,29 @@ describe("[zero.client] ai.rejectClientTool", () => {
           yield* runTransaction(aiClientToolMutators.rejectClientTool.effect(options)),
         ).toBeUndefined();
 
-        const message = yield* readMessage(assistantMessageId);
+        const item = yield* toolItem(assistantMessageId);
+        const transcript = yield* readTranscript(assistantMessageId);
 
-        expect(message.parts[2]).toMatchObject({
+        expect(item.id).toBe(transcriptItemId(assistantMessageId, 2));
+        expect(before.preview).toMatchObject({ state: "input-available" });
+        expect(item.preview).toMatchObject({
+          type: "tool-createConnection",
+          toolCallId: "call-1",
+          state: "output-available",
+        });
+        expect(item.detail?.part).toMatchObject({
           state: "output-available",
           output: { toolkitSlug: "gmail", outcome: "cancelled" },
+        });
+        expect(transcript.parts[2]).toMatchObject({
+          state: "output-available",
+          output: { toolkitSlug: "gmail", outcome: "cancelled" },
+        });
+        expect(persisted.transcriptSummary).toMatchObject({ pendingClientTools: [] });
+        expect(persisted.message).toStrictEqual({
+          id: assistantMessageId,
+          role: "assistant",
+          parts: [],
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -240,15 +244,15 @@ describe("[zero.client] ai.rejectClientTool", () => {
   );
 
   it.effect(
-    "lets a grantee with write access reject the pending prompt",
+    "lets a grantee with write access reject the pending prompt and recounts its chain",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
         const assistantMessageId = createId();
         const conversationId = yield* seedPendingConversation({
-          message: pendingMultiChoiceMessage(assistantMessageId, "call-1"),
-          assistantMessageId,
+          message: pendingMultiChoiceMessage(assistantMessageId),
         });
+        const before = yield* toolItem(assistantMessageId);
 
         yield* db.sharedMemberToMemberAgentConversation.create({
           data: {
@@ -272,9 +276,57 @@ describe("[zero.client] ai.rejectClientTool", () => {
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const message = yield* readMessage(assistantMessageId);
+        const item = yield* toolItem(assistantMessageId);
+        const transcript = yield* readTranscript(assistantMessageId);
 
-        expect(message.parts[0]).toMatchObject({ state: "output-available" });
+        expect(before.segment?.summary).toMatchObject({ itemCount: 1, questionCount: 0 });
+        expect(item.segment?.summary).toMatchObject({
+          chainOrdinal: 0,
+          itemCount: 1,
+          questionCount: 2,
+        });
+        expect(item.preview).toMatchObject({ state: "output-available" });
+        expect(transcript.parts[0]).toMatchObject({ state: "output-available" });
+        expect(transcript.row.transcriptSummary).toMatchObject({ pendingClientTools: [] });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "clears the pending summary even when the item detail is not loaded",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const assistantMessageId = createId();
+        const conversationId = yield* seedPendingConversation({
+          message: pendingConnectionMessage(assistantMessageId),
+        });
+        const before = yield* toolItem(assistantMessageId);
+
+        yield* db.memberAgentConversationAssistantItemDetail.delete({
+          where: { itemId: before.id },
+        });
+
+        const result = yield* runTransaction(
+          aiClientToolMutators.rejectClientTool.effect({
+            args: {
+              conversationId,
+              messageId: assistantMessageId,
+              toolCallId: "call-1",
+              toolName: "createConnection",
+            },
+            ctx: brunoContext,
+          }),
+        );
+        const persisted = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+          where: { id: assistantMessageId },
+        });
+        const item = yield* toolItem(assistantMessageId);
+
+        expect(result).toBe(persisted.updatedAt.getTime());
+        expect(persisted.transcriptSummary).toMatchObject({ pendingClientTools: [] });
+        expect(item.preview).toStrictEqual(before.preview);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -286,8 +338,7 @@ describe("[zero.client] ai.rejectClientTool", () => {
       function* () {
         const assistantMessageId = createId();
         const conversationId = yield* seedPendingConversation({
-          message: pendingConnectionMessage(assistantMessageId, "call-1"),
-          assistantMessageId,
+          message: pendingConnectionMessage(assistantMessageId),
         });
 
         const result = yield* runMutator(aiClientToolMutators.rejectClientTool, {
@@ -302,9 +353,12 @@ describe("[zero.client] ai.rejectClientTool", () => {
 
         expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
 
-        const message = yield* readMessage(assistantMessageId);
+        const transcript = yield* readTranscript(assistantMessageId);
 
-        expect(message.parts[2]).toMatchObject({ state: "input-available" });
+        expect(transcript.parts[2]).toMatchObject({ state: "input-available" });
+        expect(transcript.row.transcriptSummary).toMatchObject({
+          pendingClientTools: [{ toolCallId: "call-1", type: "tool-createConnection" }],
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -316,8 +370,7 @@ describe("[zero.client] ai.rejectClientTool", () => {
       function* () {
         const assistantMessageId = createId();
         const conversationId = yield* seedPendingConversation({
-          message: pendingConnectionMessage(assistantMessageId, "call-1"),
-          assistantMessageId,
+          message: pendingConnectionMessage(assistantMessageId),
           ongoingStreamId: createId(),
         });
 
@@ -333,9 +386,9 @@ describe("[zero.client] ai.rejectClientTool", () => {
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const message = yield* readMessage(assistantMessageId);
+        const transcript = yield* readTranscript(assistantMessageId);
 
-        expect(message.parts[2]).toMatchObject({ state: "input-available" });
+        expect(transcript.parts[2]).toMatchObject({ state: "input-available" });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -345,43 +398,43 @@ describe("[zero.client] ai.rejectClientTool", () => {
     "no-ops silently when the part is already resolved",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
         const assistantMessageId = createId();
-        const resolvedMessage = {
-          id: assistantMessageId,
-          role: "assistant" as const,
-          parts: [
-            {
-              type: "tool-createConnection" as const,
-              toolCallId: "call-1",
-              state: "output-available" as const,
-              input: { toolkitSlug: "gmail", purpose: "read your inbox" },
-              output: { toolkitSlug: "gmail", outcome: "connected" as const },
-            },
-          ],
-        };
         const conversationId = yield* seedPendingConversation({
-          message: resolvedMessage,
-          assistantMessageId,
+          message: {
+            id: assistantMessageId,
+            parts: parts({
+              ...pendingConnection,
+              state: "output-available",
+              output: { toolkitSlug: "gmail", outcome: "connected" },
+            }),
+          },
+        });
+        const before = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+          where: { id: assistantMessageId },
         });
 
-        const result = yield* runMutator(aiClientToolMutators.rejectClientTool, {
-          args: {
-            conversationId,
-            messageId: assistantMessageId,
-            toolCallId: "call-1",
-            toolName: "createConnection",
-          },
-          ctx: brunoContext,
-        }).pipe(Effect.exit);
+        const result = yield* runTransaction(
+          aiClientToolMutators.rejectClientTool.effect({
+            args: {
+              conversationId,
+              messageId: assistantMessageId,
+              toolCallId: "call-1",
+              toolName: "createConnection",
+            },
+            ctx: brunoContext,
+          }),
+        );
 
-        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(result).toBeUndefined();
 
-        const message = yield* readMessage(assistantMessageId);
+        const transcript = yield* readTranscript(assistantMessageId);
 
-        expect(message.parts[0]).toMatchObject({
+        expect(transcript.parts[0]).toMatchObject({
           state: "output-available",
           output: { toolkitSlug: "gmail", outcome: "connected" },
         });
+        expect(transcript.row.updatedAt).toStrictEqual(before.updatedAt);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

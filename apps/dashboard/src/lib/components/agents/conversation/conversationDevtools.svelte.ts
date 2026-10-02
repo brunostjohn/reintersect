@@ -9,8 +9,15 @@ class ConversationDevtools {
 
       if (store === null) return;
 
+      const { chat, live } = core.session;
       const handle = {
-        chat: core.session.chat,
+        chat,
+        get liveVersion() {
+          return live.version;
+        },
+        get liveTailRows() {
+          return core.turns.tailRows.length;
+        },
         get conversationId() {
           return core.conversationId;
         },
@@ -28,11 +35,6 @@ class ConversationDevtools {
         },
         get isStopping() {
           return core.generation.isStopping;
-        },
-        get renderedFrom() {
-          if (core.tail.lastChatMessage === undefined) return null;
-
-          return core.tail.renderLastMessageFromChat ? ("chat" as const) : ("zero" as const);
         },
       } satisfies AgentChatDevToolsHandle;
 

@@ -80,6 +80,14 @@ Native end clamps caused by shrinking the loaded run also preserve the active la
 layout corrections rather than reader input.
 `navigationKey` exposes the intended row during a navigation glide, allowing other controls to
 continue from that destination before the viewport arrives. External scrolling clears it.
+With `groupEndKey`, a navigation, `ensureVisible`, or permalink landing on a group head measures
+the whole group, from the head through the row `groupEndKey(head)` names, instead of the head row
+alone. A group shorter than the viewport is centered and a taller one is top-aligned, so a
+permalink to an agent turn head lands on the whole turn. A group whose end row is not loaded yet
+spans to the last loaded row, because a contiguous run cannot hold rows of a later group before the
+end row. `controller.spanOf(key)` returns the same `{ startIndex, endIndex, start, end, size }`,
+from measured sizes where rows rendered and estimates elsewhere, or `undefined` for an unloaded key.
+Restores keep their saved offset within the anchor row.
 `scrollToStart()` returns to the top of the scroll container through a tracked landing, including
 post content before the first virtual row.
 `scrollToEnd()` continues to mean the end of the loaded
@@ -96,7 +104,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `ZeroVirtualListTailed` | component | The list plus a local, not-yet-persisted tail (see below). |
 | `ZeroVirtualListTailedProps` | type | Props for the tailed variant. |
 | `CompositeRows` | class | The index-addressed run + tail view the tailed variant runs on. |
-| `ZeroVirtualListProps`, `ZeroVirtualListController` | types | Props and the `bind:controller` handle. |
+| `ZeroVirtualListProps`, `ZeroVirtualListController`, `RowSpan` | types | Props, the `bind:controller` handle, and the extent `controller.spanOf` returns. |
 | `GetPageQuery`, `GetSingleQuery`, `QueryResult`, `PageQueryOptions`, `ListDir`, `PageDir`, `InitialAnchor`, `RowKey`, ... | types | The query contract a surface implements. |
 | `useRowUpgrades`, `useRowVisibility`, `ROW_INTERACTIVE_OVERSCAN`, `ROW_INTERACTIVE_EXIT_OVERSCAN` | context hooks + constants | Row interactivity gating (see below). |
 | `useScrollHover` | context hook | Cross-browser hover reconciliation. |
@@ -122,21 +130,23 @@ own complete-query and target-positioning rules.
 | `getSingleQuery({ id })` | yes | Resolves one row by **row key** for permalinks and history anchors not already covered by the complete live window. |
 | `toStartRow(row)` | yes | The cursor shape the page query accepts. |
 | `getRowKey(row)` | yes | Stable unique key. |
-| `compareRows(a, b)` | no | Collection sort order. Required only for `refresh(key, { allowInsert: true })` to place a missing row. |
+| `compareRows(a, b)` | no | Collection sort order. Required for `refresh(key, { allowInsert: true })` to place a missing row, and under the tailed shell it merges tail rows into the run at their sorted position. |
+| `groupEndKey(row)` | no | The key of the last row in the group `row` heads, or `undefined` when it heads none. Navigation and permalinks then center or top-align the whole group, and `controller.spanOf` reports its extent. |
 | `shouldHoldLiveRow(current, incoming)` | no | Opts matching entry-edge arrivals and loaded-row updates into pending live changes while the reader is away from the head. Deletions and non-matching changes still apply immediately. |
 | `mergeHeldLiveRow(current, incoming)` | no | Merges visible fields while a matching live change is pending. Preserve every field used by `toStartRow` so the loaded row keeps its current position until pending changes are applied. |
 | `listContextParams` | yes | Identity-compared. Must change whenever the query closure's captured arguments do, or the list will not reset on a filter change. |
 | `itemSize` | yes | Estimated row pitch. Load-bearing — see the chain cap below. |
+| `estimateRowSize(row)` | no | Per-row estimate for rows that have not measured yet, and the end-anchored `initialOffset` sums it. `itemSize` stays the fallback, the unproven-edge inset, and the unit of the paging math, so keep it at or below the mean estimated pitch (see the chain cap below). |
 | `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`, or its app-scoped selection of those constants. Circle feeds select 15 on phones and 25 otherwise once per app mount. Keep the size stable and identical to the initial preload limit. |
 | `listDir` | no | Sort order of the visible list, not a page direction. Default `"backward"` (newest first). |
 | `initialAnchor` | no | `"end"` starts at the bottom (DMs). |
-| `stationaryReader` | no | Keeps the reader's content stationary through size changes above the viewport: repays a compensation write the browser clamped because the sizer had not grown yet, compensates above-fold re-measures even while scrolling backward, and on iOS holds those deltas in content space (rows shift, not `scrollTop`) until the touch settles. Only end-anchored lists that mount never-measured rows above the reader need it; agent chat passes it. See [virtual-svelte](/packages/virtual-svelte#compensation-writes-that-outrun-the-sizer). |
+| `stationaryReader` | no | Keeps the reader's content stationary through size changes above the viewport: repays a compensation write the browser clamped because the sizer had not grown yet, compensates above-fold re-measures even while scrolling backward, and on iOS holds those deltas, and prepend restores, in content space (rows shift and the sizer renders `totalSize - pendingShift` tall, not `scrollTop`) until the reader's motion ends at `scrollend` (or a 1000 ms fallback quiet, or a non-touch input), never on a 150 ms quiet. Only end-anchored lists that mount never-measured rows above the reader need it; agent chat passes it. See [virtual-svelte](/packages/virtual-svelte#compensation-writes-that-outrun-the-sizer). |
 | `followMotion` | no | `"damped"` glides the end pin across frames instead of landing it in one write. Default `"instant"`. Only meaningful with `initialAnchor="end"`. |
 | `permalinkID` | no | Must equal a **row key**. |
 | `historyKey` | no | Opts into Navigation-API scroll restoration; must be unique per list. |
 | `overscan` | no | Defaults to `DEFAULT_OVERSCAN` (5), **not** `@tanstack/virtual-core`'s 1. A surface only sets it to buy more prepared rows, or to trim the first paint. |
 | `viewportInsetTop` | no | Pixels at the top of the scroller occupied by sticky chrome. Defaults to `0`; rows fully above `scrollOffset + viewportInsetTop` are excluded from `viewportRows`, while partially intersecting rows remain included. |
-| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, pending structural-change controls and keys, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`, and `viewportRows`. `viewportRows` is the first, last, and center-nearest row intersecting the actual viewport, excluding overscan, or `null` while landing is veiled, the viewport is unresolved, or no row intersects. |
+| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, `spanOf`, pending structural-change controls and keys, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`, and `viewportRows`. `viewportRows` is the first, last, and center-nearest row intersecting the actual viewport, excluding overscan, or `null` while landing is veiled, the viewport is unresolved, or no row intersects. |
 
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
 `empty`, `permalinkNotFound`, `error(error)`.
@@ -151,10 +161,12 @@ veils and edge indicators retain their separate delays.
 
 ## The tailed variant
 
-Agent chat has one thing no other surface has: its newest one or two rows are not Zero-backed. They
-are local AI-SDK state — an optimistic user message and an assistant message that is still
-streaming. `ZeroVirtualListTailed` renders those as real virtual items so they measure, anchor and
-pin exactly like loaded rows.
+Agent chat has one thing no other surface has: its newest rows are not Zero-backed yet. They are
+local state: the streaming turn's not-yet-persisted segment rows from `LiveTurns`, and
+`PendingUserRows` for sends Zero has not synced. `ZeroVirtualListTailed` renders those as real
+virtual items so they measure, anchor and pin exactly like loaded rows, and with `compareRows` it
+places each one at its sorted position, so a live segment lands inside its own turn, before the
+turn's footer row that is already in the run, rather than after it.
 
 It is a sibling shell, not a prop on `ZeroVirtualList`: both wrap the same `ZeroVirtualListInner` in
 the same `{#key contextHash}`, and `tailRows` stays exclusive to the tailed shell, so the feed, post view,
@@ -162,21 +174,25 @@ notifications and DM surfaces cannot opt into a tail even by accident.
 
 | Extra prop | Notes |
 | --- | --- |
-| `tailRows` | Rows appended after the run. Must sort after every run row. |
+| `tailRows` | Local rows composed with the run. Without `compareRows` they are appended after the run and must sort after every run row; with it, each lands at its sorted position among the run rows. |
+| `isTailRowRetired(row)` | Releases a row the consumer stopped supplying before the run carried its key (an aborted or replaced message). Without it such a row is held only while no new live row arrives: the first tail row with a new key drops every departed row. With it, a departed row is held through arrivals until the run carries its key or this returns true for it. Return true only for rows that will never reach the run: a row the backend has persisted but the run has not loaded yet must stay held, because the live window can lag a separately synced summary by up to `LIVE_DEFER_FORCE_MS` while the reader scrolls, and retiring it drops the row out of the sizer until it lands. |
 | `endInset` | Shared with `ZeroVirtualList`: pixels of the scroller occluded by floating bottom chrome (a composer). |
 
 The `tailRows` contract:
 
 - Their keys must be the keys the persisted rows will carry. A tail row whose key is already in the
-  run is dropped from the tail, and a tail row the consumer stops supplying is kept until the run
-  carries its key (a shrinking tail never dips the composed row count or the sizer, which used to
-  clamp the reader's scroll position), so handover is a pure source swap — the DOM node, its measured
-  height and its component state all survive.
+  run is dropped from the tail. With `isTailRowRetired`, a tail row the consumer stops supplying is
+  kept until the run carries its key or `isTailRowRetired` returns true for it, even while new live
+  rows arrive (a shrinking tail never dips the composed row count or the sizer, which used to clamp
+  the reader's scroll position, and a finished segment never flashes out while the next one
+  streams), so handover is a pure source swap: the DOM node, its measured height and its component
+  state all survive. Without it, a departed row is kept only until a new live row arrives. A held
+  row keeps its place relative to the live rows it sat between.
 - The package never uses them for `toStartRow`, page diffing, permalink targets, or edge proofs.
   Their cursor fields are local and are never read.
-- A non-empty tail proves the composite's end on its own, because nothing can sort after the tail.
-  The run's own `provenEnd` still governs paging and the end inset — it is only the neighbour
-  tri-state that defers to the tail.
+- A tail row in the last composite position proves the composite's end on its own, because nothing
+  sorts after the live tail. The run's own `provenEnd` still governs paging and the end inset; only
+  the neighbour tri-state defers to the tail. History capture never anchors on a tail row.
 
 <Warning>
 Never concatenate the tail into the run. `CompositeRows` is index-addressed on purpose.
@@ -185,9 +201,20 @@ Never concatenate the tail into the run. `CompositeRows` is index-addressed on p
 `[...run.rows, ...tail]` is O(N) per streamed token, and a fresh array identity per token also busts
 `getItemKey`, which virtual-core memoizes `getMeasurementOptions` on — so every chunk would
 recompute every measurement. `CompositeRows` instead exposes `length`, `at`, `keyAt` and
-`indexOfKey` in O(1), and publishes a value-stable `tailSignature` (the tail's keys) so the options
-thunk re-derives only when the tail's *identity* changes, not its content. Per token the row set is
-untouched: one row re-renders, one `resizeItem` fires, one scroll adjustment lands.
+`indexOfKey` in O(tail), and publishes a value-stable `tailSignature` (the tail's keys) and
+`tailIndices` (each tail row's composite index) so the options thunk re-derives only when the
+tail's *identity* or placement changes, not its content. With `compareRows`, the composed tail,
+held rows included, is sorted first, then placement is one binary search over the run per tail
+row, recomputed only when the run or the tail changes, and `tailIndices` keeps its identity while
+the positions hold. Per token the row set is untouched: one row re-renders, one `resizeItem` fires,
+one scroll adjustment lands.
+
+The handover hold used to apply only while every live row was already in the composed tail, so the
+first new live row released every held row at once: a segment that had just finished streaming
+dropped out of the composite while its persisted row was still syncing, shrinking the sizer, and
+came back as a fresh mount once the run carried its key. `CompositeRows` now works out the held
+rows on every recompute (composed before, no longer supplied, not yet in the run, not retired) and
+merges them back into their old place among the live rows, whatever else arrived.
 
 `endInset` reaches virtual-core as `paddingEnd` and is registered as a bottom occlusion. Folding
 the clearance into `paddingEnd` rather than rendering a trailing spacer sibling keeps the sizer's
@@ -197,8 +224,26 @@ same time, and `EndFollow` measures against the scroller's own `scrollHeight`, w
 ### Following a growing row
 
 `EndFollow` (`endFollow.svelte.ts`) is the sole owner of end pinning: boot landing, streaming
-growth inside the newest row, and appends at the end all resolve through its ResizeObserver on the
-sizer and the scroller. Virtual-core's own end anchoring (`anchorTo: "end"`, `followOnAppend`,
+growth inside the newest row, and appends at the end all resolve through it. The list hands it the
+virtualizer's `totalSize` as `contentSize`. Each size change queues one microtask, which pins
+after the flush has written the sizer and row positions and still before paint. It runs after the
+flush rather than inside it because a newly mounted row's attachment measures it mid-flush: the
+effect then sees the new `totalSize` a pass before the sizer's style catches up, and a pin from
+inside the effect would read the stale `scrollHeight`. The ResizeObserver on the sizer and
+the scroller stays as the path for viewport and chrome resizes. Neither path pins while the reader
+is steering: a `wheel`, `touchstart`, `touchmove` or `pointerdown` opens a `GESTURE_WINDOW_MS` steer
+window, every scroll event inside it extends the window, and the pin waits until it closes.
+Pinning only from that observer had two measured failures on the agent chat:
+
+- The sizer sits above the rows it contains, so its observer delivery lands a frame after the row
+  growth that changed it. Pinned content painted one frame shifted on every streamed delta: 223 of
+  243 layout shifts in a live 40-step turn were the turn's footer stepping down and back.
+- A shrink and regrowth inside one task never reaches the observer. When the composite dropped a long
+  tail row and the run delivered it again in the same task, a layout read in between clamped
+  `scrollTop` to the shrunken end. The sizer's size was net unchanged, so nothing re-pinned and the
+  reader was stranded 2000px above the end, with the scroll button over the text.
+
+Virtual-core's own end anchoring (`anchorTo: "end"`, `followOnAppend`,
 `scrollEndThreshold`) is deliberately not passed — only `initialOffset` is. Three reasons:
 
 - Its growth pinning is armed by the sizer-relative `getVirtualDistanceFromEnd()`, which ignores
@@ -223,7 +268,9 @@ Two properties make `EndFollow` safe:
 - **Position decides whether to follow, gestures decide when to stop.** Growth moves the reader away
   from the end and fires the same `scroll` event a gesture does, so only a scroll within
   `GESTURE_WINDOW_MS` of real input (`wheel`, `touchstart`, `touchmove`, `pointerdown`, `keydown`)
-  **that carries the reader up the transcript** may release the pin. Anything else may only
+  **that carries the reader up the transcript** may release the pin, and it releases it even inside
+  `END_FOLLOW_REENGAGE_PX` as long as the reader is not already at the end, so a small upward nudge
+  near the end stops the follow instead of being pulled straight back. Anything else may only
   re-engage it, once the reader is back within `END_FOLLOW_REENGAGE_PX`. The direction test is what
   makes damping safe: a damped catch-up legitimately sits short of the end while it runs, and
   `pointerdown` is a gesture, so without it every click on a message during a streaming turn would
@@ -248,23 +295,25 @@ so a large value drags anyone reading within that distance — a 4000px value pu
 
 ### Damping the pin
 
-`followMotion="damped"` routes the pin through `EndGlide` (`endGlide.ts`) instead of writing the
-target in one go. A chat surface grows by a line at a time and the pin fires from inside a
-ResizeObserver callback, so an instant write lands the whole delta in the frame the growth paints —
-a staircase, which reads as shake. `EndGlide` closes the same distance across frames with an
-exponential approach (`step = distance × (1 - e^(-Δt / FOLLOW_TIME_CONSTANT_MS))`), so steady
-streaming settles into a constant lag and therefore constant velocity, and a single burst eases out
-without overshooting. It is also a low-pass filter on scroll position, so markdown re-layout
-flapping is absorbed rather than mirrored as a yank.
+`followMotion="damped"` routes a catch-up through `EndGlide` (`endGlide.ts`) instead of writing the
+target in one go. Growth that arrives while the reader sits exactly at the end is never damped: it
+pins instantly before the next paint, so pinned content never moves on screen. The glide only runs when
+the reader is behind the end by more than the growth that triggered the pin, such as after
+re-engaging inside `END_FOLLOW_REENGAGE_PX` or while an earlier glide is still running. `EndGlide`
+closes the distance across frames with an exponential approach
+(`step = distance × (1 - e^(-Δt / FOLLOW_TIME_CONSTANT_MS))`), so a catch-up eases out without
+overshooting.
 
 Five properties keep it safe:
 
-- **It never runs while a gesture is live.** Inside `GESTURE_WINDOW_MS` of real input the pin falls
-  straight back to the instant write, and any gesture aborts a glide already in flight. Scroll-driven
-  row measurement resizes the sizer, so without this the glide would start on the reader's own scroll
-  and issue a write every frame — and a programmatic `scrollTo` during a momentum scroll cancels the
-  momentum. Measured on a streaming transcript with the reader nudging inside the end band: 41
-  downward writes landed under the gesture unguarded, against 10 guarded and 11 for the instant pin.
+- **It never runs while a gesture is live.** A pointer, touch or wheel gesture suppresses the pin
+  entirely for its steer window, and any gesture aborts a glide already in flight. A key press only
+  arms the gesture window, so keyboard scrolling keeps the instant pin rather than a glide.
+  Scroll-driven row measurement resizes the sizer, so without this the glide would start on the
+  reader's own scroll and issue a write every frame, and a programmatic `scrollTo` during a momentum
+  scroll cancels the momentum. Measured on a streaming transcript with the reader nudging inside the
+  end band: 41 downward writes landed under the gesture unguarded, against 10 with an instant
+  fallback and 11 for the instant pin alone. Steering now writes none.
 - **The target is re-read every frame, never captured.** A prepend restore, a `tailMutate` clamp or
   a virtual-core correction moving the scroller underneath the loop is absorbed, not fought.
 - **It only ever writes downward.** A shrink stops the loop rather than pulling the reader up, which
@@ -280,7 +329,8 @@ through `svelte/motion`'s `prefersReducedMotion`, whose module-level `MediaQuery
 `window.matchMedia` at import time and breaks every jsdom suite that imports the list.
 
 `useFollowSoft` is not used here: its slack is an append-time affordance for the post view, and this
-surface grows inside a row rather than by appending one.
+surface grows both inside its newest rows and by live segment rows landing just above the
+streaming turn's footer, all of which `EndFollow` pins from the content-size microtask.
 
 ## Source layout
 
@@ -301,7 +351,8 @@ surface grows inside a row rather than by appending one.
 | `history.svelte.ts` | `HistoryAnchor` — captures and restores an anchor row plus its within-row offset. |
 | `virtualizerOptions.svelte.ts` | Builds the adapter's options thunk from the run and the effective viewport. |
 | `ZeroVirtualListTailed.svelte` / `tailedProps.ts` | The tailed public shell and its props. |
-| `composite.svelte.ts` | `CompositeRows` — the O(1) index-addressed view over the run plus the tail. |
+| `composite.svelte.ts` | `CompositeRows`: the index-addressed view over the run plus the tail, merged by `compareRows` when given, with the tail handover hold. |
+| `rowSpans.ts` | `RowSpans`: row and group extents (`sizeOfIndex`, `spanOf`) for landings, following, and `controller.spanOf`. |
 | `endFollow.svelte.ts` | `EndFollow` — sole owner of end pinning: boot landing, growth inside the newest row, and appends at the end. |
 | `rowFollow.svelte.ts` | `RowFollow` — selected-row bottom geometry, mutation anchor policy, and scroll-ledger cancellation. |
 | `endGlide.ts` | `EndGlide` — the damped write path for that pin: an exponential approach to the live end, re-targeted every frame. |
@@ -367,6 +418,19 @@ estimate.
 The practical consequence for surfaces: `itemSize` is not decorative. It should approximate the
 median measured pitch, and a surface whose rows routinely measure far above it has less margin than
 its numbers suggest.
+
+`estimateRowSize` changes what a landing buys: unmeasured rows are priced at their own estimates, so
+one landed page buys the sum of its rows' estimates rather than `pageSize × itemSize`. The cap still
+reads `itemSize`, so a surface that passes `estimateRowSize` must keep `itemSize` at or below the
+mean estimated pitch of a page. A surface that mixes 8px group heads with tall bodies and keeps a
+tall `itemSize` has a smaller page runway than the cap assumes and can chain.
+
+Estimates only price rows that have not rendered. Every rendered row wrapper measures through
+`measureRow` from `@reintersect/virtual-svelte`, which also re-reads the row's size when an
+`animationend` or `transitionend` bubbles up from inside it, so a collapsible or reveal animation
+that settles while a programmatic scroll skipped its ResizeObserver delivery still lands at its
+final height (see
+[remeasuring after animations](/packages/virtual-svelte#remeasuring-after-animations)).
 
 ## Recovery
 

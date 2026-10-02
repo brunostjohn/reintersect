@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
-  import CheckIcon from "@lucide/svelte/icons/check";
-  import CopyIcon from "@lucide/svelte/icons/copy";
   import { FileDiff, parsePatchFiles } from "@pierre/diffs";
   import { m } from "@reintersect/copy/messages";
+  import MessageCopyButton from "$lib/components/agents/messages/MessageCopyButton.svelte";
 
   interface Props {
     patch: string;
@@ -19,9 +18,11 @@
 
   const { patch, path, additions, deletions }: Props = $props();
 
+  const renderedPatch = $derived(patch);
+  const renderedPath = $derived(path);
+
   let container = $state<HTMLElement>();
   let renderer = $state.raw<FileDiff>();
-  let copied = $state(false);
 
   const SCROLLER = "[data-code]";
 
@@ -74,7 +75,10 @@
 
     scroller.tabIndex = 0;
     scroller.setAttribute("role", "group");
-    scroller.setAttribute("aria-label", m.agents_activity_diff_scroller_label({ path }));
+    scroller.setAttribute(
+      "aria-label",
+      m.agents_activity_diff_scroller_label({ path: renderedPath }),
+    );
   };
 
   const OPTIONS = {
@@ -114,32 +118,16 @@
     };
   };
 
+  const fileDiff = $derived(getFileDiff({ patch: renderedPatch, path: renderedPath }));
+
   $effect(() => {
     const instance = renderer;
     const node = container;
-    const fileDiff = getFileDiff({ patch, path });
 
     if (!(instance && node && fileDiff)) return;
 
     instance.render({ fileDiff, fileContainer: node, forceRender: true });
   });
-
-  $effect(() => {
-    if (!copied) return;
-
-    const timer = setTimeout(() => (copied = false), 1500);
-
-    return () => clearTimeout(timer);
-  });
-
-  const copyPatch = async () => {
-    try {
-      await navigator.clipboard.writeText(patch);
-      copied = true;
-    } catch {
-      copied = false;
-    }
-  };
 </script>
 
 <div class="border-card-foreground/15 my-4 overflow-hidden rounded-lg border">
@@ -149,29 +137,22 @@
     </code>
 
     {#if additions !== undefined && additions > 0}
-      <span class="font-mono text-xs text-emerald-600 tabular-nums dark:text-emerald-400">
+      <span class="font-mono text-xs text-emerald-800 tabular-nums dark:text-emerald-400">
         +{additions}
       </span>
     {/if}
 
     {#if deletions !== undefined && deletions > 0}
-      <span class="font-mono text-xs text-red-600 tabular-nums dark:text-red-400">
+      <span class="font-mono text-xs text-red-700 tabular-nums dark:text-red-400">
         −{deletions}
       </span>
     {/if}
 
-    <button
-      type="button"
-      aria-label={m.agents_activity_diff_copy_patch()}
-      class="text-muted-foreground hover:text-foreground shrink-0 transition-colors"
-      onclick={copyPatch}
-    >
-      {#if copied}
-        <CheckIcon class="size-3.5" />
-      {:else}
-        <CopyIcon class="size-3.5" />
-      {/if}
-    </button>
+    <MessageCopyButton
+      text={() => patch}
+      label={m.agents_activity_diff_copy_patch()}
+      class="-my-1 h-6 w-6 shrink-0"
+    />
   </div>
 
   <diffs-container

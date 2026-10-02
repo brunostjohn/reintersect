@@ -268,6 +268,18 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     table: "MemberAgentConversationAssistantMessage",
     where: `"conversationId" IN (${CONVERSATIONS})`,
   },
+  {
+    table: "MemberAgentConversationAssistantSegment",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationAssistantItem",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationAssistantItemDetail",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
   { table: "MemberAgentConversationSystemEvent", where: `"conversationId" IN (${CONVERSATIONS})` },
   {
     table: "MemberAgentConversationQueuedMessage",

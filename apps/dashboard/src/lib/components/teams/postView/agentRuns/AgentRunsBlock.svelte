@@ -11,7 +11,7 @@
   import { testIdProps } from "$lib/utils";
   import AgentRunCard from "./AgentRunCard.svelte";
   import { useAgentRunsOpenState } from "./agentRunsOpenState.svelte";
-  import { getLastAssistantMessage, getRunPhase } from "./runPhase";
+  import { getLastTranscriptSummary, getRunPhase } from "./runPhase";
 
   /** Matches `collapsible-up` in the Tailwind theme; the contents outlive it so it can play. */
   const COLLAPSE_ANIMATION_MS = 250;
@@ -34,7 +34,7 @@
     runs.some(
       (run) =>
         isConversationGenerating(run) ||
-        getRunPhase({ run, lastMessage: getLastAssistantMessage(run), nowMs: Date.now() }) ===
+        getRunPhase({ run, summary: getLastTranscriptSummary(run), nowMs: Date.now() }) ===
           "awaiting",
     ),
   );

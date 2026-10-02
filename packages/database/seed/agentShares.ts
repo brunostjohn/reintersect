@@ -6,6 +6,11 @@ import {
   stepStart,
   textPart,
 } from "@reintersect/database/agentFixtures";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID, FABIA_MEMBER_ID, FRENS_TEAM_ID } from "./ids";
 
@@ -161,6 +166,27 @@ const seedSharedConversation = async (
   const distinctAuthors = [...new Set(spec.turns.map(({ authorId }) => authorId))];
   const lastTurn = spec.turns[spec.turns.length - 1];
   const { replyAt: lastReplyAt } = turnTimes(spec, spec.turns.length - 1);
+  const replies = spec.turns.map((turn, index) => {
+    const { promptAt, replyAt } = turnTimes(spec, index);
+    const replyEventId = deterministicUlid(replyAt, turn.assistantId);
+    const message = assistantMessage({
+      id: turn.assistantId,
+      parts: [stepStart(), textPart(turn.reply)],
+      timing: messageTiming({ startedAt: promptAt, steps: 1, stepMs: STEP_MS }),
+    });
+
+    return {
+      turn,
+      replyAt,
+      message,
+      rows: transcriptRows({
+        conversationId: spec.id,
+        parentEvent: { id: replyEventId, sortPath: replyEventId },
+        message,
+        settled: true,
+      }),
+    };
+  });
 
   await db.memberAgentConversation.create({
     data: {
@@ -195,23 +221,15 @@ const seedSharedConversation = async (
   });
 
   await db.memberAgentConversationAssistantMessage.createMany({
-    data: spec.turns.map((turn, index) => ({
+    data: replies.map(({ turn, replyAt, message, rows }) => ({
       id: turn.assistantId,
       conversationId: spec.id,
       triggeredById: turn.authorId,
-      message: assistantMessage({
-        id: turn.assistantId,
-        parts: [stepStart(), textPart(turn.reply)],
-        timing: messageTiming({
-          startedAt: turnTimes(spec, index).promptAt,
-          steps: 1,
-          stepMs: STEP_MS,
-        }),
-      }),
+      ...transcriptMessageData({ message, rows, seededAt: new Date(replyAt) }),
       modelProvider: "AnthropicClaudeCode" as const,
       modelId: "claude-opus-4-5",
-      createdAt: new Date(turnTimes(spec, index).replyAt),
-      updatedAt: new Date(turnTimes(spec, index).replyAt),
+      createdAt: new Date(replyAt),
+      updatedAt: new Date(replyAt),
     })),
   });
 
@@ -237,6 +255,7 @@ const seedSharedConversation = async (
       ];
     }),
   });
+  await insertTranscriptRows({ tx: db, rows: replies.map(({ rows }) => rows) });
 
   await db.sharedMemberToMemberAgentConversation.createMany({
     data: spec.memberGrants.map((grant) => ({

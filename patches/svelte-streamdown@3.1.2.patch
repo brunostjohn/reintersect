@@ -1,17 +1,25 @@
 diff --git a/dist/Block.svelte b/dist/Block.svelte
-index b0a4b6f489414f4ceb7f11d53ab7e420d713958b..c77068ef09902ec38ee9ba2f3223a2afa3ee87fb 100644
+index b0a4b6f489414f4ceb7f11d53ab7e420d713958b..0477f910bf86950bef1d1b2d4c2a83aff0bad6d5 100644
 --- a/dist/Block.svelte
 +++ b/dist/Block.svelte
-@@ -8,15 +8,17 @@
+@@ -4,21 +4,45 @@
+ 	import { lex, type StreamdownToken } from './marked/index.js';
+ 	import AnimatedText from './AnimatedText.svelte';
+ 	import { useStreamdown } from './context.svelte.js';
+-	import { getContext } from 'svelte';
++	import { getContext, untrack } from 'svelte';
  
  	let {
  		block,
+-		static: isStatic = false
 +		parsedTokens,
- 		static: isStatic = false
++		static: isStatic = false,
++		live = false
  	}: {
  		block: string;
 +		parsedTokens?: StreamdownToken[];
  		static?: boolean;
++		live?: boolean;
  	} = $props();
  
  	const streamdown = useStreamdown();
@@ -20,19 +28,93 @@ index b0a4b6f489414f4ceb7f11d53ab7e420d713958b..c77068ef09902ec38ee9ba2f3223a2af
 +		parsedTokens ?? lex(isStatic ? block : parseIncompleteMarkdown(block.trim()), streamdown.extensions)
  	);
  	const insidePopover = getContext('POPOVER');
++	const streamingToken = $derived.by(() => {
++		if (!live) return undefined;
++		let leaf: any = tokens.at(-1);
++		while (leaf?.tokens?.length) leaf = leaf.tokens.at(-1);
++		return leaf;
++	});
++
++	let animating = $state(untrack(() => live));
++
++	$effect(() => {
++		if (live) {
++			animating = true;
++			return;
++		}
++		if (!animating) return;
++		const timer = setTimeout(() => {
++			animating = false;
++		}, streamdown.animation.duration ?? 0);
++		return () => clearTimeout(timer);
++	});
  </script>
+ 
+ {#snippet renderChildren(tokens: StreamdownToken[])}
+@@ -26,9 +50,9 @@
+ 		{#if token}
+ 			{@const children = (token as any)?.tokens || []}
+ 			{@const isTextOnlyNode = children.length === 0}
+-			<Element {token}>
++			<Element {token} streaming={token === streamingToken}>
+ 				{#if isTextOnlyNode}
+-					{#if streamdown.animation.enabled && !insidePopover && !isStatic}
++					{#if animating && streamdown.animation.enabled && !insidePopover}
+ 						<AnimatedText text={'text' in token ? token.text || '' : ''} />
+ 					{:else}
+ 						{'text' in token ? token.text : ''}
 diff --git a/dist/Block.svelte.d.ts b/dist/Block.svelte.d.ts
-index 609e73a3bfec1fce08e1deece42a35c5465f5991..bf8e7b686d48676c8599b6d4387e9d277b6b4904 100644
+index 609e73a3bfec1fce08e1deece42a35c5465f5991..dd1b8e700fd9283168b566d43241d2d61f6b4cf2 100644
 --- a/dist/Block.svelte.d.ts
 +++ b/dist/Block.svelte.d.ts
-@@ -1,5 +1,7 @@
+@@ -1,6 +1,9 @@
 +import type { StreamdownToken } from './marked/index.js';
  type $$ComponentProps = {
      block: string;
 +    parsedTokens?: StreamdownToken[];
      static?: boolean;
++    live?: boolean;
  };
  declare const Block: import("svelte").Component<$$ComponentProps, {}, "">;
+ type Block = ReturnType<typeof Block>;
+diff --git a/dist/Elements/Element.svelte b/dist/Elements/Element.svelte
+index c268e7c7cc54ad413d49da4c6d3bdbd75eba60a3..2dab95cc4a740f3285f878d6d4778ce55d9c0f95 100644
+--- a/dist/Elements/Element.svelte
++++ b/dist/Elements/Element.svelte
+@@ -11,7 +11,11 @@
+ 	import TableDownload from './TableDownload.svelte';
+ 	// Import fallback components
+ 	import { CodeFallback, MermaidFallback, MathFallback } from './fallbacks/index.js';
+-	let { token, children }: { token: StreamdownToken; children: Snippet } = $props();
++	let {
++		token,
++		children,
++		streaming = false
++	}: { token: StreamdownToken; children: Snippet; streaming?: boolean } = $props();
+ 	const streamdown = useStreamdown();
+ 
+ 	// Use provided components or fallback to lightweight versions
+@@ -76,7 +80,7 @@
+ 	</Slot>
+ {:else if token.type === 'code'}
+ 	<Slot props={{ children, token }} render={streamdown.snippets.code}>
+-		<CodeComponent {id} {token} />
++		<CodeComponent {id} {token} {streaming} />
+ 	</Slot>
+ {:else if token.type === 'codespan'}
+ 	<Slot props={{ children, token }} render={streamdown.snippets.codespan}>
+diff --git a/dist/Elements/Element.svelte.d.ts b/dist/Elements/Element.svelte.d.ts
+index 96d1f4d715af9d63ac02a150c393da23d16dc22b..9cea44a9d2716276f8af7a8c5a811d8128fcb9bd 100644
+--- a/dist/Elements/Element.svelte.d.ts
++++ b/dist/Elements/Element.svelte.d.ts
+@@ -3,6 +3,7 @@ import type { StreamdownToken } from '../marked/index.js';
+ type $$ComponentProps = {
+     token: StreamdownToken;
+     children: Snippet;
++    streaming?: boolean;
+ };
+ declare const Element: import("svelte").Component<$$ComponentProps, {}, "">;
+ type Element = ReturnType<typeof Element>;
 diff --git a/dist/Elements/Mermaid.svelte b/dist/Elements/Mermaid.svelte
 index 7322c07357dcf01ee931f0bd86074db49b3bebff..c6d0444995c50ee03074b4eaf1369b2a04741e45 100644
 --- a/dist/Elements/Mermaid.svelte
@@ -47,7 +129,7 @@ index 7322c07357dcf01ee931f0bd86074db49b3bebff..c6d0444995c50ee03074b4eaf1369b2a
  		top: 16px;
  		left: 16px;
 diff --git a/dist/Streamdown.svelte b/dist/Streamdown.svelte
-index 624ca8bab88b51c1ea3738f16d1e6ba6625551f0..90d590004ae250eb94fc89a9e7bedc35bc154564 100644
+index 624ca8bab88b51c1ea3738f16d1e6ba6625551f0..f5ed5459aa2aab870eb47dd8588f3a535bd1a3d7 100644
 --- a/dist/Streamdown.svelte
 +++ b/dist/Streamdown.svelte
 @@ -6,6 +6,7 @@
@@ -58,25 +140,17 @@ index 624ca8bab88b51c1ea3738f16d1e6ba6625551f0..90d590004ae250eb94fc89a9e7bedc35
  		class: className,
  		shikiTheme,
  		shikiLanguages,
-@@ -162,16 +163,27 @@
+@@ -162,16 +163,21 @@
  	// the last couple of blocks instead of the whole document.
  	const blocksCache = createParseBlocksCache();
  	const blocks = $derived(
 -		isStatic ? content : parseBlocks(content, streamdown.extensions, blocksCache)
 +		parsedBlocks ?? (isStatic ? [content] : parseBlocks(content, streamdown.extensions, blocksCache))
  	);
-+
-+	const clearFinishedFade = (event: AnimationEvent) => {
-+		const target = event.target;
-+		if (target instanceof HTMLElement && target.style.animationName.startsWith('sd-')) {
-+			target.style.animationName = 'none';
-+		}
-+	};
  </script>
  
--<div bind:this={element} class={className}>
+ <div bind:this={element} class={className}>
 -	{#if isStatic}
-+<div bind:this={element} class={className} onanimationend={clearFinishedFade}>
 +	{#if isStatic && parsedBlocks === undefined}
  		<Block static={isStatic} block={content} />
  	{:else}
@@ -84,6 +158,7 @@ index 624ca8bab88b51c1ea3738f16d1e6ba6625551f0..90d590004ae250eb94fc89a9e7bedc35
 -			<Block static={isStatic} {block} />
 +			<Block
 +				static={isStatic}
++				live={!isStatic && index === blocks.length - 1}
 +				block={typeof block === 'string' ? block : ''}
 +				parsedTokens={typeof block === 'string' ? undefined : block}
 +			/>
@@ -91,7 +166,7 @@ index 624ca8bab88b51c1ea3738f16d1e6ba6625551f0..90d590004ae250eb94fc89a9e7bedc35
  	{/if}
  </div>
 diff --git a/dist/context.svelte.d.ts b/dist/context.svelte.d.ts
-index 07ea0432d20d367b7a942231c71f36feff007aa0..9fc275e630d90d3dcec2c975dff1b394aa125110 100644
+index 07ea0432d20d367b7a942231c71f36feff007aa0..f293154f719aedcd76fafdfe42fb6b7ff8cb6387 100644
 --- a/dist/context.svelte.d.ts
 +++ b/dist/context.svelte.d.ts
 @@ -1,4 +1,5 @@
@@ -108,6 +183,53 @@ index 07ea0432d20d367b7a942231c71f36feff007aa0..9fc275e630d90d3dcec2c975dff1b394
      class?: string;
      parseIncompleteMarkdown?: boolean;
      defaultOrigin?: string;
+@@ -136,7 +138,7 @@ export type StreamdownProps<Source extends Record<string, any> = Record<string,
+         enabled?: boolean;
+         type?: 'fade' | 'blur' | 'slideUp' | 'slideDown';
+         duration?: number;
+-        timingFunction?: 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'linear';
++        timingFunction?: 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'linear' | `cubic-bezier(${string})`;
+         tokenize?: 'word' | 'char';
+     };
+     icons?: {
+@@ -170,6 +172,7 @@ export type StreamdownProps<Source extends Record<string, any> = Record<string,
+         code?: Component<{
+             token: Tokens.Code;
+             id: string;
++            streaming?: boolean;
+         }, any, any>;
+         mermaid?: Component<{
+             token: Tokens.Code;
+diff --git a/dist/context.svelte.js b/dist/context.svelte.js
+index 1131b2c3261d104c151289c31e126dea2167ab30..751a0d4f578045fc358a44e134f02629ff2bb1ef 100644
+--- a/dist/context.svelte.js
++++ b/dist/context.svelte.js
+@@ -12,11 +12,12 @@ export class StreamdownContext {
+                 ? `animation-name: sd-${this.animation.type};
+ animation-duration: ${this.animation.duration}ms;
+ animation-timing-function: ${this.animation.timingFunction};
+-animation-iteration-count: 1;
+-animation-fill-mode: forwards;
++animation-iteration-count: 1;${this.animation.type === 'fade'
++                        ? ''
++                        : `
+ white-space: pre-wrap;
+ display: inline-block;
+-text-decoration: inherit;`
++text-decoration: inherit;`}`
+                 : undefined;
+     }
+     get animationBlockStyle() {
+@@ -26,8 +27,7 @@ text-decoration: inherit;`
+                 ? `animation-name: sd-${this.animation.type};
+ animation-duration: ${this.animation.duration}ms;
+ animation-timing-function: ${this.animation.timingFunction};
+-animation-iteration-count: 1;
+-animation-fill-mode: forwards;`
++animation-iteration-count: 1;`
+                 : undefined;
+     }
+     constructor(props) {
 diff --git a/dist/parser.d.ts b/dist/parser.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5b0bee742a2aeb90e298d30dd19d4e604419e7e8

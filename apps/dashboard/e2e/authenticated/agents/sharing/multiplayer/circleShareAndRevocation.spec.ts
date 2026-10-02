@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { sendAgentPrompt } from "$e2e/authenticated/agents/helpers";
+import { conversationRows, sendAgentPrompt } from "$e2e/authenticated/agents/helpers";
 import {
   conversationListRow,
   createEchoConversation,
@@ -68,9 +68,7 @@ test.describe("circle shares and revocation", () => {
     });
 
     await testUserPage.goto(`/agents/${conversationId}`, { waitUntil: "load" });
-    await expect(testUserPage.locator("[data-permalink-ring]")).toHaveCount(2, {
-      timeout: 15_000,
-    });
+    await expect(conversationRows(testUserPage)).toHaveCount(2, { timeout: 15_000 });
 
     await openSharedConversation(userPage, conversationId);
 

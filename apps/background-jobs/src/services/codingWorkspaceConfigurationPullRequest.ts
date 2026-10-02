@@ -1,8 +1,12 @@
+import type { UIMessage } from "ai";
 import type { WorkspaceConfigurationPullRequestResult } from "#ai/tools/coding/schemas";
-import type { AgentUIMessage } from "#exports/ai/index";
 import type { GithubPublishCommit } from "./githubCodingGitData";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  assembleAssistantMessageRow,
+  assistantTranscriptInclude,
+} from "@reintersect/database/agentTranscript/prisma";
 import { MultiChoiceOutput } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
@@ -41,7 +45,7 @@ export const workspaceConfigurationApprovalQuestion = (repository: string) =>
 
 const decodeMultiChoiceOutput = Schema.decodeUnknownOption(MultiChoiceOutput);
 
-export const workspaceConfigurationApproved = (message: AgentUIMessage, repository: string) =>
+export const workspaceConfigurationApproved = (message: UIMessage, repository: string) =>
   message.parts.some(
     (part) =>
       part.type === "tool-multiChoice" &&
@@ -66,15 +70,18 @@ export const latestWorkspaceConfigurationApproval = Effect.fn(
   const db = yield* PrismaService;
 
   const latest = yield* db.memberAgentConversationEvent.findFirst({
-    where: { conversationId, assistantMessageId: { not: null } },
+    where: { conversationId, parentId: null, assistantMessageId: { not: null } },
     orderBy: { sortPath: "desc" },
-    include: { assistantMessage: true },
+    select: { assistantMessage: { include: assistantTranscriptInclude } },
   });
-  const message = latest?.assistantMessage?.message;
 
-  return message === undefined || message === null
-    ? false
-    : workspaceConfigurationApproved(message as AgentUIMessage, repository);
+  return yield* Option.match(Option.fromNullable(latest?.assistantMessage), {
+    onNone: () => Effect.succeed(false),
+    onSome: (row) =>
+      Effect.orDie(assembleAssistantMessageRow(row)).pipe(
+        Effect.map((message) => workspaceConfigurationApproved(message, repository)),
+      ),
+  });
 });
 
 interface WorkspaceConfigurationPullRequestOptions extends RepositoryOptions {

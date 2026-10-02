@@ -1,4 +1,13 @@
-export type { AgentEventRow, AgentStartRow } from "./agentRow";
+export type {
+  AgentEventRow,
+  AgentRowShape,
+  AgentSegmentEventRow,
+  AgentSegmentRecord,
+  AgentSegmentRow,
+  AgentStartRow,
+  AssistantMessageRow,
+} from "./agentRow";
+export type { AgentRowEstimateContext, FooterLayout } from "./agentRowLayout";
 export type { CompactionRow } from "./compactionRow";
 export type { ConversationTodo } from "./conversationTodos";
 export type {
@@ -12,13 +21,16 @@ export type { MessageAttachmentView } from "./messageAttachmentViews";
 export type { PendingAttachmentPreview } from "./pendingAttachmentPreviews.svelte";
 export type { TurnPhase } from "./turnState";
 export {
-  AgentTailEvents,
   agentEventKey,
   agentEventStartRow,
-  chatOverridesByMessageId,
-  toAgentRow,
-  toAgentRows,
+  agentTurnEndKey,
+  assistantTranscriptSummary,
+  classifyAgentRow,
+  compareAgentRows,
+  joinTurnText,
+  loadedTurnText,
 } from "./agentRow";
+export { estimateAgentRowSize, loadedFooterLayouts } from "./agentRowLayout";
 export {
   hasUncompactedHistory,
   isCompactionRowVisible,
@@ -28,11 +40,7 @@ export {
   toCompactionRow,
 } from "./compactionRow";
 export { ConversationTodoSchema, todosFromConversationRow } from "./conversationTodos";
-export {
-  authorDisplayName,
-  conversationMessageMeta,
-  toMessageAuthor,
-} from "./eventsToChatMessages";
+export { authorDisplayName, toMessageAuthor } from "./eventsToChatMessages";
 export {
   isCompactionInFlight,
   isCompactionPending,
@@ -46,10 +54,8 @@ export {
   isImageAttachmentView,
   messageAttachmentViews,
 } from "./messageAttachmentViews";
-export { isMoreAdvanced, selectStreamTailMessage } from "./messageProgress";
+export { selectStreamTailMessage } from "./messageProgress";
 export { pendingAttachmentPreviews } from "./pendingAttachmentPreviews.svelte";
 export { isRunTriggeredByMe } from "./runOwnership";
 export { getSendRevealDelayMs, markSendReveal } from "./sendReveal";
-export { continuationHeadMessageIds } from "./turnContinuation";
 export { getTurnPhase } from "./turnState";
-export { getMessageText } from "./utils";

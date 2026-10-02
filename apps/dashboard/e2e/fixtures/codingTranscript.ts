@@ -9,6 +9,11 @@ import {
   stepStart,
   textPart,
 } from "@reintersect/database/agentFixtures";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { codingChainParts } from "$lib/components/agents/parts/codingShowcaseFixtures";
 
@@ -85,16 +90,25 @@ export const createSeededCodingConversation = async ({
   });
 
   const assistantMessageId = createId();
+  const assistantEventId = deterministicUlid(respondedAtMs, assistantMessageId);
+  const message = assistantMessage({
+    id: assistantMessageId,
+    parts: [stepStart(askedAtMs), ...seededChainParts, textPart(ASSISTANT_REPLY)],
+    timing: messageTiming({ startedAt: askedAtMs, steps: 1, stepMs: TURN_DURATION_MS }),
+  });
+  const rows = transcriptRows({
+    conversationId: conversation.id,
+    parentEvent: { id: assistantEventId, sortPath: assistantEventId },
+    message,
+    settled: true,
+  });
+
   await prisma.memberAgentConversationAssistantMessage.create({
     data: {
       id: assistantMessageId,
       conversationId: conversation.id,
       triggeredById: memberId,
-      message: assistantMessage({
-        id: assistantMessageId,
-        parts: [stepStart(askedAtMs), ...seededChainParts, textPart(ASSISTANT_REPLY)],
-        timing: messageTiming({ startedAt: askedAtMs, steps: 1, stepMs: TURN_DURATION_MS }),
-      }),
+      ...transcriptMessageData({ message, rows, seededAt: respondedAt }),
       modelProvider: "AnthropicClaudeCode",
       modelId: MODEL_ID,
       createdAt: respondedAt,
@@ -110,13 +124,14 @@ export const createSeededCodingConversation = async ({
         userMessageId: userMessage.id,
       },
       {
-        id: deterministicUlid(respondedAtMs, assistantMessageId),
+        id: assistantEventId,
         conversationId: conversation.id,
-        sortPath: deterministicUlid(respondedAtMs, assistantMessageId),
+        sortPath: assistantEventId,
         assistantMessageId,
       },
     ],
   });
+  await insertTranscriptRows({ tx: prisma, rows: [rows] });
 
   await prisma.memberAgentConversation.update({
     where: { id: conversation.id },

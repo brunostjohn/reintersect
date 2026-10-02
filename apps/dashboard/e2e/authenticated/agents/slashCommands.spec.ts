@@ -136,7 +136,7 @@ test.describe("agent slash commands", () => {
 
     await expect(compactedRow(adminPage)).toBeVisible({ timeout: 60_000 });
     await expect(bankedRow).toHaveCount(0);
-    await expect(conversationRows(adminPage)).toHaveCount(2);
+    await expect(conversationRows(adminPage)).toHaveCount(3);
 
     await input.click();
     await input.pressSequentially("/compact");

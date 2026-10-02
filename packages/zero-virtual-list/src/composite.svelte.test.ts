@@ -8,9 +8,16 @@ interface Row {
   body: string;
 }
 
+interface MountOptions {
+  compareRows?: (a: Row, b: Row) => number;
+  isRetired?: (row: Row) => boolean;
+}
+
 const row = (id: string, body = ""): Row => ({ id, body });
 
-const mount = (initialTail: readonly Row[] = []) => {
+const byId = (a: Row, b: Row) => a.id.localeCompare(b.id);
+
+const mount = (initialTail: readonly Row[] = [], options: MountOptions = {}) => {
   const state = $state({ tail: initialTail });
   const holder: { run: RowRun<Row> | null; composite: CompositeRows<Row> | null } = {
     run: null,
@@ -23,6 +30,7 @@ const mount = (initialTail: readonly Row[] = []) => {
       run,
       keyOf: (r) => r.id,
       tailRows: () => state.tail,
+      ...options,
     });
   });
   flushSync();
@@ -147,6 +155,50 @@ describe("CompositeRows", () => {
     dispose();
   });
 
+  it("holds a departing tail row while a new live row arrives, until the run carries it", () => {
+    const { run, composite, state, dispose } = mount([row("z", "part")], {
+      isRetired: () => false,
+    });
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.tailSignature).toBe("z");
+
+    state.tail = [row("w", "next segment")];
+    flushSync();
+
+    expect(composite.tailSignature).toBe("z\0w");
+    expect(composite.length).toBe(3);
+    expect(composite.indexOfKey("z")).toBe(1);
+    expect(composite.indexOfKey("w")).toBe(2);
+    expect(composite.at(1)?.body).toBe("part");
+
+    run.append([row("z", "persisted")]);
+    flushSync();
+
+    expect(composite.tailSignature).toBe("w");
+    expect(composite.length).toBe(3);
+    expect(composite.at(1)?.body).toBe("persisted");
+    expect(composite.indexOfKey("w")).toBe(2);
+    dispose();
+  });
+
+  it("keeps a held row between the live rows it sat between", () => {
+    const { run, composite, state, dispose } = mount([row("u"), row("g")], {
+      isRetired: () => false,
+    });
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.length).toBe(3);
+
+    state.tail = [row("u"), row("h")];
+    flushSync();
+
+    expect(composite.tail.map(({ id }) => id)).toEqual(["u", "g", "h"]);
+    dispose();
+  });
+
   it("drops a departing tail row when a different message replaces it", () => {
     const { run, composite, state, dispose } = mount([row("z", "part")]);
     run.seed([row("a")], "end");
@@ -160,6 +212,66 @@ describe("CompositeRows", () => {
     expect(composite.tailSignature).toBe("w");
     expect(composite.length).toBe(2);
     expect(composite.indexOfKey("z")).toBeUndefined();
+    dispose();
+  });
+
+  it("drops a held row once isRetired reports it will never reach the run", () => {
+    const retired = $state({ ids: [] as readonly string[] });
+    const { run, composite, state, dispose } = mount([row("z", "part")], {
+      isRetired: ({ id }) => retired.ids.includes(id),
+    });
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.length).toBe(2);
+
+    state.tail = [row("w", "replacement")];
+    flushSync();
+
+    expect(composite.length).toBe(3);
+
+    retired.ids = ["z"];
+    flushSync();
+
+    expect(composite.tailSignature).toBe("w");
+    expect(composite.length).toBe(2);
+    expect(composite.indexOfKey("z")).toBeUndefined();
+    expect(composite.indexOfKey("w")).toBe(1);
+    dispose();
+  });
+
+  it("drops a held row the run will never carry once the run reaches past it", () => {
+    const proof: { run: RowRun<Row> | null } = { run: null };
+    const { run, composite, state, dispose } = mount([row("m:3", "ghost")], {
+      isRetired: () => proof.run?.hasKey("m:5") === true,
+    });
+    proof.run = run;
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.tailSignature).toBe("m:3");
+
+    state.tail = [];
+    flushSync();
+
+    expect(composite.tailSignature).toBe("m:3");
+
+    run.seed([row("a"), row("m:4"), row("m:5")], "end");
+    flushSync();
+
+    expect(composite.tailSignature).toBe("");
+    expect(composite.length).toBe(3);
+    expect(composite.indexOfKey("m:3")).toBeUndefined();
+    dispose();
+  });
+
+  it("never retires a row the consumer still supplies", () => {
+    const { run, composite, dispose } = mount([row("z", "part")], { isRetired: () => true });
+    run.seed([row("a")], "end");
+    flushSync();
+
+    expect(composite.length).toBe(2);
+    expect(composite.indexOfKey("z")).toBe(1);
     dispose();
   });
 
@@ -183,5 +295,123 @@ describe("CompositeRows", () => {
 
     expect(composite.tailSignature).toBe("w");
     dispose();
+  });
+
+  describe("with compareRows", () => {
+    it("places tail rows at their sorted position among the run rows", () => {
+      const { run, composite, dispose } = mount([row("d", "live"), row("b", "live")], {
+        compareRows: byId,
+      });
+      run.seed([row("a"), row("c"), row("e")], "end");
+      flushSync();
+
+      expect(composite.length).toBe(5);
+      expect(Array.from({ length: 5 }, (_, index) => composite.keyAt(index))).toEqual([
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+      ]);
+      expect(composite.at(1)?.body).toBe("live");
+      expect(composite.at(5)).toBeUndefined();
+      expect(composite.at(-1)).toBeUndefined();
+      expect(["a", "b", "c", "d", "e"].map((key) => composite.indexOfKey(key))).toEqual([
+        0, 1, 2, 3, 4,
+      ]);
+      expect([0, 1, 2, 3, 4].map((index) => composite.isTailIndex(index))).toEqual([
+        false,
+        true,
+        false,
+        true,
+        false,
+      ]);
+      expect(composite.tail.map(({ id }) => id)).toEqual(["b", "d"]);
+      expect(composite.tailIndices).toEqual([1, 3]);
+      dispose();
+    });
+
+    it("places tail rows before the run or after it when they sort there", () => {
+      const { run, composite, dispose } = mount([row("z"), row("a")], { compareRows: byId });
+      run.seed([row("m"), row("n")], "end");
+      flushSync();
+
+      expect(Array.from({ length: 4 }, (_, index) => composite.keyAt(index))).toEqual([
+        "a",
+        "m",
+        "n",
+        "z",
+      ]);
+      expect(composite.indexOfKey("m")).toBe(1);
+      expect(composite.indexOfKey("n")).toBe(2);
+      expect(composite.indexOfKey("z")).toBe(3);
+      expect(composite.isTailIndex(0)).toBe(true);
+      expect(composite.isTailIndex(3)).toBe(true);
+      dispose();
+    });
+
+    it("drops a sorted tail row once the run carries its key", () => {
+      const { run, composite, dispose } = mount([row("b", "live"), row("d", "live")], {
+        compareRows: byId,
+      });
+      run.seed([row("a"), row("c"), row("e")], "end");
+      flushSync();
+
+      run.insertAt(1, row("b", "persisted"));
+      flushSync();
+
+      expect(composite.length).toBe(5);
+      expect(composite.tail.map(({ id }) => id)).toEqual(["d"]);
+      expect(composite.at(1)?.body).toBe("persisted");
+      expect(composite.isTailIndex(1)).toBe(false);
+      expect(composite.indexOfKey("d")).toBe(3);
+      expect(composite.indexOfKey("e")).toBe(4);
+      dispose();
+    });
+
+    it("sorts a held row back into place among the run rows", () => {
+      const { run, composite, state, dispose } = mount([row("b", "done")], {
+        compareRows: byId,
+        isRetired: () => false,
+      });
+      run.seed([row("a"), row("e")], "end");
+      flushSync();
+
+      expect(composite.keyAt(1)).toBe("b");
+
+      state.tail = [row("c", "streaming")];
+      flushSync();
+
+      expect(Array.from({ length: 4 }, (_, index) => composite.keyAt(index))).toEqual([
+        "a",
+        "b",
+        "c",
+        "e",
+      ]);
+      expect(composite.at(1)?.body).toBe("done");
+      dispose();
+    });
+
+    it("keeps tail placement identity while only tail content changes", () => {
+      const { run, composite, state, dispose } = mount([row("b", "part")], {
+        compareRows: byId,
+      });
+      run.seed([row("a"), row("c")], "end");
+      flushSync();
+
+      const placement = composite.tailIndices;
+      state.tail = [row("b", "partial answer")];
+      flushSync();
+
+      expect(composite.tailIndices).toBe(placement);
+      expect(composite.at(1)?.body).toBe("partial answer");
+
+      run.prepend([row("0")]);
+      flushSync();
+
+      expect(composite.tailIndices).not.toBe(placement);
+      expect(composite.tailIndices).toEqual([2]);
+      dispose();
+    });
   });
 });

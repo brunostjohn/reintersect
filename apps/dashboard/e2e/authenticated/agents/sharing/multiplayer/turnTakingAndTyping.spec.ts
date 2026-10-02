@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import {
   agentComposerInput,
+  conversationRows,
   pickAgentModel,
   sendAgentPrompt,
   sendMessageButton,
@@ -86,7 +87,7 @@ test.describe("turn taking and typing", () => {
     await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 15_000 });
     await expect(sendMessageButton(userPage)).toBeVisible({ timeout: 15_000 });
 
-    await expect(userPage.locator("[data-permalink-ring]")).toHaveCount(6, { timeout: 15_000 });
-    await expect(adminPage.locator("[data-permalink-ring]")).toHaveCount(6, { timeout: 15_000 });
+    await expect(conversationRows(userPage)).toHaveCount(6, { timeout: 15_000 });
+    await expect(conversationRows(adminPage)).toHaveCount(6, { timeout: 15_000 });
   });
 });

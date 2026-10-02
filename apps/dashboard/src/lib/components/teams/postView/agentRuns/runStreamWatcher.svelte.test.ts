@@ -95,7 +95,7 @@ afterEach(() => {
 });
 
 describe("useRunStreamWatch", () => {
-  it("attaches to the live stream and continues the seeded placeholder", async () => {
+  it("attaches to the live stream and replays the whole turn over the seeded message", async () => {
     replay.chunks = textChunks(ASSISTANT_ID, "Hello from the run");
     const mounted = mount({
       ongoingStreamId: "stream-1",
@@ -105,7 +105,11 @@ describe("useRunStreamWatch", () => {
     await vi.waitFor(() => {
       expect(textOf(mounted.watch.message)).toBe("Hello from the run");
     });
-    expect(mounted.watch.message?.id).toBe(ASSISTANT_ID);
+    expect(mounted.watch.chat?.messages.map(({ id }) => id)).toStrictEqual([ASSISTANT_ID]);
+    expect(mounted.watch.message?.parts.map(({ type }) => type)).toStrictEqual([
+      "step-start",
+      "text",
+    ]);
     expect(replay.reconnects).toBe(1);
 
     mounted.cleanup();

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { GroupedCodingPart } from "./chainGroups";
   import FolderSearchIcon from "@lucide/svelte/icons/folder-search";
+  import { useDisclosure } from "$lib/components/agents/disclosure";
   import { PopInLine } from "$lib/components/teams/postView/agentRuns";
   import ChainStep from "./ChainStep.svelte";
   import CountedLine from "./CountedLine.svelte";
@@ -15,16 +16,19 @@
     parts: ReadonlyArray<GroupedCodingPart>;
     isLast: boolean;
     shimmer: boolean;
+    disclosureKey?: string;
   }
 
-  const { parts, isLast, shimmer }: Props = $props();
+  const { parts, isLast, shimmer, disclosureKey }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
 
   const subjects = $derived(distinctExplorationSubjects(parts));
   const label = $derived(explorationGroupLabel(parts));
   const labelParts = $derived(explorationGroupLabelParts(parts));
   const shimmerActive = $derived(shimmer || isExplorationGroupOngoing(parts));
 
-  let open = $state(false);
+  const open = $derived(disclosure.intent ?? false);
 </script>
 
 {#snippet detail()}
@@ -40,7 +44,7 @@
   </ul>
 {/snippet}
 
-<ChainStep {isLast} expandable {detail} {open} onOpenChange={(next) => (open = next)}>
+<ChainStep {isLast} expandable {detail} {open} onOpenChange={disclosure.set}>
   <span
     data-activity-icon
     class="inline-flex h-5 w-4 shrink-0 items-center justify-center [&>*]:shrink-0"

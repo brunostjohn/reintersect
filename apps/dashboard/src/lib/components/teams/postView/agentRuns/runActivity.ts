@@ -1,11 +1,13 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-import type { PendingClientToolPart } from "$lib/components/agents/hooks";
+import type {
+  TranscriptPendingClientTool,
+  TranscriptSummary,
+} from "@reintersect/database/agentTranscript";
 import type { PartActivity, ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type { ChainPart, IndexedChainPart } from "$lib/components/agents/parts/types";
 import { m } from "@reintersect/copy/messages";
-import { Array, Option, pipe } from "effect";
+import { Array, Option, pipe, Schema } from "effect";
 import removeMarkdown from "remove-markdown";
-import { isPendingClientToolPart } from "$lib/components/agents/hooks";
 import {
   getChainConnectedSlugs,
   getChainQuestionCount,
@@ -44,7 +46,15 @@ export const getRunChainParts = (message: AgentUIMessage | undefined): IndexedCh
     ),
   );
 
-export const getRunFacts = (message: AgentUIMessage | undefined) => {
+interface RunSourceOptions {
+  readonly message: AgentUIMessage | undefined;
+  readonly summary: TranscriptSummary | undefined;
+}
+
+const hasStreamedParts = (message: AgentUIMessage | undefined): message is AgentUIMessage =>
+  (message?.parts ?? []).length > 0;
+
+const streamedFacts = (message: AgentUIMessage) => {
   const parts = getRunChainParts(message);
   const toolCalls = getChainToolSlugs(parts);
 
@@ -55,6 +65,22 @@ export const getRunFacts = (message: AgentUIMessage | undefined) => {
     questionCount: getChainQuestionCount(parts),
   };
 };
+
+const persistedFacts = (summary: TranscriptSummary | undefined) => {
+  const toolSlugs = Array.flatMap(summary?.facts.toolCalls ?? [], ({ slug, count }) =>
+    Array.replicate(slug, count),
+  );
+
+  return {
+    totalCalls: toolSlugs.length,
+    toolSlugs,
+    connectedSlugs: summary?.facts.connectedSlugs ?? [],
+    questionCount: summary?.facts.questionCount ?? 0,
+  };
+};
+
+export const getRunFacts = ({ message, summary }: RunSourceOptions) =>
+  hasStreamedParts(message) ? streamedFacts(message) : persistedFacts(summary);
 
 const runAnchorMs = (message: AgentUIMessage | undefined, fallbackStartedAt: number) =>
   pipe(
@@ -101,12 +127,13 @@ export const getRunTickDelayMs = ({ message, fallbackStartedAt, nowMs }: RunTick
     nowMs,
   });
 
-interface LatestActivityOptions {
-  readonly message: AgentUIMessage | undefined;
+interface ActivityLabelOptions {
   readonly entries: ToolMetadataEntry[];
   readonly metadataReady: boolean;
   readonly toolkitName?: (slug: string) => string | undefined;
 }
+
+type RunningLineOptions = ActivityLabelOptions & RunSourceOptions;
 
 const providersFor = (toolSlugs: string[], entries: ToolMetadataEntry[]) =>
   getToolProviders(
@@ -118,7 +145,7 @@ const providersFor = (toolSlugs: string[], entries: ToolMetadataEntry[]) =>
 
 const partActivity = (
   part: ChainPart,
-  { entries, metadataReady, toolkitName }: LatestActivityOptions,
+  { entries, metadataReady, toolkitName }: ActivityLabelOptions,
 ): PartActivity => {
   const codingPart = getCodingToolPart(part);
 
@@ -176,12 +203,9 @@ const SENTENCE_BREAK = /(?<=[.!?])\s+/u;
 
 const firstSentence = (text: string) => text.split(SENTENCE_BREAK)[0]?.trim() ?? text;
 
-/**
- * While a run is live the agent's own words beat a generated activity label, but only
- * while they are the newest thing it produced.
- */
-export const getLatestProgressLine = (message: AgentUIMessage | undefined) => {
-  const parts = message?.parts ?? [];
+const progressLine = (update: string) => firstSentence(removeMarkdown(update));
+
+const streamedProgressLine = (parts: AgentUIMessage["parts"]) => {
   const updateIndex = Array.findLastIndex(parts, isProgressUpdatePart);
   const chainIndex = Array.findLastIndex(
     parts,
@@ -194,30 +218,71 @@ export const getLatestProgressLine = (message: AgentUIMessage | undefined) => {
   const part = parts[updateIndex.value];
 
   return part !== undefined && isProgressUpdatePart(part)
-    ? firstSentence(removeMarkdown(progressUpdateText(part)))
+    ? progressLine(progressUpdateText(part))
     : undefined;
 };
 
-export const getLatestActivity = (options: LatestActivityOptions) =>
+const streamedActivityLine = (message: AgentUIMessage, options: ActivityLabelOptions) =>
   pipe(
-    getRunChainParts(options.message),
+    getRunChainParts(message),
     Array.findLast((indexed) => isSettledChainPart(indexed.part)),
-    Option.map(({ part }) => partActivity(part, options)),
+    Option.map(({ part }) => partActivity(part, options).label),
     Option.getOrUndefined,
   );
 
-export const getPendingClientTool = (message: AgentUIMessage | undefined) =>
-  pipe(message?.parts ?? [], Array.findFirst(isPendingClientToolPart), Option.getOrUndefined);
+const persistedProgressLine = (summary: TranscriptSummary | undefined) =>
+  pipe(
+    Option.fromNullable(summary?.latestProgress),
+    Option.filter(({ anchor }) => anchor > (summary?.latestActivity?.partIndex ?? -1)),
+    Option.map(({ update }) => progressLine(update)),
+    Option.getOrUndefined,
+  );
+
+const persistedActivityLine = (
+  summary: TranscriptSummary | undefined,
+  options: ActivityLabelOptions,
+) =>
+  pipe(
+    Option.fromNullable(summary?.latestActivity),
+    Option.map(({ preview }) => partActivity(preview as ChainPart, options).label),
+    Option.getOrUndefined,
+  );
+
+/**
+ * While a run is live the agent's own words beat a generated activity label, but only
+ * while they are the newest thing it produced.
+ */
+export const getRunningLine = ({ message, summary, ...options }: RunningLineOptions) =>
+  (hasStreamedParts(message)
+    ? (streamedProgressLine(message.parts) ?? streamedActivityLine(message, options))
+    : undefined) ??
+  persistedProgressLine(summary) ??
+  persistedActivityLine(summary, options);
+
+const ConnectionInput = Schema.Struct({ toolkitSlug: Schema.String });
+
+const QuestionsInput = Schema.Struct({
+  questions: Schema.Array(Schema.Struct({ title: Schema.String })),
+});
+
+export const getPendingConnectionSlug = (tool: TranscriptPendingClientTool | undefined) =>
+  pipe(
+    Option.fromNullable(tool),
+    Option.filter(({ type }) => type === "tool-createConnection"),
+    Option.flatMap(({ input }) => Schema.decodeUnknownOption(ConnectionInput)(input)),
+    Option.map(({ toolkitSlug }) => toolkitSlug),
+    Option.getOrUndefined,
+  );
 
 interface BlockedLineOptions {
-  readonly part: PendingClientToolPart;
+  readonly tool: TranscriptPendingClientTool;
   readonly toolkitName: string | undefined;
 }
 
-export const getBlockedLine = ({ part, toolkitName }: BlockedLineOptions) => {
-  switch (part.type) {
+export const getBlockedLine = ({ tool, toolkitName }: BlockedLineOptions) => {
+  switch (tool.type) {
     case "tool-createConnection": {
-      const slug = part.input?.toolkitSlug;
+      const slug = getPendingConnectionSlug(tool);
 
       return {
         text: m.circles_run_needs_access({ app: toolkitName ?? slug ?? m.common_labels_an_app() }),
@@ -226,7 +291,8 @@ export const getBlockedLine = ({ part, toolkitName }: BlockedLineOptions) => {
     }
     case "tool-multiChoice": {
       const title = pipe(
-        Array.head(part.input?.questions ?? []),
+        Schema.decodeUnknownOption(QuestionsInput)(tool.input),
+        Option.flatMap(({ questions }) => Array.head(questions)),
         Option.map((question) => question.title),
         Option.getOrUndefined,
       );

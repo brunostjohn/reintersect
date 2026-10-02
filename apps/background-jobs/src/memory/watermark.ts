@@ -3,6 +3,10 @@ import type { MemoryConversationEvent } from "#memory/types";
 import { createHash } from "node:crypto";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import {
+  assembleAssistantMessageRow,
+  assistantTranscriptInclude,
+} from "@reintersect/database/agentTranscript/prisma";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import {
   MEMORY_ATTACHMENT_DERIVATIVE_SELECT,
@@ -53,6 +57,7 @@ export const MEMORY_EVENT_SELECT = {
       modelProvider: true,
       triggeredById: true,
       createdAt: true,
+      ...assistantTranscriptInclude,
     },
   },
   systemEvent: { select: { id: true, kind: true, data: true, actorId: true, createdAt: true } },
@@ -63,6 +68,52 @@ export const memoryWindowHash = (events: ReadonlyArray<{ readonly id: string }>)
     .update(events.map(({ id }) => id).join("\u0000"))
     .digest("hex")
     .slice(0, WINDOW_HASH_LENGTH);
+
+interface MemoryEventQuery {
+  readonly where: Prisma.MemberAgentConversationEventWhereInput;
+  readonly orderBy: Prisma.MemberAgentConversationEventOrderByWithRelationInput[];
+  readonly take: number;
+}
+
+const loadMemoryEvents = Effect.fn("memory.watermark.events")(function* (
+  conversationId: string,
+  query: MemoryEventQuery,
+) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.memberAgentConversationEvent.findMany({
+    ...query,
+    select: MEMORY_EVENT_SELECT,
+  });
+
+  return yield* Effect.forEach(rows, ({ assistantMessage, ...event }) =>
+    Option.match(Option.fromNullable(assistantMessage), {
+      onNone: () => Effect.succeed<MemoryConversationEvent>({ ...event, assistantMessage: null }),
+      onSome: (reply) =>
+        assembleAssistantMessageRow(reply).pipe(
+          Effect.catchTag("AssistantTranscriptIncompleteError", ({ itemIds }) =>
+            Effect.logWarning("Read an assistant reply with missing item details as empty", {
+              conversationId,
+              assistantMessageId: reply.id,
+              itemIds,
+            }).pipe(Effect.as({ ...reply.message, parts: [] })),
+          ),
+          Effect.map(
+            (message): MemoryConversationEvent => ({
+              ...event,
+              assistantMessage: {
+                id: reply.id,
+                message,
+                modelProvider: reply.modelProvider,
+                triggeredById: reply.triggeredById,
+                createdAt: reply.createdAt,
+              },
+            }),
+          ),
+        ),
+    }),
+  );
+});
 
 const retractRemovedEvents = Effect.fn("memory.watermark.retract")(function* (
   conversationId: string,
@@ -83,7 +134,7 @@ const retractRemovedEvents = Effect.fn("memory.watermark.retract")(function* (
   if (Array.isEmptyReadonlyArray(recordedIds)) return;
 
   const surviving = yield* db.memberAgentConversationEvent.findMany({
-    where: { conversationId, id: { in: [...recordedIds] } },
+    where: { conversationId, parentId: null, id: { in: [...recordedIds] } },
     select: { id: true },
   });
   const survivingIds = HashSet.fromIterable(surviving.map(({ id }) => id));
@@ -116,6 +167,7 @@ const rewindForDrift = Effect.fn("memory.watermark.drift")(function* ({
     .findFirst({
       where: {
         conversationId,
+        parentId: null,
         sortPath: { lte: lastExtractedSortPath },
         userMessage: { updatedAt: { gt: lastExtractedAt, lte: cutoff } },
       },
@@ -134,7 +186,7 @@ const rewindForDrift = Effect.fn("memory.watermark.drift")(function* ({
 
   const predecessor = yield* db.memberAgentConversationEvent
     .findFirst({
-      where: { conversationId, sortPath: { lt: drifted.value.sortPath } },
+      where: { conversationId, parentId: null, sortPath: { lt: drifted.value.sortPath } },
       orderBy: [{ sortPath: "desc" }, { id: "desc" }],
       select: { sortPath: true },
     })
@@ -147,7 +199,6 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
   conversationId: string,
   cutoff?: Date,
 ) {
-  const db = yield* PrismaService;
   const agentMemory = yield* AgentMemory;
 
   const readAt = cutoff ?? new Date(yield* Clock.currentTimeMillis);
@@ -174,23 +225,24 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
             { systemEvent: { createdAt: { lte: cutoff } } },
           ],
         };
-  const events = yield* db.memberAgentConversationEvent.findMany({
-    where: { conversationId, ...bounded, ...(after === null ? {} : { sortPath: { gt: after } }) },
+  const events = yield* loadMemoryEvents(conversationId, {
+    where: {
+      conversationId,
+      parentId: null,
+      ...bounded,
+      ...(after === null ? {} : { sortPath: { gt: after } }),
+    },
     orderBy: [{ sortPath: "asc" }, { id: "asc" }],
     take: MEMORY_WINDOW_MAX_EVENTS,
-    select: MEMORY_EVENT_SELECT,
   });
   const priorEvents = yield* Option.match(Option.fromNullable(after), {
     onNone: () => Effect.succeed(Array.empty<MemoryConversationEvent>()),
     onSome: (sortPath) =>
-      db.memberAgentConversationEvent
-        .findMany({
-          where: { conversationId, ...bounded, sortPath: { lte: sortPath } },
-          orderBy: [{ sortPath: "desc" }, { id: "desc" }],
-          take: MEMORY_PRIOR_TAIL_EVENTS,
-          select: MEMORY_EVENT_SELECT,
-        })
-        .pipe(Effect.map((rows) => Array.reverse(rows as ReadonlyArray<MemoryConversationEvent>))),
+      loadMemoryEvents(conversationId, {
+        where: { conversationId, parentId: null, ...bounded, sortPath: { lte: sortPath } },
+        orderBy: [{ sortPath: "desc" }, { id: "desc" }],
+        take: MEMORY_PRIOR_TAIL_EVENTS,
+      }).pipe(Effect.map(Array.reverse)),
   });
   const windowHash = memoryWindowHash(events);
   const rewound = after !== expectedSortPath;
@@ -203,7 +255,7 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
 
   return {
     atEventCap: events.length === MEMORY_WINDOW_MAX_EVENTS,
-    events: events as ReadonlyArray<MemoryConversationEvent>,
+    events,
     expectedSortPath,
     priorEvents,
     readAt,

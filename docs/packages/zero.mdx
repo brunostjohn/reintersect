@@ -507,7 +507,8 @@ index's own access filter.
 
 `queries.ai.conversationsForPost({ postId, teamId })` lists a post's execute conversations for the
 viewer (owner or circle grant), newest first, capped at `EXECUTE_CONVERSATIONS_FOR_POST_LIMIT`, with
-the owner's profile and the last assistant message. Both ids are literal-pinned so the post and team
+the owner's profile and the last assistant message, whose `transcriptSummary` column carries the
+run's outcome and progress without any items or details. Both ids are literal-pinned so the post and team
 `whereExists` gates stay scalar; the share `exists` branches inside `accessibleAgentConversation`
 remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConversations` leg on
 `posts.thisPost` and the circle feed queries, capped at `EXECUTE_CONVERSATIONS_CHIP_LIMIT` for the
@@ -573,14 +574,88 @@ with `flip: false`. Its embedded conversation carries read/mute/initiation state
 raw member grant and one raw circle grant, sufficient for the shared icon. It does not hydrate
 owner or share profiles. The full list and lazy sharing dialog retain their detailed queries.
 
-`AGENT_CONVERSATION_EVENTS_PAGE_SIZE` is 30. Destination loading and transcript prefetching
-both use `getInitialAgentConversationEventPageQuery`, preserving the exact query identity.
-The same page-size constant also controls subsequent transcript pages. The virtual list limits
+`AGENT_CONVERSATION_EVENTS_PAGE_SIZE` is 60. `getAgentConversationOpenQueries({ conversationId,
+initiatedFromPostId, copiedFromId })` returns every query an opened chat mounts on its first frame:
+`conversation`, the root-only `rootMessages` window, the `firstEventPage` the virtual list boots
+from, `queuedMessages`, the side panel's `panelTabs`, and, when the conversation has an origin, the
+header chips' `startedFromPost` and `copiedFrom`. `ConversationRecord`, `useConversationQueue` and
+`ConversationPanelState` read their queries from it, and every conversation prefetch warms its
+members, so a warmed chat opens from cache under the same query hashes. The list's own
+`getAgentConversationEventPageQuery` boot page (`limit` 60, `start: null`, `dir: "backward"`) equals
+`firstEventPage`. Add a query to this set when the opened chat starts mounting it on first render.
+The same page-size constant also controls subsequent transcript pages. The page counts rows, not
+turns: an assistant turn is a small head row followed by several segment rows. The virtual list limits
 mounted messages independently of this data window, and completed reasoning chains default to collapsed.
 Keep enough history in each page for short messages and collapsed chains: the shared pager starts
 lookahead at the greater of 2.5 viewports or 2,000 pixels, so five-event pages can require repeated
 fetches to fill that window. Intent-owned prefetching avoids loading transcripts for every sidebar
 conversation; page size does not need to serve as that fan-out limit.
+
+### Agent transcript tiers
+
+The dashboard reads an agent transcript in three tiers; the row model is in
+[Agent transcript tiers](/packages/database#agent-transcript-tiers). Every query below scopes through
+`accessibleAgentConversationEvents` or the same literal-pinned
+`accessibleAgentConversationById(ctx, conversationId)` scalar, so a share grantee sees what the
+owner sees and a bystander gets no rows. They add no scalar claims of their own.
+
+- `queries.ai.conversationEvents` pages the list rows flat by `sortPath`: top-level user, assistant
+  turn and `compaction` events, plus every segment child event (`assistantSegmentId IS NOT NULL`).
+  A child's `sortPath` is its turn's path plus a ULID, so children interleave directly after their
+  turn. `withEventMessageRelated` relates each child's `assistantSegment` (tier 1: kind,
+  completion, the full part for text and data segments, the chain summary), and the segment relates
+  its own `assistantMessage` through the same `withAssistantMessageRelated` a root assistant event
+  uses: the viewer's feedback, attachments with their uploads, reactions and `triggeredBy`, on top
+  of the message row's own columns such as `transcriptSummary`. `TurnFooterRow` falls back to that
+  relation when its turn is outside the root window below, so an older turn's footer still shows its
+  attachments and reactions. Neither relation loads items or details.
+- `queries.ai.conversationMessages` returns the top-level events only (`parentId IS NULL`): user,
+  assistant and `compaction` rows with the same relations. `ConversationRecord`
+  (`conversation/conversationRecord.svelte.ts`) reads it as the conversation's root rows: they feed
+  `ConversationTurns`, the chat skeletons the session seeds and resumes from, the resume target and
+  persisted-step state, and the compaction flags (`isCompacting`, `latestTurnCompacted`,
+  `hasUncompactedHistory`), none of which can rely on a 60-row page that may hold nothing but one
+  turn's segments. `getInitialAgentConversationMessagesQuery` windows the latest
+  `AGENT_CONVERSATION_MESSAGES_LIMIT` (200) roots, newest first.
+- `queries.ai.chainItems({ conversationId, segmentId })` returns tier 2, the visible
+  (`hidden = false`) slim item previews of one chain, ordered by `partIndex`. It runs only while a
+  chain disclosure is open or intended.
+- `queries.ai.chainItemDetail({ conversationId, itemId })` returns tier 3, the full original part of
+  one item, as a singular query.
+- `queries.ai.turnTextSegments({ conversationId, messageId })` returns one turn's `text` segments
+  ordered by `anchor`. The footer's copy action prefetches it on copy intent. A click copies at once
+  from the list's loaded rows when they hold the turn's head and footer; otherwise it runs the query
+  to completion, gives up waiting after three seconds, and takes Zero's local result instead, so a
+  disconnected client fails the copy rather than leaving it busy.
+
+Build every one of these through its builder in `src/queries/index.ts`:
+`getAgentConversationOpenQueries`, `getInitialAgentConversationEventPageQuery`,
+`getAgentConversationEventPageQuery`,
+`getInitialAgentConversationMessagesQuery`, `getAgentChainItemsQuery`,
+`getAgentChainItemDetailQuery` and `getAgentTurnTextSegmentsQuery`. The builders rebuild the
+arguments in a fixed order, so an open query and its prefetch share one query hash.
+`queries.ai.conversationEventByMessageId` still resolves the turn event itself: a child event carries
+only `assistantSegmentId`, and `assistantMessageId` is unique per event.
+
+The mutators write the tiers through `src/mutations/ai/transcript.ts`, and
+`@reintersect/zero/mutations` exports its first two helpers:
+
+- `assistantMessageColumns({ message: { id, metadata }, rows })` builds the assistant message
+  row's transcript columns from `TranscriptRows`: the `{ id, role: "assistant", parts: [], metadata }`
+  shell, `persistedSteps`, `persistedParts`, `transcriptSummary` and `schemaVersion`.
+- `upsertTranscriptRows({ rows, now })` upserts the segments (stamped `createdAt` and `updatedAt`
+  with `now`), their child events, the items and the details inside the current transaction.
+- `deleteTurnTranscript({ eventId, messageId })` stays internal. `regenerateAssistantMessage` and
+  `editUserMessage` call it before deleting an assistant turn. On the server it deletes only the
+  turn's items and segments and lets the foreign-key cascades remove their details and child events.
+  The client has no cascades, so there it deletes the details, items, child events and segments
+  explicitly.
+
+`pendingAssistantTurn` (in `generation.ts`, also exported) pairs `pendingTurnRows` with
+`assistantMessageColumns` for a new reply placeholder. `startGeneration`, `executePost`,
+`sendQueuedMessageNow` and the backend overrides of `startGeneration` and `sendQueuedMessageNow`
+write it. Circle agent chat answers and the backend conversation copy use the two exported helpers
+directly.
 
 ### Queued message attachments
 

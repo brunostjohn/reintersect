@@ -1,9 +1,8 @@
-import {
-  type AgentErrorData,
-  type AgentUIMessage,
-  isAgentErrorPart,
-} from "@reintersect/background-jobs/ai";
+import type { AgentErrorData } from "@reintersect/background-jobs/ai";
+import type { LiveTrailing } from "$lib/components/agents/live";
+import type { RootEvent } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { Array } from "effect";
 
 export type TransportErrorReason =
   | "simulated"
@@ -38,25 +37,20 @@ interface VisibleChatErrorOptions {
 }
 
 interface LandedReplyOptions {
-  trailing: AgentUIMessage | undefined;
-  uiMessages: readonly AgentUIMessage[];
+  trailing: LiveTrailing | undefined;
+  rootEvents: readonly RootEvent[];
 }
 
 // i18n-ignore: matches the AI SDK's generic stream error message, never rendered
 const GENERIC_STREAM_ERROR_TEXT = "An error occurred.";
 
-const isSettledReply = (message: AgentUIMessage) =>
-  message.metadata?.timing?.finishedAt !== undefined ||
-  message.parts.some((part) => isAgentErrorPart(part) && part.data.phase === "failed");
-
-export const hasLandedReply = ({ trailing, uiMessages }: LandedReplyOptions) => {
-  if (trailing?.role !== "assistant") return false;
-  if (isSettledReply(trailing)) return true;
-
-  const persisted = uiMessages.find(({ id }) => id === trailing.id);
-
-  return persisted !== undefined && isSettledReply(persisted);
-};
+export const hasLandedReply = ({ trailing, rootEvents }: LandedReplyOptions) =>
+  trailing?.role === "assistant" &&
+  Array.some(
+    rootEvents,
+    ({ assistantMessage }) =>
+      assistantMessage?.id === trailing.id && assistantMessage.completedAt != null,
+  );
 
 export const isNetworkError = (error: Error) =>
   error instanceof TypeError && /fetch|network|load failed/i.test(error.message);

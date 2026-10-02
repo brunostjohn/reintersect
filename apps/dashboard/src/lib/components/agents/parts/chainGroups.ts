@@ -1,4 +1,5 @@
-import type { CodingToolName, CodingToolPart, FileChange } from "./codingActivity";
+import type { CodingToolName, CodingToolPart } from "./codingActivity";
+import type { FileChangeEntry } from "./codingFileChanges";
 import type { ChainPart, IndexedChainPart } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
@@ -64,8 +65,9 @@ export type ChainRenderItem =
   | BrowserGroupItem;
 
 export interface PooledFileChange {
-  change: FileChange;
+  change: FileChangeEntry;
   operation: CodingToolName;
+  partIndex: number;
 }
 
 export interface CountedLabelParts {
@@ -256,14 +258,14 @@ export const readGroupLabel = (parts: ReadonlyArray<GroupedCodingPart>) =>
   countedLabel(readGroupLabelParts(parts));
 
 export const pooledFileChanges = (parts: ReadonlyArray<GroupedCodingPart>): PooledFileChange[] =>
-  parts.flatMap(({ codingPart }) => {
+  parts.flatMap(({ codingPart, partIndex }) => {
     const output = getFileChangeOutput(codingPart);
 
     if (!output) return [];
 
     const operation = getCodingToolName(codingPart);
 
-    return output.changes.map((change) => ({ change, operation }));
+    return output.changes.map((change) => ({ change, operation, partIndex }));
   });
 
 export const pooledLineTotals = (changes: ReadonlyArray<PooledFileChange>) =>

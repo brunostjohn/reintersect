@@ -96,6 +96,7 @@ import {
   PrivateConversationToolkitLive,
 } from "#ai/tools/reintersectToolkit";
 import { AssetViewContext } from "#ai/tools/viewAsset";
+import { makeTranscriptWriter, stampStreamCursors } from "#ai/transcript/index";
 import {
   parkAgentTaskContinuations,
   promoteForegroundCommandTasks,
@@ -111,7 +112,6 @@ import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { loadAgentTurnContext } from "./agentTurnContext";
 import { assistantResponseSummary } from "./assistantResponseSummary";
 import { definitionOnly, withTrailingCacheBreakpoint } from "./cacheBreakpoints";
-import { makeAssistantCheckpoints } from "./checkpointAssistantResponse";
 import { clientTools } from "./clientTools";
 import { lookupEmojiModelOutput } from "./lookupEmojiModelOutput";
 import {
@@ -219,6 +219,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     replyMessageId,
     startedAt: replyStartedAt,
     seedMessage,
+    seed,
   } = yield* prepareReplyMessage({
     chatId,
     memberId,
@@ -624,7 +625,9 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     providerOptions,
   };
 
-  const checkpoints = yield* makeAssistantCheckpoints({ chatId, streamId });
+  const transcript = yield* makeTranscriptWriter({ conversationId: chatId, streamId });
+
+  yield* Effect.when(transcript.reopen(replyMessageId), () => seedMessage !== undefined);
 
   const openModelStream = (attempt: number) =>
     Effect.gen(function* () {
@@ -820,14 +823,13 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
       return splitSteerSegments(sanitized, {
         chatId,
-        memberId,
         modelProvider,
         modelId,
         reasoningEffort: reasoningEffortToUse,
         boundary,
         currentReplyMessageId,
         seedMessage,
-        beforePersist: checkpoints.flush,
+        writer: transcript,
       }).pipe(Stream.provideContext(turnRuntime.context));
     });
 
@@ -885,22 +887,19 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         ),
         Effect.provideService(Scope.Scope, scope),
       ),
-    onStepEnd: (event) => checkpoints.onStep(event.responseMessage),
+    onStepEnd: (event) => transcript.step(event.responseMessage),
     onEnd: ({ responseMessage }) => {
       const summary = assistantResponseSummary(responseMessage);
 
       return setAiTraceOutput(summary.output, { error: summary.error }).pipe(
         Effect.zipRight(Ref.set(turnResult, turnResultOf(responseMessage))),
-        Effect.zipRight(checkpoints.flush),
         Effect.zipRight(
           persistAssistantResponse({
             chatId,
             streamId,
             memberId,
-            modelProvider,
-            modelId,
-            reasoningEffort: reasoningEffortToUse,
             responseMessage,
+            writer: transcript,
           }),
         ),
         Effect.tapError((error) =>
@@ -940,7 +939,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 
   const oneShot = redis.oneShot(streamId);
 
-  const resumableStream = yield* resumable.create(stream, streamId);
+  const resumableStream = yield* resumable.create(stampStreamCursors({ stream, seed }), streamId);
 
   yield* oneShot.send;
 

@@ -1,12 +1,16 @@
 import type { PartByType } from "./types";
+import { REASONING_TEXT } from "@reintersect/database/agentFixtures";
 import { describe, expect, it } from "vitest";
 import {
   getReasoningActivity,
   getReasoningDetail,
+  getReasoningFlags,
   getReasoningHeading,
+  getReasoningRunActivity,
   splitReasoningSentences,
   startsWithReasoningHeading,
 } from "./reasoningActivity";
+import { reasoningPreviewFixture } from "./reasoningFixtures";
 import { ongoingLabel, settledLabel } from "./sentence";
 
 const SUMMARY =
@@ -23,6 +27,14 @@ const reasoningPart = (
   text: string,
   state: "streaming" | "done" = "done",
 ): PartByType<"reasoning"> => ({ type: "reasoning", state, text });
+
+const SHAPE_CASES = Object.entries(REASONING_TEXT).flatMap(([shape, text]) =>
+  (["streaming", "done"] as const).map((state) => ({
+    shape,
+    state,
+    part: reasoningPart(text, state),
+  })),
+);
 
 describe("getReasoningHeading", () => {
   it("reads a closed heading and one whose stars have not closed yet", () => {
@@ -204,6 +216,68 @@ describe("getReasoningActivity with a duration", () => {
     expect(getReasoningActivity(reasoningPart("", "done"), "3s")).toEqual({
       icon: BRAIN,
       label: "Thought for 3s.",
+    });
+  });
+});
+
+describe("getReasoningFlags", () => {
+  it("reads the heading, emptiness and body of a full part from its text", () => {
+    expect(getReasoningFlags(reasoningPart("**Planning the retry ladder**"))).toEqual({
+      headed: true,
+      empty: false,
+      hasDetail: false,
+    });
+    expect(getReasoningFlags(reasoningPart(CODEX_TEXT))).toEqual({
+      headed: true,
+      empty: false,
+      hasDetail: true,
+    });
+    expect(getReasoningFlags(reasoningPart("**The retry ladder**\n   \n"))).toEqual({
+      headed: true,
+      empty: false,
+      hasDetail: false,
+    });
+    expect(getReasoningFlags(reasoningPart(SUMMARY))).toEqual({
+      headed: false,
+      empty: false,
+      hasDetail: true,
+    });
+    expect(getReasoningFlags(reasoningPart(" \n "))).toEqual({
+      headed: false,
+      empty: true,
+      hasDetail: false,
+    });
+  });
+
+  it.each(SHAPE_CASES)("agrees with the $shape $state preview", ({ part }) => {
+    expect(getReasoningFlags(reasoningPreviewFixture(part))).toEqual(getReasoningFlags(part));
+  });
+});
+
+describe("getReasoningActivity from a preview", () => {
+  it.each(SHAPE_CASES)("labels the $shape $state preview like its full part", ({ part }) => {
+    const preview = reasoningPreviewFixture(part);
+
+    expect(getReasoningActivity(preview)).toEqual(getReasoningActivity(part));
+    expect(getReasoningActivity(preview, "24s")).toEqual(getReasoningActivity(part, "24s"));
+  });
+});
+
+describe("getReasoningRunActivity", () => {
+  it("reads adjacent headingless thoughts as one open thought while the last still streams", () => {
+    const run = [reasoningPart(SUMMARY), reasoningPart(BODY, "streaming")] as const;
+
+    expect(getReasoningRunActivity(run)).toEqual({ icon: BRAIN, label: ongoingLabel("Thinking") });
+    expect(getReasoningRunActivity(run, "12s")).toEqual({
+      icon: BRAIN,
+      label: "Thinking… (12s)",
+    });
+  });
+
+  it("settles a finished run on the time it took", () => {
+    expect(getReasoningRunActivity([reasoningPart(SUMMARY), reasoningPart(BODY)], "24s")).toEqual({
+      icon: BRAIN,
+      label: "Thought for 24s.",
     });
   });
 });

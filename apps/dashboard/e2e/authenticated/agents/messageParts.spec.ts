@@ -1,12 +1,12 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { AGENT_KITCHEN_SINK_MANIFEST } from "@reintersect/database/agentFixtures";
 import { seededTest as test } from "$e2e/fixtures";
+import { agentTurnRows, openAgentChain } from "$e2e/fixtures/agentTurns";
 import {
   AGENT_KITCHEN_SINK_URL,
   expectNoBoundary,
   interceptPicsum,
   settleSurface,
-  waitForHydratedTarget,
   waitForPermalinkLanding,
 } from "$e2e/fixtures/virtualLists";
 import { titlePattern } from "./helpers";
@@ -27,12 +27,12 @@ const openVariant = async (page: Page, variant: ManifestVariant) => {
   await page.goto(`${AGENT_KITCHEN_SINK_URL}${variant.permalink}`, { waitUntil: "load" });
   await waitForPermalinkLanding(page);
   await settleSurface(page);
+  await expect(page.locator("[data-permalink-target]")).toHaveAttribute(
+    "data-vrow-key",
+    variant.id,
+  );
 
-  return waitForHydratedTarget(page);
-};
-
-const expandChain = async (target: Locator) => {
-  await target.locator('button[aria-expanded="false"]').first().click();
+  return agentTurnRows(page, variant.id);
 };
 
 const ACTIVITY_GROUPS = [
@@ -47,42 +47,42 @@ test("renders real content for each seeded kitchen sink group", async ({
 }) => {
   await interceptPicsum(adminContext);
 
-  const reasoningRow = await openVariant(adminPage, firstAssistantVariant("reasoning"));
+  const reasoningTurn = await openVariant(adminPage, firstAssistantVariant("reasoning"));
   await expect(adminPage).toHaveTitle(titlePattern("Agent render kitchen sink"));
-  await expect(reasoningRow.getByText("Reasoning shape").first()).toBeVisible();
-  await expandChain(reasoningRow);
-  await expect(reasoningRow.locator("[data-part-activity]").first()).toBeVisible();
-  await expect(reasoningRow.locator("[data-activity-icon]").first()).toBeVisible();
+  await expect(reasoningTurn.getByText("Reasoning shape").first()).toBeVisible();
+  const reasoningChain = await openAgentChain(reasoningTurn);
+  await expect(reasoningChain.locator("[data-part-activity]").first()).toBeVisible();
+  await expect(reasoningChain.locator("[data-activity-icon]").first()).toBeVisible();
 
   for (const { group, anchor } of ACTIVITY_GROUPS) {
-    const row = await openVariant(adminPage, firstAssistantVariant(group));
+    const turn = await openVariant(adminPage, firstAssistantVariant(group));
 
-    await expect(row.getByText(anchor).first()).toBeVisible();
-    await expandChain(row);
-    await expect(row.locator("[data-activity-icon]").first()).toBeVisible();
+    await expect(turn.getByText(anchor).first()).toBeVisible();
+    const chain = await openAgentChain(turn);
+    await expect(chain.locator("[data-activity-icon]").first()).toBeVisible();
   }
 
-  const failedRow = await openVariant(adminPage, firstAssistantVariant("error"));
-  await expect(failedRow.getByTestId("agent-error-card")).toBeVisible();
+  const failedTurn = await openVariant(adminPage, firstAssistantVariant("error"));
+  await expect(failedTurn.getByTestId("agent-error-card")).toBeVisible();
 
-  const recoveredRow = await openVariant(
+  const recoveredTurn = await openVariant(
     adminPage,
     findVariant(
       "recovered error",
       (variant) => variant.group === "error" && variant.name.endsWith(".recovered"),
     ),
   );
-  await expect(recoveredRow.getByTestId("agent-error-recovered")).toBeVisible();
-  await expect(recoveredRow.getByTestId("agent-error-recovered")).toContainText("Recovered.");
+  await expect(recoveredTurn.getByTestId("agent-error-recovered")).toBeVisible();
+  await expect(recoveredTurn.getByTestId("agent-error-recovered")).toContainText("Recovered.");
 
-  const markdownRow = await openVariant(
+  const markdownTurn = await openVariant(
     adminPage,
     findVariant(
       "markdown code",
       (variant) => variant.group === "markdown" && variant.name.includes("code"),
     ),
   );
-  await expect(markdownRow.locator("pre").first()).toBeVisible();
+  await expect(markdownTurn.locator("pre").first()).toBeVisible();
 
   await expectNoBoundary(adminPage);
 });

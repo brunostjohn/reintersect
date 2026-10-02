@@ -12,6 +12,7 @@
     ConversationMobileTopbar,
     ConversationTopbar,
   } from "$lib/components/agents/conversation";
+  import { provideConversationDisclosure } from "$lib/components/agents/disclosure";
   import { useConversationAttention } from "$lib/components/agents/hooks";
   import { setComposerSendContext } from "$lib/components/agents/mdx/composerSendContext";
   import {
@@ -68,6 +69,7 @@
   });
 
   setComposerSendContext(core.composerSend);
+  provideConversationDisclosure(() => core.conversationId);
 
   const panel = new ConversationPanelState({
     conversationId: () => core.conversationId,

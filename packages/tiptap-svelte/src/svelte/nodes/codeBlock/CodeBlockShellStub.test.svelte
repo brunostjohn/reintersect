@@ -9,12 +9,19 @@
     copyText: () => string;
     onLanguageChange?: (language: string | null) => void;
     forceExpand: boolean;
+    expanded?: boolean;
+    onExpandedChange?: (expanded: boolean) => void;
     children: Snippet;
   }
 
-  const { forceExpand, children }: Props = $props();
+  const { forceExpand, expanded, onExpandedChange, children }: Props = $props();
 </script>
 
-<div data-testid="code-block-shell" data-force-expand={forceExpand}>
+<div data-testid="code-block-shell" data-force-expand={forceExpand} data-expanded={expanded}>
+  <button
+    type="button"
+    data-testid="code-block-shell-toggle"
+    onclick={() => onExpandedChange?.(!expanded)}
+  ></button>
   {@render children()}
 </div>

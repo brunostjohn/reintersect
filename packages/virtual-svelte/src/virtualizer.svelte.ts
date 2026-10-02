@@ -279,6 +279,15 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
     this.#bridge.guard(() => instance.measureElement(node));
   }
 
+  remeasureElement(node: TItemElement) {
+    const instance = this.#instance;
+    if (instance === null || !node.isConnected) return;
+
+    const element = node as unknown as HTMLElement;
+    const size = instance.options.horizontal ? element.offsetWidth : element.offsetHeight;
+    instance.resizeItem(instance.indexFromElement(node), size);
+  }
+
   dropStaleKey(key: VirtualKey, node: TItemElement) {
     const instance = this.#instance;
     if (instance === null) return;

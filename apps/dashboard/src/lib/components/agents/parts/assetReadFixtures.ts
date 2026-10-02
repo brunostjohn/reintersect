@@ -5,6 +5,13 @@ interface Range {
   label?: string;
   from: number;
   to: number;
+  rows?: { from: number; to: number };
+}
+
+interface VideoSpan {
+  fromMs: number;
+  toMs?: number;
+  durationMs?: number;
 }
 
 export interface ViewAssetFixtureOptions {
@@ -13,6 +20,7 @@ export interface ViewAssetFixtureOptions {
   range?: Range;
   delivery?: "native" | "text" | "outline";
   pageCount?: number;
+  video?: VideoSpan;
   state?: "output-available" | "input-available" | "output-error";
 }
 
@@ -24,6 +32,7 @@ export const viewAssetFixture = ({
   range,
   delivery = "text",
   pageCount,
+  video,
   state = "output-available",
 }: ViewAssetFixtureOptions) =>
   chainPart({
@@ -35,11 +44,12 @@ export const viewAssetFixture = ({
       output: {
         assetId,
         fileName,
-        mediaCategory: "pdf",
+        mediaCategory: video === undefined ? "pdf" : "video",
         fileSize: 1024,
         delivery,
         pageCount,
         range,
+        video,
         url: "https://app.reintersect.com",
       },
     }),

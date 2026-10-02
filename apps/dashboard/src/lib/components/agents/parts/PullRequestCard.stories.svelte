@@ -1,6 +1,15 @@
 <script module lang="ts">
-  import type { PullRequestOutput, PullRequestStatusOutput } from "./codingActivity";
+  import type {
+    CodingToolPart,
+    PullRequestOutput,
+    PullRequestStatusOutput,
+  } from "./codingActivity";
+  import type { ChainPart } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import ChainItemDetailPlayground from "./ChainItemDetailPlayground.svelte";
+  import CodingToolActivity from "./CodingToolActivity.svelte";
+  import { previewOf } from "./chainPreviewFixtures";
+  import { getCodingToolPart } from "./codingActivity";
   import PullRequestCard from "./PullRequestCard.svelte";
 
   const { Story } = defineMeta({
@@ -67,6 +76,35 @@
     note: "Older parts carry no author, so the title keeps the whole row.",
     pullRequest: pullRequest(),
   };
+
+  interface ScopedFixture {
+    label: string;
+    part: CodingToolPart;
+  }
+
+  const SCOPED: ReadonlyArray<ScopedFixture> = [
+    {
+      label: "Draft pull request",
+      part: {
+        type: "tool-SubmitDraftPullRequest",
+        state: "output-available",
+        toolCallId: "pull-request-story",
+        output: APP.pullRequest,
+      },
+    },
+    {
+      label: "Checked pull request",
+      part: {
+        type: "tool-CheckPullRequest",
+        state: "output-available",
+        toolCallId: "pull-request-status-story",
+        output: PERSON.status,
+      },
+    },
+  ];
+
+  const previewPart = (part: CodingToolPart) =>
+    getCodingToolPart(previewOf(part as unknown as ChainPart)) ?? part;
 </script>
 
 {#snippet card(entry: PullRequestFixture)}
@@ -86,4 +124,34 @@
       {@render card(INITIAL)}
     </div>
   </main>
+</Story>
+
+{#snippet scoped(note: string)}
+  <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <h1 class="text-foreground mb-2 text-base font-medium">Pull request card from a preview</h1>
+      <p class="text-muted-foreground mb-6 text-xs leading-5">{note}</p>
+      {#each SCOPED as entry (entry.label)}
+        <section class="mb-8">
+          <h2 class="text-foreground mb-2 text-xs font-medium tracking-wide uppercase">
+            {entry.label}
+          </h2>
+          <ChainItemDetailPlayground detail="loading">
+            <CodingToolActivity
+              part={previewPart(entry.part)}
+              partIndex={0}
+              isLast
+              shimmer={false}
+            />
+          </ChainItemDetailPlayground>
+        </section>
+      {/each}
+    </div>
+  </main>
+{/snippet}
+
+<Story name="Preview">
+  {@render scoped(
+    "The preview carries the author, state, check counts and the failing checks, so each card opens straight away and never asks for its detail, even while the detail would still be loading.",
+  )}
 </Story>

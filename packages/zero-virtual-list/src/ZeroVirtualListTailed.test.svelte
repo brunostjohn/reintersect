@@ -11,9 +11,21 @@
     endInset?: number;
     pageSize?: number;
     itemSize?: number;
+    compareRows?: (a: Row, b: Row) => number;
+    isTailRowRetired?: (row: Row) => boolean;
+    estimateRowSize?: (row: Row) => number;
   }
 
-  const { scroller, tailRows, endInset, pageSize = 10, itemSize = 24 }: Props = $props();
+  const {
+    scroller,
+    tailRows,
+    endInset,
+    pageSize = 10,
+    itemSize = 24,
+    compareRows,
+    isTailRowRetired,
+    estimateRowSize,
+  }: Props = $props();
 
   let controller = $state.raw<ZeroVirtualListController<Row>>();
   const readers = new Map<string, () => Row>();
@@ -43,6 +55,9 @@
   })}
   toStartRow={(row) => ({ id: row.id, createdAt: row.createdAt })}
   getRowKey={(row) => row.id}
+  {compareRows}
+  {isTailRowRetired}
+  {estimateRowSize}
   listContextParams={{ list: "tailed-harness" }}
   listDir="forward"
   initialAnchor="end"

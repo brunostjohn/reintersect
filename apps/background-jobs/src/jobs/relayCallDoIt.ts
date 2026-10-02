@@ -1,5 +1,10 @@
 import type { CallDoItWire } from "@reintersect/effect/schema";
+import type { TextUIPart } from "ai";
 import { EXECUTE_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
+import {
+  assistantTextInclude,
+  assistantTextParts,
+} from "@reintersect/database/agentTranscript/prisma";
 import { readDoIts, shareDoIt, updateDoIt } from "@reintersect/effect/calls";
 import { ExecuteSystemEventDataSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -9,24 +14,15 @@ import { RELAY_CALL_DO_IT_JOB_ID } from "#services/callDoItScheduling";
 
 export const CALL_DO_IT_SUMMARY_MAX_CHARS = 280;
 
-const StoredMessage = Schema.Struct({ parts: Schema.Array(Schema.Unknown) });
-
-const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String });
-
-const decodeStoredMessage = Schema.decodeUnknownOption(StoredMessage);
-
-const decodeTextPart = Schema.decodeUnknownOption(TextPart);
-
 const decodeExecuteData = Schema.decodeUnknownOption(ExecuteSystemEventDataSchema);
 
-export const callDoItSummary = (message: unknown) =>
+export const callDoItSummary = (parts: ReadonlyArray<TextUIPart>) =>
   pipe(
-    decodeStoredMessage(message),
-    Option.map(({ parts }) =>
-      Array.filterMap(parts, (part) => Option.map(decodeTextPart(part), ({ text }) => text)),
-    ),
-    Option.map((texts) => texts.join(" ").replace(/\s+/g, " ").trim()),
-    Option.filter((summary) => summary.length > 0),
+    Array.map(parts, ({ text }) => text)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    Option.liftPredicate((summary) => summary.length > 0),
     Option.map((summary) => summary.slice(0, CALL_DO_IT_SUMMARY_MAX_CHARS)),
   );
 
@@ -86,10 +82,10 @@ export const RelayCallDoIt = createJob({
 
     const message = yield* db.memberAgentConversationAssistantMessage.findFirst({
       where: { id: assistantMessageId, conversationId },
-      select: { message: true },
+      select: assistantTextInclude,
     });
-    const summary = Option.flatMap(Option.fromNullable(message), ({ message: stored }) =>
-      callDoItSummary(stored),
+    const summary = Option.flatMap(Option.fromNullable(message), (row) =>
+      callDoItSummary(assistantTextParts(row)),
     );
     const outcome = finishedAs(event.conversation.hasError, summary);
     const finishedAt = new Date(yield* Clock.currentTimeMillis);

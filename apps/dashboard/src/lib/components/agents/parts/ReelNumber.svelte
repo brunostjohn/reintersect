@@ -37,6 +37,7 @@
 
   const writeOffset = ({ strip, offset, jump }: OffsetWrite) => {
     strip.style.setProperty("--reel-run-dur", jump ? "0ms" : "var(--reel-dur)");
+    strip.style.willChange = jump ? "" : "transform";
     if (jump) strip.style.setProperty("--reel-run-delay", "0ms");
     strip.style.transform = `translateY(calc(var(--reel-cell) * ${-offset}))`;
   };
@@ -163,7 +164,6 @@
 
   .t-reel-strip {
     display: block;
-    will-change: transform;
     transition:
       transform var(--reel-run-dur, 0ms) var(--reel-ease) var(--reel-run-delay, 0ms),
       opacity var(--reel-run-dur, 0ms) linear;

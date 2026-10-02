@@ -92,8 +92,14 @@ const mountTarget = (options?: {
       permalinkID: options?.permalinkID ?? (() => null),
       initialSeed: options?.seed ?? null,
       lander,
-      centerTargetOf: (index) => index * 100 - 50,
-      offsetTargetOf: (index, offset) => index * 100 + offset,
+      centerTargetOf: (key) => {
+        const index = run.indexOfKey(key);
+        return index === undefined ? null : index * 100 - 50;
+      },
+      offsetTargetOf: (key, offset) => {
+        const index = run.indexOfKey(key);
+        return index === undefined ? null : index * 100 + offset;
+      },
     });
   });
   flushSync();

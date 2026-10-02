@@ -1,7 +1,13 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { RenderedMemoryEntry } from "#memory/types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { PrismaService } from "@reintersect/database";
+import { PrismaClientService, PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, TestClock } from "effect";
@@ -21,6 +27,18 @@ const EDITED_AT = new Date("2026-09-14T10:00:00.000Z");
 const MODEL_RETURNED_AT = new Date("2026-09-14T11:00:00.000Z");
 
 const bulkSortPath = (index: number) => `b${String(index).padStart(4, "0")}`;
+
+const REPLY_PARTS = [
+  { type: "step-start" },
+  { type: "text", text: "The deploy path is dev then main." },
+  {
+    type: "tool-RunCommand",
+    toolCallId: "call-1",
+    state: "output-available",
+    input: { command: "pnpm deploy" },
+    output: { exitCode: 0 },
+  },
+] satisfies TranscriptPart[];
 
 const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
   Layer.provideMerge(Layer.merge(createAllDbsLayer({ seed: true }), MeilisearchTestLayer)),
@@ -69,6 +87,33 @@ const seedConversation = Effect.fn("test.seedConversation")(function* (
       }),
     { concurrency: 1 },
   );
+});
+
+const seedReply = Effect.fn("test.seedReply")(function* (sortPath: string) {
+  const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
+  const message = { id: `${sortPath}-message`, parts: REPLY_PARTS };
+  const parentEvent = { id: `${sortPath}-event`, sortPath };
+  const rows = transcriptRows({
+    conversationId: CONVERSATION_ID,
+    parentEvent,
+    message,
+    settled: true,
+  });
+
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: message.id,
+      conversationId: CONVERSATION_ID,
+      createdAt: WRITTEN_AT,
+      ...transcriptMessageData({ message, rows, seededAt: WRITTEN_AT }),
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...parentEvent, conversationId: CONVERSATION_ID, assistantMessageId: message.id },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
 });
 
 const seedBulkConversation = Effect.fn("test.seedBulkConversation")(function* (count: number) {
@@ -200,6 +245,42 @@ describe("loadMemoryWindow", () => {
         "a6",
         "a7",
       ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("reassembles an assistant reply and leaves its segment events out", () =>
+    Effect.gen(function* () {
+      yield* seedConversation(["a1", "a3"]);
+      yield* seedReply("a2");
+      yield* seedCursor({ lastExtractedAt: EXTRACTED_AT, lastExtractedSortPath: "a2" });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+      const reply = { id: "a2-message", role: "assistant", parts: REPLY_PARTS };
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a3"]);
+      expect(window.priorEvents.map(({ sortPath }) => sortPath)).toEqual(["a1", "a2"]);
+      expect(window.priorEvents[1]?.assistantMessage?.message).toStrictEqual(reply);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("reads a reply whose item details are missing as an empty message", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConversation(["a1"]);
+      yield* seedReply("a2");
+      yield* db.memberAgentConversationAssistantItemDetail.deleteMany({
+        where: { conversationId: CONVERSATION_ID },
+      });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID);
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a1", "a2"]);
+      expect(window.events[1]?.assistantMessage?.message).toStrictEqual({
+        id: "a2-message",
+        role: "assistant",
+        parts: [],
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 

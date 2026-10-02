@@ -1,33 +1,45 @@
 <script lang="ts">
-  import type { CodingToolPart, CommandOutput, CommandStatus } from "./codingActivity";
+  import type {
+    CodingToolPart,
+    CommandOutput,
+    CommandOutputChunk,
+    CommandStatus,
+  } from "./codingActivity";
   import type { CodingLabelSegment } from "./codingLabels";
-  import DownloadIcon from "@lucide/svelte/icons/download";
   import { m } from "@reintersect/copy/messages";
+  import { Array, Order } from "effect";
   import { untrack } from "svelte";
+  import { useDisclosure } from "$lib/components/agents/disclosure";
   import { API_URL } from "$lib/constants";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { productHeaders } from "$lib/product";
   import ChainStep from "./ChainStep.svelte";
-  import CommandStatusLine from "./CommandStatusLine.svelte";
+  import CommandTerminal from "./CommandTerminal.svelte";
   import {
     formatElapsed,
     getCodingToolError,
+    getCodingToolPart,
     getCommandOutput,
-    getCommandStatusPresentation,
     isCommandRunning,
     resolveCommandOutput,
   } from "./codingActivity";
   import { getCodingActivityLabelParts, subjectSegment, textSegment } from "./codingLabels";
+  import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
+  import { commandLabel } from "./commandLabel";
+  import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import PartActivity from "./PartActivity.svelte";
+  import StepDetailFailure from "./StepDetailFailure.svelte";
   import { ELLIPSIS } from "./sentence";
-  import TerminalOutput from "./TerminalOutput.svelte";
 
   interface Props {
     part: CodingToolPart;
+    partIndex: number;
     isLast: boolean;
     shimmer: boolean;
     onStop?: (commandId: string) => void;
     onSendInput?: (commandId: string) => void;
     conversationId?: string;
+    disclosureKey?: string;
   }
 
   interface OutputPage {
@@ -49,31 +61,60 @@
     return response.ok ? ((await response.json()) as OutputPage) : undefined;
   };
 
-  const { part, isLast, shimmer, onStop, onSendInput, conversationId }: Props = $props();
+  const CHUNK_ORDER = Order.mapInput(Order.number, ({ cursor }: CommandOutputChunk) => cursor);
 
+  const mergeChunks = (
+    known: CommandOutputChunk[],
+    incoming: ReadonlyArray<CommandOutputChunk>,
+  ) => {
+    const cursors = new Set(known.map(({ cursor }) => cursor));
+    const fresh = incoming.filter(({ cursor }) => !cursors.has(cursor));
+
+    return fresh.length === 0 ? known : Array.sort([...known, ...fresh], CHUNK_ORDER);
+  };
+
+  const {
+    part,
+    partIndex,
+    isLast,
+    shimmer,
+    onStop,
+    onSendInput,
+    conversationId,
+    disclosureKey,
+  }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
+  const detailIntent = usePrefetchIntent();
+
+  const wantOpen = $derived(disclosure.intent ?? false);
+  const detailPresence = createCollapsiblePresence(() => wantOpen);
+  const detail = useChainItemDetail(() => ({
+    partIndex,
+    enabled: wantOpen || detailPresence.present,
+  }));
+
+  useChainItemDetailPrefetch(() => ({ partIndex, active: detailIntent.active }));
+
+  const shownPart = $derived(getCodingToolPart(detail.part) ?? part);
   const initialOutput = $derived(getCommandOutput(part));
   let seenCommandId = $state<string>();
   let liveOutput = $state<CommandOutput>();
-  let loadedChunks = $state<NonNullable<CommandOutput["outputChunks"]>>([]);
-  const output = $derived(resolveCommandOutput(initialOutput, liveOutput));
-  const outputText = $derived.by(() => {
-    if (loadedChunks.length > 0) return "";
-    if (output?.output) return output.output;
-    if (output?.head && output.tail) {
-      return `${output.head}\n${m.agents_activity_command_output_omitted()}\n${output.tail}`;
-    }
-
-    return `${output?.head ?? ""}${output?.tail ?? ""}`;
-  });
+  let loadedChunks = $state<CommandOutputChunk[]>([]);
+  const shownOutput = $derived(getCommandOutput(shownPart));
+  const chunks = $derived(mergeChunks(shownOutput?.outputChunks ?? [], loadedChunks));
+  const output = $derived(resolveCommandOutput(shownOutput, liveOutput));
   const running = $derived(output !== undefined && isCommandRunning(output.status));
   const streamCommandId = $derived(
     initialOutput && isCommandRunning(initialOutput.status) ? initialOutput.commandId : undefined,
   );
   const launchError = $derived(
-    output === undefined && part.state === "output-error" ? getCodingToolError(part) : undefined,
+    output === undefined && shownPart.state === "output-error"
+      ? getCodingToolError(shownPart)
+      : undefined,
   );
   const launchErrorText = $derived(
-    output === undefined && part.state === "output-error" ? part.errorText : undefined,
+    output === undefined && shownPart.state === "output-error" ? shownPart.errorText : undefined,
   );
   const launchErrorReference = $derived(
     launchError === undefined
@@ -82,24 +123,10 @@
   );
 
   let nowMs = $state(Date.now());
-  let commandInput = $state("");
-  let controlError = $state<string>();
-  let inputOpen = $state(false);
-  let userExpanded = $state<boolean | null>(null);
-  const open = $derived(userExpanded ?? false);
-
-  const downloadOutput = () => {
-    if (!output) return;
-
-    const text =
-      loadedChunks.length > 0 ? loadedChunks.map(({ content }) => content).join("") : outputText;
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `command-${output.commandId}.log`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
+  const detailLoading = $derived(detail.status === "loading");
+  const detailFailed = $derived(detail.status === "error");
+  const open = $derived(wantOpen && !(detailLoading || detailFailed));
+  const failureShown = $derived(wantOpen && detailFailed);
 
   const commandStatus = (status: string): CommandStatus => {
     switch (status) {
@@ -127,7 +154,7 @@
 
     seenCommandId = initialOutput.commandId;
     liveOutput = undefined;
-    loadedChunks = initialOutput.outputChunks ?? [];
+    loadedChunks = [];
   });
 
   $effect(() => {
@@ -151,17 +178,11 @@
   $effect(() => {
     const commandId = output?.commandId;
     const shouldPoll = running;
-    if (!(open && conversationId && commandId)) return;
+    if (!(wantOpen && conversationId && commandId)) return;
 
     let active = true;
     let loading = false;
-    let cursor = untrack(() => loadedChunks.at(-1)?.cursor ?? 0);
-    const appendFreshChunks = (chunks: NonNullable<CommandOutput["outputChunks"]>) => {
-      const known = new Set(loadedChunks.map((chunk) => chunk.cursor));
-      const fresh = chunks.filter((chunk) => !known.has(chunk.cursor));
-
-      if (fresh.length > 0) loadedChunks = [...loadedChunks, ...fresh];
-    };
+    let cursor = untrack(() => chunks.at(-1)?.cursor ?? 0);
     const load = async () => {
       if (loading) return;
       loading = true;
@@ -171,7 +192,7 @@
           const page = await fetchOutputPage({ conversationId, commandId, cursor });
           if (!(page && active)) return;
 
-          appendFreshChunks(page.chunks);
+          loadedChunks = mergeChunks(loadedChunks, page.chunks);
           ({ cursor } = page);
           if (!page.hasMore) return;
         } while (active);
@@ -190,52 +211,6 @@
       if (timer !== undefined) clearInterval(timer);
     };
   });
-
-  const stopCommand = async (commandId: string) => {
-    if (onStop) return onStop(commandId);
-    if (!conversationId) return;
-
-    try {
-      const response = await fetch(
-        `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/stop`,
-        { method: "POST", credentials: "include", headers: productHeaders() },
-      );
-      controlError = response.ok ? undefined : m.agents_activity_command_stop_failed();
-    } catch {
-      controlError = m.agents_activity_command_stop_failed();
-    }
-  };
-
-  const openInput = (commandId: string) => {
-    if (onSendInput) return onSendInput(commandId);
-
-    inputOpen = true;
-  };
-
-  const sendInput = async (commandId: string) => {
-    if (!(conversationId && commandInput)) return;
-
-    const input = `${commandInput}\n`;
-
-    try {
-      const response = await fetch(
-        `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/input`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json", ...productHeaders() },
-          body: JSON.stringify({ input }),
-        },
-      );
-      controlError = response.ok ? undefined : m.agents_activity_command_input_failed();
-      if (response.ok) {
-        commandInput = "";
-        inputOpen = false;
-      }
-    } catch {
-      controlError = m.agents_activity_command_input_failed();
-    }
-  };
 
   $effect(() => {
     if (!running) return;
@@ -260,175 +235,67 @@
     if (!output) return getCodingActivityLabelParts(part);
 
     const elapsed = formatElapsed(elapsedMs);
+    const subject = subjectSegment(commandLabel(output.command));
 
     switch (output.status) {
       case "queued":
       case "running":
         return [
           textSegment(m.agents_activity_command_running_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(`${m.agents_activity_command_running_for({ elapsed })}${ELLIPSIS}`),
         ];
       case "completed":
         return [
           textSegment(m.agents_activity_command_ran_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(m.agents_activity_command_ran_in({ elapsed })),
         ];
       case "failed":
         return [
           textSegment(m.agents_activity_command_failed_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "cancelled":
         return [
           textSegment(m.agents_activity_command_stopped_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "timedOut":
         return [
           textSegment(m.agents_activity_command_timed_out_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "lost":
         return [
           textSegment(m.agents_activity_command_lost_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "outputLimitExceeded":
         return [
           textSegment(m.agents_activity_command_stopped_lead()),
-          subjectSegment(output.command),
+          subject,
           textSegment(m.agents_activity_command_after_output_limit()),
         ];
     }
   });
 
-  const statusPresentation = $derived(output ? getCommandStatusPresentation(output) : undefined);
   const activity = $derived({
     icon: { type: part.state === "output-error" && !output ? "alert" : "terminal" } as const,
     label: labelParts.map(({ text }) => text).join(""),
     labelParts,
+    title: output?.command,
   });
   const hasDetail = $derived(Boolean(output) || Boolean(launchErrorText));
 </script>
 
-{#snippet detail()}
+{#snippet detailContent()}
   {#if output}
-    <div
-      class="overflow-hidden rounded-lg border border-white/10 bg-zinc-900 text-zinc-100"
-      data-command-id={output.commandId}
-      data-command-status={output.status}
-    >
-      <div class="flex items-start justify-between gap-3 px-3 pt-2">
-        <span class="min-w-0 truncate font-mono text-[11px] text-zinc-500">
-          {output.cwd ?? m.agents_activity_command_workspace_root()}
-        </span>
-        <span class="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-400 tabular-nums">
-          {#if running}
-            <span class="bg-brand-400 size-1.5 rounded-full motion-safe:animate-pulse"></span>
-          {/if}
-          {formatElapsed(elapsedMs)}
-        </span>
-      </div>
-
-      <code
-        class="block border-b border-white/10 px-3 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap"
-      >
-        $ {output.command}
-      </code>
-
-      {#if loadedChunks.length > 0}
-        <TerminalOutput chunks={loadedChunks} />
-      {:else if outputText}
-        <TerminalOutput output={outputText} />
-      {:else if running}
-        <p class="px-3 py-2 font-mono text-xs text-zinc-500">
-          {m.agents_activity_command_waiting_for_output()}
-        </p>
-      {:else}
-        <p class="px-3 py-2 font-mono text-xs text-zinc-500">
-          {m.agents_activity_command_no_output()}
-        </p>
-      {/if}
-
-      {#if (output.modelOutputTruncated && !conversationId) || (running && (conversationId || onStop || onSendInput))}
-        <div
-          class="flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2 text-[11px]"
-        >
-          {#if output.modelOutputTruncated && !conversationId}
-            <span class="text-zinc-500">{m.agents_activity_command_output_truncated()}</span>
-          {/if}
-          {#if running && (conversationId || onSendInput)}
-            <button
-              type="button"
-              class="ml-auto text-zinc-300 hover:text-white"
-              onclick={() => openInput(output.commandId)}
-            >
-              {m.agents_activity_command_send_input()}
-            </button>
-          {/if}
-          {#if running && (conversationId || onStop)}
-            <button
-              type="button"
-              class="text-red-300 hover:text-red-200"
-              onclick={() => stopCommand(output.commandId)}
-            >
-              {m.common_actions_stop()}
-            </button>
-          {/if}
-        </div>
-      {/if}
-      {#if inputOpen && conversationId && !onSendInput}
-        <form
-          class="flex items-center gap-2 border-t border-white/10 px-3 py-2"
-          onsubmit={async (event) => {
-            event.preventDefault();
-            await sendInput(output.commandId);
-          }}
-        >
-          <label class="shrink-0 text-[11px] text-zinc-400" for="command-input-{output.commandId}">
-            {m.common_labels_input()}
-          </label>
-          <input
-            id="command-input-{output.commandId}"
-            class="min-w-0 flex-1 rounded border border-white/15 bg-black px-2 py-1 text-xs text-white outline-none focus:border-white/30"
-            placeholder={m.agents_activity_command_input_placeholder()}
-            bind:value={commandInput}
-          >
-          <button
-            type="submit"
-            class="text-xs text-zinc-300 hover:text-white disabled:text-zinc-600"
-            disabled={!commandInput}
-          >
-            {m.common_actions_send()}
-          </button>
-        </form>
-      {/if}
-      {#if controlError}
-        <p role="alert" class="border-t border-white/10 px-3 py-2 text-xs text-red-300">
-          {controlError}
-        </p>
-      {/if}
-
-      {#if statusPresentation}
-        <div class="flex items-center gap-3 border-t border-white/10 px-3 py-2">
-          <button
-            type="button"
-            class="mr-auto flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-400 transition-colors hover:text-zinc-100"
-            onclick={downloadOutput}
-          >
-            <DownloadIcon class="size-3 shrink-0" />
-            {m.agents_activity_command_download()}
-          </button>
-          <CommandStatusLine presentation={statusPresentation} />
-        </div>
-      {/if}
-    </div>
+    <CommandTerminal {output} {chunks} {elapsedMs} {conversationId} {onStop} {onSendInput} />
   {:else if launchErrorText}
     <div
       class="bg-muted/30 rounded-md border px-3 py-2 text-xs"
@@ -450,11 +317,14 @@
 {/snippet}
 
 <ChainStep
-  {isLast}
+  isLast={isLast && !failureShown}
   expandable={hasDetail}
-  {detail}
+  detail={detailContent}
   {open}
-  onOpenChange={(next) => (userExpanded = next)}
+  onOpenChange={() => disclosure.set(!wantOpen)}
+  busy={wantOpen && detailLoading}
+  triggerAttachment={detailIntent.attach}
 >
   <PartActivity {activity} {shimmer} />
 </ChainStep>
+<StepDetailFailure failed={failureShown} {isLast} onRetry={detail.retry} />

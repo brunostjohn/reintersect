@@ -14,12 +14,13 @@ import { writableAgentConversationById } from "@reintersect/zero/helpers";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
-  assistantPlaceholderMessage,
   bumpSharedParticipants,
   ContinueGenerationArgsSchema,
   isGenerationActive,
+  pendingAssistantTurn,
   StartGenerationArgsSchema,
   stampSharedReply,
+  upsertTranscriptRows,
 } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, Schema } from "effect";
@@ -177,7 +178,9 @@ export const aiGenerationServerMutators = {
             .related("participants", (participation) =>
               participation.where("memberId", "=", memberId).one(),
             )
-            .related("events", (event) => event.orderBy("sortPath", "desc").one())
+            .related("events", (event) =>
+              event.where("parentId", "IS", null).orderBy("sortPath", "desc").one(),
+            )
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
@@ -335,12 +338,23 @@ export const aiGenerationServerMutators = {
           ),
         );
 
+      const assistantSortPath = clampSortPath({
+        candidate: assistantEventId,
+        lastSortPath: userSortPath,
+        nowMs: now,
+      });
+      const pending = pendingAssistantTurn({
+        conversationId,
+        messageId: assistantMessageId,
+        parentEvent: { id: assistantEventId, sortPath: assistantSortPath },
+        startedAt,
+      });
+
       yield* tx.mutate.memberAgentConversationAssistantMessage.upsert({
         id: assistantMessageId,
         conversationId,
         triggeredById: memberId,
-        message: assistantPlaceholderMessage(assistantMessageId, startedAt),
-        schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+        ...pending.columns,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -364,13 +378,11 @@ export const aiGenerationServerMutators = {
       yield* tx.mutate.memberAgentConversationEvent.upsert({
         id: assistantEventId,
         conversationId,
-        sortPath: clampSortPath({
-          candidate: assistantEventId,
-          lastSortPath: userSortPath,
-          nowMs: now,
-        }),
+        sortPath: assistantSortPath,
         assistantMessageId,
       });
+
+      yield* upsertTranscriptRows({ rows: pending.rows, now });
 
       const unlockId = yield* acquireGenerationLock(conversationId);
 

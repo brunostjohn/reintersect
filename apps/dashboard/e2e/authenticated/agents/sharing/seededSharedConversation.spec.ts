@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { messageRows } from "$e2e/authenticated/agents/helpers";
 import { seededTest as test } from "$e2e/fixtures";
 import {
   conversationListRow,
@@ -11,8 +12,6 @@ import {
   shareSearchInput,
   stopSharingButton,
 } from "./helpers";
-
-const messageRows = (page: Page) => page.locator("[data-permalink-ring]");
 
 const openSeededConversation = async (page: Page) => {
   await page.goto(SHARED_ACTIVE_URL, { waitUntil: "load" });
@@ -74,7 +73,7 @@ test.describe("seeded shared conversation", () => {
     await rows.nth(1).hover();
     await expect(actionsRow).toHaveCSS("opacity", "1");
 
-    await messageActionButton(actionsRow, "Copy").click();
+    await messageActionButton(actionsRow, "Copy reply").click();
     await adminPage.mouse.move(0, 0);
     await expect(actionsRow).toHaveCSS("opacity", "0");
   });

@@ -49,6 +49,10 @@ Package exports include:
   `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
   serialization (`scriptToSSEBody`, `drainScriptChunks`) and positional transcript alignment
   (`scriptRequestTranscript`) shared by the dashboard agent devtools and Playwright fixtures
+- `@reintersect/database/agentTranscript`: the pure fold that turns an assistant reply's parts into
+  the [transcript tier](#agent-transcript-tiers) rows, with its key helpers and part predicates
+- `@reintersect/database/agentTranscript/prisma`: the server-only Prisma adapters for those rows
+  (create and update mappers, includes, reassembly, and the direct-write helpers)
 - `@reintersect/database/localModelCredentials`: `readLocalModelCredentials`, a plain async reader
   for the provider CLIs' own credentials (the macOS keychain item `Claude Code-credentials` or
   `~/.claude/.credentials.json`, and `~/.codex/auth.json`). It decodes both envelopes with
@@ -224,13 +228,167 @@ represent PostgreSQL `NULLS FIRST` or `NULLS LAST`; migration
 `20261017120000_agent_assistant_message_order_index` keeps the explicit clauses matching Zero's
 ordering. Both sort fields are required, so null placement does not change stored-row order.
 
+## Agent transcript tiers
+
+An assistant reply is stored in three tiers under its `MemberAgentConversationAssistantMessage`. The
+tier rows are canonical; the message's `message` JSON keeps only the reply's metadata.
+
+| Model | Tier | Holds |
+| --- | --- | --- |
+| `MemberAgentConversationAssistantSegment` | Outline | One segment of the reply. `anchor` is the index of its first part (the footer uses `TRANSCRIPT_FOOTER_ANCHOR`), `kind` is `MemberAgentConversationAssistantSegmentKind` (`chain`, `text`, `error`, `update`, `outcome`, `footer`), plus `complete`, `firstStepIndex` and `lastStepIndex`. A text or data segment stores its full `part` (`AgentTranscriptPart`); a chain stores a `summary` (`AgentTranscriptChainSummary`). Unique on `(assistantMessageId, anchor)`. |
+| `MemberAgentConversationAssistantItem` | Chain item | One non-closing part, with id `transcriptItemId(messageId, partIndex)`: `partIndex`, `stepIndex`, `type`, `toolCallId`, `hidden`, and a slim `preview` (`AgentTranscriptItemPreview`). `segmentId` is `SetNull`. Unique on `(assistantMessageId, partIndex)`, indexed on `(segmentId, partIndex)` and, without uniqueness, on `(assistantMessageId, toolCallId)`. |
+| `MemberAgentConversationAssistantItemDetail` | Item detail | The full `part` of one item, keyed 1:1 by `itemId`, with `conversationId` for Zero access filtering. |
+
+The outline reaches the timeline as child events. `MemberAgentConversationEvent.parentId` (relation
+`AgentEventChildren`, indexed) puts a child one level under its assistant turn event, and the unique
+`assistantSegmentId` links it to its segment, whose `id` equals the child event id. Children page
+flat, like thread subreplies on `TeamMessageBoardPostEvent`. `transcriptChildId` and
+`transcriptChildSortPath` derive their ids and sort paths. Deleting the conversation or the assistant
+message removes every tier row and child event.
+
+The assistant message also gained `persistedSteps` and `persistedParts` (default `0`), the step and
+part counts the tiers already hold, plus `completedAt` and `transcriptSummary`
+(`AgentTranscriptSummary`). The four JSON types are declared in `src/browser.ts` from
+`src/agentTranscript`. The segment and item unique and index names use explicit `AssistantSegment_*`
+and `AssistantItem_*` maps for the same 63-byte reason as `AgentTask_*`.
+
+Migration `20261018120000_agent_transcript_tiers` replaces
+`MemberAgentConversationEvent_exactly_one_content_check` with one over four columns, so an event holds
+exactly one of a user message, assistant message, system event or assistant segment, and adds
+`MemberAgentConversationEvent_segment_parent_check`: an event has a parent exactly when it has a
+segment. PGlite, dev and e2e databases are built from the schema without these checks, so the
+transcript writers carry both rules.
+
+### Transcript helpers
+
+`@reintersect/database/agentTranscript` never loads the Prisma client, so Zero mutators and browser
+code can import it. It exports the row and summary types from `src/agentTranscript/types.ts`
+(`TranscriptRows`, the `Transcript*Row` shapes, `TranscriptItemPreview`, `TranscriptChainSummary`,
+`TranscriptSummary`, `TranscriptTiming`, `FoldBoundary` and the rest), plus these building blocks:
+
+- The fold. `foldAssistantTranscript(parts)` splits a reply into outline segments and chain items.
+  A visible text, `data-agentError`, non-empty `ReportProgress`, or `TaskComplete`/`TaskFailed`
+  part closes the open span as its own `text`, `error`, `update` or `outcome` segment. Every other
+  part becomes an item of the current span: a `step-start` marker or a chain part opens or extends
+  the span's chain, and a part that is not a chain part (the marker itself, an empty settled
+  reasoning part, a hidden coding tool) is a hidden item. `foldStep({ boundary, parts })` folds the
+  parts after a `FoldBoundary`, the resumable state of a partial fold, and returns the next boundary.
+  The empty starting boundary and the helper that puts a fold's closers and items back in part order
+  stay inside the module.
+- Keys. `transcriptSegmentKey(messageId, anchor)` is the dashboard's segment row key,
+  `transcriptItemId(messageId, partIndex)` is the item id, and `transcriptChildId` and
+  `transcriptChildSortPath` derive a segment's child event id and sort path from its turn event
+  (see [Agent conversation events](/architecture/ai#agent-conversation-events)).
+  `TRANSCRIPT_FOOTER_ANCHOR` is 2,147,483,647.
+- Part predicates. `isErrorPart`, `isProgressUpdatePart`, `isTaskOutcomePart` and `isChainPart`
+  are the fold's classifiers; `getReasoningHeading` and
+  `startsWithReasoningHeading` read a reasoning part's leading `**Heading**` line.
+- Tool names. `CODING_TOOL_NAMES`, `BROWSER_TOOL_NAMES` and `RETIRED_CODING_TOOL_NAMES` with their
+  types, which `@reintersect/background-jobs/ai/codingToolNames` re-exports.
+
+Its projections fill the JSON columns:
+
+- `projectItemPreview(item)` builds an item's `preview`. A hidden item keeps only its `type`; a
+  reasoning item keeps its truncated heading, state and timing; a tool item keeps its call id, state,
+  timing, approval and a slim per-tool input and output. `hasDetail` says whether the detail row holds
+  more than the preview. Long strings are truncated to 512 characters, with two exceptions. A
+  pending `multiChoice` (input available, no output) keeps its question set whole, because each
+  answer echoes its question title exactly, so it is exempt from the 4KB preview budget. Cited web
+  source URLs are also kept whole so their links still open; sources whose URL is over 2048
+  characters are dropped.
+- `summarizeChain({ segment, items, timing, chainOrdinal })` builds a chain's `summary`: `complete`,
+  the step range, `chainOrdinal`, the visible `itemCount`, connector `toolCalls` counted per slug,
+  newly `connectedSlugs`, the answered `questionCount`, and `startedAt`, `finishedAt` and `durationMs`
+  from the message's step timing.
+- `summarizeTranscript({ fold })` builds the message's `transcriptSummary`: part and step counts,
+  `lastSegment`, `chainCount` (the number of chain segments), the unanswered `multiChoice` and
+  `createConnection` calls in `pendingClientTools`, the last `outcome` and `latestProgress`, web
+  search `citations`, and the `inlineAttachmentIds` that text parts reference. `latestActivity`
+  (`TranscriptLatestActivity`) is the last settled chain part, a finished reasoning part or a tool
+  call with a settled output, as `{ partIndex, preview }` with the item's slim reasoning or tool
+  preview, or `null` before any step settles. Its `partIndex` and `latestProgress.anchor` share the
+  message's part index, so a reader shows whichever is newer, as the post view's run cards do while
+  they are not watching the stream. `fileChangeFingerprints` carries the fold boundary's
+  fingerprints of the file changes already shown, so a live fold resumed from the persisted prefix
+  keeps hiding repeated edits. `facts`
+  (`TranscriptFacts`) covers every chain: it merges their `toolCalls` per slug in first-call order,
+  dedupes their `connectedSlugs` in first-seen order and sums their `questionCount`, with the same
+  `summarizeFacts` helper that `summarizeChain` uses. `lastText` is the last text segment's text, trimmed and capped at 280
+  characters with `…`, or `null` when the reply has no text segment. `lastSegment` is a
+  `PersistedSegmentSummary` of the last outline segment before the footer: its `anchor`, `kind`,
+  `complete` and step range, and for a chain a `summary` with the chain's own `startedAt` and its
+  `chainOrdinal`.
+- `boundaryFromPersisted({ persistedSteps, persistedParts, lastSegment })` rebuilds the fold
+  boundary of the persisted prefix from the message row alone, so a live fold can resume with
+  `foldStep` where the tiers stop: the part and step counts, the next span's anchor, and the open
+  chain when `lastSegment` is an incomplete chain. It leaves `fileChangeFingerprints` empty. New live
+  chains are numbered from the summary's `chainCount`.
+
+The row builders turn a reply into neutral rows keyed by column name, with JSON columns holding plain
+values or `null` and no Prisma types or dates:
+
+- `transcriptRows({ conversationId, parentEvent, message, settled })` folds the parts into `segments`,
+  `events`, `items` and `details`, plus the message columns `persistedSteps`, `persistedParts`,
+  `transcriptSummary` and `schemaVersion: 2`. A segment and its child event share the
+  `transcriptChildId`. Chains carry a `summary` numbered by `chainOrdinal` among chains, closers keep
+  their original `part`, and every reply ends with a `footer` segment at `TRANSCRIPT_FOOTER_ANCHOR`
+  whose step indexes follow the last step. An item's `segmentId` names its chain, or is `null` for a
+  hidden item outside any chain, and its detail keeps the original part. `metadata.timing` is decoded
+  with Schema and treated as absent when missing or malformed. `settled: true` drops a trailing chain
+  that holds no visible item, so a finished reply keeps no empty working chain. The dropped chain's
+  items are still written, hidden and with a `null` `segmentId`, and keep their details, so the
+  reply reassembles whole. The `transcriptSummary` describes the dropped state: `chainCount` leaves
+  the chain out and `lastSegment` is the segment before it, so `boundaryFromPersisted` resumes at the
+  dropped chain's anchor and a continuation re-opens the chain under the same key. The worker's step
+  writes pass `false`; its seal, revisions of a sealed reply, conversation copy, the
+  `agent-transcripts` backfill, seeds and fixtures pass `true`.
+- `pendingTurnRows({ conversationId, parentEvent, messageId, startedAt })` builds the optimistic turn
+  that Zero mutators and the worker placeholder write before any part exists: an open chain at anchor
+  0, the footer and their events, no items, and zero persisted steps and parts. Its summary's
+  `lastSegment` is that open chain, its `chainCount` is 1, its `facts` are empty and its `lastText`
+  is `null`. Its segments and events equal what `transcriptRows` builds with `settled: false` for a
+  lone step marker, so the first fold finds them in place.
+- `transcriptRowFingerprints(rows)` maps each row to its canonical JSON (keys sorted at every depth)
+  in a `Map` keyed `segment:<id>`, `event:<id>`, `item:<id>` and `detail:<itemId>`. The fingerprint
+  is the full string rather than a hash, so no collision can hide a changed row; the worker keeps
+  it between steps. `diffTranscriptRows({ previous, next })` compares the next rows' fingerprints
+  with the previous ones exactly and returns `create` (segments paired with their events, items and
+  details), `update` (segments, items and details; events never change), `removeSegmentIds`,
+  `removeItemIds`, and the next `fingerprints`. Deleting a segment cascades to its event and deleting
+  an item cascades to its detail.
+
+`@reintersect/database/agentTranscript/prisma` (`src/agentTranscript/prisma.ts`) holds the Prisma
+adapters and stays out of that barrel because it loads the Prisma client:
+
+- `toPrismaSegmentCreate` and `toPrismaSegmentUpdate` write a `null` part or summary as
+  `Prisma.DbNull`. `toPrismaItemUpdate` and `toPrismaDetailUpdate` pick the columns a re-fold can
+  change. Item, detail and event rows are already valid `createMany` inputs.
+- `transcriptMessageData({ message, rows, seededAt })` builds an assistant message row for a direct
+  Prisma write: the `{ id, role: "assistant", metadata, parts: [] }` shell (`metadata` only when
+  present), the message columns from `rows`, and `completedAt` from `metadata.timing.finishedAt`,
+  falling back to `seededAt`.
+- `insertTranscriptRows({ tx, rows })` is a plain async helper over a `Prisma.TransactionClient`
+  that inserts the rows of any number of replies with `createMany`: segments, then child events,
+  items and details, the order their foreign keys need. It skips no duplicates, so seeds, load
+  generators and Playwright fixtures use it for fresh rows; the worker's transcript writer and the
+  backfill insert with `skipDuplicates` instead.
+- `assistantTranscriptInclude` loads a message's segments by anchor and its items by part index with
+  their detail. `assistantTextInclude` loads only its text segments.
+- `assembleAssistantMessageRow(row)` rebuilds the full `UIMessage` from a message loaded with
+  `assistantTranscriptInclude`. It returns an `Either` that fails with
+  `AssistantTranscriptIncompleteError`, naming the message and item ids, when an item has no detail.
+  `assistantTextParts(row)` returns the text parts of a message loaded with `assistantTextInclude`.
+
+`transcriptMessageData`, `insertTranscriptRows` and `toPrismaSegmentCreate` live in
+`src/agentTranscript/prismaWrite.ts` and are re-exported from the same entrypoint.
+
 ## Prisma schema layout
 
 The root schema is `prisma/schema.prisma`, with domain model files under `prisma/*.prisma`.
 
 Important domains:
 
-- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id and never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
+- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id and never rendered prompt text), the tiered assistant transcript, shares, participants, and the `purpose` discriminator (`chat` or `execute`).
 - `auth.prisma`: users, sessions, orgs, billing/auth data.
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
 - `reaction.prisma`: post and reply reactions. Each has a nullable `anchor Json?` tagged `/// [ReactionAnchor]`, which `prisma-json-types-generator` types as `PrismaJson.ReactionAnchor` (declared in `src/browser.ts` from `src/reactionAnchor.ts`). The interface mirrors `TextAnchorSchema` in `@reintersect/tiptap/isomorphic`; change both together. `null` is a whole-message reaction.

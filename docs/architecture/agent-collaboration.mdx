@@ -96,19 +96,28 @@ non-matching identity next to the widened filter.
 - **Turn-taking.** One generation at a time, serialized by the existing conversation mutex.
   The stop endpoint accepts anyone with access, but the dashboard offers stop only to members
   with usable model credentials; a member without them reads but cannot send or stop.
-- **Private copies.** `ai.copyConversation` forks a conversation for anyone with read access , 
+- **Private copies.** `ai.copyConversation` forks a conversation for anyone with read access;
   the copy belongs solely to the copier (`copiedFromId` records provenance, `SetNull` on source
   delete). The client body inserts only the conversation, participant, and read rows
-  optimistically; the server override copies every event inside the push transaction. Three
-  invariants live there: the embedded assistant `message.id` is rewritten to the new row id
-  (resume runs upsert by the JSON id, a verbatim copy collides with the source's primary key),
-  `sortPath` is copied byte-for-byte with fresh event ULIDs (ordering is by sortPath
-  everywhere), and every copied assistant message is settled, streaming parts drop, pending
-  client-tool parts flip to their canonical cancellation, and a message left without
-  substantive parts drops with its event, which is what makes copy-while-generating safe.
+  optimistically; the server override copies every root event (`parentId IS NULL`) inside the
+  push transaction. An assistant reply is never copied as stored rows: the override reassembles it
+  from its [transcript tiers](/packages/database#agent-transcript-tiers) with
+  `assembleAssistantMessageRow`, then folds the result into fresh tier rows under the new message
+  and event with `transcriptRows({ settled: true })` and writes them with `upsertTranscriptRows`, so
+  the copy's segment, child event and item ids all derive from its own keys. Three invariants live
+  there: the assistant `message.id` is rewritten to the new row id (resume runs upsert by the JSON
+  id, a verbatim copy collides with the source's primary key), root `sortPath` is copied
+  byte-for-byte with fresh event ULIDs (ordering is by sortPath everywhere, and the children
+  derive their paths from it), and every copied assistant message is settled, streaming parts
+  drop, pending client-tool parts flip to their canonical cancellation, and a message left without
+  substantive parts drops with its event, which is what makes copy-while-generating safe. The
+  copied message keeps the source's `completedAt`, or takes the copy time when the source was
+  still generating.
   `harnessState` is never copied (it is external-harness resume state; two conversations must
   not share a session), and neither are shares, feedback, or `initiatedFromPostId`. Copies over
-  `MAX_COPY_EVENTS` events are refused.
+  `MAX_COPY_EVENTS` events, or over `MAX_COPY_ROWS` (10,000) rows, are refused with the same "too
+  large to copy" error. The row count is every root event plus twice each copied assistant
+  message's segments and items, since each segment brings a child event and each item a detail.
 - **Pending-prompt lifecycle.** Any member with write access may answer or reject the model's
   pending question or access request. Rejection is durable: `ai.rejectClientTool` flips the
   pending part to its canonical cancellation (builders hoisted to
@@ -196,10 +205,12 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
 - A steer splits the assistant message in-stream. `claimPendingSteers` moves rows
   `Pending → Claimed` with claim id `{streamId}-inject`; `prepareStep` arms a boundary signal and
   `splitSteerSegments` splices a synthetic `finish` plus `start` into the UI stream at the next
-  `start-step`, persisting segment A (via `persistAssistantSegment`, which also inserts segment B's
-  placeholder message and event) before emitting, so the transcript reads A, then the steer bubble,
-  then a new assistant message B with a fresh reasoning chain, all in one run and one resumable
-  stream. Steers already present when `upsertChatAndGetMessages` reads events are claimed there
+  `start-step`, persisting segment A before emitting. `persistAssistantSegment` first seals A's
+  transcript (`writer.seal` writes A's settled tier rows and `completedAt`), then in one transaction
+  upserts A's event and inserts segment B's placeholder message, its event, and its pending tier
+  rows (`pendingTurnRows`: the anchor-0 chain and the footer, with their child events), so the
+  transcript reads A, then the steer bubble, then a new assistant message B with a fresh reasoning
+  chain, all in one run and one resumable stream. Steers already present when `upsertChatAndGetMessages` reads events are claimed there
   with `{streamId}-context` so they are never double-injected. `claimPendingSteers` loads each
   steer's committed attachments through its event's user message, and the injection runs them
   through the same `nativeAttachmentParts` modality and size rules as the trigger turn, so a

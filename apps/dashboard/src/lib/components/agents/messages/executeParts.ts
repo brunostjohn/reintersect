@@ -1,5 +1,4 @@
 import type { AllParts, PartByType } from "$lib/components/agents/parts/types";
-import { Array, Option, pipe } from "effect";
 
 export type ProgressUpdatePart = PartByType<"tool-ReportProgress">;
 
@@ -28,10 +27,3 @@ export const toTaskOutcome = (part: TaskOutcomePart): TaskOutcome => ({
   kind: part.type === "tool-TaskComplete" ? "complete" : "failed",
   sentence: taskOutcomeSentence(part),
 });
-
-export const getTaskOutcome = (parts: readonly AllParts[] | undefined) =>
-  pipe(
-    Array.findLast(parts ?? [], isTaskOutcomePart),
-    Option.map(toTaskOutcome),
-    Option.getOrUndefined,
-  );

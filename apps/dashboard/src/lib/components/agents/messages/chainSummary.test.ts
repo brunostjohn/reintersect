@@ -8,6 +8,7 @@ import {
   getChainTickDelayMs,
   getFailedSummary,
   getRunSummary,
+  withOpenStep,
 } from "$lib/components/agents/messages/chainSummary";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 import { WORKING_LINES } from "$lib/components/agents/workingLines/workingLineCatalogue";
@@ -73,6 +74,25 @@ describe("getChainDurationMs", () => {
         runningAtMs: 9000,
       }),
     ).toBe(8000);
+  });
+
+  it("treats a step with no recorded finish as the open step", () => {
+    const openTiming = {
+      startedAt: 0,
+      steps: [{ startedAt: 0, finishedAt: 3000 }, { startedAt: 4000 }],
+    };
+
+    expect(
+      getChainDurationMs({
+        timing: openTiming,
+        firstStepIndex: 0,
+        lastStepIndex: 1,
+        runningAtMs: 9000,
+      }),
+    ).toBe(8000);
+    expect(getChainDurationMs({ timing: openTiming, firstStepIndex: 0, lastStepIndex: 1 })).toBe(
+      3000,
+    );
   });
 
   it("ticks from the step marker while a running chain has no timing yet", () => {
@@ -146,6 +166,29 @@ describe("getChainDurationMs", () => {
         lastStepIndex: 0,
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("withOpenStep", () => {
+  const closed = { startedAt: 0, steps: [{ startedAt: 0, finishedAt: 3000 }] };
+
+  it("opens the step the chain has reached but the timing has not recorded yet", () => {
+    const opened = withOpenStep({ timing: closed, lastStepIndex: 1 });
+
+    expect(opened?.steps).toEqual([{ startedAt: 0, finishedAt: 3000 }, { startedAt: 3000 }]);
+    expect(
+      getChainDurationMs({
+        timing: opened,
+        firstStepIndex: 0,
+        lastStepIndex: 1,
+        runningAtMs: 7000,
+      }),
+    ).toBe(7000);
+  });
+
+  it("leaves timing alone once it records the chain's last step", () => {
+    expect(withOpenStep({ timing: closed, lastStepIndex: 0 })).toBe(closed);
+    expect(withOpenStep({ timing: undefined, lastStepIndex: 3 })).toBeUndefined();
   });
 });
 

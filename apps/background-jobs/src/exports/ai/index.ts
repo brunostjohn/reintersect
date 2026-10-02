@@ -14,6 +14,7 @@ import type {
   PrivateConversationToolkit,
   ReintersectToolkit,
 } from "#ai/tools/reintersectToolkit";
+import type { StreamCursorData } from "#ai/transcript/index";
 
 /** JSON object returned by Composio when a nested payload has no stable schema. */
 export type ComposioJsonObject = Record<string, unknown>;
@@ -451,6 +452,7 @@ export interface AgentErrorData {
 export type AgentDataParts = {
   agentError: AgentErrorData;
   userContent: JSONContent;
+  streamCursor: StreamCursorData;
 };
 
 export type AgentUIMessage = UIMessage<Metadata, AgentDataParts, AllTools>;

@@ -282,11 +282,31 @@ publishes a fiber-interrupt signal to the worker.
 
 `POST /chat` starts two different kinds of turn, which is why `eventId` is optional. A new user
 message carries one: it becomes the id and `sortPath` of the event row wrapping that message. A turn
-that only answers a client tool carries `clientToolResult` instead, because resolving a tool mutates
-the existing assistant message in place and creates no event. The worker applies that result through
-`resolveClientToolCall` before it reads the conversation's history, so
-`cancelUnansweredClientTools` sees an answered part and leaves it alone. Only the resolution travels
-the wire, never the client's own copy of the assistant message, and `ClientToolResultSchema` in
+that only answers a client tool carries `clientToolResult` instead, because resolving a tool revises
+the existing assistant message's transcript rows and creates no root event. The worker applies that
+result through `resolveClientToolCall` before it reads the conversation's history, so
+`cancelUnansweredClientTools` sees an answered part and leaves it alone. The answer and any later
+cancellation both write through `reviseClientToolCalls` in
+`apps/background-jobs/src/ai/resolveClientToolCall.ts`, which never rewrites a whole message:
+
+- It finds the turn event for the message in this conversation (a miss is logged and resolves
+  nothing), loads the tiers with `loadAssistantTranscriptRows`, validates the reassembled message
+  with `validateUIMessages` (a stored reply that fails validation is logged and revises nothing),
+  and hands it to the caller's revision. `resolveClientToolCall` flips the matching `input-available` part to
+  `output-available` with the output; a part that is no longer pending returns nothing and writes
+  nothing.
+- It refolds the revised message with `transcriptRows` and writes only the
+  [fingerprint diff](/packages/database#transcript-helpers) through `writeTranscriptDiff`, in one
+  transaction. The diff compares against the fingerprints of the rows actually stored, not a
+  recomputation, so an answer rewrites the rows it changes (the item, its detail, its chain summary
+  and the message's `transcriptSummary`) and also corrects any stale stored row.
+- A sealed message (`completedAt` set) is refolded as settled and written as `Revise`, which updates
+  the tier rows and transcript columns but leaves the metadata JSON and `completedAt` alone. An open
+  one is written as `Step`, whose message update only lands while `completedAt` is null.
+
+The history read then cancels whatever is still unanswered through the same path, one
+`reviseClientToolCalls` per affected message. Only the resolution travels the wire, never the
+client's own copy of the assistant message, and `ClientToolResultSchema` in
 `@reintersect/background-jobs/ai/clientTools` pins one exact output schema per tool.
 
 `GET /chat/stream/:id` answers **204** for every "nothing to resume" case: no `ongoingStreamId`, a
@@ -309,6 +329,29 @@ to the deadline, and the row is read about once a second instead of once per ret
 the wait when the budget runs out. Without `wait`, an absent stream is an immediate 204, so ordinary
 reconnects and page loads never hang. The attached response annotates `chat.stream_wait_ms` with the
 time from the request to the attach.
+
+`?message=...&step=...` resumes only the steps a client does not hold yet, because completed steps
+already reach it through Zero. The two travel together: sending one without the other fails URL
+parameter decoding with the endpoint's usual `HttpApiDecodeError`. Without them the stream is
+forwarded untouched, so post-view run cards (`runStreamWatcher`) and `?wait=1` sends keep the full
+replay. With them, `filterResumeStream` in `src/routes/chatStreamResume.ts` filters the parsed
+chunks before `toSSEStream`, keyed on the worker's transient `data-streamCursor` chunks. The worker
+emits one right after each `start` and one before each `start-step`, and each names the assistant
+message and the absolute step index.
+
+- The named message's `start` always goes through. Its chunks are dropped until the first cursor for
+  that message whose step is at least `step`, and everything from that cursor on is forwarded. While
+  dropping, the filter holds only the latest `message-metadata` chunk and emits it once, just before
+  the first forwarded chunk, because each one carries whole-turn timing. `finish`, `error`, `abort`
+  and any chunk type the filter does not recognise are always forwarded.
+- Any other message in the stream, such as a segment sealed by a steer or compaction split, is
+  dropped from its `start` up to the next `start` when its
+  `MemberAgentConversationAssistantMessage.completedAt` is set. An unsealed one is forwarded. The
+  sealed lookup is cached per message for the request, and a database connection failure counts as
+  unsealed, so the client gets the full replay instead of a broken stream.
+- The filter runs inside a `chat.stream.resume` span annotated with the message id, the step, and
+  the forwarded and dropped chunk counts, never chunk bodies. Heartbeats and the 204 cases are
+  unchanged.
 
 Both handlers write through `toSSEStream`, which carries the heartbeat that keeps the connection
 alive across a silent tool call. `BunHttpServer.layer` also raises `idleTimeout` above Bun's

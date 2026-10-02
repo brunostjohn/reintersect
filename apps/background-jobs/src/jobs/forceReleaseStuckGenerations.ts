@@ -38,6 +38,7 @@ interface CleanupStepOptions {
 
 interface ResumeCandidate {
   readonly assistantMessageId: string;
+  readonly persistedParts: number;
   readonly memberId: string;
   readonly message: AgentUIMessage;
   readonly modelId: string;
@@ -150,13 +151,14 @@ const loadResumeCandidate = Effect.fn("jobs.forceRelease.loadResumeCandidate")(f
   }
 
   const latest = yield* db.memberAgentConversationEvent.findFirst({
-    where: { conversationId },
+    where: { conversationId, parentId: null },
     orderBy: [{ sortPath: "desc" }, { id: "desc" }],
     select: {
       assistantMessage: {
         select: {
           id: true,
           message: true,
+          persistedParts: true,
           modelId: true,
           modelProvider: true,
           reasoningEffort: true,
@@ -187,6 +189,7 @@ const loadResumeCandidate = Effect.fn("jobs.forceRelease.loadResumeCandidate")(f
 
   return Option.some<ResumeCandidate>({
     assistantMessageId: reply.id,
+    persistedParts: reply.persistedParts,
     memberId: conversation.generationRequestedById ?? reply.triggeredById ?? conversation.memberId,
     message: reply.message as AgentUIMessage,
     modelId,
@@ -264,6 +267,9 @@ const resumeStuckGeneration = Effect.fn("jobs.forceRelease.resumeGeneration")(fu
     });
     yield* generations.resumeGeneration({
       chatId: conversationId,
+      ...(candidate.persistedParts === 0
+        ? { assistantMessageId: candidate.assistantMessageId }
+        : {}),
       memberId: candidate.memberId,
       modelId: candidate.modelId,
       modelProvider: candidate.modelProvider,

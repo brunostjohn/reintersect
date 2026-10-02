@@ -8,6 +8,13 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  assembleAssistantMessageRow,
+  assistantTranscriptInclude,
+  toPrismaSegmentCreate,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
@@ -17,6 +24,7 @@ import {
   aiCopyServerMutators,
   MAX_COPY_ATTACHMENT_BYTES,
   MAX_COPY_ATTACHMENTS,
+  MAX_COPY_ROWS,
 } from "#mutations/server/ai/copy";
 
 const ATTACHMENT_FILE_NAME = "brief.pdf";
@@ -40,6 +48,51 @@ const copyArgs = (sourceConversationId: string) => ({
   readStateId: createId(),
 });
 
+interface SeedAssistantMessageOptions {
+  readonly conversationId: string;
+  readonly eventId: string;
+  readonly triggeredById: string;
+  readonly message: PrismaJson.VercelAIUIMessage;
+  readonly completedAt: Date | null;
+}
+
+const seedAssistantMessage = Effect.fn("test.seedAssistantMessage")(function* ({
+  conversationId,
+  eventId,
+  triggeredById,
+  message,
+  completedAt,
+}: SeedAssistantMessageOptions) {
+  const db = yield* PrismaService;
+  const rows = transcriptRows({
+    conversationId,
+    parentEvent: { id: eventId, sortPath: eventId },
+    message,
+    settled: completedAt !== null,
+  });
+
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: message.id,
+      conversationId,
+      triggeredById,
+      ...transcriptMessageData({ message, rows, seededAt: new Date() }),
+      completedAt,
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { id: eventId, conversationId, sortPath: eventId, assistantMessageId: message.id },
+  });
+  yield* db.memberAgentConversationAssistantSegment.createMany({
+    data: rows.segments.map(toPrismaSegmentCreate),
+  });
+  yield* db.memberAgentConversationEvent.createMany({ data: rows.events });
+  yield* db.memberAgentConversationAssistantItem.createMany({ data: rows.items });
+  yield* db.memberAgentConversationAssistantItemDetail.createMany({ data: rows.details });
+
+  return rows;
+});
+
 interface SeedSourceOptions {
   readonly eventCount?: number;
   readonly ongoingStreamId?: string;
@@ -47,6 +100,7 @@ interface SeedSourceOptions {
   readonly pendingConnection?: boolean;
   readonly attachmentCount?: number;
   readonly attachmentBytes?: number;
+  readonly extraSteps?: number;
 }
 
 const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function* ({
@@ -56,6 +110,7 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
   pendingConnection = false,
   attachmentCount = 0,
   attachmentBytes = 1024,
+  extraSteps = 0,
 }: SeedSourceOptions = {}) {
   const db = yield* PrismaService;
   const conversationId = createId();
@@ -63,7 +118,12 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
   const assistantMessageId = createId();
   const systemEventId = createId();
   const baseMs = Date.now();
-  const eventIds = [0, 1, 2, 3].map((offset) => createUlid(baseMs + offset));
+  const eventIds = [
+    createUlid(baseMs),
+    createUlid(baseMs + 1),
+    createUlid(baseMs + 2),
+    createUlid(baseMs + 3),
+  ] as const;
 
   yield* db.memberAgentConversation.create({
     data: {
@@ -91,7 +151,7 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
     },
   });
   yield* db.memberAgentConversationEvent.create({
-    data: { id: eventIds[0]!, conversationId, sortPath: eventIds[0]!, userMessageId },
+    data: { id: eventIds[0], conversationId, sortPath: eventIds[0], userMessageId },
   });
 
   const attachmentFileIds = Array.from({ length: attachmentCount }, () => createId());
@@ -121,38 +181,38 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
     });
   }
 
-  yield* db.memberAgentConversationAssistantMessage.create({
-    data: {
-      id: assistantMessageId,
-      conversationId,
-      triggeredById: FABIA_MEMBER_ID,
-      message: {
-        id: assistantMessageId,
-        role: "assistant",
-        parts: [
-          { type: "step-start" },
-          { type: "text", text: "Here you go.", state: "done" },
-          ...(pendingConnection
-            ? [
-                {
-                  type: "tool-createConnection",
-                  toolCallId: "call-1",
-                  state: "input-available",
-                  input: { toolkitSlug: "gmail", purpose: "read your inbox" },
-                },
-              ]
-            : []),
-        ],
-      } as PrismaJson.VercelAIUIMessage,
+  const assistantMessage = {
+    id: assistantMessageId,
+    role: "assistant",
+    metadata: {
+      timing: {
+        startedAt: baseMs,
+        finishedAt: baseMs + 1,
+        steps: [{ startedAt: baseMs, finishedAt: baseMs + 1 }],
+      },
     },
-  });
-  yield* db.memberAgentConversationEvent.create({
-    data: {
-      id: eventIds[1]!,
-      conversationId,
-      sortPath: eventIds[1]!,
-      assistantMessageId,
-    },
+    parts: [
+      { type: "step-start" },
+      { type: "text", text: "Here you go.", state: "done" },
+      ...(pendingConnection
+        ? [
+            {
+              type: "tool-createConnection",
+              toolCallId: "call-1",
+              state: "input-available",
+              input: { toolkitSlug: "gmail", purpose: "read your inbox" },
+            },
+          ]
+        : []),
+      ...Array.from({ length: extraSteps }, () => ({ type: "step-start" })),
+    ],
+  } as PrismaJson.VercelAIUIMessage;
+  const assistantRows = yield* seedAssistantMessage({
+    conversationId,
+    eventId: eventIds[1],
+    triggeredById: FABIA_MEMBER_ID,
+    message: assistantMessage,
+    completedAt: new Date(baseMs + 1),
   });
 
   yield* db.memberAgentConversationSystemEvent.create({
@@ -164,31 +224,23 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
     },
   });
   yield* db.memberAgentConversationEvent.create({
-    data: { id: eventIds[2]!, conversationId, sortPath: eventIds[2]!, systemEventId },
+    data: { id: eventIds[2], conversationId, sortPath: eventIds[2], systemEventId },
   });
 
   if (trailingPlaceholder) {
     const placeholderId = createId();
 
-    yield* db.memberAgentConversationAssistantMessage.create({
-      data: {
+    yield* seedAssistantMessage({
+      conversationId,
+      eventId: eventIds[3],
+      triggeredById: BRUNO_MEMBER_ID,
+      message: {
         id: placeholderId,
-        conversationId,
-        triggeredById: BRUNO_MEMBER_ID,
-        message: {
-          id: placeholderId,
-          role: "assistant",
-          parts: [{ type: "step-start", startedAt: baseMs }],
-        } as PrismaJson.VercelAIUIMessage,
-      },
-    });
-    yield* db.memberAgentConversationEvent.create({
-      data: {
-        id: eventIds[3]!,
-        conversationId,
-        sortPath: eventIds[3]!,
-        assistantMessageId: placeholderId,
-      },
+        role: "assistant",
+        metadata: { timing: { startedAt: baseMs, steps: [] } },
+        parts: [{ type: "step-start", startedAt: baseMs }],
+      } as PrismaJson.VercelAIUIMessage,
+      completedAt: null,
     });
   }
 
@@ -225,7 +277,7 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
     data: { id: createId(), memberId: FABIA_MEMBER_ID, userMessageId, emoji: "👍" },
   });
 
-  return { conversationId, assistantMessageId, sortPaths: eventIds };
+  return { conversationId, assistantMessage, assistantRows, sortPaths: eventIds };
 });
 
 const readCopy = Effect.fn("test.readCopy")(function* (newConversationId: string) {
@@ -236,6 +288,7 @@ const readCopy = Effect.fn("test.readCopy")(function* (newConversationId: string
       where: { id: newConversationId },
       include: {
         events: {
+          where: { parentId: null },
           orderBy: { sortPath: "asc" },
           include: {
             userMessage: {
@@ -244,8 +297,9 @@ const readCopy = Effect.fn("test.readCopy")(function* (newConversationId: string
                 attachments: { orderBy: { position: "asc" }, include: { fileUpload: true } },
               },
             },
-            assistantMessage: true,
+            assistantMessage: { include: assistantTranscriptInclude },
             systemEvent: true,
+            children: { orderBy: { sortPath: "asc" } },
           },
         },
         participants: true,
@@ -292,13 +346,33 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(copy.events[0]?.userMessage?.authorId).toBe(FABIA_MEMBER_ID);
         expect(copy.events[0]?.userMessage?.reactions).toStrictEqual([]);
 
-        const copiedAssistant = copy.events[1]?.assistantMessage;
-        const copiedMessage = copiedAssistant?.message as { id: string } | undefined;
+        const copiedEvent = yield* Option.fromNullable(copy.events[1]);
+        const copiedAssistant = yield* Option.fromNullable(copiedEvent.assistantMessage);
 
-        expect(copiedAssistant?.id).toBeDefined();
-        expect(copiedAssistant?.id).not.toBe(source.assistantMessageId);
-        expect(copiedMessage?.id).toBe(copiedAssistant?.id);
-        expect(copiedAssistant?.triggeredById).toBe(FABIA_MEMBER_ID);
+        const copiedTranscript = yield* assembleAssistantMessageRow(copiedAssistant);
+
+        expect(copiedAssistant.id).not.toBe(source.assistantMessage.id);
+        expect(copiedAssistant.triggeredById).toBe(FABIA_MEMBER_ID);
+        expect(copiedAssistant.schemaVersion).toBe(2);
+        expect(copiedAssistant.completedAt).not.toBeNull();
+        expect(copiedAssistant.message).toStrictEqual({
+          id: copiedAssistant.id,
+          role: "assistant",
+          parts: [],
+          metadata: source.assistantMessage.metadata,
+        });
+        expect(copiedTranscript.parts).toStrictEqual(source.assistantMessage.parts);
+
+        expect(copiedEvent.children).toHaveLength(source.assistantRows.events.length);
+        expect(
+          copiedEvent.children.map(({ assistantSegmentId }) => assistantSegmentId),
+        ).toStrictEqual(copiedAssistant.segments.map(({ id }) => id));
+        expect(
+          copiedEvent.children.every(({ sortPath }) => sortPath.startsWith(copiedEvent.sortPath)),
+        ).toBe(true);
+        expect(copiedAssistant.segments.every(({ id }) => id.startsWith(copiedEvent.id))).toBe(
+          true,
+        );
 
         expect(copy.participants).toHaveLength(1);
         expect(copy.participants[0]?.memberId).toBe(FABIA_MEMBER_ID);
@@ -315,6 +389,7 @@ describe("[zero.server] ai.copyConversation", () => {
     "settles a pending client tool and drops the in-flight placeholder mid-generation",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
         const source = yield* seedSourceConversation({
           ongoingStreamId: createId(),
           trailingPlaceholder: true,
@@ -335,17 +410,24 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(copy.events).toHaveLength(3);
         expect(copy.ongoingStreamId).toBeNull();
 
-        const copiedAssistant = copy.events[1]?.assistantMessage;
-        const copiedMessage = copiedAssistant?.message as
-          | { parts: Array<Record<string, unknown>> }
-          | undefined;
-        const parts = copiedMessage?.parts ?? [];
+        const copiedEvent = yield* Option.fromNullable(copy.events[1]);
+        const copiedAssistant = yield* Option.fromNullable(copiedEvent.assistantMessage);
+
+        const { parts } = yield* assembleAssistantMessageRow(copiedAssistant);
 
         expect(parts[2]).toMatchObject({
           type: "tool-createConnection",
           state: "output-available",
           output: { toolkitSlug: "gmail", outcome: "cancelled" },
         });
+        expect(source.assistantRows.message.transcriptSummary.pendingClientTools).toHaveLength(1);
+        expect(copiedAssistant.transcriptSummary?.pendingClientTools).toStrictEqual([]);
+
+        const copiedChildren = yield* db.memberAgentConversationEvent.count({
+          where: { conversationId: args.newConversationId, parentId: { not: null } },
+        });
+
+        expect(copiedChildren).toBe(copiedEvent.children.length);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),
@@ -385,6 +467,26 @@ describe("[zero.server] ai.copyConversation", () => {
     Effect.fn(
       function* () {
         const source = yield* seedSourceConversation({ eventCount: 1001 });
+        const args = copyArgs(source.conversationId);
+
+        const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This conversation is too large to copy" })),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a conversation whose transcript rows exceed the copy row cap",
+    Effect.fn(
+      function* () {
+        const source = yield* seedSourceConversation({ extraSteps: MAX_COPY_ROWS / 2 });
         const args = copyArgs(source.conversationId);
 
         const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
@@ -502,13 +604,23 @@ describe("[zero.server] ai.copyConversation", () => {
         const args = copyArgs(source.conversationId);
 
         yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: brunoContext });
+
+        const firstCopyEventCount = yield* db.memberAgentConversationEvent.count({
+          where: { conversationId: args.newConversationId },
+        });
+
         yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: brunoContext });
 
         const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: args.newConversationId, parentId: null },
+        });
+        const eventCount = yield* db.memberAgentConversationEvent.count({
           where: { conversationId: args.newConversationId },
         });
 
         expect(events).toHaveLength(3);
+        expect(eventCount).toBe(firstCopyEventCount);
+        expect(eventCount).toBe(3 + source.assistantRows.events.length);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

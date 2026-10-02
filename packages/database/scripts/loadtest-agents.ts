@@ -26,6 +26,11 @@ import {
   wideTable,
   workbenchPart,
 } from "@reintersect/database/agentFixtures";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { deterministicUlid } from "@reintersect/database/ulid";
 
 if (!process.env.DATABASE_URL) {
@@ -211,22 +216,36 @@ const main = async () => {
     }),
   });
 
-  await db.memberAgentConversationAssistantMessage.createMany({
-    data: Array.from({ length: TURN_COUNT }, (_unused, index) => {
-      const createdAt = new Date(BASE_MS + index * TURN_STEP_MS + 30_000);
+  const replies = Array.from({ length: TURN_COUNT }, (_unused, index) => {
+    const answeredAt = BASE_MS + index * TURN_STEP_MS + 30_000;
+    const eventId = deterministicUlid(answeredAt, assistantMessageId(index));
+    const message = heavyAssistantMessage(index);
 
-      return {
-        id: assistantMessageId(index),
+    return {
+      index,
+      createdAt: new Date(answeredAt),
+      message,
+      rows: transcriptRows({
         conversationId: LOADTEST_AGENT_CONVERSATION_ID,
-        triggeredById: BRUNO_MEMBER_ID,
-        message: heavyAssistantMessage(index),
-        modelProvider: "AnthropicClaudeCode" as const,
-        modelId: "claude-opus-4-5",
-        reasoningEffort: "high" as const,
-        createdAt,
-        updatedAt: createdAt,
-      };
-    }),
+        parentEvent: { id: eventId, sortPath: eventId },
+        message,
+        settled: true,
+      }),
+    };
+  });
+
+  await db.memberAgentConversationAssistantMessage.createMany({
+    data: replies.map(({ index, createdAt, message, rows }) => ({
+      id: assistantMessageId(index),
+      conversationId: LOADTEST_AGENT_CONVERSATION_ID,
+      triggeredById: BRUNO_MEMBER_ID,
+      ...transcriptMessageData({ message, rows, seededAt: createdAt }),
+      modelProvider: "AnthropicClaudeCode" as const,
+      modelId: "claude-opus-4-5",
+      reasoningEffort: "high" as const,
+      createdAt,
+      updatedAt: createdAt,
+    })),
   });
 
   await db.memberAgentConversationEvent.createMany({
@@ -250,6 +269,7 @@ const main = async () => {
       ];
     }).flat(),
   });
+  await insertTranscriptRows({ tx: db, rows: replies.map(({ rows }) => rows) });
 
   const lastRespondedAt = new Date(BASE_MS + (TURN_COUNT - 1) * TURN_STEP_MS + 30_000);
 

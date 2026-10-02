@@ -1,14 +1,23 @@
-import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import type {
+  LanguageModelV4CallOptions,
+  LanguageModelV4Prompt,
+  LanguageModelV4StreamPart,
+} from "@ai-sdk/provider";
+import { UserModelCredentials } from "@reintersect/effect/services";
 import {
   SYSTEM_MESSAGE_TAG,
   SYSTEM_METADATA_CLOSE_TAG,
   SYSTEM_METADATA_OPEN_TAG,
 } from "@reintersect/effect/utils";
 import { APICallError } from "ai";
-import { describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
+import { ListEmojis } from "#ai/tools/listEmojis";
+import { ReportProgress } from "#ai/tools/reportProgress";
+import { SetTodos } from "#ai/tools/setTodos";
 
 const CALL_OPTIONS = {
   prompt: [
@@ -30,6 +39,90 @@ const drain = async (stream: ReadableStream<LanguageModelV4StreamPart>) => {
 
     parts.push(value);
   }
+};
+
+const LONG_TURN_PROMPT: LanguageModelV4Prompt = [
+  {
+    role: "user",
+    content: [{ type: "text", text: "Find out why the agent view slows down on long turns." }],
+  },
+];
+
+const WRAP_UP_STEPS = [8, 16, 24, 32];
+
+const TOOL_STEP_SHAPE = ["stream-start", "reasoning-start", "reasoning-end", "tool-call", "finish"];
+
+const WRAP_UP_STEP_SHAPE = [
+  "stream-start",
+  "reasoning-start",
+  "reasoning-end",
+  "text-start",
+  "text-end",
+  "tool-call",
+  "finish",
+];
+
+const TOOL_INPUT_DECODERS: Record<string, (input: unknown) => unknown> = {
+  [ListEmojis.name]: Schema.decodeUnknownSync(ListEmojis.parametersSchema),
+  [ReportProgress.name]: Schema.decodeUnknownSync(ReportProgress.parametersSchema),
+  [SetTodos.name]: Schema.decodeUnknownSync(SetTodos.parametersSchema),
+};
+
+const partShape = (parts: LanguageModelV4StreamPart[]) =>
+  parts.map(({ type }) => type).filter((type) => !type.endsWith("-delta"));
+
+const reasoningText = (parts: LanguageModelV4StreamPart[]) =>
+  parts.flatMap((part) => (part.type === "reasoning-delta" ? [part.delta] : [])).join("");
+
+const visibleText = (parts: LanguageModelV4StreamPart[]) =>
+  parts.flatMap((part) => (part.type === "text-delta" ? [part.delta] : [])).join("");
+
+const toolCalls = (parts: LanguageModelV4StreamPart[]) =>
+  parts.flatMap((part) => (part.type === "tool-call" ? [part] : []));
+
+const streamLongTurnStep = async (prompt: LanguageModelV4Prompt) => {
+  const { stream } = await createFixtureAdapter()("fixture:long-coding-turn").doStream({ prompt });
+  const parts = drain(stream);
+
+  await vi.runAllTimersAsync();
+
+  return parts;
+};
+
+const runLongTurn = async (
+  prompt: LanguageModelV4Prompt,
+  steps: LanguageModelV4StreamPart[][] = [],
+): Promise<LanguageModelV4StreamPart[][]> => {
+  const parts = await streamLongTurnStep(prompt);
+  const calls = toolCalls(parts);
+  const ran = [...steps, parts];
+
+  if (calls.length === 0 || ran.length > 60) return ran;
+
+  return runLongTurn(
+    [
+      ...prompt,
+      {
+        role: "assistant",
+        content: calls.map(({ toolCallId, toolName, input }) => ({
+          type: "tool-call" as const,
+          toolCallId,
+          toolName,
+          input: JSON.parse(input),
+        })),
+      },
+      {
+        role: "tool",
+        content: calls.map(({ toolCallId, toolName }) => ({
+          type: "tool-result" as const,
+          toolCallId,
+          toolName,
+          output: { type: "json" as const, value: { acknowledged: true } },
+        })),
+      },
+    ],
+    ran,
+  );
 };
 
 describe("createFixtureAdapter", () => {
@@ -225,4 +318,124 @@ describe("createFixtureAdapter", () => {
       expect(APICallError.isInstance(failure), `attempt ${attempt}`).toBe(true);
     }
   });
+});
+
+describe("fixture:long-coding-turn", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is registered beside the other fixture models", () => {
+    expect(UserModelCredentials.FIXTURE_MODEL_DETAILS).toContainEqual(
+      expect.objectContaining({
+        provider: "AnthropicClaudeCode",
+        id: "fixture:long-coding-turn",
+        displayName: "Fixture: Long coding turn",
+      }),
+    );
+  });
+
+  it("streams forty headed reasoning and tool steps, then one markdown answer", async () => {
+    const startedAt = Date.now();
+    const steps = await runLongTurn(LONG_TURN_PROMPT);
+    const elapsed = Date.now() - startedAt;
+    const toolSteps = steps.slice(0, -1);
+    const answer = visibleText(steps.at(-1) ?? []);
+    const calls = toolSteps.flatMap(toolCalls);
+    const toolNames = calls.map(({ toolName }) => toolName);
+
+    expect(steps).toHaveLength(41);
+    expect(toolSteps.map(partShape)).toEqual(
+      Array.from({ length: 40 }, (_, index) =>
+        WRAP_UP_STEPS.includes(index + 1) ? WRAP_UP_STEP_SHAPE : TOOL_STEP_SHAPE,
+      ),
+    );
+    expect(partShape(steps.at(-1) ?? [])).toEqual([
+      "stream-start",
+      "text-start",
+      "text-end",
+      "finish",
+    ]);
+    expect(toolSteps.map((parts) => parts.at(-1))).toEqual(
+      Array.from({ length: 40 }, () =>
+        expect.objectContaining({ finishReason: { unified: "tool-calls", raw: "tool_use" } }),
+      ),
+    );
+    expect(steps.at(-1)?.at(-1)).toMatchObject({
+      type: "finish",
+      finishReason: { unified: "stop" },
+    });
+
+    for (const parts of toolSteps) {
+      const reasoning = reasoningText(parts);
+
+      expect(reasoning).toMatch(/^\*\*[^*\n]+\*\*\n\n\S/);
+      expect(reasoning.length).toBeGreaterThan(250);
+      expect(reasoning.length).toBeLessThan(450);
+    }
+
+    for (const step of WRAP_UP_STEPS) {
+      expect(visibleText(toolSteps[step - 1] ?? []).length).toBeGreaterThan(20);
+    }
+
+    expect(new Set(toolNames)).toEqual(new Set(Object.keys(TOOL_INPUT_DECODERS)));
+    expect(toolNames.every((name, index) => name !== toolNames[index - 1])).toBe(true);
+
+    for (const { toolName, input } of calls) {
+      expect(() => TOOL_INPUT_DECODERS[toolName]?.(JSON.parse(input))).not.toThrow();
+    }
+
+    const tsBlock = /```ts\n([\s\S]*?)\n```/.exec(answer)?.[1] ?? "";
+    const bashBlock = /```bash\n([\s\S]*?)\n```/.exec(answer)?.[1] ?? "";
+
+    expect(answer).toMatch(/^## /);
+    expect(answer).toMatch(/^- \*\*/m);
+    expect(answer).toMatch(/^\| --- \| --- \| --- \|$/m);
+    expect(answer.split("\n").filter((line) => line.startsWith("|"))).toHaveLength(7);
+    expect(tsBlock.split("\n").length).toBeGreaterThanOrEqual(25);
+    expect(bashBlock.split("\n")).toHaveLength(5);
+    expect(answer.length).toBeGreaterThan(1800);
+    expect(elapsed).toBeGreaterThanOrEqual(60_000);
+    expect(elapsed).toBeLessThanOrEqual(120_000);
+  }, 30_000);
+
+  it("starts the chain again after a new user message", async () => {
+    const parts = await streamLongTurnStep([
+      ...LONG_TURN_PROMPT,
+      {
+        role: "assistant",
+        content: [
+          { type: "tool-call", toolCallId: "fixturelongturn1", toolName: "SetTodos", input: {} },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "fixturelongturn1",
+            toolName: "SetTodos",
+            output: { type: "json", value: { acknowledged: true } },
+          },
+        ],
+      },
+      { role: "user", content: [{ type: "text", text: "Run it again." }] },
+    ]);
+
+    expect(partShape(parts)).toEqual(TOOL_STEP_SHAPE);
+    expect(toolCalls(parts)).toMatchObject([
+      { toolCallId: "fixturelongturn1", toolName: "SetTodos" },
+    ]);
+  });
+
+  it("replays the same turn on every run", async () => {
+    const first = await runLongTurn(LONG_TURN_PROMPT);
+    const second = await runLongTurn(LONG_TURN_PROMPT);
+
+    expect(second).toEqual(first);
+  }, 30_000);
 });

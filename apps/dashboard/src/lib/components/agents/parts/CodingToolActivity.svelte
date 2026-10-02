@@ -2,31 +2,44 @@
   import type { CodingToolPart, PullRequestOutput } from "./codingActivity";
   import { m } from "@reintersect/copy/messages";
   import { analytics } from "$lib/analytics";
+  import { nestedDisclosureKey, useDisclosure } from "$lib/components/agents/disclosure";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import ChainStep from "./ChainStep.svelte";
   import CommandActivity from "./CommandActivity.svelte";
   import CommitCard from "./CommitCard.svelte";
   import {
     getCodingToolError,
     getCodingToolName,
+    getCodingToolPart,
     getCommitOutput,
     getOpenedRepositoryOutput,
     getPullRequestOutput,
     getPullRequestStatusOutput,
   } from "./codingActivity";
   import { getCodingActivityIcon, getCodingActivityLabelParts } from "./codingLabels";
+  import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
   import FileChangeActivity from "./FileChangeActivity.svelte";
+  import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import PartActivity from "./PartActivity.svelte";
   import PullRequestCard from "./PullRequestCard.svelte";
   import RepositorySetupActivity from "./RepositorySetupActivity.svelte";
+  import StepDetailFailure from "./StepDetailFailure.svelte";
 
   interface Props {
     part: CodingToolPart;
+    partIndex: number;
     isLast: boolean;
     shimmer: boolean;
     conversationId?: string;
+    disclosureKey?: string;
   }
 
-  const { part, isLast, shimmer, conversationId }: Props = $props();
+  const { part, partIndex, isLast, shimmer, conversationId, disclosureKey }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
+  const filesDisclosure = useDisclosure(() => nestedDisclosureKey(disclosureKey, "commit-files"));
+  const detailIntent = usePrefetchIntent();
+  const filesIntent = usePrefetchIntent();
 
   const name = $derived(getCodingToolName(part));
   const fileMutation = $derived(
@@ -34,15 +47,41 @@
       (name === "EditFile" || name === "CreateFile" || name === "DeleteFile"),
   );
   const command = $derived(name === "RunCommand" || name === "StartCommand" || name === "RunCode");
-  const commit = $derived(getCommitOutput(part));
   const repository = $derived(getOpenedRepositoryOutput(part));
+  const card = $derived(
+    Boolean(
+      getCommitOutput(part) ||
+        (name === "CheckPullRequest"
+          ? getPullRequestStatusOutput(part)
+          : getPullRequestOutput(part)),
+    ),
+  );
+  const expandable = $derived(
+    !(fileMutation || command || repository) && (card || Boolean(getCodingToolError(part))),
+  );
+
+  const wantOpen = $derived(expandable && (disclosure.intent ?? card));
+  const wantDetail = $derived(card ? (filesDisclosure.intent ?? false) : wantOpen);
+  const detailPresence = createCollapsiblePresence(() => wantOpen);
+  const detail = useChainItemDetail(() => ({
+    partIndex,
+    enabled: wantDetail && (wantOpen || detailPresence.present),
+  }));
+
+  useChainItemDetailPrefetch(() => ({
+    partIndex,
+    active: card ? filesIntent.active : expandable && detailIntent.active,
+  }));
+
+  const shownPart = $derived(getCodingToolPart(detail.part) ?? part);
+  const commit = $derived(getCommitOutput(shownPart));
   const pullRequestStatus = $derived(
-    name === "CheckPullRequest" ? getPullRequestStatusOutput(part) : undefined,
+    name === "CheckPullRequest" ? getPullRequestStatusOutput(shownPart) : undefined,
   );
   const pullRequest = $derived(
-    name === "CheckPullRequest" ? undefined : getPullRequestOutput(part),
+    name === "CheckPullRequest" ? undefined : getPullRequestOutput(shownPart),
   );
-  const toolError = $derived(getCodingToolError(part));
+  const toolError = $derived(getCodingToolError(shownPart));
   const toolErrorReference = $derived(
     toolError === undefined
       ? undefined
@@ -61,8 +100,26 @@
     labelParts,
   });
 
-  let userExpanded = $state<boolean | null>(null);
-  const open = $derived(userExpanded ?? Boolean(commit || pullRequest || pullRequestStatus));
+  const detailLoading = $derived(detail.status === "loading");
+  const detailFailed = $derived(detail.status === "error");
+  const open = $derived(wantOpen && (card || !(detailLoading || detailFailed)));
+  const failureShown = $derived(wantOpen && detailFailed);
+  const filesCut = $derived(
+    commit?.filesTruncated === true &&
+      (commit.files ?? []).length < commit.filesChanged &&
+      detail.part === undefined &&
+      "hasDetail" in part &&
+      part.hasDetail === true,
+  );
+  const moreFiles = $derived(
+    filesCut
+      ? {
+          load: () => filesDisclosure.set(true),
+          loading: detail.status === "loading",
+          attach: filesIntent.attach,
+        }
+      : undefined,
+  );
 
   const trackPullRequestLinkClick = (output: PullRequestOutput) => {
     if (!conversationId) return;
@@ -75,15 +132,27 @@
 </script>
 
 {#if fileMutation}
-  <FileChangeActivity {part} {isLast} {shimmer} />
+  <FileChangeActivity {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
 {:else if command}
-  <CommandActivity {part} {isLast} {shimmer} {conversationId} />
+  <CommandActivity {part} {partIndex} {isLast} {shimmer} {conversationId} {disclosureKey} />
 {:else if repository}
-  <RepositorySetupActivity {part} {repository} {isLast} {shimmer} {conversationId} />
+  <RepositorySetupActivity
+    {part}
+    {partIndex}
+    {repository}
+    {isLast}
+    {shimmer}
+    {conversationId}
+    {disclosureKey}
+  />
 {:else}
-  {#snippet detail()}
+  {#snippet detailContent()}
     {#if commit}
-      <CommitCard {commit} />
+      <CommitCard
+        {commit}
+        disclosureKey={nestedDisclosureKey(disclosureKey, "commit")}
+        {moreFiles}
+      />
     {:else if pullRequest}
       <PullRequestCard {pullRequest} onLinkClick={() => trackPullRequestLinkClick(pullRequest)} />
     {:else if pullRequestStatus}
@@ -156,12 +225,15 @@
   {/snippet}
 
   <ChainStep
-    {isLast}
-    expandable={Boolean(commit || pullRequest || pullRequestStatus || toolError)}
-    {detail}
+    isLast={isLast && !failureShown}
+    {expandable}
+    detail={detailContent}
     {open}
-    onOpenChange={(next) => (userExpanded = next)}
+    onOpenChange={() => disclosure.set(!wantOpen)}
+    busy={!card && wantOpen && detailLoading}
+    triggerAttachment={card ? undefined : detailIntent.attach}
   >
     <PartActivity {activity} {shimmer} />
   </ChainStep>
+  <StepDetailFailure failed={failureShown} {isLast} onRetry={detail.retry} />
 {/if}

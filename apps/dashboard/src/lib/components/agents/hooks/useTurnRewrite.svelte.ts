@@ -1,21 +1,28 @@
-import type { Chat } from "@ai-sdk/svelte";
 import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { JSONContent } from "@tiptap/core";
-import type { ConversationMessageMeta } from "$lib/components/agents/model";
+import type { AgentChat } from "$lib/components/agents/live";
+import type { ChatSkeletonEvent } from "./chatSkeletons";
 import { createId } from "@paralleldrive/cuid2";
+import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 import { captureException } from "@sentry/sveltekit";
+import { Array, Option, Schema } from "effect";
 import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { errorRecovery } from "$lib/components/agents/parts/agentErrorPresentation";
+import { chatSkeletons } from "./chatSkeletons";
+
+interface TurnRewriteEvent extends ChatSkeletonEvent {
+  readonly id: string;
+  readonly userMessage?: { readonly id: string; readonly content: unknown } | null;
+}
 
 interface UseTurnRewriteInputs {
-  chat: Chat<AgentUIMessage>;
+  chat: AgentChat;
   conversationId: string | undefined;
   latestTurnCompacted: boolean;
-  messageMeta: ReadonlyMap<string, ConversationMessageMeta>;
   turnSettled: boolean;
-  uiMessages: AgentUIMessage[];
+  rootEvents: readonly TurnRewriteEvent[];
   onGenerationQueued: () => void;
   onGenerationRejected: (error: unknown) => void;
 }
@@ -24,6 +31,9 @@ interface ResendEditedMessageOptions {
   content: JSONContent;
   userMessageId: string;
 }
+
+const plainContent = (content: unknown) =>
+  Schema.decodeUnknownOption(JsonContentSchema)($state.snapshot(content));
 
 export class TurnRewriteState {
   readonly #inputs: () => UseTurnRewriteInputs;
@@ -41,19 +51,41 @@ export class TurnRewriteState {
   }
 
   regenerate = async (assistantMessageId: string) => {
-    const { chat, conversationId, messageMeta, uiMessages } = this.#inputs();
+    const { chat, conversationId, rootEvents } = this.#inputs();
 
     if (!this.canRewrite || conversationId === undefined) return;
 
-    const userMessage = uiMessages.findLast((message) => message.role === "user");
-    const eventId = userMessage && messageMeta.get(userMessage.id)?.eventId;
+    const turn = Option.gen(function* () {
+      const index = yield* Array.findLastIndex(
+        rootEvents,
+        ({ userMessage }) => userMessage != null,
+      );
+      const event = yield* Array.get(rootEvents, index);
+      const prompt = yield* Option.fromNullable(event.userMessage);
 
-    if (!eventId) return;
+      const content = yield* plainContent(prompt.content);
+
+      return { index, eventId: event.id, promptId: prompt.id, content };
+    });
+
+    if (Option.isNone(turn)) return;
+
+    const { index, eventId, promptId, content } = turn.value;
 
     this.#inFlight = true;
 
     try {
-      chat.messages = $state.snapshot(uiMessages) as AgentUIMessage[];
+      const userMessage: AgentUIMessage = {
+        id: promptId,
+        role: "user",
+        parts: [{ type: "data-userContent", data: content }],
+      };
+
+      chat.messages = [
+        ...chatSkeletons(Array.take(rootEvents, index)),
+        userMessage,
+        { id: assistantMessageId, role: "assistant", parts: [] },
+      ];
 
       const { server } = this.#z.mutate(
         mutators.ai.regenerateAssistantMessage({ conversationId, assistantMessageId }),
@@ -109,18 +141,19 @@ export class TurnRewriteState {
       : this.continueReply(assistantMessageId);
 
   resendEditedMessage = async ({ content, userMessageId }: ResendEditedMessageOptions) => {
-    const { chat, conversationId, messageMeta, uiMessages } = this.#inputs();
+    const { chat, conversationId, rootEvents } = this.#inputs();
 
     if (!this.canRewrite || conversationId === undefined) return false;
 
-    const eventId = messageMeta.get(userMessageId)?.eventId;
+    const eventId = rootEvents.find(({ userMessage }) => userMessage?.id === userMessageId)?.id;
+    const edit = plainContent(content);
 
-    if (!eventId) return false;
+    if (eventId === undefined || Option.isNone(edit)) return false;
 
     this.#inFlight = true;
 
     try {
-      chat.messages = $state.snapshot(uiMessages) as AgentUIMessage[];
+      chat.messages = chatSkeletons(rootEvents);
 
       const { server } = this.#z.mutate(
         mutators.ai.editUserMessage({ conversationId, userMessageId, content }),
@@ -136,7 +169,7 @@ export class TurnRewriteState {
         {
           messageId: userMessageId,
           role: "user",
-          parts: [{ type: "data-userContent", data: content }],
+          parts: [{ type: "data-userContent", data: edit.value }],
         },
         { body: { streamId: createId(), assistantMessageId: createId(), eventId } },
       );

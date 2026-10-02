@@ -1,9 +1,6 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { describe, expect, it, vi } from "vitest";
-import {
-  isMoreAdvanced,
-  selectStreamTailMessage,
-} from "$lib/components/agents/model/messageProgress";
+import { selectStreamTailMessage } from "$lib/components/agents/model/messageProgress";
 
 const assistant = (...states: string[]) =>
   ({
@@ -16,64 +13,12 @@ const assistant = (...states: string[]) =>
     })),
   }) as unknown as AgentUIMessage;
 
-const withLeadingStep = (message: AgentUIMessage) =>
-  ({
-    ...message,
-    parts: [{ type: "step-start", startedAt: 1000 }, ...message.parts],
-  }) as unknown as AgentUIMessage;
-
 const textAssistant = (id: string, ...texts: string[]) =>
   ({
     id,
     role: "assistant",
     parts: texts.map((text) => ({ type: "text", text })),
   }) as unknown as AgentUIMessage;
-
-describe("isMoreAdvanced", () => {
-  it("does not traverse a message when comparing it with the same publication", () => {
-    const readParts = vi.fn(() => assistant("input-available").parts);
-    const message = Object.defineProperty(assistant(), "parts", { get: readParts });
-
-    expect(isMoreAdvanced(message, message)).toBe(false);
-    expect(readParts).not.toHaveBeenCalled();
-  });
-
-  it("prefers the copy that carries more parts", () => {
-    expect(
-      isMoreAdvanced(assistant("input-available", "input-available"), assistant("input-available")),
-    ).toBe(true);
-    expect(
-      isMoreAdvanced(assistant("input-available"), assistant("input-available", "input-available")),
-    ).toBe(false);
-  });
-
-  it("breaks a length tie on resolved tool calls", () => {
-    expect(isMoreAdvanced(assistant("output-available"), assistant("input-available"))).toBe(true);
-    expect(isMoreAdvanced(assistant("input-available"), assistant("output-available"))).toBe(false);
-  });
-
-  it("prefers neither copy when both have advanced equally", () => {
-    expect(isMoreAdvanced(assistant("output-available"), assistant("output-available"))).toBe(
-      false,
-    );
-  });
-
-  it("prefers the copy that settled a tool call the other still shows as pending", () => {
-    const answered = assistant("output-available");
-    const askerCopy = withLeadingStep(assistant("input-available"));
-
-    expect(isMoreAdvanced(answered, askerCopy)).toBe(true);
-    expect(isMoreAdvanced(askerCopy, answered)).toBe(false);
-  });
-
-  it("prefers the copy that failed a tool call the other still shows as pending", () => {
-    const failed = assistant("output-error");
-    const askerCopy = withLeadingStep(assistant("input-available"));
-
-    expect(isMoreAdvanced(failed, askerCopy)).toBe(true);
-    expect(isMoreAdvanced(askerCopy, failed)).toBe(false);
-  });
-});
 
 describe("selectStreamTailMessage", () => {
   it("uses an identical live and cached publication without scanning its parts", () => {

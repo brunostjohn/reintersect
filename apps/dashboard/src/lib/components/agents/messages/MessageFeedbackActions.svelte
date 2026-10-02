@@ -162,34 +162,32 @@
 <Popover.Root bind:open>
   <Popover.Trigger id={triggerId}>
     {#snippet child({ props: popoverProps })}
-      <Tooltip.Provider>
-        <Tooltip.Root delayDuration={700}>
-          <Tooltip.Trigger id={triggerId}>
-            {#snippet child({ props: tooltipProps })}
-              <Button
-                {...mergeProps(tooltipProps, popoverProps)}
-                variant="ghost"
-                size="icon"
-                class="h-8 w-8"
-                aria-label={m.agents_activity_feedback_dislike()}
-                aria-pressed={isDisliked}
-                onclick={handleDislike}
-              >
-                <ThumbsDownIcon class={cn("h-4 w-4", isDisliked && "fill-current text-primary")} />
-              </Button>
-            {/snippet}
-          </Tooltip.Trigger>
-          {#if interactive && !open}
-            <Tooltip.Content side="top">
-              <p>
-                {isDisliked
-                  ? m.agents_activity_feedback_remove_dislike()
-                  : m.agents_activity_feedback_dislike()}
-              </p>
-            </Tooltip.Content>
-          {/if}
-        </Tooltip.Root>
-      </Tooltip.Provider>
+      <Tooltip.Root delayDuration={700}>
+        <Tooltip.Trigger id={triggerId}>
+          {#snippet child({ props: tooltipProps })}
+            <Button
+              {...mergeProps(tooltipProps, popoverProps)}
+              variant="ghost"
+              size="icon"
+              class="h-8 w-8"
+              aria-label={m.agents_activity_feedback_dislike()}
+              aria-pressed={isDisliked}
+              onclick={handleDislike}
+            >
+              <ThumbsDownIcon class={cn("h-4 w-4", isDisliked && "fill-current text-primary")} />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        {#if interactive && !open}
+          <Tooltip.Content side="top">
+            <p>
+              {isDisliked
+                ? m.agents_activity_feedback_remove_dislike()
+                : m.agents_activity_feedback_dislike()}
+            </p>
+          </Tooltip.Content>
+        {/if}
+      </Tooltip.Root>
     {/snippet}
   </Popover.Trigger>
   {#if isPhone.current}

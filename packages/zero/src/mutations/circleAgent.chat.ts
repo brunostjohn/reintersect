@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { CIRCLE_THREAD_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { clampSortPath, deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
@@ -15,6 +16,7 @@ import { defineEffectMutator } from "#effect/client";
 import { isActiveTeamMember } from "#helpers/index";
 import { upsertMessageAttachments } from "#mutations/ai/attachments";
 import { AGENT_MESSAGE_SCHEMA_VERSION, assistantTextMessage } from "#mutations/ai/generation";
+import { assistantMessageColumns, upsertTranscriptRows } from "#mutations/ai/transcript";
 import { findLockedAccessiblePost } from "#mutations/lockedEntities";
 
 interface ChatParticipantIdsOptions {
@@ -126,6 +128,17 @@ export const circleAgentChatMutators = {
         lastSortPath: requestSortPath,
         nowMs: createdAt,
       });
+      const answerMessage = assistantTextMessage({
+        id: answer.messageId,
+        text: answer.text,
+        at: createdAt,
+      });
+      const answerRows = transcriptRows({
+        conversationId: id,
+        parentEvent: { id: answer.eventId, sortPath: answerSortPath },
+        message: answerMessage,
+        settled: true,
+      });
 
       yield* tx.mutate.memberAgentConversation.insert({
         id,
@@ -217,8 +230,8 @@ export const circleAgentChatMutators = {
         id: answer.messageId,
         conversationId: id,
         triggeredById: ctx.memberId,
-        message: assistantTextMessage({ id: answer.messageId, text: answer.text, at: createdAt }),
-        schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+        ...assistantMessageColumns({ message: answerMessage, rows: answerRows }),
+        completedAt: createdAt,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -231,6 +244,7 @@ export const circleAgentChatMutators = {
         sortPath: answerSortPath,
         assistantMessageId: answer.messageId,
       });
+      yield* upsertTranscriptRows({ rows: answerRows, now: createdAt });
 
       return { created: true };
     }),

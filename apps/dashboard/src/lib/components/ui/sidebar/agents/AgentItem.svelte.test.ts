@@ -48,11 +48,18 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("@reintersect/zero", () => ({
-  getInitialAgentConversationEventPageQuery: (args: unknown) => ({ kind: "events", args }),
+  getAgentConversationOpenQueries: ({ conversationId }: { conversationId: string }) => ({
+    conversation: { kind: "conversation", conversationId },
+    rootMessages: { kind: "roots", conversationId },
+    firstEventPage: { kind: "events", conversationId },
+    queuedMessages: { kind: "queued", conversationId },
+    panelTabs: { kind: "panelTabs", conversationId },
+    startedFromPost: undefined,
+    copiedFrom: undefined,
+  }),
   queries: {
     ai: {
       conversation: (args: unknown) => ({ kind: "conversation", args }),
-      queuedMessages: (args: unknown) => ({ kind: "queued", args }),
     },
     circles: { myCircles: vi.fn() },
     orgs: { orgMembers: vi.fn() },
@@ -125,17 +132,17 @@ beforeEach(() => {
 });
 
 describe("AgentItem", () => {
-  it("warms its transcript only while the sidebar link has intent", async () => {
+  it("warms the opened chat's first-frame queries only while the sidebar link has intent", async () => {
     renderItem(AGENT);
     const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
     expect(options().every(({ queries }) => queries === undefined)).toBe(true);
     const link = screen.getByRole("link", { name: /Ship the thing/ });
     await fireEvent.pointerEnter(link);
-    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(3);
+    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(5);
     await fireEvent.pointerLeave(link);
     expect(options().every(({ queries }) => queries === undefined)).toBe(true);
     await fireEvent.focusIn(link);
-    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(3);
+    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(5);
   });
 
   it("shows no warning on a conversation that ended cleanly", () => {

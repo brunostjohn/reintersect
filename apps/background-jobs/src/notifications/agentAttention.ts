@@ -1,16 +1,12 @@
-import type { PendingClientToolPart } from "#ai/pendingClientTool";
 import type { TaskOutcome } from "#ai/taskOutcome";
-import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
 import {
   agentConversationViewingRedisKey,
   REALTIME_ACTIVITY_VIEWING_TTL,
 } from "@reintersect/effect/schema";
 import { readToolkitMetadata } from "@reintersect/effect/services";
-import { Array, Effect, Match, Option } from "effect";
+import { Array, Effect, Match, Option, Schema } from "effect";
 import { connectionPurposeSentence } from "#ai/clientTools/createConnection.client";
-import { pendingClientTools } from "#ai/pendingClientTool";
-import { getTaskOutcome } from "#ai/taskOutcome";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -18,15 +14,32 @@ export const AGENT_ATTENTION_BODY_LENGTH_LIMIT = 220;
 
 export const AGENT_ATTENTION_TAGS = ["agents"];
 
+const PendingAttentionTool = Schema.Union(
+  Schema.Struct({
+    type: Schema.Literal("tool-createConnection"),
+    input: Schema.Struct({ toolkitSlug: Schema.String, purpose: Schema.String }),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("tool-multiChoice"),
+    input: Schema.Struct({
+      questions: Schema.Array(
+        Schema.Struct({ title: Schema.String, subtitle: Schema.optional(Schema.String) }),
+      ),
+    }),
+  }),
+);
+
+type PendingAttentionTool = typeof PendingAttentionTool.Type;
+
 export interface PendingAttention {
   readonly memberId: string;
   readonly organizationId: string;
   readonly title: string | null;
-  readonly part: PendingClientToolPart;
+  readonly part: PendingAttentionTool;
 }
 
 export const describePendingTool = Effect.fn("agentAttention.describePendingTool")(
-  (part: PendingClientToolPart, possessive: string) =>
+  (part: PendingAttentionTool, possessive: string) =>
     Match.value(part).pipe(
       Match.when({ type: "tool-createConnection" }, ({ input: { purpose, toolkitSlug } }) =>
         readToolkitMetadata(toolkitSlug).pipe(
@@ -74,16 +87,18 @@ export const loadPendingAttention = Effect.fn("agentAttention.loadPendingAttenti
 
   const latestAssistantEvent = yield* db.memberAgentConversationEvent
     .findFirst({
-      where: { conversationId, assistantMessageId: { not: null } },
+      where: { conversationId, parentId: null, assistantMessageId: { not: null } },
       orderBy: { sortPath: "desc" },
-      select: { assistantMessage: { select: { message: true, triggeredById: true } } },
+      select: { assistantMessage: { select: { transcriptSummary: true, triggeredById: true } } },
     })
     .pipe(Effect.map(Option.fromNullable));
 
   return Option.gen(function* () {
     const { assistantMessage } = yield* latestAssistantEvent;
-    const { message, triggeredById } = yield* Option.fromNullable(assistantMessage);
-    const part = yield* Array.head(pendingClientTools(message as AgentUIMessage));
+    const { transcriptSummary, triggeredById } = yield* Option.fromNullable(assistantMessage);
+    const summary = yield* Option.fromNullable(transcriptSummary);
+    const pending = yield* Array.head(summary.pendingClientTools);
+    const part = yield* Schema.decodeUnknownOption(PendingAttentionTool)(pending);
 
     return {
       memberId: triggeredById ?? conversation.value.memberId,
@@ -117,22 +132,22 @@ export const loadTaskOutcome = Effect.fn("agentAttention.loadTaskOutcome")(funct
 
   const latestAssistantEvent = yield* db.memberAgentConversationEvent
     .findFirst({
-      where: { conversationId, assistantMessageId: { not: null } },
+      where: { conversationId, parentId: null, assistantMessageId: { not: null } },
       orderBy: { sortPath: "desc" },
-      select: { assistantMessage: { select: { message: true, triggeredById: true } } },
+      select: { assistantMessage: { select: { transcriptSummary: true, triggeredById: true } } },
     })
     .pipe(Effect.map(Option.fromNullable));
 
   return Option.gen(function* () {
     const { assistantMessage } = yield* latestAssistantEvent;
-    const { message, triggeredById } = yield* Option.fromNullable(assistantMessage);
-    const outcome = yield* getTaskOutcome(message as AgentUIMessage);
+    const { transcriptSummary, triggeredById } = yield* Option.fromNullable(assistantMessage);
+    const { kind, sentence } = yield* Option.fromNullable(transcriptSummary?.outcome);
 
     return {
       memberId: triggeredById ?? conversation.value.memberId,
       organizationId: conversation.value.organizationId,
       title: conversation.value.title,
-      outcome,
+      outcome: { kind, sentence },
     };
   });
 });

@@ -1,3 +1,4 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import { expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
@@ -7,6 +8,12 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { transcriptItemId, transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  toPrismaSegmentCreate,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
+import { createUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
@@ -23,6 +30,24 @@ it.effect(
 
       const conversationId = createId();
       const messageId = createId();
+      const eventId = createUlid(Date.now());
+      const message = {
+        id: messageId,
+        parts: [
+          {
+            type: "tool-createConnection",
+            toolCallId: "call-1",
+            state: "input-available",
+            input: { toolkitSlug: "gmail", purpose: "read inbox" },
+          },
+        ] as unknown[] as TranscriptPart[],
+      };
+      const rows = transcriptRows({
+        conversationId,
+        parentEvent: { id: eventId, sortPath: eventId },
+        message,
+        settled: true,
+      });
 
       yield* db.memberAgentConversation.create({
         data: {
@@ -36,20 +61,18 @@ it.effect(
         data: {
           id: messageId,
           conversationId,
-          message: {
-            id: messageId,
-            role: "assistant",
-            parts: [
-              {
-                type: "tool-createConnection",
-                toolCallId: "call-1",
-                state: "input-available",
-                input: { toolkitSlug: "gmail", purpose: "read inbox" },
-              },
-            ],
-          },
+          ...transcriptMessageData({ message, rows, seededAt: new Date() }),
         },
       });
+      yield* db.memberAgentConversationEvent.create({
+        data: { id: eventId, conversationId, sortPath: eventId, assistantMessageId: messageId },
+      });
+      yield* db.memberAgentConversationAssistantSegment.createMany({
+        data: rows.segments.map(toPrismaSegmentCreate),
+      });
+      yield* db.memberAgentConversationEvent.createMany({ data: rows.events });
+      yield* db.memberAgentConversationAssistantItem.createMany({ data: rows.items });
+      yield* db.memberAgentConversationAssistantItemDetail.createMany({ data: rows.details });
 
       const options = {
         args: {
@@ -78,6 +101,15 @@ it.effect(
       expect(captured.filter(({ event }) => event === "agent_client_tool_resolved")).toHaveLength(
         1,
       );
+
+      const detail = yield* db.memberAgentConversationAssistantItemDetail.findUniqueOrThrow({
+        where: { itemId: transcriptItemId(messageId, 0) },
+      });
+
+      expect(detail.part).toMatchObject({
+        state: "output-available",
+        output: { toolkitSlug: "gmail", outcome: "cancelled" },
+      });
     },
     Effect.provide(createServerTestLayer({ seed: true })),
     Effect.withConfigProvider(MockConfigProvider),

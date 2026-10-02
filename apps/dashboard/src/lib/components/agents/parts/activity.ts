@@ -40,6 +40,7 @@ export interface PartActivity {
   label: string;
   labelParts?: ReadonlyArray<CodingLabelSegment>;
   labelShortcodes?: boolean;
+  title?: string;
 }
 
 interface ToolkitMetadata {

@@ -1,10 +1,16 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type {
+  TranscriptLatestActivity,
+  TranscriptPendingClientTool,
+  TranscriptSummary,
+} from "@reintersect/database/agentTranscript";
 import type { ExecuteRun } from "./types";
 import { blobatarHue } from "@reintersect/ui";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AgentRunCardTestHost from "./AgentRunCardTestHost.svelte";
+import { POP_IN_DURATION_MS, POP_OUT_DURATION_MS } from "./PopInLine.svelte";
 
 const streamed = vi.hoisted(() => ({ message: undefined as unknown }));
 
@@ -63,13 +69,41 @@ const message = (parts: unknown[], timing?: unknown) =>
     ...(timing === undefined ? {} : { metadata: { timing } }),
   }) as unknown as AgentUIMessage;
 
+interface StoredAssistantMessage {
+  message: AgentUIMessage;
+  transcriptSummary: TranscriptSummary;
+}
+
+const stored = (
+  overrides: Partial<TranscriptSummary> = {},
+  timing?: unknown,
+): StoredAssistantMessage => ({
+  message: message([], timing),
+  transcriptSummary: {
+    partCount: 1,
+    stepCount: 1,
+    lastSegment: null,
+    chainCount: 1,
+    pendingClientTools: [],
+    outcome: null,
+    latestProgress: null,
+    latestActivity: null,
+    citations: [],
+    inlineAttachmentIds: [],
+    fileChangeFingerprints: [],
+    facts: { toolCalls: [], connectedSlugs: [], questionCount: 0 },
+    lastText: null,
+    ...overrides,
+  },
+});
+
 const run = (
   overrides: Partial<{
     ongoingStreamId: string | null;
     generationRequestedAt: number | null;
     hasError: boolean;
     modelId: string | null;
-    assistantMessages: { message: AgentUIMessage }[];
+    assistantMessages: StoredAssistantMessage[];
   }> = {},
 ) =>
   ({
@@ -88,9 +122,22 @@ const run = (
     ...overrides,
   }) as unknown as ExecuteRun;
 
+const RETRY_LADDER_ACTIVITY: TranscriptLatestActivity = {
+  partIndex: 1,
+  preview: {
+    type: "reasoning",
+    text: "**The retry ladder**",
+    state: "done",
+    headed: true,
+    empty: false,
+    hasDetail: true,
+  },
+};
+
 const shimmering = () => [...document.querySelectorAll(".shimmer")].map((node) => node.textContent);
 
-const blockedOn = (part: unknown) => run({ assistantMessages: [{ message: message([part]) }] });
+const blockedOn = (tool: TranscriptPendingClientTool) =>
+  run({ assistantMessages: [stored({ pendingClientTools: [tool] })] });
 
 const statusText = () => screen.getByRole("status").textContent;
 
@@ -145,6 +192,48 @@ describe("AgentRunCard", () => {
     expect(shimmering()).toStrictEqual(["Thought about the retry ladder."]);
   });
 
+  it("shows the persisted progress line until the live stream catches up", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        ongoingStreamId: "stream-1",
+        assistantMessages: [
+          stored({
+            latestProgress: { anchor: 2, update: "**Linear** has no Platform team. Falling back." },
+          }),
+        ],
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("running");
+    expect(shimmering()).toStrictEqual(["Linear has no Platform team."]);
+  });
+
+  it("describes the persisted step on a card that is not watching the stream", () => {
+    render(AgentRunCardTestHost, {
+      live: false,
+      run: run({
+        ongoingStreamId: "stream-1",
+        assistantMessages: [stored({ latestActivity: RETRY_LADDER_ACTIVITY })],
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("running");
+    expect(statusText()).toContain("Thought about the retry ladder.");
+    expect(statusText()).not.toContain("Starting");
+  });
+
+  it("seeds a live card from the persisted step until the replay has one", () => {
+    streamed.message = message([{ type: "step-start", startedAt: NOW - 3000 }]);
+    render(AgentRunCardTestHost, {
+      run: run({
+        ongoingStreamId: "stream-1",
+        assistantMessages: [stored({ latestActivity: RETRY_LADDER_ACTIVITY })],
+      }),
+    });
+
+    expect(shimmering()).toStrictEqual(["Thought about the retry ladder."]);
+  });
+
   it("holds at Starting and ticks the elapsed time beside it", async () => {
     streamed.message = message(
       [
@@ -169,7 +258,6 @@ describe("AgentRunCard", () => {
       run: blockedOn({
         type: "tool-multiChoice",
         toolCallId: "ask-1",
-        state: "input-available",
         input: { questions: [{ title: "Which repo should I open the PR in?", replies: [] }] },
       }),
     });
@@ -181,12 +269,7 @@ describe("AgentRunCard", () => {
 
   it("falls back to a bare question when the tool sent none", () => {
     render(AgentRunCardTestHost, {
-      run: blockedOn({
-        type: "tool-multiChoice",
-        toolCallId: "ask-1",
-        state: "input-available",
-        input: { questions: [] },
-      }),
+      run: blockedOn({ type: "tool-multiChoice", toolCallId: "ask-1", input: { questions: [] } }),
     });
 
     expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
@@ -198,7 +281,6 @@ describe("AgentRunCard", () => {
       run: blockedOn({
         type: "tool-createConnection",
         toolCallId: "connect-1",
-        state: "input-available",
         input: { toolkitSlug: "linear", purpose: "file the follow-up" },
       }),
     });
@@ -212,7 +294,6 @@ describe("AgentRunCard", () => {
       run: blockedOn({
         type: "tool-createConnection",
         toolCallId: "connect-1",
-        state: "input-available",
         input: { toolkitSlug: "github", purpose: "open a pull request" },
       }),
     });
@@ -238,19 +319,17 @@ describe("AgentRunCard", () => {
   });
 
   it("closes with the sentence the agent wrote, until the next turn drops it", () => {
-    const settled = (parts: unknown[]) => run({ assistantMessages: [{ message: message(parts) }] });
+    const settled = (overrides: Partial<TranscriptSummary>) =>
+      run({ assistantMessages: [stored(overrides)] });
 
     const { rerender } = render(AgentRunCardTestHost, {
-      run: settled([
-        { type: "text", text: "Filed them.", state: "done" },
-        {
-          type: "tool-TaskComplete",
-          toolCallId: "done-1",
-          state: "output-available",
-          input: { summary: "Filed three Linear issues for the retry ladder." },
-          output: { acknowledged: true },
+      run: settled({
+        outcome: {
+          anchor: 1,
+          kind: "complete",
+          sentence: "Filed three Linear issues for the retry ladder.",
         },
-      ]),
+      }),
     });
 
     const link = screen.getByRole("link");
@@ -259,7 +338,7 @@ describe("AgentRunCard", () => {
       "Filed three Linear issues for the retry ladder.",
     );
 
-    rerender({ run: settled([{ type: "text", text: "Looking again.", state: "done" }]) });
+    rerender({ run: settled({ outcome: null }) });
 
     expect(screen.getByRole("link").getAttribute("data-run-outcome")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("Done.");
@@ -269,17 +348,13 @@ describe("AgentRunCard", () => {
     render(AgentRunCardTestHost, {
       run: run({
         assistantMessages: [
-          {
-            message: message([
-              {
-                type: "tool-TaskFailed",
-                toolCallId: "failed-1",
-                state: "output-available",
-                input: { reason: "The Linear workspace has no Platform team." },
-                output: { acknowledged: true },
-              },
-            ]),
-          },
+          stored({
+            outcome: {
+              anchor: 0,
+              kind: "failed",
+              sentence: "The Linear workspace has no Platform team.",
+            },
+          }),
         ],
       }),
     });
@@ -297,13 +372,14 @@ describe("AgentRunCard", () => {
       run: run({
         hasError: true,
         assistantMessages: [
-          {
-            message: message([{ type: "step-start", startedAt: NOW - 40_000 }], {
+          stored(
+            {},
+            {
               startedAt: NOW - 40_000,
               finishedAt: NOW,
               steps: [{ startedAt: NOW - 40_000, finishedAt: NOW }],
-            }),
-          },
+            },
+          ),
         ],
       }),
     });
@@ -315,31 +391,21 @@ describe("AgentRunCard", () => {
     render(AgentRunCardTestHost, {
       run: run({
         assistantMessages: [
-          {
-            message: message(
-              [
-                { type: "step-start", startedAt: NOW - 72_000 },
-                {
-                  type: "tool-ExecuteConnectorTools",
-                  toolCallId: "mx-1",
-                  state: "output-available",
-                  input: {
-                    tools: Array.from({ length: 7 }, () => ({
-                      tool_slug: "LINEAR_CREATE_ISSUE",
-                      arguments: {},
-                    })),
-                  },
-                  output: { results: [] },
-                },
-                { type: "text", text: "Filed them.", state: "done" },
-              ],
-              {
-                startedAt: NOW - 72_000,
-                finishedAt: NOW,
-                steps: [{ startedAt: NOW - 72_000, finishedAt: NOW }],
+          stored(
+            {
+              facts: {
+                toolCalls: [{ slug: "LINEAR_CREATE_ISSUE", count: 7 }],
+                connectedSlugs: [],
+                questionCount: 0,
               },
-            ),
-          },
+              lastText: "Filed them.",
+            },
+            {
+              startedAt: NOW - 72_000,
+              finishedAt: NOW,
+              steps: [{ startedAt: NOW - 72_000, finishedAt: NOW }],
+            },
+          ),
         ],
       }),
     });
@@ -421,7 +487,7 @@ describe("AgentRunCard", () => {
 
     expect(document.querySelector(".pop-in")).not.toBeNull();
 
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(POP_OUT_DURATION_MS + POP_IN_DURATION_MS);
 
     expect(document.querySelector(".pop-in")).toBeNull();
     expect(shimmering()).toStrictEqual(["Starting\u2026"]);

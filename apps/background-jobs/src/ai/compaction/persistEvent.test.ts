@@ -21,6 +21,7 @@ const makeLayer = (options: {
   const createdEvents: { sortPath: string; systemEventId: string }[] = [];
   const createdSystemEvents: { kind: string; data: unknown }[] = [];
   const counts = vi.fn();
+  const lookups: Record<string, unknown>[] = [];
 
   const layer = Layer.succeed(PrismaService, {
     $transaction: (effect: Effect.Effect<unknown>) => effect,
@@ -46,6 +47,8 @@ const makeLayer = (options: {
     },
     memberAgentConversationEvent: {
       findFirst: (args: { where: Record<string, unknown> }) => {
+        lookups.push(args.where);
+
         if ("assistantMessageId" in args.where) {
           return Effect.succeed(options.placeholder ?? null);
         }
@@ -62,7 +65,7 @@ const makeLayer = (options: {
     },
   } as never);
 
-  return { layer, createdEvents, createdSystemEvents, counts };
+  return { layer, createdEvents, createdSystemEvents, counts, lookups };
 };
 
 describe("beginCompactionEvent", () => {
@@ -91,6 +94,31 @@ describe("beginCompactionEvent", () => {
       expect(sortPath > PARENT_SORT_PATH).toBe(true);
       expect(sortPath < PLACEHOLDER_SORT_PATH).toBe(true);
     }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("positions the checkpoint among top-level events only", () => {
+    const placed = makeLayer({
+      placeholder: { sortPath: PLACEHOLDER_SORT_PATH },
+      parent: { sortPath: PARENT_SORT_PATH },
+    });
+    const appended = makeLayer({ last: { sortPath: PARENT_SORT_PATH } });
+
+    return Effect.gen(function* () {
+      yield* beginCompactionEvent({
+        conversationId: CONVERSATION_ID,
+        assistantMessageId: "assistant-1",
+      }).pipe(Effect.provide(placed.layer));
+      yield* beginCompactionEvent({ conversationId: CONVERSATION_ID }).pipe(
+        Effect.provide(appended.layer),
+      );
+
+      expect(placed.lookups[1]).toStrictEqual({
+        conversationId: CONVERSATION_ID,
+        parentId: null,
+        sortPath: { lt: PLACEHOLDER_SORT_PATH },
+      });
+      expect(appended.lookups).toStrictEqual([{ conversationId: CONVERSATION_ID, parentId: null }]);
+    });
   });
 
   it.effect("appends at the end when the run has no placeholder event", () => {

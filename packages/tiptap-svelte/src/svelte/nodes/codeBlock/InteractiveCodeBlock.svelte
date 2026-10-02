@@ -9,6 +9,9 @@
     language?: string | null;
     content?: string;
     languageClassPrefix?: string;
+    streaming?: boolean;
+    expanded?: boolean;
+    onExpandedChange?: (expanded: boolean) => void;
     file?: CodeBlockFileLabel;
     actions?: Snippet;
   }
@@ -17,6 +20,9 @@
     language = null,
     content = "",
     languageClassPrefix = "language-",
+    streaming = false,
+    expanded,
+    onExpandedChange,
     file,
     actions,
   }: Props = $props();
@@ -32,21 +38,42 @@
     return text.replace(/[&<>"']/g, (m) => map[m]);
   };
 
-  const highlightedHTML = $derived.by(() => {
-    if (!content) {
-      return "";
-    }
+  const grammar = $derived(language && isLanguageRegistered(language) ? language : null);
 
+  const highlight = (source: string, name: string | null) => {
     try {
-      const result =
-        language && isLanguageRegistered(language)
-          ? lowlight.highlight(language, content)
-          : lowlight.highlightAuto(content);
+      const result = name ? lowlight.highlight(name, source) : lowlight.highlightAuto(source);
 
       return toHtml(result.children);
     } catch {
-      return escapeHtml(content);
+      return escapeHtml(source);
     }
+  };
+
+  const highlightedHTML = $derived(content ? highlight(content, grammar) : "");
+
+  let highlightedLines = $state.raw({ source: "", html: "" });
+
+  const completedLines = $derived(
+    streaming && grammar ? content.slice(0, content.lastIndexOf("\n") + 1) : "",
+  );
+  const streamedCode = $derived(
+    content.startsWith(highlightedLines.source)
+      ? { html: highlightedLines.html, pending: content.slice(highlightedLines.source.length) }
+      : { html: "", pending: content },
+  );
+
+  $effect(() => {
+    const source = completedLines;
+    const name = grammar;
+
+    if (name === null || source === "" || source === highlightedLines.source) return;
+
+    const frame = requestAnimationFrame(() => {
+      highlightedLines = { source, html: highlight(source, name) };
+    });
+
+    return () => cancelAnimationFrame(frame);
   });
 
   const codeClass = $derived.by(() => {
@@ -59,7 +86,19 @@
   const lineCount = $derived(content ? content.split("\n").length : 0);
 </script>
 
-<CodeBlockShell {language} {lineCount} copyText={() => content} {file} {actions}>
+<CodeBlockShell
+  {language}
+  {lineCount}
+  copyText={() => content}
+  {expanded}
+  {onExpandedChange}
+  {file}
+  {actions}
+>
   <!-- This formatting is load-bearing for codeblock layout. -->
-  <pre><code class={codeClass}>{@html highlightedHTML}</code></pre>
+  {#if streaming}
+    <pre><code class={codeClass}>{@html streamedCode.html}{streamedCode.pending}</code></pre>
+  {:else}
+    <pre><code class={codeClass}>{@html highlightedHTML}</code></pre>
+  {/if}
 </CodeBlockShell>

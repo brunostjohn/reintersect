@@ -10,14 +10,28 @@ interface Row {
   id: string;
 }
 
+interface MountOptions {
+  initialAnchor?: "start" | "end";
+  overscan?: () => number | undefined;
+  estimateRowSize?: (row: Row) => number;
+  compareRows?: (a: Row, b: Row) => number;
+}
+
 const row = (id: string): Row => ({ id });
+
+const rowsOf = (count: number) => Array.from({ length: count }, (_, index) => row(`m${index}`));
 
 beforeEach(() => {
   installResizeObserver();
   document.body.innerHTML = "";
 });
 
-const mount = (initialAnchor?: "start" | "end", overscan: () => number | undefined = () => 3) => {
+const mount = ({
+  initialAnchor,
+  overscan = () => 3,
+  estimateRowSize,
+  compareRows,
+}: MountOptions = {}) => {
   const scroller = createScroller();
   const state = $state({ tail: [] as readonly Row[] });
   const holder: {
@@ -32,10 +46,16 @@ const mount = (initialAnchor?: "start" | "end", overscan: () => number | undefin
     });
     holder.run = run;
     holder.thunk = createOptionsThunk<Row>({
-      rows: new CompositeRows<Row>({ run, keyOf: (r) => r.id, tailRows: () => state.tail }),
+      rows: new CompositeRows<Row>({
+        run,
+        keyOf: (r) => r.id,
+        tailRows: () => state.tail,
+        compareRows,
+      }),
       viewport,
       getScrollElement: () => scroller.element,
       itemSize: 40,
+      estimateRowSize,
       overscan,
       initialAnchor,
       edgeInsets: () => ({
@@ -67,7 +87,7 @@ describe("createOptionsThunk", () => {
   });
 
   test("falls back to the package overscan instead of the virtual-core default", () => {
-    const { run, thunk, dispose } = mount(undefined, () => undefined);
+    const { run, thunk, dispose } = mount({ overscan: () => undefined });
     run.seed([row("a")], "start");
     flushSync();
 
@@ -136,12 +156,13 @@ describe("createOptionsThunk", () => {
     flushSync();
 
     expect(thunk()?.getItemKey).not.toBe(streaming);
+    expect(thunk()?.count).toBe(2);
     expect(thunk()?.getItemKey?.(1)).toBe("u");
     dispose();
   });
 
   test("renders a tail-only list before the run has any rows", () => {
-    const { state, thunk, dispose } = mount("end");
+    const { state, thunk, dispose } = mount({ initialAnchor: "end" });
 
     expect(thunk()).toBeNull();
 
@@ -171,7 +192,7 @@ describe("createOptionsThunk", () => {
 
   test("folds edge padding into the end-anchored initial offset estimate", () => {
     const seedEnded = () => {
-      const ended = mount("end");
+      const ended = mount({ initialAnchor: "end" });
       ended.run.seed(
         Array.from({ length: 30 }, (_, index) => row(`m${index}`)),
         "end",
@@ -196,6 +217,62 @@ describe("createOptionsThunk", () => {
     proven.dispose();
   });
 
+  test("estimates each row with estimateRowSize and keeps the estimator identity", () => {
+    const { run, state, thunk, dispose } = mount({
+      estimateRowSize: ({ id }) => (id.startsWith("head") ? 8 : 300),
+    });
+    run.seed([row("head"), row("body")], "start");
+    state.tail = [row("live")];
+    flushSync();
+    const first = thunk();
+    const estimateSize = first?.estimateSize;
+
+    expect(estimateSize?.(0)).toBe(8);
+    expect(estimateSize?.(1)).toBe(300);
+    expect(estimateSize?.(2)).toBe(300);
+    expect(estimateSize?.(3)).toBe(40);
+
+    run.append([row("head2")]);
+    flushSync();
+
+    expect(thunk()?.estimateSize).toBe(estimateSize);
+    expect(thunk()?.estimateSize(2)).toBe(8);
+    dispose();
+  });
+
+  test("sums row estimates into the end-anchored initial offset", () => {
+    const seedEnded = (estimateRowSize?: (row: Row) => number) => {
+      const ended = mount({ initialAnchor: "end", estimateRowSize });
+      ended.run.seed(rowsOf(30), "end");
+      flushSync();
+      return ended;
+    };
+    const flat = seedEnded();
+    const estimated = seedEnded(() => 25);
+    const flatOffset = flat.thunk()?.initialOffset;
+    const estimatedOffset = estimated.thunk()?.initialOffset;
+    if (typeof flatOffset !== "function" || typeof estimatedOffset !== "function") {
+      throw new Error("expected initialOffset thunks");
+    }
+
+    expect(flatOffset() - estimatedOffset()).toBe(30 * (40 - 25));
+    flat.dispose();
+    estimated.dispose();
+  });
+
+  test("keys a sorted tail row at its merged position", () => {
+    const { run, state, thunk, dispose } = mount({
+      compareRows: (a, b) => a.id.localeCompare(b.id),
+    });
+    run.seed([row("a"), row("c")], "start");
+    state.tail = [row("b")];
+    flushSync();
+    const getItemKey = thunk()?.getItemKey;
+
+    expect([0, 1, 2].map((index) => getItemKey?.(index))).toEqual(["a", "b", "c"]);
+    dispose();
+  });
+
   test("emits an initial offset only for end-anchored lists and never core end anchoring", () => {
     const plain = mount();
     plain.run.seed([row("a")], "start");
@@ -205,7 +282,7 @@ describe("createOptionsThunk", () => {
     expect(plain.thunk()?.initialOffset).toBeUndefined();
     plain.dispose();
 
-    const ended = mount("end");
+    const ended = mount({ initialAnchor: "end" });
     ended.run.seed(
       Array.from({ length: 30 }, (_, index) => row(`m${index}`)),
       "end",

@@ -21,7 +21,10 @@
   const FILL_WRAPPER = "width:100%;height:100%";
 </script>
 
-<div class={cn("relative flex size-10 shrink-0 overflow-hidden rounded-full", className)} {...rest}>
+<div
+  class={cn("blobatar-avatar relative flex size-10 shrink-0 overflow-hidden rounded-full", className)}
+  {...rest}
+>
   {#if loading}
     <Skeleton class="size-full" />
   {:else if animate}
@@ -30,3 +33,16 @@
     <Blobatar name={id} {palette} title={name} class="size-full" style={FILL_WRAPPER} />
   {/if}
 </div>
+
+<style>
+  @media (hover: hover) and (pointer: fine) {
+    .blobatar-avatar :global(.mo-root:not(.mo-always)),
+    .blobatar-avatar :global(.mo-root:not(.mo-always) *) {
+      animation-play-state: var(--blobatar-play, paused);
+    }
+
+    .blobatar-avatar :global(.mo-root:hover) {
+      --blobatar-play: running;
+    }
+  }
+</style>

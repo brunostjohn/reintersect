@@ -2,6 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
+import { accessibleAgentConversationEvents } from "#helpers/agentConversationQuery";
 import {
   AgentConversationFilterSchema,
   accessibleAgentConversation,
@@ -223,8 +224,31 @@ export const aiQueries = {
     ({ args: { conversationId, limit, start, dir }, ctx }) =>
       paginateOptional(
         withEventMessageRelated(ctx)(
-          builder.memberAgentConversationEvent
-            .where("conversationId", "=", conversationId)
+          accessibleAgentConversationEvents(
+            ctx,
+            conversationId,
+          )(builder.memberAgentConversationEvent).where(({ or, cmp, exists }) =>
+            or(
+              cmp("userMessageId", "IS NOT", null),
+              cmp("assistantMessageId", "IS NOT", null),
+              cmp("assistantSegmentId", "IS NOT", null),
+              exists("systemEvent", (systemEvent) => systemEvent.where("kind", "=", "compaction")),
+            ),
+          ),
+        ),
+        { limit, dir, start, orderBy: "sortPath" },
+      ),
+  ),
+  conversationMessages: defineQuery(
+    Schema.Struct({ conversationId: Schema.String }).pipe(WithPagination({ optional: true })),
+    ({ args: { conversationId, limit, start, dir }, ctx }) =>
+      paginateOptional(
+        withEventMessageRelated(ctx)(
+          accessibleAgentConversationEvents(
+            ctx,
+            conversationId,
+          )(builder.memberAgentConversationEvent)
+            .where("parentId", "IS", null)
             .where(({ or, cmp, exists }) =>
               or(
                 cmp("userMessageId", "IS NOT", null),
@@ -233,18 +257,45 @@ export const aiQueries = {
                   systemEvent.where("kind", "=", "compaction"),
                 ),
               ),
-            )
-            .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-              scalar: true,
-            }),
+            ),
         ),
-        {
-          limit,
-          dir,
-          start,
-          orderBy: "sortPath",
-        },
+        { limit, dir, start, orderBy: "sortPath" },
       ),
+  ),
+  chainItems: defineQuery(
+    Schema.Struct({ conversationId: Schema.String, segmentId: Schema.String }),
+    ({ args: { conversationId, segmentId }, ctx }) =>
+      builder.memberAgentConversationAssistantItem
+        .where("conversationId", "=", conversationId)
+        .where("segmentId", "=", segmentId)
+        .where("hidden", "=", false)
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .orderBy("partIndex", "asc"),
+  ),
+  turnTextSegments: defineQuery(
+    Schema.Struct({ conversationId: Schema.String, messageId: Schema.String }),
+    ({ args: { conversationId, messageId }, ctx }) =>
+      builder.memberAgentConversationAssistantSegment
+        .where("conversationId", "=", conversationId)
+        .where("assistantMessageId", "=", messageId)
+        .where("kind", "=", "text")
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .orderBy("anchor", "asc"),
+  ),
+  chainItemDetail: defineQuery(
+    Schema.Struct({ conversationId: Schema.String, itemId: Schema.String }),
+    ({ args: { conversationId, itemId }, ctx }) =>
+      builder.memberAgentConversationAssistantItemDetail
+        .where("itemId", "=", itemId)
+        .where("conversationId", "=", conversationId)
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .one(),
   ),
   queuedMessages: defineQuery(
     Schema.Struct({
@@ -282,14 +333,12 @@ export const aiQueries = {
     }),
     ({ args: { conversationId, messageId }, ctx }) =>
       withEventMessageRelated(ctx)(
-        builder.memberAgentConversationEvent
-          .where("conversationId", "=", conversationId)
-          .where(({ or, cmp }) =>
-            or(cmp("userMessageId", "=", messageId), cmp("assistantMessageId", "=", messageId)),
-          )
-          .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-            scalar: true,
-          }),
+        accessibleAgentConversationEvents(
+          ctx,
+          conversationId,
+        )(builder.memberAgentConversationEvent).where(({ or, cmp }) =>
+          or(cmp("userMessageId", "=", messageId), cmp("assistantMessageId", "=", messageId)),
+        ),
       ).one(),
   ),
   codingPreviews: defineQuery(

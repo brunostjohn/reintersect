@@ -1,15 +1,19 @@
 <script module lang="ts">
+  import type { TranscriptPart } from "@reintersect/database/agentTranscript";
   import type { ChainPartItem } from "./chainGroups";
   import type { CodingToolPart } from "./codingActivity";
   import type { CodingShowcaseGroup, CodingShowcaseItem } from "./codingShowcaseFixtures";
   import type { ChainPart, IndexedChainPart } from "./types";
+  import { Tooltip } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import AgentDiffBlock from "./AgentDiffBlock.svelte";
   import BrowserGroupActivity from "./BrowserGroupActivity.svelte";
+  import ChainItemDetailPlayground from "./ChainItemDetailPlayground.svelte";
   import CodingToolActivity from "./CodingToolActivity.svelte";
   import CommandActivity from "./CommandActivity.svelte";
   import CommandGroupActivity from "./CommandGroupActivity.svelte";
   import { groupCodingChainParts } from "./chainGroups";
+  import { previewOf } from "./chainPreviewFixtures";
   import { getCodingToolPart } from "./codingActivity";
   import {
     codingChainParts,
@@ -50,6 +54,58 @@
 
   const toIndexed = (parts: ReadonlyArray<CodingToolPart>): IndexedChainPart[] =>
     parts.map((part, partIndex) => ({ part: part as unknown as ChainPart, partIndex }));
+
+  const toPreviews = (parts: ReadonlyArray<CodingToolPart>): IndexedChainPart[] =>
+    toIndexed(parts).map(({ part, partIndex }) => ({
+      part: previewOf(part, partIndex),
+      partIndex,
+    }));
+
+  const codingPreview = (part: CodingToolPart) =>
+    getCodingToolPart(previewOf(part as unknown as ChainPart)) ?? part;
+
+  const asDetail = (part: CodingToolPart) => part as unknown as TranscriptPart;
+
+  const showcasePart = (title: string, label: string) => {
+    const item = showcaseGroup(title).items.find((entry) => entry.label === label);
+    if (!item) throw new Error(`Unknown showcase item: ${title} / ${label}`);
+
+    return item.part;
+  };
+
+  interface DetailShowcase {
+    label: string;
+    note: string;
+    part: CodingToolPart;
+    openKey: string;
+  }
+
+  const DETAIL_SHOWCASES: ReadonlyArray<DetailShowcase> = [
+    {
+      label: "Command",
+      note: "The terminal output lives in the item detail",
+      part: showcasePart("Commands", "Completed"),
+      openKey: "step",
+    },
+    {
+      label: "File change",
+      note: "The patch lives in the item detail",
+      part: showcasePart("File changes", "Edited"),
+      openKey: "step/change-0",
+    },
+    {
+      label: "Repository setup",
+      note: "Each setup step's output lives in the item detail",
+      part: showcasePart("Repository and delivery", "Set up"),
+      openKey: "step",
+    },
+    {
+      label: "Structured error",
+      note: "The hashes and recovery guidance live in the item detail",
+      part: showcasePart("Errors", "Stale file"),
+      openKey: "step",
+    },
+  ];
 
   const noop = () => undefined;
 
@@ -113,7 +169,7 @@
       {/if}
     </div>
     <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-      <CodingToolActivity part={item.part} isLast shimmer={shimmers(item)} />
+      <CodingToolActivity part={item.part} partIndex={0} isLast shimmer={shimmers(item)} />
     </div>
   </article>
 {/snippet}
@@ -134,11 +190,13 @@
 {/snippet}
 
 {#snippet groupPage(title: string)}
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-3xl">
-      {@render groupCard(showcaseGroup(title))}
-    </div>
-  </main>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-3xl">
+        {@render groupCard(showcaseGroup(title))}
+      </div>
+    </main>
+  </Tooltip.Provider>
 {/snippet}
 
 {#snippet chainPartRow(row: ChainPartItem, isLast: boolean)}
@@ -146,14 +204,15 @@
   {#if codingPart}
     <CodingToolActivity
       part={codingPart}
+      partIndex={row.partIndex}
       {isLast}
       shimmer={codingPart.state === "input-streaming" || codingPart.state === "input-available"}
     />
   {/if}
 {/snippet}
 
-{#snippet chainItems(parts: ReadonlyArray<CodingToolPart>)}
-  {@const items = groupCodingChainParts(toIndexed(parts))}
+{#snippet chainItems(parts: ReadonlyArray<CodingToolPart>, previews = false)}
+  {@const items = groupCodingChainParts(previews ? toPreviews(parts) : toIndexed(parts))}
   {#each items as item, index (item.kind === "part" ? item.partIndex : `${item.kind}-${item.partIndex}`)}
     {@const isLast = index === items.length - 1}
     {#if item.kind === "reads"}
@@ -172,28 +231,77 @@
   {/each}
 {/snippet}
 
-<Story name="All parts">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 lg:px-12">
-    <div class="mx-auto max-w-7xl">
-      <header class="max-w-3xl">
-        <p class="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
-          Coding agent UI
-        </p>
-        <h1 class="mt-2 text-3xl font-semibold tracking-tight">Component showcase</h1>
-        <p class="mt-3 text-sm leading-6 text-muted-foreground">
-          Every coding part rendered from the example data in codingShowcaseFixtures.ts. Expand
-          activity rows to inspect their diff, terminal, repository, commit, and pull-request
-          details, or open one of the focused stories in the sidebar.
-        </p>
-      </header>
+{#snippet detailRow(entry: DetailShowcase, detail: "loading" | "error" | "loaded", open: boolean)}
+  <article>
+    <div class="mb-2 flex items-center justify-between gap-3">
+      <h3 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        {entry.label}
+      </h3>
+      <span class="text-[11px] text-muted-foreground">{entry.note}</span>
+    </div>
+    <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+      <ChainItemDetailPlayground
+        detail={detail === "loaded" ? asDetail(entry.part) : detail}
+        openKey={open ? entry.openKey : undefined}
+      >
+        <CodingToolActivity
+          part={codingPreview(entry.part)}
+          partIndex={0}
+          isLast
+          shimmer={false}
+          disclosureKey="step"
+        />
+      </ChainItemDetailPlayground>
+    </div>
+  </article>
+{/snippet}
 
-      <div class="mt-10 grid gap-6 xl:grid-cols-2">
-        {#each codingShowcaseGroups as group (group.title)}
-          {@render groupCard(group)}
+{#snippet detailPage(
+  title: string,
+  description: string,
+  detail: "loading" | "error" | "loaded",
+  open: boolean,
+)}
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl space-y-8">
+        <header>
+          <h1 class="text-base font-medium">{title}</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+        </header>
+
+        {#each DETAIL_SHOWCASES as entry (entry.label)}
+          {@render detailRow(entry, detail, open)}
         {/each}
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
+{/snippet}
+
+<Story name="All parts">
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 lg:px-12">
+      <div class="mx-auto max-w-7xl">
+        <header class="max-w-3xl">
+          <p class="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
+            Coding agent UI
+          </p>
+          <h1 class="mt-2 text-3xl font-semibold tracking-tight">Component showcase</h1>
+          <p class="mt-3 text-sm leading-6 text-muted-foreground">
+            Every coding part rendered from the example data in codingShowcaseFixtures.ts. Expand
+            activity rows to inspect their diff, terminal, repository, commit, and pull-request
+            details, or open one of the focused stories in the sidebar.
+          </p>
+        </header>
+
+        <div class="mt-10 grid gap-6 xl:grid-cols-2">
+          {#each codingShowcaseGroups as group (group.title)}
+            {@render groupCard(group)}
+          {/each}
+        </div>
+      </div>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Files and search"> {@render groupPage("Files and search")} </Story>
@@ -211,166 +319,243 @@
 <Story name="Retired tools"> {@render groupPage("Retired tools")} </Story>
 
 <Story name="Conversation chain">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <header class="mb-6">
-        <h1 class="text-base font-medium">A full run, end to end</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          Parts stacked the way a transcript renders them, grouped exactly as the chain renderer
-          groups them, with the timeline rail connecting every step until the last.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">A full run, end to end</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            Parts stacked the way a transcript renders them, grouped exactly as the chain renderer
+            groups them, with the timeline rail connecting every step until the last.
+          </p>
+        </header>
 
-      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-        {@render chainItems(codingChainParts)}
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          {@render chainItems(codingChainParts)}
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Grouped activity">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-2xl space-y-8">
-      <header>
-        <h1 class="text-base font-medium">Grouped runs</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          Consecutive reads, file changes, and settled browser steps collapse into single expandable
-          rows; failures stand alone and split the run.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl space-y-8">
+        <header>
+          <h1 class="text-base font-medium">Grouped runs</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            Consecutive reads, file changes, and settled browser steps collapse into single
+            expandable rows; failures stand alone and split the run.
+          </p>
+        </header>
 
-      {#each codingGroupShowcases as showcase (showcase.title)}
-        <article>
-          <div class="mb-2 flex items-center justify-between gap-3">
-            <h3 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-              {showcase.title}
-            </h3>
-            <span class="text-[11px] text-muted-foreground">{showcase.note}</span>
-          </div>
-          <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-            {@render chainItems(showcase.parts)}
-          </div>
-        </article>
-      {/each}
-    </div>
-  </main>
+        {#each codingGroupShowcases as showcase (showcase.title)}
+          <article>
+            <div class="mb-2 flex items-center justify-between gap-3">
+              <h3 class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                {showcase.title}
+              </h3>
+              <span class="text-[11px] text-muted-foreground">{showcase.note}</span>
+            </div>
+            <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+              {@render chainItems(showcase.parts)}
+            </div>
+          </article>
+        {/each}
+      </div>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Grouped activity replay">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <header class="mb-6">
-        <h1 class="text-base font-medium">Streaming replay</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          Parts land every {DEMO_TICK_MS / 1000}s on a loop — watch the read count climb and the
-          pooled line totals pop as edits arrive.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">Streaming replay</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            Parts land every {DEMO_TICK_MS / 1000}s on a loop — watch the read count climb and the
+            pooled line totals pop as edits arrive.
+          </p>
+        </header>
 
-      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-        {@render chainItems(demoParts)}
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          {@render chainItems(demoParts)}
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Async setup streaming">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <header class="mb-6">
-        <h1 class="text-base font-medium">Setup running in the background</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          The tool call returned the moment the checkout existed. Expand the row to watch the setup
-          task's own steps, their durations, and the elapsed time counting up from the task row.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">Setup running in the background</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            The tool call returned the moment the checkout existed. Expand the row to watch the
+            setup task's own steps, their durations, and the elapsed time counting up from the task
+            row.
+          </p>
+        </header>
 
-      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-        <CodingToolActivity
-          part={liveSetupPart}
-          isLast
-          shimmer={false}
-          conversationId={LIVE_SETUP_CONVERSATION_IDS.running}
-        />
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          <CodingToolActivity
+            part={liveSetupPart}
+            partIndex={0}
+            isLast
+            shimmer={false}
+            conversationId={LIVE_SETUP_CONVERSATION_IDS.running}
+          />
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Async setup failed">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <header class="mb-6">
-        <h1 class="text-base font-medium">Setup that failed after the call returned</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          The same part once its background task failed: the label flips, the duration freezes at
-          the recorded run, and the card names the failing step with its output excerpt.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">Setup that failed after the call returned</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            The same part once its background task failed: the label flips, the duration freezes at
+            the recorded run, and the card names the failing step with its output excerpt.
+          </p>
+        </header>
 
-      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-        <CodingToolActivity
-          part={liveSetupPart}
-          isLast
-          shimmer={false}
-          conversationId={LIVE_SETUP_CONVERSATION_IDS.failed}
-        />
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          <CodingToolActivity
+            part={liveSetupPart}
+            partIndex={0}
+            isLast
+            shimmer={false}
+            conversationId={LIVE_SETUP_CONVERSATION_IDS.failed}
+          />
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Command controls">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <header class="mb-6">
-        <h1 class="text-base font-medium">Running command with controls</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          Expand the row to see the Send input and Stop controls and the live elapsed timer. Both
-          buttons are wired to no-op handlers here, so nothing leaves the page.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">Running command with controls</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            Expand the row to see the Send input and Stop controls and the live elapsed timer. Both
+            buttons are wired to no-op handlers here, so nothing leaves the page.
+          </p>
+        </header>
 
-      <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
-        <CommandActivity
-          part={commandControlsPart}
-          isLast
-          shimmer={false}
-          onStop={noop}
-          onSendInput={noop}
-        />
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          <CommandActivity
+            part={commandControlsPart}
+            partIndex={0}
+            isLast
+            shimmer={false}
+            onStop={noop}
+            onSendInput={noop}
+          />
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Renderers">
-  <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 lg:px-12">
-    <div class="mx-auto max-w-7xl">
-      <header class="mb-6">
-        <h1 class="text-base font-medium">Renderers in isolation</h1>
-        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-          The underlying Pierre diff and xterm surfaces without their activity-row wrappers.
-        </p>
-      </header>
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 lg:px-12">
+      <div class="mx-auto max-w-7xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">Renderers in isolation</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            The underlying Pierre diff and xterm surfaces without their activity-row wrappers.
+          </p>
+        </header>
 
-      <div class="grid gap-6 xl:grid-cols-2">
-        <article>
-          <h3 class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-            Unified diff
-          </h3>
-          <AgentDiffBlock patch={standaloneDiff} path="src/routes/+page.svelte" />
-        </article>
+        <div class="grid gap-6 xl:grid-cols-2">
+          <article>
+            <h3 class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              Unified diff
+            </h3>
+            <AgentDiffBlock patch={standaloneDiff} path="src/routes/+page.svelte" />
+          </article>
 
-        <article>
-          <h3 class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-            ANSI terminal
-          </h3>
-          <div class="overflow-hidden rounded-lg border border-border">
-            <TerminalOutput output={standaloneTerminalOutput} />
-          </div>
-        </article>
+          <article>
+            <h3 class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              ANSI terminal
+            </h3>
+            <div class="overflow-hidden rounded-lg border border-border">
+              <TerminalOutput output={standaloneTerminalOutput} />
+            </div>
+          </article>
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </Tooltip.Provider>
+</Story>
+
+<Story name="Preview chain">
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <header class="mb-6">
+          <h1 class="text-base font-medium">A full run rendered from previews</h1>
+          <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            The same chain as the conversation story, built from slim item previews. Every row reads
+            the same as the full parts, and the commit and pull request cards stay closed while
+            their detail loads.
+          </p>
+        </header>
+
+        <div class="rounded-lg border border-border/70 bg-background px-4 py-3">
+          <ChainItemDetailPlayground detail="loading">
+            {@render chainItems(codingChainParts, true)}
+          </ChainItemDetailPlayground>
+        </div>
+      </div>
+    </main>
+  </Tooltip.Provider>
+</Story>
+
+<Story name="Preview collapsed">
+  {@render detailPage(
+    "Collapsed from previews",
+    "Each row renders from its preview alone. Nothing is fetched until a row opens.",
+    "loading",
+    false,
+  )}
+</Story>
+
+<Story name="Detail loading">
+  {@render detailPage(
+    "Opened while the detail loads",
+    "Each row has been opened, but its detail has not arrived, so it keeps its collapsed height.",
+    "loading",
+    true,
+  )}
+</Story>
+
+<Story name="Detail loaded">
+  {@render detailPage(
+    "Opened with the detail",
+    "The detail arrived, so each row expands with its output, patch, setup steps, or error.",
+    "loaded",
+    true,
+  )}
+</Story>
+
+<Story name="Detail error">
+  {@render detailPage(
+    "Detail failed to load",
+    "The detail query failed, so each row stays collapsed instead of opening onto partial content.",
+    "error",
+    true,
+  )}
 </Story>

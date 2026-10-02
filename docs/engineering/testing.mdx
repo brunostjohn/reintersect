@@ -119,21 +119,32 @@ Agent chat helpers in `$e2e/fixtures/agentChat` script the send path without a m
 mechanisms, and they test different halves of the stack. `routeChatScript` intercepts `POST /chat`
 and fulfills it with an SSE body rendered from a `@reintersect/database/agentFixtures` script
 (`AGENT_SCRIPTS`), rewriting the start chunk to the client-minted assistant message id; Playwright
-fulfillment is buffered, so the whole stream arrives at once — assert on states, not on streaming
+fulfillment is buffered, so the whole stream arrives at once; assert on states, not on streaming
 pace. `routeChatFailure` and `routeChatStream` script transport failures, hangs, truncated streams,
 and reconnect sequences. The interception path never runs the worker, so nothing server-side writes
 `ongoingStreamId` and the assistant reply does not persist. For real temporal streaming, stop,
 resume, and persistence, use the `fixture:*` models instead: `AGENT_FIXTURE_MODELS=1` is set for
 the E2E stack, `connectFixtureModelAuth` satisfies the composer's provider gate, and a send runs
 the full BullMQ, resumable-stream, SSE, and Zero pipeline against a deterministic mock model
-(`fixture:echo`, `fixture:slow`, `fixture:flaky`, `fixture:error`, `fixture:question`,
-`fixture:execute-run`). `fixture:execute-run` is the only multi-step one: it reads its own tool
-results out of the prompt, so it calls `ReportProgress`, then writes a reply and calls
-`TaskComplete`, then stops. That step-awareness is what keeps it from looping — a fixture that
-emitted the same server-tool call every time would be re-entered forever, because the agent loop
-runs the tool and calls the model again. It is the only path that renders `ProgressUpdate` and
-`TaskOutcomeCard` in a test. No agent-chat send-path specs exist yet by choice — the UI is still moving — so these helpers are the supported entry point when
-they land.
+(`fixture:echo`, `fixture:kitchen-sink`, `fixture:slow`, `fixture:claude-thinking`,
+`fixture:codex-summary`, `fixture:flaky`, `fixture:error`, `fixture:question`,
+`fixture:execute-run`, `fixture:long-coding-turn`; the adapter is
+`apps/background-jobs/src/ai/fixtureModel.ts`). Two are multi-step, and both read their own tool
+results out of the prompt:
+
+- `fixture:execute-run` calls `ReportProgress`, then writes a reply and calls `TaskComplete`, then
+  stops. It is the only path that renders `TaskOutcomeCard` in a test.
+- `fixture:long-coding-turn` ("Fixture: Long coding turn" in the model picker) plays the 40-step
+  coding turn in `fixtureLongCodingTurn.ts`. Each step streams one headed reasoning part and one
+  tool call, rotating `SetTodos`, `ReportProgress` and `ListEmojis`, with a one-line text wrap-up
+  at steps 8, 16, 24 and 32. Once 40 tool results follow the last user message it streams a long
+  markdown answer with a list, a table and code blocks. Each step waits one second before its first
+  chunk and then streams chunks 12 ms apart, so the first-chunk delays alone add about 40 seconds
+  to a turn. The [agent perf specs](#agent-perf-specs) drive it.
+
+That step-awareness is what keeps them from looping: a fixture that emitted the same server-tool
+call every time would be re-entered forever, because the agent loop runs the tool and calls the
+model again.
 
 Fixture models keep the turn free, and memory follows them. Agent memory itself never runs on fixture
 credentials: extraction, profile summaries, and consolidation reach OpenRouter with the live `AI_KEY`.
@@ -144,6 +155,30 @@ no agent memory consumer, and `memoryEnabled` returns `false` whenever `IN_PLAYW
 turn, post, or decision schedules memory work and no consumed job would act on it. Memory specs seed
 `agentMemory` and `agentMemoryScopeProfile` rows directly through `$e2e/fixtures/agentMemory` and assert
 the Zero-backed surfaces; never wait on a generated memory in a browser test.
+
+### Agent perf specs
+
+The `perf chromium` Playwright project (`apps/dashboard/e2e/perf`, files named `*.perf.ts`) holds
+the agent view's frame-budget specs next to `mounts.perf.ts`. The agent ones are tagged
+`@agent-perf`, and `e2e:perf:ci` excludes them with `--grep-invert @agent-perf`, so CI runs only
+`mounts.perf.ts`.
+
+| Spec | Scenario | Budget |
+| --- | --- | --- |
+| `agentStream.perf.ts` | S1 streams a whole `fixture:long-coding-turn` turn and S5 measures row geometry after its chains collapse; S2 reloads mid-stream and measures the resume | S1 p95 frame at most 33 ms, max frame at most 100 ms |
+| `agentHistory.perf.ts` | S3 flings the seeded `loadtestagentcodingturns` and `loadtestagentconversation` transcripts up and down; S4 expands collapsed chains after a hover | S3 no blank frames and p95 frame at most 25 ms; S4 median click to `collapsible-down` at most 100 ms |
+
+Run them one worker at a time on the E2E stack, which seeds the load-test conversations:
+
+```bash
+pnpm stack e2e --project="perf chromium" --workers=1 --grep @agent-perf
+```
+
+Pass a single file instead of `--grep` to run one spec. Each scenario attaches an
+`agent-perf-<scenario>.json` summary to the Playwright report, and `PERF_TRACE=1` also attaches a
+Chrome trace per scenario. The budgets are soft assertions that only run with `PERF_ENFORCE=1`,
+scaled by `PERF_BUDGET_MULTIPLIER` (default 1); without it the specs record and never fail on a
+budget.
 
 ## Selector priority
 

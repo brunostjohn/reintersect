@@ -1,4 +1,5 @@
 import { Array, Effect, Option } from "effect";
+import { AgentTranscriptsBackfill } from "./agentTranscripts";
 import {
   FailedVideoIngestsBackfill,
   ImageTransformBackfill,
@@ -14,6 +15,7 @@ export const BACKFILLS = [
   VideoFileNodesBackfill,
   FailedVideoIngestsBackfill,
   AgentMemoryBackfill,
+  AgentTranscriptsBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

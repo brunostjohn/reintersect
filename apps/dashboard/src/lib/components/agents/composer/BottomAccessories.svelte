@@ -58,7 +58,7 @@
 
   const clientTools = useClientTools(() => ({
     chat: core.session.chat,
-    messagesFromZero: core.uiMessages,
+    turns: core.turns,
     isGenerating: core.generation.isGenerating,
   }));
 

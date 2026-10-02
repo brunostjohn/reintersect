@@ -1,8 +1,11 @@
 import type { ClientToolName, ClientTools } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
+import { diffTranscriptRows, transcriptRows } from "@reintersect/database/agentTranscript";
+import { validateUIMessages } from "@reintersect/effect/ai";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Clock, Effect, Option, Predicate, pipe } from "effect";
+import { loadAssistantTranscriptRows, writeTranscriptDiff } from "#ai/transcript/index";
 
 interface ResolveClientToolCallOptions<Name extends ClientToolName> {
   readonly chatId: string;
@@ -29,6 +32,67 @@ const isPendingCall = (
   "state" in part &&
   part.state === "input-available";
 
+interface ReviseClientToolCallsOptions {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly revise: (message: AgentUIMessage) => Option.Option<AgentUIMessage>;
+}
+
+export const reviseClientToolCalls = Effect.fn("ai.reviseClientToolCalls")(function* ({
+  conversationId,
+  messageId,
+  revise,
+}: ReviseClientToolCallsOptions) {
+  const db = yield* PrismaService;
+
+  const turn = yield* db.memberAgentConversationEvent
+    .findFirst({
+      where: { conversationId, assistantMessageId: messageId },
+      select: { id: true, sortPath: true, assistantMessage: { select: { completedAt: true } } },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(turn)) {
+    yield* Effect.logError("Client tool call refers to a message outside its conversation", {
+      chatId: conversationId,
+      messageId,
+    });
+
+    return Option.none<AgentUIMessage>();
+  }
+
+  const { assistantMessage, ...parentEvent } = turn.value;
+  const settled = Predicate.isNotNullable(assistantMessage?.completedAt);
+  const loaded = yield* loadAssistantTranscriptRows({ conversationId, messageId });
+  const stored = yield* validateUIMessages<AgentUIMessage>({ messages: [loaded.message] }).pipe(
+    Effect.map(Array.head),
+    Effect.catchTag("AiGenerationError", () =>
+      Effect.logWarning("Could not revise a stored reply that fails validation", {
+        chatId: conversationId,
+        messageId,
+      }).pipe(Effect.as(Option.none<AgentUIMessage>())),
+    ),
+  );
+  const revised = Option.flatMap(stored, revise);
+
+  if (Option.isNone(revised)) return revised;
+
+  const next = transcriptRows({ conversationId, parentEvent, message: revised.value, settled });
+
+  yield* db.$transaction(
+    writeTranscriptDiff({
+      conversationId,
+      messageId,
+      diff: diffTranscriptRows({ previous: loaded.fingerprints, next }),
+      messageColumns: next.message,
+      messageWrite: settled ? { _tag: "Revise" } : { _tag: "Step" },
+      reopen: false,
+    }),
+  );
+
+  return revised;
+});
+
 export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(function* <
   Name extends ClientToolName,
 >({
@@ -39,62 +103,49 @@ export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(funct
   output,
   subject,
 }: ResolveClientToolCallOptions<Name>) {
-  const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
 
-  const row = yield* db.memberAgentConversationAssistantMessage
-    .findFirst({ where: { id: messageId, event: { conversationId: chatId } } })
-    .pipe(Effect.map(Option.fromNullable));
+  const resolved = yield* reviseClientToolCalls({
+    conversationId: chatId,
+    messageId,
+    revise: (message) =>
+      pipe(
+        Option.liftPredicate(message, ({ parts }) =>
+          parts.some((part) => isPendingCall(part, toolCallId, toolName)),
+        ),
+        Option.map(
+          (pending) =>
+            ({
+              ...pending,
+              parts: Array.map(pending.parts, (part) =>
+                isPendingCall(part, toolCallId, toolName)
+                  ? { ...part, state: "output-available" as const, output }
+                  : part,
+              ),
+            }) as AgentUIMessage,
+        ),
+      ),
+  }).pipe(Effect.annotateLogs({ toolCallId }));
 
-  return yield* Option.match(row, {
-    onNone: () =>
-      Effect.logError("Client tool call refers to a message outside its conversation", {
-        chatId,
-        messageId,
-        toolCallId,
-      }).pipe(Effect.as(Option.none<AgentUIMessage>())),
-    onSome: ({ message }) =>
-      Effect.gen(function* () {
-        const uiMessage = message as AgentUIMessage;
+  if (Option.isNone(resolved)) return resolved;
 
-        if (!uiMessage.parts.some((part) => isPendingCall(part, toolCallId, toolName))) {
-          return Option.none<AgentUIMessage>();
-        }
+  const resolvedAt = yield* Clock.currentTimeMillis;
 
-        const resolved = {
-          ...uiMessage,
-          parts: pipe(
-            uiMessage.parts,
-            Array.map((part) =>
-              isPendingCall(part, toolCallId, toolName)
-                ? { ...part, state: "output-available" as const, output }
-                : part,
-            ),
-          ),
-        } as AgentUIMessage;
+  yield* analytics
+    .forSubject(subject)
+    .capture(
+      "agent_client_tool_resolved",
+      {
+        conversation_id: chatId,
+        message_id: messageId,
+        tool_call_id: toolCallId,
+        tool_name: toolName,
+        resolution: "answered",
+        $insert_id: `agent-client-tool-${messageId}-${toolCallId}`,
+      },
+      { timestamp: new Date(resolvedAt) },
+    )
+    .pipe(Effect.catchAllCause(() => Effect.void));
 
-        const persisted = yield* db.memberAgentConversationAssistantMessage.update({
-          where: { id: messageId },
-          data: { message: resolved },
-        });
-
-        yield* analytics
-          .forSubject(subject)
-          .capture(
-            "agent_client_tool_resolved",
-            {
-              conversation_id: chatId,
-              message_id: messageId,
-              tool_call_id: toolCallId,
-              tool_name: toolName,
-              resolution: "answered",
-              $insert_id: `agent-client-tool-${messageId}-${toolCallId}`,
-            },
-            { timestamp: persisted.updatedAt },
-          )
-          .pipe(Effect.catchAllCause(() => Effect.void));
-
-        return Option.some(resolved);
-      }),
-  });
+  return resolved;
 });

@@ -1,0 +1,45 @@
+import type { TranscriptPreviewDecoder, TranscriptToolPayloadSource } from "#agentTranscript/types";
+import { Array, Option, Schema } from "effect";
+
+export const PREVIEW_TEXT_MAX_LENGTH = 512;
+
+const ELLIPSIS = "…";
+
+export const truncatePreviewText = (text: string, maxLength = PREVIEW_TEXT_MAX_LENGTH) =>
+  text.length > maxLength ? `${text.slice(0, maxLength - ELLIPSIS.length)}${ELLIPSIS}` : text;
+
+export const PreviewText = Schema.transform(Schema.String, Schema.String, {
+  strict: true,
+  decode: (text) => truncatePreviewText(text),
+  encode: (text) => text,
+});
+
+export const OptionalText = Schema.optional(PreviewText);
+
+export const OptionalNumber = Schema.optional(Schema.Number);
+
+export const OptionalFlag = Schema.optional(Schema.Boolean);
+
+export const PreviewCount = Schema.transform(
+  Schema.Array(Schema.Unknown),
+  Schema.Array(Schema.Struct({})),
+  {
+    strict: true,
+    decode: (entries) => Array.map(entries, () => ({})),
+    encode: (entries) => entries,
+  },
+);
+
+export const omitted: TranscriptPreviewDecoder = () => Option.some({});
+
+export const slimPayload =
+  (input: TranscriptPreviewDecoder, output: TranscriptPreviewDecoder) =>
+  (source: TranscriptToolPayloadSource) => ({
+    ...(source.input === undefined
+      ? {}
+      : { input: Option.getOrElse(input(source.input), () => ({})) }),
+    ...(source.output === undefined
+      ? {}
+      : { output: Option.getOrElse(output(source.output), () => ({})) }),
+    ...(source.errorText === undefined ? {} : { errorText: truncatePreviewText(source.errorText) }),
+  });

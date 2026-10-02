@@ -16,7 +16,7 @@ export type {
   ZeroVirtualListProps,
 } from "./props";
 export type { ZeroVirtualListTailedProps } from "./tailedProps";
-export type { RowKey } from "./types";
+export type { RowKey, RowSpan } from "./types";
 export { measureRow, RunesVirtualizer, ScrollWriteLedger } from "@reintersect/virtual-svelte";
 export { canonicalJson } from "./canonicalJson";
 export { CompositeRows, type CompositeRowsOptions } from "./composite.svelte";

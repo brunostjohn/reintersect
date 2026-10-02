@@ -32,7 +32,7 @@
 
   const auth = useAuthContext();
 
-  const isLastUserMessage = $derived(message.id === core.tail.lastUserMessageId);
+  const isLastUserMessage = $derived(message.id === core.turns.lastUserMessageId);
   const turnSettled = $derived(core.turnSettled);
   const latestTurnCompacted = $derived(core.latestTurnCompacted);
   const showAuthor = $derived(core.hasMultipleParticipants);
@@ -91,8 +91,9 @@
 {/snippet}
 
 <div
-  class="group flex w-full flex-col items-end gap-1 motion-reduce:animate-none"
+  class="group flex w-full flex-col items-end gap-1"
   class:animate-message-reveal={revealDelayMs !== undefined}
+  class:motion-reduce-reveal-fade={revealDelayMs !== undefined}
   style:animation-delay={revealDelayMs === undefined ? undefined : `${revealDelayMs}ms`}
   bind:this={rowElement}
 >

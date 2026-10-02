@@ -1,8 +1,14 @@
 import type { WebReferenceDetails, WebReferenceTarget } from "@reintersect/effect/schema";
 import type { UIDataTypes, UIMessagePart, UITools } from "ai";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
+import { PrismaClientService, PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { FABIA_MEMBER_ID } from "@reintersect/database/seedIds";
+import { createUlid } from "@reintersect/database/ulid";
 import {
   ExternalReferenceNotFound,
   snapshotOfReferenceDetails,
@@ -24,6 +30,8 @@ import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backg
 const CONVERSATION_ID = "bind-agent-refs-conversation";
 
 const MESSAGE_ID = "bind-agent-refs-message";
+
+const REPLY_EVENT = { id: "bind-agent-refs-event", sortPath: createUlid(0) };
 
 const FORTUNE_URL = "https://fortune.com/2026/06/01/anthropic-files-ipo/";
 
@@ -129,6 +137,15 @@ const seedMessage = Effect.fn("test.seedMessage")(function* (
   parts: ReadonlyArray<UIMessagePart<UIDataTypes, UITools>>,
 ) {
   const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
+  const message = { id: MESSAGE_ID, parts };
+  const rows = transcriptRows({
+    conversationId: CONVERSATION_ID,
+    parentEvent: REPLY_EVENT,
+    message,
+    settled: true,
+  });
 
   yield* db.memberAgentConversation.upsert({
     where: { id: CONVERSATION_ID },
@@ -140,16 +157,19 @@ const seedMessage = Effect.fn("test.seedMessage")(function* (
     },
     update: {},
   });
-  yield* db.memberAgentConversationAssistantMessage.upsert({
-    where: { id: MESSAGE_ID },
-    create: {
+  yield* db.memberAgentConversationAssistantMessage.deleteMany({ where: { id: MESSAGE_ID } });
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
       id: MESSAGE_ID,
       conversationId: CONVERSATION_ID,
       triggeredById: FABIA_MEMBER_ID,
-      message: { id: MESSAGE_ID, role: "assistant", parts: [...parts] },
+      ...transcriptMessageData({ message, rows, seededAt: new Date(0) }),
     },
-    update: { message: { id: MESSAGE_ID, role: "assistant", parts: [...parts] } },
   });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...REPLY_EVENT, conversationId: CONVERSATION_ID, assistantMessageId: MESSAGE_ID },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
 });
 
 const runJob = BindAgentMessageReferences.run(
@@ -276,6 +296,25 @@ describe("BindAgentMessageReferences", () => {
       yield* runJob;
 
       expect(yield* occurrences).toStrictEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the occurrences of a message whose transcript lost an item detail", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedMessage([searchPart, text(`First <Cite url="${FORTUNE_URL}" />`)]);
+      yield* runJob;
+
+      const bound = yield* occurrences;
+
+      yield* db.memberAgentConversationAssistantItemDetail.deleteMany({
+        where: { conversationId: CONVERSATION_ID },
+      });
+      yield* runJob;
+
+      expect(bound).not.toStrictEqual([]);
+      expect(yield* occurrences).toStrictEqual(bound);
     }).pipe(Effect.provide(testLayer)),
   );
 

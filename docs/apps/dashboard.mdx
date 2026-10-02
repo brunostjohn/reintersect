@@ -1422,8 +1422,12 @@ note that loses its folder sharing shows as removed in both places at once.
 Connector meta-tool message parts are named after the public tool names, not the vendor slugs:
 `tool-SearchConnectorTools`, `tool-ExecuteConnectorTools`, and a `tool-` prefix on the rest of the
 `CONNECTOR_TOOL_NAMES` values from `packages/effect/src/schema/connectorTools.ts`.
-`messageSegments.ts`, `chainFacts.ts`, `messageCitations.ts`, `webSearchSources.ts`, and
-`AssistantMessageChain.svelte` all switch on those strings, so a rename there is a rename here.
+`messageSegments.ts`, `chainFacts.ts`, `webSearchSources.ts`, `parts/types.ts`,
+`ChainPartActivity.svelte`, `rows/ChainSegmentItems.svelte`, and the post view's `runActivity.ts`
+all switch on those strings, and so do the transcript fold, previews, and summaries in
+`@reintersect/database/agentTranscript` (`parts.ts`, `previewConnectors.ts`, `chainSummary.ts`,
+`transcriptSummary.ts`, which also collects a turn's web citations), so a rename there is a rename
+here.
 Nothing in the dashboard should match a `COMPOSIO_*` slug: use `publicConnectorToolName` if a raw
 slug ever reaches the browser.
 
@@ -1618,8 +1622,11 @@ stay owned by `formatWorkingLabel` and `getChainSummary` in `chainSummary.ts`.
 `useWorkingLine` exposes `lineFor(chainIndex)` rather than a single `line`, because one assistant turn
 can hold several chains and repeating the same verb down the turn reads like a stuck loop. Chain 0
 keeps the plain `messageId` seed, so a turn's opening line never moves; every later chain seeds on
-`${messageId}-${chainIndex}`. `AssistantMessage` derives those ordinals from the chain segments
-themselves, not from the segment index, since text and updates sit between them.
+`${messageId}-${chainIndex}`. `ChainSegmentRow` asks for its line through
+`TurnView.line(chainOrdinal)`, with `chainOrdinal` read from the chain segment's summary. The row
+builder (`transcriptRows` in `@reintersect/database/agentTranscript`) counts only chains when it
+assigns that ordinal, not segment anchors, since text and updates sit between them, and live chain
+rows continue the count from the persisted `transcriptSummary.chainCount`.
 
 The copy lives in one file per comedic register (`workingLinesGenz.ts`, `workingLinesSelfOwn.ts`,
 `workingLinesCorporate.ts`, `workingLinesDev.ts`, `workingLinesSpicy.ts`, `workingLinesTechBro.ts`),
@@ -2371,10 +2378,14 @@ Notifications for the call workflows (`call-moved`, `call-nudge`, `call-reminder
 
 ## Agent stream recovery
 
-`src/lib/components/agents/conversation/conversationSession.svelte.ts` owns the AI SDK `Chat` for a
-conversation and is the conversation page's consumer of the chat SSE stream (the post view's run
-cards attach a second, resume-only reader; see "Execute a conversation"). It reattaches through
-`chat.resumeStream()` on mount and again whenever a generation is live but the chat has gone idle.
+`src/lib/components/agents/conversation/conversationSession.svelte.ts` owns the conversation's
+`AgentChat` (`live/agentChat.svelte.ts`, an `AbstractChat` over `LiveChatState`) and is the
+conversation page's consumer of the chat SSE stream (the post view's run cards attach a second,
+resume-only reader; see "Execute a conversation"). It reattaches through `chat.resumeStream()` on
+mount and again whenever a generation is live but the chat has gone idle. `ConversationCore` wires
+the session to `conversationRecord.svelte.ts` (the conversation row and root messages from Zero,
+and the facts derived from them), `conversationTransportState.svelte.ts` (lost-connection,
+landed-reply and visible transport errors), `ConversationReconnect`, and `core.turns`.
 
 `ConversationTransport` owns the abort signal for both send and resume requests. It captures the
 signal before asynchronous SDK request preparation and combines it with the SDK signal at fetch.
@@ -2383,23 +2394,60 @@ including an in-progress resume body; navigating away leaves durable worker gene
 and still invokes the existing server stop mutation. An intentional aborted reader is not reported
 as a transport failure. Other failures remain observable.
 
-The eight-entry stream-tail cache retains the latest accepted SDK message by reference. It does not
-take a Svelte snapshot, structured clone, or replacement deep copy on streaming updates. Cache map
-reads and writes stay untracked; the recorder observes the SDK's current message publication and
-checks progress before replacing the retained reference. Older replay cannot overwrite a fresher
-tail, and equal-progress terminal tool/data changes still update it.
+### Live turns
 
-Cached messages are read-only latest views, not immutable point-in-time snapshots: the pinned SDK
-mutates its active response and republishes it through Svelte state. Consumers must not edit cache
-values. Resume creates a separate SDK response, and session teardown aborts the old reader. Real
-SDK tests cover successive text/reasoning publications, nested output/data replacement, replay,
-and teardown/return; preserve those checks when upgrading the SDK.
+The chat's messages are raw SDK objects that are never Svelte state. `LiveChatState` hands every
+publication to the session's `LiveTurns` sink (`liveTurnsFor(conversationId)`), which folds the
+not-yet-persisted steps of each assistant message into live segment rows and chain items on the
+next animation frame. The session forwards transient `data-streamCursor` chunks from `onData` to
+`live.cursor(...)`, so a stream that starts mid-message maps onto the same part indexes and keys
+the full message folds to. `LiveChatState` flushes the sink synchronously before every status
+transition becomes observable, so live rows and `live.trailing` never lag the chat status. The
+frame scheduler also flushes a pending reconcile on `visibilitychange`, since a hidden tab gets no
+animation frames, and stops listening once the frame lands. Rendering reads `LiveTurns` through
+`core.turns` (`turns/conversationTurns.svelte.ts`); nothing reads `chat.messages` reactively.
 
-Streaming-tail selection searches the small local tail and falls back to the latest persisted page
-without rebuilding a combined history array on every SDK publication. Pending-message deduplication
-reads persisted IDs only when pending sends exist. Client-tool prompts defer message comparison until
-generation pauses, and the composer derives uncompacted-history availability from persisted events.
-Zero-to-SDK handoffs still take one owning snapshot where the SDK will mutate its seed.
+`liveTurnsFor` keeps the eight most recently opened conversations. A remounted chat that holds
+only skeletons keeps the stored live steps, and a replay of a step never shrinks visible text, so
+navigating away and back mid-stream shows the last accepted content until the new reader catches
+up. There is no separate stream-tail cache for the conversation page.
+
+The core feeds `live.setPersisted(messageId, { parentEvent, persistedSteps, persistedParts,
+lastSegment, chainCount, fileChangeFingerprints })` from an effect for every assistant root
+message, reading `persistedSteps`, `persistedParts`, and the Schema-decoded
+`transcriptSummary.lastSegment`, `chainCount` and `fileChangeFingerprints` from
+`getInitialAgentConversationMessagesQuery`. `setPersisted` skips an unchanged boundary, so feeding
+every root stays cheap. It has to cover every root, not only the ones after the newest user
+message: a steer roots its user message after the reply that is still streaming, and a stale floor
+would leave that reply's live open-chain patch counting items Zero's chain summary already holds.
+
+`LiveTurns` places every streamed part at its absolute part index. Each `data-streamCursor` part
+the stream sends records a cursor anchor (the raw index it arrived at, with the absolute `partIndex`
+and step it names), and the parts after it count on from that anchor. The live floor is
+`persistedParts`, an absolute part index: live parts below it are dropped, and a step that straddles
+it keeps only the parts from the floor up. A part moves from the live rows to the Zero rows once it
+lands, and a sealed reply, whose `persistedParts` covers every part, keeps no live rows. Disposing a
+session calls `live.release()`, which drops the raw messages and the cursor anchors, so a cached
+`LiveTurns` stops holding a closed chat's messages.
+
+### Seeds and resume params
+
+The chat is seeded with plain `{ id, role, parts: [] }` skeletons of the root user and assistant
+messages, never with Zero rows: Zero rows are Svelte state proxies, and `LiveChatState.snapshot` is
+`structuredClone`. The transport sends only the last message, so every flow that sends puts real
+content in that one message: optimistic sends push a snapshotted prompt and a placeholder,
+regenerate ends the skeletons with the prompt that asked, edits resend the snapshotted content, and
+client-tool answers append the pending tool part (from `transcriptSummary.pendingClientTools` or a
+live chain item) as the trailing assistant message.
+
+Every attach the session did not request itself first replaces `chat.messages` with those
+skeletons, then records the latest assistant root row's persisted state with `live.setPersisted`
+before calling `resumeStream()`, and asks `GET /chat/stream/:id?message=<id>&step=<persistedSteps>`.
+The backend skips that message's content until the stream cursor reaches the step and drops other
+sealed messages, so a resume replays only what Zero does not have yet. The sending tab's own attach
+after a queued send uses `?wait=1` with no step params and reads the full stream from step 0.
+
+### Reconnect
 
 The reconnect exists because the SDK cannot tell a dropped connection from a finished one:
 `consumeStream` breaks on any body EOF and immediately reports `ready`, with no check that a `finish`
@@ -2409,13 +2457,11 @@ conversation row. That is only meaningful after a settle delay, because the work
 `ongoingStreamId` in Postgres and Zero syncs that a beat behind the client's own status transition.
 
 Attempts are keyed by stream id, so a new generation always gets a fresh budget, and a single
-in-flight flag keeps the mount-time attach and the recovery timer from racing each other.
-Every attach the session did not request itself first replaces `chat.messages` with Zero's current
-snapshot, so the trailing message is the persisted assistant placeholder rather than a finished
-reply: the SDK continues whichever assistant message is last, and a viewer watching a teammate's
-generation would otherwise see the previous reply prepended to the new one. `onError`
-reports to Sentry on every failure; the user only sees a toast once the retry budget is spent, since
-a recovered drop is not worth interrupting them for.
+in-flight flag keeps the mount-time attach and the recovery timer from racing each other. A
+trailing reply has landed once its root row has `completedAt`; the transport error state reads the
+trailing message from `live.trailing` and that column rather than message parts. `onError` reports
+to Sentry on every failure; the user only sees a toast once the retry budget is spent, since a
+recovered drop is not worth interrupting them for.
 
 When a route-provided conversation id resolves to no row (`convo.notFound` with the query settled
 and not stale), the component renders `AgentConversationNotFound` in place of the list and composer
@@ -2457,23 +2503,26 @@ session. The rows are gated on a `mounted` flag that outlives the close by
 `COLLAPSE_ANIMATION_MS` rather than on `open` directly. Unmounting them with the collapsible kills
 the `collapsible-up` animation, and the flag still disposes the stream watchers a beat later.
 
-Both ends of that query are warmed. `PostPrefetches.svelte` warms `ai.conversationsForPost` beside
-the post and its events, with the same `{ postId, teamId }` argument shape the block itself passes.
-A query's identity is `h64(name + ":" + JSON.stringify(args))`, so a different key order would warm a
-parallel query and the Agents box would still land cold and shift the post. Each `AgentRunCard`
-then warms its own destination on `pointerenter`/`focusin` through `claimConversationPrefetch` and
-`AgentConversationPrefetches`, exactly as `AgentConversationRow` does for the agents list, so
-clicking a run does not open a cold conversation. The claim set is shared with that list, so a
-conversation already warmed there is not warmed twice. `AgentConversationPrefetches` warms the
-conversation row, the first events page, and `ai.queuedMessages`, which is the exact set a mount
-registers, so a warmed conversation sends zero desired-query changes on open; notification rows
-warm the same set for agent conversation targets through `useNotificationTargetPrefetch`. The card passes its own `postId` as
-`originPostId`, so the destination's `StartedFromChip` is warm on arrival too. Until
-`posts.recent` lands, that chip has no `team.slug` and renders as a plain `<span>` rather than a
-link back to the post.
+Both ends of that query are warmed. `usePostPrefetch` with `includeAgentRuns` warms
+`ai.conversationsForPost` beside the post and its events, with the same `{ postId, teamId }`
+argument shape the block itself passes. A query's identity is
+`h64(name + ":" + JSON.stringify(args))`, so a different key order would warm a parallel query and
+the Agents box would still land cold and shift the post. Each `AgentRunCard` then warms its own
+destination on `pointerenter`/`focusin` through `useAgentConversationPrefetchIntent`, exactly as
+`AgentConversationRow` does for the agents list, so clicking a run does not open a cold
+conversation. The hook warms every member of `getAgentConversationOpenQueries`: the conversation
+row, the root messages window, the first events page, `ai.queuedMessages` and the panel tabs, which
+is the exact set an opened chat mounts on its first frame, so a warmed conversation sends zero
+desired-query changes on open. Notification rows warm the same set for agent conversation targets
+through `useNotificationTargetPrefetch`. The card passes the run row as `origin`, so the
+destination's `StartedFromChip` and `CopiedFromChip` are warm on arrival too. Until `posts.recent`
+lands, the started-from chip has no `team.slug` and renders as a plain `<span>` rather than a link
+back to the post.
 
-Each row is its own bordered card: the conversation's blobatar (`AgentAvatar`, animating while the
-run is live) at `size-7` and the provider glyph at `size-3.5` on the left, then the state line in its own frosted pill, then
+Each row is its own bordered card: the conversation's blobatar (`AgentAvatar`, which moves only on
+hover; the state line and border beam carry a live run, and the conversation header is the one face
+that keeps moving while an agent works) at `size-7` and the provider glyph at `size-3.5` on the left,
+then the state line in its own frosted pill, then
 the initiator's avatar and name, a timestamp, and a `⋯` button. The `⋯` is always visible, and the
 row's hover fill stands down while the pointer is on it (`&:hover:not(:has([data-run-menu]:hover))`,
 which the pill mirrors through `[data-run-row]`) so the two never light up together. Those arbitrary
@@ -2514,9 +2563,14 @@ colour, and while any run is live the settled cards frost (`bg-card/60 backdrop-
 `overflow-hidden` once its animation settles, or it would cut the bloom flat.
 
 A live run shows, in order of preference, the first sentence of the newest `ReportProgress` update
-when it is more recent than the newest settled chain part (`getLatestProgressLine`), that chain
-part's activity label (`runActivity.ts`, the same dispatch as `ChainPartActivity`), or `Starting…`
-until either arrives. The card reads **settled** parts only, so a step contributes one label instead
+when it is more recent than the newest settled chain part, that chain part's activity label
+(`runActivity.ts`, the same dispatch as `ChainPartActivity`), or `Starting…` until either arrives.
+`getRunningLine` reads them from the streamed message once it has said something. Before that, and
+on every card that is not watching the stream, it reads the persisted summary instead:
+`latestProgress` against `latestActivity`, ordered by part index so the newer one wins, with the
+activity's slim preview passed straight to the same activity dispatch. Persisted messages no longer
+carry parts, so without the summary a card that is not watching would read `Starting…` for the
+whole run. The card reads **settled** parts only, so a step contributes one label instead
 of an "…ing" line that rewrites itself into the past tense a moment later; the live tense stays in
 the conversation view, where watching a step run is the point. The elapsed time is not part of the
 line: while a run is live it sits right-aligned inside the pill, muted and unparenthesised, from
@@ -2536,17 +2590,37 @@ keys on that slug rather than its text, so the name arriving late does not read 
 say. The awaiting dot is `aria-hidden`: the pill is already `role="status" aria-live="polite"` and
 now announces the specific reason.
 
-Vertical rhythm between an assistant turn's segments is owned by each segment, not by a container
-gap. The markdown root carries `pt-2` and zeroes its last child's bottom margin, so a chain sits 16px
-above the text or progress update that follows it (`mb-2` plus that `pt-2`) but only 8px below one.
-`AssistantMessageChain` closes that with `mt-4 mb-2 first:mt-2`: 16px above a chain that follows
-something, and the original 8px when the chain opens the turn.
+Vertical rhythm between an assistant turn's segments is owned by each segment row, as padding,
+because every segment is its own virtual row and a margin would collapse through the unstyled row
+wrapper. The markdown root carries `pt-2` and zeroes its last child's bottom margin. `ChainSegmentRow`
+pads `pb-2`, so a chain sits 16px above the text or progress update that follows it (its `pb-2`
+plus that `pt-2`), and `pt-4` when another segment precedes it, so it also sits 16px below one. A
+chain at anchor 0 pads `pt-0`, because `TurnHeadRow`, an 8px (`h-2`) row, already sits above it and
+gives the turn's opening chain its original 8px.
 
 Assistant chains automatically close when visible text or a `ReportProgress` update completes
 that segment, or when the turn settles. A historical running command snapshot cannot keep the
-completed chain open. A manual collapse persists while the chain remains active; completing the chain clears
-its active preference once, and the user can reopen the completed chain while later content streams.
+completed chain open. A manual toggle stores an explicit intent for the chain in the conversation's
+disclosure store (keyed `<messageId>:<anchor>/chain`), and the store remembers whether the chain was
+active when the reader toggled it. A toggle made while the chain ran applies only until it
+completes: the store then drops it and the chain closes, even if the reader reopened it mid-run. A
+toggle made after completion survives the row unmounting for the rest of the session. The live
+reasoning peek follows the same rule through `useDisclosure(key, { active })`.
 Whitespace-only text and progress updates do not create completion boundaries.
+
+The chain body and every expandable `ChainStep` animate their own height with `useHeightMotion`
+(`agents/motion/heightMotion.svelte.ts`, 200ms on the shared strong ease-out for both height and
+opacity; under reduced motion the height is instant and only a 150ms fade remains) rather than
+bits-ui's `Collapsible.Content` keyframes, which measured the body when it was empty
+(a chain created already open, or one opened before its items synced) and then snapped. A persisted
+chain opens only once every item its summary counts has arrived, falling back 300ms after the items
+query reports complete, so the opening animation measures the full body. That includes a running
+chain remounted mid-run, which would otherwise open on its newest live steps alone; only steps that
+stream in after the list mounts fade in. Once open, the body stays open until the reader or
+completion closes it, so a "Try again" refetch keeps the failure row in place, busy, until the
+items or the failure come back, and a click while the items load keeps the open intent. Closing
+keeps the steps mounted until the height animation finishes. The prefetch intent sits on a
+full-width wrapper, so hovering anywhere on the chain's line warms the items query.
 
 Agent Markdown keeps Streamdown's existing block boundaries, custom MDX registry, themes, link
 policy, and full source. Small content parses synchronously up to 32768 UTF-16 code units. Larger
@@ -2567,7 +2641,10 @@ reader ownership and add no product outcome or per-token analytics.
 
 Message rows follow their content height through normal virtualizer measurements and end-follow
 behavior. They do not retain a minimum-height floor after reasoning, tool details, or a chain
-collapses. The existing collapsible animation and delayed content teardown remain in place.
+collapses. The existing collapsible animation and delayed content teardown remain in place, and
+`measureRow` re-reads a row's size when an animation or transition inside it ends, so a chain that
+settles during a programmatic scroll still lands at its final height (see
+[virtual-svelte](/packages/virtual-svelte#remeasuring-after-animations)).
 
 `PopInLine` animates the line whenever it changes: the outgoing words rise and blur out while the
 incoming ones spring up in a staggered cascade. It keys on a `changeKey` the card derives separately

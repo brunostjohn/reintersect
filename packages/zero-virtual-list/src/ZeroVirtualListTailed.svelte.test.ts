@@ -1,7 +1,7 @@
 import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
+import { createScroller, fireResize, installResizeObserver } from "#__test__/listHarness.svelte";
 import { BASE_MS, type Row, STEP_MS, sourceOf } from "#__test__/rowSource";
 import { type MockQueryMarker, zeroQueryMock } from "#__test__/zeroQueryMock.svelte";
 import Harness from "./ZeroVirtualListTailed.test.svelte";
@@ -39,6 +39,62 @@ const serveFrom = (source: ReturnType<typeof sourceOf>) => {
       start: marker.start as { id: string; createdAt: number } | null,
     });
   };
+};
+
+const SEGMENT_VIEWPORT = 200;
+
+const byCreatedAt = (a: Row, b: Row) => a.createdAt - b.createdAt;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const sizerOf = () => {
+  const sizer = document.querySelector<HTMLElement>("[data-virtual-sizer]");
+  if (sizer === null) throw new Error("expected the list sizer");
+
+  return sizer;
+};
+
+const rowNode = (key: string) => {
+  const node = document.querySelector<HTMLElement>(`[data-vrow-key="${key}"]`);
+  if (node === null) throw new Error(`expected row ${key}`);
+
+  return node;
+};
+
+const mountFollowingSegment = async () => {
+  const heights = new Map<string, number>([["segment", 600]]);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function offsetHeightOf(
+    this: HTMLElement,
+  ) {
+    return heights.get(this.dataset.vrowKey ?? "") ?? ROW_HEIGHT;
+  });
+  const source = sourceOf(4);
+  serveFrom(source);
+  const scroller = createScroller(SEGMENT_VIEWPORT);
+  scroller.followContent(() =>
+    Number.parseFloat(
+      document.querySelector<HTMLElement>("[data-virtual-sizer]")?.style.height || "0",
+    ),
+  );
+  const segment: Row = { id: "segment", createdAt: BASE_MS + 4 * STEP_MS, kind: "live" };
+  const props = $state({ tailRows: [segment] as readonly Row[], retired: false });
+
+  render(Harness, {
+    scroller: scroller.element,
+    get tailRows() {
+      return props.tailRows;
+    },
+    compareRows: byCreatedAt,
+    isTailRowRetired: () => props.retired,
+    estimateRowSize: ({ kind }: Row) => (kind === "persisted" ? 48 : ROW_HEIGHT),
+  });
+  await settle();
+  fireResize(rowNode("segment"), 600);
+  await settle();
+  fireResize(sizerOf(), Number.parseFloat(sizerOf().style.height));
+  const end = () => Math.max(0, scroller.element.scrollHeight - SEGMENT_VIEWPORT);
+
+  return { heights, source, scroller, segment, props, end };
 };
 
 const streaming = (body: string): Row => ({
@@ -118,6 +174,30 @@ describe("ZeroVirtualListTailed", () => {
 
     expect(getByTestId("row-streaming")).toBe(tailRow);
     expect(tailRow.dataset.kind).toBe("continued");
+  });
+
+  test("places a tail row at its sorted position among the run when compareRows is given", async () => {
+    const source = sourceOf(4);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    const segment: Row = { id: "segment", createdAt: BASE_MS + 1.5 * STEP_MS, kind: "live" };
+
+    const { getByTestId } = render(Harness, {
+      scroller: scroller.element,
+      tailRows: [segment],
+      compareRows: (a: Row, b: Row) => a.createdAt - b.createdAt,
+    });
+    await settle();
+
+    const sizer = document.querySelector("[data-virtual-sizer]");
+    const keys = [...(sizer?.querySelectorAll("[data-vrow-key]") ?? [])].map(
+      (node) => (node as HTMLElement).dataset.vrowKey,
+    );
+
+    expect(keys).toEqual(["r0", "r1", "segment", "r2", "r3"]);
+    expect(getByTestId("row-segment").dataset.prev).toBe("row");
+    expect(getByTestId("row-segment").dataset.next).toBe("row");
+    expect(getByTestId("row-r3").dataset.next).toBe("edge");
   });
 
   test("keeps the same DOM node when a tail row hands over to the run", async () => {
@@ -276,5 +356,53 @@ describe("ZeroVirtualListTailed", () => {
 
     expect(controller.loadedRows.map((row) => row.id)).toEqual(["r0", "r1", "r2", "r3"]);
     expect(controller.total).toBe(5);
+  });
+
+  test.each([
+    { replacement: "the same key", key: "segment" },
+    { replacement: "a new key", key: "segment-run" },
+  ])(
+    "a pinned reader stays at the end when a long tail row is retired and replaced by $replacement",
+    async ({ key }) => {
+      const { heights, source, scroller, segment, props, end } = await mountFollowingSegment();
+
+      expect(end()).toBe(4 * ROW_HEIGHT + 600 - SEGMENT_VIEWPORT);
+      expect(scroller.element.scrollTop).toBe(end());
+
+      heights.set(key, 600);
+      props.retired = true;
+      props.tailRows = [];
+      flushSync();
+      scroller.clampToContent();
+      source.rows.push({ ...segment, id: key, kind: "persisted" });
+      serveFrom(source);
+      await wait(400);
+      await settle();
+      if (key !== "segment") fireResize(rowNode(key), 600);
+      await settle();
+
+      expect(rowNode(key)).not.toBeNull();
+      expect(end()).toBe(4 * ROW_HEIGHT + 600 - SEGMENT_VIEWPORT);
+      expect(scroller.element.scrollTop).toBe(end());
+
+      heights.set(key, 900);
+      fireResize(rowNode(key), 900);
+      await settle();
+
+      expect(end()).toBe(4 * ROW_HEIGHT + 900 - SEGMENT_VIEWPORT);
+      expect(scroller.element.scrollTop).toBe(end());
+    },
+  );
+
+  test("growth at the end pins before the next frame, without a sizer resize delivery", async () => {
+    const { heights, scroller, end } = await mountFollowingSegment();
+    const writes = scroller.writes.length;
+
+    heights.set("segment", 640);
+    fireResize(rowNode("segment"), 640);
+    await settle();
+
+    expect(scroller.element.scrollTop).toBe(end());
+    expect(scroller.writes.slice(writes)).toEqual([{ top: end(), applied: end() }]);
   });
 });

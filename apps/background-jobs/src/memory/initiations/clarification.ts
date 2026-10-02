@@ -1,10 +1,12 @@
 import type { Prisma } from "@reintersect/database";
+import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscript";
 import type { Cause } from "effect";
-import type { AgentUIMessage } from "#exports/ai/index";
 import type { InitiationModel } from "#memory/initiations/model";
 import { createId } from "@paralleldrive/cuid2";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { AGENT_INITIATION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import { transcriptMessageData } from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
 import { AnalyticsService } from "@reintersect/effect/services";
 import {
@@ -14,6 +16,7 @@ import {
 } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Clock, Duration, Effect, Option } from "effect";
+import { createTranscriptRows } from "#ai/transcript/index";
 import { Notifications } from "#exports/services/notifications";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import {
@@ -144,14 +147,6 @@ const clarificationText = Effect.fn("memory.clarification.text")(function* ({
   }));
 });
 
-const openerMessage = (assistantMessageId: string, now: Date, text: string) =>
-  ({
-    id: assistantMessageId,
-    role: "assistant" as const,
-    parts: [{ type: "text" as const, text, state: "done" as const }],
-    metadata: { timing: { startedAt: now.getTime(), finishedAt: now.getTime(), steps: [] } },
-  }) as AgentUIMessage;
-
 interface CreateClarificationConversationOptions {
   readonly brief: string;
   readonly conversationId: string;
@@ -178,6 +173,17 @@ const createClarificationConversation = Effect.fn("memory.clarification.createCo
     const assistantMessageId = createId();
     const briefEventId = createUlid(now.getTime());
     const openerEventId = createUlid(now.getTime() + 1);
+    const message = {
+      id: assistantMessageId,
+      parts: [{ type: "text", text: opener, state: "done" }],
+      metadata: { timing: { startedAt: now.getTime(), finishedAt: now.getTime(), steps: [] } },
+    } satisfies TranscriptRowsOptions["message"];
+    const rows = transcriptRows({
+      conversationId,
+      parentEvent: { id: openerEventId, sortPath: openerEventId },
+      message,
+      settled: true,
+    });
 
     yield* db.$transaction(
       Effect.gen(function* () {
@@ -209,7 +215,7 @@ const createClarificationConversation = Effect.fn("memory.clarification.createCo
             assistantMessages: {
               create: {
                 id: assistantMessageId,
-                message: openerMessage(assistantMessageId, now, opener),
+                ...transcriptMessageData({ message, rows, seededAt: now }),
                 modelProvider: model.modelProvider,
                 modelId: model.modelId,
                 reasoningEffort: model.reasoningEffort,
@@ -224,6 +230,7 @@ const createClarificationConversation = Effect.fn("memory.clarification.createCo
             { id: openerEventId, conversationId, sortPath: openerEventId, assistantMessageId },
           ],
         });
+        yield* createTranscriptRows(rows);
       }),
     );
   },

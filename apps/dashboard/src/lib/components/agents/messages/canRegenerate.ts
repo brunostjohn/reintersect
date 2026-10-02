@@ -1,20 +1,16 @@
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-import { isPendingClientToolPart } from "$lib/components/agents/hooks";
-
 interface CanRegenerateOptions {
-  message: AgentUIMessage;
+  messageId: string;
   lastAssistantMessageId: string | undefined;
+  isAwaitingUser: boolean;
   turnSettled: boolean;
   latestTurnCompacted: boolean;
 }
 
 export const canRegenerateMessage = ({
-  message,
+  messageId,
   lastAssistantMessageId,
+  isAwaitingUser,
   turnSettled,
   latestTurnCompacted,
 }: CanRegenerateOptions) =>
-  message.id === lastAssistantMessageId &&
-  turnSettled &&
-  !latestTurnCompacted &&
-  !message.parts.some(isPendingClientToolPart);
+  messageId === lastAssistantMessageId && turnSettled && !latestTurnCompacted && !isAwaitingUser;

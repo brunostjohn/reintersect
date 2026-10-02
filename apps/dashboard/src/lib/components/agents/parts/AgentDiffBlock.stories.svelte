@@ -1,6 +1,14 @@
 <script module lang="ts">
+  import type { TranscriptPart } from "@reintersect/database/agentTranscript";
+  import type { CodingToolPart } from "./codingActivity";
+  import type { ChainPart } from "./types";
+  import { Tooltip } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import AgentDiffBlock from "./AgentDiffBlock.svelte";
+  import ChainItemDetailPlayground from "./ChainItemDetailPlayground.svelte";
+  import CodingToolActivity from "./CodingToolActivity.svelte";
+  import { previewOf } from "./chainPreviewFixtures";
+  import { getCodingToolPart } from "./codingActivity";
 
   const { Story } = defineMeta({
     title: "Dashboard/Agents/Diff block",
@@ -132,6 +140,32 @@
     path: "src/lib/server/routerTable.ts",
     patch: TALL_CREATE_PATCH,
   });
+
+  const EDIT_PART = {
+    type: "tool-EditFile",
+    state: "output-available",
+    toolCallId: "diff-story",
+    input: { path: SHORT.path },
+    output: {
+      summary: `Edited ${SHORT.path}`,
+      changes: [
+        {
+          path: SHORT.path,
+          status: "modified",
+          patch: SHORT.patch,
+          binary: false,
+          additions: SHORT.additions,
+          deletions: SHORT.deletions,
+        },
+      ],
+    },
+  } satisfies CodingToolPart;
+
+  const EDIT_PREVIEW = getCodingToolPart(previewOf(EDIT_PART as unknown as ChainPart)) ?? EDIT_PART;
+
+  const EDIT_DETAIL = EDIT_PART as unknown as TranscriptPart;
+
+  const STEP_KEY = "diff";
 </script>
 
 {#snippet card(entry: DiffFixture)}
@@ -148,21 +182,77 @@
 {/snippet}
 
 <Story name="Short diff">
-  <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <h1 class="text-foreground mb-6 text-base font-medium">Diff block</h1>
-      {@render card(SHORT)}
-    </div>
-  </main>
+  <Tooltip.Provider>
+    <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <h1 class="text-foreground mb-6 text-base font-medium">Diff block</h1>
+        {@render card(SHORT)}
+      </div>
+    </main>
+  </Tooltip.Provider>
 </Story>
 
 <Story name="Tall diffs">
-  <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
-    <div class="mx-auto max-w-2xl">
-      <h1 class="text-foreground mb-6 text-base font-medium">Diffs past the cap</h1>
-      {@render card(TALL_EDIT)}
-      {@render card(MULTI_HUNK)}
-      {@render card(TALL_CREATE)}
-    </div>
-  </main>
+  <Tooltip.Provider>
+    <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <h1 class="text-foreground mb-6 text-base font-medium">Diffs past the cap</h1>
+        {@render card(TALL_EDIT)}
+        {@render card(MULTI_HUNK)}
+        {@render card(TALL_CREATE)}
+      </div>
+    </main>
+  </Tooltip.Provider>
+</Story>
+
+{#snippet scoped(detail: "loading" | "error" | TranscriptPart, open: boolean, note: string)}
+  <Tooltip.Provider>
+    <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+      <div class="mx-auto max-w-2xl">
+        <h1 class="text-foreground mb-2 text-base font-medium">Diff from a preview</h1>
+        <p class="text-muted-foreground mb-6 text-xs leading-5">{note}</p>
+        <ChainItemDetailPlayground {detail} openKey={open ? `${STEP_KEY}/change-0` : undefined}>
+          <CodingToolActivity
+            part={EDIT_PREVIEW}
+            partIndex={0}
+            isLast
+            shimmer={false}
+            disclosureKey={STEP_KEY}
+          />
+        </ChainItemDetailPlayground>
+      </div>
+    </main>
+  </Tooltip.Provider>
+{/snippet}
+
+<Story name="Preview collapsed">
+  {@render scoped(
+    "loading",
+    false,
+    "The step reads its name and line counts from the preview. The patch is only fetched when the step opens.",
+  )}
+</Story>
+
+<Story name="Preview loading">
+  {@render scoped(
+    "loading",
+    true,
+    "The step has been opened, but its patch has not arrived, so the row keeps its collapsed height.",
+  )}
+</Story>
+
+<Story name="Preview loaded">
+  {@render scoped(
+    EDIT_DETAIL,
+    true,
+    "The patch arrived, so the step expands and the diff renders once.",
+  )}
+</Story>
+
+<Story name="Preview error">
+  {@render scoped(
+    "error",
+    true,
+    "The patch failed to load, so the step stays collapsed.",
+  )}
 </Story>

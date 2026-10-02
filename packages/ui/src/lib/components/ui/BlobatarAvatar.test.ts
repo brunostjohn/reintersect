@@ -60,6 +60,13 @@ describe("BlobatarAvatar", () => {
     expect(root?.className).toContain("rounded-full");
   });
 
+  it("scopes the idle-motion pause to a hover-animated avatar's wrapper", () => {
+    const { container } = render(BlobatarAvatar, { id: "agent-triage", animate: "hover" });
+
+    expect(container.firstElementChild?.classList.contains("blobatar-avatar")).toBe(true);
+    expect(container.querySelector(".mo-root")).not.toBeNull();
+  });
+
   it("lets a caller override the box size", () => {
     const { container } = render(BlobatarAvatar, { id: "agent-triage", class: "size-6" });
     const root = container.firstElementChild;

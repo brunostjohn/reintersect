@@ -1,9 +1,21 @@
+import type { TranscriptReasoningItemPreview } from "@reintersect/database/agentTranscript";
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { PartActivity } from "./activity";
 import { m } from "@reintersect/copy/messages";
+import {
+  getReasoningHeading,
+  startsWithReasoningHeading,
+} from "@reintersect/database/agentTranscript";
+import { Array } from "effect";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
+export { getReasoningHeading, startsWithReasoningHeading };
+
+export type ReasoningPart = PartByType<"reasoning"> | TranscriptReasoningItemPreview;
+
 const SENTENCE_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "sentence" });
+
+const NON_WHITESPACE = /\S/;
 
 const firstMeaningfulLine = (text: string) => {
   const started = text.trimStart();
@@ -12,47 +24,44 @@ const firstMeaningfulLine = (text: string) => {
   return end === -1 ? started : started.slice(0, end);
 };
 
-const getProvisionalReasoningHeading = (text: string) => {
-  const normalized = text.trim();
-
-  if (!normalized.startsWith("**")) return;
-
-  const closingIndex = normalized.indexOf("**", 2);
-
-  if (closingIndex === -1) {
-    const heading = normalized.slice(2);
-
-    if (heading.includes("\n")) return;
-
-    return heading.trim();
-  }
-
-  if (normalized.slice(closingIndex + 2).trim().length > 0) return;
-
-  return normalized.slice(2, closingIndex).trim();
-};
-
-export const getReasoningHeading = (text: string) =>
-  getProvisionalReasoningHeading(firstMeaningfulLine(text));
-
-export const startsWithReasoningHeading = (text: string) => getReasoningHeading(text) !== undefined;
-
 export const getClosedReasoningHeading = (text: string) => {
   const line = firstMeaningfulLine(text).trim();
 
   if (line.length <= 4 || !line.endsWith("**")) return;
 
-  return getProvisionalReasoningHeading(line);
+  return getReasoningHeading(line);
 };
 
-export const getReasoningDetail = (part: PartByType<"reasoning">) => {
-  const text = part.text.trimStart();
+export const getReasoningFlags = (part: ReasoningPart) => {
+  if ("headed" in part) {
+    const { headed, empty, hasDetail } = part;
 
-  if (!startsWithReasoningHeading(text)) return text.trim();
+    return { headed, empty, hasDetail };
+  }
 
-  const headingEnd = text.indexOf("\n");
+  const started = part.text.trimStart();
+  const headed = startsWithReasoningHeading(started);
+  const empty = started.length === 0;
 
-  return headingEnd === -1 ? "" : text.slice(headingEnd + 1).trim();
+  if (!headed) return { headed, empty, hasDetail: !empty };
+
+  const headingEnd = started.indexOf("\n");
+
+  return {
+    headed,
+    empty,
+    hasDetail: headingEnd !== -1 && NON_WHITESPACE.test(started.slice(headingEnd + 1)),
+  };
+};
+
+export const getReasoningDetail = ({ text }: Pick<ReasoningPart, "text">) => {
+  const started = text.trimStart();
+
+  if (!startsWithReasoningHeading(started)) return started.trim();
+
+  const headingEnd = started.indexOf("\n");
+
+  return headingEnd === -1 ? "" : started.slice(headingEnd + 1).trim();
 };
 
 export const splitReasoningSentences = (text: string) =>
@@ -92,15 +101,15 @@ const getReasoningLabel = ({ description, streaming, duration }: ReasoningLabelO
     : m.agents_activity_reasoning_reasoned();
 };
 
-export const getReasoningActivity = (
-  part: PartByType<"reasoning">,
+export const getReasoningRunActivity = (
+  parts: Array.NonEmptyReadonlyArray<ReasoningPart>,
   duration?: string,
 ): PartActivity => {
   const icon = { type: "brain" } as const;
-  const streaming = part.state === "streaming";
-  const heading = getReasoningHeading(part.text);
+  const streaming = Array.lastNonEmpty(parts).state === "streaming";
+  const heading = getReasoningHeading(Array.headNonEmpty(parts).text);
 
-  if (getReasoningDetail(part).length === 0) {
+  if (!parts.some((part) => getReasoningFlags(part).hasDetail)) {
     return {
       icon,
       label:
@@ -115,3 +124,6 @@ export const getReasoningActivity = (
     label: getReasoningLabel({ description: heading && lowerFirst(heading), streaming, duration }),
   };
 };
+
+export const getReasoningActivity = (part: ReasoningPart, duration?: string) =>
+  getReasoningRunActivity([part], duration);

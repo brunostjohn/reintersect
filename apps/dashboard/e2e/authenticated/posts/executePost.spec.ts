@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { stopGeneratingButton } from "$e2e/authenticated/agents/helpers";
+import { messageRows, stopGeneratingButton } from "$e2e/authenticated/agents/helpers";
 import {
   awaitServerMutations,
   connectFixtureModelAuth,
@@ -270,9 +270,7 @@ test.describe("execute a conversation", () => {
     await timelineLink.click();
     await expect(userPage).toHaveURL(new RegExp(`/agents/${conversationId}$`));
     await expect(userPage.getByTestId("startedFromChip")).toBeVisible({ timeout: 15_000 });
-    await expect(userPage.locator("[data-permalink-ring]").first()).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(messageRows(userPage).first()).toBeVisible({ timeout: 15_000 });
     await awaitServerMutations(userPage);
   });
 

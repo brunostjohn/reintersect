@@ -8,7 +8,12 @@ import {
   drainScriptChunks,
   scriptTranscriptForTurn,
 } from "@reintersect/database/agentFixtures";
-import { UI_MESSAGE_STREAM_HEADERS } from "ai";
+import {
+  assembleAssistantMessageRow,
+  assistantTranscriptInclude,
+} from "@reintersect/database/agentTranscript/prisma";
+import { isStaticToolUIPart, UI_MESSAGE_STREAM_HEADERS } from "ai";
+import { Array, Either, identity, Option, pipe } from "effect";
 
 const SSE_HEADERS = { ...UI_MESSAGE_STREAM_HEADERS };
 
@@ -192,7 +197,7 @@ export const disconnectFixtureModelAuth = async ({ userId }: DisconnectFixtureMo
   prisma.thirdPartyModelAuth.deleteMany({ where: { userId } });
 
 export const countConversationEvents = async (conversationId: string) =>
-  prisma.memberAgentConversationEvent.count({ where: { conversationId } });
+  prisma.memberAgentConversationEvent.count({ where: { conversationId, parentId: null } });
 
 export const countConversationUserMessages = async (conversationId: string) =>
   prisma.memberAgentConversationUserMessage.count({ where: { conversationId } });
@@ -324,21 +329,17 @@ export const getConversationCopyMeta = async (conversationId: string) =>
     select: { copiedFromId: true, hasMultipleParticipants: true, title: true },
   });
 
-interface StoredToolPart {
-  type: string;
-  state?: string;
-  output?: unknown;
-}
-
 export const getLatestClientToolPart = async (conversationId: string) => {
   const row = await prisma.memberAgentConversationAssistantMessage.findFirst({
     where: { conversationId },
     orderBy: { createdAt: "desc" },
-    select: { message: true },
+    include: assistantTranscriptInclude,
   });
 
-  const message = row?.message as { parts?: StoredToolPart[] } | null | undefined;
-  const [toolPart] = (message?.parts ?? []).filter((part) => part.type.startsWith("tool-"));
-
-  return toolPart;
+  return pipe(
+    Option.fromNullable(row),
+    Option.map((stored) => Either.getOrThrowWith(assembleAssistantMessageRow(stored), identity)),
+    Option.flatMap(({ parts }) => Array.findFirst(parts, isStaticToolUIPart)),
+    Option.getOrUndefined,
+  );
 };

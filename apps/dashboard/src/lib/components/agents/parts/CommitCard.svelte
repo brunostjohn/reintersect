@@ -1,24 +1,34 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments";
   import type { CommitFile, CommitOutput, FileChangeStatus } from "./codingActivity";
-  import CheckIcon from "@lucide/svelte/icons/check";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-  import CopyIcon from "@lucide/svelte/icons/copy";
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import { m } from "@reintersect/copy/messages";
   import { Collapsible, cn } from "@reintersect/ui";
+  import { useDisclosure } from "$lib/components/agents/disclosure";
+  import MessageCopyButton from "$lib/components/agents/messages/MessageCopyButton.svelte";
   import CodingAuthorAvatar from "./CodingAuthorAvatar.svelte";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
 
-  interface Props {
-    commit: CommitOutput;
+  interface MoreFiles {
+    load: () => void;
+    loading: boolean;
+    attach: Attachment<HTMLElement>;
   }
 
-  const { commit }: Props = $props();
+  interface Props {
+    commit: CommitOutput;
+    disclosureKey?: string;
+    moreFiles?: MoreFiles;
+  }
+
+  const { commit, disclosureKey, moreFiles }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
 
   const MINUTE_MS = 60_000;
   const HOUR_MS = 3_600_000;
   const DAY_MS = 86_400_000;
-  const COPIED_RESET_MS = 1500;
   const SHORT_SHA_LENGTH = 7;
 
   const RELATIVE_TIME = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
@@ -31,9 +41,9 @@
     renamed: "R",
   };
   const STATUS_TONES: Record<FileChangeStatus, string> = {
-    created: "text-emerald-600 dark:text-emerald-400",
-    deleted: "text-red-600 dark:text-red-400",
-    modified: "text-amber-600 dark:text-amber-400",
+    created: "text-emerald-800 dark:text-emerald-400",
+    deleted: "text-red-700 dark:text-red-400",
+    modified: "text-amber-800 dark:text-amber-400",
     renamed: "text-blue-600 dark:text-blue-400",
   };
 
@@ -68,27 +78,9 @@
     return Number.isNaN(parsed.getTime()) ? undefined : parsed;
   });
 
-  let open = $state(false);
-  let copied = $state(false);
+  const open = $derived(disclosure.intent ?? false);
 
   const filesPresence = createCollapsiblePresence(() => open);
-
-  $effect(() => {
-    if (!copied) return;
-
-    const timer = setTimeout(() => (copied = false), COPIED_RESET_MS);
-
-    return () => clearTimeout(timer);
-  });
-
-  const copySha = async () => {
-    try {
-      await navigator.clipboard.writeText(commit.sha);
-      copied = true;
-    } catch {
-      copied = false;
-    }
-  };
 </script>
 
 {#snippet identity()}
@@ -106,7 +98,8 @@
 {/snippet}
 
 <Collapsible.Root
-  bind:open
+  {open}
+  onOpenChange={disclosure.set}
   data-commit-card
   class="group/commit bg-muted/30 rounded-md border text-xs"
 >
@@ -123,18 +116,11 @@
       </div>
     {/if}
 
-    <button
-      type="button"
-      aria-label={m.agents_activity_commit_copy_hash()}
-      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring shrink-0 cursor-pointer rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      onclick={copySha}
-    >
-      {#if copied}
-        <CheckIcon class="size-3.5" />
-      {:else}
-        <CopyIcon class="size-3.5" />
-      {/if}
-    </button>
+    <MessageCopyButton
+      text={() => commit.sha}
+      label={m.agents_activity_commit_copy_hash()}
+      class="-my-1 h-6 w-6 shrink-0"
+    />
 
     {#if expandable}
       <ChevronDownIcon
@@ -161,10 +147,10 @@
   </p>
 
   <p class="text-muted-foreground flex items-center gap-2 px-3 pt-1 pb-2 text-[11px]">
-    <span class="font-mono text-emerald-600 tabular-nums dark:text-emerald-400">
+    <span class="font-mono text-emerald-800 tabular-nums dark:text-emerald-400">
       +{commit.additions}
     </span>
-    <span class="font-mono text-red-600 tabular-nums dark:text-red-400">−{commit.deletions}</span>
+    <span class="font-mono text-red-700 tabular-nums dark:text-red-400">−{commit.deletions}</span>
     <span>{m.agents_activity_commit_files_changed({ count: commit.filesChanged })}</span>
   </p>
 
@@ -192,21 +178,21 @@
 
             {#if file.binary}
               <span
-                class="text-muted-foreground shrink-0 rounded-full border px-1.5 text-[10px] leading-4"
+                class="text-muted-foreground shrink-0 rounded-full border px-1.5 text-[11px] leading-4"
               >
                 {m.agents_activity_file_binary()}
               </span>
             {:else}
               {#if file.additions > 0}
                 <span
-                  class="shrink-0 font-mono text-[11px] text-emerald-600 tabular-nums dark:text-emerald-400"
+                  class="shrink-0 font-mono text-[11px] text-emerald-800 tabular-nums dark:text-emerald-400"
                 >
                   +{file.additions}
                 </span>
               {/if}
               {#if file.deletions > 0}
                 <span
-                  class="shrink-0 font-mono text-[11px] text-red-600 tabular-nums dark:text-red-400"
+                  class="shrink-0 font-mono text-[11px] text-red-700 tabular-nums dark:text-red-400"
                 >
                   −{file.deletions}
                 </span>
@@ -216,11 +202,26 @@
         {/each}
 
         {#if commit.filesTruncated}
-          <p class="text-muted-foreground px-2 pt-1 text-[11px]">
-            {m.agents_activity_commit_files_truncated({
-              shown: files.length,
-              total: commit.filesChanged,
-            })}
+          <p
+            class="text-muted-foreground flex flex-wrap items-baseline gap-x-2 px-2 pt-1 text-[11px]"
+          >
+            <span data-commit-files-truncated>
+              {m.agents_activity_commit_files_truncated({
+                shown: files.length,
+                total: commit.filesChanged,
+              })}
+            </span>
+            {#if moreFiles}
+              <button
+                type="button"
+                class="text-foreground hover:text-foreground/80 cursor-pointer underline underline-offset-2"
+                aria-busy={moreFiles.loading || undefined}
+                onclick={moreFiles.load}
+                {@attach moreFiles.attach}
+              >
+                {m.agents_activity_commit_files_show_all()}
+              </button>
+            {/if}
           </p>
         {/if}
       </div>

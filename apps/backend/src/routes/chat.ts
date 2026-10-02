@@ -19,7 +19,7 @@ import {
 } from "@reintersect/effect/utils";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
-import { Clock, Duration, Effect, Layer, Match, Option, Schedule } from "effect";
+import { Clock, Duration, Effect, Layer, Match, Option, Predicate, Schedule } from "effect";
 import { Api } from "#api";
 import { CurrentPaid } from "#client";
 import { PaidMiddlewareLive } from "#middleware/index";
@@ -32,6 +32,7 @@ import {
 import { wakeCodingSandbox } from "#routes/chatCodingSandbox";
 import { recordChatParticipation } from "#routes/chatParticipation";
 import * as ChatStream from "#routes/chatStreamConfiguration";
+import { filterResumeStream } from "#routes/chatStreamResume";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 import {
   agentConversationAccessibleBy,
@@ -243,7 +244,10 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
     )
     .handle(
       "chatStream",
-      Effect.fn("chat.stream.route")(function* ({ path: { id }, urlParams: { wait } }) {
+      Effect.fn("chat.stream.route")(function* ({
+        path: { id },
+        urlParams: { wait, message, step },
+      }) {
         const db = yield* PrismaService;
         const { member, org, user } = yield* CurrentPaid;
         const rs = yield* ResumableStreams;
@@ -347,6 +351,27 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           yield* Effect.annotateCurrentSpan("chat.stream_wait_ms", attachedAt - requestedAt);
         });
 
+        const resume = Option.all({
+          messageId: Option.fromNullable(message),
+          step: Option.fromNullable(step),
+        });
+        const isSealed = yield* Effect.cachedFunction((assistantMessageId: string) =>
+          db.memberAgentConversationAssistantMessage
+            .findFirst({
+              where: { id: assistantMessageId, conversationId: id, completedAt: { not: null } },
+              select: { id: true },
+            })
+            .pipe(
+              Effect.map(Predicate.isNotNull),
+              Effect.catchTag("PrismaConnectionError", (error) =>
+                Effect.logWarning(
+                  "Failed to check whether a resumed message is sealed",
+                  error,
+                ).pipe(Effect.as(false)),
+              ),
+            ),
+        );
+
         return yield* resumable.get(ongoingStreamId).pipe(
           Effect.retry({
             schedule: Schedule.spaced(ChatStream.RESUME_ACK_RETRY_INTERVAL),
@@ -362,10 +387,13 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           Effect.timeout(attachBudget),
           Effect.tap(() => annotateStreamWait),
           Effect.map((stream) =>
-            HttpServerResponse.stream(toSSEStream(stream), {
-              contentType: "text/event-stream",
-              headers: ChatStream.SSE_RESPONSE_HEADERS,
-            }),
+            HttpServerResponse.stream(
+              toSSEStream(filterResumeStream({ chunks: stream, resume, isSealed })),
+              {
+                contentType: "text/event-stream",
+                headers: ChatStream.SSE_RESPONSE_HEADERS,
+              },
+            ),
           ),
           Effect.catchTags({
             ResumableStreamNotFoundError: () => Effect.succeed(nothingToResume),

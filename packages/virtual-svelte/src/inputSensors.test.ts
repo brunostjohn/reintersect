@@ -7,15 +7,16 @@ import {
   firePointerDown,
   firePointerUp,
   fireScrollEnd,
+  fireTouchCancel,
   fireTouchEnd,
   fireTouchStart,
   fireWheel,
 } from "#__test__/harness.svelte";
-import { InputSensors } from "./inputSensors.svelte";
+import { InputSensors, type InputSensorsOptions } from "./inputSensors.svelte";
 
-function attachSensors() {
+function attachSensors(options: InputSensorsOptions = {}) {
   const dom = createDom();
-  const sensors = new InputSensors();
+  const sensors = new InputSensors(options);
   const events: SensorEvent[] = [];
   const unsubscribe = sensors.subscribe((event) => events.push(event));
   const detach = sensors.attach(dom.element);
@@ -90,6 +91,34 @@ describe("InputSensors", () => {
       expect(sensors.settled).toBe(true);
       expect(sensors.momentum).toBe(false);
       expect(events.at(-1)).toEqual({ type: "settle" });
+      detach();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a cancelled touch ends like a lifted one, so a callout never strands the finger", () => {
+    vi.useFakeTimers();
+    try {
+      const { dom, sensors, events, detach } = attachSensors({ motionQuietMs: 1000 });
+      fireTouchStart(dom.element);
+      fireTouchCancel(dom.element);
+
+      expect(sensors.settled).toBe(true);
+      expect(events).toEqual([
+        { type: "input", kind: "touch", momentum: false },
+        { type: "settle" },
+      ]);
+
+      fireTouchStart(dom.element);
+      fireDomScroll(dom.element);
+      fireTouchCancel(dom.element);
+
+      expect(sensors.momentum).toBe(true);
+
+      fireScrollEnd(dom.element);
+
+      expect(sensors.settled).toBe(true);
       detach();
     } finally {
       vi.useRealTimers();
@@ -217,5 +246,90 @@ describe("InputSensors", () => {
 
     expect(sensors.kind).toBeNull();
     expect(events.length).toBe(2);
+  });
+
+  test("a motion quiet keeps a fling open across long scroll gaps until scrollend", () => {
+    vi.useFakeTimers();
+    try {
+      const { dom, sensors, events, detach } = attachSensors({ motionQuietMs: 1000 });
+      fireTouchStart(dom.element);
+      fireDomScroll(dom.element);
+      fireTouchEnd(dom.element);
+      vi.advanceTimersByTime(300);
+      fireDomScroll(dom.element);
+      vi.advanceTimersByTime(300);
+
+      expect(sensors.settled).toBe(false);
+      expect(sensors.momentum).toBe(true);
+
+      fireScrollEnd(dom.element);
+      fireScrollEnd(dom.element);
+
+      expect(sensors.settled).toBe(true);
+      expect(events.filter((event) => event.type === "settle")).toEqual([{ type: "settle" }]);
+      detach();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("the motion quiet is the fallback for a fling or an unattributed scroll", () => {
+    vi.useFakeTimers();
+    try {
+      const { dom, sensors, events, detach } = attachSensors({ motionQuietMs: 1000 });
+      fireTouchStart(dom.element);
+      fireDomScroll(dom.element);
+      fireTouchEnd(dom.element);
+      vi.advanceTimersByTime(999);
+
+      expect(sensors.settled).toBe(false);
+
+      vi.advanceTimersByTime(1);
+
+      expect(sensors.settled).toBe(true);
+      expect(events.at(-1)).toEqual({ type: "settle" });
+
+      fireDomScroll(dom.element);
+      vi.advanceTimersByTime(999);
+
+      expect(sensors.settled).toBe(false);
+
+      vi.advanceTimersByTime(1);
+
+      expect(sensors.settled).toBe(true);
+      detach();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("wheel, keys, and track drags keep the short settle quiet under a motion quiet", () => {
+    vi.useFakeTimers();
+    try {
+      const { dom, sensors, detach } = attachSensors({ motionQuietMs: 1000 });
+      fireWheel(dom.element);
+      fireDomScroll(dom.element);
+      vi.advanceTimersByTime(150);
+
+      expect(sensors.settled).toBe(true);
+
+      const child = document.createElement("button");
+      dom.sizer.appendChild(child);
+      fireKey(child, "PageDown");
+      fireDomScroll(dom.element);
+      vi.advanceTimersByTime(150);
+
+      expect(sensors.settled).toBe(true);
+
+      firePointerDown(dom.element, 305);
+      fireDomScroll(dom.element);
+      firePointerUp(dom.element);
+      vi.advanceTimersByTime(150);
+
+      expect(sensors.settled).toBe(true);
+      detach();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

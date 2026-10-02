@@ -10,11 +10,16 @@ export interface EdgeInsets {
   bottom: number;
 }
 
-export interface ListGeometryInputs<TRow> {
+export interface RowEstimateOptions<TRow> {
+  rows: Pick<CompositeRows<TRow>, "at">;
+  itemSize: number;
+  estimateRowSize?: ((row: TRow) => number) | undefined;
+}
+
+export interface ListGeometryInputs<TRow> extends RowEstimateOptions<TRow> {
   rows: CompositeRows<TRow>;
   viewport: EffectiveViewport;
   getScrollElement: () => HTMLElement | null;
-  itemSize: number;
   overscan: () => number | undefined;
   initialAnchor: InitialAnchor | undefined;
   edgeInsets: () => EdgeInsets;
@@ -26,12 +31,33 @@ export const DEFAULT_OVERSCAN = 5;
 interface KeyMemo {
   runRows: readonly unknown[];
   tailSignature: string;
+  tailIndices: readonly number[];
   keyAt: (index: number) => RowKey;
 }
 
+export const createRowEstimate = <TRow>({
+  rows,
+  itemSize,
+  estimateRowSize,
+}: RowEstimateOptions<TRow>) => {
+  if (estimateRowSize === undefined) return () => itemSize;
+
+  return (index: number) => {
+    const row = rows.at(index);
+    return row === undefined ? itemSize : estimateRowSize(row);
+  };
+};
+
 export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
   const state: { keyMemo: KeyMemo | null } = { keyMemo: null };
-  const estimateSize = () => inputs.itemSize;
+  const estimateSize = createRowEstimate(inputs);
+  const estimatedContent = (count: number) =>
+    inputs.estimateRowSize === undefined
+      ? count * inputs.itemSize
+      : Array.from({ length: count }, (_, index) => estimateSize(index)).reduce(
+          (total, size) => total + size,
+          0,
+        );
   const endAnchored = inputs.initialAnchor === "end";
 
   return (): RunesVirtualizerOptions<HTMLElement, HTMLElement> | null => {
@@ -39,15 +65,17 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
     const count = rows.length;
     if (count === 0) return null;
 
-    const { runRows, tailSignature } = rows;
+    const { runRows, tailSignature, tailIndices } = rows;
     if (
       state.keyMemo === null ||
       state.keyMemo.runRows !== runRows ||
-      state.keyMemo.tailSignature !== tailSignature
+      state.keyMemo.tailSignature !== tailSignature ||
+      state.keyMemo.tailIndices !== tailIndices
     ) {
       state.keyMemo = {
         runRows,
         tailSignature,
+        tailIndices,
         keyAt: (index: number) => rows.keyAt(index) ?? syntheticKeyOf(index),
       };
     }
@@ -76,7 +104,7 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
                 0,
                 scrollMargin +
                   paddingStart +
-                  count * inputs.itemSize +
+                  estimatedContent(count) +
                   paddingEnd -
                   inputs.viewport.height,
               ),

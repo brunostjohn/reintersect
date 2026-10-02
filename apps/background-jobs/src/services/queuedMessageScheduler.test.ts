@@ -1,4 +1,5 @@
 import type { AgentQueuedMessageKind, AgentTaskContinuationState } from "@reintersect/database";
+import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscript";
 import type { ScheduledJob } from "#exports/services/jobScheduling";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -13,14 +14,22 @@ import {
   BRUNO_USER_ID,
   MANUAL_COMPACTION_STALE_MS,
   ModelProvider,
+  PrismaClientService,
+  PrismaConnectionError,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
 import { TestLayer as ServicesTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Clock, Duration, Effect, Exit, Layer, Option } from "effect";
+import { Array, Clock, Duration, Effect, Exit, Layer, Option } from "effect";
 import { upsertChatAndGetMessages } from "#ai/upsertChatAndGetMessages";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
@@ -29,6 +38,7 @@ import { QueuedMessageSchedulerLive } from "./queuedMessageScheduler";
 
 const CONVERSATION_ID = "conversation-1";
 const ROW_ID = "queued-1";
+const PLACEHOLDER_EVENT_ID = "01JAAAAAAAAAAAAAAAAAAAAAAA";
 const DRAIN_MODEL_ID = "gpt-5.5";
 
 const DOC = {
@@ -85,6 +95,7 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
   const conversationUpdates: Array<Record<string, unknown>> = [];
   const systemEventCreates: Array<Record<string, unknown>> = [];
   const placeholderDeletes: Array<Record<string, unknown>> = [];
+  const pendingSegmentCreates: Array<Record<string, unknown>> = [];
   const mutexUnlocks: Array<string | null> = [];
   const matchesKind = (wanted: string | { in: string[] }) =>
     typeof wanted === "string" ? wanted === kind : wanted.in.includes(kind);
@@ -170,10 +181,19 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
               return Effect.succeed({ count: 1 });
             },
           },
+          memberAgentConversationAssistantSegment: {
+            createMany: (args: Record<string, unknown>) => {
+              pendingSegmentCreates.push(args);
+
+              return Effect.succeed({ count: 2 });
+            },
+          },
           memberAgentConversationEvent: {
             findFirst: () => Effect.succeed(null),
-            upsert: () => Effect.succeed({}),
+            upsert: () =>
+              Effect.succeed({ id: PLACEHOLDER_EVENT_ID, sortPath: PLACEHOLDER_EVENT_ID }),
             create: (args: { data: unknown }) => Effect.succeed(args.data),
+            createMany: () => Effect.succeed({ count: 2 }),
             deleteMany: (args: Record<string, unknown>) => {
               placeholderDeletes.push(args);
 
@@ -236,6 +256,7 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
     conversationUpdates,
     systemEventCreates,
     placeholderDeletes,
+    pendingSegmentCreates,
     mutexUnlocks,
     layer,
   };
@@ -305,6 +326,9 @@ describe("QueuedMessageScheduler", () => {
       expect(fixture.conversationUpdates[0]).toMatchObject({
         data: { generationRequestedById: "member-2", hasMultipleParticipants: true },
       });
+      expect(fixture.pendingSegmentCreates).toStrictEqual([
+        expect.objectContaining({ skipDuplicates: true }),
+      ]);
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -651,6 +675,47 @@ const seedDrainable = Effect.fn("test.seedDrainable")(function* ({
   return { conversationId, rowId };
 });
 
+interface SeedPriorReplyOptions {
+  readonly conversationId: string;
+  readonly sortPath: string;
+}
+
+const seedPriorReply = Effect.fn("test.seedPriorReply")(function* ({
+  conversationId,
+  sortPath,
+}: SeedPriorReplyOptions) {
+  const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
+  const message = {
+    id: createId(),
+    parts: [
+      { type: "step-start" },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+      { type: "text", state: "done", text: "Done." },
+    ],
+  } satisfies TranscriptRowsOptions["message"];
+  const parentEvent = { id: sortPath, sortPath };
+  const rows = transcriptRows({ conversationId, parentEvent, message, settled: true });
+
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: message.id,
+      conversationId,
+      ...transcriptMessageData({ message, rows, seededAt: new Date() }),
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...parentEvent, conversationId, assistantMessageId: message.id },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
+
+  return {
+    messageId: message.id,
+    childSortPaths: Array.map(rows.events, (event) => event.sortPath),
+  };
+});
+
 const drainToRunGeneration = Effect.fn("test.drainToRunGeneration")(function* (
   conversationId: string,
 ) {
@@ -682,11 +747,20 @@ const runUpsert = Effect.fn("test.runUpsert")(function* (payload: RunGenerationJ
   });
 });
 
+const PENDING_ROWS_FAILURE = new PrismaConnectionError({
+  cause: new Prisma.PrismaClientKnownRequestError("simulated pending rows failure", {
+    code: "P2024",
+    clientVersion: "7",
+  }),
+  operation: "createMany",
+  model: "MemberAgentConversationAssistantSegment",
+});
+
 const conversationEvents = Effect.fn("test.conversationEvents")(function* (conversationId: string) {
   const db = yield* PrismaService;
 
   return yield* db.memberAgentConversationEvent.findMany({
-    where: { conversationId },
+    where: { conversationId, parentId: null },
     orderBy: { sortPath: "asc" },
     select: { sortPath: true, userMessageId: true, assistantMessageId: true },
   });
@@ -733,6 +807,70 @@ describe("QueuedMessageScheduler drain ordering", () => {
         expect(assistantEvent.assistantMessageId).toBe(job.payload.assistantMessageId);
         expect(userEvent.sortPath < assistantEvent.sortPath).toBe(true);
         expect(uiMessages.at(-1)?.role).toBe("user");
+      }).pipe(Effect.provide(integrationLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "lands the queued turn after a prior reply's transcript children",
+    () =>
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const { conversationId, rowId } = yield* seedDrainable({ kind: "Queued" });
+        const prior = yield* seedPriorReply({
+          conversationId,
+          sortPath: createUlid(nowMs - 60_000),
+        });
+
+        const job = yield* drainToRunGeneration(conversationId);
+        const { uiMessages } = yield* runUpsert(job.payload);
+
+        const [priorEvent, userEvent, assistantEvent, ...rest] =
+          yield* conversationEvents(conversationId);
+
+        expect(rest).toStrictEqual([]);
+        expect(priorEvent.assistantMessageId).toBe(prior.messageId);
+        expect(userEvent.userMessageId).toBe(rowId);
+        expect(assistantEvent.assistantMessageId).toBe(job.payload.assistantMessageId);
+        expect(
+          Array.every(
+            prior.childSortPaths,
+            (sortPath) => priorEvent.sortPath < sortPath && sortPath < userEvent.sortPath,
+          ),
+        ).toBe(true);
+        expect(userEvent.sortPath < assistantEvent.sortPath).toBe(true);
+        expect(uiMessages.at(-1)?.role).toBe("user");
+      }).pipe(Effect.provide(integrationLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "leaves no blank turn behind when the placeholder's transcript rows fail to land",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const scheduling = yield* QueuedMessageScheduling;
+
+        const { conversationId } = yield* seedDrainable({ kind: "Queued" });
+        const failing = {
+          ...db,
+          memberAgentConversationAssistantSegment: {
+            ...db.memberAgentConversationAssistantSegment,
+            createMany: () => Effect.fail(PENDING_ROWS_FAILURE),
+          },
+        };
+
+        const exit = yield* Effect.exit(
+          scheduling
+            .scheduleQueueDrain(conversationId)
+            .pipe(Effect.provideService(PrismaService, failing)),
+        );
+
+        expect(exit).toStrictEqual(Exit.fail(PENDING_ROWS_FAILURE));
+        expect(yield* conversationEvents(conversationId)).toStrictEqual([]);
+        expect(
+          yield* db.memberAgentConversationAssistantMessage.count({ where: { conversationId } }),
+        ).toBe(0);
       }).pipe(Effect.provide(integrationLayer)),
     { timeout: 60_000 },
   );

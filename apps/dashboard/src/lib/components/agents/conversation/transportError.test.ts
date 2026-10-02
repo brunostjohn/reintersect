@@ -1,4 +1,3 @@
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { describe, expect, it } from "vitest";
 import {
   hasLandedReply,
@@ -13,20 +12,13 @@ const chatError = new Error("boom");
 const networkError = new TypeError("Failed to fetch");
 const serverError = new Error('No open repository has the ID ".".');
 
-const message = (overrides: Record<string, unknown>) =>
-  ({ id: "m2", role: "assistant", parts: [], ...overrides }) as unknown as AgentUIMessage;
-const landedReply = message({ metadata: { timing: { startedAt: 1, finishedAt: 2, steps: [] } } });
-const partialReply = message({ parts: [{ type: "text", text: "Half", state: "streaming" }] });
-const erroredReply = (phase: "failed" | "recovered") =>
-  message({
-    parts: [
-      {
-        type: "data-agentError",
-        id: "agent-error",
-        data: { kind: "internal", phase, provider: null, title: "Failed", retryable: true },
-      },
-    ],
-  });
+const trailing = (role: "user" | "assistant" = "assistant") => ({ id: "m2", role });
+
+const rootEvent = (completedAt: number | null, id = "m2") => ({
+  id: `${id}-event`,
+  sortPath: "02",
+  assistantMessage: { id, persistedSteps: 1, persistedParts: 2, completedAt },
+});
 
 const transportOptions = {
   devSimulatedError: null,
@@ -94,30 +86,23 @@ describe("resolveVisibleChatError", () => {
 
 describe("hasLandedReply", () => {
   it("needs a trailing assistant message", () => {
-    expect(hasLandedReply({ trailing: undefined, uiMessages: [landedReply] })).toBe(false);
-    expect(hasLandedReply({ trailing: message({ role: "user" }), uiMessages: [landedReply] })).toBe(
+    expect(hasLandedReply({ trailing: undefined, rootEvents: [rootEvent(2)] })).toBe(false);
+    expect(hasLandedReply({ trailing: trailing("user"), rootEvents: [rootEvent(2)] })).toBe(false);
+  });
+
+  it("treats a reply whose root row completed as landed", () => {
+    expect(hasLandedReply({ trailing: trailing(), rootEvents: [rootEvent(2)] })).toBe(true);
+  });
+
+  it("keeps a reply without a completion time unlanded", () => {
+    expect(hasLandedReply({ trailing: trailing(), rootEvents: [rootEvent(null)] })).toBe(false);
+    expect(hasLandedReply({ trailing: trailing(), rootEvents: [] })).toBe(false);
+  });
+
+  it("only reads the root row of the trailing reply", () => {
+    expect(hasLandedReply({ trailing: trailing(), rootEvents: [rootEvent(2, "other")] })).toBe(
       false,
     );
-  });
-
-  it("treats a reply with a finish time as landed", () => {
-    expect(hasLandedReply({ trailing: landedReply, uiMessages: [] })).toBe(true);
-  });
-
-  it("falls back to the synced copy of the same reply", () => {
-    expect(hasLandedReply({ trailing: partialReply, uiMessages: [landedReply] })).toBe(true);
-    expect(hasLandedReply({ trailing: partialReply, uiMessages: [message({ id: "other" })] })).toBe(
-      false,
-    );
-  });
-
-  it("treats a reply that ended in a persisted failure as landed", () => {
-    expect(hasLandedReply({ trailing: erroredReply("failed"), uiMessages: [] })).toBe(true);
-    expect(hasLandedReply({ trailing: erroredReply("recovered"), uiMessages: [] })).toBe(false);
-  });
-
-  it("keeps a partial reply unlanded", () => {
-    expect(hasLandedReply({ trailing: partialReply, uiMessages: [] })).toBe(false);
   });
 });
 

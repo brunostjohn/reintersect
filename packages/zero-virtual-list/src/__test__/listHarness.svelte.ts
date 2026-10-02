@@ -50,7 +50,8 @@ export const createScroller = (viewportHeight = VIEWPORT_HEIGHT) => {
   const element = document.createElement("div");
   document.body.append(element);
 
-  const state = { top: 0, scrollHeight: 0 };
+  const state = { top: 0, scrollHeight: 0, content: null as (() => number) | null };
+  const scrollHeight = () => state.content?.() ?? state.scrollHeight;
   const writes: Array<{ top: number; applied: number }> = [];
   Object.defineProperties(element, {
     scrollTop: {
@@ -65,7 +66,7 @@ export const createScroller = (viewportHeight = VIEWPORT_HEIGHT) => {
     clientTop: { configurable: true, get: () => 0 },
     offsetHeight: { configurable: true, get: () => viewportHeight },
     offsetWidth: { configurable: true, get: () => CLIENT_WIDTH + GUTTER_WIDTH },
-    scrollHeight: { configurable: true, get: () => state.scrollHeight },
+    scrollHeight: { configurable: true, get: scrollHeight },
   });
   element.getBoundingClientRect = () =>
     ({
@@ -79,7 +80,7 @@ export const createScroller = (viewportHeight = VIEWPORT_HEIGHT) => {
       y: 0,
     }) as DOMRect;
   const clampTop = (top: number) =>
-    Math.max(0, Math.min(top, Math.max(0, state.scrollHeight - viewportHeight)));
+    Math.max(0, Math.min(top, Math.max(0, scrollHeight() - viewportHeight)));
   element.scrollTo = ((options?: ScrollToOptions | number) => {
     const top = typeof options === "object" && options !== null ? (options.top ?? 0) : 0;
     const applied = clampTop(top);
@@ -94,6 +95,12 @@ export const createScroller = (viewportHeight = VIEWPORT_HEIGHT) => {
     writes,
     setScrollHeight: (height: number) => {
       state.scrollHeight = height;
+    },
+    followContent: (height: () => number) => {
+      state.content = height;
+    },
+    clampToContent: () => {
+      state.top = clampTop(state.top);
     },
     gesture: (top: number) => {
       element.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }));

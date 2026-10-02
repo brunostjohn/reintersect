@@ -6,6 +6,12 @@ import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
 import type { AgentConversationTodosPayload } from "./agentTodos";
+import type {
+  TranscriptChainSummary,
+  TranscriptItemPreview,
+  TranscriptPart,
+  TranscriptSummary,
+} from "./agentTranscript";
 import type { LinkArtifactData } from "./artifacts";
 import type { EmojiColourMapPayload } from "./emojiColours";
 import type {
@@ -24,6 +30,10 @@ declare global {
     /** Names must match the `/// [Name]` annotations in the Prisma schema exactly. */
     type TiptapDocument = JSONContent;
     type VercelAIUIMessage = UIMessage;
+    type AgentTranscriptPart = TranscriptPart;
+    type AgentTranscriptChainSummary = TranscriptChainSummary;
+    type AgentTranscriptItemPreview = TranscriptItemPreview;
+    type AgentTranscriptSummary = TranscriptSummary;
     type AgentConversationTodos = AgentConversationTodosPayload;
     type MemberAgentConversationArtifactData = LinkArtifactData;
     type AgentSystemEventData = AgentSystemEventPayload;

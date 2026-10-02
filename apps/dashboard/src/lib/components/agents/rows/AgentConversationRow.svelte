@@ -51,6 +51,7 @@
   const interactive = useRowInteractive(() => rowElement ?? null);
   const prefetch = useAgentConversationPrefetchIntent(() => ({
     id: conversation.id,
+    origin: conversation,
     enabled: interactive.ready,
   }));
   const readState = useConversationReadState(() => conversation);
@@ -121,7 +122,7 @@
           )}
           {...testIdProps("agentConversationRow")}
         >
-          <AgentAvatar conversationId={conversation.id} {isGenerating} class="size-8 shrink-0" />
+          <AgentAvatar conversationId={conversation.id} class="size-8 shrink-0" />
 
           <div class="min-w-0 flex-1">
             {#if rename.isEditing}

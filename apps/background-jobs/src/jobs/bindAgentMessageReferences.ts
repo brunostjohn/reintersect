@@ -5,6 +5,10 @@ import type {
 } from "@reintersect/effect/schema";
 import type { AgentCitedUrl, AgentCitedUrlForm } from "#exports/ai/webSearch";
 import { PrismaService } from "@reintersect/database";
+import {
+  assembleAssistantMessageRow,
+  assistantTranscriptInclude,
+} from "@reintersect/database/agentTranscript/prisma";
 import { classifyReferenceUrl, parseWebReferenceUrl } from "@reintersect/effect/schema";
 import { ConnectorResources, WebPages } from "@reintersect/effect/services";
 import { appUrl, logAndIgnoreFailure, shareUrl } from "@reintersect/effect/utils";
@@ -22,10 +26,6 @@ const CANDIDATE_CONCURRENCY = 2;
 const APP_ORIGINS: ReadonlyArray<string> = [appUrl];
 
 const SHARE_ORIGINS: ReadonlyArray<string> = [shareUrl];
-
-const StoredMessage = Schema.Struct({ parts: Schema.Array(Schema.Unknown) });
-
-const decodeStoredMessage = Schema.decodeUnknownOption(StoredMessage);
 
 const decodePublishedAt = Schema.decodeUnknownOption(Schema.Date);
 
@@ -182,7 +182,9 @@ export const BindAgentMessageReferences = createJob({
       yield* db.memberAgentConversationAssistantMessage.findFirst({
         where: { id: assistantMessageId, conversationId },
         select: {
+          id: true,
           message: true,
+          ...assistantTranscriptInclude,
           triggeredBy: { select: { id: true, userId: true } },
           conversation: {
             select: { organizationId: true, member: { select: { id: true, userId: true } } },
@@ -200,16 +202,24 @@ export const BindAgentMessageReferences = createJob({
       return;
     }
 
-    const { conversation, message, triggeredBy } = stored.value;
+    const assembled = yield* assembleAssistantMessageRow(stored.value).pipe(
+      Effect.map(Option.some),
+      Effect.catchTag("AssistantTranscriptIncompleteError", ({ itemIds }) =>
+        Effect.logWarning("Skipped references for an agent message with missing item details", {
+          assistantMessageId,
+          conversationId,
+          itemIds,
+        }).pipe(Effect.as(Option.none())),
+      ),
+    );
+
+    if (Option.isNone(assembled)) return;
+
+    const { conversation, triggeredBy } = stored.value;
     const { member, organizationId } = conversation;
     const author = triggeredBy ?? member;
     const now = new Date(yield* Clock.currentTimeMillis);
-    const candidates = pipe(
-      decodeStoredMessage(message),
-      Option.map(({ parts }) => agentCitedUrls(parts)),
-      Option.getOrElse((): ReadonlyArray<AgentCitedUrl> => []),
-      Array.filterMap(webCandidateOf),
-    );
+    const candidates = Array.filterMap(agentCitedUrls(assembled.value.parts), webCandidateOf);
 
     const bound = yield* Effect.forEach(
       candidates,

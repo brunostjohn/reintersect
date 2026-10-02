@@ -1,6 +1,8 @@
+import type { AssistantTextMessageRow } from "@reintersect/database/agentTranscript/prisma";
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
+import { assistantTextParts } from "@reintersect/database/agentTranscript/prisma";
 import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
@@ -20,7 +22,8 @@ const convertSafely = (span: string, kind: TiptapContentType) =>
 
 export const userMessageText = convertSafely("meilisearch.agentUserMessageText", "messages");
 
-export const assistantMessageText = (message: unknown) => safeMessageText(assistantText(message));
+export const assistantMessageText = (row: AssistantTextMessageRow) =>
+  safeMessageText(assistantText(assistantTextParts(row)));
 
 export const postBodyText = convertSafely("meilisearch.postMessageText", "posts");
 

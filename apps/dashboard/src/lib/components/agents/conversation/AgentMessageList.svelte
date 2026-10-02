@@ -8,33 +8,34 @@
   import type { ConversationCore } from "./conversationCore.svelte";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { cn, MessageKit } from "@reintersect/ui";
+  import { transcriptSegmentKey } from "@reintersect/database/agentTranscript";
   import {
     AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
     getAgentConversationEventPageQuery,
     queries,
   } from "@reintersect/zero";
-  import { AssistantMessage, UserMessage } from "$lib/components/agents/messages";
+  import { Array, Option } from "effect";
   import {
     type AgentEventRow,
     type AgentStartRow,
     agentEventKey,
     agentEventStartRow,
-    chatOverridesByMessageId,
-    continuationHeadMessageIds,
-    isCompactionRowVisible,
+    agentTurnEndKey,
+    compareAgentRows,
+    estimateAgentRowSize,
+    loadedFooterLayouts,
     nextPendingCompactionExpiry,
-    toAgentRow,
     toCompactionRow,
   } from "$lib/components/agents/model";
+  import AgentRow from "$lib/components/agents/rows/AgentRow.svelte";
+  import { TurnHover } from "$lib/components/agents/turns/turnHover.svelte";
   import { ZeroVirtualListTailed } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
   import { useAssetDeepLink } from "$lib/hooks/useAssetDeepLink.svelte";
-  import ContextCompactionRow from "./ContextCompactionRow.svelte";
 
-  const AGENT_MESSAGE_ITEM_SIZE = 480;
+  const AGENT_MESSAGE_ITEM_SIZE = 40;
   const MOUNT_OVERSCAN = 1;
-  const SETTLED_OVERSCAN = 5;
+  const SETTLED_OVERSCAN = 12;
   const SETTLED_OVERSCAN_DELAY_MS = 250;
 
   interface Props {
@@ -69,24 +70,42 @@
     options: { enabled: conversationId !== undefined, ttl: "5m" },
   });
 
-  const chatOverrides = $derived(chatOverridesByMessageId(core.tail.tailRows));
-  const continuationHeads = $derived(
-    continuationHeadMessageIds({ loaded: controller?.loadedRows ?? [], tail: core.tail.tailRows }),
-  );
+  const isTailRowRetired = ({ assistantSegment }: AgentEventRow) => {
+    if (assistantSegment == null) return true;
+
+    const { assistantMessageId, anchor } = assistantSegment;
+
+    if (assistantMessageId !== core.turns.lastAssistantMessageId) return true;
+
+    const persisted = core.turns.view(assistantMessageId).summary?.lastSegment?.anchor;
+
+    if (persisted === undefined || anchor > persisted) return true;
+
+    const persistedKey = transcriptSegmentKey(assistantMessageId, persisted);
+
+    return Option.isSome(
+      Array.findLast(controller?.loadedRows ?? [], (row) => agentEventKey(row) === persistedKey),
+    );
+  };
+
+  const footerLayouts = $derived(loadedFooterLayouts(controller?.loadedRows ?? []));
+  const hover = new TurnHover();
+
+  $effect(() => () => hover.dispose());
+
+  const estimateRowSize = (row: AgentEventRow) =>
+    estimateAgentRowSize(row, {
+      activeMessageId: core.turnSettled ? undefined : core.turns.lastAssistantMessageId,
+      footerLayout: (messageId) => footerLayouts.get(messageId),
+    });
 
   const listContextParams = $derived({ conversationId });
 
   let compactionNowMs = $state(Date.now());
-  const persistedCompactions = $derived(
-    (controller?.loadedRows ?? []).map(toCompactionRow).filter((row) => row !== null),
-  );
-  const tailCompactions = $derived(
-    core.tail.tailRows.map(toCompactionRow).filter((row) => row !== null),
-  );
   const nextCompactionExpiry = $derived(
     core.turnPhase === "working"
       ? nextPendingCompactionExpiry({
-          rows: [...persistedCompactions, ...tailCompactions],
+          rows: (controller?.loadedRows ?? []).map(toCompactionRow),
           nowMs: Math.max(compactionNowMs, Date.now()),
         })
       : null,
@@ -124,7 +143,11 @@
   {getSingleQuery}
   toStartRow={agentEventStartRow}
   getRowKey={agentEventKey}
-  tailRows={core.tail.tailRows}
+  compareRows={compareAgentRows}
+  groupEndKey={agentTurnEndKey}
+  {estimateRowSize}
+  {isTailRowRetired}
+  tailRows={core.turns.listTailRows}
   {endInset}
   permalinkID={permalink.id}
   pageSize={AGENT_CONVERSATION_EVENTS_PAGE_SIZE}
@@ -132,51 +155,16 @@
   overscan={listOverscan}
 >
   {#snippet children(event: AgentEventRow, _index, _previousEvent, nextEvent)}
-    {@const compaction = toCompactionRow(event)}
-    {@const nowMs = Math.max(compactionNowMs, Date.now())}
-    {@const working = core.turnPhase === "working"}
-
-    {#if compaction !== null}
-      <ContextCompactionRow
-        row={compaction}
-        visible={isCompactionRowVisible({ row: compaction, working, nowMs })}
-      />
-    {:else}
-      {@const messageId = event.userMessage?.id ?? event.assistantMessage?.id}
-      {@const override = messageId === undefined ? undefined : chatOverrides.get(messageId)}
-      {@const row = toAgentRow(
-        event,
-        override === undefined ? undefined : new Map([[override.id, override]]),
-      )}
-
-      {#if row !== null}
-        {@const isAssistant = row.message.role === "assistant"}
-        {@const continuesBelow = isAssistant && continuationHeads.has(row.messageId)}
-        {@const nextCompaction = nextEvent ? toCompactionRow(nextEvent) : null}
-        {@const compactSpacing = isCompactionRowVisible({ row: nextCompaction, working, nowMs })}
-
-        <MessageKit.Root
-          data-permalink-ring=""
-          class={cn(
-            "mx-auto flex w-full max-w-3xl isolate flex-col gap-2 rounded-2xl px-0 md:px-6",
-            isAssistant ? "items-start" : "items-end",
-            compactSpacing || continuesBelow ? "pb-2" : "pb-12",
-          )}
-        >
-          {#if isAssistant}
-            <AssistantMessage
-              {core}
-              message={row.message}
-              renderedFrom={row.source}
-              meta={row.meta}
-              {continuesBelow}
-            />
-          {:else}
-            <UserMessage {core} message={row.message} meta={row.meta} />
-          {/if}
-        </MessageKit.Root>
-      {/if}
-    {/if}
+    <AgentRow
+      {core}
+      {event}
+      {nextEvent}
+      {controller}
+      permalinkID={permalink.id}
+      nowMs={Math.max(compactionNowMs, Date.now())}
+      {footerLayouts}
+      {hover}
+    />
   {/snippet}
 
   {#snippet edgeIndicator()}

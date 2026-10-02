@@ -1,9 +1,13 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
+import type { UIMessage } from "ai";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { assembleAssistantMessageRow } from "@reintersect/database/agentTranscript/prisma";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { RedisClientService, UserModelCredentialsProvider } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
-import { Array, Effect, Layer, Option, TestClock } from "effect";
+import { Array, Effect, Either, Layer, Option, pipe, TestClock } from "effect";
 import { vi } from "vitest";
 import { NotificationsTest, NotificationsTestLayer } from "#testFixtures/notifications";
 
@@ -95,6 +99,9 @@ const state = {
 const store = {
   conversations: [] as Array<Record<string, unknown>>,
   events: [] as Array<Record<string, unknown>>,
+  segments: [] as Array<Record<string, unknown>>,
+  items: [] as Array<Record<string, unknown>>,
+  details: [] as Array<Record<string, unknown>>,
   initiations: [] as Array<Record<string, unknown>>,
   removed: [] as Array<Record<string, unknown>>,
   updates: [] as Array<Record<string, unknown>>,
@@ -109,11 +116,23 @@ const reset = (overrides: Partial<typeof state> = {}) =>
     Object.assign(state, overrides);
     store.conversations = [];
     store.events = [];
+    store.segments = [];
+    store.items = [];
+    store.details = [];
     store.initiations = [];
     store.removed = [];
     store.updates = [];
     flags.extras = true;
   });
+
+const recordRows =
+  (table: "events" | "segments" | "items" | "details") =>
+  ({ data }: { readonly data: ReadonlyArray<Record<string, unknown>> }) =>
+    Effect.sync(() => {
+      store[table].push(...data);
+
+      return { count: data.length };
+    });
 
 const PrismaTestLayer = Layer.succeed(PrismaService, {
   $transaction: (effect: Effect.Effect<unknown>) => effect,
@@ -157,14 +176,10 @@ const PrismaTestLayer = Layer.succeed(PrismaService, {
         return { count: 1 };
       }),
   },
-  memberAgentConversationEvent: {
-    createMany: ({ data }: { readonly data: ReadonlyArray<Record<string, unknown>> }) =>
-      Effect.sync(() => {
-        store.events.push(...data);
-
-        return { count: data.length };
-      }),
-  },
+  memberAgentConversationEvent: { createMany: recordRows("events") },
+  memberAgentConversationAssistantSegment: { createMany: recordRows("segments") },
+  memberAgentConversationAssistantItem: { createMany: recordRows("items") },
+  memberAgentConversationAssistantItemDetail: { createMany: recordRows("details") },
 } as never);
 
 const testLayer = Layer.mergeAll(
@@ -179,7 +194,10 @@ const testLayer = Layer.mergeAll(
 interface OpenedConversation {
   readonly assistantMessages: {
     readonly create: {
-      readonly message: { readonly parts: ReadonlyArray<{ readonly text: string }> };
+      readonly id: string;
+      readonly message: UIMessage;
+      readonly completedAt: Date;
+      readonly schemaVersion: number;
     };
   };
   readonly systemEvents: {
@@ -188,6 +206,30 @@ interface OpenedConversation {
 }
 
 const opened = () => store.conversations[0] as unknown as OpenedConversation;
+
+const reassembledOpener = () => {
+  const { create: assistant } = opened().assistantMessages;
+
+  return Either.getOrThrow(
+    assembleAssistantMessageRow({
+      id: assistant.id,
+      message: assistant.message,
+      segments: Array.map(store.segments, ({ anchor, part }) => ({
+        anchor: anchor as number,
+        part: part === Prisma.DbNull ? null : (part as TranscriptPart),
+      })),
+      items: Array.map(store.items, ({ id, partIndex }) => ({
+        id: id as string,
+        partIndex: partIndex as number,
+        detail: pipe(
+          Array.findFirst(store.details, ({ itemId }) => itemId === id),
+          Option.map(({ part }) => ({ part: part as TranscriptPart })),
+          Option.getOrNull,
+        ),
+      })),
+    }),
+  );
+};
 
 const scheduledNotifications = Effect.gen(function* () {
   const notifications = yield* NotificationsTest;
@@ -246,7 +288,7 @@ describe("openMemoryClarification", () => {
       expect(conversation?.sharedWithCircles).toStrictEqual({
         create: { teamId: TEAM_ID, permission: "readWrite" },
       });
-      expect(store.events).toHaveLength(2);
+      expect(Array.filter(store.events, ({ parentId }) => parentId === undefined)).toHaveLength(2);
       expect(store.updates[0]).toMatchObject({ data: { status: "opened" } });
     }).pipe(Effect.provide(testLayer)),
   );
@@ -278,14 +320,46 @@ describe("openMemoryClarification", () => {
       yield* reset();
       yield* runClarification();
 
-      const { create: assistant } = opened().assistantMessages;
-      const [part] = assistant.message.parts;
+      const { parts } = reassembledOpener();
+      const [part] = parts;
+      const text = part?.type === "text" ? part.text : "";
 
-      expect(assistant.message.parts).toHaveLength(1);
-      expect(part?.text).toContain(`<Mention type="person" id="${AUTHOR_ID}" />`);
-      expect(part?.text).toContain(`<Mention type="circle" id="${TEAM_ID}" />`);
-      expect(part?.text).toContain("> Fabia takes over billing from today.");
-      expect(part?.text).toContain(QUESTION);
+      expect(parts).toHaveLength(1);
+      expect(text).toContain(`<Mention type="person" id="${AUTHOR_ID}" />`);
+      expect(text).toContain(`<Mention type="circle" id="${TEAM_ID}" />`);
+      expect(text).toContain("> Fabia takes over billing from today.");
+      expect(text).toContain(QUESTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stores the opener as sealed tier rows that reassemble to the message", () =>
+    Effect.gen(function* () {
+      yield* reset();
+      yield* runClarification();
+
+      const { create: assistant } = opened().assistantMessages;
+      const openerEvent = Array.findFirst(
+        store.events,
+        ({ assistantMessageId }) => assistantMessageId === assistant.id,
+      );
+      const timing = { startedAt: NOW.getTime(), finishedAt: NOW.getTime(), steps: [] };
+
+      expect(assistant).toMatchObject({
+        message: { id: assistant.id, role: "assistant", metadata: { timing }, parts: [] },
+        completedAt: NOW,
+        schemaVersion: 2,
+      });
+      expect(reassembledOpener()).toStrictEqual({
+        id: assistant.id,
+        role: "assistant",
+        metadata: { timing },
+        parts: [{ type: "text", text: expect.stringContaining(QUESTION), state: "done" }],
+      });
+      expect(
+        Array.filter(store.events, ({ parentId }) =>
+          Option.exists(openerEvent, ({ id }) => id === parentId),
+        ),
+      ).toHaveLength(store.segments.length);
     }).pipe(Effect.provide(testLayer)),
   );
 

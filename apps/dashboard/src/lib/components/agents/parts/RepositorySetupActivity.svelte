@@ -4,29 +4,58 @@
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
+  import { nestedDisclosureKey, useDisclosure } from "$lib/components/agents/disclosure";
   import { useZeroQuery } from "$lib/components/zero";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import ChainStep from "./ChainStep.svelte";
-  import { getCodingToolName, resolveRepositorySetup, visibleSetupSteps } from "./codingActivity";
+  import {
+    getCodingToolName,
+    getCodingToolPart,
+    getOpenedRepositoryOutput,
+    resolveRepositorySetup,
+    visibleSetupSteps,
+  } from "./codingActivity";
   import { getCodingActivityIcon, repositorySetupLabelParts } from "./codingLabels";
+  import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
+  import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import PartActivity from "./PartActivity.svelte";
   import RepositoryMemoryCard from "./RepositoryMemoryCard.svelte";
   import RepositorySetupStep from "./RepositorySetupStep.svelte";
+  import StepDetailFailure from "./StepDetailFailure.svelte";
 
   interface Props {
     part: CodingToolPart;
+    partIndex: number;
     repository: OpenedRepositoryOutput;
     isLast: boolean;
     shimmer: boolean;
     conversationId?: string;
+    disclosureKey?: string;
   }
 
   const SETUP_TICK_MS = 250;
 
-  const { part, repository, isLast, shimmer, conversationId }: Props = $props();
+  const { part, partIndex, repository, isLast, shimmer, conversationId, disclosureKey }: Props =
+    $props();
 
+  const disclosure = useDisclosure(() => disclosureKey);
+  const detailIntent = usePrefetchIntent();
+
+  const wantOpen = $derived(disclosure.intent ?? false);
+  const detailPresence = createCollapsiblePresence(() => wantOpen);
+  const detail = useChainItemDetail(() => ({
+    partIndex,
+    enabled: wantOpen || detailPresence.present,
+  }));
+
+  useChainItemDetailPrefetch(() => ({ partIndex, active: detailIntent.active }));
+
+  const shownRepository = $derived(
+    getOpenedRepositoryOutput(getCodingToolPart(detail.part) ?? part) ?? repository,
+  );
   const settled = $derived(part.state === "output-available" && !part.preliminary);
-  const taskId = $derived(repository.setup?.taskId);
-  const awaitingTask = $derived(settled && repository.setup?.state === "running");
+  const taskId = $derived(shownRepository.setup?.taskId);
+  const awaitingTask = $derived(settled && shownRepository.setup?.state === "running");
 
   const tasks = useZeroQuery(
     () =>
@@ -36,7 +65,7 @@
     { ttl: "1m" },
   );
   const task = $derived((tasks.current ?? []).find(({ id }) => id === taskId));
-  const setup = $derived(resolveRepositorySetup({ setup: repository.setup, settled, task }));
+  const setup = $derived(resolveRepositorySetup({ setup: shownRepository.setup, settled, task }));
 
   const setupSteps = $derived(visibleSetupSteps(setup?.steps ?? []));
   const setupWarnings = $derived(Array.dedupe(setup?.warnings ?? []));
@@ -70,17 +99,20 @@
     labelParts,
   });
 
-  let open = $state(false);
+  const detailLoading = $derived(detail.status === "loading");
+  const detailFailed = $derived(detail.status === "error");
+  const open = $derived(wantOpen && !(detailLoading || detailFailed));
+  const failureShown = $derived(wantOpen && detailFailed);
 </script>
 
-{#snippet detail()}
+{#snippet detailContent()}
   <div
     data-repository-setup
     data-setup-state={setup?.state}
     class="bg-muted/30 rounded-md border px-3 py-2 text-xs"
   >
     <div class="flex items-center gap-2">
-      <p class="text-foreground min-w-0 flex-1 truncate font-medium">{repository.fullName}</p>
+      <p class="text-foreground min-w-0 flex-1 truncate font-medium">{shownRepository.fullName}</p>
       {#if setupDurationMs !== undefined}
         <span
           class="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums"
@@ -89,12 +121,17 @@
         </span>
       {/if}
     </div>
-    <p class="text-muted-foreground mt-0.5 truncate font-mono text-[11px]">{repository.branch}</p>
+    <p class="text-muted-foreground mt-0.5 truncate font-mono text-[11px]">
+      {shownRepository.branch}
+    </p>
 
     {#if setupSteps.length > 0}
       <div class="mt-2 space-y-1">
         {#each setupSteps as step, index (`${index}-${step.command}`)}
-          <RepositorySetupStep {step} />
+          <RepositorySetupStep
+            {step}
+            disclosureKey={nestedDisclosureKey(disclosureKey, `step-${index}`)}
+          />
         {/each}
       </div>
     {/if}
@@ -112,7 +149,7 @@
     {/if}
 
     {#each setupWarnings as warning (warning)}
-      <p class="mt-2 text-amber-600 dark:text-amber-400">{warning}</p>
+      <p class="mt-2 text-amber-800 dark:text-amber-400">{warning}</p>
     {/each}
   </div>
 {/snippet}
@@ -122,12 +159,15 @@
 {/snippet}
 
 <ChainStep
-  {isLast}
+  isLast={isLast && !failureShown}
   expandable
-  {detail}
+  detail={detailContent}
   {open}
-  onOpenChange={(next) => (open = next)}
+  onOpenChange={() => disclosure.set(!wantOpen)}
+  busy={wantOpen && detailLoading}
+  triggerAttachment={detailIntent.attach}
   trailing={repositoryMemory}
 >
   <PartActivity {activity} {shimmer} />
 </ChainStep>
+<StepDetailFailure failed={failureShown} {isLast} onRetry={detail.retry} />

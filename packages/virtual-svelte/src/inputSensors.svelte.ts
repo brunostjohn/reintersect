@@ -3,6 +3,10 @@ import type { SensorEvent, SensorKind, SensorListener } from "./types";
 const SETTLE_QUIET_MS = 150;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
+export interface InputSensorsOptions {
+  motionQuietMs?: number;
+}
+
 const inScrollbarGutter = (element: Element, pointer: PointerEvent) => {
   const rect = element.getBoundingClientRect();
   const gutter = rect.width - element.clientWidth;
@@ -24,6 +28,11 @@ export class InputSensors {
   #pointerHeld = false;
   #trackDrag = false;
   #quietTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly #motionQuietMs: number;
+
+  constructor({ motionQuietMs = SETTLE_QUIET_MS }: InputSensorsOptions = {}) {
+    this.#motionQuietMs = motionQuietMs;
+  }
 
   get kind() {
     return this.#kind;
@@ -99,6 +108,7 @@ export class InputSensors {
     element.addEventListener("keydown", onKeyDown);
     element.addEventListener("touchstart", onTouchStart, { passive: true });
     element.addEventListener("touchend", onTouchEnd, { passive: true });
+    element.addEventListener("touchcancel", onTouchEnd, { passive: true });
     element.addEventListener("pointerdown", onPointerDown);
     element.addEventListener("scroll", onScroll, { passive: true });
     element.addEventListener("scrollend", onScrollEnd);
@@ -110,6 +120,7 @@ export class InputSensors {
       element.removeEventListener("keydown", onKeyDown);
       element.removeEventListener("touchstart", onTouchStart);
       element.removeEventListener("touchend", onTouchEnd);
+      element.removeEventListener("touchcancel", onTouchEnd);
       element.removeEventListener("pointerdown", onPointerDown);
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener("scrollend", onScrollEnd);
@@ -128,10 +139,14 @@ export class InputSensors {
 
   #armQuiet() {
     this.#clearQuiet();
-    this.#quietTimer = setTimeout(() => {
-      this.#quietTimer = null;
-      this.#maybeSettle();
-    }, SETTLE_QUIET_MS);
+    const motion = this.#kind === null || this.#kind === "touch";
+    this.#quietTimer = setTimeout(
+      () => {
+        this.#quietTimer = null;
+        this.#maybeSettle();
+      },
+      motion ? this.#motionQuietMs : SETTLE_QUIET_MS,
+    );
   }
 
   #maybeSettle() {

@@ -18,6 +18,7 @@ export interface ScheduleGenerationOptions {
 export interface ResumeGenerationOptions {
   readonly memberId: string;
   readonly chatId: string;
+  readonly assistantMessageId?: string;
   readonly modelProvider: ModelProvider;
   readonly modelId: string;
   readonly reasoningEffort?: ReasoningEffort;

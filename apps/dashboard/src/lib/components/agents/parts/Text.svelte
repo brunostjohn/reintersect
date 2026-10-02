@@ -1,15 +1,22 @@
 <script lang="ts">
-  import type { PartProps } from "./types";
+  import type { TurnView } from "$lib/components/agents/turns";
+  import type { PartByType } from "./types";
   import { untrack } from "svelte";
   import { AgentMarkdown } from "$lib/components/agents/mdx";
 
-  const { part, chat, renderedFrom }: PartProps<"text"> = $props();
+  interface Props {
+    part: PartByType<"text">;
+    turn: Pick<TurnView, "streaming">;
+  }
 
+  const { part, turn }: Props = $props();
+
+  const streaming = $derived(turn.streaming && part.state === "streaming");
   const animation = untrack(() => ({
-    animateOnMount: renderedFrom !== "zero" && chat.status === "streaming",
+    animateOnMount: streaming,
     type: "fade" as const,
-    enabled: renderedFrom !== "zero",
+    enabled: turn.streaming,
   }));
 </script>
 
-<AgentMarkdown content={part.text} {animation} />
+<AgentMarkdown content={part.text} {animation} {streaming} />

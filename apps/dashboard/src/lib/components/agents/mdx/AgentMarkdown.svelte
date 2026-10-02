@@ -3,6 +3,7 @@
   import { cn } from "@reintersect/ui";
   import { mode } from "mode-watcher";
   import { onDestroy, untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import { Streamdown } from "svelte-streamdown";
   import Math from "svelte-streamdown/math";
   import Mermaid from "svelte-streamdown/mermaid";
@@ -23,9 +24,16 @@
     content: string;
     class?: string;
     animation?: StreamdownProps["animation"];
+    streaming?: boolean;
   }
 
-  const { content, class: className, animation }: Props = $props();
+  const { content, class: className, animation, streaming = false }: Props = $props();
+
+  const streamAnimation = $derived(
+    animation === undefined
+      ? undefined
+      : { ...animation, enabled: animation.enabled === true && !prefersReducedMotion.current },
+  );
 
   const renderer = untrack(() => new MarkdownRenderer(content));
   const imagePrefixes = [API_URL, "https://"];
@@ -59,7 +67,8 @@
     allowedImagePrefixes={imagePrefixes}
     allowedLinkPrefixes={AGENT_LINK_PREFIXES}
     class={cn(AGENT_MARKDOWN_CLASS, className)}
-    {animation}
+    animation={streamAnimation}
+    static={!streaming}
   >
     {#snippet link(props)}
       <AgentExternalLink {...props} />

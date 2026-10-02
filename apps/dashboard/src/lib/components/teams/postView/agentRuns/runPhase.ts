@@ -1,35 +1,33 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import type { ExecuteRun, RunPhase } from "./types";
-import { settleStreamingParts } from "@reintersect/background-jobs/ai";
 import { isGenerationActive } from "@reintersect/zero/mutations";
-import { isPendingClientToolPart } from "$lib/components/agents/hooks";
-import { getTaskOutcome } from "$lib/components/agents/messages/executeParts";
+import { Option, pipe } from "effect";
 
 interface RunPhaseOptions {
   readonly run: Pick<ExecuteRun, "ongoingStreamId" | "generationRequestedAt" | "hasError">;
-  readonly lastMessage: AgentUIMessage | undefined;
+  readonly summary: TranscriptSummary | undefined;
   readonly nowMs: number;
 }
 
-export const getRunPhase = ({ run, lastMessage, nowMs }: RunPhaseOptions): RunPhase => {
+export const getRunPhase = ({ run, summary, nowMs }: RunPhaseOptions): RunPhase => {
   if (run.ongoingStreamId !== null) return "running";
   if (isGenerationActive(run, nowMs)) return "queued";
   if (run.hasError) return "failed";
-  if (lastMessage?.parts.some(isPendingClientToolPart)) return "awaiting";
+  if ((summary?.pendingClientTools.length ?? 0) > 0) return "awaiting";
 
   return "settled";
 };
 
-export const getLastAssistantMessage = (run: Pick<ExecuteRun, "assistantMessages">) => {
-  const stored = run.assistantMessages[0]?.message;
+export const getLastAssistantMessage = (run: Pick<ExecuteRun, "assistantMessages">) =>
+  run.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
 
-  return stored === undefined
-    ? undefined
-    : settleStreamingParts(stored as unknown as AgentUIMessage);
-};
-
-export const getRunOutcome = (message: AgentUIMessage | undefined) =>
-  getTaskOutcome(message?.parts);
+export const getLastTranscriptSummary = (run: Pick<ExecuteRun, "assistantMessages">) =>
+  pipe(
+    Option.fromNullable(run.assistantMessages[0]?.transcriptSummary),
+    Option.map((stored) => stored as unknown as TranscriptSummary),
+    Option.getOrUndefined,
+  );
 
 export const isRunAttentionPhase = (phase: RunPhase) =>
   phase === "queued" || phase === "running" || phase === "awaiting";

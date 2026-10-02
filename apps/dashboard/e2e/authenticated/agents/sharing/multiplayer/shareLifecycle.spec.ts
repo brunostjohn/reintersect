@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { sendAgentPrompt, sendMessageButton } from "$e2e/authenticated/agents/helpers";
+import { messageRows, sendAgentPrompt, sendMessageButton } from "$e2e/authenticated/agents/helpers";
 import {
   conversationListRow,
   createEchoConversation,
@@ -117,18 +117,12 @@ test.describe("share lifecycle", () => {
     await expect(selfUnreadDot(adminItem)).toHaveCount(0);
 
     await adminPage.goto(`/agents/${conversationId}`, { waitUntil: "load" });
-    await expect(adminPage.locator("[data-permalink-ring]")).toHaveCount(4, { timeout: 15_000 });
+    await expect(messageRows(adminPage)).toHaveCount(4, { timeout: 15_000 });
     await expect(
-      adminPage
-        .locator("[data-permalink-ring]")
-        .nth(0)
-        .getByText(workspaceActors.admin.name, { exact: true }),
+      messageRows(adminPage).nth(0).getByText(workspaceActors.admin.name, { exact: true }),
     ).toBeVisible();
     await expect(
-      adminPage
-        .locator("[data-permalink-ring]")
-        .nth(2)
-        .getByText(workspaceActors.user.name, { exact: true }),
+      messageRows(adminPage).nth(2).getByText(workspaceActors.user.name, { exact: true }),
     ).toBeVisible();
     await expect(teammateUnreadDot(adminItem)).toHaveCount(0, { timeout: 15_000 });
 

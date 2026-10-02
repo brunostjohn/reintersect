@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { ExecutionLedgerEntry } from "#ai/executionResources";
 import { Tool } from "@effect/ai";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { assistantTextInclude } from "@reintersect/database/agentTranscript/prisma";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import {
   getAgentConversationPermalink,
@@ -196,7 +197,7 @@ const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function* ({
         }),
         db.memberAgentConversationAssistantMessage.findMany({
           where: { id: { in: pageIds } },
-          select: { createdAt: true, id: true, message: true },
+          select: { createdAt: true, id: true, ...assistantTextInclude },
         }),
       ],
       { concurrency: 2 },
@@ -218,7 +219,7 @@ const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function* ({
     role: "agent" as const,
     authorName: null,
     createdAt: row.createdAt,
-    text: assistantMessageText(row.message),
+    text: assistantMessageText(row),
   }));
   const rendered = HashMap.fromIterable(
     Array.map([...fromPerson, ...fromAgent], (message) => [message.messageId, message] as const),

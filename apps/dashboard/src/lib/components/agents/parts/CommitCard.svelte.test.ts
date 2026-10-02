@@ -1,7 +1,7 @@
 import type { CommitOutput } from "./codingActivity";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import CommitCard from "./CommitCard.svelte";
+import CommitCardHarness from "./CommitCardHarness.test.svelte";
 
 const commit = (author?: CommitOutput["author"]): CommitOutput => ({
   repository: "reintersect/reintersect",
@@ -20,7 +20,7 @@ afterEach(cleanup);
 
 describe("CommitCard", () => {
   it("shows the author's GitHub picture and names the avatar after them", () => {
-    const { container } = render(CommitCard, {
+    const { container } = render(CommitCardHarness, {
       commit: commit({
         name: "brunostjohn",
         email: "1+brunostjohn@users.noreply.github.com",
@@ -36,14 +36,14 @@ describe("CommitCard", () => {
   });
 
   it("keeps the initial when an older commit carries no picture", () => {
-    const { container } = render(CommitCard, { commit: commit() });
+    const { container } = render(CommitCardHarness, { commit: commit() });
 
     expect(container.querySelector("[data-avatar-image]")).toBeNull();
     expect(container.querySelector("[data-avatar-fallback]")?.textContent?.trim()).toBe("B");
   });
 
   it("takes both initials from a member without a GitHub connection", () => {
-    const { container } = render(CommitCard, {
+    const { container } = render(CommitCardHarness, {
       commit: commit({
         name: "Ada Lovelace",
         email: "ada@example.com",
@@ -59,7 +59,7 @@ describe("CommitCard", () => {
 
   it("drops the avatar when the commit has no author at all", () => {
     const { author, ...withoutAuthor } = commit();
-    const { container } = render(CommitCard, {
+    const { container } = render(CommitCardHarness, {
       commit: withoutAuthor as unknown as CommitOutput,
     });
 

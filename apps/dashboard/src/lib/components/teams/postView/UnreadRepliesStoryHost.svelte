@@ -73,6 +73,7 @@
         navigate("Revealed reply");
       },
       followKey: () => undefined,
+      spanOf: () => undefined,
       stopFollowing: () => undefined,
       followingKey: null,
       get navigationInteraction() {

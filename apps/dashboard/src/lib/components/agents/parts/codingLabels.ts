@@ -243,9 +243,10 @@ const terminalFailureLabel = (
 
   const structured = getCodingToolError(part);
   const structuredLabel = structured ? structuredFailureLabel(structured, name, action) : undefined;
+  const failureText = structured?.message ?? part.errorText;
 
   if (structuredLabel) return structuredLabel;
-  if (part.errorText && /\b(?:timed?\s*out|timeout)\b/i.test(part.errorText)) {
+  if (failureText && /\b(?:timed?\s*out|timeout)\b/i.test(failureText)) {
     return [textSegment(m.agents_activity_coding_timed_out({ action }))];
   }
 

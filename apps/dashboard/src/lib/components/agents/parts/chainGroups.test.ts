@@ -1,5 +1,5 @@
-import type { CountedLabelParts } from "./chainGroups";
-import type { CodingToolState } from "./codingActivity";
+import type { ChainRenderItem, CountedLabelParts, GroupedCodingPart } from "./chainGroups";
+import type { CodingToolPart, CodingToolState } from "./codingActivity";
 import type { ChainPart, IndexedChainPart } from "./types";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,7 +19,11 @@ import {
   readGroupLabel,
   readGroupLabelParts,
 } from "./chainGroups";
+import { previewOf } from "./chainPreviewFixtures";
+import { getCodingToolPart } from "./codingActivity";
 import { browserGroupLabelParts } from "./codingBrowserActivity";
+import { getCodingActivityLabel } from "./codingLabels";
+import { codingChainParts, codingGroupShowcases } from "./codingShowcaseFixtures";
 
 const chainPart = (value: unknown) => value as ChainPart;
 
@@ -282,6 +286,7 @@ describe("groupCodingChainParts", () => {
     const changes = pooledFileChanges(group.parts);
 
     expect(changes.map(({ change }) => change.path)).toEqual(["a.ts", "b.ts", "c.ts"]);
+    expect(changes.map(({ partIndex }) => partIndex)).toEqual([0, 1, 2]);
     expect(pooledLineTotals(changes)).toEqual({ additions: 3, deletions: 0 });
   });
 
@@ -474,5 +479,49 @@ describe("counted label parts", () => {
     expect(
       rebuild(explorationGroupLabelParts(explorations) ?? { before: "", count: 0, after: "" }),
     ).toBe(explorationGroupLabel(explorations));
+  });
+});
+
+const countedText = ({ before, count, after }: CountedLabelParts) => `${before} ${count} ${after}`;
+
+const GROUP_LABELS = {
+  reads: readGroupLabel,
+  mutations: (parts) =>
+    `${mutationGroupLabel(parts)} ${JSON.stringify(pooledLineTotals(pooledFileChanges(parts)))}`,
+  exploration: explorationGroupLabel,
+  commands: commandGroupLabel,
+  browser: (parts) => countedText(browserGroupLabelParts(parts)),
+} satisfies Record<
+  Exclude<ChainRenderItem["kind"], "part">,
+  (parts: ReadonlyArray<GroupedCodingPart>) => string
+>;
+
+const partLabel = (part: ChainPart) => {
+  const codingPart = getCodingToolPart(part);
+
+  return codingPart && getCodingActivityLabel(codingPart);
+};
+
+const collapsedRows = (parts: IndexedChainPart[]) =>
+  groupCodingChainParts(parts).map((item) => ({
+    kind: item.kind,
+    partIndex: item.partIndex,
+    label: item.kind === "part" ? partLabel(item.part) : GROUP_LABELS[item.kind](item.parts),
+  }));
+
+const chainShowcases: ReadonlyArray<{ title: string; parts: ReadonlyArray<CodingToolPart> }> = [
+  { title: "Conversation chain", parts: codingChainParts },
+  ...codingGroupShowcases,
+];
+
+describe("preview parity", () => {
+  it.each(chainShowcases)("groups and labels $title identically from previews", ({ parts }) => {
+    const full = indexed(parts.map(chainPart));
+    const previews = full.map(({ part, partIndex }) => ({
+      part: previewOf(part, partIndex),
+      partIndex,
+    }));
+
+    expect(collapsedRows(previews)).toEqual(collapsedRows(full));
   });
 });

@@ -1,4 +1,4 @@
-import type { AgentMessageTiming } from "@reintersect/background-jobs/ai";
+import type { TranscriptTiming } from "@reintersect/database/agentTranscript";
 import type { WorkingLine } from "$lib/components/agents/workingLines";
 import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
@@ -8,7 +8,7 @@ import { lowerFirst, ongoingLabel } from "$lib/components/agents/parts/sentence"
 const TICK_MS = 1000;
 
 interface ChainTickOptions {
-  timing?: AgentMessageTiming;
+  timing?: TranscriptTiming;
   startedAt?: number;
   firstStepIndex: number;
   nowMs: number;
@@ -29,8 +29,22 @@ export const getChainTickDelayMs = ({
   return delayMs > 0 ? delayMs : TICK_MS;
 };
 
+interface OpenStepOptions {
+  timing: TranscriptTiming | undefined;
+  lastStepIndex: number;
+}
+
+export const withOpenStep = ({ timing, lastStepIndex }: OpenStepOptions) => {
+  const lastFinishedAt = timing?.steps.at(-1)?.finishedAt;
+
+  if (timing === undefined || lastFinishedAt === undefined) return timing;
+  if (timing.steps.length > lastStepIndex) return timing;
+
+  return { ...timing, steps: [...timing.steps, { startedAt: lastFinishedAt }] };
+};
+
 interface ChainDurationOptions {
-  timing?: AgentMessageTiming;
+  timing?: TranscriptTiming;
   startedAt?: number;
   firstStepIndex: number;
   lastStepIndex: number;
@@ -51,11 +65,11 @@ export const getChainDurationMs = ({
   const closedMs = Array.reduce(
     steps,
     0,
-    (total, step) => total + Math.max(0, step.finishedAt - step.startedAt),
+    (total, step) => total + Math.max(0, (step.finishedAt ?? step.startedAt) - step.startedAt),
   );
   const lastStep = steps.at(-1);
   const openStepStartedAt =
-    lastStep !== undefined && lastStep.finishedAt <= lastStep.startedAt
+    lastStep !== undefined && (lastStep.finishedAt ?? lastStep.startedAt) <= lastStep.startedAt
       ? lastStep.startedAt
       : undefined;
 

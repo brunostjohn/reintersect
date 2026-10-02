@@ -24,6 +24,7 @@
     listContextParams?: unknown;
     onPageQuery?: (page: PageQueryOptions<StartRow>) => void;
     followKey?: string;
+    groupEndKey?: (row: Row) => string | undefined;
   }
 
   const {
@@ -38,6 +39,7 @@
     listContextParams = { list: "harness" },
     onPageQuery,
     followKey,
+    groupEndKey,
   }: Props = $props();
 
   let controller = $state.raw<ZeroVirtualListController<Row>>();
@@ -65,6 +67,7 @@
   })}
   toStartRow={(row) => ({ id: row.id, createdAt: row.createdAt })}
   getRowKey={(row) => row.id}
+  {groupEndKey}
   {listContextParams}
   {listDir}
   {pageSize}

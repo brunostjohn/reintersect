@@ -3,6 +3,7 @@ import type { GithubPublishBranchOptions } from "./githubCodingGitData";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
 import {
   AnalyticsService,
   CurrentUser,
@@ -68,6 +69,22 @@ const APPROVAL_MESSAGE = {
     },
   ],
 } as unknown as AgentUIMessage;
+
+const approvalRows = transcriptRows({
+  conversationId: CONVERSATION_ID,
+  parentEvent: { id: "approval-event", sortPath: "approval-event" },
+  message: APPROVAL_MESSAGE,
+  settled: true,
+});
+const STORED_APPROVAL_MESSAGE = {
+  id: APPROVAL_MESSAGE.id,
+  message: { ...APPROVAL_MESSAGE, parts: [] },
+  segments: approvalRows.segments,
+  items: approvalRows.items.map((item) => ({
+    ...item,
+    detail: approvalRows.details.find(({ itemId }) => itemId === item.id) ?? null,
+  })),
+};
 
 const CONFIGURATION_DIFF = `diff --git a/${WORKSPACE_CONFIGURATION_FILENAME} b/${WORKSPACE_CONFIGURATION_FILENAME}
 new file mode 100644
@@ -266,7 +283,7 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
         findFirst: () => Effect.succeed({ id: "user-message" }),
       },
       memberAgentConversationEvent: {
-        findFirst: () => Effect.succeed({ assistantMessage: { message: APPROVAL_MESSAGE } }),
+        findFirst: () => Effect.succeed({ assistantMessage: STORED_APPROVAL_MESSAGE }),
       },
       memberAgentConversationCodingSandboxSecret: {
         findUnique: () => Effect.succeed({ sandboxId: "sandbox-row" }),

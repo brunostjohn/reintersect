@@ -3,7 +3,7 @@ import type { PanelTabKind } from "./tabKinds.ts";
 import type { PanelMoveDirection, PanelTabRow, PanelTabsState } from "./types.ts";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { mutators, queries } from "@reintersect/zero";
+import { getAgentConversationOpenQueries, mutators } from "@reintersect/zero";
 import { PANEL_TAB_LIMIT, PANEL_TAB_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { SvelteSet } from "svelte/reactivity";
@@ -73,7 +73,7 @@ export class ConversationPanelState {
 
       return id === undefined
         ? undefined
-        : queries.panelTabs.forConversation({ conversationId: id });
+        : getAgentConversationOpenQueries({ conversationId: id }).panelTabs;
     });
   }
 

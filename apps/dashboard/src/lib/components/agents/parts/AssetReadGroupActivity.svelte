@@ -3,6 +3,7 @@
   import FileCodeIcon from "@lucide/svelte/icons/file-code";
   import { Shimmer } from "@reintersect/ui";
   import { RollingNumber } from "@reintersect/ui/rolling-number";
+  import { useDisclosure } from "$lib/components/agents/disclosure";
   import { getRenderAssetPageActivity, getViewAssetActivity } from "./assetActivity";
   import { assetReadGroupLabel } from "./assetReadGroups";
   import ChainStep from "./ChainStep.svelte";
@@ -12,9 +13,12 @@
     isLast: boolean;
     shimmer: boolean;
     live: boolean;
+    disclosureKey?: string;
   }
 
-  const { parts, isLast, shimmer, live }: Props = $props();
+  const { parts, isLast, shimmer, live, disclosureKey }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey);
 
   const label = $derived(assetReadGroupLabel(parts));
   const steps = $derived(
@@ -27,7 +31,7 @@
     })),
   );
 
-  let open = $state(false);
+  const open = $derived(disclosure.intent ?? false);
 </script>
 
 {#snippet detail()}
@@ -38,7 +42,7 @@
   </ul>
 {/snippet}
 
-<ChainStep {isLast} expandable {detail} {open} onOpenChange={(next) => (open = next)}>
+<ChainStep {isLast} expandable {detail} {open} onOpenChange={disclosure.set}>
   <span
     data-activity-icon
     class="inline-flex h-5 w-4 shrink-0 items-center justify-center [&>*]:shrink-0"

@@ -9,6 +9,11 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  TRANSCRIPT_FOOTER_ANCHOR,
+  transcriptChildId,
+  transcriptChildSortPath,
+} from "@reintersect/database/agentTranscript";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -123,9 +128,9 @@ describe("[zero.client] ai.executePost", () => {
       });
 
       const events = yield* db.memberAgentConversationEvent.findMany({
-        where: { conversationId: args.conversationId },
+        where: { conversationId: args.conversationId, parentId: null },
         orderBy: { sortPath: "asc" },
-        include: { assistantMessage: true },
+        include: { assistantMessage: true, children: { orderBy: { sortPath: "asc" } } },
       });
 
       expect(events.map(({ id }) => id)).toStrictEqual([args.eventId, args.assistantEventId]);
@@ -133,9 +138,35 @@ describe("[zero.client] ai.executePost", () => {
       expect(events[1]?.assistantMessage?.message).toStrictEqual({
         id: args.assistantMessageId,
         role: "assistant",
-        parts: [{ type: "step-start", startedAt: args.startedAt }],
+        parts: [],
         metadata: { timing: { startedAt: args.startedAt, steps: [] } },
       });
+      expect(events[1]?.assistantMessage?.schemaVersion).toBe(2);
+      expect(
+        events[1]?.children.map(({ id, sortPath, assistantSegmentId }) => ({
+          id,
+          sortPath,
+          assistantSegmentId,
+        })),
+      ).toStrictEqual(
+        [0, TRANSCRIPT_FOOTER_ANCHOR].map((anchor) => {
+          const id = transcriptChildId({
+            parentId: args.assistantEventId,
+            messageId: args.assistantMessageId,
+            anchor,
+          });
+
+          return {
+            id,
+            sortPath: transcriptChildSortPath({
+              parentSortPath: events[1]?.sortPath ?? "",
+              messageId: args.assistantMessageId,
+              anchor,
+            }),
+            assistantSegmentId: id,
+          };
+        }),
+      );
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );
@@ -165,7 +196,7 @@ describe("[zero.client] ai.executePost", () => {
         where: { conversationId: args.conversationId },
       });
       const events = yield* db.memberAgentConversationEvent.findMany({
-        where: { conversationId: args.conversationId },
+        where: { conversationId: args.conversationId, parentId: null },
       });
 
       expect(shares).toHaveLength(1);

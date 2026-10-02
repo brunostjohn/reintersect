@@ -14,7 +14,7 @@ export const skipSeededConversationEvents = Effect.fn("memory.skipSeededConversa
     const db = yield* PrismaService;
 
     const events = yield* db.memberAgentConversationEvent.findMany({
-      where: { conversationId },
+      where: { conversationId, parentId: null },
       orderBy: [{ sortPath: "asc" }, { id: "asc" }],
       select: { id: true, sortPath: true },
     });

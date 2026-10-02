@@ -1,7 +1,20 @@
 import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
-import { ModelProvider, PrismaService } from "@reintersect/database";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  ModelProvider,
+  PrismaClientService,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { transcriptItemId, transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import {
@@ -12,6 +25,7 @@ import {
   SYSTEM_METADATA_SENTINEL_REJECTION,
   SYSTEM_METADATA_SENTINEL_REPLACEMENT,
 } from "@reintersect/effect/utils";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
 import { ExecuteBriefUnavailableError } from "#ai/execute/index";
@@ -76,6 +90,13 @@ const anchoredPlaceholder = {
   metadata: { timing: { startedAt: ANCHOR_MS, steps: [] } },
 } as unknown as AgentUIMessage;
 
+const emptyPlaceholder = {
+  id: ASSISTANT_MESSAGE_ID,
+  role: "assistant",
+  parts: [],
+  metadata: { timing: { startedAt: ANCHOR_MS, steps: [] } },
+} as unknown as AgentUIMessage;
+
 const settledPlaceholder = {
   ...anchoredPlaceholder,
   metadata: {
@@ -101,6 +122,25 @@ const userMessage = {
   ],
 } as unknown as AgentUIMessage;
 
+const storedAssistantMessage = (message: AgentUIMessage) => {
+  const { segments, items, details } = transcriptRows({
+    conversationId: CHAT_ID,
+    parentEvent: { id: `event-${message.id}`, sortPath: `event-${message.id}` },
+    message,
+    settled: true,
+  });
+
+  return {
+    id: message.id,
+    message: { ...message, parts: [] },
+    segments,
+    items: items.map((item) => ({
+      ...item,
+      detail: details.find(({ itemId }) => itemId === item.id) ?? null,
+    })),
+  };
+};
+
 const makeS3Layer = (contents?: Record<string, string>) => {
   const reads: string[] = [];
 
@@ -121,23 +161,19 @@ const makeS3Layer = (contents?: Record<string, string>) => {
   };
 };
 
-const makeStoredAssistantMessage = (message: AgentUIMessage = pendingQuestion) => {
-  const store = new Map<string, AgentUIMessage>([[ASSISTANT_MESSAGE_ID, message]]);
+const makeStoredAssistantMessage = (message: AgentUIMessage = pendingQuestion) => ({
+  read: () => message,
+});
 
-  return {
-    read: () => store.get(ASSISTANT_MESSAGE_ID),
-    update: vi.fn(({ where, data }: { where: { id: string }; data: { message: AgentUIMessage } }) =>
-      Effect.sync(() => {
-        store.set(where.id, data.message);
-        return { updatedAt: new Date(ANCHOR_MS) };
-      }),
-    ),
-  };
-};
+interface PrismaLayerOptions {
+  readonly writable?: boolean;
+  readonly shared?: boolean;
+  readonly captured?: string[];
+}
 
 const makePrismaLayer = (
   stored: ReturnType<typeof makeStoredAssistantMessage>,
-  options?: { writable?: boolean; shared?: boolean },
+  options?: PrismaLayerOptions,
 ) => {
   const chat = {
     id: CHAT_ID,
@@ -156,10 +192,6 @@ const makePrismaLayer = (
       findFirst: () => Effect.succeed((options?.writable ?? true) ? { id: CHAT_ID } : null),
       create: () => Effect.succeed(chat),
       update: () => Effect.succeed(chat),
-    },
-    memberAgentConversationAssistantMessage: {
-      findFirst: () => Effect.succeed({ id: ASSISTANT_MESSAGE_ID, message: stored.read() }),
-      update: stored.update,
     },
     memberAgentConversationSystemEvent: {
       findMany: () => Effect.succeed([]),
@@ -193,7 +225,7 @@ const makePrismaLayer = (
             userMessageId: null,
             userMessage: null,
             assistantMessageId: ASSISTANT_MESSAGE_ID,
-            assistantMessage: { id: ASSISTANT_MESSAGE_ID, message: stored.read() },
+            assistantMessage: storedAssistantMessage(stored.read()),
             systemEventId: null,
             systemEvent: null,
           },
@@ -205,13 +237,18 @@ const makePrismaLayer = (
     prisma,
     makeS3Layer().layer,
     Layer.succeed(AnalyticsService, {
-      forSubject: () => ({ capture: () => Effect.void }),
+      forSubject: () => ({
+        capture: (event: string) =>
+          Effect.sync(() => {
+            options?.captured?.push(event);
+          }),
+      }),
       sessionFromCtx: () => ({ capture: () => Effect.void }),
     } as unknown as AnalyticsService),
   );
 };
 
-const run = (clientToolResult?: ClientToolResult, assistantMessageId?: string) =>
+const run = (assistantMessageId?: string) =>
   upsertChatAndGetMessages({
     chatId: CHAT_ID,
     streamId: STREAM_ID,
@@ -222,7 +259,6 @@ const run = (clientToolResult?: ClientToolResult, assistantMessageId?: string) =
     modelProvider: ModelProvider.AnthropicClaudeCode,
     modelId: "claude-opus-4-5",
     newUiMessage: pendingQuestion,
-    clientToolResult,
   });
 
 describe("upsertChatAndGetMessages", () => {
@@ -242,33 +278,6 @@ describe("upsertChatAndGetMessages", () => {
       });
 
       expect(uiMessages[0]?.role).toBe("user");
-    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
-  });
-
-  it.effect("keeps the answer the browser sent for a pending client tool", () => {
-    const stored = makeStoredAssistantMessage();
-
-    return Effect.gen(function* () {
-      const { uiMessages } = yield* run(answer);
-
-      expect(uiMessages.at(-1)?.parts[0]).toMatchObject({
-        state: "output-available",
-        output: { answers: [{ question: "Which inbox?", selected: "reply", reply: "Work" }] },
-      });
-      expect(stored.update).toHaveBeenCalledTimes(1);
-    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
-  });
-
-  it.effect("still cancels a pending client tool when no answer accompanies the turn", () => {
-    const stored = makeStoredAssistantMessage();
-
-    return Effect.gen(function* () {
-      const { uiMessages } = yield* run();
-
-      expect(uiMessages.at(-1)?.parts[0]).toMatchObject({
-        state: "output-available",
-        output: { answers: [{ question: "Which inbox?", selected: "skipped" }] },
-      });
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
@@ -387,18 +396,32 @@ describe("upsertChatAndGetMessages", () => {
     const stored = makeStoredAssistantMessage();
 
     return Effect.gen(function* () {
-      const { uiMessages } = yield* run(undefined, ASSISTANT_MESSAGE_ID);
+      const { uiMessages } = yield* run(ASSISTANT_MESSAGE_ID);
 
       expect(uiMessages).toHaveLength(1);
       expect(uiMessages[0]?.role).toBe("user");
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
   });
 
+  it.effect("resumes an empty placeholder without reporting it as an invalid message", () => {
+    const stored = makeStoredAssistantMessage(emptyPlaceholder);
+    const captured: string[] = [];
+
+    return Effect.gen(function* () {
+      const { uiMessages, startedAt } = yield* run(ASSISTANT_MESSAGE_ID);
+
+      expect(uiMessages).toHaveLength(1);
+      expect(uiMessages[0]?.role).toBe("user");
+      expect(startedAt).toBe(ANCHOR_MS);
+      expect(captured).not.toContain("agent_history_event_skipped");
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored, { captured }))));
+  });
+
   it.effect("hands back the start the placeholder it excluded was anchored to", () => {
     const stored = makeStoredAssistantMessage(anchoredPlaceholder);
 
     return Effect.gen(function* () {
-      const { startedAt } = yield* run(undefined, ASSISTANT_MESSAGE_ID);
+      const { startedAt } = yield* run(ASSISTANT_MESSAGE_ID);
 
       expect(startedAt).toBe(ANCHOR_MS);
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
@@ -418,7 +441,7 @@ describe("upsertChatAndGetMessages", () => {
     const stored = makeStoredAssistantMessage(settledPlaceholder);
 
     return Effect.gen(function* () {
-      const { responseAlreadyPersisted } = yield* run(undefined, ASSISTANT_MESSAGE_ID);
+      const { responseAlreadyPersisted } = yield* run(ASSISTANT_MESSAGE_ID);
 
       expect(responseAlreadyPersisted).toBe(true);
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
@@ -512,13 +535,12 @@ describe("upsertChatAndGetMessages", () => {
                       systemEvent: null,
                       assistantMessageId: "continued",
                       assistantMessage: {
-                        id: "continued",
-                        triggeredById: MEMBER_ID,
-                        message: {
+                        ...storedAssistantMessage({
                           id: "continued",
                           role: "assistant",
                           parts: [{ type: "text", text: "Continuing." }],
-                        },
+                        }),
+                        triggeredById: MEMBER_ID,
                       },
                     },
                   ]
@@ -543,6 +565,7 @@ describe("upsertChatAndGetMessages", () => {
         expect(readAttribution).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({
+              parentId: null,
               sortPath: { lt: "checkpoint" },
               OR: [{ queuedMessage: null }, { queuedMessage: { status: "Consumed" } }],
             }),
@@ -613,7 +636,7 @@ describe("upsertChatAndGetMessages", () => {
       });
 
       expect(findManyWhere).toHaveBeenCalledWith(
-        expect.objectContaining({ sortPath: { gte: "01CHECKPOINTSORTPATH" } }),
+        expect.objectContaining({ parentId: null, sortPath: { gte: "01CHECKPOINTSORTPATH" } }),
       );
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(layer, makeS3Layer().layer))));
   });
@@ -702,6 +725,128 @@ describe("upsertChatAndGetMessages", () => {
   });
 });
 
+describe("upsertChatAndGetMessages client tool writes", () => {
+  const userEventId = deterministicUlid(ANCHOR_MS - 1000, "user-event");
+  const replyEventId = deterministicUlid(ANCHOR_MS, "reply-event");
+  const skipped = { answers: [{ question: "Which inbox?", selected: "skipped" }] };
+
+  const seedPendingQuestion = Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const client = yield* PrismaClientService;
+
+    const parentEvent = { id: replyEventId, sortPath: replyEventId };
+    const rows = transcriptRows({
+      conversationId: CHAT_ID,
+      parentEvent,
+      message: pendingQuestion,
+      settled: true,
+    });
+
+    yield* db.memberAgentConversation.create({
+      data: {
+        id: CHAT_ID,
+        memberId: BRUNO_MEMBER_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        title: "Inbox triage",
+      },
+    });
+    yield* db.memberAgentConversationUserMessage.create({
+      data: {
+        id: "user-1",
+        conversationId: CHAT_ID,
+        authorId: BRUNO_MEMBER_ID,
+        content: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Sort my inbox" }] }],
+        } satisfies PrismaJson.TiptapDocument,
+      },
+    });
+    yield* db.memberAgentConversationEvent.create({
+      data: {
+        id: userEventId,
+        conversationId: CHAT_ID,
+        sortPath: userEventId,
+        userMessageId: "user-1",
+      },
+    });
+    yield* db.memberAgentConversationAssistantMessage.create({
+      data: {
+        id: ASSISTANT_MESSAGE_ID,
+        conversationId: CHAT_ID,
+        ...transcriptMessageData({ message: pendingQuestion, rows, seededAt: new Date(ANCHOR_MS) }),
+      },
+    });
+    yield* db.memberAgentConversationEvent.create({
+      data: { ...parentEvent, conversationId: CHAT_ID, assistantMessageId: ASSISTANT_MESSAGE_ID },
+    });
+    yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
+  });
+
+  const storedQuestion = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const { part } = yield* db.memberAgentConversationAssistantItemDetail.findUniqueOrThrow({
+      where: { itemId: transcriptItemId(ASSISTANT_MESSAGE_ID, 0) },
+    });
+    const { transcriptSummary } =
+      yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+        where: { id: ASSISTANT_MESSAGE_ID },
+        select: { transcriptSummary: true },
+      });
+
+    return { part, transcriptSummary };
+  });
+
+  const runTurn = (clientToolResult?: ClientToolResult) =>
+    upsertChatAndGetMessages({
+      chatId: CHAT_ID,
+      streamId: STREAM_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      userId: BRUNO_USER_ID,
+      modelProvider: ModelProvider.AnthropicClaudeCode,
+      modelId: "claude-opus-4-5",
+      clientToolResult,
+    });
+
+  const dbLayer = () =>
+    Layer.mergeAll(createAllDbsLayer({ seed: true }), NOOP_SERVICES, makeS3Layer().layer);
+
+  it.effect("persists the answer the browser sent and keeps it in the history", () =>
+    Effect.gen(function* () {
+      yield* seedPendingQuestion;
+
+      const { uiMessages } = yield* runTurn(answer);
+
+      expect(uiMessages.at(-1)?.parts[0]).toMatchObject({
+        state: "output-available",
+        output: answer.output,
+      });
+      expect(yield* storedQuestion).toMatchObject({
+        part: { state: "output-available", output: answer.output },
+        transcriptSummary: { pendingClientTools: [] },
+      });
+    }).pipe(Effect.provide(dbLayer())),
+  );
+
+  it.effect("persists the cancellation of a prompt the turn leaves unanswered", () =>
+    Effect.gen(function* () {
+      yield* seedPendingQuestion;
+
+      const { uiMessages } = yield* runTurn();
+
+      expect(uiMessages.at(-1)?.parts[0]).toMatchObject({
+        state: "output-available",
+        output: skipped,
+      });
+      expect(yield* storedQuestion).toMatchObject({
+        part: { state: "output-available", output: skipped },
+        transcriptSummary: { pendingClientTools: [] },
+      });
+    }).pipe(Effect.provide(dbLayer())),
+  );
+});
+
 describe("upsertChatAndGetMessages for an execute run", () => {
   const AS_OF = new Date("2026-08-28T10:00:00.000Z");
   const doc = (text: string) => ({
@@ -773,7 +918,7 @@ describe("upsertChatAndGetMessages for an execute run", () => {
               userMessageId: null,
               userMessage: null,
               assistantMessageId: ASSISTANT_MESSAGE_ID,
-              assistantMessage: { id: ASSISTANT_MESSAGE_ID, message: anchoredPlaceholder },
+              assistantMessage: storedAssistantMessage(anchoredPlaceholder),
               systemEventId: null,
               systemEvent: null,
             },
@@ -1188,6 +1333,7 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
     };
     const created: Array<{ fileUploadId: string; userMessageId: string; position: number }> = [];
     const events: string[] = [];
+    const eventLookups: unknown[] = [];
     const prisma = Layer.succeed(PrismaService, {
       $executeRaw: () => Effect.succeed(1),
       $transaction: (effect: Effect.Effect<unknown>) =>
@@ -1226,7 +1372,12 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
       memberAgentConversationSystemEvent: { findMany: () => Effect.succeed([]) },
       memberAgentConversationEvent: {
         findUnique: () => Effect.succeed({ userMessageId: firstForeignId }),
-        findFirst: () => Effect.succeed(null),
+        findFirst: (args: unknown) =>
+          Effect.sync(() => {
+            eventLookups.push(args);
+
+            return null;
+          }),
         findMany: () =>
           Effect.succeed([
             {
@@ -1259,7 +1410,12 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
         Effect.sync(() => events.push(`sync:${fileUploadId}`)),
     } as never);
 
-    return { created, events, layer: Layer.mergeAll(prisma, makeS3Layer().layer, searchSync) };
+    return {
+      created,
+      events,
+      eventLookups,
+      layer: Layer.mergeAll(prisma, makeS3Layer().layer, searchSync),
+    };
   };
 
   const deliverQueued = () =>
@@ -1285,6 +1441,20 @@ describe("upsertChatAndGetMessages queued attachment delivery", () => {
         { fileUploadId: "file-b", userMessageId: QUEUED_MESSAGE_ID, position: 0 },
         { fileUploadId: "file-a", userMessageId: QUEUED_MESSAGE_ID, position: 1 },
       ]);
+    }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
+  });
+
+  it.effect("orders the delivered user event after top-level events only", () => {
+    const harness = makeQueuedLayer(attachmentIds.map(finalizedFile));
+
+    return Effect.gen(function* () {
+      yield* deliverQueued();
+
+      expect(harness.eventLookups[0]).toStrictEqual({
+        where: { conversationId: CHAT_ID, parentId: null },
+        orderBy: { sortPath: "desc" },
+        select: { sortPath: true },
+      });
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
   });
 

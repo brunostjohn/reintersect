@@ -11,14 +11,13 @@ import { useToolkitNames } from "$lib/components/agents/parts/useToolkitNames.sv
 import { useToolProviders } from "$lib/components/agents/parts/useToolProviders.svelte";
 import {
   getBlockedLine,
-  getLatestActivity,
-  getLatestProgressLine,
-  getPendingClientTool,
+  getPendingConnectionSlug,
   getRunDurationMs,
   getRunFacts,
+  getRunningLine,
   getRunTickDelayMs,
 } from "./runActivity";
-import { getLastAssistantMessage, getRunOutcome, getRunPhase } from "./runPhase";
+import { getLastAssistantMessage, getLastTranscriptSummary, getRunPhase } from "./runPhase";
 import { useRunStreamWatch } from "./runStreamWatcher.svelte";
 
 const STARTING_LINE = { text: m.circles_run_starting(), key: "starting" };
@@ -32,6 +31,7 @@ export const useAgentRunActivity = (
   { live = () => true }: UseAgentRunActivityOptions = {},
 ) => {
   const run = $derived(getRun());
+  const summary = $derived(getLastTranscriptSummary(run));
   const zeroMessage = $derived(getLastAssistantMessage(run));
   const watch = useRunStreamWatch({
     conversationId: () => getRun().id,
@@ -43,9 +43,9 @@ export const useAgentRunActivity = (
   let nowMs = $state(Date.now());
   let latchedMs = $state(0);
 
-  const phase = $derived(getRunPhase({ run, lastMessage: message, nowMs }));
+  const phase = $derived(getRunPhase({ run, summary, nowMs }));
   const turnActive = $derived(phase === "queued" || phase === "running");
-  const outcome = $derived(turnActive ? undefined : getRunOutcome(message));
+  const outcome = $derived(turnActive ? undefined : (summary?.outcome ?? undefined));
 
   $effect(() => {
     if (!(turnActive && live())) return;
@@ -72,35 +72,30 @@ export const useAgentRunActivity = (
   });
 
   const displayedMs = $derived(Math.max(latchedMs, measuredMs));
-  const facts = $derived(getRunFacts(message));
+  const facts = $derived(getRunFacts({ message, summary }));
   const toolProviders = useToolProviders(() => facts.toolSlugs);
   const toolUsage = $derived(getToolUsage(toolProviders.entries));
   const connectedToolkits = useToolkitNames(() => facts.connectedSlugs);
-  const pendingTool = $derived(getPendingClientTool(message));
-  const pendingConnectionSlug = $derived(
-    pendingTool?.type === "tool-createConnection" ? pendingTool.input?.toolkitSlug : undefined,
-  );
+  const pendingTool = $derived(summary?.pendingClientTools[0]);
+  const pendingConnectionSlug = $derived(getPendingConnectionSlug(pendingTool));
   const blockedToolkit = useToolkitNames(() =>
     pendingConnectionSlug === undefined ? [] : [pendingConnectionSlug],
   );
   const blockedLine = $derived(
     pendingTool === undefined
       ? undefined
-      : getBlockedLine({ part: pendingTool, toolkitName: blockedToolkit.names[0] }),
+      : getBlockedLine({ tool: pendingTool, toolkitName: blockedToolkit.names[0] }),
   );
   const runningLine = $derived.by(() => {
-    const progress = getLatestProgressLine(message);
-
-    if (progress !== undefined) return { text: progress, key: progress };
-
-    const activity = getLatestActivity({
+    const text = getRunningLine({
       message,
+      summary,
       entries: toolProviders.entries,
       metadataReady: toolProviders.ready,
       toolkitName: connectedToolkits.nameFor,
-    })?.label;
+    });
 
-    return activity === undefined ? STARTING_LINE : { text: activity, key: activity };
+    return text === undefined ? STARTING_LINE : { text, key: text };
   });
   const elapsed = $derived(
     turnActive && displayedMs >= 1000 ? formatDuration(displayedMs) : undefined,
@@ -135,9 +130,6 @@ export const useAgentRunActivity = (
   return {
     get watch() {
       return watch;
-    },
-    get message() {
-      return message;
     },
     get phase() {
       return phase;

@@ -10,6 +10,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { TRANSCRIPT_FOOTER_ANCHOR, transcriptChildId } from "@reintersect/database/agentTranscript";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -462,6 +463,39 @@ describe("[zero.client] ai queue", () => {
         expect(message.authorId).toBe(FABIA_MEMBER_ID);
         expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
         expect(conversation.queuePausedAt).toBe(null);
+
+        const placeholder = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+          where: { id: args.assistantMessageId },
+          include: { segments: { orderBy: { anchor: "asc" }, include: { event: true } } },
+        });
+
+        expect(placeholder.message).toStrictEqual({
+          id: args.assistantMessageId,
+          role: "assistant",
+          parts: [],
+          metadata: { timing: { startedAt: args.startedAt, steps: [] } },
+        });
+        expect(placeholder.schemaVersion).toBe(2);
+        expect(
+          placeholder.segments.map(({ id, kind, event }) => ({
+            id,
+            kind,
+            parentId: event?.parentId,
+          })),
+        ).toStrictEqual(
+          [
+            { anchor: 0, kind: "chain" },
+            { anchor: TRANSCRIPT_FOOTER_ANCHOR, kind: "footer" },
+          ].map(({ anchor, kind }) => ({
+            id: transcriptChildId({
+              parentId: args.assistantEventId,
+              messageId: args.assistantMessageId,
+              anchor,
+            }),
+            kind,
+            parentId: args.assistantEventId,
+          })),
+        );
         expect(
           yield* db.memberAgentConversationAttachment.findMany({
             where: { userMessageId },

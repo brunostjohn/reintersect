@@ -20,13 +20,13 @@ from `@tanstack/virtual-core` unchanged so consumers never import it directly.
 | Export | Kind | Purpose |
 | --- | --- | --- |
 | `RunesVirtualizer` | class | The adapter. Owns a `Virtualizer` instance and republishes `items`, `totalSize`, and `range` as runes. |
-| `measureRow` | attachment | `{@attach measureRow(...)}` for row elements — registers them with the core's `ResizeObserver` measurement loop. |
+| `measureRow` | attachment | `{@attach measureRow(...)}` for row elements — registers them with the core's `ResizeObserver` measurement loop and re-reads the row's size when a height animation or transition inside it ends. |
 | `ScrollOwnership`, `createWritePaths` | class + factory | Arbitration between user gestures and programmatic scrolls. |
 | `GestureGate` | class | Holds compensating writes for the duration of a gesture and flushes them as one. |
 | `CorrectionBudget` | class | Coalesces size-correction deltas into one write per frame and counts sign alternations. |
 | `ScrollWriteLedger`, `ledgerScrollIO`, `recordedScrollTo` | class + helpers | Classifies every offset change as `programmatic` or `user`. |
 | `withPrependAnchor` | option wrapper | Keeps visible content stationary when rows are added above the viewport. |
-| `InputSensors` | class | Wheel/touch/key/track-drag sensing, the input side of ownership. |
+| `InputSensors` | class | Wheel/touch/key/track-drag sensing, the input side of ownership. `motionQuietMs` (default 150) sets how long a touch fling or an unattributed scroll may go quiet before it settles. |
 | `createScrollControl` | factory | Imperative scroll writes that route through the ledger and ownership. |
 | `SizeAdjustHook` | type | Hook signature for intercepting the core's per-item size adjustments. |
 | `AdapterOptions`, `ClampedWrite`, `SCROLL_WRITE_TOLERANCE_PX` | types + constant | The adapter-only `stationaryReader` option, the shape of an end-clamped write, and the ledger's read-back tolerance. |
@@ -51,6 +51,22 @@ the next measurement overwrite the correction before its native scroll event arr
 idle notification updates the core without consuming the ledger intent reserved for that event.
 Active scroll notifications retain their supplied offset; settled reads preserve horizontal RTL
 coordinates and apply the pending iOS content shift after classification.
+
+## Remeasuring after animations
+
+The core's synchronous measure path returns the cached size whenever it has one, because the
+`ResizeObserver` is expected to deliver any real change. That misses a row whose final size landed
+while its observer delivery was skipped (the core drops observer measurements outside the buffer of
+an in-flight programmatic scroll) and that then stopped changing, which is exactly how a collapsible
+settles. `measureRow` therefore listens for bubbled `animationend` and `transitionend` on the row
+element and calls `RunesVirtualizer.remeasureElement(node)`, which reads the row's layout size
+(`offsetHeight`, like the core's own fallback) and hands it straight to `resizeItem`, bypassing the
+cache. Each remeasure forces a layout read, so only motion that can change the row box counts: the
+`accordion-*` and `collapsible-*` keyframes from the shared Tailwind config, and transitions of
+`height`, `min-height`, `max-height`, their `block-size` equivalents, or `grid-template-rows`. Hover
+colour, opacity, and transform transitions are ignored. A new height animation must be added to
+`HEIGHT_ANIMATIONS` in `measureRow.attachment.ts`. An unchanged size is a no-op inside `resizeItem`,
+and the listeners detach with the row.
 
 ## Compensation writes that outrun the sizer
 
@@ -93,12 +109,37 @@ momentum is overridden by the fling (which keeps going). No scroll-space correct
 a touch gesture or its momentum is live, which is why the core defers adjustments there and lets
 content drift under the finger until it can replay them. `GestureHold` (`gestureHold.svelte.ts`)
 instead absorbs every delta the hook would have written — and every prepend restore captured through
-the ledger — into a pending shift while an iOS touch is live or while the core is still scrolling;
-the hook bumps the core's `scrollOffset` eagerly so its range stays right, `ledgerScrollIO` reports
-DOM offsets plus the shift to the core and subtracts it from writes, and the consumer renders rows
-`shift` px higher. The reader's content never moves. On settle (`InputSensors`, or the core dropping
-`isScrolling` for an un-held shift) the shift resets and one `recordedScrollTo` moves `scrollTop` by
-the same amount in the same task, so the core observes no change at all.
+the ledger — into a pending shift while the reader's iOS motion is live or while the core is still
+scrolling; the hook bumps the core's `scrollOffset` eagerly so its range stays right, `ledgerScrollIO`
+reports DOM offsets plus the shift to the core and subtracts it from writes, and the consumer renders
+rows (and any edge regions) `shift` px higher and its sizer `totalSize - pendingShift` tall, so the
+scroll range ends where the rendered rows end instead of leaving `shift` px of blank space below
+them. An absorbed growth or prepend raises `totalSize` and the shift by the same amount, so the
+sizer keeps its height through the hold. The reader's content never moves. When the motion ends (or
+the core drops `isScrolling` for a shift absorbed outside one) the shift resets, `flushSync` renders
+the full sizer, and one `recordedScrollTo` moves `scrollTop` by the shift from the offset read
+before that flush, so a sizer that shrinks back after a negative shift cannot clamp the target. The
+core observes no change at all, and the final geometry matches an unheld write.
+
+On iOS, motion is one window, not a debounce. It opens at `touchstart`, or at the first scroll the
+ledger attributes to the reader while no input owns the sensors (momentum that outlived an earlier
+close, or a status-bar scroll to top). It closes only at `scrollend`, at a new non-touch input
+(wheel, scroll keys, or a track drag), or after `IOS_MOTION_QUIET_MS` (1000 ms) without a scroll
+event, in case `scrollend` never fires. `GestureHold` passes that quiet to its own `InputSensors` as
+`motionQuietMs`; wheel, keys, and track drags keep the 150 ms settle. `InputSensors` treats
+`touchcancel` (a long-press callout or a system gesture) as `touchend`, so a cancelled touch never
+leaves the finger down and the hold stuck. The window exists because a
+150 ms quiet is not a momentum signal: measured in iOS 27 Safari, flings ran 190 to 232 ms
+main-thread frames, so scroll events paused for more than 150 ms mid-momentum, the sensors and the
+core's `isScrolling` both reset, and every jump in the run was a write that followed (prepend
+restores of about 3.9k px, the hold's own release, and core size adjustments). `scrollend` fired
+after every fling. While the window is open, every correction joins the shift: the above-fold hook
+through `defers`, prepend restores and clamp-debt repayments through `ledger.capture`, and core
+adjustment writes through `ledgerScrollIO`. The window never opens for a scroll the ledger recorded,
+for an idle notification that did not move, or for a scroll that lands on the end clamp, so
+end-follow's pin while the reader sits idle at the end is never shifted (end-follow already stops
+pinning while the reader steers). The shift is released once, when the window closes. Outside iOS
+nothing is held and the sensors keep the 150 ms quiet.
 
 Absorbing a delta must also invalidate the notify bridge. A prepend restore can update the core's
 offset without a core notification; otherwise the rendered range stays on the newly inserted page

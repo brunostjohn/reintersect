@@ -1,11 +1,20 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it } from "vitest";
+import { flushSync } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Harness from "$lib/components/agents/mdx/AgentMdxHarness.test.svelte";
 import { DASHBOARD_URL } from "$lib/constants";
 import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji";
 
+const reducedMotion = vi.hoisted(() => ({ current: false }));
+
+vi.mock("svelte/motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("svelte/motion")>()),
+  prefersReducedMotion: reducedMotion,
+}));
+
 beforeEach(() => {
   cleanup();
+  reducedMotion.current = false;
 });
 
 describe("AgentMarkdown links", () => {
@@ -135,5 +144,111 @@ describe("AgentMarkdown custom emoji", () => {
 
     expect(document.querySelector("code")?.textContent).toBe(":shipit:");
     expect(screen.queryByAltText(":shipit:")).toBeNull();
+  });
+});
+
+describe("AgentMarkdown streaming animation", () => {
+  const ANIMATION = { enabled: true, animateOnMount: true, type: "fade" } as const;
+  const FADE_MS = 500;
+
+  const animatedWords = (element: Element | undefined) =>
+    element?.querySelectorAll('span[style*="sd-fade"]').length ?? 0;
+  const paragraphs = () => [...document.querySelectorAll("p")];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("fades streaming words in with the library's 500ms ease-in", () => {
+    render(Harness, {
+      content: "The first block is complete.\n\nThe second block is streaming",
+      animation: ANIMATION,
+      streaming: true,
+    });
+
+    const word = paragraphs()[1]?.querySelector<HTMLElement>('span[style*="sd-fade"]');
+
+    expect(word?.style.animationDuration).toBe("500ms");
+    expect(word?.style.animationTimingFunction).toBe("ease-in");
+  });
+
+  it("renders streaming words without a fade when reduced motion is requested", () => {
+    reducedMotion.current = true;
+
+    render(Harness, {
+      content: "The first block is complete.\n\nThe second block is streaming",
+      animation: ANIMATION,
+      streaming: true,
+    });
+
+    expect(animatedWords(document.body)).toBe(0);
+    expect(paragraphs()[1]?.textContent).toBe("The second block is streaming");
+  });
+
+  it("animates only the block that is still streaming", () => {
+    render(Harness, {
+      content: "The first block is complete.\n\nThe second block is streaming",
+      animation: ANIMATION,
+      streaming: true,
+    });
+
+    const [first, second] = paragraphs();
+
+    expect(animatedWords(first)).toBe(0);
+    expect(animatedWords(second)).toBeGreaterThan(0);
+  });
+
+  it("renders a completed block as plain text once its fade has finished", async () => {
+    const view = render(Harness, {
+      content: "The first block is complete.\n\nThe second",
+      animation: ANIMATION,
+      streaming: true,
+    });
+
+    await view.rerender({
+      content: "The first block is complete.\n\nThe second block landed.\n\nThe third",
+      animation: ANIMATION,
+      streaming: true,
+    });
+
+    expect(animatedWords(paragraphs()[1])).toBeGreaterThan(0);
+
+    vi.advanceTimersByTime(FADE_MS);
+    flushSync();
+
+    const [, second, third] = paragraphs();
+
+    expect(animatedWords(second)).toBe(0);
+    expect(second?.textContent).toBe("The second block landed.");
+    expect(animatedWords(third)).toBeGreaterThan(0);
+  });
+
+  it("stops animating when the message settles", async () => {
+    const content = "The first block is complete.\n\nThe second block is complete.";
+    const view = render(Harness, { content, animation: ANIMATION, streaming: true });
+
+    await view.rerender({ content, animation: ANIMATION, streaming: false });
+    vi.advanceTimersByTime(FADE_MS);
+    flushSync();
+
+    expect(animatedWords(document.body)).toBe(0);
+    expect(paragraphs().map((paragraph) => paragraph.textContent)).toEqual([
+      "The first block is complete.",
+      "The second block is complete.",
+    ]);
+  });
+
+  it("renders markdown loaded from history without animated words", () => {
+    render(Harness, {
+      content: "The first block is complete.\n\nThe second block is complete.",
+      animation: { ...ANIMATION, enabled: false, animateOnMount: false },
+      streaming: false,
+    });
+
+    expect(animatedWords(document.body)).toBe(0);
   });
 });

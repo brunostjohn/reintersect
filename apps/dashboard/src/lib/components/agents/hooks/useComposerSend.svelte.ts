@@ -1,6 +1,5 @@
-import type { Chat } from "@ai-sdk/svelte";
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+import type { AgentChat } from "$lib/components/agents/live";
 import type { TurnPhase } from "$lib/components/agents/model";
 import type { ConversationEventRow } from "$lib/components/agents/model/eventsToChatMessages";
 import type { AgentUserContent } from "./optimisticTurn";
@@ -29,7 +28,7 @@ export interface AttachmentSendOptions {
 }
 
 interface ComposerSendInputs {
-  chat: Chat<AgentUIMessage>;
+  chat: AgentChat;
   chatId: string | undefined;
   generation: GenerationControlState;
   isCompacting: boolean;
@@ -140,7 +139,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
         chat,
         userMessageId: item.id,
         assistantMessageId: mutation.args.assistantMessageId,
-        content: mutation.args.userMessage.content,
+        content: $state.snapshot(mutation.args.userMessage.content),
         startedAt: item.startedAt,
       });
     }

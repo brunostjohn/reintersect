@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
   import { useAgentNoun } from "$lib/preferences";
+  import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
   import PaletteRow from "./PaletteRow.svelte";
   import SnippetText from "./SnippetText.svelte";
 
@@ -14,15 +15,12 @@
   const { result, onSelect }: Props = $props();
 
   const agentNoun = useAgentNoun();
+  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: result.id }));
 </script>
 
-<PaletteRow {result} {onSelect} framed={false}>
+<PaletteRow {result} {onSelect} framed={false} {@attach prefetch.intent}>
   {#snippet leading()}
-    <AgentAvatar
-      conversationId={result.id}
-      isGenerating={false}
-      class="size-8 [&_svg]:!size-full"
-    />
+    <AgentAvatar conversationId={result.id} class="size-8 [&_svg]:!size-full" />
   {/snippet}
 
   {#snippet title()}

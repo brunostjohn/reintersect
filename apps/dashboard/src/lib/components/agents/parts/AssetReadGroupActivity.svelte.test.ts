@@ -1,9 +1,10 @@
 import type { ChainPart } from "./types";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import AssetReadGroupActivity from "./AssetReadGroupActivity.svelte";
-import { viewAssetFixture } from "./assetReadFixtures";
+import { renderAssetPageFixture, viewAssetFixture } from "./assetReadFixtures";
 import { groupAssetReads } from "./assetReadGroups";
+import { previewOf } from "./chainPreviewFixtures";
 
 afterEach(() => cleanup());
 
@@ -17,10 +18,17 @@ const groupOf = (parts: ChainPart[]) => {
   return row.parts;
 };
 
-const reads = groupOf([
+const READS = [
   viewAssetFixture({ assetId: "a", range: { kind: "page", from: 1, to: 2 } }),
   viewAssetFixture({ assetId: "a", range: { kind: "page", from: 3, to: 3 } }),
-]);
+];
+
+const reads = groupOf(READS);
+
+const renderGroup = (parts: ReturnType<typeof groupOf>) =>
+  render(AssetReadGroupActivity, { parts, isLast: true, shimmer: false, live: false });
+
+const textOf = (container: HTMLElement) => container.textContent?.replace(/\s+/g, " ").trim();
 
 describe("AssetReadGroupActivity", () => {
   it("rolls the count while the chain is live", () => {
@@ -46,5 +54,23 @@ describe("AssetReadGroupActivity", () => {
 
     expect(container.querySelector(".rolling-number")).toBeNull();
     expect(screen.getByText("Viewed 3 pages from sample.pdf.")).not.toBeNull();
+  });
+
+  it("renders the same collapsed line and expanded steps from previews", async () => {
+    const parts = [
+      ...READS,
+      viewAssetFixture({ assetId: "a", delivery: "outline" }),
+      renderAssetPageFixture("a", 7),
+    ];
+    const full = renderGroup(groupOf(parts));
+    const preview = renderGroup(groupOf(parts.map((part) => previewOf(part))));
+
+    expect(textOf(preview.container)).toBe(textOf(full.container));
+
+    await fireEvent.click(within(full.container).getByRole("button"));
+    await fireEvent.click(within(preview.container).getByRole("button"));
+
+    expect(within(preview.container).getAllByRole("listitem")).toHaveLength(4);
+    expect(textOf(preview.container)).toBe(textOf(full.container));
   });
 });

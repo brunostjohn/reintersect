@@ -1,7 +1,12 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import {
+  foldAssistantTranscript,
+  summarizeTranscript,
+} from "@reintersect/database/agentTranscript";
 import { ComposioError, ComposioToolkitsCause } from "@reintersect/effect/errors";
 import { agentConversationViewingRedisKey, NotificationKeys } from "@reintersect/effect/schema";
 import { Composio, RedisClientService as RedisClient } from "@reintersect/effect/services";
@@ -69,6 +74,13 @@ const messageWithPart = (part: unknown) => ({
 const assistantMessage = (state: "input-available" | "output-available") =>
   messageWithPart(multiChoicePart(state));
 
+interface StoredReply {
+  readonly parts: ReadonlyArray<unknown>;
+}
+
+const transcriptSummaryOf = ({ parts }: StoredReply) =>
+  summarizeTranscript({ fold: foldAssistantTranscript(parts as ReadonlyArray<TranscriptPart>) });
+
 interface CreatedNotificationRow {
   readonly memberId: string;
   readonly subject: string;
@@ -87,7 +99,7 @@ interface PrismaLayerOptions {
     organizationId?: string;
     title: string | null;
   } | null;
-  readonly message?: unknown;
+  readonly message?: StoredReply | null;
   readonly triggeredById?: string | null;
   readonly mutes?: ReadonlyArray<{ memberId: string }>;
   readonly existingNotifications?: ReadonlyArray<{ memberId: string }>;
@@ -108,7 +120,16 @@ const makePrismaLayer = ({
     },
     memberAgentConversationEvent: {
       findFirst: () =>
-        Effect.succeed(message === null ? null : { assistantMessage: { message, triggeredById } }),
+        Effect.succeed(
+          message === null
+            ? null
+            : {
+                assistantMessage: {
+                  transcriptSummary: transcriptSummaryOf(message),
+                  triggeredById,
+                },
+              },
+        ),
     },
     memberAgentConversationMute: { findMany: () => Effect.succeed(mutes) },
     member: { findMany: () => Effect.succeed([]) },
@@ -261,13 +282,15 @@ describe("AgentNeedsAttentionNotification", () => {
   it.effect("skips creation when the question is answered between selection and creation", () => {
     const createManyAndReturn = makeCreateManyAndReturn();
     const remaining = [assistantMessage("input-available"), assistantMessage("output-available")];
+    const nextReply = (message: StoredReply | undefined) =>
+      message === undefined ? null : { transcriptSummary: transcriptSummaryOf(message) };
 
     const prismaLayer = Layer.succeed(PrismaService, {
       memberAgentConversation: {
         findFirst: () => Effect.succeed({ memberId: OWNER_ID, title: "Ship the thing" }),
       },
       memberAgentConversationEvent: {
-        findFirst: () => Effect.succeed({ assistantMessage: { message: remaining.shift() } }),
+        findFirst: () => Effect.succeed({ assistantMessage: nextReply(remaining.shift()) }),
       },
       memberAgentConversationMute: { findMany: () => Effect.succeed([]) },
       member: { findMany: () => Effect.succeed([]) },

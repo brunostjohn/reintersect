@@ -100,9 +100,11 @@ service-worker message bridge or notification-delivery wake behavior.
 
 The default virtualized list is `ZeroVirtualList` from `@reintersect/zero-virtual-list`,
 re-exported from `$lib/components/zero`. It scrolls inside an overflow element; there is no
-window-scroll variant. Its sibling shell `ZeroVirtualListTailed` adds `tailRows` and `endInset` for
-agent chat only, where the newest rows are local AI-SDK state that is not yet a Zero row; no other
-surface may opt into a tail. Read `docs/packages/zero-virtual-list.mdx` before changing the package
+window-scroll variant. Its sibling shell `ZeroVirtualListTailed` adds `tailRows`,
+`isTailRowRetired`, and `endInset` for agent chat only, where the newest rows are local state that
+is not yet a Zero row (live segment rows and pending sends); no other surface may opt into a tail.
+The tail is not append-only: with `compareRows`, `CompositeRows` merges each tail row into the run
+at its sorted position. Read `docs/packages/zero-virtual-list.mdx` before changing the package
 itself, and `docs/packages/virtual-svelte.mdx` before touching scroll ownership.
 
 ```svelte
@@ -192,7 +194,9 @@ surface must respect:
   it, so one landed page buys exactly `pageSize × itemSize` pixels of runway, and the paging
   lookahead is capped against that product. Set it to the surface's **median measured pitch**
   (feed 340, thread 200, DMs 96, notifications 72). A surface whose rows routinely measure far
-  taller than `itemSize` has less margin before paging chains than its numbers suggest.
+  taller than `itemSize` has less margin before paging chains than its numbers suggest. A surface
+  that passes `estimateRowSize` (only agent chat, at 96) keeps `itemSize` at or below the mean
+  estimated pitch instead; see "Agent chat rows" below.
 
 ### Row liveness, rowSync, and the park window
 
@@ -291,11 +295,15 @@ The tri-state answers **geometry** questions only. Never derive identity or live
 this the newest message", "is this turn still running", "should this row shimmer". Compare the row
 key against a surface-level id instead, because an unproven edge makes *every* row report `null` at
 once, so a `nextItem === undefined` test silently reads as "nothing is last" for the whole list.
-Measured on the agent chat: a `#message-<id>` permalink landing calls `run.reset`, `provenEnd` goes
-false, and the streaming row collapsed from a 132px `Working... (8s)` to a blank 96px box mid-stream
-— `turnActive` false everywhere let `dropDanglingChainSegment` eat the placeholder outright. Under
-`ZeroVirtualListTailed` the composite's end is the tail, not the run, and a non-empty tail proves
-that end on its own.
+Measured on the agent chat: a permalink landing calls `run.reset`, `provenEnd` goes false, and the
+streaming row collapsed from a 132px `Working... (8s)` to a blank 96px box mid-stream, because
+`turnActive` read false everywhere and the old client-side segmenter dropped the pending chain.
+The pending chain is now a persisted row: `pendingTurnRows` writes the placeholder's anchor-0
+chain, and only the row builder's `settled` mode (`transcriptRows({ settled: true })` in
+`packages/database/src/agentTranscript/rows.ts`, which the writer uses when it seals a turn) drops
+a trailing chain that holds nothing but hidden items. Liveness still comes from `TurnView.turnActive`,
+never from a neighbour. Under `ZeroVirtualListTailed` a tail row in the last composite position
+proves that end on its own, because nothing sorts after the live tail.
 
 Row heights must not depend on run position or interactivity:
 
@@ -316,6 +324,61 @@ Row heights must not depend on run position or interactivity:
   whole test timeout instead of failing. Select by geometry with `onscreenLinkHref` and pin the
   click to a concrete attribute. Measure the `[data-vrow-key]` wrapper, never the anchor inside
   it: row links are `display: contents` and report an all-zero rect.
+
+### Agent chat rows
+
+`conversation/AgentMessageList.svelte` renders one virtual row per transcript segment, not one per
+turn, and `rows/AgentRow.svelte` dispatches on `classifyAgentRow` (`model/agentRow.ts`):
+
+| Row | Event | Key |
+| --- | --- | --- |
+| `UserMessage` | root event with `userMessage` | `userMessage.id` |
+| `TurnHeadRow` | root event with `assistantMessage` and no `parentId` | `assistantMessage.id`, where permalinks resolve |
+| `ChainSegmentRow`, `TextSegmentRow`, `DataSegmentRow` (error, update, outcome), `TurnFooterRow` | segment child event with `assistantSegment` | `transcriptSegmentKey(assistantMessageId, anchor)` |
+| `ContextCompactionRow` | root event whose `systemEvent.kind` is `compaction` | the event id |
+
+- **Query branches.** `queries.ai.conversationEvents`, always built through
+  `getAgentConversationEventPageQuery` with `AGENT_CONVERSATION_EVENTS_PAGE_SIZE` (60), orders by
+  `sortPath` and ORs four branches: `userMessageId`, `assistantMessageId`, and a compaction
+  `systemEvent` match root events, and `assistantSegmentId` matches the segment child events, which
+  carry `.related("assistantSegment")` with the segment's own `assistantMessage`. A child's
+  `sortPath` is its parent's plus a ULID, so a turn's segments sort straight after its head.
+  `ConversationTurns` reads turn state from the root-only `getInitialAgentConversationMessagesQuery`
+  (`parentId IS NULL`), never from the loaded run.
+- **Tail.** `core.turns.listTailRows` is `LiveTurns.liveRows(lastAssistantMessageId)` plus
+  `PendingUserRows` (sends Zero has not rooted yet, which mint a `sortPath` after the latest root).
+  `compareRows={compareAgentRows}` (`sortPath`, then `id`) makes the tail a sorted merge, so each
+  live row lands at its `sortPath` among the run rows, before its turn's footer, which
+  `pendingTurnRows` persisted with the placeholder. `isTailRowRetired` releases a held row that
+  is not a segment, belongs to an older turn, or sits at or below the persisted
+  `transcriptSummary.lastSegment.anchor`.
+- **Tiered fetch.** A closed chain fetches nothing: its header renders from
+  `assistantSegment.summary`. `ChainSegmentRow` subscribes to `getAgentChainItemsQuery` only while
+  the chain is open or its close animation is still present, only for a persisted chain with
+  `summary.itemCount > 0`, and arms a `usePrefetch` of the same builder on trigger intent once the
+  row is interactive. Items render from their `preview`. Detail is fetched per item:
+  `useChainItemDetail` reads `getAgentChainItemDetailQuery` for one item only while that item's own
+  disclosure is open (or auto-opens), and `useChainItemDetailPrefetch` arms on its trigger. A live
+  item renders its streamed part and fetches nothing. Never widen either query to warm a whole turn.
+- **Row heights.**
+  - No row renders 0px. `TurnHeadRow` is an 8px (`h-2`) spacer that also hosts the permalink ring,
+    a held error segment keeps `h-2`, and a chain without items still renders its label line.
+  - `estimateRowSize={estimateAgentRowSize}` prices unmeasured rows per kind: turn head 8, user 96,
+    chain 52 plus 28 per item while incomplete, text 24 per 85 characters plus 16, error, update and
+    outcome 96, footer 60, compaction 36. Update it when a row's layout changes.
+  - `itemSize` stays 96 (`AGENT_MESSAGE_ITEM_SIZE`), at or below the mean pitch, because the paging
+    cap still reads `pageSize × itemSize`; raising it toward a whole turn's height makes paging
+    chain.
+  - Rhythm is row padding: `ChainSegmentRow` pads `pt-0` at anchor 0 and `pt-4` otherwise, plus
+    `pb-2`, and the turn head's 8px sits above a turn's opening chain.
+  - `measureRow` remeasures a row on `animationend` and `transitionend`
+    (`packages/virtual-svelte/src/measureRow.attachment.ts`), so a chain collapse or reveal that
+    settles while a programmatic scroll skipped its ResizeObserver delivery lands at its final
+    height. Keep collapsible and reveal animations inside the row element.
+- **Permalinks and overscan.** `groupEndKey={agentTurnEndKey}` maps a turn head to its footer key,
+  so a `#agent-<id>` landing centers or top-aligns the whole turn, and `TurnHeadRow` sizes the
+  `data-permalink-ring` from `controller.spanOf(messageId)`. Overscan mounts at 1 and widens to 12
+  after 250ms.
 
 ### The floating post composer
 
@@ -339,12 +402,13 @@ replies. Do not reintroduce per-thread editor hosts, row spacers, or list overla
 
 ### URL-hash permalinks
 
-The four surfaces support `#reply-<id>` (and legacy `#reply-<parent>-subreply-<child>`),
-`#conversation-<postId>`, `#message-<id>`, and `#notification-<id>` hashes. Grammar lives in
-`packages/effect/src/schema/replyPermalink.ts`; surfaces read it through `usePermalinkHash(kind)`
-and pass the result as `permalinkID` — which must equal the surface's **row key**, so the single
-query must resolve by that key (`conversationEventByReplyId`, `circleEventByPostId`,
-`oneSingularMessage`, `notifications.byId`).
+The five surfaces support `#reply-<id>` (and legacy `#reply-<parent>-subreply-<child>`),
+`#conversation-<postId>`, `#message-<id>`, `#agent-<id>`, and `#notification-<id>` hashes. Grammar
+lives in `packages/effect/src/schema/replyPermalink.ts`; surfaces read it through
+`usePermalinkHash(kind)` and pass the result as `permalinkID`, which must equal the surface's
+**row key**, so the single query must resolve by that key (`conversationEventByReplyId`,
+`circleEventByPostId`, `oneSingularMessage`, `ai.conversationEventByMessageId`,
+`notifications.byId`).
 
 - A permalink takes precedence over a history restore automatically; surfaces do not suppress the
   restore by hand.
@@ -380,8 +444,10 @@ then cancelled (2026-08-06); do not reintroduce animated skeleton-to-content tra
 subreplies), `loadtest-dms.ts` (heavy Bruno↔Austin messages appended after the seeded thread,
 conversation counts rematerialized), `loadtest-notifications.ts` (avatar, mosaic, reply/subreply
 permalink, bare-avatar, and plain variants — run after `loadtest-replies`), `loadtest-agents.ts`
-(the `loadtestagentconversation` transcript), and `loadtest-agent-conversations.ts` (many short
-conversations for `/agents/all`). Run all six with
+(the `loadtestagentconversation` transcript), `loadtest-agent-conversations.ts` (many short
+conversations for `/agents/all`), and `loadtest-agent-coding-turn.ts` (the
+`loadtestagentcodingturns` conversation: three settled 50-step coding turns written as tier rows
+through `transcriptRows`, from `codingTurnParts.ts`). Run all seven with
 `pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest` so the current worktree's
 database URL is inherited; the plain INSERTs do not require a stack reset. `pnpm stack e2e` runs
 the generators after seeding its isolated E2E namespace. A new generator must be registered in
@@ -421,20 +487,29 @@ Three things bite when authoring agent fixtures:
   `input-available` client-tool part in the **last** assistant message blocks the composer. Keep both
   out of transcripts meant for reading.
 
-System-event-only rows never render: `conversationEvents` filters
-`userMessageId IS NOT NULL OR assistantMessageId IS NOT NULL`.
+System events other than compaction never render: `conversationEvents` admits only user, assistant,
+segment child (`assistantSegmentId IS NOT NULL`), and compaction events.
 
 ### Row-height distribution
 
 `loadtest-agents.ts` draws each turn from weighted buckets in `agentFixtures/sizing.ts` using a
 golden-ratio low-discrepancy sequence, so the empirical spread matches the weights even at 120
-turns. The contract is p10 ≈ 150, p50 ≈ 480 (the `itemSize` in `AgentMessageList.svelte`), p90 ≈ 1100,
-with ~2.5% of rows above 2000px. Because roughly half of all rows are user rows, both sides need
-spread — an all-small-user / all-large-assistant split cannot produce a 480px median.
+turns. The bucket sizes (`approxPx`: 150 to 4200px for an assistant turn, 72 to 1100px for a
+prompt) are whole-message targets. The chat renders each assistant turn as an 8px head, segment
+rows, and a footer, so no row pitch tracks them, and `itemSize` stays 96. Roughly half of all
+messages are user messages, so both sides need spread.
 `LOADTEST_AGENT_SHAPE` selects `measured` (default), `uniform` (the old flat profile, for A/B-ing a
-virtualizer change), or `monster`. `apps/dashboard/e2e/authenticated/virtual/agentChat.spec.ts`
-asserts the percentiles via `rowPitchPercentiles`; that test is what stops the profile silently
-regressing to uniform.
+virtualizer change), or `monster`. In `apps/dashboard/e2e/authenticated/virtual/agentChat.spec.ts`,
+"measures every row kind at its own content height" samples the rendered `[data-vrow-key]`
+wrappers while wheeling up through the transcript. It asserts that:
+
+- each row's pitch equals its own height within 1px, so nothing but the row itself spaces rows;
+- no row measures 0px;
+- every turn head is exactly 8px;
+- it sees more than three turn heads and footers;
+- user rows show more than two distinct heights and segment rows more than four.
+
+Those distinct-height floors are what stop the profile silently regressing to uniform.
 
 Outside the agent transcript, load-test rows are still unusually uniform. Notification rows measure
 64-72px there but 96-104px with a date separator, which a dense same-day seed rarely produces — so a

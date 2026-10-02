@@ -5,6 +5,14 @@
 
   const handle = $derived(agentChatDevTools.handle);
 
+  const messages = $derived.by(() => {
+    if (handle === null) return [];
+
+    void handle.liveVersion;
+
+    return $state.snapshot(handle.chat.messages);
+  });
+
   const rows = $derived(
     handle === null
       ? []
@@ -16,7 +24,7 @@
           { label: "Reconnect attempts", value: String(handle.reconnectAttempts) },
           { label: "Exhausted reconnects", value: String(handle.hasExhaustedReconnects) },
           { label: "Stopping", value: String(handle.isStopping) },
-          { label: "Last message rendered from", value: handle.renderedFrom ?? "none" },
+          { label: "Live tail rows", value: String(handle.liveTailRows) },
         ],
   );
 </script>
@@ -26,7 +34,7 @@
     <p class="text-sm text-muted-foreground">Open an agent conversation to inspect its state.</p>
   {:else}
     <div class="flex flex-row items-center gap-2">
-      <Badge variant="secondary">{handle.chat.messages.length} chat messages</Badge>
+      <Badge variant="secondary">{messages.length} chat messages</Badge>
       {#if agentChatDevTools.scripted !== null}
         <Badge variant="outline">Scripted transport active</Badge>
       {/if}
@@ -45,7 +53,7 @@
 
     <div>
       <p class="mb-1 text-sm font-medium">chat.messages</p>
-      <JSONViewer data={$state.snapshot(handle.chat.messages)} />
+      <JSONViewer data={messages} />
     </div>
   {/if}
 </div>

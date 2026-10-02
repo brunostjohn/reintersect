@@ -1,3 +1,4 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
@@ -11,8 +12,15 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  TRANSCRIPT_FOOTER_ANCHOR,
+  transcriptChildId,
+  transcriptChildSortPath,
+  transcriptRows,
+} from "@reintersect/database/agentTranscript";
+import { toPrismaSegmentCreate } from "@reintersect/database/agentTranscript/prisma";
 import { buildSortPath, createUlid } from "@reintersect/database/ulid";
-import { Effect, Exit, Option } from "effect";
+import { Array, Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
@@ -98,6 +106,58 @@ const seedTurn = Effect.fn("test.seedTurn")(function* (memberId: string) {
   });
 
   return { assistantEventId, assistantMessageId, conversationId, userEventId, userMessageId };
+});
+
+const TURN_PARTS = [
+  { type: "step-start", startedAt: 1000 },
+  { type: "reasoning", state: "done", text: "**Checking the inbox**" },
+  { type: "text", state: "done", text: "Done." },
+] as unknown[] as TranscriptPart[];
+
+interface SeededTurn {
+  readonly conversationId: string;
+  readonly assistantEventId: string;
+  readonly assistantMessageId: string;
+}
+
+const seedTurnTranscript = Effect.fn("test.seedTurnTranscript")(function* ({
+  conversationId,
+  assistantEventId,
+  assistantMessageId,
+}: SeededTurn) {
+  const db = yield* PrismaService;
+  const rows = transcriptRows({
+    conversationId,
+    parentEvent: { id: assistantEventId, sortPath: assistantEventId },
+    message: { id: assistantMessageId, parts: TURN_PARTS },
+    settled: true,
+  });
+
+  yield* db.memberAgentConversationAssistantSegment.createMany({
+    data: Array.map(rows.segments, toPrismaSegmentCreate),
+  });
+  yield* db.memberAgentConversationEvent.createMany({ data: rows.events });
+  yield* db.memberAgentConversationAssistantItem.createMany({ data: rows.items });
+  yield* db.memberAgentConversationAssistantItemDetail.createMany({ data: rows.details });
+
+  return rows;
+});
+
+const transcriptRowCount = Effect.fn("test.transcriptRowCount")(function* ({
+  conversationId,
+  assistantEventId,
+  assistantMessageId,
+}: SeededTurn) {
+  const db = yield* PrismaService;
+
+  const counts = yield* Effect.all([
+    db.memberAgentConversationAssistantSegment.count({ where: { assistantMessageId } }),
+    db.memberAgentConversationAssistantItem.count({ where: { assistantMessageId } }),
+    db.memberAgentConversationAssistantItemDetail.count({ where: { conversationId } }),
+    db.memberAgentConversationEvent.count({ where: { parentId: assistantEventId } }),
+  ]);
+
+  return Array.reduce(counts, 0, (total, count) => total + count);
 });
 
 interface SeedCompactionOptions {
@@ -267,15 +327,43 @@ describe("[zero.client] ai.continueGeneration", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+
+  it.effect(
+    "treats the reply as latest even though its own segment events sort after it",
+    Effect.fn(
+      function* () {
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const rows = yield* seedTurnTranscript(turn);
+
+        expect(Array.every(rows.events, ({ sortPath }) => sortPath > turn.assistantEventId)).toBe(
+          true,
+        );
+
+        const result = yield* runMutator(aiClientMutators.continueGeneration, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+            streamId: createId(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
 });
 
 describe("[zero.client] ai turn rewrite mutators", () => {
   it.effect(
-    "drops the assistant turn so the next run regenerates it",
+    "drops the assistant turn and its transcript rows so the next run regenerates it",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
         const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* seedTurnTranscript(turn);
 
         const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
           args: {
@@ -293,6 +381,7 @@ describe("[zero.client] ai turn rewrite mutators", () => {
         });
 
         expect(events.map(({ id }) => id)).toStrictEqual([turn.userEventId]);
+        expect(yield* transcriptRowCount(turn)).toBe(0);
 
         const assistantMessage = yield* db.memberAgentConversationAssistantMessage.findFirst({
           where: { id: turn.assistantMessageId },
@@ -509,6 +598,8 @@ describe("[zero.client] ai turn rewrite mutators", () => {
         const db = yield* PrismaService;
         const turn = yield* seedTurn(BRUNO_MEMBER_ID);
 
+        yield* seedTurnTranscript(turn);
+
         const content = {
           type: "doc",
           content: [{ type: "paragraph", content: [{ type: "text", text: "Reworded" }] }],
@@ -532,12 +623,20 @@ describe("[zero.client] ai turn rewrite mutators", () => {
         });
 
         expect(events.map(({ id }) => id)).toStrictEqual([turn.userEventId]);
+        expect(yield* transcriptRowCount(turn)).toBe(0);
 
         const assistantMessage = yield* db.memberAgentConversationAssistantMessage.findFirst({
           where: { id: turn.assistantMessageId },
         });
 
         expect(assistantMessage).toBeNull();
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: turn.conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.eventCount).toBe(1);
+        expect(conversation.messageCount).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -969,7 +1068,7 @@ describe("[zero.client] ai conversation mutators", () => {
         );
 
         const events = yield* db.memberAgentConversationEvent.findMany({
-          where: { conversationId },
+          where: { conversationId, parentId: null },
           orderBy: { sortPath: "asc" },
           include: { userMessage: true, assistantMessage: true },
         });
@@ -981,8 +1080,76 @@ describe("[zero.client] ai conversation mutators", () => {
         expect(events[1]?.assistantMessage?.message).toStrictEqual({
           id: args.assistantMessageId,
           role: "assistant",
-          parts: [{ type: "step-start", startedAt: args.startedAt }],
+          parts: [],
           metadata: { timing: { startedAt: args.startedAt, steps: [] } },
+        });
+        expect(events[1]?.assistantMessage).toMatchObject({
+          schemaVersion: 2,
+          persistedSteps: 0,
+          persistedParts: 0,
+          completedAt: null,
+          transcriptSummary: { partCount: 0, stepCount: 0, pendingClientTools: [] },
+        });
+
+        const segments = yield* db.memberAgentConversationAssistantSegment.findMany({
+          where: { assistantMessageId: args.assistantMessageId },
+          orderBy: { anchor: "asc" },
+          include: { event: true },
+        });
+        const childOf = (anchor: number) => ({
+          id: transcriptChildId({
+            parentId: args.assistantEventId,
+            messageId: args.assistantMessageId,
+            anchor,
+          }),
+          sortPath: transcriptChildSortPath({
+            parentSortPath: args.assistantEventId,
+            messageId: args.assistantMessageId,
+            anchor,
+          }),
+        });
+
+        expect(
+          segments.map(({ id, anchor, kind, complete, event }) => ({
+            id,
+            anchor,
+            kind,
+            complete,
+            event: event && {
+              id: event.id,
+              parentId: event.parentId,
+              sortPath: event.sortPath,
+              assistantSegmentId: event.assistantSegmentId,
+            },
+          })),
+        ).toStrictEqual([
+          {
+            id: childOf(0).id,
+            anchor: 0,
+            kind: "chain",
+            complete: false,
+            event: {
+              ...childOf(0),
+              parentId: args.assistantEventId,
+              assistantSegmentId: childOf(0).id,
+            },
+          },
+          {
+            id: childOf(TRANSCRIPT_FOOTER_ANCHOR).id,
+            anchor: TRANSCRIPT_FOOTER_ANCHOR,
+            kind: "footer",
+            complete: true,
+            event: {
+              ...childOf(TRANSCRIPT_FOOTER_ANCHOR),
+              parentId: args.assistantEventId,
+              assistantSegmentId: childOf(TRANSCRIPT_FOOTER_ANCHOR).id,
+            },
+          },
+        ]);
+        expect(segments[0]?.summary).toMatchObject({
+          complete: false,
+          startedAt: args.startedAt,
+          itemCount: 0,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -1039,11 +1206,16 @@ describe("[zero.client] ai conversation mutators", () => {
         expect(replay).toStrictEqual(Exit.succeed(undefined));
 
         const events = yield* db.memberAgentConversationEvent.findMany({
-          where: { conversationId },
+          where: { conversationId, parentId: null },
           orderBy: { sortPath: "asc" },
         });
 
         expect(events.map(({ id }) => id)).toStrictEqual([args.eventId, args.assistantEventId]);
+        expect(
+          yield* db.memberAgentConversationAssistantSegment.count({
+            where: { assistantMessageId: args.assistantMessageId },
+          }),
+        ).toBe(2);
 
         const conversation = yield* db.memberAgentConversation
           .findFirst({ where: { id: conversationId } })

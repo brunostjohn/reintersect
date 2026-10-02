@@ -1,5 +1,6 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { AgentScriptMessage } from "@reintersect/database/agentFixtures";
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { ChatTransport } from "ai";
 import {
   AGENT_ERROR_KINDS,
@@ -8,16 +9,34 @@ import {
   ASSISTANT_VARIANTS,
   PROMPT_VARIANTS,
 } from "@reintersect/database/agentFixtures";
+import { foldAssistantTranscript } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "vitest";
 import { getChainToolSlugs } from "$lib/components/agents/messages/chainFacts";
-import {
-  dropDanglingChainSegment,
-  getAssistantMessageSegments,
-} from "$lib/components/agents/messages/messageSegments";
+import { isChainPart, isErrorPart } from "$lib/components/agents/messages/messageSegments";
 
 const NON_RENDERING_VARIANTS = ["segments.whitespaceOnlyText", "segments.inertPartsOnly"];
 
 const assistantMessages = ASSISTANT_VARIANTS.map(({ message }) => message);
+
+const foldOf = (message: AgentUIMessage) =>
+  foldAssistantTranscript(message.parts as readonly TranscriptPart[]);
+
+const visibleChainParts = (message: AgentUIMessage) =>
+  foldOf(message).items.flatMap(({ hidden, partIndex }) => {
+    const part = message.parts[partIndex];
+
+    return !hidden && part !== undefined && isChainPart(part) ? [{ part, partIndex }] : [];
+  });
+
+const rendersSomething = (message: AgentUIMessage) => {
+  const { segments, items } = foldOf(message);
+
+  return segments.some(
+    ({ kind, anchor }) =>
+      kind !== "chain" ||
+      items.some(({ hidden, segmentAnchor }) => !hidden && segmentAnchor === anchor),
+  );
+};
 
 describe("agent kitchen-sink fixtures", () => {
   it("produces messages the real AgentUIMessage union accepts", () => {
@@ -39,19 +58,16 @@ describe("agent kitchen-sink fixtures", () => {
   });
 
   it("renders every assistant variant except the two designed to render nothing", () => {
-    const silent = ASSISTANT_VARIANTS.filter(
-      ({ message }) =>
-        dropDanglingChainSegment(getAssistantMessageSegments(message.parts)).length === 0,
-    ).map(({ name }) => name);
+    const silent = ASSISTANT_VARIANTS.filter(({ message }) => !rendersSomething(message)).map(
+      ({ name }) => name,
+    );
 
     expect(silent).toStrictEqual(NON_RENDERING_VARIANTS);
   });
 
   it("covers every segment kind the renderer knows about", () => {
     const kinds = new Set(
-      ASSISTANT_VARIANTS.flatMap(({ message }) =>
-        getAssistantMessageSegments(message.parts).map(({ type }) => type),
-      ),
+      ASSISTANT_VARIANTS.flatMap(({ message }) => foldOf(message).segments.map(({ kind }) => kind)),
     );
 
     expect([...kinds].sort()).toStrictEqual(["chain", "error", "text"]);
@@ -60,9 +76,7 @@ describe("agent kitchen-sink fixtures", () => {
   it("covers every chain part type the renderer knows about", () => {
     const chainTypes = new Set(
       ASSISTANT_VARIANTS.flatMap(({ message }) =>
-        getAssistantMessageSegments(message.parts).flatMap((segment) =>
-          segment.type === "chain" ? segment.parts.map(({ part }) => part.type) : [],
-        ),
+        visibleChainParts(message).map(({ part }) => part.type),
       ),
     );
 
@@ -79,11 +93,7 @@ describe("agent kitchen-sink fixtures", () => {
   it("reaches every tool part state", () => {
     const states = new Set(
       ASSISTANT_VARIANTS.flatMap(({ message }) =>
-        getAssistantMessageSegments(message.parts).flatMap((segment) =>
-          segment.type === "chain"
-            ? segment.parts.flatMap(({ part }) => ("state" in part ? [part.state] : []))
-            : [],
-        ),
+        visibleChainParts(message).flatMap(({ part }) => ("state" in part ? [part.state] : [])),
       ),
     );
 
@@ -102,9 +112,11 @@ describe("agent kitchen-sink fixtures", () => {
 
   it("reaches every agent error kind and phase", () => {
     const errors = ASSISTANT_VARIANTS.flatMap(({ message }) =>
-      getAssistantMessageSegments(message.parts).flatMap((segment) =>
-        segment.type === "error" ? [segment.part.data] : [],
-      ),
+      foldOf(message).segments.flatMap(({ kind, anchor }) => {
+        const part = message.parts[anchor];
+
+        return kind === "error" && part !== undefined && isErrorPart(part) ? [part.data] : [];
+      }),
     );
 
     expect([...new Set(errors.map(({ kind }) => kind))].sort()).toStrictEqual(
@@ -119,9 +131,7 @@ describe("agent kitchen-sink fixtures", () => {
 
   it("keeps tool slugs resolvable for the chain summary", () => {
     const slugs = ASSISTANT_VARIANTS.flatMap(({ message }) =>
-      getAssistantMessageSegments(message.parts).flatMap((segment) =>
-        segment.type === "chain" ? getChainToolSlugs(segment.parts) : [],
-      ),
+      getChainToolSlugs(visibleChainParts(message)),
     );
 
     expect(slugs.length).toBeGreaterThan(0);

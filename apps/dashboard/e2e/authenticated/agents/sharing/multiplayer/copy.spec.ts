@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import {
   conversationIdFromPage,
+  messageRows,
   sendAgentPrompt,
   titlePattern,
 } from "$e2e/authenticated/agents/helpers";
@@ -47,7 +48,7 @@ test.describe("conversation copies", () => {
     });
     await waitForGenerationSettled(sourceId);
 
-    const adminRows = adminPage.locator("[data-permalink-ring]");
+    const adminRows = messageRows(adminPage);
     await expect(adminRows).toHaveCount(4, { timeout: 15_000 });
     await adminRows.nth(3).hover();
     await messageActionButton(
@@ -78,7 +79,7 @@ test.describe("conversation copies", () => {
     await expect(chip).toBeVisible({ timeout: 15_000 });
     await expect(chip).toHaveAttribute("href", `/agents/${sourceId}`);
 
-    const copyRows = userPage.locator("[data-permalink-ring]");
+    const copyRows = messageRows(userPage);
     await expect(copyRows).toHaveCount(4, { timeout: 15_000 });
     await expect(
       copyRows.nth(2).getByText(workspaceActors.user.name, { exact: true }),

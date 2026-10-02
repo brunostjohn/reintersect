@@ -9,6 +9,7 @@ import { SYSTEM_MESSAGE_TAG, stripSystemMetadata } from "@reintersect/effect/uti
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { Array, Option, pipe } from "effect";
+import { LONG_CODING_TURN_ANSWER, LONG_CODING_TURN_STEPS } from "#ai/fixtureLongCodingTurn";
 import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
 
 const FIXTURE_USAGE = {
@@ -82,6 +83,17 @@ const hasToolResult = (prompt: LanguageModelV4Prompt, toolName: string) =>
       message.content.some((part) => part.type === "tool-result" && part.toolName === toolName),
   );
 
+const toolResultsThisTurn = (prompt: LanguageModelV4Prompt) =>
+  pipe(
+    Array.findLastIndex(prompt, (message) => message.role === "user"),
+    Option.match({
+      onNone: () => prompt,
+      onSome: (index) => Array.drop(prompt, index + 1),
+    }),
+    Array.flatMap((message) => (message.role === "tool" ? message.content : [])),
+    Array.filter((part) => part.type === "tool-result"),
+  ).length;
+
 const textParts = (id: string, text: string): LanguageModelV4StreamPart[] => [
   { type: "text-start", id },
   ...text.split(/(?<= )/).map((delta) => ({ type: "text-delta" as const, id, delta })),
@@ -122,6 +134,26 @@ const codexSummaryParts = () => [
     reasoningParts(`fixturesummary${index + 1}`, summary),
   ),
 ];
+
+const longCodingTurnChunks = (completedSteps: number): LanguageModelV4StreamPart[] =>
+  Option.match(Array.get(LONG_CODING_TURN_STEPS, completedSteps), {
+    onNone: () => [STREAM_START, ...textParts("fixtureanswer", LONG_CODING_TURN_ANSWER), FINISH],
+    onSome: ({ step, reasoning, wrapUp, toolName, input }) => [
+      STREAM_START,
+      ...reasoningParts(`fixturereasoning${step}`, reasoning),
+      ...Option.match(wrapUp, {
+        onNone: () => [],
+        onSome: (text) => textParts(`fixturetext${step}`, text),
+      }),
+      {
+        type: "tool-call" as const,
+        toolCallId: `fixturelongturn${step}`,
+        toolName,
+        input: JSON.stringify(input),
+      },
+      TOOL_FINISH,
+    ],
+  });
 
 const COMPACTION_REQUEST_OPEN_TAG = `<${SYSTEM_MESSAGE_TAG} kind="${COMPACTION_REQUEST_KIND}"`;
 
@@ -255,6 +287,14 @@ const fixtureChunks = ({ modelId, options }: FixtureStreamOptions) => {
 
   if (scripted) return scripted();
 
+  if (modelId === "fixture:long-coding-turn") {
+    return {
+      initialDelayInMs: 1000,
+      chunkDelayInMs: 12,
+      chunks: longCodingTurnChunks(toolResultsThisTurn(options.prompt)),
+    };
+  }
+
   if (modelId === "fixture:execute-run") {
     if (!hasToolResult(options.prompt, "ReportProgress")) {
       return {
@@ -316,11 +356,6 @@ export const createFixtureAdapter = () => (modelId: string) =>
 
       if (scripted === null) return Promise.resolve({ stream: failingStream() });
 
-      return Promise.resolve({
-        stream: simulateReadableStream({
-          chunks: scripted.chunks,
-          chunkDelayInMs: scripted.chunkDelayInMs,
-        }),
-      });
+      return Promise.resolve({ stream: simulateReadableStream(scripted) });
     },
   });

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { messageRows } from "$e2e/authenticated/agents/helpers";
 import {
   createEchoConversation,
   messageActionButton,
@@ -10,10 +11,8 @@ import {
 } from "$e2e/authenticated/agents/sharing/helpers";
 import { clickEmojiPickerButton, getConversationReactions, shortId } from "$e2e/fixtures";
 
-const rowsOf = (page: Page) => page.locator("[data-permalink-ring]");
-
 const reactionChip = (page: Page, rowIndex: number, label: string) =>
-  rowsOf(page).nth(rowIndex).getByRole("button", { name: label, exact: true });
+  messageRows(page).nth(rowIndex).getByRole("button", { name: label, exact: true });
 
 test.describe("reactions on shared conversations", () => {
   test("gate, both message kinds, cross-context sync, frozen unshare", async ({
@@ -26,16 +25,20 @@ test.describe("reactions on shared conversations", () => {
     const title = `Reactions ${shortId()}`;
     const { conversationId } = await createEchoConversation({ page: adminPage, title });
 
-    const adminAssistantToolbar = rowsOf(adminPage).nth(1).getByTestId("assistantMessageActions");
+    const adminAssistantToolbar = messageRows(adminPage)
+      .nth(1)
+      .getByTestId("assistantMessageActions");
     await expect(messageActionButton(adminAssistantToolbar, "Add reaction")).toHaveCount(0);
-    await expect(rowsOf(adminPage).nth(1).locator("svelte=AgentMessageReactions")).toHaveCount(0);
+    await expect(messageRows(adminPage).nth(1).locator("svelte=AgentMessageReactions")).toHaveCount(
+      0,
+    );
 
     await shareWithMember({ page: adminPage, granteeName: workspaceActors.user.name });
     await expect(messageActionButton(adminAssistantToolbar, "Add reaction")).toHaveCount(1, {
       timeout: 15_000,
     });
 
-    await rowsOf(adminPage).nth(1).hover();
+    await messageRows(adminPage).nth(1).hover();
     await messageActionButton(adminAssistantToolbar, "Add reaction").click();
     await clickEmojiPickerButton(adminPage, "👍");
     await expect(
@@ -43,7 +46,7 @@ test.describe("reactions on shared conversations", () => {
     ).toBeVisible({ timeout: 15_000 });
 
     await userPage.goto(`/agents/${conversationId}`, { waitUntil: "load" });
-    await expect(rowsOf(userPage)).toHaveCount(2, { timeout: 15_000 });
+    await expect(messageRows(userPage)).toHaveCount(2, { timeout: 15_000 });
 
     const userJoinChip = reactionChip(userPage, 1, "Add 👍 reaction. 1 person has reacted.");
     await expect(userJoinChip).toBeVisible({ timeout: 15_000 });
@@ -60,13 +63,13 @@ test.describe("reactions on shared conversations", () => {
     await expect(messageActionButton(adminAssistantToolbar, "Add reaction")).toHaveCount(0);
     await expect(
       messageActionButton(
-        rowsOf(adminPage).nth(1).locator("svelte=AgentMessageReactions"),
+        messageRows(adminPage).nth(1).locator("svelte=AgentMessageReactions"),
         "Add reaction",
       ),
     ).toHaveCount(1);
 
-    const userMessageToolbar = rowsOf(userPage).nth(0).getByTestId("userMessageActions");
-    await rowsOf(userPage).nth(0).hover();
+    const userMessageToolbar = messageRows(userPage).nth(0).getByTestId("userMessageActions");
+    await messageRows(userPage).nth(0).hover();
     await messageActionButton(userMessageToolbar, "Add reaction").click();
     await clickEmojiPickerButton(userPage, "😂");
     await expect(
@@ -77,7 +80,7 @@ test.describe("reactions on shared conversations", () => {
     });
 
     await messageActionButton(
-      rowsOf(userPage).nth(1).locator("svelte=AgentMessageReactions"),
+      messageRows(userPage).nth(1).locator("svelte=AgentMessageReactions"),
       "Add reaction",
     ).click();
     await clickEmojiPickerButton(userPage, "❤️");
@@ -112,7 +115,7 @@ test.describe("reactions on shared conversations", () => {
     });
     await expect(
       messageActionButton(
-        rowsOf(adminPage).nth(1).locator("svelte=AgentMessageReactions"),
+        messageRows(adminPage).nth(1).locator("svelte=AgentMessageReactions"),
         "Add reaction",
       ),
     ).toHaveCount(0, { timeout: 15_000 });

@@ -1,9 +1,18 @@
+import type { AgentUIMessage } from "#exports/ai/index";
 import type { ResumeGenerationOptions } from "#services/generationScheduling";
 import { describe, expect, it } from "@effect/vitest";
-import { ModelProvider, PrismaService } from "@reintersect/database";
+import {
+  BRUNO_MEMBER_ID,
+  ModelProvider,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, Option } from "effect";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Array, Duration, Effect, Layer, Option } from "effect";
+import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";
+import { makeTranscriptWriter } from "#ai/transcript/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { GenerationScheduler } from "#services/generationScheduling";
 import { ForceReleaseStuckGenerations } from "./forceReleaseStuckGenerations";
@@ -20,10 +29,7 @@ const HEARTBEAT_KEY = `generation:heartbeat:${CONVERSATION_ID}:${STREAM_ID}`;
 const partialMessage = (metadata: Record<string, unknown>) => ({
   id: ASSISTANT_MESSAGE_ID,
   role: "assistant",
-  parts: [
-    { type: "step-start", startedAt: 0 },
-    { type: "reasoning", text: "Halfway through" },
-  ],
+  parts: [],
   metadata,
 });
 
@@ -31,6 +37,7 @@ interface ForceReleaseFixtureOptions {
   readonly clearedCount?: number;
   readonly heartbeatAlive?: boolean;
   readonly lockHeld?: boolean;
+  readonly persistedParts?: number;
   readonly reply?: Record<string, unknown> | null;
   readonly updatedAt?: Date;
 }
@@ -39,10 +46,12 @@ const forceReleaseFixture = ({
   clearedCount = 1,
   heartbeatAlive = false,
   lockHeld = false,
+  persistedParts = 3,
   reply = partialMessage({ timing: { startedAt: 0, steps: [] }, traceId: STREAM_ID }),
   updatedAt = new Date(0),
 }: ForceReleaseFixtureOptions = {}) => {
   const selections: Array<Record<string, unknown>> = [];
+  const latestEventReads: Array<Record<string, unknown>> = [];
   const conversationUpdates: Array<Record<string, unknown>> = [];
   const conversationWrites: Array<Record<string, unknown>> = [];
   const assistantMessageUpdates: Array<Record<string, unknown>> = [];
@@ -127,21 +136,24 @@ const forceReleaseFixture = ({
       },
       memberAgentConversationEvent: {
         deleteMany: () => Effect.succeed({ count: 1 }),
-        findFirst: () =>
-          Effect.succeed(
-            reply === null
+        findFirst: (request: Record<string, unknown>) =>
+          Effect.sync(() => {
+            latestEventReads.push(request);
+
+            return reply === null
               ? null
               : {
                   assistantMessage: {
                     id: ASSISTANT_MESSAGE_ID,
                     message: reply,
+                    persistedParts,
                     modelId: MODEL_ID,
                     modelProvider: ModelProvider.OpenAICodex,
                     reasoningEffort: null,
                     triggeredById: OWNER_MEMBER_ID,
                   },
-                },
-          ),
+                };
+          }),
       },
     } as unknown as PrismaService),
     Layer.succeed(RedisClientService, {
@@ -207,6 +219,7 @@ const forceReleaseFixture = ({
     forceReleased,
     heartbeatReads,
     interrupted,
+    latestEventReads,
     layer,
     passedLocks,
     queuedMessageUpdates,
@@ -287,6 +300,9 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.systemEventDeletes).toContainEqual({
         where: { id: { in: ["compaction-orphan"] } },
       });
+      expect(fixture.latestEventReads).toMatchObject([
+        { where: { conversationId: CONVERSATION_ID, parentId: null } },
+      ]);
 
       expect(fixture.assistantMessageUpdates).toStrictEqual([
         {
@@ -321,6 +337,7 @@ describe("ForceReleaseStuckGenerations", () => {
         modelProvider: ModelProvider.OpenAICodex,
         reasoningEffort: undefined,
       });
+      expect(fixture.resumed[0]).not.toHaveProperty("assistantMessageId");
       expect(fixture.resumed[0]?.streamId).not.toBe(STREAM_ID);
       expect(fixture.passedLocks).toStrictEqual([fixture.resumed[0]?.unlockId]);
 
@@ -339,6 +356,20 @@ describe("ForceReleaseStuckGenerations", () => {
         "stageRequest",
         "resume",
       ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("resumes an empty placeholder in place so no orphan reply is left behind", () => {
+    const fixture = forceReleaseFixture({ persistedParts: 0 });
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.resumed).toHaveLength(1);
+      expect(fixture.resumed[0]).toMatchObject({
+        chatId: CONVERSATION_ID,
+        assistantMessageId: ASSISTANT_MESSAGE_ID,
+      });
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -455,5 +486,147 @@ describe("ForceReleaseStuckGenerations", () => {
         data: { hasError: true, queuePausedAt: new Date(0) },
       });
     }).pipe(Effect.provide(fixture.layer));
+  });
+});
+
+const EARLIER_STREAM_ID = "stream-earlier";
+
+const RESUMED_STEP = {
+  id: ASSISTANT_MESSAGE_ID,
+  role: "assistant",
+  parts: [
+    { type: "step-start", startedAt: 0 },
+    { type: "reasoning", state: "done", text: "**Picking it back up**" },
+  ],
+  metadata: { timing: { startedAt: 0, steps: [{ startedAt: 0, finishedAt: 5 }] } },
+} as AgentUIMessage;
+
+const ANSWERED_TURN = {
+  id: ASSISTANT_MESSAGE_ID,
+  role: "assistant",
+  parts: [
+    { type: "step-start", startedAt: 0 },
+    {
+      type: "tool-multiChoice",
+      state: "output-available",
+      toolCallId: "choice-1",
+      input: { questions: [] },
+      output: { answers: [] },
+    },
+  ],
+  metadata: {
+    timing: { startedAt: 0, finishedAt: 10, steps: [{ startedAt: 0, finishedAt: 10 }] },
+    traceId: EARLIER_STREAM_ID,
+  },
+} as AgentUIMessage;
+
+const CONTINUED_TURN = {
+  ...ANSWERED_TURN,
+  parts: [
+    ...ANSWERED_TURN.parts,
+    { type: "step-start", startedAt: 20 },
+    { type: "reasoning", state: "done", text: "**Using the answer**" },
+  ],
+} as AgentUIMessage;
+
+const seedStuckReply = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: CONVERSATION_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      ongoingStreamId: STREAM_ID,
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+    },
+  });
+  yield* insertAssistantPlaceholder({
+    chatId: CONVERSATION_ID,
+    assistantMessageId: ASSISTANT_MESSAGE_ID,
+    startedAt: 0,
+    triggeredById: BRUNO_MEMBER_ID,
+    modelProvider: ModelProvider.OpenAICodex,
+    modelId: MODEL_ID,
+  });
+});
+
+const resumedHere = (resumed: ReadonlyArray<ResumeGenerationOptions>) =>
+  Array.filter(resumed, ({ chatId }) => chatId === CONVERSATION_ID);
+
+describe("ForceReleaseStuckGenerations over stored replies", () => {
+  it.effect("keeps the resume-once guard after the resumed stream writes its first step", () => {
+    const fixture = forceReleaseFixture();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedStuckReply;
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      const [resumed] = resumedHere(fixture.resumed);
+
+      expect(resumed).toMatchObject({ assistantMessageId: ASSISTANT_MESSAGE_ID });
+
+      yield* db.memberAgentConversation.update({
+        where: { id: CONVERSATION_ID },
+        data: { ongoingStreamId: resumed.streamId },
+      });
+
+      const writer = yield* makeTranscriptWriter({
+        conversationId: CONVERSATION_ID,
+        streamId: resumed.streamId,
+      });
+
+      yield* writer.step(RESUMED_STEP);
+
+      const stepped = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
+        where: { id: ASSISTANT_MESSAGE_ID },
+      });
+
+      expect(stepped.message).toMatchObject({
+        metadata: {
+          recovery: { resumedFromStreamId: STREAM_ID },
+          traceId: resumed.streamId,
+        },
+      });
+
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(resumedHere(fixture.resumed)).toHaveLength(1);
+      expect(
+        yield* db.memberAgentConversation.findUniqueOrThrow({ where: { id: CONVERSATION_ID } }),
+      ).toMatchObject({ ongoingStreamId: null, hasError: true });
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, createAllDbsLayer({ seed: true }))));
+  });
+
+  it.effect("auto-resumes a stuck continuation once its step shells carry its stream id", () => {
+    const fixture = forceReleaseFixture();
+
+    return Effect.gen(function* () {
+      yield* seedStuckReply;
+
+      const earlier = yield* makeTranscriptWriter({
+        conversationId: CONVERSATION_ID,
+        streamId: EARLIER_STREAM_ID,
+      });
+
+      yield* earlier.seal(ANSWERED_TURN);
+
+      const continuation = yield* makeTranscriptWriter({
+        conversationId: CONVERSATION_ID,
+        streamId: STREAM_ID,
+      });
+
+      yield* continuation.reopen(ASSISTANT_MESSAGE_ID);
+      yield* continuation.step(CONTINUED_TURN);
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      const resumed = resumedHere(fixture.resumed);
+
+      expect(resumed).toHaveLength(1);
+      expect(resumed[0]).not.toHaveProperty("assistantMessageId");
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, createAllDbsLayer({ seed: true }))));
   });
 });

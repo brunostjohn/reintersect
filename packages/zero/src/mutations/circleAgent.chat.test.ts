@@ -13,6 +13,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
 import { createUlid } from "@reintersect/database/ulid";
 import { Array, Effect, Exit, Order, pipe } from "effect";
 import { NoSuchElementException } from "effect/Cause";
@@ -104,8 +105,14 @@ const chatRows = Effect.fn("test.chatRows")(function* (conversationId: string) {
       participants: true,
       sharedWithCircles: true,
       events: {
+        where: { parentId: null },
         orderBy: { sortPath: "asc" },
-        include: { systemEvent: true, userMessage: true, assistantMessage: true },
+        include: {
+          systemEvent: true,
+          userMessage: true,
+          assistantMessage: { include: { segments: { orderBy: { anchor: "asc" } } } },
+          children: { orderBy: { sortPath: "asc" } },
+        },
       },
     },
   });
@@ -187,12 +194,28 @@ describe("[zero.client] circleAgent.startChat", () => {
           id: args.answer.messageId,
           triggeredById: FABIA_MEMBER_ID,
           modelId: "claude-opus-4-5",
-          message: {
-            id: args.answer.messageId,
-            role: "assistant",
-            parts: [{ type: "text", text: args.answer.text, state: "done" }],
-          },
+          message: { id: args.answer.messageId, role: "assistant", parts: [] },
+          schemaVersion: 2,
+          persistedParts: 1,
+          completedAt: new Date(args.createdAt),
         });
+        expect(
+          answer?.assistantMessage?.segments.map(({ kind, anchor, part }) => ({
+            kind,
+            anchor,
+            part,
+          })),
+        ).toStrictEqual([
+          {
+            kind: "text",
+            anchor: 0,
+            part: { type: "text", text: args.answer.text, state: "done" },
+          },
+          { kind: "footer", anchor: TRANSCRIPT_FOOTER_ANCHOR, part: null },
+        ]);
+        expect(answer?.children.map(({ assistantSegmentId }) => assistantSegmentId)).toStrictEqual(
+          answer?.assistantMessage?.segments.map(({ id }) => id),
+        );
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

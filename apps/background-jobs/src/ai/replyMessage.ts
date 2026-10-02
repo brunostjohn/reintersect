@@ -33,6 +33,7 @@ export const prepareReplyMessage = Effect.fn("ai.prepareReplyMessage")(function*
         replyMessageId: message.id,
         startedAt: message.metadata?.timing?.startedAt,
         seedMessage: message,
+        seed: { messageId: message.id, parts: message.parts },
       }),
     onNone: () =>
       Effect.gen(function* () {
@@ -54,7 +55,7 @@ export const prepareReplyMessage = Effect.fn("ai.prepareReplyMessage")(function*
           }),
         );
 
-        return { replyMessageId, startedAt, seedMessage: undefined };
+        return { replyMessageId, startedAt, seedMessage: undefined, seed: undefined };
       }),
   });
 

@@ -50,7 +50,7 @@
       isRetrying ? "border-border bg-muted/40" : "border-destructive/40 bg-destructive/5",
       className,
     )}
-    role="alert"
+    role={isRetrying ? "status" : "alert"}
     data-testid="agent-error-card"
   >
     <div class="flex flex-col gap-3 @md:flex-row @md:items-start">

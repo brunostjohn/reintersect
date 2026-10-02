@@ -1,9 +1,11 @@
 <script module lang="ts">
   import type { ReasoningGroupItem } from "./reasoningGroups";
-  import type { ChainPart, IndexedChainPart } from "./types";
+  import type { ChainPart, IndexedChainPart, PartByType } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { groupCodingChainParts } from "./chainGroups";
+  import ReasoningDetailStoryHost from "./ReasoningDetailStoryHost.svelte";
   import ReasoningGroupActivity from "./ReasoningGroupActivity.svelte";
+  import { reasoningFixture, reasoningPreviewFixture } from "./reasoningFixtures";
   import { groupHeadedReasoning } from "./reasoningGroups";
 
   const { Story } = defineMeta({
@@ -102,6 +104,71 @@
   ];
 
   const REPLAY_TICK_MS = 1600;
+
+  type PreviewDetail = "loading" | "error" | "loaded";
+
+  interface PreviewBlock {
+    title: string;
+    note: string;
+    conversationId: string;
+    parts: ReadonlyArray<PartByType<"reasoning">>;
+    detail: PreviewDetail;
+    opened: boolean;
+  }
+
+  const settledSummaries = SUMMARIES.slice(0, 3).map(({ heading, body }) =>
+    reasoningFixture({ text: `${heading}\n\n${body}` }),
+  );
+
+  const PREVIEW_BLOCKS: PreviewBlock[] = [
+    {
+      title: "Collapsed, from previews",
+      note: "Persisted summaries arrive as slim previews that keep only their heading line. The title reads from them and nothing is fetched.",
+      conversationId: "reasoning-group-collapsed",
+      parts: settledSummaries,
+      detail: "loaded",
+      opened: false,
+    },
+    {
+      title: "Expanded, detail loading",
+      note: "Opened before the bodies synced: the row keeps its collapsed look and marks the trigger busy.",
+      conversationId: "reasoning-group-loading",
+      parts: settledSummaries,
+      detail: "loading",
+      opened: true,
+    },
+    {
+      title: "Expanded, detail loaded",
+      note: "Every body landed, so each summary lays its sentences under its own heading.",
+      conversationId: "reasoning-group-loaded",
+      parts: settledSummaries,
+      detail: "loaded",
+      opened: true,
+    },
+    {
+      title: "Expanded, detail failed",
+      note: "A failed body fetch leaves the row closed.",
+      conversationId: "reasoning-group-error",
+      parts: settledSummaries,
+      detail: "error",
+      opened: true,
+    },
+    {
+      title: "Expanded, headings only",
+      note: "Summaries without a body have nothing to fetch, so the row opens straight onto the headings from the previews.",
+      conversationId: "reasoning-group-headings",
+      parts: SUMMARIES.slice(0, 3).map(({ heading }) => reasoningFixture({ text: heading })),
+      detail: "loading",
+      opened: true,
+    },
+  ];
+
+  const previewGroupOf = ({ parts }: PreviewBlock) => groupOf(parts.map(reasoningPreviewFixture));
+
+  const detailsOf = ({ parts, detail }: PreviewBlock) =>
+    Object.fromEntries(
+      parts.map((part, partIndex) => [partIndex, detail === "loaded" ? part : detail]),
+    );
 </script>
 
 <script lang="ts">
@@ -148,6 +215,38 @@
       </p>
       {#each BLOCKS as entry (entry.title)}
         {@render card(entry)}
+      {/each}
+    </div>
+  </main>
+</Story>
+
+<Story name="From previews">
+  <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
+    <div class="mx-auto max-w-2xl">
+      <h1 class="text-foreground mb-2 text-base font-medium">Persisted summaries</h1>
+      <p class="text-muted-foreground mb-6 text-xs leading-5">
+        Chain items arrive as slim previews. The group fetches the bodies of its summaries only when
+        its own disclosure opens, and only for the summaries that have one.
+      </p>
+      {#each PREVIEW_BLOCKS as entry (entry.title)}
+        <section class="mb-8">
+          <h2 class="text-foreground text-xs font-medium tracking-wide uppercase">{entry.title}</h2>
+          <p class="text-muted-foreground mt-1 mb-3 text-xs leading-5">{entry.note}</p>
+          <div class="border-border/70 bg-background rounded-lg border px-4 py-3">
+            <ReasoningDetailStoryHost
+              conversationId={entry.conversationId}
+              details={detailsOf(entry)}
+              opened={entry.opened ? ["summaries"] : []}
+            >
+              <ReasoningGroupActivity
+                parts={previewGroupOf(entry)}
+                isLast
+                shimmer={false}
+                disclosureKey="summaries"
+              />
+            </ReasoningDetailStoryHost>
+          </div>
+        </section>
       {/each}
     </div>
   </main>

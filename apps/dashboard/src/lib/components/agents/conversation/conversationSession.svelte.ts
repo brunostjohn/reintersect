@@ -1,11 +1,12 @@
 import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
-import { Chat } from "@ai-sdk/svelte";
+import type { ResumeTarget } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { captureException } from "@sentry/sveltekit";
+import { Option, Schema } from "effect";
 import { AgentDevtoolsSeamTransport } from "$lib/components/agents/devtools";
-import { AgentTailEvents } from "$lib/components/agents/model";
+import { AgentChat, type LiveTurns, liveTurnsFor } from "$lib/components/agents/live";
 import { API_URL } from "$lib/constants";
 import { useAgentNoun } from "$lib/preferences/agentNoun.svelte";
 import { dev } from "$lib/utils";
@@ -13,12 +14,24 @@ import { type ConversationRequestKind, ConversationTransport } from "./conversat
 
 type ModelVendor = (typeof ModelProviderSchema)["Type"];
 
+const OWN_STREAM_QUERY = "?wait=1";
+
+const StreamCursorPart = Schema.Struct({
+  type: Schema.Literal("data-streamCursor"),
+  data: Schema.Struct({
+    messageId: Schema.String,
+    step: Schema.NonNegativeInt,
+    partIndex: Schema.NonNegativeInt,
+  }),
+});
+
 export interface ConversationSessionDeps {
   modelId: () => string | null | undefined;
   modelVendor: () => ModelVendor | null | undefined;
   modelReasoningEffort: () => ReasoningEffort | undefined;
   analyticsSessionId: () => string | undefined;
   resumeSeed: () => AgentUIMessage[] | undefined;
+  resumeTarget: () => ResumeTarget | undefined;
   ongoingStreamId: () => string | null;
   trailingReplyLanded: () => boolean;
   continueReply: (assistantMessageId: string) => void;
@@ -38,8 +51,8 @@ interface ReconnectRecord {
 
 export class ConversationSession {
   readonly resetToken: number;
-  readonly chat: Chat<AgentUIMessage>;
-  readonly tailEvents = new AgentTailEvents();
+  readonly chat: AgentChat;
+  readonly live: LiveTurns;
   routeId = $state<string | undefined>();
   createdConversationId = $state<string | undefined>();
   sendRejection = $state<AgentErrorData | undefined>();
@@ -53,12 +66,16 @@ export class ConversationSession {
   hasModelReasoningEffortOverride = $state(false);
   readonly #deps: ConversationSessionDeps;
   readonly #transport: ConversationTransport;
+  #resumeQuery = "";
   #disposed = false;
 
   constructor({ id, resetToken, seedMessages, deps }: ConversationSessionOptions) {
+    const chatId = id ?? createId();
+
     this.#deps = deps;
     this.routeId = id;
     this.resetToken = resetToken;
+    this.live = liveTurnsFor(chatId);
 
     this.#transport = new ConversationTransport({
       api: `${API_URL}/chat`,
@@ -75,7 +92,7 @@ export class ConversationSession {
         },
       }),
       prepareReconnectToStreamRequest: ({ id: requestId }) => ({
-        api: `${API_URL}/chat/stream/${requestId}${this.waitForOwnStream ? "?wait=1" : ""}`,
+        api: `${API_URL}/chat/stream/${requestId}${this.#resumeQuery}`,
         credentials: "include",
       }),
       onRequest: (kind) => {
@@ -83,17 +100,23 @@ export class ConversationSession {
       },
     });
 
-    this.chat = new Chat<AgentUIMessage>({
-      id,
+    this.chat = new AgentChat({
+      id: chatId,
       messages: seedMessages,
       generateId: () => createId(),
       transport: dev ? new AgentDevtoolsSeamTransport(this.#transport) : this.#transport,
+      sink: this.live,
+      onData: (part) => {
+        const cursor = Schema.decodeUnknownOption(StreamCursorPart)(part);
+
+        if (Option.isSome(cursor)) this.live.cursor(cursor.value.data);
+      },
       onError: (error) => {
         if (this.#disposed && error.name === "AbortError") return;
 
         captureException(error);
       },
-    }) as Chat<AgentUIMessage>;
+    });
   }
 
   matches(id: string | undefined) {
@@ -106,6 +129,7 @@ export class ConversationSession {
     this.#disposed = true;
     this.#transport.dispose();
     void this.chat.stop();
+    this.live.release();
   };
 
   stopReading = () => {
@@ -119,16 +143,27 @@ export class ConversationSession {
 
     if (this.chat.status === "error") this.chat.clearError();
 
-    const seed = this.waitForOwnStream ? undefined : this.#deps.resumeSeed();
-
-    if (seed !== undefined) this.chat.messages = seed;
-
+    this.#resumeQuery = this.waitForOwnStream ? OWN_STREAM_QUERY : this.#prepareResume();
     this.isAttachedToStream = true;
     void this.chat.resumeStream().finally(() => {
       this.isAttachedToStream = false;
       this.waitForOwnStream = false;
     });
   };
+
+  #prepareResume() {
+    const seed = this.#deps.resumeSeed();
+    const target = this.#deps.resumeTarget();
+
+    if (seed !== undefined) this.chat.messages = seed;
+    if (target === undefined) return "";
+
+    const { messageId, persisted } = target;
+
+    this.live.setPersisted(messageId, persisted);
+
+    return `?${new URLSearchParams({ message: messageId, step: String(persisted.persistedSteps) })}`;
+  }
 
   retryTransport = () => {
     if (this.#disposed) return;

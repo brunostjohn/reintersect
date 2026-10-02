@@ -4,6 +4,7 @@ import type { ConversationMessageMeta } from "$lib/components/agents/model";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import UserMessageTestHost from "$lib/components/agents/messages/UserMessageTestHost.svelte";
+import { markSendReveal } from "$lib/components/agents/model";
 
 vi.mock("$lib/components/authGuard/context", () => ({
   AUTH_CTX_KEY: "authContext",
@@ -35,9 +36,9 @@ vi.mock("@reintersect/zero", () => ({
 
 const BUBBLE_TEXT = "Look at this report";
 
-const promptMessage = (paragraphs: readonly string[]) =>
+const promptMessage = (paragraphs: readonly string[], id = "user-1") =>
   ({
-    id: "user-1",
+    id,
     role: "user",
     parts: [
       {
@@ -72,7 +73,7 @@ const attachment = {
 };
 
 const core = {
-  tail: { lastUserMessageId: "user-1" },
+  turns: { lastUserMessageId: "user-1" },
   turnSettled: true,
   latestTurnCompacted: false,
   hasMultipleParticipants: true,
@@ -86,13 +87,14 @@ const core = {
 interface RenderMessageOptions {
   paragraphs?: readonly string[];
   attachments?: readonly (typeof attachment)[];
+  id?: string;
 }
 
-const renderMessage = ({ paragraphs = [], attachments = [] }: RenderMessageOptions) =>
+const renderMessage = ({ paragraphs = [], attachments = [], id }: RenderMessageOptions) =>
   render(UserMessageTestHost, {
     props: {
       core,
-      message: promptMessage(paragraphs),
+      message: promptMessage(paragraphs, id),
       meta: {
         createdAt: 0,
         eventId: "event-1",
@@ -145,5 +147,24 @@ describe("UserMessage attachment-only rows", () => {
     expect(container.querySelector("[data-avatar-root]")).toBeNull();
     expect(screen.queryByRole("button", { name: "Download report.pdf" })).toBeNull();
     expect(screen.getByRole("button", { name: "Add reaction" })).toBeTruthy();
+  });
+});
+
+describe("UserMessage send reveal", () => {
+  it("fades a just-sent message in without the rise when motion is reduced", () => {
+    markSendReveal({ userMessageId: "user-sent", assistantMessageId: "assistant-sent" });
+
+    const { container } = renderMessage({ paragraphs: [BUBBLE_TEXT], id: "user-sent" });
+    const row = container.querySelector(".animate-message-reveal");
+
+    expect(row?.classList.contains("motion-reduce-reveal-fade")).toBe(true);
+    expect(row?.classList.contains("motion-reduce:animate-none")).toBe(false);
+  });
+
+  it("leaves a message that was not just sent without a reveal", () => {
+    const { container } = renderMessage({ paragraphs: [BUBBLE_TEXT] });
+
+    expect(container.querySelector(".animate-message-reveal")).toBeNull();
+    expect(container.querySelector(".motion-reduce-reveal-fade")).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import { Effect } from "effect";
 import {
@@ -42,21 +43,27 @@ describe("safeMessageText", () => {
 });
 
 describe("assistantMessageText", () => {
-  it("joins the text parts and skips everything else", () => {
-    expect(
-      assistantMessageText({
+  it("joins the text segments and skips everything else", () => {
+    const { segments } = transcriptRows({
+      conversationId: "conversation-1",
+      parentEvent: { id: "event-1", sortPath: "event-1" },
+      message: {
+        id: "assistant-1",
         parts: [
           { type: "text", text: "First" },
           { type: "reasoning", text: "hidden" },
           { type: "text", text: "  " },
           { type: "text", text: "Second" },
         ],
-      }),
-    ).toBe("First\n\nSecond");
+      },
+      settled: true,
+    });
+
+    expect(assistantMessageText({ segments })).toBe("First\n\nSecond");
   });
 
-  it("returns an empty string for a message without text parts", () => {
-    expect(assistantMessageText(null)).toBe("");
+  it("returns an empty string for a message without text segments", () => {
+    expect(assistantMessageText({ segments: [] })).toBe("");
   });
 });
 

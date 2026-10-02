@@ -3,7 +3,7 @@ import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
-import { mutators, queries } from "@reintersect/zero";
+import { getAgentConversationOpenQueries, mutators } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { toast } from "svelte-sonner";
 import { markSendReveal } from "$lib/components/agents/model";
@@ -69,7 +69,7 @@ export class ConversationQueueState {
 
         return conversationId === undefined
           ? undefined
-          : queries.ai.queuedMessages({ conversationId });
+          : getAgentConversationOpenQueries({ conversationId }).queuedMessages;
       },
       () => ({ ttl: "5m" }),
     );

@@ -1,49 +1,103 @@
 <script lang="ts">
-  import type { ChainPartProps } from "./types";
+  import type { GroupedReasoningPart } from "./reasoningGroups";
   import { cn } from "@reintersect/ui";
   import {
     END_FOLLOW_REENGAGE_PX,
     EndFollow,
     ScrollWriteLedger,
   } from "@reintersect/zero-virtual-list";
+  import { Array } from "effect";
   import { untrack } from "svelte";
   import { on } from "svelte/events";
+  import { useDisclosure } from "$lib/components/agents/disclosure";
   import { AgentMarkdown } from "$lib/components/agents/mdx";
   import { formatDuration } from "$lib/components/agents/messages/chainSummary";
-  import { getReasoningActivity, getReasoningDetail } from "$lib/components/agents/parts/activity";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
+  import { createCollapsiblePresence } from "$lib/components/agents/parts/collapsiblePresence.svelte";
+  import {
+    ChainItemDetailSource,
+    useChainItemDetails,
+  } from "$lib/components/agents/parts/itemDetail";
   import PartActivity from "$lib/components/agents/parts/PartActivity.svelte";
+  import {
+    getReasoningFlags,
+    getReasoningRunActivity,
+  } from "$lib/components/agents/parts/reasoningActivity";
+  import {
+    reasoningRunDetail,
+    resolveReasoningPart,
+  } from "$lib/components/agents/parts/reasoningGroups";
+  import StepDetailFailure from "$lib/components/agents/parts/StepDetailFailure.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
-  interface Props extends ChainPartProps<"reasoning"> {
+  interface Props {
+    parts: Array.NonEmptyReadonlyArray<GroupedReasoningPart>;
+    isLast: boolean;
+    shimmer: boolean;
     nowMs?: number;
+    disclosureKey?: string;
   }
 
-  const { part, isLast, shimmer, nowMs }: Props = $props();
+  const { parts, isLast, shimmer, nowMs, disclosureKey }: Props = $props();
+
+  const disclosure = useDisclosure(() => disclosureKey, { active: () => live });
+  const intent = usePrefetchIntent();
+  const details = useChainItemDetails();
 
   const FADE_CLASS =
     "pointer-events-none absolute inset-x-0 h-10 from-background to-transparent transition-opacity duration-150";
 
-  const reasoningText = $derived(getReasoningDetail(part));
-  const hasDetail = $derived(reasoningText.length > 0);
+  const first = $derived(Array.headNonEmpty(parts).part);
+  const last = $derived(Array.lastNonEmpty(parts).part);
+  const streaming = $derived(last.state === "streaming");
+  const memberDetail = $derived(parts.map(({ part }) => getReasoningFlags(part).hasDetail));
+  const hasDetail = $derived(memberDetail.includes(true));
   const live = $derived(shimmer && hasDetail);
+  const wantOpen = $derived(disclosure.intent ?? live);
+  const statuses = $derived(parts.map(({ partIndex }) => details.detail(partIndex)?.status));
+  const blocked = $derived(statuses.some((status) => status === "loading" || status === "error"));
+  const open = $derived(wantOpen && !blocked);
+  const failureShown = $derived(wantOpen && statuses.includes("error"));
+
+  const retryFailed = () => {
+    for (const { partIndex } of parts) {
+      const detail = details.detail(partIndex);
+
+      if (detail?.status === "error") detail.retry();
+    }
+  };
+
+  const presence = createCollapsiblePresence(() => open);
+  const fetching = $derived(wantOpen || presence.present);
+  const reasoningText = $derived(
+    reasoningRunDetail(
+      parts.map(({ part, partIndex }) =>
+        resolveReasoningPart(part, details.detail(partIndex)?.part),
+      ),
+    ),
+  );
   const elapsedMs = $derived.by(() => {
-    const endMs = part.state === "streaming" ? nowMs : part.finishedAt;
+    const endMs = streaming ? nowMs : last.finishedAt;
 
-    if (part.startedAt === undefined || endMs === undefined) return;
+    if (first.startedAt === undefined || endMs === undefined) return;
 
-    return Math.max(0, endMs - part.startedAt);
+    return Math.max(0, endMs - first.startedAt);
   });
   const duration = $derived(
     elapsedMs !== undefined && elapsedMs >= 1000 ? formatDuration(elapsedMs) : undefined,
   );
-  const activity = $derived(getReasoningActivity(part, duration));
+  const activity = $derived(
+    getReasoningRunActivity(
+      Array.map(parts, ({ part }) => part),
+      duration,
+    ),
+  );
   const animation = untrack(() => ({
-    animateOnMount: part.state === "streaming",
+    animateOnMount: streaming,
     type: "fade" as const,
-    enabled: part.state === "streaming",
+    enabled: streaming,
   }));
 
-  let expanded = $state(false);
   let box = $state<HTMLDivElement | null>(null);
   let content = $state<HTMLDivElement | null>(null);
   let hiddenAbove = $state(false);
@@ -95,11 +149,22 @@
   });
 </script>
 
+{#each parts as member, index (member.partIndex)}
+  <ChainItemDetailSource
+    {details}
+    partIndex={member.partIndex}
+    enabled={fetching && memberDetail[index]}
+    prefetch={intent.active && memberDetail[index]}
+  />
+{/each}
+
 <ChainStep
-  {isLast}
-  open={live || expanded}
-  onOpenChange={(next) => (expanded = next)}
+  isLast={isLast && !failureShown}
+  {open}
+  onOpenChange={() => disclosure.set(!wantOpen)}
+  busy={wantOpen && statuses.includes("loading")}
   expandable={hasDetail}
+  triggerAttachment={intent.attach}
 >
   <PartActivity {activity} {shimmer} />
 
@@ -121,6 +186,7 @@
           content={reasoningText}
           class="compactProse text-muted-foreground pt-1 text-[13px] [&_:is(p,ol,ul,li,blockquote)]:text-muted-foreground"
           {animation}
+          {streaming}
         />
       </div>
 
@@ -133,3 +199,4 @@
     </div>
   {/snippet}
 </ChainStep>
+<StepDetailFailure failed={failureShown} {isLast} onRetry={retryFailed} />

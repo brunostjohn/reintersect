@@ -1,37 +1,10 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 
-const PENDING_TOOL_STATES: readonly string[] = ["input-available"];
-const SETTLED_TOOL_STATES: readonly string[] = ["output-available", "output-error"];
-
 const resolvedToolCallCount = (message: AgentUIMessage) =>
   message.parts.reduce(
     (count, part) => count + Number("state" in part && part.state === "output-available"),
     0,
   );
-
-const toolCallIdsInState = (message: AgentUIMessage, states: readonly string[]) =>
-  message.parts.flatMap((part) =>
-    "toolCallId" in part && "state" in part && states.includes(part.state) ? [part.toolCallId] : [],
-  );
-
-const settlesPendingToolCall = (candidate: AgentUIMessage, against: AgentUIMessage) => {
-  const settled = new Set(toolCallIdsInState(candidate, SETTLED_TOOL_STATES));
-
-  return toolCallIdsInState(against, PENDING_TOOL_STATES).some((toolCallId) =>
-    settled.has(toolCallId),
-  );
-};
-
-export const isMoreAdvanced = (candidate: AgentUIMessage, against: AgentUIMessage) => {
-  if (Object.is(candidate, against)) return false;
-
-  if (settlesPendingToolCall(candidate, against)) return true;
-  if (settlesPendingToolCall(against, candidate)) return false;
-
-  return candidate.parts.length === against.parts.length
-    ? resolvedToolCallCount(candidate) > resolvedToolCallCount(against)
-    : candidate.parts.length > against.parts.length;
-};
 
 const textProgressLength = (message: AgentUIMessage) =>
   message.parts.reduce(

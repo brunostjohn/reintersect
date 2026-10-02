@@ -26,7 +26,7 @@
   const z = useZero();
   const prefetch = useAgentConversationPrefetchIntent(() => ({
     id: card.id,
-    originPostId: card.initiatedFromPostId ?? undefined,
+    origin: card,
     enabled: live,
   }));
   const lastActivity = useTimestamp(() => ({

@@ -44,12 +44,12 @@ const ASSISTANT_MESSAGES = [
   {
     id: "message-2",
     createdAt: at(2),
-    message: { parts: [{ type: "text", text: "Deploy from dev." }] },
+    segments: [{ part: { type: "text", text: "Deploy from dev." } }],
   },
   {
     id: "message-4",
     createdAt: at(4),
-    message: { parts: [{ type: "text", text: "Roll back with the previous tag." }] },
+    segments: [{ part: { type: "text", text: "Roll back with the previous tag." } }],
   },
 ];
 

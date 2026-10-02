@@ -9,12 +9,13 @@
   import removeMarkdown from "remove-markdown";
   import { resolve } from "$app/paths";
   import { formatDuration } from "$lib/components/agents/messages/chainSummary";
-  import { getMessageText } from "$lib/components/agents/model";
   import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
   import { formatAgentModelName } from "$lib/components/agents/rows/conversationMeta";
   import AgentRunStatusIcon from "$lib/components/teams/postView/agentRuns/AgentRunStatusIcon.svelte";
+  import { getLastTranscriptSummary } from "$lib/components/teams/postView/agentRuns/runPhase";
   import { useAgentRunActivity } from "$lib/components/teams/postView/agentRuns/useAgentRunActivity.svelte";
   import { useAgentNoun } from "$lib/preferences";
+  import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
 
   interface Props {
     run: NonNullable<QueryResultType<typeof queries.ai.executionPreview>>;
@@ -23,6 +24,7 @@
   const { run }: Props = $props();
 
   const agentNoun = useAgentNoun();
+  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: run.id, origin: run }));
   const activity = useAgentRunActivity(() => run);
   const timestamp = useTimestamp(() => ({ time: new Date(run.createdAt), format: "compact" }));
   const timeLabel = $derived(
@@ -34,9 +36,7 @@
     run.title?.replace(/^Execute: /, "") || m.common_labels_untitled_conversation(),
   );
   const modelName = $derived(formatAgentModelName(run.modelId));
-  const excerpt = $derived(
-    activity.message ? removeMarkdown(getMessageText(activity.message)).trim() : "",
-  );
+  const excerpt = $derived(removeMarkdown(getLastTranscriptSummary(run)?.lastText ?? "").trim());
   const summary = $derived(
     activity.outcome?.sentence ??
       (activity.turnActive ? activity.line.text : excerpt || activity.line.text),
@@ -59,13 +59,9 @@
   const href = $derived(resolve(`/agents/${run.id}`));
 </script>
 
-<div class="flex min-w-0 flex-col gap-2.5 px-4 py-3.5">
+<div class="flex min-w-0 flex-col gap-2.5 px-4 py-3.5" {@attach prefetch.intent}>
   <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
-    <AgentAvatar
-      conversationId={run.id}
-      isGenerating={activity.turnActive}
-      class="size-5 shrink-0"
-    />
+    <AgentAvatar conversationId={run.id} class="size-5 shrink-0" />
     <span class="font-medium">{agentNoun.title}</span>
     <span>{m.circles_execute_action()}</span>
     <time

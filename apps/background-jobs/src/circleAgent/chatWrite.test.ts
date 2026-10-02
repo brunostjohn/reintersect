@@ -200,7 +200,7 @@ describe("startCircleChat", () => {
           include: {
             participants: true,
             userMessages: true,
-            assistantMessages: true,
+            assistantMessages: { include: { segments: { where: { kind: "text" } } } },
             sharedWithCircles: true,
           },
         });
@@ -232,7 +232,7 @@ describe("startCircleChat", () => {
             ]),
           ]),
         );
-        expect(JSON.stringify(conversation.assistantMessages[0]?.message)).toContain(
+        expect(JSON.stringify(conversation.assistantMessages[0]?.segments)).toContain(
           "The window opens Monday, Theo owns the rollback.",
         );
         yield* Effect.promise(() => vi.waitFor(() => expect(titles.calls).toHaveLength(1)));
@@ -281,7 +281,7 @@ describe("startCircleChat", () => {
         yield* startChat(options);
 
         const events = yield* db.memberAgentConversationEvent.findMany({
-          where: { conversationId },
+          where: { conversationId, parentId: null },
           orderBy: { sortPath: "asc" },
           select: { id: true, sortPath: true, assistantMessageId: true },
         });

@@ -2,9 +2,9 @@ import { m } from "@reintersect/copy/messages";
 import { createMutation } from "@tanstack/svelte-query";
 import { Effect } from "effect";
 import { toast } from "svelte-sonner";
+import { writePendingTextToClipboard } from "$lib/clipboard";
 import { eq, ReintersectClientRuntime } from "$lib/effect";
 import { getAppStreamUrl } from "./appStreamApi";
-import { writePendingUrlToClipboard } from "./appStreamClipboard";
 
 export const useCopyAppStreamUrl = (getSlug: () => string) => {
   const mutation = createMutation(() =>
@@ -22,7 +22,7 @@ export const useCopyAppStreamUrl = (getSlug: () => string) => {
   return {
     copy: (streamId: string) =>
       mutation.mutate(
-        writePendingUrlToClipboard(
+        writePendingTextToClipboard(
           ReintersectClientRuntime.runPromise(getAppStreamUrl({ slug: getSlug(), streamId })),
         ),
       ),

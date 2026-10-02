@@ -1,9 +1,12 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { ConversationEventWithRelations } from "#ai/eventsToModelMessages";
 import { describe, expect, it } from "@effect/vitest";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import { AssistantTranscriptIncompleteError } from "@reintersect/database/agentTranscript/prisma";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { PosthogTest, PosthogTestLayer } from "@reintersect/effect/test";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { eventsToModelMessages } from "#ai/eventsToModelMessages";
 
 const CHAT = {
@@ -35,11 +38,54 @@ const userEvent = (id: string, text: string): ConversationEventWithRelations => 
   systemEvent: null,
 });
 
-const assistantEvent = (id: string, message: unknown): ConversationEventWithRelations => ({
+const shellOf = (messageId: string) => ({
+  id: messageId,
+  role: "assistant" as const,
+  parts: [],
+});
+
+const assistantEvent = (
+  id: string,
+  message: { id: string; parts: readonly unknown[] },
+): ConversationEventWithRelations => {
+  const { segments, items, details } = transcriptRows({
+    conversationId: CHAT.id,
+    parentEvent: { id, sortPath: id },
+    message: { id: message.id, parts: message.parts as TranscriptPart[] },
+    settled: true,
+  });
+
+  return {
+    id,
+    sortPath: id,
+    userMessage: null,
+    assistantMessage: {
+      id: message.id,
+      message: shellOf(message.id),
+      segments,
+      items: items.map((item) => ({
+        ...item,
+        detail: details.find(({ itemId }) => itemId === item.id) ?? null,
+      })),
+    },
+    systemEvent: null,
+  };
+};
+
+const storedPartsEvent = (id: string, parts: readonly unknown[]) => ({
   id,
   sortPath: id,
   userMessage: null,
-  assistantMessage: { id: `${id}-message`, message },
+  assistantMessage: {
+    id: `${id}-message`,
+    message: shellOf(`${id}-message`),
+    segments: [],
+    items: parts.map((part, partIndex) => ({
+      id: `${id}-message:${partIndex}`,
+      partIndex,
+      detail: { part: part as TranscriptPart },
+    })),
+  },
   systemEvent: null,
 });
 
@@ -88,11 +134,59 @@ describe("eventsToModelMessages", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("reassembles a reply from its tier rows in part order", () =>
+    Effect.gen(function* () {
+      const parts = [
+        { type: "step-start" },
+        { type: "reasoning", state: "done", text: "**Checking the inbox**" },
+        {
+          type: "tool-SearchConnectorTools",
+          toolCallId: "search-1",
+          state: "output-available",
+          input: { query: "inbox" },
+          output: { tools: [] },
+        },
+        { type: "text", state: "done", text: "Sorted." },
+      ];
+      const { uiMessages } = yield* load([
+        userEvent("event-1", "Sort my inbox"),
+        assistantEvent("event-2", { id: "assistant-ok", parts }),
+      ]);
+
+      expect(uiMessages[1]).toMatchObject({ id: "assistant-ok", role: "assistant", parts });
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("treats a tier item without its detail as a defect", () =>
+    Effect.gen(function* () {
+      const event = storedPartsEvent("event-2", [{ type: "step-start" }]);
+      const exit = yield* load([
+        userEvent("event-1", "first"),
+        {
+          ...event,
+          assistantMessage: {
+            ...event.assistantMessage,
+            items: [{ id: "event-2-message:0", partIndex: 0, detail: null }],
+          },
+        },
+      ]).pipe(Effect.exit);
+
+      expect(exit).toStrictEqual(
+        Exit.die(
+          new AssistantTranscriptIncompleteError({
+            assistantMessageId: "event-2-message",
+            itemIds: ["event-2-message:0"],
+          }),
+        ),
+      );
+    }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("skips an assistant row whose parts are empty", () =>
     Effect.gen(function* () {
       const { uiMessages } = yield* load([
         userEvent("event-1", "first"),
-        assistantEvent("event-2", { id: "assistant-broken", role: "assistant", parts: [] }),
+        assistantEvent("event-2", { id: "assistant-broken", parts: [] }),
         userEvent("event-3", "second"),
       ]);
 
@@ -107,11 +201,7 @@ describe("eventsToModelMessages", () => {
     Effect.gen(function* () {
       const { uiMessages, modelMessages } = yield* load([
         userEvent("event-1", "first"),
-        assistantEvent("event-2", {
-          id: "assistant-broken",
-          role: "assistant",
-          parts: [{ type: "text", note: SECRET_TEXT }],
-        }),
+        storedPartsEvent("event-2", [{ type: "text", note: SECRET_TEXT }]),
         userEvent("event-3", "second"),
       ]);
 
@@ -125,11 +215,7 @@ describe("eventsToModelMessages", () => {
     Effect.gen(function* () {
       yield* load([
         userEvent("event-1", "first"),
-        assistantEvent("event-2", {
-          id: "assistant-broken",
-          role: "assistant",
-          parts: [{ type: "text", note: SECRET_TEXT }],
-        }),
+        storedPartsEvent("event-2", [{ type: "text", note: SECRET_TEXT }]),
       ]);
 
       const [skipped] = yield* skipEvents;
@@ -172,7 +258,7 @@ describe("eventsToModelMessages", () => {
       yield* posthog.failCaptures;
       const { uiMessages } = yield* load([
         userEvent("event-1", "first"),
-        assistantEvent("event-2", { id: "assistant-broken", role: "assistant", parts: [] }),
+        assistantEvent("event-2", { id: "assistant-broken", parts: [] }),
       ]);
 
       expect(uiMessages).toHaveLength(1);

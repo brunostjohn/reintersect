@@ -1,15 +1,16 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { UIMessageChunk } from "ai";
+import type { ResumeTarget } from "./types";
 import { captureException } from "@sentry/sveltekit";
-import { flushSync } from "svelte";
+import { Predicate } from "effect";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { streamTailCache, useStreamTailRecorder } from "$lib/components/agents/stream";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 import { ConversationTransport } from "./conversationTransport";
 
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));
 
 interface PendingRequest {
+  url: string;
   method: string | undefined;
   signal: AbortSignal;
   respond: () => void;
@@ -19,7 +20,6 @@ interface PendingRequest {
 
 const requests: PendingRequest[] = [];
 const sessions: ConversationSession[] = [];
-const cleanups: (() => void)[] = [];
 const deps: ConversationSessionDeps = {
   modelId: () => "model-a",
   modelVendor: () => "AnthropicClaudeCode",
@@ -27,31 +27,35 @@ const deps: ConversationSessionDeps = {
   analyticsSessionId: () => undefined,
   ongoingStreamId: () => "stream-a",
   resumeSeed: () => undefined,
+  resumeTarget: () => undefined,
   trailingReplyLanded: () => false,
   continueReply: () => {},
 };
 
-const session = (overrides: Partial<ConversationSessionDeps> = {}) => {
+const ANSWER_FROM_START: ResumeTarget = {
+  messageId: "answer",
+  persisted: {
+    parentEvent: { id: "answer-event", sortPath: "0002" },
+    persistedSteps: 0,
+    persistedParts: 0,
+    lastSegment: null,
+    chainCount: 0,
+    fileChangeFingerprints: [],
+  },
+};
+
+const session = (
+  overrides: Partial<ConversationSessionDeps> = {},
+  id = "transport-conversation",
+) => {
   const value = new ConversationSession({
-    id: "transport-conversation",
+    id,
     resetToken: 0,
     seedMessages: [],
     deps: { ...deps, ...overrides },
   });
   sessions.push(value);
   return value;
-};
-
-const recordTail = (value: ConversationSession) => {
-  cleanups.push(
-    $effect.root(() => {
-      useStreamTailRecorder(() => ({
-        conversationId: value.chat.id,
-        streamId: "stream-a",
-        chat: value.chat,
-      }));
-    }),
-  );
 };
 
 const content = (value: ConversationSession) =>
@@ -67,12 +71,29 @@ const respondWithText = (request: PendingRequest, text: string) => {
   request.write({ type: "text-delta", id: "text", delta: text });
 };
 
+const respondWithStep = (request: PendingRequest, text: string) => {
+  request.respond();
+  request.write({ type: "start", messageId: "answer" });
+  request.write({ type: "start-step" });
+  request.write({ type: "text-start", id: "text" });
+  request.write({ type: "text-delta", id: "text", delta: text });
+};
+
+const field = (value: unknown, key: string) => (Predicate.isRecord(value) ? value[key] : undefined);
+
+const liveText = (value: ConversationSession) =>
+  field(
+    value.live.liveRows("answer").find(({ assistantSegment }) => assistantSegment.kind === "text")
+      ?.assistantSegment.part,
+    "text",
+  );
+
 beforeEach(() => {
   requests.length = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
+      (input: RequestInfo | URL, init?: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
           const signal = init?.signal;
           if (signal == null) throw new Error("Transport did not provide an abort signal");
@@ -85,6 +106,7 @@ beforeEach(() => {
           };
           signal.addEventListener("abort", abort, { once: true });
           requests.push({
+            url: String(input),
             method: init?.method,
             signal,
             respond: () =>
@@ -115,8 +137,6 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const value of sessions.splice(0)) value.dispose();
-  for (const cleanup of cleanups.splice(0)) cleanup();
-  streamTailCache.drop("transport-conversation");
   vi.unstubAllGlobals();
 });
 
@@ -138,207 +158,60 @@ describe("session transport lifetime", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("preserves the accepted tail across disposal and stale replay until the new reader catches up", async () => {
-    const first = session();
-    recordTail(first);
+  it("keeps the accepted live tail across disposal and stale replay until the new reader catches up", async () => {
+    const first = session({ resumeTarget: () => ANSWER_FROM_START }, "transport-tail");
     first.attachToStream();
     await vi.waitFor(() => expect(requests).toHaveLength(1));
     const [request] = requests;
     assert(request);
-    respondWithText(request, "Already received");
-    await vi.waitFor(() => expect(content(first)).toBe("Already received"));
-    flushSync();
-    const cached = streamTailCache.read(first.chat.id, "stream-a");
-    expect(cached).toBe(first.chat.messages.at(-1));
+    expect(request.url).toMatch(/\/chat\/stream\/transport-tail\?message=answer&step=0$/);
+    respondWithStep(request, "Already received");
+    await vi.waitFor(() => expect(liveText(first)).toBe("Already received"));
 
     first.dispose();
     await vi.waitFor(() => expect(first.isAttachedToStream).toBe(false));
     expect(request.signal.aborted).toBe(true);
     expect(content(first)).toBe("Already received");
-    expect(streamTailCache.read(first.chat.id, "stream-a")).toBe(cached);
 
-    const second = session({
-      resumeSeed: () => [{ id: "answer", role: "assistant", parts: [] }] as AgentUIMessage[],
-    });
-    recordTail(second);
+    const second = session(
+      {
+        resumeSeed: () => [{ id: "answer", role: "assistant", parts: [] }] as AgentUIMessage[],
+        resumeTarget: () => ANSWER_FROM_START,
+      },
+      "transport-tail",
+    );
+    expect(second.live).toBe(first.live);
     second.attachToStream();
     await vi.waitFor(() => expect(requests).toHaveLength(2));
     const [, resumed] = requests;
     assert(resumed);
     expect(resumed.signal.aborted).toBe(false);
-    respondWithText(resumed, "Already");
+    expect(resumed.url).toMatch(/\?message=answer&step=0$/);
+    expect(liveText(second)).toBe("Already received");
+    respondWithStep(resumed, "Already");
     await vi.waitFor(() => expect(content(second)).toBe("Already"));
-    flushSync();
-    expect(streamTailCache.read(second.chat.id, "stream-a")).toBe(cached);
-    expect(streamTailCache.read(second.chat.id, "stream-a")?.parts).toMatchObject([
-      { type: "text", text: "Already received" },
-    ]);
+    second.live.flush(second.chat.messages);
+    expect(liveText(second)).toBe("Already received");
 
     resumed.write({ type: "text-delta", id: "text", delta: " received and completed" });
-    await vi.waitFor(() => expect(content(second)).toBe("Already received and completed"));
-    flushSync();
-    expect(streamTailCache.read(second.chat.id, "stream-a")).toBe(second.chat.messages.at(-1));
+    await vi.waitFor(() => expect(liveText(second)).toBe("Already received and completed"));
     resumed.write({ type: "text-end", id: "text" });
-    await vi.waitFor(() =>
-      expect(streamTailCache.read(second.chat.id, "stream-a")?.parts).toMatchObject([
-        { type: "text", text: "Already received and completed", state: "done" },
-      ]),
-    );
-    expect(streamTailCache.read(second.chat.id, "stream-a")).toBe(second.chat.messages.at(-1));
+    resumed.write({ type: "finish-step" });
     resumed.write({ type: "finish" });
     resumed.finish();
     await vi.waitFor(() => expect(second.isAttachedToStream).toBe(false));
     expect(content(second)).toBe("Already received and completed");
+    expect(liveText(second)).toBe("Already received and completed");
     expect(second.chat.messages).toHaveLength(1);
     expect(captureException).not.toHaveBeenCalled();
   });
 
-  it("retains the latest SDK message reference through successive reasoning and text chunks", async () => {
-    const warnings = vi.spyOn(console, "warn");
-    cleanups.push(() => warnings.mockRestore());
-    const value = session();
-    recordTail(value);
-    value.attachToStream();
+  it("asks the sending tab's attach to wait for its own stream without step params", async () => {
+    const value = session({ resumeTarget: () => ANSWER_FROM_START });
+    value.handleGenerationQueued();
     await vi.waitFor(() => expect(requests).toHaveLength(1));
-    const [request] = requests;
-    assert(request);
-    request.respond();
-    request.write({ type: "start", messageId: "answer" });
-    request.write({ type: "reasoning-start", id: "reasoning" });
-    request.write({ type: "reasoning-delta", id: "reasoning", delta: "First" });
-    await vi.waitFor(() =>
-      expect(streamTailCache.read(value.chat.id, "stream-a")?.parts).toMatchObject([
-        { type: "reasoning", text: "First", state: "streaming" },
-      ]),
-    );
-    expect(streamTailCache.read(value.chat.id, "stream-a")).toBe(value.chat.messages.at(-1));
 
-    const firstReasoning = streamTailCache.read(value.chat.id, "stream-a");
-    request.write({ type: "reasoning-delta", id: "reasoning", delta: " and second" });
-    request.write({ type: "reasoning-end", id: "reasoning" });
-    await vi.waitFor(() =>
-      expect(streamTailCache.read(value.chat.id, "stream-a")?.parts).toMatchObject([
-        { type: "reasoning", text: "First and second", state: "done" },
-      ]),
-    );
-    expect(streamTailCache.read(value.chat.id, "stream-a")).toBe(value.chat.messages.at(-1));
-
-    expect(streamTailCache.read(value.chat.id, "stream-a")).not.toBe(firstReasoning);
-    request.write({ type: "text-start", id: "text" });
-    request.write({ type: "text-delta", id: "text", delta: "Hello" });
-    await vi.waitFor(() =>
-      expect(streamTailCache.read(value.chat.id, "stream-a")?.parts).toMatchObject([
-        { type: "reasoning", text: "First and second", state: "done" },
-        { type: "text", text: "Hello", state: "streaming" },
-      ]),
-    );
-    expect(streamTailCache.read(value.chat.id, "stream-a")).toBe(value.chat.messages.at(-1));
-
-    const firstText = streamTailCache.read(value.chat.id, "stream-a");
-    request.write({ type: "text-delta", id: "text", delta: " world" });
-    request.write({ type: "text-end", id: "text" });
-    await vi.waitFor(() =>
-      expect(streamTailCache.read(value.chat.id, "stream-a")?.parts).toMatchObject([
-        { type: "reasoning", text: "First and second", state: "done" },
-        { type: "text", text: "Hello world", state: "done" },
-      ]),
-    );
-    expect(streamTailCache.read(value.chat.id, "stream-a")).toBe(value.chat.messages.at(-1));
-    expect(streamTailCache.read(value.chat.id, "stream-a")).not.toBe(firstText);
-    expect(warnings.mock.calls.flat().join("\n")).not.toContain("state_proxy_equality_mismatch");
-  });
-
-  it("publishes equal-progress tool output, metadata, and data replacements by reference", async () => {
-    const value = session();
-    recordTail(value);
-    value.attachToStream();
-    await vi.waitFor(() => expect(requests).toHaveLength(1));
-    const [request] = requests;
-    assert(request);
-    request.respond();
-    request.write({ type: "start", messageId: "answer" });
-    request.write({
-      type: "tool-input-available",
-      toolCallId: "tool-1",
-      toolName: "fixtureTool",
-      input: {},
-      dynamic: true,
-    });
-    request.write({
-      type: "tool-output-available",
-      toolCallId: "tool-1",
-      output: { text: "Draft" },
-      preliminary: true,
-      dynamic: true,
-    });
-    request.write({ type: "message-metadata", messageMetadata: { traceId: "trace-first" } });
-    request.write({
-      type: "data-userContent",
-      id: "content-1",
-      data: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Draft" }] }],
-      },
-    });
-    await vi.waitFor(() => {
-      const cached = streamTailCache.read(value.chat.id, "stream-a");
-      expect(cached?.metadata?.traceId).toBe("trace-first");
-      expect(cached?.parts).toMatchObject([
-        {
-          type: "dynamic-tool",
-          state: "output-available",
-          preliminary: true,
-          output: { text: "Draft" },
-        },
-        { type: "data-userContent", data: { content: [{ content: [{ text: "Draft" }] }] } },
-      ]);
-      expect(cached).toBe(value.chat.messages.at(-1));
-    });
-
-    const preliminary = streamTailCache.read(value.chat.id, "stream-a");
-    request.write({
-      type: "tool-output-available",
-      toolCallId: "tool-1",
-      output: { text: "Final" },
-      preliminary: false,
-      dynamic: true,
-    });
-    await vi.waitFor(() => {
-      const cached = streamTailCache.read(value.chat.id, "stream-a");
-      expect(cached?.parts[0]).toMatchObject({ preliminary: false, output: { text: "Final" } });
-      expect(cached).not.toBe(preliminary);
-      expect(cached?.parts).toHaveLength(2);
-      expect(cached).toBe(value.chat.messages.at(-1));
-    });
-
-    const beforeMetadata = streamTailCache.read(value.chat.id, "stream-a");
-    request.write({ type: "message-metadata", messageMetadata: { traceId: "trace-final" } });
-    await vi.waitFor(() => {
-      const cached = streamTailCache.read(value.chat.id, "stream-a");
-      expect(cached?.metadata?.traceId).toBe("trace-final");
-      expect(cached).not.toBe(beforeMetadata);
-      expect(cached).toBe(value.chat.messages.at(-1));
-    });
-
-    const beforeData = streamTailCache.read(value.chat.id, "stream-a");
-    request.write({
-      type: "data-userContent",
-      id: "content-1",
-      data: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Final" }] }],
-      },
-    });
-    await vi.waitFor(() => {
-      const cached = streamTailCache.read(value.chat.id, "stream-a");
-      expect(cached).not.toBe(beforeData);
-      expect(cached?.parts[1]).toMatchObject({
-        type: "data-userContent",
-        data: { content: [{ content: [{ text: "Final" }] }] },
-      });
-      expect(cached?.parts).toHaveLength(2);
-      expect(cached).toBe(value.chat.messages.at(-1));
-    });
+    expect(requests[0]?.url).toMatch(/\/chat\/stream\/transport-conversation\?wait=1$/);
   });
 
   it.each(["headers", "body"] as const)("aborts a send waiting for %s", async (phase) => {

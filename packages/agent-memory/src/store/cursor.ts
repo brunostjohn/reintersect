@@ -148,7 +148,7 @@ export const rewindConversationCursor = Effect.fn("agentMemory.cursors.rewindCon
 
     const previous = yield* db.memberAgentConversationEvent
       .findFirst({
-        where: { conversationId, sortPath: { lt: beforeSortPath } },
+        where: { conversationId, parentId: null, sortPath: { lt: beforeSortPath } },
         orderBy: { sortPath: "desc" },
         select: { id: true, sortPath: true },
       })

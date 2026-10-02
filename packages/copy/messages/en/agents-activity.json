@@ -457,7 +457,6 @@
   "agents_activity_command_output_truncated": "Only part of the output was saved.",
   "agents_activity_command_send_input": "Send input",
   "agents_activity_command_input_placeholder": "e.g. yes",
-  "agents_activity_command_download": "Download",
   "agents_activity_diff_scroller_label": "{path} diff",
   "agents_activity_diff_copy_patch": "Copy patch",
   "agents_activity_tool_error_version_read": "Version read",
@@ -535,5 +534,11 @@
   "agents_activity_asset_group_viewed_moments": "Viewed {count, plural, one {{count} moment} other {{count} moments}} from {fileName}",
   "agents_activity_asset_group_viewing_moments": "Viewing {count, plural, one {{count} moment} other {{count} moments}} from {fileName}",
   "agents_activity_asset_group_viewed_times": "Viewed {fileName} {count, plural, one {{count} time} other {{count} times}}",
-  "agents_activity_asset_group_viewing_named": "Viewing {fileName}"
+  "agents_activity_asset_group_viewing_named": "Viewing {fileName}",
+  "agents_activity_chain_steps_load_failed": "Couldn't load these steps.",
+  "agents_activity_chain_steps_loading": "Loading these steps…",
+  "agents_activity_message_copy_reply": "Copy reply",
+  "agents_activity_step_detail_failed": "Couldn't load the details.",
+  "agents_activity_command_download_output": "Download output",
+  "agents_activity_commit_files_show_all": "Show all files"
 }

@@ -1,8 +1,11 @@
 import type { ReasoningEffort } from "@reintersect/effect/schema";
+import type { TranscriptWriter } from "#ai/transcript/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { type ModelProvider, PrismaService } from "@reintersect/database";
+import { pendingTurnRows, type TranscriptParentEvent } from "@reintersect/database/agentTranscript";
 import { clampSortPath, createUlid } from "@reintersect/database/ulid";
-import { Clock, Effect, Option, pipe } from "effect";
+import { Clock, Duration, Effect, Option, pipe, Schedule } from "effect";
+import { createTranscriptRows } from "#ai/transcript/index";
 import { endedInFailure } from "./agentError";
 import { settleMessageTiming } from "./settleMessageTiming";
 import { settleStreamingParts } from "./settleStreamingParts";
@@ -11,23 +14,18 @@ import { refreshConversationCounts } from "./upsertChatAndGetMessages";
 
 const PERSISTENCE_TRANSACTION_TIMEOUT_MS = 15_000;
 
+const SEGMENT_BOOKKEEPING_RETRY = Schedule.exponential(Duration.millis(200)).pipe(
+  Schedule.jittered,
+  Schedule.intersect(Schedule.recurs(2)),
+);
+
 export interface PersistAssistantResponseOptions {
   chatId: string;
   streamId: string;
   memberId: string;
-  modelProvider: ModelProvider;
-  modelId: string;
-  reasoningEffort?: ReasoningEffort;
   responseMessage: AgentUIMessage;
+  writer: TranscriptWriter;
 }
-
-export const placeholderAssistantMessage = (assistantMessageId: string, startedAt: number) =>
-  ({
-    id: assistantMessageId,
-    role: "assistant" as const,
-    parts: [{ type: "step-start" as const, startedAt }],
-    metadata: { timing: { startedAt, steps: [] } },
-  }) as AgentUIMessage;
 
 export interface InsertAssistantPlaceholderOptions {
   chatId: string;
@@ -52,23 +50,8 @@ export const insertAssistantPlaceholder = Effect.fn("ai.insertAssistantPlacehold
 }: InsertAssistantPlaceholderOptions) {
   const db = yield* PrismaService;
 
-  yield* db.memberAgentConversationAssistantMessage.upsert({
-    select: { id: true },
-    where: { id: assistantMessageId, conversationId: chatId },
-    create: {
-      id: assistantMessageId,
-      conversationId: chatId,
-      triggeredById,
-      message: placeholderAssistantMessage(assistantMessageId, startedAt),
-      modelProvider,
-      modelId,
-      reasoningEffort,
-    },
-    update: {},
-  });
-
   const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-    where: { conversationId: chatId },
+    where: { conversationId: chatId, parentId: null },
     orderBy: { sortPath: "desc" },
     select: { sortPath: true },
   });
@@ -83,9 +66,37 @@ export const insertAssistantPlaceholder = Effect.fn("ai.insertAssistantPlacehold
     lastSortPath: precedingSortPath,
     nowMs: startedAt,
   });
+  const pendingRowsUnder = (parent: TranscriptParentEvent) =>
+    pendingTurnRows({
+      conversationId: chatId,
+      parentEvent: parent,
+      messageId: assistantMessageId,
+      startedAt,
+    });
 
-  yield* db.memberAgentConversationEvent.upsert({
+  yield* db.memberAgentConversationAssistantMessage.upsert({
     select: { id: true },
+    where: { id: assistantMessageId, conversationId: chatId },
+    create: {
+      id: assistantMessageId,
+      conversationId: chatId,
+      triggeredById,
+      message: {
+        id: assistantMessageId,
+        role: "assistant",
+        metadata: { timing: { startedAt, steps: [] } },
+        parts: [],
+      },
+      ...pendingRowsUnder({ id: eventId, sortPath: eventId }).message,
+      modelProvider,
+      modelId,
+      reasoningEffort,
+    },
+    update: {},
+  });
+
+  const parentEvent = yield* db.memberAgentConversationEvent.upsert({
+    select: { id: true, sortPath: true },
     where: { assistantMessageId, conversationId: chatId },
     create: {
       id: eventId,
@@ -95,41 +106,8 @@ export const insertAssistantPlaceholder = Effect.fn("ai.insertAssistantPlacehold
     },
     update: {},
   });
-});
 
-interface UpsertAssistantMessageRowOptions {
-  chatId: string;
-  message: AgentUIMessage;
-  memberId: string;
-  modelProvider: ModelProvider;
-  modelId: string;
-  reasoningEffort?: ReasoningEffort;
-}
-
-const upsertAssistantMessageRow = Effect.fn("ai.upsertAssistantMessageRow")(function* ({
-  chatId,
-  message,
-  memberId,
-  modelProvider,
-  modelId,
-  reasoningEffort,
-}: UpsertAssistantMessageRowOptions) {
-  const db = yield* PrismaService;
-
-  yield* db.memberAgentConversationAssistantMessage.upsert({
-    select: { id: true },
-    where: { id: message.id, conversationId: chatId },
-    create: {
-      id: message.id,
-      conversationId: chatId,
-      triggeredById: memberId,
-      message,
-      modelProvider,
-      modelId,
-      reasoningEffort,
-    },
-    update: { message },
-  });
+  yield* createTranscriptRows(pendingRowsUnder(parentEvent));
 });
 
 export interface PersistAssistantSegmentOptions {
@@ -141,10 +119,10 @@ export interface PersistAssistantSegmentOptions {
     startedAt: number;
     triggeredById: string;
   };
-  memberId: string;
   modelProvider: ModelProvider;
   modelId: string;
   reasoningEffort?: ReasoningEffort;
+  writer: TranscriptWriter;
 }
 
 export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(function* ({
@@ -152,69 +130,47 @@ export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(f
   segmentMessage,
   boundaryNow,
   nextSegment,
-  memberId,
   modelProvider,
   modelId,
   reasoningEffort,
+  writer,
 }: PersistAssistantSegmentOptions) {
   const db = yield* PrismaService;
 
   const settledMessage = settleMessageTiming(settleStreamingParts(segmentMessage), boundaryNow);
 
-  yield* upsertAssistantMessageRow({
-    chatId,
-    message: settledMessage,
-    memberId,
-    modelProvider,
-    modelId,
-    reasoningEffort,
-  });
+  yield* writer.seal(settledMessage);
 
-  yield* db.$transaction(
-    Effect.gen(function* () {
-      const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-        where: { conversationId: chatId },
-        orderBy: { sortPath: "desc" },
-        select: { sortPath: true },
-      });
-      const segmentEventId = clampSortPath({
-        candidate: createUlid(boundaryNow),
-        lastSortPath: lastEvent?.sortPath ?? null,
-        nowMs: boundaryNow,
-      });
+  yield* db
+    .$transaction(
+      Effect.gen(function* () {
+        yield* insertAssistantPlaceholder({
+          chatId,
+          assistantMessageId: nextSegment.id,
+          startedAt: nextSegment.startedAt,
+          triggeredById: nextSegment.triggeredById,
+          modelProvider,
+          modelId,
+          reasoningEffort,
+        });
 
-      yield* db.memberAgentConversationEvent.upsert({
-        select: { id: true },
-        where: { assistantMessageId: segmentMessage.id, conversationId: chatId },
-        create: {
-          id: segmentEventId,
-          conversationId: chatId,
-          sortPath: segmentEventId,
-          assistantMessageId: segmentMessage.id,
-        },
-        update: {},
-      });
+        yield* db.memberAgentConversation.update({
+          select: { id: true },
+          where: { id: chatId },
+          data: { lastMessageAt: new Date(boundaryNow) },
+        });
 
-      yield* insertAssistantPlaceholder({
-        chatId,
-        assistantMessageId: nextSegment.id,
-        startedAt: nextSegment.startedAt,
-        triggeredById: nextSegment.triggeredById,
-        modelProvider,
-        modelId,
-        reasoningEffort,
-      });
-
-      yield* db.memberAgentConversation.update({
-        select: { id: true },
-        where: { id: chatId },
-        data: { lastMessageAt: new Date(boundaryNow) },
-      });
-
-      yield* refreshConversationCounts(chatId);
-    }),
-    { timeout: PERSISTENCE_TRANSACTION_TIMEOUT_MS },
-  );
+        yield* refreshConversationCounts(chatId);
+      }),
+      { timeout: PERSISTENCE_TRANSACTION_TIMEOUT_MS },
+    )
+    .pipe(
+      Effect.retry({
+        schedule: SEGMENT_BOOKKEEPING_RETRY,
+        while: ({ _tag }) =>
+          _tag === "PrismaConnectionError" || _tag === "PrismaTransactionConflictError",
+      }),
+    );
 
   return settledMessage;
 });
@@ -223,10 +179,8 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
   chatId,
   streamId,
   memberId,
-  modelProvider,
-  modelId,
-  reasoningEffort,
   responseMessage,
+  writer,
 }: PersistAssistantResponseOptions) {
   const db = yield* PrismaService;
 
@@ -236,40 +190,10 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
     streamId,
   );
 
-  yield* upsertAssistantMessageRow({
-    chatId,
-    message: settledMessage,
-    memberId,
-    modelProvider,
-    modelId,
-    reasoningEffort,
-  });
+  yield* writer.seal(settledMessage);
 
   yield* db.$transaction(
     Effect.gen(function* () {
-      const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-        where: { conversationId: chatId },
-        orderBy: { sortPath: "desc" },
-        select: { sortPath: true },
-      });
-      const eventId = clampSortPath({
-        candidate: createUlid(respondedAt),
-        lastSortPath: lastEvent?.sortPath ?? null,
-        nowMs: respondedAt,
-      });
-
-      yield* db.memberAgentConversationEvent.upsert({
-        select: { id: true },
-        where: { assistantMessageId: responseMessage.id, conversationId: chatId },
-        create: {
-          id: eventId,
-          conversationId: chatId,
-          sortPath: eventId,
-          assistantMessageId: responseMessage.id,
-        },
-        update: {},
-      });
-
       yield* db.memberAgentConversation.update({
         select: { id: true },
         where: { id: chatId },

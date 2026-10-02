@@ -5,7 +5,9 @@
   import AssetReadGroupActivity from "./AssetReadGroupActivity.svelte";
   import { renderAssetPageFixture, viewAssetFixture } from "./assetReadFixtures";
   import { groupAssetReads } from "./assetReadGroups";
+  import ChainItemDetailPlayground from "./ChainItemDetailPlayground.svelte";
   import { groupCodingChainParts } from "./chainGroups";
+  import { previewOf } from "./chainPreviewFixtures";
   import { groupHeadedReasoning } from "./reasoningGroups";
 
   const { Story } = defineMeta({
@@ -32,11 +34,17 @@
     viewAssetFixture({ assetId: "story", state: "input-available" }),
   ]);
 
-  const SETTLED = groupOf([
+  const SETTLED_READS = [
     viewAssetFixture({ assetId: "story", delivery: "outline" }),
     viewAssetFixture({ assetId: "story", range: pages(1, 4) }),
     viewAssetFixture({ assetId: "story", range: pages(9, 11) }),
-  ]);
+    renderAssetPageFixture("story", 12),
+  ];
+
+  const SETTLED = groupOf(SETTLED_READS);
+  const SETTLED_PREVIEWS = groupOf(SETTLED_READS.map((part) => previewOf(part)));
+
+  const GROUP_DISCLOSURE_KEY = "assetReads-story";
 
   const MIXED = groupOf([
     viewAssetFixture({ assetId: "story", range: pages(1, 1) }),
@@ -72,3 +80,19 @@
 <Story name="Segments" asChild>{@render frame(SEGMENTS, false)}</Story>
 
 <Story name="RepeatedWholeFile" asChild>{@render frame(REPEATED, false)}</Story>
+
+<Story name="PreviewCollapsed" asChild>{@render frame(SETTLED_PREVIEWS, false)}</Story>
+
+<Story name="PreviewExpanded" asChild>
+  <div class="bg-background mx-auto max-w-xl p-4">
+    <ChainItemDetailPlayground openKey={GROUP_DISCLOSURE_KEY}>
+      <AssetReadGroupActivity
+        parts={SETTLED_PREVIEWS}
+        isLast
+        shimmer={false}
+        live={false}
+        disclosureKey={GROUP_DISCLOSURE_KEY}
+      />
+    </ChainItemDetailPlayground>
+  </div>
+</Story>

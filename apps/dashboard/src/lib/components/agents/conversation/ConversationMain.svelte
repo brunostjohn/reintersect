@@ -10,6 +10,7 @@
   import { provideConversationVideo } from "./provideConversationVideo.svelte";
 
   const BOTTOM_THRESHOLD_PX = 50;
+  const BLUR_END_TOLERANCE_PX = 16;
 
   interface Props {
     core: ConversationCore;
@@ -24,6 +25,7 @@
   let containerRef = $state<HTMLDivElement | null>(null);
   let endSentinel = $state<HTMLDivElement | null>(null);
   let bottomInset = $state(176);
+  let contentUnderBlur = $state(false);
 
   $effect(() => {
     const container = containerRef;
@@ -48,9 +50,22 @@
     });
     rebuild.observe(container);
 
+    const underBlur = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (entry === undefined) return;
+
+        contentUnderBlur = !entry.isIntersecting;
+      },
+      // i18n-ignore: IntersectionObserver root margin
+      { root: container, rootMargin: `0px 0px ${BLUR_END_TOLERANCE_PX}px 0px` },
+    );
+    underBlur.observe(sentinel);
+
     return () => {
       rebuild.disconnect();
       tracked.observer?.disconnect();
+      underBlur.disconnect();
     };
   });
 </script>
@@ -69,7 +84,13 @@
           <NewConversationEmptyState {core} />
         </div>
         <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
-          <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
+          {#if contentUnderBlur}
+            <ProgressiveBlur
+              position="bottom"
+              height="{bottomInset + 32}px"
+              blurLevels={[1, 4, 16, 64]}
+            />
+          {/if}
         </div>
         <div bind:this={endSentinel} class="h-px shrink-0"></div>
       </div>
@@ -87,7 +108,13 @@
         />
         {#if (listController?.total ?? 0) > 0}
           <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">
-            <ProgressiveBlur position="bottom" height="{bottomInset + 32}px" />
+            {#if contentUnderBlur}
+              <ProgressiveBlur
+                position="bottom"
+                height="{bottomInset + 32}px"
+                blurLevels={[1, 4, 16, 64]}
+              />
+            {/if}
           </div>
         {/if}
         <div bind:this={endSentinel} class="h-px shrink-0"></div>

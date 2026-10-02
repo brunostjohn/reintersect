@@ -1,0 +1,63 @@
+import type { ItemDetailScope } from "./types";
+import { transcriptItemId } from "@reintersect/database/agentTranscript";
+import { getContext, setContext } from "svelte";
+import { useItemDetail } from "./useItemDetail.svelte";
+import { useItemDetailPrefetch } from "./useItemDetailPrefetch.svelte";
+
+const ITEM_DETAIL_SCOPE_KEY = Symbol("agent-item-detail-scope");
+
+const DETACHED_ITEM_DETAIL = {
+  part: undefined,
+  status: "idle",
+  retry: () => undefined,
+} as const;
+
+type ItemDetailScopeLookup = () => ItemDetailScope;
+
+export const provideItemDetailScope = (scope: ItemDetailScopeLookup) =>
+  setContext(ITEM_DETAIL_SCOPE_KEY, scope);
+
+interface ChainItemDetailOptions {
+  partIndex: number;
+  enabled: boolean;
+}
+
+export const useChainItemDetail = (getOptions: () => ChainItemDetailOptions) => {
+  const scope = getContext<ItemDetailScopeLookup | undefined>(ITEM_DETAIL_SCOPE_KEY);
+
+  if (scope === undefined) return DETACHED_ITEM_DETAIL;
+
+  return useItemDetail(() => {
+    const { conversationId, messageId, livePart } = scope();
+    const { partIndex, enabled } = getOptions();
+
+    return {
+      conversationId,
+      itemId: transcriptItemId(messageId, partIndex),
+      enabled,
+      livePart: livePart(partIndex),
+    };
+  });
+};
+
+interface ChainItemDetailPrefetchOptions {
+  partIndex: number;
+  active: boolean;
+}
+
+export const useChainItemDetailPrefetch = (getOptions: () => ChainItemDetailPrefetchOptions) => {
+  const scope = getContext<ItemDetailScopeLookup | undefined>(ITEM_DETAIL_SCOPE_KEY);
+
+  if (scope === undefined) return;
+
+  useItemDetailPrefetch(() => {
+    const { conversationId, messageId, livePart } = scope();
+    const { partIndex, active } = getOptions();
+
+    return {
+      conversationId,
+      itemId: transcriptItemId(messageId, partIndex),
+      active: active && livePart(partIndex) === undefined,
+    };
+  });
+};

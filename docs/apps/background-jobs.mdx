@@ -32,6 +32,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/services/circleBookmarks.ts` | Loads a circle's sidebar bookmarks as folder-grouped links, behind `ListCircleBookmarks` and the execute-run `## Circle bookmarks` section. |
 | `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
 | `src/circleAgent` | Reintersect's turn inside circle conversations: turn state and action ledger, context, prompt, tools, loop, reply writes, typing, and the `CircleAgentScheduling` tag. See [Circle agent](/architecture/circle-agent). |
+| `src/ai/transcript` | The per-turn transcript writer: `writer.ts` (`makeTranscriptWriter`), `stepRows.ts` (incremental step rows over a frozen prefix cache), `diffRows.ts` (the fingerprint diff), `writeDiff.ts` (`writeTranscriptDiff`, the one-transaction write), `storedRows.ts` (`loadAssistantTranscriptRows` and the stored fingerprints), the tier-row insert helper `createTranscriptRows`, and `stampStreamCursors`. See [Agent transcript writer](#agent-transcript-writer). |
 | `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience. |
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
@@ -131,8 +132,11 @@ defaults.
 
 [Backfill Central](/reference/backfill-central) exposes discovery, previews, durable execution,
 progress, controls, and recovery through seven generic Retool RPCs. Definitions cover page renders,
-image transforms, video file-node rewrites, failed video ingests, and agent memory; each supports
-all-product or selected-workspace scope.
+image transforms, video file-node rewrites, failed video ingests, agent memory, and agent
+transcripts; each supports all-product or selected-workspace scope. `agent-transcripts` converts
+assistant messages still stored as one `message` JSON into the transcript tiers once, after the
+tiers migration and worker deploy; its discovery, per-record transaction, skips and rerun behaviour
+are in [Agent transcripts](/reference/backfill-central#agent-transcripts).
 
 `run-backfill` executes persisted runs under a renewed Redis mutex. `recover-backfills` runs every
 minute in both local and deployed cron registries. `BackfillRunnerLive` captures the worker's
@@ -785,6 +789,85 @@ The full design, the failure table and the operating notes are in
 [Circle agent](/architecture/circle-agent). The routing eval is the `circle-agent` domain under
 `src/evals/circleAgent/`.
 
+## Agent transcript writer
+
+`run-generation` persists the reply as [transcript tiers](/packages/database#agent-transcript-tiers)
+rather than one `message` JSON. `runAgent` creates one
+`makeTranscriptWriter({ conversationId, streamId })` (`src/ai/transcript/writer.ts`) per turn and
+hands the same writer to `persistAssistantResponse` and `persistAssistantSegment`, so every tier
+write of the turn, across steer and compaction splits, goes through it. The write path as a whole
+is in [Write path](/architecture/ai#write-path).
+
+- **Step writes.** The AI SDK's `onStepEnd` calls `step(responseMessage)`. The writer builds the
+  reply's rows under its turn event (looked up once per message and cached; a missing one is
+  `TranscriptParentEventMissingError`) with `transcriptStepRows` (`stepRows.ts`), which keeps a
+  per-message cache of the frozen prefix: the parts before the newest `step-start`, their fold and
+  the rows and fingerprints of the segments and items they closed. While the prefix is intact (the
+  message has not shrunk and every part in it that can still be rewritten, such as a streaming part,
+  an id-keyed data part or an unsettled tool call, is unchanged), only the tail is folded and
+  fingerprinted, so a step costs the new parts rather than the whole reply. A broken prefix refolds
+  from empty. `diffFingerprintedRows` (`diffRows.ts`) then diffs the rows against the fingerprints of
+  the writer's own last write. The first write of a message has none, so it reads the stored
+  segments, items and details instead (`storedRows.ts`). It writes only the difference through
+  `writeTranscriptDiff` (`writeDiff.ts`), in one transaction: `createMany({ skipDuplicates: true })`
+  for new segments, child events, items and details, per-row updates for changed ones, deletes of
+  removed segments and items scoped to the message, then the message's `persistedSteps`,
+  `persistedParts`, `transcriptSummary` and `schemaVersion`. The metadata-only `message` JSON
+  (without `timing.finishedAt`) is rewritten only when it changed, and a step with nothing new skips
+  the transaction. Every message update from a step is guarded on `completedAt` being null.
+- **Shells.** Every shell keeps the stored `metadata.recovery` (`{ resumedFromStreamId, at }`), read
+  from the message row on the writer's first write for it, so a step or seal never drops the record
+  of a recovered stream. Step shells also carry the current stream's id as `metadata.traceId`.
+- **Seal.** `seal(message)` drops the step cache and folds the whole reply with `transcriptRows` and
+  `settled: true`, which drops a trailing chain that holds no visible item, then writes the last diff, the final metadata JSON and `completedAt` under the same
+  guard, and marks the message sealed in the writer. Later `step` and `seal` calls
+  for a sealed message are no-ops. Deleting the dropped chain's segment cascades to its child event,
+  and its items move to a `null` `segmentId` in the same diff.
+- **Continuations.** `prepareReplyMessage` picks the last assistant message to continue but leaves
+  it sealed, and `runAgent` calls `reopen(messageId)` on the turn's writer. Reopening is only writer
+  state: it forgets the message's fingerprints, step cache and seal and marks it reopening. The next write for
+  that message clears `completedAt` in the same transaction as its rows, without the
+  `completedAt IS NULL` guard (a reopened seal sets the new `completedAt` the same way). A turn
+  whose setup fails before its first step therefore leaves the finished reply sealed. That first
+  write has no fingerprints, so it diffs against the stored segments, items and details, and a chain
+  the seal dropped is new to the diff and is re-created with its child event at the same anchor.
+- **Failed splits.** `persistAssistantSegment` seals segment A before the transaction that opens
+  segment B's placeholder. When that transaction fails, `splitSteerSegments` keeps streaming as A
+  and reopens A on the writer, so A's later steps and final seal still land.
+- **One writer at a time.** The writer holds a one-permit semaphore for the turn. Every step and
+  seal takes it, so writes never overlap and a seal waits for the step already in flight. The
+  transaction and the fingerprint update after it run uninterruptibly, so an interrupted turn cannot
+  leave the writer's fingerprints out of step with Postgres.
+- **Retries.** A step write makes one attempt with a three-second transaction timeout and a
+  three-second `Effect.timeout`, and is never retried. A step that fails is logged as
+  `Assistant transcript step write failed` with the conversation, stream and message ids and a
+  failure tag or code, never a body, and the turn carries on: the writer's fingerprints stay at the
+  last write that landed, so the transcript lags and the next step's diff catches it up. A seal
+  attempt has a five-second transaction timeout and a five-second `Effect.timeout`, and only
+  transient failures are retried (`PrismaConnectionError`, `PrismaTransactionConflictError` and the
+  attempt's own `TimeoutException`), on an exponential 200 ms schedule, jittered, at most twice.
+  Constraint and foreign-key violations, a missing turn event and other deterministic failures fail
+  at once. A seal that still fails raises `TranscriptSealFailure { messageId, reason }` to
+  `persistAssistantResponse` or `persistAssistantSegment`, so the turn fails before its bookkeeping
+  transaction instead of finishing on an unsealed reply.
+
+`writeTranscriptDiff` and `loadAssistantTranscriptRows` are exported for `reviseClientToolCalls`
+(`src/ai/resolveClientToolCall.ts`), which answers or cancels client tool calls before a turn's
+stream starts and from `watch-connection`, and writes a sealed message with the `Revise` tag: the
+tier rows and transcript columns change, the metadata JSON and `completedAt` stay.
+`loadAssistantTranscriptRows` returns the reassembled message and the fingerprints of the stored
+rows, the same baseline the writer's first write uses, so a revision also corrects stale stored
+rows. `createTranscriptRows` (`src/ai/transcript/createRows.ts`) is the worker's one insert path
+for tier rows: segments, then child events, items and details in chunks of 100, all with
+`skipDuplicates`, used by the writer, the placeholder, the backfill, clarification openers and the
+circle agent showcase. Seeds and e2e fixtures keep the Promise `insertTranscriptRows`.
+`stampStreamCursors` (`src/ai/transcript/streamCursors.ts`) is the stream side of the same
+boundary: it adds the transient `data-streamCursor` chunks that the backend's resume filter and the
+dashboard's live rows key on (see [Agent chat streams](/apps/backend#agent-chat-streams)).
+
+The `agent-transcripts` Backfill Central definition converts replies written before the tiers
+existed; see [Agent transcripts](/reference/backfill-central#agent-transcripts).
+
 ## Generation heartbeat and recovery
 
 The worker runs under `bun run --watch` locally and is redeployed in production, so a turn can die
@@ -820,9 +903,13 @@ to the dead stream. The job takes the conversation mutex with `unsafeLock`, stam
 `metadata.recovery = { resumedFromStreamId, at }` on that message, passes the lock to a fresh
 `unlockId`, stages `generationRequestedAt`/`generationRequestedById` and clears `hasError`, then
 schedules `run-generation` through `GenerationScheduler.resumeGeneration` with the stored model, a
-fresh `streamId` and no user message and no placeholder id. That is the payload `ai.continueGeneration`
-uses, so `prepareReplyMessage` continues the partial reply under its own id instead of inserting a
-second placeholder. A scheduling failure rolls the staged request back and force releases the lock.
+fresh `streamId` and no user message. A partial reply (`persistedParts` above zero) is resumed with
+no placeholder id, the payload `ai.continueGeneration` uses, so `prepareReplyMessage` continues it
+under its own id from its history. A placeholder that died before its first step reassembles to no
+parts and is left out of the history, so it is resumed with its own id as the placeholder id
+instead: the run keeps it out of the history without reporting it as invalid, reuses its event and
+pending rows, and streams into it in place rather than leaving it behind as an orphan. A scheduling
+failure rolls the staged request back and force releases the lock.
 
 The marker is stamped before the job is enqueued, so one death gets at most one resume. Anything
 that cannot be resumed falls through to the old behaviour: `hasError`, `queuePausedAt`, a sandbox
@@ -1476,9 +1563,10 @@ and fails with a safe message when the caller cannot access the circle.
 ### Coding tools
 
 The coding toolkit (`apps/background-jobs/src/ai/tools/coding`) exposes one tool per operation and
-mirrors its names in `exports/ai/codingToolNames.ts`, which the dashboard imports so a new tool
-can never be silently dropped from the chat chain. `ai/tools/toolDescriptions.test.ts` is the
-matching guard for what the model reads: it walks the JSON schema of every coding and Reintersect
+mirrors its names in `CODING_TOOL_NAMES`, declared in `@reintersect/database/agentTranscript` and
+re-exported by `exports/ai/codingToolNames.ts`, which the dashboard imports; `tools.test.ts` asserts
+the tuple equals the toolkit so a new tool can never be silently dropped from the chat chain.
+`ai/tools/toolDescriptions.test.ts` is the matching guard for what the model reads: it walks the JSON schema of every coding and Reintersect
 tool and fails when a tool, parameter, nested field, array item, union member, or record key has no
 description or only Effect's generated text. Every failure is a `CodingActionableError` with
 a stable code plus recovery data: `PATH_NOT_FOUND` carries `similarPaths`, `SETUP_FAILED` carries
@@ -2742,7 +2830,9 @@ entrypoints the dashboard imports at runtime:
 - `@reintersect/background-jobs/ai/codingToolNames`: the coding tool-name tuple the dashboard
   renders, asserted against the toolkit so a new tool cannot be silently hidden, plus
   `BROWSER_TOOL_NAMES` for grouping browser steps and `RETIRED_CODING_TOOL_NAMES` for tool parts
-  that only persisted messages still carry.
+  that only persisted messages still carry. The module re-exports them from
+  `@reintersect/database/agentTranscript`, where the transcript fold uses them to classify chain
+  parts.
 - `@reintersect/background-jobs/emoji`: the custom emoji helpers the backend shares with the
   worker (`src/exports/emoji.ts`). `collectShortcodes`, `resolveCustomEmojiLegend`,
   `customEmojiLegendCore`, `renderCustomEmojiLegend`, and `customEmojiModelMeaning` build legends;

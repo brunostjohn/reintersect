@@ -1,11 +1,16 @@
 import type { TTL } from "@reintersect/database/zero";
-import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect/zero";
+import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
 
+interface ConversationOrigin {
+  initiatedFromPostId?: string | null;
+  copiedFromId?: string | null;
+}
+
 interface ConversationPrefetchOptions {
   id: string | undefined;
-  originPostId?: string;
+  origin?: ConversationOrigin;
   enabled?: boolean;
   ttl?: TTL;
 }
@@ -14,28 +19,21 @@ export const useAgentConversationPrefetch = (getOptions: () => ConversationPrefe
   const options = $derived(getOptions());
   const id = $derived(options.enabled === false ? undefined : options.id);
   const ttl = $derived(options.ttl);
-  const originPostId = $derived(id === undefined ? undefined : options.originPostId);
+  const initiatedFromPostId = $derived(options.origin?.initiatedFromPostId);
+  const copiedFromId = $derived(options.origin?.copiedFromId);
+  const open = $derived(
+    id === undefined
+      ? undefined
+      : getAgentConversationOpenQueries({ conversationId: id, initiatedFromPostId, copiedFromId }),
+  );
 
-  usePrefetch(() => ({
-    queries: id === undefined ? undefined : queries.ai.conversation({ id }),
-    ttl,
-  }));
-  usePrefetch(() => ({
-    queries:
-      id === undefined
-        ? undefined
-        : getInitialAgentConversationEventPageQuery({ conversationId: id }),
-    ttl,
-  }));
-  usePrefetch(() => ({
-    queries: id === undefined ? undefined : queries.ai.queuedMessages({ conversationId: id }),
-    ttl,
-  }));
-  usePrefetch(() => ({
-    queries:
-      originPostId === undefined ? undefined : queries.posts.recent({ postIds: [originPostId] }),
-    ttl,
-  }));
+  usePrefetch(() => ({ queries: open?.conversation, ttl }));
+  usePrefetch(() => ({ queries: open?.rootMessages, ttl }));
+  usePrefetch(() => ({ queries: open?.firstEventPage, ttl }));
+  usePrefetch(() => ({ queries: open?.queuedMessages, ttl }));
+  usePrefetch(() => ({ queries: open?.panelTabs, ttl }));
+  usePrefetch(() => ({ queries: open?.startedFromPost, ttl }));
+  usePrefetch(() => ({ queries: open?.copiedFrom, ttl }));
 };
 
 export const useAgentConversationPrefetchIntent = (

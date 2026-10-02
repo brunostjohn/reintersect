@@ -1,5 +1,5 @@
-import type { Chat } from "@ai-sdk/svelte";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { AgentChat } from "$lib/components/agents/live";
 import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 
 export type AgentUserContent = Extract<
@@ -8,7 +8,7 @@ export type AgentUserContent = Extract<
 >["data"];
 
 interface OptimisticTurn {
-  readonly chat: Chat<AgentUIMessage>;
+  readonly chat: Pick<AgentChat, "messages">;
   readonly userMessageId: string;
   readonly assistantMessageId: string;
 }

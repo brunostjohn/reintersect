@@ -14,6 +14,8 @@ beforeEach(() => {
 
 const FRAME_MS = 16;
 
+const PAST_GESTURE_MS = 800;
+
 const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boolean) => {
   const scroller = createScroller();
   const list = document.createElement("div");
@@ -25,7 +27,7 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
   scroller.element.addEventListener("scroll", classify, { passive: true });
   const clock = { now: 0 };
   const pending: Array<() => void> = [];
-  const state = $state({ enabled: true, scrollerElement: scroller.element, list });
+  const state = $state({ enabled: true, scrollerElement: scroller.element, list, contentSize: 0 });
   const follow = { current: null as EndFollow | null };
   const cleanup = $effect.root(() => {
     follow.current = new EndFollow({
@@ -33,6 +35,7 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
       getListElement: () => state.list,
       ledger: () => ledger,
       enabled: () => state.enabled,
+      contentSize: () => state.contentSize,
       engageAway,
       motion: () => motion,
       schedule: (step) => {
@@ -46,6 +49,13 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
   const wheel = () => {
     state.scrollerElement.dispatchEvent(new Event("wheel"));
   };
+  const steer = (kind: "touchstart" | "touchmove" | "pointerdown") => {
+    state.scrollerElement.dispatchEvent(new Event(kind));
+  };
+  const drift = (top: number) => {
+    scroller.element.scrollTop = top;
+    scroller.element.dispatchEvent(new Event("scroll"));
+  };
   const frame = () => {
     clock.now += FRAME_MS;
     for (const step of pending.splice(0, pending.length)) step();
@@ -54,14 +64,23 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
     recordedScrollTo({ ledger, element: scroller.element, target });
     scroller.writes.length = 0;
   };
+  const grow = async (height: number) => {
+    scroller.setScrollHeight(height);
+    state.contentSize = height;
+    flushSync();
+    await Promise.resolve();
+  };
 
   return {
     scroller,
     list,
     state,
     wheel,
+    steer,
+    drift,
     frame,
     land,
+    grow,
     holdEnd: () => follow.current?.holdEnd(),
     advance: (ms: number) => {
       clock.now += ms;
@@ -190,7 +209,7 @@ describe("EndFollow", () => {
   });
 
   test("a gesture that leaves the end releases the pin until the reader returns", () => {
-    const { scroller, list, wheel, cleanup } = mountEndFollow();
+    const { scroller, list, wheel, advance, cleanup } = mountEndFollow();
     scroller.setScrollHeight(2000);
     fireResize(list, 2000);
 
@@ -202,6 +221,7 @@ describe("EndFollow", () => {
     expect(scroller.writes).toHaveLength(1);
 
     scroller.gesture(1990);
+    advance(PAST_GESTURE_MS);
     scroller.setScrollHeight(2600);
     fireResize(list, 2600);
 
@@ -368,7 +388,7 @@ describe("EndFollow", () => {
   test("a reader scroll to the end re-arms the follow a recorded write could not", () => {
     const harness = mountEndFollow("instant", () => true);
     settleLanding(harness, 800);
-    harness.land(1600);
+    harness.land(1500);
 
     harness.scroller.gesture(1590);
     harness.scroller.setScrollHeight(2400);
@@ -384,6 +404,7 @@ describe("EndFollow", () => {
 
     harness.wheel();
     harness.land(1200);
+    harness.advance(PAST_GESTURE_MS);
     harness.scroller.setScrollHeight(2600);
     fireResize(harness.list, 2600);
 
@@ -424,7 +445,7 @@ describe("EndFollow", () => {
     harness.cleanup();
   });
 
-  test("a live gesture hands the pin back to the instant path", () => {
+  test("a live gesture stops the glide and holds every pin until it ends", () => {
     const harness = mountEndFollow("damped");
     pinToEnd(harness);
 
@@ -435,12 +456,15 @@ describe("EndFollow", () => {
 
     harness.wheel();
     for (const _ of Array.from({ length: 5 }).keys()) harness.frame();
+    fireResize(harness.list, 2150);
 
     expect(harness.scroller.writes).toHaveLength(0);
 
+    harness.advance(PAST_GESTURE_MS);
     fireResize(harness.list, 2150);
+    for (const _ of Array.from({ length: 40 }).keys()) harness.frame();
 
-    expect(harness.scroller.writes).toEqual([{ top: 1750, applied: 1750 }]);
+    expect(harness.scroller.element.scrollTop).toBe(1750);
     harness.cleanup();
   });
 
@@ -451,6 +475,7 @@ describe("EndFollow", () => {
     harness.scroller.setScrollHeight(3000);
     harness.wheel();
     harness.scroller.gesture(1800);
+    harness.advance(PAST_GESTURE_MS);
     fireResize(harness.list, 3000);
 
     expect(harness.scroller.writes).toEqual([{ top: 2600, applied: 2600 }]);
@@ -525,5 +550,137 @@ describe("EndFollow", () => {
 
     expect(scroller.writes.at(-1)).toEqual({ top: 2200, applied: 2200 });
     cleanup();
+  });
+
+  test("content growth at the end pins before the next frame, even when damped", async () => {
+    const harness = mountEndFollow("damped");
+    pinToEnd(harness);
+    await harness.grow(2000);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+
+    await harness.grow(2150);
+
+    expect(harness.scroller.writes).toEqual([{ top: 1750, applied: 1750 }]);
+    expect(harness.pending).toHaveLength(0);
+    harness.cleanup();
+  });
+
+  test("a shrink and regrowth inside one task re-pins without a resize delivery", async () => {
+    const harness = mountEndFollow();
+    pinToEnd(harness);
+    await harness.grow(2000);
+
+    await harness.grow(400);
+    await harness.grow(2000);
+
+    expect(harness.scroller.element.scrollTop).toBe(1600);
+    expect(harness.scroller.writes.at(-1)).toEqual({ top: 1600, applied: 1600 });
+    harness.cleanup();
+  });
+
+  test("content growth while catching up still glides", async () => {
+    const harness = mountEndFollow("damped");
+    pinToEnd(harness);
+    await harness.grow(2000);
+    harness.advance(PAST_GESTURE_MS);
+    harness.drift(1550);
+    harness.scroller.writes.length = 0;
+
+    await harness.grow(2100);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+    expect(harness.pending).toHaveLength(1);
+    harness.cleanup();
+  });
+
+  test("a live gesture holds content growth on every pin path until it ends", async () => {
+    const harness = mountEndFollow();
+    pinToEnd(harness);
+    await harness.grow(2000);
+    harness.wheel();
+
+    await harness.grow(2150);
+    fireResize(harness.list, 2150);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+
+    harness.advance(PAST_GESTURE_MS);
+    await harness.grow(2200);
+
+    expect(harness.scroller.writes).toEqual([{ top: 1800, applied: 1800 }]);
+    harness.cleanup();
+  });
+
+  test("a drag that rises inside the end zone during growth is never snapped back", async () => {
+    const harness = mountEndFollow();
+    pinToEnd(harness);
+    await harness.grow(2000);
+    harness.steer("touchstart");
+    harness.steer("touchmove");
+    harness.drift(1570);
+
+    await harness.grow(2150);
+    fireResize(harness.list, 2150);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+
+    harness.advance(PAST_GESTURE_MS);
+    await harness.grow(2300);
+    fireResize(harness.list, 2300);
+
+    expect(harness.scroller.element.scrollTop).toBe(1570);
+    expect(harness.scroller.writes).toHaveLength(0);
+    harness.cleanup();
+  });
+
+  test("a scrollbar drag holds the pin for as long as it keeps scrolling", async () => {
+    const harness = mountEndFollow();
+    pinToEnd(harness);
+    await harness.grow(2000);
+    harness.scroller.setScrollHeight(2100);
+    harness.steer("pointerdown");
+    harness.advance(500);
+    harness.drift(1650);
+    harness.advance(500);
+
+    await harness.grow(2150);
+    fireResize(harness.list, 2150);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+
+    harness.advance(PAST_GESTURE_MS);
+    await harness.grow(2200);
+
+    expect(harness.scroller.writes).toEqual([{ top: 1800, applied: 1800 }]);
+    harness.cleanup();
+  });
+
+  test("idle growth after a gesture ends pins before the next frame", async () => {
+    const harness = mountEndFollow("damped");
+    pinToEnd(harness);
+    await harness.grow(2000);
+    harness.steer("touchstart");
+    harness.advance(PAST_GESTURE_MS);
+
+    await harness.grow(2150);
+
+    expect(harness.scroller.writes).toEqual([{ top: 1750, applied: 1750 }]);
+    expect(harness.pending).toHaveLength(0);
+    harness.cleanup();
+  });
+
+  test("content growth never pulls a reader who scrolled away", async () => {
+    const harness = mountEndFollow();
+    pinToEnd(harness);
+    await harness.grow(2000);
+    harness.wheel();
+    harness.scroller.gesture(900);
+    harness.advance(800);
+
+    await harness.grow(2400);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+    harness.cleanup();
   });
 });

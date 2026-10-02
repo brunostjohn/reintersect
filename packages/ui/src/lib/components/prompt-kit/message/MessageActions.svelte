@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { cn } from "#lib/utils.js";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -14,5 +15,5 @@
 </script>
 
 <div class={cn("text-muted-foreground flex items-center gap-2", className)} {...restProps}>
-  {@render children()}
+  <TooltipProvider> {@render children()} </TooltipProvider>
 </div>

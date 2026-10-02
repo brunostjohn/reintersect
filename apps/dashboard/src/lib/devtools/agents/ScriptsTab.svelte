@@ -44,6 +44,8 @@
 
     if (activeScript === null || activeScript.key !== activeKey || handle === null) return null;
 
+    void handle.liveVersion;
+
     const next = activeScript.script.next(handle.chat.messages as unknown as AgentScriptMessage[]);
 
     return next?.parts.find((part) => part.type === "text")?.text ?? null;

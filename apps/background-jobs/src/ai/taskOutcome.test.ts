@@ -1,23 +1,8 @@
-import type { AgentUIMessage } from "#exports/ai/index";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { getTaskOutcome, recordedTaskOutcome } from "./taskOutcome";
+import { recordedTaskOutcome } from "./taskOutcome";
 
-const completePart = {
-  type: "tool-TaskComplete",
-  toolCallId: "call-1",
-  state: "output-available",
-  input: { summary: "Filed three Linear issues." },
-  output: { acknowledged: true },
-} as unknown as AgentUIMessage["parts"][number];
-
-const reply = (parts: AgentUIMessage["parts"]): AgentUIMessage => ({
-  id: "assistant-1",
-  role: "assistant",
-  parts,
-});
-
-const declared = getTaskOutcome(reply([completePart]));
+const declared = Option.some({ kind: "complete" as const, sentence: "Filed three Linear issues." });
 
 describe("recordedTaskOutcome", () => {
   it("reports the declared kind when no nudge was needed", () => {

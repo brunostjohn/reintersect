@@ -2,9 +2,10 @@ import type { ReadonlyJSONValue } from "@reintersect/database/zero";
 import { type AgentClientToolName, agentClientToolCancellations } from "@reintersect/effect/schema";
 import { Array, Match, Option, Schema } from "effect";
 
-const StoredJsonValue = Schema.declare((value): value is ReadonlyJSONValue => value !== undefined, {
-  identifier: "StoredJsonValue",
-});
+export const StoredJsonValue = Schema.declare(
+  (value): value is ReadonlyJSONValue => value !== undefined,
+  { identifier: "StoredJsonValue" },
+);
 
 const ClientToolPartSchema = Schema.Struct(
   {
@@ -62,32 +63,6 @@ export const cancelledClientToolPart = (
       ),
     ),
   );
-
-interface RejectTarget {
-  readonly toolCallId: string;
-  readonly toolName: AgentClientToolName;
-}
-
-export const rejectedClientToolMessage = (
-  message: ReadonlyJSONValue,
-  { toolCallId, toolName }: RejectTarget,
-): Option.Option<ReadonlyJSONValue> =>
-  Option.gen(function* () {
-    const envelope = yield* Schema.decodeUnknownOption(AssistantMessageEnvelopeSchema)(message);
-
-    const partType = `tool-${toolName}`;
-    const pendingIndex = yield* Array.findFirstIndex(envelope.parts, (part) =>
-      Schema.decodeUnknownOption(ClientToolPartSchema)(part).pipe(
-        Option.exists(
-          (candidate) => candidate.type === partType && candidate.toolCallId === toolCallId,
-        ),
-      ),
-    );
-    const pending = yield* Array.get(envelope.parts, pendingIndex);
-    const settled = yield* cancelledClientToolPart(pending);
-
-    return { ...envelope, parts: Array.replace(envelope.parts, pendingIndex, settled) };
-  });
 
 export const MAX_COPY_EVENTS = 1000;
 

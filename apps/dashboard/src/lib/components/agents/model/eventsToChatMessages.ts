@@ -110,28 +110,3 @@ export const toMessageAuthor = (
     image: userMessage.author?.user?.image ?? null,
   };
 };
-
-const toMessageMeta = (event: ConversationEventRow): [string, ConversationMessageMeta][] => {
-  const message = event.userMessage ?? event.assistantMessage;
-
-  if (!message) return [];
-
-  return [
-    [
-      message.id,
-      {
-        createdAt: message.createdAt,
-        eventId: event.id,
-        feedback: event.assistantMessage?.feedback?.[0],
-        sortPath: event.sortPath,
-        reactions: message.reactions,
-        attachments: message.attachments,
-        ...(event.userMessage && { author: toMessageAuthor(event.userMessage) }),
-      },
-    ],
-  ];
-};
-
-export const conversationMessageMeta = (
-  events: readonly ConversationEventRow[],
-): ReadonlyMap<string, ConversationMessageMeta> => new Map(events.flatMap(toMessageMeta));

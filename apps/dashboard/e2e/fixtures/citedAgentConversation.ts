@@ -7,6 +7,11 @@ import {
   promptParagraph,
   textPart,
 } from "@reintersect/database/agentFixtures";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { deterministicUlid } from "@reintersect/database/ulid";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
@@ -60,13 +65,21 @@ export const createCitedAgentConversation = async ({
   });
 
   const assistantMessageId = createId();
+  const assistantEventId = deterministicUlid(respondedAtMs, assistantMessageId);
+  const message = assistantMessage({ id: assistantMessageId, parts: [textPart(reply)] });
+  const rows = transcriptRows({
+    conversationId: conversation.id,
+    parentEvent: { id: assistantEventId, sortPath: assistantEventId },
+    message,
+    settled: true,
+  });
 
   await prisma.memberAgentConversationAssistantMessage.create({
     data: {
       id: assistantMessageId,
       conversationId: conversation.id,
       triggeredById: memberId,
-      message: assistantMessage({ id: assistantMessageId, parts: [textPart(reply)] }),
+      ...transcriptMessageData({ message, rows, seededAt: respondedAt }),
       createdAt: respondedAt,
     },
   });
@@ -80,13 +93,14 @@ export const createCitedAgentConversation = async ({
         userMessageId: userMessage.id,
       },
       {
-        id: deterministicUlid(respondedAtMs, assistantMessageId),
+        id: assistantEventId,
         conversationId: conversation.id,
-        sortPath: deterministicUlid(respondedAtMs, assistantMessageId),
+        sortPath: assistantEventId,
         assistantMessageId,
       },
     ],
   });
+  await insertTranscriptRows({ tx: prisma, rows: [rows] });
 
   await prisma.memberAgentConversation.update({
     where: { id: conversation.id },

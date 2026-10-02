@@ -5,6 +5,14 @@ export type RowKey = string | number;
 
 export const syntheticKeyOf = (index: number) => `s:${index}`;
 
+export interface RowSpan {
+  startIndex: number;
+  endIndex: number;
+  start: number;
+  end: number;
+  size: number;
+}
+
 export interface RowLandingOptions {
   ensureVisible?: boolean;
   smoothFollow?: boolean;

@@ -14,6 +14,11 @@ import {
   pendingConnectMessage,
   variantPromptId,
 } from "@reintersect/database/agentFixtures";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { seedAgentListStates } from "./agentListStates";
 import { seedOwnerParticipantRows, seedSharedConversations } from "./agentShares";
@@ -87,6 +92,19 @@ const seedKitchenSink = async ({ db, memberId, organizationId }: AgentSeedContex
   const lastAt = timeline.at(-1)?.at ?? BASE_MS;
   const timestamps = messageTimestamps(timeline);
   const timestampFor = (messageId: string) => timestamps.get(messageId) ?? new Date(BASE_MS);
+  const replies = ASSISTANT_VARIANTS.map(({ id, message }) => ({
+    id,
+    message,
+    rows: transcriptRows({
+      conversationId: KITCHEN_SINK_CONVERSATION_ID,
+      parentEvent: eventRow(KITCHEN_SINK_CONVERSATION_ID, {
+        at: timestampFor(id).getTime(),
+        assistantMessageId: id,
+      }),
+      message,
+      settled: true,
+    }),
+  }));
 
   await db.memberAgentConversation.create({
     data: {
@@ -142,11 +160,11 @@ const seedKitchenSink = async ({ db, memberId, organizationId }: AgentSeedContex
   });
 
   await db.memberAgentConversationAssistantMessage.createMany({
-    data: ASSISTANT_VARIANTS.map(({ id, message }) => ({
+    data: replies.map(({ id, message, rows }) => ({
       id,
       conversationId: KITCHEN_SINK_CONVERSATION_ID,
       triggeredById: memberId,
-      message,
+      ...transcriptMessageData({ message, rows, seededAt: timestampFor(id) }),
       modelProvider: "AnthropicClaudeCode" as const,
       modelId: "claude-opus-4-5",
       reasoningEffort: "high" as const,
@@ -170,6 +188,7 @@ const seedKitchenSink = async ({ db, memberId, organizationId }: AgentSeedContex
   await db.memberAgentConversationEvent.createMany({
     data: timeline.map((entry) => eventRow(KITCHEN_SINK_CONVERSATION_ID, entry)),
   });
+  await insertTranscriptRows({ tx: db, rows: replies.map(({ rows }) => rows) });
 
   await db.memberAgentConversationMessageFeedback.createMany({
     data: FEEDBACK.map(({ variantIndex, rating, reason }) => ({
@@ -206,6 +225,16 @@ const seedPendingConversation = async (
 ) => {
   const askedAt = BASE_MS + 30 * STEP_MS;
   const answeredAt = askedAt + 20_000;
+  const replyEvent = eventRow(options.id, {
+    at: answeredAt,
+    assistantMessageId: options.assistantMessageId,
+  });
+  const rows = transcriptRows({
+    conversationId: options.id,
+    parentEvent: replyEvent,
+    message: options.message,
+    settled: true,
+  });
 
   await db.memberAgentConversation.create({
     data: {
@@ -240,7 +269,11 @@ const seedPendingConversation = async (
       id: options.assistantMessageId,
       conversationId: options.id,
       triggeredById: memberId,
-      message: options.message,
+      ...transcriptMessageData({
+        message: options.message,
+        rows,
+        seededAt: new Date(answeredAt),
+      }),
       modelProvider: "AnthropicClaudeCode",
       modelId: "claude-opus-4-5",
       createdAt: new Date(answeredAt),
@@ -248,11 +281,9 @@ const seedPendingConversation = async (
   });
 
   await db.memberAgentConversationEvent.createMany({
-    data: [
-      eventRow(options.id, { at: askedAt, userMessageId: options.promptId }),
-      eventRow(options.id, { at: answeredAt, assistantMessageId: options.assistantMessageId }),
-    ],
+    data: [eventRow(options.id, { at: askedAt, userMessageId: options.promptId }), replyEvent],
   });
+  await insertTranscriptRows({ tx: db, rows: [rows] });
 };
 
 interface SeedAgentConversationsOptions {

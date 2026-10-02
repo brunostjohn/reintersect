@@ -1,20 +1,43 @@
-import type { Chat } from "@ai-sdk/svelte";
-import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import type { ComponentProps } from "svelte";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  AgentEventRow,
+  AssistantMessageRow,
+  MessageReaction,
+} from "$lib/components/agents/model";
+import type { TurnView } from "$lib/components/agents/turns";
+import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssistantMessageActions from "$lib/components/agents/messages/AssistantMessageActions.svelte";
+import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 
-vi.mock("$lib/components/zero", () => ({ useZero: () => ({ mutate: vi.fn() }) }));
+const mocks = vi.hoisted(() => ({
+  zero: { current: null as { run: (...args: unknown[]) => Promise<unknown> } | null },
+  copyTextToClipboard: vi.fn((_text: string) => Promise.resolve()),
+}));
+
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({
+    mutate: vi.fn(),
+    get current() {
+      return mocks.zero.current;
+    },
+  }),
+}));
+
+vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: vi.fn() }));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
+  copyTextToClipboard: mocks.copyTextToClipboard,
   useIsPhone: () => ({ current: false }),
 }));
 
 vi.mock("@reintersect/zero", () => ({
+  getAgentTurnTextSegmentsQuery: (args: unknown) => ({ query: "turnTextSegments", args }),
   mutators: {
     ai: {
       addMessageReaction: (args: unknown) => ({ mutator: "ai.addMessageReaction", args }),
@@ -28,82 +51,102 @@ const feedbackApi = {
   set: vi.fn(() => Promise.resolve()),
 };
 
-const failedMessage = {
-  id: "assistant-1",
-  role: "assistant",
-  parts: [
-    { type: "step-start" },
-    {
-      type: "data-agentError",
-      id: "agent-error",
-      data: {
-        kind: "provider-overloaded",
-        phase: "failed",
-        provider: "AnthropicClaudeCode",
-        title: "Anthropic is overloaded",
-        retryable: true,
-      },
-    },
-  ],
-} as unknown as AgentUIMessage;
+const SETTLED_SUMMARY = {
+  partCount: 2,
+  stepCount: 1,
+  lastSegment: {
+    anchor: 1,
+    kind: "error",
+    complete: true,
+    firstStepIndex: 0,
+    lastStepIndex: 0,
+    summary: null,
+  },
+  chainCount: 1,
+  pendingClientTools: [],
+  citations: [],
+  latestActivity: null,
+  inlineAttachmentIds: [],
+  fileChangeFingerprints: [],
+} as unknown as TranscriptSummary;
 
-const readyChat = { status: "ready" } as unknown as Chat<AgentUIMessage>;
+const PLACEHOLDER_SUMMARY = {
+  ...SETTLED_SUMMARY,
+  partCount: 1,
+  lastSegment: {
+    anchor: 0,
+    kind: "chain",
+    complete: false,
+    firstStepIndex: 0,
+    lastStepIndex: 0,
+    summary: { chainOrdinal: 0 },
+  },
+} as unknown as TranscriptSummary;
 
-const placeholderMessage = {
-  id: "assistant-3",
-  role: "assistant",
-  parts: [{ type: "step-start" }],
-} as unknown as AgentUIMessage;
-
-const connectionPrompt = (state: "input-available" | "output-available") =>
-  ({
-    id: "assistant-2",
-    role: "assistant",
-    parts: [
-      { type: "step-start" },
-      {
-        type: "tool-createConnection",
-        toolCallId: "connect-1",
-        state,
-        input: { toolkitSlug: "gmail", purpose: "read your mail" },
-        ...(state === "output-available" && {
-          output: { toolkitSlug: "gmail", outcome: "cancelled" },
-        }),
-      },
-    ],
-  }) as unknown as AgentUIMessage;
+const AWAITING_SUMMARY: TranscriptSummary = {
+  ...SETTLED_SUMMARY,
+  pendingClientTools: [{ toolCallId: "connect-1", type: "tool-createConnection", input: {} }],
+};
 
 interface RenderActionsOptions {
-  message?: AgentUIMessage;
-  meta?: Record<string, unknown>;
-  isLastMessage?: boolean;
+  summary?: TranscriptSummary;
+  isLatest?: boolean;
   isLastAssistantMessage?: boolean;
+  settled?: boolean;
   turnSettled?: boolean;
   latestTurnCompacted?: boolean;
   onRegenerate?: (assistantMessageId: string) => void;
   conversationId?: string;
   reactionsEnabled?: boolean;
+  feedback?: { id: string; rating: "Up" | "Down"; reason: string | null };
+  reactions?: MessageReaction[];
+  loadedRows?: readonly AgentEventRow[];
 }
 
-const renderActions = ({
-  message = failedMessage,
-  meta,
-  isLastMessage = true,
-  isLastAssistantMessage = true,
-  turnSettled = true,
-  latestTurnCompacted = false,
-  onRegenerate = vi.fn(),
-  conversationId,
-  reactionsEnabled = false,
-}: RenderActionsOptions) =>
-  render(AssistantMessageActions, {
+const messageFixture = ({ feedback, reactions }: RenderActionsOptions): AssistantMessageRow => ({
+  id: "assistant-1",
+  message: {},
+  createdAt: 0,
+  feedback: feedback === undefined ? [] : [feedback],
+  reactions,
+});
+
+const turnFixture = ({ isLatest = true, settled = true }: RenderActionsOptions): TurnView => ({
+  messageId: "assistant-1",
+  isLatest,
+  turnActive: !settled,
+  chainsActive: !settled,
+  settled,
+  continuesBelow: false,
+  message: undefined,
+  summary: undefined,
+  timing: undefined,
+  startedAt: undefined,
+  revealPending: false,
+  streaming: false,
+  citations: new Map(),
+  inlineAttachmentIds: new Set(),
+  attachments: [],
+  liveItems: () => [],
+  openChainPatch: () => undefined,
+  line: () => DEFAULT_WORKING_LINE,
+});
+
+const renderActions = (options: RenderActionsOptions) => {
+  const {
+    isLastAssistantMessage = true,
+    turnSettled = true,
+    latestTurnCompacted = false,
+    onRegenerate = vi.fn(),
+    conversationId,
+    reactionsEnabled = false,
+    loadedRows,
+  } = options;
+
+  return render(AssistantMessageActions, {
     props: {
       core: {
-        session: { chat: readyChat },
-        tail: {
-          lastRenderedMessage: isLastMessage ? message : undefined,
-          lastAssistantMessageId: isLastAssistantMessage ? message.id : undefined,
-        },
+        turns: { lastAssistantMessageId: isLastAssistantMessage ? "assistant-1" : "assistant-2" },
         turnSettled,
         latestTurnCompacted,
         feedbackApi,
@@ -111,15 +154,24 @@ const renderActions = ({
         conversationId,
         reactionsEnabled,
       },
-      message,
-      meta,
+      turn: turnFixture(options),
+      message: messageFixture(options),
+      summary: options.summary ?? SETTLED_SUMMARY,
+      controller: loadedRows === undefined ? undefined : { loadedRows },
     } as unknown as ComponentProps<typeof AssistantMessageActions>,
   });
+};
 
 beforeEach(() => {
   cleanup();
   feedbackApi.clear.mockClear();
   feedbackApi.set.mockClear();
+  mocks.copyTextToClipboard.mockClear();
+  mocks.zero.current = null;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("AssistantMessageActions", () => {
@@ -133,21 +185,15 @@ describe("AssistantMessageActions", () => {
     expect(onRegenerate).toHaveBeenCalledWith("assistant-1");
   });
 
-  it("stays available on a message that ended in an error", () => {
-    renderActions({});
-
-    expect(screen.getByRole("button", { name: "Regenerate" })).toBeTruthy();
-  });
-
   it("offers regenerate only on the last assistant message", () => {
-    renderActions({ isLastAssistantMessage: false, isLastMessage: false });
+    renderActions({ isLastAssistantMessage: false, isLatest: false });
 
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
   });
 
   it("withholds regenerate until the turn has settled", () => {
-    renderActions({ turnSettled: false });
+    renderActions({ turnSettled: false, settled: false });
 
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
   });
@@ -156,19 +202,28 @@ describe("AssistantMessageActions", () => {
     renderActions({ latestTurnCompacted: true });
 
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
+  });
+
+  it("hides and disables itself while the turn is still running", () => {
+    const { container } = renderActions({ turnSettled: false, settled: false });
+
+    expect(container.firstElementChild?.hasAttribute("inert")).toBe(true);
+    expect(container.firstElementChild?.className).toContain("pointer-events-none");
   });
 
   it("stays out of the way while a client tool waits on the user", () => {
-    const { container } = renderActions({ message: connectionPrompt("input-available") });
+    const { container } = renderActions({ summary: AWAITING_SUMMARY });
 
     expect(container.firstElementChild?.className).toContain("pointer-events-none");
     expect(container.firstElementChild?.className).toContain("group-hover:opacity-0");
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
   });
 
-  it("comes back once the user cancels the prompt", () => {
-    const { container } = renderActions({ message: connectionPrompt("output-available") });
+  it("stays visible on the latest settled reply", () => {
+    const { container } = renderActions({});
 
+    expect(container.firstElementChild?.hasAttribute("inert")).toBe(false);
     expect(container.firstElementChild?.className).not.toContain("pointer-events-none");
     expect(container.firstElementChild?.className).toContain("opacity-100");
   });
@@ -188,14 +243,7 @@ describe("AssistantMessageActions", () => {
   });
 
   it("clears an existing vote when its thumb is pressed again", async () => {
-    renderActions({
-      meta: {
-        createdAt: 0,
-        eventId: "event-1",
-        feedback: { id: "feedback-1", rating: "Up", reason: null },
-        sortPath: "event-1",
-      },
-    });
+    renderActions({ feedback: { id: "feedback-1", rating: "Up", reason: null } });
 
     const like = screen.getByRole("button", { name: "Like" });
     expect(like.getAttribute("aria-pressed")).toBe("true");
@@ -207,7 +255,7 @@ describe("AssistantMessageActions", () => {
   });
 
   it("holds the dislike until the reason panel closes, and keeps the row visible meanwhile", async () => {
-    const { container } = renderActions({ isLastMessage: false, isLastAssistantMessage: false });
+    const { container } = renderActions({ isLastAssistantMessage: false, isLatest: false });
 
     await fireEvent.click(screen.getByRole("button", { name: "Dislike" }));
 
@@ -224,12 +272,88 @@ describe("AssistantMessageActions", () => {
   });
 });
 
-describe("AssistantMessageActions add-reaction trigger", () => {
-  const reactionProps = {
-    reactionsEnabled: true,
-    conversationId: "convo-1",
-    meta: { createdAt: 0, eventId: "event-1", sortPath: "event-1" },
+describe("AssistantMessageActions copy", () => {
+  const segmentRow = (anchor: number, kind: "text" | "footer", text?: string): AgentEventRow => ({
+    id: `segment${anchor}`,
+    sortPath: `01JA${anchor}`,
+    parentId: "headevent",
+    assistantSegmentId: `segment${anchor}`,
+    assistantSegment: {
+      id: `segment${anchor}`,
+      conversationId: "convo-1",
+      assistantMessageId: "assistant-1",
+      anchor,
+      kind,
+      complete: true,
+      firstStepIndex: 0,
+      lastStepIndex: 0,
+      part: text === undefined ? null : { type: "text", text },
+      summary: null,
+    },
+  });
+
+  const LOADED_TURN: readonly AgentEventRow[] = [
+    {
+      id: "headevent",
+      sortPath: "01JA",
+      parentId: null,
+      assistantMessage: { id: "assistant-1", message: {}, createdAt: 0 },
+    },
+    segmentRow(1, "text", "First."),
+    segmentRow(2, "text", "Second."),
+    segmentRow(TRANSCRIPT_FOOTER_ANCHOR, "footer"),
+  ];
+
+  const stalledZero = () => {
+    const run = vi.fn((..._args: unknown[]) => new Promise<unknown>(() => undefined));
+    mocks.zero.current = { run };
+
+    return run;
   };
+
+  const copyButton = () => screen.getByRole("button", { name: "Copy reply" });
+
+  it("copies a loaded turn's text at once without waiting on Zero", async () => {
+    const run = stalledZero();
+
+    renderActions({ conversationId: "convo-1", loadedRows: LOADED_TURN });
+    await fireEvent.click(copyButton());
+
+    await waitFor(() =>
+      expect(mocks.copyTextToClipboard).toHaveBeenCalledWith("First.\n\nSecond."),
+    );
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting on a stalled Zero, announces the failure, and accepts the next press", async () => {
+    vi.useFakeTimers();
+    const run = stalledZero();
+
+    renderActions({ conversationId: "convo-1" });
+    await fireEvent.click(copyButton());
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(copyButton().getAttribute("aria-busy")).toBe("true");
+    expect(run).toHaveBeenCalledWith(
+      { query: "turnTextSegments", args: { conversationId: "convo-1", messageId: "assistant-1" } },
+      { type: "complete" },
+    );
+
+    await vi.advanceTimersByTimeAsync(3300);
+
+    expect(copyButton().hasAttribute("aria-busy")).toBe(false);
+    expect(copyButton().querySelector("[aria-live]")?.textContent).toBe("Copy failed. Try again.");
+    expect(mocks.copyTextToClipboard).not.toHaveBeenCalled();
+
+    await fireEvent.click(copyButton());
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("AssistantMessageActions add-reaction trigger", () => {
+  const reactionProps = { reactionsEnabled: true, conversationId: "convo-1" };
 
   it("offers add-reaction when the conversation is shared and the message has no reactions", () => {
     renderActions(reactionProps);
@@ -238,10 +362,7 @@ describe("AssistantMessageActions add-reaction trigger", () => {
   });
 
   it("yields to the pill row once reactions exist", () => {
-    renderActions({
-      ...reactionProps,
-      meta: { ...reactionProps.meta, reactions: [{ id: "r1", emoji: "🎉" }] },
-    });
+    renderActions({ ...reactionProps, reactions: [{ id: "r1", emoji: "🎉" }] });
 
     expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
   });
@@ -258,7 +379,9 @@ describe("AssistantMessageActions add-reaction trigger", () => {
     const addReaction = screen.getByRole("button", { name: "Add reaction" });
 
     expect(addReaction.className).not.toContain("rounded-full");
-    expect(addReaction.className).toBe(screen.getByRole("button", { name: "Copy" }).className);
+    expect(addReaction.className).toBe(
+      screen.getByRole("button", { name: "Copy reply" }).className,
+    );
   });
 });
 
@@ -269,8 +392,8 @@ describe("AssistantMessageActions on touch", () => {
     expect(container.firstElementChild?.className).toContain("[@media(hover:none)]:opacity-100");
   });
 
-  it("stays suppressed on a placeholder row where hover does not exist", () => {
-    const { container } = renderActions({ message: placeholderMessage });
+  it("stays suppressed on a placeholder turn where hover does not exist", () => {
+    const { container } = renderActions({ summary: PLACEHOLDER_SUMMARY });
 
     expect(container.firstElementChild?.className).toContain("[@media(hover:none)]:opacity-0");
   });

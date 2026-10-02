@@ -22,13 +22,14 @@
     useIsPhone,
   } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
+  import { untrack } from "svelte";
   import { useRichContentActions } from "#svelte/richContentActions.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import LanguageSelect from "./LanguageSelect.svelte";
 
   const CODE_BLOCK_WRAP_STORAGE_KEY = "reintersect.tiptap.codeBlock.wrap";
   const FILE_CONTROLS_REVEAL =
-    "md:max-w-0 md:opacity-0 md:group-hover/node-codeblock:max-w-48 md:group-hover/node-codeblock:opacity-100 md:group-focus-within/node-codeblock:max-w-48 md:group-focus-within/node-codeblock:opacity-100";
+    "md:max-w-0 md:translate-x-1 md:opacity-0 md:group-hover/node-codeblock:max-w-48 md:group-hover/node-codeblock:translate-x-0 md:group-hover/node-codeblock:opacity-100 md:group-focus-within/node-codeblock:max-w-48 md:group-focus-within/node-codeblock:translate-x-0 md:group-focus-within/node-codeblock:opacity-100";
 
   const readStoredWrapped = () => {
     try {
@@ -54,6 +55,8 @@
     onLanguageChange?: (language: string | null) => void;
     /** Keeps the block expanded regardless of local state (e.g. cursor inside in edit mode). */
     forceExpand?: boolean;
+    expanded?: boolean;
+    onExpandedChange?: (expanded: boolean) => void;
     file?: CodeBlockFileLabel;
     actions?: Snippet;
     children: Snippet;
@@ -65,6 +68,8 @@
     copyText,
     onLanguageChange,
     forceExpand = false,
+    expanded: controlledExpanded,
+    onExpandedChange,
     file,
     actions,
     children,
@@ -74,18 +79,24 @@
 
   let isHovering = $state(false);
   let wrapped = $state(readStoredWrapped());
-  let expanded = $state(false);
+  let localExpanded = $state(false);
   const isPhone = useIsPhone();
 
+  const expanded = $derived(controlledExpanded ?? localExpanded);
   const collapsible = $derived(lineCount > CODE_BLOCK_COLLAPSE_LINES);
   const collapsed = $derived(collapsible && !(expanded || forceExpand));
   const showCollapseToggle = $derived(collapsible && expanded && !forceExpand);
+
+  const setExpanded = (next: boolean) => {
+    localExpanded = next;
+    onExpandedChange?.(next);
+  };
 
   // Entering the block (cursor/selection in edit mode) latches it open: moving
   // the selection back out must not auto-collapse, only the Collapse pill does.
   $effect(() => {
     if (forceExpand) {
-      expanded = true;
+      untrack(() => setExpanded(true));
     }
   });
 
@@ -134,7 +145,7 @@
     if (target instanceof HTMLButtonElement) {
       target.blur();
     }
-    expanded = false;
+    setExpanded(false);
   };
 </script>
 
@@ -175,7 +186,7 @@
   >
     <div
       class={cn(
-        "shrink-0 overflow-hidden transition-[width,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+        "shrink-0 overflow-hidden transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
         showCollapseToggle
           ? "w-7 scale-100 opacity-100"
           : "pointer-events-none w-0 scale-90 opacity-0",
@@ -219,7 +230,7 @@
       class={cn(
         "flex shrink-0 flex-row items-center gap-0.5",
         file &&
-          `overflow-hidden transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${FILE_CONTROLS_REVEAL}`,
+          `overflow-hidden transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${FILE_CONTROLS_REVEAL}`,
       )}
     >
       {#if interactive.current}
@@ -266,7 +277,7 @@
     onmousedown={() => {
       // Expanding on mouse down lets the same gesture continue into a text selection.
       if (collapsed) {
-        expanded = true;
+        setExpanded(true);
       }
     }}
   >
@@ -294,7 +305,7 @@
         aria-label={collapsed
           ? m.editor_code_block_expand_label({ count: lineCount })
           : m.editor_code_block_collapse_label()}
-        onclick={() => (expanded = collapsed)}
+        onclick={() => setExpanded(collapsed)}
       >
         {#if collapsed}
           <ChevronDown class="size-3.5" />

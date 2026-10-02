@@ -1,7 +1,13 @@
 import { flushSync } from "svelte";
 import { InputSensors } from "./inputSensors.svelte";
 import { isIOSWebKit } from "./platform";
-import { recordedScrollTo, type ScrollWriteLedger } from "./scrollWriteLedger";
+import {
+  recordedScrollTo,
+  SCROLL_WRITE_TOLERANCE_PX,
+  type ScrollWriteLedger,
+} from "./scrollWriteLedger";
+
+const IOS_MOTION_QUIET_MS = 1000;
 
 export interface GestureHoldOptions {
   element: () => Element | null;
@@ -28,7 +34,8 @@ export class GestureHold {
       if (element === null || !this.#enabled) return;
 
       this.#ios = isIOSWebKit();
-      const sensors = new InputSensors();
+      const ledger = options.ledger();
+      const sensors = new InputSensors(this.#ios ? { motionQuietMs: IOS_MOTION_QUIET_MS } : {});
       const detachSensors = sensors.attach(element);
       const unsubscribe = sensors.subscribe((event) => {
         if (event.type === "input" && event.kind === "touch" && this.#ios) {
@@ -38,7 +45,16 @@ export class GestureHold {
 
         this.#release(element);
       });
-      const uninstallCapture = options.ledger().installCapture((delta) => {
+      const observed = { offset: element.scrollTop };
+      const unsubscribeLedger = ledger.subscribe((kind, offset) => {
+        const moved = offset !== observed.offset;
+        observed.offset = offset;
+        if (!this.#ios || kind !== "user" || !moved || sensors.kind !== null) return;
+
+        const reach = element.scrollHeight - element.clientHeight - SCROLL_WRITE_TOLERANCE_PX;
+        if (offset < reach) this.#holding = true;
+      });
+      const uninstallCapture = ledger.installCapture((delta) => {
         if (!this.#holding) return false;
 
         this.absorb(delta);
@@ -47,6 +63,7 @@ export class GestureHold {
 
       return () => {
         uninstallCapture();
+        unsubscribeLedger();
         unsubscribe();
         detachSensors();
         this.#release(element);
@@ -83,12 +100,9 @@ export class GestureHold {
     const pending = this.#shift;
     if (pending === 0) return;
 
+    const offset = element.scrollTop;
     this.#shift = 0;
     flushSync();
-    recordedScrollTo({
-      ledger: this.#options.ledger(),
-      element,
-      target: element.scrollTop + pending,
-    });
+    recordedScrollTo({ ledger: this.#options.ledger(), element, target: offset + pending });
   }
 }

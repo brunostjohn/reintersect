@@ -1,4 +1,5 @@
 // i18n-ignore-file: story fixture content standing in for agent-authored run data
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
 
 export type RunStoryState =
@@ -39,16 +40,16 @@ export const RUN_STORY_LONG_OUTCOME =
 const RUN_DURATION_MS = 41_000;
 
 interface StoryMessageOptions {
-  parts: unknown[];
+  summary: Partial<TranscriptSummary>;
   now: number;
   finished?: boolean;
 }
 
-const message = ({ parts, now, finished = true }: StoryMessageOptions) => ({
+const message = ({ summary, now, finished = true }: StoryMessageOptions) => ({
   message: {
     id: "agentreplyrunstorymessage",
     role: "assistant",
-    parts,
+    parts: [],
     metadata: {
       timing: {
         startedAt: now - RUN_DURATION_MS,
@@ -57,14 +58,26 @@ const message = ({ parts, now, finished = true }: StoryMessageOptions) => ({
       },
     },
   },
+  transcriptSummary: {
+    partCount: 2,
+    stepCount: 1,
+    lastSegment: null,
+    chainCount: 1,
+    pendingClientTools: [],
+    outcome: null,
+    latestProgress: null,
+    latestActivity: null,
+    citations: [],
+    inlineAttachmentIds: [],
+    fileChangeFingerprints: [],
+    facts: { toolCalls: [], connectedSlugs: [], questionCount: 0 },
+    lastText: null,
+    ...summary,
+  } satisfies TranscriptSummary,
 });
 
-const outcomePart = (summary: string) => ({
-  type: "tool-TaskComplete",
-  toolCallId: "agentreplyrunstorycomplete",
-  state: "output-available",
-  input: { summary },
-  output: {},
+const outcome = (sentence: string) => ({
+  outcome: { anchor: 1, kind: "complete" as const, sentence },
 });
 
 const row = (now: number, overrides: Record<string, unknown>) => ({
@@ -92,7 +105,7 @@ const row = (now: number, overrides: Record<string, unknown>) => ({
   ongoingStreamId: null,
   generationRequestedAt: null,
   hasError: false,
-  assistantMessages: [message({ parts: [outcomePart(RUN_STORY_OUTCOME)], now })],
+  assistantMessages: [message({ summary: outcome(RUN_STORY_OUTCOME), now })],
   ...overrides,
 });
 
@@ -109,14 +122,7 @@ const runRow = (state: RunStoryState, now: number) => {
         ongoingStreamId: "agentreplyrunstorystream",
         assistantMessages: [
           message({
-            parts: [
-              {
-                type: "tool-ReportProgress",
-                toolCallId: "agentreplyrunstoryprogress",
-                state: "input-available",
-                input: { update: RUN_STORY_PROGRESS },
-              },
-            ],
+            summary: { latestProgress: { anchor: 1, update: RUN_STORY_PROGRESS } },
             now,
             finished: false,
           }),
@@ -126,14 +132,15 @@ const runRow = (state: RunStoryState, now: number) => {
       return row(now, {
         assistantMessages: [
           message({
-            parts: [
-              {
-                type: "tool-multiChoice",
-                toolCallId: "agentreplyrunstoryquestion",
-                state: "input-available",
-                input: { questions: [{ title: RUN_STORY_QUESTION, options: [] }] },
-              },
-            ],
+            summary: {
+              pendingClientTools: [
+                {
+                  toolCallId: "agentreplyrunstoryquestion",
+                  type: "tool-multiChoice",
+                  input: { questions: [{ title: RUN_STORY_QUESTION, replies: [] }] },
+                },
+              ],
+            },
             now,
           }),
         ],
@@ -141,12 +148,12 @@ const runRow = (state: RunStoryState, now: number) => {
     case "settled":
       return row(now, {});
     case "failed":
-      return row(now, { hasError: true, assistantMessages: [message({ parts: [], now })] });
+      return row(now, { hasError: true, assistantMessages: [message({ summary: {}, now })] });
     case "longTitle":
       return row(now, { title: `Execute: ${RUN_STORY_LONG_TITLE}` });
     case "longOutcome":
       return row(now, {
-        assistantMessages: [message({ parts: [outcomePart(RUN_STORY_LONG_OUTCOME)], now })],
+        assistantMessages: [message({ summary: outcome(RUN_STORY_LONG_OUTCOME), now })],
       });
     case "postUnavailable":
       return row(now, { initiatedFromPost: undefined });

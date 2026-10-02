@@ -1,7 +1,12 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import {
+  foldAssistantTranscript,
+  summarizeTranscript,
+} from "@reintersect/database/agentTranscript";
 import { agentConversationViewingRedisKey, NotificationKeys } from "@reintersect/effect/schema";
 import { RedisClientService as RedisClient } from "@reintersect/effect/services";
 import {
@@ -50,6 +55,13 @@ const completedMessage = messageWithParts([
   outcomePart("tool-TaskComplete", { summary: "Filed   three Linear issues." }),
 ]);
 
+interface StoredReply {
+  readonly parts: ReadonlyArray<unknown>;
+}
+
+const transcriptSummaryOf = ({ parts }: StoredReply) =>
+  summarizeTranscript({ fold: foldAssistantTranscript(parts as ReadonlyArray<TranscriptPart>) });
+
 interface CreatedNotificationRow {
   readonly memberId: string;
   readonly subject: string;
@@ -64,7 +76,7 @@ const makeCreateManyAndReturn = () =>
 
 interface PrismaLayerOptions {
   readonly conversation?: unknown;
-  readonly message?: unknown;
+  readonly message?: StoredReply | null;
   readonly triggeredById?: string | null;
   readonly mutes?: ReadonlyArray<{ memberId: string }>;
   readonly existingNotifications?: ReadonlyArray<{ memberId: string }>;
@@ -94,7 +106,16 @@ const makePrismaLayer = ({
     },
     memberAgentConversationEvent: {
       findFirst: () =>
-        Effect.succeed(message === null ? null : { assistantMessage: { message, triggeredById } }),
+        Effect.succeed(
+          message === null
+            ? null
+            : {
+                assistantMessage: {
+                  transcriptSummary: transcriptSummaryOf(message),
+                  triggeredById,
+                },
+              },
+        ),
     },
     memberAgentConversationMute: { findMany: () => Effect.succeed(mutes) },
     member: { findMany: () => Effect.succeed([]) },

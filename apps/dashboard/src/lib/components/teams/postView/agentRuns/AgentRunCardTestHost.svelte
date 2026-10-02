@@ -9,9 +9,10 @@
     run: ExecuteRun;
     onDelete?: (conversationId: string) => void;
     surface?: "post" | "reply";
+    live?: boolean;
   }
 
-  const { run, onDelete = () => undefined, surface }: Props = $props();
+  const { run, onDelete = () => undefined, surface, live }: Props = $props();
 
   setContext(ZERO_CONTEXT_KEY, {
     current: {
@@ -21,5 +22,5 @@
 </script>
 
 <Tooltip.Provider>
-  <AgentRunCard {run} postId="post-1" teamId="team-1" {onDelete} {surface} />
+  <AgentRunCard {run} postId="post-1" teamId="team-1" {onDelete} {surface} {live} />
 </Tooltip.Provider>

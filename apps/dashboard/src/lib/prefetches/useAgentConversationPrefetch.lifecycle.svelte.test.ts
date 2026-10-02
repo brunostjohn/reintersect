@@ -1,4 +1,4 @@
-import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect/zero";
+import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { expect, test, vi } from "vitest";
@@ -33,10 +33,13 @@ test("releases real preload handles on exit, target changes, downgrade, and unmo
     expect(preload).not.toHaveBeenCalled();
     link.dispatchEvent(new Event("pointerenter"));
     flushSync();
+    const open = getAgentConversationOpenQueries({ conversationId: state.id });
     expect(preload.mock.calls).toEqual([
-      [queries.ai.conversation({ id: state.id }), { ttl: "2m" }],
-      [getInitialAgentConversationEventPageQuery({ conversationId: state.id }), { ttl: "2m" }],
-      [queries.ai.queuedMessages({ conversationId: state.id }), { ttl: "2m" }],
+      [open.conversation, { ttl: "2m" }],
+      [open.rootMessages, { ttl: "2m" }],
+      [open.firstEventPage, { ttl: "2m" }],
+      [open.queuedMessages, { ttl: "2m" }],
+      [open.panelTabs, { ttl: "2m" }],
     ]);
 
     link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
@@ -53,12 +56,12 @@ test("releases real preload handles on exit, target changes, downgrade, and unmo
 
     link.dispatchEvent(new Event("pointerenter"));
     flushSync();
-    expect(preload).toHaveBeenCalledTimes(6);
+    expect(preload).toHaveBeenCalledTimes(10);
     state.id = "conversation-b";
     flushSync();
-    expect(preload).toHaveBeenCalledTimes(9);
+    expect(preload).toHaveBeenCalledTimes(15);
     expect(
-      preload.mock.results.slice(0, 6).every(({ value }) => value.cleanup.mock.calls.length === 1),
+      preload.mock.results.slice(0, 10).every(({ value }) => value.cleanup.mock.calls.length === 1),
     ).toBe(true);
 
     state.enabled = false;
@@ -68,7 +71,7 @@ test("releases real preload handles on exit, target changes, downgrade, and unmo
     );
     state.enabled = true;
     flushSync();
-    expect(preload).toHaveBeenCalledTimes(12);
+    expect(preload).toHaveBeenCalledTimes(20);
   } finally {
     await unmount(component);
     target.remove();
@@ -78,7 +81,7 @@ test("releases real preload handles on exit, target changes, downgrade, and unmo
   );
   for (const { value } of preload.mock.results) value.completion.resolve();
   await Promise.resolve();
-  expect(preload).toHaveBeenCalledTimes(12);
+  expect(preload).toHaveBeenCalledTimes(20);
 });
 
 test("ignores touch hover and can warm again after remount", async () => {
@@ -92,7 +95,7 @@ test("ignores touch hover and can warm again after remount", async () => {
       expect(preload).not.toHaveBeenCalled();
       link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       flushSync();
-      expect(preload).toHaveBeenCalledTimes(3);
+      expect(preload).toHaveBeenCalledTimes(5);
     } finally {
       await unmount(component);
       target.remove();

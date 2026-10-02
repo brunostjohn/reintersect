@@ -74,8 +74,14 @@ const mountOpening = (permalink: string | null, restoreIndex?: number) => {
               savedAt: 1,
             },
       lander: { land: (request) => landings.push(request), cancel: () => {} },
-      centerTargetOf: (index) => index * 100,
-      offsetTargetOf: (index, offset) => index * 100 + offset,
+      centerTargetOf: (rowKey) => {
+        const index = run.indexOfKey(rowKey);
+        return index === undefined ? null : index * 100;
+      },
+      offsetTargetOf: (rowKey, offset) => {
+        const index = run.indexOfKey(rowKey);
+        return index === undefined ? null : index * 100 + offset;
+      },
       cancelLanding: () => {},
       land: () => {},
       landEnd: () => {},

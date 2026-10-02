@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CustomEmojiAdapter } from "@reintersect/tiptap-svelte";
+  import type { StreamdownProps } from "svelte-streamdown";
   import type { ComposerSend } from "$lib/components/agents/hooks/useComposerSend.svelte";
   import type { MessageAttachment } from "$lib/components/agents/model";
   import type { WebSearchSource } from "$lib/components/agents/parts/webSearchSources";
@@ -19,6 +20,8 @@
     citations?: ReadonlyMap<string, WebSearchSource>;
     attachments?: readonly MessageAttachment[];
     customEmoji?: CustomEmojiAdapter;
+    animation?: StreamdownProps["animation"];
+    streaming?: boolean;
   }
 
   const {
@@ -28,6 +31,8 @@
     citations,
     attachments,
     customEmoji,
+    animation,
+    streaming,
   }: Props = $props();
 
   setIsPhoneContext();
@@ -51,5 +56,5 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <AgentMarkdown {content} />
+  <AgentMarkdown {content} {animation} {streaming} />
 </QueryClientProvider>

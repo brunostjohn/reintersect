@@ -1,3 +1,4 @@
+import { agentTurnRows } from "$e2e/fixtures/agentTurns";
 import {
   AGENT_KITCHEN_SINK_URL,
   expect,
@@ -6,11 +7,13 @@ import {
   test,
 } from "$e2e/fixtures/virtualLists";
 
+const STEPS_VARIANT = "ltksdx10";
+
 const CHECKS: { variant: string; probe: string }[] = [
   { variant: "ltksdx01", probe: "text=paused" },
   { variant: "ltksdx02", probe: "kbd" },
   { variant: "ltksdx05", probe: "text=Rotate the key first" },
-  { variant: "ltksdx10", probe: "text=Create the branch" },
+  { variant: STEPS_VARIANT, probe: "text=Create the branch" },
   { variant: "ltksdx11", probe: "text=-18%" },
   { variant: "ltksdx12", probe: '[role="tab"]' },
   { variant: "ltksdx13", probe: "text=Draft a reply to the reporter" },
@@ -36,11 +39,11 @@ test("renders every mdx catalog variant without an error boundary", async ({ vir
 });
 
 test("steps render exactly one marker per step", async ({ virtualPage }) => {
-  await virtualPage.goto(`${AGENT_KITCHEN_SINK_URL}#agent-ltksdx10`, { waitUntil: "load" });
+  await virtualPage.goto(`${AGENT_KITCHEN_SINK_URL}#agent-${STEPS_VARIANT}`, { waitUntil: "load" });
   await settleSurface(virtualPage);
 
-  const stepsRow = virtualPage
-    .locator("[data-permalink-ring]", { hasText: "Create the branch" })
+  const stepsRow = agentTurnRows(virtualPage, STEPS_VARIANT)
+    .filter({ hasText: "Create the branch" })
     .first();
 
   await expect(stepsRow.locator("ol > li")).toHaveCount(3);

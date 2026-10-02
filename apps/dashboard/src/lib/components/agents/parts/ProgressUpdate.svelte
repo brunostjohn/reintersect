@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { Chat } from "@ai-sdk/svelte";
-  import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
   import type { ProgressUpdatePart } from "$lib/components/agents/messages/executeParts";
+  import type { TurnView } from "$lib/components/agents/turns";
   import { untrack } from "svelte";
   import { AgentMarkdown } from "$lib/components/agents/mdx";
   import { progressUpdateText } from "$lib/components/agents/messages/executeParts";
@@ -9,19 +8,19 @@
 
   interface Props {
     part: ProgressUpdatePart;
-    chat: Chat<AgentUIMessage>;
-    renderedFrom: "chat" | "zero";
+    turn: Pick<TurnView, "streaming">;
   }
 
-  const { part, chat, renderedFrom }: Props = $props();
+  const { part, turn }: Props = $props();
 
+  const streaming = $derived(turn.streaming && part.state === "input-streaming");
   const animation = untrack(() => ({
-    animateOnMount: renderedFrom !== "zero" && chat.status === "streaming",
+    animateOnMount: streaming,
     type: "fade" as const,
-    enabled: renderedFrom !== "zero",
+    enabled: turn.streaming,
   }));
 </script>
 
 <div {...testIdProps("agentProgressUpdate")}>
-  <AgentMarkdown content={progressUpdateText(part)} {animation} />
+  <AgentMarkdown content={progressUpdateText(part)} {animation} {streaming} />
 </div>

@@ -130,8 +130,10 @@ Zero maintains derived views incrementally. When a source row changes, only the 
   `pointerenter` or `focusin`.
 - `AgentPrefetches.svelte` — the initial sidebar conversations page, `ai.modelProviders`, and the
   `available-models` RPC through TanStack. It does not preload individual transcripts.
-- `useAgentConversationPrefetch` — conversation details, the canonical initial event page,
-  queued messages, and an optional origin post. Notification targets reuse it with a one-minute TTL.
+- `useAgentConversationPrefetch` — every member of `getAgentConversationOpenQueries`: the
+  conversation, the root messages window, the initial event page, queued messages, panel tabs, and,
+  when the caller passes the row as `origin`, the started-from post and copied-from conversation.
+  Notification targets reuse it with a one-minute TTL.
 - `useAgentConversationPrefetchIntent` — the same query owner with a two-minute TTL and an
   attachment returned as `intent`, used as `{@attach prefetch.intent}` on conversation links.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.

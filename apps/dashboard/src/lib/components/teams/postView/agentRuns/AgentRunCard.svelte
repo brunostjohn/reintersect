@@ -45,7 +45,7 @@
 
   const prefetch = useAgentConversationPrefetchIntent(() => ({
     id: run.id,
-    originPostId: postId,
+    origin: run,
     enabled: live,
   }));
   const activity = useAgentRunActivity(() => run, { live: () => live });
@@ -103,11 +103,7 @@
       {@attach live ? prefetch.intent : undefined}
       {...testIdProps("agentRunCard")}
     >
-      <AgentAvatar
-        conversationId={run.id}
-        isGenerating={activity.turnActive}
-        class="size-7 shrink-0"
-      />
+      <AgentAvatar conversationId={run.id} class="size-7 shrink-0" />
 
       {#if ProviderIcon}
         <ProviderIcon

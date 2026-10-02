@@ -2,6 +2,7 @@ import type { ModelMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Effect, Fiber, Layer, Schema, TestClock } from "effect";
@@ -57,16 +58,33 @@ const pendingQuestion = {
   ],
 } as unknown as AgentUIMessage;
 
-const assistantEvent = (message: AgentUIMessage) => ({
-  id: "event-1",
-  sortPath: "event-1",
-  userMessageId: null,
-  userMessage: null,
-  assistantMessageId: message.id,
-  assistantMessage: { id: message.id, message },
-  systemEventId: null,
-  systemEvent: null,
-});
+const assistantEvent = (message: AgentUIMessage) => {
+  const { segments, items, details } = transcriptRows({
+    conversationId: CHAT_ID,
+    parentEvent: { id: "event-1", sortPath: "event-1" },
+    message,
+    settled: true,
+  });
+
+  return {
+    id: "event-1",
+    sortPath: "event-1",
+    userMessageId: null,
+    userMessage: null,
+    assistantMessageId: message.id,
+    assistantMessage: {
+      id: message.id,
+      message: { ...message, parts: [] },
+      segments,
+      items: items.map((item) => ({
+        ...item,
+        detail: details.find(({ itemId }) => itemId === item.id) ?? null,
+      })),
+    },
+    systemEventId: null,
+    systemEvent: null,
+  };
+};
 
 interface FixtureOptions {
   readonly status?: "pending" | "done";
@@ -76,6 +94,7 @@ interface FixtureOptions {
 const makeFixture = ({ status = "pending", events = [userEvent] }: FixtureOptions = {}) => {
   const completions = vi.fn();
   const abandons = vi.fn();
+  const windowReads = vi.fn();
 
   const prisma = Layer.succeed(PrismaService, {
     $transaction: (effect: Effect.Effect<unknown>) => effect,
@@ -111,7 +130,11 @@ const makeFixture = ({ status = "pending", events = [userEvent] }: FixtureOption
     },
     memberAgentConversationEvent: {
       findFirst: () => Effect.succeed(null),
-      findMany: () => Effect.succeed(events),
+      findMany: (args: { where: unknown }) => {
+        windowReads(args.where);
+
+        return Effect.succeed(events);
+      },
       deleteMany: () => Effect.succeed({ count: 1 }),
     },
   } as never);
@@ -120,7 +143,7 @@ const makeFixture = ({ status = "pending", events = [userEvent] }: FixtureOption
     Layer.provideMerge(Layer.mergeAll(prisma, AiObservabilityTestLayer)),
   );
 
-  return { layer, completions, abandons };
+  return { layer, completions, abandons, windowReads };
 };
 
 interface RunOverrides {
@@ -179,6 +202,22 @@ describe("compactConversation", () => {
       expect(JSON.stringify(trace?.properties)).toContain('"compaction_trigger":"manual"');
       expect(span?.properties?.$ai_trace_id).toBe(SYSTEM_EVENT_ID);
       expect(JSON.stringify(span?.properties)).toContain('"compacted":true');
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("reads only top-level events before the pending checkpoint", () => {
+    const { layer, windowReads } = makeFixture({
+      events: [userEvent, assistantEvent(settledAssistant)],
+    });
+
+    return Effect.gen(function* () {
+      yield* run();
+
+      expect(windowReads).toHaveBeenCalledWith({
+        conversationId: CHAT_ID,
+        parentId: null,
+        sortPath: { lt: "event-9" },
+      });
     }).pipe(Effect.provide(layer));
   });
 

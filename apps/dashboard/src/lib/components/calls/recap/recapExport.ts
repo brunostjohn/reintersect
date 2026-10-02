@@ -4,7 +4,7 @@ import { m } from "@reintersect/copy/messages";
 import { getCallRecapChatPageQuery, getCallRecapTranscriptPageQuery } from "@reintersect/zero";
 import { Array } from "effect";
 import { toast } from "svelte-sonner";
-import { writePendingUrlToClipboard } from "$lib/components/ui/settings/parts/circle/apps/appStreamClipboard";
+import { writePendingTextToClipboard } from "$lib/clipboard";
 import { recapMarkdown } from "./recapMarkdown";
 import { recapChatMessage } from "./recapRows";
 
@@ -59,7 +59,7 @@ export const copyRecapMarkdown = (call: RecapCall, options: RecapExportOptions) 
     recapMarkdown({ call, transcript }),
   );
 
-  void writePendingUrlToClipboard(markdown).then(
+  void writePendingTextToClipboard(markdown).then(
     () => toast.success(m.calls_recap_recap_copied()),
     () => toast.error(m.calls_recap_copy_failed()),
   );

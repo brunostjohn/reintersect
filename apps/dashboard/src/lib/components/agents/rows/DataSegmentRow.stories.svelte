@@ -1,0 +1,22 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import DataSegmentRowPlayground from "./DataSegmentRowPlayground.svelte";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Agents/Rows/Data segment",
+    component: DataSegmentRowPlayground,
+    parameters: { layout: "fullscreen" },
+  });
+</script>
+
+<Story name="Error" args={{ scene: "error" }} />
+
+<Story name="Error, retrying" args={{ scene: "retrying" }} />
+
+<Story name="Error, recovered" args={{ scene: "recovered" }} />
+
+<Story name="Progress update" args={{ scene: "update" }} />
+
+<Story name="Outcome, complete" args={{ scene: "complete" }} />
+
+<Story name="Outcome, failed" args={{ scene: "failed" }} />

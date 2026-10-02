@@ -1,3 +1,4 @@
+import { conversationRows } from "$e2e/authenticated/agents/helpers";
 import {
   conversationListRow,
   SHARED_ACTIVE_ID,
@@ -12,12 +13,12 @@ test("opens an agent conversation on immediate click and revisit without hover w
   await virtualPage.goto("/agents/all?filter=sharedByMe", { waitUntil: "load" });
   await conversationListRow(virtualPage, SHARED_ACTIVE_ID).click();
   await expect(virtualPage).toHaveURL(new RegExp(`${SHARED_ACTIVE_URL}$`));
-  await expect(virtualPage.locator("[data-permalink-ring]")).toHaveCount(4, { timeout: 15_000 });
+  await expect(conversationRows(virtualPage)).toHaveCount(4, { timeout: 15_000 });
   await expectNoBoundary(virtualPage);
 
   await virtualPage.goBack();
   await conversationListRow(virtualPage, SHARED_ACTIVE_ID).click();
-  await expect(virtualPage.locator("[data-permalink-ring]")).toHaveCount(4, { timeout: 15_000 });
+  await expect(conversationRows(virtualPage)).toHaveCount(4, { timeout: 15_000 });
   await expectNoBoundary(virtualPage);
 });
 
@@ -28,7 +29,7 @@ test("opens an agent conversation by phone tap without hover", async ({ browser 
     await page.goto("/agents/all?filter=sharedByMe", { waitUntil: "load" });
     await conversationListRow(page, SHARED_ACTIVE_ID).tap();
     await expect(page).toHaveURL(new RegExp(`${SHARED_ACTIVE_URL}$`));
-    await expect(page.locator("[data-permalink-ring]")).toHaveCount(4, { timeout: 15_000 });
+    await expect(conversationRows(page)).toHaveCount(4, { timeout: 15_000 });
     await expectNoBoundary(page);
   } finally {
     await context.close();

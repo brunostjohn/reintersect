@@ -1,18 +1,47 @@
 <script lang="ts">
-  import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-  import type { CompactionRow, ConversationMessageMeta } from "$lib/components/agents/model";
+  import type {
+    TranscriptSegmentRowKind,
+    TranscriptSummary,
+  } from "@reintersect/database/agentTranscript";
+  import type {
+    AgentEventRow,
+    AssistantMessageRow,
+    MessageReaction,
+  } from "$lib/components/agents/model";
   import type { ConversationCore } from "./conversationCore.svelte";
-  import { cn, MessageKit, setIsPhoneContext, Tooltip } from "@reintersect/ui";
+  import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+  import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
+  import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
-  import { AssistantMessage } from "$lib/components/agents/messages";
+  import { agentEventKey } from "$lib/components/agents/model";
+  import AgentRow from "$lib/components/agents/rows/AgentRow.svelte";
+  import { storyTurn } from "$lib/components/agents/rows/segmentRowStoryFixtures";
+  import { COMPLETE } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
-  import ContextCompactionRow from "./ContextCompactionRow.svelte";
 
   interface Props {
     split?: boolean;
     streaming?: boolean;
+  }
+
+  interface SegmentOptions {
+    messageId: string;
+    parentId: string;
+    anchor: number;
+    kind: TranscriptSegmentRowKind;
+    part?: unknown;
+  }
+
+  interface ReplyOptions {
+    messageId: string;
+    eventId: string;
+    sortPath: string;
+    createdAt: number;
+    text: string;
+    state: "streaming" | "done";
+    reactions?: readonly MessageReaction[];
   }
 
   const { split = true, streaming = false }: Props = $props();
@@ -22,6 +51,12 @@
     orgId: "organization-story",
     userId: "user-story",
   };
+
+  const CONVERSATION_ID = "conversation-story";
+  const FIRST_ID = "reply-first-half";
+  const SECOND_ID = "reply-second-half";
+  const STREAMED_CHARS = 96;
+  const NOW_MS = Date.now();
 
   const FIRST_TEXT = `I traced the override order before changing anything. The bundled stylesheet
 paints the viewport black, the inline style on the scrollable element wins over it, and the host div
@@ -35,58 +70,168 @@ inherits whatever card it lands in. Three layers, and only one of them is mine t
 
 The terminal now takes the surface of the card it sits in, and selection still reads in both themes.`;
 
-  const FIRST: AgentUIMessage = {
-    id: "reply-first-half",
-    role: "assistant",
-    parts: [{ type: "text", state: "done", text: FIRST_TEXT }],
+  const REACTIONS: MessageReaction[] = [
+    {
+      id: "reaction-story",
+      emoji: "🎉",
+      member: { id: "member-ada", user: { id: "user-ada", firstName: "Ada", lastName: "L" } },
+    },
+  ];
+
+  const segmentRow = ({ messageId, parentId, anchor, kind, part = null }: SegmentOptions) =>
+    ({
+      id: `${messageId}-${anchor}`,
+      sortPath: `${parentId}/${anchor}`,
+      parentId,
+      assistantSegmentId: `${messageId}-${anchor}`,
+      assistantSegment: {
+        id: `${messageId}-${anchor}`,
+        conversationId: CONVERSATION_ID,
+        assistantMessageId: messageId,
+        anchor,
+        kind,
+        complete: true,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+        part,
+        summary: null,
+      },
+    }) satisfies AgentEventRow;
+
+  const reply = ({
+    messageId,
+    eventId,
+    sortPath,
+    createdAt,
+    text,
+    state,
+    reactions,
+  }: ReplyOptions) => {
+    const summary = {
+      partCount: 1,
+      stepCount: 1,
+      lastSegment: {
+        anchor: 0,
+        kind: "text",
+        complete: true,
+        firstStepIndex: 0,
+        lastStepIndex: 0,
+        summary: null,
+      },
+      chainCount: 0,
+      lastText: text,
+      pendingClientTools: [],
+      outcome: null,
+      latestProgress: null,
+      latestActivity: null,
+      citations: [],
+      inlineAttachmentIds: [],
+      fileChangeFingerprints: [],
+    } as unknown as TranscriptSummary;
+    const message: AssistantMessageRow = {
+      id: messageId,
+      message: {},
+      createdAt,
+      reactions: reactions ?? [],
+      attachments: [],
+      transcriptSummary: summary,
+    };
+
+    return {
+      message,
+      summary,
+      rows: [
+        { id: eventId, sortPath, parentId: null, assistantMessage: message },
+        segmentRow({
+          messageId,
+          parentId: eventId,
+          anchor: 0,
+          kind: "text",
+          part: { type: "text", state, text },
+        }),
+        segmentRow({
+          messageId,
+          parentId: eventId,
+          anchor: TRANSCRIPT_FOOTER_ANCHOR,
+          kind: "footer",
+        }),
+      ] satisfies AgentEventRow[],
+    };
   };
 
-  const SECOND: AgentUIMessage = $derived({
-    id: "reply-second-half",
-    role: "assistant",
-    parts: [
-      streaming
-        ? { type: "text", state: "streaming", text: SECOND_TEXT.slice(0, 96) }
-        : { type: "text", state: "done", text: SECOND_TEXT },
-    ],
-  });
+  const COMPACTION: AgentEventRow = {
+    id: "event-compaction",
+    sortPath: "03",
+    systemEvent: {
+      id: "system-compaction",
+      kind: COMPACTION_SYSTEM_EVENT_KIND,
+      actorId: null,
+      createdAt: NOW_MS - 80_000,
+      data: { status: "done", summary: "Terminal theming, first half.", durationMs: 5400 },
+    },
+  };
 
-  const FIRST_META: ConversationMessageMeta = {
-    createdAt: Date.now() - 120_000,
+  const first = reply({
+    messageId: FIRST_ID,
     eventId: "event-first-half",
     sortPath: "02",
-  };
-
-  const SECOND_META: ConversationMessageMeta = $derived({
-    createdAt: Date.now() - 40_000,
-    eventId: "event-second-half",
-    sortPath: "04",
-    reactions: split
-      ? [
-          {
-            id: "reaction-story",
-            emoji: "🎉",
-            member: { id: "member-ada", user: { id: "user-ada", firstName: "Ada", lastName: "L" } },
-          },
-        ]
-      : undefined,
+    createdAt: NOW_MS - 120_000,
+    text: FIRST_TEXT,
+    state: "done",
   });
 
-  const COMPACTION: CompactionRow = {
-    eventId: "event-compaction",
-    createdAt: Date.now() - 80_000,
-    manual: false,
-    state: { status: "done", durationMs: 5400 },
-  };
+  const second = $derived(
+    reply({
+      messageId: SECOND_ID,
+      eventId: "event-second-half",
+      sortPath: "04",
+      createdAt: NOW_MS - 40_000,
+      text: streaming ? SECOND_TEXT.slice(0, STREAMED_CHARS) : SECOND_TEXT,
+      state: streaming ? "streaming" : "done",
+      reactions: split ? REACTIONS : undefined,
+    }),
+  );
+
+  const rows = $derived(split ? [...first.rows, COMPACTION, ...second.rows] : second.rows);
+
+  const turns = $derived(
+    new Map([
+      [
+        FIRST_ID,
+        storyTurn({
+          messageId: FIRST_ID,
+          isLatest: false,
+          continuesBelow: true,
+          message: first.message,
+          summary: first.summary,
+        }),
+      ],
+      [
+        SECOND_ID,
+        storyTurn({
+          messageId: SECOND_ID,
+          turnActive: streaming,
+          chainsActive: streaming,
+          settled: !streaming,
+          streaming,
+          message: second.message,
+          summary: second.summary,
+        }),
+      ],
+    ]),
+  );
 
   const core = $derived({
-    session: { chat: { status: streaming ? "streaming" : "ready" } },
-    uiMessages: [FIRST, SECOND],
-    tail: { lastRenderedMessage: SECOND, lastAssistantMessageId: SECOND.id },
+    conversationId: CONVERSATION_ID,
+    turnPhase: streaming ? "working" : "settled",
+    turns: {
+      lastAssistantMessageId: SECOND_ID,
+      isAwaitingUser: false,
+      view: (messageId: string) => turns.get(messageId) ?? storyTurn({ messageId }),
+    },
     turnSettled: !streaming,
     isCompactionPending: false,
     latestTurnCompacted: split,
-    conversationId: "conversation-story",
     reactionsEnabled: true,
     feedbackApi: { clear: () => Promise.resolve(), set: () => Promise.resolve() },
     turnRewrite: { regenerate: () => undefined, retryReply: () => undefined },
@@ -99,11 +244,14 @@ The terminal now takes the surface of the card it sits in, and selection still r
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
     context: STORY_SESSION,
-    current: {},
+    current: {
+      preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }),
+      run: () => Promise.resolve([]),
+    },
     destroyView: () => undefined,
     materialize: () => ({
       current: [],
-      details: { type: "complete" },
+      details: COMPLETE,
       destroy: () => undefined,
       updateTTL: () => undefined,
     }),
@@ -111,27 +259,19 @@ The terminal now takes the surface of the card it sits in, and selection still r
   });
 </script>
 
-{#snippet reply(message: AgentUIMessage, meta: ConversationMessageMeta, continuesBelow: boolean)}
-  <MessageKit.Root
-    class={cn(
-      "mx-auto flex w-full max-w-3xl isolate flex-col items-start gap-2 rounded-2xl px-0 md:px-6",
-      continuesBelow ? "pb-2" : "pb-12",
-    )}
-  >
-    <AssistantMessage {core} {message} {meta} renderedFrom="zero" {continuesBelow} />
-  </MessageKit.Root>
-{/snippet}
-
 <QueryClientProvider client={queryClient}>
   <Tooltip.Provider>
     <main class="min-h-screen bg-background py-10 text-foreground">
-      {#if split}
-        {@render reply(FIRST, FIRST_META, true)}
-
-        <ContextCompactionRow row={COMPACTION} visible />
-      {/if}
-
-      {@render reply(SECOND, SECOND_META, false)}
+      {#each rows as event, index (agentEventKey(event))}
+        <AgentRow
+          {core}
+          {event}
+          nextEvent={rows[index + 1]}
+          controller={undefined}
+          permalinkID={null}
+          nowMs={NOW_MS}
+        />
+      {/each}
     </main>
   </Tooltip.Provider>
 </QueryClientProvider>

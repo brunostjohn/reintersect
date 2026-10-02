@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { findInAssetFixture, renderAssetPageFixture, viewAssetFixture } from "./assetReadFixtures";
 import { assetReadGroupLabel, groupAssetReads } from "./assetReadGroups";
 import { groupCodingChainParts } from "./chainGroups";
+import { previewOf } from "./chainPreviewFixtures";
 import { groupHeadedReasoning } from "./reasoningGroups";
 
 const indexed = (parts: ChainPart[]): IndexedChainPart[] =>
@@ -13,6 +14,8 @@ const rows = (parts: ChainPart[]) =>
   groupAssetReads(groupHeadedReasoning(groupCodingChainParts(indexed(parts))));
 
 const pages = (from: number, to: number) => ({ kind: "page" as const, from, to });
+
+const moments = (from: number, to: number) => ({ kind: "segment" as const, from, to });
 
 const labelOf = (parts: ChainPart[]) => {
   const [row] = rows(parts);
@@ -99,8 +102,6 @@ describe("assetReadGroupLabel", () => {
   });
 
   it("counts the moments read from a video transcript", () => {
-    const moments = (from: number, to: number) => ({ kind: "segment" as const, from, to });
-
     expect(
       labelOf([
         viewAssetFixture({ assetId: "v", fileName: "standup.mp4", range: moments(1, 2) }),
@@ -164,6 +165,67 @@ describe("assetReadGroupLabel", () => {
         viewAssetFixture({ assetId: "a", state: "input-available" }),
       ]).text,
     ).toBe("Viewing sample.pdf…");
+  });
+});
+
+const PREVIEW_RUNS: Record<string, ChainPart[]> = {
+  "ranged pages and rendered pages": [
+    viewAssetFixture({ assetId: "a", range: pages(1, 3) }),
+    viewAssetFixture({ assetId: "a", range: pages(3, 4) }),
+    renderAssetPageFixture("a", 7),
+    viewAssetFixture({ assetId: "a", delivery: "outline" }),
+  ],
+  "a different file, a search and a failed read": [
+    viewAssetFixture({ assetId: "a", range: pages(1, 1) }),
+    viewAssetFixture({ assetId: "a", range: pages(2, 2) }),
+    viewAssetFixture({ assetId: "b", range: pages(1, 1) }),
+    findInAssetFixture("b", "churn"),
+    viewAssetFixture({ assetId: "b", state: "output-error" }),
+    viewAssetFixture({ assetId: "b", range: pages(2, 2) }),
+  ],
+  "slides, sheet rows and sections": [
+    viewAssetFixture({ assetId: "a", range: { kind: "slide", from: 1, to: 2 } }),
+    viewAssetFixture({ assetId: "a", range: { kind: "slide", from: 5, to: 5 } }),
+    viewAssetFixture({
+      assetId: "b",
+      range: { kind: "sheet", from: 2, to: 2, label: "Q3", rows: { from: 1, to: 40 } },
+    }),
+    viewAssetFixture({ assetId: "b", range: { kind: "sheet", from: 3, to: 3, label: "Q4" } }),
+    viewAssetFixture({ assetId: "c", range: { kind: "section", from: 1, to: 1, label: "Intro" } }),
+    viewAssetFixture({ assetId: "c", range: { kind: "section", from: 2, to: 2 } }),
+  ],
+  "video moments and spans": [
+    viewAssetFixture({ assetId: "v", fileName: "standup.mp4", range: moments(1, 2) }),
+    viewAssetFixture({ assetId: "v", fileName: "standup.mp4", range: moments(2, 4) }),
+    viewAssetFixture({
+      assetId: "w",
+      fileName: "demo.mp4",
+      video: { fromMs: 60_000, toMs: 120_000, durationMs: 300_000 },
+    }),
+    viewAssetFixture({ assetId: "w", fileName: "demo.mp4", video: { fromMs: 0 } }),
+  ],
+  "whole-file reads and one in flight": [
+    viewAssetFixture({ assetId: "a", delivery: "native", pageCount: 4 }),
+    renderAssetPageFixture("a", 2),
+    viewAssetFixture({ assetId: "b", delivery: "text" }),
+    viewAssetFixture({ assetId: "b", delivery: "text" }),
+    viewAssetFixture({ assetId: "c", range: pages(1, 2) }),
+    viewAssetFixture({ assetId: "c", state: "input-available" }),
+  ],
+};
+
+const outlineOf = (grouped: ReturnType<typeof rows>) =>
+  grouped.map((row) => ({
+    kind: row.kind,
+    partIndex: row.partIndex,
+    label: row.kind === "assetReads" ? assetReadGroupLabel(row.parts) : undefined,
+  }));
+
+describe("asset reads from previews", () => {
+  it.each(Object.entries(PREVIEW_RUNS))("groups and labels %s like the full parts", (_, run) => {
+    const previews = run.map((part, partIndex) => previewOf(part, partIndex));
+
+    expect(outlineOf(rows(previews))).toStrictEqual(outlineOf(rows(run)));
   });
 });
 

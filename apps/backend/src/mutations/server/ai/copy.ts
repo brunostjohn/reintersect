@@ -1,4 +1,7 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import { createId } from "@paralleldrive/cuid2";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import { assembleAssistantMessageRow } from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
@@ -9,17 +12,55 @@ import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { accessibleAgentConversationById } from "@reintersect/zero/helpers";
 import {
   aiCopyClientMutators,
+  assistantMessageColumns,
   CopyConversationArgsSchema,
   MAX_COPY_EVENTS,
+  StoredJsonValue,
   settledCopiedAssistantMessage,
+  upsertTranscriptRows,
 } from "@reintersect/zero/mutations";
-import { Array, Clock, Effect, Option, Ref } from "effect";
+import { Array, Clock, Effect, Option, Predicate, Ref, Schema } from "effect";
 import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
 import { scheduleConversationAssetsSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const MAX_COPY_ATTACHMENTS = 200;
 export const MAX_COPY_ATTACHMENT_BYTES = 1024 * 1024 * 1024;
+export const MAX_COPY_ROWS = 10_000;
+
+const StoredTranscriptPart = Schema.declare(
+  (value): value is TranscriptPart => Predicate.hasProperty(value, "type"),
+  { identifier: "StoredTranscriptPart" },
+);
+
+const StoredAssistantTranscript = Schema.Struct({
+  id: Schema.String,
+  message: Schema.Struct({
+    id: Schema.String,
+    role: Schema.Literal("assistant"),
+    metadata: Schema.optionalWith(StoredJsonValue, { default: () => ({}) }),
+    parts: Schema.mutable(Schema.Array(StoredTranscriptPart)),
+  }),
+  segments: Schema.Array(
+    Schema.Struct({ anchor: Schema.Number, part: Schema.NullOr(StoredTranscriptPart) }),
+  ),
+  items: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      partIndex: Schema.Number,
+      detail: Schema.optionalWith(Schema.NullOr(Schema.Struct({ part: StoredTranscriptPart })), {
+        default: () => null,
+      }),
+    }),
+  ),
+});
+
+const SettledAssistantParts = Schema.Struct({ parts: Schema.Array(StoredTranscriptPart) });
+
+interface CopiedMessageOwner {
+  readonly messageId: string;
+  readonly role: "user" | "assistant";
+}
 
 export const aiCopyServerMutators = {
   copyConversation: defineServerEffectMutator(
@@ -62,6 +103,7 @@ export const aiCopyServerMutators = {
       const events = yield* tx.run(
         builder.memberAgentConversationEvent
           .where("conversationId", "=", sourceConversationId)
+          .where("parentId", "IS", null)
           .orderBy("sortPath", "asc")
           .limit(MAX_COPY_EVENTS + 1)
           .related("userMessage", (message) =>
@@ -70,14 +112,25 @@ export const aiCopyServerMutators = {
             ),
           )
           .related("assistantMessage", (message) =>
-            message.related("attachments", (attachment) =>
-              attachment.orderBy("position", "asc").related("fileUpload"),
-            ),
+            message
+              .related("attachments", (attachment) =>
+                attachment.orderBy("position", "asc").related("fileUpload"),
+              )
+              .related("segments", (segment) => segment.orderBy("anchor", "asc"))
+              .related("items", (item) => item.orderBy("partIndex", "asc").related("detail")),
           )
           .related("systemEvent"),
       );
 
-      if (events.length > MAX_COPY_EVENTS) {
+      const copiedRows = Array.reduce(
+        events,
+        events.length,
+        (total, { assistantMessage }) =>
+          total +
+          2 * ((assistantMessage?.segments.length ?? 0) + (assistantMessage?.items.length ?? 0)),
+      );
+
+      if (events.length > MAX_COPY_EVENTS || copiedRows > MAX_COPY_ROWS) {
         return yield* new NotAllowedException({
           message: "This conversation is too large to copy",
         });
@@ -113,182 +166,179 @@ export const aiCopyServerMutators = {
         yield* s3.copyAgentAttachment({ sourceKey, destinationKey });
         yield* Ref.update(copiedObjectKeys, (keys) => [...keys, destinationKey]);
       });
+      const copyMessageAttachments = Effect.fn("ai.copyConversation.copyMessageAttachments")(
+        (
+          attachments: NonNullable<(typeof events)[number]["userMessage"]>["attachments"],
+          { messageId, role }: CopiedMessageOwner,
+        ) =>
+          Effect.forEach(
+            attachments,
+            (attachment, position) =>
+              Effect.gen(function* () {
+                const fileUpload = yield* Option.fromNullable(attachment.fileUpload);
+                const fileUploadId = createId();
+                const destinationKey = `${source.organizationId}/${newConversationId}/${messageId}/${fileUploadId}-${fileUpload.fileName}`;
+
+                yield* copyAttachment(fileUpload.objectUrl, destinationKey);
+                yield* tx.mutate.fileUpload.insert({
+                  id: fileUploadId,
+                  fileName: fileUpload.fileName,
+                  mimeType: fileUpload.mimeType,
+                  fileSize: fileUpload.fileSize,
+                  memberId: ctx.memberId,
+                  uploadLocation: null,
+                  locationId: messageId,
+                  bucket: s3.agentAttachmentsBucket,
+                  objectUrl: destinationKey,
+                  status: "Uploaded",
+                  agentAttachmentSource: fileUpload.agentAttachmentSource,
+                  width: fileUpload.width,
+                  height: fileUpload.height,
+                  blurhash: fileUpload.blurhash,
+                  imageAnimated: fileUpload.imageAnimated,
+                  ...pendingTransformStatus({
+                    fileName: fileUpload.fileName,
+                    mimeType: fileUpload.mimeType,
+                  }),
+                  transformRevision: 0,
+                  renderedPageCount: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                });
+                yield* defer(scheduleImageTransform({ _tag: "file", fileUploadId })).pipe(
+                  Effect.when(() => isRasterImageMimeType(fileUpload.mimeType)),
+                );
+                yield* tx.mutate.memberAgentConversationAttachment.insert({
+                  id: createId(),
+                  fileUploadId,
+                  userMessageId: role === "user" ? messageId : null,
+                  assistantMessageId: role === "assistant" ? messageId : null,
+                  position,
+                  createdAt: now,
+                });
+              }),
+            { discard: true },
+          ),
+      );
+      const copyUserMessage = Effect.fn("ai.copyConversation.copyUserMessage")(function* (
+        userMessage: NonNullable<(typeof events)[number]["userMessage"]>,
+        sortPath: string,
+      ) {
+        const messageId = createId();
+
+        yield* tx.mutate.memberAgentConversationUserMessage.insert({
+          id: messageId,
+          conversationId: newConversationId,
+          authorId: userMessage.authorId,
+          content: userMessage.content,
+          schemaVersion: userMessage.schemaVersion,
+          createdAt: userMessage.createdAt,
+          updatedAt: userMessage.updatedAt,
+        });
+        yield* tx.mutate.memberAgentConversationEvent.insert({
+          id: createUlid(now),
+          conversationId: newConversationId,
+          sortPath,
+          userMessageId: messageId,
+        });
+
+        yield* copyMessageAttachments(userMessage.attachments, { messageId, role: "user" });
+
+        return Option.some("message" as const);
+      });
+      const copyAssistantMessage = Effect.fn("ai.copyConversation.copyAssistantMessage")(function* (
+        assistantMessage: NonNullable<(typeof events)[number]["assistantMessage"]>,
+        sortPath: string,
+      ) {
+        const messageId = createId();
+        const eventId = createUlid(now);
+        const transcript = yield* Schema.decodeUnknown(StoredAssistantTranscript)(
+          assistantMessage,
+        ).pipe(Effect.orDie);
+        const assembled = yield* assembleAssistantMessageRow(transcript);
+        const storedMessage = yield* Schema.decodeUnknown(StoredJsonValue)(assembled).pipe(
+          Effect.orDie,
+        );
+        const settled = settledCopiedAssistantMessage(storedMessage, messageId).pipe(
+          Option.flatMap(Schema.decodeUnknownOption(SettledAssistantParts)),
+        );
+
+        if (Option.isNone(settled)) return Option.none();
+
+        const rows = transcriptRows({
+          conversationId: newConversationId,
+          parentEvent: { id: eventId, sortPath },
+          message: {
+            id: messageId,
+            parts: settled.value.parts,
+            metadata: transcript.message.metadata,
+          },
+          settled: true,
+        });
+
+        yield* tx.mutate.memberAgentConversationAssistantMessage.insert({
+          id: messageId,
+          conversationId: newConversationId,
+          triggeredById: assistantMessage.triggeredById,
+          ...assistantMessageColumns({
+            message: { id: messageId, metadata: transcript.message.metadata },
+            rows,
+          }),
+          completedAt: assistantMessage.completedAt ?? now,
+          modelProvider: assistantMessage.modelProvider,
+          modelId: assistantMessage.modelId,
+          reasoningEffort: assistantMessage.reasoningEffort,
+          createdAt: assistantMessage.createdAt,
+          updatedAt: assistantMessage.updatedAt,
+        });
+        yield* tx.mutate.memberAgentConversationEvent.insert({
+          id: eventId,
+          conversationId: newConversationId,
+          sortPath,
+          assistantMessageId: messageId,
+        });
+        yield* upsertTranscriptRows({ rows, now });
+
+        yield* copyMessageAttachments(assistantMessage.attachments, {
+          messageId,
+          role: "assistant",
+        });
+
+        return Option.some("message" as const);
+      });
+      const copySystemEvent = Effect.fn("ai.copyConversation.copySystemEvent")(function* (
+        systemEvent: NonNullable<(typeof events)[number]["systemEvent"]>,
+        sortPath: string,
+      ) {
+        const systemEventId = createId();
+
+        yield* tx.mutate.memberAgentConversationSystemEvent.insert({
+          id: systemEventId,
+          conversationId: newConversationId,
+          actorId: systemEvent.actorId,
+          kind: systemEvent.kind,
+          data: systemEvent.data,
+          schemaVersion: systemEvent.schemaVersion,
+          createdAt: systemEvent.createdAt,
+          updatedAt: systemEvent.updatedAt,
+        });
+        yield* tx.mutate.memberAgentConversationEvent.insert({
+          id: createUlid(now),
+          conversationId: newConversationId,
+          sortPath,
+          systemEventId,
+        });
+
+        return Option.some("system" as const);
+      });
       const persist = Effect.gen(function* () {
         const copied = yield* Effect.forEach(events, (event) =>
           Effect.gen(function* () {
-            if (event.userMessage) {
-              const messageId = createId();
-
-              yield* tx.mutate.memberAgentConversationUserMessage.insert({
-                id: messageId,
-                conversationId: newConversationId,
-                authorId: event.userMessage.authorId,
-                content: event.userMessage.content,
-                schemaVersion: event.userMessage.schemaVersion,
-                createdAt: event.userMessage.createdAt,
-                updatedAt: event.userMessage.updatedAt,
-              });
-              yield* tx.mutate.memberAgentConversationEvent.insert({
-                id: createUlid(now),
-                conversationId: newConversationId,
-                sortPath: event.sortPath,
-                userMessageId: messageId,
-              });
-
-              yield* Effect.forEach(
-                event.userMessage.attachments,
-                (attachment, position) =>
-                  Effect.gen(function* () {
-                    const fileUpload = yield* Option.fromNullable(attachment.fileUpload);
-                    const fileUploadId = createId();
-                    const destinationKey = `${source.organizationId}/${newConversationId}/${messageId}/${fileUploadId}-${fileUpload.fileName}`;
-
-                    yield* copyAttachment(fileUpload.objectUrl, destinationKey);
-                    yield* tx.mutate.fileUpload.insert({
-                      id: fileUploadId,
-                      fileName: fileUpload.fileName,
-                      mimeType: fileUpload.mimeType,
-                      fileSize: fileUpload.fileSize,
-                      memberId: ctx.memberId,
-                      uploadLocation: null,
-                      locationId: messageId,
-                      bucket: s3.agentAttachmentsBucket,
-                      objectUrl: destinationKey,
-                      status: "Uploaded",
-                      agentAttachmentSource: fileUpload.agentAttachmentSource,
-                      width: fileUpload.width,
-                      height: fileUpload.height,
-                      blurhash: fileUpload.blurhash,
-                      imageAnimated: fileUpload.imageAnimated,
-                      ...pendingTransformStatus({
-                        fileName: fileUpload.fileName,
-                        mimeType: fileUpload.mimeType,
-                      }),
-                      transformRevision: 0,
-                      renderedPageCount: 0,
-                      createdAt: now,
-                      updatedAt: now,
-                    });
-                    yield* defer(scheduleImageTransform({ _tag: "file", fileUploadId })).pipe(
-                      Effect.when(() => isRasterImageMimeType(fileUpload.mimeType)),
-                    );
-                    yield* tx.mutate.memberAgentConversationAttachment.insert({
-                      id: createId(),
-                      fileUploadId,
-                      userMessageId: messageId,
-                      assistantMessageId: null,
-                      position,
-                      createdAt: now,
-                    });
-                  }),
-                { discard: true },
-              );
-
-              return Option.some("message" as const);
-            }
-
+            if (event.userMessage) return yield* copyUserMessage(event.userMessage, event.sortPath);
             if (event.assistantMessage) {
-              const messageId = createId();
-              const settled = settledCopiedAssistantMessage(
-                event.assistantMessage.message,
-                messageId,
-              );
-
-              if (Option.isNone(settled)) return Option.none();
-
-              yield* tx.mutate.memberAgentConversationAssistantMessage.insert({
-                id: messageId,
-                conversationId: newConversationId,
-                triggeredById: event.assistantMessage.triggeredById,
-                message: settled.value,
-                schemaVersion: event.assistantMessage.schemaVersion,
-                modelProvider: event.assistantMessage.modelProvider,
-                modelId: event.assistantMessage.modelId,
-                reasoningEffort: event.assistantMessage.reasoningEffort,
-                createdAt: event.assistantMessage.createdAt,
-                updatedAt: event.assistantMessage.updatedAt,
-              });
-              yield* tx.mutate.memberAgentConversationEvent.insert({
-                id: createUlid(now),
-                conversationId: newConversationId,
-                sortPath: event.sortPath,
-                assistantMessageId: messageId,
-              });
-
-              yield* Effect.forEach(
-                event.assistantMessage.attachments,
-                (attachment, position) =>
-                  Effect.gen(function* () {
-                    const fileUpload = yield* Option.fromNullable(attachment.fileUpload);
-                    const fileUploadId = createId();
-                    const destinationKey = `${source.organizationId}/${newConversationId}/${messageId}/${fileUploadId}-${fileUpload.fileName}`;
-
-                    yield* copyAttachment(fileUpload.objectUrl, destinationKey);
-                    yield* tx.mutate.fileUpload.insert({
-                      id: fileUploadId,
-                      fileName: fileUpload.fileName,
-                      mimeType: fileUpload.mimeType,
-                      fileSize: fileUpload.fileSize,
-                      memberId: ctx.memberId,
-                      uploadLocation: null,
-                      locationId: messageId,
-                      bucket: s3.agentAttachmentsBucket,
-                      objectUrl: destinationKey,
-                      status: "Uploaded",
-                      agentAttachmentSource: fileUpload.agentAttachmentSource,
-                      width: fileUpload.width,
-                      height: fileUpload.height,
-                      blurhash: fileUpload.blurhash,
-                      imageAnimated: fileUpload.imageAnimated,
-                      ...pendingTransformStatus({
-                        fileName: fileUpload.fileName,
-                        mimeType: fileUpload.mimeType,
-                      }),
-                      transformRevision: 0,
-                      renderedPageCount: 0,
-                      createdAt: now,
-                      updatedAt: now,
-                    });
-                    yield* defer(scheduleImageTransform({ _tag: "file", fileUploadId })).pipe(
-                      Effect.when(() => isRasterImageMimeType(fileUpload.mimeType)),
-                    );
-                    yield* tx.mutate.memberAgentConversationAttachment.insert({
-                      id: createId(),
-                      fileUploadId,
-                      userMessageId: null,
-                      assistantMessageId: messageId,
-                      position,
-                      createdAt: now,
-                    });
-                  }),
-                { discard: true },
-              );
-
-              return Option.some("message" as const);
+              return yield* copyAssistantMessage(event.assistantMessage, event.sortPath);
             }
-
-            if (event.systemEvent) {
-              const systemEventId = createId();
-
-              yield* tx.mutate.memberAgentConversationSystemEvent.insert({
-                id: systemEventId,
-                conversationId: newConversationId,
-                actorId: event.systemEvent.actorId,
-                kind: event.systemEvent.kind,
-                data: event.systemEvent.data,
-                schemaVersion: event.systemEvent.schemaVersion,
-                createdAt: event.systemEvent.createdAt,
-                updatedAt: event.systemEvent.updatedAt,
-              });
-              yield* tx.mutate.memberAgentConversationEvent.insert({
-                id: createUlid(now),
-                conversationId: newConversationId,
-                sortPath: event.sortPath,
-                systemEventId,
-              });
-
-              return Option.some("system" as const);
-            }
+            if (event.systemEvent) return yield* copySystemEvent(event.systemEvent, event.sortPath);
 
             return Option.none();
           }),

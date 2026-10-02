@@ -35,6 +35,19 @@ const EVENT = {
   },
 };
 
+const ASSISTANT_EVENT = {
+  ...EVENT,
+  assistantMessage: {
+    createdAt: CREATED_AT,
+    id: "assistant-1",
+    segments: [{ part: { type: "text", text: "It caught up at nine." } }],
+  },
+  id: "event-2",
+  userMessage: null,
+};
+
+const findEvents = vi.fn(() => Effect.succeed([EVENT, ASSISTANT_EVENT]));
+
 const POST = {
   authorId: "member-1",
   content: paragraph("The replica fell behind overnight."),
@@ -55,7 +68,7 @@ const REPLY = {
 
 const PrismaLayer = Layer.succeed(PrismaService, {
   memberAgentConversationAssistantMessage: { findMany: vi.fn(() => Effect.succeed([])) },
-  memberAgentConversationEvent: { findMany: vi.fn(() => Effect.succeed([EVENT])) },
+  memberAgentConversationEvent: { findMany: findEvents },
   memberAgentConversationUserMessage: {
     findMany: vi.fn(() => Effect.succeed([{ id: "user-1" }])),
   },
@@ -74,7 +87,11 @@ describe("makeAgentMessageDocumentsPageLoader", () => {
       const posts = yield* loadPage(events.nextCursor);
       const replies = yield* loadPage(posts.nextCursor);
 
-      expect(events.documents.map(({ id }) => id)).toEqual(["agent_user-1"]);
+      expect(events.documents.map(({ id }) => id)).toEqual(["agent_user-1", "agent_assistant-1"]);
+      expect(events.documents[1]?.text).toBe("It caught up at nine.");
+      expect(findEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ parentId: null }) }),
+      );
       expect(events.nextCursor).toEqual(Option.some("p:"));
       expect(posts.documents.map(({ id }) => id)).toEqual(["post_post-1"]);
       expect(posts.nextCursor).toEqual(Option.some("r:"));

@@ -1,6 +1,7 @@
-import { cleanup, render, waitFor } from "@testing-library/svelte";
+import { FileDiff } from "@pierre/diffs";
+import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import AgentDiffBlock from "$lib/components/agents/parts/AgentDiffBlock.svelte";
+import AgentDiffBlockHarness from "./AgentDiffBlockHarness.test.svelte";
 
 class ResizeObserverMock {
   observe = vi.fn();
@@ -38,7 +39,9 @@ const ruleFor = (css: string, selector: string) => {
 };
 
 const renderBlock = () => {
-  const { container } = render(AgentDiffBlock, { props: { patch: PATCH, path: PATH } });
+  const { container } = render(AgentDiffBlockHarness, {
+    props: { change: { patch: PATCH, path: PATH } },
+  });
 
   return () => container.querySelector(`[data-file-diff="${PATH}"]`) as HTMLElement | null;
 };
@@ -56,9 +59,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("AgentDiffBlock", () => {
+  it("copies the patch through the shared copy button and its announcement", () => {
+    renderBlock();
+
+    const copy = screen.getByRole("button", { name: "Copy patch" });
+
+    expect(copy.querySelector("[aria-live='polite']")).not.toBeNull();
+  });
+
   it("leaves scrolling to the viewer and never caps the wrapper", () => {
     const viewer = renderBlock();
     const classes = viewer()?.className ?? "";
@@ -127,5 +139,26 @@ describe("AgentDiffBlock", () => {
 
     expect(scroller.getAttribute("tabindex")).toBe("0");
     expect(scroller.getAttribute("aria-label")).toBe(`${PATH} diff`);
+  });
+
+  it("renders once per patch however often the change around it is rebuilt", async () => {
+    const renderSpy = vi.spyOn(FileDiff.prototype, "render");
+    const mountRenders = () =>
+      renderSpy.mock.calls.filter(([options]) => options.fileContainer !== undefined).length;
+    const change = { path: PATH, patch: PATCH, additions: 3 };
+    const rendered = render(AgentDiffBlockHarness, { props: { change } });
+
+    await waitFor(() => expect(mountRenders()).toBe(1));
+
+    await rendered.rerender({ change: { ...change } });
+    await rendered.rerender({ change: { ...change, additions: 4 } });
+
+    expect(mountRenders()).toBe(1);
+
+    await rendered.rerender({
+      change: { ...change, patch: PATCH.replaceAll("resolveLegacy", "resolveCurrent") },
+    });
+
+    await waitFor(() => expect(mountRenders()).toBe(2));
   });
 });

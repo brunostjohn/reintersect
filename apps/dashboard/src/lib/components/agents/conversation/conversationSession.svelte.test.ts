@@ -1,8 +1,9 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-import type { ChatTransport, UIMessageChunk } from "ai";
-import { Chat } from "@ai-sdk/svelte";
+import type { UIMessageChunk } from "ai";
+import type { ResumeTarget } from "./types";
 import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 import { describe, expect, it, vi } from "vitest";
+import { LiveChatState } from "$lib/components/agents/live/liveChatState.svelte";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 
 const replay = vi.hoisted(() => ({
@@ -45,6 +46,7 @@ const deps: ConversationSessionDeps = {
   modelReasoningEffort: () => undefined,
   analyticsSessionId: () => "session-1",
   resumeSeed: () => undefined,
+  resumeTarget: () => undefined,
   ongoingStreamId: () => null,
   trailingReplyLanded: () => false,
   continueReply: () => {},
@@ -56,19 +58,15 @@ interface SendRequestOptions {
     messages: AgentUIMessage[];
     body?: Record<string, unknown>;
   }) => { body: Record<string, unknown> };
+  prepareReconnectToStreamRequest: (input: { id: string }) => { api: string };
 }
 
-const userMessage = (id: string) => ({ id, role: "user", parts: [] }) as unknown as AgentUIMessage;
+const skeleton = (id: string, role: "user" | "assistant") =>
+  ({ id, role, parts: [] }) as AgentUIMessage;
 
-const assistantMessage = (id: string) =>
-  ({ id, role: "assistant", parts: [] }) as unknown as AgentUIMessage;
+const userMessage = (id: string) => skeleton(id, "user");
 
-const completedAssistant = (id: string, text: string) =>
-  ({
-    id,
-    role: "assistant",
-    parts: [{ type: "step-start" }, { type: "text", text, state: "done" }],
-  }) as unknown as AgentUIMessage;
+const assistantMessage = (id: string) => skeleton(id, "assistant");
 
 const partialAssistant = (id: string, text: string) =>
   ({
@@ -90,33 +88,29 @@ const replayOf = (messageId: string, text: string): UIMessageChunk[] => [
   { type: "finish" },
 ];
 
-const replayTransport = (chunks: UIMessageChunk[]): ChatTransport<AgentUIMessage> => ({
-  sendMessages: () => Promise.reject(new Error("unexpected send")),
-  reconnectToStream: () =>
-    Promise.resolve(
-      new ReadableStream<UIMessageChunk>({
-        start(controller) {
-          for (const chunk of chunks) controller.enqueue(chunk);
-          controller.close();
-        },
-      }),
-    ),
+const resumeTarget = (messageId: string, persistedSteps: number): ResumeTarget => ({
+  messageId,
+  persisted: {
+    parentEvent: { id: `${messageId}-event`, sortPath: "0002" },
+    persistedSteps,
+    persistedParts: persistedSteps * 2,
+    lastSegment: null,
+    chainCount: 0,
+    fileChangeFingerprints: [],
+  },
 });
 
-const textOf = (message: AgentUIMessage) =>
-  message.parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+const textOf = (message: AgentUIMessage | undefined) =>
+  message?.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])) ?? [];
 
 const idsOf = (session: ConversationSession) => session.chat.messages.map(({ id }) => id);
 
 const makeSession = (id?: string, resetToken = 0, seedMessages: AgentUIMessage[] = []) =>
   new ConversationSession({ id, resetToken, seedMessages, deps });
 
-const makeSeededSession = (resumeSeed: ConversationSessionDeps["resumeSeed"]) =>
-  makeSessionWith({ resumeSeed });
-
-const makeSessionWith = (overrides: Partial<ConversationSessionDeps>) =>
+const makeSessionWith = (overrides: Partial<ConversationSessionDeps>, id = "convo-a") =>
   new ConversationSession({
-    id: "convo-a",
+    id,
     resetToken: 0,
     seedMessages: [],
     deps: { ...deps, ...overrides },
@@ -127,6 +121,11 @@ const settleMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
 const settled = (session: ConversationSession) =>
   vi.waitFor(() => expect(session.isAttachedToStream).toBe(false));
 
+const resumeUrl = (session: ConversationSession) =>
+  (replay.transportOptions as SendRequestOptions).prepareReconnectToStreamRequest({
+    id: session.chat.id,
+  }).api;
+
 describe("ConversationSession", () => {
   it("mints a chat id when constructed without one and adopts a given id", () => {
     const minted = makeSession();
@@ -134,8 +133,10 @@ describe("ConversationSession", () => {
 
     expect(minted.chat.id.length).toBeGreaterThan(0);
     expect(minted.routeId).toBeUndefined();
+    expect(minted.live.conversationId).toBe(minted.chat.id);
     expect(explicit.chat.id).toBe("convo-a");
     expect(explicit.routeId).toBe("convo-a");
+    expect(explicit.live.conversationId).toBe("convo-a");
   });
 
   it("starts with fresh latches, overrides, and seed messages", () => {
@@ -190,6 +191,17 @@ describe("ConversationSession", () => {
     expect(session.chat.resumeStream).not.toHaveBeenCalled();
     expect(session.isAttachedToStream).toBe(false);
     expect(session.waitForOwnStream).toBe(false);
+  });
+
+  it("dispose releases its live turns so they stop holding the chat's messages", () => {
+    const session = makeSession("convo-release");
+    session.chat.stop = vi.fn(async () => {});
+    const release = vi.spyOn(session.live, "release");
+
+    session.dispose();
+    session.dispose();
+
+    expect(release).toHaveBeenCalledTimes(1);
   });
 
   it("matches its route id and any conversation it created", () => {
@@ -289,14 +301,14 @@ describe("ConversationSession", () => {
     expect(session.chat.regenerate).not.toHaveBeenCalled();
   });
 
-  it("sends the model selection and analytics session id with every message request", async () => {
+  it("sends only the last message with the model selection and analytics session id", async () => {
     const session = makeSession("convo-a");
     await session.chat.sendMessage({ text: "hello" });
 
     const { prepareSendMessagesRequest } = replay.transportOptions as SendRequestOptions;
     const request = prepareSendMessagesRequest({
       id: "convo-a",
-      messages: [userMessage("m1")],
+      messages: [assistantMessage("a0"), userMessage("m1")],
       body: { streamId: "stream-1" },
     });
 
@@ -348,72 +360,166 @@ describe("ConversationSession", () => {
   });
 });
 
-describe("attachToStream seeding", () => {
-  it("a resumed stream with a new message id starts a fresh assistant message", async () => {
-    const chat = new Chat<AgentUIMessage>({
-      id: "convo-a",
-      messages: [completedAssistant("a1", "First reply")],
-      transport: replayTransport(replayOf("a2", "Second reply")),
-    });
+describe("resume params", () => {
+  it("resumes from the latest persisted step and records that state before resuming", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSessionWith({ resumeTarget: () => resumeTarget("a2", 3) }, "convo-resume");
+    const setPersisted = vi.spyOn(session.live, "setPersisted");
+    const resumeStream = vi.spyOn(session.chat, "resumeStream");
 
-    await chat.resumeStream();
+    session.attachToStream();
+    await settled(session);
 
-    expect(chat.messages.map(({ id }) => id)).toEqual(["a1", "a2"]);
-    expect(textOf(chat.messages[0] as AgentUIMessage)).toEqual(["First reply"]);
-    expect(textOf(chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
+    expect(setPersisted).toHaveBeenCalledExactlyOnceWith("a2", resumeTarget("a2", 3).persisted);
+    expect(resumeStream).toHaveBeenCalledOnce();
+    expect(setPersisted.mock.invocationCallOrder[0]).toBeLessThan(
+      resumeStream.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(resumeUrl(session)).toMatch(/\/chat\/stream\/convo-resume\?message=a2&step=3$/);
   });
 
-  it("seeds a foreign attach from Zero so the stream continues the empty placeholder", async () => {
+  it("gives the sending tab the full stream behind a wait instead of step params", async () => {
     replay.chunks = replayOf("a2", "Second reply");
-    const session = makeSeededSession(() => [
-      userMessage("u1"),
-      completedAssistant("a1", "First reply"),
-      userMessage("uB2"),
-      placeholder("a2"),
-    ]);
-    session.chat.messages = [userMessage("u1"), completedAssistant("a1", "First reply")];
+    const resumeTargetDep = vi.fn(() => resumeTarget("a2", 3));
+    const session = makeSessionWith({ resumeTarget: resumeTargetDep }, "convo-own");
+    const setPersisted = vi.spyOn(session.live, "setPersisted");
+
+    session.handleGenerationQueued();
+    await settled(session);
+
+    expect(resumeUrl(session)).toMatch(/\/chat\/stream\/convo-own\?wait=1$/);
+    expect(resumeTargetDep).not.toHaveBeenCalled();
+    expect(setPersisted).not.toHaveBeenCalled();
+  });
+
+  it("resumes without params when no assistant message is persisted yet", async () => {
+    replay.chunks = replayOf("a1", "First reply");
+    const session = makeSessionWith({}, "convo-bare");
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(resumeUrl(session)).toMatch(/\/chat\/stream\/convo-bare$/);
+  });
+
+  it("forwards stream cursor data parts to the live turns", async () => {
+    replay.chunks = [
+      { type: "start", messageId: "a2" },
+      {
+        type: "data-streamCursor",
+        transient: true,
+        data: { messageId: "a2", step: 3, partIndex: 7 },
+      },
+      ...replayOf("a2", "Second reply").slice(1),
+    ];
+    const session = makeSessionWith({ resumeTarget: () => resumeTarget("a2", 3) }, "convo-cursor");
+    const cursor = vi.spyOn(session.live, "cursor");
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(cursor).toHaveBeenCalledExactlyOnceWith({ messageId: "a2", step: 3, partIndex: 7 });
+  });
+
+  it("lands the resumed reply in the live turns by the time the chat settles", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSessionWith(
+      { resumeSeed: () => [userMessage("u1")], resumeTarget: () => resumeTarget("a2", 0) },
+      "convo-settled",
+    );
+    const flush = vi.spyOn(session.live, "flush");
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(session.chat.status).toBe("ready");
+    expect(flush).toHaveBeenLastCalledWith(session.chat.messages, expect.any(LiveChatState));
+    expect(new Set(flush.mock.calls.map(([, source]) => source)).size).toBe(1);
+    expect(session.live.trailing).toStrictEqual({ id: "a2", role: "assistant" });
+    expect(
+      session.live.liveRows("a2").some(({ assistantSegment }) => assistantSegment.kind === "text"),
+    ).toBe(true);
+  });
+});
+
+describe("attachToStream seeding", () => {
+  it("appends a resumed stream with a new message id after the seeded skeletons", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSessionWith(
+      { resumeSeed: () => [userMessage("u1"), assistantMessage("a1")] },
+      "convo-append",
+    );
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(idsOf(session)).toEqual(["u1", "a1", "a2"]);
+    expect(textOf(session.chat.messages[1])).toEqual([]);
+    expect(textOf(session.chat.messages[2])).toEqual(["Second reply"]);
+  });
+
+  it("seeds a foreign attach with skeletons so the stream replaces the trailing reply", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSessionWith(
+      {
+        resumeSeed: () => [
+          userMessage("u1"),
+          assistantMessage("a1"),
+          userMessage("uB2"),
+          assistantMessage("a2"),
+        ],
+      },
+      "convo-foreign",
+    );
+    session.chat.messages = [userMessage("u1"), partialAssistant("a1", "First reply")];
 
     session.attachToStream();
     await settled(session);
 
     expect(idsOf(session)).toEqual(["u1", "a1", "uB2", "a2"]);
-    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["First reply"]);
-    expect(textOf(session.chat.messages[3] as AgentUIMessage)).toEqual(["Second reply"]);
+    expect(session.chat.messages[1]?.parts).toEqual([]);
+    expect(textOf(session.chat.messages[3])).toEqual(["Second reply"]);
+    expect(() => structuredClone(session.chat.messages)).not.toThrow();
   });
 
   it("re-seeds an own stream on re-attach after a drop so replay does not double parts", async () => {
     replay.chunks = replayOf("a2", "Second reply");
-    const session = makeSeededSession(() => [userMessage("u1"), placeholder("a2")]);
+    const session = makeSessionWith(
+      { resumeSeed: () => [userMessage("u1"), assistantMessage("a2")] },
+      "convo-reseed",
+    );
     session.chat.messages = [userMessage("u1"), partialAssistant("a2", "Sec")];
 
     session.attachToStream();
     await settled(session);
 
     expect(idsOf(session)).toEqual(["u1", "a2"]);
-    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
+    expect(textOf(session.chat.messages[1])).toEqual(["Second reply"]);
   });
 
   it("does not reseed while waiting for its own stream", async () => {
     replay.chunks = replayOf("a2", "Second reply");
-    const session = makeSeededSession(() => []);
+    const resumeSeed = vi.fn(() => []);
+    const session = makeSessionWith({ resumeSeed }, "convo-wait");
     session.chat.messages = [userMessage("u1"), placeholder("a2")];
 
     session.handleGenerationQueued();
     await settled(session);
 
+    expect(resumeSeed).not.toHaveBeenCalled();
     expect(idsOf(session)).toEqual(["u1", "a2"]);
-    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
+    expect(textOf(session.chat.messages[1])).toEqual(["Second reply"]);
   });
 
-  it("keeps chat messages when the Zero seed is unavailable", async () => {
+  it("keeps chat messages when the root rows are unavailable", async () => {
     replay.chunks = replayOf("a2", "Second reply");
-    const session = makeSeededSession(() => undefined);
+    const session = makeSessionWith({ resumeSeed: () => undefined }, "convo-unseeded");
     session.chat.messages = [userMessage("u1")];
 
     session.attachToStream();
     await settled(session);
 
     expect(idsOf(session)).toEqual(["u1", "a2"]);
-    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
+    expect(textOf(session.chat.messages[1])).toEqual(["Second reply"]);
   });
 });

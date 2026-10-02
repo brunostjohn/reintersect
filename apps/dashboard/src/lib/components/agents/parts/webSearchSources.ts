@@ -1,13 +1,8 @@
 import type { WebSearchSource } from "@reintersect/background-jobs/ai";
 import type { ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type { PartByType } from "$lib/components/agents/parts/types";
-import {
-  WebSearchArgumentsSchema,
-  webSearchCallSources,
-  webSearchSourcesOf,
-} from "@reintersect/background-jobs/ai";
+import { WebSearchArgumentsSchema, webSearchCallSources } from "@reintersect/background-jobs/ai";
 import { Array, Option, pipe, Schema } from "effect";
-import { hostnameOf } from "$lib/favicon";
 import { presentToolProvider } from "./multiExecuteActivity";
 
 export type { WebSearchSource } from "@reintersect/background-jobs/ai";
@@ -32,8 +27,6 @@ const webSearchSlugs = (entries: ToolMetadataEntry[]) =>
         : Option.none(),
     ),
   );
-
-const byUrl = (left: WebSearchSource, right: WebSearchSource) => left.url === right.url;
 
 export const getWebSearchCalls = (
   part: MultiExecutePart,
@@ -62,15 +55,5 @@ export const getWebSearchCalls = (
         },
       ),
     })),
-  );
-};
-
-export const getWebSearchCitations = (part: MultiExecutePart): ReadonlyArray<WebSearchSource> => {
-  if (part.state !== "output-available") return [];
-
-  return pipe(
-    part.output.data?.results ?? [],
-    Array.flatMap((result) => webSearchSourcesOf(result.response)),
-    Array.dedupeWith(byUrl),
   );
 };

@@ -38,7 +38,7 @@ export class RunStreamWatcher {
 
     this.chat = new Chat<AgentUIMessage>({
       id: conversationId,
-      messages: seed === undefined ? [] : [seed],
+      messages: seed === undefined ? [] : [{ ...seed, parts: [] }],
       generateId: () => createId(),
       transport: dev ? new AgentDevtoolsSeamTransport(this.#transport) : this.#transport,
       onError: (error) => {

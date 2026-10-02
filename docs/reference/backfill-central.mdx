@@ -19,12 +19,40 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `video-file-nodes` | The document rewrite is committed and the video has ready playback. | 1 |
 | `failed-video-ingests` | A previously failed ingest reaches ready playback or terminal failure. | 2 |
 | `agent-memory` | Selected decision, conversation, and optional post source windows finish persisting memories. | 2 |
+| `agent-transcripts` | The reply's transcript segments, child events, items, and details are persisted and its message is stored at schema version 2. | 2 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`. The override applies only to the run's feature
 gates. Source deletion, privacy, forgetting, repository access, and domain eligibility protections
 still apply. Search indexing, memory profiles, and video transcripts follow their ordinary worker
 lifecycle after primary completion.
+
+### Agent transcripts
+
+`agent-transcripts` converts assistant messages still stored at `schemaVersion = 1`, whose
+`message` JSON holds the whole reply, into the
+[transcript tiers](/packages/database#agent-transcript-tiers). There is no compatibility read path,
+so run it once after the transcript tiers migration and worker deploy, at a quiet time, and let it
+finish. Preview first: the candidate total per workspace is the number of replies to convert, and
+replies without an assistant turn event are reported as `missing_turn_event` skips.
+
+Discovery pages v1 assistant messages by ID, scoped through the conversation's workspace and
+bounded by the run cutoff. Each record is processed in one interactive transaction with a
+60-second timeout, so no lock outlives its record. The record rechecks scope and cutoff, skips a
+message that is already at schema version 2 (`already_converted`) or has no turn event (logged as
+`missing_turn_event`), and fails with `invalid_message_envelope` when the stored envelope is not an
+assistant message whose parts each carry a string `type` and, for text and reasoning parts, a
+string `text`. Only that record fails; other records continue.
+
+A converted record inserts the rows from `transcriptRows` with `createMany({ skipDuplicates: true })`
+(segments, their child events, items, then details in chunks of 100). `transcriptMessageData`
+then slims `message` to `{ id, role, metadata, parts: [] }` and sets `schemaVersion: 2`,
+`persistedSteps`, `persistedParts`, and `transcriptSummary`, taking `completedAt` from
+`metadata.timing.finishedAt` or else the message's `updatedAt`, which stays unchanged. The shared
+`insertTranscriptRows` seeding helper is not used because it does not skip duplicates.
+Duplicate-skipping inserts and the version check make a rerun a no-op and let a partly written
+transcript converge. Success metrics report `parts`, `steps`, and `segments`. The conversion is
+invisible to people and adds no product events.
 
 ## Scope and preview
 

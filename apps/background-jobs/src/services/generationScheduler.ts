@@ -46,6 +46,7 @@ export const GenerationSchedulerLive = Layer.effect(
       resumeGeneration: Effect.fn("generation.resumeGeneration")(function* ({
         memberId,
         chatId,
+        assistantMessageId,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -63,6 +64,7 @@ export const GenerationSchedulerLive = Layer.effect(
           payload: {
             memberId,
             chatId,
+            assistantMessageId,
             modelProvider,
             modelId,
             reasoningEffort,

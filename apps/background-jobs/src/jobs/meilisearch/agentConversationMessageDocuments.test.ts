@@ -16,7 +16,7 @@ const CONVERSATION = {
     {
       createdAt: new Date("2026-09-10T08:01:00.000Z"),
       id: "assistant-1",
-      message: { parts: [{ type: "text", text: "The replica is caught up." }] },
+      segments: [{ part: { type: "text", text: "The replica is caught up." } }],
     },
   ],
   deletedAt: null,

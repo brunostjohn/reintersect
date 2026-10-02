@@ -605,6 +605,46 @@ describe("ZeroVirtualList DOM contract", () => {
     vi.useRealTimers();
   });
 
+  test("navigating to a group head centers the group and top-aligns one taller than the viewport", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT);
+    const groupEnds: Record<string, string> = { r10: "r12", r20: "r29" };
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+      groupEndKey: (row: Row) => groupEnds[row.id],
+    });
+    await settle();
+    const sizer = rendered.container.querySelector<HTMLElement>("[data-virtual-sizer]");
+    if (sizer === null) throw new Error("Missing list sizer");
+    sizer.getBoundingClientRect = () => ({ ...rowRect, top: -scroller.element.scrollTop });
+    const controller = rendered.component.handle();
+
+    expect(controller?.spanOf("r20")).toEqual({
+      startIndex: 20,
+      endIndex: 29,
+      start: 20 * ROW_HEIGHT,
+      end: 30 * ROW_HEIGHT,
+      size: 10 * ROW_HEIGHT,
+    });
+    expect(controller?.spanOf("r5")?.size).toBe(ROW_HEIGHT);
+
+    controller?.navigateToKey("r10");
+    await settle();
+
+    expect(scroller.element.scrollTop).toBe(10 * ROW_HEIGHT - (120 - 3 * ROW_HEIGHT) / 2);
+
+    controller?.navigateToKey("r20");
+    await settle();
+
+    expect(scroller.element.scrollTop).toBe(20 * ROW_HEIGHT);
+    rendered.unmount();
+    vi.unstubAllGlobals();
+  });
+
   test("controller viewportRows uses the actual range without overscan rows", async () => {
     const source = sourceOf(60);
     serveFrom(source);

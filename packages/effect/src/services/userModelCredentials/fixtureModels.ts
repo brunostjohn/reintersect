@@ -88,4 +88,12 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
       "Reports progress, then replies. Closes with TaskComplete when the run offers that tool.",
     reasoningEfforts: FIXTURE_EFFORTS,
   },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:long-coding-turn",
+    displayName: "Fixture: Long coding turn",
+    description:
+      "Streams forty headed thinking steps, each ending in a real tool call, then a long markdown answer.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
 ];

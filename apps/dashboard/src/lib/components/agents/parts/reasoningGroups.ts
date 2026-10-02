@@ -1,17 +1,19 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { ChainRenderItem } from "./chainGroups";
-import type { PartByType } from "./types";
+import type { ReasoningPart } from "./reasoningActivity";
+import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
 import {
   getClosedReasoningHeading,
   getReasoningDetail,
+  getReasoningFlags,
   getReasoningHeading,
   splitReasoningSentences,
-  startsWithReasoningHeading,
 } from "./reasoningActivity";
 import { ongoingLabel, settledLabel } from "./sentence";
 
 export interface GroupedReasoningPart {
-  part: PartByType<"reasoning">;
+  part: ReasoningPart;
   partIndex: number;
 }
 
@@ -21,53 +23,101 @@ export interface ReasoningGroupItem {
   parts: Array.NonEmptyReadonlyArray<GroupedReasoningPart>;
 }
 
-export type ChainRow = ChainRenderItem | ReasoningGroupItem;
+export interface ReasoningRunItem {
+  kind: "reasoningRun";
+  partIndex: number;
+  parts: Array.NonEmptyReadonlyArray<GroupedReasoningPart>;
+}
 
-const asHeadedReasoning = (item: ChainRenderItem): GroupedReasoningPart | undefined => {
+export type ChainRow = ChainRenderItem | ReasoningGroupItem | ReasoningRunItem;
+
+const asReasoning = (item: ChainRenderItem): GroupedReasoningPart | undefined => {
   if (item.kind !== "part" || item.part.type !== "reasoning") return;
-
-  const opening = item.part.state === "streaming" && item.part.text.trim().length === 0;
-
-  if (!(opening || startsWithReasoningHeading(item.part.text))) return;
 
   return { part: item.part, partIndex: item.partIndex };
 };
 
+const isOpeningRun = (run: Array.NonEmptyReadonlyArray<GroupedReasoningPart>) =>
+  Array.lastNonEmpty(run).part.state === "streaming" &&
+  run.every(({ part }) => getReasoningFlags(part).empty);
+
 export const groupHeadedReasoning = (items: ReadonlyArray<ChainRenderItem>): ChainRow[] => {
   const rows: ChainRow[] = [];
-  const pending: GroupedReasoningPart[] = [];
+  const headed: GroupedReasoningPart[] = [];
+  const run: GroupedReasoningPart[] = [];
 
-  const flush = () => {
-    if (!Array.isNonEmptyArray(pending)) return;
+  const flushHeaded = () => {
+    if (!Array.isNonEmptyArray(headed)) return;
 
-    const [first] = pending;
+    const [first] = headed;
 
-    rows.push({ kind: "reasoning", partIndex: first.partIndex, parts: Array.copy(pending) });
-    pending.length = 0;
+    rows.push({ kind: "reasoning", partIndex: first.partIndex, parts: Array.copy(headed) });
+    headed.length = 0;
+  };
+
+  const flushRun = () => {
+    if (!Array.isNonEmptyArray(run)) return;
+
+    const [first] = run;
+
+    if (isOpeningRun(run)) {
+      headed.push(...run);
+    } else {
+      flushHeaded();
+      rows.push({ kind: "reasoningRun", partIndex: first.partIndex, parts: Array.copy(run) });
+    }
+
+    run.length = 0;
   };
 
   for (const item of items) {
-    const headed = asHeadedReasoning(item);
+    const reasoning = asReasoning(item);
 
-    if (headed) {
-      pending.push(headed);
+    if (reasoning && !getReasoningFlags(reasoning.part).headed) {
+      run.push(reasoning);
       continue;
     }
 
-    flush();
+    flushRun();
+
+    if (reasoning) {
+      headed.push(reasoning);
+      continue;
+    }
+
+    flushHeaded();
     rows.push(item);
   }
 
-  flush();
+  flushRun();
+  flushHeaded();
   return rows;
 };
+
+export const resolveReasoningPart = (part: ReasoningPart, detail: TranscriptPart | undefined) =>
+  detail?.type === "reasoning" ? detail : part;
+
+export const reasoningRunDetail = (parts: ReadonlyArray<ReasoningPart>) =>
+  getReasoningDetail({
+    text: parts
+      .map(({ text }) => text)
+      .filter((text) => text.trim().length > 0)
+      .join("\n\n"),
+  });
+
+export const reasoningGroupExpandable = (parts: ReadonlyArray<GroupedReasoningPart>) =>
+  parts.some(({ part }) => {
+    const { headed, hasDetail } = getReasoningFlags(part);
+
+    return headed || hasDetail;
+  });
 
 export const reasoningGroupTitle = (parts: Array.NonEmptyReadonlyArray<GroupedReasoningPart>) => {
   const closed = parts.findLast(({ part }) => getClosedReasoningHeading(part.text) !== undefined);
 
   if (closed === undefined) {
     return {
-      text: ongoingLabel("Thinking"),
+      text: ongoingLabel(m.common_status_thinking()),
       changeKey: `${Array.lastNonEmpty(parts).partIndex}-pending`,
     };
   }

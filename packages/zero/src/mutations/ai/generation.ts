@@ -1,3 +1,4 @@
+import { pendingTurnRows, type TranscriptParentEvent } from "@reintersect/database/agentTranscript";
 import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
@@ -13,6 +14,11 @@ import { GenerationInProgressException, NotAllowedException } from "#effect/erro
 import { writableAgentConversationById } from "#helpers/index";
 import { upsertMessageAttachments } from "./attachments.ts";
 import { ContinueGenerationArgsSchema, StartGenerationArgsSchema } from "./schemas.ts";
+import {
+  assistantMessageColumns,
+  deleteTurnTranscript,
+  upsertTranscriptRows,
+} from "./transcript.ts";
 
 export const AGENT_MESSAGE_SCHEMA_VERSION = 1;
 export const GENERATION_REQUEST_STALE_MS = 30_000;
@@ -33,6 +39,30 @@ export const assistantPlaceholderMessage = (assistantMessageId: string, startedA
   parts: [{ type: "step-start" as const, startedAt }],
   metadata: { timing: { startedAt, steps: [] } },
 });
+
+interface PendingAssistantTurnOptions {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly parentEvent: TranscriptParentEvent;
+  readonly startedAt: number;
+}
+
+export const pendingAssistantTurn = ({
+  conversationId,
+  messageId,
+  parentEvent,
+  startedAt,
+}: PendingAssistantTurnOptions) => {
+  const rows = pendingTurnRows({ conversationId, parentEvent, messageId, startedAt });
+
+  return {
+    rows,
+    columns: assistantMessageColumns({
+      message: assistantPlaceholderMessage(messageId, startedAt),
+      rows,
+    }),
+  };
+};
 
 interface AssistantTextMessageOptions {
   readonly id: string;
@@ -73,6 +103,7 @@ const hasCompletedCompactionAfter = Effect.fn("ai.hasCompletedCompactionAfter")(
   const events = yield* tx.run(
     builder.memberAgentConversationEvent
       .where("conversationId", "=", conversationId)
+      .where("parentId", "IS", null)
       .where("sortPath", ">", sortPath)
       .related("systemEvent"),
   );
@@ -334,12 +365,18 @@ export const aiGenerationClientMutators = {
 
       yield* upsertMessageAttachments({ userMessageId: userMessage.id, attachmentIds, now });
 
+      const pending = pendingAssistantTurn({
+        conversationId,
+        messageId: assistantMessageId,
+        parentEvent: { id: assistantEventId, sortPath: assistantEventId },
+        startedAt,
+      });
+
       yield* tx.mutate.memberAgentConversationAssistantMessage.upsert({
         id: assistantMessageId,
         conversationId,
         triggeredById: memberId,
-        message: assistantPlaceholderMessage(assistantMessageId, startedAt),
-        schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+        ...pending.columns,
         modelProvider,
         modelId,
         reasoningEffort,
@@ -353,6 +390,8 @@ export const aiGenerationClientMutators = {
         sortPath: assistantEventId,
         assistantMessageId,
       });
+
+      yield* upsertTranscriptRows({ rows: pending.rows, now });
     }),
   ),
 
@@ -394,6 +433,7 @@ export const aiGenerationClientMutators = {
       const lastEvent = yield* tx.run(
         builder.memberAgentConversationEvent
           .where("conversationId", "=", conversationId)
+          .where("parentId", "IS", null)
           .orderBy("sortPath", "desc")
           .one(),
       );
@@ -453,6 +493,7 @@ export const aiGenerationClientMutators = {
       const trailing = yield* tx.run(
         builder.memberAgentConversationEvent
           .where("conversationId", "=", conversationId)
+          .where("parentId", "IS", null)
           .where("sortPath", ">", event.sortPath)
           .related("userMessage"),
       );
@@ -482,6 +523,7 @@ export const aiGenerationClientMutators = {
         return yield* compactedAfterError();
       }
 
+      yield* deleteTurnTranscript({ eventId: event.id, messageId: assistantMessageId });
       yield* tx.mutate.memberAgentConversationEvent.delete({ id: event.id });
       yield* tx.mutate.memberAgentConversationAssistantMessage.delete({ id: assistantMessageId });
 
@@ -550,6 +592,7 @@ export const aiGenerationClientMutators = {
       const trailing = yield* tx.run(
         builder.memberAgentConversationEvent
           .where("conversationId", "=", conversationId)
+          .where("parentId", "IS", null)
           .where("sortPath", ">", event.sortPath)
           .related("userMessage")
           .related("systemEvent"),
@@ -580,6 +623,10 @@ export const aiGenerationClientMutators = {
           yield* tx.mutate.memberAgentConversationEvent.delete({ id: trailingEvent.id });
 
           if (trailingEvent.assistantMessageId) {
+            yield* deleteTurnTranscript({
+              eventId: trailingEvent.id,
+              messageId: trailingEvent.assistantMessageId,
+            });
             yield* tx.mutate.memberAgentConversationAssistantMessage.delete({
               id: trailingEvent.assistantMessageId,
             });

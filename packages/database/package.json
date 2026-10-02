@@ -90,6 +90,14 @@
       "types": "./src/agentFixtures/index.ts",
       "default": "./src/agentFixtures/index.ts"
     },
+    "./agentTranscript": {
+      "types": "./src/agentTranscript/index.ts",
+      "default": "./src/agentTranscript/index.ts"
+    },
+    "./agentTranscript/prisma": {
+      "types": "./src/agentTranscript/prisma.ts",
+      "default": "./src/agentTranscript/prisma.ts"
+    },
     "./localModelCredentials": {
       "types": "./src/localModelCredentials.ts",
       "default": "./src/localModelCredentials.ts"
@@ -118,7 +126,7 @@
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:migrate:reset": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate reset",
     "db:push": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db push --accept-data-loss --force-reset",
-    "db:loadtest": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" sh -c 'bun scripts/loadtest-heavy-posts.ts && bun scripts/loadtest-replies.ts && bun scripts/loadtest-dms.ts && bun scripts/loadtest-notifications.ts && bun scripts/loadtest-agents.ts && bun scripts/loadtest-agent-conversations.ts'",
+    "db:loadtest": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" sh -c 'bun scripts/loadtest-heavy-posts.ts && bun scripts/loadtest-replies.ts && bun scripts/loadtest-dms.ts && bun scripts/loadtest-notifications.ts && bun scripts/loadtest-agents.ts && bun scripts/loadtest-agent-conversations.ts && bun scripts/loadtest-agent-coding-turn.ts'",
     "db:pushseed": "bun db:push && bun db:seed",
     "db:seed": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db seed",
     "db:seed:model-auth": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/modelAuthCli.ts",

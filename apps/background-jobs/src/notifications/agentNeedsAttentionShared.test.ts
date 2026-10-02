@@ -1,7 +1,12 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import {
+  foldAssistantTranscript,
+  summarizeTranscript,
+} from "@reintersect/database/agentTranscript";
 import { agentConversationViewingRedisKey } from "@reintersect/effect/schema";
 import { Composio, RedisClientService as RedisClient } from "@reintersect/effect/services";
 import {
@@ -64,6 +69,13 @@ const connectionMessage = (toolkitSlug: string) => ({
   ],
 });
 
+interface StoredReply {
+  readonly parts: ReadonlyArray<unknown>;
+}
+
+const transcriptSummaryOf = ({ parts }: StoredReply) =>
+  summarizeTranscript({ fold: foldAssistantTranscript(parts as ReadonlyArray<TranscriptPart>) });
+
 const makeCreateManyAndReturn = () =>
   vi.fn((_args: { data: ReadonlyArray<{ memberId: string; subject: string }> }) =>
     Effect.succeed([]),
@@ -73,7 +85,7 @@ const notifiedMemberIds = (createManyAndReturn: ReturnType<typeof makeCreateMany
   (createManyAndReturn.mock.calls[0]?.[0]?.data ?? []).map(({ memberId }) => memberId);
 
 interface PrismaLayerOptions {
-  readonly message?: unknown;
+  readonly message?: StoredReply | null;
   readonly triggeredById?: string | null;
   readonly participants?: ReadonlyArray<{ memberId: string }>;
   readonly sharedWithMembers?: ReadonlyArray<{ memberId: string }>;
@@ -118,7 +130,16 @@ const makePrismaLayer = ({
     },
     memberAgentConversationEvent: {
       findFirst: () =>
-        Effect.succeed(message === null ? null : { assistantMessage: { message, triggeredById } }),
+        Effect.succeed(
+          message === null
+            ? null
+            : {
+                assistantMessage: {
+                  transcriptSummary: transcriptSummaryOf(message),
+                  triggeredById,
+                },
+              },
+        ),
     },
     memberAgentConversationMute: { findMany: () => Effect.succeed(mutes) },
     integrationConnection: { findMany: () => Effect.succeed(integrationConnections) },

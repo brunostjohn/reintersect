@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { messageRows } from "$e2e/authenticated/agents/helpers";
 import { seededTest as test } from "$e2e/fixtures";
 import { SHARED_ACTIVE_URL, shareSearchInput } from "./helpers";
 
@@ -8,11 +9,10 @@ test.describe("seeded phone share surfaces", () => {
   test("share drawer and inline reaction trigger on a phone viewport", async ({ adminPage }) => {
     await adminPage.setViewportSize({ width: 390, height: 844 });
     await adminPage.goto(SHARED_ACTIVE_URL, { waitUntil: "load" });
-    await expect(adminPage.locator("[data-permalink-ring]")).toHaveCount(4, { timeout: 15_000 });
+    await expect(messageRows(adminPage)).toHaveCount(4, { timeout: 15_000 });
 
     await expect(
-      adminPage
-        .locator("[data-permalink-ring]")
+      messageRows(adminPage)
         .nth(0)
         .locator("svelte=AgentMessageReactions")
         .getByRole("button", { name: "Add reaction" }),

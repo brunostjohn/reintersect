@@ -63,6 +63,27 @@ describe("ReelNumber", () => {
     expect(units?.style.getPropertyValue("--reel-run-delay")).toBe("calc(0 * var(--reel-stagger))");
   });
 
+  it("hints the compositor only while a column spins", async () => {
+    const rendered = render(ReelNumber, { props: { value: 12 } });
+
+    await settled(rendered.container);
+
+    for (const strip of stripsOf(rendered.container)) expect(strip.style.willChange).toBe("");
+
+    await rendered.rerender({ value: 13 });
+    await waitFor(() =>
+      expect(stripsOf(rendered.container)[1]?.style.willChange).toBe("transform"),
+    );
+
+    const [tens, units] = stripsOf(rendered.container);
+
+    expect(tens?.style.willChange).toBe("");
+
+    units?.dispatchEvent(Object.assign(new Event("transitionend"), { propertyName: "transform" }));
+
+    expect(units?.style.willChange).toBe("");
+  });
+
   it("staggers the whole reel across a digit-count rollover", async () => {
     const rendered = render(ReelNumber, { props: { value: 999 } });
 
