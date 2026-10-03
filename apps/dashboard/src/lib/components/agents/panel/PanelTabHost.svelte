@@ -5,6 +5,7 @@
   import type { PanelTabRow } from "./types.ts";
   import { cn } from "@reintersect/ui";
   import { ActivityTab, SubagentTab } from "./activity";
+  import { BrowserTab } from "./browser";
   import { CommandTerminalTab, TerminalTab } from "./terminal";
   import { panelIdFor, tabIdFor } from "./types.ts";
 
@@ -52,6 +53,14 @@
         {active}
         focusSignal={panel.focusSignal}
         claimFocus={() => panel.claimFocus(tab.id)}
+      />
+    {:else if tab.kind === "browser"}
+      <BrowserTab
+        {tab}
+        {panel}
+        conversationId={core.conversationId}
+        {active}
+        onBusy={(busy) => panel.setTabBusy(tab.id, busy)}
       />
     {:else if tab.kind === "subagent"}
       <SubagentTab

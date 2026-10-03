@@ -1960,8 +1960,13 @@ availability applies the same rule, so every new provider session invalidates th
 session's previews until the agent restarts the app and publishes again. `ListPreviews` reads the
 registry without resuming a stopped sandbox. `StopPreview` only unpublishes; `StopCommand` owns
 process termination. The hostname survives stops, command exits and rebuilds. The coding prompt
-hands every active preview to the person as a `Preview` tag; the dashboard has no separate preview
-list, and that tag reads the live row through `queries.ai.codingPreviews`.
+hands every active preview to the person as a `Preview` tag, which reads the live row through
+`queries.ai.codingPreviews`. `ShowPreview` (`showPreview` in `codingPreviewRegistry.ts`) asks the
+dashboard to open a preview in the chat's Browser tab: it looks the preview up in the conversation,
+returns its summary with the requested `path` (default `/`), and does nothing else. It never
+probes, never wakes a sandbox, records no event and never waits for a client, so a turn continues
+whether or not anyone is watching; the dashboard decides who sees the tab open (see
+[dashboard](/apps/dashboard#browser-tab)).
 
 With `PREVIEW_PROXY_ROOT` configured, command launches default
 `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` to that controlled preview domain and its subdomains.

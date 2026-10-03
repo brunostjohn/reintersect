@@ -42,6 +42,12 @@ import {
   ListFilesLive,
   ReadFileLive,
 } from "./fileHandlers";
+import {
+  ListPreviewsLive,
+  ShowPreviewLive,
+  StartPreviewLive,
+  StopPreviewLive,
+} from "./previewHandlers";
 import { SearchFilesLive } from "./searchHandlers";
 import { AwaitTasksLive, CheckTasksLive } from "./taskHandlers";
 import {
@@ -271,22 +277,10 @@ export const SubmitWorkspaceConfigurationPullRequestLive = Effect.fn(
 
 export const CodingToolkitLive = CodingToolkit.toLayer(
   Effect.succeed({
-    StartPreview: (input) =>
-      normalizeCodingToolFailure(
-        Effect.flatMap(CodingWorkspace, (workspace) => workspace.startPreview(input)).pipe(
-          Effect.map((previews) => ({ previews })),
-        ),
-      ),
-    ListPreviews: () =>
-      normalizeCodingToolFailure(
-        Effect.flatMap(CodingWorkspace, (workspace) => workspace.listPreviews()).pipe(
-          Effect.map((previews) => ({ previews })),
-        ),
-      ),
-    StopPreview: (input) =>
-      normalizeCodingToolFailure(
-        Effect.flatMap(CodingWorkspace, (workspace) => workspace.stopPreview(input.previewId)),
-      ),
+    StartPreview: (input) => normalizeCodingToolFailure(StartPreviewLive(input)),
+    ListPreviews: () => normalizeCodingToolFailure(ListPreviewsLive()),
+    ShowPreview: (input) => normalizeCodingToolFailure(ShowPreviewLive(input)),
+    StopPreview: (input) => normalizeCodingToolFailure(StopPreviewLive(input)),
     ListRepositories: () => normalizeCodingToolFailure(ListRepositoriesLive()),
     OpenRepository: (input) => normalizeCodingToolFailure(OpenRepositoryLive(input)),
     GetWorkStatus: (input) => normalizeCodingToolFailure(GetWorkStatusLive(input)),

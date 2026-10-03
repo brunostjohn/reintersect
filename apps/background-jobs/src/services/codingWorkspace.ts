@@ -10,7 +10,7 @@ import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { decodeWorkspaceConfiguration } from "#services/codingWorkspaceConfiguration";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
-import { listPreviews, stopPreview } from "./codingPreviewRegistry";
+import { listPreviews, showPreview, stopPreview } from "./codingPreviewRegistry";
 import {
   commandResult,
   readCommandOutput,
@@ -228,6 +228,8 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         startPreview: (options: Parameters<typeof startPreview>[0]) =>
           withServices(startPreview(options)),
         listPreviews: () => withServices(listPreviews()),
+        showPreview: (options: Parameters<typeof showPreview>[0]) =>
+          withServices(showPreview(options)),
         stopPreview: (previewId: string) => withServices(stopPreview(previewId)),
         submitWorkspaceConfigurationPullRequest: (
           options: Parameters<typeof submitWorkspaceConfigurationPullRequest>[0],

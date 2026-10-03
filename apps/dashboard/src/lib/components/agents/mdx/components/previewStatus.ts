@@ -42,3 +42,23 @@ export const previewPresentation = ({ row, loading }: PreviewPresentationOptions
 
   return PLAIN_LINK;
 };
+
+export type PreviewPresentation = ReturnType<typeof previewPresentation>;
+
+export type PreviewTone = "idle" | "live" | "working";
+
+export const PREVIEW_DOT_CLASS: Record<PreviewTone, string> = {
+  idle: "bg-muted-foreground/40",
+  live: "bg-brand-600 dark:bg-brand-300",
+  working: "bg-muted-foreground/70 motion-safe:animate-pulse",
+};
+
+const PREVIEW_TONES: Record<PreviewPresentation["kind"], PreviewTone> = {
+  link: "idle",
+  live: "live",
+  waiting: "working",
+  idle: "idle",
+  unavailable: "idle",
+};
+
+export const previewTone = ({ kind }: PreviewPresentation) => PREVIEW_TONES[kind];

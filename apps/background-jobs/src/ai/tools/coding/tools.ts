@@ -47,7 +47,7 @@ import {
   SubmitDraftPullRequest,
   SubmitWorkspaceConfigurationPullRequest,
 } from "./gitTools";
-import { ListPreviews, StartPreview, StopPreview } from "./previewTools";
+import { ListPreviews, ShowPreview, StartPreview, StopPreview } from "./previewTools";
 import {
   DownloadAsset,
   GetWorkStatus,
@@ -108,7 +108,7 @@ export {
   SubmitDraftPullRequest,
   SubmitWorkspaceConfigurationPullRequest,
 } from "./gitTools";
-export { ListPreviews, StartPreview, StopPreview } from "./previewTools";
+export { ListPreviews, ShowPreview, StartPreview, StopPreview } from "./previewTools";
 export {
   DownloadAsset,
   GetWorkStatus,
@@ -124,6 +124,7 @@ export { AwaitTasks, CheckTasks } from "./taskTools";
 export const CodingToolkit = Toolkit.make(
   StartPreview,
   ListPreviews,
+  ShowPreview,
   StopPreview,
   ListRepositories,
   OpenRepository,

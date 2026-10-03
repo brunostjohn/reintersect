@@ -36,6 +36,7 @@ flowchart LR
 | Secret initialization, gateway start, warmup, tools and command lifecycle | `apps/background-jobs/src/services/codingPreview*` and `codingWorkspacePreviews.ts` |
 | Sandbox gateway, warm crawler and learned modulepreload | `sandbox/runtime/preview-*.mjs`, see [Sandbox image](/operations/sandbox-image#the-preview-gateway) |
 | Preview link cards in replies | `PREVIEW_META` in the agent MDX catalog and dashboard `MdxPreview.svelte` |
+| Browser tab beside an agent chat | dashboard `agents/panel/browser`, see [dashboard](/apps/dashboard#browser-tab) |
 | Local Wrangler runtime and exact alias ownership | `packages/dev-stack/src/preview-*.ts` |
 | Prepared artifacts, release credentials and deployment checks | `.github/scripts/preview-*` |
 
@@ -66,8 +67,12 @@ Omitting `ports` publishes every port currently listening: `discoverPreviewPorts
 `PREVIEW_RESERVED_PORTS`, and caps the result at eight. Each summary carries `status`
 (`active`, `waiting_for_server`, `stopped`, `unavailable`) and, when waiting, a `reason` of
 `connection_refused`, `timeout`, or `tls_failed` derived from the probe's curl exit code. The agent
-presents every active preview with the `Preview` component using the returned URL verbatim; the
-dashboard has no other preview surface. `ListPreviews` and `GetWorkStatus` report current links,
+presents every active preview with the `Preview` component using the returned URL verbatim. On the
+web the dashboard also frames a preview in the Browser tab of the agent chat's side panel, opened
+from that card, from the tab's own picker, or by the agent with `ShowPreview`, which takes a
+`previewId` and an optional `path`, checks that the preview belongs to the conversation, and
+returns its summary at once without probing the app or waking a sandbox. Nothing on the worker
+waits for a browser. `ListPreviews` and `GetWorkStatus` report current links,
 re-probing only previews that are `Active` and still bound to the live runtime session.
 `StopPreview` removes access; `StopCommand` continues to own process termination. Before
 returning, `StartPreview` asks the gateway to warm every active port, best effort; see
@@ -199,8 +204,15 @@ backend's own `waiting_for_server` answer to the same `503` through `unavailable
 sets `private, no-store`. Both paths give the browser one retryable answer instead of a cached
 gateway error.
 
+The Browser tab frames a preview from the dashboard origin. Production and staging preview roots
+sit under `reintersect.com`, the session cookie's domain, so a framed request is same-site and
+carries the cookie; framed documents take the same grant and authorize paths as a top-level tab.
+The Worker neither adds nor removes `X-Frame-Options` or `Content-Security-Policy`, so an app that
+forbids framing renders blank in the tab and still opens in a new browser tab.
+
 Unauthenticated document navigation uses the owning dashboard's `/auth`; API requests and
-WebSocket handshakes receive authorization errors. Return destinations must be registered
+WebSocket handshakes receive authorization errors. A framed document is not a top-level
+navigation (`Sec-Fetch-Dest: iframe`), so it gets the authorization error instead of the redirect. Return destinations must be registered
 previews. Cloud session cookies, the grant cookie of the configured prefix (in every
 environment) and private routing headers never reach the app; the local stack's
 `reintersect-localdev` session cookie still does, as before. Application cookies and

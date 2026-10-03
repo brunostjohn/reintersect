@@ -34,6 +34,7 @@ export {
 } from "./agentMemory";
 export { mySubscription } from "./appStream";
 export { type CodingCommandTarget, readableCodingCommandById } from "./codingCommand";
+export { type CodingPreviewTarget, readableCodingPreviewById } from "./codingPreview";
 export {
   commentReactions,
   inAccessiblePost,

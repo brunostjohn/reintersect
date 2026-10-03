@@ -149,6 +149,7 @@ import {
 } from "#mutations/org";
 import {
   AddPanelTabArgsSchema,
+  NavigatePanelTabArgsSchema,
   PANEL_TAB_LIMIT,
   PANEL_TAB_TITLE_MAX_LENGTH,
   panelTabClientMutators,
@@ -386,6 +387,7 @@ export {
   memberClientMutators,
   messageAttachmentAnalytics,
   messageReactionClientMutators,
+  NavigatePanelTabArgsSchema,
   nextQueuePosition,
   notificationsClientMutators,
   orgClientMutators,

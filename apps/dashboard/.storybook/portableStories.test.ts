@@ -25,6 +25,7 @@ import * as messageAttachments from "$lib/components/agents/messages/MessageAtta
 import * as messageAttachmentVideo from "$lib/components/agents/messages/MessageAttachmentVideo.stories.svelte";
 import * as activityTab from "$lib/components/agents/panel/activity/ActivityTab.stories.svelte";
 import * as subagentTab from "$lib/components/agents/panel/activity/SubagentTab.stories.svelte";
+import * as browserTab from "$lib/components/agents/panel/browser/BrowserTab.stories.svelte";
 import * as conversationPanel from "$lib/components/agents/panel/ConversationPanel.stories.svelte";
 import * as conversationPanelDrawer from "$lib/components/agents/panel/ConversationPanelDrawer.stories.svelte";
 import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
@@ -215,6 +216,7 @@ const modules = {
   commandTerminalTab,
   activityTab,
   subagentTab,
+  browserTab,
   mdxImage,
   mdxGallery,
   mdxAssetRef,
@@ -575,6 +577,49 @@ describe("portable Svelte CSF stories", () => {
         .getByRole("button", { name: "Output: pnpm dev --port 3000" })
         .getAttribute("aria-expanded"),
     ).toBe("true");
+  });
+
+  it("frames the chosen preview at its page and explains every state without one", async () => {
+    const live = composed.browserTab.ShowingAPreview;
+    const { container } = render(live.Component, { props: live.props });
+    await tick();
+
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Page address" }).value).toBe(
+      "/checkout?step=2",
+    );
+    expect(container.querySelector("iframe")?.getAttribute("title")).toBe("Storefront preview");
+    expect(container.querySelector("iframe")?.getAttribute("sandbox")).not.toContain(
+      "allow-top-navigation",
+    );
+    cleanup();
+
+    const choosing = composed.browserTab.ChoosingAPreview;
+    render(choosing.Component, { props: choosing.props });
+    await tick();
+
+    expect(
+      within(screen.getByRole("list", { name: "Choose a preview" }))
+        .getAllByRole("button")
+        .map(({ textContent }) => textContent?.replace(/\s+/gu, " ").trim()),
+    ).toStrictEqual(["Storefront :5173", "Docs :4000", "Port 8787 :8787"]);
+    cleanup();
+
+    const expectations = [
+      [composed.browserTab.NoPreviewsYet, "No previews yet"],
+      [composed.browserTab.WaitingForTheApp, "Waiting for the app to answer"],
+      [composed.browserTab.SandboxAsleep, "The sandbox is asleep"],
+      [composed.browserTab.PreviewGone, "This preview is gone"],
+      [composed.browserTab.FailedToLoad, "Couldn't load the previews."],
+    ] as const;
+
+    for (const [story, text] of expectations) {
+      const rendered = render(story.Component, { props: story.props });
+      await tick();
+
+      expect(screen.getByText(text)).not.toBeNull();
+      expect(rendered.container.querySelector("iframe")).toBeNull();
+      cleanup();
+    }
   });
 
   it("heads a subagent tab with its description and shows the missing state", async () => {

@@ -179,6 +179,10 @@ export class ConversationTurnView implements TurnView {
     return this.#streaming;
   }
 
+  get liveParts() {
+    return this.#liveItemParts;
+  }
+
   get citations() {
     return this.#citations;
   }

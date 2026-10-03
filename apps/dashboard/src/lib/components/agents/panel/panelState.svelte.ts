@@ -1,11 +1,12 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { AgentActivitySource, AgentActivitySurface } from "$lib/analytics/types";
 import type { ReorderIntent } from "$lib/dnd/sortable";
-import type { MenuPanelTabKind, ProgrammaticPanelTabKind } from "./tabKinds.ts";
+import type { MenuPanelTabKind } from "./tabKinds.ts";
 import type {
   ActivityFocus,
   ActivityOpenRequest,
   CommandTerminalRequest,
+  OpenTabRequest,
   PanelMoveDirection,
   PanelTabRow,
   PanelTabsState,
@@ -20,6 +21,7 @@ import { generateKeyBetween } from "jittered-fractional-indexing";
 import { SvelteSet } from "svelte/reactivity";
 import { toast } from "svelte-sonner";
 import { analytics } from "$lib/analytics";
+import { embeddedPreviewsSupported } from "$lib/components/agents/panel/browser/embeddedPreviews";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import { moveIntent } from "$lib/dnd/sortable";
 import { useConversationPanelPreferences } from "$lib/preferences/conversationPanel.svelte";
@@ -41,17 +43,10 @@ export interface ConversationPanelStateOptions {
   readonly isPhone?: () => boolean;
 }
 
-type OpenTabRequest =
-  | { readonly kind: "activity"; readonly title: string }
-  | { readonly kind: ProgrammaticPanelTabKind; readonly targetId: string; readonly title: string };
-
 const NO_TABS: ReadonlyArray<PanelTabRow> = [];
 
 const toDropPosition = (direction: PanelMoveDirection) =>
   direction === "left" ? ("before" as const) : ("after" as const);
-
-const targetOf = (request: OpenTabRequest) =>
-  request.kind === "activity" ? null : request.targetId;
 
 export class ConversationPanelState {
   readonly #options: ConversationPanelStateOptions;
@@ -77,6 +72,7 @@ export class ConversationPanelState {
   readonly #capabilities = $derived.by(() => ({
     ...AGENT_CAPABILITIES[this.#options.conversationType()],
     activity: this.#options.activityEnabled(),
+    browser: embeddedPreviewsSupported(),
   }));
   readonly #tabs = $derived.by(
     () =>
@@ -246,6 +242,11 @@ export class ConversationPanelState {
       return;
     }
 
+    if (kind === "browser") {
+      this.openTab({ kind, targetId: null, path: null, title: MENU_PANEL_TAB_KINDS[kind].label });
+      return;
+    }
+
     const conversationId = this.#options.conversationId();
     const definition = MENU_PANEL_TAB_KINDS[kind];
 
@@ -268,9 +269,7 @@ export class ConversationPanelState {
   };
 
   openActivity = ({ source, taskId }: ActivityOpenRequest) => {
-    if (!this.#capabilities.activity) return;
-
-    const opened = this.#openTab({
+    const opened = this.openTab({
       kind: "activity",
       title: MENU_PANEL_TAB_KINDS.activity.defaultTitle(1),
     });
@@ -282,9 +281,7 @@ export class ConversationPanelState {
   };
 
   openSubagent = ({ taskId, description, source }: SubagentTabRequest) => {
-    if (!this.#capabilities.activity) return;
-
-    const opened = this.#openTab({
+    const opened = this.openTab({
       kind: "subagent",
       targetId: taskId,
       title: subagentTabTitle(description),
@@ -294,7 +291,7 @@ export class ConversationPanelState {
   };
 
   openCommandTerminal = ({ commandId, command }: CommandTerminalRequest) => {
-    this.#openTab({
+    this.openTab({
       kind: "commandTerminal",
       targetId: commandId,
       title: commandTerminalTitle(command),
@@ -338,16 +335,17 @@ export class ConversationPanelState {
     if (intent !== null) this.reorder(intent);
   };
 
-  #openTab(request: OpenTabRequest) {
+  openTab = (request: OpenTabRequest) => {
     const conversationId = this.#options.conversationId();
     const id = createId();
 
     if (conversationId === undefined) return false;
+    if (!panelTabKindAvailable(request.kind, this.#capabilities)) return false;
 
     const plan = planTabOpen({
       tabs: this.#tabs,
       kind: request.kind,
-      targetId: targetOf(request),
+      targetId: request.kind === "activity" ? null : request.targetId,
       id,
       lastUsed: this.#lastUsed,
     });
@@ -371,7 +369,7 @@ export class ConversationPanelState {
     this.#reveal(id);
 
     return true;
-  }
+  };
 
   #captureOpened(surface: AgentActivitySurface, source: AgentActivitySource) {
     const conversationId = this.#options.conversationId();

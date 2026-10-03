@@ -1,10 +1,11 @@
-import { AGENT_CAPABILITIES, type AgentCapabilities } from "@reintersect/effect/schema";
+import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { describe, expect, it } from "vitest";
 import {
   isPanelTabKind,
   MENU_PANEL_TAB_KIND_LIST,
   MENU_PANEL_TAB_KINDS,
   PANEL_TAB_KINDS,
+  type PanelCapabilities,
   PROGRAMMATIC_PANEL_TAB_KINDS,
   panelTabKindAvailable,
 } from "./tabKinds.ts";
@@ -14,11 +15,22 @@ describe("panel tab kinds", () => {
     expect(MENU_PANEL_TAB_KIND_LIST.map(({ kind }) => kind)).toStrictEqual([
       "terminal",
       "activity",
+      "browser",
     ]);
     expect(MENU_PANEL_TAB_KIND_LIST.map(({ shortcut }) => shortcut)).toStrictEqual([
       { ctrl: true, shift: true, keys: "`" },
       undefined,
+      undefined,
     ]);
+  });
+
+  it("lets anyone who can read open several Browser tabs", () => {
+    expect(MENU_PANEL_TAB_KINDS.browser).toMatchObject({
+      label: "Browser",
+      requiresWrite: false,
+      allowsMany: true,
+      capability: "browser",
+    });
   });
 
   it("lets anyone who can read open a single Activity tab", () => {
@@ -50,27 +62,25 @@ describe("panel tab kinds", () => {
     expect(isPanelTabKind("commandTerminal")).toBe(true);
     expect(isPanelTabKind("activity")).toBe(true);
     expect(isPanelTabKind("subagent")).toBe(true);
-    expect(isPanelTabKind("browser")).toBe(false);
+    expect(isPanelTabKind("browser")).toBe(true);
+    expect(isPanelTabKind("review")).toBe(false);
   });
 
   it("offers Activity and subagent tabs to every agent that reports tasks", () => {
-    const available = (capabilities: AgentCapabilities) =>
+    const available = (capabilities: PanelCapabilities) =>
       Object.keys(PANEL_TAB_KINDS).filter((kind) =>
         panelTabKindAvailable(kind as keyof typeof PANEL_TAB_KINDS, capabilities),
       );
+    const everyKind = ["terminal", "activity", "browser", "commandTerminal", "subagent"];
 
-    expect(available(AGENT_CAPABILITIES.codex)).toStrictEqual([
-      "terminal",
-      "activity",
-      "commandTerminal",
-      "subagent",
-    ]);
-    expect(available(AGENT_CAPABILITIES.claudeCode)).toStrictEqual([
-      "terminal",
-      "activity",
-      "commandTerminal",
-      "subagent",
-    ]);
-    expect(available(AGENT_CAPABILITIES.reintersect)).toHaveLength(4);
+    expect(available({ ...AGENT_CAPABILITIES.codex, browser: true })).toStrictEqual(everyKind);
+    expect(available({ ...AGENT_CAPABILITIES.claudeCode, browser: true })).toStrictEqual(everyKind);
+    expect(available({ ...AGENT_CAPABILITIES.reintersect, browser: true })).toHaveLength(5);
+  });
+
+  it("hides Browser tabs where embedded previews are switched off", () => {
+    expect(
+      panelTabKindAvailable("browser", { ...AGENT_CAPABILITIES.reintersect, browser: false }),
+    ).toBe(false);
   });
 });

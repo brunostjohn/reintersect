@@ -37,6 +37,14 @@ export const PreviewPort = Schema.Int.pipe(
   Schema.filter((port) => !PREVIEW_RESERVED_PORTS.some((reserved) => reserved === port)),
 );
 
+export const PREVIEW_PATH_MAX_LENGTH = 2048;
+
+export const PreviewPath = Schema.String.pipe(
+  Schema.pattern(/^\/(?![/\\])/u),
+  Schema.maxLength(PREVIEW_PATH_MAX_LENGTH),
+);
+export type PreviewPath = typeof PreviewPath.Type;
+
 export const PreviewAuthorizationRequest = Schema.Struct({
   hostname: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(253)),
   origin: Schema.NullOr(Schema.String),

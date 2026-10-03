@@ -5,11 +5,13 @@ import {
   isPreviewHostname,
   PREVIEW_GRANT_REFRESH_MS,
   PREVIEW_HOST_HEADER,
+  PREVIEW_PATH_MAX_LENGTH,
   PREVIEW_PORT_HEADER,
   PREVIEW_PROTOCOL_HEADER,
   PREVIEW_REAUTHORIZE_MS,
   PREVIEW_SECRET_HEADER,
   PREVIEW_VIEWER_HEADER,
+  PreviewPath,
   PreviewPort,
 } from "./previewUrls";
 
@@ -58,6 +60,28 @@ describe("preview hostnames", () => {
       expect(Schema.is(PreviewPort)(port)).toBe(false);
     },
   );
+});
+
+describe("preview paths", () => {
+  const accepts = Schema.is(PreviewPath);
+
+  it("accepts a page with a query and a fragment", () => {
+    expect(accepts("/")).toBe(true);
+    expect(accepts("/checkout?step=2#summary")).toBe(true);
+  });
+
+  it("rejects anything that could name another host or has no leading slash", () => {
+    expect(accepts("//evil.example")).toBe(false);
+    expect(accepts("/\\evil.example")).toBe(false);
+    expect(accepts("checkout")).toBe(false);
+    expect(accepts("https://evil.example")).toBe(false);
+    expect(accepts("")).toBe(false);
+  });
+
+  it("caps the length", () => {
+    expect(accepts(`/${"a".repeat(PREVIEW_PATH_MAX_LENGTH - 1)}`)).toBe(true);
+    expect(accepts(`/${"a".repeat(PREVIEW_PATH_MAX_LENGTH)}`)).toBe(false);
+  });
 });
 
 describe("preview private contract", () => {

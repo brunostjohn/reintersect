@@ -186,6 +186,168 @@ describe("[zero.server] panelTab.add", () => {
   );
 });
 
+const seedPreview = Effect.fn("test.seedPreview")(function* () {
+  const db = yield* PrismaService;
+  const conversationId = createId();
+  const sandboxId = createId();
+  const previewId = createId();
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: conversationId,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Coding",
+    },
+  });
+  yield* db.memberAgentConversationCodingSandbox.create({
+    data: {
+      id: sandboxId,
+      conversationId,
+      vercelSandboxName: `sandbox-${conversationId}`,
+      state: "Running",
+      lastTurnAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+    },
+  });
+  yield* db.memberAgentConversationCodingPreview.create({
+    data: {
+      id: previewId,
+      sandboxId,
+      port: 5173,
+      hostname: `5173-main-${previewId}.previews.reintersect.com`,
+      state: "Active",
+    },
+  });
+
+  return { conversationId, previewId };
+});
+
+interface BrowserTabOptions {
+  readonly conversationId: string;
+  readonly previewId: string;
+  readonly memberId?: string;
+}
+
+const addBrowserTab = ({ conversationId, previewId, memberId }: BrowserTabOptions) =>
+  runMutator(panelTabServerMutators.add, {
+    args: {
+      id: createId(),
+      conversationId,
+      kind: "browser",
+      targetId: previewId,
+      path: "/",
+      title: "Storefront",
+      position: "a0",
+    },
+    ctx: { ...ctx, memberId: memberId ?? BRUNO_MEMBER_ID },
+  }).pipe(Effect.exit);
+
+const previewUnavailable = Exit.fail(
+  new NotAllowedException({ message: "That preview isn't available in this conversation." }),
+);
+
+describe("[zero.server] panelTab for a browser tab", () => {
+  it.effect(
+    "opens and navigates a tab for a preview in the same conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const { conversationId, previewId } = yield* seedPreview();
+        const blankId = createId();
+
+        expect(yield* addBrowserTab({ conversationId, previewId })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+
+        yield* runMutator(panelTabServerMutators.add, {
+          args: {
+            id: blankId,
+            conversationId,
+            kind: "browser",
+            targetId: null,
+            path: null,
+            title: "Browser",
+            position: "a1",
+          },
+          ctx,
+        });
+        yield* db.memberAgentConversationPanelTab.deleteMany({
+          where: { conversationId, targetId: previewId },
+        });
+        yield* runMutator(panelTabServerMutators.navigate, {
+          args: { id: blankId, targetId: previewId, path: "/checkout", title: "Storefront" },
+          ctx,
+        });
+
+        expect(
+          yield* db.memberAgentConversationPanelTab.findMany({
+            where: { conversationId },
+            select: { kind: true, targetId: true, path: true },
+          }),
+        ).toStrictEqual([{ kind: "browser", targetId: previewId, path: "/checkout" }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a preview from another conversation or one the caller cannot read",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const mine = yield* seedPreview();
+        const foreign = yield* seedPreview();
+        const blankId = createId();
+
+        yield* runMutator(panelTabServerMutators.add, {
+          args: {
+            id: blankId,
+            conversationId: mine.conversationId,
+            kind: "browser",
+            targetId: null,
+            path: null,
+            title: "Browser",
+            position: "a0",
+          },
+          ctx,
+        });
+
+        expect(
+          yield* addBrowserTab({
+            conversationId: mine.conversationId,
+            previewId: foreign.previewId,
+          }),
+        ).toStrictEqual(previewUnavailable);
+        expect(yield* addBrowserTab({ ...mine, memberId: AUSTIN_MEMBER_ID })).toStrictEqual(
+          previewUnavailable,
+        );
+        expect(
+          yield* runMutator(panelTabServerMutators.navigate, {
+            args: { id: blankId, targetId: foreign.previewId, path: "/", title: "Storefront" },
+            ctx,
+          }).pipe(Effect.exit),
+        ).toStrictEqual(previewUnavailable);
+        expect(
+          yield* runMutator(panelTabServerMutators.navigate, {
+            args: { id: blankId, targetId: mine.previewId, path: "/", title: "Storefront" },
+            ctx: { ...ctx, memberId: AUSTIN_MEMBER_ID },
+          }).pipe(Effect.exit),
+        ).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.memberAgentConversationPanelTab.findMany({
+            where: { conversationId: mine.conversationId },
+            select: { targetId: true },
+          }),
+        ).toStrictEqual([{ targetId: null }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
 const seedTask = Effect.fn("test.seedTask")(function* (kind: "Subagent" | "BackgroundCommand") {
   const db = yield* PrismaService;
   const conversationId = createId();

@@ -45,7 +45,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
 | `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`), whose backend overrides check a `subagent` or `commandTerminal` tab's `targetId` on `add` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `navigate`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`, `browser`), whose backend overrides check a `subagent`, `commandTerminal` or `browser` tab's `targetId` on `add` and `navigate` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -753,6 +753,18 @@ Codex conversation cannot open them. Opening a tab that is already open is a no-
 tab per conversation, and one `subagent` or `commandTerminal` tab per target. The client body cannot see task
 or command rows it has not synced, so the backend override checks the target (see
 [Backend](/apps/backend#claude-code-and-codex-routes)).
+
+A `browser` tab also only needs read access. Its `targetId` is a coding preview id or `null` for a
+blank tab, and `path` is the page inside that preview, validated by `PreviewPath` from
+`@reintersect/effect/previewUrls`: one leading `/`, never `//` or `/\`, at most
+`PREVIEW_PATH_MAX_LENGTH` (2,048) characters, so a stored path can never move the frame to another
+host. There is one tab per preview and any number of blank ones. `panelTab.navigate({ id, targetId,
+path, title })` points one of the caller's own `browser` tabs at a preview and page and is a silent
+no-op for any other row. Both backend overrides require the preview through
+`readableCodingPreviewById(ctx, { conversationId, previewId })` (`src/helpers/codingPreview.ts`):
+it must belong to that conversation's sandbox and the conversation must pass the scalar
+`accessibleAgentConversationById` gate. Whether the page then loads is still decided per request by
+the preview proxy, not by the tab.
 
 `queries.ai.codingCommand({ conversationId, commandId })` returns one coding command row through
 `readableCodingCommandById(ctx, { conversationId, commandId })` (`src/helpers/codingCommand.ts`):

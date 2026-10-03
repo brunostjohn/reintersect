@@ -15,6 +15,7 @@ export const CODING_TOOL_NAMES = [
   "StartCommand",
   "StartPreview",
   "ListPreviews",
+  "ShowPreview",
   "StopPreview",
   "AwaitTasks",
   "CheckTasks",

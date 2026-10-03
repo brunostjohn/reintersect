@@ -17,6 +17,7 @@ const storyTab = (title: string, index: number): PanelTabRow => ({
   conversationId: STORY_CONVERSATION_ID,
   kind: "terminal",
   targetId: null,
+  path: null,
   title,
   position: `a${index + 1}`,
   createdAt: 1_758_600_000_000,

@@ -1,11 +1,12 @@
 import type { AgentCapabilities } from "@reintersect/effect/schema";
 import Activity from "@lucide/svelte/icons/activity";
 import Bot from "@lucide/svelte/icons/bot";
+import Globe from "@lucide/svelte/icons/globe";
 import SquareTerminal from "@lucide/svelte/icons/square-terminal";
 import Terminal from "@lucide/svelte/icons/terminal";
 import { m } from "@reintersect/copy/messages";
 
-export type MenuPanelTabKind = "terminal" | "activity";
+export type MenuPanelTabKind = "terminal" | "activity" | "browser";
 
 export type ProgrammaticPanelTabKind = "commandTerminal" | "subagent";
 
@@ -13,7 +14,11 @@ export type PanelTabKind = MenuPanelTabKind | ProgrammaticPanelTabKind;
 
 export type PanelTabIcon = typeof SquareTerminal;
 
-export type PanelTabCapability = keyof AgentCapabilities;
+export interface PanelCapabilities extends AgentCapabilities {
+  readonly browser: boolean;
+}
+
+export type PanelTabCapability = keyof PanelCapabilities;
 
 export interface PanelTabShortcut {
   readonly ctrl: boolean;
@@ -64,6 +69,15 @@ export const MENU_PANEL_TAB_KINDS: Record<MenuPanelTabKind, MenuPanelTabKindDefi
     allowsMany: false,
     capability: "activity",
   },
+  browser: {
+    kind: "browser",
+    icon: Globe,
+    label: m.agents_panel_browser_label(),
+    defaultTitle: () => m.agents_panel_browser_label(),
+    requiresWrite: false,
+    allowsMany: true,
+    capability: "browser",
+  },
 };
 
 export const PROGRAMMATIC_PANEL_TAB_KINDS: Record<
@@ -84,7 +98,7 @@ export const MENU_PANEL_TAB_KIND_LIST = Object.values(MENU_PANEL_TAB_KINDS);
 export const isPanelTabKind = (kind: string): kind is PanelTabKind =>
   Object.hasOwn(PANEL_TAB_KINDS, kind);
 
-export const panelTabKindAvailable = (kind: PanelTabKind, capabilities: AgentCapabilities) => {
+export const panelTabKindAvailable = (kind: PanelTabKind, capabilities: PanelCapabilities) => {
   const { capability } = PANEL_TAB_KINDS[kind];
 
   return capability === undefined || capabilities[capability];

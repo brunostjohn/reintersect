@@ -115,6 +115,18 @@ Say the word and I will open the pull request.`;
   {@render liveState("active", "Live", "The sandbox is running and the server answered.")}
 </Story>
 
+<Story name="Opens beside the conversation">
+  <MdxPreviewPlayground state="active" opensInPanel>
+    <div class="mx-auto max-w-2xl">
+      {@render frame(
+        "Opens in the browser tab",
+        "Inside an agent chat on the web, a click opens the side panel and a modified click keeps the new tab.",
+      )}
+      <MdxPreview props={STOREFRONT} />
+    </div>
+  </MdxPreviewPlayground>
+</Story>
+
 <Story name="Waiting for the server">
   {@render liveState("waiting", "Waiting", "The port is reserved, nothing is listening yet.")}
 </Story>

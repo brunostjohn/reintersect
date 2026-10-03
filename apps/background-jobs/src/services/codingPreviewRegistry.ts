@@ -1,9 +1,14 @@
 import type { MemberAgentConversationCodingPreview } from "@reintersect/database";
-import type { PreviewProbeReason, PreviewSummary } from "#ai/tools/coding/previewSchemas";
+import type {
+  PreviewProbeReason,
+  PreviewSummary,
+  ShowPreviewParameters,
+  ShowPreviewResult,
+} from "#ai/tools/coding/previewSchemas";
 import type { CodingSandboxLease } from "./codingWorkspaceTypes";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Config, Effect, Option, Ref } from "effect";
+import { Config, Effect, Option, Ref, type Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError } from "#ai/tools/coding/errors";
 import { previewReady } from "./codingPreviewReadiness";
@@ -170,12 +175,11 @@ export const capturePreviewOutcome = Effect.fn("codingPreview.captureOutcome")(
   Effect.catchAllCause(() => Effect.logWarning("Preview analytics could not be recorded")),
 );
 
-export const stopPreview = Effect.fn("codingPreview.stop")(function* (previewId: string) {
+const conversationPreview = Effect.fn("codingPreview.find")(function* (previewId: string) {
   const db = yield* PrismaService;
   const { conversationId } = yield* CodingConversationContext;
 
-  const { publicPort } = yield* previewPublicConfiguration;
-  const preview = yield* Effect.fromNullable(
+  return yield* Effect.fromNullable(
     yield* db.memberAgentConversationCodingPreview.findFirst({
       where: { id: previewId, sandbox: { conversationId } },
       include: { repository: { select: { githubRepositoryId: true } } },
@@ -191,6 +195,30 @@ export const stopPreview = Effect.fn("codingPreview.stop")(function* (previewId:
         }),
     ),
   );
+});
+
+export const showPreview = Effect.fn("codingPreview.show")(function* ({
+  previewId,
+  path = "/",
+}: Schema.Struct.Type<typeof ShowPreviewParameters>) {
+  const { publicPort } = yield* previewPublicConfiguration;
+  const preview = yield* conversationPreview(previewId);
+
+  return {
+    ...previewSummary({
+      preview,
+      publicPort,
+      repositoryId: preview.repository?.githubRepositoryId,
+    }),
+    path,
+  } satisfies ShowPreviewResult;
+});
+
+export const stopPreview = Effect.fn("codingPreview.stop")(function* (previewId: string) {
+  const db = yield* PrismaService;
+
+  const { publicPort } = yield* previewPublicConfiguration;
+  const preview = yield* conversationPreview(previewId);
   const changed = yield* db.memberAgentConversationCodingPreview.updateMany({
     where: { id: preview.id, state: { not: "Stopped" } },
     data: { state: "Stopped" },

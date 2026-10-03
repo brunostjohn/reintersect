@@ -425,6 +425,119 @@ describe("[zero.client] panelTab.rename and remove", () => {
   );
 });
 
+interface AddBrowserTabOptions {
+  conversationId: string;
+  previewId: string | null;
+  path?: string | null;
+  id?: string;
+}
+
+const addBrowserTab = ({
+  conversationId,
+  previewId,
+  path = null,
+  id = createId(),
+}: AddBrowserTabOptions) =>
+  runMutator(panelTabClientMutators.add, {
+    args: {
+      id,
+      conversationId,
+      kind: "browser",
+      targetId: previewId,
+      path,
+      title: "Storefront",
+      position: "a0",
+    },
+    ctx: brunoContext,
+  }).pipe(Effect.exit);
+
+describe("[zero.client] panelTab for a browser tab", () => {
+  it.effect(
+    "keeps one tab per preview, allows a blank tab, and stores the path",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const previewId = createId();
+
+        yield* addBrowserTab({ conversationId, previewId, path: "/settings?tab=billing" });
+        yield* addBrowserTab({ conversationId, previewId, path: "/" });
+        yield* addBrowserTab({ conversationId, previewId: null });
+
+        expect(
+          (yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).map(({ kind, targetId, path }) => ({
+            kind,
+            targetId,
+            path,
+          })),
+        ).toStrictEqual([
+          { kind: "browser", targetId: previewId, path: "/settings?tab=billing" },
+          { kind: "browser", targetId: null, path: null },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "rejects a path that could leave the preview host",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+
+        const exits = yield* Effect.forEach(
+          ["//evil.example", "/\\evil.example", "settings"],
+          (path) => addBrowserTab({ conversationId, previewId: createId(), path }),
+        );
+
+        expect(exits.every(Exit.isFailure)).toBe(true);
+        expect(yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "navigates only the caller's own browser tabs",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+        const browserId = createId();
+        const terminalId = createId();
+        const previewId = createId();
+        const navigateTo = (id: string, ctx = brunoContext) =>
+          runMutator(panelTabClientMutators.navigate, {
+            args: { id, targetId: previewId, path: "/checkout", title: "Checkout" },
+            ctx,
+          }).pipe(Effect.exit);
+
+        yield* addBrowserTab({ conversationId, previewId: null, id: browserId });
+        yield* addTab({ conversationId, id: terminalId });
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID });
+
+        expect(yield* navigateTo(browserId, fabiaContext)).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* navigateTo(terminalId)).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          (yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).map(({ targetId, path, title }) => ({
+            targetId,
+            path,
+            title,
+          })),
+        ).toStrictEqual([
+          { targetId: null, path: null, title: "Storefront" },
+          { targetId: null, path: null, title: "Terminal" },
+        ]);
+
+        expect(yield* navigateTo(browserId)).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          (yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).map(({ targetId, path, title }) => ({
+            targetId,
+            path,
+            title,
+          }))[0],
+        ).toStrictEqual({ targetId: previewId, path: "/checkout", title: "Checkout" });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("[zero.client] panelTab.reorder", () => {
   it.effect(
     "moves the tab between its neighbours and re-derives stale candidate positions",

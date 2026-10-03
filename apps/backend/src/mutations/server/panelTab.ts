@@ -5,12 +5,15 @@ import { builder } from "@reintersect/zero";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import {
   type CodingCommandTarget,
+  type CodingPreviewTarget,
   readableCodingCommandById,
+  readableCodingPreviewById,
   readableConversationTaskById,
   type WithMemberId,
 } from "@reintersect/zero/helpers";
 import {
   AddPanelTabArgsSchema,
+  NavigatePanelTabArgsSchema,
   panelTabClientMutators,
   RemovePanelTabArgsSchema,
 } from "@reintersect/zero/mutations";
@@ -56,6 +59,21 @@ const requireReadableSubagent = Effect.fn("panelTab.requireReadableSubagent")(fu
   ).pipe(Effect.when(() => Option.isNone(task)));
 });
 
+const requireReadablePreview = Effect.fn("panelTab.requireReadablePreview")(function* (
+  ctx: WithMemberId,
+  target: CodingPreviewTarget,
+) {
+  const tx = yield* TransactionService;
+
+  const preview = yield* tx
+    .run(readableCodingPreviewById(ctx, target)(builder.memberAgentConversationCodingPreview).one())
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Effect.fail(
+    new NotAllowedException({ message: "That preview isn't available in this conversation." }),
+  ).pipe(Effect.when(() => Option.isNone(preview)));
+});
+
 export const panelTabServerMutators = {
   add: defineServerEffectMutator(
     AddPanelTabArgsSchema,
@@ -67,10 +85,35 @@ export const panelTabServerMutators = {
         Match.when({ kind: "subagent" }, ({ conversationId, targetId }) =>
           requireReadableSubagent(ctx, { conversationId, taskId: targetId }),
         ),
+        Match.when({ kind: "browser", targetId: Match.string }, ({ conversationId, targetId }) =>
+          requireReadablePreview(ctx, { conversationId, previewId: targetId }),
+        ),
         Match.orElse(() => Effect.void),
       );
 
       yield* panelTabClientMutators.add.effect({ args, ctx });
+    }),
+  ),
+
+  navigate: defineServerEffectMutator(
+    NavigatePanelTabArgsSchema,
+    Effect.fn("panelTab.navigate.server")(function* ({ args: { id, targetId, ...restArgs }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const tab = yield* tx
+        .run(
+          builder.memberAgentConversationPanelTab
+            .where("id", "=", id)
+            .where("memberId", "=", ctx.memberId)
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* Effect.transposeMapOption(tab, ({ conversationId }) =>
+        requireReadablePreview(ctx, { conversationId, previewId: targetId }),
+      );
+
+      yield* panelTabClientMutators.navigate.effect({ args: { id, targetId, ...restArgs }, ctx });
     }),
   ),
 

@@ -2,7 +2,7 @@ import type { AgentCodingCommandState, QueryResultType } from "@reintersect/data
 import type { queries } from "@reintersect/zero";
 import type { AgentActivitySource } from "$lib/analytics/types";
 import type { ReorderIntent } from "$lib/dnd/sortable";
-import type { PanelTabKind } from "./tabKinds.ts";
+import type { PanelTabKind, ProgrammaticPanelTabKind } from "./tabKinds.ts";
 
 export type PanelTabRow = QueryResultType<typeof queries.panelTabs.forConversation>[number] & {
   readonly kind: PanelTabKind;
@@ -40,6 +40,16 @@ export interface SubagentTabRequest {
   readonly description: string;
   readonly source: AgentActivitySource;
 }
+
+export type OpenTabRequest =
+  | { readonly kind: "activity"; readonly title: string }
+  | { readonly kind: ProgrammaticPanelTabKind; readonly targetId: string; readonly title: string }
+  | {
+      readonly kind: "browser";
+      readonly targetId: string | null;
+      readonly path: string | null;
+      readonly title: string;
+    };
 
 export interface ActivityFocus {
   readonly taskId: string;

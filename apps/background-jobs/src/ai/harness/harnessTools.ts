@@ -95,6 +95,7 @@ export const HARNESS_CODING_TOOL_NAMES = [
   "PublishFiles",
   "StartPreview",
   "ListPreviews",
+  "ShowPreview",
   "StopPreview",
   ...BROWSER_TOOL_NAMES,
 ] as const satisfies ReadonlyArray<CodingToolName>;

@@ -1,4 +1,4 @@
-import { PreviewPort, PreviewProtocol } from "@reintersect/effect/previewUrls";
+import { PreviewPath, PreviewPort, PreviewProtocol } from "@reintersect/effect/previewUrls";
 import { Schema } from "effect";
 import { optionalArgument } from "#ai/tools/lib";
 
@@ -62,3 +62,21 @@ export const StartPreviewParameters = {
     "Optional command ID from StartCommand. It only labels the previews with that command's repository; a preview never requires a running command.",
   ),
 };
+
+export const ShowPreviewParameters = {
+  previewId: Schema.String.pipe(
+    Schema.annotations({
+      description: "Preview ID returned by StartPreview or ListPreviews.",
+    }),
+  ),
+  path: optionalArgument(
+    PreviewPath,
+    "Path to open inside the app, starting with a single /. Omit it to open the app's root.",
+  ),
+};
+
+export const ShowPreviewResult = Schema.Struct({
+  ...PreviewSummary.fields,
+  path: PreviewPath,
+});
+export type ShowPreviewResult = typeof ShowPreviewResult.Type;

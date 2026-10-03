@@ -18,7 +18,7 @@ import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingEnvironmentVariables } from "./codingEnvironmentVariables";
 import { PREVIEW_GATEWAY_SOCKET_PATH } from "./codingPreviewGateway";
-import { listPreviews, stopPreview } from "./codingPreviewRegistry";
+import { listPreviews, showPreview, stopPreview } from "./codingPreviewRegistry";
 import { startPreview } from "./codingWorkspacePreviews";
 import { CodingWorkspaceSetup } from "./codingWorkspaceSetup";
 import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
@@ -366,6 +366,31 @@ describe("coding preview tools", () => {
           "agent_coding_preview_activated",
           "agent_coding_preview_unpublished",
         ]);
+      }).pipe(Effect.provide(test.layer));
+    }),
+  );
+
+  it.scoped("shows a published preview at a path without probing it or recording an event", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ openRepositoryIds: [] });
+      yield* Effect.gen(function* () {
+        const [published] = yield* startPreview(input);
+        const previewId = published?.previewId ?? "";
+        const invocations = (yield* Ref.get(test.invocations)).length;
+
+        expect(yield* showPreview({ previewId, path: "/checkout?step=2" })).toMatchObject({
+          previewId,
+          url: published?.url,
+          status: "active",
+          path: "/checkout?step=2",
+        });
+        expect((yield* showPreview({ previewId })).path).toBe("/");
+        expect(yield* showPreview({ previewId: "missing" }).pipe(Effect.flip)).toMatchObject({
+          _tag: "CodingActionableError",
+          code: "PREVIEW_NOT_FOUND",
+        });
+        expect((yield* Ref.get(test.invocations)).length).toBe(invocations);
+        expect(yield* eventNames(test.events)).toEqual(["agent_coding_preview_activated"]);
       }).pipe(Effect.provide(test.layer));
     }),
   );

@@ -266,7 +266,12 @@ it. A published URL keeps working for as long as the sandbox session lives; if t
 stops answering, viewers see "waiting for server" until you fix it and call StartPreview again.
 Present every active preview with a \`Preview\` component whose url is the returned url verbatim;
 that card is the only place a preview URL appears, so never repeat it as prose or a markdown link
-and never invent one. StartCommand already allows this environment's preview hostnames for Vite; if
+and never invent one. When an active preview is ready for the person to look at, also call
+ShowPreview with its preview ID, and \`path\` when a specific page matters: it opens the preview in
+the browser tab beside this conversation for the person who asked, when they are watching in a
+desktop browser, and returns at once either way, so never wait on it or ask whether it opened. The
+card remains how they open it later or on a phone, so ShowPreview never replaces it, and one call
+per preview that is ready is enough. StartCommand already allows this environment's preview hostnames for Vite; if
 an older Vite server reports a blocked host, restart it through StartCommand and publish the same
 port again. HTTP is the loopback default; select HTTPS only for apps that require it. StopPreview
 unpublishes without terminating the command; StopCommand owns termination. ListPreviews and

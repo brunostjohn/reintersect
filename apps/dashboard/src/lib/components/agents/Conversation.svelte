@@ -28,6 +28,7 @@
     ActivityNavigator,
     provideActivityNavigator,
   } from "$lib/components/agents/panel/activity";
+  import { PreviewNavigator, providePreviewNavigator } from "$lib/components/agents/panel/browser";
   import {
     PaneMotion,
     paneGroupContentWidth,
@@ -102,6 +103,16 @@
       panel,
       task: (taskId) => conversationActivity.byId(taskId),
       enabled: () => activityEnabled,
+    }),
+  );
+
+  providePreviewNavigator(
+    new PreviewNavigator({
+      panel,
+      conversationId: () => core.conversationId,
+      turns: core.turns,
+      runTriggeredByMe: () => core.runTriggeredByMe,
+      isPhone: () => isPhone.current,
     }),
   );
 

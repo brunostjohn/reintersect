@@ -14,6 +14,16 @@ const zero = vi.hoisted(() => ({
   mutate: vi.fn(),
 }));
 
+const desktop = vi.hoisted(() => ({ app: false }));
+
+vi.mock("$lib/hooks/useIsDesktop.svelte", () => ({
+  useIsDesktop: () => ({
+    get current() {
+      return desktop.app;
+    },
+  }),
+}));
+
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: () => ({
     get current() {
@@ -78,6 +88,7 @@ const subagentRow = (id: string, createdAt: number) =>
   tabRow(id, { kind: "subagent", targetId: `task-${id}`, title: `Subagent ${id}`, createdAt });
 
 beforeEach(() => {
+  desktop.app = false;
   zero.rows = [];
   zero.mutate.mockReset();
   vi.mocked(toast).mockReset();
@@ -139,7 +150,11 @@ describe("ConversationPanelState activity surfaces", () => {
   it("opens one Activity tab for a reader, focuses it after that and records where it came from", () => {
     const { panel, destroy } = setup();
 
-    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal", "activity"]);
+    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual([
+      "terminal",
+      "activity",
+      "browser",
+    ]);
     expect(panel.canAdd("activity")).toBe(true);
     expect(panel.canAdd("terminal")).toBe(false);
 
@@ -207,7 +222,11 @@ describe("ConversationPanelState activity surfaces", () => {
     ];
     const { panel, destroy } = setup("codex");
 
-    expect(panel.menuKinds.map(({ kind }) => kind)).toContain("activity");
+    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual([
+      "terminal",
+      "activity",
+      "browser",
+    ]);
     expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1", "2", "3"]);
     destroy();
   });
@@ -216,7 +235,7 @@ describe("ConversationPanelState activity surfaces", () => {
     zero.rows = [tabRow("1"), tabRow("2", { kind: "activity", title: "Activity" })];
     const { panel, destroy } = setup("reintersect", false);
 
-    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal"]);
+    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal", "browser"]);
     expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
 
     panel.openActivity({ source: "transcript", taskId: "task-lint" });
@@ -335,6 +354,63 @@ describe("ConversationPanelState subagent tabs at the tab limit", () => {
     expect(mutateCalls()).toStrictEqual([]);
     expect(toast).toHaveBeenCalledTimes(2);
     expect(analytics.capture).not.toHaveBeenCalled();
+    destroy();
+  });
+});
+
+describe("ConversationPanelState browser tabs", () => {
+  const browserRow = (id: string, targetId: string | null) =>
+    tabRow(id, { kind: "browser", targetId, title: "Storefront" });
+
+  it("opens a blank Browser tab for a reader", () => {
+    const { panel, destroy } = setup();
+
+    expect(panel.canAdd("browser")).toBe(true);
+
+    panel.addTab("browser");
+
+    expect(addCalls()).toStrictEqual([
+      expect.objectContaining({ kind: "browser", targetId: null, path: null, title: "Browser" }),
+    ]);
+    expect(panel.sidePanelOpen).toBe(true);
+    destroy();
+  });
+
+  it("comes back to the blank Browser tab instead of adding another", () => {
+    zero.rows = [browserRow("1", null), tabRow("2")];
+    const { panel, destroy } = setup();
+
+    panel.activate("2");
+    panel.addTab("browser");
+
+    expect(addCalls()).toStrictEqual([]);
+    expect(panel.activeTabId).toBe("1");
+    destroy();
+  });
+
+  it("keeps one tab per preview and opens another preview beside it", () => {
+    zero.rows = [browserRow("1", "preview-1")];
+    const { panel, destroy } = setup();
+    const request = { kind: "browser", path: "/checkout", title: "Docs" } as const;
+
+    expect(panel.openTab({ ...request, targetId: "preview-1" })).toBe(true);
+    expect(addCalls()).toStrictEqual([]);
+    expect(panel.activeTabId).toBe("1");
+
+    expect(panel.openTab({ ...request, targetId: "preview-2" })).toBe(true);
+    expect(addCalls()).toStrictEqual([
+      expect.objectContaining({ kind: "browser", targetId: "preview-2", path: "/checkout" }),
+    ]);
+    destroy();
+  });
+
+  it("hides the Browser tab and the tabs synced from the web inside the desktop app", () => {
+    desktop.app = true;
+    zero.rows = [tabRow("1"), browserRow("2", "preview-1")];
+    const { panel, destroy } = setup();
+
+    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal", "activity"]);
+    expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
     destroy();
   });
 });

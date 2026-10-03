@@ -117,7 +117,7 @@ describe("buildHarnessToolset", () => {
       expect(namesOf(tools)).toStrictEqual(
         [...ALLOWED_NAMES, "ExecuteConnectorTools", "SearchConnectorTools"].sort(),
       );
-      expect(HARNESS_CODING_TOOL_NAMES.slice(0, 10)).toStrictEqual([
+      expect(HARNESS_CODING_TOOL_NAMES.slice(0, 11)).toStrictEqual([
         "ListRepositories",
         "OpenRepository",
         "CommitChanges",
@@ -127,6 +127,7 @@ describe("buildHarnessToolset", () => {
         "PublishFiles",
         "StartPreview",
         "ListPreviews",
+        "ShowPreview",
         "StopPreview",
       ]);
     }),

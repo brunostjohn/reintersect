@@ -2,7 +2,13 @@ import { Tool } from "@effect/ai";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import { CodingToolDependencies, CodingToolFailure } from "./common";
-import { PreviewSummary, StartPreviewParameters, StartPreviewResult } from "./previewSchemas";
+import {
+  PreviewSummary,
+  ShowPreviewParameters,
+  ShowPreviewResult,
+  StartPreviewParameters,
+  StartPreviewResult,
+} from "./previewSchemas";
 
 export const StartPreview = Tool.make("StartPreview", {
   dependencies: CodingToolDependencies,
@@ -54,6 +60,21 @@ export const StopPreview = Tool.make("StopPreview", {
     invoked: "Unpublished a preview",
   })
   .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const ShowPreview = Tool.make("ShowPreview", {
+  dependencies: CodingToolDependencies,
+  parameters: ShowPreviewParameters,
+  description:
+    "Open a published preview in the browser tab beside this conversation, for the person who asked. It returns immediately and never waits for anyone: the tab opens only when that person is watching in a desktop browser, so still present the preview with a `Preview` card, which is how they open it later or on a phone. Use it once something is ready for them to look at, not on every StartPreview. `path` opens a specific page.",
+  success: ShowPreviewResult,
+  failure: CodingToolFailure,
+})
+  .annotate(Tool.Title, "Show preview")
+  .annotate(InvocationStatus, { invoking: "Showing a preview", invoked: "Showed a preview" })
+  .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);

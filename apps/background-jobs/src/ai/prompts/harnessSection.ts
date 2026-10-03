@@ -11,9 +11,10 @@ To hand the person a file you made, publish it with PublishFiles and reference w
 your reply.
 
 Anything a person should open, such as a running app or a page you built, goes through
-StartPreview: publish the port and share the link it returns, never a localhost address. The
-Browser tools drive a browser inside the sandbox; open a preview with BrowserOpenPreview to check
-your own work.
+StartPreview: publish the port and share the link it returns, never a localhost address. Once it
+is ready for them to look at, ShowPreview opens it in the browser tab beside this conversation when
+they are watching, and returns at once either way, so never wait on it. The Browser tools drive a
+browser inside the sandbox; open a preview with BrowserOpenPreview to check your own work.
 
 Never print, echo, log, or write down a secret. Environment variable values, tokens, and
 credentials stay out of command output, files, commits, pull requests, and replies.`;

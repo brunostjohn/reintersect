@@ -219,10 +219,12 @@ published preview was started with personal environment variables, which is what
 authorization reads before letting anyone but the sole participant through.
 
 `MemberAgentConversationPanelTab` stores each member's side-panel tabs for a conversation (`kind`
-is `AgentConversationPanelTabKind`: `terminal`, `activity`, `subagent`, or `commandTerminal`;
-`position` is a fractional index like `MemberFavourite.position`). `targetId` has no foreign key:
-it names the task a `subagent` tab shows or the coding command a `commandTerminal` tab attaches
-to. Its constraint and index names use explicit `PanelTab_*` maps for the same 63-byte reason as
+is `AgentConversationPanelTabKind`: `terminal`, `activity`, `subagent`, `commandTerminal`, or
+`browser`; `position` is a fractional index like `MemberFavourite.position`). `targetId` has no
+foreign key: it names the task a `subagent` tab shows, the coding command a `commandTerminal` tab
+attaches to, or the coding preview a `browser` tab frames (null until one is chosen). `path` is
+only set on `browser` tabs: the page inside that preview, kept so a reload lands on it. Its
+constraint and index names use explicit `PanelTab_*` maps for the same 63-byte reason as
 `AgentTask_*`. The sandbox row gained two nullable columns for the terminal:
 `terminalIdleUntil` is the idle lease that open terminals renew, mirroring `previewIdleUntil`, and
 `wakeFailedAt` durably records that the last wake attempt failed so the dashboard can say so after a

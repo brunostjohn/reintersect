@@ -1,4 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { PreviewPath } from "@reintersect/effect/previewUrls";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Clock, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
@@ -37,12 +38,25 @@ export const AddPanelTabArgsSchema = Schema.Union(
     kind: Schema.Literal("subagent"),
     targetId: Cuid2Schema,
   }),
+  Schema.Struct({
+    ...PanelTabPlacementFields,
+    kind: Schema.Literal("browser"),
+    targetId: Schema.NullOr(Cuid2Schema),
+    path: Schema.NullOr(PreviewPath),
+  }),
 );
 
 export type AddPanelTabArgs = typeof AddPanelTabArgsSchema.Type;
 
 export const RenamePanelTabArgsSchema = Schema.Struct({
   id: Cuid2Schema,
+  title: PanelTabTitleSchema,
+});
+
+export const NavigatePanelTabArgsSchema = Schema.Struct({
+  id: Cuid2Schema,
+  targetId: Cuid2Schema,
+  path: PreviewPath,
   title: PanelTabTitleSchema,
 });
 
@@ -73,6 +87,13 @@ const panelTabTarget = (args: AddPanelTabArgs) =>
   Match.value(args).pipe(
     Match.when({ kind: "commandTerminal" }, ({ targetId }) => targetId),
     Match.when({ kind: "subagent" }, ({ targetId }) => targetId),
+    Match.when({ kind: "browser" }, ({ targetId }) => targetId),
+    Match.orElse(() => null),
+  );
+
+const panelTabPath = (args: AddPanelTabArgs) =>
+  Match.value(args).pipe(
+    Match.when({ kind: "browser" }, ({ path }) => path),
     Match.orElse(() => null),
   );
 
@@ -152,6 +173,7 @@ export const panelTabClientMutators = {
         conversationId,
         kind,
         targetId,
+        path: panelTabPath(args),
         title,
         position: resolveAppendPosition(last?.position ?? null, position),
         createdAt: now,
@@ -170,6 +192,31 @@ export const panelTabClientMutators = {
 
       yield* Effect.transposeMapOption(tab, () =>
         tx.mutate.memberAgentConversationPanelTab.update({ id, title, updatedAt: now }),
+      );
+    }),
+  ),
+
+  navigate: defineEffectMutator(
+    NavigatePanelTabArgsSchema,
+    Effect.fn("panelTab.navigate.client")(function* ({
+      args: { id, targetId, path, title },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      const tab = yield* findOwnedPanelTab(memberId, id);
+
+      yield* Effect.transposeMapOption(
+        Option.filter(tab, ({ kind }) => kind === "browser"),
+        () =>
+          tx.mutate.memberAgentConversationPanelTab.update({
+            id,
+            targetId,
+            path,
+            title,
+            updatedAt: now,
+          }),
       );
     }),
   ),

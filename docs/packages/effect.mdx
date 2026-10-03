@@ -40,7 +40,9 @@ header names, the grant cookie suffix and refresh window, reserved-port validati
 and stable hostname construction.
 It imports no backend services and can be consumed by the Cloudflare Worker. Secrets in an
 authorized control response are server-only and must never enter browser or analytics output.
-`PREVIEW_ROOTS` names the production and staging preview roots. Run its service-free checks with
+`PREVIEW_ROOTS` names the production and staging preview roots. `PreviewPath` is the page inside a
+preview that the `ShowPreview` tool and a browser panel tab may store: one leading `/`, never `//`
+or `/\`, at most `PREVIEW_PATH_MAX_LENGTH` (2,048) characters. Run its service-free checks with
 `pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts`.
 
 `links`, `referenceLines`, and `schema/referenceUrls` are browser-safe: the editor, the dashboard,

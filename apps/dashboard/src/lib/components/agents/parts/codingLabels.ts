@@ -121,6 +121,7 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   StopCommand: m.agents_activity_coding_action_stop_command(),
   StartPreview: m.agents_activity_coding_action_start_preview(),
   ListPreviews: m.agents_activity_coding_action_list_previews(),
+  ShowPreview: m.agents_activity_coding_action_show_preview(),
   StopPreview: m.agents_activity_coding_action_stop_preview(),
   RunCode: m.agents_activity_coding_action_run_code(),
   PublishFiles: m.agents_activity_coding_action_publish_files(),
@@ -592,6 +593,13 @@ const CODING_ACTIVITY_LABELS: Record<
       settled
         ? m.agents_activity_coding_checked_the_previews()
         : ongoingLabel(m.agents_activity_coding_checking_the_previews()),
+    ),
+  ],
+  ShowPreview: ({ settled }) => [
+    textSegment(
+      settled
+        ? m.agents_activity_coding_showed_the_preview()
+        : ongoingLabel(m.agents_activity_coding_showing_the_preview()),
     ),
   ],
   StopPreview: ({ settled }) => [

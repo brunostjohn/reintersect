@@ -80,6 +80,8 @@ export type AgentActivitySurface = "activity" | "subagent";
 
 export type AgentActivitySource = "menu" | "transcript" | "activity";
 
+export type AgentPreviewSource = "agent" | "card" | "picker";
+
 export type CircleBookmarkSurface = "sidebar" | "chips";
 
 export type SearchFilter =
@@ -892,6 +894,11 @@ export interface FrontendAnalyticsEventProperties {
     agent_kind: ConversationType;
     activity_surface: AgentActivitySurface;
     source: AgentActivitySource;
+  };
+  agent_preview_tab_opened: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    source: AgentPreviewSource;
   };
   agent_shared_conversation_opened: {
     conversation_id: string;

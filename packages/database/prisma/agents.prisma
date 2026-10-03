@@ -144,6 +144,7 @@ enum AgentConversationPanelTabKind {
   activity
   subagent
   commandTerminal
+  browser
 }
 
 enum AgentCodingCommandOutputStream {
@@ -342,6 +343,7 @@ model MemberAgentConversationPanelTab {
   conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade, map: "PanelTab_conversationId_fkey")
   kind           AgentConversationPanelTabKind
   targetId       String?
+  path           String?
   title          String
   position       String
   createdAt      DateTime                      @default(now())

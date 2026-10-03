@@ -1836,8 +1836,9 @@ Tabs are server state. `ConversationPanelState` reads `queries.panelTabs.forConv
 mutators: `add`, `rename`, `remove`, and `reorder`. Positions are fractional-index keys, so a
 reorder writes one row. A member can hold at most `PANEL_TAB_LIMIT` (8) tabs per conversation;
 the mutator enforces it and the "+" menu disables its items at the limit. The menu lists the
-`MENU_PANEL_TAB_KINDS` the conversation's agent supports: Terminal, and Activity unless the agent
-lacks the `activity` capability. Terminal tabs need write access, so a read-only share sees no
+`MENU_PANEL_TAB_KINDS` the conversation's agent supports: Terminal, Activity unless the agent
+lacks the `activity` capability, and Browser outside the desktop app (see
+[Browser tab](#browser-tab)). Terminal tabs need write access, so a read-only share sees no
 Terminal item and an empty state that asks for edit access. New tabs are titled "Terminal", then
 the lowest free "Terminal N". `subagent` and `commandTerminal` tabs never appear in the menu; they
 open from activity rows (see
@@ -1895,6 +1896,65 @@ On phones `TerminalKeyBar` sits under a connected terminal as a toolbar ("Termin
 Tab, a sticky Ctrl, arrows, `^C`, and Paste. It is not rendered while the tab shows an empty or
 waking state.
 
+### Browser tab
+
+A `browser` tab frames one of the conversation's previews (`queries.ai.codingPreviews`) in an
+`iframe`. The dashboard only ever points the frame at a preview: the frame URL is built by
+`previewFrameUrl` from the row's hostname through `previewLink`, so a host outside the dashboard's
+preview root never renders, and the stored `path` is a `PreviewPath` that cannot change the host.
+That covers what the dashboard loads, not where the app goes next: the dashboard sends no
+`frame-src` policy, so a previewed app can still navigate its own frame to another site that
+allows framing, and the address bar would not show it. Closing that needs either the proxy bridge
+or a dashboard `frame-src` allowlist that also covers the editor's embeds. The frame is sandboxed
+without `allow-top-navigation`, so a previewed app cannot navigate the dashboard, it is delegated
+`clipboard-write` and `fullscreen` but not `clipboard-read`, and it is mounted only after the tab
+has been shown once, so a tab restored in a closed panel loads nothing.
+
+`BrowserAddressBar` holds reload, the preview picker (name or `Port N`, with the same status dot as
+the `Preview` card), the page address, and open in a new tab. `resolveAddress` decides what a typed
+address means: a path stays on the current preview, another preview's hostname or
+`localhost:<port>` switches to that preview, any other web address raises a toast that offers to
+open it in a new browser tab, and everything else is refused, including a `localhost` port that
+no preview publishes. Entering the address it already shows reloads the frame. Choosing a preview
+that another tab already frames activates that tab where it is instead of duplicating it.
+
+The preview is a cross-origin frame, so the dashboard cannot see navigation that happens inside
+the app: the address is the page that was last asked for, not necessarily the page on screen, and
+there is no back or forward. The loading bar runs from a requested load until the frame's `load`
+event. Following in-app navigation needs a script injected by the preview proxy and is not built.
+
+The tab body follows the preview row: the frame for a `Live` preview, "Waiting for the app to
+answer" for `WaitingForServer` (the frame mounts by itself once the row turns `Active`), "The
+sandbox is asleep" for a stopped or expired sandbox, and "This preview is gone" when the row no
+longer exists. A blank tab lists the published previews, or says there are none yet.
+
+`PreviewNavigator` (`providePreviewNavigator` in `Conversation.svelte`) is how everything else
+opens a preview in the panel. `open({ previewId, path, source })` reveals the tab that already
+frames the preview, moving it to `path` when one is given, otherwise fills a blank Browser tab,
+otherwise adds a tab, and captures `agent_preview_tab_opened` with `source` `agent`, `card`, or
+`picker`. A `path` that is not a `PreviewPath` is dropped, so the preview still opens. `MdxPreview` uses it: a
+plain click on a `Preview` card opens the panel (the drawer on phones) and a modified click keeps
+the new browser tab. Where no navigator is provided, or the Browser tab is off, the card stays a
+link.
+
+The agent opens it with the `ShowPreview` tool, which returns immediately on the worker and never
+waits for a browser. The navigator watches the live tail of the latest turn
+(`ConversationTurnView.liveParts`) for a `ShowPreview` call whose input is complete, from the
+Reintersect agent (`tool-ShowPreview`) or a harness (`mcp__harness-tools__ShowPreview`), reads the
+preview and path from the call's input, and opens the tab only while the turn is active, only for
+the member who started the turn (`runTriggeredByMe`), and never on a phone. Calls are handled once;
+several that land in the same flush open the latest one. It does not take focus from the composer.
+Anyone else, anyone on a phone, and anyone who arrives after the step was persisted gets no
+automatic open and uses the `Preview` card in the reply. The live tail only holds parts above the
+persisted floor, so the open depends on the stream reaching the browser before the persisted step
+does, and on `ShowPreview` staying a chain part (`isChainPart`); a call that is missed costs
+nothing but the automatic open.
+
+`embeddedPreviewsSupported()` (`embeddedPreviews.ts`) is the single gate for all of it and returns
+false inside the desktop app (`useIsDesktop`): no Browser menu entry, browser tabs synced from the
+web are filtered out of the strip, `Preview` cards stay links, and `ShowPreview` opens nothing.
+The handoff comment in that file says when to remove the condition.
+
 ### Key files
 
 | Path | Purpose |
@@ -1917,6 +1977,10 @@ waking state.
 | `agents/panel/activity/taskChunkConnection.ts`, `taskChunkFeed.svelte.ts` | Paging and polling of the task chunk routes. |
 | `agents/panel/terminal/CommandTerminalTab.svelte`, `commandTerminalSession.svelte.ts`, `commandTerminalConnection.ts` | Terminal attached to a running interactive command. |
 | `agents/panel/panelTabOpening.ts`, `tabTitles.ts`, `commandTerminal.ts` | Dedupe, limit, and least recently used replacement for programmatic tabs; tab titles; `canAttachCommandTerminal`. |
+| `agents/panel/browser/BrowserTab.svelte`, `BrowserAddressBar.svelte`, `BrowserPreviewList.svelte` | Browser tab: the framed preview with its loading bar, the address bar and preview picker, and the list a blank tab starts on. |
+| `agents/panel/browser/previewAddress.ts` | Pure address handling: what a typed address resolves to, the frame URL for a preview and path, tab titles. |
+| `agents/panel/browser/previewNavigator.svelte.ts`, `previewNavigation.ts`, `showPreviewRequests.ts` | `PreviewNavigator` (open a preview in the panel, auto-open on `ShowPreview`), its context, and the reader of settled `ShowPreview` calls. |
+| `agents/panel/browser/embeddedPreviews.ts` | The one switch that turns the Browser tab off in the desktop app. |
 
 Paths are relative to `src/lib/components`. E2E coverage lives in
 `e2e/authenticated/agents/panel.spec.ts` and `panelPhone.spec.ts`; neither needs a sandbox.

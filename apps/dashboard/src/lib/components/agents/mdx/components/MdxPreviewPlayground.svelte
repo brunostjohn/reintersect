@@ -9,6 +9,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { setPreviewConversationContext } from "$lib/components/agents/mdx";
+  import { providePreviewNavigator } from "$lib/components/agents/panel/browser/previewNavigation";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
 
   type StoryPreviewState =
@@ -23,6 +24,7 @@
   interface Props {
     children: Snippet;
     state?: StoryPreviewState;
+    opensInPanel?: boolean;
   }
 
   const STORY_CONVERSATION_ID = "conversation-story";
@@ -34,7 +36,7 @@
     waiting: { preview: "WaitingForServer", sandbox: "Running" },
   } as const;
 
-  const { children, state = "active" }: Props = $props();
+  const { children, state = "active", opensInPanel = false }: Props = $props();
 
   const previewView = () => {
     if (state === "loading") return { current: [], details: UNKNOWN };
@@ -61,6 +63,13 @@
   setStoryZero(() => previewView());
 
   setPreviewConversationContext(() => STORY_CONVERSATION_ID);
+  providePreviewNavigator({
+    get available() {
+      return opensInPanel;
+    },
+    canOpen: () => opensInPanel,
+    open: () => opensInPanel,
+  });
 </script>
 
 <main class="bg-background text-foreground min-h-screen px-5 py-8 sm:px-8">
