@@ -149,6 +149,7 @@ export type PlacedEvidence =
     }
   | { readonly kind: "namePrefix"; readonly prefix: string }
   | { readonly kind: "ownCircle" }
+  | { readonly kind: "everyoneChannel" }
   | { readonly kind: "none" };
 
 export type SkippedEvidence =

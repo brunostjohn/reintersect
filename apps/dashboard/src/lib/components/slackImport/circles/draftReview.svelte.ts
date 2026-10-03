@@ -143,7 +143,11 @@ export class DraftReview {
       return skippedEvidence({ channel, reason: placement.reason, windowStartMs });
     }
     if (!this.#model.included(placement.key)) return { kind: "user" };
-    if (placement.kind === "circle" && this.#model.sizeOf(placement) === 1) {
+    if (channel.isGeneral) return { kind: "everyoneChannel" };
+
+    const general = Option.exists(this.#model.circle(placement.key), ({ isGeneral }) => isGeneral);
+
+    if (placement.kind === "circle" && !general && this.#model.sizeOf(placement) === 1) {
       return { kind: "ownCircle" };
     }
 

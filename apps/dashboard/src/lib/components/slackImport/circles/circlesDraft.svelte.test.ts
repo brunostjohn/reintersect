@@ -816,6 +816,19 @@ describe("CirclesDraft evidence", () => {
     expect(draft.review.evidenceFor("design")).toEqual({ kind: "none" });
   });
 
+  it("names Slack's channel for everyone and never calls General a circle of its own", () => {
+    const { draft } = mount();
+
+    expect(channelsIn(draft, "group-general")).toEqual(["general"]);
+    expect(draft.review.evidenceFor("general")).toEqual({ kind: "everyoneChannel" });
+
+    draft.placeInto(["design"], "group-general");
+    draft.leaveInSlack(["general"]);
+
+    expect(channelsIn(draft, "group-general")).toEqual(["design"]);
+    expect(draft.review.evidenceFor("design")).not.toEqual({ kind: "ownCircle" });
+  });
+
   it("explains channels left in Slack from their evidence", () => {
     const { draft } = mount(
       source([

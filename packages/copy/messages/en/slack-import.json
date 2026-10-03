@@ -236,6 +236,7 @@
   "slack_import_evidence_name_prefix": "Named like {prefix}",
   "slack_import_evidence_best_fit": "Closest match among your circles",
   "slack_import_evidence_own_circle": "Becomes its own circle",
+  "slack_import_evidence_everyone_channel": "Slack's channel for everyone",
   "slack_import_evidence_apps_none": "Messages from apps",
   "slack_import_evidence_apps_one": "Messages from {first}",
   "slack_import_evidence_apps_two": "Messages from {first} and {second}",
