@@ -79,3 +79,15 @@ core loop; local implementation inspection remained more authoritative for exact
 - 2026-08-19: Created the general skill and moved standalone Decisions guidance into routed child
   references. Deferred notification-domain implementation while retaining general notification
   summary evaluation criteria.
+- 2026-10-01: Replaced the removed Slack fixture commands with `slack grouping run|compare` in
+  `references/eval-cli.md` and added the per-stage model bake-off procedure.
+- 2026-10-02: Documented the Slack grouping corpus `2026-10-02.1`: feeds without bot members, human
+  alert and update channels, dormant channels and unknown membership, the default `--reveal sample`
+  sweep with `--sweep-pages` and `--probe-budget`, the placement, inactive and flag metrics, and
+  the run gates. Marked `--reveal none` as a diagnostic now that `search:read` is required, gave
+  the sweep's probe order (feed-like first), and dropped the claim that offline runs have no probe
+  candidates after reading `packages/slack-export/src/grouping/probes.ts`. Then updated for corpus
+  `2026-10-02.3`: the sweep budget that scales with size (`scaledSweepBudget`), page and probe
+  alternation, seeded authorship noise, `sweepBudgets` in the artifact identity, and the gates as
+  `gates.ts` has them (bot feed recall 0.8 and precision 0.99 under `sample`, placement coverage
+  under `sample` and `export`).

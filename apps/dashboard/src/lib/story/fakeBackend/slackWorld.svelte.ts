@@ -59,6 +59,7 @@ export class SlackWorld {
   uploadedParts = $state<string[]>([]);
   proposalRequestCount = $state(0);
   proposalFailuresLeft = $state(0);
+  circlesFailuresLeft = $state(0);
   handoffsSeen = $state(0);
 
   readonly current = $derived.by((): SlackImportRow | null => {
@@ -90,6 +91,7 @@ export class SlackWorld {
     this.failures = failures;
     this.archive = archive;
     this.proposalFailuresLeft = failures.proposalFailures;
+    this.circlesFailuresLeft = failures.circlesFailures;
   }
 
   get importId() {
@@ -124,6 +126,7 @@ export class SlackWorld {
     this.uploadedParts = [];
     this.proposalRequestCount = 0;
     this.proposalFailuresLeft = this.failures.proposalFailures;
+    this.circlesFailuresLeft = this.failures.circlesFailures;
     this.handoffsSeen = 0;
   };
 }

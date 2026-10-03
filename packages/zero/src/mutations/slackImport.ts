@@ -1,23 +1,83 @@
-import type { DefaultContext } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Array, Effect, HashMap, HashSet, Option, Predicate, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, HashSet, Match, Option, Predicate, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { isAdminOrOwner } from "#helpers/index";
-import { freeCircleSlug, teamClientMutators } from "#mutations/team";
 
 export const SLACK_IMPORT_GROUP_NAME_MAX_LENGTH = 80;
 export const SLACK_IMPORT_GROUPS_MAX = 200;
 export const SLACK_IMPORT_FOLDS_MAX = 200;
 
+const CIRCLE_SLUG_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+const DAY_MS = 86_400_000;
+
+interface SlackChannelActivity {
+  readonly activeDaysInWindow: number | null;
+  readonly recentMessageCount: number | null;
+  readonly activityCoveredSince: number | null;
+}
+
+interface ActivityWindow {
+  readonly nowMs: number;
+  readonly windowDays: number;
+}
+
+export const provenInactive = (
+  { activeDaysInWindow, recentMessageCount, activityCoveredSince }: SlackChannelActivity,
+  { nowMs, windowDays }: ActivityWindow,
+) =>
+  Option.match(Option.fromNullable(activeDaysInWindow), {
+    onSome: (activeDays) => activeDays === 0,
+    onNone: () =>
+      recentMessageCount === 0 &&
+      Option.exists(
+        Option.fromNullable(activityCoveredSince),
+        (coveredSince) => coveredSince <= nowMs - windowDays * DAY_MS,
+      ),
+  });
+
+export const SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES = 10;
+
+export const SLACK_BOT_FEED_MIN_BOT_SHARE = 0.9;
+
+export const SLACK_BOT_FEED_MAX_HUMAN_AUTHORS = 1;
+
+interface SlackChannelAuthorship {
+  readonly sampledMessageCount: number | null;
+  readonly botMessageCount: number | null;
+  readonly humanAuthorCount: number | null;
+}
+
+export const provenBotFeed = ({
+  sampledMessageCount,
+  botMessageCount,
+  humanAuthorCount,
+}: SlackChannelAuthorship) =>
+  pipe(
+    Option.all({
+      sampled: Option.fromNullable(sampledMessageCount),
+      bots: Option.fromNullable(botMessageCount),
+      humans: Option.fromNullable(humanAuthorCount),
+    }),
+    Option.exists(
+      ({ sampled, bots, humans }) =>
+        sampled >= SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES &&
+        bots / sampled >= SLACK_BOT_FEED_MIN_BOT_SHARE &&
+        humans <= SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
+    ),
+  );
+
+export const disprovenBotFeed = (channel: SlackChannelAuthorship) =>
+  (channel.sampledMessageCount ?? 0) >= SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES &&
+  !provenBotFeed(channel);
+
 const SlackCircleTargetSchema = Schema.Union(
   Schema.TaggedStruct("existing", { teamId: Cuid2Schema }),
   Schema.TaggedStruct("create", {
-    teamId: Cuid2Schema,
-    teamMemberId: Cuid2Schema,
-    slug: Schema.Trim.pipe(Schema.nonEmptyString()),
+    slug: Schema.Trim.pipe(Schema.nonEmptyString(), Schema.pattern(CIRCLE_SLUG_PATTERN)),
     visibility: Schema.Literal("public", "private"),
   }),
 );
@@ -43,51 +103,15 @@ export const ConfirmSlackCirclesArgsSchema = Schema.Struct({
   skippedChannelIds: Schema.Array(Schema.String),
 });
 
-type SlackCircleGroup = typeof SlackCircleGroupSchema.Type;
-
-interface ResolveCircleTargetOptions {
-  group: SlackCircleGroup;
-  createdAt: number;
-  ctx: DefaultContext;
-}
-
-const resolveCircleTarget = Effect.fn("slackImport.resolveCircleTarget")(function* ({
-  group: { name, emoji, target },
-  createdAt,
-  ctx,
-}: ResolveCircleTargetOptions) {
-  const tx = yield* TransactionService;
-
-  if (target._tag === "create") {
-    const slug = yield* freeCircleSlug({ slug: target.slug, orgId: ctx.orgId });
-
-    yield* teamClientMutators.create.effect({
-      args: {
-        name,
-        slug,
-        emoji,
-        id: target.teamId,
-        teamMemberId: target.teamMemberId,
-        visibility: target.visibility,
-        createdAt,
-      },
-      ctx,
-    });
-
-    return target.teamId;
-  }
-
-  yield* tx
-    .run(builder.team.where("id", "=", target.teamId).where("orgId", "=", ctx.orgId).one())
-    .pipe(
-      Effect.andThen(Option.fromNullable),
-      Effect.catchTag("NoSuchElementException", () =>
-        Effect.fail(new NotAllowedException({ message: "That Circle isn't in this Workspace." })),
-      ),
-    );
-
-  return target.teamId;
-});
+const circleTargetColumns = Match.type<typeof SlackCircleTargetSchema.Type>().pipe(
+  Match.tag("existing", ({ teamId }) => ({ teamId, createSlug: null, createVisibility: null })),
+  Match.tag("create", ({ slug, visibility }) => ({
+    teamId: null,
+    createSlug: slug,
+    createVisibility: visibility,
+  })),
+  Match.exhaustive,
+);
 
 export const slackImportClientMutators = {
   confirmCircles: defineEffectMutator(
@@ -150,10 +174,8 @@ export const slackImportClientMutators = {
         Array.appendAll(skippedChannelIds),
       );
       const importChannelIds = HashSet.fromIterable(Array.map(importChannels, ({ id }) => id));
-      const existingSkipReasons = HashMap.fromIterable(
-        Array.filterMap(importChannels, ({ id, skipReason }) =>
-          Option.map(Option.fromNullable(skipReason), (reason) => [id, reason] as const),
-        ),
+      const channelsById = HashMap.fromIterable(
+        Array.map(importChannels, (channel) => [channel.id, channel] as const),
       );
       const coversEveryChannelOnce =
         assignedChannelIds.length === HashSet.size(importChannelIds) &&
@@ -219,22 +241,30 @@ export const slackImportClientMutators = {
         ),
       );
 
-      const importGroups = yield* tx.run(builder.slackImportGroup.where("importId", "=", importId));
-
-      const confirmedGroups = yield* Effect.forEach(groups, (group, position) =>
-        resolveCircleTarget({ group, createdAt, ctx }).pipe(
-          Effect.map((teamId) => ({
-            id: group.groupId,
-            importId,
-            name: group.name,
-            emoji: group.emoji,
-            position,
-            confirmed: true,
-            teamId,
-            updatedAt: createdAt,
-          })),
-        ),
+      const confirmedGroups = Array.map(groups, ({ groupId, name, emoji, target }, position) => ({
+        id: groupId,
+        importId,
+        name,
+        emoji,
+        position,
+        confirmed: true,
+        ...circleTargetColumns(target),
+        updatedAt: createdAt,
+      }));
+      const existingTeamIds = pipe(
+        confirmedGroups,
+        Array.filterMap(({ teamId }) => Option.fromNullable(teamId)),
+        Array.dedupe,
       );
+      const workspaceTeams = yield* tx.run(
+        builder.team.where("id", "IN", existingTeamIds).where("orgId", "=", ctx.orgId),
+      );
+
+      yield* Effect.fail(
+        new NotAllowedException({ message: "That Circle isn't in this Workspace." }),
+      ).pipe(Effect.when(() => workspaceTeams.length !== existingTeamIds.length));
+
+      const importGroups = yield* tx.run(builder.slackImportGroup.where("importId", "=", importId));
 
       yield* tx.mutate.slackImportGroup.updateMany(
         Array.filter(confirmedGroups, ({ id }) => HashSet.has(existingGroupIds, id)),
@@ -245,6 +275,28 @@ export const slackImportClientMutators = {
           Array.filter(({ id }) => !HashSet.has(existingGroupIds, id)),
           Array.map((group) => ({ ...group, isGeneral: false, createdAt })),
         ),
+      );
+
+      const activityWindow = { nowMs: createdAt, windowDays: slackImport.windowDays };
+      const skippedChannels = pipe(
+        skippedChannelIds,
+        Array.filterMap((id) => HashMap.get(channelsById, id)),
+        Array.map((channel) => ({
+          id: channel.id,
+          skipReason: Match.value(channel.skipReason).pipe(
+            Match.when(Match.is("archived", "empty"), (proposed) => proposed),
+            Match.when(
+              () => provenInactive(channel, activityWindow),
+              () => "inactive" as const,
+            ),
+            Match.when(
+              (proposed) =>
+                provenBotFeed(channel) || (proposed === "botFeed" && !disprovenBotFeed(channel)),
+              () => "botFeed" as const,
+            ),
+            Match.orElse(() => "user" as const),
+          ),
+        })),
       );
 
       yield* tx.mutate.slackImportChannel.updateMany([
@@ -264,11 +316,11 @@ export const slackImportClientMutators = {
           skipReason: null,
           updatedAt: createdAt,
         })),
-        ...Array.map(skippedChannelIds, (id) => ({
+        ...Array.map(skippedChannels, ({ id, skipReason }) => ({
           id,
           groupId: null,
           decision: "skip" as const,
-          skipReason: Option.getOrElse(HashMap.get(existingSkipReasons, id), () => "user" as const),
+          skipReason,
           updatedAt: createdAt,
         })),
       ]);
@@ -284,9 +336,13 @@ export const slackImportClientMutators = {
       yield* tx.mutate.slackImport.update({
         id: importId,
         circlesConfirmedAt: createdAt,
+        circlesConfirmedByMemberId: ctx.memberId,
+        circlesStatus: "queued",
         wizardStep: "people",
         updatedAt: createdAt,
       });
+
+      return { proposalChannels: importChannels, proposalGroups: importGroups, skippedChannels };
     }),
   ),
 };

@@ -1,4 +1,11 @@
-import type { SlackBookmark, SlackConversation, SlackTeamInfo, SlackUser } from "./types";
+import type {
+  SlackBookmark,
+  SlackConversation,
+  SlackMessageSearch,
+  SlackSearchMatch,
+  SlackTeamInfo,
+  SlackUser,
+} from "./types";
 import { Array, Option, pipe, Schema } from "effect";
 
 const OptionalString = Schema.optional(Schema.NullOr(Schema.String));
@@ -9,6 +16,8 @@ const nonEmpty = (value: string | null | undefined) =>
   Option.fromNullable(value).pipe(Option.filter((present) => present.length > 0));
 
 const flag = (value: boolean | null | undefined) => value ?? false;
+
+const SLACKBOT_USER_ID = "USLACKBOT";
 
 const CursorPage = Schema.Struct({
   response_metadata: Schema.optional(Schema.NullOr(Schema.Struct({ next_cursor: OptionalString }))),
@@ -126,6 +135,7 @@ const User = Schema.Struct({
   real_name: OptionalString,
   deleted: OptionalFlag,
   is_bot: OptionalFlag,
+  is_workflow_bot: OptionalFlag,
   is_admin: OptionalFlag,
   is_restricted: OptionalFlag,
   is_ultra_restricted: OptionalFlag,
@@ -140,6 +150,7 @@ const User = Schema.Struct({
         image_512: OptionalString,
         image_192: OptionalString,
         image_72: OptionalString,
+        bot_id: OptionalString,
       }),
     ),
   ),
@@ -163,7 +174,11 @@ export const toUser = (user: Schema.Schema.Type<typeof User>) =>
       nonEmpty(user.profile?.image_192),
       nonEmpty(user.profile?.image_72),
     ]),
-    isBot: flag(user.is_bot),
+    isBot:
+      flag(user.is_bot) ||
+      flag(user.is_workflow_bot) ||
+      Option.isSome(nonEmpty(user.profile?.bot_id)) ||
+      user.id === SLACKBOT_USER_ID,
     isDeleted: flag(user.deleted),
     isAdmin: flag(user.is_admin),
     isRestricted: flag(user.is_restricted),
@@ -205,3 +220,51 @@ export const PinsListResponse = Schema.Struct({
 });
 
 export const ChatPostMessageResponse = Schema.Struct({ ts: Schema.String });
+
+const SearchMatch = Schema.Struct({
+  ts: Schema.String,
+  user: OptionalString,
+  username: OptionalString,
+  bot_id: OptionalString,
+  subtype: OptionalString,
+  channel: Schema.optional(Schema.NullOr(Schema.Struct({ id: OptionalString }))),
+});
+
+export const SearchMessagesResponse = Schema.Struct({
+  ...CursorPage.fields,
+  messages: Schema.Struct({
+    total: Schema.Number,
+    matches: Schema.optional(Schema.NullOr(Schema.Array(SearchMatch))),
+    pagination: Schema.optional(Schema.NullOr(Schema.Struct({ next_cursor: OptionalString }))),
+  }),
+});
+
+export const toMessageSearch = (
+  response: Schema.Schema.Type<typeof SearchMessagesResponse>,
+): SlackMessageSearch => {
+  const matches = Array.map(
+    response.messages.matches ?? [],
+    (match) =>
+      ({
+        ts: match.ts,
+        channelId: nonEmpty(match.channel?.id),
+        userId: nonEmpty(match.user),
+        username: nonEmpty(match.username),
+        botId: nonEmpty(match.bot_id),
+        subtype: nonEmpty(match.subtype),
+      }) satisfies SlackSearchMatch,
+  );
+
+  return {
+    total: response.messages.total,
+    newestTs: pipe(
+      Array.head(matches),
+      Option.map(({ ts }) => ts),
+    ),
+    matches,
+    nextCursor: Option.firstSomeOf([
+      nextCursor(response),
+      nonEmpty(response.messages.pagination?.next_cursor),
+    ]),
+  };
+};

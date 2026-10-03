@@ -35,6 +35,17 @@ const channelDecision = ({ groupId, merged }: ChannelDecisionOptions) => {
   return merged > 1 ? ("merge" as const) : ("keep" as const);
 };
 
+type SeedSlackImportChannelEvidence = Pick<
+  Prisma.SlackImportChannelUncheckedCreateInput,
+  | "recentMessageCount"
+  | "sampledMessageCount"
+  | "botMessageCount"
+  | "humanAuthorCount"
+  | "botNames"
+  | "activityCoveredSince"
+  | "newestMessageAt"
+>;
+
 export interface SeedSlackImportChannel {
   slackChannelId: string;
   name: string;
@@ -43,6 +54,7 @@ export interface SeedSlackImportChannel {
   memberSlackIds?: readonly string[];
   skipReason?: SlackImportChannelSkipReason;
   decision?: "fold";
+  evidence?: SeedSlackImportChannelEvidence;
 }
 
 export interface SeedSlackImportPerson {
@@ -150,6 +162,7 @@ export const seedSlackImport = async ({
           groupId,
           decision: channel.decision === "fold" ? "fold" : channelDecision({ groupId, merged }),
           skipReason: groupId === null ? (channel.skipReason ?? "user") : null,
+          ...channel.evidence,
         },
       });
     }),
@@ -320,6 +333,7 @@ export const seedArchiveMessages = async ({
 
 const IMPORT_DETAIL = {
   groups: { include: { team: true, channels: true }, orderBy: { position: "asc" as const } },
+  channels: { orderBy: { name: "asc" as const } },
   people: true,
 };
 

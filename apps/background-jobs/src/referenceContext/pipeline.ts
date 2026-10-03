@@ -17,11 +17,7 @@ import type {
 } from "#referenceContext/types";
 import { Array, Duration, Effect, Either, Match, Option } from "effect";
 import { type GateStop, type PriorDecision, runGates } from "#referenceContext/gates";
-import {
-  ReferenceContextGeneration,
-  type ReferenceContextGenerationError,
-  type ReferenceContextTimeoutError,
-} from "#referenceContext/generate";
+import { ReferenceContextGeneration } from "#referenceContext/generate";
 import { checkContextLine } from "#referenceContext/invariants";
 import { recordProjectionOf } from "#referenceContext/projection";
 import { groundedQuote } from "#referenceContext/quote";
@@ -184,14 +180,6 @@ const modelOutcome = ({
   });
 };
 
-const generationFailure = (error: ReferenceContextGenerationError | ReferenceContextTimeoutError) =>
-  Match.value(error).pipe(
-    Match.tagsExhaustive({
-      ReferenceContextGenerationError: () => "generation" as const,
-      ReferenceContextTimeoutError: () => "timeout" as const,
-    }),
-  );
-
 export const decideReferenceContext = Effect.fn("referenceContext.decide")(function* (
   input: ReferenceContextDecisionInput,
 ) {
@@ -253,13 +241,13 @@ export const decideReferenceContext = Effect.fn("referenceContext.decide")(funct
   const latencyMs = Duration.toMillis(elapsed);
 
   return Either.match(generated, {
-    onLeft: (error) =>
+    onLeft: () =>
       ({
         ...UNWRITTEN,
         decidedBy: "model",
         kind: projection.kind,
         latencyMs,
-        reason: generationFailure(error),
+        reason: "generation",
         status: "failed",
       }) satisfies ReferenceContextOutcome,
     onRight: ({ costUsd, model, output }) =>

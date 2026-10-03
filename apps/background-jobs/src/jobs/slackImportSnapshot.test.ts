@@ -1,4 +1,9 @@
-import type { SlackConversation, SlackUser } from "@reintersect/effect/services";
+import type {
+  SlackConversation,
+  SlackMessageSearch,
+  SlackSearchMatch,
+  SlackUser,
+} from "@reintersect/effect/services";
 import type { TransformTarget } from "#exports/transformImage";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
@@ -16,12 +21,14 @@ import {
   Cause,
   ConfigProvider,
   Context,
+  Deferred,
   Effect,
   Layer,
   Option,
   Redacted,
   Ref,
   Stream,
+  TestClock,
 } from "effect";
 import { SlackImportSnapshot } from "#jobs/slackImportSnapshot";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
@@ -29,6 +36,10 @@ import { SlackImportSchedulingRecorder, SlackImportSchedulingTest } from "#slack
 
 const IMPORT_ID = "slack-import-snapshot";
 const TOKEN = "xoxp-snapshot";
+
+const NOW = Date.parse("2026-09-24T12:00:00.000Z");
+
+const WINDOW_START = new Date("2026-06-26T12:00:00.000Z");
 
 type SlackService = Parameters<typeof Slack.make>[0];
 
@@ -63,6 +74,28 @@ const user = (fields: Partial<SlackUser> & Pick<SlackUser, "id">): SlackUser => 
 });
 
 const unexpected = () => Effect.dieMessage("Unexpected Slack call");
+
+const searchMatch = (
+  ts: string,
+  channelId: string,
+  author: Partial<Pick<SlackSearchMatch, "userId" | "username" | "botId">>,
+): SlackSearchMatch => ({
+  ts,
+  channelId: Option.some(channelId),
+  userId: Option.none(),
+  username: Option.none(),
+  botId: Option.none(),
+  subtype: Option.none(),
+  ...author,
+});
+
+const searchPage = (matches: ReadonlyArray<SlackSearchMatch>) =>
+  Effect.succeed<SlackMessageSearch>({
+    total: matches.length,
+    newestTs: Option.map(Array.head(matches), ({ ts }) => ts),
+    matches,
+    nextCursor: Option.none(),
+  });
 
 const PNG = { contentType: "image/png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) };
 
@@ -105,6 +138,7 @@ const slackService = (overrides: Partial<SlackService>) =>
         parrot: "alias:shipit",
       }),
     listBookmarks: unexpected,
+    searchMessages: () => searchPage([]),
     listPins: unexpected,
     postMessage: unexpected,
     downloadPrivateFile: unexpected,
@@ -151,6 +185,16 @@ const workspaceOverrides: Partial<SlackService> = {
         )
       : Effect.succeed([`U-${channelId}`, "U2"]),
   listUsers: () => Stream.fromIterable(WORKSPACE_USERS),
+  searchMessages: ({ query }) =>
+    query === "after:2026-06-24"
+      ? searchPage([
+          searchMatch("1790000000.000100", "C2", { userId: Option.some("U1") }),
+          searchMatch("1789990000.000100", "C2", {
+            userId: Option.some("B2"),
+            username: Option.some("GitHub"),
+          }),
+        ])
+      : Effect.dieMessage(`Unexpected search ${query}`),
   downloadImage: ({ url }) =>
     url === "https://avatars.slack-edge.com/acme.png"
       ? Effect.succeed(PNG)
@@ -169,7 +213,7 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
   ),
 );
 
-const testLayer = (slack: Layer.Layer<Slack>) =>
+const testLayer = <ROut>(slack: Layer.Layer<ROut>) =>
   Layer.mergeAll(
     createAllDbsLayer({ seed: true }),
     EncryptionLayer,
@@ -179,59 +223,132 @@ const testLayer = (slack: Layer.Layer<Slack>) =>
     slack,
   );
 
-interface SnapshotCounts {
-  readonly channelCount: number;
-  readonly personCount: number;
-}
-
-class CountsBeforeUsers extends Context.Tag("test/CountsBeforeUsers")<
-  CountsBeforeUsers,
-  Ref.Ref<Option.Option<SnapshotCounts>>
+class PeopleRequested extends Context.Tag("test/PeopleRequested")<
+  PeopleRequested,
+  Deferred.Deferred<void>
 >() {}
 
-const countsBeforeUsersSlack = Layer.effect(
+const parallelPeopleSlack = Layer.effect(
   Slack,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
-    const seen = yield* CountsBeforeUsers;
+    const peopleRequested = yield* PeopleRequested;
 
     return slackService({
       ...workspaceOverrides,
+      listConversationMembers: ({ channelId }) =>
+        Deferred.await(peopleRequested).pipe(Effect.as([`U-${channelId}`, "U2"])),
       listUsers: () =>
         Stream.unwrap(
-          db.slackImport
-            .findUniqueOrThrow({
-              where: { id: IMPORT_ID },
-              select: { channelCount: true, personCount: true },
-            })
-            .pipe(
-              Effect.tap((counts) => Ref.set(seen, Option.some(counts))),
-              Effect.as(Stream.fromIterable(WORKSPACE_USERS)),
-              Effect.orDie,
-            ),
+          Deferred.succeed(peopleRequested, undefined).pipe(
+            Effect.as(Stream.fromIterable(WORKSPACE_USERS)),
+          ),
         ),
     });
   }),
-);
+).pipe(Layer.provideMerge(Layer.effect(PeopleRequested, Deferred.make<void>())));
 
-const progressiveTestLayer = Layer.mergeAll(
-  EncryptionLayer,
-  SlackImportSchedulingTest,
-  S3TestLayer,
-  transformsLayer,
-  countsBeforeUsersSlack,
+class MemberAttempts extends Context.Tag("test/MemberAttempts")<
+  MemberAttempts,
+  Ref.Ref<ReadonlyArray<string>>
+>() {}
+
+const rateLimitedMembersSlack = Layer.effect(
+  Slack,
+  Effect.gen(function* () {
+    const attempts = yield* MemberAttempts;
+
+    return slackService({
+      ...workspaceOverrides,
+      listConversationMembers: ({ channelId }) =>
+        Ref.updateAndGet(attempts, Array.append(channelId)).pipe(
+          Effect.flatMap((made) => {
+            const tries = Array.filter(made, (id) => id === channelId).length;
+            const limited = channelId === "C4" || (channelId === "C2" && tries <= 2);
+
+            return limited
+              ? Effect.fail(
+                  new SlackRateLimitedError({
+                    operation: "conversationsMembers",
+                    retryAfterMs: 5000,
+                  }),
+                )
+              : Effect.succeed([`U-${channelId}`, "U2"]);
+          }),
+        ),
+    });
+  }),
+).pipe(Layer.provideMerge(Layer.effect(MemberAttempts, Ref.make<ReadonlyArray<string>>([]))));
+
+interface SweepInFlight {
+  readonly searches: Ref.Ref<number>;
+  readonly probing: Deferred.Deferred<void>;
+  readonly interrupted: Deferred.Deferred<void>;
+}
+
+class SweepInFlightTag extends Context.Tag("test/SweepInFlight")<
+  SweepInFlightTag,
+  SweepInFlight
+>() {}
+
+const revokedDuringMembersSlack = Layer.effect(
+  Slack,
+  Effect.gen(function* () {
+    const sweep = yield* SweepInFlightTag;
+
+    return slackService({
+      ...workspaceOverrides,
+      listConversationMembers: () =>
+        Deferred.await(sweep.probing).pipe(
+          Effect.zipRight(
+            Effect.fail(
+              new SlackTokenInvalidError({
+                operation: "conversationsMembers",
+                code: "token_revoked",
+              }),
+            ),
+          ),
+        ),
+      searchMessages: () =>
+        Ref.updateAndGet(sweep.searches, (made) => made + 1).pipe(
+          Effect.flatMap((made) =>
+            made === 1
+              ? Effect.succeed<SlackMessageSearch>({
+                  total: 400,
+                  newestTs: Option.some("1790000000.000100"),
+                  matches: [searchMatch("1790000000.000100", "C2", { userId: Option.some("U1") })],
+                  nextCursor: Option.some("p2"),
+                })
+              : Deferred.succeed(sweep.probing, undefined).pipe(
+                  Effect.zipRight(Effect.never),
+                  Effect.onInterrupt(() => Deferred.succeed(sweep.interrupted, undefined)),
+                ),
+          ),
+        ),
+    });
+  }),
 ).pipe(
   Layer.provideMerge(
-    Layer.mergeAll(
-      createAllDbsLayer({ seed: true }),
-      Layer.effect(CountsBeforeUsers, Ref.make(Option.none<SnapshotCounts>())),
+    Layer.effect(
+      SweepInFlightTag,
+      Effect.all({
+        searches: Ref.make(0),
+        probing: Deferred.make<void>(),
+        interrupted: Deferred.make<void>(),
+      }),
     ),
   ),
 );
 
-const seedImport = Effect.gen(function* () {
+const ticking = TestClock.adjust("1 second").pipe(
+  Effect.zipRight(Effect.yieldNow()),
+  Effect.forever,
+);
+
+const seedImportWith = Effect.fn("test.seedSnapshotImport")(function* (tokenScopes: string) {
   const db = yield* PrismaService;
   const encryption = yield* AgentEnvironmentEncryption;
+
+  yield* TestClock.setTime(NOW);
 
   const tokenEnvelope = yield* encryption.encryptSlackImportToken({
     importId: IMPORT_ID,
@@ -247,10 +364,12 @@ const seedImport = Effect.gen(function* () {
       source: "oauth",
       slackTeamId: "T1",
       snapshotStatus: "queued",
-      private: { create: { tokenEnvelope } },
+      private: { create: { tokenEnvelope, tokenScopes } },
     },
   });
 });
+
+const seedImport = seedImportWith("channels:read,users:read,search:read");
 
 const clearWorkspaceLogo = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -294,17 +413,42 @@ describe("SlackImportSnapshot", () => {
         customEmojiCount: 2,
       });
       expect(
-        Array.map(channels, ({ slackChannelId, memberSlackIds, memberCount }) => ({
+        Array.map(channels, ({ slackChannelId, memberSlackIds, memberCount, membersUnknown }) => ({
           slackChannelId,
           memberSlackIds,
           memberCount,
+          membersUnknown,
         })),
       ).toEqual([
-        { slackChannelId: "C1", memberSlackIds: ["U-C1", "U2"], memberCount: 3 },
-        { slackChannelId: "C2", memberSlackIds: ["U-C2", "U2"], memberCount: 3 },
-        { slackChannelId: "C3", memberSlackIds: [], memberCount: null },
-        { slackChannelId: "C4", memberSlackIds: [], memberCount: null },
+        {
+          slackChannelId: "C1",
+          memberSlackIds: ["U-C1", "U2"],
+          memberCount: 3,
+          membersUnknown: false,
+        },
+        {
+          slackChannelId: "C2",
+          memberSlackIds: ["U-C2", "U2"],
+          memberCount: 3,
+          membersUnknown: false,
+        },
+        { slackChannelId: "C3", memberSlackIds: [], memberCount: null, membersUnknown: true },
+        { slackChannelId: "C4", memberSlackIds: [], memberCount: null, membersUnknown: true },
       ]);
+      expect(imported.activitySweptAt).toBeInstanceOf(Date);
+      expect(channels[1]).toMatchObject({
+        recentMessageCount: 2,
+        sampledMessageCount: 2,
+        botMessageCount: 1,
+        humanAuthorCount: 1,
+        botNames: ["GitHub"],
+        activityCoveredSince: WINDOW_START,
+      });
+      expect(channels[0]).toMatchObject({
+        recentMessageCount: 0,
+        sampledMessageCount: 0,
+        activityCoveredSince: WINDOW_START,
+      });
       expect(channels[0]?.isGeneral).toBe(true);
       expect(channels[1]?.topic).toBe("Database incidents");
       expect(
@@ -356,19 +500,68 @@ describe("SlackImportSnapshot", () => {
     }).pipe(Effect.provide(testLayer(workspaceSlack))),
   );
 
-  it.effect("publishes the channel count before reading people", () =>
+  it.effect("reads people while channel members are still loading", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
-      const seen = yield* CountsBeforeUsers;
 
       yield* seedImport;
       yield* runSnapshot;
 
       const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
 
-      expect(yield* Ref.get(seen)).toEqual(Option.some({ channelCount: 4, personCount: 0 }));
-      expect(imported).toMatchObject({ channelCount: 4, personCount: 2 });
-    }).pipe(Effect.provide(progressiveTestLayer)),
+      expect(imported).toMatchObject({
+        snapshotStatus: "completed",
+        channelCount: 4,
+        personCount: 2,
+      });
+    }).pipe(Effect.provide(testLayer(parallelPeopleSlack))),
+  );
+
+  it.effect("retries rate limited member lists and marks the ones that never answer", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const attempts = yield* MemberAttempts;
+
+      yield* seedImport;
+      yield* runSnapshot.pipe(Effect.raceFirst(ticking));
+
+      const channels = yield* db.slackImportChannel.findMany({
+        where: { importId: IMPORT_ID },
+        orderBy: { slackChannelId: "asc" },
+        select: { slackChannelId: true, memberSlackIds: true, membersUnknown: true },
+      });
+      const made = yield* Ref.get(attempts);
+
+      expect(Array.filter(made, (id) => id === "C2")).toHaveLength(3);
+      expect(Array.filter(made, (id) => id === "C4")).toHaveLength(4);
+      expect(channels).toEqual([
+        { slackChannelId: "C1", memberSlackIds: ["U-C1", "U2"], membersUnknown: false },
+        { slackChannelId: "C2", memberSlackIds: ["U-C2", "U2"], membersUnknown: false },
+        { slackChannelId: "C3", memberSlackIds: [], membersUnknown: true },
+        { slackChannelId: "C4", memberSlackIds: [], membersUnknown: true },
+      ]);
+    }).pipe(Effect.provide(testLayer(rateLimitedMembersSlack))),
+  );
+
+  it.effect("asks for a reconnect before reading Slack when the token cannot search", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      yield* seedImportWith("channels:read,users:read");
+      yield* runSnapshot;
+
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(imported).toMatchObject({
+        status: "failed",
+        failedStage: "snapshot",
+        failureCode: "slackScopeMissing",
+        snapshotStatus: "failed",
+        slackTeamName: null,
+      });
+      expect(yield* Ref.get(recorder)).toEqual([]);
+    }).pipe(Effect.provide(testLayer(slackLayer({})))),
   );
 
   it.effect("keeps a workspace logo that is already set", () =>
@@ -460,6 +653,35 @@ describe("SlackImportSnapshot", () => {
         ),
       ),
     ),
+  );
+
+  it.effect("stops the activity sweep when the token is revoked while members load", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+      const sweep = yield* SweepInFlightTag;
+
+      yield* seedImport;
+      yield* runSnapshot.pipe(Effect.raceFirst(ticking));
+
+      expect(yield* Deferred.isDone(sweep.interrupted)).toBe(true);
+      expect(yield* Ref.get(sweep.searches)).toBe(2);
+
+      yield* TestClock.adjust("5 minutes");
+
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(yield* Ref.get(sweep.searches)).toBe(2);
+      expect(imported).toMatchObject({
+        status: "failed",
+        failedStage: "snapshot",
+        failureCode: "slackAuthRevoked",
+        snapshotStatus: "failed",
+        proposalStatus: "idle",
+        activitySweptAt: null,
+      });
+      expect(yield* Ref.get(recorder)).toEqual([]);
+    }).pipe(Effect.provide(testLayer(revokedDuringMembersSlack))),
   );
 
   it.effect("records the failure code when the job runs out of attempts", () =>

@@ -1,9 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { ULID_LENGTH } from "@reintersect/database/ulid";
-import { Effect, Layer, Option } from "effect";
+import { Duration, Effect, Fiber, Layer, Option, Schema, TestClock } from "effect";
 import { vi } from "vitest";
-import { abandonCompactionEvent, beginCompactionEvent } from "./persistEvent";
+import {
+  abandonCompactionEvent,
+  beginCompactionEvent,
+  COMPACTION_HEARTBEAT_INTERVAL,
+  keepCompactionEventAlive,
+} from "./persistEvent";
+
+class ConnectionResetError extends Schema.TaggedError<ConnectionResetError>()(
+  "ConnectionResetError",
+  {},
+) {}
 
 const CONVERSATION_ID = "conversation-1";
 const PLACEHOLDER_SORT_PATH = "01J000000000000000000000ZZ";
@@ -13,13 +23,20 @@ interface EventRow {
   readonly sortPath: string;
 }
 
+interface TouchArgs {
+  readonly where: unknown;
+  readonly data: unknown;
+}
+
 const makeLayer = (options: {
   placeholder?: EventRow | null;
   parent?: EventRow | null;
   last?: EventRow | null;
+  failFirstTouch?: boolean;
 }) => {
   const createdEvents: { sortPath: string; systemEventId: string }[] = [];
   const createdSystemEvents: { kind: string; data: unknown }[] = [];
+  const touches: TouchArgs[] = [];
   const counts = vi.fn();
   const lookups: Record<string, unknown>[] = [];
 
@@ -43,6 +60,13 @@ const makeLayer = (options: {
 
         return Effect.succeed({ id: "system-1", ...args.data });
       },
+      updateMany: (args: TouchArgs) => {
+        touches.push(args);
+
+        return touches.length === 1 && options.failFirstTouch === true
+          ? Effect.fail(new ConnectionResetError())
+          : Effect.succeed({ count: 1 });
+      },
       deleteMany: () => Effect.succeed({ count: 1 }),
     },
     memberAgentConversationEvent: {
@@ -65,7 +89,7 @@ const makeLayer = (options: {
     },
   } as never);
 
-  return { layer, createdEvents, createdSystemEvents, counts, lookups };
+  return { layer, createdEvents, createdSystemEvents, touches, counts, lookups };
 };
 
 describe("beginCompactionEvent", () => {
@@ -165,6 +189,43 @@ describe("abandonCompactionEvent", () => {
       });
 
       expect(counts).toHaveBeenCalledWith({ eventCount: { decrement: 1 } });
+    }).pipe(Effect.provide(layer));
+  });
+});
+
+const touchAt = (beatAtMs: number): TouchArgs => ({
+  where: { id: "system-1", kind: "compaction" },
+  data: { updatedAt: new Date(beatAtMs) },
+});
+
+describe("keepCompactionEventAlive", () => {
+  it.effect("touches the event at once and every interval until it is interrupted", () => {
+    const { layer, touches } = makeLayer({});
+    const intervalMs = Duration.toMillis(COMPACTION_HEARTBEAT_INTERVAL);
+
+    return Effect.gen(function* () {
+      const heartbeat = yield* Effect.fork(keepCompactionEventAlive("system-1"));
+
+      yield* Effect.yieldNow();
+      yield* TestClock.adjust(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 2));
+      yield* Fiber.interrupt(heartbeat);
+      yield* TestClock.adjust(COMPACTION_HEARTBEAT_INTERVAL);
+
+      expect(touches).toStrictEqual([touchAt(0), touchAt(intervalMs), touchAt(2 * intervalMs)]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps beating after a touch fails", () => {
+    const { layer, touches } = makeLayer({ failFirstTouch: true });
+
+    return Effect.gen(function* () {
+      const heartbeat = yield* Effect.fork(keepCompactionEventAlive("system-1"));
+
+      yield* Effect.yieldNow();
+      yield* TestClock.adjust(COMPACTION_HEARTBEAT_INTERVAL);
+      yield* Fiber.interrupt(heartbeat);
+
+      expect(touches).toHaveLength(2);
     }).pipe(Effect.provide(layer));
   });
 });

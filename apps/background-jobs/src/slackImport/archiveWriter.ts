@@ -104,10 +104,9 @@ const writeBatch = Effect.fn("slackImport.writeArchiveBatch")(function* ({
     Array.map((file) => queuedFile(importId, file)),
   );
   const fileStatus = new Map(Array.map(queued, (row) => [row.slackFileId, row.status] as const));
-
-  return yield* db.$transaction(
+  const { messages, importFiles } = yield* db.$transaction(
     Effect.gen(function* () {
-      const created = yield* db.slackArchiveMessage.createManyAndReturn({
+      const createdMessages = yield* db.slackArchiveMessage.createManyAndReturn({
         data: Array.map(drafts, (draft) => archiveRow(target, draft)),
         skipDuplicates: true,
         select: { kind: true },
@@ -133,34 +132,40 @@ const writeBatch = Effect.fn("slackImport.writeArchiveBatch")(function* ({
         })),
         skipDuplicates: true,
       });
-
-      const threads = Array.filter(created, ({ kind }) => kind === "threadParent").length;
-      const replies = Array.filter(
-        created,
-        ({ kind }) => kind === "threadReply" || kind === "broadcast",
-      ).length;
-      const skipped = Array.filter(createdFiles, ({ status }) => status === "skipped").length;
-
-      yield* db.slackImport.update({
-        where: { id: importId },
-        data: {
-          messagesImported: { increment: created.length },
-          threadsImported: { increment: threads },
-          repliesImported: { increment: replies },
-          filesTotal: { increment: createdFiles.length },
-          filesSkipped: { increment: skipped },
-        },
-      });
       yield* db.slackImportChannel.update({
         where: {
           importId_slackChannelId: { importId, slackChannelId: channel.slackChannelId },
         },
-        data: { messagesImported: { increment: created.length } },
+        data: { messagesImported: { increment: createdMessages.length } },
       });
 
-      return created.length;
+      return { messages: createdMessages, importFiles: createdFiles };
     }),
   );
+
+  yield* db.slackImport
+    .updateMany({
+      where: { id: importId },
+      data: {
+        messagesImported: { increment: messages.length },
+        threadsImported: {
+          increment: Array.filter(messages, ({ kind }) => kind === "threadParent").length,
+        },
+        repliesImported: {
+          increment: Array.filter(
+            messages,
+            ({ kind }) => kind === "threadReply" || kind === "broadcast",
+          ).length,
+        },
+        filesTotal: { increment: importFiles.length },
+        filesSkipped: {
+          increment: Array.filter(importFiles, ({ status }) => status === "skipped").length,
+        },
+      },
+    })
+    .pipe(Effect.when(() => messages.length > 0 || importFiles.length > 0));
+
+  return messages.length;
 });
 
 const writeArchiveDrafts = Effect.fn("slackImport.writeArchiveDrafts")(function* (

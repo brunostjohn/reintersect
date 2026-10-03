@@ -1,8 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Drizzle, MeilisearchService, RedisClientService } from "@reintersect/effect/services";
+import {
+  Drizzle,
+  MEILISEARCH_SEARCH_RULES_VERSION,
+  MeilisearchService,
+  meilisearchTokenKey,
+  RedisClientService,
+} from "@reintersect/effect/services";
 import { type Context, type Duration, Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
-import { MEILISEARCH_SEARCH_RULES_VERSION, meilisearchTokenKey } from "#meilisearchTokens";
 import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { GetMeilisearchJWT } from "#routes/member";
 

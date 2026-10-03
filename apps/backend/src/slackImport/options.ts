@@ -77,6 +77,8 @@ export const confirmSlackImportOptions = Effect.fn("slackImport.confirmOptions")
   yield* schedule("slack-import-extras", {
     payload: { importId },
     idempotencyKey: importId,
+    attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+    backoff: SLACK_IMPORT_JOB_BACKOFF,
   }).pipe(
     Effect.mapError(schedulingFailure),
     Effect.when(() => wantsExtras),
@@ -122,6 +124,8 @@ export const cancelSlackImport = Effect.fn("slackImport.cancel")(function* (impo
   yield* schedule("slack-import-finalize", {
     payload: { importId, reason: "cancelled" },
     idempotencyKey: `${importId}-cancelled`,
+    attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+    backoff: SLACK_IMPORT_JOB_BACKOFF,
   }).pipe(Effect.mapError(schedulingFailure));
 
   const parts = yield* db.slackImportExportPart
@@ -181,6 +185,8 @@ export const dismissSlackImport = Effect.fn("slackImport.dismiss")(function* (im
   yield* schedule("slack-import-finalize", {
     payload: { importId, reason: "cancelled" },
     idempotencyKey: `${importId}-cancelled`,
+    attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+    backoff: SLACK_IMPORT_JOB_BACKOFF,
   }).pipe(
     Effect.mapError(schedulingFailure),
     Effect.when(() => releasesWorkspace),
@@ -238,6 +244,8 @@ export const retrySlackCircleProposal = Effect.fn("slackImport.retryCirclePropos
   yield* schedule("slack-import-propose-circles", {
     payload: { importId, request },
     idempotencyKey: `${importId}-${request}`,
+    attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+    backoff: SLACK_IMPORT_JOB_BACKOFF,
   }).pipe(Effect.mapError(schedulingFailure));
 
   return { importId };

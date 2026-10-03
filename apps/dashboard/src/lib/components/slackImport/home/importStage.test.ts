@@ -203,6 +203,38 @@ describe("importStage", () => {
   });
 });
 
+describe("circle creation failures", () => {
+  it("keeps the card on a handed-off import so it can retry the circles in place", () => {
+    const row = exportRow({
+      status: "failed",
+      failedStage: "circles",
+      failureCode: "internal",
+      circlesStatus: "failed",
+    });
+
+    expect(showsHomeCard(row)).toBe(true);
+    expect(importStage(row)).toStrictEqual({
+      kind: "failed",
+      stage: "circles",
+      code: "internal",
+      messages: 0,
+    });
+  });
+
+  it("leaves an import still in setup to the wizard, which returns to circles", () => {
+    expect(
+      showsHomeCard(
+        exportRow({
+          wizardStep: "people",
+          status: "failed",
+          failedStage: "circles",
+          circlesStatus: "failed",
+        }),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("homeCardTitle", () => {
   it("maps every view to the copy titles", () => {
     expect(homeCardTitle({ kind: "parsing", parts: 1 })).toBe("Reading your export");

@@ -22,8 +22,6 @@ import { Notifications } from "#exports/services/notifications";
 import { initiationModel } from "#memory/initiations/model";
 import { skipSeededConversationEvents } from "#memory/seededCursor";
 
-export const CIRCLE_CHAT_TITLE_TIMEOUT = Duration.seconds(15);
-
 export const CIRCLE_CHAT_NOTIFICATION_DELAY = Duration.seconds(20);
 
 const chatModel = Effect.fn("circleAgent.chatModel")(function* ({
@@ -95,7 +93,6 @@ const retitleChat = ({ chatId, userId, modelProvider, cheapModel, request }: Ret
     uiMessages: [{ id: chatId, role: "user", parts: [{ type: "text", text: request }] }],
     transform: withoutTypographicDashes,
   }).pipe(
-    Effect.timeout(CIRCLE_CHAT_TITLE_TIMEOUT),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Kept the placeholder title on a circle chat", { cause, chatId }),
     ),

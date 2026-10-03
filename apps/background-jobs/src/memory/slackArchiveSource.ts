@@ -6,65 +6,29 @@ import type {
   MemoryPersonSource,
   MemoryScope,
 } from "@reintersect/agent-memory";
-import type { Prisma } from "@reintersect/database";
-import { AgentMemory, scopeKey, scrubSecretShapes } from "@reintersect/agent-memory";
+import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import {
-  appUrl,
-  neutralizeSystemMetadataSentinel,
-  profileName,
-  redactSecrets,
-} from "@reintersect/effect/utils";
-import { Array, Duration, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { appUrl, profileName } from "@reintersect/effect/utils";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { withCircleBookmarks } from "#memory/circleBookmarkSource";
 import { existingMemorySources, memoryDedupFacts } from "#memory/existingMemories";
 import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 import { observedOnFor } from "#memory/observedOn";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
-import { clip } from "#memory/transcript";
+import { loadSlackWindowMessages, type SlackMemoryWindow } from "#memory/slackArchiveWindow";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 import { loadTeamBookmarks } from "#services/circleBookmarks";
-import { SLACK_MEMORY_MESSAGE_MAX_CHARS } from "#slackImport/constants";
 
-const DAY_MS = Duration.toMillis(Duration.days(1));
-
-export const slackHumanMessageWhere = (importId: string) =>
-  ({
-    importId,
-    promotedAt: null,
-    outsideWindow: false,
-    plainText: { not: "" },
-    author: { is: { isBot: false } },
-  }) satisfies Prisma.SlackArchiveMessageWhereInput;
-
-export const slackMemoryDay = (date: Date) => date.toISOString().slice(0, 10);
+export class SlackMemoryCircleRemovedError extends Schema.TaggedError<SlackMemoryCircleRemovedError>()(
+  "SlackMemoryCircleRemovedError",
+  {
+    message: Schema.String,
+    teamId: Schema.String,
+  },
+) {}
 
 export const slackWindowRef = ({ day, slackChannelId }: SlackMemoryWindow) =>
   `slack:${slackChannelId}:${day}`;
-
-export const slackThreadKey = (slackChannelId: string, threadTs: string) =>
-  `${slackChannelId}:${threadTs}`;
-
-export const promotedSlackThreads = Effect.fn("memory.slackArchive.promotedThreads")(function* (
-  importId: string,
-) {
-  const db = yield* PrismaService;
-
-  const parents = yield* db.slackArchiveMessage.findMany({
-    where: { importId, kind: "threadParent", postId: { not: null } },
-    select: { slackChannelId: true, ts: true },
-  });
-
-  return HashSet.fromIterable(
-    Array.map(parents, ({ slackChannelId, ts }) => slackThreadKey(slackChannelId, ts)),
-  );
-});
-
-export interface SlackMemoryWindow {
-  readonly day: string;
-  readonly slackChannelId: string;
-  readonly teamId: string;
-}
 
 export interface SlackArchiveMemorySourceOptions {
   readonly currentDate: string;
@@ -72,9 +36,6 @@ export interface SlackArchiveMemorySourceOptions {
   readonly organizationId: string;
   readonly window: SlackMemoryWindow;
 }
-
-const safeText = (text: string) =>
-  neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
 
 export const buildSlackArchiveMemorySource = Effect.fn("memory.slackArchiveSource")(function* ({
   currentDate,
@@ -85,32 +46,30 @@ export const buildSlackArchiveMemorySource = Effect.fn("memory.slackArchiveSourc
   const db = yield* PrismaService;
   const agentMemory = yield* AgentMemory;
 
-  const dayStart = new Date(`${window.day}T00:00:00.000Z`);
-  const promoted = yield* promotedSlackThreads(importId);
-  const rows = yield* db.slackArchiveMessage.findMany({
-    where: {
-      ...slackHumanMessageWhere(importId),
-      teamId: window.teamId,
-      slackChannelId: window.slackChannelId,
-      createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) },
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: {
-      id: true,
-      threadTs: true,
-      plainText: true,
-      createdAt: true,
-      author: { select: { displayName: true, realName: true, tz: true, matchedMemberId: true } },
-    },
-  });
-  const messages = Array.filter(
-    rows,
-    ({ threadTs }) =>
-      threadTs === null || !HashSet.has(promoted, slackThreadKey(window.slackChannelId, threadTs)),
-  );
+  const team = yield* db.team
+    .findUnique({
+      where: { id: window.teamId },
+      select: { name: true, slug: true, org: { select: { name: true } } },
+    })
+    .pipe(
+      Effect.map(Option.fromNullable),
+      Effect.flatMap(
+        Option.match({
+          onNone: () =>
+            Effect.fail(
+              new SlackMemoryCircleRemovedError({
+                message: "The circle this Slack window was imported into no longer exists.",
+                teamId: window.teamId,
+              }),
+            ),
+          onSome: Effect.succeed,
+        }),
+      ),
+    );
+  const messages = yield* loadSlackWindowMessages({ importId, window });
   const memberIds = pipe(
     messages,
-    Array.filterMap(({ author }) => Option.fromNullable(author?.matchedMemberId)),
+    Array.filterMap(({ matchedMemberId }) => Option.fromNullable(matchedMemberId)),
     Array.dedupe,
   );
   const memberRows = yield* db.member.findMany({
@@ -134,34 +93,27 @@ export const buildSlackArchiveMemorySource = Effect.fn("memory.slackArchiveSourc
     handleOffset: activeMembers.length,
     organizationId,
   });
-  const entries = Array.filterMap(messages, (message) => {
+  const entries = Array.map(messages, (message) => {
     const member = pipe(
-      Option.fromNullable(message.author?.matchedMemberId),
+      Option.fromNullable(message.matchedMemberId),
       Option.flatMap((id) => HashMap.get(memberById, id)),
     );
-    const name = message.author?.realName || message.author?.displayName || UNNAMED_MEMBER;
     const timeZone = pipe(
       Option.flatMap(member, (row) => Option.fromNullable(row.timeZone)),
-      Option.orElse(() => Option.fromNullable(message.author?.tz)),
+      Option.orElse(() => Option.fromNullable(message.authorTimeZone)),
       Option.getOrUndefined,
     );
 
-    return pipe(
-      safeText(clip(message.plainText, SLACK_MEMORY_MESSAGE_MAX_CHARS)),
-      Option.liftPredicate((text) => text.length > 0),
-      Option.map((text) => ({
-        authorMemberId: Option.getOrNull(Option.map(member, ({ id }) => id)),
-        messageId: message.id,
-        observedOn: observedOnFor(message.createdAt, timeZone),
-        text: Option.isSome(member) ? text : `Author: ${name}\n\n${text}`,
-      })),
-    );
+    return {
+      authorMemberId: Option.getOrNull(Option.map(member, ({ id }) => id)),
+      messageId: message.id,
+      observedOn: observedOnFor(message.createdAt, timeZone),
+      text: Option.isSome(member)
+        ? message.text
+        : `Author: ${message.authorName}\n\n${message.text}`,
+    };
   });
   const capped = capMemoryWindow({ budgetChars: MEMORY_WINDOW_MAX_CHARS, entries });
-  const team = yield* db.team.findUniqueOrThrow({
-    where: { id: window.teamId },
-    select: { name: true, slug: true, org: { select: { name: true } } },
-  });
   const circleScope: MemoryScope = { kind: "circle", organizationId, teamId: window.teamId };
   const readScopes: ReadonlyArray<MemoryScope> = [
     circleScope,

@@ -32,7 +32,12 @@ export const scenarioOptions = (
   seed: scenario === "large" ? largeWorkspace() : ACME_WORKSPACE,
   failures:
     scenario === "chaos"
-      ? { proposalFailures: 2, expireFirstHandoff: true, rejectExportName: /photos/i }
+      ? {
+          proposalFailures: 2,
+          circlesFailures: 1,
+          expireFirstHandoff: true,
+          rejectExportName: /photos/i,
+        }
       : NO_FAILURES,
   onboarding: MAYA,
 });

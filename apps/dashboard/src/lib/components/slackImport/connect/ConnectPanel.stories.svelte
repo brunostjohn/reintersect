@@ -51,6 +51,8 @@
         channelCount: 0,
         personCount: 0,
         proposalStatus: "idle",
+        source: "oauth",
+        activitySwept: false,
       }}
       onUploadInstead={noop}
       onConnectInstead={noop}
@@ -69,6 +71,8 @@
         channelCount: 42,
         personCount: 0,
         proposalStatus: "idle",
+        source: "oauth",
+        activitySwept: false,
       }}
       onUploadInstead={noop}
       onConnectInstead={noop}

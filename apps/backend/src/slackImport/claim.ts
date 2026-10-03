@@ -1,12 +1,14 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Duration, Effect, HashSet, Option, pipe } from "effect";
 import { ensureMemberActor } from "#auth/memberActor";
 import { DbError } from "#errors/index";
 import { SLACK_IMPORT_JOB_ATTEMPTS, SLACK_IMPORT_JOB_BACKOFF } from "./jobOptions";
 
 export const SLACK_CLAIM_INDEX_CHUNK_SIZE = 25;
+
+const SLACK_CLAIM_TRANSACTION_TIMEOUT = Duration.seconds(30);
 
 export interface ClaimSlackImportPersonOptions {
   readonly memberId: string;
@@ -58,39 +60,40 @@ export const claimSlackImportPerson = Effect.fn("slackImport.claimPerson")(funct
   const postIds = yield* db
     .$transaction(
       Effect.gen(function* () {
+        const handedOver = yield* Array.match(actorIds, {
+          onEmpty: () => Effect.succeed(Array.empty<string>()),
+          onNonEmpty: () =>
+            Effect.gen(function* () {
+              yield* ensureMemberActor(member.value);
+
+              const posts = yield* db.teamMessageBoardPost.updateManyAndReturn({
+                where: { authorId: { in: actorIds } },
+                data: { authorId: memberId },
+                select: { id: true },
+              });
+              const comments = yield* db.teamMessageBoardPostComment.updateManyAndReturn({
+                where: { authorId: { in: actorIds } },
+                data: { authorId: memberId },
+                select: { postId: true },
+              });
+
+              return pipe(
+                Array.map(posts, ({ id }) => id),
+                Array.appendAll(Array.map(comments, ({ postId }) => postId)),
+                HashSet.fromIterable,
+                Array.fromIterable,
+              );
+            }),
+        });
+
         yield* db.slackImportPerson.updateMany({
           where: { id: { in: Array.map(people, ({ id }) => id) }, matchedMemberId: null },
           data: { matchedMemberId: memberId, matchedUserId: userId, inviteStatus: "alreadyMember" },
         });
 
-        if (actorIds.length === 0) return [];
-
-        yield* ensureMemberActor(member.value);
-
-        const posts = yield* db.teamMessageBoardPost.findMany({
-          where: { authorId: { in: actorIds } },
-          select: { id: true },
-        });
-        const comments = yield* db.teamMessageBoardPostComment.findMany({
-          where: { authorId: { in: actorIds } },
-          select: { postId: true },
-        });
-
-        yield* db.teamMessageBoardPost.updateMany({
-          where: { authorId: { in: actorIds } },
-          data: { authorId: memberId },
-        });
-        yield* db.teamMessageBoardPostComment.updateMany({
-          where: { authorId: { in: actorIds } },
-          data: { authorId: memberId },
-        });
-
-        return pipe(
-          Array.map(posts, ({ id }) => id),
-          Array.appendAll(Array.map(comments, ({ postId }) => postId)),
-          Array.dedupe,
-        );
+        return handedOver;
       }),
+      { timeout: Duration.toMillis(SLACK_CLAIM_TRANSACTION_TIMEOUT) },
     )
     .pipe(
       Effect.mapError(() => new DbError({ message: "Failed to claim the Slack import people" })),

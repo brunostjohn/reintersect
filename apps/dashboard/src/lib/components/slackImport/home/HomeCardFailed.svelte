@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { HomeCardView } from "./importStage";
-  import { m } from "@reintersect/copy/messages";
   import {
+    importFailureDetail,
     importFailureLine,
     OPEN_SETTINGS_CTA,
     RETRY_IMPORT_CTA,
@@ -10,11 +10,6 @@
   } from "$lib/components/slackImport/copy";
 
   export type HomeCardFailedView = Extract<HomeCardView, { readonly kind: "failed" }>;
-
-  const keptLine = (messages: number) =>
-    messages > 0
-      ? m.slack_import_failed_kept_messages({ count: messages })
-      : m.slack_import_failed_nothing_lost();
 </script>
 
 <script lang="ts">
@@ -36,7 +31,9 @@
 <div class="flex flex-col gap-4">
   <div class="flex flex-col gap-1 text-[13px] leading-5" role="alert">
     <p class="text-pretty">{importFailureLine({ stage: view.stage, code: view.code })}</p>
-    <p class="text-pretty text-muted-foreground tabular-nums">{keptLine(view.messages)}</p>
+    <p class="text-pretty text-muted-foreground tabular-nums">
+      {importFailureDetail({ stage: view.stage, messages: view.messages })}
+    </p>
   </div>
 
   {#if needsReconnect}

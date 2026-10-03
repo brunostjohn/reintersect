@@ -336,4 +336,48 @@ describe("SlackImportExportInspect", () => {
       expect(yield* Ref.get(recorder)).toEqual([{ job: "messages", partId: "part-1" }]);
     }).pipe(Effect.provide(confirmingLayer)),
   );
+
+  it.effect.each(["queued", "running", "failed"] as const)(
+    "does not schedule messages while the circles track is %s",
+    (circlesStatus) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const recorder = yield* SlackImportSchedulingRecorder;
+
+        yield* seed({
+          source: "oauth",
+          slackTeamId: "T1",
+          confirmed: true,
+          objectKey: "parts/t1.zip",
+        });
+        yield* db.slackImport.update({ where: { id: IMPORT_ID }, data: { circlesStatus } });
+        yield* inspect;
+
+        const part = yield* db.slackImportExportPart.findUniqueOrThrow({ where: { id: "part-1" } });
+
+        expect(part.status).toBe("inspected");
+        expect(yield* Ref.get(recorder)).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("schedules messages once circle creation completed", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      yield* seed({
+        source: "oauth",
+        slackTeamId: "T1",
+        confirmed: true,
+        objectKey: "parts/t1.zip",
+      });
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: { circlesStatus: "completed" },
+      });
+      yield* inspect;
+
+      expect(yield* Ref.get(recorder)).toEqual([{ job: "messages", partId: "part-1" }]);
+    }).pipe(Effect.provide(testLayer)),
+  );
 });

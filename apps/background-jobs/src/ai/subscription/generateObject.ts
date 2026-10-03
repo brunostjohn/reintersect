@@ -20,7 +20,6 @@ export const generateSubscriptionObject = Effect.fn("ai.generateSubscriptionObje
   reasoningEffort,
   schema,
   spanName,
-  timeout,
   userId,
 }: GenerateSubscriptionObjectOptions<A, I>) {
   const settings = yield* subscriptionAdapter({
@@ -28,7 +27,6 @@ export const generateSubscriptionObject = Effect.fn("ai.generateSubscriptionObje
     model,
     modelProvider,
     reasoningEffort,
-    timeout,
     userId,
   });
 

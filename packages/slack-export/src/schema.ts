@@ -34,7 +34,7 @@ export const SlackExportUserSchema = Schema.Struct({
   real_name: lenient(Schema.String),
   deleted: lenient(Schema.Boolean),
   is_bot: lenient(Schema.Boolean),
-  is_app_user: lenient(Schema.Boolean),
+  is_workflow_bot: lenient(Schema.Boolean),
   is_admin: lenient(Schema.Boolean),
   is_owner: lenient(Schema.Boolean),
   is_restricted: lenient(Schema.Boolean),
@@ -50,6 +50,7 @@ export const SlackExportUserSchema = Schema.Struct({
       image_192: lenient(Schema.String),
       image_512: lenient(Schema.String),
       team: lenient(Schema.String),
+      bot_id: lenient(Schema.String),
     }),
   ),
 });

@@ -8,7 +8,7 @@ import {
   PosthogTest,
   provideTestAiTrace,
 } from "@reintersect/effect/test";
-import { Effect, Fiber, Layer, Option, Ref, Schema, TestClock } from "effect";
+import { Duration, Effect, Fiber, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { vi } from "vitest";
 import {
   type CompactedMessages,
@@ -16,6 +16,7 @@ import {
   makeCompactionState,
   maybeCompactContext,
 } from "./maybeCompact";
+import { COMPACTION_HEARTBEAT_INTERVAL } from "./persistEvent";
 
 const CONVERSATION_ID = "conversation-1";
 const LAST_SORT_PATH = "01J000000000000000000000AA";
@@ -46,6 +47,10 @@ const retainedEvent = (text: string) => ({
 
 const telemetry = AnalyticsService.Default.pipe(Layer.provideMerge(AiObservabilityTestLayer));
 
+interface SystemEventUpdateArgs {
+  readonly data: { readonly data?: unknown; readonly updatedAt?: Date };
+}
+
 const makeLayer = (options?: {
   readonly lastSortPath?: string;
   readonly retained?: readonly unknown[];
@@ -53,6 +58,7 @@ const makeLayer = (options?: {
 }) => {
   const systemEventUpdates = vi.fn();
   const systemEventDeletes = vi.fn();
+  const heartbeats: number[] = [];
   const createdEvents: { sortPath: string }[] = [];
   const calls: string[] = [];
 
@@ -68,8 +74,9 @@ const makeLayer = (options?: {
     memberAgentConversationSystemEvent: {
       create: (args: { data: { kind: string; data: unknown } }) =>
         Effect.succeed({ id: "system-1", ...args.data }),
-      updateMany: (args: { data: { data: unknown } }) => {
-        systemEventUpdates(args.data.data);
+      updateMany: ({ data }: SystemEventUpdateArgs) => {
+        if (data.updatedAt === undefined) systemEventUpdates(data.data);
+        else heartbeats.push(data.updatedAt.getTime());
 
         return Effect.succeed({ count: 1 });
       },
@@ -98,7 +105,7 @@ const makeLayer = (options?: {
   } as never);
   const layer = Layer.mergeAll(prisma, telemetry);
 
-  return { layer, systemEventUpdates, systemEventDeletes, createdEvents, calls };
+  return { layer, systemEventUpdates, systemEventDeletes, heartbeats, createdEvents, calls };
 };
 
 const segmentSpy = (calls: string[]) => ({
@@ -436,27 +443,6 @@ describe("maybeCompactContext", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("times out a hung summarizer after fifteen minutes", () => {
-    const { layer, systemEventDeletes } = makeLayer();
-
-    return Effect.gen(function* () {
-      const state = yield* makeCompactionState;
-
-      const fiber = yield* Effect.fork(run(state, { summarize: () => Effect.never }));
-
-      yield* TestClock.adjust("16 minutes");
-      const result = yield* Fiber.join(fiber);
-      const captured = yield* compactionEvents;
-
-      expect(Option.isNone(result)).toBe(true);
-      expect(systemEventDeletes).toHaveBeenCalledTimes(1);
-      expect(captured[0]?.properties).toMatchObject({
-        outcome: "abandoned",
-        reason: "timed_out",
-      });
-    }).pipe(Effect.provide(layer));
-  });
-
   it.effect("settles an interrupted attempt so the run never summarizes twice", () => {
     const { layer, systemEventDeletes } = makeLayer();
     const summarize = vi.fn(() => Effect.never);
@@ -484,7 +470,7 @@ describe("maybeCompactContext", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("keeps a hung summarizer running up to the timeout", () => {
+  it.effect("keeps a slow summarizer running without a time limit", () => {
     const { layer, systemEventDeletes } = makeLayer();
 
     return Effect.gen(function* () {
@@ -492,11 +478,60 @@ describe("maybeCompactContext", () => {
 
       const fiber = yield* Effect.fork(run(state, { summarize: () => Effect.never }));
 
-      yield* TestClock.adjust("14 minutes");
+      yield* TestClock.adjust("2 hours");
 
       expect(systemEventDeletes).not.toHaveBeenCalled();
 
       yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect(
+    "keeps the pending event alive while a long summary runs and stops once it lands",
+    () => {
+      const { layer, heartbeats, systemEventUpdates } = makeLayer();
+      const intervalMs = Duration.toMillis(COMPACTION_HEARTBEAT_INTERVAL);
+      const summarize = () =>
+        Effect.as(Effect.sleep(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 2.5)), "The summary.");
+
+      return Effect.gen(function* () {
+        const state = yield* makeCompactionState;
+
+        const fiber = yield* Effect.fork(run(state, { summarize }));
+
+        yield* TestClock.adjust(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 2.5));
+        const result = yield* Fiber.join(fiber);
+        yield* TestClock.adjust(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 5));
+
+        expect(Option.isSome(result)).toBe(true);
+        expect(heartbeats).toStrictEqual([0, intervalMs, 2 * intervalMs]);
+        expect(systemEventUpdates).toHaveBeenCalledWith(
+          expect.objectContaining({ status: "done", summary: "The summary." }),
+        );
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.effect("stops the heartbeat once a long summary fails and the event is abandoned", () => {
+    const { layer, heartbeats, systemEventDeletes } = makeLayer();
+    const summarize = () =>
+      Effect.zipRight(
+        Effect.sleep(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 1.5)),
+        summarizerDown(),
+      );
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const fiber = yield* Effect.fork(run(state, { summarize }));
+
+      yield* TestClock.adjust(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 1.5));
+      const result = yield* Fiber.join(fiber);
+      yield* TestClock.adjust(Duration.times(COMPACTION_HEARTBEAT_INTERVAL, 5));
+
+      expect(Option.isNone(result)).toBe(true);
+      expect(heartbeats).toStrictEqual([0, Duration.toMillis(COMPACTION_HEARTBEAT_INTERVAL)]);
+      expect(systemEventDeletes).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
   });
 

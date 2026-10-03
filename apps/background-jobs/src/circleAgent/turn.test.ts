@@ -1,4 +1,6 @@
+import type { ScheduleCircleAgentCheckBackAfterBusyThreadOptions } from "./checkBackTypes";
 import type { CircleAgentModelRoute } from "./loopTypes";
+import type { ScheduleCircleAgentTurnAfterBusyThreadOptions } from "./scheduling";
 import type {
   CircleAgentLoadedContext,
   CircleAgentModelRun,
@@ -20,7 +22,6 @@ import { AnalyticsService, RedisClientService } from "@reintersect/effect/servic
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import {
   Array,
-  Cause,
   Deferred,
   Effect,
   Exit,
@@ -33,12 +34,14 @@ import {
   TestClock,
 } from "effect";
 import { Audience } from "#ai/tools/audience";
-import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
+import { CircleAgentCheckBackScheduling, circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { CircleAgentAccessLostError } from "./context";
 import { CircleAgentHandoff } from "./contextTypes";
 import { CHAT_POINTER_LINE, CHAT_REQUESTED_LINE, FAILED_REPLY, PAUSED_REPLY } from "./copy";
 import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from "./loopTypes";
 import { CircleAgentChoice } from "./outcomeTools";
+import { CircleAgentScheduling } from "./scheduling";
+import { CIRCLE_AGENT_THREAD_WAIT_LIMIT, CIRCLE_AGENT_THREAD_WAITER_LIVENESS } from "./threadLock";
 import { runCircleAgentCheckBackTurn, runCircleAgentTurn } from "./turn";
 import { CircleAgentWrites } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
@@ -51,6 +54,8 @@ import {
 } from "./turnState";
 
 const TEST_TIMEOUT = { timeout: 30_000 };
+
+const SLOW_MODEL_TURN = "10 minutes";
 
 const testLayer = createAllDbsLayer({ seed: true });
 
@@ -134,6 +139,10 @@ interface Capture {
   readonly properties: Record<string, unknown>;
 }
 
+type ScheduledWait =
+  | { readonly job: "turn"; readonly waitKey: string; readonly payload: CircleAgentTurnPayload }
+  | { readonly job: "checkBack"; readonly waitKey: string; readonly checkBackId: string };
+
 interface FakeRedisOptions {
   readonly held: Ref.Ref<HashSet.HashSet<string>>;
   readonly contended: Queue.Queue<string>;
@@ -190,6 +199,7 @@ const harness = (options: HarnessOptions = {}) =>
     const contended = yield* Queue.unbounded<string>();
     const failed = yield* Ref.make(false);
     const routeRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
+    const waits = yield* Ref.make<ReadonlyArray<ScheduledWait>>([]);
 
     const typing: string[] = [];
     const record = (step: StepName) => Ref.update(steps, Array.append(step));
@@ -260,10 +270,28 @@ const harness = (options: HarnessOptions = {}) =>
             : Ref.update(captures, Array.append<Capture>({ event, properties })),
       }),
     } as never);
+    const recordWait = (wait: ScheduledWait) => Ref.update(waits, Array.append(wait));
+    const schedulingLayer = Layer.mergeAll(
+      Layer.succeed(CircleAgentScheduling, {
+        scheduleTurnAfterBusyThread: ({
+          payload,
+          waitKey,
+        }: ScheduleCircleAgentTurnAfterBusyThreadOptions) =>
+          recordWait({ job: "turn", waitKey, payload }),
+      } as never),
+      Layer.succeed(CircleAgentCheckBackScheduling, {
+        scheduleCheckBackAfterBusyThread: ({
+          checkBackId,
+          waitKey,
+        }: ScheduleCircleAgentCheckBackAfterBusyThreadOptions) =>
+          recordWait({ job: "checkBack", waitKey, checkBackId }),
+      } as never),
+    );
     const layer = Layer.mergeAll(
       stepsLayer,
       writesLayer,
       analyticsLayer,
+      schedulingLayer,
       fakeRedis({ held, contended, typing }),
     );
 
@@ -278,6 +306,7 @@ const harness = (options: HarnessOptions = {}) =>
       writes: Ref.get(writes),
       captures: Ref.get(captures),
       held: Ref.get(held),
+      waits: Ref.get(waits),
       contended,
     };
   });
@@ -848,29 +877,162 @@ const blockFirstModelCall = Effect.gen(function* () {
 
 describe("runCircleAgentTurn thread lock", () => {
   it.effect(
-    "makes a second turn in the same thread wait for the first",
+    "reschedules a turn that finds its thread busy and answers it once the thread is free",
     () =>
       Effect.gen(function* () {
         const blocked = yield* blockFirstModelCall;
         const h = yield* harness({ runModel: blocked.runModel });
+        const second = payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-1" });
 
         const first = yield* h.run(payloadFor({ repliesToId: "root-1" })).pipe(Effect.fork);
         yield* Deferred.await(blocked.started);
-        const second = yield* h
-          .run(payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-1" }))
-          .pipe(Effect.fork);
+        yield* h.run(second);
         yield* Queue.take(h.contended);
+        yield* h.run(second);
 
+        expect(yield* h.waits).toEqual([
+          { job: "turn", waitKey: "circle-agent-reply-reply-2-wait-0", payload: second },
+          { job: "turn", waitKey: "circle-agent-reply-reply-2-wait-1", payload: second },
+        ]);
+        expect((yield* turnRow(second)).status).toBe("pending");
         expect(countOf(yield* h.steps, "runModel")).toBe(1);
 
         yield* Deferred.succeed(blocked.release, undefined);
         yield* Fiber.join(first);
-        yield* TestClock.adjust("2 seconds");
-        yield* Fiber.join(second);
+        yield* h.run(second);
 
+        expect(yield* turnRow(second)).toMatchObject({ status: "completed", outcome: "answer" });
         expect(countOf(yield* h.steps, "runModel")).toBe(2);
         expect(methodsOf(yield* h.writes)).toEqual(["postReply", "postReply"]);
+        expect(yield* h.waits).toHaveLength(2);
         expect(HashSet.size(yield* h.held)).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "answers queued turns in the order they were asked",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+        const first = payloadFor({ repliesToId: "root-1" });
+        const second = payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-1" });
+        const third = payloadFor({ sourceReplyId: "reply-3", repliesToId: "root-1" });
+
+        const running = yield* h.run(first).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+        yield* TestClock.adjust("1 second");
+        yield* h.run(second);
+        yield* TestClock.adjust("1 second");
+        yield* h.run(third);
+        yield* Deferred.succeed(blocked.release, undefined);
+        yield* Fiber.join(running);
+        yield* h.run(third);
+
+        expect((yield* turnRow(third)).status).toBe("pending");
+
+        yield* h.run(second);
+        yield* h.run(third);
+
+        const agentReplies = yield* Effect.forEach([first, second, third], (payload) =>
+          Effect.map(turnRow(payload), ({ agentReplyId }) => agentReplyId),
+        );
+
+        expect((yield* h.writes).map(({ replyId }) => replyId)).toEqual(agentReplies);
+        expect((yield* h.waits).map(({ waitKey }) => waitKey)).toEqual([
+          "circle-agent-reply-reply-2-wait-0",
+          "circle-agent-reply-reply-3-wait-0",
+          "circle-agent-reply-reply-3-wait-1",
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "stops keeping a place for an earlier turn that went quiet",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const second = payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-1" });
+
+        yield* claimFor(payloadFor({ repliesToId: "root-1" }));
+        yield* TestClock.adjust("1 second");
+        yield* h.run(second);
+
+        expect(yield* h.waits).toHaveLength(1);
+        expect(yield* h.writes).toEqual([]);
+
+        yield* TestClock.adjust(CIRCLE_AGENT_THREAD_WAITER_LIVENESS);
+        yield* h.run(second);
+
+        expect(yield* turnRow(second)).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect(yield* h.waits).toHaveLength(1);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "gives up on a thread that stays busy too long and says so on a mention",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+        const second = payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-1" });
+
+        const running = yield* h.run(payloadFor({ repliesToId: "root-1" })).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+        yield* h.run(second);
+        yield* TestClock.adjust(CIRCLE_AGENT_THREAD_WAIT_LIMIT);
+        yield* h.run(second);
+
+        const writes = yield* h.writes;
+        const captures = yield* h.captures;
+
+        expect(yield* turnRow(second)).toMatchObject({ status: "completed", outcome: "failed" });
+        expect(methodsOf(writes)).toEqual(["postReply"]);
+        expect(writes[0]?.text).toContain(FAILED_REPLY);
+        expect(writes[0]?.replyId).toBe((yield* turnRow(second)).agentReplyId);
+        expect(yield* h.waits).toHaveLength(1);
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(captures.map(({ properties }) => properties.outcome)).toEqual(["failed"]);
+        expect(captures[0]?.properties).toMatchObject({ failure_reason: "thread_busy" });
+
+        yield* Deferred.succeed(blocked.release, undefined);
+        yield* Fiber.join(running);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "gives up on a follow-up in a thread that stays busy too long without posting",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+        const second = payloadFor({
+          sourceReplyId: "reply-2",
+          mode: "implicit",
+          repliesToId: "root-1",
+          triggeredByMemberId: AUSTIN_MEMBER_ID,
+        });
+
+        const running = yield* h.run(payloadFor({ repliesToId: "root-1" })).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+        yield* h.run(second);
+        yield* TestClock.adjust(CIRCLE_AGENT_THREAD_WAIT_LIMIT);
+        yield* h.run(second);
+
+        expect(yield* turnRow(second)).toMatchObject({ status: "completed", outcome: "failed" });
+        expect(yield* h.writes).toEqual([]);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          outcome: "failed",
+          failure_reason: "thread_busy",
+        });
+
+        yield* Deferred.succeed(blocked.release, undefined);
+        yield* Fiber.join(running);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -917,33 +1079,30 @@ describe("runCircleAgentTurn thread lock", () => {
   );
 
   it.effect(
-    "fails the turn at the job limit when the model hangs, and releases the lock",
+    "waits for a slow model turn and still posts the answer",
     () =>
       Effect.gen(function* () {
         const started = yield* Deferred.make<void>();
         const h = yield* harness({
-          runModel: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+          runModel: () =>
+            Deferred.succeed(started, undefined).pipe(
+              Effect.andThen(Effect.sleep(SLOW_MODEL_TURN)),
+              Effect.as(REPLY_RUN),
+            ),
         });
         const payload = payloadFor();
 
-        const fiber = yield* h.run(payload).pipe(Effect.exit, Effect.fork);
+        const fiber = yield* h.run(payload).pipe(Effect.fork);
         yield* Deferred.await(started);
-        yield* TestClock.adjust("149 seconds");
+        yield* TestClock.adjust(SLOW_MODEL_TURN);
+        yield* Fiber.join(fiber);
 
-        expect(Option.isNone(yield* Fiber.poll(fiber))).toBe(true);
+        const typing = yield* h.typing;
 
-        yield* TestClock.adjust("1 second");
-        const exit = yield* Fiber.join(fiber);
-
-        expect(
-          Exit.match(exit, {
-            onFailure: (cause) => Cause.isTimeoutException(Cause.squash(cause)),
-            onSuccess: () => false,
-          }),
-        ).toBe(true);
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "answer" });
         expect(HashSet.size(yield* h.held)).toBe(0);
-        expect((yield* turnRow(payload)).status).toBe("pending");
-        expect(yield* h.writes).toEqual([]);
+        expect(Array.last(typing)).toEqual(Option.some("clear"));
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -1196,6 +1355,37 @@ describe("runCircleAgentCheckBackTurn", () => {
 
         expect(yield* db.circleAgentTurn.count({})).toBe(0);
         expect(yield* h.steps).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reschedules a check back whose thread is busy and reports it as waiting",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+        const checkBack = yield* seedCheckBack("root-1");
+
+        const running = yield* h.run(payloadFor({ repliesToId: "root-1" })).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+        const whileBusy = yield* h.runCheckBack(checkBack.id);
+
+        expect(whileBusy).toBe("waiting");
+        expect(yield* h.waits).toEqual([
+          {
+            job: "checkBack",
+            checkBackId: checkBack.id,
+            waitKey: `${circleAgentCheckBackSourceKey(checkBack.id)}-wait-0`,
+          },
+        ]);
+
+        yield* Deferred.succeed(blocked.release, undefined);
+        yield* Fiber.join(running);
+        const afterwards = yield* h.runCheckBack(checkBack.id);
+
+        expect(afterwards).toBe("settled");
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply", "postReply"]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

@@ -5,6 +5,7 @@ import type {
   SlackExchangeCodeOptions,
   SlackPostMessageOptions,
   SlackPrivateFile,
+  SlackSearchMessagesOptions,
   SlackToken,
   SlackUserGrant,
 } from "./types";
@@ -30,16 +31,18 @@ import {
   nextCursor,
   OAuthAccessResponse,
   PinsListResponse,
+  SearchMessagesResponse,
   scopeList,
   TeamInfoResponse,
   toBookmark,
   toConversation,
+  toMessageSearch,
   toTeamInfo,
   toUser,
   UsersListResponse,
 } from "./schema";
 
-export const SLACK_IMPORT_USER_SCOPES = [
+export const SLACK_IMPORT_REQUIRED_USER_SCOPES = [
   "channels:read",
   "groups:read",
   "users:read",
@@ -50,6 +53,7 @@ export const SLACK_IMPORT_USER_SCOPES = [
   "team:read",
   "chat:write",
   "files:read",
+  "search:read",
 ] as const;
 
 const DEFAULT_SLACK_BASE_URL = "https://slack.com";
@@ -112,7 +116,7 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
 
         url.searchParams.set("client_id", clientId);
         url.searchParams.set("scope", "");
-        url.searchParams.set("user_scope", SLACK_IMPORT_USER_SCOPES.join(","));
+        url.searchParams.set("user_scope", SLACK_IMPORT_REQUIRED_USER_SCOPES.join(","));
         url.searchParams.set("redirect_uri", redirectUri);
         url.searchParams.set("state", state);
 
@@ -273,6 +277,27 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
               unfurl_media: false,
             }),
         }).pipe(Effect.map(({ ts }) => ({ ts }))),
+      searchMessages: ({
+        token,
+        query,
+        count,
+        sort,
+        sortDir,
+        cursor,
+      }: SlackSearchMessagesOptions) =>
+        read({
+          operation: "searchMessages",
+          schema: SearchMessagesResponse,
+          run: () =>
+            client.search.messages({
+              token: Redacted.value(token),
+              query,
+              count,
+              sort,
+              sort_dir: sortDir,
+              cursor: Option.getOrUndefined(cursor),
+            }),
+        }).pipe(Effect.map(toMessageSearch)),
       downloadImage,
       downloadPrivateFile: Effect.fn("slack.downloadPrivateFile")(function* ({
         token,

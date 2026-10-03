@@ -59,7 +59,7 @@ export const guardCompactable = Effect.fn("ai.compaction.guardCompactable")(func
     builder.memberAgentConversationSystemEvent
       .where("conversationId", "=", conversationId)
       .where("kind", "=", COMPACTION_SYSTEM_EVENT_KIND)
-      .where("createdAt", ">", now - MANUAL_COMPACTION_STALE_MS),
+      .where("updatedAt", ">", now - MANUAL_COMPACTION_STALE_MS),
   );
   const pending = pipe(
     compactions,

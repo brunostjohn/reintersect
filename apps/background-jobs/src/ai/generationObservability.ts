@@ -1,16 +1,21 @@
 import type { Prompt, Response } from "@effect/ai";
+import type { Generated } from "@effect/ai-openrouter";
 import type {
   AiEventProperties,
   AiModelParameters,
   AiPromptRef,
+  CaptureGenerationOptions,
 } from "@reintersect/effect/services";
 import {
   AiObservability,
+  assistantMessage,
+  outcomeFromCause,
   outcomeFromExit,
   promptToPostHogMessages,
   responseFinish,
   responsePartsToPostHogChoices,
   responseReasoningText,
+  textPart,
   usageFromEffectAi,
 } from "@reintersect/effect/services";
 import { Clock, Context, Effect, Exit, Option, Ref } from "effect";
@@ -59,9 +64,36 @@ const generationSuccess = ({ content }: GeneratedContent) => {
   };
 };
 
-interface CaptureGenerationExitOptions {
+export interface StreamedGeneration {
+  readonly text: string;
+  readonly finishReason: Option.Option<string>;
+  readonly usage: Option.Option<Generated.ChatGenerationTokenUsage>;
+  readonly settled: Exit.Exit<unknown, unknown>;
+}
+
+const usageFromOpenRouter = (usage: Generated.ChatGenerationTokenUsage) => ({
+  inputTokens: usage.prompt_tokens,
+  outputTokens: usage.completion_tokens,
+  reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
+  cacheReadInputTokens: usage.prompt_tokens_details?.cached_tokens,
+  cacheReportingExclusive: false,
+});
+
+const streamedGenerationResult = ({ text, finishReason, usage, settled }: StreamedGeneration) => ({
+  output: [assistantMessage([textPart(text)])],
+  usage: Option.getOrUndefined(Option.map(usage, usageFromOpenRouter)),
+  stopReason: Option.getOrUndefined(finishReason),
+  totalCostUsd: Option.getOrUndefined(Option.flatMapNullable(usage, ({ cost }) => cost)),
+  ...outcomeFromExit(settled),
+});
+
+type GenerationResult = Pick<
+  CaptureGenerationOptions,
+  "cancelled" | "error" | "output" | "reasoningText" | "stopReason" | "totalCostUsd" | "usage"
+>;
+
+interface GenerationCaptureOptions {
   readonly attempt: number;
-  readonly exit: Exit.Exit<GeneratedContent, unknown>;
   readonly model: string;
   readonly modelParameters: AiModelParameters;
   readonly observability: GenerationObservability;
@@ -69,15 +101,19 @@ interface CaptureGenerationExitOptions {
   readonly startedAt: number;
 }
 
-export const captureGenerationExit = Effect.fn("ai.captureGenerationExit")(function* ({
+interface CaptureGenerationResultOptions extends GenerationCaptureOptions {
+  readonly result: GenerationResult;
+}
+
+const captureGenerationResult = Effect.fn("ai.captureGenerationExit")(function* ({
   attempt,
-  exit,
   model,
   modelParameters,
   observability,
   prompt,
+  result,
   startedAt,
-}: CaptureGenerationExitOptions) {
+}: CaptureGenerationResultOptions) {
   const ai = yield* AiObservability;
   const endedAt = yield* Clock.currentTimeMillis;
 
@@ -91,6 +127,29 @@ export const captureGenerationExit = Effect.fn("ai.captureGenerationExit")(funct
     prompt: observability.prompt,
     spanName: observability.spanName,
     properties: { ...observability.properties, attempt },
-    ...(Exit.isSuccess(exit) ? generationSuccess(exit.value) : outcomeFromExit(exit)),
+    ...result,
   });
 });
+
+interface CaptureGenerationExitOptions extends GenerationCaptureOptions {
+  readonly exit: Exit.Exit<GeneratedContent, unknown>;
+}
+
+export const captureGenerationExit = ({ exit, ...options }: CaptureGenerationExitOptions) =>
+  captureGenerationResult({
+    ...options,
+    result: Exit.match(exit, { onSuccess: generationSuccess, onFailure: outcomeFromCause }),
+  });
+
+interface CaptureStreamedGenerationExitOptions extends GenerationCaptureOptions {
+  readonly exit: Exit.Exit<StreamedGeneration, unknown>;
+}
+
+export const captureStreamedGenerationExit = ({
+  exit,
+  ...options
+}: CaptureStreamedGenerationExitOptions) =>
+  captureGenerationResult({
+    ...options,
+    result: Exit.match(exit, { onSuccess: streamedGenerationResult, onFailure: outcomeFromCause }),
+  });

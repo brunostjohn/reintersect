@@ -320,19 +320,27 @@ When the last circle of the import finishes promotion, `promote-slack-threads` c
 `queueSlackImportMemory` (`slackImport/memoryTrack.ts`): `memoryStatus` moves from `idle` to `queued`
 and `MemoryScheduling.scheduleSlackImportMemory` enqueues `seed-slack-import-memory`, or to `skipped`
 when memory was turned off. The job plans its units with `planSlackImportMemory`
-(`slackImport/memoryPlan.ts`):
+(`slackImport/memoryPlan.ts`), one SQL query that groups and orders the archive in Postgres:
 
-- every promoted thread, extracted as a post through `extractPostMemories` (`memory/postExtraction.ts`,
-  the same code the `extract-post-memories` job runs, with its cursor, mutex and follow-ups);
+- every promoted thread, extracted as a post through `extractPostMemoriesOnce`
+  (`memory/postExtraction.ts`, the same code the `extract-post-memories` job runs, with its cursor,
+  mutex and follow-ups);
 - every (circle, channel, UTC day) with at least `SLACK_MEMORY_MIN_MESSAGES` (3) human messages that
-  are not part of a promoted thread. Bots, messages marked `outsideWindow`, empty messages and replies
-  of promoted threads are left out.
+  are not part of a promoted thread. Bots, messages marked `outsideWindow`, empty messages, promoted
+  messages and replies of promoted threads are left out.
 
-Units run newest first and stop at `SLACK_IMPORT_MEMORY_MAX_UNITS` (1,500). A channel day becomes a
-source through `buildSlackArchiveMemorySource` (`memory/slackArchiveSource.ts`): mode
-`circle_conversation` with personal extraction off, the circle and workspace scopes only, messages
-clipped to `SLACK_MEMORY_MESSAGE_MAX_CHARS` and the window to `MEMORY_WINDOW_MAX_CHARS` with
-`capMemoryWindow`. A Slack author matched to a member gets a member handle; anyone else is named in
+Units run newest first and stop at `SLACK_IMPORT_MEMORY_MAX_UNITS` (1,500); the query reads one unit
+past the cap to tell whether the plan was capped. A channel day becomes a source through
+`buildSlackArchiveMemorySource` (`memory/slackArchiveSource.ts`). It fails with
+`SlackMemoryCircleRemovedError` when the circle the day was imported into no longer exists. The
+messages come from `loadSlackWindowMessages` (`memory/slackArchiveWindow.ts`), which pages through the
+channel day in (createdAt, id) order and stops as soon as the kept text passes
+`MEMORY_WINDOW_MAX_CHARS`, so a very busy day is never read in full. Each page checks its thread
+replies against promoted thread parents with one query scoped to that channel and that page's
+thread timestamps, instead of loading every promoted thread in the import. Each message is scrubbed
+of secrets and clipped to `SLACK_MEMORY_MESSAGE_MAX_CHARS`. The source has mode
+`circle_conversation` with personal extraction off, the circle and workspace scopes only, and the
+window capped to `MEMORY_WINDOW_MAX_CHARS` with `capMemoryWindow`. A Slack author matched to a member gets a member handle; anyone else is named in
 the message text (`Author: <name>`), the way connector sources do it. Times use the member's time zone,
 else the Slack profile's. Provenance is a `connector` identity with `externalRef`
 `slack:<channel>:<day>`, the archive message id as `eventId` and the circle's Slack archive page as
@@ -340,8 +348,8 @@ else the Slack profile's. Provenance is a `connector` identity with `externalRef
 and `trigger: "backfill"`. Both unit kinds use the OpenRouter route from `slackImportMemoryRoute`
 (`AI_SLACK_IMPORT_MEMORY_MODEL`, default `openai/gpt-5.6-luna`) instead of the live extraction model
 (`AI_MEMORY_EXTRACTION_MODEL`, default terra); only the model id changes, the reasoning effort and
-retry schedule stay shared. `extractPostMemories(postId, route)` takes the route as an optional
-second argument, so live post extraction keeps its default. Follow-up windows of a thread longer
+retry schedule stay shared. `extractPostMemoriesOnce({ postId, route })` takes the route as an
+optional field, so live post extraction keeps its default. Follow-up windows of a thread longer
 than one window are rescheduled through `extract-post-memories` and use the live model.
 
 A channel day has no cursor, so it is idempotent through its provenance instead: before extracting,
@@ -354,8 +362,14 @@ already there.
 Each job run handles `SLACK_IMPORT_MEMORY_UNITS_PER_JOB` (10) units at a concurrency of 2, then
 advances `memoryUnitsDone` and adds the recorded `added` count to `memoriesImported` with a
 compare-and-set on the previous `memoryUnitsDone`, so a duplicate delivery never counts twice. The next
-run is keyed `slack-import-memory-<import>-<unitsDone>`. A unit that fails is logged and skipped. The
-last run sets `memoryStatus` to `completed`, captures `slack_import_memory_completed` (`units`, `posts`,
+run is keyed `slack-import-memory-<import>-<unitsDone>`. A unit is logged and skipped only when it
+can never succeed: the model output is malformed (`MalformedOutput`), the input is malformed
+(`MalformedInput`), the provider rejects the request with HTTP 400, 403, 413 or 422, or the circle was
+removed (`SlackMemoryCircleRemovedError`). Any other failure, such as a provider outage or a
+database error, fails the job without advancing `memoryUnitsDone`, so BullMQ retries the same batch
+and, once its attempts are spent, the import sweep resumes the chain from the same unit. Units that
+already produced memories are skipped on the rerun through their provenance (channel days) or the
+post cursor (threads). The last run sets `memoryStatus` to `completed`, captures `slack_import_memory_completed` (`units`, `posts`,
 `windows`, `memories_added`, `capped`, `duration_ms`) and schedules finalize. Finalize treats a
 `queued` or `running` memory track like the extras track and waits for it. The Slack import sweep
 reschedules a memory chain that has not moved for `SLACK_IMPORT_MEMORY_STALL_GRACE` (30 minutes) and

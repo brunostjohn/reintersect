@@ -93,6 +93,8 @@ export type ConnectView =
       readonly channelCount: number;
       readonly personCount: number;
       readonly proposalStatus: SlackImportRow["proposalStatus"];
+      readonly source: SlackImportMethod;
+      readonly activitySwept: boolean;
     }
   | {
       readonly kind: "connected";

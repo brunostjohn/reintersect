@@ -80,6 +80,8 @@ const planRetry = Effect.fn("slackImport.planRetry")(function* ({
           followUp: schedule("slack-import-propose-circles", {
             payload: { importId, request },
             idempotencyKey: `${importId}-${request}`,
+            attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+            backoff: SLACK_IMPORT_JOB_BACKOFF,
           }),
         })),
       ),
@@ -90,6 +92,19 @@ const planRetry = Effect.fn("slackImport.planRetry")(function* ({
         followUp: schedule("slack-import-extras", {
           payload: { importId },
           idempotencyKey: retryKey,
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
+        }),
+      }),
+    ),
+    Match.when("circles", () =>
+      Effect.succeed({
+        data: { circlesStatus: "queued" as const },
+        followUp: schedule("slack-import-create-circles", {
+          payload: { importId },
+          idempotencyKey: `${importId}-circles-retry-${now}`,
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         }),
       }),
     ),
@@ -136,6 +151,8 @@ const planRetry = Effect.fn("slackImport.planRetry")(function* ({
           payload: { importId, seq: now },
           idempotencyKey: `${importId}-${now}`,
           delay: 0,
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         }),
       }),
     ),
@@ -145,6 +162,8 @@ const planRetry = Effect.fn("slackImport.planRetry")(function* ({
         followUp: schedule("slack-import-finalize", {
           payload: { importId, reason: "completed" },
           idempotencyKey: `${importId}-completed-retry-${now}`,
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         }),
       }),
     ),
@@ -188,7 +207,7 @@ export const retrySlackImport = Effect.fn("slackImport.retry")(function* (import
           Effect.mapError(dbFailure("Failed to load the active Slack import")),
         );
 
-      if (Option.isSome(holder)) {
+      if (Option.exists(holder, ({ id }) => id !== importId)) {
         return yield* new SlackImportStateError({ expected: "no other active import" });
       }
 

@@ -604,6 +604,9 @@ catalogs:
     '@types/yazl':
       specifier: ^3.3.1
       version: 3.3.1
+    '@typesafe-ai/sdk':
+      specifier: 0.6.0
+      version: 0.6.0
     '@typeschema/class-validator':
       specifier: 0.2.0
       version: 0.2.0
@@ -805,6 +808,12 @@ catalogs:
     motion:
       specifier: 12.18.1
       version: 12.18.1
+    ngraph.graph:
+      specifier: 20.1.2
+      version: 20.1.2
+    ngraph.leiden:
+      specifier: 0.3.0
+      version: 0.3.0
     nock:
       specifier: ^14.0.10
       version: 14.0.10
@@ -4429,6 +4438,9 @@ importers:
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/pm@3.23.1)
+      '@typesafe-ai/sdk':
+        specifier: 'catalog:'
+        version: 0.6.0
       '@vercel/sandbox':
         specifier: 2.8.0
         version: 2.8.0
@@ -5036,6 +5048,12 @@ importers:
       '@reintersect/tiptap':
         specifier: workspace:*
         version: link:../tiptap
+      ngraph.graph:
+        specifier: 'catalog:'
+        version: 20.1.2
+      ngraph.leiden:
+        specifier: 'catalog:'
+        version: 0.3.0
       yauzl:
         specifier: 'catalog:'
         version: 3.4.0
@@ -19236,6 +19254,10 @@ packages:
   '@types/yazl@3.3.1':
     resolution: {integrity: sha512-DIWfCKpsTp6hE5BDBHV3+fIL/bLUF9Bv13iDrWnMlmhQpH67buNvI291ZauQ1xcccxK3FqQ9honnXpq4R8NMuQ==}
 
+  '@typesafe-ai/sdk@0.6.0':
+    resolution: {integrity: sha512-IddX+Q0XM+VagOUZFeP7wZjaO4SHMdvnh2zEBdrZZnXedWI3BNK1lKhMx3ayrkFWvVLbVcUHJy6AVZlY+e6Jaw==}
+    engines: {node: '>=20'}
+
   '@typeschema/class-validator@0.2.0':
     resolution: {integrity: sha512-zq0qeflVu1Z6D0ttkqAWZMtxJeNEQ70yo/025sV0jujiOOgQx38JXrky77nSWWPp2E1KIMtgkToQbkzkXyW5yg==}
     peerDependencies:
@@ -22209,6 +22231,9 @@ packages:
   dotenv@17.4.2:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
+
+  dotparser@1.1.1:
+    resolution: {integrity: sha512-8ojhUts0HbLnXJgjTiJOddwVVBUk6hg4SJ5kGiuhzgK/f+y79TiWvICwx1oCWlVbBC8YI3nEaIQg9fjGYbGBXw==}
 
   dprint@0.45.1:
     resolution: {integrity: sha512-OYefcDgxd6jSdig/Cfkw1vdvyiOIRruCPnqGBbXpc95buDt9kvwL+Lic1OHc+SaQSsQub0BUZMd5+TNgy8Sh3A==}
@@ -26495,6 +26520,25 @@ packages:
         optional: true
       sass:
         optional: true
+
+  ngraph.events@1.4.0:
+    resolution: {integrity: sha512-NeDGI4DSyjBNBRtA86222JoYietsmCXbs8CEB0dZ51Xeh4lhVl1y3wpWLumczvnha8sFQIW4E0vvVWwgmX2mGw==}
+
+  ngraph.fromdot@7.1.0:
+    resolution: {integrity: sha512-LGwhlKNbW+4Wwyf1vJewbY2iSbvEsgWKUOXjqihdsCZ+F4q4gh9mdklz66SLfL92pKPj6fL+IYdXgluoKD34Nw==}
+
+  ngraph.graph@20.1.2:
+    resolution: {integrity: sha512-W/G3GBR3Y5UxMLHTUCPP9v+pbtpzwuAEIqP5oZV+9IwgxAIEZwh+Foc60iPc1idlnK7Zxu0p3puxAyNmDvBd0Q==}
+
+  ngraph.leiden@0.3.0:
+    resolution: {integrity: sha512-cF20r8cnwVnr6V74fPQX8rkeIJ5uEuJ44kOYx+D1V2Bx09JthS9pASXAZ0pt+c8iuEmq4Q4N9dN93bKIOBrVkg==}
+    hasBin: true
+
+  ngraph.random@1.2.0:
+    resolution: {integrity: sha512-4EUeAGbB2HWX9njd6bP6tciN6ByJfoaAvmVL9QTaZSeXrW46eNGA9GajiXiPBbvFqxUWFkEbyo6x5qsACUuVfA==}
+
+  ngraph.todot@4.1.0:
+    resolution: {integrity: sha512-sf3G9j+Ap0Z4zDbHv7xYfph+r3Te1mY3XX55bz1ORu3zodmU9jKn/T4JzYuYGLMX8dSOGr5bgQKTh8p2ECPKqA==}
 
   nice-try@1.0.5:
     resolution: {integrity: sha512-1nh45deeb5olNY7eX82BkPO7SSxR5SSYJiPTrTdFUVYwAl8CKMA5N9PjTYkHiRjisVcxcQ1HXdLhx2qxxJzLNQ==}
@@ -51390,6 +51434,8 @@ snapshots:
     dependencies:
       '@types/node': 20.19.43
 
+  '@typesafe-ai/sdk@0.6.0': {}
+
   '@typeschema/class-validator@0.2.0(@types/json-schema@7.0.15)(class-validator@0.14.3)':
     dependencies:
       '@typeschema/core': 0.14.0(@types/json-schema@7.0.15)
@@ -55297,6 +55343,8 @@ snapshots:
   dotenv@17.3.1: {}
 
   dotenv@17.4.2: {}
+
+  dotparser@1.1.1: {}
 
   dprint@0.45.1:
     optionalDependencies:
@@ -62304,6 +62352,27 @@ snapshots:
       - '@babel/core'
       - babel-plugin-macros
     optional: true
+
+  ngraph.events@1.4.0: {}
+
+  ngraph.fromdot@7.1.0:
+    dependencies:
+      dotparser: 1.1.1
+      ngraph.graph: 20.1.2
+
+  ngraph.graph@20.1.2:
+    dependencies:
+      ngraph.events: 1.4.0
+
+  ngraph.leiden@0.3.0:
+    dependencies:
+      ngraph.fromdot: 7.1.0
+      ngraph.random: 1.2.0
+      ngraph.todot: 4.1.0
+
+  ngraph.random@1.2.0: {}
+
+  ngraph.todot@4.1.0: {}
 
   nice-try@1.0.5: {}
 

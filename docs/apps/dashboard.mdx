@@ -1246,6 +1246,287 @@ the GitHub payoff (`onboarding_github_repositories_shown`, `onboarding_github_re
 the plan step (`onboarding_plan_provider_selected`, `onboarding_plan_connected`). The backend owns
 `user_onboarded`, the `workspace_domain_*` events, `connection_*`, and `model_provider_*`.
 
+## Slack import circles review
+
+The Circles step of the Slack import wizard (`/onboarding/slack`) lives in
+`$lib/components/slackImport/circles/`. The worker side is described in
+[Slack circle grouping](/apps/background-jobs#slack-circle-grouping), and the confirm mutation in
+[Slack import circles](/packages/zero#slack-import-circles).
+
+`wizard/SlackStep.svelte` keeps the onboarding chrome (the top bar, the wizard progress, the title,
+and the description) at `max-w-2xl` on every step, so nothing above the step moves when the
+workbench appears. `OnboardingShell` takes an optional `canvas` snippet and renders it after the
+chrome, outside the width the `class` prop sets. `SlackStep` mounts `CirclesPanel.svelte` there, in
+a wrapper that is `max-w-2xl` too and widens to `max-w-screen-xl` at `lg` only while the workbench
+is on screen. The other steps still render as the shell's children.
+
+`circlesStepView({ row, reviewing, channels })` (`circlesStepView.ts`) picks what the panel shows.
+`reviewing` is true when the wizard has already moved past this step, which means the circles are
+confirmed:
+
+| View | When | Shows |
+| --- | --- | --- |
+| `proposing` | The proposal track has not settled | The snapshot progress (`connect/snapshotLines.ts`) |
+| `reconnect` | `failureCode` is `slackScopeMissing` | The reconnect notice. Reconnect Slack cancels the import and begins a new one from the same source |
+| `proposalFailed` | The proposal track is `failed` | Try again, or Start over once the retries are used up |
+| `reviewing` | The proposal settled and the import has channels | The workbench, editable |
+| `empty` | The import has no channels | A note, with Create |
+| `creating`, `creationFailed` | Past the step, with the circles track queued or running, or failed | A status line, or Try again |
+| `created` | Past the step, with the circles created | The workbench, read only |
+
+`snapshotLines(progress)` lists the progress lines: channels, people, activity, and circles. The
+activity line appears for an OAuth import only and tracks the worker's
+[activity sweep](/apps/background-jobs#activity-sweep): "Check recent activity" until the channels
+and people are read, "Checking recent activity…" while the sweep runs, and "Recent activity
+checked" once `activitySweptAt` is set or the proposal track has left `idle`.
+
+### The draft
+
+`CirclesDraft` (`circlesDraft.svelte.ts`) is the reviewer's local copy of the proposal. It reads
+`{ groups, channels, windowDays }` from Zero and never writes until Create. It reseeds itself from
+the rows until the first edit. After that only arrivals are placed (a new channel takes its proposed
+place when its circle still exists, else it is left in Slack) and removed channels are dropped, so a
+proposal that lands mid-review never overwrites the reviewer's work.
+
+| Module | Holds |
+| --- | --- |
+| `draftModel.svelte.ts` | `DraftModel`: the channel rows, the circles, the proposal as seeded, `relocate`, `snapshot`, and `restore` |
+| `draftIndex.ts` | `DraftIndex`: channel to placement, destination to channel ids, and a version per destination |
+| `draftMemo.ts` | `StampedMemo`: a destination's sorted channel list and member stats, recomputed only when its version changes |
+| `draftOverview.svelte.ts` | `DraftOverview`: circles in the draft's order (below), conversations by circle, channels left in Slack by reason, the summary counts, the excess over the caps, and the confirm arguments |
+| `draftReview.svelte.ts` | `DraftReview`: Worth a look, live suggestions, search, evidence, and the review marks ("Looks right" and dismissed suggestions) |
+| `draftSelection.ts` | `DraftSelection`: the selected channel ids |
+
+A placement is a circle, a fold in a circle, or left in Slack with a reason. Every destination has
+its own version, and each list reads only its destination's version, so an edit recomputes the
+destinations it touches and nothing else. `circlesDraft.svelte.test.ts` holds an edit at 5,000
+channels and 200 circles far below a full rescan, and the `Reviewing 5,000 channels` story shows
+that size.
+
+Circle order is fixed when the proposal is seeded. `draftProposal` (`circleDraftGroup.ts`) puts
+General first, then sorts by the number of channels each circle holds at that moment, then by name.
+`DraftOverview` lists the circles in that order and never sorts again, so a move, a merge, or a
+rename leaves every remaining circle where it was, and a circle made during the review goes last.
+
+Each circle carries an `origin`. A `proposal` circle that loses its last channel drops out of the
+overview. A `user` circle, made by hand during the review, stays in the list while it is empty.
+Each circle also carries a `visibility`. Proposed circles are `public`, and a hand-made circle is
+`public` or `private` as its maker chose.
+
+The draft's edits each return whether they changed anything:
+
+| Action | Effect |
+| --- | --- |
+| `moveChannels(ids, key)` | Puts the channels in a circle |
+| `foldChannel(id, key)` | Turns a channel into one conversation of a circle. `canFold` refuses the general channel and a circle that would be left with no regular channel |
+| `leaveInSlack(ids)` | Leaves the channels in Slack, with the reason the proposal gave them or `user` |
+| `bringBack(id, target?)` | Places a channel left in Slack: in `target`, else where the proposal had it, else in the circle that shares the most members with it, else General or the first circle, else a new circle named after it |
+| `createCircle(ids, name)` | Makes a new circle from the channels and returns its key |
+| `addCircle({ name, emoji, visibility })` | Makes an empty circle and returns its key |
+| `setVisibility(key, visibility)` | Makes a hand-made circle public or private. A proposed circle and General refuse it |
+| `removeCircle(key)` | Removes a circle that holds no channels and no folds. General cannot be removed |
+| `placeInto(ids, key)` | The drop on a circle: each channel goes to the circle, and a fold stays a fold there when `canFold` allows it. `canPlaceInto` refuses a circle that is not included and a drop that would move nothing |
+| `foldInPlace(ids)` | The drop on Conversations: each channel becomes one conversation of the circle it is already in, where `canFold` allows it (`canFoldInPlace`) |
+| `mergeCircle(from, into)` | Moves a circle's channels and folds into another and removes it. General cannot be merged away |
+| `setIncluded(key, included)` | "Don't create": the circle stays in the draft and its channels count as left in Slack. General is always included |
+| `rename`, `setEmoji` | Edit a circle that is not General |
+| `acceptSuggestions()` | Leaves the suggested inactive channels and app feeds in Slack |
+| `bringBackPeople()` | Brings back every suggested people channel (below), each to its best fit as `bringBack` would, as one undo step |
+| `resetToProposal()` | Restores the proposal as seeded and clears the review marks |
+| `undo()` | Restores the state before the last edit. One step is kept; a rename or emoji change made since is carried over. Undoing a reset also restores the review marks it cleared |
+
+A circle that loses its last regular channel turns its folds back into channels, since a
+conversation needs a circle to live in.
+
+### Evidence, Worth a look, and suggestions
+
+The server stores no evidence sentence. `DraftReview.evidenceFor(id)` derives a `ChannelEvidence`
+from the row and the draft (`channelEvidence.ts`), and `evidenceCopy.ts` turns it into copy:
+
+| Placement | Evidence |
+| --- | --- |
+| In a circle or fold | "Shares 5 of 6 people with Platform" when at least half of its members are in the circle's other channels, else "Named like #platform-" when another channel of the circle has the same prefix, else the shared people count if any, else "Closest match among your circles" |
+| App feed | "Messages from GitHub and Sentry", from `botNames`. When `disprovenBotFeed` holds for the row, "People write here too" (the `people` kind) |
+| Inactive | "Last message 14 Mar" from `newestMessageAt`, else "No messages since" the evidence's `activityCoveredSince` |
+| Archived, empty, left out | The reason label. The Stays in Slack list shows no evidence line for these, since the group heading already says it |
+
+- **Worth a look** (`worthALook.ts`) lists the channels the proposal flagged `needsReview` that are
+  still where it put them. They are ordered by impact, the member count times the recent message
+  count (1 when unknown), and the first `WORTH_A_LOOK_LIMIT` (25) show before "Show all". Each row
+  reads "In Platform because …", or "One conversation in Platform because …" for a flagged fold
+  (`reviewLine`). "Looks right" (`acceptLooksRight`) clears a flag without moving the channel. The
+  list is advice: Create is never blocked on it, and it is hidden once the circles are created.
+  When anything is flagged, the workbench opens on Worth a look (`resolveView` in
+  `workbenchView.ts`); otherwise it opens on the first entry.
+- **Live suggestions** (`draftSuggestions.ts`) come from the activity probe, which keeps writing
+  evidence while the person reviews. `DraftReview.suggestions` holds three lists, built with the
+  predicates from `@reintersect/zero/mutations`:
+
+  | List | Channels | Offer |
+  | --- | --- | --- |
+  | `inactive` | In a circle as proposed, not general, and `provenInactive`. A fold is never suggested: it comes over as one finished conversation | "Leave them in Slack" |
+  | `feeds` | In a circle as proposed, not general, and `provenBotFeed` | The same notice and action |
+  | `people` | Left out by the proposal as an app feed, still left in Slack, and `disprovenBotFeed` (`leftOutPeopleChannel`) | "Bring them back" (`bringBackPeople`) |
+
+  `SuggestionsNotice.svelte` shows one notice for the people channels and one for the other two,
+  each with Dismiss. Nothing is applied until the person accepts, and a dismissed channel is not
+  suggested again unless a reset clears the marks.
+- **Search** (`draftSearch.ts`) matches channel names, ignoring a leading `#`, with names that start
+  with the query ahead of names that contain it.
+
+### The workbench
+
+`CirclesWorkbench.svelte` provides a `Workbench` (`workbench.svelte.ts`) through context: the draft,
+the view state (`workbenchState.svelte.ts`), and the actions (`workbenchActions.ts`). An action
+runs a draft edit, announces it in a polite live region, and shows the undo toast.
+
+- **Undo toast.** There is one toast (a fixed id), shown for 10 seconds with Undo. Every undoable
+  action replaces it: moves, drops, folds, leaving and bringing back, new and removed circles,
+  merges, "Don't create" and "Create it", a visibility change, accepted suggestions, and reset. It
+  is dismissed on undo, on Create, and when the workbench unmounts, so it never outlives the draft
+  it would undo.
+- **Header** (`WorkbenchHeader.svelte`). `SummarySentence.svelte` reads like "905 channels become
+  48 circles and 212 conversations. 310 stay in Slack." and each count opens its destination. When
+  General is the only circle it reads "12 channels go to General" instead. "Find a channel" takes
+  focus on `/`, and the overflow menu holds "Reset to proposal" behind a confirm once the draft has
+  edits.
+- **Left pane** (`WorkbenchNav.svelte`). A listbox with General pinned first, then "Worth a look",
+  the circles (virtualized, in the draft's order), "New circle" while the workbench is editable,
+  "Conversations", and "Stays in Slack". The arrow keys, Home, and End move, and Enter opens an
+  entry and moves focus to its heading. "Worth a look", "Conversations", and "Stays in Slack" are
+  left out while they hold nothing.
+- **Circles made by hand.** "New circle" (`NewCircleOption.svelte`) opens `NewCircleDialog.svelte`,
+  a `ResponsiveDialog` from `@reintersect/ui`: a dialog, or a drawer on phones. It holds an emoji
+  button ("Choose an emoji", the bordered `EmojiPicker.svelte` the app's create-circle form uses),
+  the name field, a Visibility radio group (Public by default, or Private), "Create circle" (held
+  until a name is typed), and Cancel. Creating calls `addCircle`, opens the circle, and focuses its
+  heading once the dialog has closed. It shows no toast, because the new circle is already on
+  screen: "Made Launch." goes to the live region only, any earlier undo toast is dismissed, and
+  "Remove circle" takes an empty circle away again. Cancelling returns focus to the list. The entry reads "No channels yet" in place of its counts, and `EmptyCircle.svelte`
+  fills the right pane with how to add channels (by dragging where drag and drop is on, else
+  through "Move to…"), the note that circles without channels aren't created, and "Remove circle".
+  An empty circle cannot be merged or set to "Don't create", and it is left out of the Create
+  count and of the confirm arguments. A private circle reads "Private" at the end of its meta line,
+  in the list and in its header, and "Make private" or "Make public" (`setVisibility`) sits in the
+  header and the menu of a hand-made circle only.
+- **Right pane.** `CircleDetail.svelte` (name, emoji, people, "Merge into…", "Don't create", and
+  the channel rows), `ReviewDetail.svelte`, `ConversationsDetail.svelte`, and `SlackDetail.svelte`
+  (grouped by reason, each row with "Bring back" and a menu offering "Into…" and "As its own
+  circle"). In Stays in Slack an inactive row carries its dated evidence, an app feed row its
+  apps, and archived, empty, and left-out rows nothing. A search replaces the pane with
+  `SearchResults.svelte`, where each match is labelled with where it is now and can be acted on in
+  place.
+- **Rows.** `VirtualRows.svelte` renders every channel list through `RunesVirtualizer` from
+  `@reintersect/zero-virtual-list`, with fixed row heights from `workbenchView.ts`. A row shows its
+  evidence when it is flagged or left in Slack, and on hover or focus otherwise.
+- **Moving.** `CircleCommand.svelte` is the one searchable circle list behind "Move to…", "Into…",
+  and "Merge into…": a combobox named after the request ("Move #design to…") over the targets
+  `pickerModel.ts` allows. When the request has fits, `suggestedTargets` puts up to three circles
+  under "Suggested" (the ones that share the most people with the channels, never General, and
+  none for a merge or for more than 25 channels) and the rest under "Circles". A search, or a
+  request with no fit, shows one plain list. The list mounts in two places.
+  `MenuCirclePicker.svelte` puts it in a submenu of a row's or a circle's menu, and
+  `CirclePicker.svelte` in a popover for the direct buttons (the bulk bar's and Worth a look's
+  "Move to…", and the header's "Merge into…"), which is a drawer on phones. `Workbench.pick`
+  applies the choice for both.
+- **Menus.** One `DropdownContextMenu.Root` from `@reintersect/ui`, mounted in
+  `CirclesWorkbench.svelte`, serves every row and every circle while the workbench is editable.
+  `MenuState` (`workbenchMenu.svelte.ts`) holds its one target, a channel or a circle, and whether
+  it is open as a dropdown or as a context menu. A row's ellipsis (`RowMenuButton.svelte`) opens it
+  as a dropdown anchored to the button. A right-click anywhere in the workbench opens it at the
+  pointer when `menuAimOf` (`menuTargets.ts`) finds a `data-channel-menu` row or a
+  `data-circle-menu` entry under the pointer, and leaves the browser's own menu alone otherwise,
+  so General, "Worth a look", "Conversations", and "Stays in Slack" keep theirs. The ContextMenu
+  key or Shift+F10 opens the same menu with focus inside a row (`channelMenuKeys`) or on the
+  active entry of the left pane. `ChannelMenuItems.svelte` renders what `channelMenuActions`
+  allows for the channel. `CircleMenuItems.svelte` renders Rename, "Merge into…", "Don't create"
+  or "Create it", "Make private" or "Make public" for a hand-made circle, and "Remove circle" when
+  the circle is empty (`circleMenuActions` in `pickerModel.ts`, which the circle header reads
+  too). "Move to…", "Into…", and "Merge into…" are submenu triggers: the picker opens beside the
+  menu with its search focused, and picking closes both. Rename opens the circle and selects its
+  name field. A row or an entry carries `data-menu-open` for as long as its menu or its picker is
+  open (`holdsChannel` and `holdsCircle`), which keeps its hover look. On phones the context menu
+  is off, and the ellipsis opens the same items as an action sheet drawer with the picker in a
+  nested drawer.
+- **Drag and drop** (`workbenchDnd.svelte.ts`). `WorkbenchDnd` wraps
+  `@atlaskit/pragmatic-drag-and-drop`, which rides on native HTML drag events. It is on only while
+  the workbench is editable, the viewport is `lg` or wider, and the device matches
+  `(pointer: fine)`; everywhere else the menus and the bulk bar do the same work. Every channel row
+  is draggable, and dragging a selected row drags the whole selection
+  (`ChannelDragPreview.svelte` shows the channel name or the count). `dropTargets.ts` decides what
+  accepts a drop:
+
+  | Target | Accepts | Effect |
+  | --- | --- | --- |
+  | General or a circle | An included circle that at least one dragged channel is not already in | `placeInto`: "Moved #design to Platform." |
+  | "Conversations" | At least one channel that `canFold` allows in its own circle | `foldInPlace`: "#launch-day becomes one conversation in Platform." |
+  | "Stays in Slack" | At least one channel that is in an included circle | `leaveInSlack`: "#design stays in Slack." |
+
+  "Worth a look", "New circle", and a channel's own circle are not targets. A dragged row carries
+  `data-dragging`, and the entry under the pointer carries `data-drop-target` only while it would
+  accept the drop. The circle list scrolls when the pointer nears its top or bottom edge
+  (`edgeScrollStep` in `dragScroll.ts`). A drop clears the selection and shows the undo toast.
+- **Bulk.** A selection survives search and view changes. `BulkBar.svelte` offers "Move to…",
+  "Leave in Slack", "New circle from these", and Clear. Each detail renders the bar before its
+  rows, so in DOM and tab order the actions come ahead of the list they act on, while CSS places
+  the bar at the bottom of the pane. The first selection is announced through the live region
+  ("3 channels selected. Press Escape to reach the actions."), and Escape on a row checkbox moves
+  focus to the bar (`escapeToBulkBar`).
+- **Focus** (`workbenchFocus.ts`). `WorkbenchFocus` holds the focus rules for the heading, search,
+  list, pane, bulk bar, and overflow button. After an action removes the row it started from,
+  focus returns to the control it came from when that is still mounted, else to the row now at the
+  same index, else to the detail heading, else to the list. Undo returns to the heading, and
+  closing the reset dialog to the overflow button.
+- **Footer.** `WorkbenchFooter.svelte` holds Create and Back. Create is held while a circle lacks a
+  name or an emoji or the draft is over a cap. `createBlockers.ts` supplies the notes beside it:
+  a circle without a name, more circles than `SLACK_IMPORT_GROUPS_MAX`, or more conversations than
+  `SLACK_IMPORT_FOLDS_MAX`, each cap note saying by how much. A proposal never starts over the caps.
+- **Narrow screens.** Below `lg` the panes become one: the list, then the detail under a sticky
+  Back bar. Nothing inside the workbench scrolls there; the lists scroll with the page.
+  `PageScroll` (`pageScroll.svelte.ts`) finds the page's scroller from the workbench root
+  (`pageScrollerOf`), and `WorkbenchNav` and `VirtualRows` hand it to their virtualizers with the
+  list's offset on the page as `scrollMargin` (`ListOrigin`, measured again when anything above
+  the list resizes), so a long list still renders only the rows near the viewport. Opening a
+  detail remembers where the list was scrolled and brings the top of the workbench into view, and
+  Back restores it. "Conversations" and "Stays in Slack" move up to follow General and "Worth a
+  look", ahead of the circles (`pinnedFirst` in `navSections`). The footer sticks to the bottom of
+  the screen and gives way to the bulk bar, which floats there while a selection is active and
+  shows under the list too when no detail is open. Drag and drop is off, an empty circle points at
+  "Move to…" instead of dragging, and a row's ellipsis is 40 px square until the rows container
+  reaches `@xl`.
+
+Optimistic edits show no saving or pending label. Copy lives in
+`packages/copy/messages/en/slack-import.json`.
+
+`circlesConfirmation.ts` builds the confirm arguments from the included circles that hold at least
+one channel: each circle's channels, its folds, a `create` target with a unique slug and the
+circle's visibility (or the `existing` General circle), and every other channel in
+`skippedChannelIds`. It sends no skip reason; the mutator derives it. A circle made by hand goes
+through the same path once it holds a channel, with its emoji and its visibility, and one that is
+still empty is never sent. The worker creates the circle with that visibility.
+
+Stories: `CirclesPanel.stories.svelte` covers every panel view, including a 905-channel workspace
+from `circlesLargeFixture.ts` and the 5,000-channel one, and `CirclesWorkbench.stories.svelte`
+covers each pane, search with and without results, bulk selection, live suggestions, the channel
+menu from a right-click, the "Move to" submenu, the New circle dialog, an empty circle made by
+hand, the cap, and the read-only state. At phone width it covers the left pane, an open circle,
+Worth a look, bulk selection, and the drawers for the row menu, the picker, and New circle.
+
+E2E coverage is in `e2e/authenticated/slackImport/workbench.spec.ts`. `dragChannel`
+(`circlesWorkbench.ts`) drives a drag with `page.mouse` instead of `locator.dragTo`. It presses on
+the channel name, moves inside the row, and waits for `data-dragging` before it heads for the
+target, because `WorkbenchDnd` accepts a drop only after pragmatic-drag-and-drop has called
+`onDragStart`, one frame after the native `dragstart`. After the release it moves the pointer away:
+the library leaves a 2 px "honey pot" element where the drag began until the next pointer move, and
+it would intercept a pointer action aimed at the same spot.
+
+`pickFromSubmenu` opens a picker submenu from an open menu, types the circle's name into the
+combobox, picks it, and waits until no menu is left. It counts menus with `toHaveCount(0)`: two
+menus are open at that point, and `toBeHidden` on a locator that matches both is a strict-mode
+error. The direct buttons still go through `pickCircle`, which expects the popover dialog. The
+phone test runs the same fixture at 390 by 844 through its `reviewViewport` option and checks, with
+`scrollToEndWithPage`, that the nearest scroller above the channel list is the page's own.
+
 ## Conversation nudges
 
 `$lib/components/teams/postView/nudges` holds two quiet one-line prompts inside the post view, each

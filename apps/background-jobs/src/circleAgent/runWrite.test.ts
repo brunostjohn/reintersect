@@ -109,6 +109,7 @@ const runTestLayer = ({ refs, failGeneration = false }: RunTestLayerOptions) => 
       scheduleDecisionGathering: () => Effect.die("decision gathering is not expected"),
       scheduleReplyFollowUps: () => Effect.die("reply follow-ups are not expected"),
       scheduleBindPostResources: () => Effect.die("resource binding is not expected"),
+      scheduleTurnAfterBusyThread: () => Effect.die("a turn retry is not expected"),
     }),
   );
 };

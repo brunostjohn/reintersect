@@ -14,7 +14,7 @@ import type {
 import type { resolveCircleAgentModel } from "./model";
 import type { CircleAgentChoice } from "./outcomeTools";
 import type { CircleAgentRunAttempt, CircleAgentTurnEnding } from "./turnOutcomeTypes";
-import type { CircleAgentPlan } from "./turnState";
+import type { CircleAgentPlan, claimTurn } from "./turnState";
 import type { findCircleAgentWorkspace, runCircleAgentModel } from "./turnSteps";
 import { Context, Data, Schema } from "effect";
 
@@ -109,6 +109,10 @@ export interface CircleAgentTurnSummary {
   readonly model: Option.Option<CircleAgentModelStats>;
   readonly connectionsAvailable: boolean;
 }
+
+export type CircleAgentClaimedTurn = Effect.Effect.Success<ReturnType<typeof claimTurn>>;
+
+export type CircleAgentTurnProgress = "settled" | "waiting";
 
 export type CircleAgentTurnPath = Data.TaggedEnum<{
   Settled: { readonly ending: CircleAgentTurnEnding };

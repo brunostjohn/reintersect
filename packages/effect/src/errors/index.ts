@@ -25,6 +25,7 @@ export * from "./s3";
 export * from "./slack";
 export * from "./slackImport";
 export * from "./stripe";
+export * from "./typesafe";
 export * from "./userModelCredentialsAdapter";
 export * from "./userModelCredentialsProvider";
 export * from "./webhooks";

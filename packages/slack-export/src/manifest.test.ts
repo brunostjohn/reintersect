@@ -161,6 +161,29 @@ describe("readExportManifest", () => {
     }),
   );
 
+  it.scoped("counts bot, workflow and app bot users as bots but keeps app installers human", () =>
+    Effect.gen(function* () {
+      const manifest = yield* readManifest({
+        channels: [{ id: "C1", name: "general" }],
+        users: [
+          { id: "U1", name: "ada", is_app_user: true, profile: { bot_id: "" } },
+          { id: "U2", name: "standup", is_workflow_bot: true },
+          { id: "U3", name: "github", profile: { bot_id: "B1", api_app_id: "A1" } },
+          { id: "U4", name: "deploy", is_bot: true },
+          { id: "USLACKBOT", name: "slackbot", is_bot: false },
+        ],
+      });
+
+      expect(manifest.people.map(({ slackUserId, isBot }) => [slackUserId, isBot])).toEqual([
+        ["U1", false],
+        ["U2", true],
+        ["U3", true],
+        ["U4", true],
+        ["USLACKBOT", true],
+      ]);
+    }),
+  );
+
   it.scoped("finds an export nested in a wrapper folder", () =>
     Effect.gen(function* () {
       const manifest = yield* readManifest({ ...PART_ONE, root: "Acme Slack export/" });

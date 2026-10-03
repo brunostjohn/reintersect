@@ -1,13 +1,15 @@
 import type { ConversationEventRow } from "./eventsToChatMessages";
-import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
+import {
+  COMPACTION_SYSTEM_EVENT_KIND,
+  MANUAL_COMPACTION_STALE_MS,
+} from "@reintersect/database/browser";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
 import { Array, Option, Schema } from "effect";
-
-export const PENDING_COMPACTION_VISIBILITY_MAX_MS = 1_200_000;
 
 export interface CompactionRow {
   readonly eventId: string;
   readonly createdAt: number;
+  readonly heartbeatAt: number;
   readonly manual: boolean;
   readonly state: { status: "pending" } | { status: "done"; durationMs: number };
 }
@@ -21,7 +23,7 @@ interface CompactionRowVisibilityOptions {
 export const isCompactionRowVisible = ({ row, working, nowMs }: CompactionRowVisibilityOptions) =>
   row != null &&
   (row.state.status === "done" ||
-    (working && Math.max(0, nowMs - row.createdAt) < PENDING_COMPACTION_VISIBILITY_MAX_MS));
+    (working && nowMs - row.heartbeatAt < MANUAL_COMPACTION_STALE_MS));
 
 interface PendingCompactionExpiryOptions {
   rows: readonly (CompactionRow | null)[];
@@ -32,7 +34,7 @@ export const nextPendingCompactionExpiry = ({ rows, nowMs }: PendingCompactionEx
   const expiry = rows.reduce((earliest, row) => {
     if (row?.state.status !== "pending") return earliest;
 
-    const deadline = row.createdAt + PENDING_COMPACTION_VISIBILITY_MAX_MS;
+    const deadline = row.heartbeatAt + MANUAL_COMPACTION_STALE_MS;
 
     return deadline > nowMs ? Math.min(earliest, deadline) : earliest;
   }, Number.POSITIVE_INFINITY);
@@ -52,6 +54,7 @@ export const toCompactionRow = (event: ConversationEventRow): CompactionRow | nu
       onSome: (data): CompactionRow => ({
         eventId: event.id,
         createdAt: systemEvent.createdAt,
+        heartbeatAt: systemEvent.updatedAt,
         manual: systemEvent.actorId !== null,
         state:
           data.status === "done"

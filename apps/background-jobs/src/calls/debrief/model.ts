@@ -8,14 +8,13 @@ const CALL_DEBRIEF_TEMPERATURE = 0.2;
 
 const CALL_DEBRIEF_MAX_OUTPUT_TOKENS = 3000;
 
-const withCallDebriefRetry = withModelRetry({
-  timeout: Duration.minutes(2),
-  schedule: makeModelRetrySchedule({
+const withCallDebriefRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: Duration.seconds(2),
     delayCap: Duration.seconds(20),
     totalBudget: Duration.minutes(3),
   }),
-});
+);
 
 export const callDebriefModel = Config.option(Config.string("AI_CALL_DEBRIEF_MODEL")).pipe(
   Effect.flatMap(

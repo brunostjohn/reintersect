@@ -14,7 +14,6 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
   model,
   modelProvider,
   reasoningEffort,
-  timeout,
   userId,
 }: SubscriptionAdapterOptions) {
   const runtime = yield* Effect.runtime<RedisClientService | KeyValueStore.KeyValueStore>();
@@ -43,7 +42,7 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
       ),
     ),
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-      createClaudeCode(userId, { runtime, timeouts: { messages: timeout }, ...pinned }).pipe(
+      createClaudeCode(userId, { runtime, ...pinned }).pipe(
         Effect.map((anthropic) => ({
           ...sharedSettings,
           instructions,

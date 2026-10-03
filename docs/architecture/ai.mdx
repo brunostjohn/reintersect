@@ -117,11 +117,11 @@ with an `<analysis>` block and a `<summary>` block; `extractSummary` keeps the s
 (`CompactionSummaryEmptyError`). A compaction never starts while an assistant tool call in
 the history still lacks its result (`hasUnansweredToolCall`): the in-turn check returns early
 before any checkpoint exists and the manual job abandons, because the live request replays the
-history as-is and the SDK rejects an unpaired tool call. The summarizer runs under
-`COMPACTION_SUMMARIZE_TIMEOUT` (15 minutes) and a run tries at most once: the run-scoped state is `untried`, `compacted`, or
-`failed`, a `compacted` replacement is replayed only on a step-zero stream retry, and a `failed`
-run never retries within the same generation, so a slow provider costs one attempt rather than one
-timeout per step. An attempt that is interrupted rather than failed settles the same way: the
+history as-is and the SDK rejects an unpaired tool call. The summarizer has no wall-clock timeout
+(see [No timeouts on model calls](#no-timeouts-on-model-calls)) and a run tries at most once: the
+run-scoped state is `untried`, `compacted`, or `failed`, a `compacted` replacement is replayed only
+on a step-zero stream retry, and a `failed` run never retries within the same generation, so a
+failing provider costs one attempt rather than one attempt per step. An attempt that is interrupted rather than failed settles the same way: the
 `catchAllCause` re-raises interrupt-only causes and an `Effect.onInterrupt` finalizer marks the run
 `failed`, abandons the pending event and captures `reason: "interrupted"`, so an aborted attempt
 cannot be retried by the next `prepareStep`. A database failure while the pending event is being
@@ -148,10 +148,11 @@ continuations, queue drains) append it at the end instead. On summarizer failure
 deleted and the run continues uncompacted; orphaned `pending` events from a crashed worker are
 deleted by the next `upsertChatAndGetMessages` pass. Both outcomes capture
 `agent_conversation_compacted` with `trigger: "automatic"`, and an abandoned one names its closed
-`reason`: `nothing_to_compact`, `unanswered_tool_call`, `summarizer_failed`, `timed_out`,
+`reason`: `nothing_to_compact`, `unanswered_tool_call`, `summarizer_failed`,
 `interrupted`, `checkpoint_lost` (the summary survived in the run but the event could not be
 completed, so the state stays `compacted`) or `job_failed` for the manual job's failure finalizer.
-Every capture shares one `$insert_id` per system event, so a double fire dedupes.
+Events captured before the summarizer lost its timeout may also carry `timed_out`. Every capture
+shares one `$insert_id` per system event, so a double fire dedupes.
 
 A compaction at a later step interrupts an assistant message that already has steps in it, so it
 splits that message exactly like a steer. `maybeCompactContext` calls `armSegmentBoundary`
@@ -184,11 +185,15 @@ The dashboard syncs only `compaction`-kind system events into the transcript
 `exists("systemEvent", …)`); other kinds stay server-only. `ContextCompactionRow.svelte` renders
 the divider: shimmering "Compacting context…" with a live elapsed count while `pending` during a
 working turn, the server-computed `durationMs` once `done`, nothing for an orphaned `pending` row.
-That row is the only working signal while a compaction runs: `ConversationCore.isCompactionPending`
-(a `pending` root row younger than `PENDING_COMPACTION_VISIBILITY_MAX_MS` during a working turn)
-drops the turn's `chainsActive` in `TurnView`, so `ChainSegmentRow` stops its working line and
-shimmer and settles into its summary until the worker starts the next message. `createTitle` still
-uses the cheap `resolveCheapModel` output; compaction does not.
+A `pending` row counts as live while its heartbeat (see
+[Compaction heartbeat](#compaction-heartbeat)) is younger than `MANUAL_COMPACTION_STALE_MS`. The
+divider follows that heartbeat through `isCompactionRowVisible` and `nextPendingCompactionExpiry`
+(`compactionRow.ts`), which schedules the re-render for the moment the last beat goes stale. That
+row is the only working signal while a compaction runs: `ConversationCore.isCompactionPending` (a
+live `pending` root row during a working turn) drops the turn's `chainsActive` in `TurnView`, so
+`ChainSegmentRow` stops its working line and shimmer and settles into its summary until the worker
+starts the next message. `createTitle` still uses the cheap `resolveCheapModel` output; compaction
+does not.
 
 #### Manual compaction
 
@@ -212,12 +217,29 @@ orphan, reads the window between the previous checkpoint and its own event, aban
 new exists or an unanswered client tool is in that window, otherwise summarizes with the same
 `summarizeCompaction`, `redactSecrets`, and `completeCompactionEvent` path the in-turn compaction
 uses (the summary is later re-entered exactly like an automatic checkpoint). It releases the lock,
-then schedules a queue drain so messages queued during the compaction start the next turn. The
-dashboard derives `isCompacting` from a manual `pending` row younger than
-`MANUAL_COMPACTION_STALE_MS` (16 minutes, the 15-minute summarizer timeout plus pickup); that flag
-makes `getTurnPhase` report `working` (edits and regenerates stay closed and the row stays
-visible), turns the composer into queue mode, and the worker drain refuses to run while it holds,
-so a worker crash can never freeze a conversation for longer than the stale bound.
+then schedules a queue drain so messages queued during the compaction start the next turn.
+
+#### Compaction heartbeat
+
+A compaction has no time limit, so a `pending` event's liveness is a heartbeat rather than its age.
+`keepCompactionEventAlive` (`persistEvent.ts`) touches the event's `updatedAt` at once and then
+every `COMPACTION_HEARTBEAT_INTERVAL` (one minute), logging and carrying on when a touch fails.
+`compact-conversation` forks it for its whole run. `maybeCompactContext` forks it for the length of
+the automatic summarizer call only: a scoped fork that is interrupted when the summary returns,
+fails or is interrupted, before the event is completed or abandoned.
+
+Every staleness check reads that `updatedAt`. The dashboard reads it through
+`CompactionRow.heartbeatAt` for the divider, `isCompactionPending` and `isCompactionInFlight`;
+`guardCompactable` in the client and server mutators and the worker drain's
+`manualCompactionInFlight` read it directly. A `pending` row is live while its last heartbeat is
+younger than `MANUAL_COMPACTION_STALE_MS` (16 minutes), a window that also covers a manual job's
+queue pickup before its first beat. A live manual row is in flight: that flag makes `getTurnPhase`
+report `working` (edits and regenerates stay closed and the row stays visible), turns the composer
+into queue mode, and makes the worker drain wait and re-arm one delayed drain for the moment the
+heartbeat would go stale. The re-arm key carries the heartbeat time, because BullMQ silently drops
+a job whose id it has already seen. A compaction that runs for an hour, manual or automatic, keeps
+its divider the whole time; a manual one also stays in flight. A crashed worker's row stops showing
+and frees the conversation 16 minutes after its last heartbeat.
 
 A Claude Code conversation takes the same mutator and queue path, but the job hands the work to the
 CLI instead of `summarizeCompaction`; a Codex conversation never offers `/compact` and its mutators
@@ -1223,7 +1245,7 @@ the cheapest-model tier when Sonnet is missing from a member's live list.
 | `usage_limit`, `credentials_rejected`, `billing`, `request_rejected` | The provider refused, so the call falls back with no second attempt |
 | `overloaded`, `rate_limited`, `retries_exhausted` | The provider was busy and the bounded retry did not recover |
 | `invalid_output` | The subscription model returned a wire the schema rejects |
-| `unclassified` | Anything else, including a call that ran past its timeout |
+| `unclassified` | Anything else |
 
 Structured output on a subscription does not go through OpenRouter's JSON mode.
 `ai/subscription/jsonSchema.ts` inlines the wire schema with
@@ -1239,8 +1261,9 @@ carries `minLength`, `maxItems`, and `pattern`. Instructions stay asymmetric the
 everywhere else: Codex takes the prompt through `createCodex({ instructions })`, Claude Code through
 `generateText({ instructions })`.
 
-The subscription call gets one timeout per attempt, a jittered exponential schedule intersected with
-the provider's own `retry-after`, and at most two attempts. Overload, provider unavailability, and a
+The subscription call has no wall-clock timeout (see
+[No timeouts on model calls](#no-timeouts-on-model-calls)). It gets a jittered exponential schedule
+intersected with the provider's own `retry-after`, and at most two attempts. Overload, provider unavailability, and a
 rate limit clearing within 30 seconds retry; a usage limit, rejected credentials, billing, and a
 rejected request fall back immediately. Every fallback lands on the OpenRouter call the surface made
 before this existed, so a memory run never fails because a member's plan did. A repair call follows
@@ -1529,7 +1552,7 @@ survives goes to `buildReplyHintPrompt`, versioned as `REPLY_HINT_PROMPT_VERSION
 `SEARCH_ANSWER_PROMPT_VERSION` so old rows stay legible, which labels the text `Reply:` and tells
 the model to answer only when the facts settle what the reply asks and to emit the sentinel
 `NO_ANSWER` (`ANSWER_DECLINED`) and nothing else otherwise. Luna answers in one sentence from those
-facts alone inside five seconds and the job upserts a private `PostReplyHint` with its citations in
+facts alone and the job upserts a private `PostReplyHint` with its citations in
 the `PostReplyHintCitationsSchema` shape. The hint is never posted and never notified, an empty
 retrieval, an ungrounded retrieval, or the sentinel (`isAnswerDeclined`) stores `none` without an
 answer, a reply that stops qualifying leaves its existing row alone, and each run captures
@@ -2189,10 +2212,10 @@ the stream ends and `needsDeclaration` holds (execute purpose, a `completed` str
 flag set), `runDeclarationSegment` runs exactly one more step: the conversation the SDK would have
 sent next (`prepareStep`'s last returned messages plus the last step's response messages) plus one
 user-role `<system-message␞ kind="execute-outcome">` nudge, `activeTools` limited to `TaskComplete`
-and `TaskFailed`, `toolChoice: "required"`, `stopWhen: isStepCount(1)`, and an
-`EXECUTE_DECLARATION_TIMEOUT` of 90 seconds. Its parts stream through the same writer under the
+and `TaskFailed`, `toolChoice: "required"`, and `stopWhen: isStepCount(1)`, with no wall-clock timeout.
+Its parts stream through the same writer under the
 same reply id, so the outcome part folds into the reply the person already read and `loadTaskOutcome`
-sees it. A failure, a refusal or the timeout writes no error card: the segment returns `undeclared`,
+sees it. A failure or a refusal writes no error card: the segment returns `undeclared`,
 and the turn records `outcome: "undeclared_after_nudge"` so the residual stays measurable.
 `agent_task_outcome_recorded` also carries `declared_after_nudge`, which separates the runs that
 declared on their own from the ones the nudge rescued.
@@ -2457,6 +2480,41 @@ a rejected credential becomes that account's recorded outcome instead of spendin
 window. The schedule stores the member's time zone, and `member.setTimeZone`, which the dashboard
 calls whenever the browser's zone differs, moves the schedule to the new zone and recomputes
 `nextRunAt`, so the reset keeps its wall-clock time after the member travels.
+
+### No timeouts on model calls
+
+No model or classifier call takes a wall-clock timeout: no `Effect.timeout`, no
+`AbortSignal.timeout`, and no SDK `timeout` option. `createClaudeCode` and the subscription
+`generateSubscriptionText` and `generateSubscriptionObject` helpers accept none, and
+`withModelRetry` (`apps/background-jobs/src/ai/modelResilience.ts`) retries without one. The
+TypeSafe client (Jev) is built with SDK retries off and `timeout: TYPESAFE_NO_TIMEOUT_MS`, the
+largest delay a timer accepts, so its own timer never fires. A timeout cannot tell a slow model from
+a dead connection, so it cut healthy long answers off. Instead:
+
+- Transient failures (overloaded, unavailable, a short rate limit) retry on a bounded, jittered
+  schedule: `makeModelRetrySchedule`, the subscription schedule above, and `runAgentStream`.
+- A dead connection is caught by Bun's five-minute socket idle timer, which fails the request as a
+  provider error that the same retry and fallback rules handle.
+- A long generation streams, so its bytes keep the socket alive and the reader sees progress.
+  Structured output that can run long uses `streamObject` (`apps/background-jobs/src/ai/streamObject.ts`),
+  as the Slack circle naming does.
+
+Bounds on the reads around a model call stay, because they guard IO rather than the model: memory
+retrieval, connection loading, and a tool's own read time. A request that waits on a model, such as
+`POST /search/answer`, is still bounded by the backend server's idle timeout.
+
+Three bounds stay on purpose:
+
+- The live call minute pass runs under `CALL_MINUTE_TIMEOUT` inside a call in progress; a pass that
+  fails or times out adds nothing for that minute and keeps the previous headline (see
+  [The minute](/architecture/calls#the-minute)).
+- The limit warm-up's `"Reply with OK."` probe (`modelWarmup/sender.ts`) keeps its 60-second
+  `WARMUP_SEND_TIMEOUT`, because a slow probe is recorded as `Unverified` rather than retried (see
+  [Model window warm-ups](/apps/background-jobs#model-window-warm-ups)). It passes no
+  `timeout` to the subscription adapter; the bound wraps the call.
+- A Claude Code or Codex turn has a four-hour session cap, `HARNESS_TURN_CAP`
+  (`ai/harness/harnessTurnCap.ts`), which bounds the whole sandbox session rather than one model
+  call.
 
 ### Reporting
 
@@ -2888,8 +2946,9 @@ question card gained multi-select for every agent: a `multiSelect` question answ
   first step is written. Both CLIs accept steers.
 - **`/compact`.** Only Claude Code compacts on request. The `compact-conversation` job's harness
   branch (`compactHarnessConversation`) opens a harness turn with no tools, sends `/compact` as the
-  prompt under the same 15-minute cap as the Reintersect summarizer, and completes the pending
-  compaction event from the harness's `compaction` result. Claude ends that turn with a terminal
+  prompt with no wall-clock timeout, like the Reintersect summarizer (the job's
+  [compaction heartbeat](#compaction-heartbeat) keeps the pending event live while it runs), and
+  completes the pending compaction event from the harness's `compaction` result. Claude ends that turn with a terminal
   "unclosed step content" error right after the compaction part, which `settleCompactionTurn`
   drops. A Codex request, which the dashboard never offers and the mutator rejects, is abandoned
   with a warning. A compaction the CLI does on its own inside a normal turn arrives as the same part

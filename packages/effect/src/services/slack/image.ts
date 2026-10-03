@@ -8,9 +8,20 @@ import { failOnStatus, parseHeaderNumber, parseUrl, READ_RETRY_SCHEDULE } from "
 
 const IMAGE_MAX_REDIRECTS = 3;
 
-const isSlackImageHost = (url: URL) =>
+const GRAVATAR_HOST = "secure.gravatar.com";
+
+const GRAVATAR_IMAGE_PROXY_HOSTS = ["i0.wp.com", "i1.wp.com", "i2.wp.com", "i3.wp.com"];
+
+const isSlackHostname = (hostname: string) =>
+  hostname.endsWith(".slack-edge.com") || hostname.endsWith(".slack.com");
+
+const proxiesSlackImage = (url: URL) =>
+  Array.contains(GRAVATAR_IMAGE_PROXY_HOSTS, url.hostname) &&
+  pipe(url.pathname, String.split("/"), Array.get(1), Option.exists(isSlackHostname));
+
+const isAllowedImageHost = (url: URL) =>
   url.protocol === "https:" &&
-  (url.hostname.endsWith(".slack-edge.com") || url.hostname.endsWith(".slack.com"));
+  (isSlackHostname(url.hostname) || url.hostname === GRAVATAR_HOST || proxiesSlackImage(url));
 
 const platformFailure = (code: string) =>
   new SlackApiError({ operation: "imageDownload", cause: new SlackPlatformCause({ code }) });
@@ -36,7 +47,7 @@ export const makeImageDownloader = Effect.fn("slack.makeImageDownloader")(functi
   const allowed = (url: string) =>
     parseUrl(url).pipe(
       Option.exists(
-        (parsed) => isSlackImageHost(parsed) || Option.contains(fakeSlackOrigin, parsed.origin),
+        (parsed) => isAllowedImageHost(parsed) || Option.contains(fakeSlackOrigin, parsed.origin),
       ),
     );
   const client = platformHttpClient.pipe(

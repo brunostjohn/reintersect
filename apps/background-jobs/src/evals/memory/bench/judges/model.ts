@@ -1,6 +1,6 @@
 import type { GenerationObservability } from "#ai/generationObservability";
 import type { MemoryBenchmark } from "#evals/memory/bench/types";
-import { Config, Duration, Effect, type Schema } from "effect";
+import { Config, Effect, type Schema } from "effect";
 import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
 import { withModelRetry } from "#ai/modelResilience";
 import { MEMORY_BENCH_JUDGE_PROMPT_VERSION } from "#evals/memory/bench/judgePrompts";
@@ -10,7 +10,6 @@ import {
 } from "#evals/memory/runs/modelCallBudget";
 import { memoryEvalModelUsage } from "#evals/memory/runs/usage";
 
-const JUDGE_TIMEOUT = Duration.minutes(2);
 const JUDGE_MAX_OUTPUT_TOKENS = 4000;
 
 const judgeModel = Config.string("AI_MEMORY_JUDGE_MODEL");
@@ -64,7 +63,7 @@ export const generateMemoryBenchJudgement = Effect.fn("evals.memory.bench.judge"
     observability: judgeObservability({ benchmark, reasoningEffort }),
   }).pipe(
     Effect.retry(MEMORY_EVAL_MALFORMED_OUTPUT_RETRY),
-    withModelRetry({ timeout: JUDGE_TIMEOUT, schedule: MEMORY_EVAL_MODEL_RETRY }),
+    withModelRetry(MEMORY_EVAL_MODEL_RETRY),
   );
 
   return {

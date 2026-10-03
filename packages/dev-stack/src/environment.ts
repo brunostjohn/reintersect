@@ -169,7 +169,10 @@ export const createE2eEnvironment = (
     SLACK_IMPORT_CLIENT_ID: "e2e-slack-client",
     SLACK_IMPORT_CLIENT_SECRET: "e2e-slack-secret",
     SLACK_IMPORT_REDIRECT_URI: `${backendUrl}/slack-import/oauth/callback`,
-    AI_SLACK_CIRCLE_PROPOSAL_MODEL: "reintersect-e2e/circle-proposal",
+    AI_SLACK_GROUPING_NAMING_MODEL: "reintersect-e2e/slack-grouping-naming",
+    AI_SLACK_GROUPING_ESCALATION_MODEL: "reintersect-e2e/slack-grouping-escalation",
+    AI_SLACK_GROUPING_EMBEDDING_MODEL: "reintersect-e2e/slack-grouping-embedding",
+    AI_SLACK_IMPORT_CLASSIFIER: "llm",
     AI_BASE_URL: `${fakeSlackUrl}/__openrouter/api/v1`,
     PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };

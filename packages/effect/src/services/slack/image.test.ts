@@ -6,6 +6,13 @@ import { Slack } from "./service";
 
 const EMOJI_URL = "https://emoji.slack-edge.com/T1/partyparrot/abc123.png";
 
+const SLACK_DEFAULT_AVATAR_URL = "https://a.slack-edge.com/df10d/img/avatars/ava_0001-192.png";
+
+const GRAVATAR_URL = `https://secure.gravatar.com/avatar/0123456789abcdef.jpg?s=192&d=${encodeURIComponent(SLACK_DEFAULT_AVATAR_URL)}`;
+
+const PROXIED_DEFAULT_AVATAR_URL =
+  "https://i2.wp.com/a.slack-edge.com/df10d/img/avatars/ava_0001-192.png";
+
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 
 interface SentRequest {
@@ -21,6 +28,9 @@ interface DownloadOptions {
 
 const png = (bytes: Uint8Array = PNG_BYTES) =>
   new Response(bytes.slice().buffer, { headers: { "content-type": "image/png" } });
+
+const redirectTo = (location: string) => () =>
+  new Response(null, { status: 302, headers: { location } });
 
 const imageFailure = (code: string) =>
   Exit.fail(
@@ -106,6 +116,11 @@ describe("Slack image downloads", () => {
     ["plain http to the emoji CDN", "http://emoji.slack-edge.com/T1/parrot/abc.png"],
     ["a lookalike host", "https://emoji.slack-edge.com.evil.test/parrot.png"],
     ["a malformed URL", "not a url"],
+    ["plain http to Gravatar", "http://secure.gravatar.com/avatar/abc.jpg"],
+    ["another Gravatar host", "https://www.gravatar.com/avatar/abc.jpg"],
+    ["a Gravatar lookalike host", "https://secure.gravatar.com.evil.test/avatar/abc.jpg"],
+    ["the image proxy for a non-Slack image", "https://i2.wp.com/169.254.169.254/meta-data"],
+    ["the image proxy for a lookalike host", "https://i2.wp.com/a.slack-edge.com.evil.test/a.png"],
   ])("refuses %s before sending a request", ([, url]) =>
     Effect.gen(function* () {
       const { result, requests } = yield* download([() => png()], { url });
@@ -142,6 +157,45 @@ describe("Slack image downloads", () => {
         EMOJI_URL,
         "https://a.slack-edge.com/emoji/parrot.png",
       ]);
+    }),
+  );
+
+  it.effect("downloads a Gravatar avatar", () =>
+    Effect.gen(function* () {
+      const { result, requests } = yield* download([() => png()], { url: GRAVATAR_URL });
+
+      expect(Exit.isSuccess(result)).toBe(true);
+      expect(requests).toEqual([{ url: GRAVATAR_URL, authorization: undefined }]);
+    }),
+  );
+
+  it.effect.each([
+    [
+      "through the Gravatar image proxy",
+      `${PROXIED_DEFAULT_AVATAR_URL}?ssl=1`,
+      PROXIED_DEFAULT_AVATAR_URL,
+    ],
+    ["straight to the Slack CDN", SLACK_DEFAULT_AVATAR_URL, SLACK_DEFAULT_AVATAR_URL],
+  ])("follows the Gravatar default avatar redirect %s", ([, location, requested]) =>
+    Effect.gen(function* () {
+      const { result, requests } = yield* download([redirectTo(location), () => png()], {
+        url: GRAVATAR_URL,
+      });
+
+      expect(Exit.isSuccess(result)).toBe(true);
+      expect(requests.map(({ url }) => url)).toEqual([GRAVATAR_URL, requested]);
+    }),
+  );
+
+  it.effect("refuses a Gravatar redirect through the image proxy to a non-Slack image", () =>
+    Effect.gen(function* () {
+      const { result, requests } = yield* download(
+        [redirectTo("https://i2.wp.com/evil.test/avatar.png?ssl=1"), () => png()],
+        { url: GRAVATAR_URL },
+      );
+
+      expect(result).toStrictEqual(imageFailure("forbidden"));
+      expect(requests).toHaveLength(1);
     }),
   );
 

@@ -10,8 +10,6 @@ export const CALL_DEBRIEF_JUDGE_PROMPT_VERSION = "2026-09-29.1";
 
 const JUDGE_MAX_OUTPUT_TOKENS = 600;
 
-const JUDGE_TIMEOUT = Duration.minutes(1);
-
 const JUDGE_RETRY = makeModelRetrySchedule({
   base: Duration.seconds(2),
   delayCap: Duration.seconds(20),
@@ -93,10 +91,9 @@ export class CallDebriefJudge extends Effect.Service<CallDebriefJudge>()(
               },
             },
           }).pipe(
-            withModelRetry({ timeout: JUDGE_TIMEOUT, schedule: JUDGE_RETRY }),
+            withModelRetry(JUDGE_RETRY),
             Effect.map(({ value }) => value),
             Effect.catchTags({
-              TimeoutException: toJudgeError,
               HttpRequestError: toJudgeError,
               HttpResponseError: toJudgeError,
               MalformedInput: toJudgeError,

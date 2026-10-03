@@ -1,4 +1,13 @@
+import type { AddressInfo } from "node:net";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { fakeOpenRouterReply, OPENROUTER_PATH_PREFIX } from "./openRouter";
+import { searchFakeSlackMessages } from "./search";
+import {
+  FAKE_SLACK_CHANNELS,
+  FAKE_SLACK_USERS,
+  type FakeSlackMessage,
+  seedFakeSlackMessages,
+} from "./workspace";
 
 export const FAKE_SLACK_TEAM = { id: "T_FAKE", name: "Fake Slack", domain: "fake-slack" };
 
@@ -13,55 +22,7 @@ const SLACK_IMPORT_USER_SCOPES = [
   "team:read",
   "chat:write",
   "files:read",
-];
-
-const ALL_MEMBERS = ["U_ADA", "U_GRACE", "U_LINUS", "U_MARGARET"];
-
-const CREATED_AT = 1_704_067_200;
-
-export const FAKE_SLACK_CHANNELS = [
-  { id: "C_GENERAL", name: "general", is_general: true, members: ALL_MEMBERS },
-  { id: "C_ENGINEERING", name: "engineering", members: ["U_ADA", "U_LINUS"] },
-  { id: "C_DESIGN", name: "design", members: ["U_GRACE", "U_MARGARET"] },
-  { id: "C_INCIDENT_JAN", name: "incident-2026-01", members: ["U_ADA", "U_GRACE"] },
-  { id: "C_INCIDENT_FEB", name: "incident-2026-02", members: ["U_ADA", "U_LINUS"] },
-  { id: "C_OLD_LAUNCH", name: "old-launch", is_archived: true, members: [] },
-].map((channel) => ({
-  is_archived: false,
-  is_general: false,
-  is_private: false,
-  is_member: true,
-  num_members: channel.members.length,
-  created: CREATED_AT,
-  topic: { value: "" },
-  purpose: { value: `Where #${channel.name} happens` },
-  ...channel,
-}));
-
-const person = (id: string, name: string, email: string) => ({
-  id,
-  name: name.toLowerCase(),
-  real_name: name,
-  deleted: false,
-  is_bot: false,
-  is_admin: false,
-  is_restricted: false,
-  is_ultra_restricted: false,
-  tz: "Europe/London",
-  profile: { email, display_name: name, real_name: name, title: "" },
-});
-
-export const FAKE_SLACK_USERS = [
-  person("U_ADA", "Ada Lovelace", "ada@fake-slack.test"),
-  person("U_GRACE", "Grace Hopper", "grace@fake-slack.test"),
-  person("U_LINUS", "Linus Pauling", "linus@fake-slack.test"),
-  {
-    ...person("U_MARGARET", "Margaret Hamilton", "margaret@fake-slack.test"),
-    is_restricted: true,
-  },
-  { ...person("U_DEPLOYBOT", "Deploy Bot", ""), is_bot: true },
-  { ...person("U_GONE", "Gone Person", "gone@fake-slack.test"), deleted: true },
-  { ...person("USLACKBOT", "Slackbot", ""), is_bot: true },
+  "search:read",
 ];
 
 export interface FakeSlackPost {
@@ -105,14 +66,24 @@ const fakeEmojiList = (baseUrl: string) => ({
   fastparrot: "alias:partyparrot",
 });
 
+const PARAMS_ONLY_METHODS: Readonly<Record<string, (params: Map<string, string>) => unknown>> = {
+  "auth.revoke": () => ({ ok: true, revoked: true }),
+  "pins.list": () => ({ ok: true, items: [] }),
+};
+
 interface MethodResponseOptions {
   readonly method: string;
   readonly params: Map<string, string>;
   readonly posts: FakeSlackPost[];
+  readonly messages: ReadonlyArray<FakeSlackMessage>;
   readonly baseUrl: string;
 }
 
-const methodResponse = ({ method, params, posts, baseUrl }: MethodResponseOptions) => {
+const methodResponse = ({ method, params, posts, messages, baseUrl }: MethodResponseOptions) => {
+  const paramsOnly = PARAMS_ONLY_METHODS[method];
+
+  if (paramsOnly) return paramsOnly(params);
+  if (method === "search.messages") return searchFakeSlackMessages({ params, messages });
   if (method === "oauth.v2.access") {
     return {
       ok: true,
@@ -128,7 +99,6 @@ const methodResponse = ({ method, params, posts, baseUrl }: MethodResponseOption
       is_enterprise_install: false,
     };
   }
-  if (method === "auth.revoke") return { ok: true, revoked: true };
   if (method === "team.info") {
     return {
       ok: true,
@@ -160,7 +130,6 @@ const methodResponse = ({ method, params, posts, baseUrl }: MethodResponseOption
           : [],
     };
   }
-  if (method === "pins.list") return { ok: true, items: [] };
   if (method === "chat.postMessage") {
     const channel = params.get("channel") ?? "";
 
@@ -172,127 +141,15 @@ const methodResponse = ({ method, params, posts, baseUrl }: MethodResponseOption
   return { ok: false, error: "unknown_method" };
 };
 
-interface ProposalChannelInput {
-  readonly id: string;
-  readonly name: string;
+interface FakeReply {
+  readonly status: number;
+  readonly contentType: string;
+  readonly body: string;
 }
 
-interface ProposalClusterInput {
-  readonly prefix: string;
-  readonly channelIds: readonly string[];
-}
-
-interface ProposalInput {
-  readonly channels: readonly ProposalChannelInput[];
-  readonly clusters: readonly ProposalClusterInput[];
-  foldHints?: ReadonlyArray<{ prefix: string; channelId: string }>;
-}
-
-interface ChatMessageInput {
-  readonly role: string;
-  readonly content: string | readonly { readonly type: string; readonly text?: string }[] | null;
-}
-
-interface ChatCompletionRequest {
-  readonly model?: string;
-  readonly messages?: readonly ChatMessageInput[];
-  readonly tools?: readonly { readonly function: { readonly name: string } }[];
-}
-
-const PROPOSAL_INPUT = /<slack_channels>([\s\S]*?)<\/slack_channels>/;
-
-const titleCase = (value: string) =>
-  value
-    .split(/[-_\s]+/)
-    .filter((word) => word.length > 0)
-    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
-    .join(" ");
-
-const messageText = (message: ChatMessageInput) =>
-  typeof message.content === "string"
-    ? message.content
-    : (message.content ?? []).map((part) => part.text ?? "").join("");
-
-const proposalInput = (request: ChatCompletionRequest) => {
-  const prompt = (request.messages ?? []).filter((message) => message.role === "user").at(-1);
-  const payload = prompt ? PROPOSAL_INPUT.exec(messageText(prompt))?.[1] : undefined;
-
-  return payload === undefined ? undefined : (JSON.parse(payload) as ProposalInput);
-};
-
-const FOLD_TARGET = "Engineering";
-
-const fakeProposal = ({ channels, clusters, foldHints = [] }: ProposalInput) => {
-  const folded = new Set(foldHints.map((hint) => hint.channelId));
-  const standingClusters = clusters
-    .map((cluster) => ({
-      ...cluster,
-      channelIds: cluster.channelIds.filter((id) => !folded.has(id)),
-    }))
-    .filter((cluster) => cluster.channelIds.length > 0);
-  const clustered = new Set(standingClusters.flatMap((cluster) => cluster.channelIds));
-
-  return {
-    groups: [
-      ...standingClusters.map((cluster) => ({
-        name: titleCase(cluster.prefix),
-        emoji: "💬",
-        channelIds: cluster.channelIds,
-        reason: `Every channel that starts with ${cluster.prefix}`,
-      })),
-      ...channels
-        .filter((channel) => !(clustered.has(channel.id) || folded.has(channel.id)))
-        .map((channel) => ({
-          name: titleCase(channel.name),
-          emoji: "💬",
-          channelIds: [channel.id],
-          reason: "Kept as its own circle",
-        })),
-    ],
-    folds: foldHints.map((hint) => ({
-      channelId: hint.channelId,
-      into: FOLD_TARGET,
-      reason: `A short-lived ${hint.prefix} channel that reads as one conversation`,
-    })),
-    skipped: [],
-  };
-};
-
-const chatCompletion = (request: ChatCompletionRequest, content: string) => {
-  const tool = request.tools?.[0]?.function.name;
-  const message =
-    tool === undefined
-      ? { role: "assistant", content }
-      : {
-          role: "assistant",
-          content: null,
-          tool_calls: [
-            { id: "call_e2e", type: "function", function: { name: tool, arguments: content } },
-          ],
-        };
-
-  return {
-    id: `gen-e2e-${Date.now()}`,
-    object: "chat.completion",
-    created: Math.floor(Date.now() / 1000),
-    model: request.model ?? "reintersect-e2e/circle-proposal",
-    choices: [{ index: 0, message, finish_reason: tool === undefined ? "stop" : "tool_calls" }],
-    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
-  };
-};
-
-const modelResponse = (response: ServerResponse, body: string) => {
-  const request = JSON.parse(body || "{}") as ChatCompletionRequest;
-  const input = proposalInput(request);
-
-  if (input === undefined) {
-    json(response, 503, {
-      error: { code: 503, message: "The e2e model only proposes Slack circles" },
-    });
-    return;
-  }
-
-  json(response, 200, chatCompletion(request, JSON.stringify(fakeProposal(input))));
+const send = (response: ServerResponse, reply: FakeReply) => {
+  response.writeHead(reply.status, { "content-type": reply.contentType });
+  response.end(reply.body);
 };
 
 const emojiImage = (response: ServerResponse) => {
@@ -322,6 +179,7 @@ const authorizeRedirect = (url: URL, response: ServerResponse) => {
 
 export const startFakeSlack = (port: number) => {
   const posts: FakeSlackPost[] = [];
+  const messages = seedFakeSlackMessages(Math.floor(Date.now() / 1000));
 
   const server = createServer((request, response) => {
     const baseUrl = `http://${request.headers.host ?? `127.0.0.1:${port}`}`;
@@ -339,9 +197,14 @@ export const startFakeSlack = (port: number) => {
       emojiImage(response);
       return;
     }
-    if (url.pathname === "/__openrouter/api/v1/chat/completions") {
+    if (url.pathname.startsWith(OPENROUTER_PATH_PREFIX)) {
       readBody(request)
-        .then((body) => modelResponse(response, body))
+        .then((body) =>
+          send(
+            response,
+            fakeOpenRouterReply(url.pathname.slice(OPENROUTER_PATH_PREFIX.length), body),
+          ),
+        )
         .catch(() => json(response, 500, { error: { code: 500, message: "fatal_error" } }));
       return;
     }
@@ -357,16 +220,17 @@ export const startFakeSlack = (port: number) => {
         json(
           response,
           200,
-          methodResponse({ method: url.pathname.slice(5), params, posts, baseUrl }),
+          methodResponse({ method: url.pathname.slice(5), params, posts, messages, baseUrl }),
         );
       })
       .catch(() => json(response, 500, { ok: false, error: "fatal_error" }));
   });
 
-  return new Promise<{ close: () => Promise<void> }>((resolve, reject) => {
+  return new Promise<{ port: number; close: () => Promise<void> }>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () =>
       resolve({
+        port: (server.address() as AddressInfo).port,
         close: () =>
           new Promise<void>((closed) => {
             server.closeAllConnections();

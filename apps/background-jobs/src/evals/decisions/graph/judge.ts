@@ -1,7 +1,7 @@
 import type { DecidedDecisionExtraction } from "@reintersect/decisions";
 import type { DecisionModelUsage } from "#decisions/modelUsage";
 import { AiError } from "@effect/ai";
-import { Array, Config, Duration, Effect, Either, HashSet, Ref, Schedule, Schema } from "effect";
+import { Array, Config, Effect, Either, HashSet, Ref, Schedule, Schema } from "effect";
 import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
 import { countGenerationAttempts, type GenerationObservability } from "#ai/generationObservability";
 import { DECISION_MODEL_RETRY } from "#decisions/model";
@@ -27,7 +27,6 @@ export const decisionJudgeModelMetadata = Effect.all({
   reasoningEffort: judgeReasoning,
 });
 
-const JUDGE_TIMEOUT = Duration.minutes(2);
 const JUDGE_MAX_OUTPUT_TOKENS = 8000;
 const JUDGE_MALFORMED_OUTPUT_RETRIES = 2;
 
@@ -224,7 +223,6 @@ ${matchingPayload(gold, predicted)}`;
           observability: judgeObservability({ judge: "graph", reasoningEffort }),
         }),
       ),
-      Effect.timeout(JUDGE_TIMEOUT),
       Effect.tap((generated) =>
         Ref.update(
           knownUsages,
@@ -338,7 +336,7 @@ ${JSON.stringify({ record, question, requiredConcepts, forbiddenConcepts })}`,
     maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
     schema: StandaloneVerdictSchema,
     observability: judgeObservability({ judge: "standalone", reasoningEffort }),
-  }).pipe(Effect.timeout(JUDGE_TIMEOUT));
+  });
 
   return {
     model,

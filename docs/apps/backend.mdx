@@ -28,6 +28,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/queries` | Registered Zero query modules. |
 | `src/mutations` | Client optimistic mutators and server overrides. |
 | `src/circleAgent` | The Reintersect trigger for circle conversations: the trigger function, the flag check, and turn scheduling. |
+| `src/slackImport` | The Slack import's request side: OAuth, export parts, options, invites, claims, retries, and the shared job options. See [Slack import](#slack-import). |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
 ## Scripts
@@ -494,11 +495,12 @@ leaves its command running.
 `src/routes/searchAnswer.ts` serves `POST /search/answer` behind the paid middleware. It backs the
 dashboard search box's one sentence answer and stays silent with a 204 whenever it cannot answer:
 the `memoryExtras` flag is off for the person, subscription routing is off, the member has no
-subscription model route, retrieval returned neither a fact nor a passage, or the model failed, ran
-past its eight second timeout, or replied `NO_ANSWER`. Every other failure is logged and answered
-the same way, so the search box never sees a 500 from this route. The budget is eight seconds
-because a subscription model answers this prompt in roughly one and a half to four seconds, and the
-earlier three second cap dropped the slow tail as silently as a real `NO_ANSWER`.
+subscription model route, retrieval returned neither a fact nor a passage, or the model failed or
+replied `NO_ANSWER`. Every other failure is logged and answered the same way, so the search box
+never sees a 500 from this route. The model call has no timeout of its own: the answer is its own
+request, fired only once the palette's results are final, so a slow answer never holds the results
+back, and an earlier cap dropped the slow tail as silently as a real `NO_ANSWER`. The backend
+server's idle timeout still ends a request that sends nothing for too long.
 
 `src/searchAnswer/retrieval.ts` owns the evidence: `searchAnswerRetrieval` reads the circle ids the
 member belongs to, then runs three sources concurrently over the member, circle, and workspace
@@ -1358,6 +1360,58 @@ and fails with "Table cell attributes are invalid" when one does not decode. Pos
 comment create record `table_count`, the number of tables in the content, on
 `message_board_post_created` and `message_board_post_comment_created`. See
 [Tiptap: Tables](/packages/tiptap#tables).
+
+## Slack import
+
+The backend owns the Slack import's request side; the worker runs the pipeline (see
+[Slack import pipeline](/apps/background-jobs#slack-import-pipeline)). `SlackImportRPC`
+(`src/routes/slackImport.ts`) routes to the functions in `src/slackImport/`, the OAuth callback is
+`src/routes/slackImportCallback.ts`, and the Circles step's confirm is a Zero server mutator
+(`src/mutations/server/slackImport.ts`). Every Slack import job the backend enqueues passes
+`SLACK_IMPORT_JOB_ATTEMPTS` and `SLACK_IMPORT_JOB_BACKOFF` from `src/slackImport/jobOptions.ts`, the
+same values the worker's scheduler uses.
+
+- **OAuth callback.** A grant that lacks any scope in `SLACK_IMPORT_REQUIRED_USER_SCOPES` is
+  rejected as `scope_missing` and recorded as `slack_scope_missing`, its token is revoked, and the
+  person reconnects. The list includes `search:read`, which the worker needs to see which channels
+  are active and who posts in them, so no import connects without it.
+- **Confirming circles.** `confirmCircles` runs the client mutator, which only records the choices:
+  confirmed groups with their targets, channel decisions, `circlesConfirmedAt`,
+  `circlesConfirmedByMemberId`, and `circlesStatus: "queued"` (see
+  [Slack import circles](/packages/zero#slack-import-circles)). No team is created in the mutation,
+  and the client never sends a skip reason: the mutator derives one for every skipped channel.
+  After commit it queues `slack-import-create-circles`, keyed by the import id plus `-circles`, and
+  captures `slack_import_circles_confirmed`. The server override (`reviewChanges`) compares the
+  proposal rows the mutator returns with the confirmed arguments to count what the reviewer changed
+  (see [Slack import circle events](/packages/effect#slack-import-circle-events)).
+- **Proposal retry.** `retrySlackCircleProposal` (`src/slackImport/options.ts`) claims the next
+  request number with a compare-and-set on `proposalRequestCount`, up to
+  `SLACK_PROPOSAL_MAX_REQUESTS`, and queues `slack-import-propose-circles` for that request. A new
+  request starts the grouping from scratch; the worker's own retries resume the old one from its
+  draft.
+- **Retrying a failed import.** `retrySlackImport` (`src/slackImport/retry.ts`) reactivates a failed
+  import and restarts its failed stage: `snapshot`, `proposal`, `circles`, `extras`, `export`,
+  `messages`, `files`, or `finalize`. The `circles` stage sets `circlesStatus` back to `queued` and
+  queues `slack-import-create-circles` with a fresh key, so the job resumes with the circles that
+  are still missing. A failure at `oauth`, a revoked token (`slackAuthRevoked`), or a missing scope
+  (`slackScopeMissing`) asks for a reconnect instead. The import being retried may already hold the
+  workspace's active import slot.
+- **Inviting people.** `inviteSlackPeople` (`src/slackImport/people.ts`) reuses a pending,
+  unexpired invitation for an email instead of sending another, invites the rest in chunks of
+  `SLACK_INVITE_CHUNK_SIZE` through `bulkInviteMembersCore`, then records the outcome in one
+  transaction of a fixed number of statements: one `UPDATE … FROM unnest` for every invited person,
+  one `updateMany` each for failed and unselected people, and the import's counts.
+- **Claiming imported people.** When a member joins, `claimSlackImportPerson`
+  (`src/slackImport/claim.ts`) finds the unmatched `SlackImportPerson` rows in the organization with
+  the member's email. One transaction with a 30-second timeout then, when any of them has a
+  placeholder actor, upserts the member's actor (`ensureMemberActor`) and hands the posts and
+  comments authored by those placeholder actors to the member with two `updateManyAndReturn`
+  statements, and in every case marks the people matched with one
+  `updateMany` guarded on `matchedMemberId: null`, so a failure leaves neither half applied. The
+  statement count is fixed, so a large history does not grow the transaction. After the commit it
+  queues `index-slack-import-conversations` for the touched posts in chunks of
+  `SLACK_CLAIM_INDEX_CHUNK_SIZE` (25), and `slack-import-materialize-dms` for each claimed person
+  with staged direct messages in an active or completed import.
 
 ## Build-scoped Redis caches
 

@@ -31,9 +31,17 @@ export interface ScheduleCircleAgentCheckBackOptions {
   readonly delay: Duration.Duration;
 }
 
+export interface ScheduleCircleAgentCheckBackAfterBusyThreadOptions {
+  readonly checkBackId: string;
+  readonly waitKey: string;
+}
+
 export interface CircleAgentCheckBackSchedulingService {
   readonly scheduleCheckBack: (
     options: ScheduleCircleAgentCheckBackOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleCheckBackAfterBusyThread: (
+    options: ScheduleCircleAgentCheckBackAfterBusyThreadOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 

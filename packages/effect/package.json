@@ -273,6 +273,7 @@
     "@sentry/core": "catalog:",
     "@slack/web-api": "catalog:",
     "@tiptap/core": "catalog:",
+    "@typesafe-ai/sdk": "catalog:",
     "@vercel/sandbox": "2.8.0",
     "ai": "catalog:ai",
     "ai-sdk-provider-codex-cli": "catalog:ai",

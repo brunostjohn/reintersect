@@ -6,6 +6,8 @@ import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/index
 
 const IMPORT_ID = "import-1";
 
+const JOB_RETRY = { attempts: 3, backoff: { type: "exponential", delay: 5000, jitter: 0.2 } };
+
 const testLayer = Layer.provideMerge(SlackImportSchedulerLive, BackgroundJobsTestLayer);
 
 describe("SlackImportSchedulerLive", () => {
@@ -26,31 +28,31 @@ describe("SlackImportSchedulerLive", () => {
           jobId: "slack-import-propose-circles",
           payload: { importId: IMPORT_ID, request: 2 },
           idempotencyKey: `${IMPORT_ID}-2`,
-          options: {},
+          options: JOB_RETRY,
         },
         {
           jobId: "slack-import-extras",
           payload: { importId: IMPORT_ID },
           idempotencyKey: IMPORT_ID,
-          options: {},
+          options: JOB_RETRY,
         },
         {
           jobId: "slack-import-messages",
           payload: { partId: "part-1" },
           idempotencyKey: "part-1",
-          options: { attempts: 3, backoff: { type: "exponential", delay: 5000, jitter: 0.2 } },
+          options: JOB_RETRY,
         },
         {
           jobId: "slack-import-files",
           payload: { importId: IMPORT_ID, seq: 7 },
           idempotencyKey: `${IMPORT_ID}-7`,
-          options: { delay: 9000 },
+          options: { delay: 9000, ...JOB_RETRY },
         },
         {
           jobId: "slack-import-finalize",
           payload: { importId: IMPORT_ID, reason: "completed" },
           idempotencyKey: `${IMPORT_ID}-completed`,
-          options: {},
+          options: JOB_RETRY,
         },
       ]);
     }).pipe(Effect.provide(testLayer)),
@@ -83,6 +85,28 @@ describe("SlackImportSchedulerLive", () => {
           delay: 60_000,
         },
       });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keys a restarted messages job apart from its first run and its waits", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* SlackImportScheduling;
+      const recorder = yield* BackgroundJobsTest;
+
+      yield* TestClock.adjust("5 minutes");
+      yield* scheduling.messages("part-1");
+      yield* scheduling.messages("part-1", { delayMs: 60_000 });
+      yield* scheduling.messages("part-1", { restartKey: "circles-42" });
+      yield* scheduling.messages("part-1", { restartKey: "sweep-7" });
+      const jobs = yield* recorder.getScheduledJobs;
+
+      expect(jobs.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+        "part-1",
+        "part-1-wait-5",
+        "part-1-circles-42",
+        "part-1-sweep-7",
+      ]);
+      expect(jobs[2]?.payload).toEqual({ partId: "part-1" });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -157,6 +181,33 @@ describe("SlackImportSchedulerLive", () => {
         IMPORT_ID,
         `${IMPORT_ID}-2026-09-01T10:00:00.000Z-message-9`,
       ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keys a restarted archive indexing chain apart from the original chain", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* SlackImportScheduling;
+      const recorder = yield* BackgroundJobsTest;
+
+      yield* scheduling.indexArchive({ importId: IMPORT_ID, restartKey: "sweep-7" });
+      yield* scheduling.indexArchive({
+        importId: IMPORT_ID,
+        afterCreatedAt: "2026-09-01T10:00:00.000Z",
+        afterId: "message-9",
+        restartKey: "sweep-7",
+      });
+      const jobs = yield* recorder.getScheduledJobs;
+
+      expect(jobs.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+        `${IMPORT_ID}-sweep-7`,
+        `${IMPORT_ID}-sweep-7-2026-09-01T10:00:00.000Z-message-9`,
+      ]);
+      expect(jobs[1]?.payload).toEqual({
+        importId: IMPORT_ID,
+        afterCreatedAt: "2026-09-01T10:00:00.000Z",
+        afterId: "message-9",
+        restartKey: "sweep-7",
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 

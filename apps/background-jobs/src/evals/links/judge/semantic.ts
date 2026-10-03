@@ -11,7 +11,6 @@ import { LinkContextJudgeError, LinkContextJudgeVerdictSchema } from "#evals/lin
 import {
   combineLinkEvalUsage,
   LINK_CONTEXT_JUDGE_RETRY,
-  LINK_CONTEXT_JUDGE_TIMEOUT,
   LINK_EVAL_NO_USAGE,
 } from "#evals/links/runs/budget";
 import { LinksEvalError } from "#evals/links/types";
@@ -112,10 +111,7 @@ export class LinkContextJudge extends Effect.Service<LinkContextJudge>()(
               },
             },
           }).pipe(
-            withModelRetry({
-              timeout: LINK_CONTEXT_JUDGE_TIMEOUT,
-              schedule: LINK_CONTEXT_JUDGE_RETRY,
-            }),
+            withModelRetry(LINK_CONTEXT_JUDGE_RETRY),
             Effect.map(({ costUsd, usage, value }) => ({
               verdict: value,
               usage: {
@@ -128,7 +124,6 @@ export class LinkContextJudge extends Effect.Service<LinkContextJudge>()(
               } satisfies LinkEvalUsage,
             })),
             Effect.catchTags({
-              TimeoutException: toJudgeError,
               HttpRequestError: toJudgeError,
               HttpResponseError: toJudgeError,
               MalformedInput: toJudgeError,

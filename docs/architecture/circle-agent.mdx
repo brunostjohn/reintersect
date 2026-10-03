@@ -125,10 +125,22 @@ runs this sequence:
 
 1. Find the post's workspace and circle. A missing post ends the job.
 2. `claimTurn` (`turnState.ts`) upserts the turn row on `sourceKey`. A completed turn ends the job.
-3. `holdCircleAgentThreadLock` (`threadLock.ts`) takes a Redis mutex keyed
-   `circle-agent-thread:{postId}:{threadRootId | top}`, retrying every second (jittered) up to 60
-   times, then fails with `CircleAgentThreadBusyError` so the job retries. Two quick replies in one
-   thread therefore run in order.
+3. Wait for the thread (`runLockedTurn` and `waitForThread` in `turn.ts`). Queued turns wait their
+   turn: a turn yields to an earlier `pending` or `acting` turn in the same thread that was created
+   within the last 30 minutes and touched within the last minute (`hasEarlierWaitingTurnInThread`,
+   `turnState.ts`), so a waiter that went quiet stops holding its place. Otherwise
+   `holdCircleAgentThreadLock` (`threadLock.ts`) takes the Redis mutex keyed
+   `circle-agent-thread:{postId}:{threadRootId | top}` with one attempt. A busy thread fails with
+   `CircleAgentThreadBusyError`, and the turn reschedules itself 5 seconds later
+   (`CIRCLE_AGENT_THREAD_RETRY_DELAY`) under the idempotency key `{sourceKey}-wait-{attempts}`.
+   Each rescheduled job claims the turn again, which bumps `attempts` and touches the row. A check
+   back reschedules its own job the same way and stays `pending` meanwhile. Once a turn has waited
+   30 minutes from its creation (`CIRCLE_AGENT_THREAD_WAIT_LIMIT`), it settles without the lock:
+   after the step 5 checks it ends as `ThreadBusy`, a mention gets the fixed failure reply, a
+   follow-up or check back posts nothing, and the turn completes `failed` with
+   `failure_reason: "thread_busy"`. A queued turn shows no
+   typing, because the typing row starts only when the model runs (step 8). Two quick replies in
+   one thread therefore run in the order they were asked.
 4. Re-read the status under the lock. `completed` ends the job.
 5. Choose the path (`chooseTurnPath` in `turn.ts`): a turn already `acting` with a stored `plan`
    replays that plan without calling the model; a turn `acting` without a plan is recovered from
@@ -186,7 +198,7 @@ top-level answer and `reply` with the thread root otherwise.
 | --- | --- | --- |
 | Model steps | 8 | `CIRCLE_AGENT_MAX_STEPS`, `bounds.ts` |
 | Outcome tools only | From step 5 (0-based) on, the loop offers only the outcome tools, so a turn that keeps searching must answer with what it has | `CIRCLE_AGENT_ANSWER_FROM_STEP`, `bounds.ts`, `prepareStep` in `loop.ts` |
-| Loop time | 45 s | `CIRCLE_AGENT_LOOP_TIMEOUT`, `bounds.ts` |
+| Loop time | None: the loop ends on an outcome tool or the step cap | `runCircleAgentLoop`, `loop.ts` |
 | One tool call | 20 s for every read tool and every ledger-wrapped tool; outcome tools are not timed | `TOOL_TIMEOUT`, `ledgerTools.ts`, applied in `toolkit.ts` and `withActionLedger` |
 | Loading connections | 4 s, then continue without them | `CONNECTIONS_LOAD_TIMEOUT`, `connections.ts` |
 | Memory prefetch | 3 s, then continue without it | `CIRCLE_AGENT_MEMORY_TIMEOUT`, `memoryPrefetch.ts` |
@@ -194,16 +206,23 @@ top-level answer and `reply` with the thread root otherwise.
 | Request photos | 4 | `CIRCLE_AGENT_REQUEST_IMAGE_LIMIT`, `requestImages.ts` |
 | Roster | 60 people | `CIRCLE_AGENT_ROSTER_LIMIT`, `roster.ts` |
 | Emoji palette in the prompt | 40 | `CIRCLE_AGENT_EMOJI_PALETTE_LIMIT`, `emojiContext.ts` |
-| Whole job | 150 s | `CIRCLE_AGENT_JOB_TIMEOUT`, `bounds.ts` |
+| Whole job | None: a turn runs until the model finishes | `runCircleAgentTurn`, `turn.ts` |
 
 These are estimates, to revisit from `duration_ms` once there is real traffic. The loop streams,
 because the Codex backend rejects non-streaming requests, and stops on any outcome tool or the step
 cap. Every step of the loop requires a tool call (`toolChoice: "required"`), so a model cannot end
-a turn with a plain text answer; the turn ends only through an outcome tool or the step and time
-bounds. A transient provider failure is retried only while no tool has been called, because a tool
-call may already have changed something.
+a turn with a plain text answer; the turn ends only through an outcome tool or the step bound. A
+transient provider failure is retried only while no tool has been called, because a tool call may
+already have changed something.
 
-**When things go wrong** (`planTurn` in `turnOutcome.ts`):
+Neither the loop nor the job has a wall-clock timeout, and the loop's model calls take none
+either: a slow model still answers instead of being cut off without a reply. A dead connection does not hang the
+turn, because Bun's five-minute socket idle timer fails the stream, and that provider error takes
+the same failure path as any other (the kept draft or the failure reply, then the typing indicator
+clears). The per-tool, connection, and memory bounds above stay, because they guard reads rather
+than the model.
+
+**When things go wrong** (`planTurn` in `turnPlan.ts`):
 
 | Situation | Direct mention (`explicit`) | Follow-up (`implicit`) |
 | --- | --- | --- |
@@ -214,6 +233,7 @@ call may already have changed something.
 | Model error after a change | Reply built from the ledger (`report`) | Same |
 | An outcome it may not choose (a decision with decisions off, quiet on a mention) | As if the budget ran out, reason `invalid_outcome` | Same |
 | Agent writes paused | Fixed paused reply (`failed`, `agents_paused`) | Nothing |
+| Thread stayed busy for 30 minutes | Fixed failure reply (`failed`, `thread_busy`) | Nothing (`failed`, `thread_busy`) |
 | Access lost while writing | Nothing (`failed`, `access_lost`) | Same |
 
 The fixed text lives in `circleAgent/copy.ts`, which is server-written product copy and follows the
@@ -517,7 +537,7 @@ One shared module (`apps/background-jobs/src/voice/`) holds the rules and the ch
 Slack import titles, the summary title and Reintersect. The prompt carries `VOICE_RULES_SECTION`.
 The `Reply` handler runs `proseViolations` with the room's emoji cap: on the first violation it
 returns rewrite feedback and keeps the draft, and the second attempt is recorded as written. If the
-loop ends early (step cap, timeout or provider error) the kept draft is posted. `scrubDashes` then
+loop ends early (step cap or provider error) the kept draft is posted. `scrubDashes` then
 runs on the finished document, so a dash never reaches the thread.
 
 ## Reading the room
@@ -698,7 +718,8 @@ turn or action id (`circleAgent/turnAnalytics.ts`):
 
 - `circle_agent_turn_completed`: `turn_id`, `post_id`, `source`, `trigger` (now also
   `checkBack`), `outcome` (now also `reaction`, `chat`, `pointer`, and `call` for a turn that
-  scheduled a call), optional `failure_reason` and `model_provider`, `step_count`,
+  scheduled a call), optional `failure_reason` (`thread_busy` for a turn that gave up waiting
+  for its thread) and `model_provider`, `step_count`,
   `tool_call_count`, `connection_action_count`, `memory_write_count`, `mention_count`,
   `duration_ms`, `connections_available`. A turn that planned a run also carries `agent_kind`
   (`reintersect`, `claudeCode`, or `codex`). A run that named Claude Code or Codex and could not

@@ -33,6 +33,7 @@ enum SlackImportStage {
   oauth
   snapshot
   proposal
+  circles
   export
   messages
   extras
@@ -73,6 +74,7 @@ enum SlackImportChannelSkipReason {
   botFeed
   private
   user
+  inactive
 }
 
 enum SlackImportInviteDecision {
@@ -125,108 +127,122 @@ enum SlackArchiveMessageKind {
 }
 
 model SlackImport {
-  id                      String                     @id @default(cuid())
-  organizationId          String
-  organization            Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  activeOrganizationId    String?                    @unique
-  createdByMemberId       String?
-  createdByMember         Member?                    @relation("SlackImportCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
-  source                  SlackImportSource
-  status                  SlackImportStatus          @default(active)
-  wizardStep              SlackImportWizardStep      @default(connect)
-  slackTeamId             String?
-  slackTeamName           String?
-  slackTeamDomain         String?
-  slackEmailDomain        String?
-  slackTeamIconUrl        String?
-  connectedAt             DateTime?
-  tokenRevokedAt          DateTime?
-  windowDays              Int                        @default(90)
-  windowStartAt           DateTime?
-  windowEndAt             DateTime?
-  includeBookmarks        Boolean                    @default(true)
-  includePins             Boolean                    @default(true)
-  includeEmoji            Boolean                    @default(true)
-  includeMemory           Boolean                    @default(true)
-  circlesConfirmedAt      DateTime?
-  peopleConfirmedAt       DateTime?
-  announcedAt             DateTime?
-  optionsConfirmedAt      DateTime?
-  snapshotStatus          SlackImportTrackStatus     @default(idle)
-  proposalStatus          SlackImportTrackStatus     @default(idle)
-  extrasStatus            SlackImportTrackStatus     @default(idle)
-  messagesStatus          SlackImportTrackStatus     @default(idle)
-  filesStatus             SlackImportTrackStatus     @default(idle)
-  memoryStatus            SlackImportTrackStatus     @default(idle)
-  channelCount            Int                        @default(0)
-  personCount             Int                        @default(0)
-  invitedCount            Int                        @default(0)
-  messagesImported        Int                        @default(0)
-  threadsImported         Int                        @default(0)
-  repliesImported         Int                        @default(0)
-  conversationsPromoted   Int                        @default(0)
-  channelsFolded          Int                        @default(0)
-  filesTotal              Int                        @default(0)
-  filesDownloaded         Int                        @default(0)
-  filesSkipped            Int                        @default(0)
-  filesFailed             Int                        @default(0)
-  filesBytes              Float                      @default(0)
-  bookmarksImported       Int                        @default(0)
-  customEmojiCount        Int                        @default(0)
-  customEmojiImported     Int                        @default(0)
-  customEmojiSkipped      Int                        @default(0)
-  memoryUnitsPlanned      Int                        @default(0)
-  memoryUnitsDone         Int                        @default(0)
-  memoriesImported        Int                        @default(0)
-  keepExport              Boolean                    @default(true)
-  huddleTranscriptCount   Int                        @default(0)
-  groupDmCount            Int                        @default(0)
-  dmMessagesImported      Int                        @default(0)
-  dmConversationsImported Int                        @default(0)
-  avatarsImported         Int                        @default(0)
-  logoAppliedAt           DateTime?
+  id                         String                     @id @default(cuid())
+  organizationId             String
+  organization               Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  activeOrganizationId       String?                    @unique
+  createdByMemberId          String?
+  createdByMember            Member?                    @relation("SlackImportCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  source                     SlackImportSource
+  status                     SlackImportStatus          @default(active)
+  wizardStep                 SlackImportWizardStep      @default(connect)
+  slackTeamId                String?
+  slackTeamName              String?
+  slackTeamDomain            String?
+  slackEmailDomain           String?
+  slackTeamIconUrl           String?
+  connectedAt                DateTime?
+  tokenRevokedAt             DateTime?
+  windowDays                 Int                        @default(90)
+  windowStartAt              DateTime?
+  windowEndAt                DateTime?
+  includeBookmarks           Boolean                    @default(true)
+  includePins                Boolean                    @default(true)
+  includeEmoji               Boolean                    @default(true)
+  includeMemory              Boolean                    @default(true)
+  circlesConfirmedAt         DateTime?
+  peopleConfirmedAt          DateTime?
+  announcedAt                DateTime?
+  optionsConfirmedAt         DateTime?
+  snapshotStatus             SlackImportTrackStatus     @default(idle)
+  proposalStatus             SlackImportTrackStatus     @default(idle)
+  extrasStatus               SlackImportTrackStatus     @default(idle)
+  messagesStatus             SlackImportTrackStatus     @default(idle)
+  filesStatus                SlackImportTrackStatus     @default(idle)
+  memoryStatus               SlackImportTrackStatus     @default(idle)
+  circlesStatus              SlackImportTrackStatus     @default(idle)
+  probeStatus                SlackImportTrackStatus     @default(idle)
+  circlesConfirmedByMemberId String?
+  circlesConfirmedByMember   Member?                    @relation("SlackImportCirclesConfirmedBy", fields: [circlesConfirmedByMemberId], references: [id], onDelete: SetNull)
+  extrasCursor               String?
+  followUpsScheduledAt       DateTime?
+  activitySweptAt            DateTime?
+  activitySweepPages         Int?
+  channelCount               Int                        @default(0)
+  personCount                Int                        @default(0)
+  invitedCount               Int                        @default(0)
+  messagesImported           Int                        @default(0)
+  threadsImported            Int                        @default(0)
+  repliesImported            Int                        @default(0)
+  conversationsPromoted      Int                        @default(0)
+  channelsFolded             Int                        @default(0)
+  filesTotal                 Int                        @default(0)
+  filesDownloaded            Int                        @default(0)
+  filesSkipped               Int                        @default(0)
+  filesFailed                Int                        @default(0)
+  filesBytes                 Float                      @default(0)
+  bookmarksImported          Int                        @default(0)
+  customEmojiCount           Int                        @default(0)
+  customEmojiImported        Int                        @default(0)
+  customEmojiSkipped         Int                        @default(0)
+  memoryUnitsPlanned         Int                        @default(0)
+  memoryUnitsDone            Int                        @default(0)
+  memoriesImported           Int                        @default(0)
+  keepExport                 Boolean                    @default(true)
+  huddleTranscriptCount      Int                        @default(0)
+  groupDmCount               Int                        @default(0)
+  dmMessagesImported         Int                        @default(0)
+  dmConversationsImported    Int                        @default(0)
+  avatarsImported            Int                        @default(0)
+  logoAppliedAt              DateTime?
   /// [SlackDetectedIntegrations]
-  detectedIntegrations    Json                       @default("[]")
-  failedStage             SlackImportStage?
-  failureCode             SlackImportFailureCode?
-  rateLimitedUntil        DateTime?
-  filesNextRunAt          DateTime?
-  filesEstimatedEndAt     DateTime?
-  messagesStartedAt       DateTime?
-  completedAt             DateTime?
-  dismissedAt             DateTime?
-  createdAt               DateTime                   @default(now())
-  updatedAt               DateTime                   @updatedAt
-  private                 SlackImportPrivate?
-  groups                  SlackImportGroup[]
-  channels                SlackImportChannel[]
-  people                  SlackImportPerson[]
-  exportParts             SlackImportExportPart[]
-  files                   SlackImportFile[]
-  bookmarks               SlackImportBookmark[]
-  archiveMessages         SlackArchiveMessage[]
-  archiveMessageFiles     SlackArchiveMessageFile[]
-  directMessages          SlackImportDirectMessage[]
+  detectedIntegrations       Json                       @default("[]")
+  failedStage                SlackImportStage?
+  failureCode                SlackImportFailureCode?
+  rateLimitedUntil           DateTime?
+  filesNextRunAt             DateTime?
+  filesEstimatedEndAt        DateTime?
+  messagesStartedAt          DateTime?
+  completedAt                DateTime?
+  dismissedAt                DateTime?
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime                   @updatedAt
+  private                    SlackImportPrivate?
+  groups                     SlackImportGroup[]
+  channels                   SlackImportChannel[]
+  people                     SlackImportPerson[]
+  exportParts                SlackImportExportPart[]
+  files                      SlackImportFile[]
+  bookmarks                  SlackImportBookmark[]
+  archiveMessages            SlackArchiveMessage[]
+  archiveMessageFiles        SlackArchiveMessageFile[]
+  directMessages             SlackImportDirectMessage[]
 
   @@index([organizationId, createdAt])
   @@index([status, updatedAt])
 }
 
 model SlackImportPrivate {
-  importId              String      @id
-  import                SlackImport @relation(fields: [importId], references: [id], onDelete: Cascade)
-  tokenEnvelope         String?     @db.Text
-  slackUserId           String?
-  tokenScopes           String?
+  importId                   String      @id
+  import                     SlackImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  tokenEnvelope              String?     @db.Text
+  slackUserId                String?
+  tokenScopes                String?
   /// [SlackEmojiManifest]
-  emojiManifest         Json?
-  proposalPromptVersion String?
-  proposalModel         String?
-  proposalSource        String?
-  proposalCostUsd       Float?
-  proposalRequestCount  Int         @default(0)
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
+  emojiManifest              Json?
+  proposalPromptVersion      String?
+  proposalModel              String?
+  proposalSource             String?
+  proposalCostUsd            Float?
+  proposalRequestCount       Int         @default(0)
+  proposalDraft              Json?
+  proposalDraftRequest       Int?
+  archiveIndexAfterCreatedAt DateTime?
+  archiveIndexAfterId        String?
+  archiveIndexProgressAt     DateTime?
+  archiveIndexCompletedAt    DateTime?
+  createdAt                  DateTime    @default(now())
+  updatedAt                  DateTime    @updatedAt
 }
 
 model SlackImportGroup {
@@ -239,6 +255,8 @@ model SlackImportGroup {
   proposedReason       String?
   position             Int
   confirmed            Boolean              @default(false)
+  createSlug           String?
+  createVisibility     TeamVisibility?
   teamId               String?
   team                 Team?                @relation(fields: [teamId], references: [id], onDelete: SetNull)
   promotionCompletedAt DateTime?
@@ -251,33 +269,43 @@ model SlackImportGroup {
 }
 
 model SlackImportChannel {
-  id                 String                        @id @default(cuid())
-  importId           String
-  import             SlackImport                   @relation(fields: [importId], references: [id], onDelete: Cascade)
-  slackChannelId     String
-  name               String
-  topic              String                        @default("")
-  purpose            String                        @default("")
-  memberCount        Int?
-  memberSlackIds     String[]                      @default([])
-  isArchived         Boolean                       @default(false)
-  isPrivate          Boolean                       @default(false)
-  isGeneral          Boolean                       @default(false)
-  slackCreatedAt     DateTime?
-  activeDaysInWindow Int?
-  newestMessageAt    DateTime?
-  decision           SlackImportChannelDecision    @default(keep)
-  skipReason         SlackImportChannelSkipReason?
-  proposedReason     String?
-  groupId            String?
-  group              SlackImportGroup?             @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  pinnedMessageTs    String[]                      @default([])
-  messagesImported   Int                           @default(0)
-  foldedPostId       String?                       @unique
-  foldedPost         TeamMessageBoardPost?         @relation(fields: [foldedPostId], references: [id], onDelete: SetNull)
-  foldSkipReason     SlackImportFoldSkipReason?
-  createdAt          DateTime                      @default(now())
-  updatedAt          DateTime                      @updatedAt
+  id                    String                        @id @default(cuid())
+  importId              String
+  import                SlackImport                   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  slackChannelId        String
+  name                  String
+  topic                 String                        @default("")
+  purpose               String                        @default("")
+  memberCount           Int?
+  memberSlackIds        String[]                      @default([])
+  isArchived            Boolean                       @default(false)
+  isPrivate             Boolean                       @default(false)
+  isGeneral             Boolean                       @default(false)
+  slackCreatedAt        DateTime?
+  activeDaysInWindow    Int?
+  newestMessageAt       DateTime?
+  recentMessageCount    Int?
+  sampledMessageCount   Int?
+  botMessageCount       Int?
+  humanAuthorCount      Int?
+  botNames              String[]                      @default([])
+  activityCoveredSince  DateTime?
+  membersUnknown        Boolean                       @default(false)
+  needsReview           Boolean                       @default(false)
+  activityProbeQueuedAt DateTime?
+  activityProbedAt      DateTime?
+  decision              SlackImportChannelDecision    @default(keep)
+  skipReason            SlackImportChannelSkipReason?
+  proposedReason        String?
+  groupId               String?
+  group                 SlackImportGroup?             @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  pinnedMessageTs       String[]                      @default([])
+  messagesImported      Int                           @default(0)
+  foldedPostId          String?                       @unique
+  foldedPost            TeamMessageBoardPost?         @relation(fields: [foldedPostId], references: [id], onDelete: SetNull)
+  foldSkipReason        SlackImportFoldSkipReason?
+  createdAt             DateTime                      @default(now())
+  updatedAt             DateTime                      @updatedAt
 
   @@unique([importId, slackChannelId])
   @@index([groupId])
@@ -344,6 +372,7 @@ model SlackImportExportPart {
   channelCount       Int?
   dayFileCount       Int?
   newestMessageAt    DateTime?
+  channelCursor      String?
   uploadedAt         DateTime?
   inspectedAt        DateTime?
   importedAt         DateTime?

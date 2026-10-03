@@ -2,6 +2,7 @@ import type { ConversationType, ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import type { CircleAgentTurnPayload } from "./turnRunTypes";
 import { Context } from "effect";
 
 export interface ScheduleCircleAgentRunGenerationOptions {
@@ -32,6 +33,11 @@ export interface ScheduleCircleAgentPostResourceBindingOptions {
   readonly postId: string;
 }
 
+export interface ScheduleCircleAgentTurnAfterBusyThreadOptions {
+  readonly payload: CircleAgentTurnPayload;
+  readonly waitKey: string;
+}
+
 export interface CircleAgentSchedulingService {
   readonly scheduleRunGeneration: (
     options: ScheduleCircleAgentRunGenerationOptions,
@@ -44,6 +50,9 @@ export interface CircleAgentSchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleBindPostResources: (
     options: ScheduleCircleAgentPostResourceBindingOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleTurnAfterBusyThread: (
+    options: ScheduleCircleAgentTurnAfterBusyThreadOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 

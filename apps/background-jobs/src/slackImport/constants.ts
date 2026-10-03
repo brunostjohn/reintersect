@@ -26,8 +26,6 @@ export const SLACK_IMPORT_TITLE_DEFAULT_MODEL = "openai/gpt-6-luna";
 
 export const SLACK_IMPORT_TITLE_MAX_OUTPUT_TOKENS = 256;
 
-export const SLACK_IMPORT_TITLE_TIMEOUT = Duration.seconds(30);
-
 export const TITLE_VOICE_REPLY_COUNT = 5;
 
 export const TITLE_VOICE_SAMPLE_COUNT = 8;
@@ -46,17 +44,23 @@ export const SLACKBOT_USER_ID = "USLACKBOT";
 
 export const SLACK_CHANNEL_MEMBERS_CONCURRENCY = 3;
 
-export const SLACK_SNAPSHOT_WRITE_CONCURRENCY = 8;
+export const SLACK_SEARCH_SCOPE = "search:read";
+
+export const SLACK_ACTIVITY_SEARCH_PACE = Duration.seconds(3);
+
+export const SLACK_ACTIVITY_SEARCH_PACE_JITTER = 0.25;
+
+export const SLACK_ACTIVITY_SWEEP_GRACE = Duration.seconds(60);
+
+export const SLACK_ACTIVITY_SWEEP_PAGE_SIZE = 100;
+
+export const SLACK_ACTIVITY_PROBE_SAMPLE_SIZE = 20;
+
+export const SLACK_ACTIVITY_BOT_NAMES_LIMIT = 5;
 
 export const SLACK_EMOJI_IMPORT_CONCURRENCY = 3;
 
 export const SLACK_MESSAGES_EXTRAS_WAIT = Duration.minutes(1);
-
-export const SLACK_CIRCLE_PROPOSAL_DEFAULT_MODEL = "anthropic/claude-sonnet-5";
-
-export const SLACK_CIRCLE_PROPOSAL_MAX_OUTPUT_TOKENS = 32_768;
-
-export const SLACK_CIRCLE_PROPOSAL_TIMEOUT = Duration.minutes(5);
 
 export const SLACK_FILE_RETRY_SCHEDULE = Schedule.exponential(Duration.seconds(2)).pipe(
   Schedule.jittered,
@@ -100,5 +104,3 @@ export const SLACK_IMPORT_MEMORY_CONCURRENCY = 2;
 export const SLACK_IMPORT_MEMORY_STALL_GRACE = Duration.minutes(30);
 
 export const SLACK_IMPORT_MEMORY_GIVE_UP_AFTER = Duration.hours(6);
-
-export const SLACK_FOLD_TRANSACTION_TIMEOUT = Duration.minutes(2);

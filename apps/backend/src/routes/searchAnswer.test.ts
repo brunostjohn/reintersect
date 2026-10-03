@@ -1,4 +1,4 @@
-import type { Context, Duration } from "effect";
+import type { Context } from "effect";
 import type { MultiSearchQuery } from "meilisearch";
 import { HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
@@ -12,14 +12,14 @@ import {
   RedisClientService,
   UserModelCredentialsProvider,
 } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Duration, Effect, Fiber, Layer, TestClock } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { searchAnswerHandler } from "#routes/searchAnswer";
 
 const NO_CONTENT = 204;
 const GENERATION_DURATION_MS = 120;
-const EXPECTED_TIMEOUT_MS = 8000;
+const SLOW_GENERATION = Duration.minutes(3);
 const MEMORY_CREATED_AT = new Date("2026-09-19T00:00:00.000Z");
 const CONVERSATION_CREATED_AT = 1_780_000_000;
 
@@ -31,7 +31,7 @@ const state = vi.hoisted(() => ({
   provenanceWhere: null as unknown,
   callsFilter: null as unknown,
   prompt: "",
-  timeoutMillis: 0,
+  generationDelayMillis: 0,
   text: "Bruno owns billing [m:mem_1] [c:post_1].",
 }));
 
@@ -78,15 +78,8 @@ vi.mock("@reintersect/background-jobs/memory", async (importOriginal) => {
             }
           : { kind: "openrouter" },
       }),
-    generateSubscriptionText: ({
-      prompt,
-      timeout,
-    }: {
-      readonly prompt: string;
-      readonly timeout: Duration.Duration;
-    }) => {
+    generateSubscriptionText: ({ prompt }: { readonly prompt: string }) => {
       state.prompt = prompt;
-      state.timeoutMillis = effect.Duration.toMillis(timeout);
 
       return state.generationFails
         ? effect.Effect.fail(new SearchAnswerGenerationFailed())
@@ -94,7 +87,7 @@ vi.mock("@reintersect/background-jobs/memory", async (importOriginal) => {
             text: state.text,
             usage: {},
             durationMs: GENERATION_DURATION_MS,
-          });
+          }).pipe(effect.Effect.delay(state.generationDelayMillis));
     },
   };
 });
@@ -273,7 +266,7 @@ describe("searchAnswer", () => {
     state.provenanceWhere = null;
     state.callsFilter = null;
     state.prompt = "";
-    state.timeoutMillis = 0;
+    state.generationDelayMillis = 0;
     state.text = "Bruno owns billing [m:mem_1] [c:post_1].";
   });
 
@@ -391,11 +384,16 @@ describe("searchAnswer", () => {
     }),
   );
 
-  it.effect("gives the model the whole eight second budget", () =>
+  it.effect("waits for a slow model instead of cutting the answer off", () =>
     Effect.gen(function* () {
-      yield* answerFor();
+      state.generationDelayMillis = Duration.toMillis(SLOW_GENERATION);
 
-      expect(state.timeoutMillis).toBe(EXPECTED_TIMEOUT_MS);
+      const fiber = yield* Effect.fork(answerFor());
+
+      yield* TestClock.adjust(SLOW_GENERATION);
+      const response = yield* Fiber.join(fiber);
+
+      expect(response).toMatchObject({ answer: "Bruno owns billing." });
     }),
   );
 });

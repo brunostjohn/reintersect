@@ -1,12 +1,7 @@
-import type { SlackMemoryWindow } from "#memory/slackArchiveSource";
+import type { SlackMemoryWindow } from "#memory/slackArchiveWindow";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, HashSet, Option, Order, pipe, Record } from "effect";
-import {
-  promotedSlackThreads,
-  slackHumanMessageWhere,
-  slackMemoryDay,
-  slackThreadKey,
-} from "#memory/slackArchiveSource";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { Array, Effect, Match, Schema } from "effect";
 import { SLACK_IMPORT_MEMORY_MAX_UNITS, SLACK_MEMORY_MIN_MESSAGES } from "#slackImport/constants";
 
 export type SlackMemoryUnit =
@@ -18,9 +13,18 @@ export type SlackMemoryUnit =
       readonly window: SlackMemoryWindow;
     };
 
-const newestFirst = Order.combine(
-  Order.mapInput(Order.reverse(Order.number), ({ at }: SlackMemoryUnit) => at),
-  Order.mapInput(Order.string, ({ key }: SlackMemoryUnit) => key),
+const PlannedUnitRows = Schema.Array(
+  Schema.Union(
+    Schema.Struct({ kind: Schema.Literal("post"), key: Schema.String, at: Schema.DateFromSelf }),
+    Schema.Struct({
+      kind: Schema.Literal("window"),
+      key: Schema.String,
+      at: Schema.DateFromSelf,
+      day: Schema.String,
+      slackChannelId: Schema.String,
+      teamId: Schema.String,
+    }),
+  ),
 );
 
 export const planSlackImportMemory = Effect.fn("slackImport.planMemory")(function* (
@@ -28,54 +32,74 @@ export const planSlackImportMemory = Effect.fn("slackImport.planMemory")(functio
 ) {
   const db = yield* PrismaService;
 
-  const posts = yield* db.slackArchiveMessage.findMany({
-    where: { importId, postId: { not: null } },
-    select: { postId: true, createdAt: true },
-  });
-  const promoted = yield* promotedSlackThreads(importId);
-  const messages = yield* db.slackArchiveMessage.findMany({
-    where: slackHumanMessageWhere(importId),
-    select: { teamId: true, slackChannelId: true, threadTs: true, createdAt: true },
-  });
-  const loose = Array.filter(
-    messages,
-    ({ slackChannelId, threadTs }) =>
-      threadTs === null || !HashSet.has(promoted, slackThreadKey(slackChannelId, threadTs)),
-  );
-  const windows = pipe(
-    Array.groupBy(
-      loose,
-      ({ createdAt, slackChannelId, teamId }) =>
-        `${teamId}:${slackChannelId}:${slackMemoryDay(createdAt)}`,
+  const rows = yield* db
+    .$queryRaw(
+      Prisma.sql`
+        WITH "loose" AS (
+          SELECT m."teamId", m."slackChannelId", m."createdAt",
+            to_char(m."createdAt", 'YYYY-MM-DD') AS "day"
+          FROM "SlackArchiveMessage" m
+          JOIN "SlackImportPerson" author ON author."id" = m."authorId"
+          WHERE m."importId" = ${importId}
+            AND m."promotedAt" IS NULL
+            AND NOT m."outsideWindow"
+            AND m."plainText" <> ''
+            AND NOT author."isBot"
+            AND NOT EXISTS (
+              SELECT 1 FROM "SlackArchiveMessage" parent
+              WHERE parent."importId" = m."importId"
+                AND parent."slackChannelId" = m."slackChannelId"
+                AND parent."ts" = m."threadTs"
+                AND parent."kind" = 'threadParent'
+                AND parent."postId" IS NOT NULL
+            )
+        ),
+        "units" AS (
+          SELECT 'window' AS "kind",
+            "teamId" || ':' || "slackChannelId" || ':' || "day" AS "key",
+            max("createdAt") AS "at", "day", "slackChannelId", "teamId"
+          FROM "loose"
+          GROUP BY "teamId", "slackChannelId", "day"
+          HAVING count(*) >= ${SLACK_MEMORY_MIN_MESSAGES}
+          UNION ALL
+          SELECT 'post', "postId", "createdAt", NULL, NULL, NULL
+          FROM "SlackArchiveMessage"
+          WHERE "importId" = ${importId} AND "postId" IS NOT NULL
+        )
+        SELECT * FROM "units"
+        ORDER BY "at" DESC, "key" COLLATE "C"
+        LIMIT ${SLACK_IMPORT_MEMORY_MAX_UNITS + 1}
+      `,
+    )
+    .pipe(Effect.flatMap(Schema.decodeUnknown(PlannedUnitRows)));
+  const units = Array.map(Array.take(rows, SLACK_IMPORT_MEMORY_MAX_UNITS), (row) =>
+    Match.value(row).pipe(
+      Match.discriminatorsExhaustive("kind")({
+        post: ({ at, key }): SlackMemoryUnit => ({
+          kind: "post",
+          key,
+          at: at.getTime(),
+          postId: key,
+        }),
+        window: ({ at, day, key, slackChannelId, teamId }): SlackMemoryUnit => ({
+          kind: "window",
+          key,
+          at: at.getTime(),
+          window: { day, slackChannelId, teamId },
+        }),
+      }),
     ),
-    Record.toEntries,
-    Array.filter(([, group]) => group.length >= SLACK_MEMORY_MIN_MESSAGES),
-    Array.map(([key, group]): SlackMemoryUnit => {
-      const first = Array.headNonEmpty(group);
+  );
+  const capped = rows.length > units.length;
 
-      return {
-        kind: "window",
-        key,
-        at: Math.max(...Array.map(group, ({ createdAt }) => createdAt.getTime())),
-        window: {
-          day: slackMemoryDay(first.createdAt),
-          slackChannelId: first.slackChannelId,
-          teamId: first.teamId,
-        },
-      };
-    }),
-  );
-  const postUnits = Array.filterMap(posts, ({ createdAt, postId }) =>
-    Option.map(
-      Option.fromNullable(postId),
-      (id): SlackMemoryUnit => ({ kind: "post", key: id, at: createdAt.getTime(), postId: id }),
-    ),
-  );
-  const ordered = Array.sort([...postUnits, ...windows], newestFirst);
-  const units = Array.take(ordered, SLACK_IMPORT_MEMORY_MAX_UNITS);
+  yield* Effect.annotateCurrentSpan({
+    "slack_import.id": importId,
+    "slack_import.memory_plan_capped": capped,
+    "slack_import.memory_plan_units": units.length,
+  });
 
   return {
-    capped: ordered.length > units.length,
+    capped,
     posts: Array.filter(units, ({ kind }) => kind === "post").length,
     units,
     windows: Array.filter(units, ({ kind }) => kind === "window").length,

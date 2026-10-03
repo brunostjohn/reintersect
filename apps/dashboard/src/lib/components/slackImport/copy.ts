@@ -6,6 +6,7 @@ import type {
 } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array, pipe, String } from "effect";
+import { circlesCreationPhase } from "$lib/components/slackImport/circles/circlesCreation";
 
 type SlackImportStage = NonNullable<SlackImportRow["failedStage"]>;
 
@@ -175,6 +176,12 @@ export const RETRY_RECONNECT_LINE = m.slack_import_retry_reconnect();
 
 export const START_OVER_CTA = m.slack_import_start_over_cta();
 
+export const RECONNECT_SCOPE_LINE = m.slack_import_reconnect_line();
+
+export const RECONNECT_SCOPE_HINT = m.slack_import_reconnect_hint();
+
+export const RECONNECT_SCOPE_CTA = m.slack_import_reconnect_cta();
+
 export const OPEN_SETTINGS_CTA = m.slack_import_open_settings_cta();
 
 export const PROPOSAL_FAILED_LINE = m.slack_import_proposal_failed();
@@ -185,17 +192,16 @@ export const PROPOSAL_EXHAUSTED_LINE = m.slack_import_proposal_exhausted();
 
 export const PROPOSAL_EXHAUSTED_HINT = m.slack_import_proposal_exhausted_hint();
 
+export const CIRCLES_CREATING_LINE = m.slack_import_circles_creating();
+
+export const CIRCLES_CREATE_FAILED_HINT = m.slack_import_circles_create_failed_hint();
+
 export const EXPORT_IMPORTING_LINE = m.slack_import_export_importing();
 
-const circlesDescription = (row: SlackImportRow | null) => {
-  const circles = row?.groups.length ?? 0;
-  if (!row || circles === 0) return m.slack_import_circles_description_empty();
-
-  return m.slack_import_circles_description({
-    channels: m.slack_import_count_channels({ count: row.channelCount }),
-    circles: m.slack_import_count_circles({ count: circles }),
-  });
-};
+const circlesDescription = (row: SlackImportRow | null) =>
+  row && row.groups.length > 0
+    ? m.slack_import_circles_description()
+    : m.slack_import_circles_description_empty();
 
 interface PeopleDescriptionOptions {
   readonly row: SlackImportRow | null;
@@ -219,11 +225,18 @@ export interface StepHeadingOptions {
   readonly reviewing: boolean;
 }
 
+const CIRCLES_REVIEW_DESCRIPTIONS = {
+  settled: m.slack_import_circles_review_description(),
+  creating: m.slack_import_circles_review_saved_description(),
+  failed: m.slack_import_circles_review_failed_description(),
+} as const;
+
+const circlesReviewHeading = (row: SlackImportRow | null): StepHeading => ({
+  title: m.slack_import_circles_title(),
+  description: CIRCLES_REVIEW_DESCRIPTIONS[circlesCreationPhase(row?.circlesStatus)],
+});
+
 const REVIEW_HEADINGS: Partial<Record<SlackWizardStep, StepHeading>> = {
-  circles: {
-    title: m.slack_import_circles_title(),
-    description: m.slack_import_circles_review_description(),
-  },
   people: {
     title: m.slack_import_people_title(),
     description: m.slack_import_people_review_description(),
@@ -244,6 +257,8 @@ export const stepHeading = ({
   everyoneHere,
   reviewing,
 }: StepHeadingOptions): StepHeading => {
+  if (reviewing && step === "circles") return circlesReviewHeading(row);
+
   const review = reviewing ? REVIEW_HEADINGS[step] : undefined;
 
   if (review) return review;
@@ -410,6 +425,7 @@ const STAGE_FAILURE_LINES: Record<SlackImportStage, string> = {
   oauth: m.slack_import_failure_stage_oauth(),
   snapshot: m.slack_import_failure_stage_snapshot(),
   proposal: m.slack_import_failure_stage_proposal(),
+  circles: m.slack_import_failure_stage_circles(),
   export: m.slack_import_failure_stage_export(),
   messages: m.slack_import_failure_stage_messages(),
   extras: m.slack_import_failure_stage_extras(),
@@ -423,6 +439,7 @@ const FAILURE_CODE_LINES: Partial<Record<SlackImportFailureCode, string>> = {
   exportTooLarge: m.slack_import_failure_export_too_large(),
   storageUnavailable: m.slack_import_failure_storage_unavailable(),
   slackAuthRevoked: m.slack_import_failure_slack_auth_revoked(),
+  slackScopeMissing: RECONNECT_SCOPE_LINE,
   slackEnterpriseUnsupported: CONNECT_FAILURE_LINES.enterpriseUnsupported,
 };
 
@@ -434,3 +451,16 @@ interface FailureLineOptions {
 export const importFailureLine = ({ stage, code }: FailureLineOptions) =>
   (code ? FAILURE_CODE_LINES[code] : undefined) ??
   (stage ? STAGE_FAILURE_LINES[stage] : m.slack_import_failure_generic());
+
+interface FailureDetailOptions {
+  readonly stage: SlackImportStage | null;
+  readonly messages: number;
+}
+
+export const importFailureDetail = ({ stage, messages }: FailureDetailOptions) => {
+  if (stage === "circles") return CIRCLES_CREATE_FAILED_HINT;
+
+  return messages > 0
+    ? m.slack_import_failed_kept_messages({ count: messages })
+    : m.slack_import_failed_nothing_lost();
+};

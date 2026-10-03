@@ -25,6 +25,7 @@ const result = (candidate: string, run: number) => ({
   firstViolations: [],
   candidate,
   accepted: true,
+  durationMs: run * 100,
 });
 
 describe("scoreSlackTitleRun", () => {
@@ -42,7 +43,7 @@ describe("scoreSlackTitleRun", () => {
       failures: [],
     };
 
-    const { integrity, scores } = scoreSlackTitleRun({ artifact, fixtures: [FIXTURE] });
+    const { latencyMs, integrity, scores } = scoreSlackTitleRun({ artifact, fixtures: [FIXTURE] });
 
     expect(integrity).toEqual({
       expected: 3,
@@ -52,6 +53,7 @@ describe("scoreSlackTitleRun", () => {
       retried: 1,
       unmatchedFixtures: ["unknown"],
     });
+    expect(latencyMs).toEqual({ p50: 200, p95: 300 });
     expect(scores[0]).toMatchObject({ passed: 5, total: 5 });
     expect(scores[1]?.checks).toEqual({
       withinLength: true,

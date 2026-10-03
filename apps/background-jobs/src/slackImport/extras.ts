@@ -1,33 +1,41 @@
 import type { SlackApiError } from "@reintersect/effect/errors";
 import type { SlackBookmark, SlackToken } from "@reintersect/effect/services";
-import type { SlackImportRow } from "#slackImport/types";
+import type { SlackImportRow, SlackImportTrackStatus } from "#slackImport/types";
 import { PrismaService } from "@reintersect/database";
 import { TEAM_BOOKMARK_NAME_MAX_LENGTH } from "@reintersect/effect/schema";
 import { Slack } from "@reintersect/effect/services";
 import { shortcodeToUnicode } from "@reintersect/slack-export";
-import { Array, Effect, Number, Option, pipe } from "effect";
+import { Array, Clock, Effect, Number, Option, pipe, Schema } from "effect";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { importCustomEmoji } from "#slackImport/emoji";
 import { importToken, loadActiveImport, transitionTrack } from "#slackImport/runState";
+import { SlackImportScheduling } from "#slackImport/scheduling";
+
+export const EXTRAS_CHANNELS_PER_RUN = 50;
+
+export const CIRCLES_BLOCKING_EXTRAS: ReadonlyArray<SlackImportTrackStatus> = [
+  "queued",
+  "running",
+  "failed",
+];
+
+class SlackBookmarkAlreadyLinked extends Schema.TaggedError<SlackBookmarkAlreadyLinked>()(
+  "SlackBookmarkAlreadyLinked",
+  { importId: Schema.String },
+) {}
 
 interface ExtrasChannel {
   readonly slackChannelId: string;
   readonly teamId: string;
 }
 
-const isNotInChannel = ({ cause }: SlackApiError) =>
-  cause._tag === "SlackPlatformCause" && cause.code === "not_in_channel";
-
-const emptyWhenNotInChannel = (error: SlackApiError) =>
-  Effect.if(isNotInChannel(error), {
-    onTrue: () => Effect.succeed([]),
-    onFalse: () => Effect.fail(error),
-  });
-
 const bookmarkName = (bookmark: SlackBookmark, href: string) =>
   (bookmark.title.trim() || href).slice(0, TEAM_BOOKMARK_NAME_MAX_LENGTH);
 
 const isWebLink = (href: string) => /^https?:\/\//i.test(href);
+
+const awaitsCircles = ({ circlesConfirmedAt, circlesStatus }: SlackImportRow) =>
+  circlesConfirmedAt !== null && Array.contains(CIRCLES_BLOCKING_EXTRAS, circlesStatus);
 
 const bookmarkEmoji = (bookmark: SlackBookmark) =>
   pipe(
@@ -53,9 +61,7 @@ const importChannelBookmarks = Effect.fn("slackImport.importChannelBookmarks")(f
   const db = yield* PrismaService;
   const slack = yield* Slack;
 
-  const bookmarks = yield* slack
-    .listBookmarks({ token, channelId: channel.slackChannelId })
-    .pipe(Effect.catchTag("SlackApiError", emptyWhenNotInChannel));
+  const bookmarks = yield* slack.listBookmarks({ token, channelId: channel.slackChannelId });
   const linked = Array.filterMap(bookmarks, (bookmark) =>
     Option.map(Option.filter(bookmark.link, isWebLink), (href) => ({ bookmark, href })),
   );
@@ -88,35 +94,42 @@ const importChannelBookmarks = Effect.fn("slackImport.importChannelBookmarks")(f
       })),
     ),
     ({ bookmark, href, rowId }) =>
-      db.$transaction(
-        Effect.gen(function* () {
-          const last = yield* db.teamBookmark.findFirst({
-            where: { teamId: channel.teamId, parentId: null },
-            orderBy: [{ position: "desc" }, { id: "desc" }],
-            select: { position: true },
-          });
-          const created = yield* db.teamBookmark.create({
-            data: {
-              teamId: channel.teamId,
-              kind: "link",
-              name: bookmarkName(bookmark, href),
-              href,
-              emoji: bookmarkEmoji(bookmark),
-              position: generateKeyBetween(last?.position ?? null, null),
-              addedByMemberId,
-            },
-            select: { id: true },
-          });
+      db
+        .$transaction(
+          Effect.gen(function* () {
+            const last = yield* db.teamBookmark.findFirst({
+              where: { teamId: channel.teamId, parentId: null },
+              orderBy: [{ position: "desc" }, { id: "desc" }],
+              select: { position: true },
+            });
+            const teamBookmark = yield* db.teamBookmark.create({
+              data: {
+                teamId: channel.teamId,
+                kind: "link",
+                name: bookmarkName(bookmark, href),
+                href,
+                emoji: bookmarkEmoji(bookmark),
+                position: generateKeyBetween(last?.position ?? null, null),
+                addedByMemberId,
+              },
+              select: { id: true },
+            });
 
-          yield* db.slackImportBookmark.update({
-            where: { id: rowId },
-            data: { teamBookmarkId: created.id },
-          });
-        }),
-      ),
+            const claimed = yield* db.slackImportBookmark.updateMany({
+              where: { id: rowId, teamBookmarkId: null },
+              data: { teamBookmarkId: teamBookmark.id },
+            });
+
+            if (claimed.count === 0) return yield* new SlackBookmarkAlreadyLinked({ importId });
+          }),
+        )
+        .pipe(
+          Effect.as(1),
+          Effect.catchTag("SlackBookmarkAlreadyLinked", () => Effect.succeed(0)),
+        ),
   );
 
-  return created.length;
+  return Number.sumAll(created);
 });
 
 interface ImportPinsOptions {
@@ -133,9 +146,7 @@ const importChannelPins = Effect.fn("slackImport.importChannelPins")(function* (
   const db = yield* PrismaService;
   const slack = yield* Slack;
 
-  const pinned = yield* slack
-    .listPins({ token, channelId: channel.slackChannelId })
-    .pipe(Effect.catchTag("SlackApiError", emptyWhenNotInChannel));
+  const pinned = yield* slack.listPins({ token, channelId: channel.slackChannelId });
 
   yield* db.slackImportChannel.update({
     where: {
@@ -151,54 +162,116 @@ const importChannelPins = Effect.fn("slackImport.importChannelPins")(function* (
   return pinned.length;
 });
 
+interface ImportChannelExtrasOptions {
+  readonly imported: SlackImportRow;
+  readonly token: SlackToken;
+  readonly channel: ExtrasChannel;
+}
+
+const importChannelExtras = Effect.fn("slackImport.importChannelExtras")(function* ({
+  imported,
+  token,
+  channel,
+}: ImportChannelExtrasOptions) {
+  const db = yield* PrismaService;
+
+  const importId = imported.id;
+  const unavailable = ({ operation, cause }: SlackApiError) =>
+    Effect.logDebug("Skipped unavailable Slack channel extras", {
+      importId,
+      slackChannelId: channel.slackChannelId,
+      operation,
+      cause: cause._tag,
+    }).pipe(Effect.as(0));
+  const [bookmarksCreated] = yield* Effect.all(
+    [
+      Effect.if(imported.includeBookmarks, {
+        onTrue: () =>
+          importChannelBookmarks({
+            importId,
+            token,
+            channel,
+            addedByMemberId: imported.createdByMemberId,
+          }),
+        onFalse: () => Effect.succeed(0),
+      }).pipe(Effect.catchTag("SlackApiError", unavailable)),
+      Effect.if(imported.includePins, {
+        onTrue: () => importChannelPins({ importId, token, channel }),
+        onFalse: () => Effect.succeed(0),
+      }).pipe(Effect.catchTag("SlackApiError", unavailable)),
+    ],
+    { concurrency: 2 },
+  );
+
+  yield* db.slackImport.updateMany({
+    where: { id: importId },
+    data: { extrasCursor: channel.slackChannelId },
+  });
+
+  return bookmarksCreated;
+});
+
 const importExtras = Effect.fn("slackImport.importExtras")(function* (imported: SlackImportRow) {
   const db = yield* PrismaService;
 
   const importId = imported.id;
   const token = yield* importToken(importId);
-  const rows = yield* db.slackImportChannel.findMany({
-    where: { importId, decision: { not: "skip" }, group: { teamId: { not: null } } },
-    select: { slackChannelId: true, group: { select: { teamId: true } } },
-    orderBy: { slackChannelId: "asc" },
-  });
-  const channels = Array.filterMap(rows, ({ slackChannelId, group }) =>
-    Option.map(Option.fromNullable(group?.teamId), (teamId) => ({ slackChannelId, teamId })),
-  );
-
-  yield* Effect.annotateCurrentSpan({ "slack_import.extras.channels": channels.length });
-
-  const created = yield* Effect.if(imported.includeBookmarks, {
+  const rows = yield* Effect.if(imported.includeBookmarks || imported.includePins, {
     onTrue: () =>
-      Effect.forEach(channels, (channel) =>
-        importChannelBookmarks({
+      db.slackImportChannel.findMany({
+        where: {
           importId,
-          token,
-          channel,
-          addedByMemberId: imported.createdByMemberId,
-        }),
-      ),
+          decision: { not: "skip" },
+          group: { teamId: { not: null } },
+          slackChannelId: { gt: imported.extrasCursor ?? undefined },
+        },
+        select: { slackChannelId: true, group: { select: { teamId: true } } },
+        orderBy: { slackChannelId: "asc" },
+        take: EXTRAS_CHANNELS_PER_RUN + 1,
+      }),
     onFalse: () => Effect.succeed([]),
   });
+  const [batch, remaining] = Array.splitAt(
+    Array.filterMap(rows, ({ slackChannelId, group }) =>
+      Option.map(Option.fromNullable(group?.teamId), (teamId) => ({ slackChannelId, teamId })),
+    ),
+    EXTRAS_CHANNELS_PER_RUN,
+  );
+  const created = yield* Effect.forEach(batch, (channel) =>
+    importChannelExtras({ imported, token, channel }),
+  );
+
+  yield* Effect.annotateCurrentSpan({
+    "slack_import.extras.channels": batch.length,
+    "slack_import.extras.bookmarks_created": Number.sumAll(created),
+    "slack_import.extras.remaining": Array.isNonEmptyReadonlyArray(remaining),
+  });
+
+  if (Array.isNonEmptyReadonlyArray(remaining)) return false;
+
   const bookmarksImported = yield* db.slackImportBookmark.count({
     where: { importId, teamBookmarkId: { not: null } },
   });
 
-  yield* Effect.annotateCurrentSpan({
-    "slack_import.extras.bookmarks_created": Number.sumAll(created),
-  });
   yield* db.slackImport.update({ where: { id: importId }, data: { bookmarksImported } });
-  yield* Effect.forEach(channels, (channel) => importChannelPins({ importId, token, channel }), {
-    discard: true,
-  }).pipe(Effect.when(() => imported.includePins));
   yield* importCustomEmoji({ imported, token }).pipe(Effect.when(() => imported.includeEmoji));
+
+  return true;
 });
 
 export const runSlackImportExtras = Effect.fn("slackImport.runExtras")(function* (
   importId: string,
 ) {
-  const active = yield* loadActiveImport(importId);
+  const scheduling = yield* SlackImportScheduling;
 
-  if (Option.isNone(active)) return;
+  const active = yield* loadActiveImport(importId);
+  const ready = Option.filter(active, (imported) => !awaitsCircles(imported));
+
+  yield* Effect.annotateCurrentSpan({
+    "slack_import.extras.awaiting_circles": Option.exists(active, awaitsCircles),
+  });
+
+  if (Option.isNone(ready)) return;
 
   const started = yield* transitionTrack({
     importId,
@@ -209,21 +282,24 @@ export const runSlackImportExtras = Effect.fn("slackImport.runExtras")(function*
 
   if (!started) return;
 
-  const revoked = transitionTrack({
-    importId,
-    track: "extras",
-    from: ["running"],
-    to: "failed",
-  }).pipe(Effect.as(false));
-  const imported = yield* importExtras(active.value).pipe(
-    Effect.as(true),
+  const continueLater = (delayMs?: number) =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((continuation) => scheduling.extras(importId, { delayMs, continuation })),
+    );
+  const revoked = transitionTrack({ importId, track: "extras", from: ["running"], to: "failed" });
+
+  yield* importExtras(ready.value).pipe(
+    Effect.flatMap((finished) =>
+      Effect.if(finished, {
+        onTrue: () =>
+          transitionTrack({ importId, track: "extras", from: ["running"], to: "completed" }),
+        onFalse: () => continueLater(),
+      }),
+    ),
     Effect.catchTags({
+      SlackRateLimitedError: ({ retryAfterMs }) => continueLater(retryAfterMs),
       SlackTokenInvalidError: () => revoked,
       SlackImportTokenMissingError: () => revoked,
     }),
-  );
-
-  yield* transitionTrack({ importId, track: "extras", from: ["running"], to: "completed" }).pipe(
-    Effect.when(() => imported),
   );
 });

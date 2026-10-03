@@ -1,7 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ModelDetails, ReasoningEffort } from "@reintersect/effect/schema";
 import type { AiEventProperties, AiPromptRef } from "@reintersect/effect/services";
-import type { Duration, Schema } from "effect";
+import type { Schema } from "effect";
 
 export interface SubscriptionAdapterOptions {
   readonly accountId?: string;
@@ -9,7 +9,6 @@ export interface SubscriptionAdapterOptions {
   readonly model: ModelDetails;
   readonly modelProvider: ModelProvider;
   readonly reasoningEffort: ReasoningEffort | undefined;
-  readonly timeout: Duration.Duration;
   readonly userId: string;
 }
 

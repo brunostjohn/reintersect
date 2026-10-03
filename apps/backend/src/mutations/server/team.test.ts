@@ -10,11 +10,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit, ParseResult } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
-import { meilisearchTokenKey } from "#meilisearchTokens";
 import { teamServerMutators } from "#mutations/server/team";
 
 describe("[zero.server] team.create", () => {

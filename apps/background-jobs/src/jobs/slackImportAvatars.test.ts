@@ -4,7 +4,7 @@ import { SlackApiError, SlackPlatformCause } from "@reintersect/effect/errors";
 import { Slack } from "@reintersect/effect/services";
 import { S3Test, S3TestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Option, Stream } from "effect";
+import { Array, Cause, Effect, Exit, Layer, Logger, Option, Stream } from "effect";
 import { SlackImportAvatars } from "#jobs/slackImportAvatars";
 
 const IMPORT_ID = "slack-import-avatars";
@@ -35,6 +35,7 @@ const slackLayer = Layer.succeed(
     listUsers: () => Stream.dieMessage("Unexpected Slack call"),
     listEmoji: unexpected,
     listBookmarks: unexpected,
+    searchMessages: unexpected,
     listPins: unexpected,
     postMessage: unexpected,
     downloadPrivateFile: unexpected,
@@ -100,6 +101,19 @@ const seed = Effect.gen(function* () {
 
 const run = SlackImportAvatars.run({ importId: IMPORT_ID }, Option.none());
 
+interface CapturedLog {
+  readonly level: string;
+  readonly message: unknown;
+}
+
+const captureLogs = (logs: CapturedLog[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      logs.push({ level: logLevel.label, message });
+    }),
+  );
+
 describe("SlackImportAvatars", () => {
   it.effect("re-hosts profile pictures once and updates imported authors", () =>
     Effect.gen(function* () {
@@ -160,6 +174,24 @@ describe("SlackImportAvatars", () => {
       yield* run;
 
       expect(yield* s3.getUploadedFiles).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("only logs the import after the final attempt fails", () =>
+    Effect.gen(function* () {
+      const logs: CapturedLog[] = [];
+
+      const exit = yield* Effect.exit(
+        (
+          SlackImportAvatars.onFinalFailure?.({ importId: IMPORT_ID }, Cause.die("boom")) ??
+          Effect.void
+        ).pipe(Effect.provide(captureLogs(logs))),
+      );
+
+      expect(exit).toStrictEqual(Exit.void);
+      expect(logs).toEqual([
+        { level: "WARN", message: [expect.any(String), { importId: IMPORT_ID }] },
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 });

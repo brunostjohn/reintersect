@@ -19,6 +19,21 @@ import { SlackImportScheduling } from "#slackImport/scheduling";
 
 const SEED_JOB = "seed-slack-import-memory";
 
+const UNIT_REJECTED_STATUSES = [400, 403, 413, 422];
+
+interface SkipSlackMemoryUnitOptions {
+  readonly error: { readonly _tag: string };
+  readonly importId: string;
+  readonly unit: SlackMemoryUnit;
+}
+
+const skipSlackMemoryUnit = ({ error, importId, unit }: SkipSlackMemoryUnitOptions) =>
+  Effect.logWarning("The Slack memory seed skipped a unit", {
+    errorTag: error._tag,
+    importId,
+    unit: unit.key,
+  }).pipe(Effect.as(0));
+
 interface ExtractSlackMemoryUnitOptions {
   readonly importId: string;
   readonly organizationId: string;
@@ -81,13 +96,16 @@ const extractSlackMemoryUnit = ({
       }),
     ),
     Match.exhaustive,
-    Effect.catchAll((error) =>
-      Effect.logWarning("The Slack memory seed skipped a unit", {
-        errorTag: error._tag,
-        importId,
-        unit: unit.key,
-      }).pipe(Effect.as(0)),
-    ),
+    Effect.catchTags({
+      HttpResponseError: (error) =>
+        error.reason === "StatusCode" &&
+        Array.contains(UNIT_REJECTED_STATUSES, error.response.status)
+          ? skipSlackMemoryUnit({ error, importId, unit })
+          : Effect.fail(error),
+      MalformedInput: (error) => skipSlackMemoryUnit({ error, importId, unit }),
+      MalformedOutput: (error) => skipSlackMemoryUnit({ error, importId, unit }),
+      SlackMemoryCircleRemovedError: (error) => skipSlackMemoryUnit({ error, importId, unit }),
+    }),
   );
 
 interface CompleteSlackImportMemoryOptions {

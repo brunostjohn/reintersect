@@ -101,7 +101,11 @@ export const runCircleAgentCheckBack = Effect.fn("circleAgent.checkBack")(functi
     return;
   }
 
-  yield* runCircleAgentCheckBackTurn({ checkBackId });
+  const progress = yield* runCircleAgentCheckBackTurn({ checkBackId });
+
+  yield* Effect.annotateCurrentSpan({ "circle_agent.check_back_turn_progress": progress });
+
+  if (progress === "waiting") return;
 
   const settled = yield* settleCheckBack({ checkBackId, status: "done" });
   const nudged = yield* turnNudged(checkBackId);

@@ -16,6 +16,7 @@ import { Effect, Exit, Match, Option, Schema } from "effect";
 import {
   abandonCompactionEvent,
   compactConversation,
+  keepCompactionEventAlive,
   summarizeCompaction,
 } from "#ai/compaction/index";
 import { compactHarnessConversation } from "#ai/harness/harnessCompaction";
@@ -103,6 +104,8 @@ export const CompactConversation = createJob({
         Effect.ignore,
       ),
     );
+
+    yield* keepCompactionEventAlive(systemEventId).pipe(Effect.forkScoped);
 
     const mutex = redis.synchronizedMutex(chatId, { unlockId });
 

@@ -4,7 +4,14 @@ import type { AddJobError, GetQueueError } from "#exports/errors/index";
 
 export type SlackImportRow = Prisma.SlackImportModel;
 
-export type SlackImportTrack = "snapshot" | "proposal" | "extras" | "messages" | "files";
+export type SlackImportTrack =
+  | "snapshot"
+  | "proposal"
+  | "circles"
+  | "probe"
+  | "extras"
+  | "messages"
+  | "files";
 
 export type SlackImportTrackStatus = SlackImportRow["snapshotStatus"];
 
@@ -35,6 +42,7 @@ export interface ScheduleSlackProposalOptions {
 
 export interface ScheduleSlackMessagesOptions {
   readonly delayMs?: number;
+  readonly restartKey?: string;
 }
 
 export interface ScheduleSlackFilesOptions {
@@ -76,13 +84,38 @@ export interface ScheduleSlackArchiveIndexOptions {
   readonly importId: string;
   readonly afterCreatedAt?: string;
   readonly afterId?: string;
+  readonly restartKey?: string;
+}
+
+export interface ScheduleSlackExtrasOptions {
+  readonly delayMs?: number;
+  readonly continuation?: number;
+  readonly restartKey?: string;
+}
+
+export interface ScheduleSlackProbeOptions {
+  readonly importId: string;
+  readonly continuation?: number;
+  readonly delayMs?: number;
+}
+
+export interface ScheduleSlackCreateCirclesOptions {
+  readonly importId: string;
+  readonly restartKey?: string;
+}
+
+export interface ScheduleSlackDmPairOptions {
+  readonly importId: string;
+  readonly fromSlackUserId: string;
+  readonly toSlackUserId: string;
+  readonly restartKey?: string;
 }
 
 type ScheduleResult = Effect.Effect<void, AddJobError | GetQueueError>;
 
 export interface SlackImportSchedulingService {
   readonly proposal: (options: ScheduleSlackProposalOptions) => ScheduleResult;
-  readonly extras: (importId: string) => ScheduleResult;
+  readonly extras: (importId: string, options?: ScheduleSlackExtrasOptions) => ScheduleResult;
   readonly messages: (partId: string, options?: ScheduleSlackMessagesOptions) => ScheduleResult;
   readonly files: (options: ScheduleSlackFilesOptions) => ScheduleResult;
   readonly promote: (options: ScheduleSlackPromotionOptions) => ScheduleResult;
@@ -95,11 +128,14 @@ export interface SlackImportSchedulingService {
   readonly materializeDms: (options: ScheduleSlackMaterializeDmsOptions) => ScheduleResult;
   readonly scopeEmoji: (importId: string) => ScheduleResult;
   readonly indexArchive: (options: ScheduleSlackArchiveIndexOptions) => ScheduleResult;
+  readonly probe: (options: ScheduleSlackProbeOptions) => ScheduleResult;
+  readonly createCircles: (options: ScheduleSlackCreateCirclesOptions) => ScheduleResult;
+  readonly materializeDmPair: (options: ScheduleSlackDmPairOptions) => ScheduleResult;
 }
 
 export type SlackImportScheduledCall =
   | ({ readonly job: "proposal" } & ScheduleSlackProposalOptions)
-  | { readonly job: "extras"; readonly importId: string }
+  | ({ readonly job: "extras"; readonly importId: string } & ScheduleSlackExtrasOptions)
   | ({ readonly job: "messages"; readonly partId: string } & ScheduleSlackMessagesOptions)
   | ({ readonly job: "files" } & ScheduleSlackFilesOptions)
   | ({ readonly job: "promote" } & ScheduleSlackPromotionOptions)
@@ -111,13 +147,10 @@ export type SlackImportScheduledCall =
   | { readonly job: "avatars"; readonly importId: string }
   | ({ readonly job: "materializeDms" } & ScheduleSlackMaterializeDmsOptions)
   | { readonly job: "scopeEmoji"; readonly importId: string }
-  | ({ readonly job: "indexArchive" } & ScheduleSlackArchiveIndexOptions);
-
-export interface SlackCircleProposalResult {
-  readonly source: "model" | "empty";
-  readonly model: string | null;
-  readonly costUsd: number | null;
-}
+  | ({ readonly job: "indexArchive" } & ScheduleSlackArchiveIndexOptions)
+  | ({ readonly job: "probe" } & ScheduleSlackProbeOptions)
+  | ({ readonly job: "createCircles" } & ScheduleSlackCreateCirclesOptions)
+  | ({ readonly job: "materializeDmPair" } & ScheduleSlackDmPairOptions);
 
 export type SlackEmojiSkipReason =
   | "invalidName"

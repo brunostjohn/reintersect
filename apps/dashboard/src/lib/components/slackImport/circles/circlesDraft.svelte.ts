@@ -1,321 +1,379 @@
-import type { CirclesConfirmation } from "$lib/components/slackImport/types";
 import type {
   CircleDraftChannel,
   CircleDraftGroup,
-  CircleFold,
-  CirclePlacement,
   CirclesDraftSource,
-  ConfirmedGroup,
-  FoldOptions,
-  ShownSkipReason,
-  SkippedChannelGroup,
+  CircleVisibility,
+  DraftUndoStep,
+  NewCircleOptions,
+  ReviewMarks,
 } from "./types";
-import { Array, HashSet, Option, pipe, Record } from "effect";
+import { Array, Option, Order, pipe } from "effect";
 import { untrack } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { sharedMemberCount } from "./channelEvidence";
 import {
-  CHANNEL_NAME_ORDER,
   CIRCLE_NAME_MAX_LENGTH,
-  draftGroup,
-  OWN_KEY_PREFIX,
-  ownDraftGroup,
-  SKIP_REASON_ORDER,
-  seedPlacement,
-  uniqueSlug,
+  circleAt,
+  circleKeyOf,
+  foldAt,
+  newCircleGroup,
+  skippedAs,
+  suggestedCircleName,
 } from "./circleDraftGroup";
+import { DraftModel } from "./draftModel.svelte";
+import { DraftOverview } from "./draftOverview.svelte";
+import { DraftReview } from "./draftReview.svelte";
+import { DraftSelection } from "./draftSelection";
+
+interface CircleFit {
+  readonly key: string;
+  readonly shared: number;
+  readonly size: number;
+}
+
+const FIT_ORDER = Order.combine(
+  Order.mapInput(Order.reverse(Order.number), ({ shared }: CircleFit) => shared),
+  Order.mapInput(Order.reverse(Order.number), ({ size }: CircleFit) => size),
+);
 
 export class CirclesDraft {
-  readonly #assignment = new SvelteMap<string, CirclePlacement | null>();
+  readonly #model = new DraftModel();
 
-  #groups = $state<readonly CircleDraftGroup[]>([]);
-  #channels = $state.raw<readonly CircleDraftChannel[]>([]);
+  readonly selection = new DraftSelection();
+  readonly overview = new DraftOverview(this.#model);
+  readonly review = new DraftReview(this.#model);
+
+  #undo = $state.raw<Option.Option<DraftUndoStep>>(Option.none());
   #dirty = $state(false);
-
-  readonly #groupKeys = $derived(HashSet.fromIterable(Array.map(this.#groups, ({ key }) => key)));
-  readonly #ownKeys = $derived(
-    HashSet.fromIterable(
-      Array.filterMap(this.#channels, ({ id }) =>
-        pipe(
-          Option.fromNullable(this.#assigned(id)),
-          Option.filter(({ kind }) => kind === "group"),
-          Option.map(({ key }) => key),
-        ),
-      ),
-    ),
-  );
-  readonly #channelsByKey = $derived(
-    Array.groupBy(this.#channels, (channel) => this.#keyOf(channel.id) ?? ""),
-  );
-  readonly #visibleGroups = $derived(
-    Array.filter(
-      this.#groups,
-      (group) => group.isGeneral || Record.has(this.#channelsByKey, group.key),
-    ),
-  );
-  readonly #included = $derived(
-    Array.filter(
-      this.#visibleGroups,
-      (group) => group.included && Record.has(this.#channelsByKey, group.key),
-    ),
-  );
-  readonly #skipped = $derived(
-    Array.filter(this.#channels, (channel) => this.#placementOf(channel.id) === null),
-  );
-  readonly #foldedByKey = $derived(
-    Array.groupBy(
-      Array.filter(this.#channels, ({ id }) => this.#placementOf(id)?.kind === "fold"),
-      ({ id }) => this.#placementOf(id)?.key ?? "",
-    ),
-  );
-  readonly #folds = $derived(
-    Array.flatMap(this.#groups, (group) =>
-      pipe(
-        Record.get(this.#foldedByKey, group.key),
-        Option.match({ onNone: () => [], onSome: Array.sort(CHANNEL_NAME_ORDER) }),
-        Array.map((channel): CircleFold => ({ channel, group })),
-      ),
-    ),
-  );
-  readonly #skippedByReason = $derived(
-    Array.filterMap(SKIP_REASON_ORDER, (reason) =>
-      pipe(
-        Array.filter(this.#skipped, (channel) => this.skipReasonOf(channel) === reason),
-        Option.liftPredicate(Array.isNonEmptyReadonlyArray),
-        Option.map((channels): SkippedChannelGroup => ({ reason, channels })),
-      ),
-    ),
-  );
-  readonly #valid = $derived(Array.every(this.#included, (group) => group.name.trim().length > 0));
 
   constructor(source: () => CirclesDraftSource) {
     $effect.pre(() => {
       const next = $state.snapshot(source());
 
-      untrack(() => this.#seed(next));
+      untrack(() => {
+        this.#model.sync(next, !this.#dirty);
+        if (!this.#dirty) this.#undo = Option.none();
+      });
     });
-  }
-
-  get groups() {
-    return this.#visibleGroups;
-  }
-
-  get included() {
-    return this.#included;
-  }
-
-  get skipped() {
-    return this.#skipped;
-  }
-
-  get folds() {
-    return this.#folds;
-  }
-
-  get skippedByReason() {
-    return this.#skippedByReason;
   }
 
   get dirty() {
     return this.#dirty;
   }
 
-  get valid() {
-    return this.#valid;
-  }
+  sharedPeople = (id: string, key: string) =>
+    Option.match(this.#model.channel(id), {
+      onNone: () => 0,
+      onSome: ({ memberSlackIds }) =>
+        sharedMemberCount(this.#model.statsOf(key).memberCounts, memberSlackIds),
+    });
 
-  get confirmation(): CirclesConfirmation {
-    const placements = Array.filterMap(this.#included, (group) =>
-      Option.map(Record.get(this.#channelsByKey, group.key), (channels) => ({
-        group,
-        channelIds: Array.map(channels, ({ id }) => id),
-      })),
-    );
-    const [, groups] = Array.mapAccum(
-      placements,
-      HashSet.empty<string>(),
-      (taken, { group, channelIds }): readonly [HashSet.HashSet<string>, ConfirmedGroup] => {
-        const name = group.name.trim();
-        const base = { groupId: group.groupId, name, emoji: group.emoji, channelIds };
+  canFold = (id: string, key: string) => {
+    const own = circleAt(key);
 
-        if (group.existingTeamId !== null) {
-          return [taken, { ...base, target: { _tag: "existing", teamId: group.existingTeamId } }];
-        }
-
-        const slug = uniqueSlug(name, taken);
-        const target = {
-          _tag: "create",
-          teamId: group.teamId,
-          teamMemberId: group.teamMemberId,
-          slug,
-          visibility: "public",
-        } as const;
-
-        return [HashSet.add(taken, slug), { ...base, target }];
-      },
-    );
-    const folds = pipe(
-      this.#folds,
-      Array.filter(({ group }) => group.included),
-      Array.map(({ channel, group }) => ({ channelId: channel.id, groupId: group.groupId })),
-    );
-    const placed = HashSet.fromIterable([
-      ...Array.flatMap(placements, ({ channelIds }) => channelIds),
-      ...Array.map(folds, ({ channelId }) => channelId),
-    ]);
-
-    return {
-      createdAt: Date.now(),
-      groups,
-      folds,
-      skippedChannelIds: pipe(
-        this.#channels,
-        Array.filter(({ id }) => !HashSet.has(placed, id)),
-        Array.map(({ id }) => id),
-      ),
-    };
-  }
-
-  channelsFor = (key: string) => this.#channelsByKey[key] ?? [];
-
-  memberCountFor = (key: string) =>
-    HashSet.size(
-      HashSet.fromIterable(
-        Array.flatMap(this.channelsFor(key), (channel) => channel.memberSlackIds),
-      ),
-    );
-
-  descriptionFor = (key: string) =>
-    pipe(
-      this.channelsFor(key),
-      Array.flatMap(({ purpose, topic }) => [purpose.trim(), topic.trim()]),
-      Array.findFirst((text) => text.length > 0),
-      Option.getOrNull,
-    );
-
-  skipReasonOf = (channel: CircleDraftChannel): ShownSkipReason =>
-    pipe(
-      Option.fromNullable(channel.groupId === null ? channel.skipReason : null),
-      Option.flatMap((reason) => Array.findFirst(SKIP_REASON_ORDER, (shown) => shown === reason)),
-      Option.getOrElse(() => "user" as const),
-    );
-
-  moveTargetsFor = (channelId: string) =>
-    Array.filter(this.#visibleGroups, (group) => group.key !== this.#keyOf(channelId));
-
-  foldTargetsFor = (channelId: string) =>
-    Array.filter(
-      this.#visibleGroups,
-      (group) =>
-        group.key !== this.#placementOf(channelId)?.key && HashSet.has(this.#ownKeys, group.key),
-    );
-
-  foldKeyFor = (channelId: string) => {
-    const placement = this.#assigned(channelId);
-    if (placement?.kind !== "group" || !this.#canFold({ channelId, key: placement.key })) {
-      return null;
-    }
-
-    return placement.key;
-  };
-
-  toggleInclude = (key: string) => {
-    this.#updateGroup(key, (group) =>
-      group.isGeneral ? group : { ...group, included: !group.included },
+    return (
+      Option.exists(this.#model.channel(id), ({ isGeneral }) => !isGeneral) &&
+      Option.isSome(this.#model.circle(key)) &&
+      this.#model.sizeOf(own) > (this.#model.isAt(id, own) ? 1 : 0)
     );
   };
+
+  moveChannels = (ids: Iterable<string>, key: string) =>
+    this.#edit(
+      () =>
+        Option.isSome(this.#model.circle(key)) && this.#model.relocate(ids, () => circleAt(key)),
+    );
+
+  foldChannel = (id: string, key: string) =>
+    this.#edit(() => this.canFold(id, key) && this.#model.relocate([id], () => foldAt(key)));
+
+  leaveInSlack = (ids: Iterable<string>) =>
+    this.#edit(() =>
+      this.#model.relocate(ids, ({ id }) => skippedAs(this.#model.proposedSkip(id))),
+    );
+
+  bringBack = (id: string, target?: string) =>
+    Option.match(this.#model.channel(id), {
+      onNone: () => false,
+      onSome: (channel) =>
+        target === undefined
+          ? this.#edit(() => this.#returnToBestFit(channel))
+          : this.moveChannels([id], target),
+    });
+
+  bringBackPeople = () => {
+    const { people } = this.review.suggestions;
+
+    return this.#edit(() =>
+      Array.reduce(people, false, (moved, channel) => this.#returnToBestFit(channel) || moved),
+    );
+  };
+
+  createCircle = (ids: Iterable<string>, name: string) => {
+    const channels = Array.filterMap(Array.fromIterable(ids), (id) => this.#model.channel(id));
+
+    if (!Array.isNonEmptyReadonlyArray(channels)) return Option.none();
+
+    const group = newCircleGroup(
+      name.trim() || suggestedCircleName(Array.headNonEmpty(channels).name),
+    );
+
+    this.#edit(() => this.#fill(group, channels));
+    return Option.some(group.key);
+  };
+
+  addCircle = ({ name, emoji, visibility }: NewCircleOptions) => {
+    const group = { ...newCircleGroup(name), emoji, visibility };
+
+    this.#edit(() => {
+      this.#model.setCircle(group);
+      return true;
+    });
+    return group.key;
+  };
+
+  removeCircle = (key: string) =>
+    this.#edit(() =>
+      pipe(
+        this.#model.circle(key),
+        Option.filter(({ isGeneral }) => !isGeneral),
+        Option.filter(
+          () => this.#model.sizeOf(circleAt(key)) + this.#model.sizeOf(foldAt(key)) === 0,
+        ),
+        Option.match({
+          onNone: () => false,
+          onSome: () => {
+            this.#model.deleteCircle(key);
+            return true;
+          },
+        }),
+      ),
+    );
+
+  placementInto = (id: string, key: string) =>
+    Option.exists(this.#model.placementOf(id), ({ kind }) => kind === "fold") &&
+    this.canFold(id, key)
+      ? foldAt(key)
+      : circleAt(key);
+
+  canPlaceInto = (ids: readonly string[], key: string) =>
+    this.#model.included(key) &&
+    Array.some(
+      ids,
+      (id) =>
+        Option.isSome(this.#model.channel(id)) &&
+        !this.#model.isAt(id, this.placementInto(id, key)),
+    );
+
+  placeInto = (ids: readonly string[], key: string) =>
+    this.#edit(
+      () =>
+        this.#model.included(key) &&
+        this.#model.relocate(ids, ({ id }) => this.placementInto(id, key)),
+    );
+
+  canFoldInPlace = (ids: readonly string[]) =>
+    Array.some(ids, (id) => Option.exists(this.#ownCircleOf(id), (key) => this.canFold(id, key)));
+
+  foldInPlace = (ids: readonly string[]) =>
+    this.#edit(() =>
+      Array.reduce(ids, false, (folded, id) =>
+        Option.match(this.#ownCircleOf(id), {
+          onNone: () => folded,
+          onSome: (key) =>
+            (this.canFold(id, key) && this.#model.relocate([id], () => foldAt(key))) || folded,
+        }),
+      ),
+    );
+
+  canLeave = (ids: readonly string[]) =>
+    Array.some(ids, (id) =>
+      pipe(
+        this.#model.placementOf(id),
+        Option.flatMap(circleKeyOf),
+        Option.exists(this.#model.included),
+      ),
+    );
+
+  mergeCircle = (fromKey: string, intoKey: string) =>
+    this.#edit(() => {
+      const mergeable =
+        fromKey !== intoKey &&
+        Option.exists(this.#model.circle(fromKey), ({ isGeneral }) => !isGeneral) &&
+        Option.isSome(this.#model.circle(intoKey));
+
+      if (!mergeable) return false;
+
+      this.#model.relocate(this.#model.idsIn(foldAt(fromKey)), () => foldAt(intoKey));
+      this.#model.relocate(this.#model.idsIn(circleAt(fromKey)), () => circleAt(intoKey));
+      this.#model.deleteCircle(fromKey);
+      return true;
+    });
+
+  setIncluded = (key: string, included: boolean) =>
+    this.#edit(() =>
+      pipe(
+        this.#model.circle(key),
+        Option.filter((group) => group.included !== included),
+        Option.filter((group) => included || !group.isGeneral),
+        Option.match({
+          onNone: () => false,
+          onSome: (group) => {
+            this.#model.setCircle({ ...group, included });
+            return true;
+          },
+        }),
+      ),
+    );
+
+  setVisibility = (key: string, visibility: CircleVisibility) =>
+    this.#edit(() =>
+      pipe(
+        this.#model.circle(key),
+        Option.filter((group) => group.origin === "user" && group.visibility !== visibility),
+        Option.match({
+          onNone: () => false,
+          onSome: (group) => {
+            this.#model.setCircle({ ...group, visibility });
+            return true;
+          },
+        }),
+      ),
+    );
 
   rename = (key: string, name: string) => {
-    this.#updateGroup(key, (group) =>
-      group.isGeneral ? group : { ...group, name: name.slice(0, CIRCLE_NAME_MAX_LENGTH) },
-    );
+    this.#updateCircle(key, (group) => ({ ...group, name: name.slice(0, CIRCLE_NAME_MAX_LENGTH) }));
   };
 
   setEmoji = (key: string, emoji: string) => {
-    this.#updateGroup(key, (group) => (group.isGeneral ? group : { ...group, emoji }));
+    this.#updateCircle(key, (group) => ({ ...group, emoji }));
   };
 
-  removeChannel = (channelId: string) => {
-    this.#dirty = true;
-    this.#assignment.set(channelId, null);
+  acceptSuggestions = () => {
+    const { inactive, feeds } = this.review.suggestions;
+
+    return this.#edit(() => {
+      const leftInactive = this.#model.relocate(
+        Array.map(inactive, ({ id }) => id),
+        () => skippedAs("inactive"),
+      );
+      const leftFeeds = this.#model.relocate(
+        Array.map(feeds, ({ id }) => id),
+        () => skippedAs("botFeed"),
+      );
+
+      return leftInactive || leftFeeds;
+    });
   };
 
-  moveChannel = (channelId: string, toKey: string) => {
-    if (!HashSet.has(this.#groupKeys, toKey)) return;
+  resetToProposal = () => {
+    const { marks } = this.review;
 
-    this.#dirty = true;
-    this.#assignment.set(channelId, { kind: "group", key: toKey });
+    return this.#edit(() => {
+      this.#model.restore(this.#model.proposal);
+      this.review.clearMarks();
+      return true;
+    }, Option.some(marks));
   };
 
-  foldInto = (channelId: string, key: string) => {
-    if (!this.#canFold({ channelId, key })) return;
-
-    this.#dirty = true;
-    this.#assignment.set(channelId, { kind: "fold", key });
-  };
-
-  includeAsOwn = (channelId: string) => {
-    const channel = Array.findFirst(this.#channels, ({ id }) => id === channelId);
-    if (Option.isNone(channel)) return;
-
-    const key = `${OWN_KEY_PREFIX}${channelId}`;
-    const exists = Array.some(this.#groups, (group) => group.key === key);
-
-    this.#dirty = true;
-    this.#groups = exists
-      ? Array.map(this.#groups, (group) =>
-          group.key === key ? { ...group, included: true } : group,
-        )
-      : Array.append(this.#groups, ownDraftGroup(channel.value));
-    this.#assignment.set(channelId, { kind: "group", key });
-  };
-
-  #assigned = (channelId: string) => {
-    const placement = this.#assignment.get(channelId) ?? null;
-
-    return placement !== null && HashSet.has(this.#groupKeys, placement.key) ? placement : null;
-  };
-
-  #placementOf = (channelId: string): CirclePlacement | null => {
-    const placement = this.#assigned(channelId);
-    if (placement?.kind === "fold" && !HashSet.has(this.#ownKeys, placement.key)) {
-      return { kind: "group", key: placement.key };
-    }
-
-    return placement;
-  };
-
-  #keyOf = (channelId: string) => {
-    const placement = this.#placementOf(channelId);
-
-    return placement?.kind === "group" ? placement.key : null;
-  };
-
-  #canFold = ({ channelId, key }: FoldOptions) =>
-    Array.some(this.#channels, ({ id, isGeneral }) => id === channelId && !isGeneral) &&
-    Array.some(this.#channels, ({ id }) => {
-      const placement = this.#assigned(id);
-
-      return id !== channelId && placement?.kind === "group" && placement.key === key;
+  undo = () =>
+    Option.match(this.#undo, {
+      onNone: () => false,
+      onSome: ({ state, marks }) => {
+        this.#model.restore(state);
+        Option.map(marks, this.review.restoreMarks);
+        this.#undo = Option.none();
+        return true;
+      },
     });
 
-  #updateGroup = (key: string, update: (group: CircleDraftGroup) => CircleDraftGroup) => {
-    this.#dirty = true;
-    this.#groups = Array.map(this.#groups, (group) => (group.key === key ? update(group) : group));
+  #fill = (group: CircleDraftGroup, channels: readonly CircleDraftChannel[]) => {
+    this.#model.setCircle(group);
+    return this.#model.relocate(
+      Array.map(channels, ({ id }) => id),
+      () => circleAt(group.key),
+    );
   };
 
-  #seed = ({ groups, channels }: CirclesDraftSource) => {
-    this.#channels = channels;
-    if (this.#dirty) return;
+  #ownCircleOf = (id: string) =>
+    pipe(
+      this.#model.placementOf(id),
+      Option.filter(({ kind }) => kind === "circle"),
+      Option.flatMap(circleKeyOf),
+      Option.filter(this.#model.included),
+    );
 
-    const previous = this.#groups;
+  #returnToBestFit = (channel: CircleDraftChannel) =>
+    Option.match(this.#bestFit(channel), {
+      onNone: () => this.#fill(newCircleGroup(suggestedCircleName(channel.name)), [channel]),
+      onSome: (placement) => this.#model.relocate([channel.id], () => placement),
+    });
 
-    this.#groups = Array.map(groups, (group) =>
-      draftGroup(
-        group,
-        Array.findFirst(previous, ({ key }) => key === group.id),
+  #bestFit = (channel: CircleDraftChannel) =>
+    pipe(
+      this.#model.proposedPlacement(channel.id),
+      Option.filter((placement) => Option.exists(circleKeyOf(placement), this.#model.included)),
+      Option.map((placement) =>
+        placement.kind === "fold" && !this.canFold(channel.id, placement.key)
+          ? circleAt(placement.key)
+          : placement,
+      ),
+      Option.orElse(() => this.#mostShared(channel)),
+      Option.orElse(() =>
+        pipe(
+          this.overview.general,
+          Option.orElse(() =>
+            Array.head(Array.filter(this.overview.circles, ({ included }) => included)),
+          ),
+          Option.map(({ key }) => circleAt(key)),
+        ),
       ),
     );
-    this.#assignment.clear();
-    for (const channel of channels) this.#assignment.set(channel.id, seedPlacement(channel));
+
+  #mostShared = (channel: CircleDraftChannel) =>
+    pipe(
+      this.overview.circles,
+      Array.filter(({ included, isGeneral }) => included && !isGeneral),
+      Array.map(
+        ({ key, channels }): CircleFit => ({
+          key,
+          size: channels.length,
+          shared: this.sharedPeople(channel.id, key),
+        }),
+      ),
+      Array.filter(({ shared }) => shared > 0),
+      Array.sort(FIT_ORDER),
+      Array.head,
+      Option.map(({ key }) => circleAt(key)),
+    );
+
+  #updateCircle = (key: string, update: (group: CircleDraftGroup) => CircleDraftGroup) => {
+    const group = Option.filter(this.#model.circle(key), ({ isGeneral }) => !isGeneral);
+
+    if (Option.isNone(group)) return;
+
+    this.#dirty = true;
+    this.#model.setCircle(update(group.value));
+    this.#undo = Option.map(this.#undo, (step) =>
+      pipe(
+        Option.fromNullable(step.state.circles.get(key)),
+        Option.match({
+          onNone: () => step,
+          onSome: (saved) => ({
+            ...step,
+            state: { ...step.state, circles: new Map(step.state.circles).set(key, update(saved)) },
+          }),
+        }),
+      ),
+    );
+  };
+
+  #edit = (change: () => boolean, marks: Option.Option<ReviewMarks> = Option.none()) => {
+    const state = this.#model.snapshot();
+
+    if (!change()) return false;
+
+    this.#undo = Option.some({ state, marks });
+    this.#dirty = true;
+    return true;
   };
 }

@@ -9,7 +9,7 @@ import { AiObservabilityDisabled, RedisClientService } from "@reintersect/effect
 import { UserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { Duration, Effect, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 
 const stub = vi.hoisted(() => ({ model: undefined as unknown }));
@@ -95,7 +95,6 @@ const extract = generateSubscriptionObject({
   reasoningEffort: "low",
   schema: MemoryExtractionWireSchema,
   spanName: "memory_extraction",
-  timeout: Duration.minutes(2),
   userId: "usr_1",
 });
 

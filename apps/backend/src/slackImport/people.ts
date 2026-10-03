@@ -1,5 +1,6 @@
 import type { Headers } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { SlackImportStateError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Either, HashMap, HashSet, Option, pipe } from "effect";
@@ -68,8 +69,28 @@ export const inviteSlackPeople = Effect.fn("slackImport.invitePeople")(function*
     ),
   );
 
+  const now = new Date(yield* Clock.currentTimeMillis);
+  const pendingInvitations = yield* db.invitation
+    .findMany({
+      where: {
+        organizationId: slackImport.organizationId,
+        email: { in: Array.map(toInvite, ({ email }) => email) },
+        status: "pending",
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, email: true },
+    })
+    .pipe(Effect.mapError(dbFailure("Failed to load the pending invitations")));
+  const pendingByEmail = HashMap.fromIterable(
+    Array.map(pendingInvitations, ({ email, id }) => [email, id] as const),
+  );
+
   const outcomes = yield* Effect.forEach(
-    Array.chunksOf(toInvite, SLACK_INVITE_CHUNK_SIZE),
+    Array.chunksOf(
+      Array.filter(toInvite, ({ email }) => !HashMap.has(pendingByEmail, email)),
+      SLACK_INVITE_CHUNK_SIZE,
+    ),
     (chunk) =>
       bulkInviteMembersCore({
         emails: Array.map(chunk, ({ email }) => email),
@@ -79,9 +100,12 @@ export const inviteSlackPeople = Effect.fn("slackImport.invitePeople")(function*
       }),
   );
 
-  const invitationByEmail = HashMap.fromIterable(
-    Array.flatMap(outcomes, ({ invitations }) =>
-      Array.map(invitations, ({ email, id }) => [email, id] as const),
+  const invitationByEmail = HashMap.union(
+    pendingByEmail,
+    HashMap.fromIterable(
+      Array.flatMap(outcomes, ({ invitations }) =>
+        Array.map(invitations, ({ email, id }) => [email, id] as const),
+      ),
     ),
   );
   const failureByEmail = HashMap.fromIterable(
@@ -103,25 +127,22 @@ export const inviteSlackPeople = Effect.fn("slackImport.invitePeople")(function*
     }),
   );
 
-  const now = new Date(yield* Clock.currentTimeMillis);
-
   yield* db
     .$transaction(
       Effect.gen(function* () {
-        yield* Effect.forEach(
-          invited,
-          ({ personId, invitationId }) =>
-            db.slackImportPerson.update({
-              where: { id: personId },
-              data: {
-                inviteDecision: "invite",
-                inviteStatus: "invited",
-                invitationId,
-                invitedAt: now,
-              },
-            }),
-          { discard: true },
-        );
+        yield* db.$executeRaw(Prisma.sql`
+          UPDATE "SlackImportPerson" AS p
+          SET "inviteDecision" = 'invite',
+            "inviteStatus" = 'invited',
+            "invitationId" = v.invitation_id,
+            "invitedAt" = ${now}::timestamp(3),
+            "updatedAt" = (now() AT TIME ZONE 'UTC')
+          FROM unnest(
+            ${Array.map(invited, ({ personId }) => personId)}::text[],
+            ${Array.map(invited, ({ invitationId }) => invitationId)}::text[]
+          ) AS v(person_id, invitation_id)
+          WHERE p."importId" = ${importId} AND p."id" = v.person_id
+        `);
 
         yield* db.slackImportPerson.updateMany({
           where: { id: { in: Array.map(failed, ({ personId }) => personId) } },

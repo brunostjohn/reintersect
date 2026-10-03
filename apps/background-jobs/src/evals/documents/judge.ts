@@ -5,7 +5,7 @@ import type {
   DocumentsJudgeResponse,
   DocumentsRunFixture,
 } from "#evals/documents/types";
-import { Array, Duration, Effect, Either, HashMap, Option, pipe, Ref, Schema } from "effect";
+import { Array, Effect, Either, HashMap, Option, pipe, Ref, Schema } from "effect";
 import { generateObject } from "#ai";
 import { withModelRetry } from "#ai/modelResilience";
 import { evalCorpusConcurrency } from "#evals/corpus";
@@ -32,8 +32,6 @@ import {
   memoryEvalModelUsage,
 } from "#evals/memory/runs/usage";
 import { makeEvalProgress } from "#evals/progress";
-
-const JUDGE_TIMEOUT = Duration.minutes(2);
 
 const JUDGE_MAX_OUTPUT_TOKENS = 6000;
 
@@ -107,7 +105,7 @@ const judgeFixture = Effect.fn("evals.documents.judgeFixture")(function* ({
         Ref.update(usages, Array.append(memoryEvalModelUsage(generated.usage, generated.costUsd))),
       ),
       Effect.retry(MEMORY_EVAL_MALFORMED_OUTPUT_RETRY),
-      withModelRetry({ timeout: JUDGE_TIMEOUT, schedule: MEMORY_EVAL_MODEL_RETRY }),
+      withModelRetry(MEMORY_EVAL_MODEL_RETRY),
       Effect.flatMap((generated) => {
         const issues = documentsJudgeIssues(fixture.gold, generated.value);
 

@@ -18,7 +18,7 @@ import { UserModelCredentialsProvider } from "#services/userModelCredentials/con
 
 export const createClaudeCode = Effect.fn("createClaudeCode")(function* (
   userId: string,
-  { runtime, timeouts, affinityKey, accountId }: CreateClaudeCodeOptions,
+  { runtime, affinityKey, accountId }: CreateClaudeCodeOptions,
 ) {
   const umc = yield* UserModelCredentialsProvider;
   const credentialsRuntime = yield* Effect.runtime<UserModelCredentialsProvider>();
@@ -47,6 +47,6 @@ export const createClaudeCode = Effect.fn("createClaudeCode")(function* (
   return createAnthropic({
     authToken: CLAUDE_CODE_PLACEHOLDER_TOKEN,
     baseURL: ANTHROPIC_BASE_URL,
-    fetch: createClaudeCodeFetch({ sendWithAccount, timeouts }) as FetchFunction,
+    fetch: createClaudeCodeFetch({ sendWithAccount }) as FetchFunction,
   });
 });

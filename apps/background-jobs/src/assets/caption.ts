@@ -18,14 +18,13 @@ export const captioningActive = Effect.all([captioningEnabled, inPlaywright]).pi
 
 const CAPTION_MAX_OUTPUT_TOKENS = 2048;
 
-const withCaptionRetry = withModelRetry({
-  timeout: "45 seconds",
-  schedule: makeModelRetrySchedule({
+const withCaptionRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: "1 second",
     delayCap: "8 seconds",
     totalBudget: "30 seconds",
   }),
-});
+);
 
 const CAPTION_INSTRUCTIONS = [
   "You describe images attached to messages so they can be searched later.",

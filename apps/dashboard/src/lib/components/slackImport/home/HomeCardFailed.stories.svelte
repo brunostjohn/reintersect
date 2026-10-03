@@ -23,6 +23,19 @@
   </div>
 </Story>
 
+<Story asChild name="Circles not created">
+  <div class="w-[560px]">
+    <HomeCardFailed
+      view={{ kind: "failed", stage: "circles", code: "internal", messages: 0 }}
+      needsReconnect={false}
+      retrying={false}
+      startingOver={false}
+      onRetry={noop}
+      onStartOver={noop}
+    />
+  </div>
+</Story>
+
 <Story asChild name="Unknown stage">
   <div class="w-[343px]">
     <HomeCardFailed

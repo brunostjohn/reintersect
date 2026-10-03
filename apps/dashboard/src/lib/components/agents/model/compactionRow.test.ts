@@ -1,11 +1,11 @@
 import type { ConversationEventRow } from "$lib/components/agents/model/eventsToChatMessages";
+import { MANUAL_COMPACTION_STALE_MS } from "@reintersect/database/browser";
 import { describe, expect, it } from "vitest";
 import {
   hasUncompactedHistory,
   isCompactionRowVisible,
   isLatestTurnCompacted,
   nextPendingCompactionExpiry,
-  PENDING_COMPACTION_VISIBILITY_MAX_MS,
   toCompactionRow,
 } from "$lib/components/agents/model/compactionRow";
 
@@ -18,7 +18,14 @@ const assistantEvent = (id: string) =>
 const compactionEvent = (id: string, data: unknown, actorId: string | null = null) =>
   ({
     id,
-    systemEvent: { id: `${id}-system`, kind: "compaction", actorId, data, createdAt: 1 },
+    systemEvent: {
+      id: `${id}-system`,
+      kind: "compaction",
+      actorId,
+      data,
+      createdAt: 1,
+      updatedAt: 2,
+    },
   }) as unknown as ConversationEventRow;
 
 describe("toCompactionRow", () => {
@@ -28,6 +35,12 @@ describe("toCompactionRow", () => {
     );
     expect(toCompactionRow(compactionEvent("c2", { status: "pending" }))?.manual).toBe(false);
     expect(toCompactionRow(userEvent("u1"))).toBeNull();
+  });
+
+  it("carries the last heartbeat apart from the start time", () => {
+    expect(toCompactionRow(compactionEvent("c1", { status: "pending" }, "member-1"))).toMatchObject(
+      { createdAt: 1, heartbeatAt: 2 },
+    );
   });
 });
 
@@ -97,49 +110,58 @@ describe("compaction marker spacing visibility", () => {
   const completed = toCompactionRow(
     compactionEvent("done", { status: "done", summary: "s", durationMs: 5400 }),
   );
+  const heartbeatExpiry = 2 + MANUAL_COMPACTION_STALE_MS;
 
   it("keeps completed markers compact regardless of the turn phase or elapsed time", () => {
     expect(isCompactionRowVisible({ row: completed, working: false, nowMs: 1_000_000 })).toBe(true);
     expect(isCompactionRowVisible({ row: completed, working: true, nowMs: 1_000_000 })).toBe(true);
   });
 
-  it("does not compact spacing for absent, stopped, or expired pending markers", () => {
+  it("does not compact spacing for absent, stopped, or stale pending markers", () => {
     expect(isCompactionRowVisible({ row: null, working: true, nowMs: 1 })).toBe(false);
     expect(isCompactionRowVisible({ row: undefined, working: true, nowMs: 1 })).toBe(false);
     expect(isCompactionRowVisible({ row: pending, working: false, nowMs: 1 })).toBe(false);
-    expect(
-      isCompactionRowVisible({
-        row: pending,
-        working: true,
-        nowMs: PENDING_COMPACTION_VISIBILITY_MAX_MS + 1,
-      }),
-    ).toBe(false);
+    expect(isCompactionRowVisible({ row: pending, working: true, nowMs: heartbeatExpiry })).toBe(
+      false,
+    );
   });
 
-  it("retains the full pending window and tolerates a future event timestamp", () => {
+  it("retains the pending marker until its heartbeat goes stale and tolerates a future heartbeat", () => {
     expect(
-      isCompactionRowVisible({
-        row: pending,
-        working: true,
-        nowMs: PENDING_COMPACTION_VISIBILITY_MAX_MS,
-      }),
+      isCompactionRowVisible({ row: pending, working: true, nowMs: heartbeatExpiry - 1 }),
     ).toBe(true);
     expect(isCompactionRowVisible({ row: pending, working: true, nowMs: 0 })).toBe(true);
+  });
+
+  it("keeps a long compaction visible while its heartbeat stays fresh", () => {
+    const longRunning = {
+      eventId: "long-running",
+      createdAt: 1,
+      heartbeatAt: 3 * MANUAL_COMPACTION_STALE_MS,
+      manual: false,
+      state: { status: "pending" as const },
+    };
+    const nowMs = 3 * MANUAL_COMPACTION_STALE_MS + 1000;
+
+    expect(isCompactionRowVisible({ row: longRunning, working: true, nowMs })).toBe(true);
+    expect(nextPendingCompactionExpiry({ rows: [longRunning], nowMs })).toBe(
+      longRunning.heartbeatAt + MANUAL_COMPACTION_STALE_MS,
+    );
   });
 
   it("schedules only future pending expirations and advances to the next marker", () => {
     const later = {
       eventId: "later",
-      createdAt: 501,
+      createdAt: 1,
+      heartbeatAt: 501,
       manual: false,
       state: { status: "pending" as const },
     };
     const rows = [null, completed, later, pending];
-    const pendingExpiry = PENDING_COMPACTION_VISIBILITY_MAX_MS + 1;
-    const laterExpiry = later.createdAt + PENDING_COMPACTION_VISIBILITY_MAX_MS;
+    const laterExpiry = later.heartbeatAt + MANUAL_COMPACTION_STALE_MS;
 
-    expect(nextPendingCompactionExpiry({ rows, nowMs: 1 })).toBe(pendingExpiry);
-    expect(nextPendingCompactionExpiry({ rows, nowMs: pendingExpiry })).toBe(laterExpiry);
+    expect(nextPendingCompactionExpiry({ rows, nowMs: 1 })).toBe(heartbeatExpiry);
+    expect(nextPendingCompactionExpiry({ rows, nowMs: heartbeatExpiry })).toBe(laterExpiry);
     expect(nextPendingCompactionExpiry({ rows, nowMs: laterExpiry })).toBeNull();
     expect(nextPendingCompactionExpiry({ rows: [], nowMs: 1 })).toBeNull();
   });

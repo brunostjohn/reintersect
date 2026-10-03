@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { captureException } from "@sentry/bun";
-import { Effect, Layer } from "effect";
+import { Array, Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 
@@ -26,9 +26,24 @@ const FailingRedisLayer = Layer.effect(
 ).pipe(Layer.provide(RedisTestLayer));
 
 describe("invalidateMeilisearchTokens", () => {
+  it.effect("evicts each named member's cached token and keeps everyone else's", () =>
+    Effect.gen(function* () {
+      const keys = Array.map(["member-one", "member-two", "member-three"], meilisearchTokenKey);
+
+      yield* runRedisCommand((redis) =>
+        redis.mset(...Array.flatMap(keys, (key) => [key, "cached-token"])),
+      );
+      yield* invalidateMeilisearchTokens(["member-one", "member-two", "member-one"]);
+
+      const cached = yield* runRedisCommand((redis) => redis.mget(...keys));
+
+      expect(cached).toEqual([null, null, "cached-token"]);
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
   it.effect("reports Redis failures without failing the membership workflow", () =>
     Effect.gen(function* () {
-      yield* invalidateMeilisearchTokens(["member-one", "member-two"]);
+      yield* invalidateMeilisearchTokens(["member-one", "member-two", "member-one"]);
 
       expect(captureException).toHaveBeenCalledWith(redisFailure, {
         extra: { tokenCount: 2 },

@@ -1,9 +1,17 @@
 import type { ConfirmSlackCirclesArgsSchema } from "@reintersect/zero/mutations";
+import type { Pace } from "./pace.svelte";
 import type { SlackWorld } from "./slackWorld.svelte";
-import { Array, HashSet, Option } from "effect";
-import { GENERAL_TEAM_ID } from "./slackRows";
+import { provenInactive } from "@reintersect/zero/mutations";
+import { Array, HashSet, Match, Option } from "effect";
+import { GENERAL_TEAM_ID, STORY_MEMBER_ID } from "./slackRows";
 
 type ConfirmCirclesArgs = typeof ConfirmSlackCirclesArgsSchema.Encoded;
+
+type CircleTarget = ConfirmCirclesArgs["groups"][number]["target"];
+
+const CIRCLES_QUEUED_MS = 300;
+
+const CIRCLES_CREATING_MS = 1600;
 
 const slugFor = (name: string, taken: HashSet.HashSet<string>) => {
   const base =
@@ -18,6 +26,16 @@ const slugFor = (name: string, taken: HashSet.HashSet<string>) => {
   );
 };
 
+const targetColumns = Match.type<CircleTarget>().pipe(
+  Match.tag("existing", ({ teamId }) => ({ teamId, createSlug: null, createVisibility: null })),
+  Match.tag("create", ({ slug, visibility }) => ({
+    teamId: null,
+    createSlug: slug,
+    createVisibility: visibility,
+  })),
+  Match.exhaustive,
+);
+
 export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs) => {
   const { fields } = slack;
 
@@ -29,24 +47,12 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
   }
 
   const confirmedIds = HashSet.fromIterable(Array.map(args.groups, ({ groupId }) => groupId));
+  const activityWindow = { nowMs: args.createdAt, windowDays: fields.windowDays };
 
-  for (const group of args.groups) {
-    if (group.target._tag === "create") {
-      const taken = HashSet.fromIterable(Array.map(slack.circles, (circle) => circle.slug));
-
-      slack.circles.push({
-        id: group.target.teamId,
-        slug: slugFor(group.target.slug, taken),
-        name: group.name,
-        emoji: group.emoji,
-      });
-    }
-  }
-
-  const confirmed = Array.map(args.groups, (group, position) => {
-    const existing = Array.findFirst(slack.groups, (candidate) => candidate.id === group.groupId);
+  slack.groups = Array.map(args.groups, ({ groupId, name, emoji, target }, position) => {
+    const existing = Array.findFirst(slack.groups, (candidate) => candidate.id === groupId);
     const base = Option.getOrElse(existing, () => ({
-      id: group.groupId,
+      id: groupId,
       importId: args.importId,
       isGeneral: false,
       proposedReason: null,
@@ -56,16 +62,14 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
 
     return {
       ...base,
-      name: group.name,
-      emoji: group.emoji,
+      name,
+      emoji,
       position,
       confirmed: true,
-      teamId: group.target.teamId,
+      ...targetColumns(target),
       updatedAt: args.createdAt,
     };
   });
-
-  slack.groups = confirmed;
 
   for (const channel of slack.channels) {
     const fold = Array.findFirst(args.folds, ({ channelId }) => channelId === channel.id);
@@ -82,7 +86,15 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
             Object.assign(channel, {
               groupId: null,
               decision: "skip",
-              skipReason: channel.skipReason ?? "user",
+              skipReason: Match.value(channel.skipReason).pipe(
+                Match.when(Match.is("archived", "empty"), (proposed) => proposed),
+                Match.when(
+                  () => provenInactive(channel, activityWindow),
+                  () => "inactive" as const,
+                ),
+                Match.when("botFeed", () => "botFeed" as const),
+                Match.orElse(() => "user" as const),
+              ),
             }),
           onSome: (group) =>
             Object.assign(channel, {
@@ -94,7 +106,48 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
     });
   }
 
-  slack.patch({ circlesConfirmedAt: args.createdAt, wizardStep: "people" });
+  slack.patch({
+    circlesConfirmedAt: args.createdAt,
+    circlesConfirmedByMemberId: STORY_MEMBER_ID,
+    circlesStatus: "queued",
+    wizardStep: "people",
+  });
+};
+
+export const createConfirmedCircles = (slack: SlackWorld) => {
+  for (const group of slack.groups) {
+    if (group.confirmed && group.teamId === null && group.createSlug !== null) {
+      const taken = HashSet.fromIterable(Array.map(slack.circles, ({ slug }) => slug));
+      const teamId = slack.ids.make("team");
+
+      slack.circles.push({
+        id: teamId,
+        slug: slugFor(group.createSlug, taken),
+        name: group.name,
+        emoji: group.emoji,
+      });
+      Object.assign(group, { teamId, updatedAt: Date.now() });
+    }
+  }
+
+  slack.patch({ circlesStatus: "completed" });
+};
+
+const failCircleCreation = (slack: SlackWorld) => {
+  slack.circlesFailuresLeft -= 1;
+  slack.patch({
+    status: "failed",
+    failedStage: "circles",
+    failureCode: "internal",
+    circlesStatus: "failed",
+  });
+};
+
+export const startCircleCreation = (slack: SlackWorld, pace: Pace) => {
+  pace.after(CIRCLES_QUEUED_MS, () => slack.patch({ circlesStatus: "running" }));
+  pace.after(CIRCLES_QUEUED_MS + CIRCLES_CREATING_MS, () =>
+    slack.circlesFailuresLeft > 0 ? failCircleCreation(slack) : createConfirmedCircles(slack),
+  );
 };
 
 export const acceptProposal = (slack: SlackWorld) => {
@@ -110,13 +163,7 @@ export const acceptProposal = (slack: SlackWorld) => {
     const target =
       group.teamId === GENERAL_TEAM_ID
         ? { _tag: "existing" as const, teamId: GENERAL_TEAM_ID }
-        : {
-            _tag: "create" as const,
-            teamId: slack.ids.make("team"),
-            teamMemberId: slack.ids.make("teammember"),
-            slug: group.name,
-            visibility: "public" as const,
-          };
+        : { _tag: "create" as const, slug: group.name, visibility: "public" as const };
 
     return Array.isNonEmptyReadonlyArray(channelIds)
       ? Option.some({ groupId: group.id, name: group.name, emoji: group.emoji, channelIds, target })
@@ -144,4 +191,5 @@ export const acceptProposal = (slack: SlackWorld) => {
       HashSet.has(placed, channel.id) ? Option.none() : Option.some(channel.id),
     ),
   });
+  createConfirmedCircles(slack);
 };

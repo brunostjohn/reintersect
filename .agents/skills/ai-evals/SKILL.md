@@ -47,6 +47,8 @@ infrastructure failure, not model quality.
 | Run memory commands or change memory fixtures, scorers, or the memory judge | `references/memory-commands-and-fixtures.md` |
 | Run links commands or change unfurl or context fixtures, context scorers, or the link context judge | `references/links-commands-and-fixtures.md` |
 | Run circle-agent routing commands or change its fixtures, simulated tools or scorers | `references/circle-agent-commands-and-fixtures.md` |
+| Run the Slack grouping or title evals | `references/eval-cli.md` (Slack grouping and titles) |
+| Choose a model per pipeline stage | [Model bake-off](#model-bake-off) below |
 
 For an unlisted AI task, start with `references/optimization-playbook.md` and
 `references/eval-plan-template.md`. If a route proves wrong, stop and switch to the reference for
@@ -65,6 +67,23 @@ the actual output boundary; do not mix metrics from different task shapes.
   scoping, navigation, and side effects belong in deterministic tests.
 - Keep raw traces, private conversations, and exploratory outputs out of Git. Retain compact,
   non-sensitive metadata and summaries only when they justify a meaningful baseline.
+
+## Model bake-off
+
+Choose a model for each stage of a multi-stage pipeline this way. The Slack circle grouping eval
+(`pnpm evals slack grouping`) is the reference:
+
+1. Measure on the current synthetic corpus (`SLACK_GROUPING_CORPUS_VERSION`): generated
+   workspaces at 120, 400, 905 and 2000 channels with gold labels and no customer data.
+2. Run each candidate for one stage while every other stage stays at its current default, for the
+   same sizes, seeds, reveal, sweep budget and probe settings. Compare artifacts with
+   `pnpm evals slack grouping compare`.
+3. Per stage, pick the fastest option within 2 points of the best F1 or judge score whose run
+   passes every gate.
+4. Record the decision and its numbers in
+   `apps/background-jobs/src/evals/slack/baselines/README.md`, then set the winning `Config`
+   defaults in `apps/background-jobs/src/slackImport/grouping/config.ts`.
+5. Pin any model judge to `openai/gpt-5.6-sol` at low reasoning. Never use Sonnet as a judge.
 
 ## Handoff
 

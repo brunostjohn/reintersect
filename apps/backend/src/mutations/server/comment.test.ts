@@ -1261,7 +1261,7 @@ describe("[zero.server] comment.create — circle agent", () => {
               repliesToId: id,
             },
             idempotencyKey: `circle-agent-reply-${id}`,
-            options: { attempts: 2, backoff: { type: "exponential", delay: 5000 } },
+            options: { attempts: 2, backoff: { type: "exponential", delay: 5000, jitter: 0.2 } },
           },
         ]);
         expect(hints).toEqual([]);

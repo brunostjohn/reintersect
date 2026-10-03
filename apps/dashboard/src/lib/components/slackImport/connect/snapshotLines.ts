@@ -3,7 +3,7 @@ import type { ConnectView } from "$lib/components/slackImport/types";
 import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
 
-export type SnapshotLineKey = "channels" | "people" | "circles";
+export type SnapshotLineKey = "channels" | "people" | "activity" | "circles";
 
 export interface SnapshotLine {
   readonly key: SnapshotLineKey;
@@ -13,10 +13,30 @@ export interface SnapshotLine {
 
 export type SnapshotProgress = Pick<
   Extract<ConnectView, { kind: "working" }>,
-  "channelCount" | "personCount" | "proposalStatus"
+  "channelCount" | "personCount" | "proposalStatus" | "source" | "activitySwept"
 >;
 
 const PROPOSING_STATUSES: ReadonlyArray<SnapshotProgress["proposalStatus"]> = ["queued", "running"];
+
+const activityLine = ({
+  channelCount,
+  personCount,
+  proposalStatus,
+  activitySwept,
+}: SnapshotProgress): SnapshotLine => {
+  if (activitySwept || proposalStatus !== "idle") {
+    return { key: "activity", status: "done", text: m.slack_import_snapshot_activity_checked() };
+  }
+  if (channelCount > 0 && personCount > 0) {
+    return {
+      key: "activity",
+      status: "pending",
+      text: m.slack_import_snapshot_activity_checking(),
+    };
+  }
+
+  return { key: "activity", status: "todo", text: m.slack_import_snapshot_activity_waiting() };
+};
 
 const circlesLine = ({ channelCount, proposalStatus }: SnapshotProgress): SnapshotLine => {
   if (proposalStatus === "completed") {
@@ -48,5 +68,6 @@ export const snapshotLines = (progress: SnapshotProgress): ReadonlyArray<Snapsho
         text: m.slack_import_count_people({ count: progress.personCount }),
       }
     : { key: "people", status: "pending", text: m.slack_import_snapshot_reading_people() },
+  ...(progress.source === "oauth" ? [activityLine(progress)] : []),
   circlesLine(progress),
 ];

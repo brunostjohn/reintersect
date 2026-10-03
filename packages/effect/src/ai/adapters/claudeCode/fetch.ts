@@ -2,17 +2,11 @@ import type {
   ClaudeCodeFetch,
   ClaudeCodeRequestContext,
   ClaudeCodeSendWithAccount,
-  ClaudeCodeTimeouts,
 } from "#ai/adapters/claudeCode/types";
-import { Duration, Option, Predicate } from "effect";
+import { Option, Predicate } from "effect";
 import { patchClaudeCodeCch } from "#ai/adapters/claudeCode/checksum";
 import { applyCloaking } from "#ai/adapters/claudeCode/cloaking";
-import {
-  ANTHROPIC_API_ORIGIN,
-  ANTHROPIC_MESSAGES_PATH,
-  MESSAGES_TIMEOUT,
-  STREAM_TIMEOUT,
-} from "#ai/adapters/claudeCode/constants";
+import { ANTHROPIC_API_ORIGIN, ANTHROPIC_MESSAGES_PATH } from "#ai/adapters/claudeCode/constants";
 import { buildHeaders } from "#ai/adapters/claudeCode/headers";
 import { applyThinkingDisplay } from "#ai/adapters/claudeCode/thinkingDisplay";
 import { isJsonObject } from "#ai/adapters/claudeCode/utils";
@@ -20,7 +14,6 @@ import { isJsonObject } from "#ai/adapters/claudeCode/utils";
 export interface ClaudeCodeFetchOptions {
   fetchImplementation?: ClaudeCodeFetch;
   sendWithAccount: ClaudeCodeSendWithAccount;
-  timeouts?: ClaudeCodeTimeouts;
 }
 
 const readMessagesBody = async (request: Request) => {
@@ -38,11 +31,7 @@ const accountHeaders = (request: Request, { account, sessionId }: ClaudeCodeRequ
   buildHeaders({ accessToken: account.accessToken, headers: request.headers, sessionId });
 
 export const createClaudeCodeFetch =
-  ({
-    fetchImplementation = globalThis.fetch,
-    sendWithAccount,
-    timeouts = {},
-  }: ClaudeCodeFetchOptions) =>
+  ({ fetchImplementation = globalThis.fetch, sendWithAccount }: ClaudeCodeFetchOptions) =>
   async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -63,10 +52,6 @@ export const createClaudeCodeFetch =
     }
 
     const body = await readMessagesBody(request);
-    const timeout =
-      body.stream === true
-        ? (timeouts.streamMessages ?? STREAM_TIMEOUT)
-        : (timeouts.messages ?? MESSAGES_TIMEOUT);
 
     return sendWithAccount({
       url: request.url,
@@ -86,10 +71,7 @@ export const createClaudeCodeFetch =
               ),
             ),
             headers: accountHeaders(request, context),
-            signal: AbortSignal.any([
-              request.signal,
-              AbortSignal.timeout(Duration.toMillis(timeout)),
-            ]),
+            signal: request.signal,
           }),
         ),
     });

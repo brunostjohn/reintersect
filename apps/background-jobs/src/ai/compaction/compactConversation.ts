@@ -11,7 +11,6 @@ import { eventsToModelMessages } from "#ai/eventsToModelMessages";
 import { abandonReasonOf } from "./abandonReason";
 import { deleteStalePendingCompactions, latestCompactionCheckpoint } from "./checkpoint";
 import { estimateContextTokens } from "./estimate";
-import { COMPACTION_SUMMARIZE_TIMEOUT } from "./maybeCompact";
 import { abandonCompactionEvent, completeCompactionEvent } from "./persistEvent";
 import { hasUnansweredToolCall } from "./unansweredToolCalls";
 
@@ -165,7 +164,6 @@ export const compactConversation = Effect.fn("ai.compaction.compactConversation"
   };
 
   const summary = yield* options.summarize(modelMessages).pipe(
-    Effect.timeout(COMPACTION_SUMMARIZE_TIMEOUT),
     Effect.map((text): CompactionAttempt => Either.right(redactSecrets(text, sensitiveValues))),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Manual context compaction failed", { cause, chatId }).pipe(

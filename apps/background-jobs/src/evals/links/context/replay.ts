@@ -24,7 +24,6 @@ import {
 import {
   ReferenceContextGeneration,
   ReferenceContextGenerationError,
-  ReferenceContextTimeoutError,
 } from "#referenceContext/generate";
 import { decideReferenceContext } from "#referenceContext/pipeline";
 
@@ -62,10 +61,7 @@ const savedGeneration = (stored: StoredContextResult) =>
   ReferenceContextGeneration.make({
     generate: () =>
       Option.match(Option.fromNullable(stored.wire), {
-        onNone: () =>
-          stored.reason === "timeout"
-            ? Effect.fail(new ReferenceContextTimeoutError())
-            : Effect.fail(new ReferenceContextGenerationError()),
+        onNone: () => Effect.fail(new ReferenceContextGenerationError()),
         onSome: (output) =>
           Effect.succeed({ costUsd: stored.usage.costUsd, model: stored.model ?? "", output }),
       }),

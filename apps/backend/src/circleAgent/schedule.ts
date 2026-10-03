@@ -10,7 +10,7 @@ import { circleAgentEnabled } from "#circleAgent/flag";
 
 const CIRCLE_AGENT_TURN_RETRY = {
   attempts: 2,
-  backoff: { type: "exponential", delay: Duration.toMillis(Duration.seconds(5)) },
+  backoff: { type: "exponential", delay: Duration.toMillis(Duration.seconds(5)), jitter: 0.2 },
 } as const;
 
 export const scheduleCircleAgentTurn = Effect.fn("circleAgent.scheduleTurn")(function* (

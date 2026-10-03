@@ -43,7 +43,11 @@ const toSnapshotPerson = (user: SlackExportUser): SnapshotPerson => {
     title: profile?.title ?? "",
     email: profile?.email ? profile.email.trim().toLowerCase() : null,
     avatarUrl: profile?.image_192 ?? profile?.image_72 ?? profile?.image_512 ?? null,
-    isBot: Boolean(user.is_bot) || Boolean(user.is_app_user) || user.id === "USLACKBOT",
+    isBot:
+      Boolean(user.is_bot) ||
+      Boolean(user.is_workflow_bot) ||
+      Boolean(profile?.bot_id) ||
+      user.id === "USLACKBOT",
     isDeleted: user.deleted ?? false,
     isGuest: Boolean(user.is_restricted) || Boolean(user.is_ultra_restricted),
     isAdmin: Boolean(user.is_admin) || Boolean(user.is_owner),

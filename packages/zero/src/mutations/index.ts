@@ -171,7 +171,18 @@ import {
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
 import { searchesClientMutators } from "#mutations/searches";
-import { ConfirmSlackCirclesArgsSchema, slackImportClientMutators } from "#mutations/slackImport";
+import {
+  ConfirmSlackCirclesArgsSchema,
+  disprovenBotFeed,
+  provenBotFeed,
+  provenInactive,
+  SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
+  SLACK_BOT_FEED_MIN_BOT_SHARE,
+  SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
+  SLACK_IMPORT_FOLDS_MAX,
+  SLACK_IMPORT_GROUPS_MAX,
+  slackImportClientMutators,
+} from "#mutations/slackImport";
 import {
   CircleDescriptionSchema,
   freeCircleSlug,
@@ -327,6 +338,7 @@ export {
   DismissPostLinkArgsSchema,
   DismissPostResourceArgsSchema,
   decisionClientMutators,
+  disprovenBotFeed,
   EnqueueCompactionArgsSchema,
   EnqueueMessageArgsSchema,
   ExecutePostArgsSchema,
@@ -390,6 +402,8 @@ export {
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,
+  provenBotFeed,
+  provenInactive,
   type ReimportedConnectorLink,
   RejectClientToolArgsSchema,
   RemoveDecisionArgsSchema,
@@ -418,6 +432,11 @@ export {
   SetupItemSlugSchema,
   SetWorkspaceCallSettingArgsSchema,
   ShareCallRecapArgsSchema,
+  SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
+  SLACK_BOT_FEED_MIN_BOT_SHARE,
+  SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
+  SLACK_IMPORT_FOLDS_MAX,
+  SLACK_IMPORT_GROUPS_MAX,
   StartGenerationArgsSchema,
   SteerGenerationArgsSchema,
   StoredJsonValue,

@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { UserModelCredentialsTestLayer } from "@reintersect/effect/test";
-import { Duration, Effect, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 
 const captured = vi.hoisted(() => ({
@@ -37,7 +37,6 @@ const { normalizeResponsesBody } = await import("@reintersect/effect/ai");
 const { subscriptionAdapter } = await import("./adapter");
 
 const INSTRUCTIONS = "Extract the memories from this conversation.";
-const TIMEOUT = Duration.minutes(2);
 
 const CLAUDE_MODEL: ModelDetails = {
   provider: "AnthropicClaudeCode",
@@ -63,18 +62,16 @@ const RuntimeStub = Layer.mergeAll(
 );
 
 describe("subscriptionAdapter", () => {
-  it.effect("asks Claude Code for native structured output within the call timeout", () =>
+  it.effect("asks Claude Code for native structured output", () =>
     Effect.gen(function* () {
       const settings = yield* subscriptionAdapter({
         instructions: INSTRUCTIONS,
         model: CLAUDE_MODEL,
         modelProvider: ModelProvider.AnthropicClaudeCode,
         reasoningEffort: "low",
-        timeout: TIMEOUT,
         userId: "usr_1",
       });
 
-      expect(captured.claudeCode?.timeouts).toStrictEqual({ messages: TIMEOUT });
       expect(settings.providerOptions.anthropic).toStrictEqual({
         structuredOutputMode: "outputFormat",
       });
@@ -92,7 +89,6 @@ describe("subscriptionAdapter", () => {
         model: CLAUDE_MODEL,
         modelProvider: ModelProvider.AnthropicClaudeCode,
         reasoningEffort: "max",
-        timeout: TIMEOUT,
         userId: "usr_1",
       });
 
@@ -113,7 +109,6 @@ describe("subscriptionAdapter", () => {
         model: CODEX_MODEL,
         modelProvider: ModelProvider.OpenAICodex,
         reasoningEffort: "max",
-        timeout: TIMEOUT,
         userId: "usr_1",
       });
 

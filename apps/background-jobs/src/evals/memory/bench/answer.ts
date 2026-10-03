@@ -21,8 +21,6 @@ import { memoryEvalModelUsage } from "#evals/memory/runs/usage";
 
 const DEFAULT_MEMORY_BENCH_ANSWER_MODEL = "openai/gpt-5.6-luna";
 
-const ANSWER_TIMEOUT = Duration.minutes(2);
-
 const answerModel = Config.string("AI_MEMORY_BENCH_ANSWER_MODEL").pipe(
   Config.withDefault(DEFAULT_MEMORY_BENCH_ANSWER_MODEL),
 );
@@ -83,7 +81,7 @@ export const answerMemoryBenchQuestion = Effect.fn("evals.memory.bench.answer")(
       prompt,
       reasoningEffort,
       observability: answerObservability({ benchmark, reasoningEffort }),
-    }).pipe(withModelRetry({ timeout: ANSWER_TIMEOUT, schedule: MEMORY_EVAL_MODEL_RETRY })),
+    }).pipe(withModelRetry(MEMORY_EVAL_MODEL_RETRY)),
   );
 
   return {

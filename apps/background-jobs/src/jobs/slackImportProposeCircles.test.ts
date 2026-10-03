@@ -1,79 +1,238 @@
+import type { ScheduleSlackProbeOptions } from "#slackImport/types";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
-import { AiObservabilityDisabled } from "@reintersect/effect/services";
+import { type PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
+import {
+  AgentEnvironmentEncryption,
+  AiObservabilityDisabled,
+  Slack,
+  TypeSafe,
+} from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
-import { CIRCLE_PROPOSAL_PROMPT_VERSION } from "@reintersect/slack-export/proposal";
-import { BRUNO_TEAM_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Cause, Effect, Fiber, Layer, Option, TestClock } from "effect";
+import { GROUPING_PROMPT_VERSION } from "@reintersect/slack-export/grouping";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
+  createAllDbsLayer,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
+import { Array, Cause, Duration, Effect, Exit, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
+import { AddJobError } from "#exports/errors/index";
 import { SlackImportProposeCircles } from "#jobs/slackImportProposeCircles";
+import { SLACK_GROUPING_NAMING_DEFAULT_MODEL } from "#slackImport/grouping/config";
+import {
+  SlackImportScheduling,
+  SlackImportSchedulingRecorder,
+  SlackImportSchedulingTest,
+} from "#slackImport/scheduling";
 
 const IMPORT_ID = "slack-import-proposal";
 
-const model = vi.hoisted(() => ({
-  mode: "success" as "success" | "folds" | "invalid" | "hang",
-  calls: [] as Array<{ readonly prompt: string; readonly observability: unknown }>,
+const fake = vi.hoisted(() => ({
+  naming: "success" as "success" | "fail",
+  escalation: "stub" as "stub" | "unreachable",
+  evidenceReady: true,
+  evidenceCalls: 0,
+  groupWriteFailures: 0,
+  probeScheduleFailures: 0,
+  communityHeader: /^#(\d+) \(\d+ channels\)[^\n]*\n([^|\n]+)/gm,
+  streamCalls: [] as Array<{ readonly prompt: string; readonly schemaName: string }>,
+  embeddingCalls: 0,
+  escalationCalls: 0,
 }));
 
-vi.mock("#ai", async () => {
-  const { Effect: EffectRuntime } = await import("effect");
+vi.mock("#ai/streamObject", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#ai/streamObject")>();
+  const { Array: Arr, Effect: EffectRuntime } = await import("effect");
+
+  const namedCircles = (prompt: string) =>
+    Arr.map(Arr.fromIterable(prompt.matchAll(fake.communityHeader)), ([, id, firstChannel]) => ({
+      communityId: globalThis.Number(id),
+      name: `Team ${firstChannel.trim().split("-")[0]}`,
+      emoji: "🙂",
+      description: `Work around ${firstChannel.trim()}`,
+      kind: "team" as const,
+      coherent: true,
+    }));
 
   return {
-    generateObject: ({
-      prompt,
-      observability,
-    }: {
-      readonly prompt: string;
-      readonly observability: unknown;
-    }) =>
+    ...actual,
+    streamObject: (call: (typeof fake.streamCalls)[number]) =>
       EffectRuntime.suspend(() => {
-        model.calls.push({ prompt, observability });
+        fake.streamCalls.push(call);
 
-        if (model.mode === "invalid") {
-          return EffectRuntime.fail({ _tag: "MalformedOutput", message: "Expected groups" });
+        if (fake.naming === "fail") {
+          return EffectRuntime.fail(
+            new actual.StreamObjectError({ reason: "malformed", message: "Expected circles" }),
+          );
         }
 
-        if (model.mode === "hang") return EffectRuntime.never;
-
-        return EffectRuntime.succeed({
-          value: {
-            groups: [
-              {
-                name: "Incidents",
-                emoji: "🚨",
-                channelIds: ["C2", "C3"],
-                reason: "Both channels track production incidents.",
-              },
-              { name: "Engineering", emoji: "🛠️", channelIds: ["C4", "C404"], reason: "" },
-              { name: "Social", emoji: "🎉", channelIds: ["C5"], reason: "Off-topic chat." },
-            ],
-            folds:
-              model.mode === "folds"
-                ? [{ channelId: "C3", into: "Engineering", reason: "One API outage." }]
-                : [],
-            skipped: [],
-          },
-          usage: {},
-          costUsd: 0.012,
-        });
+        return EffectRuntime.succeed(
+          call.schemaName === "circle_naming"
+            ? { value: { circles: namedCircles(call.prompt) }, usage: {}, costUsd: 0.01 }
+            : { value: { merges: [], renames: [] }, usage: {}, costUsd: 0.02 },
+        );
       }),
   };
 });
 
-const testLayer = Layer.mergeAll(
-  createAllDbsLayer({ seed: true }),
-  AiObservabilityDisabled,
-  Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
+vi.mock("#ai/embeddings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#ai/embeddings")>();
+  const { Effect: EffectRuntime } = await import("effect");
+
+  const vectorFor = (text: string) => {
+    if (text.startsWith("eng")) return [1, 0.1, 0, 0];
+    if (text.startsWith("sales")) return [0.1, 1, 0, 0];
+    if (text.startsWith("design")) return [0, 0, 0, 1];
+
+    return [0, 0, 1, 0];
+  };
+
+  return {
+    ...actual,
+    embedTexts: (options: { readonly model: string; readonly texts: ReadonlyArray<string> }) =>
+      EffectRuntime.sync(() => {
+        fake.embeddingCalls += 1;
+
+        return {
+          vectors: options.texts.map(vectorFor),
+          model: options.model,
+          inputTokens: 0,
+          costUsd: null,
+        };
+      }),
+  };
+});
+
+vi.mock("#ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#ai")>();
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return {
+    ...actual,
+    generateObject: () =>
+      EffectRuntime.fail({ _tag: "MalformedOutput", message: "Escalation model unreachable" }),
+  };
+});
+
+vi.mock("#slackImport/grouping/escalation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#slackImport/grouping/escalation")>();
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return {
+    ...actual,
+    runEscalation: (options: Parameters<typeof actual.runEscalation>[0]) =>
+      EffectRuntime.suspend(() => {
+        fake.escalationCalls += 1;
+
+        return fake.escalation === "unreachable"
+          ? actual.runEscalation(options)
+          : EffectRuntime.succeed({ classifier: "llm" as const, answers: [], costUsd: 0.004 });
+      }),
+  };
+});
+
+vi.mock("#slackImport/activitySweep", async () => {
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return {
+    ensureActivityEvidence: () =>
+      EffectRuntime.sync(() => {
+        fake.evidenceCalls += 1;
+
+        return fake.evidenceReady;
+      }),
+  };
+});
+
+const FlakyPrismaClient = Layer.effect(
+  PrismaClientService,
+  Effect.map(
+    PrismaClientService,
+    (client) =>
+      client.$extends({
+        query: {
+          slackImportGroup: {
+            createMany: ({ args, query }) => {
+              if (fake.groupWriteFailures === 0) return query(args);
+
+              fake.groupWriteFailures -= 1;
+
+              return Promise.reject(new Error("database unavailable"));
+            },
+          },
+        },
+      }) as unknown as PrismaClient,
+  ),
 );
 
-const channel = (slackChannelId: string, name: string) => ({
+const FlakyProbeScheduling = Layer.effect(
+  SlackImportScheduling,
+  Effect.map(SlackImportScheduling, (scheduling) => ({
+    ...scheduling,
+    probe: (options: ScheduleSlackProbeOptions) =>
+      Effect.suspend(() => {
+        if (fake.probeScheduleFailures === 0) return scheduling.probe(options);
+
+        fake.probeScheduleFailures -= 1;
+
+        return Effect.fail(
+          new AddJobError({ jobId: "slack-import-probe-activity", originalError: Option.none() }),
+        );
+      }),
+  })),
+);
+
+const dbsLayer = createAllDbsLayer({ seed: true });
+
+const testLayer = Layer.mergeAll(
+  dbsLayer,
+  Layer.fresh(PrismaService.Default).pipe(
+    Layer.provide(FlakyPrismaClient),
+    Layer.provide(dbsLayer),
+  ),
+  AiObservabilityDisabled,
+  SlackImportSchedulingTest,
+  FlakyProbeScheduling.pipe(Layer.provide(SlackImportSchedulingTest)),
+  Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
+  Layer.succeed(Slack, {} as never),
+  Layer.succeed(AgentEnvironmentEncryption, {} as never),
+  Layer.succeed(
+    TypeSafe,
+    TypeSafe.make({
+      isConfigured: false,
+      systemOne: () => Effect.die("The proposal tests stub escalation"),
+    }),
+  ),
+);
+
+const OLD_MESSAGE_AT = new Date("2026-06-01T00:00:00.000Z");
+
+const channel = (slackChannelId: string, name: string, memberSlackIds: ReadonlyArray<string>) => ({
   importId: IMPORT_ID,
   slackChannelId,
   name,
-  memberCount: 4,
-  activeDaysInWindow: null,
+  memberCount: memberSlackIds.length,
+  memberSlackIds: [...memberSlackIds],
+  activeDaysInWindow: 4,
 });
+
+const teamChannels = (team: string, prefix: string, members: string) =>
+  Array.map(["backend", "frontend", "infra", "oncall"], (area, position) => ({
+    ...channel(
+      `${prefix}${position + 1}`,
+      `${team}-${area}`,
+      Array.map([1, 2, 3], (offset) => `${members}${((position + offset) % 6) + 1}`),
+    ),
+    topic: `${team} team work`,
+  }));
+
+const PEOPLE = [
+  ...Array.flatMap(["E", "S"], (team) => Array.map(Array.range(1, 6), (n) => `${team}${n}`)),
+  "D1",
+  "D2",
+];
 
 const seed = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -106,21 +265,61 @@ const seed = Effect.gen(function* () {
       },
     },
   });
+  yield* db.slackImportPerson.createMany({
+    data: Array.map(PEOPLE, (slackUserId) => ({
+      importId: IMPORT_ID,
+      slackUserId,
+      displayName: slackUserId,
+    })),
+  });
   yield* db.slackImportChannel.createMany({
     data: [
-      { ...channel("C1", "general"), isGeneral: true },
-      { ...channel("C2", "incident-db"), groupId: "stale-group" },
-      channel("C3", "incident-api"),
-      channel("C4", "eng"),
-      channel("C5", "random"),
-      { ...channel("C6", "old"), isArchived: true },
-      { ...channel("C7", "leadership"), isPrivate: true },
-      { ...channel("C8", "ghost-town"), memberCount: 0 },
-      channel("C9", "design"),
+      { ...channel("C01", "general", ["E1", "S1"]), isGeneral: true },
+      ...teamChannels("eng", "C1", "E"),
+      ...teamChannels("sales", "C2", "S"),
+      { ...channel("C30", "book-club", ["E1", "S1"]), activeDaysInWindow: 0 },
+      { ...channel("C31", "old-launch", ["S1", "S2"]), isArchived: true },
+      {
+        ...channel("C32", "design-lab", ["D1", "D2"]),
+        topic: "Critiques",
+        activeDaysInWindow: null,
+      },
+      {
+        ...channel("C33", "incident-db-outage", ["E1", "E2"]),
+        isArchived: true,
+        newestMessageAt: OLD_MESSAGE_AT,
+      },
     ],
+  });
+  yield* db.slackImportChannel.update({
+    where: { importId_slackChannelId: { importId: IMPORT_ID, slackChannelId: "C11" } },
+    data: { groupId: "stale-group" },
   });
 
   return general;
+});
+
+const EXTRA_TEAMS = ["atlas", "boreal", "cobalt", "delta", "ember", "fjord", "garnet", "harbor"];
+
+const seedExtraTeams = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const members = Array.map(EXTRA_TEAMS, (_, position) => String.fromCharCode(70 + position));
+
+  yield* db.slackImportPerson.createMany({
+    data: Array.flatMap(members, (member) =>
+      Array.map(Array.range(1, 6), (n) => ({
+        importId: IMPORT_ID,
+        slackUserId: `${member}${n}`,
+        displayName: `${member}${n}`,
+      })),
+    ),
+  });
+  yield* db.slackImportChannel.createMany({
+    data: Array.flatMap(EXTRA_TEAMS, (team, position) =>
+      teamChannels(team, `C${position + 4}`, members[position] ?? "F"),
+    ),
+  });
 });
 
 const loadProposal = Effect.gen(function* () {
@@ -137,34 +336,52 @@ const loadProposal = Effect.gen(function* () {
 
   return {
     imported,
-    groups: Array.map(imported.groups, (group) => ({
-      name: group.name,
-      emoji: group.emoji,
-      isGeneral: group.isGeneral,
-      confirmed: group.confirmed,
-      teamId: group.teamId,
-      channels: Array.map(group.channels, ({ slackChannelId }) => slackChannelId).sort(),
-    })),
+    groupNames: Array.map(imported.groups, ({ name }) => name),
+    groups: Object.fromEntries(
+      Array.map(imported.groups, (group) => [
+        group.name,
+        {
+          confirmed: group.confirmed,
+          teamId: group.teamId,
+          channels: Array.map(group.channels, ({ slackChannelId }) => slackChannelId).sort(),
+        },
+      ]),
+    ),
     decisions: Object.fromEntries(
       Array.map(imported.channels, (row) => [
         row.slackChannelId,
         [row.decision, row.skipReason ?? row.proposedReason ?? null],
       ]),
     ),
+    probeQueued: Array.filterMap(imported.channels, (row) =>
+      Option.as(Option.fromNullable(row.activityProbeQueuedAt), row.slackChannelId),
+    ),
   };
 });
+
+const scheduledCalls = Effect.flatMap(SlackImportSchedulingRecorder, Ref.get);
 
 const run = (request: number) =>
   SlackImportProposeCircles.run({ importId: IMPORT_ID, request }, Option.none());
 
-const reset = (mode: typeof model.mode) =>
+const reset = (naming: typeof fake.naming) =>
   Effect.sync(() => {
-    model.mode = mode;
-    model.calls.length = 0;
+    fake.naming = naming;
+    fake.escalation = "stub";
+    fake.evidenceReady = true;
+    fake.evidenceCalls = 0;
+    fake.groupWriteFailures = 0;
+    fake.probeScheduleFailures = 0;
+    fake.streamCalls.length = 0;
+    fake.embeddingCalls = 0;
+    fake.escalationCalls = 0;
   });
 
+const namingCalls = () =>
+  Array.filter(fake.streamCalls, (call) => call.schemaName === "circle_naming");
+
 describe("SlackImportProposeCircles", () => {
-  it.effect("replaces unconfirmed groups with the normalized model proposal", () =>
+  it.effect("writes the grouped proposal and schedules the activity probe", () =>
     Effect.gen(function* () {
       yield* reset("success");
 
@@ -172,211 +389,283 @@ describe("SlackImportProposeCircles", () => {
 
       yield* run(0);
 
-      const { imported, groups, decisions } = yield* loadProposal;
+      const { imported, groupNames, groups, decisions, probeQueued } = yield* loadProposal;
 
-      expect(model.calls).toHaveLength(1);
-      expect(model.calls[0]?.observability).toEqual({
-        spanName: "slack_circle_proposal",
-        prompt: { name: "slack_circle_proposal", version: CIRCLE_PROPOSAL_PROMPT_VERSION },
-        properties: { import_id: IMPORT_ID },
+      expect(fake.evidenceCalls).toBe(1);
+      expect(namingCalls()).toHaveLength(1);
+      expect(fake.embeddingCalls).toBe(1);
+      expect(fake.escalationCalls).toBe(1);
+      expect(Array.take(groupNames, 2)).toEqual(["Kept", "General"]);
+      expect(groupNames).not.toContain("Stale");
+      expect(groups).toEqual({
+        Kept: { confirmed: true, teamId: BRUNO_TEAM_ID, channels: [] },
+        General: { confirmed: false, teamId: general.id, channels: ["C01"] },
+        "Team eng": {
+          confirmed: false,
+          teamId: null,
+          channels: ["C11", "C12", "C13", "C14", "C33"],
+        },
+        "Team sales": { confirmed: false, teamId: null, channels: ["C21", "C22", "C23", "C24"] },
+        "Team design": { confirmed: false, teamId: null, channels: ["C32"] },
       });
-      expect(model.calls[0]?.prompt).not.toContain('"C6"');
-      expect(model.calls[0]?.prompt).toContain('"C7"');
-      expect(groups).toEqual([
-        {
-          name: "Kept",
-          emoji: "📌",
-          isGeneral: false,
-          confirmed: true,
-          teamId: BRUNO_TEAM_ID,
-          channels: [],
-        },
-        {
-          name: "General",
-          emoji: "💬",
-          isGeneral: true,
-          confirmed: false,
-          teamId: general.id,
-          channels: ["C1"],
-        },
-        {
-          name: "Incidents",
-          emoji: "🚨",
-          isGeneral: false,
-          confirmed: false,
-          teamId: null,
-          channels: ["C2", "C3"],
-        },
-        {
-          name: "Engineering",
-          emoji: "🛠️",
-          isGeneral: false,
-          confirmed: false,
-          teamId: null,
-          channels: ["C4"],
-        },
-        {
-          name: "Social",
-          emoji: "🎉",
-          isGeneral: false,
-          confirmed: false,
-          teamId: null,
-          channels: ["C5"],
-        },
-        {
-          name: "Leadership",
-          emoji: "💬",
-          isGeneral: false,
-          confirmed: false,
-          teamId: null,
-          channels: ["C7"],
-        },
-        {
-          name: "Design",
-          emoji: "💬",
-          isGeneral: false,
-          confirmed: false,
-          teamId: null,
-          channels: ["C9"],
-        },
-      ]);
       expect(decisions).toMatchObject({
-        C2: ["merge", "Both channels track production incidents."],
-        C4: ["keep", null],
-        C5: ["keep", "Off-topic chat."],
-        C6: ["skip", "archived"],
-        C7: ["keep", null],
-        C8: ["skip", "empty"],
+        C11: ["merge", expect.stringMatching(/^Work around eng-/)],
+        C30: ["skip", "inactive"],
+        C31: ["skip", "archived"],
+        C32: ["keep", "Work around design-lab"],
+        C33: ["fold", "Short-lived incident channel"],
       });
-      expect(imported.proposalStatus).toBe("completed");
+      expect(probeQueued).toEqual(["C32"]);
+      expect(imported).toMatchObject({ proposalStatus: "completed", probeStatus: "queued" });
       expect(imported.private).toMatchObject({
-        proposalSource: "model",
-        proposalModel: "anthropic/claude-sonnet-5",
-        proposalPromptVersion: CIRCLE_PROPOSAL_PROMPT_VERSION,
-        proposalCostUsd: 0.012,
+        proposalSource: "pipeline",
+        proposalModel: SLACK_GROUPING_NAMING_DEFAULT_MODEL,
+        proposalPromptVersion: GROUPING_PROMPT_VERSION,
         proposalRequestCount: 1,
+        proposalDraftRequest: 0,
       });
+      expect(imported.private?.proposalCostUsd).toBeCloseTo(0.01 + 0.02 + 0.004);
+      expect(yield* scheduledCalls).toEqual([
+        { job: "probe", importId: IMPORT_ID, continuation: 0 },
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("persists folds under their target circle and keeps archived incidents", () =>
+  it.effect("reuses the saved draft when a database write fails after naming", () =>
+    Effect.gen(function* () {
+      yield* reset("success");
+      yield* seed;
+      yield* Effect.sync(() => {
+        fake.groupWriteFailures = 1;
+      });
+
+      const failed = yield* Effect.exit(run(2));
+      const afterFailure = yield* loadProposal;
+
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(afterFailure.groupNames).toEqual(["Stale", "Kept"]);
+      expect(afterFailure.imported.proposalStatus).toBe("running");
+      expect(afterFailure.imported.private?.proposalDraftRequest).toBe(2);
+
+      yield* run(2);
+
+      const { imported, groups } = yield* loadProposal;
+
+      expect(namingCalls()).toHaveLength(1);
+      expect(fake.embeddingCalls).toBe(1);
+      expect(fake.escalationCalls).toBe(1);
+      expect(groups["Team eng"]?.channels).toEqual(["C11", "C12", "C13", "C14", "C33"]);
+      expect(imported.proposalStatus).toBe("completed");
+      expect(imported.private?.proposalRequestCount).toBe(3);
+      expect(yield* scheduledCalls).toEqual([
+        { job: "probe", importId: IMPORT_ID, continuation: 2 },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("only finishes the follow-ups when a retry finds its proposal applied", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
 
-      yield* reset("folds");
+      yield* reset("success");
       yield* seed;
-      yield* db.slackImportChannel.create({
-        data: {
-          ...channel("C10", "incident-2025-dns"),
-          isArchived: true,
-          memberSlackIds: ["U1"],
-          newestMessageAt: new Date("2025-10-01T00:00:00.000Z"),
-        },
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: { createdByMemberId: BRUNO_MEMBER_ID },
       });
+      yield* Effect.sync(() => {
+        fake.probeScheduleFailures = 1;
+      });
+
+      const failed = yield* Effect.exit(run(0));
+      const afterFailure = yield* loadProposal;
+
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(afterFailure.imported).toMatchObject({
+        proposalStatus: "completed",
+        probeStatus: "queued",
+      });
+      expect(afterFailure.imported.private?.proposalRequestCount).toBe(1);
+      expect(yield* scheduledCalls).toEqual([]);
+
       yield* run(0);
 
-      const { groups, decisions } = yield* loadProposal;
-      const rows = yield* db.slackImportChannel.findMany({
-        where: { importId: IMPORT_ID, decision: "fold" },
-        orderBy: { slackChannelId: "asc" },
-        include: { group: { select: { name: true } } },
-      });
-      const engineering = Array.findFirst(groups, ({ name }) => name === "Engineering");
-
-      expect(
-        Array.map(rows, ({ slackChannelId, group, skipReason, proposedReason }) => [
-          slackChannelId,
-          group?.name,
-          skipReason,
-          proposedReason,
-        ]),
-      ).toEqual([
-        ["C10", "General", null, null],
-        ["C3", "Engineering", null, "One API outage."],
-      ]);
-      expect(Option.map(engineering, ({ channels }) => channels)).toEqual(
-        Option.some(["C3", "C4"]),
+      const retried = yield* loadProposal;
+      const proposed = (yield* posthog.getCapturedEvents).filter(
+        ({ event }) => event === "slack_import_circles_proposed",
       );
-      expect(decisions).toMatchObject({ C3: ["fold", "One API outage."], C10: ["fold", null] });
-      expect(decisions).toMatchObject({
-        C2: ["keep", "Both channels track production incidents."],
+
+      expect(Array.map(retried.imported.groups, ({ id }) => id)).toEqual(
+        Array.map(afterFailure.imported.groups, ({ id }) => id),
+      );
+      expect(namingCalls()).toHaveLength(1);
+      expect(fake.embeddingCalls).toBe(1);
+      expect(fake.escalationCalls).toBe(1);
+      expect(retried.imported).toMatchObject({
+        proposalStatus: "completed",
+        probeStatus: "queued",
       });
+      expect(retried.imported.private?.proposalRequestCount).toBe(1);
+      expect(proposed).toHaveLength(1);
+      expect(proposed[0]?.properties).toMatchObject({ import_id: IMPORT_ID, request: 0 });
+      expect(yield* scheduledCalls).toEqual([
+        { job: "probe", importId: IMPORT_ID, continuation: 0 },
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("fails the proposal track when the model output is invalid", () =>
+  it.effect("completes with names built from the channels when every naming call fails", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;
 
-      yield* reset("invalid");
+      yield* reset("fail");
       yield* seed;
       yield* run(1);
 
-      const { imported, groups } = yield* loadProposal;
+      const { imported, groups, decisions } = yield* loadProposal;
       const failures = (yield* posthog.getCapturedEvents).filter(
         ({ event }) => event === "slack_import_failed",
       );
 
-      expect(model.calls).toHaveLength(1);
-      expect(Array.map(groups, ({ name }) => name)).toEqual(["Stale", "Kept"]);
+      expect(namingCalls().length).toBeGreaterThan(0);
+      expect(fake.escalationCalls).toBe(1);
+      expect(groups).toMatchObject({
+        Engineering: { confirmed: false, channels: ["C11", "C12", "C13", "C14", "C33"] },
+        Sales: { confirmed: false, channels: ["C21", "C22", "C23", "C24"] },
+        "Design Lab": { confirmed: false, channels: ["C32"] },
+      });
+      expect(decisions).toMatchObject({ C30: ["skip", "inactive"], C31: ["skip", "archived"] });
       expect(imported).toMatchObject({
         status: "active",
         failureCode: null,
-        proposalStatus: "failed",
+        proposalStatus: "completed",
       });
+      expect(imported.private?.proposalRequestCount).toBe(2);
       expect(failures).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("fails the proposal track when the model keeps timing out", () =>
-    Effect.gen(function* () {
-      yield* reset("hang");
-      yield* seed;
-
-      const fiber = yield* Effect.fork(run(0));
-
-      yield* TestClock.adjust("30 minutes");
-      yield* Fiber.join(fiber);
-
-      const { imported } = yield* loadProposal;
-
-      expect(model.calls.length).toBeGreaterThan(1);
-      expect(imported).toMatchObject({ status: "active", proposalStatus: "failed" });
-    }).pipe(Effect.provide(testLayer)),
-  );
-
-  it.effect("writes an empty proposal without the model when no channel is a candidate", () =>
+  it.effect("places and flags escalated channels when every escalation request fails", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
       yield* reset("success");
+      yield* seed;
+      yield* seedExtraTeams;
 
-      const general = yield* seed;
+      fake.escalation = "unreachable";
 
-      yield* db.slackImportChannel.deleteMany({
-        where: { importId: IMPORT_ID, slackChannelId: { in: ["C2", "C3"] } },
+      yield* run(0);
+
+      const { imported, decisions } = yield* loadProposal;
+      const design = yield* db.slackImportChannel.findUniqueOrThrow({
+        where: { importId_slackChannelId: { importId: IMPORT_ID, slackChannelId: "C32" } },
       });
+      const unplaced = yield* db.slackImportChannel.count({
+        where: { importId: IMPORT_ID, decision: { not: "skip" }, groupId: null },
+      });
+
+      expect(fake.escalationCalls).toBe(1);
+      expect(imported.proposalStatus).toBe("completed");
+      expect(decisions.C32?.[0]).not.toBe("skip");
+      expect(design).toMatchObject({ needsReview: true, groupId: expect.any(String) });
+      expect(unplaced).toBe(0);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stops before grouping when the activity evidence cannot be gathered", () =>
+    Effect.gen(function* () {
+      yield* reset("success");
+      yield* seed;
+      yield* Effect.sync(() => {
+        fake.evidenceReady = false;
+      });
+      yield* run(0);
+
+      const { groupNames } = yield* loadProposal;
+
+      expect(fake.evidenceCalls).toBe(1);
+      expect(fake.streamCalls).toEqual([]);
+      expect(fake.embeddingCalls).toBe(0);
+      expect(fake.escalationCalls).toBe(0);
+      expect(groupNames).toEqual(["Stale", "Kept"]);
+      expect(yield* scheduledCalls).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("reports evidence, flags and sweep coverage on the proposed event", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      yield* reset("success");
+      yield* seed;
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: { createdByMemberId: BRUNO_MEMBER_ID, activitySweepPages: 7 },
+      });
+      yield* db.slackImportChannel.create({
+        data: {
+          ...channel("C34", "deploys", ["E1"]),
+          sampledMessageCount: 12,
+          botMessageCount: 12,
+          humanAuthorCount: 0,
+          botNames: ["GitHub"],
+        },
+      });
+      yield* db.slackImportChannel.update({
+        where: { importId_slackChannelId: { importId: IMPORT_ID, slackChannelId: "C21" } },
+        data: { activityCoveredSince: new Date(-Duration.toMillis(Duration.days(90))) },
+      });
+      yield* run(0);
+
+      const { decisions } = yield* loadProposal;
+      const proposed = (yield* posthog.getCapturedEvents).filter(
+        ({ event }) => event === "slack_import_circles_proposed",
+      );
+
+      expect(decisions).toMatchObject({ C34: ["skip", "botFeed"] });
+      expect(proposed).toHaveLength(1);
+      expect(proposed[0]?.properties).toMatchObject({
+        import_id: IMPORT_ID,
+        request: 0,
+        inactive: 1,
+        bot_feeds: 1,
+        bot_feeds_from_evidence: 1,
+        flagged: 0,
+        merged_for_cap: 0,
+        sweep_pages: 7,
+        sweep_coverage_days: 90,
+      });
+      expect(proposed[0]?.properties).not.toHaveProperty("quiet");
+      expect(proposed[0]?.properties).not.toHaveProperty("reconnect_required");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("writes an empty proposal when no channel reaches the graph", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* reset("success");
+      yield* seed;
       yield* db.slackImportChannel.updateMany({
-        where: { importId: IMPORT_ID, slackChannelId: { in: ["C4", "C5", "C7", "C9"] } },
+        where: { importId: IMPORT_ID, isGeneral: false },
         data: { isArchived: true },
       });
       yield* run(0);
 
-      const { imported, groups, decisions } = yield* loadProposal;
+      const { imported, groupNames, decisions } = yield* loadProposal;
 
-      expect(model.calls).toHaveLength(0);
-      expect(Array.map(groups, ({ name, teamId }) => [name, teamId])).toEqual([
-        ["Kept", BRUNO_TEAM_ID],
-        ["General", general.id],
-      ]);
-      expect(decisions).toMatchObject({ C4: ["skip", "archived"], C5: ["skip", "archived"] });
-      expect(imported.proposalStatus).toBe("completed");
-      expect(imported.private).toMatchObject({
-        proposalSource: "empty",
-        proposalModel: null,
-        proposalPromptVersion: null,
-        proposalRequestCount: 1,
+      expect(namingCalls()).toEqual([]);
+      expect(groupNames).toEqual(["Kept", "General"]);
+      expect(decisions).toMatchObject({
+        C11: ["skip", "archived"],
+        C33: ["fold", "Short-lived incident channel"],
       });
+      expect(imported.proposalStatus).toBe("completed");
+      expect(imported.private).toMatchObject({ proposalSource: "empty", proposalRequestCount: 1 });
+      expect(yield* scheduledCalls).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -392,11 +681,13 @@ describe("SlackImportProposeCircles", () => {
       });
       yield* run(0);
 
-      const { imported, groups } = yield* loadProposal;
+      const { imported, groupNames } = yield* loadProposal;
 
-      expect(model.calls).toHaveLength(0);
-      expect(Array.map(groups, ({ name }) => name)).toEqual(["Stale", "Kept"]);
+      expect(fake.streamCalls).toEqual([]);
+      expect(fake.embeddingCalls).toBe(0);
+      expect(groupNames).toEqual(["Stale", "Kept"]);
       expect(imported.proposalStatus).toBe("queued");
+      expect(yield* scheduledCalls).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 

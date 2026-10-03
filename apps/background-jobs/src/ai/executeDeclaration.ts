@@ -16,7 +16,7 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import { streamText, toUIMessageStream } from "@reintersect/effect/ai";
 import { withAiSpan } from "@reintersect/effect/services";
 import { isStepCount } from "ai";
-import { Duration, Effect, HashSet, Option, Record, Ref, Runtime, Stream } from "effect";
+import { Effect, HashSet, Option, Record, Ref, Runtime, Stream } from "effect";
 import { failOnProviderErrorParts } from "#ai/agentStream";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
 import { withTrailingCacheBreakpoint } from "#ai/cacheBreakpoints";
@@ -27,8 +27,6 @@ import { recordStreamTiming } from "#ai/streamTiming";
 import { streamErrorMessage } from "#ai/toolErrorText";
 
 export const TASK_OUTCOME_TOOL_NAMES = ["TaskComplete", "TaskFailed"] as const;
-
-export const EXECUTE_DECLARATION_TIMEOUT = Duration.seconds(90);
 
 export type DeclarationSegmentResult = "declared" | "undeclared";
 
@@ -160,7 +158,6 @@ const declarationSegment = Effect.fn("ai.executeDeclaration.segment")(function* 
 export const runDeclarationSegment = (options: RunDeclarationSegmentOptions) =>
   declarationSegment(options).pipe(
     Effect.scoped,
-    Effect.timeout(EXECUTE_DECLARATION_TIMEOUT),
     withAiSpan({
       name: "execute_declaration",
       input: { reply_message_id: options.replyMessageId },

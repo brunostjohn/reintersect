@@ -1,21 +1,24 @@
 import type { CircleAgentTurnStatus } from "@reintersect/database/generatedClient";
+import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import type { CircleAgentCheckBackPayload } from "./checkBackTypes";
-import type { CircleAgentTurnResult } from "./turnOutcomeTypes";
 import type {
-  CircleAgentLoadedContext,
-  CircleAgentModelRouteResolution,
+  CircleAgentClaimedTurn,
   CircleAgentTurnPayload,
+  CircleAgentTurnProgress,
   CircleAgentTurnSummary,
 } from "./turnRunTypes";
 import type { CircleAgentPlan, ClaimTurnOptions } from "./turnState";
 import type { CircleAgentSource } from "./turnTypes";
-import { Clock, Effect, Either, Option } from "effect";
-import { CIRCLE_AGENT_JOB_TIMEOUT } from "./bounds";
-import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
-import { routeAcceptsImages } from "./model";
-import { holdCircleAgentThreadLock } from "./threadLock";
+import { Clock, Duration, Effect, Option } from "effect";
+import { CircleAgentCheckBackScheduling, circleAgentCheckBackSourceKey } from "./checkBackTypes";
+import { CircleAgentScheduling } from "./scheduling";
+import {
+  CIRCLE_AGENT_THREAD_WAIT_LIMIT,
+  CircleAgentThreadBusyError,
+  holdCircleAgentThreadLock,
+} from "./threadLock";
 import { recordCircleAgentTurnAnalytics } from "./turnAnalytics";
-import { carryOutTurn } from "./turnOutcome";
+import { answerFresh, answerSettled } from "./turnAnswer";
 import { CircleAgentTurnEnding } from "./turnOutcomeTypes";
 import { CircleAgentTurnPath, CircleAgentTurnSteps } from "./turnRunTypes";
 import {
@@ -23,27 +26,15 @@ import {
   claimTurn,
   completeTurn,
   findCheckBack,
+  hasEarlierWaitingTurnInThread,
   hasNewerTurnInThread,
-  listActions,
-  persistPlan,
   readTurnState,
 } from "./turnState";
-import { endingFromPlan, movedEnding, planForEnding, runModelTurn } from "./turnSteps";
-import { agentTypingScope, withAgentTyping } from "./typing";
-
-type ClaimedTurn = Effect.Effect.Success<ReturnType<typeof claimTurn>>;
+import { endingFromPlan } from "./turnSteps";
 
 const SUPERSEDED: CircleAgentTurnSummary = {
   outcome: "superseded",
   failureReason: Option.none(),
-  run: Option.none(),
-  model: Option.none(),
-  connectionsAvailable: false,
-};
-
-const ACCESS_LOST: CircleAgentTurnSummary = {
-  outcome: "failed",
-  failureReason: Option.some("access_lost"),
   run: Option.none(),
   model: Option.none(),
   connectionsAvailable: false,
@@ -56,15 +47,17 @@ const turnSource = ({ postId, sourceReplyId }: CircleAgentTurnPayload) =>
   });
 
 interface ChooseTurnPathOptions {
-  readonly turn: ClaimedTurn;
+  readonly turn: CircleAgentClaimedTurn;
   readonly status: CircleAgentTurnStatus;
   readonly plan: Option.Option<CircleAgentPlan>;
+  readonly threadBusy: boolean;
 }
 
 const chooseTurnPath = Effect.fn("circleAgent.turn.path")(function* ({
   turn,
   status,
   plan,
+  threadBusy,
 }: ChooseTurnPathOptions) {
   const steps = yield* CircleAgentTurnSteps;
 
@@ -89,149 +82,35 @@ const chooseTurnPath = Effect.fn("circleAgent.turn.path")(function* ({
       createdAt: turn.createdAt,
     }));
 
-  return superseded ? CircleAgentTurnPath.Superseded() : CircleAgentTurnPath.RunModel();
+  if (superseded) return CircleAgentTurnPath.Superseded();
+
+  return threadBusy
+    ? CircleAgentTurnPath.Settled({ ending: CircleAgentTurnEnding.ThreadBusy() })
+    : CircleAgentTurnPath.RunModel();
 });
 
-interface CarryOutOptions {
-  readonly turn: ClaimedTurn;
-  readonly context: CircleAgentLoadedContext;
-  readonly ending: CircleAgentTurnEnding;
-}
-
-const carryOut = Effect.fn("circleAgent.turn.carryOut")(function* ({
-  turn,
-  context,
-  ending,
-}: CarryOutOptions) {
-  const actions = yield* listActions(turn.id);
-
-  yield* Option.match(planForEnding(ending), {
-    onNone: () => Effect.void,
-    onSome: (plan) => persistPlan({ turnId: turn.id, plan }),
-  });
-
-  return yield* carryOutTurn({ turn, context, ending, actions });
-});
-
-const settledSummary = (result: CircleAgentTurnResult): CircleAgentTurnSummary => ({
-  ...result,
-  model: Option.none(),
-  connectionsAvailable: false,
-});
-
-interface AnswerWithModelOptions {
-  readonly turn: ClaimedTurn;
-  readonly context: CircleAgentLoadedContext;
-  readonly route: CircleAgentModelRouteResolution;
-}
-
-const answerWithModel = Effect.fn("circleAgent.turn.answerWithModel")(
-  function* ({ turn, context, route }: AnswerWithModelOptions) {
-    const modelTurn = yield* runModelTurn({ turn, context, route });
-    const result = yield* carryOut({ turn, context, ending: modelTurn.ending });
-
-    return {
-      ...result,
-      model: modelTurn.model,
-      connectionsAvailable: modelTurn.connectionsAvailable,
-    } satisfies CircleAgentTurnSummary;
-  },
-  (effect, { turn }) =>
-    withAgentTyping({
-      scope: agentTypingScope(turn),
-      orgId: turn.organizationId,
-      turnId: turn.id,
-    })(effect),
-);
-
-interface LoadTurnContextOptions {
-  readonly turn: ClaimedTurn;
-  readonly acceptsImages: boolean;
-}
-
-const loadTurnContext = Effect.fn("circleAgent.turn.context")(function* ({
-  turn,
-  acceptsImages,
-}: LoadTurnContextOptions) {
-  const steps = yield* CircleAgentTurnSteps;
-
-  return yield* steps.loadContext({ turn, acceptsImages }).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag("CircleAgentAccessLostError", () =>
-      Effect.succeed(Option.none<CircleAgentLoadedContext>()),
-    ),
-  );
-});
-
-interface AnswerSettledOptions {
-  readonly turn: ClaimedTurn;
-  readonly ending: CircleAgentTurnEnding;
-}
-
-const answerSettled = Effect.fn("circleAgent.turn.answerSettled")(function* ({
-  turn,
-  ending,
-}: AnswerSettledOptions) {
-  const context = yield* loadTurnContext({ turn, acceptsImages: false });
-
-  return yield* Option.match(context, {
-    onNone: () => Effect.succeed(ACCESS_LOST),
-    onSome: (loaded) =>
-      carryOut({ turn, context: loaded, ending }).pipe(Effect.map(settledSummary)),
-  });
-});
-
-const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(function* (turn: ClaimedTurn) {
-  const steps = yield* CircleAgentTurnSteps;
-
-  const route = yield* steps
-    .resolveModel({
-      userId: turn.triggeredByMember.userId,
-      memberId: turn.triggeredByMemberId,
-      organizationId: turn.organizationId,
-    })
-    .pipe(
-      Effect.map((resolved): CircleAgentModelRouteResolution => Either.right(resolved)),
-      Effect.catchTag("CircleAgentModelUnavailableError", (error) =>
-        Effect.succeed<CircleAgentModelRouteResolution>(Either.left(error)),
-      ),
-    );
-
-  const context = yield* loadTurnContext({
-    turn,
-    acceptsImages: Option.exists(Either.getRight(route), routeAcceptsImages),
-  });
-
-  return yield* Option.match(context, {
-    onNone: () => Effect.succeed(ACCESS_LOST),
-    onSome: (loaded) =>
-      Option.match(movedEnding(loaded), {
-        onSome: (ending) =>
-          carryOut({ turn, context: loaded, ending }).pipe(Effect.map(settledSummary)),
-        onNone: () => answerWithModel({ turn, context: loaded, route }),
-      }),
-  });
-});
-
-interface LockedTurnOptions {
-  readonly turn: ClaimedTurn;
+interface ThreadTurnOptions {
+  readonly turn: CircleAgentClaimedTurn;
   readonly circleId: string;
   readonly startedAt: number;
 }
 
-const runLockedTurn = Effect.fn("circleAgent.turn.locked")(function* ({
+interface SettleTurnOptions extends ThreadTurnOptions {
+  readonly threadBusy: boolean;
+}
+
+const settleTurn = Effect.fn("circleAgent.turn.settle")(function* ({
   turn,
   circleId,
   startedAt,
-}: LockedTurnOptions) {
-  yield* holdCircleAgentThreadLock({ postId: turn.postId, threadRootId: turn.threadRootId });
-
+  threadBusy,
+}: SettleTurnOptions) {
   const state = yield* readTurnState(turn.id);
   const open = Option.filter(state, ({ status }) => status !== "completed");
 
   if (Option.isNone(open)) return;
 
-  const path = yield* chooseTurnPath({ turn, ...open.value });
+  const path = yield* chooseTurnPath({ turn, threadBusy, ...open.value });
   const summary = yield* CircleAgentTurnPath.$match(path, {
     Superseded: () => Effect.succeed(SUPERSEDED),
     Settled: ({ ending }) => answerSettled({ turn, ending }),
@@ -243,28 +122,85 @@ const runLockedTurn = Effect.fn("circleAgent.turn.locked")(function* ({
   yield* recordCircleAgentTurnAnalytics({ turn, circleId, summary, startedAt });
 });
 
+const runLockedTurn = Effect.fn("circleAgent.turn.locked")(function* (options: ThreadTurnOptions) {
+  const thread = { postId: options.turn.postId, threadRootId: options.turn.threadRootId };
+
+  const queuedBehindEarlierTurn = yield* hasEarlierWaitingTurnInThread({
+    ...thread,
+    turnId: options.turn.id,
+    createdAt: options.turn.createdAt,
+  });
+
+  if (queuedBehindEarlierTurn) return yield* new CircleAgentThreadBusyError(thread);
+
+  yield* holdCircleAgentThreadLock(thread);
+  yield* settleTurn({ ...options, threadBusy: false });
+});
+
+type RetryTurnLater = (waitKey: string) => Effect.Effect<void, AddJobError | GetQueueError>;
+
+interface WaitForThreadOptions extends ThreadTurnOptions {
+  readonly retryLater: RetryTurnLater;
+}
+
+const waitForThread = Effect.fn("circleAgent.turn.waitForThread")(function* ({
+  retryLater,
+  ...options
+}: WaitForThreadOptions) {
+  const now = yield* Clock.currentTimeMillis;
+  const { id, createdAt, sourceKey, attempts } = options.turn;
+  const waitedMs = now - createdAt.getTime();
+  const givingUp = waitedMs >= Duration.toMillis(CIRCLE_AGENT_THREAD_WAIT_LIMIT);
+
+  yield* Effect.annotateCurrentSpan({
+    "circle_agent.turn_id": id,
+    "circle_agent.thread_waited_ms": waitedMs,
+    "circle_agent.thread_wait_given_up": givingUp,
+  });
+
+  return yield* Effect.if(givingUp, {
+    onTrue: () =>
+      Effect.logWarning("Gave up waiting for a busy circle agent thread", { turnId: id }).pipe(
+        Effect.andThen(settleTurn({ ...options, threadBusy: true })),
+        Effect.as<CircleAgentTurnProgress>("settled"),
+      ),
+    onFalse: () =>
+      retryLater(`${sourceKey}-wait-${attempts}`).pipe(
+        Effect.as<CircleAgentTurnProgress>("waiting"),
+      ),
+  });
+});
+
 interface RunClaimedTurnOptions {
   readonly claim: ClaimTurnOptions;
   readonly circleId: string;
   readonly startedAt: number;
+  readonly retryLater: RetryTurnLater;
 }
 
 const runClaimedTurn = Effect.fn("circleAgent.turn.claimed")(function* ({
   claim,
-  circleId,
-  startedAt,
+  retryLater,
+  ...options
 }: RunClaimedTurnOptions) {
   const turn = yield* claimTurn(claim);
 
-  if (turn.status === "completed") return;
+  if (turn.status === "completed") return "settled" as const;
 
-  yield* runLockedTurn({ turn, circleId, startedAt }).pipe(Effect.scoped);
+  return yield* runLockedTurn({ turn, ...options }).pipe(
+    Effect.scoped,
+    Effect.as<CircleAgentTurnProgress>("settled"),
+    Effect.catchTag("CircleAgentThreadBusyError", () =>
+      waitForThread({ turn, ...options, retryLater }),
+    ),
+  );
 });
 
 export const runCircleAgentTurn = Effect.fn("circleAgent.turn")(function* (
   payload: CircleAgentTurnPayload,
 ) {
   const steps = yield* CircleAgentTurnSteps;
+  const scheduling = yield* CircleAgentScheduling;
 
   const startedAt = yield* Clock.currentTimeMillis;
   const workspace = yield* steps.findWorkspace(payload.postId);
@@ -283,12 +219,15 @@ export const runCircleAgentTurn = Effect.fn("circleAgent.turn")(function* (
     },
     circleId: workspace.value.circleId,
     startedAt,
+    retryLater: (waitKey) => scheduling.scheduleTurnAfterBusyThread({ payload, waitKey }),
   });
-}, Effect.timeout(CIRCLE_AGENT_JOB_TIMEOUT));
+});
 
 export const runCircleAgentCheckBackTurn = Effect.fn("circleAgent.checkBackTurn")(function* ({
   checkBackId,
 }: CircleAgentCheckBackPayload) {
+  const scheduling = yield* CircleAgentCheckBackScheduling;
+
   const startedAt = yield* Clock.currentTimeMillis;
   const checkBack = yield* findCheckBack(checkBackId);
 
@@ -297,11 +236,11 @@ export const runCircleAgentCheckBackTurn = Effect.fn("circleAgent.checkBackTurn"
     "circle_agent.check_back_found": Option.isSome(checkBack),
   });
 
-  if (Option.isNone(checkBack)) return;
+  if (Option.isNone(checkBack)) return "settled" as const;
 
   const { circleId, ...row } = checkBack.value;
 
-  yield* runClaimedTurn({
+  return yield* runClaimedTurn({
     claim: {
       sourceKey: circleAgentCheckBackSourceKey(checkBackId),
       organizationId: row.organizationId,
@@ -313,5 +252,6 @@ export const runCircleAgentCheckBackTurn = Effect.fn("circleAgent.checkBackTurn"
     },
     circleId,
     startedAt,
+    retryLater: (waitKey) => scheduling.scheduleCheckBackAfterBusyThread({ checkBackId, waitKey }),
   });
-}, Effect.timeout(CIRCLE_AGENT_JOB_TIMEOUT));
+});

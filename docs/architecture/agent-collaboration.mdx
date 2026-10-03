@@ -277,9 +277,10 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   It is never a steer: the drain runs it as a `compact-conversation` job (not a `run-generation`)
   when it reaches the head, "send now" on it refuses while a generation is active and otherwise
   runs `ai.compactConversation` with the row consumed at delivery, and `sendQueuedMessageNow`
-  never touches `Compact` rows. The drain also stays quiet while a manual compaction younger than
-  `MANUAL_COMPACTION_STALE_MS` is pending (re-arming one delayed drain for the moment that row
-  goes stale), so an enqueue during a compaction waits for the job's own drain instead of
+  never touches `Compact` rows. The drain also stays quiet while a pending manual compaction's
+  heartbeat (its `updatedAt`, touched every minute by the running job) is younger than
+  `MANUAL_COMPACTION_STALE_MS` (re-arming one delayed drain for the moment that heartbeat goes
+  stale), so an enqueue during a compaction waits for the job's own drain instead of
   retrying every second against the held mutex, and a crashed worker cannot strand the queue.
 - Any writable member may enqueue, remove, and reorder any queued row. `position` is a
   jittered-fractional-indexing key: clients mint it (jittered) and pass it as an argument; mutator

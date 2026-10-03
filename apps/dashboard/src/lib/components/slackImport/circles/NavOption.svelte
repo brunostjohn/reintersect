@@ -1,0 +1,114 @@
+<script module lang="ts">
+  import Archive from "@lucide/svelte/icons/archive";
+  import Eye from "@lucide/svelte/icons/eye";
+  import MessagesSquare from "@lucide/svelte/icons/messages-square";
+  import { m } from "@reintersect/copy/messages";
+
+  const DESTINATIONS = {
+    review: { label: m.slack_import_nav_worth_a_look(), icon: Eye },
+    conversations: { label: m.slack_import_nav_conversations(), icon: MessagesSquare },
+    slack: { label: m.slack_import_nav_stays_in_slack(), icon: Archive },
+  } as const;
+</script>
+
+<script lang="ts">
+  import type { NavEntry } from "./workbenchView";
+  import Lock from "@lucide/svelte/icons/lock";
+  import { cn } from "@reintersect/ui";
+  import { Option } from "effect";
+  import { circleDisplayName } from "./circleDraftGroup";
+  import { dropKey, dropTargetOf } from "./dropTargets";
+  import { useWorkbench } from "./workbench.svelte";
+
+  interface Props {
+    entry: NavEntry;
+    id: string;
+    selected: boolean;
+    active: boolean;
+    onOpen: () => void;
+    onMenu?: () => void;
+  }
+
+  const { entry, id, selected, active, onOpen, onMenu }: Props = $props();
+
+  const workbench = useWorkbench();
+  const { ui, dnd } = workbench;
+
+  const target = $derived(dropTargetOf(entry));
+  const targetKey = $derived(Option.getOrUndefined(Option.map(target, dropKey)));
+  const over = $derived(targetKey !== undefined && dnd.isOver(targetKey));
+  const menuKey = $derived(
+    onMenu !== undefined && entry.kind === "circle" ? entry.circle.key : undefined,
+  );
+  const held = $derived(menuKey !== undefined && ui.holdsCircle(menuKey));
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+<!-- biome-ignore lint/a11y/useKeyWithClickEvents: the listbox owns keyboard navigation -->
+<!-- biome-ignore lint/a11y/useFocusableInteractive: options are reached through aria-activedescendant -->
+<div
+  {id}
+  role="option"
+  aria-selected={selected}
+  data-active={active}
+  data-drop-target={over || undefined}
+  data-menu-open={held || undefined}
+  data-circle-menu={menuKey}
+  class={cn(
+    "flex cursor-default select-none items-center gap-2.5 rounded-md px-2 text-[13px] leading-4 transition-[background-color,box-shadow] duration-150 ease-out group-focus-visible/nav:data-[active=true]:ring-2 group-focus-visible/nav:data-[active=true]:ring-inset group-focus-visible/nav:data-[active=true]:ring-ring data-[drop-target]:bg-muted data-[drop-target]:ring-2 data-[drop-target]:ring-inset data-[drop-target]:ring-ring/40",
+    entry.kind === "circle" ? "h-11" : "h-9",
+    selected ? "bg-muted" : "hover:bg-muted/50 data-[menu-open]:bg-muted/50",
+  )}
+  onclick={onOpen}
+  oncontextmenu={onMenu}
+  {@attach targetKey !== undefined && dnd.enabled && dnd.target(() => target)}
+>
+  {#if entry.kind === "circle"}
+    {@const circle = entry.circle}
+    <span class="w-6 shrink-0 text-center text-base leading-none" aria-hidden="true">
+      {circle.emoji}
+    </span>
+    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span class="flex min-w-0 items-center gap-1.5">
+        <span
+          class={cn(
+            "truncate",
+            selected && "font-medium",
+            !circle.included && "text-muted-foreground",
+          )}
+        >
+          {circleDisplayName(circle)}
+        </span>
+        {#if circle.isGeneral && workbench.editable}
+          <Lock class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {/if}
+      </span>
+      <span class="truncate text-[11px] leading-[1.3] text-muted-foreground tabular-nums">
+        {#if !circle.included}
+          {m.slack_import_circle_not_created()}
+        {:else if circle.channels.length === 0}
+          {m.slack_import_circle_empty_title()}
+        {:else}
+          {m.slack_import_count_channels({ count: circle.channels.length })}
+          <span aria-hidden="true">·</span>
+          {m.slack_import_count_people({ count: circle.people })}
+        {/if}
+        {#if circle.visibility === "private"}
+          <span aria-hidden="true">·</span>
+          {m.slack_import_circle_private()}
+        {/if}
+      </span>
+    </span>
+  {:else}
+    {@const destination = DESTINATIONS[entry.kind]}
+    <span class="flex w-6 shrink-0 justify-center text-muted-foreground">
+      <destination.icon class="size-4" aria-hidden="true" />
+    </span>
+    <span class={cn("min-w-0 flex-1 truncate", selected && "font-medium")}>
+      {destination.label}
+    </span>
+    <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+      {entry.count.toLocaleString()}
+    </span>
+  {/if}
+</div>

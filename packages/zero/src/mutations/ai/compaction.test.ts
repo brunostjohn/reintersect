@@ -35,15 +35,20 @@ const doc = (text: string) =>
     content: [{ type: "paragraph", content: [{ type: "text", text }] }],
   }) as PrismaJson.TiptapDocument;
 
+interface PendingCompactionSeed {
+  readonly startedAgoMs: number;
+  readonly heartbeatAgoMs: number;
+}
+
 interface SeedConversationOptions {
   readonly active?: boolean;
-  readonly pendingCompactionAgeMs?: number;
+  readonly pendingCompaction?: PendingCompactionSeed;
   readonly conversationType?: ConversationType;
 }
 
 const seedConversation = Effect.fn("test.seedCompactionConversation")(function* ({
   active,
-  pendingCompactionAgeMs,
+  pendingCompaction,
   conversationType,
 }: SeedConversationOptions = {}) {
   const db = yield* PrismaService;
@@ -75,17 +80,22 @@ const seedConversation = Effect.fn("test.seedCompactionConversation")(function* 
     },
   });
 
-  yield* Effect.transposeMapOption(Option.fromNullable(pendingCompactionAgeMs), (ageMs) =>
-    db.memberAgentConversationSystemEvent.create({
-      data: {
-        conversationId,
-        actorId: BRUNO_MEMBER_ID,
-        kind: "compaction",
-        data: { status: "pending" },
-        createdAt: new Date(Date.now() - ageMs),
-        event: { create: { id: createUlid(Date.now() - ageMs), conversationId, sortPath: "0" } },
-      },
-    }),
+  yield* Effect.transposeMapOption(
+    Option.fromNullable(pendingCompaction),
+    ({ startedAgoMs, heartbeatAgoMs }) =>
+      db.memberAgentConversationSystemEvent.create({
+        data: {
+          conversationId,
+          actorId: BRUNO_MEMBER_ID,
+          kind: "compaction",
+          data: { status: "pending" },
+          createdAt: new Date(Date.now() - startedAgoMs),
+          updatedAt: new Date(Date.now() - heartbeatAgoMs),
+          event: {
+            create: { id: createUlid(Date.now() - startedAgoMs), conversationId, sortPath: "0" },
+          },
+        },
+      }),
   );
 
   return { conversationId };
@@ -205,14 +215,36 @@ describe("[zero.client] ai compaction", () => {
   );
 
   it.effect(
-    "ignores a stale pending compaction left behind by a dead worker",
+    "ignores a pending compaction whose heartbeat stopped with a dead worker",
     Effect.fn(function* () {
       const { conversationId } = yield* seedConversation({
-        pendingCompactionAgeMs: MANUAL_COMPACTION_STALE_MS + 60_000,
+        pendingCompaction: {
+          startedAgoMs: MANUAL_COMPACTION_STALE_MS + 60_000,
+          heartbeatAgoMs: MANUAL_COMPACTION_STALE_MS + 60_000,
+        },
       });
       const { exit } = yield* compact(conversationId);
 
       expect(exit).toStrictEqual(Exit.succeed(undefined));
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "refuses a second compaction while a long-running one keeps its heartbeat fresh",
+    Effect.fn(function* () {
+      const { conversationId } = yield* seedConversation({
+        pendingCompaction: {
+          startedAgoMs: 2 * MANUAL_COMPACTION_STALE_MS,
+          heartbeatAgoMs: 60_000,
+        },
+      });
+      const { exit } = yield* compact(conversationId);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new GenerationInProgressException({ message: "Context is already being compacted." }),
+        ),
+      );
     }, Effect.provide(layer())),
   );
 

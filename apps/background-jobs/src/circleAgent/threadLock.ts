@@ -1,12 +1,13 @@
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Schedule, Schema } from "effect";
+import { Duration, Effect, Schema } from "effect";
 
 const TOP_LEVEL_THREAD = "top";
 
-export const CIRCLE_AGENT_THREAD_LOCK_RETRY = Schedule.spaced("1 second").pipe(
-  Schedule.jittered,
-  Schedule.intersect(Schedule.recurs(60)),
-);
+export const CIRCLE_AGENT_THREAD_RETRY_DELAY = Duration.seconds(5);
+
+export const CIRCLE_AGENT_THREAD_WAIT_LIMIT = Duration.minutes(30);
+
+export const CIRCLE_AGENT_THREAD_WAITER_LIVENESS = Duration.minutes(1);
 
 export class CircleAgentThreadBusyError extends Schema.TaggedError<CircleAgentThreadBusyError>()(
   "CircleAgentThreadBusyError",
@@ -34,10 +35,6 @@ export const holdCircleAgentThreadLock = Effect.fn("circleAgent.threadLock")(fun
   });
 
   yield* mutex.lock.pipe(
-    Effect.retry({
-      schedule: CIRCLE_AGENT_THREAD_LOCK_RETRY,
-      while: (error) => error._tag === "MutexLockAlreadyHeldError",
-    }),
     Effect.catchTag("MutexLockAlreadyHeldError", () =>
       Effect.fail(
         new CircleAgentThreadBusyError({

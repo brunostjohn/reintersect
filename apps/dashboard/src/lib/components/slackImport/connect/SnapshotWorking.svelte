@@ -20,10 +20,14 @@
     channelCount,
     personCount,
     proposalStatus,
+    source,
+    activitySwept,
     class: className,
   }: Props = $props();
 
-  const lines = $derived(snapshotLines({ channelCount, personCount, proposalStatus }));
+  const lines = $derived(
+    snapshotLines({ channelCount, personCount, proposalStatus, source, activitySwept }),
+  );
 </script>
 
 <div

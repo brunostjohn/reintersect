@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { queueSlackImportMemory } from "#slackImport/memoryTrack";
-import { loadPromotionCandidates, promoteThread } from "#slackImport/promotion";
+import { loadPromotionCandidates, promoteThreadOrSkip } from "#slackImport/promotion";
 import { importAnalyticsSession, loadActiveImport } from "#slackImport/runState";
 import { SlackImportScheduling } from "#slackImport/scheduling";
 
@@ -144,15 +144,17 @@ const completeCirclePromotion = Effect.fn("slackImport.completeCirclePromotion")
   yield* scheduling.finalize({ importId, reason: "completed", restartKey: "promoted" });
 });
 
+const PromoteSlackThreadsPayload = Schema.Struct({
+  importId: Schema.String,
+  teamId: Schema.String,
+  afterCreatedAt: Schema.optional(Schema.String),
+  afterId: Schema.optional(Schema.String),
+  restartKey: Schema.optional(Schema.String),
+});
+
 export const PromoteSlackThreads = createJob({
   id: "promote-slack-threads",
-  payload: Schema.Struct({
-    importId: Schema.String,
-    teamId: Schema.String,
-    afterCreatedAt: Schema.optional(Schema.String),
-    afterId: Schema.optional(Schema.String),
-    restartKey: Schema.optional(Schema.String),
-  }),
+  payload: PromoteSlackThreadsPayload,
   concurrency: 2,
   run: Effect.fn("PromoteSlackThreadsJob.run")(function* ({
     importId,
@@ -174,7 +176,7 @@ export const PromoteSlackThreads = createJob({
     });
     const { threads, nextCursor } = yield* loadPromotionCandidates({ importId, teamId, after });
     const promoted = yield* Effect.forEach(threads, (thread) =>
-      promoteThread({ importId, teamId, thread }),
+      promoteThreadOrSkip({ importId, teamId, thread }),
     ).pipe(Effect.map(Array.getSomes));
 
     yield* Effect.annotateCurrentSpan({
@@ -187,4 +189,10 @@ export const PromoteSlackThreads = createJob({
       onNone: () => completeCirclePromotion({ slackImport: active.value, teamId }),
     });
   }),
+  onFinalFailure: ({ importId, teamId, afterId }: typeof PromoteSlackThreadsPayload.Type) =>
+    Effect.logWarning("Slack thread promotion stopped; the stall sweep restarts the chain", {
+      importId,
+      teamId,
+      afterId,
+    }),
 });

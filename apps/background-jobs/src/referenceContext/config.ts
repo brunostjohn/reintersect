@@ -1,4 +1,4 @@
-import { Config, Duration } from "effect";
+import { Config } from "effect";
 import { REASONING_EFFORTS } from "#ai";
 
 export const referenceContextModel = Config.string("AI_LINK_CONTEXT_MODEL").pipe(
@@ -12,8 +12,6 @@ export const referenceContextReasoning = Config.literal(...REASONING_EFFORTS)(
 export const referenceContextDailyCap = Config.integer("REFERENCE_CONTEXT_DAILY_CAP").pipe(
   Config.withDefault(300),
 );
-
-export const REFERENCE_CONTEXT_TIMEOUT = Duration.seconds(20);
 
 export const REFERENCE_CONTEXTS_PER_POST_MAX = 8;
 

@@ -301,6 +301,7 @@ it("reuses the history predicate across composer reads and refreshes it when roo
         kind: "compaction",
         actorId: null,
         createdAt: 2,
+        updatedAt: 2,
         data: { status: "done", summary: "Compacted", durationMs: 1 },
       },
     },

@@ -74,6 +74,7 @@ const continuationClauseMatches = (clause: ContinuationClause, task: Continuatio
 interface QueueFixtureOptions {
   readonly kind?: "Queued" | "Steer" | "Compact";
   readonly compactionPending?: boolean;
+  readonly compactionHeartbeatAt?: Date;
   readonly status?: "Pending" | "Claimed";
   readonly claimedAt?: Date | null;
   readonly queuePausedAt?: Date | null;
@@ -131,6 +132,18 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
     },
   };
 
+  const pendingCompactions =
+    (options.compactionPending ?? false)
+      ? [
+          {
+            id: "compaction-9",
+            data: { status: "pending" },
+            createdAt: new Date(-2 * MANUAL_COMPACTION_STALE_MS),
+            updatedAt: options.compactionHeartbeatAt ?? new Date(0),
+          },
+        ]
+      : [];
+
   const backgroundJobsLayer =
     (options.runGenerationScheduleFails ?? false)
       ? FailingRunGenerationJobsLayer
@@ -143,11 +156,9 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
         Layer.succeed(PrismaService, {
           $transaction: (effect: Effect.Effect<unknown>) => effect,
           memberAgentConversationSystemEvent: {
-            findMany: () =>
+            findMany: (args: { where: { updatedAt: { gt: Date } } }) =>
               Effect.succeed(
-                (options.compactionPending ?? false)
-                  ? [{ id: "compaction-9", data: { status: "pending" }, createdAt: new Date(0) }]
-                  : [],
+                pendingCompactions.filter(({ updatedAt }) => updatedAt > args.where.updatedAt.gt),
               ),
             create: (args: { data: Record<string, unknown> }) => {
               systemEventCreates.push(args.data);
@@ -396,7 +407,7 @@ describe("QueuedMessageScheduler", () => {
   });
 
   it.effect(
-    "waits out a fresh manual compaction and re-arms the drain for when it goes stale",
+    "waits out a manual compaction that keeps beating and re-arms the drain for when it goes stale",
     () => {
       const fixture = queueFixture({ compactionPending: true });
 
@@ -410,7 +421,7 @@ describe("QueuedMessageScheduler", () => {
           expect.objectContaining({
             jobId: "drain-queued-messages",
             payload: { conversationId: CONVERSATION_ID },
-            idempotencyKey: "compaction-compaction-9",
+            idempotencyKey: "compaction-compaction-9-0",
             options: expect.objectContaining({ delay: MANUAL_COMPACTION_STALE_MS }),
           }),
         ]);
@@ -418,6 +429,24 @@ describe("QueuedMessageScheduler", () => {
       }).pipe(Effect.provide(fixture.layer));
     },
   );
+
+  it.effect("drains past a manual compaction whose heartbeat stopped", () => {
+    const fixture = queueFixture({
+      compactionPending: true,
+      compactionHeartbeatAt: new Date(-MANUAL_COMPACTION_STALE_MS - 1),
+    });
+
+    return Effect.gen(function* () {
+      const scheduling = yield* QueuedMessageScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
+
+      expect(yield* jobs.getScheduledJobs).toStrictEqual([
+        expect.objectContaining({ jobId: "run-generation" }),
+      ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
 
   it.effect("drains a banked compaction into a compact-conversation job", () => {
     const fixture = queueFixture({ kind: "Compact" });

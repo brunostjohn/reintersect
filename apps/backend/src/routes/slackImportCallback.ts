@@ -3,7 +3,7 @@ import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import {
   AgentEnvironmentEncryption,
   AnalyticsService,
-  SLACK_IMPORT_USER_SCOPES,
+  SLACK_IMPORT_REQUIRED_USER_SCOPES,
   Slack,
 } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -82,7 +82,7 @@ const connect = Effect.fn("slackImport.callback.connect")(function* ({
   );
 
   const missingScope = Array.some(
-    SLACK_IMPORT_USER_SCOPES,
+    SLACK_IMPORT_REQUIRED_USER_SCOPES,
     (scope) => !grant.scopes.includes(scope),
   );
 

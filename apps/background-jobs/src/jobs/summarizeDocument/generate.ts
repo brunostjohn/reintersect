@@ -20,14 +20,13 @@ export const documentSummariesActive = inPlaywright.pipe(
   Effect.orDie,
 );
 
-const withSummaryRetry = withModelRetry({
-  timeout: "45 seconds",
-  schedule: makeModelRetrySchedule({
+const withSummaryRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: "1 second",
     delayCap: "8 seconds",
     totalBudget: "30 seconds",
   }),
-});
+);
 
 export class DocumentSummaryError extends Schema.TaggedError<DocumentSummaryError>()(
   "DocumentSummaryError",

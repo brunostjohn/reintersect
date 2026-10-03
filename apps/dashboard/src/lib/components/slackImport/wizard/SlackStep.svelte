@@ -11,6 +11,10 @@
   import { useOnboardingFlow } from "$lib/components/onboarding/useOnboardingFlow.svelte";
   import AnnouncePanel from "$lib/components/slackImport/announce/AnnouncePanel.svelte";
   import CirclesPanel from "$lib/components/slackImport/circles/CirclesPanel.svelte";
+  import {
+    circlesStepView,
+    showsWorkbench,
+  } from "$lib/components/slackImport/circles/circlesStepView";
   import ConnectPanel from "$lib/components/slackImport/connect/ConnectPanel.svelte";
   import {
     CONNECT_CONTINUE_CTA,
@@ -32,6 +36,7 @@
     parseConnectFailure,
     parseWizardStep,
     previousStep,
+    resumeStep,
     SLACK_WIZARD_STEPS,
     stepIndex,
   } from "$lib/components/slackImport/wizardSteps";
@@ -39,12 +44,14 @@
 
   const TRANSIENT_PARAMS = ["slackHandoff", "slackImport", "step"];
 
+  const CHROME_WIDTH = "max-w-2xl";
+
   const flow = useOnboardingFlow();
   const importState = useSlackImport(() => flow.includeSlack);
   const actions = useSlackImportActions();
 
   const row = $derived(importState.current);
-  const rowStep = $derived(row?.wizardStep ?? "connect");
+  const rowStep = $derived(resumeStep(row));
   const activeStep = $derived(
     clampStep(parseWizardStep(page.url.searchParams.get("step")), rowStep),
   );
@@ -71,11 +78,17 @@
   let reviewLatch = $state<SlackReviewLatch>();
 
   const reviewing = $derived(reviewLatch?.screen === screen && reviewLatch.reviewing);
+  const workbench = $derived(
+    screen === "circles" &&
+      showsWorkbench(circlesStepView({ row, reviewing, channels: importState.channels.length })),
+  );
   const heading = $derived(
     stepHeading({ step: screen, row: row ?? null, everyoneHere, reviewing }),
   );
   const canGoBack = $derived(Option.isSome(previousStep(screen)) || flow.canGoBack);
   const ready = $derived(flow.includeSlack && !importState.loading);
+  const loadFailed = $derived(flow.includeSlack && importState.error !== undefined);
+  const onCircles = $derived(ready && !loadFailed && screen === "circles");
   const entry = $derived(flow.fromSettings ? "settings" : "onboarding");
   const connectLabel = $derived.by(() => {
     if (view.kind === "failed") return CONNECT_RETRY_CTA;
@@ -162,7 +175,18 @@
   watch(
     () => row?.wizardStep,
     (step, previous) => {
-      if (step && previous && step !== previous) void goToStep(step);
+      if (!step) return;
+      if (previous && step !== previous) {
+        void goToStep(step);
+        return;
+      }
+      if (!previous && step !== "connect" && !page.url.searchParams.has("step")) {
+        void goto(searchWith(Option.some(step)), {
+          replaceState: true,
+          keepFocus: true,
+          noScroll: true,
+        });
+      }
     },
   );
 
@@ -174,14 +198,21 @@
   );
 </script>
 
+{#snippet circlesCanvas()}
+  <div class={["mx-auto w-full", CHROME_WIDTH, workbench && "lg:max-w-screen-xl"]}>
+    <CirclesPanel {importState} {actions} {reviewing} {onBack} {onContinue} />
+  </div>
+{/snippet}
+
 <OnboardingShell
-  class="max-w-2xl"
+  class={CHROME_WIDTH}
   showProgress={!flow.fromSettings}
   back={{ available: canGoBack, go: onBack }}
   title={ready ? heading.title : undefined}
   description={ready ? heading.description : undefined}
+  canvas={onCircles ? circlesCanvas : undefined}
 >
-  {#if flow.includeSlack && importState.error}
+  {#if loadFailed}
     <p class="text-[13px] text-muted-foreground" role="alert">
       {LOAD_FAILED_LINE}
     </p>
@@ -208,15 +239,13 @@
         skippable
         onSkip={() => void flow.skip()}
       />
-    {:else if screen === "circles"}
-      <CirclesPanel {importState} {actions} {reviewing} {onBack} {onContinue} />
     {:else if screen === "people"}
       <PeoplePanel {importState} {actions} {reviewing} {onBack} {onContinue} />
     {:else if screen === "announce"}
       <AnnouncePanel {importState} {actions} {reviewing} {onBack} {onContinue} />
     {:else if screen === "extras"}
       <ExtrasPanel {importState} {actions} {reviewing} {onBack} {onContinue} />
-    {:else}
+    {:else if screen !== "circles"}
       <HandoffPanel {importState} {actions} {onBack} />
     {/if}
   {/if}

@@ -250,7 +250,7 @@ row without a model:
 | `threadSubstance` | the thread's own prose, `proseText` without references, mentions, or bare urls, is under 80 characters | `skipped` with `thread_too_thin` |
 | `contentAvailable` | the record has no text, no facts, and no memory to draw on | `skipped` with `no_content` |
 
-Past the gates there is one model call (`AI_LINK_CONTEXT_MODEL`, low reasoning, a 20 second
+Past the gates there is one model call (`AI_LINK_CONTEXT_MODEL`, low reasoning, no wall-clock
 timeout) over a bounded transcript of the thread, a per-kind projection of the record, and what
 memory already knows about it, and it may answer `skip` with `title_says_it`, `thread_too_thin`,
 `page_unrelated`, or `nothing_to_add`. A Reintersect record's content goes in only when the linked

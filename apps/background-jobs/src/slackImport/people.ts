@@ -1,8 +1,12 @@
 import type { SnapshotPerson, UnknownAuthor } from "@reintersect/slack-export";
 import type { SlackImportInviteDecision, SlackImportInviteStatus } from "#slackImport/types";
+import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Clock, Effect, HashMap, Match, Option, Order, pipe } from "effect";
-import { SLACK_SNAPSHOT_WRITE_CONCURRENCY, SLACKBOT_USER_ID } from "#slackImport/constants";
+import { SLACKBOT_USER_ID } from "#slackImport/constants";
+
+const PERSON_UPSERT_CHUNK = 2000;
 
 interface MatchedUser {
   readonly userId: string;
@@ -136,18 +140,91 @@ const classifyPerson = ({ person, matches }: ClassifyPersonOptions): PersonClass
   );
 };
 
-const personProfile = (person: SnapshotPerson) => ({
-  displayName: person.displayName,
-  realName: person.realName,
-  title: person.title,
-  avatarUrl: person.avatarUrl,
-  isBot: person.isBot,
-  isDeleted: person.isDeleted,
-  isGuest: person.isGuest,
-  isAdmin: person.isAdmin,
-  isPlaceholder: false,
-  tz: person.tz,
-});
+interface ClassifiedPerson {
+  readonly person: SnapshotPerson;
+  readonly classification: PersonClassification;
+}
+
+interface PeopleChunkOptions {
+  readonly importId: string;
+  readonly people: ReadonlyArray<ClassifiedPerson>;
+}
+
+interface PersonUpsertSqlOptions extends PeopleChunkOptions {
+  readonly reclassify: boolean;
+}
+
+const personUpsertSql = ({ importId, people, reclassify }: PersonUpsertSqlOptions) => Prisma.sql`
+  INSERT INTO "SlackImportPerson" AS p (
+    "id", "importId", "slackUserId", "displayName", "realName", "title", "avatarUrl", "isBot",
+    "isDeleted", "isGuest", "isAdmin", "isPlaceholder", "tz", "inviteDecision", "inviteStatus",
+    "matchedUserId", "matchedMemberId", "invitationId", "createdAt", "updatedAt"
+  )
+  SELECT v.id, ${importId}::text, v.slack_user_id, v.display_name, v.real_name, v.title,
+    v.avatar_url, v.is_bot, v.is_deleted, v.is_guest, v.is_admin, false, v.tz,
+    v.invite_decision::"SlackImportInviteDecision", v.invite_status::"SlackImportInviteStatus",
+    v.matched_user_id, v.matched_member_id, v.invitation_id, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
+  FROM unnest(
+    ${Array.map(people, () => createId())}::text[],
+    ${Array.map(people, ({ person }) => person.slackUserId)}::text[],
+    ${Array.map(people, ({ person }) => person.displayName)}::text[],
+    ${Array.map(people, ({ person }) => person.realName)}::text[],
+    ${Array.map(people, ({ person }) => person.title)}::text[],
+    ${Array.map(people, ({ person }) => person.avatarUrl)}::text[],
+    ${Array.map(people, ({ person }) => person.isBot)}::boolean[],
+    ${Array.map(people, ({ person }) => person.isDeleted)}::boolean[],
+    ${Array.map(people, ({ person }) => person.isGuest)}::boolean[],
+    ${Array.map(people, ({ person }) => person.isAdmin)}::boolean[],
+    ${Array.map(people, ({ person }) => person.tz)}::text[],
+    ${Array.map(people, ({ classification }) => classification.inviteDecision)}::text[],
+    ${Array.map(people, ({ classification }) => classification.inviteStatus)}::text[],
+    ${Array.map(people, ({ classification }) => classification.matchedUserId)}::text[],
+    ${Array.map(people, ({ classification }) => classification.matchedMemberId)}::text[],
+    ${Array.map(people, ({ classification }) => classification.invitationId)}::text[]
+  ) AS v(
+    id, slack_user_id, display_name, real_name, title, avatar_url, is_bot, is_deleted, is_guest,
+    is_admin, tz, invite_decision, invite_status, matched_user_id, matched_member_id, invitation_id
+  )
+  ON CONFLICT ("importId", "slackUserId") DO UPDATE SET
+    "displayName" = EXCLUDED."displayName",
+    "realName" = EXCLUDED."realName",
+    "title" = EXCLUDED."title",
+    "avatarUrl" = EXCLUDED."avatarUrl",
+    "isBot" = EXCLUDED."isBot",
+    "isDeleted" = EXCLUDED."isDeleted",
+    "isGuest" = EXCLUDED."isGuest",
+    "isAdmin" = EXCLUDED."isAdmin",
+    "isPlaceholder" = false,
+    "tz" = EXCLUDED."tz",
+    "matchedUserId" = EXCLUDED."matchedUserId",
+    "matchedMemberId" = EXCLUDED."matchedMemberId",
+    "inviteDecision" = CASE
+      WHEN ${reclassify}::boolean THEN EXCLUDED."inviteDecision"
+      ELSE p."inviteDecision"
+    END,
+    "inviteStatus" = CASE
+      WHEN ${reclassify}::boolean THEN EXCLUDED."inviteStatus"
+      ELSE p."inviteStatus"
+    END,
+    "invitationId" = CASE
+      WHEN ${reclassify}::boolean THEN EXCLUDED."invitationId"
+      ELSE p."invitationId"
+    END,
+    "updatedAt" = (now() AT TIME ZONE 'UTC')
+`;
+
+const contactUpsertSql = ({ importId, people }: PeopleChunkOptions) => Prisma.sql`
+  INSERT INTO "SlackImportPersonContact" AS contact ("personId", "email", "createdAt", "updatedAt")
+  SELECT p."id", v.email, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
+  FROM unnest(
+    ${Array.map(people, ({ person }) => person.slackUserId)}::text[],
+    ${Array.map(people, ({ person }) => person.email)}::text[]
+  ) AS v(slack_user_id, email), "SlackImportPerson" AS p
+  WHERE p."importId" = ${importId} AND p."slackUserId" = v.slack_user_id
+  ON CONFLICT ("personId") DO UPDATE SET
+    "email" = COALESCE(EXCLUDED."email", contact."email"),
+    "updatedAt" = (now() AT TIME ZONE 'UTC')
+`;
 
 interface UpsertSnapshotPeopleOptions {
   readonly importId: string;
@@ -182,44 +259,29 @@ export const upsertSnapshotPeople = Effect.fn("slackImport.upsertSnapshotPeople"
     where: { id: importId },
     select: { peopleConfirmedAt: true },
   });
+  const chunks = Array.chunksOf(
+    Array.map(unique, (person) => ({
+      person,
+      classification: classifyPerson({ person, matches }),
+    })),
+    PERSON_UPSERT_CHUNK,
+  );
 
   yield* Effect.annotateCurrentSpan({
     "slack_import.id": importId,
     "slack_import.person_count": unique.length,
+    "slack_import.person_chunks": chunks.length,
     "slack_import.people_confirmed": peopleConfirmedAt !== null,
   });
   yield* Effect.forEach(
-    unique,
-    (person) =>
-      Effect.gen(function* () {
-        const classification = classifyPerson({ person, matches });
-        const { id: personId } = yield* db.slackImportPerson.upsert({
-          where: { importId_slackUserId: { importId, slackUserId: person.slackUserId } },
-          create: {
-            importId,
-            slackUserId: person.slackUserId,
-            ...personProfile(person),
-            ...classification,
-          },
-          update: {
-            ...personProfile(person),
-            ...(peopleConfirmedAt === null
-              ? classification
-              : {
-                  matchedUserId: classification.matchedUserId,
-                  matchedMemberId: classification.matchedMemberId,
-                }),
-          },
-          select: { id: true },
-        });
-
-        yield* db.slackImportPersonContact.upsert({
-          where: { personId },
-          create: { personId, email: person.email },
-          update: { email: person.email ?? undefined },
-        });
-      }),
-    { concurrency: SLACK_SNAPSHOT_WRITE_CONCURRENCY, discard: true },
+    chunks,
+    (chunk) =>
+      db
+        .$executeRaw(
+          personUpsertSql({ importId, people: chunk, reclassify: peopleConfirmedAt === null }),
+        )
+        .pipe(Effect.andThen(db.$executeRaw(contactUpsertSql({ importId, people: chunk })))),
+    { discard: true },
   );
 
   return unique.length;

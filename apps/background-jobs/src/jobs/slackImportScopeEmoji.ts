@@ -9,4 +9,8 @@ export const SlackImportScopeEmoji = createJob({
   run: Effect.fn("SlackImportScopeEmojiJob.run")(function* ({ importId }) {
     yield* scopeImportedEmoji(importId);
   }),
+  onFinalFailure: ({ importId }: { importId: string }) =>
+    Effect.logWarning("Slack emoji scoping exhausted its attempts; the emoji stay workspace-wide", {
+      importId,
+    }),
 });

@@ -15,8 +15,7 @@ import {
   MEMORY_MODEL_RETRY_BASE,
   MEMORY_MODEL_RETRY_DELAY_CAP,
   MEMORY_MODEL_RETRY_TOTAL_BUDGET,
-  MEMORY_SUMMARY_TIMEOUT,
-} from "#memory/modelTimeouts";
+} from "#memory/modelRetry";
 import { memoryGenerationObservability } from "#memory/observability";
 
 const MEMORY_CONSOLIDATION_MODEL = "openai/gpt-5.6-luna";
@@ -46,14 +45,13 @@ const NO_VERDICTS: ConsolidationVerdictsResult = {
   verdicts: [],
 };
 
-const withConsolidationRetry = withModelRetry({
-  timeout: MEMORY_SUMMARY_TIMEOUT,
-  schedule: makeModelRetrySchedule({
+const withConsolidationRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: MEMORY_MODEL_RETRY_BASE,
     delayCap: MEMORY_MODEL_RETRY_DELAY_CAP,
     totalBudget: MEMORY_MODEL_RETRY_TOTAL_BUDGET,
   }),
-});
+);
 
 const verdictBatch = Effect.fn("memory.consolidation.batch")(function* (
   groups: ReadonlyArray<MemoryConsolidationGroup>,

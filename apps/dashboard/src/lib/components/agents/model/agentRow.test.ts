@@ -105,6 +105,7 @@ const compactionEvent: AgentEventRow = {
     kind: "compaction",
     actorId: null,
     createdAt: 1,
+    updatedAt: 1,
     data: { status: "done", summary: "Summary", durationMs: 5400 },
   },
 };
@@ -118,6 +119,7 @@ const executeEvent: AgentEventRow = {
     kind: "execute",
     actorId: "member-1",
     createdAt: 1,
+    updatedAt: 1,
     data: {
       kind: "execute",
       postId: "post-1",

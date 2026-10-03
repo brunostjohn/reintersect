@@ -10,10 +10,13 @@ import {
 } from "@reintersect/zero/test";
 import {
   Array,
+  Cause,
   ConfigProvider,
   Context,
   Effect,
+  Exit,
   Layer,
+  Logger,
   Option,
   Redacted,
   Ref,
@@ -60,6 +63,7 @@ const slackLayer = (revokeFails: boolean) =>
         listUsers: () => Stream.dieMessage("Unexpected Slack call"),
         listEmoji: unexpected,
         listBookmarks: unexpected,
+        searchMessages: unexpected,
         listPins: unexpected,
         postMessage: unexpected,
         downloadPrivateFile: unexpected,
@@ -138,6 +142,19 @@ const finalize = (reason: "completed" | "cancelled" | "idle") =>
 const loadImport = Effect.flatMap(PrismaService, (db) =>
   db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID }, include: { private: true } }),
 );
+
+interface CapturedLog {
+  readonly level: string;
+  readonly message: unknown;
+}
+
+const captureLogs = (logs: CapturedLog[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      logs.push({ level: logLevel.label, message });
+    }),
+  );
 
 describe("SlackImportFinalize", () => {
   it.effect("waits for promotion, then revokes the token and completes the import once", () =>
@@ -241,6 +258,35 @@ describe("SlackImportFinalize", () => {
 
       expect(imported).toMatchObject({ status: "cancelled", activeOrganizationId: null });
       expect(imported.private?.tokenEnvelope).toBeNull();
+    }).pipe(Effect.provide(testLayer())),
+  );
+
+  it.effect("logs a final failure and leaves the settled import for the sweep to finalize", () =>
+    Effect.gen(function* () {
+      const revoked = yield* RevokedTokens;
+
+      const logs: CapturedLog[] = [];
+      const payload = { importId: IMPORT_ID, reason: "completed" as const };
+
+      yield* seed("active");
+
+      const exit = yield* Effect.exit(
+        (SlackImportFinalize.onFinalFailure?.(payload, Cause.die("boom")) ?? Effect.void).pipe(
+          Effect.provide(captureLogs(logs)),
+        ),
+      );
+      const imported = yield* loadImport;
+
+      expect(exit).toStrictEqual(Exit.void);
+      expect(logs).toEqual([{ level: "WARN", message: [expect.any(String), payload] }]);
+      expect(imported).toMatchObject({
+        status: "active",
+        activeOrganizationId: REINTERSECT_ORG_ID,
+        messagesStatus: "completed",
+        filesStatus: "completed",
+      });
+      expect(imported.private?.tokenEnvelope).not.toBeNull();
+      expect(yield* Ref.get(revoked)).toEqual([]);
     }).pipe(Effect.provide(testLayer())),
   );
 });

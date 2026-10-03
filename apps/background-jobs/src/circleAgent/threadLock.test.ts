@@ -5,7 +5,7 @@ import {
   RedisGenericCause,
 } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Exit, Fiber, Layer, Ref, TestClock } from "effect";
+import { Effect, Exit, Layer, Ref } from "effect";
 import {
   CircleAgentThreadBusyError,
   circleAgentThreadLockId,
@@ -80,49 +80,25 @@ describe("holdCircleAgentThreadLock", () => {
     }),
   );
 
-  it.effect("waits while another turn holds the thread", () =>
-    Effect.gen(function* () {
-      const events = yield* Ref.make<ReadonlyArray<LockEvent>>([]);
-      const redis = yield* fakeRedis({ events, heldAttempts: 3 });
+  it.effect(
+    "fails with CircleAgentThreadBusyError at once while another turn holds the thread",
+    () =>
+      Effect.gen(function* () {
+        const events = yield* Ref.make<ReadonlyArray<LockEvent>>([]);
+        const redis = yield* fakeRedis({ events, heldAttempts: Number.POSITIVE_INFINITY });
 
-      const fiber = yield* holdCircleAgentThreadLock(THREAD).pipe(
-        Effect.scoped,
-        Effect.provide(redis),
-        Effect.fork,
-      );
-      yield* TestClock.adjust("5 seconds");
-      yield* Fiber.join(fiber);
+        const exit = yield* holdCircleAgentThreadLock(THREAD).pipe(
+          Effect.scoped,
+          Effect.provide(redis),
+          Effect.exit,
+        );
 
-      expect(yield* Ref.get(events)).toEqual([
-        "attempt",
-        "attempt",
-        "attempt",
-        "attempt",
-        "released",
-      ]);
-    }),
+        expect(exit).toStrictEqual(Exit.fail(new CircleAgentThreadBusyError(THREAD)));
+        expect(yield* Ref.get(events)).toEqual(["attempt"]);
+      }),
   );
 
-  it.effect("fails with CircleAgentThreadBusyError once the bounded wait runs out", () =>
-    Effect.gen(function* () {
-      const events = yield* Ref.make<ReadonlyArray<LockEvent>>([]);
-      const redis = yield* fakeRedis({ events, heldAttempts: Number.POSITIVE_INFINITY });
-
-      const fiber = yield* holdCircleAgentThreadLock(THREAD).pipe(
-        Effect.scoped,
-        Effect.provide(redis),
-        Effect.exit,
-        Effect.fork,
-      );
-      yield* TestClock.adjust("2 minutes");
-      const exit = yield* Fiber.join(fiber);
-
-      expect(exit).toStrictEqual(Exit.fail(new CircleAgentThreadBusyError(THREAD)));
-      expect((yield* Ref.get(events)).length).toBe(61);
-    }),
-  );
-
-  it.effect("does not retry a Redis failure", () =>
+  it.effect("lets a Redis failure through instead of reporting the thread busy", () =>
     Effect.gen(function* () {
       const events = yield* Ref.make<ReadonlyArray<LockEvent>>([]);
       const redis = yield* fakeRedis({ events, heldAttempts: 0, redisFails: true });
@@ -134,6 +110,7 @@ describe("holdCircleAgentThreadLock", () => {
       );
 
       expect(Exit.isFailure(exit)).toBe(true);
+      expect(exit).not.toStrictEqual(Exit.fail(new CircleAgentThreadBusyError(THREAD)));
       expect(yield* Ref.get(events)).toEqual(["attempt"]);
     }),
   );

@@ -1,5 +1,5 @@
 import type { SimilarCandidate } from "#memory/postLinkSimilar";
-import { Array, Config, Duration, Effect, HashMap, Option, Order, pipe, Schema } from "effect";
+import { Array, Config, Effect, HashMap, Option, Order, pipe, Schema } from "effect";
 import { generateObject } from "#ai";
 import { SIMILAR_LINK_LIMIT } from "#memory/postLinkScoring";
 
@@ -10,8 +10,6 @@ export const POST_LINK_JUDGE_PROMPT_VERSION = "2026-09-22";
 export const POST_LINK_JUDGE_CONFIDENCE_MIN = 0.8;
 
 export const POST_LINK_EXPLANATION_MAX_WORDS = 18;
-
-const POST_LINK_JUDGE_TIMEOUT = Duration.seconds(30);
 
 const JUDGE_EXCERPT_LIMIT = 700;
 
@@ -184,7 +182,6 @@ export const judgePostLinks = Effect.fn("memory.postLinks.judge")(function* (
       prompt: { name: "post-link-judge", version: POST_LINK_JUDGE_PROMPT_VERSION },
     },
   }).pipe(
-    Effect.timeout(POST_LINK_JUDGE_TIMEOUT),
     Effect.map(({ value }) =>
       Option.some(
         selectJudgedLinks({

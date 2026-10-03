@@ -18,11 +18,7 @@ import { failOnProviderErrorParts } from "#ai/agentStream";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
 import { subscriptionAdapter } from "#ai/subscription/adapter";
 import { withSubscriptionFailure } from "#memory/subscriptionExtraction";
-import {
-  CIRCLE_AGENT_ANSWER_FROM_STEP,
-  CIRCLE_AGENT_LOOP_TIMEOUT,
-  CIRCLE_AGENT_MAX_STEPS,
-} from "./bounds";
+import { CIRCLE_AGENT_ANSWER_FROM_STEP, CIRCLE_AGENT_MAX_STEPS } from "./bounds";
 import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from "./loopTypes";
 import { circleAgentModelGap, routeAcceptsImages } from "./model";
 import { CIRCLE_AGENT_PROMPT_VERSION } from "./prompt";
@@ -41,8 +37,6 @@ const CIRCLE_AGENT_OBSERVABILITY = {
 const CODEX_LOOP_PROVIDER_OPTIONS = { openai: { strictJsonSchema: false, store: false } };
 
 const LOOP_START_MESSAGE = "The circle agent model could not start";
-
-const LOOP_TIMEOUT_MESSAGE = "The circle agent model ran past the loop timeout";
 
 interface LoopProgress {
   readonly steps: number;
@@ -94,7 +88,6 @@ const streamLoop = Effect.fn("circleAgent.loop.stream")(function* (options: Stre
     model: route.model,
     modelProvider: route.modelProvider,
     reasoningEffort: route.reasoningEffort,
-    timeout: CIRCLE_AGENT_LOOP_TIMEOUT,
     userId: route.userId,
   });
   const integrations = yield* agentTelemetryIntegrations({
@@ -148,14 +141,12 @@ const streamLoop = Effect.fn("circleAgent.loop.stream")(function* (options: Stre
 
 interface ModelFailureOptions {
   readonly reason: MemorySubscriptionFallbackReason;
-  readonly timedOut: boolean;
   readonly route: CircleAgentModelRoute;
   readonly progress: LoopProgress;
 }
 
 const modelFailure = Effect.fn("circleAgent.loop.failure")(function* ({
   reason,
-  timedOut,
   route,
   progress: { steps, toolCalls },
 }: ModelFailureOptions) {
@@ -163,15 +154,6 @@ const modelFailure = Effect.fn("circleAgent.loop.failure")(function* ({
 
   if (reason === "credentials_rejected") {
     return yield* new CircleAgentModelUnavailableError({ reason: "stale" });
-  }
-
-  if (timedOut) {
-    return yield* new CircleAgentModelFailedError({
-      reason: "model_timeout",
-      provider: route.modelProvider,
-      steps,
-      toolCalls,
-    });
   }
 
   const gap = yield* circleAgentModelGap({
@@ -225,7 +207,6 @@ const failureAfterTools = Effect.fn("circleAgent.loop.failureAfterTools")(functi
 
   return yield* modelFailure({
     reason: credentialsRejected ? "credentials_rejected" : "unclassified",
-    timedOut: false,
     route,
     progress,
   });
@@ -239,7 +220,7 @@ export const runCircleAgentLoop = Effect.fn("circleAgent.loop")(function* (
 
   const toolCallsSoFar = Effect.map(Ref.get(progress), (current) => current.toolCalls);
 
-  const timedOut = yield* streamLoop({ ...options, progress }).pipe(
+  yield* streamLoop({ ...options, progress }).pipe(
     Effect.scoped,
     Effect.as(Option.none<AiGenerationError>()),
     Effect.catchTag("AiGenerationError", (error) =>
@@ -252,44 +233,30 @@ export const runCircleAgentLoop = Effect.fn("circleAgent.loop")(function* (
       ),
     ),
     Effect.provide(route.services),
-    withSubscriptionFailure({
-      provider: route.modelProvider,
-      startMessage: LOOP_START_MESSAGE,
-      timeout: CIRCLE_AGENT_LOOP_TIMEOUT,
-      timeoutMessage: LOOP_TIMEOUT_MESSAGE,
-    }),
-    Effect.timeout(CIRCLE_AGENT_LOOP_TIMEOUT),
+    withSubscriptionFailure({ provider: route.modelProvider, startMessage: LOOP_START_MESSAGE }),
     Effect.flatMap(
       Option.match({
-        onNone: () => Effect.succeed(false),
+        onNone: () => Effect.void,
         onSome: (error) =>
           Effect.flatMap(Ref.get(progress), (current) =>
             failureAfterTools({ error, route, progress: current }),
           ),
       }),
     ),
-    Effect.catchTags({
-      TimeoutException: () => Effect.succeed(true),
-      MemorySubscriptionCallFailed: ({ reason, message }) =>
-        Effect.flatMap(Ref.get(progress), (current) =>
-          modelFailure({
-            reason,
-            timedOut: message === LOOP_TIMEOUT_MESSAGE,
-            route,
-            progress: current,
-          }),
-        ),
-    }),
+    Effect.catchTag("MemorySubscriptionCallFailed", ({ reason }) =>
+      Effect.flatMap(Ref.get(progress), (current) =>
+        modelFailure({ reason, route, progress: current }),
+      ),
+    ),
   );
 
   const { steps, toolCalls, stopCalled } = yield* Ref.get(progress);
-  const exhausted = !stopCalled && (timedOut || steps >= CIRCLE_AGENT_MAX_STEPS);
+  const exhausted = !stopCalled && steps >= CIRCLE_AGENT_MAX_STEPS;
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.loop.steps": steps,
     "circle_agent.loop.tool_calls": toolCalls,
     "circle_agent.loop.exhausted": exhausted,
-    "circle_agent.loop.timed_out": timedOut,
     "circle_agent.loop.model_provider": route.modelProvider,
     "circle_agent.loop.model": route.model.id,
   });

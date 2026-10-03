@@ -14,7 +14,6 @@ export const generateSubscriptionText = Effect.fn("ai.generateSubscriptionText")
   properties,
   reasoningEffort,
   spanName,
-  timeout,
   userId,
 }: GenerateSubscriptionTextOptions) {
   const settings = yield* subscriptionAdapter({
@@ -22,7 +21,6 @@ export const generateSubscriptionText = Effect.fn("ai.generateSubscriptionText")
     model,
     modelProvider,
     reasoningEffort,
-    timeout,
     userId,
   });
 

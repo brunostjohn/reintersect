@@ -1,63 +1,36 @@
+import type { SweepTick } from "#slackImport/sweepTick";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Duration, Effect, Option, pipe } from "effect";
 import { MemoryScheduling } from "#memory/scheduling";
 import {
   SLACK_FAILED_IMPORT_TTL,
-  SLACK_FILES_STALL_GRACE,
   SLACK_IMPORT_MEMORY_GIVE_UP_AFTER,
   SLACK_IMPORT_MEMORY_STALL_GRACE,
-  SLACK_PROMOTION_STALL_GRACE,
 } from "#slackImport/constants";
 import { deleteExportObject } from "#slackImport/exportArchive";
 import { finalizeSlackImport, isReadyToFinalize } from "#slackImport/finalize";
 import { moveMemoryTrack } from "#slackImport/memoryTrack";
 import { completeMessagesIfDone } from "#slackImport/messages";
 import { SlackImportScheduling } from "#slackImport/scheduling";
+import { restartStalledArchiveIndexes } from "#slackImport/sweepArchiveIndex";
+import { restartStalledPromotions } from "#slackImport/sweepPromotions";
+import {
+  restartStalledCircleCreation,
+  restartStalledDmPairs,
+  restartStalledExtras,
+  restartStalledFileChains,
+  restartStalledMessageParts,
+  restartStalledProbes,
+  retryOwedFollowUps,
+} from "#slackImport/sweepRestarts";
+import { restartTokenRevocations } from "#slackImport/sweepTerminal";
+import { SWEEP_BATCH_SIZE, sweepTick } from "#slackImport/sweepTick";
 
 const DOWNLOAD_RECLAIM_AFTER = Duration.minutes(15);
 
 const RESERVED_PART_TTL = Duration.hours(24);
 
 const IDLE_IMPORT_TTL = Duration.days(30);
-
-const SWEEP_BATCH_SIZE = 100;
-
-const restartStalledFileChains = Effect.fn("slackImport.sweep.restartStalledFileChains")(function* (
-  nowMs: number,
-) {
-  const db = yield* PrismaService;
-  const scheduling = yield* SlackImportScheduling;
-
-  const cutoff = new Date(nowMs - Duration.toMillis(SLACK_FILES_STALL_GRACE));
-  const stalled = yield* db.slackImport.findMany({
-    where: {
-      status: "active",
-      filesStatus: "running",
-      files: { some: { status: "pending" } },
-      OR: [{ filesNextRunAt: { lt: cutoff } }, { filesNextRunAt: null, updatedAt: { lt: cutoff } }],
-    },
-    select: { id: true, filesNextRunAt: true },
-    take: SWEEP_BATCH_SIZE,
-  });
-
-  yield* Effect.forEach(
-    stalled,
-    ({ id, filesNextRunAt }) =>
-      Effect.gen(function* () {
-        const claimed = yield* db.slackImport.updateMany({
-          where: { id, filesNextRunAt },
-          data: { filesNextRunAt: new Date(nowMs) },
-        });
-
-        yield* scheduling
-          .files({ importId: id, seq: nowMs, delayMs: 0 })
-          .pipe(Effect.when(() => claimed.count > 0));
-      }),
-    { discard: true },
-  );
-
-  return stalled.length;
-});
 
 const reclaimStaleDownloads = Effect.fn("slackImport.sweep.reclaimStaleDownloads")(function* (
   nowMs: number,
@@ -192,57 +165,10 @@ const finalizeSettledImports = Effect.fn("slackImport.sweep.finalizeSettledImpor
   return pipe(finalized, Array.filter(Boolean)).length;
 });
 
-const restartStalledPromotions = Effect.fn("slackImport.sweep.restartStalledPromotions")(function* (
-  nowMs: number,
-) {
-  const db = yield* PrismaService;
-  const scheduling = yield* SlackImportScheduling;
-
-  const cutoffMs = nowMs - Duration.toMillis(SLACK_PROMOTION_STALL_GRACE);
-  const groups = yield* db.slackImportGroup.findMany({
-    where: {
-      confirmed: true,
-      teamId: { not: null },
-      promotionCompletedAt: null,
-      import: { status: "active", messagesStatus: "completed" },
-    },
-    distinct: ["importId", "teamId"],
-    select: { importId: true, teamId: true },
-    take: SWEEP_BATCH_SIZE,
-  });
-  const circles = Array.filterMap(groups, ({ importId, teamId }) =>
-    Option.map(Option.fromNullable(teamId), (id) => ({ importId, teamId: id })),
-  );
-  const stalled = yield* Effect.filter(circles, ({ importId, teamId }) =>
-    db.slackArchiveMessage
-      .aggregate({
-        where: { importId, teamId },
-        _max: { importedAt: true, promotedAt: true },
-      })
-      .pipe(
-        Effect.map(({ _max }) =>
-          Option.exists(
-            Option.fromNullable(_max.importedAt),
-            (importedAt) =>
-              Math.max(importedAt.getTime(), _max.promotedAt?.getTime() ?? 0) < cutoffMs,
-          ),
-        ),
-      ),
-  );
-
-  yield* Effect.forEach(
-    stalled,
-    ({ importId, teamId }) =>
-      scheduling.promote({ importId, teamId, restartKey: `sweep-${nowMs}` }),
-    { discard: true },
-  );
-
-  return stalled.length;
-});
-
-const restartStalledMemory = Effect.fn("slackImport.sweep.restartStalledMemory")(function* (
-  nowMs: number,
-) {
+const restartStalledMemory = Effect.fn("slackImport.sweep.restartStalledMemory")(function* ({
+  nowMs,
+  restartKey,
+}: SweepTick) {
   const db = yield* PrismaService;
   const memoryScheduling = yield* MemoryScheduling;
   const scheduling = yield* SlackImportScheduling;
@@ -269,7 +195,7 @@ const restartStalledMemory = Effect.fn("slackImport.sweep.restartStalledMemory")
           )
         : memoryScheduling.scheduleSlackImportMemory({
             importId: id,
-            restartKey: `sweep-${nowMs}`,
+            restartKey,
             unitsDone: memoryUnitsDone,
           }),
     { discard: true },
@@ -305,23 +231,41 @@ const finalizeIdleFailedImports = Effect.fn("slackImport.sweep.finalizeIdleFaile
 export const runSlackImportSweep = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
 
+  const tick = sweepTick(now);
   const reclaimed = yield* reclaimStaleDownloads(now);
-  const restarted = yield* restartStalledFileChains(now);
+  const filesRestarted = yield* restartStalledFileChains(tick);
   const abandoned = yield* deleteAbandonedParts(now);
   const rematched = yield* rematchPeople;
-  const promotionsRestarted = yield* restartStalledPromotions(now);
-  const memoryRestarted = yield* restartStalledMemory(now);
+  const circlesRestarted = yield* restartStalledCircleCreation(tick);
+  const extrasRestarted = yield* restartStalledExtras(tick);
+  const messagePartsRestarted = yield* restartStalledMessageParts(tick);
+  const probes = yield* restartStalledProbes(tick);
+  const followUpsRetried = yield* retryOwedFollowUps(tick);
+  const promotionsRestarted = yield* restartStalledPromotions(tick);
+  const archiveIndexesRestarted = yield* restartStalledArchiveIndexes(tick);
+  const dmPairsRestarted = yield* restartStalledDmPairs(tick);
+  const memoryRestarted = yield* restartStalledMemory(tick);
   const finalized = yield* finalizeSettledImports(now);
   const failedFinalized = yield* finalizeIdleFailedImports(now);
+  const tokenRevocationsRestarted = yield* restartTokenRevocations(tick);
 
   yield* Effect.annotateCurrentSpan({
-    "slack_import.sweep.restarted": restarted,
+    "slack_import.sweep.files_restarted": filesRestarted,
     "slack_import.sweep.reclaimed": reclaimed,
     "slack_import.sweep.abandoned_parts": abandoned,
     "slack_import.sweep.rematched": rematched,
+    "slack_import.sweep.circles_restarted": circlesRestarted,
+    "slack_import.sweep.extras_restarted": extrasRestarted,
+    "slack_import.sweep.message_parts_restarted": messagePartsRestarted,
+    "slack_import.sweep.probes_restarted": probes.restarted,
+    "slack_import.sweep.probes_closed": probes.closed,
+    "slack_import.sweep.follow_ups_retried": followUpsRetried,
     "slack_import.sweep.promotions_restarted": promotionsRestarted,
+    "slack_import.sweep.archive_indexes_restarted": archiveIndexesRestarted,
+    "slack_import.sweep.dm_pairs_restarted": dmPairsRestarted,
     "slack_import.sweep.memory_restarted": memoryRestarted,
     "slack_import.sweep.finalized": finalized,
     "slack_import.sweep.failed_finalized": failedFinalized,
+    "slack_import.sweep.token_revocations_restarted": tokenRevocationsRestarted,
   });
 }).pipe(Effect.withSpan("slackImport.sweep"));

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { Array, Effect, Layer } from "effect";
+import { Array, Duration, Effect, Layer } from "effect";
 import { CircleAgentSchedulerLive } from "./scheduler";
 import { CircleAgentScheduling } from "./scheduling";
+import { CIRCLE_AGENT_THREAD_RETRY_DELAY } from "./threadLock";
 
 describe("CircleAgentScheduling", () => {
   const TestLayer = CircleAgentSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer));
@@ -158,6 +159,39 @@ describe("CircleAgentScheduling", () => {
               extend: true,
               replace: true,
             },
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("schedules a turn that found its thread busy again under its wait key", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* CircleAgentScheduling;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      const payload = {
+        postId: "post-1",
+        sourceReplyId: "reply-1",
+        triggeredByMemberId: "member-1",
+        mode: "explicit" as const,
+        repliesToId: "root-1",
+      };
+
+      yield* scheduling.scheduleTurnAfterBusyThread({
+        payload,
+        waitKey: "circle-agent-reply-reply-1-wait-3",
+      });
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "circle-agent-turn",
+          payload,
+          idempotencyKey: "circle-agent-reply-reply-1-wait-3",
+          options: {
+            attempts: 2,
+            backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
+            delay: Duration.toMillis(CIRCLE_AGENT_THREAD_RETRY_DELAY),
           },
         },
       ]);

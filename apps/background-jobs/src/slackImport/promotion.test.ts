@@ -1,6 +1,11 @@
 import type { PromotionThread } from "#slackImport/promotion";
 import { describe, expect, it } from "@effect/vitest";
-import { ensureMemberActor, PrismaClientService, PrismaService } from "@reintersect/database";
+import {
+  ensureMemberActor,
+  type PrismaClient,
+  PrismaClientService,
+  PrismaService,
+} from "@reintersect/database";
 import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
@@ -9,13 +14,86 @@ import {
   createAllDbsLayer,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Layer, Option } from "effect";
+import { vi } from "vitest";
 import { loadPromotionCandidates, promoteThread } from "#slackImport/promotion";
 
 const IMPORT_ID = "slack-import-promotion";
 const CHANNEL = "C_ENG";
+const LARGE_THREAD_REPLIES = 3000;
+const LARGE_THREAD_SECONDS = 1_785_600_000;
 
-const testLayer = createAllDbsLayer({ seed: true });
+const operations: string[] = [];
+
+const pendingFileRaces: ((client: PrismaClient) => Promise<unknown>)[] = [];
+
+const dbsLayer = createAllDbsLayer({ seed: true });
+
+const withExtendedPrisma = (extend: (client: PrismaClient) => unknown) =>
+  Layer.merge(
+    dbsLayer,
+    Layer.fresh(PrismaService.Default).pipe(
+      Layer.provide(
+        Layer.effect(
+          PrismaClientService,
+          Effect.map(PrismaClientService, (client) => extend(client) as PrismaClient),
+        ),
+      ),
+      Layer.provide(dbsLayer),
+    ),
+  );
+
+const testLayer = withExtendedPrisma((client) =>
+  client.$extends({
+    query: {
+      $allOperations: ({ operation, args, query }) => {
+        operations.push(operation);
+        return query(args);
+      },
+    },
+  }),
+);
+
+const fileRaceLayer = withExtendedPrisma((client) =>
+  client.$extends({
+    query: {
+      slackArchiveMessageFile: {
+        findMany: async ({ args, query }) => {
+          const files = await query(args);
+
+          await Promise.all(Array.map(pendingFileRaces.splice(0), (race) => race(client)));
+          return files;
+        },
+      },
+    },
+  }),
+);
+
+const commitLogUpload = (client: PrismaClient) =>
+  client.$transaction([
+    client.fileUpload.create({
+      data: {
+        id: "upload-log",
+        fileName: "deploy.log",
+        mimeType: "text/plain",
+        fileSize: 2048,
+        memberId: BRUNO_MEMBER_ID,
+        uploadLocation: "SlackArchive",
+        locationId: "sam_parent",
+        bucket: "aphrodite",
+        objectUrl: `${REINTERSECT_ORG_ID}/files/upload-log`,
+        status: "Uploaded",
+      },
+    }),
+    client.slackImportFile.updateMany({
+      where: { importId: IMPORT_ID, slackFileId: "F_LOG" },
+      data: { status: "uploaded", fileUploadId: "upload-log" },
+    }),
+    client.slackArchiveMessageFile.updateMany({
+      where: { importId: IMPORT_ID, slackFileId: "F_LOG" },
+      data: { status: "uploaded", fileUploadId: "upload-log" },
+    }),
+  ]);
 
 interface ArchiveRow {
   readonly id: string;
@@ -225,6 +303,37 @@ const seed = Effect.gen(function* () {
       },
     ],
   });
+});
+
+const seedLargeThread = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const parentTs = `${LARGE_THREAD_SECONDS}.000100`;
+  const rows = [
+    archiveRow({
+      id: "sam_large_parent",
+      ts: parentTs,
+      kind: "threadParent",
+      authorId: "person-guest",
+      text: "Which region should the new cluster run in?",
+    }),
+    ...Array.makeBy(LARGE_THREAD_REPLIES, (index) =>
+      archiveRow({
+        id: `sam_large_reply_${String(index).padStart(4, "0")}`,
+        ts: `${LARGE_THREAD_SECONDS + 1 + index}.000200`,
+        kind: "threadReply",
+        authorId: index % 2 === 0 ? "person-member" : "person-guest",
+        text: `Option ${index}`,
+        threadTs: parentTs,
+      }),
+    ),
+  ];
+
+  yield* Effect.forEach(
+    Array.chunksOf(rows, 500),
+    (data) => db.slackArchiveMessage.createMany({ data }),
+    { discard: true },
+  );
 });
 
 const candidates = loadPromotionCandidates({
@@ -474,5 +583,137 @@ describe("slack thread promotion", () => {
       expect(after.postCount).toBe(before.postCount + 1);
       expect(comments).toBe(2);
     }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("promotes a 3,000-reply thread in a fixed number of statements", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+      yield* seedLargeThread;
+      const before = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const { threads } = yield* candidates;
+      const thread = yield* Array.findFirst(
+        threads,
+        ({ parent }) => parent.id === "sam_large_parent",
+      );
+
+      operations.length = 0;
+      const transactions = vi.spyOn(db, "$transaction");
+      const promoted = yield* promoteThread({ importId: IMPORT_ID, teamId: BRUNO_TEAM_ID, thread });
+      const statements = operations.splice(0);
+      const transactionOptions = Array.map(transactions.mock.calls, ([, options]) => options);
+
+      transactions.mockRestore();
+
+      const { postId } = yield* promoted;
+      const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: postId },
+        select: { commentCount: true, eventCount: true, _count: { select: { comments: true } } },
+      });
+      const linked = yield* db.slackArchiveMessage.count({
+        where: { id: { startsWith: "sam_large_" }, promotedAt: { not: null } },
+      });
+      const after = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+
+      expect(statements).toEqual([
+        "create",
+        "updateMany",
+        "findUniqueOrThrow",
+        "upsert",
+        "findMany",
+        "findMany",
+        "$queryRaw",
+        "$queryRaw",
+        "count",
+        "findMany",
+        "findUniqueOrThrow",
+        "create",
+        "create",
+        "createMany",
+        "createMany",
+        "$executeRaw",
+        "updateMany",
+        "update",
+      ]);
+      expect(transactionOptions).toEqual([{ timeout: 30_000 }]);
+      expect(promoted).toEqual(
+        Option.some({ postId, replies: LARGE_THREAD_REPLIES, memberReplied: true }),
+      );
+      expect(post).toEqual({
+        commentCount: LARGE_THREAD_REPLIES,
+        eventCount: LARGE_THREAD_REPLIES,
+        _count: { comments: LARGE_THREAD_REPLIES },
+      });
+      expect(linked).toBe(LARGE_THREAD_REPLIES + 1);
+      expect(after.postCount).toBe(before.postCount + 1);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("treats re-running a promoted thread as a no-op", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const snapshot = Effect.all({
+        team: db.team.findUniqueOrThrow({
+          where: { id: BRUNO_TEAM_ID },
+          select: { postCount: true, eventCount: true, latestActivityId: true },
+        }),
+        posts: db.teamMessageBoardPost.count({ where: { teamId: BRUNO_TEAM_ID } }),
+        comments: db.teamMessageBoardPostComment.count({
+          where: { post: { teamId: BRUNO_TEAM_ID } },
+        }),
+        links: db.slackArchiveMessage.findMany({
+          where: { importId: IMPORT_ID },
+          orderBy: { id: "asc" },
+          select: { id: true, postId: true, commentId: true, promotedAt: true },
+        }),
+        upload: db.fileUpload.findUniqueOrThrow({
+          where: { id: "upload-graph" },
+          select: { uploadLocation: true, locationId: true, updatedAt: true },
+        }),
+      });
+
+      yield* seed;
+      const { threads } = yield* candidates;
+      yield* promoteAll(threads);
+      const before = yield* snapshot;
+
+      operations.length = 0;
+      const replay = yield* promoteAll(threads);
+      const statements = operations.splice(0);
+
+      const after = yield* snapshot;
+
+      expect(replay).toEqual([Option.none()]);
+      expect(after).toEqual(before);
+      expect(Array.intersection(statements, ["$queryRaw", "$executeRaw", "createMany"])).toEqual(
+        [],
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.live("re-plans a thread whose file finished uploading while it was planned", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+      const { threads } = yield* candidates;
+
+      pendingFileRaces.push(commitLogUpload);
+      const [promoted] = yield* promoteAll(threads);
+      const { postId } = yield* promoted ?? Option.none();
+      const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+      const upload = yield* db.fileUpload.findUniqueOrThrow({ where: { id: "upload-log" } });
+
+      expect(pendingFileRaces).toEqual([]);
+      expect(post.content).toMatchObject({
+        content: [
+          { type: "paragraph" },
+          { type: "file", attrs: { id: "upload-log", title: "deploy.log" } },
+        ],
+      });
+      expect(upload).toMatchObject({ uploadLocation: "Post", locationId: postId });
+    }).pipe(Effect.provide(fileRaceLayer)),
   );
 });

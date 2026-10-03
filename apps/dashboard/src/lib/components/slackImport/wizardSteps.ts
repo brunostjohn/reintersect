@@ -78,6 +78,26 @@ const failedEarly = (row: SlackImportRow) =>
   (row.status === "failed" &&
     Array.some(EARLY_FAILED_STAGES, (stage) => stage === row.failedStage));
 
+export const resumeStep = (row: SlackImportRow | null | undefined) => {
+  if (!row) return "connect" as const;
+
+  return row.status === "failed" && row.failedStage === "circles"
+    ? ("circles" as const)
+    : row.wizardStep;
+};
+
+const workingView = (row: SlackImportRow | null | undefined): ConnectView => ({
+  kind: "working",
+  organizationId: row?.organizationId ?? null,
+  teamName: row?.slackTeamName ?? null,
+  teamIconUrl: row?.slackTeamIconUrl ?? null,
+  channelCount: row?.channelCount ?? 0,
+  personCount: row?.personCount ?? 0,
+  proposalStatus: row?.proposalStatus ?? "idle",
+  source: row?.source ?? "oauth",
+  activitySwept: Boolean(row?.activitySweptAt),
+});
+
 interface ConnectViewOptions {
   readonly row: SlackImportRow | null | undefined;
   readonly failure: Option.Option<SlackConnectFailure>;
@@ -94,18 +114,7 @@ export const connectView = ({
   exportImportId,
 }: ConnectViewOptions): ConnectView => {
   if (redirecting) return { kind: "redirecting" };
-
-  if (completing || (row && isWorking(row.snapshotStatus))) {
-    return {
-      kind: "working",
-      organizationId: row?.organizationId ?? null,
-      teamName: row?.slackTeamName ?? null,
-      teamIconUrl: row?.slackTeamIconUrl ?? null,
-      channelCount: row?.channelCount ?? 0,
-      personCount: row?.personCount ?? 0,
-      proposalStatus: row?.proposalStatus ?? "idle",
-    };
-  }
+  if (completing || (row && isWorking(row.snapshotStatus))) return workingView(row);
 
   const exportId = Option.orElse(exportImportId, () =>
     Option.fromNullable(row?.source === "export" ? row.id : undefined),

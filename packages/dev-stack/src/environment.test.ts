@@ -136,6 +136,26 @@ describe("stack environment", () => {
     expect(environment.DECISION_PROCESSING_ENABLED).toBe("false");
   });
 
+  it("routes Slack circle grouping to the fake OpenRouter models", () => {
+    const environment = createE2eEnvironment(lease, {
+      AI_SLACK_IMPORT_CLASSIFIER: "jev",
+      AI_SLACK_GROUPING_NAMING_MODEL: "google/gemini-3.5-flash",
+    });
+
+    expect(environment.AI_BASE_URL).toBe(`${environment.SLACK_API_BASE_URL}/__openrouter/api/v1`);
+    expect(environment.AI_SLACK_GROUPING_NAMING_MODEL).toBe(
+      "reintersect-e2e/slack-grouping-naming",
+    );
+    expect(environment.AI_SLACK_GROUPING_ESCALATION_MODEL).toBe(
+      "reintersect-e2e/slack-grouping-escalation",
+    );
+    expect(environment.AI_SLACK_GROUPING_EMBEDDING_MODEL).toBe(
+      "reintersect-e2e/slack-grouping-embedding",
+    );
+    expect(environment.AI_SLACK_IMPORT_CLASSIFIER).toBe("llm");
+    expect(environment).not.toHaveProperty("AI_SLACK_CIRCLE_PROPOSAL_MODEL");
+  });
+
   it("keeps the JSON status contract stable and secret-free", () => {
     const summary = stackSummary(lease);
 

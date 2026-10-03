@@ -1,29 +1,20 @@
-import type { ConvertContext, ExportManifest, ImportWindow } from "@reintersect/slack-export";
-import type { ArchiveChannel, DayFileImportContext } from "#slackImport/archiveWriter";
 import type {
   SlackImportFailureCode,
   SlackImportRow,
   SlackImportTrackStatus,
 } from "#slackImport/types";
 import { PrismaService } from "@reintersect/database";
-import {
-  dayFileMayOverlap,
-  missingThreadParents,
-  type ZipArchive,
-} from "@reintersect/slack-export";
-import { Array, Clock, Duration, Effect, HashSet, Option } from "effect";
-import { importDayFile } from "#slackImport/archiveWriter";
+import { Array, Clock, Duration, Effect, Match, Option, Predicate } from "effect";
+import { reconcileImportTotals } from "#slackImport/archiveTotals";
 import { SLACK_MESSAGES_EXTRAS_WAIT } from "#slackImport/constants";
-import { stageDirectMessages } from "#slackImport/directMessages";
 import {
   deleteExportObject,
   fixMessagesWindow,
   markPartFailed,
   openExportPart,
 } from "#slackImport/exportArchive";
-import { startFileTrickle } from "#slackImport/fileTrickle";
-import { importFoldedHistory } from "#slackImport/foldBots";
-import { guardLiveFold } from "#slackImport/foldLive";
+import { scheduleImportFollowUps } from "#slackImport/messageFollowUps";
+import { importPart } from "#slackImport/messagePart";
 import {
   failImport,
   failureCodeFor,
@@ -32,145 +23,6 @@ import {
   transitionTrack,
 } from "#slackImport/runState";
 import { SlackImportScheduling } from "#slackImport/scheduling";
-import { importMissingThreadParents } from "#slackImport/threadParents";
-
-const loadMessagesContext = Effect.fn("slackImport.loadMessagesContext")(function* ({
-  id: importId,
-  organizationId,
-}: SlackImportRow) {
-  const db = yield* PrismaService;
-
-  const people = yield* db.slackImportPerson.findMany({
-    where: { importId },
-    select: { id: true, slackUserId: true, displayName: true, matchedMemberId: true },
-  });
-  const channels = yield* db.slackImportChannel.findMany({
-    where: { importId },
-    select: {
-      slackChannelId: true,
-      name: true,
-      decision: true,
-      foldSkipReason: true,
-      isArchived: true,
-      newestMessageAt: true,
-      pinnedMessageTs: true,
-      group: { select: { teamId: true, confirmed: true } },
-    },
-    orderBy: { name: "asc" },
-  });
-  const customEmoji = yield* db.customEmoji.findMany({
-    where: { organizationId, deletedAt: null, activeName: { not: null } },
-    select: { id: true, activeName: true },
-  });
-  const archiveChannels = Array.filterMap(channels, (channel) =>
-    Option.fromNullable(channel.group?.teamId).pipe(
-      Option.filter(() => channel.decision !== "skip" && channel.group?.confirmed === true),
-      Option.map(
-        (teamId): ArchiveChannel => ({
-          slackChannelId: channel.slackChannelId,
-          name: channel.name,
-          teamId,
-          pinnedMessageTs: channel.pinnedMessageTs,
-          fold: channel.decision === "fold" && channel.foldSkipReason === null,
-        }),
-      ),
-    ),
-  );
-  const ctx: ConvertContext = {
-    people: new Map(
-      Array.map(people, (person) => [
-        person.slackUserId,
-        person.matchedMemberId === null
-          ? { displayName: person.displayName }
-          : { displayName: person.displayName, memberId: person.matchedMemberId },
-      ]),
-    ),
-    channels: new Map(
-      Array.map(channels, (channel) => [
-        channel.slackChannelId,
-        channel.group?.teamId
-          ? { name: channel.name, teamId: channel.group.teamId }
-          : { name: channel.name },
-      ]),
-    ),
-    customEmoji: new Map(
-      Array.filterMap(customEmoji, ({ id, activeName }) =>
-        Option.map(Option.fromNullable(activeName), (name) => [name, { id, name }] as const),
-      ),
-    ),
-  };
-
-  return {
-    ctx,
-    archiveChannels,
-    liveness: new Map(
-      Array.map(channels, ({ slackChannelId, isArchived, newestMessageAt }) => [
-        slackChannelId,
-        { isArchived, newestMessageAt },
-      ]),
-    ),
-    authorIds: new Map(Array.map(people, ({ id, slackUserId }) => [slackUserId, id] as const)),
-  };
-});
-
-interface ImportPartOptions {
-  readonly imported: SlackImportRow;
-  readonly archive: ZipArchive;
-  readonly manifest: ExportManifest;
-  readonly window: ImportWindow;
-}
-
-const importPart = Effect.fn("slackImport.importPart")(function* ({
-  imported,
-  archive,
-  manifest,
-  window,
-}: ImportPartOptions) {
-  const { ctx, archiveChannels, authorIds, liveness } = yield* loadMessagesContext(imported);
-
-  yield* Effect.forEach(
-    archiveChannels,
-    (listed) =>
-      Effect.gen(function* () {
-        const dayFiles = manifest.dayFilesByFolder.get(listed.name) ?? [];
-        const channel = yield* guardLiveFold({
-          slackImport: imported,
-          channel: listed,
-          liveness,
-          dayFiles,
-          window,
-        });
-        const context: DayFileImportContext = {
-          target: {
-            importId: imported.id,
-            organizationId: imported.organizationId,
-            channel,
-            authorIds,
-          },
-          archive,
-          window,
-          ctx,
-        };
-
-        if (channel.fold) return yield* importFoldedHistory({ context, dayFiles });
-
-        const threadTs = yield* Effect.reduce(
-          Array.filter(dayFiles, (dayFile) => dayFileMayOverlap(dayFile.date, window)),
-          HashSet.empty<string>(),
-          (seen, dayFile) =>
-            importDayFile(context, { dayFile }).pipe(
-              Effect.map((drafts) =>
-                HashSet.union(seen, missingThreadParents(drafts, new Set<string>())),
-              ),
-            ),
-        );
-
-        yield* importMissingThreadParents(context, { dayFiles, threadTs });
-      }).pipe(Effect.annotateLogs({ slackChannelId: listed.slackChannelId })),
-    { discard: true },
-  );
-  yield* stageDirectMessages({ importId: imported.id, archive, manifest, window, ctx });
-});
 
 const PENDING_PART_STATUSES = [
   "reserved",
@@ -179,6 +31,34 @@ const PENDING_PART_STATUSES = [
   "inspected",
   "importing",
 ] as const;
+
+const TRACK_UNSETTLED: ReadonlyArray<SlackImportTrackStatus> = ["queued", "running"];
+
+const CIRCLES_READY: ReadonlyArray<SlackImportTrackStatus> = ["idle", "completed"];
+
+const isConfirmed = ({ circlesConfirmedAt, optionsConfirmedAt }: SlackImportRow) =>
+  circlesConfirmedAt !== null && optionsConfirmedAt !== null;
+
+export const isReadyForMessages = (row: SlackImportRow) =>
+  isConfirmed(row) && Array.contains(CIRCLES_READY, row.circlesStatus);
+
+const isAwaitingCircles = (row: SlackImportRow) =>
+  isConfirmed(row) && Array.contains(TRACK_UNSETTLED, row.circlesStatus);
+
+const messagesGate = (row: SlackImportRow) =>
+  Match.value(row).pipe(
+    Match.when(isAwaitingCircles, () => "waitForCircles" as const),
+    Match.when(Predicate.not(isReadyForMessages), () => "stop" as const),
+    Match.when(
+      ({ extrasStatus }) => Array.contains(TRACK_UNSETTLED, extrasStatus),
+      () => "waitForExtras" as const,
+    ),
+    Match.orElse(() => "proceed" as const),
+  );
+
+const owesFollowUps = ({ messagesStatus, followUpsScheduledAt }: SlackImportRow) =>
+  Array.contains(TRACK_UNSETTLED, messagesStatus) ||
+  (messagesStatus === "completed" && followUpsScheduledAt === null);
 
 const keepsExport = (importId: string) =>
   Effect.flatMap(PrismaService, (db) =>
@@ -196,7 +76,6 @@ export const completeMessagesIfDone = Effect.fn("slackImport.completeMessagesIfD
   importId: string,
 ) {
   const db = yield* PrismaService;
-  const scheduling = yield* SlackImportScheduling;
 
   const pending = yield* db.slackImportExportPart.count({
     where: { importId, status: { in: [...PENDING_PART_STATUSES] } },
@@ -216,6 +95,13 @@ export const completeMessagesIfDone = Effect.fn("slackImport.completeMessagesIfD
     return;
   }
 
+  const active = yield* loadActiveImport(importId);
+
+  if (Option.isNone(active) || !owesFollowUps(active.value)) return;
+
+  const row = active.value;
+  const totals = yield* reconcileImportTotals(importId);
+  const { circles } = yield* scheduleImportFollowUps({ importId });
   const completed = yield* transitionTrack({
     importId,
     track: "messages",
@@ -225,62 +111,22 @@ export const completeMessagesIfDone = Effect.fn("slackImport.completeMessagesIfD
 
   if (!completed) return;
 
-  const row = yield* db.slackImport.findUniqueOrThrow({ where: { id: importId } });
-  const teams = yield* db.slackArchiveMessage.findMany({
-    where: { importId },
-    distinct: ["teamId"],
-    select: { teamId: true },
-  });
   const now = yield* Clock.currentTimeMillis;
   const session = yield* importAnalyticsSession(row);
 
-  yield* Option.match(session, {
+  yield* Option.match(Option.all([session, totals]), {
     onNone: () => Effect.void,
-    onSome: (analytics) =>
+    onSome: ([analytics, { messages, threads }]) =>
       analytics.capture("slack_import_messages_completed", {
         import_id: importId,
-        circles: teams.length,
-        messages: row.messagesImported,
-        threads: row.threadsImported,
+        circles,
+        messages,
+        threads,
         window_days: row.windowDays,
         duration_ms: Math.max(0, now - (row.messagesStartedAt?.getTime() ?? now)),
         $insert_id: `slack-import-messages-completed-${importId}`,
       }),
   });
-  yield* db.slackImportGroup.updateMany({
-    where: {
-      importId,
-      confirmed: true,
-      teamId: { notIn: Array.map(teams, ({ teamId }) => teamId) },
-      promotionCompletedAt: null,
-    },
-    data: { promotionCompletedAt: new Date(now) },
-  });
-
-  const folds = yield* db.slackImportChannel.findMany({
-    where: {
-      importId,
-      decision: "fold",
-      foldedPostId: null,
-      foldSkipReason: null,
-      group: { confirmed: true },
-    },
-    select: { slackChannelId: true },
-    orderBy: { slackChannelId: "asc" },
-  });
-
-  yield* Effect.forEach(
-    folds,
-    ({ slackChannelId }) => scheduling.fold({ importId, channelId: slackChannelId }),
-    { discard: true },
-  );
-  yield* Effect.forEach(teams, ({ teamId }) => scheduling.promote({ importId, teamId }), {
-    discard: true,
-  });
-  yield* scheduling.materializeDms({ importId });
-  yield* scheduling.scopeEmoji(importId);
-  yield* scheduling.indexArchive({ importId });
-  yield* startFileTrickle(importId);
 });
 
 interface FailExportPartOptions {
@@ -307,8 +153,6 @@ export const failExportPart = Effect.fn("slackImport.failExportPart")(function* 
   });
 });
 
-const EXTRAS_UNSETTLED: ReadonlyArray<SlackImportTrackStatus> = ["queued", "running"];
-
 export const runSlackImportMessages = Effect.fn("slackImport.runMessages")(function* (
   partId: string,
 ) {
@@ -325,10 +169,15 @@ export const runSlackImportMessages = Effect.fn("slackImport.runMessages")(funct
   const active = yield* loadActiveImport(importId);
 
   if (Option.isNone(active)) return;
-  if (active.value.circlesConfirmedAt === null || active.value.optionsConfirmedAt === null) return;
+  if (part.value.status === "imported") return yield* completeMessagesIfDone(importId);
 
-  if (EXTRAS_UNSETTLED.includes(active.value.extrasStatus)) {
-    yield* Effect.annotateCurrentSpan({ "slack_import.messages.waiting_for_extras": true });
+  const slackImport = active.value;
+  const gate = messagesGate(slackImport);
+
+  if (gate === "stop") return;
+
+  if (gate !== "proceed") {
+    yield* Effect.annotateCurrentSpan({ "slack_import.messages.waiting": gate });
 
     return yield* scheduling.messages(partId, {
       delayMs: Duration.toMillis(SLACK_MESSAGES_EXTRAS_WAIT),
@@ -351,7 +200,7 @@ export const runSlackImportMessages = Effect.fn("slackImport.runMessages")(funct
   });
 
   const window = yield* fixMessagesWindow({
-    imported: active.value,
+    imported: slackImport,
     uploadedAt: part.value.uploadedAt,
   });
   const invalid = (error: unknown) =>
@@ -360,7 +209,14 @@ export const runSlackImportMessages = Effect.fn("slackImport.runMessages")(funct
     Effect.gen(function* () {
       const { archive, manifest } = yield* openExportPart(part.value.objectKey);
 
-      yield* importPart({ imported: active.value, archive, manifest, window });
+      yield* importPart({
+        slackImport,
+        partId,
+        channelCursor: part.value.channelCursor,
+        archive,
+        manifest,
+        window,
+      });
     }),
   ).pipe(
     Effect.as(true),
@@ -379,7 +235,7 @@ export const runSlackImportMessages = Effect.fn("slackImport.runMessages")(funct
 
       yield* db.slackImportExportPart.update({
         where: { id: partId },
-        data: { status: "imported", importedAt: new Date(finishedAt) },
+        data: { status: "imported", importedAt: new Date(finishedAt), channelCursor: null },
       });
       yield* Effect.unlessEffect(
         Effect.gen(function* () {

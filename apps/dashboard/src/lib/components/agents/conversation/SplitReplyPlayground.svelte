@@ -168,6 +168,7 @@ The terminal now takes the surface of the card it sits in, and selection still r
       kind: COMPACTION_SYSTEM_EVENT_KIND,
       actorId: null,
       createdAt: NOW_MS - 80_000,
+      updatedAt: NOW_MS - 80_000,
       data: { status: "done", summary: "Terminal theming, first half.", durationMs: 5400 },
     },
   };

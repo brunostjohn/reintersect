@@ -1,18 +1,25 @@
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { Effect, Layer } from "effect";
+import { Duration, Effect, Layer } from "effect";
 import {
   CircleAgentScheduling,
   type ScheduleCircleAgentDecisionGatheringOptions,
   type ScheduleCircleAgentPostResourceBindingOptions,
   type ScheduleCircleAgentReplyFollowUpsOptions,
   type ScheduleCircleAgentRunGenerationOptions,
+  type ScheduleCircleAgentTurnAfterBusyThreadOptions,
 } from "#circleAgent/scheduling";
+import { CIRCLE_AGENT_THREAD_RETRY_DELAY } from "#circleAgent/threadLock";
 import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searchSync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 
 const FOLLOW_UP_RETRY_OPTIONS = {
   attempts: 3,
   backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+} as const;
+
+const TURN_RETRY_OPTIONS = {
+  attempts: 2,
+  backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
 } as const;
 
 const BIND_POST_RESOURCES_DELAY_MS = 2000;
@@ -103,6 +110,19 @@ export const CircleAgentSchedulerLive = Layer.effect(
             extend: true,
             replace: true,
           },
+        });
+      }),
+      scheduleTurnAfterBusyThread: Effect.fn("circleAgent.scheduleTurnAfterBusyThread")(function* ({
+        payload,
+        waitKey,
+      }: ScheduleCircleAgentTurnAfterBusyThreadOptions) {
+        yield* Effect.annotateCurrentSpan({ "circle_agent.post_id": payload.postId });
+
+        yield* schedule("circle-agent-turn", {
+          payload,
+          idempotencyKey: waitKey,
+          ...TURN_RETRY_OPTIONS,
+          delay: Duration.toMillis(CIRCLE_AGENT_THREAD_RETRY_DELAY),
         });
       }),
     };

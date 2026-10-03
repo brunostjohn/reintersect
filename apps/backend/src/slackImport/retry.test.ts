@@ -15,6 +15,11 @@ import { retrySlackImport } from "./retry";
 
 const NOW = Date.parse("2026-09-24T12:00:00.000Z");
 
+const JOB_RETRY_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
+};
+
 const paid = new Paid({
   paid: true,
   org: { id: REINTERSECT_ORG_ID, name: "Reintersect" },
@@ -148,10 +153,7 @@ describe("retrySlackImport", () => {
           jobId: "slack-import-snapshot",
           payload: { importId: failed.id },
           idempotencyKey: `${failed.id}-retry-${NOW}`,
-          options: {
-            attempts: 3,
-            backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
-          },
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(withAdmin),
@@ -179,7 +181,7 @@ describe("retrySlackImport", () => {
           jobId: "slack-import-propose-circles",
           payload: { importId: failed.id, request: 1 },
           idempotencyKey: `${failed.id}-1`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
 
@@ -199,6 +201,39 @@ describe("retrySlackImport", () => {
       expect(
         yield* db.slackImport.findUniqueOrThrow({ where: { id: exhausted.id } }),
       ).toMatchObject({ status: "failed" });
+    }).pipe(withAdmin),
+  );
+
+  it.effect("requeues circle creation for a failed import still holding its workspace", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* TestClock.setTime(NOW);
+
+      const failed = yield* createFailedImport({
+        activeOrganizationId: REINTERSECT_ORG_ID,
+        failedStage: "circles",
+        circlesStatus: "failed",
+        circlesConfirmedAt: new Date(NOW),
+      });
+
+      expect(yield* retrySlackImport(failed.id)).toStrictEqual({ importId: failed.id });
+      expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: failed.id } })).toMatchObject({
+        status: "active",
+        activeOrganizationId: REINTERSECT_ORG_ID,
+        failedStage: null,
+        failureCode: null,
+        circlesStatus: "queued",
+      });
+      expect(yield* jobs.getScheduledJobs).toStrictEqual([
+        {
+          jobId: "slack-import-create-circles",
+          payload: { importId: failed.id },
+          idempotencyKey: `${failed.id}-circles-retry-${NOW}`,
+          options: JOB_RETRY_OPTIONS,
+        },
+      ]);
     }).pipe(withAdmin),
   );
 
@@ -268,7 +303,7 @@ describe("retrySlackImport", () => {
           jobId: "slack-import-files",
           payload: { importId: failed.id, seq: NOW },
           idempotencyKey: `${failed.id}-${NOW}`,
-          options: { delay: 0 },
+          options: { delay: 0, ...JOB_RETRY_OPTIONS },
         },
       ]);
     }).pipe(withAdmin),
@@ -312,7 +347,7 @@ describe("retrySlackImport", () => {
           jobId: "slack-import-finalize",
           payload: { importId: failed.id, reason: "completed" },
           idempotencyKey: `${failed.id}-completed-retry-${NOW}`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(withAdmin),

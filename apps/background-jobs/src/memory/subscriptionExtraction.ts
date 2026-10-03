@@ -17,7 +17,6 @@ import {
 import { RetryError } from "ai";
 import { Array, Clock, Duration, Effect, Match, Option, Schedule, Schema } from "effect";
 import { generateSubscriptionObject } from "#ai/subscription/generateObject";
-import { MEMORY_EXTRACTION_TIMEOUT } from "#memory/modelTimeouts";
 import { memoryGenerationProperties } from "#memory/observability";
 import { MEMORY_SUBSCRIPTION_FALLBACK_REASONS } from "#memory/types";
 
@@ -138,15 +137,13 @@ const classifySubscriptionFailure = ({
 export interface WithSubscriptionFailureOptions {
   readonly provider: ModelProvider;
   readonly startMessage: string;
-  readonly timeout: Duration.Duration;
-  readonly timeoutMessage: string;
 }
 
 const isGenerationError = (error: { readonly _tag: string }): error is AiGenerationError =>
   error._tag === "AiGenerationError";
 
 export const withSubscriptionFailure =
-  ({ provider, startMessage, timeout, timeoutMessage }: WithSubscriptionFailureOptions) =>
+  ({ provider, startMessage }: WithSubscriptionFailureOptions) =>
   <A, E extends { readonly _tag: string }, R>(attempt: Effect.Effect<A, E, R>) =>
     attempt.pipe(
       Effect.catchAll((error) =>
@@ -166,17 +163,6 @@ export const withSubscriptionFailure =
 
           return yield* classifySubscriptionFailure({ cause: error.cause, provider, now });
         }),
-      ),
-      Effect.timeout(timeout),
-      Effect.catchTag("TimeoutException", () =>
-        Effect.fail(
-          new MemorySubscriptionCallFailed({
-            reason: "unclassified",
-            retryable: true,
-            retryAfterMillis: Option.none(),
-            message: timeoutMessage,
-          }),
-        ),
       ),
       Effect.tapError(({ reason, retryable }) =>
         Effect.annotateCurrentSpan({
@@ -225,14 +211,11 @@ export const generateSubscriptionMemoryExtraction = Effect.fn("memory.extraction
       reasoningEffort: route.reasoningEffort,
       schema: MemoryExtractionWireSchema,
       spanName: `memory_extraction_${call}`,
-      timeout: MEMORY_EXTRACTION_TIMEOUT,
       userId: route.userId,
     }).pipe(
       withSubscriptionFailure({
         provider: route.modelProvider,
         startMessage: "The subscription memory extraction call could not start",
-        timeout: MEMORY_EXTRACTION_TIMEOUT,
-        timeoutMessage: "The subscription model call ran past the extraction timeout",
       }),
     );
 

@@ -85,4 +85,6 @@ export const IndexSlackImportConversations = createJob({
   }),
   concurrency: 1,
   run: indexSlackImportConversations,
+  onFinalFailure: ({ postIds }: { readonly postIds: ReadonlyArray<string> }) =>
+    Effect.logWarning("Imported Slack conversation indexing exhausted its attempts", { postIds }),
 });

@@ -1,5 +1,4 @@
-import type { Array, Option } from "effect";
-import type { SlackChannelSkipReason } from "./schema.ts";
+import type { Array } from "effect";
 
 export interface ProposalChannel {
   readonly slackChannelId: string;
@@ -16,28 +15,11 @@ export interface ProposalChannel {
   readonly newestMessageAtMs: number | null;
 }
 
+export type ProposalSkipReason = "archived" | "empty" | "botFeed" | "private" | "inactive";
+
 export interface ProposalSkip {
   readonly channelId: string;
-  readonly reason: SlackChannelSkipReason;
-}
-
-export interface ClusterHint {
-  readonly token: string;
-  readonly channelIds: Array.NonEmptyReadonlyArray<string>;
-}
-
-export interface FoldHint {
-  readonly channelId: string;
-  readonly token: string;
-}
-
-export interface PreparedProposalInput {
-  readonly general: Option.Option<string>;
-  readonly candidates: ReadonlyArray<ProposalChannel>;
-  readonly overflow: ReadonlyArray<ProposalChannel>;
-  readonly skipped: ReadonlyArray<ProposalSkip>;
-  readonly clusters: ReadonlyArray<ClusterHint>;
-  readonly foldHints: ReadonlyArray<FoldHint>;
+  readonly reason: ProposalSkipReason;
 }
 
 export interface NormalizedProposalGroup {

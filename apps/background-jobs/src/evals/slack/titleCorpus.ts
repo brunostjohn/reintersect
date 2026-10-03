@@ -8,10 +8,15 @@ import type { TitleViolation } from "#slackImport/types";
 import { FileSystem, Path } from "@effect/platform";
 import { Array, Effect, Either, Equivalence, HashMap, Option, Order, pipe } from "effect";
 import { EvalCorpusError, readJsonFixture } from "#evals/corpus";
+import { percentile } from "#evals/memory/runs/latency";
 import { SlackTitleFixtureSchema, SlackTitleRunArtifactSchema } from "#evals/slack/types";
 import { PROMOTED_TITLE_MAX_LENGTH } from "#slackImport/constants";
 import { boundVoiceSample } from "#slackImport/titleVoice";
 import { titleViolations, writesLowercase } from "#slackImport/titleVoiceCheck";
+
+const MEDIAN_RANK = 0.5;
+
+const P95_RANK = 0.95;
 
 export const readSlackTitleFixtures = Effect.fn("evals.slack.titles.readFixtures")(function* (
   directory: string,
@@ -134,7 +139,13 @@ export const scoreSlackTitleRun = ({ artifact, fixtures }: ScoreSlackTitleRunOpt
     }),
   );
 
+  const durations = Array.map(artifact.results, (result) => result.durationMs);
+
   return {
+    latencyMs: {
+      p50: percentile(durations, MEDIAN_RANK),
+      p95: percentile(durations, P95_RANK),
+    },
     integrity: {
       expected: fixtures.length * artifact.runs,
       completed: artifact.results.length,

@@ -280,6 +280,7 @@ export interface BackendAnalyticsEventProperties {
   circle_created: {
     target_circle_id: string;
     circle_visibility: string;
+    source?: "slack_import";
   };
   circle_banner_updated: {
     target_circle_id: string;
@@ -1446,7 +1447,45 @@ export interface BackendAnalyticsEventProperties {
     merged: number;
     skipped: number;
     folded: number;
-    circles_created: number;
+    circles_to_create: number;
+    skipped_inactive: number;
+    suggestions_accepted: number;
+    probed: number;
+    worth_a_look_shown: number;
+    worth_a_look_moved: number;
+    worth_a_look_kept: number;
+    merges: number;
+    circles_created_from_selection: number;
+    brought_back: number;
+  };
+  slack_import_circles_proposed: {
+    import_id: string;
+    request: number;
+    source: "pipeline" | "empty";
+    circles: number;
+    folded: number;
+    skipped: number;
+    inactive: number;
+    bot_feeds: number;
+    bot_feeds_from_evidence: number;
+    flagged: number;
+    merged_for_cap: number;
+    escalated: number;
+    probe_queued: number;
+    sweep_pages: number;
+    sweep_coverage_days: number;
+    cost_usd: number | null;
+    map_ms: number;
+    naming_ms: number;
+    escalation_ms: number;
+    assemble_ms: number;
+  };
+  slack_import_circles_created: {
+    import_id: string;
+    circles: number;
+    public_circles: number;
+    private_circles: number;
+    duration_ms: number;
   };
   slack_import_people_invited: {
     import_id: string;
@@ -1535,6 +1574,7 @@ export type SlackImportAnalyticsStage =
   | "oauth"
   | "snapshot"
   | "proposal"
+  | "circles"
   | "export"
   | "messages"
   | "extras"
@@ -1716,6 +1756,7 @@ export type CircleAgentTurnFailureReason =
   | "write_failed"
   | "invalid_outcome"
   | "agents_paused"
+  | "thread_busy"
   | "agent_unavailable";
 
 export type CircleAgentRunUnavailableReason =

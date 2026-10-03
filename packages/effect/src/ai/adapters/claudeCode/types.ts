@@ -1,5 +1,5 @@
 import type { KeyValueStore } from "@effect/platform";
-import type { Duration, Option, Runtime } from "effect";
+import type { Option, Runtime } from "effect";
 import type { RedisClientService } from "#services/redis";
 import type { AllPossibleModelAuthTypesWithIgnoredDBAKeys } from "#types/modelAuth";
 
@@ -30,13 +30,7 @@ export interface ClaudeCodeConfig {
   runtime: Runtime.Runtime<RedisClientService | KeyValueStore.KeyValueStore>;
 }
 
-export interface ClaudeCodeTimeouts {
-  streamMessages?: Duration.Duration;
-  messages?: Duration.Duration;
-}
-
 export interface CreateClaudeCodeOptions extends ClaudeCodeConfig {
-  timeouts?: ClaudeCodeTimeouts;
   affinityKey?: string;
   accountId?: string;
 }

@@ -1,7 +1,7 @@
 import { Headers } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
-import { PrismaService } from "@reintersect/database";
+import { type PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import {
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
@@ -9,12 +9,16 @@ import {
 } from "@reintersect/database/seedIds";
 import { RedisClientService } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
-import { type Context, Effect, Layer } from "effect";
+import { Array, type Context, Effect, Layer, TestClock } from "effect";
 import { vi } from "vitest";
 import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { BetterAuth } from "#services/index";
-import { inviteSlackPeople } from "./people";
+import { inviteSlackPeople, SLACK_INVITE_CHUNK_SIZE } from "./people";
+
+const SCALE_INVITEES = 3000;
+
+const prismaOperations: string[] = [];
 
 const bulkInviteCalls = vi.hoisted(
   () => [] as { emails: readonly string[]; landingPath?: string }[],
@@ -65,12 +69,29 @@ const paid = new Paid({
   user: { id: AUSTIN_USER_ID, email: "austin@example.com" },
 });
 
-const testLayer = Layer.mergeAll(
-  PrismaService.Default.pipe(
-    Layer.provide(
-      createTestPrismaLayerUsingPglite().pipe(Layer.provideMerge(createTestPgliteLayer(true))),
-    ),
+const countedPrismaClientLayer = Layer.effect(
+  PrismaClientService,
+  Effect.map(
+    PrismaClientService,
+    (client) =>
+      client.$extends({
+        query: {
+          $allOperations: ({ model, operation, args, query }) => {
+            prismaOperations.push(`${model ?? "$raw"}.${operation}`);
+
+            return query(args);
+          },
+        },
+      }) as unknown as PrismaClient,
   ),
+).pipe(
+  Layer.provide(
+    createTestPrismaLayerUsingPglite().pipe(Layer.provideMerge(createTestPgliteLayer(true))),
+  ),
+);
+
+const testLayer = Layer.mergeAll(
+  PrismaService.Default.pipe(Layer.provide(countedPrismaClientLayer)),
   AnalyticsTestLayer,
   BackgroundJobsTestLayer,
   Layer.succeed(BetterAuth, {} as unknown as Context.Tag.Service<typeof BetterAuth>),
@@ -255,6 +276,130 @@ describe("inviteSlackPeople", () => {
       expect(bulkInviteCalls).toStrictEqual([{ emails: ["ada@acme.test"], landingPath: "/" }]);
       expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: importId } })).toMatchObject({
         invitedCount: 1,
+      });
+    }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer)),
+  );
+
+  it.effect("adopts the live invitation an interrupted earlier confirmation created", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      bulkInviteCalls.length = 0;
+
+      yield* TestClock.setTime(Date.parse("2026-10-01T00:00:00.000Z"));
+
+      const slackImport = yield* db.slackImport.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          activeOrganizationId: REINTERSECT_ORG_ID,
+          source: "oauth",
+          wizardStep: "people",
+        },
+      });
+      const importId = slackImport.id;
+      const ada = yield* seedPerson({ importId, slackUserId: "U1", email: "ada@acme.test" });
+      const grace = yield* seedPerson({ importId, slackUserId: "U2", email: "grace@acme.test" });
+      const live = yield* db.invitation.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          email: "ada@acme.test",
+          status: "pending",
+          expiresAt: new Date("2026-10-08T00:00:00.000Z"),
+          inviterId: AUSTIN_USER_ID,
+        },
+      });
+
+      yield* db.invitation.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          email: "grace@acme.test",
+          status: "pending",
+          expiresAt: new Date("2026-09-30T00:00:00.000Z"),
+          inviterId: AUSTIN_USER_ID,
+        },
+      });
+
+      const result = yield* inviteSlackPeople({
+        importId,
+        personIds: [ada.id, grace.id],
+        headers: Headers.empty,
+      });
+
+      expect(result).toStrictEqual({ invited: 2, alreadyMembers: 0, failures: [] });
+      expect(bulkInviteCalls).toStrictEqual([{ emails: ["grace@acme.test"], landingPath: "/" }]);
+      expect(
+        yield* db.slackImportPerson.findUniqueOrThrow({ where: { id: ada.id } }),
+      ).toMatchObject({
+        inviteStatus: "invited",
+        invitationId: live.id,
+        invitedAt: new Date("2026-10-01T00:00:00.000Z"),
+      });
+      expect(
+        yield* db.slackImportPerson.findUniqueOrThrow({ where: { id: grace.id } }),
+      ).toMatchObject({ inviteStatus: "invited", invitationId: "inv_grace@acme.test" });
+      expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: importId } })).toMatchObject({
+        invitedCount: 2,
+      });
+    }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer)),
+  );
+
+  it.effect("records thousands of invitations in a constant number of statements", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      bulkInviteCalls.length = 0;
+
+      const slackImport = yield* db.slackImport.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          activeOrganizationId: REINTERSECT_ORG_ID,
+          source: "oauth",
+          wizardStep: "people",
+        },
+      });
+      const importId = slackImport.id;
+      const personIds = Array.makeBy(SCALE_INVITEES, (index) => `sip_scale_${index}`);
+
+      yield* db.slackImportPerson.createMany({
+        data: Array.map(personIds, (id, index) => ({
+          id,
+          importId,
+          slackUserId: `U${index}`,
+          displayName: `Person ${index}`,
+        })),
+      });
+      yield* db.slackImportPersonContact.createMany({
+        data: Array.map(personIds, (personId, index) => ({
+          personId,
+          email: `person${index}@acme.test`,
+        })),
+      });
+
+      prismaOperations.length = 0;
+
+      const result = yield* inviteSlackPeople({ importId, personIds, headers: Headers.empty });
+
+      expect(result).toStrictEqual({ invited: SCALE_INVITEES, alreadyMembers: 0, failures: [] });
+      expect(bulkInviteCalls).toHaveLength(SCALE_INVITEES / SLACK_INVITE_CHUNK_SIZE);
+      expect(prismaOperations).toStrictEqual([
+        "SlackImport.findFirst",
+        "SlackImportPerson.findMany",
+        "Invitation.findMany",
+        "$raw.$executeRaw",
+        "SlackImportPerson.updateMany",
+        "SlackImportPerson.updateMany",
+        "SlackImportPerson.count",
+        "SlackImport.update",
+        "SlackImport.updateMany",
+      ]);
+      expect(
+        yield* db.slackImportPerson.count({
+          where: { importId, inviteStatus: "invited", invitationId: { startsWith: "inv_" } },
+        }),
+      ).toBe(SCALE_INVITEES);
+      expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: importId } })).toMatchObject({
+        invitedCount: SCALE_INVITEES,
+        wizardStep: "announce",
       });
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer)),
   );

@@ -247,6 +247,7 @@ model Member {
   authoredReferenceOccurrences                  ReferenceOccurrence[]
   videoMomentReactions                          VideoMomentReaction[]
   createdSlackImports                           SlackImport[]                             @relation("SlackImportCreatedBy")
+  circlesConfirmedSlackImports                  SlackImport[]                             @relation("SlackImportCirclesConfirmedBy")
   slackImportPeople                             SlackImportPerson[]                       @relation("SlackImportPersonMember")
   uploadedSlackExportParts                      SlackImportExportPart[]                   @relation("SlackExportPartUploader")
   triggeredReplies                              TeamMessageBoardPostComment[]             @relation("CommentTriggeredBy")

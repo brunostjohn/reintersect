@@ -39,14 +39,13 @@ interface LiveWindowRun extends NamedCallLiveFixture {
   readonly run: number;
 }
 
-const withLiveRetry = withModelRetry({
-  timeout: Duration.seconds(30),
-  schedule: makeModelRetrySchedule({
+const withLiveRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: Duration.seconds(1),
     delayCap: Duration.seconds(8),
     totalBudget: Duration.minutes(1),
   }),
-});
+);
 
 const attemptWindow = ({ name, value, model, run }: LiveWindowRun) =>
   generateObject({

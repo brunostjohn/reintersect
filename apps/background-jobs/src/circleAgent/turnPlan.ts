@@ -179,6 +179,7 @@ export const planTurn = (ending: CircleAgentTurnEnding, facts: TurnFacts) =>
     ModelFailed: ({ reason }) => withReason(failedPlan(facts), reason),
     ModelUnavailable: ({ reason }) => noModelPlan(facts, reason),
     Paused: () => withReason(pausedPlan(facts), "agents_paused"),
+    ThreadBusy: () => withReason(failedPlan(facts), "thread_busy"),
     Recovered: () => recoveredPlan(facts),
     Moved: ({ chatId }) => movedPlan(facts, chatId),
   });

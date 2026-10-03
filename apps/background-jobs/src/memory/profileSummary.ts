@@ -10,7 +10,6 @@ import { Effect, Option } from "effect";
 import { generateText } from "#ai";
 import { generateSubscriptionText } from "#ai/subscription/generateText";
 import { memorySummaryModelMetadata, withMemorySummaryRetry } from "#memory/model";
-import { MEMORY_SUMMARY_TIMEOUT } from "#memory/modelTimeouts";
 import { MEMORY_MODEL_RETRY_POLICY_VERSION } from "#memory/observability";
 import { resolveMemberProfileRoute } from "#memory/profileRoute";
 import { FIXTURE_MODEL_FALLBACK, OPENROUTER_ROUTE } from "#memory/route";
@@ -98,10 +97,6 @@ const openRouterProfileSummary = Effect.fn("memory.profile.openRouter")(function
           message: String(error.originalError),
           scopeKind,
         }).pipe(Effect.as(deterministicOutcome(fallbackReason))),
-      TimeoutException: () =>
-        Effect.logWarning("The memory profile summary timed out", { scopeKind }).pipe(
-          Effect.as(deterministicOutcome(fallbackReason)),
-        ),
     }),
   );
 });
@@ -126,15 +121,12 @@ const subscriptionProfileSummary = Effect.fn("memory.profile.subscription")(func
     properties: profileGenerationProperties({ reasoningEffort: route.reasoningEffort, scopeKind }),
     reasoningEffort: route.reasoningEffort,
     spanName: PROFILE_SPAN_NAME,
-    timeout: MEMORY_SUMMARY_TIMEOUT,
     userId: route.userId,
   }).pipe(
     Effect.provide(route.services),
     withSubscriptionFailure({
       provider: route.modelProvider,
       startMessage: "The subscription memory profile call could not start",
-      timeout: MEMORY_SUMMARY_TIMEOUT,
-      timeoutMessage: "The subscription model call ran past the profile timeout",
     }),
   );
 

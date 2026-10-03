@@ -7,8 +7,9 @@ import type {
 import { createId } from "@paralleldrive/cuid2";
 import { ConversationType, PrismaService } from "@reintersect/database";
 import { ConversationTypeSchema } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Match, Option, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { StagedCallSchema } from "./callTypes";
+import { CIRCLE_AGENT_THREAD_WAIT_LIMIT, CIRCLE_AGENT_THREAD_WAITER_LIVENESS } from "./threadLock";
 import {
   CircleAgentFailureCategory,
   type CircleAgentFinishedActionStatus,
@@ -51,8 +52,9 @@ export const claimTurn = Effect.fn("circleAgent.claimTurn")(function* (options: 
       decisionRunId: createId(),
       resultDecisionId: createId(),
       createdAt: new Date(now),
+      updatedAt: new Date(now),
     },
-    update: { attempts: { increment: 1 } },
+    update: { attempts: { increment: 1 }, updatedAt: new Date(now) },
     include: { triggeredByMember: { select: { userId: true } } },
   });
 
@@ -282,6 +284,42 @@ export const hasNewerTurnInThread = Effect.fn("circleAgent.hasNewerTurnInThread"
 
   return Option.isSome(Option.fromNullable(newer));
 });
+
+interface HasEarlierWaitingTurnInThreadOptions {
+  readonly turnId: string;
+  readonly postId: string;
+  readonly threadRootId: string | null;
+  readonly createdAt: Date;
+}
+
+export const hasEarlierWaitingTurnInThread = Effect.fn("circleAgent.hasEarlierWaitingTurnInThread")(
+  function* (options: HasEarlierWaitingTurnInThreadOptions) {
+    const db = yield* PrismaService;
+
+    const now = yield* Clock.currentTimeMillis;
+    const earlier = yield* db.circleAgentTurn.findFirst({
+      where: {
+        id: { not: options.turnId },
+        postId: options.postId,
+        threadRootId: options.threadRootId,
+        status: { in: ["pending", "acting"] },
+        createdAt: {
+          lt: options.createdAt,
+          gte: new Date(now - Duration.toMillis(CIRCLE_AGENT_THREAD_WAIT_LIMIT)),
+        },
+        updatedAt: { gte: new Date(now - Duration.toMillis(CIRCLE_AGENT_THREAD_WAITER_LIVENESS)) },
+      },
+      select: { id: true },
+    });
+
+    yield* Effect.annotateCurrentSpan({
+      "circle_agent.turn_id": options.turnId,
+      "circle_agent.earlier_turn_waiting": earlier !== null,
+    });
+
+    return earlier !== null;
+  },
+);
 
 export const findCheckBack = Effect.fn("circleAgent.findCheckBack")(function* (
   checkBackId: string,

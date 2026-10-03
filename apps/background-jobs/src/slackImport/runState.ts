@@ -50,6 +50,8 @@ const trackStatus = <A>(track: SlackImportTrack, value: A) =>
   Match.value(track).pipe(
     Match.when("snapshot", () => ({ snapshotStatus: value })),
     Match.when("proposal", () => ({ proposalStatus: value })),
+    Match.when("circles", () => ({ circlesStatus: value })),
+    Match.when("probe", () => ({ probeStatus: value })),
     Match.when("extras", () => ({ extrasStatus: value })),
     Match.when("messages", () => ({ messagesStatus: value })),
     Match.when("files", () => ({ filesStatus: value })),

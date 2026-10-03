@@ -37,6 +37,8 @@
     channelCount={view.channelCount}
     personCount={view.personCount}
     proposalStatus={view.proposalStatus}
+    source={view.source}
+    activitySwept={view.activitySwept}
   />
 {:else if view.kind === "connected"}
   <p class="flex items-center gap-2 rounded-xl border border-border/70 px-4 py-4 text-sm sm:px-5">

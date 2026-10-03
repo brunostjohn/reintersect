@@ -12,6 +12,7 @@ export const SlackOperation = Schema.Literal(
   "bookmarksList",
   "pinsList",
   "chatPostMessage",
+  "searchMessages",
   "fileDownload",
   "imageDownload",
 );

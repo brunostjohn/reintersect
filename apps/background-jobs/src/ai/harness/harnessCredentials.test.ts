@@ -374,6 +374,7 @@ describe("keepCredentialFresh", () => {
 
   it.live("reissues as soon as another process refreshes the account", () => {
     const fixture = credentialsFixture({ replies: [account("token-2")] });
+    const reissued: Array<string> = [];
 
     return Effect.gen(function* () {
       const current = yield* Ref.make(Redacted.make("token-1"));
@@ -384,7 +385,7 @@ describe("keepCredentialFresh", () => {
         accountRowId: "claude-refreshed",
         conversationId: CONVERSATION_ID,
         current,
-        reissue: () => Effect.void,
+        reissue: (next) => Effect.sync(() => reissued.push(Redacted.value(next))),
       });
 
       yield* publishCredentialsRefreshed("claude-refreshed").pipe(
@@ -395,7 +396,11 @@ describe("keepCredentialFresh", () => {
       );
 
       expect(Redacted.value(yield* Ref.get(current))).toBe("token-2");
-      expect(fixture.requested).toHaveLength(1);
+      expect(reissued).toStrictEqual(["token-2"]);
+      expect(fixture.requested).toContainEqual({
+        provider: "AnthropicClaudeCode",
+        accountRowId: "claude-refreshed",
+      });
     }).pipe(Effect.scoped, Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)));
   });
 

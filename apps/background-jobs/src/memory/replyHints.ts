@@ -19,8 +19,6 @@ export const REPLY_HINT_MODEL = "openai/gpt-5.6-luna";
 
 const REPLY_HINT_REASONING: ReasoningEffort = "minimal";
 
-const REPLY_HINT_TIMEOUT = Duration.seconds(5);
-
 const REPLY_HINT_PROMPT_NAME = "reply-hint";
 
 const MILLIS_PER_SECOND = 1000;
@@ -109,7 +107,6 @@ const generateReplyHint = Effect.fn("memory.replyHint.generate")((prompt: string
     reasoningEffort: REPLY_HINT_REASONING,
     observability: REPLY_HINT_OBSERVABILITY,
   }).pipe(
-    Effect.timeout(REPLY_HINT_TIMEOUT),
     Effect.tapError((error) => Effect.logWarning("The reply hint generation failed", error)),
     Effect.map(({ text }) => text),
     Effect.option,

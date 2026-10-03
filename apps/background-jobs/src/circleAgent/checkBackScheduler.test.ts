@@ -7,6 +7,7 @@ import {
   checkBackIdFromSourceKey,
   circleAgentCheckBackSourceKey,
 } from "./checkBackTypes";
+import { CIRCLE_AGENT_THREAD_RETRY_DELAY } from "./threadLock";
 
 describe("CircleAgentCheckBackScheduling", () => {
   const TestLayer = CircleAgentCheckBackSchedulerLive.pipe(
@@ -29,6 +30,30 @@ describe("CircleAgentCheckBackScheduling", () => {
           payload: { checkBackId: "check-back-1" },
           idempotencyKey: "check-back-1",
           options: expect.objectContaining({ delay: 3 * 60 * 60 * 1000, attempts: 3 }),
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("schedules a check back that found its thread busy again under its wait key", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* CircleAgentCheckBackScheduling;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleCheckBackAfterBusyThread({
+        checkBackId: "check-back-1",
+        waitKey: "circle-agent-check-back-check-back-1-wait-2",
+      });
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "circle-agent-check-back",
+          payload: { checkBackId: "check-back-1" },
+          idempotencyKey: "circle-agent-check-back-check-back-1-wait-2",
+          options: expect.objectContaining({
+            delay: Duration.toMillis(CIRCLE_AGENT_THREAD_RETRY_DELAY),
+            attempts: 3,
+          }),
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),

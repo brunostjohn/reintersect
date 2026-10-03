@@ -378,6 +378,9 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
   [Calls: Debrief](/architecture/calls#debrief).
 - `WriteReferenceContext`
 
+The Slack import jobs are declared in `slackImportJobs` in the same file and spread into `jobs`; see
+[Slack import pipeline](#slack-import-pipeline).
+
 `cronsList.ts` carries `everyHours` and `everyMinutes` builders next to `dailyAt` and splits
 `frequentCrons` from `nightlyCrons`. `RefreshIntegrationTokens` exists because
 the providers we own issue short-lived tokens (eight hours for GitHub, twenty-four for Linear) and
@@ -767,8 +770,8 @@ with the key `circle-agent-post-{postId}` or `circle-agent-reply-{replyId}` and 
 outside the memory and decision job groups, so the default dev worker consumes it.
 `runCircleAgentTurn` (`src/circleAgent/turn.ts`) claims a `CircleAgentTurn` row on that key, takes a
 per-thread Redis lock, shows Reintersect in the typing row, runs a bounded tool loop on the asking
-member's own model (8 steps, 45 seconds, 20 seconds per read or ledger-wrapped tool, 150 seconds
-for the job), and ends with exactly one outcome: a reply, a reaction, a run, a decision, a move
+member's own model (8 steps and 20 seconds per read or ledger-wrapped tool, with no time limit on
+the model, the loop, or the job), and ends with exactly one outcome: a reply, a reaction, a run, a decision, a move
 into a chat, a pointer to that chat, or nothing. A follow-up
 is superseded only by a newer turn from the same member in the same thread; follow-ups from
 different members run in order under the thread lock.
@@ -1081,10 +1084,13 @@ sandbox retention expired.
 `compact-conversation` matches on the payload's `conversationType`. `reintersect` keeps the
 summarizer path; the others go to `compactHarnessConversation`, which opens a harness turn through
 the same `openSelectedHarnessTurn` with no tools and the frozen instructions and specs, sends
-`/compact`, and completes the pending compaction event from the harness's summary within
-`COMPACTION_SUMMARIZE_TIMEOUT`. A missing session row abandons with `nothing_to_compact`, a timeout
-with `timed_out`, a failed turn or missing summary with `summarizer_failed`. Codex abandons the event
-immediately with a warning, since the dashboard never offers it the command.
+`/compact`, and completes the pending compaction event from the harness's summary. The `/compact`
+turn has no wall-clock timeout (see
+[No timeouts on model calls](/architecture/ai#no-timeouts-on-model-calls)); the job's
+[compaction heartbeat](/architecture/ai#compaction-heartbeat) keeps the pending event live for as
+long as it runs. A missing session row abandons with `nothing_to_compact`, a failed turn or missing
+summary with `summarizer_failed`. Codex abandons the event immediately with a warning, since the
+dashboard never offers it the command.
 
 ### Fixture harness
 
@@ -2395,8 +2401,9 @@ documents eval in `src/evals/documents` scores:
 One structured `generateObject` call to `AI_DOCUMENT_SUMMARY_MODEL` (default
 `google/gemini-3.5-flash-lite`, the bake-off winner) with minimal reasoning, the shared prompt,
 `DocumentSummarySchema` and `DOCUMENT_SUMMARY_MAX_OUTPUT_TOKENS` produces `summary`, `shortSummary`
-and `topics`. It runs under the caption policy: a 45 second timeout per attempt and a jittered
-exponential retry of transient failures bounded at 30 seconds. A final failure is a
+and `topics`. It runs under the caption policy: no wall-clock timeout (see
+[Model calls](#model-calls)) and a jittered exponential retry of transient failures bounded at 30
+seconds. A final failure is a
 `DocumentSummaryError` that fails the attempt, and the scheduler's three BullMQ attempts retry it.
 The job id is keyed on the file and revision with `removeOnFail: true`, so a job that exhausted its
 attempts during a model outage does not dedupe the nightly reschedule.
@@ -2422,6 +2429,661 @@ current `knowledge` memory in the same scope with provenance on the same file is
 the store's supersede path. The job schedules `sync-memory-to-meilisearch` for the new and the
 superseded rows and a profile refresh for the touched scope. It emits no product analytics event:
 it is invisible infrastructure, and `agent_memory_extracted` stays with extraction runs.
+
+## Model calls
+
+Model and classifier calls in the worker take no wall-clock timeout; the one exception is the live
+call minute pass (`CALL_MINUTE_TIMEOUT`). The rule and its reasoning are in
+[No timeouts on model calls](/architecture/ai#no-timeouts-on-model-calls).
+`withModelRetry(schedule)` (`src/ai/modelResilience.ts`) takes nothing but a retry schedule: it
+retries the call on that schedule and counts the attempts for generation observability.
+`makeModelRetrySchedule({ base, delayCap, totalBudget })` builds the usual schedule: exponential from
+`base`, at least every `delayCap`, jittered, given up once `totalBudget` has passed, and only while
+`isTransientModelFailure` matches the error. That predicate classifies by shape and only falls back
+to the error text when the shape is unknown:
+
+- An `AiError` is retried when `modelFailureKind` sorts it as `transport`.
+- A `StreamObjectError` is retried when its `reason` is `transport`, and never for `rejected`,
+  `truncated`, or `malformed`.
+- Any other error is matched against a regex over its text: HTTP 429, 500, 502, 503, 504, 524 or
+  529, rate limits, overload, timeouts, transport and decode errors, connection resets, and failed
+  fetches.
+
+`modelFailureKind` maps every `AiError` to a `ModelFailureKind`, `transport`, `rejected`, or
+`malformed`. `isTransientStatus` treats 408, 429, and every status from 500 up as transient.
+
+| `AiError` | Kind |
+| --- | --- |
+| `HttpRequestError` with reason `Transport` | `transport` |
+| `HttpRequestError` with reason `Encode` or `InvalidUrl` | `rejected` |
+| `HttpResponseError` with reason `StatusCode` and a transient status | `transport` |
+| `HttpResponseError` with reason `StatusCode` and any other status (400, 401, 404, and the like) | `rejected` |
+| `HttpResponseError` with reason `Decode` or `EmptyBody` | `transport` |
+| `MalformedOutput` | `malformed` |
+| `MalformedInput` or `UnknownError` | `rejected` |
+
+A `Decode` or `EmptyBody` response error arrives after a 2xx status, so the provider accepted the
+request and the body was cut off in flight; it is retried like a dropped connection. A connection
+that stops sending is ended by Bun's five-minute socket idle timer, which every byte resets, and that
+failure takes the same retry path, so a dead socket is retried while a slow model that keeps
+streaming is never cut off.
+
+`streamObject` (`src/ai/streamObject.ts`) is the structured-output call for generations long enough
+that a non-streaming request would sit silent. It calls
+`OpenRouterClient.createChatCompletionStream` with a strict `json_schema` `response_format` built
+from the Effect schema (`Tool.getJsonSchemaFromSchemaAst`), `provider.require_parameters: true` on
+every request, an optional `providerOrder`, and an optional `sessionId` sent as `session_id` for
+prompt cache affinity. `generateObject` (`src/ai.ts`) sends the same provider routing, with
+`require_parameters: true`, whenever it gets a `providerOrder`. Both send the order as `order` with
+`allow_fallbacks` from `allowFallbacks`, which defaults to `true`: production prefers the listed
+providers and lets OpenRouter serve from another host after them, while the grouping evals pass
+`false` so a run measures the named provider or fails. `require_parameters` keeps any host that
+cannot honour the JSON schema or the reasoning setting out of the route either way.
+
+`streamObject` folds the deltas, then decodes the text with `Schema.parseJson(schema)`. A failure
+is a `StreamObjectError` with a `reason`:
+
+| Reason | When |
+| --- | --- |
+| `transport` | The request or stream failed in flight: a transport error, a transient status, a `Decode` or `EmptyBody` response error after a 2xx (a cut-off stream), or an error chunk whose code is transient or not a number |
+| `rejected` | The request was refused: any other status, an `Encode` or `InvalidUrl` request error, `MalformedInput`, `UnknownError`, or an error chunk with any other numeric code |
+| `truncated` | `finish_reason` was `length` |
+| `malformed` | The JSON did not decode against the schema, or the client reported `MalformedOutput`; a decode failure's message names up to three schema paths and never the output |
+
+Usage and `costUsd` come from the final usage chunk, and every attempt is captured through
+`captureStreamedGenerationExit` like any other generation. It returns
+`{ value, usage, costUsd, model }`, where `model` is the model that actually served the request.
+
+`embedTexts({ model, texts, dimensions, batchSize, observability })` (`src/ai/embeddings.ts`) calls
+`createEmbeddings` on the installed OpenRouter client, so it needs no extra key. It sends batches
+(256 texts by default, four batches at a time) with float encoding, retries transient failures on
+a `makeModelRetrySchedule` schedule, checks that each batch returned one embedding per text in
+order, and returns the vectors in input order with `inputTokens` and `costUsd`. Every failure is one
+`EmbeddingError`.
+
+## Slack import pipeline
+
+The Slack import is a chain of jobs grouped in `slackImportJobs` (`src/jobsList.ts`). Their
+definitions live in `src/jobs/`, the work in `src/slackImport/`, and the worker enqueues every one
+of them through the `SlackImportScheduling` tag (`slackImport/scheduler.ts`), whose idempotency keys
+make a repeated enqueue a no-op. Each track keeps its own status on `SlackImport` (`snapshotStatus`,
+`proposalStatus`, `probeStatus`, `circlesStatus`, `extrasStatus`, `messagesStatus`, and
+`filesStatus`), moved only by compare-and-set `transitionTrack` calls in `slackImport/runState.ts`;
+`memoryStatus` has its own `moveMemoryTrack`.
+
+### Attempts and terminal states
+
+Every Slack import job other than the hourly sweep is enqueued with `SLACK_IMPORT_JOB_ATTEMPTS` and the jittered exponential
+`SLACK_IMPORT_JOB_BACKOFF` (`slackImport/constants.ts`, mirrored in the backend's
+`slackImport/jobOptions.ts`), except `summarize-imported-post`, which has its own three attempts,
+and `seed-slack-import-memory`, which uses the memory extraction options. Each job ends in a known
+state once its attempts are spent:
+
+| Job | Concurrency | After the last attempt |
+| --- | --- | --- |
+| `slack-import-snapshot` | 4 | `failImport` at stage `snapshot` |
+| `slack-import-propose-circles` | 4 | Proposal track `failed`; the person retries from the Circles step |
+| `slack-import-probe-activity` | 2 | Probe track `failed` |
+| `slack-import-create-circles` | 4 | `failImport` at stage `circles` |
+| `slack-import-export-inspect`, `slack-import-messages` | 1 | `failExportPart` |
+| `slack-import-extras` | 2 | Extras track `failed` |
+| `slack-import-files` | 2 | Logged; the sweep restarts the chain while files are pending, otherwise the files track settles |
+| `promote-slack-threads` | 2 | Logged; the sweep restarts stalled promotions (see [Locks and transaction failures](#locks-and-transaction-failures)) |
+| `slack-import-fold` | 2 | `releaseFailedFold` sets the channel back to `keep` and reschedules promotion |
+| `slack-import-materialize-dms` | 2 | None; it only fans out pair jobs |
+| `slack-import-materialize-dm-pair` | 2 | Logged; the sweep restarts stalled pairs |
+| `slack-import-scope-emoji` | 2 | Logged; the emoji stay workspace-wide |
+| `slack-import-avatars` | 2 | Logged |
+| `index-slack-archive` | 1 | Logged; the sweep restarts the chain from its saved cursor |
+| `index-slack-import-conversations` | 1 | Logged |
+| `seed-slack-import-memory` | 2 | None; the sweep reschedules the chain or fails the memory track |
+| `slack-import-finalize` | Default | Logged |
+
+`failImport` marks the import `failed` with `failedStage` and a `failureCode`, and the backend's
+retry route restarts that stage (see [Slack import](/apps/backend#slack-import)).
+
+### Snapshot
+
+`slack-import-snapshot` (`{ importId }`, `runSlackImportSnapshot` in `slackImport/snapshot.ts`)
+reads an OAuth import's workspace before any circle is proposed.
+
+1. It moves the snapshot track to `running`, then checks the stored token scopes. A token without
+   `search:read` fails the import at stage `snapshot` with `slackScopeMissing` before any Slack
+   call, and the person reconnects.
+2. It reads the team, applies the workspace logo, and lists the conversations.
+3. Three pieces of work then run at the same time:
+   - **Members.** `channelMembers` (`slackImport/channels.ts`) calls `conversations.members` for
+     every channel that is not archived, `SLACK_CHANNEL_MEMBERS_CONCURRENCY` at a time. A rate limit
+     retries up to three more times with jittered exponential backoff that never undercuts Slack's
+     `Retry-After` (capped at `SLACK_RATE_LIMIT_MAX_WAIT`). A channel that stays rate limited, or
+     whose call fails, is stored with no member ids and `membersUnknown: true`; it is never stored
+     as an empty channel. Archived channels are not asked and are marked the same way.
+   - **People.** `users.list` is read and upserted (`upsertSnapshotPeople`). `isBot` comes from the
+     `Slack` service (see [Slack](/packages/effect#slack)).
+   - **Activity sweep.** See below.
+4. It records the sweep, schedules the avatars, records the detected integrations, and stores the
+   emoji manifest.
+5. A revoked or missing token fails the import with `slackAuthRevoked`. Otherwise the snapshot track
+   completes, the proposal track moves to `queued`, and request 0 of
+   `slack-import-propose-circles` is scheduled.
+
+A later snapshot of the same channel keeps the member ids it already has when the new read returns
+none, and clears `membersUnknown` once any are stored.
+
+### Activity sweep
+
+An OAuth import has no message history when circles are proposed, so the worker asks Slack search
+who posted where. `sweepActivity` (`slackImport/activitySweep.ts`) alternates two kinds of
+`search.messages` request, starting with a page:
+
+| Request | Query | Size |
+| --- | --- | --- |
+| Workspace page | `after:` plus the date two days before the window start, sorted by timestamp, newest first, paged by cursor | `SLACK_ACTIVITY_SWEEP_PAGE_SIZE` (100) |
+| Channel probe | `in:#name after:` plus the same date, newest first | `SLACK_ACTIVITY_PROBE_SAMPLE_SIZE` (20) |
+
+The date reaches back two days (`AFTER_DATE_TIMEZONE_SLACK_MS` in `slackImport/activityEvidence.ts`)
+as slack for the time zone Slack reads it in, so the query is sure to hold the whole window. It only
+bounds the query: every count below uses the match timestamps and drops anything older than the
+window start.
+
+- **Probe order.** `probeOrder` (`slackImport/snapshotMapping.ts`) ranks the channels that are not
+  archived: feed-like names and descriptions first (`looksLikeFeed`), then the most human members,
+  then by name. It is recomputed before every request from the members and bots read so far, and it
+  leaves out any channel a page already showed or a probe already tried.
+- **Pacing.** Every request after the first waits `SLACK_ACTIVITY_SEARCH_PACE` (3 seconds, jittered
+  by `SLACK_ACTIVITY_SEARCH_PACE_JITTER`). A rate limit waits Slack's `Retry-After` and repeats the
+  step. A page that fails with a Slack API error ends the paging and the probes carry on; a probe
+  that fails leaves its channel without probe evidence.
+- **Exhaustion.** The sweep has covered the whole window, and is `exhausted`, in two cases only: a
+  page reached a message older than the window start, or the cursor ended and the matches returned
+  so far add up to at least the `total` Slack reported on the first page. A cursor that ends short
+  of that total proves nothing, because Slack may have cut the result set, so the sweep is not
+  exhausted and its coverage stays partial.
+- **Stopping.** The sweep stops when it is exhausted, when no channel is left to probe, and when its
+  time box closes. Inside the snapshot the time box closes `SLACK_ACTIVITY_SWEEP_GRACE` (60 seconds)
+  after the last `conversations.members` call returns, so the sweep costs the snapshot at most a
+  minute.
+- **Watermark.** An exhausted sweep covers the whole window. Otherwise the watermark is the oldest
+  timestamp any page reached: every message newer than it was seen, so a channel that appeared in no
+  page had no message since the watermark. With no match read, there is no watermark.
+
+`sweepEvidence` (`slackImport/activityEvidence.ts`) turns the result into one row per channel, and
+`writeActivityEvidence` stores them with a single `UPDATE … FROM unnest`:
+
+| Column | Probed channel | Channel the pages covered |
+| --- | --- | --- |
+| `recentMessageCount` | Slack's total for the query, or the sampled count when the sample already reaches past the window start | Its messages in the pages |
+| `sampledMessageCount` | Sampled messages inside the window | Same |
+| `botMessageCount` | Sampled messages written by a bot or an app | Same |
+| `humanAuthorCount` | Distinct user ids among the sampled human messages | Same |
+| `botNames` | The `username` of the bot messages, the `SLACK_ACTIVITY_BOT_NAMES_LIMIT` (5) most frequent | Same |
+| `newestMessageAt` | The newest sampled message; the stored value is kept when it is newer | Same |
+| `activityCoveredSince` | The window start | The watermark |
+
+A message is bot-authored (`isBotMatch`) when its subtype is `bot_message`, it has a `bot_id`, it
+has no user id, or its user id belongs to a person the import marks as a bot. A channel that was
+neither probed nor covered by a watermark gets no row, and its evidence columns stay null. A channel
+the pages never showed gets zero counts with the watermark as its coverage, which proves it inactive
+only when the watermark reaches the window start (see
+[Activity evidence](/packages/slack-export#activity-evidence)).
+
+`recordActivitySweep` then sets `SlackImport.activitySweptAt` and `activitySweepPages` (the pages
+read) and annotates the span with `slack_import.sweep.pages`, `probes`, `exhausted`, `matches`,
+`total_at_start`, `watermark`, and `coverage_days`. The sweep runs in the snapshot only; no later
+job repeats it, and the [activity probe](#activity-probe) is what fills the gaps it left.
+
+An export needs no search. `slack-import-export-inspect` (`slackImport/inspect.ts`) reads the same
+columns from the archive: for each channel, the newest `EVIDENCE_DAY_FILES` (3) day files that
+overlap the window, newest message first, up to `EVIDENCE_MESSAGES` (300) messages. `exportEvidence`
+counts them with `classifyMessage` (bots kept) and `isBotMessage`, takes bot names from
+`bot_profile.name` or `username`, and sets `activityCoveredSince` to the window start. An export's
+activity itself comes from `activeDaysInWindow`, so its channels never depend on the sample to be
+proven inactive. An export channel that lists no members is stored with `membersUnknown: true`, like
+an OAuth channel whose member fetch failed.
+
+### Slack circle grouping
+
+`slack-import-propose-circles` (`{ importId, request }`) runs `runCircleProposal`
+(`slackImport/proposal.ts`). The pure stages live in
+[`@reintersect/slack-export/grouping`](/packages/slack-export#circle-grouping); the worker supplies
+the IO, the models, and the classifier.
+
+1. It exits when the import is no longer active or its circles are already confirmed. When the
+   proposal track is `completed` and `proposalRequestCount` is above this `request` (a retry after
+   this request applied, or a late delivery after a newer one), it skips the pipeline and the apply
+   and only runs the probe follow-up in step 6. Otherwise it moves the proposal track to `running`
+   from any state.
+2. `ensureActivityEvidence` (`slackImport/activitySweep.ts`) is the scope check. An OAuth import
+   whose stored token scopes lack `search:read` fails at stage `circles` with `slackScopeMissing`;
+   the job then stops and the Circles step asks the person to reconnect. It makes no Slack call and
+   runs no sweep: the proposal groups on whatever evidence the snapshot and the probe have stored,
+   and an export always passes.
+3. `loadGroupingInput` reads the channels with their [activity evidence](#activity-sweep) and
+   `membersUnknown`, and the people. `loadProposalDraft` (`slackImport/proposalDraft.ts`) reads the
+   draft saved for this `request`. A draft for another request is ignored; one that no longer
+   decodes is logged and discarded.
+4. `runGroupingPipeline` (`slackImport/grouping/pipeline.ts`) runs the stages below and saves the
+   draft after each model-backed stage through `saveProposalDraft`.
+5. It resolves the analytics session, then `applyProposal` (`slackImport/proposalApply.ts`) writes
+   the result.
+6. Once the apply commits it captures `slack_import_circles_proposed`, then schedules
+   `slack-import-probe-activity` (keyed by the import and `request`) when the probe track is
+   `queued` and a channel awaits probing.
+
+| Stage | File | Work |
+| --- | --- | --- |
+| Map | `grouping/map.ts` | `buildFeatures`, the text view (`embedTexts` on `AI_SLACK_GROUPING_EMBEDDING_MODEL` at `SLACK_GROUPING_EMBEDDING_DIMENSIONS`, then `blendedTextNeighbors`, the average of TF-IDF and the mean-centred embedding cosine; TF-IDF alone, with a warning, when embedding fails), `socialNeighbors`, `fuseGraph`, and `detectCommunities` |
+| Naming | `grouping/naming.ts` | Naming batches for the communities of at least `coreCommunityMinSize(graph)` channels through `streamObject` on `AI_SLACK_GROUPING_NAMING_MODEL` at `SLACK_GROUPING_NAMING_CONCURRENCY`, all sharing the `session_id` `slack-grouping-` plus the import id, then one review call when at least two circles came back |
+| Sort | `grouping/pipeline.ts` | `applyReview`, `selectCoreSeeds` with the same `coreCommunityMinSize`, and `propagateLabels`, all pure |
+| Escalation | `grouping/escalation.ts`, `escalationJev.ts`, `escalationLlm.ts` | Jev or the LLM fallback for every channel propagation left at `escalate`, except the company-wide ones (`channelsMovedToGeneral`), which join General whatever a classifier would say |
+| Assembly | `grouping/pipeline.ts` | `assembleProposal` with the fused graph and `SLACK_GROUPING_CAPS` |
+
+Neither model stage can fail the job or leave a channel without a home. A community the model does
+not name takes a name built from its channels, and a channel escalation does not answer goes to its
+best-fit circle with a review flag (see
+[Assembly and caps](/packages/slack-export#assembly-and-caps)).
+
+A naming call retries by its `StreamObjectError` reason. A `transport` failure retries on a
+jittered schedule (exponential from one second, at most about 15 seconds apart, given up after two
+minutes). A `malformed` or `truncated` answer gets two more attempts, each with its own transport
+retries. A `rejected` request is never retried, because the provider would refuse it again. An
+answer that names none of the batch's communities, once unknown and duplicate community ids are
+dropped, counts as `malformed`. An answer that names only some of them is kept, and one follow-up
+call asks for the missing communities alone, with transport retries but no output retries. Every
+community the model still has not named, whether its follow-up failed or its whole batch did, takes
+its deterministic `fallback` name from `namingCommunities` (the shared leading words of its
+channels, or their most telling tokens; see
+[Naming and review](/packages/slack-export#naming-and-review)), and a warning logs how many. So
+naming always returns one circle per community, even when every batch fails. The review call
+retries the same way, runs when at least two circles exist, and a failed review keeps the circles
+as they are. Channels that are company-wide (`channelsMovedToGeneral`) are left out of the naming
+input, since they join General. The naming span counts those channels (`company_wide`), the
+model-named circles (`named`), the fallback ones (`fallback_named`), the failed batches, and the
+circles marked `coherent`; nothing else reads that field.
+
+Escalation uses Jev only when `AI_SLACK_IMPORT_CLASSIFIER` is `jev` (the default since the
+2026-10-01 grouping baseline) and the `TypeSafe` service is configured (`TYPESAFE_API_KEY`). Jev
+gets one System One request per channel, with only that channel's facts and its likely circles as
+state, and three questions in the one call: `circle` (a choice over the circles, with no "none"
+option), `kind` (`team`, `project`, `feed`, `social`), and `important` (a noul). At most
+`SLACK_GROUPING_JEV_CONCURRENCY` (30) requests are in flight, and at most
+`SLACK_GROUPING_JEV_REQUESTS_PER_SECOND` (40) start in any one-second fixed window, retries
+included. The `RateLimiter` behind that cap belongs to one escalation run, so each import has its
+own budget. Retryable TypeSafe failures retry up to five times with jittered backoff that never
+undercuts the rate limit's `Retry-After`.
+
+Every Jev answer is decoded with Schema against this run's circle keys: the circle choice must be
+one of them, the kind one of the four, every probability between 0 and 1, and the chosen circle and
+kind must each carry a probability. An answer that does not decode fails its channel as
+`InvalidJevAnswer`. Channels Jev could not answer (a request that failed or an `InvalidJevAnswer`),
+or every channel when Jev is off or unconfigured, go to the LLM fallback: `generateObject` on
+`AI_SLACK_GROUPING_ESCALATION_MODEL` with the escalation routing and reasoning below,
+`SLACK_GROUPING_ESCALATION_BATCH_SIZE` channels per call with short handles,
+`SLACK_GROUPING_ESCALATION_LLM_CONCURRENCY` calls at a time, under `withModelRetry` (one-second
+base, ten-second cap, one-minute budget).
+
+The escalation stage keeps whatever was answered and never fails. A channel left unanswered,
+because its Jev request and its LLM batch both failed, is placed by assembly: the top circle propagation gave it, else its best fit, with a review flag either way. The
+LLM answers `confident` as a yes or no, stored as a circle confidence of 0.8 or 0.4, so only a
+confident answer clears `escalationConfidence` (0.6) and places the channel without a flag. The
+stage logs a warning with the unanswered count, annotates `slack_grouping.escalation.unanswered`,
+and saves its draft like any other run. An escalation answer of kind `feed` does not skip a channel;
+only the evidence and rules in [Features and rules](/packages/slack-export#features-and-rules) do.
+
+**Resume.** The draft (`SlackImportPrivate.proposalDraft` with `proposalDraftRequest`) holds the map,
+naming, and escalation outputs. A retry of the same request reuses them in order: the map only when
+the recomputed features have the same channel ids and graph nodes, naming only when the map was
+reused, and escalation only when naming was. Nothing a model or classifier already answered for a
+request is asked again. "Try again" in the Circles step is a new request and starts fresh.
+
+**Apply.** `applyProposal` is one transaction with a fixed number of statements, whatever the
+channel count: it claims the proposal track from `running` to `completed` (and writes nothing when
+another run got there first), reads the highest confirmed group position, deletes the unconfirmed
+groups, inserts the new groups with `createMany` (ids from `createId`), sets `groupId`, `decision`,
+`skipReason`, `proposedReason`, `needsReview`, `activityProbeQueuedAt`, and `updatedAt` on every
+channel with one `UPDATE … FROM unnest`, records the model, source, cost, and prompt version on
+`SlackImportPrivate`, raises `proposalRequestCount` to at least `request + 1`, and moves the probe
+track to `queued` from `idle`, `completed`, `skipped`, or `failed` when a channel awaits probing. A
+channel in `probeChannelIds` gets `now()` plus its rank in that list in milliseconds as
+`activityProbeQueuedAt`, so the probe works through the channels in the proposal's order. A channel the new proposal does not rank loses its stamp when it was never probed, so a stale
+stamp from an earlier request is not probed; a probed channel keeps its stamp. `needsReview` is true
+for the channels in the result's `reviewChannelIds` (see
+[Review flags](/packages/slack-export#review-flags)), which the Circles step lists under Worth a
+look. `proposedReason` is the group's reason for a channel in a group, the fold reason for a fold,
+and null for a skipped channel: the server stores no evidence sentence, and the dashboard derives
+each row's evidence line from the stored columns.
+
+A failure after the commit, such as the probe scheduling, retries the job. The retry finds the
+request applied, keeps the group ids a person may already be editing, and schedules the probe under
+the same job key, which BullMQ drops when the first attempt queued it. The event is captured once,
+right after the commit; its `$insert_id` also deduplicates a repeat.
+
+`slack_import_circles_proposed` carries the request, `source` (`pipeline`, or `empty` when only
+General came out), the `stats` counts (`circles`, `folded`, `skipped`, `inactive`, `bot_feeds`,
+`flagged`, `merged_for_cap`, `escalated`, `probe_queued`), `bot_feeds_from_evidence` (the feed skips
+whose channel had at least `BOT_FEED_MIN_SAMPLED_MESSAGES` sampled messages), `sweep_pages`
+(`activitySweepPages` from the import row), `sweep_coverage_days` (the days back to the latest `activityCoveredSince` of
+any channel, so the shortest coverage, and 0 with no evidence), `cost_usd`, and the time spent in
+each stage (`map_ms`, `naming_ms`, `escalation_ms`, `assemble_ms`), with `$insert_id` per import and
+request. The spans carry the same counts, the chosen resolution and stability, whether each stage
+was reused, and `slack_import.proposal.reconnect_required`, true when step 2 stopped the job.
+
+### Model configuration
+
+`slackGroupingConfig` (`slackImport/grouping/config.ts`) reads these worker variables. A model
+default is the named constant in the same file, chosen from the grouping evals.
+
+| Variable | Default | Used for |
+| --- | --- | --- |
+| `AI_SLACK_GROUPING_NAMING_MODEL` | `SLACK_GROUPING_NAMING_DEFAULT_MODEL` | Naming and review, streamed |
+| `AI_SLACK_GROUPING_NAMING_PROVIDER` | `SLACK_GROUPING_NAMING_DEFAULT_PROVIDER_ORDER` while the naming model is the default, otherwise unset | Naming and review routing |
+| `AI_SLACK_GROUPING_NAMING_REASONING` | Unset | Naming and review reasoning effort |
+| `AI_SLACK_GROUPING_ESCALATION_MODEL` | `SLACK_GROUPING_ESCALATION_DEFAULT_MODEL` | The LLM escalation fallback |
+| `AI_SLACK_GROUPING_ESCALATION_PROVIDER` | Unset | LLM escalation routing |
+| `AI_SLACK_GROUPING_ESCALATION_REASONING` | `SLACK_GROUPING_ESCALATION_DEFAULT_REASONING` | LLM escalation reasoning effort |
+| `AI_SLACK_GROUPING_EMBEDDING_MODEL` | `SLACK_GROUPING_EMBEDDING_DEFAULT_MODEL` | The text view embeddings |
+| `AI_SLACK_GROUPING_JEV_MODEL` | `SLACK_GROUPING_JEV_DEFAULT_MODEL` | Jev escalation |
+| `AI_SLACK_IMPORT_CLASSIFIER` | `SLACK_GROUPING_DEFAULT_CLASSIFIER` (`jev`) | `jev` or `llm`; `llm` skips Jev entirely |
+| `TYPESAFE_API_KEY` | None | Jev access; without it escalation uses the LLM fallback |
+
+The defaults come from the 2026-10-01 bake-off, which tuned one stage at a time:
+
+| Stage | Default |
+| --- | --- |
+| Naming and review | `openai/gpt-oss-120b` with `cerebras` as its preferred provider, reasoning left to the model |
+| Escalation | Jev (`jev-1.13.0`), with `google/gemini-3.5-flash-lite` at `minimal` reasoning as the LLM fallback |
+| Embeddings | `openai/text-embedding-3-small` at 512 dimensions |
+
+With these defaults the whole pipeline takes about 5 seconds at 905 channels and about 8 seconds at
+2,000. "Baseline 2026-10-01" in `src/evals/slack/baselines/README.md` has the candidates, the
+per-stage timings, and the scores behind each choice. The LLM fallback stays off Cerebras, so one
+provider outage cannot take out naming and the fallback together.
+
+A provider variable is a comma-separated list of OpenRouter provider slugs (for example
+`cerebras`): the preferred providers for that stage's calls, in order. The worker sets
+`allowProviderFallbacks: true`, so when every listed provider fails or cannot serve the request,
+OpenRouter routes the call to another host that supports its parameters. Unset, OpenRouter picks,
+except that the default naming model prefers `cerebras`. That preference belongs to the default
+model: setting `AI_SLACK_GROUPING_NAMING_MODEL` to another model without a provider variable leaves
+naming to OpenRouter's routing. The grouping evals pin the routing (`allowProviderFallbacks: false`,
+recorded in the artifact identity), so an eval run measures the named provider or fails instead of
+moving to another host. A reasoning variable is one of `none`, `minimal`, `low`, `medium`, `high`,
+or `xhigh`. Unset, naming sends no reasoning setting and the model's default applies. The naming settings cover both the naming batches and the review call.
+
+`TYPESAFE_BASE_URL` optionally points the TypeSafe client elsewhere. The e2e stack points every
+grouping model at the fake OpenRouter server inside `apps/dashboard/e2e/fakeSlack` and sets the
+classifier to `llm`.
+
+### Activity probe
+
+The sweep is time-boxed, so some channels reach the proposal with `unknown` activity.
+`slack-import-probe-activity` (`{ importId }`, `slackImport/activityProbe.ts`) keeps checking them
+while the person reviews. It probes the channels `applyProposal` stamped with
+`activityProbeQueuedAt`:
+
+- It moves the probe track to `completed` once circles are confirmed, to `failed` when the token is
+  missing or revoked, and to `skipped` when the token's scopes lack `search:read`.
+- Each run takes up to `PROBE_BATCH` (20) unprobed channels by `activityProbeQueuedAt`, then Slack
+  id, and waits `SLACK_ACTIVITY_SEARCH_PACE` (jittered) before each call, the same pace as the
+  sweep. The stamps carry the proposal's probe rank, so the channels go in the tier order of
+  [Probe selection](/packages/slack-export#probe-selection) (unproven feeds, lone circles,
+  fragile circles, other members, then folds), at most `PROBE_BUDGET` of them. The first tier
+  includes channels the proposal skipped as `botFeed` on their name or membership alone, so the
+  probe can confirm or overturn that skip.
+- One `search.messages` call per channel, `in:#name after:` plus the sweep's date (two days before
+  the window start), newest first with `count` `SLACK_ACTIVITY_PROBE_SAMPLE_SIZE` (20), gives the
+  number of messages in the window, the newest one, and who wrote the sampled ones.
+- It writes the full evidence row of a probed channel (see [Activity sweep](#activity-sweep)) and
+  stamps `activityProbedAt`. The row replaces whatever the sweep stored for that channel: the
+  counts, the authorship, the app names, and `activityCoveredSince`, which becomes the window
+  start, so partial sweep coverage turns into full coverage. A Slack API error records the channel
+  as probed and leaves its evidence as it was.
+- A rate limit stops the batch and schedules the next run after Slack's `Retry-After`; otherwise the
+  next run is scheduled at once while channels remain, and the track completes when none do.
+
+The search API is Tier 2, unlike `conversations.history`, which Slack throttles to one call a minute
+for apps outside the Marketplace. Probe results never rewrite a proposal on the server. The Circles
+step reads them through Zero and shows them as live suggestions: the channels now proven inactive
+and the app feeds the probe found, with one action to leave them in Slack in the local draft. A
+later proposal request reads the evidence like any other, and `confirmCircles` reads it when it
+derives each skip reason (see [Slack import circles](/packages/zero#slack-import-circles)).
+
+### Creating confirmed circles
+
+The `confirmCircles` mutation only records the person's choices and sets `circlesStatus: "queued"`;
+the backend then queues `slack-import-create-circles` (`{ importId }`). `runSlackImportCreateCircles`
+(`slackImport/createCircles.ts`) moves the circles track to `running` and resolves the owner: the
+member who confirmed, else the member who started the import, else the oldest active workspace
+owner (`SlackCircleOwnerMissingError` when there is none). It then works in chunks of
+`CREATE_CIRCLES_CHUNK` confirmed groups that still need a circle (`createSlug` set, `teamId` null):
+
+1. One query reads which of the candidate slugs are taken (the requested slug, then `-2` and up to
+   `CIRCLE_SLUG_ATTEMPTS`), and `planCircles` gives each group a free slug and new ids.
+2. `writeCircleChunk` runs one transaction of a fixed number of statements: it re-checks the slugs,
+   inserts the teams and the owner memberships with `createMany`, adds every active workspace member
+   to the public circles with one `INSERT … SELECT … ON CONFLICT DO NOTHING`, and links the groups
+   with one `UPDATE … FROM unnest` guarded on `teamId IS NULL`. A slug taken meanwhile or a group
+   linked by another run fails the chunk with `SlackCircleChunkConflict`, which retries a few times.
+   The same transaction sets the import's `updatedAt`, a heartbeat that keeps the sweep from
+   treating a long creation as stalled.
+3. After the commit, `syncCreatedCircles` indexes the circles in Meilisearch, evicts the search
+   tokens of the owner and, for public circles, of every active member (`evictMeilisearchTokens`),
+   and identifies each circle for analytics. All three are best effort. `captureCreatedCircles` then
+   captures `circle_created` for each circle on the owner, with `target_circle_id`,
+   `circle_visibility`, `source: "slack_import"`, `$set_once.first_circle_created_at`, and
+   `$insert_id` per circle.
+
+When no group is left it runs `syncCreatedCircles` once more over every circle the import created,
+so a circle whose chunk sync failed or ran in an earlier attempt is still indexed and identified.
+Then it completes the track, captures `slack_import_circles_created` (`circles`, `public_circles`,
+`private_circles`, and `duration_ms` since the confirm, `$insert_id` per import), and schedules the
+`createdCircle` marketing activation. The link guard makes the job idempotent: a rerun only creates
+what is still missing.
+
+Until the track settles, the messages job waits and re-queues itself after
+`SLACK_MESSAGES_EXTRAS_WAIT`, the extras job exits and leaves its track `queued` (see the extras
+bullet below), and the Circles step shows that the circles are being created. Every run of the job,
+including a rerun that finds the track already `completed`, ends in `resumeAfterCircles`: once the
+circles track is `completed` and the options are confirmed, it schedules `slack-import-messages` for
+every inspected export part and, while the extras track is still `queued`, `slack-import-extras`.
+Both use the restart key `circles-` plus `circlesConfirmedAt` in milliseconds: BullMQ drops an add
+whose job id it still retains, so a part or extras job that already ran under its usual key would
+not run again.
+
+### Writes that do not grow with the import
+
+No transaction in the import holds work that grows with the number of rows. Row-scaled writes are
+single bulk statements (`createMany`, `INSERT … ON CONFLICT`, or `UPDATE … FROM unnest` that sets
+`"updatedAt" = (now() AT TIME ZONE 'UTC')` so Zero syncs), and a transaction wraps only a fixed number of them:
+
+- **Snapshot** (`channels.ts`, `activityEvidence.ts`): every channel in one
+  `INSERT … ON CONFLICT … FROM unnest`, and every channel's activity evidence in one
+  `UPDATE … FROM unnest`.
+- **Proposal and circles**: the apply and chunk transactions above.
+- **Messages** (`messages.ts`, `messagePart.ts`): the part row keeps a `channelCursor`, so a retried
+  part resumes after the last finished channel. When no part is left pending,
+  `completeMessagesIfDone` reconciles the import totals (below), then schedules the follow-ups
+  (folds, promotion per circle, DMs, emoji scoping, archive indexing, and the file trickle) before
+  the track moves to `completed`, and `followUpsScheduledAt` records that they were.
+- **Archive writer** (`archiveWriter.ts`): the `SlackImport` counters are incremented after the
+  batch transaction commits, so concurrent parts never queue on one hot row inside it. A worker that
+  dies between the commit and the increment leaves the counters short, so `reconcileImportTotals`
+  (`archiveTotals.ts`) recomputes `messagesImported`, `threadsImported`, `repliesImported`,
+  `filesTotal`, and `filesSkipped` from the stored `SlackArchiveMessage` and `SlackImportFile` rows
+  in one `UPDATE` under the import's row lock (30-second timeout). `slack_import_messages_completed`
+  reports the reconciled counts.
+- **Promotion** (`promotionWrite.ts`): a thread's comments are one `createMany` and its reply links
+  one `UPDATE … FROM unnest`, in a transaction that holds the circle row's lock for only those
+  statements. Folds follow the same shape (see
+  [Folding an ephemeral channel](#folding-an-ephemeral-channel-into-one-conversation)). Failures
+  are sorted per thread (see [Locks and transaction failures](#locks-and-transaction-failures)).
+- **Direct messages** (`dmMaterialize.ts`, `dmPair.ts`): `slack-import-materialize-dms` only lists
+  the pending member pairs and queues one `slack-import-materialize-dm-pair` per pair. Each pair job
+  writes `DM_MATERIALIZE_CHUNK` messages per transaction with bulk inserts and one
+  `UPDATE … FROM unnest`, until the pair is done. A pair job that wrote messages then checks whether
+  any pair of distinct matched members still has unmaterialized DMs; the one that finds none
+  captures `slack_import_dms_imported` (`conversations` and `messages` from the import's DM
+  counters) with `$insert_id` per import, so the event lands once per import even when the last
+  pairs finish together.
+- **Extras** (`extras.ts`): a rate limit reschedules the job after Slack's `Retry-After`, and
+  `extrasCursor` lets it resume at the next channel. While confirmed circles are `queued`,
+  `running`, or `failed` (`CIRCLES_BLOCKING_EXTRAS`), the job exits without touching its track,
+  which stays `queued` until circle creation completes and resumes it. Each bookmark becomes a
+  circle bookmark in a transaction that also claims its `SlackImportBookmark` row (`teamBookmarkId`
+  set only while still null); the run that loses the claim rolls its bookmark back, so overlapping
+  runs never duplicate one.
+- **Archive search index** (`jobs/meilisearch/indexSlackArchive.ts`): `index-slack-archive` indexes
+  `SLACK_ARCHIVE_INDEX_PAGE_SIZE` (250) archive messages per run in (createdAt, id) order, then
+  persists its cursor and progress on `SlackImportPrivate` (`archiveIndexAfterCreatedAt`,
+  `archiveIndexAfterId`, `archiveIndexProgressAt`, and `archiveIndexCompletedAt` once a short page
+  ends the chain) before it queues the next page. A run whose payload cursor does not match the saved
+  one, or that finds the chain completed, is a stale or duplicate slice and stops without indexing.
+- **Memory seed** (`memoryPlan.ts`, `memorySeed.ts`): the unit plan is one SQL query, newest first
+  and capped. A unit the provider rejects with HTTP 400, 403, 413, or 422 is logged and skipped, like
+  malformed input or output and a removed circle; see
+  [Seeding from a Slack import](/packages/agent-memory#seeding-from-a-slack-import) for the rest of
+  the chain.
+
+### Locks and transaction failures
+
+Every import transaction takes its row locks in one order: the circle (`Team`, `FOR NO KEY UPDATE`)
+first, then `SlackImportChannel`, then `SlackArchiveMessage` rows sorted by id, then `SlackImport`.
+A transaction that took them in another order could deadlock against promotion and file commits.
+Promotion (`promotionWrite.ts`) locks the circle, then the thread's archive rows. The fold commit
+(`foldWrite.ts`) locks the circle, the channel, and the archive rows, and updates `SlackImport`
+last. Both pass an explicit timeout instead of Prisma's 5-second default: 30 seconds for a
+promotion, 2 minutes for a fold.
+
+`promote-slack-threads` promotes one page of candidate threads through `promoteThreadOrSkip`
+(`promotion.ts`). A thread another run already promoted (`SlackThreadPromotionConflict` or a unique
+constraint) is skipped, and one whose files changed underneath its plan
+(`SlackThreadPromotionStale`) is planned again up to twice. Other failures are handled by kind:
+
+| Failure | Handling |
+| --- | --- |
+| `P2028` (transaction timed out or closed), `P2034` (write conflict or deadlock), or `PrismaTransactionConflictError` | Retried in process with jittered exponential backoff from 500 ms, two more attempts. If it still fails, the thread is quarantined like the next row |
+| Any other tagged error from that thread | The thread is quarantined: it stays unpromoted, a warning lists the failure kinds, and the page moves on, so one bad thread cannot keep its circle from completing |
+| `P2024` (connection pool timeout) or `PrismaConnectionError` | Fails the slice; BullMQ retries the job from the same cursor, and the sweep restarts the chain after the last attempt |
+| A defect or an untagged error | Fails the job and logs `Slack thread promotion failed unexpectedly` |
+
+### Sweep
+
+`slack-import-sweep` (`runSlackImportSweep` in `slackImport/sweep.ts`) runs every hour at five
+past. Each restart uses the key `sweep-` plus the hour bucket (`sweepTick` in
+`slackImport/sweepTick.ts`), because BullMQ silently drops a job id it has already seen. Every scan
+is ordered oldest first and capped at `SWEEP_BATCH_SIZE` (100) rows a run unless the table names
+another budget. The grace for a track restart is `SLACK_TRACK_STALL_GRACE` (30 minutes). In order:
+
+| Category | Stall signal | Action |
+| --- | --- | --- |
+| Stale downloads | A file `downloading` for 15 minutes | Back to `pending` |
+| File chains (`restartStalledFileChains`) | Files track `running` with `filesNextRunAt`, or `updatedAt` when that is unset, older than `SLACK_FILES_STALL_GRACE` | Claims the chain with a compare-and-set on `filesNextRunAt` and schedules the next files run |
+| Abandoned parts | An export part `reserved` for 24 hours | Deletes the object and the part, then reruns `completeMessagesIfDone` for its import |
+| People | An unmatched person in an active import whose email now belongs to an active member | Matches them |
+| Circle creation (`restartStalledCircleCreation`) | Circles track `queued` or `running` and the import's `updatedAt` older than the grace; each created chunk refreshes it | Requeues `slack-import-create-circles` |
+| Extras (`restartStalledExtras`) | Extras track `queued` or `running` and `updatedAt` older than the grace, excluding imports whose confirmed circles are `queued`, `running`, or `failed` | Requeues `slack-import-extras`; circle completion resumes the excluded ones |
+| Message parts (`restartStalledMessageParts`) | A part `inspected` or `importing` with `updatedAt` older than the grace, on an import whose circles and options are confirmed, whose circles track is `idle` or `completed`, and whose extras track has settled | Requeues `slack-import-messages` for the part |
+| Probes (`restartStalledProbes`) | Probe track `queued` or `running` and `updatedAt` older than the grace | Requeues the probe while circles are open; completes the track once they are confirmed |
+| Owed follow-ups (`retryOwedFollowUps`) | An imported part, the messages track unsettled or `completed` without `followUpsScheduledAt`, and `updatedAt` older than the grace | Reruns `completeMessagesIfDone` |
+| Promotion (`sweepPromotions.ts`) | Messages `completed`, follow-ups scheduled before `SLACK_PROMOTION_STALL_GRACE`, a confirmed circle without `promotionCompletedAt`, and no archive message promoted since then | Requeues promotion for up to `PROMOTION_RESTART_BUDGET` (100) circles and stamps their groups |
+| Archive index (`sweepArchiveIndex.ts`) | Index not completed and the last progress (`archiveIndexProgressAt`, else `followUpsScheduledAt`) older than the grace but newer than `SLACK_ARCHIVE_INDEX_GIVE_UP_AFTER` (one day) | Restarts `index-slack-archive` from the saved cursor; after a day without progress the sweep gives up |
+| DM pairs (`restartStalledDmPairs`) | Follow-ups scheduled before the grace, a pair of distinct active matched members with DMs imported before then still unmaterialized, and no DM of the import materialized since | Requeues up to `DM_PAIR_RESTART_BUDGET` (200) pairs |
+| Memory seed | Memory track `queued` or `running` and `updatedAt` older than `SLACK_IMPORT_MEMORY_STALL_GRACE` | Reschedules the chain, or after `SLACK_IMPORT_MEMORY_GIVE_UP_AFTER` fails the track and schedules finalize |
+| Settled or idle imports | An active import with messages and files settled, or idle for 30 days | Finalizes as `completed` when ready, otherwise as `idle` |
+| Failed imports | Failed past `SLACK_FAILED_IMPORT_TTL` while still holding the active slot or a token | Finalizes as `idle` |
+| Token revocations (`sweepTerminal.ts`) | A cancelled import, or a dismissed failed one that released its slot, still holding a token after the grace | Schedules finalize `cancelled`, which revokes the token |
+
+### Grouping evals
+
+`pnpm evals slack grouping run` scores the real pipeline against a seeded synthetic corpus with gold
+labels (`src/evals/slack/workspace/`, sizes 120, 400, 905, and 2,000 channels): pairwise F1 and ARI,
+placement coverage, inactive, bot feed, and fold precision and recall, the flag rate, flag
+precision, and wrong-and-unflagged rate, circle counts, structural failures, stage timings, and
+cost. The corpus includes app feeds with a bot member, webhook feeds with none, human alert and
+update channels that must stay in circles, dormant channels, and channels with unknown membership.
+
+`--reveal` sets what evidence the pipeline sees:
+
+| Mode | Evidence |
+| --- | --- |
+| `sample` (default) | What the OAuth sweep gives. The simulation alternates a page and a probe like `sweepActivity`, within a page and a probe budget, and leaves a watermark at the oldest message reached. Probes go in the sweep's order (feed-like first, then most people), and authorship samples are drawn with seeded noise, so a small sample can miss a channel's true mix |
+| `export` | The full window, exact authorship, and known membership |
+| `none` | No evidence at all. A diagnostic for the name, membership, and description rules: every import runs the sweep or reads an export, so it carries no placement or feed gate |
+
+The `sample` budget scales with the workspace by default. `scaledSweepBudget`
+(`src/evals/slack/workspace/evidence.ts`) models the snapshot's time box, one minute of member
+fetch per 100 channels plus `SLACK_ACTIVITY_SWEEP_GRACE`, at one request per
+`SLACK_ACTIVITY_SEARCH_PACE`, split between pages and probes:
+
+| Channels | Pages | Probes |
+| --- | --- | --- |
+| 120 | 22 | 22 |
+| 400 | 50 | 50 |
+| 905 | 101 | 100 |
+| 2,000 | 210 | 210 |
+
+`--probe` reruns from the first pass's draft with full-window evidence for its `probeChannelIds`,
+and works with `--offline` too.
+
+`run` ends with a gate table and exits non-zero (`SlackGroupingGateFailedError`) when a gate fails
+(`src/evals/slack/grouping/gates.ts`):
+
+| Gate | Threshold | Reveal modes |
+| --- | --- | --- |
+| Structural failures | 0 | Every mode |
+| Placement coverage | 1.0 | `sample`, `export` |
+| Inactive precision | 1.0 | Every mode |
+| Bot feed recall | At least 0.8 | `sample` |
+| Bot feed precision | At least 0.99 | `sample` |
+
+| Flags | Effect |
+| --- | --- |
+| `--offline` | No model or classifier call and no keys: TF-IDF text view, the naming stub, and no escalation answers. Rejects every model, routing, stub, and judge flag |
+| `--naming-model`, `--naming-provider`, `--naming-reasoning` | Override the naming model, routing, and reasoning for the run, like the matching `AI_SLACK_GROUPING_NAMING_*` variables |
+| `--escalation`, `--escalation-model`, `--escalation-provider`, `--escalation-reasoning` | Override the classifier (`jev` or `llm`) and the LLM escalation model, routing, and reasoning |
+| `--embedding-model` | Override the embedding model; `none` runs the TF-IDF text view alone |
+| `--stub-naming`, `--stub-escalation` | Replace only that stage with its offline stub and keep the rest live; each rejects its own stage's model flags |
+| `--sweep-pages`, `--probe-budget` | Replace the scaled page or probe budget at every size; only with `--reveal sample` |
+| `--judge` | Grade the proposed circle names with a model judge (`SLACK_GROUPING_JUDGE_MODEL` in `src/evals/slack/grouping/judge.ts`) and add the mean `recognisable` score (1 to 5), the share of generic names, and the judge cost to the summary |
+
+Without overrides the model choices are the worker's configuration. The artifact identity records
+the resolved routing, the judge, which stages were stubbed (`stubs`), the corpus version
+(`SLACK_GROUPING_CORPUS_VERSION`), and under `sample` the page and probe budget per size
+(`sweepBudgets`).
+`pnpm evals slack grouping compare` diffs two artifacts and warns when they differ in sizes, seeds,
+reveal, sweep budgets, probe, prompt version, corpus version, stubbed stages, or judge. Artifacts go
+to the ignored `.claude/experiments/slack-grouping/`. `src/evals/slack/baselines/README.md` has
+every option, the scoring, and the rule for changing a default: per stage, the fastest option within
+two points of the best F1 or judge score whose run passes every gate.
+
+### Operating
+
+Before deploying a worker with this pipeline:
+
+- Add the `search:read` user scope to every Slack app the import uses before the worker and backend
+  deploy. It is one of `SLACK_IMPORT_REQUIRED_USER_SCOPES`, the single list the authorize URL
+  requests and the OAuth callback checks, so a grant without it is rejected as
+  `slack_scope_missing`. An app that does not list the scope cannot connect any import.
+- Expect imports connected before the scope was required to reconnect once. Their stored token
+  lacks `search:read`, so the snapshot or the next proposal request fails them with
+  `slackScopeMissing` and the Circles step shows the reconnect state. Reconnect Slack cancels that
+  import and begins a new one with a fresh grant.
+- The migration `20261021120000_slack_import_scale` carries every schema change of this pipeline.
+  For grouping it adds the `inactive` skip reason, the sweep columns on `SlackImport`
+  (`activitySweptAt`, `activitySweepPages`), and the evidence and review columns on
+  `SlackImportChannel` (`recentMessageCount`, `sampledMessageCount`, `botMessageCount`,
+  `humanAuthorCount`, `botNames`, `activityCoveredSince`, `membersUnknown`, `needsReview`,
+  `activityProbeQueuedAt`, `activityProbedAt`). Every new column is nullable or has a default, so
+  nothing is backfilled. An OAuth import whose snapshot ran before the sweep existed has
+  `activitySweptAt` null and no sweep evidence, and nothing sweeps it later. If its token already
+  holds `search:read`, a new proposal request groups it on names and membership and the activity
+  probe adds evidence for the channels the proposal ranks; otherwise it reconnects as above.
+- Set `TYPESAFE_API_KEY` in the worker environment. `AI_SLACK_IMPORT_CLASSIFIER` defaults to `jev`,
+  and without the key the `TypeSafe` service is unconfigured, so every escalated channel falls back
+  to the LLM. The import still completes, only slower. Set the classifier to `llm` to turn Jev off
+  on purpose.
+- Remove `AI_SLACK_CIRCLE_PROPOSAL_MODEL` from every environment; nothing reads it.
+
 ## Slack import titles
 
 A Slack thread promoted by an import first gets the first sentence of its parent message as its
@@ -2449,7 +3111,7 @@ word list and the dash, contrast and emoji patterns come from the shared voice m
 replies and the summary title.
 
 One `generateObject` call to `AI_SLACK_IMPORT_TITLE_MODEL` (default `openai/gpt-6-luna`, the cheapest
-OpenRouter model in use at $0.10 per million input tokens) at minimal reasoning returns `{ title }`, with a 30 second timeout and a
+OpenRouter model in use at $0.10 per million input tokens) at minimal reasoning returns `{ title }`, with no wall-clock timeout and a
 jittered retry of transient failures bounded at 30 seconds. `normalizeVoiceTitle`
 (`slackImport/titleVoiceCheck.ts`) keeps the first line, collapses whitespace, strips a `Title:` or
 `Subject:` label and wrapping quotes, and cuts at a word boundary to 80 characters without an
@@ -2499,7 +3161,8 @@ call fails the job.
 ### Folding an ephemeral channel into one conversation
 
 A channel the proposal marked `fold` (incident, sev, outage, war room, postmortem, launch, short
-project or RFC names, plus the model's own judgement; archived ephemeral channels count) comes over
+project or RFC names that are no longer live, archived ones included, plus escalated channels the
+classifier confidently called a `project` of a known circle) comes over
 as one conversation inside its circle instead of threads plus archive. The messages job reads every
 day file of a fold channel with `keepBots` and `ignoreWindow`, keeps only timeline bots
 (`selectBotTimeline`: alerting, monitoring, incident, status, deploy and CI tooling by name, or
@@ -2512,11 +3175,16 @@ waits while a fold is still pending so memory seeding and finalize see the folde
 (`isChannelStillLive`, not archived and newest message within `FOLD_QUIET_DAYS` of the import's
 `windowEndAt`) sets `foldSkipReason = stillLive`; no human top-level message sets `noMessages`;
 more than `FOLD_TOP_LEVEL_CAP` top-level messages sets `overCap`. Every skip re-schedules promote for
-the team so thread promotion covers the channel as ordinary kept content. Otherwise one transaction
-(`foldWrite.ts`, mirroring `promoteThread`) creates the post from the first human message with
+the team so thread promotion covers the channel as ordinary kept content. Otherwise `foldWrite.ts`
+prepares the whole payload outside any transaction, then one transaction of a fixed number of
+statements with a 2-minute timeout locks the circle (`Team`, `FOR NO KEY UPDATE`), the channel, and
+the archive rows sorted by id, in that order (see
+[Locks and transaction failures](#locks-and-transaction-failures)), retries when the files changed
+underneath it, and creates the post from the first human message with
 `foldedTitleText` and `buildFoldedBody` (purpose, kickoff, a "Key updates" list from pinned
 messages), every other kept message as a comment in (createdAt, id) order with thread replies
-nested through `repliesToId`, back-links and `promotedAt` on the archive rows, pending files at
+nested through `repliesToId` (one `createMany`), back-links and `promotedAt` on the archive rows
+(one `UPDATE … FROM unnest`), pending files at
 trickle priority 0, `SlackImportChannel.foldedPostId` and `SlackImport.channelsFolded`. Follow-ups
 are the same as promotion: search indexing, the voice title (fed the channel purpose, the kickoff
 and the first six replies for a folded post) and memory seeding. A fold that fails after its BullMQ
@@ -2526,10 +3194,12 @@ retries sets the channel back to `keep` and re-schedules promote. Each outcome c
 The `slack` eval domain checks the prompt without a model: `pnpm evals slack titles-validate
 src/evals/slack/title-fixtures` decodes the synthetic fixtures and confirms each voice sample is
 already bounded and each human reference title passes `titleViolations`. `titles-run` calls
-`generateVoiceTitle` and writes an artifact under `.claude/experiments/slack-title/`; `titles-score
-<run.json> <directory>` reports integrity counts (expected, completed, failed, accepted, retried)
-and per result checks: within length, no trailing period, no quotes, casing matches the author and
-passes the post check.
+`generateVoiceTitle`, takes `--model=<id>` to override `AI_SLACK_IMPORT_TITLE_MODEL` for the run,
+records the answering model and `durationMs` for each title, and writes an artifact under the
+ignored `.claude/experiments/slack-title/` at the repository root unless `--out` names a path.
+`titles-run` and `titles-score <run.json> <directory>` both report latency p50 and p95, integrity
+counts (expected, completed, failed, accepted, retried) and per result checks: within length, no
+trailing period, no quotes, casing matches the author and passes the post check.
 
 ## Videos
 

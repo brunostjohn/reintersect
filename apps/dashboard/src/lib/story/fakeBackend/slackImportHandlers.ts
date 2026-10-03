@@ -8,6 +8,7 @@ import {
 } from "@reintersect/effect/errors";
 import { Effect } from "effect";
 import { rpcRoute } from "./rpcFraming";
+import { startCircleCreation } from "./slackCircles";
 import {
   activeImport,
   completeExportPart,
@@ -120,7 +121,15 @@ export const slackImportRoute = (world: FlowWorld) =>
 
         if (fields.status !== "failed") return yield* stateError("failed");
 
-        world.slack.patch({ status: "active", failedStage: null, failureCode: null });
+        const resumed = { status: "active", failedStage: null, failureCode: null } as const;
+
+        if (fields.failedStage === "circles") {
+          world.slack.patch({ ...resumed, circlesStatus: "queued" });
+          startCircleCreation(world.slack, world.pace);
+          return { importId };
+        }
+
+        world.slack.patch(resumed);
         world.worker.startMessages();
 
         return { importId };

@@ -19,6 +19,11 @@ import {
   retrySlackCircleProposal,
 } from "./options";
 
+const JOB_RETRY_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
+};
+
 const paid = new Paid({
   paid: true,
   org: { id: REINTERSECT_ORG_ID, name: "Reintersect" },
@@ -138,16 +143,13 @@ describe("confirmSlackImportOptions", () => {
           jobId: "slack-import-extras",
           payload: { importId: slackImport.id },
           idempotencyKey: slackImport.id,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
         {
           jobId: "slack-import-messages",
           payload: { partId: inspected.id },
           idempotencyKey: inspected.id,
-          options: {
-            attempts: 3,
-            backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
-          },
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
@@ -282,7 +284,7 @@ describe("cancelSlackImport", () => {
           jobId: "slack-import-finalize",
           payload: { importId: slackImport.id, reason: "cancelled" },
           idempotencyKey: `${slackImport.id}-cancelled`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
@@ -308,6 +310,7 @@ describe("cancelSlackImport", () => {
       ).toMatchObject({ status: "cancelled" });
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
   });
+
   it.effect("cancels a failed import so its token and workspace are released", () => {
     const storage = makeStorage();
 
@@ -333,7 +336,7 @@ describe("cancelSlackImport", () => {
           jobId: "slack-import-finalize",
           payload: { importId: slackImport.id, reason: "cancelled" },
           idempotencyKey: `${slackImport.id}-cancelled`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
@@ -388,7 +391,7 @@ describe("dismissSlackImport", () => {
           jobId: "slack-import-finalize",
           payload: { importId: slackImport.id, reason: "cancelled" },
           idempotencyKey: `${slackImport.id}-cancelled`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
@@ -447,13 +450,13 @@ describe("retrySlackCircleProposal", () => {
           jobId: "slack-import-propose-circles",
           payload: { importId: slackImport.id, request: 1 },
           idempotencyKey: `${slackImport.id}-1`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
         {
           jobId: "slack-import-propose-circles",
           payload: { importId: slackImport.id, request: 2 },
           idempotencyKey: `${slackImport.id}-2`,
-          options: {},
+          options: JOB_RETRY_OPTIONS,
         },
       ]);
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));

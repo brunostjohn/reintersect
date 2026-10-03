@@ -5,7 +5,7 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import { COMPACTION_SYSTEM_EVENT_KIND, ConversationType } from "@reintersect/database";
 import { AnalyticsService, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Array, Cause, Config, Duration, Effect, Either, Match, Option, Ref } from "effect";
+import { Array, Cause, Config, Effect, Either, Match, Option, Ref } from "effect";
 import { systemEventToMarkdown } from "#ai/eventsToUiMessages";
 import { agentTaskSnapshots } from "#exports/services/agentTasks";
 import { abandonReasonOf } from "./abandonReason";
@@ -14,6 +14,7 @@ import {
   abandonCompactionEvent,
   beginCompactionEvent,
   completeCompactionEvent,
+  keepCompactionEventAlive,
 } from "./persistEvent";
 import { renderCompactionBody } from "./render";
 import { loadRetainedUserMessages } from "./retainedUserMessages";
@@ -22,8 +23,6 @@ import { hasUnansweredToolCall } from "./unansweredToolCalls";
 const AGENT_COMPACTION_THRESHOLD = Config.number("AGENT_COMPACTION_THRESHOLD").pipe(
   Config.withDefault(0.8),
 );
-
-export const COMPACTION_SUMMARIZE_TIMEOUT = Duration.minutes(15);
 
 export type CompactedMessages = readonly ModelMessage[];
 
@@ -200,8 +199,10 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
         ),
       );
 
-  const checkpoint = yield* options.summarize(messages).pipe(
-    Effect.timeout(COMPACTION_SUMMARIZE_TIMEOUT),
+  const checkpoint = yield* keepCompactionEventAlive(begun.value.systemEventId).pipe(
+    Effect.forkScoped,
+    Effect.zipRight(options.summarize(messages)),
+    Effect.scoped,
     Effect.flatMap((text) =>
       Effect.map(
         retainedForCheckpoint({

@@ -76,6 +76,7 @@ export interface SlackWorkspaceSeed {
 
 export interface SlackFailurePlan {
   readonly proposalFailures: number;
+  readonly circlesFailures: number;
   readonly expireFirstHandoff: boolean;
   readonly rejectExportName: RegExp | null;
 }

@@ -19,7 +19,7 @@ export const SlackImportSchedulingTest = Layer.unwrapEffect(
       Layer.succeed(SlackImportSchedulingRecorder, calls),
       Layer.succeed(SlackImportScheduling, {
         proposal: (options) => record({ job: "proposal", ...options }),
-        extras: (importId) => record({ job: "extras", importId }),
+        extras: (importId, options) => record({ job: "extras", importId, ...options }),
         messages: (partId, options) => record({ job: "messages", partId, ...options }),
         files: (options) => record({ job: "files", ...options }),
         promote: (options) => record({ job: "promote", ...options }),
@@ -32,6 +32,9 @@ export const SlackImportSchedulingTest = Layer.unwrapEffect(
         materializeDms: (options) => record({ job: "materializeDms", ...options }),
         scopeEmoji: (importId) => record({ job: "scopeEmoji", importId }),
         indexArchive: (options) => record({ job: "indexArchive", ...options }),
+        probe: (options) => record({ job: "probe", ...options }),
+        createCircles: (options) => record({ job: "createCircles", ...options }),
+        materializeDmPair: (options) => record({ job: "materializeDmPair", ...options }),
       }),
     );
   }),

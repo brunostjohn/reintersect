@@ -7,16 +7,12 @@ import {
   TRANSCRIPT_FOOTER_ANCHOR,
   transcriptChildSortPath,
 } from "@reintersect/database/agentTranscript";
+import { MANUAL_COMPACTION_STALE_MS } from "@reintersect/database/browser";
 import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  agentEventKey,
-  agentTurnEndKey,
-  compareAgentRows,
-  PENDING_COMPACTION_VISIBILITY_MAX_MS,
-} from "$lib/components/agents/model";
+import { agentEventKey, agentTurnEndKey, compareAgentRows } from "$lib/components/agents/model";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 import AgentMessageList from "./AgentMessageList.svelte";
 
@@ -57,7 +53,7 @@ vi.mock("$lib/components/agents/rows/TurnFooterRow.svelte", async () => ({
 }));
 vi.mock("$lib/hooks", () => ({ usePermalinkHash: () => permalink }));
 
-const NOW = 2 * PENDING_COMPACTION_VISIBILITY_MAX_MS;
+const NOW = 2 * MANUAL_COMPACTION_STALE_MS;
 
 const TURN_SORT_PATH = "01JAAAAAAAAAAAAAAAAAAAAAAA";
 
@@ -130,6 +126,7 @@ const compactionEvent = (status: "pending" | "done", createdAt = NOW - 1000): Ag
     kind: "compaction",
     actorId: null,
     createdAt,
+    updatedAt: createdAt,
     data: status === "pending" ? { status } : { status, summary: "Summary", durationMs: 5400 },
   },
 });
@@ -291,7 +288,7 @@ describe("AgentMessageList compaction spacing", () => {
       rows: [
         headEvent,
         footerEvent,
-        compactionEvent("pending", NOW - PENDING_COMPACTION_VISIBILITY_MAX_MS + 1000),
+        compactionEvent("pending", NOW - MANUAL_COMPACTION_STALE_MS + 1000),
       ],
     });
     await tick();
@@ -305,8 +302,11 @@ describe("AgentMessageList compaction spacing", () => {
     expect(footer().dataset.compact).toBe("false");
   });
 
-  it("keeps ordinary spacing when the marker starts hidden", async () => {
-    renderList({ rows: [userEvent, compactionEvent("pending")] });
+  it.each([
+    { working: false, heartbeatAt: NOW - 1000 },
+    { working: true, heartbeatAt: NOW - MANUAL_COMPACTION_STALE_MS },
+  ])("keeps ordinary spacing when the marker starts hidden", async ({ working, heartbeatAt }) => {
+    renderList({ working, rows: [userEvent, compactionEvent("pending", heartbeatAt)] });
     await tick();
 
     expect(screen.queryByText(/^Compacting context/)).toBeNull();

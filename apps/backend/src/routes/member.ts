@@ -17,6 +17,7 @@ import {
   Drizzle,
   MeilisearchService,
   makeRedisKeyValueStoreKey,
+  meilisearchTokenKey,
   RedisClientService,
   S3Service,
 } from "@reintersect/effect/services";
@@ -50,7 +51,6 @@ import {
 } from "#imageTransforms";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
-import { meilisearchTokenKey } from "#meilisearchTokens";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
 import { MemberRPC } from "#rpc";
 import { selectUsableSubscription, TokenHashSchema } from "#schema/index";

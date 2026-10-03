@@ -8,11 +8,7 @@ import type { OpenHarnessTurnError, OpenHarnessTurnOptions } from "./types";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
 import { Effect, Option, Ref, Schema, type Scope, Stream } from "effect";
-import {
-  abandonCompactionEvent,
-  COMPACTION_SUMMARIZE_TIMEOUT,
-  completeCompactionEvent,
-} from "#ai/compaction/index";
+import { abandonCompactionEvent, completeCompactionEvent } from "#ai/compaction/index";
 import { HarnessSessions } from "#services/harnessSessions";
 import { harnessUIStream } from "./harnessStream";
 import { abortUnfinishedHarnessTurn } from "./harnessTurnRelease";
@@ -119,17 +115,13 @@ export const compactHarnessConversation = Effect.fn("ai.harness.compactConversat
         onTodos: () => Effect.void,
       }).pipe(Stream.runDrain),
     ),
-    Effect.timeout(COMPACTION_SUMMARIZE_TIMEOUT),
     Effect.as(Option.none<AgentCompactionAbandonReason>()),
-    Effect.catchTags({
-      TimeoutException: () =>
-        Effect.succeed(Option.some<AgentCompactionAbandonReason>("timed_out")),
-      AiGenerationError: (error) =>
-        Effect.logWarning("The agent could not compact its context", {
-          conversationId,
-          cause: error.cause._tag,
-        }).pipe(Effect.as(Option.some<AgentCompactionAbandonReason>("summarizer_failed"))),
-    }),
+    Effect.catchTag("AiGenerationError", (error) =>
+      Effect.logWarning("The agent could not compact its context", {
+        conversationId,
+        cause: error.cause._tag,
+      }).pipe(Effect.as(Option.some<AgentCompactionAbandonReason>("summarizer_failed"))),
+    ),
   );
 
   if (Option.isSome(failed)) return yield* abandon(failed.value);

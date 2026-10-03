@@ -32,6 +32,7 @@ import {
 } from "effect";
 import { SlackImportExtras } from "#jobs/slackImportExtras";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
+import { SlackImportSchedulingRecorder, SlackImportSchedulingTest } from "#slackImport/scheduling";
 
 const IMPORT_ID = "slack-import-extras";
 
@@ -97,6 +98,7 @@ const slackLayer = (overrides: Partial<SlackService>) =>
       listBookmarks: unexpected,
       listPins: unexpected,
       postMessage: unexpected,
+      searchMessages: unexpected,
       downloadPrivateFile: unexpected,
       downloadImage: unexpected,
       ...overrides,
@@ -143,6 +145,7 @@ const testLayer = (slack: Layer.Layer<Slack>) =>
     EncryptionLayer,
     S3TestLayer,
     transformsLayer,
+    SlackImportSchedulingTest,
     slack,
   );
 
@@ -474,6 +477,10 @@ describe("SlackImportExtras", () => {
               Effect.fail(
                 new SlackTokenInvalidError({ operation: "bookmarksList", code: "invalid_auth" }),
               ),
+            listPins: () =>
+              Effect.fail(
+                new SlackTokenInvalidError({ operation: "pinsList", code: "invalid_auth" }),
+              ),
           }),
         ),
       ),
@@ -496,23 +503,43 @@ describe("SlackImportExtras", () => {
     }).pipe(Effect.provide(testLayer(slackLayer({})))),
   );
 
-  it.effect("keeps the import active when Slack rate limits every attempt", () =>
+  it.effect("keeps the extras track running and waits when Slack rate limits a channel", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
 
       yield* seed;
-      yield* SlackImportExtras.onFinalFailure?.(
-        { importId: IMPORT_ID },
-        Cause.fail(new SlackRateLimitedError({ operation: "emojiList", retryAfterMs: 120_000 })),
-      ) ?? Effect.void;
 
+      const exit = yield* Effect.exit(run);
       const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
 
+      expect(Exit.isSuccess(exit)).toBe(true);
       expect(imported).toMatchObject({
         status: "active",
         failureCode: null,
-        extrasStatus: "failed",
+        extrasStatus: "running",
+        extrasCursor: null,
       });
-    }).pipe(Effect.provide(testLayer(slackLayer({})))),
+      expect(yield* Ref.get(recorder)).toEqual([
+        {
+          job: "extras",
+          importId: IMPORT_ID,
+          delayMs: 120_000,
+          continuation: expect.any(Number),
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        testLayer(
+          slackLayer({
+            listBookmarks: () => Effect.succeed([]),
+            listPins: () =>
+              Effect.fail(
+                new SlackRateLimitedError({ operation: "pinsList", retryAfterMs: 120_000 }),
+              ),
+          }),
+        ),
+      ),
+    ),
   );
 });

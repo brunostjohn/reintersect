@@ -1,11 +1,15 @@
 import type {
   ScheduleImportedPostSummaryOptions,
   ScheduleSlackArchiveIndexOptions,
+  ScheduleSlackCreateCirclesOptions,
+  ScheduleSlackDmPairOptions,
+  ScheduleSlackExtrasOptions,
   ScheduleSlackFilesOptions,
   ScheduleSlackFinalizeOptions,
   ScheduleSlackFoldOptions,
   ScheduleSlackMaterializeDmsOptions,
   ScheduleSlackMessagesOptions,
+  ScheduleSlackProbeOptions,
   ScheduleSlackPromotionOptions,
   ScheduleSlackProposalOptions,
 } from "#slackImport/types";
@@ -44,17 +48,40 @@ const promotionKey = ({
   );
 };
 
-const archiveIndexKey = ({ importId, afterCreatedAt, afterId }: ScheduleSlackArchiveIndexOptions) =>
-  Option.match(Option.all([Option.fromNullable(afterCreatedAt), Option.fromNullable(afterId)]), {
-    onNone: () => importId,
-    onSome: ([createdAt, id]) => `${importId}-${createdAt}-${id}`,
-  });
-
 const conversationsKey = (postIds: ReadonlyArray<string>) =>
   createHash("sha256")
     .update(Array.join(Array.sort(postIds, Order.string), ","))
     .digest("hex")
     .slice(0, 32);
+
+const continuationKey = (base: string, continuation: number | undefined) =>
+  Option.match(Option.fromNullable(continuation), {
+    onNone: () => base,
+    onSome: (step) => `${base}-cont-${step}`,
+  });
+
+const restartableKey = (base: string, restartKey: string | undefined) =>
+  Option.match(Option.fromNullable(restartKey), {
+    onNone: () => base,
+    onSome: (restart) => `${base}-${restart}`,
+  });
+
+const archiveIndexKey = ({
+  importId,
+  afterCreatedAt,
+  afterId,
+  restartKey,
+}: ScheduleSlackArchiveIndexOptions) =>
+  Option.match(Option.all([Option.fromNullable(afterCreatedAt), Option.fromNullable(afterId)]), {
+    onNone: () => restartableKey(importId, restartKey),
+    onSome: ([createdAt, id]) => `${restartableKey(importId, restartKey)}-${createdAt}-${id}`,
+  });
+
+const delayOption = (delayMs: number | undefined) =>
+  Option.match(Option.fromNullable(delayMs), {
+    onNone: () => ({}),
+    onSome: (delay) => ({ delay }),
+  });
 
 export const SlackImportSchedulerLive = Layer.effect(
   SlackImportScheduling,
@@ -69,10 +96,24 @@ export const SlackImportSchedulerLive = Layer.effect(
         yield* schedule("slack-import-propose-circles", {
           payload: { importId, request },
           idempotencyKey: `${importId}-${request}`,
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         });
       }),
-      extras: Effect.fn("slackImport.scheduleExtras")(function* (importId: string) {
-        yield* schedule("slack-import-extras", { payload: { importId }, idempotencyKey: importId });
+      extras: Effect.fn("slackImport.scheduleExtras")(function* (
+        importId: string,
+        options?: ScheduleSlackExtrasOptions,
+      ) {
+        yield* schedule("slack-import-extras", {
+          payload: { importId },
+          idempotencyKey: restartableKey(
+            continuationKey(importId, options?.continuation),
+            options?.restartKey,
+          ),
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
+          ...delayOption(options?.delayMs),
+        });
       }),
       messages: Effect.fn("slackImport.scheduleMessages")(function* (
         partId: string,
@@ -85,10 +126,13 @@ export const SlackImportSchedulerLive = Layer.effect(
 
         yield* schedule("slack-import-messages", {
           payload: { partId },
-          idempotencyKey: Option.match(delay, {
-            onNone: () => partId,
-            onSome: () => `${partId}-wait-${waitBucket}`,
-          }),
+          idempotencyKey: restartableKey(
+            Option.match(delay, {
+              onNone: () => partId,
+              onSome: () => `${partId}-wait-${waitBucket}`,
+            }),
+            options?.restartKey,
+          ),
           attempts: SLACK_IMPORT_JOB_ATTEMPTS,
           backoff: SLACK_IMPORT_JOB_BACKOFF,
           ...Option.match(delay, {
@@ -106,6 +150,8 @@ export const SlackImportSchedulerLive = Layer.effect(
           payload: { importId, seq },
           idempotencyKey: `${importId}-${seq}`,
           delay: delayMs,
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         });
       }),
       promote: Effect.fn("slackImport.schedulePromotion")(function* (
@@ -140,6 +186,8 @@ export const SlackImportSchedulerLive = Layer.effect(
             onNone: () => `${importId}-${reason}`,
             onSome: (key) => `${importId}-${reason}-${key}`,
           }),
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         });
       }),
       indexConversations: Effect.fn("slackImport.scheduleConversationIndexing")(function* (
@@ -148,6 +196,8 @@ export const SlackImportSchedulerLive = Layer.effect(
         yield* schedule("index-slack-import-conversations", {
           payload: { postIds },
           idempotencyKey: conversationsKey(postIds),
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
         });
       }),
       summarizePost: Effect.fn("slackImport.scheduleImportedPostSummary")(function* ({
@@ -211,6 +261,46 @@ export const SlackImportSchedulerLive = Layer.effect(
         yield* schedule("index-slack-archive", {
           payload: options,
           idempotencyKey: archiveIndexKey(options),
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
+        });
+      }),
+      probe: Effect.fn("slackImport.scheduleActivityProbe")(function* ({
+        importId,
+        continuation,
+        delayMs,
+      }: ScheduleSlackProbeOptions) {
+        yield* schedule("slack-import-probe-activity", {
+          payload: { importId },
+          idempotencyKey: continuationKey(`${importId}-probe`, continuation),
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
+          ...delayOption(delayMs),
+        });
+      }),
+      createCircles: Effect.fn("slackImport.scheduleCreateCircles")(function* ({
+        importId,
+        restartKey,
+      }: ScheduleSlackCreateCirclesOptions) {
+        yield* schedule("slack-import-create-circles", {
+          payload: { importId },
+          idempotencyKey: restartableKey(`${importId}-circles`, restartKey),
+          attempts: SLACK_IMPORT_JOB_ATTEMPTS,
+          backoff: SLACK_IMPORT_JOB_BACKOFF,
+        });
+      }),
+      materializeDmPair: Effect.fn("slackImport.scheduleDmPair")(function* ({
+        importId,
+        fromSlackUserId,
+        toSlackUserId,
+        restartKey,
+      }: ScheduleSlackDmPairOptions) {
+        yield* schedule("slack-import-materialize-dm-pair", {
+          payload: { importId, fromSlackUserId, toSlackUserId },
+          idempotencyKey: restartableKey(
+            `${importId}-dm-${fromSlackUserId}-${toSlackUserId}`,
+            restartKey,
+          ),
           attempts: SLACK_IMPORT_JOB_ATTEMPTS,
           backoff: SLACK_IMPORT_JOB_BACKOFF,
         });

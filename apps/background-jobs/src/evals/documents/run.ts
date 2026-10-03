@@ -1,7 +1,7 @@
 import type { ReasoningEffort } from "#ai";
 import type { DocumentsFixture, DocumentsRunFixture } from "#evals/documents/types";
 import { AiError } from "@effect/ai";
-import { Array, Clock, Duration, Effect, Either, Option, Ref } from "effect";
+import { Array, Clock, Effect, Either, Option, Ref } from "effect";
 import { generateObject } from "#ai";
 import { withModelRetry } from "#ai/modelResilience";
 import {
@@ -25,8 +25,6 @@ import {
   memoryEvalModelUsage,
 } from "#evals/memory/runs/usage";
 import { makeEvalProgress } from "#evals/progress";
-
-const SUMMARY_TIMEOUT = Duration.minutes(2);
 
 const isMalformedOutput = (error: unknown) =>
   AiError.isAiError(error) && error._tag === "MalformedOutput";
@@ -71,7 +69,7 @@ const summariseFixture = Effect.fn("evals.documents.summarise")(function* ({
       ),
     ),
     Effect.retry(MEMORY_EVAL_MALFORMED_OUTPUT_RETRY),
-    withModelRetry({ timeout: SUMMARY_TIMEOUT, schedule: MEMORY_EVAL_MODEL_RETRY }),
+    withModelRetry(MEMORY_EVAL_MODEL_RETRY),
     Effect.either,
   );
   const finishedAt = yield* Clock.currentTimeMillis;

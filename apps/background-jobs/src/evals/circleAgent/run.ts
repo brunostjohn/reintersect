@@ -7,8 +7,8 @@ import { createHash } from "node:crypto";
 import { FileSystem, Path } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { AiObservability } from "@reintersect/effect/services";
-import { Array, Clock, Config, Duration, Effect, Either, Layer, Option, Schema } from "effect";
-import { CIRCLE_AGENT_LOOP_TIMEOUT, CIRCLE_AGENT_MAX_STEPS } from "#circleAgent/bounds";
+import { Array, Clock, Config, Effect, Either, Layer, Option, Schema } from "effect";
+import { CIRCLE_AGENT_MAX_STEPS } from "#circleAgent/bounds";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { runCircleAgentOutcomeLoop } from "#circleAgent/loop";
 import { CircleAgentChoice } from "#circleAgent/outcomeTools";
@@ -212,7 +212,6 @@ export const runCircleAgentEval = Effect.fn("evals.circleAgent.run")(function* (
     connectionSimulatorVersion: CONNECTION_SIMULATOR_VERSION,
     bounds: {
       maxSteps: CIRCLE_AGENT_MAX_STEPS,
-      loopTimeoutMs: Duration.toMillis(CIRCLE_AGENT_LOOP_TIMEOUT),
       maxConnectionWrites: MAX_CONNECTION_WRITES,
       maxMemoryWrites: MAX_MEMORY_WRITES,
     },

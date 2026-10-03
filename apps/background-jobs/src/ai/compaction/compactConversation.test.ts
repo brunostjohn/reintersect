@@ -5,7 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
-import { Effect, Fiber, Layer, Schema, TestClock } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
 import { compactConversation } from "./compactConversation";
 
@@ -284,21 +284,6 @@ describe("compactConversation", () => {
       expect(result.reason).toBe("summarizer_failed");
       expect(typeof result.tokensBefore).toBe("number");
       expect(completions).not.toHaveBeenCalled();
-      expect(abandons).toHaveBeenCalledTimes(1);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("times out a hung summarizer after fifteen minutes and abandons the event", () => {
-    const { layer, abandons } = makeFixture();
-
-    return Effect.gen(function* () {
-      const fiber = yield* Effect.fork(run({ summarize: () => Effect.never }));
-
-      yield* TestClock.adjust("16 minutes");
-      const result = yield* Fiber.join(fiber);
-
-      expect(result.outcome).toBe("abandoned");
-      expect(result.reason).toBe("timed_out");
       expect(abandons).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide(layer));
   });

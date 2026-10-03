@@ -1,151 +1,159 @@
-import type {
-  NormalizedProposalFold,
-  NormalizedProposalGroup,
-  ProposalChannel,
-  ProposalSkip,
-} from "@reintersect/slack-export/proposal";
-import type { SlackImportChannelRow } from "#slackImport/types";
+import type { GroupingInput, GroupingResult } from "@reintersect/slack-export/grouping";
 import { PrismaService } from "@reintersect/database";
 import {
-  CIRCLE_PROPOSAL_PROMPT_VERSION,
-  normalizeProposal,
-  prepareProposalInput,
-} from "@reintersect/slack-export/proposal";
-import { Array, Effect, Either, Option, pipe } from "effect";
-import { proposeCircles } from "#slackImport/proposalModel";
-import { loadActiveImport, transitionTrack } from "#slackImport/runState";
-
-const toProposalChannel = (channel: SlackImportChannelRow): ProposalChannel => ({
-  slackChannelId: channel.slackChannelId,
-  name: channel.name,
-  topic: channel.topic,
-  purpose: channel.purpose,
-  memberCount: channel.memberCount,
-  activeDaysInWindow: channel.activeDaysInWindow,
-  isArchived: channel.isArchived,
-  isPrivate: channel.isPrivate,
-  isGeneral: channel.isGeneral,
-  memberSlackIds: channel.memberSlackIds,
-  slackCreatedAtMs: channel.slackCreatedAt?.getTime() ?? null,
-  newestMessageAtMs: channel.newestMessageAt?.getTime() ?? null,
-});
-
-interface WriteGroupOptions {
-  readonly importId: string;
-  readonly group: NormalizedProposalGroup;
-  readonly position: number;
-  readonly generalTeamId: string | null;
-}
-
-const writeGroup = Effect.fn("slackImport.writeProposalGroup")(function* ({
-  importId,
-  group,
-  position,
-  generalTeamId,
-}: WriteGroupOptions) {
-  const db = yield* PrismaService;
-
-  const { id: groupId } = yield* db.slackImportGroup.create({
-    data: {
-      importId,
-      name: group.name,
-      emoji: group.emoji,
-      isGeneral: group.isGeneral,
-      proposedReason: group.reason || null,
-      position,
-      confirmed: false,
-      teamId: group.isGeneral ? generalTeamId : null,
-    },
-    select: { id: true },
-  });
-
-  yield* db.slackImportChannel.updateMany({
-    where: { importId, slackChannelId: { in: [...group.channelIds] } },
-    data: {
-      groupId,
-      decision: group.channelIds.length > 1 ? "merge" : "keep",
-      skipReason: null,
-      proposedReason: group.reason || null,
-    },
-  });
-
-  return groupId;
-});
-
-interface WriteFoldsOptions {
-  readonly importId: string;
-  readonly folds: ReadonlyArray<NormalizedProposalFold>;
-  readonly groupIds: ReadonlyArray<string>;
-}
-
-const writeFolds = Effect.fn("slackImport.writeProposalFolds")(function* ({
-  importId,
-  folds,
-  groupIds,
-}: WriteFoldsOptions) {
-  const db = yield* PrismaService;
-
-  yield* Effect.forEach(
-    Array.filterMap(folds, (fold) =>
-      Option.map(Array.get(groupIds, fold.groupIndex), (groupId) => ({ fold, groupId })),
-    ),
-    ({ fold, groupId }) =>
-      db.slackImportChannel.updateMany({
-        where: { importId, slackChannelId: fold.channelId },
-        data: {
-          groupId,
-          decision: "fold",
-          skipReason: null,
-          proposedReason: fold.reason || null,
-        },
-      }),
-    { discard: true },
-  );
-});
-
-interface WriteSkipsOptions {
-  readonly importId: string;
-  readonly skipped: ReadonlyArray<ProposalSkip>;
-}
-
-const writeSkips = Effect.fn("slackImport.writeProposalSkips")(function* ({
-  importId,
-  skipped,
-}: WriteSkipsOptions) {
-  const db = yield* PrismaService;
-
-  const byReason = Array.groupBy(skipped, ({ reason }) => reason);
-
-  yield* Effect.forEach(
-    Object.values(byReason),
-    (skips) =>
-      db.slackImportChannel.updateMany({
-        where: {
-          importId,
-          slackChannelId: { in: Array.map(skips, ({ channelId }) => channelId) },
-        },
-        data: {
-          groupId: null,
-          decision: "skip",
-          skipReason: Array.headNonEmpty(skips).reason,
-          proposedReason: null,
-        },
-      }),
-    { discard: true },
-  );
-});
+  BOT_FEED_MIN_SAMPLED_MESSAGES,
+  GROUPING_PROMPT_VERSION,
+} from "@reintersect/slack-export/grouping";
+import { Array, Clock, Effect, HashSet, Option, Order } from "effect";
+import { DAY_MS } from "#slackImport/activityEvidence";
+import { ensureActivityEvidence } from "#slackImport/activitySweep";
+import { SLACK_GROUPING_CAPS, slackGroupingConfig } from "#slackImport/grouping/config";
+import { runGroupingPipeline } from "#slackImport/grouping/pipeline";
+import { applyProposal, awaitingProbe } from "#slackImport/proposalApply";
+import { loadProposalDraft, saveProposalDraft } from "#slackImport/proposalDraft";
+import { importAnalyticsSession, loadActiveImport, transitionTrack } from "#slackImport/runState";
+import { SlackImportScheduling } from "#slackImport/scheduling";
 
 interface RunCircleProposalOptions {
   readonly importId: string;
   readonly request: number;
 }
 
-export const runCircleProposal = Effect.fn("slackImport.runCircleProposal")(function* ({
+interface LoadGroupingInputOptions {
+  readonly importId: string;
+  readonly windowDays: number;
+}
+
+const loadGroupingInput = Effect.fn("slackImport.loadGroupingInput")(function* ({
+  importId,
+  windowDays,
+}: LoadGroupingInputOptions) {
+  const db = yield* PrismaService;
+
+  const [channels, people] = yield* Effect.all(
+    [
+      db.slackImportChannel.findMany({
+        where: { importId },
+        select: {
+          slackChannelId: true,
+          name: true,
+          topic: true,
+          purpose: true,
+          memberCount: true,
+          memberSlackIds: true,
+          activeDaysInWindow: true,
+          recentMessageCount: true,
+          sampledMessageCount: true,
+          botMessageCount: true,
+          humanAuthorCount: true,
+          botNames: true,
+          activityCoveredSince: true,
+          membersUnknown: true,
+          isArchived: true,
+          isPrivate: true,
+          isGeneral: true,
+          slackCreatedAt: true,
+          newestMessageAt: true,
+        },
+        orderBy: { slackChannelId: "asc" },
+      }),
+      db.slackImportPerson.findMany({
+        where: { importId },
+        select: { slackUserId: true, isBot: true, isDeleted: true },
+        orderBy: { slackUserId: "asc" },
+      }),
+    ],
+    { concurrency: 2 },
+  );
+  const nowMs = yield* Clock.currentTimeMillis;
+
+  return {
+    channels: Array.map(
+      channels,
+      ({ slackCreatedAt, newestMessageAt, activityCoveredSince, ...channel }) => ({
+        ...channel,
+        slackCreatedAtMs: slackCreatedAt?.getTime() ?? null,
+        newestMessageAtMs: newestMessageAt?.getTime() ?? null,
+        activityCoveredSinceMs: activityCoveredSince?.getTime() ?? null,
+      }),
+    ),
+    people,
+    nowMs,
+    windowDays,
+  };
+});
+
+interface EvidenceStatsOptions {
+  readonly input: GroupingInput;
+  readonly result: GroupingResult;
+}
+
+const evidenceStats = ({ input, result }: EvidenceStatsOptions) => {
+  const sampledEnough = HashSet.fromIterable(
+    Array.filterMap(input.channels, (channel) =>
+      Option.liftPredicate(
+        channel.slackChannelId,
+        () => (channel.sampledMessageCount ?? 0) >= BOT_FEED_MIN_SAMPLED_MESSAGES,
+      ),
+    ),
+  );
+
+  return {
+    botFeedsFromEvidence: Array.filter(
+      result.skipped,
+      ({ channelId, reason }) => reason === "botFeed" && HashSet.has(sampledEnough, channelId),
+    ).length,
+    coverageDays: Array.match(
+      Array.filterMap(input.channels, (channel) =>
+        Option.fromNullable(channel.activityCoveredSinceMs),
+      ),
+      {
+        onEmpty: () => 0,
+        onNonEmpty: (covered) =>
+          Math.round((input.nowMs - Array.max(covered, Order.number)) / DAY_MS),
+      },
+    ),
+  };
+};
+
+const requestCounted = Effect.fn("slackImport.proposalRequestCounted")(function* ({
   importId,
   request,
 }: RunCircleProposalOptions) {
   const db = yield* PrismaService;
 
+  const counted = yield* db.slackImportPrivate.count({
+    where: { importId, proposalRequestCount: { gt: request } },
+  });
+
+  return counted > 0;
+});
+
+const scheduleAwaitingProbe = Effect.fn("slackImport.scheduleAwaitingProbe")(function* ({
+  importId,
+  request,
+}: RunCircleProposalOptions) {
+  const db = yield* PrismaService;
+  const scheduling = yield* SlackImportScheduling;
+
+  const due = yield* db.slackImport.count({
+    where: {
+      id: importId,
+      status: "active",
+      probeStatus: "queued",
+      channels: { some: awaitingProbe },
+    },
+  });
+
+  yield* Effect.when(scheduling.probe({ importId, continuation: request }), () => due > 0);
+
+  return due > 0;
+});
+
+export const runCircleProposal = Effect.fn("slackImport.runCircleProposal")(function* ({
+  importId,
+  request,
+}: RunCircleProposalOptions) {
   yield* Effect.annotateCurrentSpan({
     "slack_import.id": importId,
     "slack_import.proposal.request": request,
@@ -156,6 +164,19 @@ export const runCircleProposal = Effect.fn("slackImport.runCircleProposal")(func
 
   if (Option.isNone(pending)) return;
 
+  const imported = pending.value;
+  const counted = yield* requestCounted({ importId, request });
+
+  if (counted && imported.proposalStatus === "completed") {
+    const probeScheduled = yield* scheduleAwaitingProbe({ importId, request });
+
+    yield* Effect.annotateCurrentSpan({
+      "slack_import.proposal.already_applied": true,
+      "slack_import.proposal.probe_scheduled": probeScheduled,
+    });
+    return;
+  }
+
   const started = yield* transitionTrack({
     importId,
     track: "proposal",
@@ -165,104 +186,73 @@ export const runCircleProposal = Effect.fn("slackImport.runCircleProposal")(func
 
   if (!started) return;
 
-  const imported = pending.value;
-  const rows = yield* db.slackImportChannel.findMany({
-    where: { importId },
-    orderBy: { slackChannelId: "asc" },
-  });
-  const channels = Array.map(rows, toProposalChannel);
-  const proposed = yield* proposeCircles({
+  const evidenceReady = yield* ensureActivityEvidence(importId);
+
+  yield* Effect.annotateCurrentSpan({ "slack_import.proposal.reconnect_required": !evidenceReady });
+
+  if (!evidenceReady) return;
+
+  const config = yield* Effect.orDie(slackGroupingConfig);
+  const input = yield* loadGroupingInput({ importId, windowDays: imported.windowDays });
+  const draft = yield* loadProposalDraft({ importId, request });
+  const { result, costUsd, models, timingsMs } = yield* runGroupingPipeline({
     importId,
     workspaceName: imported.slackTeamName ?? "",
-    input: prepareProposalInput(channels),
-  }).pipe(Effect.either);
-
-  if (Either.isLeft(proposed)) {
-    yield* Effect.logWarning("Slack circle proposal failed", {
-      importId,
-      request,
-      cause: proposed.left._tag,
-    });
-    yield* db.slackImportPrivate.updateMany({
-      where: { importId, proposalRequestCount: { lt: request + 1 } },
-      data: { proposalRequestCount: request + 1 },
-    });
-    yield* transitionTrack({ importId, track: "proposal", from: ["running"], to: "failed" });
-    return;
-  }
-
-  const generated = proposed.right;
-  const normalized = normalizeProposal({ proposal: generated.proposal, channels });
-  const generalTeamId = yield* db.team
-    .findFirst({
-      where: { orgId: imported.organizationId, slug: "general" },
-      select: { id: true },
-      orderBy: { id: "asc" },
-    })
-    .pipe(Effect.map((team) => team?.id ?? null));
-  const secrets = yield* db.slackImportPrivate.findUnique({
-    where: { importId },
-    select: { proposalRequestCount: true },
+    request,
+    input,
+    draft,
+    saveDraft: (staged) => saveProposalDraft({ importId, draft: staged }),
+    config,
+    caps: SLACK_GROUPING_CAPS,
   });
-  const proposalRequestCount = Math.max(secrets?.proposalRequestCount ?? 0, request + 1);
-  const metadata = {
-    proposalPromptVersion: generated.source === "model" ? CIRCLE_PROPOSAL_PROMPT_VERSION : null,
-    proposalModel: generated.model,
-    proposalSource: generated.source,
-    proposalCostUsd: generated.costUsd,
-    proposalRequestCount,
-  };
+  const source = Array.some(result.groups, (group) => !group.isGeneral) ? "pipeline" : "empty";
+  const analytics = yield* importAnalyticsSession(imported);
+  const written = yield* applyProposal({
+    importId,
+    organizationId: imported.organizationId,
+    request,
+    result,
+    metadata: { model: models.naming, source, costUsd, promptVersion: GROUPING_PROMPT_VERSION },
+  });
+  const committedAnalytics = Option.filter(analytics, () => written);
+  const evidence = evidenceStats({ input, result });
 
-  const written = yield* db.$transaction(
-    Effect.gen(function* () {
-      const claimed = yield* db.slackImport.updateMany({
-        where: {
-          id: importId,
-          status: "active",
-          circlesConfirmedAt: null,
-          proposalStatus: "running",
-        },
-        data: { proposalStatus: "completed" },
-      });
+  yield* Option.match(committedAnalytics, {
+    onNone: () => Effect.void,
+    onSome: (session) =>
+      session.capture("slack_import_circles_proposed", {
+        import_id: importId,
+        request,
+        source,
+        circles: result.stats.circles,
+        folded: result.stats.folded,
+        skipped: result.stats.skipped,
+        inactive: result.stats.inactive,
+        bot_feeds: result.stats.botFeeds,
+        bot_feeds_from_evidence: evidence.botFeedsFromEvidence,
+        flagged: result.stats.flagged,
+        merged_for_cap: result.stats.mergedForCap,
+        escalated: result.stats.escalated,
+        probe_queued: result.stats.probeQueued,
+        sweep_pages: imported.activitySweepPages ?? 0,
+        sweep_coverage_days: evidence.coverageDays,
+        cost_usd: costUsd,
+        map_ms: timingsMs.map,
+        naming_ms: timingsMs.naming,
+        escalation_ms: timingsMs.escalation,
+        assemble_ms: timingsMs.assemble,
+        $insert_id: `slack-import-circles-proposed-${importId}-${request}`,
+      }),
+  });
 
-      if (claimed.count === 0) return false;
-
-      yield* db.slackImportGroup.deleteMany({ where: { importId, confirmed: false } });
-
-      const confirmed = yield* db.slackImportGroup.aggregate({
-        where: { importId, confirmed: true },
-        _max: { position: true },
-      });
-      const firstPosition = (confirmed._max.position ?? -1) + 1;
-
-      const groupIds = yield* Effect.forEach(normalized.groups, (group, index) =>
-        writeGroup({ importId, group, position: firstPosition + index, generalTeamId }),
-      );
-
-      yield* writeFolds({ importId, folds: normalized.folds, groupIds });
-      yield* writeSkips({ importId, skipped: normalized.skipped });
-      yield* db.slackImportPrivate.upsert({
-        where: { importId },
-        create: { importId, ...metadata },
-        update: metadata,
-      });
-
-      return true;
-    }),
-  );
+  const probeScheduled = yield* Effect.if(written, {
+    onTrue: () => scheduleAwaitingProbe({ importId, request }),
+    onFalse: () => Effect.succeed(false),
+  });
 
   yield* Effect.annotateCurrentSpan({
-    "slack_import.proposal.source": generated.source,
-    "slack_import.proposal.groups": normalized.groups.length,
-    "slack_import.proposal.skipped": normalized.skipped.length,
-    "slack_import.proposal.folded": normalized.folds.length,
+    "slack_import.proposal.source": source,
     "slack_import.proposal.written": written,
-    ...pipe(
-      Option.fromNullable(generated.costUsd),
-      Option.match({
-        onNone: () => ({}),
-        onSome: (costUsd) => ({ "slack_import.proposal.cost_usd": costUsd }),
-      }),
-    ),
+    "slack_import.proposal.probe_scheduled": probeScheduled,
   });
 });

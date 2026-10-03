@@ -80,6 +80,8 @@ interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
   reasoningEffort?: ReasoningEffort;
   temperature?: number;
   maxOutputTokens?: number;
+  providerOrder?: ReadonlyArray<string>;
+  allowFallbacks?: boolean;
   observability: GenerationObservability;
 }
 
@@ -94,6 +96,8 @@ export const generateObject = Effect.fn("generateObject")(function* <
   reasoningEffort,
   temperature,
   maxOutputTokens,
+  providerOrder,
+  allowFallbacks = true,
   observability,
 }: GenerateObjectOptions<A, I, R>) {
   const startedAt = yield* Clock.currentTimeMillis;
@@ -103,6 +107,15 @@ export const generateObject = Effect.fn("generateObject")(function* <
     ...(reasoningEffort === undefined ? {} : { reasoning: { effort: reasoningEffort } }),
     ...(temperature === undefined ? {} : { temperature }),
     ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
+    ...(providerOrder === undefined
+      ? {}
+      : {
+          provider: {
+            order: [...providerOrder],
+            allow_fallbacks: allowFallbacks,
+            require_parameters: true,
+          },
+        }),
   };
   const modelParameters = {
     ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),

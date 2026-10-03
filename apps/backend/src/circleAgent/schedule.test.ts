@@ -78,7 +78,7 @@ describe("scheduleCircleAgentTurn", () => {
           jobId: "circle-agent-turn",
           payload,
           idempotencyKey: "circle-agent-post-post-1",
-          options: { attempts: 2, backoff: { type: "exponential", delay: 5000 } },
+          options: { attempts: 2, backoff: { type: "exponential", delay: 5000, jitter: 0.2 } },
         },
       ]);
     }).pipe(Effect.provide(TestLayers)),

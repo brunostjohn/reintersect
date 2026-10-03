@@ -41,7 +41,6 @@ const sendWarmup = Effect.fn("modelWarmup.send")(
       model,
       modelProvider: provider,
       reasoningEffort,
-      timeout: WARMUP_SEND_TIMEOUT,
       userId,
     });
 

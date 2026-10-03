@@ -39,22 +39,18 @@ export const startFileTrickle = Effect.fn("slackImport.startFileTrickle")(functi
     return yield* scheduling.finalize({ importId, reason: "completed" });
   }
 
-  const started = yield* transitionTrack({
-    importId,
-    track: "files",
-    from: ["idle", "queued"],
-    to: "running",
-  });
+  yield* transitionTrack({ importId, track: "files", from: ["idle", "queued"], to: "running" });
 
-  if (!started) return;
+  const active = yield* loadActiveImport(importId);
+  const awaitingFirstRun = Option.exists(
+    active,
+    ({ filesStatus, filesNextRunAt }) => filesStatus === "running" && filesNextRunAt === null,
+  );
 
-  const now = yield* Clock.currentTimeMillis;
-
-  yield* db.slackImport.update({
-    where: { id: importId },
-    data: { filesNextRunAt: new Date(now) },
-  });
-  yield* scheduling.files({ importId, seq: 0, delayMs: 0 });
+  yield* Effect.annotateCurrentSpan({ "slack_import.files.awaiting_first_run": awaitingFirstRun });
+  yield* scheduling
+    .files({ importId, seq: 0, delayMs: 0 })
+    .pipe(Effect.when(() => awaitingFirstRun));
 });
 
 interface AdvanceOptions {

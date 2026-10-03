@@ -15,11 +15,7 @@ import { APICallError, jsonSchema, simulateReadableStream, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { Array, Duration, Effect, Fiber, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
-import {
-  CIRCLE_AGENT_ANSWER_FROM_STEP,
-  CIRCLE_AGENT_LOOP_TIMEOUT,
-  CIRCLE_AGENT_MAX_STEPS,
-} from "./bounds";
+import { CIRCLE_AGENT_ANSWER_FROM_STEP, CIRCLE_AGENT_MAX_STEPS } from "./bounds";
 import { CircleAgentChoice, makeOutcomeTools, outcomeToolNames } from "./outcomeTools";
 import { CIRCLE_AGENT_PROMPT_VERSION } from "./prompt";
 
@@ -339,29 +335,6 @@ describe("runCircleAgentLoop", () => {
     }).pipe(Effect.provide(loopLayer())),
   );
 
-  it.effect("stops a hanging model at the loop timeout and aborts its request", () =>
-    Effect.gen(function* () {
-      const calls: LanguageModelV4CallOptions[] = [];
-
-      yield* useModel({ calls, script: [toolCallStep("Lookup"), "hang"] });
-
-      const fiber = yield* Effect.fork(runLoop());
-
-      yield* Effect.promise(() => vi.waitFor(() => expect(calls).toHaveLength(2)));
-      yield* TestClock.adjust(CIRCLE_AGENT_LOOP_TIMEOUT);
-
-      const result = yield* Fiber.join(fiber);
-
-      expect(result).toStrictEqual({
-        steps: 1,
-        toolCalls: 1,
-        exhausted: true,
-        modelProvider: ModelProvider.OpenAICodex,
-      });
-      expect(calls[1]?.abortSignal?.aborted).toBe(true);
-    }).pipe(Effect.provide(loopLayer())),
-  );
-
   it.effect("fails with model_failed when the provider fails", () =>
     Effect.gen(function* () {
       const calls: LanguageModelV4CallOptions[] = [];
@@ -633,24 +606,6 @@ describe("runCircleAgentOutcomeLoop", () => {
       const { loop, choice } = yield* runOutcomeLoop;
 
       expect(loop).toMatchObject({ steps: CIRCLE_AGENT_MAX_STEPS, exhausted: true });
-      expect(choice).toStrictEqual(draftChoice);
-    }).pipe(Effect.provide(loopLayer())),
-  );
-
-  it.effect("posts the first draft when the loop times out after a refused reply", () =>
-    Effect.gen(function* () {
-      const calls: LanguageModelV4CallOptions[] = [];
-
-      yield* useModel({ calls, script: [toolCallStep("Reply", { message: DRAFT }), "hang"] });
-
-      const fiber = yield* Effect.fork(runOutcomeLoop);
-
-      yield* Effect.promise(() => vi.waitFor(() => expect(calls).toHaveLength(2)));
-      yield* TestClock.adjust(CIRCLE_AGENT_LOOP_TIMEOUT);
-
-      const { loop, choice } = yield* Fiber.join(fiber);
-
-      expect(loop).toMatchObject({ steps: 1, exhausted: true });
       expect(choice).toStrictEqual(draftChoice);
     }).pipe(Effect.provide(loopLayer())),
   );

@@ -26,11 +26,14 @@ import {
 } from "@reintersect/zero/test";
 import {
   Array,
+  Cause,
   ConfigProvider,
   Context,
   Effect,
+  Exit,
   Fiber,
   Layer,
+  Logger,
   Match,
   Option,
   Redacted,
@@ -100,6 +103,7 @@ const slackLayer = (download: (url: string) => ReturnType<Slack["downloadPrivate
         listUsers: () => Stream.dieMessage("Unexpected Slack call"),
         listEmoji: unexpected,
         listBookmarks: unexpected,
+        searchMessages: unexpected,
         listPins: unexpected,
         postMessage: unexpected,
         downloadPrivateFile: ({ url }) =>
@@ -261,6 +265,25 @@ const seedPromotedPost = Effect.gen(function* () {
 });
 
 const runFiles = (seq: number) => SlackImportFiles.run({ importId: IMPORT_ID, seq }, Option.none());
+
+interface CapturedLog {
+  readonly level: string;
+  readonly message: unknown;
+}
+
+const captureLogs = (logs: CapturedLog[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      logs.push({ level: logLevel.label, message });
+    }),
+  );
+
+const exhaustFiles = (seq: number, logs: CapturedLog[]) =>
+  (
+    SlackImportFiles.onFinalFailure?.({ importId: IMPORT_ID, seq }, Cause.die("boom")) ??
+    Effect.void
+  ).pipe(Effect.provide(captureLogs(logs)), Effect.exit);
 
 const loadFile = (slackFileId: string) =>
   Effect.flatMap(PrismaService, (db) =>
@@ -614,6 +637,98 @@ describe("SlackImportFiles", () => {
       expect(events).toHaveLength(1);
       expect(yield* Ref.get(recorder)).toEqual([
         { job: "files", importId: IMPORT_ID, seq: 1, delayMs: 300_000 },
+        { job: "finalize", importId: IMPORT_ID, reason: "completed" },
+      ]);
+    }).pipe(Effect.provide(testLayer(() => Effect.succeed(downloaded(5))))),
+  );
+
+  it.effect("records the next run time when the first run advances the chain", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      yield* seed(TWO_FILES.slice(0, 1));
+      yield* db.slackImport.update({ where: { id: IMPORT_ID }, data: { filesNextRunAt: null } });
+      yield* runFiles(0);
+
+      expect((yield* loadFile("F-new")).status).toBe("uploaded");
+      expect((yield* loadImport).filesNextRunAt).not.toBeNull();
+      expect(yield* Ref.get(recorder)).toMatchObject([
+        { job: "files", importId: IMPORT_ID, seq: 1 },
+      ]);
+    }).pipe(Effect.provide(testLayer(() => Effect.succeed(downloaded(5))))),
+  );
+
+  it.effect("completes a chain that started without files on its first run", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      yield* seed([]);
+      yield* db.slackImport.update({ where: { id: IMPORT_ID }, data: { filesNextRunAt: null } });
+      yield* runFiles(0);
+
+      expect((yield* loadImport).filesStatus).toBe("completed");
+      expect(yield* Ref.get(recorder)).toEqual([
+        { job: "finalize", importId: IMPORT_ID, reason: "completed" },
+      ]);
+    }).pipe(Effect.provide(testLayer(() => Effect.succeed(downloaded(5))))),
+  );
+
+  it.effect("leaves abandoned downloads for the stall sweep after the final attempt", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      const logs: CapturedLog[] = [];
+
+      yield* seed(TWO_FILES);
+      yield* db.slackImportFile.updateMany({
+        where: { importId: IMPORT_ID },
+        data: { status: "downloading" },
+      });
+
+      expect(yield* exhaustFiles(3, logs)).toStrictEqual(Exit.void);
+      expect(logs).toEqual([
+        { level: "WARN", message: [expect.any(String), { importId: IMPORT_ID, seq: 3 }] },
+      ]);
+      expect(yield* loadImport).toMatchObject({
+        status: "active",
+        filesStatus: "running",
+        failedStage: null,
+      });
+      expect(yield* Ref.get(recorder)).toEqual([]);
+    }).pipe(Effect.provide(testLayer(() => Effect.succeed(downloaded(5))))),
+  );
+
+  it.effect("settles the files track when the final attempt stopped after the last file", () =>
+    Effect.gen(function* () {
+      const recorder = yield* SlackImportSchedulingRecorder;
+      const posthog = yield* PosthogTest;
+
+      const logs: CapturedLog[] = [];
+
+      yield* seed([
+        {
+          slackFileId: "F-done",
+          messageId: "msg-1",
+          messageAt: "2026-09-01T00:00:00.000Z",
+          status: "uploaded",
+        },
+      ]);
+
+      expect(yield* exhaustFiles(4, logs)).toStrictEqual(Exit.void);
+
+      const events = (yield* posthog.getCapturedEvents).filter(
+        ({ event }) => event === "slack_import_files_completed",
+      );
+
+      expect(logs).toEqual([
+        { level: "WARN", message: [expect.any(String), { importId: IMPORT_ID, seq: 4 }] },
+      ]);
+      expect((yield* loadImport).filesStatus).toBe("completed");
+      expect(events).toHaveLength(1);
+      expect(yield* Ref.get(recorder)).toEqual([
         { job: "finalize", importId: IMPORT_ID, reason: "completed" },
       ]);
     }).pipe(Effect.provide(testLayer(() => Effect.succeed(downloaded(5))))),

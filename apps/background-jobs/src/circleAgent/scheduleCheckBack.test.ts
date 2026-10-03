@@ -66,6 +66,7 @@ const checkBackServices = Effect.fn("test.checkBackServices")(function* (
     }),
     Layer.succeed(CircleAgentCheckBackScheduling, {
       scheduleCheckBack: (options) => Ref.update(scheduled, Array.append(options)),
+      scheduleCheckBackAfterBusyThread: () => Effect.die("a check back retry is not expected"),
     }),
   );
 
@@ -161,6 +162,7 @@ describe("ScheduleCheckBack", () => {
             Effect.fail(
               new AddJobError({ jobId: "circle-agent-check-back", originalError: Option.none() }),
             ),
+          scheduleCheckBackAfterBusyThread: () => Effect.die("a check back retry is not expected"),
         });
 
         yield* ScheduleCheckBackLive({ at: "2026-10-01T09:00", about: "the rollback" }).pipe(

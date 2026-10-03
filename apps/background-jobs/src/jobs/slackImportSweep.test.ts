@@ -23,11 +23,14 @@ import {
 } from "effect";
 import { SlackImportSweep } from "#jobs/slackImportSweep";
 import { MemoryScheduling } from "#memory/scheduling";
+import { finalizeSlackImport } from "#slackImport/finalize";
 import { SlackImportSchedulingRecorder, SlackImportSchedulingTest } from "#slackImport/scheduling";
+import { sweepTick } from "#slackImport/sweepTick";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "slack-import-sweep";
 const NOW = Date.parse("2026-09-24T12:00:00.000Z");
+const { restartKey: RESTART_KEY } = sweepTick(NOW);
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000);
 
 class DeletedObjects extends Context.Tag("test/SweepDeletedObjects")<
@@ -49,6 +52,7 @@ const SlackLayer = Layer.succeed(
     listUsers: () => Stream.dieMessage("Unexpected Slack call"),
     listEmoji: unexpected,
     listBookmarks: unexpected,
+    searchMessages: unexpected,
     listPins: unexpected,
     postMessage: unexpected,
     downloadPrivateFile: unexpected,
@@ -242,12 +246,20 @@ describe("SlackImportSweep", () => {
   it.effect("restarts a circle promotion that stopped making progress", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
-      const recorder = yield* SlackImportSchedulingRecorder;
+
+      const scheduledPromotions = Effect.flatMap(SlackImportSchedulingRecorder, Ref.get).pipe(
+        Effect.map(Array.filter(({ job }) => job === "promote")),
+      );
 
       yield* seedImport(minutesAgo(5));
       yield* db.slackImport.update({
         where: { id: IMPORT_ID },
-        data: { messagesStatus: "completed", updatedAt: minutesAgo(5) },
+        data: {
+          messagesStatus: "completed",
+          followUpsScheduledAt: minutesAgo(90),
+          filesNextRunAt: minutesAgo(1),
+          updatedAt: minutesAgo(5),
+        },
       });
       yield* db.slackImportGroup.create({
         data: {
@@ -277,8 +289,8 @@ describe("SlackImportSweep", () => {
       });
       yield* sweep;
 
-      expect(yield* Ref.get(recorder)).toEqual([
-        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID, restartKey: `sweep-${NOW}` },
+      expect(yield* scheduledPromotions).toEqual([
+        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID, restartKey: RESTART_KEY },
       ]);
 
       yield* db.slackArchiveMessage.update({
@@ -287,7 +299,7 @@ describe("SlackImportSweep", () => {
       });
       yield* sweep;
 
-      expect(yield* Ref.get(recorder)).toHaveLength(1);
+      expect(yield* scheduledPromotions).toHaveLength(1);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -333,6 +345,49 @@ describe("SlackImportSweep", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("re-schedules the token revocation a lost cancel left behind, once", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const encryption = yield* AgentEnvironmentEncryption;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      const tokenEnvelope = yield* encryption.encryptSlackImportToken({
+        importId: IMPORT_ID,
+        token: Redacted.make("xoxp-sweep"),
+      });
+
+      yield* seedImport(minutesAgo(45));
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: {
+          status: "cancelled",
+          activeOrganizationId: null,
+          private: { create: { tokenEnvelope } },
+          updatedAt: minutesAgo(45),
+        },
+      });
+      yield* sweep;
+
+      expect(yield* Ref.get(recorder)).toEqual([
+        { job: "finalize", importId: IMPORT_ID, reason: "cancelled", restartKey: RESTART_KEY },
+      ]);
+
+      const revoked = yield* finalizeSlackImport({ importId: IMPORT_ID, reason: "cancelled" });
+      const finalized = yield* loadSweptImport;
+      const rerun = yield* finalizeSlackImport({ importId: IMPORT_ID, reason: "cancelled" });
+
+      expect(revoked).toBe(true);
+      expect(finalized).toMatchObject({ status: "cancelled", private: { tokenEnvelope: null } });
+      expect(finalized.tokenRevokedAt).not.toBeNull();
+      expect(rerun).toBe(false);
+      expect(yield* loadSweptImport).toEqual(finalized);
+
+      yield* sweep;
+
+      expect(yield* Ref.get(recorder)).toHaveLength(1);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("restarts a stalled memory seed and gives up on one stuck for hours", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
@@ -355,7 +410,7 @@ describe("SlackImportSweep", () => {
       yield* sweep;
 
       expect(memoryRestarts).toEqual([
-        { importId: IMPORT_ID, restartKey: `sweep-${NOW}`, unitsDone: 20 },
+        { importId: IMPORT_ID, restartKey: RESTART_KEY, unitsDone: 20 },
       ]);
 
       yield* db.slackImport.update({

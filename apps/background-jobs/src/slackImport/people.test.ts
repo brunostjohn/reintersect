@@ -1,5 +1,5 @@
 import type { SnapshotPerson } from "@reintersect/slack-export";
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
   BRUNO_MEMBER_ID,
@@ -162,6 +162,113 @@ describe("upsertSnapshotPeople", () => {
       const people = yield* loadPeople;
 
       expect(people.get("UNEW")).toMatchObject({ displayName: "New Name", inviteDecision: "skip" });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("writes 2,000 people and their contacts in one statement each", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+
+      const executeRaw = vi.spyOn(db, "$executeRaw");
+      const personUpsert = vi.spyOn(db.slackImportPerson, "upsert");
+      const contactUpsert = vi.spyOn(db.slackImportPersonContact, "upsert");
+      const upserted = yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: Array.makeBy(2000, (index) =>
+          person({
+            slackUserId: `U${index.toString().padStart(5, "0")}`,
+            displayName: `O'Brien "${index}", {team} \\`,
+            email: index % 2 === 0 ? `person-${index}@slack-import.test` : null,
+          }),
+        ),
+      });
+      const people = yield* loadPeople;
+
+      expect(upserted).toBe(2000);
+      expect(executeRaw).toHaveBeenCalledTimes(2);
+      expect(personUpsert).not.toHaveBeenCalled();
+      expect(contactUpsert).not.toHaveBeenCalled();
+      expect(people.size).toBe(2000);
+      expect(new Set(Array.map([...people.values()], ({ id }) => id)).size).toBe(2000);
+      expect(people.get("U00010")).toMatchObject({
+        displayName: `O'Brien "10", {team} \\`,
+        inviteDecision: "invite",
+        inviteStatus: "notInvited",
+        isPlaceholder: false,
+        contact: { email: "person-10@slack-import.test" },
+      });
+      expect(people.get("U00011")).toMatchObject({
+        inviteDecision: "skip",
+        contact: { email: null },
+      });
+
+      executeRaw.mockRestore();
+      personUpsert.mockRestore();
+      contactUpsert.mockRestore();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("refreshes profiles and placeholders without clobbering a known email", () =>
+    Effect.gen(function* () {
+      yield* seed;
+      yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: [
+          person({
+            slackUserId: "UNEW",
+            displayName: "New",
+            email: "new@slack-import.test",
+            avatarUrl: "https://avatars.slack-edge.com/new.png",
+            tz: "Europe/Dublin",
+          }),
+        ],
+      });
+      yield* ensurePlaceholderPeople({
+        importId: IMPORT_ID,
+        people: [
+          {
+            slackUserId: "UGHOST",
+            displayName: "",
+            realName: "Ghost",
+            avatarUrl: null,
+            isBot: false,
+          },
+        ],
+      });
+
+      const first = yield* loadPeople;
+
+      yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: [
+          person({ slackUserId: "UNEW", displayName: "Renamed", isAdmin: true }),
+          person({ slackUserId: "UGHOST", displayName: "Ghost", email: "Ghost@Slack-Import.test" }),
+        ],
+      });
+
+      const second = yield* loadPeople;
+
+      expect(second.get("UNEW")).toMatchObject({
+        id: first.get("UNEW")?.id,
+        displayName: "Renamed",
+        avatarUrl: null,
+        tz: null,
+        isAdmin: true,
+        inviteDecision: "skip",
+        contact: { email: "new@slack-import.test" },
+      });
+      expect(second.get("UGHOST")).toMatchObject({
+        id: first.get("UGHOST")?.id,
+        displayName: "Ghost",
+        isPlaceholder: false,
+        inviteDecision: "invite",
+        contact: { email: "ghost@slack-import.test" },
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 });

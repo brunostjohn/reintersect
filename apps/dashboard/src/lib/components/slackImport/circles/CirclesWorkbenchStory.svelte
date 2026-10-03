@@ -1,0 +1,56 @@
+<script lang="ts">
+  import type { CirclesDraftSource } from "./types";
+  import type { WorkbenchStateOptions } from "./workbenchState.svelte";
+  import { Toaster, Tooltip } from "@reintersect/ui";
+  import { untrack } from "svelte";
+  import { createCirclesLabel } from "$lib/components/slackImport/copy";
+  import CirclesWorkbench from "./CirclesWorkbench.svelte";
+  import { CirclesDraft } from "./circlesDraft.svelte";
+  import { provideCirclesStoryContext } from "./circlesStoryContext";
+  import { STORY_CHANNELS, STORY_GROUPS, STORY_WINDOW_DAYS } from "./circlesStoryFixtures";
+  import { createBlockers } from "./createBlockers";
+  import WorkbenchFooter from "./WorkbenchFooter.svelte";
+
+  interface Props {
+    source?: CirclesDraftSource;
+    initial?: WorkbenchStateOptions;
+    editable?: boolean;
+    prepare?: (draft: CirclesDraft) => void;
+  }
+
+  const {
+    source = { groups: STORY_GROUPS, channels: STORY_CHANNELS, windowDays: STORY_WINDOW_DAYS },
+    initial,
+    editable = true,
+    prepare,
+  }: Props = $props();
+
+  provideCirclesStoryContext(null);
+
+  const draft = new CirclesDraft(() => source);
+
+  const blockers = $derived(createBlockers(draft.overview));
+
+  $effect.pre(() => {
+    untrack(() => prepare?.(draft));
+  });
+</script>
+
+<Tooltip.Provider>
+  <div class="h-dvh overflow-y-auto overscroll-contain bg-background text-foreground">
+    <div class="w-full max-w-screen-xl p-4">
+      <CirclesWorkbench {draft} {editable} windowDays={source.windowDays} {initial} />
+
+      <WorkbenchFooter
+        primaryLabel={createCirclesLabel(draft.overview.createCount)}
+        onPrimary={() => undefined}
+        primaryDisabled={!(draft.overview.valid && draft.overview.withinLimits)}
+        onBack={() => undefined}
+        notes={blockers}
+        bulkBarOpen={editable && draft.selection.size > 0}
+      />
+    </div>
+  </div>
+</Tooltip.Provider>
+
+<Toaster />

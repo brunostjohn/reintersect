@@ -6,6 +6,7 @@ import {
   directMessagesLine,
   doneSummaryLine,
   emojiSkippedLine,
+  importFailureDetail,
   keepsBackLines,
   stepHeading,
 } from "./copy";
@@ -162,13 +163,52 @@ describe("stepHeading", () => {
   it("describes a step already done when the step is revisited", () => {
     expect(stepHeading({ step: "circles", row, everyoneHere: false, reviewing: true })).toEqual({
       title: "Choose your circles",
-      description: "These circles are set up. Change them any time from each circle's settings.",
+      description: "Your circles are set up. Change them any time in each circle's settings.",
     });
+  });
+
+  it("says the choices are saved while the circles are still being created", () => {
+    expect(
+      stepHeading({
+        step: "circles",
+        row: { ...row, circlesStatus: "running" },
+        everyoneHere: false,
+        reviewing: true,
+      }).description,
+    ).toBe("Your circle choices are saved.");
+  });
+
+  it("says you continue once the circles exist when creating them failed", () => {
+    expect(
+      stepHeading({
+        step: "circles",
+        row: { ...row, circlesStatus: "failed" },
+        everyoneHere: false,
+        reviewing: true,
+      }).description,
+    ).toBe("You can continue once your circles are created.");
   });
 
   it("keeps the export heading while reviewing", () => {
     expect(stepHeading({ step: "export", row, everyoneHere: false, reviewing: true }).title).toBe(
       "Now bring your message history",
+    );
+  });
+});
+
+describe("importFailureDetail", () => {
+  it("says the choices are saved and a retry finishes the circles", () => {
+    expect(importFailureDetail({ stage: "circles", messages: 0 })).toBe(
+      "Your circle choices are saved. Try again to finish creating your circles.",
+    );
+  });
+
+  it("reports what came over before a later stage stopped", () => {
+    expect(importFailureDetail({ stage: "messages", messages: 320 })).toBe(
+      "320 messages came over before it stopped. They stay in your circles.",
+    );
+    expect(importFailureDetail({ stage: "files", messages: 0 })).toBe(
+      "Your circles and invites stay as they are.",
     );
   });
 });

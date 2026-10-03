@@ -4,7 +4,7 @@ import { SlackApiError, SlackPlatformCause } from "@reintersect/effect/errors";
 import {
   AgentEnvironmentEncryption,
   RedisClientService,
-  SLACK_IMPORT_USER_SCOPES,
+  SLACK_IMPORT_REQUIRED_USER_SCOPES,
   Slack,
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
@@ -53,7 +53,7 @@ const makeSlack = (calls: SlackCalls, overrides: GrantOverrides) =>
         : Effect.succeed({
             slackUserId: "U1",
             accessToken: Redacted.make("xoxp-secret"),
-            scopes: overrides.scopes ?? [...SLACK_IMPORT_USER_SCOPES],
+            scopes: overrides.scopes ?? [...SLACK_IMPORT_REQUIRED_USER_SCOPES],
             teamId: "T1",
             teamName: "Acme",
             isEnterpriseInstall: overrides.isEnterpriseInstall ?? false,
@@ -141,7 +141,7 @@ describe("GET /slack-import/oauth/callback", () => {
           orgId: "org_1",
           tokenEnvelope: "sealed:import_1",
           slackUserId: "U1",
-          scopes: [...SLACK_IMPORT_USER_SCOPES],
+          scopes: [...SLACK_IMPORT_REQUIRED_USER_SCOPES],
           team: { id: "T1", name: "Acme" },
         }),
       );
@@ -204,6 +204,23 @@ describe("GET /slack-import/oauth/callback", () => {
       const { location } = yield* callback(`code=abc&state=${state}`);
 
       expect(location.searchParams.get("slackImport")).toBe("scope_missing");
+      expect(calls.revoked).toStrictEqual(["xoxp-secret"]);
+      expect((yield* failures)[0]?.properties).toMatchObject({ reason: "slack_scope_missing" });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("revokes and rejects a grant that is missing only the search scope", () => {
+    const { calls, layer } = harness({
+      scopes: SLACK_IMPORT_REQUIRED_USER_SCOPES.filter((scope) => scope !== "search:read"),
+    });
+
+    return Effect.gen(function* () {
+      const state = yield* putSlackOAuthState(STATE);
+
+      const { location } = yield* callback(`code=abc&state=${state}`);
+
+      expect(location.searchParams.get("slackImport")).toBe("scope_missing");
+      expect(location.searchParams.has("slackHandoff")).toBe(false);
       expect(calls.revoked).toStrictEqual(["xoxp-secret"]);
       expect((yield* failures)[0]?.properties).toMatchObject({ reason: "slack_scope_missing" });
     }).pipe(Effect.provide(layer));

@@ -11,8 +11,8 @@
 <Story asChild name="Every status">
   <ul class="flex w-[343px] flex-col gap-1 text-[13px] leading-5">
     <StatusLine status="done">14 channels</StatusLine>
-    <StatusLine status="pending">Reading people</StatusLine>
-    <StatusLine status="todo">Circle suggestions come next</StatusLine>
+    <StatusLine status="pending">Reading people…</StatusLine>
+    <StatusLine status="todo">Group channels into circles</StatusLine>
     <StatusLine status="skipped">No announcement</StatusLine>
   </ul>
 </Story>

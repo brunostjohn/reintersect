@@ -1,6 +1,8 @@
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { buildSortPath, clampSortPath, createUlid } from "@reintersect/database/ulid";
-import { Clock, Effect, Option } from "effect";
+import { Clock, Duration, Effect, Option, Schedule } from "effect";
+
+export const COMPACTION_HEARTBEAT_INTERVAL = Duration.minutes(1);
 
 export interface BeginCompactionEventOptions {
   readonly conversationId: string;
@@ -168,3 +170,26 @@ export const abandonCompactionEvent = Effect.fn("ai.compaction.abandonEvent")(fu
     }),
   );
 });
+
+const touchCompactionEvent = Effect.fn("ai.compaction.touchEvent")(function* (
+  systemEventId: string,
+) {
+  const db = yield* PrismaService;
+
+  const beatAt = yield* Clock.currentTimeMillis;
+
+  yield* db.memberAgentConversationSystemEvent.updateMany({
+    where: { id: systemEventId, kind: COMPACTION_SYSTEM_EVENT_KIND },
+    data: { updatedAt: new Date(beatAt) },
+  });
+});
+
+export const keepCompactionEventAlive = (systemEventId: string) =>
+  touchCompactionEvent(systemEventId).pipe(
+    Effect.catchAll((error) =>
+      Effect.logWarning("Failed to refresh the compaction heartbeat", error).pipe(
+        Effect.annotateLogs({ systemEventId }),
+      ),
+    ),
+    Effect.repeat(Schedule.spaced(COMPACTION_HEARTBEAT_INTERVAL)),
+  );

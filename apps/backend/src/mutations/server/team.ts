@@ -25,7 +25,7 @@ import { defineServerEffectMutator } from "#zero/effect/server";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]+$/.test(str);
 
-const isEmoji = (str: string) => {
+export const isEmoji = (str: string) => {
   const trimmed = str.trim();
   if (!trimmed) return false;
 

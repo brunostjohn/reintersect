@@ -56,10 +56,10 @@ export const manualCompactionInFlight = Effect.fn("messageQueue.manualCompaction
         conversationId,
         kind: COMPACTION_SYSTEM_EVENT_KIND,
         actorId: { not: null },
-        createdAt: { gt: new Date(nowMs - MANUAL_COMPACTION_STALE_MS) },
+        updatedAt: { gt: new Date(nowMs - MANUAL_COMPACTION_STALE_MS) },
       },
       orderBy: { createdAt: "desc" },
-      select: { id: true, data: true, createdAt: true },
+      select: { id: true, data: true, updatedAt: true },
     });
 
     return Array.findFirst(compactions, (event) =>
@@ -70,7 +70,8 @@ export const manualCompactionInFlight = Effect.fn("messageQueue.manualCompaction
     ).pipe(
       Option.map((event) => ({
         systemEventId: event.id,
-        staleInMs: Math.max(0, event.createdAt.getTime() + MANUAL_COMPACTION_STALE_MS - nowMs),
+        heartbeatAtMs: event.updatedAt.getTime(),
+        staleInMs: Math.max(0, event.updatedAt.getTime() + MANUAL_COMPACTION_STALE_MS - nowMs),
       })),
     );
   },

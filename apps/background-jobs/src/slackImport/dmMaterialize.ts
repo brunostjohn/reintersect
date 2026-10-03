@@ -1,261 +1,151 @@
-import type { JSONContent } from "@tiptap/core";
-import { createId } from "@paralleldrive/cuid2";
+import type { DmPair } from "#slackImport/dmPair";
+import type { SlackImportRow } from "#slackImport/types";
 import { PrismaService } from "@reintersect/database";
-import { documentNode, textDocument } from "@reintersect/tiptap/isomorphic";
-import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
-import { Array, Clock, Effect, HashMap, Option, Order, pipe, String } from "effect";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { materializePairChunks } from "#slackImport/dmPair";
 import { importAnalyticsSession } from "#slackImport/runState";
+import { SlackImportScheduling } from "#slackImport/scheduling";
 
 const MATERIALIZABLE_STATUSES = ["active", "completed"] as const;
 
-interface MemberPair {
-  readonly slackUserIds: readonly [string, string];
-  readonly memberIds: readonly [string, string];
-}
+const PendingDmPairs = Schema.Array(
+  Schema.Struct({ leftSlackUserId: Schema.String, rightSlackUserId: Schema.String }),
+);
 
-interface MessageDocumentSource {
-  readonly content: JSONContent | null;
-  readonly plainText: string;
-}
+const MaterializablePairsLeft = Schema.Tuple(Schema.Struct({ pending: Schema.Boolean }));
 
-const plainParagraphs = (plainText: string) =>
-  pipe(plainText.split(/\n+/), Array.map(String.trim), Array.filter(String.isNonEmpty));
+const loadMaterializableImport = Effect.fn("slackImport.loadDmImport")(function* (
+  importId: string,
+) {
+  const db = yield* PrismaService;
 
-const messageDocument = ({ content, plainText }: MessageDocumentSource) =>
-  validateTiptapDocument({ type: "messages", document: documentNode(content?.content ?? []) }).pipe(
-    Effect.orElse(() =>
-      validateTiptapDocument({
-        type: "messages",
-        document: textDocument(plainParagraphs(plainText)),
-      }),
-    ),
-    Effect.option,
-  );
+  const imported = yield* db.slackImport.findFirst({
+    where: { id: importId, status: { in: [...MATERIALIZABLE_STATUSES] } },
+  });
 
-const pairKey = (left: string, right: string) => Array.sort([left, right], Order.string).join("/");
-
-const pairWhere = ([left, right]: readonly [string, string]) => ({
-  OR: [
-    { fromSlackUserId: left, toSlackUserId: right },
-    { fromSlackUserId: right, toSlackUserId: left },
-  ],
+  return Option.fromNullable(imported);
 });
 
-interface LoadMemberPairsOptions {
+interface LoadMatchedMembersOptions {
   readonly importId: string;
   readonly organizationId: string;
-  readonly slackUserId: Option.Option<string>;
+  readonly slackUserIds: Option.Option<ReadonlyArray<string>>;
 }
 
-const loadMemberPairs = Effect.fn("slackImport.loadDmMemberPairs")(function* ({
+const loadMatchedMembers = Effect.fn("slackImport.loadDmMatchedMembers")(function* ({
   importId,
   organizationId,
-  slackUserId,
-}: LoadMemberPairsOptions) {
+  slackUserIds,
+}: LoadMatchedMembersOptions) {
   const db = yield* PrismaService;
 
   const people = yield* db.slackImportPerson.findMany({
     where: {
       importId,
       matchedMember: { organizationId, deactivated: false },
+      ...Option.match(slackUserIds, {
+        onNone: () => ({}),
+        onSome: (ids) => ({ slackUserId: { in: Array.copy(ids) } }),
+      }),
     },
     select: { slackUserId: true, matchedMemberId: true },
   });
-  const members = HashMap.fromIterable(
+
+  return HashMap.fromIterable(
     Array.filterMap(people, ({ slackUserId: id, matchedMemberId }) =>
       Option.map(Option.fromNullable(matchedMemberId), (memberId) => [id, memberId] as const),
     ),
   );
-  const directions = yield* db.slackImportDirectMessage.findMany({
-    where: {
-      importId,
-      materializedMessageId: null,
-      ...Option.match(slackUserId, {
-        onNone: () => ({}),
-        onSome: (id) => ({ OR: [{ fromSlackUserId: id }, { toSlackUserId: id }] }),
+});
+
+const captureDmsImported = Effect.fn("slackImport.captureDmsImported")(function* (
+  imported: SlackImportRow,
+) {
+  const db = yield* PrismaService;
+
+  const [{ pending }] = yield* db
+    .$queryRaw(Prisma.sql`
+      SELECT EXISTS (
+        SELECT 1
+        FROM "SlackImportDirectMessage" AS d
+        JOIN "SlackImportPerson" AS fp ON fp."importId" = d."importId"
+          AND fp."slackUserId" = d."fromSlackUserId"
+        JOIN "SlackImportPerson" AS tp ON tp."importId" = d."importId"
+          AND tp."slackUserId" = d."toSlackUserId"
+        JOIN "member" AS fm ON fm."id" = fp."matchedMemberId"
+          AND fm."organizationId" = ${imported.organizationId} AND NOT fm."deactivated"
+        JOIN "member" AS tm ON tm."id" = tp."matchedMemberId"
+          AND tm."organizationId" = ${imported.organizationId} AND NOT tm."deactivated"
+        WHERE d."importId" = ${imported.id} AND d."materializedAt" IS NULL AND fm."id" <> tm."id"
+      ) AS "pending"
+    `)
+    .pipe(
+      Effect.flatMap((row) =>
+        Schema.decodeUnknown(MaterializablePairsLeft)(row).pipe(Effect.orDie),
+      ),
+    );
+
+  if (pending) return;
+
+  const counters = yield* db.slackImport.findUnique({
+    where: { id: imported.id },
+    select: { dmConversationsImported: true, dmMessagesImported: true },
+  });
+  const session = yield* importAnalyticsSession(imported);
+
+  yield* Option.match(Option.all({ analytics: session, totals: Option.fromNullable(counters) }), {
+    onNone: () => Effect.void,
+    onSome: ({ analytics, totals }) =>
+      analytics.capture("slack_import_dms_imported", {
+        import_id: imported.id,
+        conversations: totals.dmConversationsImported,
+        messages: totals.dmMessagesImported,
+        $insert_id: `slack-import-dms-imported-${imported.id}`,
       }),
-    },
-    distinct: ["fromSlackUserId", "toSlackUserId"],
-    select: { fromSlackUserId: true, toSlackUserId: true },
   });
-
-  return pipe(
-    directions,
-    Array.dedupeWith(
-      (left, right) =>
-        pairKey(left.fromSlackUserId, left.toSlackUserId) ===
-        pairKey(right.fromSlackUserId, right.toSlackUserId),
-    ),
-    Array.filterMap(({ fromSlackUserId, toSlackUserId }) =>
-      Option.map(
-        Option.all([HashMap.get(members, fromSlackUserId), HashMap.get(members, toSlackUserId)]),
-        ([fromMemberId, toMemberId]): MemberPair => ({
-          slackUserIds: [fromSlackUserId, toSlackUserId],
-          memberIds: [fromMemberId, toMemberId],
-        }),
-      ),
-    ),
-    Array.filter(({ memberIds: [left, right] }) => left !== right),
-    (pairs) => ({ pairs, members }),
-  );
 });
 
-interface StagedReaction {
-  readonly unicode: string | null;
-  readonly slackUserIds: ReadonlyArray<string>;
-}
-
-interface StagedRow extends MessageDocumentSource {
-  readonly id: string;
-  readonly fromSlackUserId: string;
-  readonly reactions: ReadonlyArray<StagedReaction>;
-  readonly createdAt: Date;
-}
-
-interface MaterializeRowOptions {
-  readonly row: StagedRow;
-  readonly pair: MemberPair;
-  readonly members: HashMap.HashMap<string, string>;
-  readonly now: Date;
-}
-
-const materializeRow = Effect.fn("slackImport.materializeDmRow")(function* ({
-  row,
-  pair,
-  members,
-  now,
-}: MaterializeRowOptions) {
-  const db = yield* PrismaService;
-
-  const document = yield* messageDocument(row);
-
-  if (Option.isNone(document)) return Option.none();
-
-  const [leftSlackId] = pair.slackUserIds;
-  const [leftMemberId, rightMemberId] = pair.memberIds;
-  const [fromMemberId, toMemberId] =
-    row.fromSlackUserId === leftSlackId
-      ? [leftMemberId, rightMemberId]
-      : [rightMemberId, leftMemberId];
-  const messageId = createId();
-
-  yield* db.memberChatMessage.create({
-    data: {
-      id: messageId,
-      content: document.value,
-      createdAt: row.createdAt,
-      updatedAt: row.createdAt,
-      fromMemberId,
-      toMemberId,
-    },
-  });
-
-  const claimed = yield* db.slackImportDirectMessage.updateMany({
-    where: { id: row.id, materializedMessageId: null },
-    data: { materializedMessageId: messageId, materializedAt: now },
-  });
-
-  if (claimed.count === 0) {
-    yield* db.memberChatMessage.delete({ where: { id: messageId } });
-
-    return Option.none();
-  }
-
-  yield* db.memberChatMessageReaction.createMany({
-    data: Array.flatMap(row.reactions, ({ unicode, slackUserIds }) =>
-      Array.filterMap(slackUserIds, (slackUserId) =>
-        Option.all({
-          emoji: Option.fromNullable(unicode),
-          memberId: HashMap.get(members, slackUserId),
-        }).pipe(Option.map((reaction) => ({ ...reaction, messageId, createdAt: now }))),
-      ),
-    ),
-  });
-
-  return Option.some(messageId);
-});
-
-interface MaterializePairOptions {
+export interface MaterializeDmPairOptions {
   readonly importId: string;
-  readonly pair: MemberPair;
-  readonly members: HashMap.HashMap<string, string>;
+  readonly fromSlackUserId: string;
+  readonly toSlackUserId: string;
 }
 
-const materializePair = Effect.fn("slackImport.materializeDmPair")(function* ({
+export const materializeDmPair = Effect.fn("slackImport.materializeDmPair")(function* ({
   importId,
-  pair,
-  members,
-}: MaterializePairOptions) {
-  const db = yield* PrismaService;
+  fromSlackUserId,
+  toSlackUserId,
+}: MaterializeDmPairOptions) {
+  yield* Effect.annotateCurrentSpan({ "slack_import.id": importId });
+  const imported = yield* loadMaterializableImport(importId);
 
-  const now = new Date(yield* Clock.currentTimeMillis);
-  const [leftMemberId, rightMemberId] = pair.memberIds;
+  if (Option.isNone(imported)) return;
 
-  return yield* db.$transaction(
-    Effect.gen(function* () {
-      const where = { importId, ...pairWhere(pair.slackUserIds) };
-      const earlier = yield* db.slackImportDirectMessage.count({
-        where: { ...where, materializedMessageId: { not: null } },
-      });
-      const staged = yield* db.slackImportDirectMessage.findMany({
-        where: { ...where, materializedMessageId: null },
-        orderBy: [{ createdAt: "asc" }, { ts: "asc" }],
-        select: {
-          id: true,
-          fromSlackUserId: true,
-          content: true,
-          plainText: true,
-          reactions: true,
-          createdAt: true,
-        },
-      });
-
-      const created = yield* Effect.forEach(staged, (row) =>
-        materializeRow({ row, pair, members, now }),
-      ).pipe(Effect.map(Array.getSomes));
-      const newest = Array.last(created);
-
-      if (Option.isNone(newest)) return { conversations: 0, messages: 0 };
-
-      const count = created.length;
-
-      yield* Effect.forEach(
-        [
-          [leftMemberId, rightMemberId],
-          [rightMemberId, leftMemberId],
-        ] as const,
-        ([fromMemberId, toMemberId]) =>
-          db.memberChatConversation.upsert({
-            where: { fromMemberId_toMemberId: { fromMemberId, toMemberId } },
-            create: {
-              fromMemberId,
-              toMemberId,
-              lastReadMessageId: newest.value,
-              unreadCount: 0,
-              messageCount: count,
-              eventCount: count,
-            },
-            update: {
-              messageCount: { increment: count },
-              eventCount: { increment: count },
-            },
-          }),
-        { discard: true },
-      );
-
-      const conversations = earlier === 0 ? 1 : 0;
-
-      yield* db.slackImport.update({
-        where: { id: importId },
-        data: {
-          dmMessagesImported: { increment: count },
-          dmConversationsImported: { increment: conversations },
-        },
-      });
-
-      return { conversations, messages: count };
-    }),
+  const slackUserIds = [fromSlackUserId, toSlackUserId] as const;
+  const members = yield* loadMatchedMembers({
+    importId,
+    organizationId: imported.value.organizationId,
+    slackUserIds: Option.some(slackUserIds),
+  });
+  const pair = pipe(
+    Option.all([HashMap.get(members, fromSlackUserId), HashMap.get(members, toSlackUserId)]),
+    Option.filter(([left, right]) => left !== right),
+    Option.map((memberIds): DmPair => ({ importId, slackUserIds, memberIds, members })),
   );
+
+  if (Option.isNone(pair)) return;
+
+  const written = yield* materializePairChunks(pair.value);
+
+  yield* Effect.annotateCurrentSpan({
+    "slack_import.dm.conversations": written.conversations,
+    "slack_import.dm.messages": written.messages,
+  });
+
+  if (written.messages === 0) return;
+
+  yield* captureDmsImported(imported.value);
 });
 
 export interface MaterializeDirectMessagesOptions {
@@ -266,44 +156,51 @@ export interface MaterializeDirectMessagesOptions {
 export const materializeDirectMessages = Effect.fn("slackImport.materializeDirectMessages")(
   function* ({ importId, slackUserId }: MaterializeDirectMessagesOptions) {
     const db = yield* PrismaService;
+    const scheduling = yield* SlackImportScheduling;
 
     yield* Effect.annotateCurrentSpan({ "slack_import.id": importId });
-    const imported = yield* db.slackImport.findFirst({
-      where: { id: importId, status: { in: [...MATERIALIZABLE_STATUSES] } },
-    });
+    const imported = yield* loadMaterializableImport(importId);
 
-    if (imported === null) return;
+    if (Option.isNone(imported)) return;
 
-    const { pairs, members } = yield* loadMemberPairs({
+    const members = yield* loadMatchedMembers({
       importId,
-      organizationId: imported.organizationId,
-      slackUserId: Option.fromNullable(slackUserId),
+      organizationId: imported.value.organizationId,
+      slackUserIds: Option.none(),
     });
-    const results = yield* Effect.forEach(pairs, (pair) =>
-      materializePair({ importId, pair, members }),
+    const userFilter = Option.match(Option.fromNullable(slackUserId), {
+      onNone: () => Prisma.empty,
+      onSome: (id) => Prisma.sql`AND ${id} IN ("fromSlackUserId", "toSlackUserId")`,
+    });
+    const pending = yield* db
+      .$queryRaw(Prisma.sql`
+        SELECT DISTINCT
+          LEAST("fromSlackUserId", "toSlackUserId") AS "leftSlackUserId",
+          GREATEST("fromSlackUserId", "toSlackUserId") AS "rightSlackUserId"
+        FROM "SlackImportDirectMessage"
+        WHERE "importId" = ${importId} AND "materializedAt" IS NULL ${userFilter}
+        ORDER BY 1, 2
+      `)
+      .pipe(
+        Effect.flatMap((rows) => Schema.decodeUnknown(PendingDmPairs)(rows).pipe(Effect.orDie)),
+      );
+    const pairs = Array.filter(pending, ({ leftSlackUserId, rightSlackUserId }) =>
+      Option.exists(
+        Option.all([HashMap.get(members, leftSlackUserId), HashMap.get(members, rightSlackUserId)]),
+        ([left, right]) => left !== right,
+      ),
     );
-    const conversations = Array.reduce(results, 0, (sum, result) => sum + result.conversations);
-    const messages = Array.reduce(results, 0, (sum, result) => sum + result.messages);
 
-    yield* Effect.annotateCurrentSpan({
-      "slack_import.dm.pairs": pairs.length,
-      "slack_import.dm.conversations": conversations,
-      "slack_import.dm.messages": messages,
-    });
-
-    if (messages === 0) return;
-
-    const session = yield* importAnalyticsSession(imported);
-
-    yield* Option.match(session, {
-      onNone: () => Effect.void,
-      onSome: (analytics) =>
-        analytics.capture("slack_import_dms_imported", {
-          import_id: importId,
-          conversations,
-          messages,
-          $insert_id: `slack-import-dms-imported-${importId}-${slackUserId ?? "all"}`,
+    yield* Effect.forEach(
+      pairs,
+      ({ leftSlackUserId, rightSlackUserId }) =>
+        scheduling.materializeDmPair({
+          importId,
+          fromSlackUserId: leftSlackUserId,
+          toSlackUserId: rightSlackUserId,
         }),
-    });
+      { discard: true },
+    );
+    yield* Effect.annotateCurrentSpan({ "slack_import.dm.pairs": pairs.length });
   },
 );

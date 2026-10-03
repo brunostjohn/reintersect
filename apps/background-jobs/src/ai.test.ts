@@ -46,10 +46,15 @@ const chatCompletion = (content: string) => ({
 
 const chatError = (message: string) => ({ error: { code: null, message } });
 
-const cannedClient = (responses: ReadonlyArray<CannedResponse>) => {
+const cannedClient = (
+  responses: ReadonlyArray<CannedResponse>,
+  sent: Array<HttpClientRequest.HttpClientRequest>,
+) => {
   const pending = [...responses];
 
   return HttpClient.make((request: HttpClientRequest.HttpClientRequest) => {
+    sent.push(request);
+
     const next = pending.shift();
     if (next === undefined) return Effect.never;
 
@@ -65,13 +70,34 @@ const cannedClient = (responses: ReadonlyArray<CannedResponse>) => {
   });
 };
 
-const testLayer = (responses: ReadonlyArray<CannedResponse>) =>
+const testLayer = (
+  responses: ReadonlyArray<CannedResponse>,
+  sent: Array<HttpClientRequest.HttpClientRequest> = [],
+) =>
   Layer.mergeAll(
     OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, cannedClient(responses))),
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, cannedClient(responses, sent))),
     ),
     AiObservabilityTestLayer,
   );
+
+const SentProviderSchema = Schema.parseJson(
+  Schema.Struct({
+    provider: Schema.optional(
+      Schema.Struct({
+        order: Schema.Array(Schema.String),
+        allow_fallbacks: Schema.Boolean,
+        require_parameters: Schema.Boolean,
+      }),
+    ),
+  }),
+);
+
+const sentProvider = (request: HttpClientRequest.HttpClientRequest | undefined) =>
+  request?.body._tag === "Uint8Array"
+    ? Schema.decodeUnknownSync(SentProviderSchema)(new TextDecoder().decode(request.body.body))
+        .provider
+    : undefined;
 
 const textObservability = { spanName: "post_summary" };
 
@@ -161,6 +187,38 @@ describe("generateObject", () => {
       expect(event?.properties?.$ai_model_parameters).toMatchObject({ temperature: 0.2 });
     }).pipe(Effect.provide(testLayer([{ status: 200, body: chatCompletion('{"answer":"42"}') }]))),
   );
+
+  it.effect("prefers the provider order, pinning it only when fallbacks are off", () => {
+    const sent: Array<HttpClientRequest.HttpClientRequest> = [];
+    const answer = { status: 200, body: chatCompletion('{"answer":"42"}') };
+    const request = (providerOrder?: ReadonlyArray<string>, allowFallbacks?: boolean) =>
+      generateObject({
+        model: "openai/gpt-oss-120b",
+        prompt: "Answer with JSON",
+        schema: Schema.Struct({ answer: Schema.String }),
+        providerOrder,
+        allowFallbacks,
+        observability: { spanName: "slack_grouping_escalation" },
+      });
+
+    return Effect.gen(function* () {
+      yield* request(["cerebras", "groq"]);
+      yield* request(["cerebras"], false);
+      yield* request();
+
+      expect(sentProvider(sent[0])).toEqual({
+        order: ["cerebras", "groq"],
+        allow_fallbacks: true,
+        require_parameters: true,
+      });
+      expect(sentProvider(sent[1])).toEqual({
+        order: ["cerebras"],
+        allow_fallbacks: false,
+        require_parameters: true,
+      });
+      expect(sentProvider(sent[2])).toBeUndefined();
+    }).pipe(Effect.provide(testLayer([answer, answer, answer], sent)));
+  });
 
   it.effect("keeps the raw AiError on the error channel and tags the failed generation", () =>
     Effect.gen(function* () {

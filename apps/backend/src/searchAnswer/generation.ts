@@ -9,10 +9,8 @@ import {
   resolveCustomEmojiLegend,
 } from "@reintersect/background-jobs/emoji";
 import { generateSubscriptionText } from "@reintersect/background-jobs/memory";
-import { Array, Duration, Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
 import { searchAnswerCitations } from "#searchAnswer/citations";
-
-export const SEARCH_ANSWER_TIMEOUT = Duration.seconds(8);
 
 const SEARCH_ANSWER_NAME = "search_answer";
 const SEARCH_ANSWER_PROMPT_REF = {
@@ -70,11 +68,9 @@ export const searchAnswerText = Effect.fn("search.answer.generate")(function* ({
     },
     reasoningEffort: route.reasoningEffort,
     spanName: SEARCH_ANSWER_NAME,
-    timeout: SEARCH_ANSWER_TIMEOUT,
     userId: route.userId,
   }).pipe(
     Effect.provide(route.services),
-    Effect.timeout(SEARCH_ANSWER_TIMEOUT),
     Effect.tapError((error) => Effect.logWarning("The search answer generation failed", error)),
     Effect.option,
   );

@@ -1,12 +1,13 @@
 ---
 title: Slack export
-description: Pure parsing, conversion, and circle proposal logic for Slack workspace exports
+description: Pure parsing, conversion, and circle grouping logic for Slack workspace exports
 ---
 
 The `@reintersect/slack-export` package turns a Slack workspace export into data the Slack import
 can persist. It reads zip archives, decodes the export JSON leniently, filters messages to the
-history window, converts Slack text to Tiptap documents, and prepares the circle proposal. It has no
-database, queue, Slack API, or network dependency; the worker and backend own persistence and IO.
+history window, converts Slack text to Tiptap documents, and holds the pure stages of circle
+grouping. It has no database, queue, Slack API, model, or network dependency; the worker and backend
+own persistence, model calls, and IO.
 
 ## Entry points
 
@@ -16,11 +17,14 @@ database, queue, Slack API, or network dependency; the worker and backend own pe
 | `@reintersect/slack-export/constants` | `SLACK_FILE_PACE` and `SLACK_HISTORY_WINDOW_DAYS`, safe to import from the dashboard |
 | `@reintersect/slack-export/emoji` | `normalizeSlackEmojiName` and `resolveSlackEmojiManifest`, safe to import from the dashboard |
 | `@reintersect/slack-export/integrations` | `SLACK_APP_TOOLKITS` and `detectIntegrations`, safe to import from the dashboard |
-| `@reintersect/slack-export/proposal` | Proposal schema, prompt, deterministic preparation, ephemeral channel hints, empty proposal, and normalization |
+| `@reintersect/slack-export/grouping` | The circle grouping stages, prompts, output and draft schemas, constants, and types (see [Circle grouping](#circle-grouping)) |
+| `@reintersect/slack-export/proposal` | The shared proposal types, `EPHEMERAL_CHANNEL_PATTERN` and `ephemeralHint`, and the liveness helpers `FOLD_QUIET_DAYS`, `isChannelStillLive`, and `exportNewestMessageMs` |
 | `@reintersect/slack-export/testing` | `buildExportZip` and `writeExportZip` for synthetic export fixtures |
 
 The root entry imports `yauzl` and `node:crypto`, so browser code imports only the `constants`,
-`emoji`, `integrations`, and `proposal` subpaths.
+`emoji`, `integrations`, and `proposal` subpaths. `grouping` depends on `ngraph.graph` and
+`ngraph.leiden` (both pinned in the catalog); only the worker, its evals, and the fake Slack server
+import it.
 
 ## Reading an export
 
@@ -38,6 +42,12 @@ are read in the same pass. An export nested one folder deep, as some unzip and r
 the location of its manifests. An archive with neither `channels.json` nor `users.json` fails with
 `ExportManifestMissingError`. `slackTeamIds` is ordered by how many people belong to each team, so
 its head is the exporting workspace even when Slack Connect users appear in `users.json`.
+
+A person in `users.json` is a bot (`SnapshotPerson.isBot`) when `is_bot` or `is_workflow_bot` is
+set, when `profile.bot_id` is non-empty, or when the id is `USLACKBOT`. `is_app_user` is not read:
+Slack sets it on a person who authorized an app, so it marks a human. The `Slack` service applies
+the same rule to `users.list` (see [Slack](/packages/effect#slack)), so both import sources agree on
+who is a bot.
 
 Large exports arrive as several zip parts that repeat the top-level JSON. The worker inspects each
 part separately, so the package reads one archive at a time and never merges manifests.
@@ -163,70 +173,429 @@ URL at the end of its alias chain. Skip reasons are closed: `invalidName` when n
 missing name or loops. Two Slack names can normalise to the same name. Both stay in `emoji`, so the
 importer treats the later one as a name that is already taken.
 
-## Circle proposal
+## Circle grouping
 
-`prepareProposalInput(channels)` forces the general channel into General, skips archived channels
-(`archived`) and channels with no members or no activity in the window (`empty`). Private channels
-are candidates like public ones. A channel whose name matches `EPHEMERAL_CHANNEL_PATTERN`
-(`incident`, `inc`, `sev`/`sevN`, `outage`, `war-room`/`warroom`, `postmortem`, `launch`, `proj`,
-`project`, or `rfc`, followed by `-` or `_`) is never skipped deterministically, archived or not,
-because its whole history comes in when it folds. `ephemeralHint(channel)` returns the matched
-token in lower case with `inc` read as `incident`, and `foldHints` lists `{ channelId, token }` for
-each hinted candidate. Names that start with `incident-`, `inc-`, `alert-`, `deploy-`, `standup-`,
-`build-`, or `ci-` still form cluster hints once two share a prefix, and any other shared first token
-needs three channels. The model sees at most 400 candidates by member count.
+`@reintersect/slack-export/grouping` holds the pure stages that turn a workspace's channels into a
+circle proposal. The worker runs them in order and owns every embedding, model, classifier, and
+database call; see [Slack circle grouping](/apps/background-jobs#slack-circle-grouping). The input
+is a `GroupingInput`: the channels (`GroupingChannel`, a `ProposalChannel` plus the
+[activity evidence](#activity-evidence) and `membersUnknown`), the people (`GroupingPerson`:
+`slackUserId`, `isBot`, `isDeleted`), `nowMs`, and `windowDays`. Tunable values are named constants
+in `src/grouping/constants.ts`; the propagation and escalation thresholds (`accept`, `margin`, and
+`escalationConfidence`) are the `GroupingThresholds` in `DEFAULT_GROUPING_THRESHOLDS`.
 
-`createCircleProposalPrompt({ workspaceName, channels, clusters, foldHints })` sends each channel's
-`newestMessageAt` (ISO, or `unknown`) and tells the model a channel active in the last week stays a
-circle. It embeds the untrusted
-workspace and channel data as one JSON object between markers, escapes `<` inside it, and clips
-topics and purposes. `CIRCLE_PROPOSAL_PROMPT_VERSION` changes whenever the instructions change.
-`SlackCircleProposalSchema` is the model output contract: `groups`, `folds`, and `skipped`. The
-model may skip a channel only as `botFeed`; `archived`, `empty`, and `private` come from the
-deterministic rules, and there is no `social` skip. Social channels are circles: generic chatter
-channels such as `random`, `watercooler`, `off-topic`, `banter`, and `lounge` merge into one circle
-that the model names, with a reason that lists the merged channels, while topical ones such as
-`cats`, `music`, or `gaming` stay their own circles.
+Every channel ends in exactly one of three places: a circle, a fold (one conversation inside a
+circle), or left in Slack with a reason the evidence proves. No stage has a "could not place"
+outcome. A channel that nothing places with confidence goes to its [best fit](#best-fit) and is
+listed in `reviewChannelIds`, and a model answer can move a channel between circles but can never
+skip it.
 
-A fold (`SlackCircleProposalFoldSchema`: `{ channelId, into, reason }`) turns an ephemeral channel
-into one conversation inside the circle named by `into`, or `General`, instead of a circle of its
-own.
+| Stage | Exports |
+| --- | --- |
+| Features and rules | `buildFeatures`, `tokenizeChannelName`, `looksLikeFeed` |
+| Text view | `embeddingText`, `blendedTextNeighbors`, `tfidfNeighbors` |
+| Social view | `socialNeighbors` |
+| Graph and communities | `fuseGraph`, `detectCommunities` |
+| Naming and review | `coreCommunityMinSize`, `channelsMovedToGeneral`, `namingCommunities`, `namingPrompt`, `reviewPrompt`, `applyReview` |
+| Sort | `selectCoreSeeds`, `propagateLabels` |
+| Escalation | `escalationPrompt` |
+| Assembly | `assembleProposal` |
 
-There is no deterministic fallback. When the model call fails after its retry budget, the worker
-ends the proposal track as `failed` and the person retries from the Circles step. `emptyProposal()`
-is the model-free proposal for a workspace with no candidate channels; `normalizeProposal` still
-adds General, the deterministic skips, and the hinted folds to it.
+### Activity evidence
 
-`normalizeProposal({ proposal, channels })` guarantees every channel id lands exactly once across
-`groups`, `folds`, and `skipped`:
+A `GroupingChannel` carries what is known about a channel's recent messages. The worker fills these
+fields from Slack search for an OAuth import and from the day files for an export (see
+[Activity sweep](/apps/background-jobs#activity-sweep)); every one is `null` or empty until then.
 
-- Unknown ids are dropped and the first assignment wins. General is forced, and archived channels
-  without an ephemeral hint are forced to `archived`.
-- Folds drop unknown ids, any general channel, and forced skips. A fold wins over group membership
-  and model skips: the channel leaves every group, and a group left empty is dropped.
-- `into` matches a normalised group name case-insensitively, and `general` matches the General
-  group. Otherwise the fold targets the non-General group whose channels share the most
-  `memberSlackIds` with the folded channel (ties go to the first group), then General. With no
-  target at all the fold is dropped and the channel follows the unassigned rule.
-- A live channel never folds. The export's newest moment is the latest `newestMessageAtMs` across
-  the input (`exportNewestMessageMs`); a channel is live when `isChannelStillLive` says so against
-  it. A dropped fold's channel keeps the model's group if one named it, else follows the unassigned
-  rule. When every `newestMessageAtMs` is `null`, as on the OAuth path, nothing is live at proposal
-  time and the worker falls back with `foldSkipReason = stillLive` at import time.
-- A hinted channel the model neither placed nor skipped becomes a fold with an empty reason,
-  resolved the same way. Other unassigned channels get their own circle or their deterministic
-  skip.
-- `folds` are `{ channelId, groupIndex, reason }`, where `groupIndex` indexes `groups`.
-- Names are trimmed to 60 characters and deduped case-insensitively by merging, group and fold
-  reasons are trimmed to 200 characters with channel names written as `#name`, and an emoji must be
-  one pictographic grapheme or it becomes 💬.
+| Field | Meaning |
+| --- | --- |
+| `activeDaysInWindow` | Export only: day files in the window. `null` for an OAuth import |
+| `recentMessageCount` | Messages known in the window |
+| `sampledMessageCount` | Messages whose author was read |
+| `botMessageCount` | Sampled messages written by a bot or an app |
+| `humanAuthorCount` | Distinct people among the sampled human messages |
+| `botNames` | Display names of the apps that posted, most frequent first |
+| `newestMessageAtMs` | The newest message seen |
+| `activityCoveredSinceMs` | How far back the evidence reaches: the channel had no other message after this time |
+| `membersUnknown` | True when the member list could not be read |
 
-Property tests cover the invariant.
+`activitySignalOf({ channel, nowMs, windowDays })` (`activitySignal.ts`, internal to the package)
+reads the signal, first match wins:
+
+| Condition | Signal |
+| --- | --- |
+| `activeDaysInWindow` is set and above zero | `active` |
+| `activeDaysInWindow` is set and zero | `inactive`: an export holds the whole window |
+| `recentMessageCount` is `null` | `unknown` |
+| `recentMessageCount` is above zero | `active` |
+| `recentMessageCount` is zero and `activityCoveredSinceMs` is at or before the window start | `inactive` |
+| Anything else | `unknown` |
+
+`inactive` therefore means proven: zero messages over the full window. A zero count whose coverage
+stops short of the window start stays `unknown`, and an `unknown` channel is placed like an active
+one. Membership never decides activity.
+
+### Features and rules
+
+`buildFeatures(input)` sorts the channels by Slack id, numbers them, and computes each one's
+`ChannelFeatures`:
+
+- `tokenizeChannelName(name)` splits on `-`, `_`, `.`, whitespace, camelCase, and letter and digit
+  boundaries, lowercases, expands abbreviations from `CHANNEL_ABBREVIATIONS` (`fe` reads
+  `frontend`, `gtm` reads `go to market`), drops numbers of four or more digits, and strips a
+  leading prefix from `CHANNEL_PREFIXES` (`team`, `proj`, `inc`, `help`, `alerts`, and so on)
+  unless nothing would be left.
+- Human members are the members found in `people` that are neither bots nor deleted, and active bot
+  members are the known bots that are not deleted. The `FeatureSet` also carries
+  `humanPeopleCount`, the workspace's people who are neither bots nor deleted.
+- `activitySignal` is `activitySignalOf` for the channel (see
+  [Activity evidence](#activity-evidence)).
+
+Each channel then takes one role, first match wins:
+
+1. `general` for a channel Slack marks as general.
+2. `fold` for a channel with an `ephemeralHint` that is not live (`isChannelStillLive` against the
+   export's newest message, or `nowMs` when no channel has one). Archived ephemeral channels fold
+   too, because their whole history comes in as one conversation.
+3. `skip` with `archived`, then `empty` when the membership is known and no member is an active
+   human, then `botFeed` when `isBotFeed` (`botFeeds.ts`) matches, then `inactive` when
+   `activitySignal` is `inactive`.
+4. `graph` for everything else. Private channels are candidates like public ones.
+
+Only `graph` channels enter the similarity graph.
+
+Membership is unknown when `membersUnknown` is set, or when the channel has a positive member count
+and no member ids. Such a channel has no human members and no social signal, joins the graph on its
+text alone, and can never be skipped as `empty`.
+
+`botFeedSource(options)` (`botFeeds.ts`, internal to the package) decides whether a channel is an
+app feed and returns where the verdict came from (`evidence`, `name`, `membership`, or
+`description`); `isBotFeed` is whether it returned one. Nothing else produces `botFeed`. Authorship
+evidence decides first:
+
+- **With evidence.** Once `sampledMessageCount` reaches `BOT_FEED_MIN_SAMPLED_MESSAGES` (10), the
+  channel is a feed exactly when bots wrote at least `BOT_FEED_MIN_BOT_SHARE` (0.9) of the sample
+  and at most `BOT_FEED_MAX_HUMAN_AUTHORS` (1) person posted. The name and membership rules do not
+  run, so a channel where people discuss the alerts stays a circle channel whatever it is called.
+- **A human in a small sample.** Under ten sampled messages, one message from a person is enough to
+  rule a feed out: none of the rules below run.
+- **Without evidence**, first match wins:
+
+| Order | Condition | Verdict |
+| --- | --- | --- |
+| 1 | Membership is unknown | Not a feed |
+| 2 | More active bot members than human members | Feed (`membership`) |
+| 3 | More than one human member | Not a feed, whatever the name |
+| 4 | A bot member and a feed-like name | Feed (`membership`) |
+| 5 | A strong feed name, or an integration in the name | Feed (`name`) |
+| 6 | A topic or purpose that reads as a feed | Feed (`description`) |
+
+Rules 4 to 6 therefore only reach a channel with at most one human member, which is what a webhook
+or Workflow Builder feed looks like: its app never joins. The terms mean:
+
+- A **strong feed name** has a leading prefix such as `alerts`, `bots`, `feed`, `logs`, `notif`, or
+  `sys`, or a suffix such as `-alerts`, `-notifications`, `-ci`, `-deploys`, `-builds`, or
+  `-monitoring`.
+- A **feed-like name** holds a feed word (such as `alerts`, `notifications`, `ci`, `deploys`,
+  `uptime`, or `webhooks`) or a known integration (such as `github`, `jira`, `sentry`, `pagerduty`,
+  `datadog`, `stripe`, or `zendesk`) anywhere in it. The name words include the prefix and each
+  adjacent pair of tokens joined, so `new-relic` matches `newrelic`.
+- A description **reads as a feed** when the topic or purpose says `automated`,
+  `notifications from`, `alerts from`, or `posts from`, or names an integration.
+
+An escalation answer of kind `feed` is ignored. `looksLikeFeed(channel)` is a looser hint (a strong
+or feed-like name, a feed description, or a word such as `updates`, `events`, `status`, or `errors`
+in the name) that only orders which channels are probed first; it never skips a channel.
+
+### Text and social views
+
+Both views return k-nearest-neighbour lists, `GROUPING_NEIGHBORS` per graph channel.
+
+- **Text.** `tfidfNeighbors` builds TF-IDF vectors over the tokens plus the topic and purpose words
+  (stopwords and one-letter words dropped) and ranks them by sparse cosine similarity.
+  `embeddingText(feature)` joins the expanded tokens (or the raw name when there are none), the
+  topic, and the purpose with `. ` and cuts the result to a fixed length, and the worker embeds
+  those texts. `blendedTextNeighbors` subtracts the mean vector from the embeddings, ranks the
+  centred vectors by cosine similarity, and averages that list with the TF-IDF list
+  (`averageNeighborLists` in `graph.ts`): a pair's weight is the mean of its two view weights, with
+  a pair missing from one view counting as zero there, and the strongest `GROUPING_NEIGHBORS` stay.
+  When embedding fails, the text view is the TF-IDF list alone.
+- **Social.** `socialNeighbors` weights each human member by inverse channel frequency through an
+  inverted member index, drops hub members who sit in more than `HUB_MEMBER_SHARE` of the graph
+  channels, and gives a channel with fewer than two remaining members no social neighbours.
+
+### Graph and communities
+
+`fuseGraph` keeps, per graph channel, the `GROUPING_NEIGHBORS` strongest partners by
+`α·text + (1 − α)·social`, where `α` is the larger of the two channels' text shares. The text share
+rises as a channel gets smaller, so a tiny channel leans on its name and purpose and a large one on
+who is in it. Edges under a small floor are dropped, and the edge list is symmetric and deduplicated.
+
+`detectCommunities({ graph, features, seed })` runs Leiden (`ngraph.leiden`, CPM quality) once per
+resolution in a log-spaced sweep, from the `seed` the worker passes (`LEIDEN_SEED`). Two size guards
+judge each run: its count of core communities (at least `CORE_COMMUNITY_MIN_SIZE` channels) falls in
+a range scaled to the graph, floored by `CHANNELS_PER_MIN_COMMUNITY` and capped by
+`COMMUNITY_COUNT_MAX`, and its largest community holds at most `COMMUNITY_MAX_SHARE` of the graph.
+Among the runs that pass both guards (or, when none does, the runs that miss them by the least), it
+keeps the one with the highest weighted significance, and ties go to the lower resolution.
+
+`partitionSignificance` (`significance.ts`) is the significance of Traag et al. 2013, with edge
+weights in place of edge counts. Density is edge weight per possible pair, for the whole graph and
+for each community. Every community denser than the graph adds its pair count times the binary
+Kullback-Leibler divergence between its density and the graph's; sparser communities add nothing.
+
+Only the chosen run is then rerun with `LEIDEN_SEED_RUNS` seeds, and the mean adjusted Rand index
+between those runs is its `stability`, which the worker reports on its span and never uses to
+choose. Communities are numbered largest first and their members ordered by member count, so the
+same input always gives the same partition. `src/grouping/ngraphLeiden.d.ts` types the
+`ngraph.leiden` module.
+
+### Naming and review
+
+`coreCommunityMinSize(graph)` is the smallest community worth naming and seeding:
+`CORE_COMMUNITY_MIN_SIZE` channels, or one for a graph under `SMALL_WORKSPACE_GRAPH_NODES` channels.
+The worker passes it as `minSize` to both `namingCommunities` and `selectCoreSeeds`.
+
+`namingCommunities` picks the communities of at least `minSize` channels and takes the `companyWide`
+channels out of them, because those join General and a circle must not be named after channels that
+leave it; a community left with no channel is not named. `channelsMovedToGeneral(featureSet)`
+(`circles.ts`) is that set: the company-wide channels when the workspace has a general channel, else
+none. Naming, escalation, and assembly all read it, so the three stages agree on which channels go
+to General. Each community carries up to
+`NAMING_CHANNELS_PER_COMMUNITY` channels (name, topic, purpose, member count) and the first channel
+name of each of its `NAMING_NEIGHBORS_PER_COMMUNITY` most strongly linked neighbour communities, so
+the model can name it apart from them. The worker sends them in batches of `NAMING_BATCH_SIZE`
+through `namingPrompt({ workspaceName, communities })`, whose output is `CircleNamingSchema`: per
+community a `name` of at most three plain words, an `emoji`, a `description` of at most
+`CIRCLE_DESCRIPTION_MAX_WORDS` words, a `kind` (`team`, `topic`, `project`, `location`, or
+`social`), and `coherent`. `coherent` is telemetry only: the worker counts it on the naming span,
+and naming never dissolves a community or drops its circle for it. `reviewPrompt` lists the named
+circles with sample channels and returns `CircleReviewSchema`: `merges` (`{ keep, absorb }`) and
+`renames`.
+
+Each naming community also carries a `fallback`, a `NamedCircle` built without a model
+(`fallbackCircle` in `fallbackNames.ts`), which the worker uses for any community the model did not
+name. Its name is the leading tokens every channel
+shares (up to three), else the two tokens that score highest by channel count times inverse
+frequency across the workspace, title-cased, else the first channel's name. Its emoji is the default
+circle emoji, its description the first non-empty purpose or topic, its kind `team`, and `coherent`
+is false. Every community of at least `minSize` channels therefore gets a name, with or without the
+model. The channels of a smaller community are not seeded; propagation, escalation, or
+[best fit](#best-fit) places them.
+
+Every grouping prompt puts the workspace data between `<slack_data>` markers declared untrusted,
+removes `<` and `>`, turns `|` and em dashes into `-`, and clips each field.
+`GROUPING_PROMPT_VERSION` changes whenever a grouping prompt changes.
+
+`applyReview({ named, review, partition })` keeps the first named circle for each community in the
+partition and drops any whose cleaned name is empty. It keys each `k<communityId>`, normalises the
+emoji (one pictographic grapheme, else 💬), caps the description, applies the merges and then the
+renames, merges circles whose names match case-insensitively, and keeps community order.
+
+### Sort and escalation
+
+`selectCoreSeeds({ partition, circles, minSize })` seeds every member of a named community of at
+least `minSize` channels with its circle key. `propagateLabels({ graph, seeds, thresholds })` spreads
+those labels over the normalised fused graph and ranks each unseeded channel's circle shares. A
+`Placement` has two outcomes: `accept` when the top share reaches `thresholds.accept` with a lead
+of at least `thresholds.margin` over the runner-up, and `escalate` for every other channel,
+including one with no share at all. A placement keeps its top circle (`circleKey`) either way.
+
+Escalation asks three questions about each escalated channel: which circle fits best, what kind
+(`team`, `project`, `feed`, or `social`), and whether its name and purpose clearly describe an
+important ongoing space. There is no "none" answer: the classifier always names a circle and says
+how sure it is. Each candidate (`EscalationCandidate`) lists up to `ESCALATION_CANDIDATE_CIRCLES`
+likely circles by its edge weight to seeded neighbours. The Jev path asks through the TypeSafe
+service and needs no prompt from this package.
+`escalationPrompt({ workspaceName, circles, candidates })` is the LLM path: it refers to circles and
+channels by short handles (`k1`, `c1`), returns the handle maps beside the prompt, and its output is
+`LlmEscalationSchema` (a circle handle, `kind`, `confident`, `important`), where `confident` is
+false when no circle fits well. Both paths end as an `EscalationAnswer` (`EscalationAnswerSchema`):
+a circle key, the circle and kind confidences, and an `important` probability.
+
+### Assembly and caps
+
+`assembleProposal({ featureSet, graph, circles, seeds, placements, escalations, caps, thresholds })`
+decides every channel exactly once (`decisions.ts`):
+
+- The general channel becomes the General group. A second channel Slack marks as general joins it,
+  and so do the company-wide channels below. Its reason is `Your Slack general channel`, or, once
+  another channel joins, `Your Slack general channel and the channels most of the company is in`.
+- A rule skip keeps its reason (`archived`, `empty`, `botFeed`, or `inactive`). The only skip
+  assembly adds is for a fold past the fold cap that is archived or proven inactive (below).
+- A graph channel takes the first of these that names a known circle:
+  1. Its seed circle, or the circle of an `accept` placement.
+  2. An escalation answer whose `circleConfidence` reaches `thresholds.escalationConfidence`. A
+     `project` kind folds into that circle; every other kind, `feed` included, joins it.
+  3. The top circle of its `escalate` placement, else the circle of an answer below the confidence
+     bar. The channel joins it and is flagged for review.
+  4. Its [best fit](#best-fit), flagged for review. This covers a failed or unanswered escalation
+     and a channel with no share of any circle.
+- A company-wide graph channel joins General without going through those steps.
+- A rule fold goes to the circle that scores highest on member affinity times
+  `1 + FOLD_NAME_SUPPORT_WEIGHT × name support`. Member affinity is the cosine between the fold's
+  human members and the circle's per-person channel counts (how many of the circle's channels each
+  person is in), and name support is the share of the circle's channels that share a word with the
+  fold's name, numbers aside. Ties go to the circle with more channels, then the earlier one. A
+  company-wide fold and a fold that shares nobody with any circle go to General, or to their best
+  fit when the workspace has no general channel.
+
+`companyWideChannels` only runs when the workspace has a general channel. A graph or fold channel is
+company-wide when it has at least `COMPANY_WIDE_MIN_HUMANS` human members, more than
+`COMPANY_WIDE_SHARE` of `humanPeopleCount`, and reaches nearly every team. The teams are the graph
+channels with at least three human members that fail the size test themselves. A channel misses a
+team when it holds fewer than `COMPANY_WIDE_TEAM_SHARE` of that team's humans, and it may miss at
+most `COMPANY_WIDE_MISSED_TEAMS` of the teams. The team check keeps a large channel that most teams
+are absent from, such as one big department's channel, out of General.
+
+The caps never drop a channel for lack of room (`assembleCaps.ts`, `assemble.ts`):
+
+- **Circles.** While the proposal holds more than `caps.maxGroups` circles, `mergeForCap` merges
+  the smallest one (fewest channels, then fewest distinct people) into its most similar circle:
+  the highest edge weight between the two, scaled by their sizes, then the most shared name
+  prefixes, then the most token overlap, then the larger circle. The moved channels are flagged for
+  review and counted in `stats.mergedForCap`.
+- **Fold targets.** A fold whose target circle was merged away follows the merge into the circle
+  that absorbed it.
+- **Folds.** `retainFolds` keeps the `caps.maxFolds` most recently active folds (by newest message,
+  else creation date). Of the rest, an archived channel is skipped as `archived`, a channel proven
+  inactive is skipped as `inactive`, and every other one becomes a regular channel of the circle it
+  would have folded into. Both skips state a fact about the channel, so the cap still never drops a
+  channel that has anything to bring.
+- **No circle to fold into.** When the workspace has neither a general channel nor any circle, each
+  fold becomes its own flagged circle, and those circles go through the same cap merge.
+
+The result is a `GroupingResult`: the `NormalizedProposal` (`groups`, `folds` as
+`{ channelId, groupIndex, reason }`, and `skipped`), `probeChannelIds` (see
+[Probe selection](#probe-selection)), `reviewChannelIds` (see [Review flags](#review-flags)), and
+`stats` (`circles`, `escalated`, `inactive`, `botFeeds`, `flagged`, `mergedForCap`, `folded`,
+`skipped`, `probeQueued`). The worker's caps come from `SLACK_IMPORT_GROUPS_MAX` (one slot kept for
+General) and `SLACK_IMPORT_FOLDS_MAX` in `@reintersect/zero`, so a proposal never holds more than
+200 circles including General or 200 folds, and the Circles step can always confirm it as proposed.
+
+### Best fit
+
+`channelBestFit({ adjacency, circles, hasGeneral })` (`bestFit.ts`) always returns a home for a
+graph channel. Among the circles, `nearestCircle` narrows the candidates one criterion at a time
+and keeps the ties for the next:
+
+1. Graph affinity: the sum of the channel's edge weights to the circle's channels.
+2. Shared name prefix: how many of the circle's channels start with the same word.
+3. Token overlap: the best Jaccard overlap between the channel's tokens and one of the circle's
+   channels.
+4. Size: the circle with the most channels.
+
+A last tie goes to the lowest circle key, so the result is deterministic. With no circle at all the
+channel joins General, and with no General either it becomes a circle of its own (`ownCircle`),
+named after the channel. Cap merges use the same criteria between circles (`mostSimilarCircle`).
+
+### Review flags
+
+`reviewChannelIds` lists the placed channels worth a second look, sorted and without duplicates. A
+flag is advice: it never changes where a channel went, and a flagged channel is always in a group
+or a fold. A channel is flagged when any of these holds:
+
+- It joined a circle below the confidence bar, by best fit, or as its own circle (steps 3 and 4 and
+  the last cap rule above).
+- A cap merge moved it.
+- One of the five rules in `uncertainPlacements` (`flags.ts`) matches. They run on the final
+  circles, after the merges:
+
+| Rule | Flags a channel when |
+| --- | --- |
+| Audience fit | Its people are mostly not the circle's people: its fit is under `REVIEW_AUDIENCE_FIT_FLOOR` (0.75) of the circle's median fit, where fit is the average share of the circle's other channels each of its people is in |
+| Broad audience | It has at least `REVIEW_BROAD_AUDIENCE_RATIO` (3) times the circle's median people count |
+| Vacated circle | At least `REVIEW_VACATED_SEED_SHARE` (0.25) of the circle's seed channels joined General as company-wide; every channel left in that circle is flagged |
+| Text-only rival | It has no known members and its graph affinity to another circle, or to General, is more than `REVIEW_TEXT_ONLY_RIVAL_LEAD` (0.5) of its affinity to its own |
+| Fold fit | It is a fold whose name shares no word with the circle's channels and whose people fit is under `REVIEW_FOLD_AUDIENCE_FIT_FLOOR` (0.5) of the circle's median fit |
+
+Audience fit and broad audience need at least two channels with known people in the circle, and a
+channel with unknown membership is judged by the text-only rule alone. `stats.flagged` is the
+length of `reviewChannelIds`.
+
+### Placement invariant
+
+Every channel is in exactly one of `groups`, `folds`, and `skipped`. `skipped` holds the channels
+the rules skipped, with the rule's reason, plus the folds past the fold cap that are archived or
+proven inactive, with that reason. So a channel that is not `archived`, `empty`, a `botFeed`, or
+`inactive` always has a group or a fold. `placementInvariant.test.ts` checks this as a FastCheck
+property over generated workspaces, together with the caps (at most `maxGroups` circles, one
+General, `maxFolds` folds), no empty group, every fold pointing at a real group, and every flagged
+channel being a placed one.
+
+### Probe selection
+
+`selectProbes` (`probes.ts`) picks the channels worth asking Slack about once the proposal is
+assembled. Search can add evidence only to a channel that is not proven inactive and is not from an
+export (`activeDaysInWindow` is null), and a channel lacks authorship evidence while it has fewer
+than `BOT_FEED_MIN_SAMPLED_MESSAGES` sampled messages. Each candidate takes the first tier that
+fits, and the tiers rank in this order:
+
+| Tier | Candidates |
+| --- | --- |
+| Unproven feed | A channel skipped as `botFeed` without authorship evidence, so a probe can confirm or overturn the skip. Also a placed channel without authorship evidence that `looksLikeFeed` matches or whose few sampled messages all came from bots |
+| Lone | The only channel of a circle, with `unknown` activity |
+| Fragile | With `unknown` activity, the channels of a circle whose channels all have `unknown` activity and that holds at most `FRAGILE_CIRCLE_MAX_HUMANS` distinct people |
+| Other members | Every other channel in a group with `unknown` activity, General included |
+| Folds | Folded channels with `unknown` activity |
+
+Placed means in a group or a fold, not a general channel, and not archived. Within a tier, channels
+with fewer human members come first, then by name and Slack id. No other skipped channel is probed,
+and an export channel or a proven inactive one never is. The list stops at `PROBE_BUDGET`, and its
+order is the order the worker probes in (see
+[Activity probe](/apps/background-jobs#activity-probe)).
+
+### Skip reasons
+
+`GroupingSkipReason` is `archived`, `empty`, `botFeed`, or `inactive`, and each one states a fact
+about the channel:
+
+| Reason | Proven by |
+| --- | --- |
+| `archived` | Slack marks the channel archived |
+| `empty` | The member list is known and holds no active human |
+| `botFeed` | Authorship evidence, or the membership, name, and description rules when there is none and at most one person is a member |
+| `inactive` | Zero messages over the full window |
+
+`ProposalSkipReason` adds `private`, which nothing produces and which stays for the database enum.
+The database has a fifth reason, `user`, for a channel the reviewer left out; `confirmCircles`
+writes it (see [Slack import circles](/packages/zero#slack-import-circles)).
+
+### Draft schema
+
+`SlackCircleProposalDraftSchema` (`SlackCircleProposalDraft`) is the checkpoint the worker stores in
+`SlackImportPrivate.proposalDraft` beside `proposalDraftRequest`. It holds `version` (`1`), the
+proposal `request`, and an optional output per model-backed stage:
+
+| Field | Schema | Holds |
+| --- | --- | --- |
+| `map` | `DraftMapSchema` | `channelIds` in feature order, `communities` as member indexes, `edges` as `[source, target, weight]`, `embeddingModel` (`null` for TF-IDF), and the chosen `resolution` |
+| `naming` | `DraftNamingSchema` | The `NamedCircleSchema` circles, the review, the naming model, and its cost |
+| `escalation` | `DraftEscalationSchema` | `classifier` (`jev` or `llm`), the answers, and the LLM cost |
+
+Features are cheap and recomputed on resume; every embedding, model, and classifier output is
+stored, so a retry never pays for the same request twice.
+
+### What stays in `proposal/`
+
+`src/proposal` keeps what grouping and the fold path share:
+
+- The proposal types: `ProposalChannel`, `ProposalSkipReason`, `ProposalSkip`, `NormalizedProposal`,
+  `NormalizedProposalGroup`, and `NormalizedProposalFold`.
+- `EPHEMERAL_CHANNEL_PATTERN`, which matches `incident`, `inc`, `sev` or `sevN`, `outage`,
+  `war-room` or `warroom`, `postmortem`, `launch`, `proj`, `project`, or `rfc` followed by `-` or
+  `_`, and `ephemeralHint(channel)`, which returns the matched token in lower case with `inc` read as
+  `incident`.
+- The liveness helpers in `liveness.ts` (see [Folding a channel](#folding-a-channel)).
+- Internal text helpers in `text.ts` (`truncate`, `cleanName`, `normalizeEmoji`,
+  `MAX_REASON_LENGTH`) and `DEFAULT_CIRCLE_EMOJI`, reached through `#proposal/*` imports.
 
 ## Folding a channel
 
-`FOLD_QUIET_DAYS`, `isChannelStillLive`, and `exportNewestMessageMs` live in `src/proposal/liveness.ts`
-and are exported from both the root and the `proposal` subpath. `src/fold` holds the pure rules the worker uses to turn one folded channel into a conversation.
+`FOLD_QUIET_DAYS`, `isChannelStillLive`, and `exportNewestMessageMs` live in `src/proposal/liveness.ts`.
+The first two are exported from both the root and the `proposal` subpath, `exportNewestMessageMs`
+from the `proposal` subpath only. `src/fold` holds the pure rules the worker uses to turn one folded
+channel into a conversation.
 
 | Export | Behaviour |
 | --- | --- |

@@ -11,8 +11,6 @@ const LINKS_EVAL_DEFAULT_CONCURRENCY = 4;
 
 const LINKS_EVAL_MAX_CONCURRENCY = 16;
 
-export const LINK_CONTEXT_JUDGE_TIMEOUT = Duration.minutes(1);
-
 export const LINK_CONTEXT_JUDGE_RETRY = makeModelRetrySchedule({
   base: Duration.seconds(2),
   delayCap: Duration.seconds(20),

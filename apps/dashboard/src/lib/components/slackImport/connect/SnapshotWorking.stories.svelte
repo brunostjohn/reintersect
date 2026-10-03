@@ -19,6 +19,8 @@
       channelCount={0}
       personCount={0}
       proposalStatus="idle"
+      source="oauth"
+      activitySwept={false}
     />
   </div>
 </Story>
@@ -32,6 +34,8 @@
       channelCount={0}
       personCount={0}
       proposalStatus="idle"
+      source="oauth"
+      activitySwept={false}
     />
   </div>
 </Story>
@@ -45,6 +49,8 @@
       channelCount={0}
       personCount={0}
       proposalStatus="idle"
+      source="oauth"
+      activitySwept={false}
     />
   </div>
 </Story>
@@ -58,6 +64,8 @@
       channelCount={14}
       personCount={0}
       proposalStatus="idle"
+      source="oauth"
+      activitySwept={false}
     />
   </div>
 </Story>
@@ -71,6 +79,23 @@
       channelCount={14}
       personCount={6}
       proposalStatus="idle"
+      source="oauth"
+      activitySwept={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Recent activity checked">
+  <div class="w-[560px]">
+    <SnapshotWorking
+      organizationId={ORG}
+      teamName="Acme"
+      teamIconUrl={ICON}
+      channelCount={14}
+      personCount={6}
+      proposalStatus="idle"
+      source="oauth"
+      activitySwept
     />
   </div>
 </Story>
@@ -84,6 +109,8 @@
       channelCount={14}
       personCount={6}
       proposalStatus="running"
+      source="oauth"
+      activitySwept
     />
   </div>
 </Story>
@@ -97,6 +124,38 @@
       channelCount={14}
       personCount={6}
       proposalStatus="completed"
+      source="oauth"
+      activitySwept
+    />
+  </div>
+</Story>
+
+<Story asChild name="Export, people done">
+  <div class="w-[560px]">
+    <SnapshotWorking
+      organizationId={ORG}
+      teamName="Acme"
+      teamIconUrl={ICON}
+      channelCount={14}
+      personCount={6}
+      proposalStatus="idle"
+      source="export"
+      activitySwept={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Export, proposing circles">
+  <div class="w-[560px]">
+    <SnapshotWorking
+      organizationId={ORG}
+      teamName="Acme"
+      teamIconUrl={ICON}
+      channelCount={14}
+      personCount={6}
+      proposalStatus="running"
+      source="export"
+      activitySwept={false}
     />
   </div>
 </Story>
@@ -110,6 +169,8 @@
       channelCount={1}
       personCount={0}
       proposalStatus="idle"
+      source="oauth"
+      activitySwept={false}
     />
   </div>
 </Story>

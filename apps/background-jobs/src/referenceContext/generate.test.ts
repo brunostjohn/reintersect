@@ -3,9 +3,8 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
-import { Effect, Exit, Fiber, Layer, Redacted, TestClock } from "effect";
+import { Effect, Exit, Layer, Redacted } from "effect";
 import { vi } from "vitest";
-import { REFERENCE_CONTEXT_TIMEOUT } from "#referenceContext/config";
 import {
   createReferenceContextPrompt,
   REFERENCE_CONTEXT_PROMPT_VERSION,
@@ -14,12 +13,11 @@ import {
 import {
   generateReferenceContext,
   ReferenceContextGenerationError,
-  ReferenceContextTimeoutError,
 } from "#referenceContext/generate";
 
 const model = vi.hoisted(() => ({
   calls: [] as Array<Record<string, unknown>>,
-  answer: "succeed" as "succeed" | "hang" | "fail",
+  answer: "succeed" as "succeed" | "fail",
 }));
 
 vi.mock("#ai", async (importOriginal) => {
@@ -33,7 +31,6 @@ vi.mock("#ai", async (importOriginal) => {
       EffectRuntime.suspend(() => {
         model.calls.push(options);
 
-        if (model.answer === "hang") return EffectRuntime.never;
         if (model.answer === "fail") {
           return EffectRuntime.fail(
             new Errors.UnknownError({ module: "test", method: "generate" }),
@@ -119,19 +116,6 @@ describe("generateReferenceContext", () => {
           memoryKey: null,
         },
       });
-    }).pipe(Effect.provide(testLayer)),
-  );
-
-  it.effect("fails with a timeout once the model runs past its budget", () =>
-    Effect.gen(function* () {
-      model.calls = [];
-      model.answer = "hang";
-
-      const fiber = yield* Effect.fork(Effect.exit(generateReferenceContext(OPTIONS)));
-
-      yield* TestClock.adjust(REFERENCE_CONTEXT_TIMEOUT);
-
-      expect(yield* Fiber.join(fiber)).toStrictEqual(Exit.fail(new ReferenceContextTimeoutError()));
     }).pipe(Effect.provide(testLayer)),
   );
 

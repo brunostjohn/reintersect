@@ -22,7 +22,7 @@ import {
   SlackRequestCause,
   SlackTokenInvalidError,
 } from "#errors/slack";
-import { Slack } from "./service";
+import { SLACK_IMPORT_REQUIRED_USER_SCOPES, Slack } from "./service";
 
 const TOKEN = Redacted.make("xoxp-test");
 
@@ -216,6 +216,40 @@ describe("Slack Web API", () => {
     }).pipe(Effect.provide(slackLayer()));
   });
 
+  it.effect("counts bot, workflow and app bot users as bots but keeps app installers human", () => {
+    stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          members: [
+            { id: "U_INSTALLER", name: "ada", is_app_user: true, profile: { bot_id: "" } },
+            { id: "U_WORKFLOW", name: "standup", is_workflow_bot: true },
+            {
+              id: "U_GITHUB",
+              name: "github",
+              profile: { bot_id: "B_GITHUB", api_app_id: "A_GITHUB" },
+            },
+            { id: "U_DEPLOY", name: "deploy", is_bot: true },
+            { id: "USLACKBOT", name: "slackbot", is_bot: false },
+          ],
+        }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const users = Chunk.toReadonlyArray(yield* Stream.runCollect(slack.listUsers(TOKEN)));
+
+      expect(users.map(({ id, isBot }) => [id, isBot])).toEqual([
+        ["U_INSTALLER", false],
+        ["U_WORKFLOW", true],
+        ["U_GITHUB", true],
+        ["U_DEPLOY", true],
+        ["USLACKBOT", true],
+      ]);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
   it.effect("reports an unexpected response shape as a decode failure", () => {
     stubSlackApi([() => json({ ok: true, team: { id: "T1", name: "Acme" } })]);
 
@@ -277,6 +311,190 @@ describe("Slack Web API", () => {
         iconUrl: Option.none(),
       });
       expect(sent).toHaveLength(3);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("searches messages newest first and reads the total and newest match", () => {
+    const sent = stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          query: "in:#general after:2026-07-01",
+          messages: {
+            total: 42,
+            matches: [{ iid: "m1", ts: "1790000000.000200", text: "Shipped", type: "message" }],
+            paging: { count: 1, total: 42, page: 1, pages: 42 },
+          },
+        }),
+      () => json({ ok: true, messages: { total: 0, matches: [] } }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const search = (query: string) =>
+        slack.searchMessages({
+          token: TOKEN,
+          query,
+          count: 1,
+          sort: "timestamp",
+          sortDir: "desc",
+          cursor: Option.none(),
+        });
+      const active = yield* search("in:#general after:2026-07-01");
+      const quiet = yield* search("in:#old after:2026-07-01");
+
+      expect(active).toEqual({
+        total: 42,
+        newestTs: Option.some("1790000000.000200"),
+        matches: [
+          {
+            ts: "1790000000.000200",
+            channelId: Option.none(),
+            userId: Option.none(),
+            username: Option.none(),
+            botId: Option.none(),
+            subtype: Option.none(),
+          },
+        ],
+        nextCursor: Option.none(),
+      });
+      expect(quiet).toEqual({
+        total: 0,
+        newestTs: Option.none(),
+        matches: [],
+        nextCursor: Option.none(),
+      });
+      expect(sent[0]?.url).toBe("https://slack.com/api/search.messages");
+      expect(Object.fromEntries(sent[0]?.params ?? [])).toMatchObject({
+        query: "in:#general after:2026-07-01",
+        count: "1",
+        sort: "timestamp",
+        sort_dir: "desc",
+      });
+      expect(sent[0]?.params.has("cursor")).toBe(false);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("pages a workspace search by cursor and keeps each match's author", () => {
+    const sent = stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          messages: {
+            total: 3,
+            matches: [
+              {
+                ts: "1790000300.000100",
+                type: "message",
+                user: "",
+                username: "GitHub Actions",
+                bot_id: "B_ACTIONS",
+                subtype: "bot_message",
+                channel: { id: "C_DEPLOYS", name: "deploys" },
+              },
+              {
+                ts: "1790000200.000100",
+                type: "message",
+                user: "U_ADA",
+                username: "ada",
+                channel: { id: "C_INCIDENTS", name: "incidents" },
+              },
+            ],
+            pagination: { page: 1, per_page: 2, total_count: 3 },
+          },
+          response_metadata: { next_cursor: "cursor-2" },
+        }),
+      () =>
+        json({
+          ok: true,
+          messages: {
+            total: 3,
+            matches: [{ ts: "1790000100.000100", user: "U_GRACE", channel: { id: "" } }],
+            pagination: { next_cursor: "" },
+          },
+          response_metadata: { next_cursor: "" },
+        }),
+      () =>
+        json({
+          ok: true,
+          messages: { total: 3, matches: [], pagination: { next_cursor: "cursor-3" } },
+        }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const page = (cursor: string) =>
+        slack.searchMessages({
+          token: TOKEN,
+          query: "after:2026-07-01",
+          count: 2,
+          sort: "timestamp",
+          sortDir: "desc",
+          cursor: Option.some(cursor),
+        });
+      const first = yield* page("*");
+      const last = yield* page("cursor-2");
+      const nested = yield* page("cursor-3");
+
+      expect(first.total).toBe(3);
+      expect(first.newestTs).toEqual(Option.some("1790000300.000100"));
+      expect(first.nextCursor).toEqual(Option.some("cursor-2"));
+      expect(first.matches).toEqual([
+        {
+          ts: "1790000300.000100",
+          channelId: Option.some("C_DEPLOYS"),
+          userId: Option.none(),
+          username: Option.some("GitHub Actions"),
+          botId: Option.some("B_ACTIONS"),
+          subtype: Option.some("bot_message"),
+        },
+        {
+          ts: "1790000200.000100",
+          channelId: Option.some("C_INCIDENTS"),
+          userId: Option.some("U_ADA"),
+          username: Option.some("ada"),
+          botId: Option.none(),
+          subtype: Option.none(),
+        },
+      ]);
+      expect(last.nextCursor).toEqual(Option.none());
+      expect(last.matches).toEqual([
+        expect.objectContaining({ userId: Option.some("U_GRACE"), channelId: Option.none() }),
+      ]);
+      expect(nested.nextCursor).toEqual(Option.some("cursor-3"));
+      expect(sent.map(({ params }) => params.get("cursor"))).toEqual(["*", "cursor-2", "cursor-3"]);
+      expect(sent[0]?.params.get("query")).toBe("after:2026-07-01");
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("surfaces a search rate limit once the read retries run out", () => {
+    const limited = () => json({ ok: false }, { status: 429, headers: { "retry-after": "7" } });
+    const sent = stubSlackApi([limited, limited, limited, limited, limited]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const fiber = yield* Effect.fork(
+        Effect.exit(
+          slack.searchMessages({
+            token: TOKEN,
+            query: "in:#general",
+            count: 1,
+            sort: "timestamp",
+            sortDir: "desc",
+            cursor: Option.none(),
+          }),
+        ),
+      );
+      yield* TestClock.adjust("10 minutes");
+      const exit = yield* Fiber.join(fiber);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new SlackRateLimitedError({ operation: "searchMessages", retryAfterMs: 7000 })),
+      );
+      expect(sent).toHaveLength(5);
     }).pipe(Effect.provide(slackLayer()));
   });
 
@@ -379,7 +597,11 @@ describe("Slack Web API", () => {
       expect(authorizeUrl.origin + authorizeUrl.pathname).toBe(
         "https://fake-slack.test/oauth/v2/authorize",
       );
-      expect(authorizeUrl.searchParams.get("user_scope")).toContain("files:read");
+      expect(authorizeUrl.searchParams.get("user_scope")).toBe(
+        SLACK_IMPORT_REQUIRED_USER_SCOPES.join(","),
+      );
+      expect(SLACK_IMPORT_REQUIRED_USER_SCOPES).toContain("files:read");
+      expect(SLACK_IMPORT_REQUIRED_USER_SCOPES).toContain("search:read");
       expect(authorizeUrl.searchParams.get("scope")).toBe("");
       expect(authorizeUrl.searchParams.get("state")).toBe("state-1");
       expect(sent[0]?.url).toBe("https://fake-slack.test/api/team.info");

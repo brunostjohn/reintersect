@@ -12,11 +12,10 @@ import {
 } from "@reintersect/effect/test";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { Effect, Fiber, Layer, Option, Ref, Runtime, Stream, TestClock } from "effect";
+import { Effect, Layer, Option, Ref, Runtime, Stream } from "effect";
 import { identity } from "effect/Function";
 import { ExecuteToolkit, ExecuteToolkitLive } from "#ai/tools/reintersectToolkit";
 import {
-  EXECUTE_DECLARATION_TIMEOUT,
   needsDeclaration,
   observeExecuteSignals,
   runDeclarationSegment,
@@ -62,12 +61,11 @@ const declarationParts = (toolName: string): LanguageModelV4StreamPart[] => [
 
 interface ScriptedModelOptions {
   readonly parts?: LanguageModelV4StreamPart[];
-  readonly hang?: boolean;
   readonly fail?: boolean;
   readonly calls: LanguageModelV4CallOptions[];
 }
 
-const scriptedModel = ({ parts, hang, fail, calls }: ScriptedModelOptions) =>
+const scriptedModel = ({ parts, fail, calls }: ScriptedModelOptions) =>
   new MockLanguageModelV4({
     provider: "anthropic.messages",
     modelId: "claude-sonnet-4-5",
@@ -75,7 +73,6 @@ const scriptedModel = ({ parts, hang, fail, calls }: ScriptedModelOptions) =>
       calls.push(options);
 
       if (fail === true) return Promise.reject(new Error("provider exploded"));
-      if (hang === true) return new Promise(() => {});
 
       return Promise.resolve({
         stream: simulateReadableStream({ chunks: [STREAM_START, ...(parts ?? [])] }),
@@ -189,21 +186,6 @@ describe("runDeclarationSegment", () => {
       });
       expect(calls[0]?.toolChoice).toStrictEqual({ type: "required" });
     }).pipe(provideTestAiTrace(), Effect.provide(layer)),
-  );
-
-  it.effect("reports undeclared and writes no error card when the model hangs", () =>
-    Effect.gen(function* () {
-      const calls: LanguageModelV4CallOptions[] = [];
-      const writes: Chunk[] = [];
-
-      const fiber = yield* Effect.fork(runSegment(scriptedModel({ calls, hang: true }), writes));
-
-      yield* TestClock.adjust(EXECUTE_DECLARATION_TIMEOUT);
-      const result = yield* Fiber.join(fiber);
-
-      expect(result).toBe("undeclared");
-      expect(writes.filter((chunk) => chunk.type === "data-agentError")).toHaveLength(0);
-    }).pipe(Effect.provide(layer)),
   );
 
   it.effect("reports undeclared and writes no error card when the provider fails", () =>

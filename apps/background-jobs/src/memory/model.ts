@@ -15,12 +15,10 @@ import { Config, Duration, Effect } from "effect";
 import { generateObject, REASONING_EFFORTS } from "#ai";
 import { makeModelRetrySchedule, withModelRetry } from "#ai/modelResilience";
 import {
-  MEMORY_EXTRACTION_TIMEOUT,
   MEMORY_MODEL_RETRY_BASE,
   MEMORY_MODEL_RETRY_DELAY_CAP,
   MEMORY_MODEL_RETRY_TOTAL_BUDGET,
-  MEMORY_SUMMARY_TIMEOUT,
-} from "#memory/modelTimeouts";
+} from "#memory/modelRetry";
 import { memoryGenerationObservability } from "#memory/observability";
 import { OPENROUTER_ROUTE } from "#memory/route";
 import { generateSubscriptionMemoryExtraction } from "#memory/subscriptionExtraction";
@@ -61,15 +59,9 @@ const MEMORY_MODEL_RETRY = makeModelRetrySchedule({
   totalBudget: MEMORY_MODEL_RETRY_TOTAL_BUDGET,
 });
 
-const withMemoryExtractionRetry = withModelRetry({
-  timeout: MEMORY_EXTRACTION_TIMEOUT,
-  schedule: MEMORY_MODEL_RETRY,
-});
+const withMemoryExtractionRetry = withModelRetry(MEMORY_MODEL_RETRY);
 
-export const withMemorySummaryRetry = withModelRetry({
-  timeout: MEMORY_SUMMARY_TIMEOUT,
-  schedule: MEMORY_MODEL_RETRY,
-});
+export const withMemorySummaryRetry = withModelRetry(MEMORY_MODEL_RETRY);
 
 export const memoryExtractionModelMetadata = Effect.all({
   model: extractionModel,

@@ -23,6 +23,7 @@
     showProgress?: boolean;
     back?: BackControl;
     children: Snippet;
+    canvas?: Snippet;
   }
 
   const {
@@ -32,6 +33,7 @@
     showProgress = true,
     back,
     children,
+    canvas,
   }: Props = $props();
 
   const flow = useOnboardingFlow();
@@ -122,4 +124,6 @@
       {@render children()}
     </div>
   </div>
+
+  {@render canvas?.()}
 </div>

@@ -2,18 +2,34 @@ import { BunFileSystem } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
-import { PosthogTest, S3TestLayer } from "@reintersect/effect/test";
+import {
+  MeilisearchTestLayer,
+  PosthogTest,
+  RedisTestLayer,
+  S3TestLayer,
+} from "@reintersect/effect/test";
 import { archiveMessageId, directMessageId } from "@reintersect/slack-export";
 import { buildExportZip, type ExportZipDayFile } from "@reintersect/slack-export/testing";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   createAllDbsLayer,
+  PgliteTestService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Cause, Context, Effect, Layer, Option, Ref, Stream } from "effect";
+import { Array, Cause, Context, Effect, Exit, Layer, Option, Ref, Stream } from "effect";
+import { AddJobError } from "#exports/errors/index";
+import { SlackImportCreateCircles } from "#jobs/slackImportCreateCircles";
 import { SlackImportMessages } from "#jobs/slackImportMessages";
-import { SlackImportSchedulingRecorder, SlackImportSchedulingTest } from "#slackImport/scheduling";
+import { MarketingScheduling } from "#services/marketingScheduling";
+import { SlackCircleOwnerMissingError } from "#slackImport/createCirclesOwner";
+import { SlackImportSchedulerLive } from "#slackImport/scheduler";
+import {
+  SlackImportScheduling,
+  SlackImportSchedulingRecorder,
+  SlackImportSchedulingTest,
+} from "#slackImport/scheduling";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/index";
 
 const IMPORT_ID = "slack-import-messages";
 
@@ -181,6 +197,27 @@ const testLayer = Layer.mergeAll(
   BunFileSystem.layer,
 );
 
+const liveSchedulingLayer = Layer.mergeAll(
+  createAllDbsLayer({ seed: true }),
+  Layer.provideMerge(SlackImportSchedulerLive, BackgroundJobsTestLayer),
+  objectStore,
+  BunFileSystem.layer,
+  MeilisearchTestLayer,
+  RedisTestLayer,
+  Layer.succeed(MarketingScheduling, { scheduleActivation: () => Effect.void }),
+);
+
+const scheduledMessageKeys = Effect.flatMap(
+  BackgroundJobsTest,
+  (jobs) => jobs.getScheduledJobs,
+).pipe(
+  Effect.map(
+    Array.filterMap(({ jobId, idempotencyKey }) =>
+      jobId === "slack-import-messages" ? Option.fromNullable(idempotencyKey) : Option.none(),
+    ),
+  ),
+);
+
 interface SeedOptions {
   readonly tokenEnvelope: string | null;
   readonly secondPart: boolean;
@@ -259,6 +296,38 @@ const runPart = (partId: string) => SlackImportMessages.run({ partId }, Option.n
 
 const messageId = (iso: string) =>
   archiveMessageId({ importId: IMPORT_ID, slackChannelId: "C1", ts: ts(iso) });
+
+const failArchiveInsertsWhere = (condition: string) =>
+  Effect.flatMap(PgliteTestService, ({ pglite }) =>
+    Effect.promise(() =>
+      pglite.exec(`
+        CREATE FUNCTION fail_archive_insert() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'simulated archive write failure'; END;
+        $$ LANGUAGE plpgsql;
+        CREATE TRIGGER fail_archive_insert BEFORE INSERT ON "SlackArchiveMessage"
+        FOR EACH ROW WHEN (${condition}) EXECUTE FUNCTION fail_archive_insert();
+      `),
+    ),
+  );
+
+const allowArchiveInserts = Effect.flatMap(PgliteTestService, ({ pglite }) =>
+  Effect.promise(() =>
+    pglite.exec(`
+      DROP TRIGGER fail_archive_insert ON "SlackArchiveMessage";
+      DROP FUNCTION fail_archive_insert();
+    `),
+  ),
+);
+
+const archivedIn = (slackChannelId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.slackArchiveMessage.count({ where: { importId: IMPORT_ID, slackChannelId } }),
+  );
+
+const setCirclesStatus = (circlesStatus: "queued" | "running" | "completed" | "failed") =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.slackImport.update({ where: { id: IMPORT_ID }, data: { circlesStatus } }),
+  );
 
 describe("SlackImportMessages", () => {
   it.effect("imports the window, pulls in missing thread parents and hands off once", () =>
@@ -436,6 +505,37 @@ describe("SlackImportMessages", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("reconciles drifted totals before the follow-ups and reports them", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      yield* seed({ tokenEnvelope: null, secondPart: false });
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: { messagesImported: 99, threadsImported: 7, repliesImported: 5, filesTotal: 40 },
+      });
+      yield* runPart("part-1");
+
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+      const events = Array.filter(
+        yield* posthog.getCapturedEvents,
+        ({ event }) => event === "slack_import_messages_completed",
+      );
+
+      expect(imported).toMatchObject({
+        messagesImported: 4,
+        threadsImported: 1,
+        repliesImported: 1,
+        filesTotal: 2,
+        filesSkipped: 1,
+      });
+      expect(events.map(({ properties }) => properties)).toMatchObject([
+        { import_id: IMPORT_ID, messages: 4, threads: 1 },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("waits for every part before completing the messages track", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
@@ -558,6 +658,244 @@ describe("SlackImportMessages", () => {
       expect(content).toContain('"customEmoji"');
       expect(content).toContain('"emoji-parrot"');
       expect(yield* Ref.get(recorder)).toHaveLength(1);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect.each(["queued", "running"] as const)(
+    "waits while circle creation is %s",
+    (circlesStatus) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const recorder = yield* SlackImportSchedulingRecorder;
+
+        yield* seed({ tokenEnvelope: null, secondPart: false });
+        yield* setCirclesStatus(circlesStatus);
+        yield* runPart("part-1");
+
+        const part = yield* db.slackImportExportPart.findUniqueOrThrow({ where: { id: "part-1" } });
+
+        expect(part.status).toBe("inspected");
+        expect(yield* db.slackArchiveMessage.count({ where: { importId: IMPORT_ID } })).toBe(0);
+        expect(yield* Ref.get(recorder)).toEqual([
+          { job: "messages", partId: "part-1", delayMs: 60_000 },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stops when circle creation failed", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const recorder = yield* SlackImportSchedulingRecorder;
+
+      yield* seed({ tokenEnvelope: null, secondPart: false });
+      yield* setCirclesStatus("failed");
+      yield* runPart("part-1");
+
+      const part = yield* db.slackImportExportPart.findUniqueOrThrow({ where: { id: "part-1" } });
+
+      expect(part.status).toBe("inspected");
+      expect(yield* db.slackArchiveMessage.count({ where: { importId: IMPORT_ID } })).toBe(0);
+      expect(yield* Ref.get(recorder)).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("imports once circle creation completed", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed({ tokenEnvelope: null, secondPart: false });
+      yield* setCirclesStatus("completed");
+      yield* runPart("part-1");
+
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(imported).toMatchObject({ messagesImported: 4, messagesStatus: "completed" });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("starts importing once a failed circle creation is retried and completes", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed({ tokenEnvelope: null, secondPart: false });
+      yield* setCirclesStatus("running");
+      yield* runPart("part-1");
+      yield* SlackImportCreateCircles.onFinalFailure?.(
+        { importId: IMPORT_ID },
+        Cause.fail(new SlackCircleOwnerMissingError({ importId: IMPORT_ID })),
+      ) ?? Effect.void;
+      yield* runPart("part-1");
+
+      const consumed = ["part-1", ...(yield* scheduledMessageKeys)];
+
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: {
+          status: "active",
+          activeOrganizationId: REINTERSECT_ORG_ID,
+          failedStage: null,
+          failureCode: null,
+          circlesStatus: "queued",
+        },
+      });
+      yield* SlackImportCreateCircles.run({ importId: IMPORT_ID }, Option.none());
+
+      const resumed = Array.drop(yield* scheduledMessageKeys, consumed.length - 1);
+
+      expect(consumed).toEqual(["part-1", "part-1-wait-0"]);
+      expect(resumed).toEqual([`part-1-circles-${Date.parse("2026-09-20T00:00:00.000Z")}`]);
+      expect(consumed).not.toContain(resumed[0]);
+
+      yield* runPart("part-1");
+
+      const part = yield* db.slackImportExportPart.findUniqueOrThrow({ where: { id: "part-1" } });
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(part.status).toBe("imported");
+      expect(imported).toMatchObject({
+        status: "active",
+        circlesStatus: "completed",
+        messagesStatus: "completed",
+        messagesImported: 4,
+      });
+    }).pipe(Effect.provide(liveSchedulingLayer)),
+  );
+
+  it.effect("resumes a part after the last fully written channel", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed({ tokenEnvelope: null, secondPart: false });
+      yield* db.slackImportChannel.update({
+        where: { importId_slackChannelId: { importId: IMPORT_ID, slackChannelId: "C2" } },
+        data: { decision: "keep", groupId: "group-general" },
+      });
+      yield* failArchiveInsertsWhere(`NEW."slackChannelId" = 'C2'`);
+
+      const failed = yield* Effect.exit(runPart("part-1"));
+      const interrupted = yield* db.slackImportExportPart.findUniqueOrThrow({
+        where: { id: "part-1" },
+      });
+
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(interrupted).toMatchObject({ status: "importing", channelCursor: "general" });
+      expect(yield* archivedIn("C1")).toBe(4);
+      expect(yield* archivedIn("C2")).toBe(0);
+
+      yield* allowArchiveInserts;
+      yield* db.slackArchiveMessage.deleteMany({
+        where: { importId: IMPORT_ID, slackChannelId: "C1" },
+      });
+      yield* runPart("part-1");
+
+      const part = yield* db.slackImportExportPart.findUniqueOrThrow({ where: { id: "part-1" } });
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(part).toMatchObject({ status: "imported", channelCursor: null });
+      expect(yield* archivedIn("C1")).toBe(0);
+      expect(yield* archivedIn("C2")).toBe(1);
+      expect(imported).toMatchObject({ messagesImported: 1, messagesStatus: "completed" });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("counts every archived row once when a channel retries after a committed batch", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed({ tokenEnvelope: null, secondPart: false });
+      yield* failArchiveInsertsWhere(`NEW."ts" = '${PARENT_TS}'`);
+
+      const failed = yield* Effect.exit(runPart("part-1"));
+      const partial = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+      const interrupted = yield* db.slackImportExportPart.findUniqueOrThrow({
+        where: { id: "part-1" },
+      });
+
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(interrupted.channelCursor).toBeNull();
+      expect(partial).toMatchObject({
+        messagesImported: 3,
+        threadsImported: 0,
+        repliesImported: 1,
+        filesTotal: 2,
+        filesSkipped: 1,
+      });
+
+      yield* allowArchiveInserts;
+      yield* runPart("part-1");
+
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+      const channel = yield* db.slackImportChannel.findUniqueOrThrow({
+        where: { importId_slackChannelId: { importId: IMPORT_ID, slackChannelId: "C1" } },
+      });
+
+      expect(imported).toMatchObject({
+        messagesImported: 4,
+        threadsImported: 1,
+        repliesImported: 1,
+        filesTotal: 2,
+        filesSkipped: 1,
+        messagesStatus: "completed",
+      });
+      expect(channel.messagesImported).toBe(4);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("re-runs follow-ups that failed part way and completes the track once", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const scheduling = yield* SlackImportScheduling;
+      const recorder = yield* SlackImportSchedulingRecorder;
+      const posthog = yield* PosthogTest;
+
+      const completedEvents = posthog.getCapturedEvents.pipe(
+        Effect.map(Array.filter(({ event }) => event === "slack_import_messages_completed")),
+      );
+
+      yield* seed({ tokenEnvelope: "envelope", secondPart: false });
+
+      const failed = yield* runPart("part-1").pipe(
+        Effect.provideService(SlackImportScheduling, {
+          ...scheduling,
+          indexArchive: () =>
+            Effect.fail(
+              new AddJobError({ jobId: "index-slack-archive", originalError: Option.none() }),
+            ),
+        }),
+        Effect.exit,
+      );
+      const part = yield* db.slackImportExportPart.findUniqueOrThrow({ where: { id: "part-1" } });
+      const stalled = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(part.status).toBe("imported");
+      expect(stalled).toMatchObject({
+        messagesStatus: "running",
+        filesStatus: "idle",
+        followUpsScheduledAt: null,
+      });
+      expect(yield* completedEvents).toEqual([]);
+
+      yield* runPart("part-1");
+
+      const settled = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+      const followUps = [
+        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID },
+        { job: "materializeDms", importId: IMPORT_ID },
+        { job: "scopeEmoji", importId: IMPORT_ID },
+        { job: "indexArchive", importId: IMPORT_ID },
+        { job: "files", importId: IMPORT_ID, seq: 0, delayMs: 0 },
+      ];
+
+      expect(settled).toMatchObject({ messagesStatus: "completed", filesStatus: "running" });
+      expect(settled.followUpsScheduledAt).not.toBeNull();
+      expect(yield* Ref.get(recorder)).toEqual([...followUps.slice(0, 3), ...followUps]);
+      expect(yield* completedEvents).toHaveLength(1);
+
+      yield* runPart("part-1");
+
+      expect(yield* Ref.get(recorder)).toHaveLength(8);
+      expect(yield* completedEvents).toHaveLength(1);
     }).pipe(Effect.provide(testLayer)),
   );
 });

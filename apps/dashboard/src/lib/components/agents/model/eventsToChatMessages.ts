@@ -84,6 +84,7 @@ export interface ConversationEventRow {
     actor?: MessageAuthorRow | null;
     data: unknown;
     createdAt: number;
+    updatedAt: number;
   } | null;
 }
 

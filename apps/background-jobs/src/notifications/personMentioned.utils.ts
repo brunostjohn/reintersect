@@ -179,7 +179,7 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
         post_id: postId,
       },
     }),
-    Effect.timeoutOption("15 seconds"),
+    Effect.asSome,
     Effect.catchTags({
       ConfigError: (error) =>
         Effect.logWarning("Mention summary configuration unavailable; using fallback", {

@@ -8,6 +8,7 @@ import {
   parseConnectFailure,
   parseWizardStep,
   previousStep,
+  resumeStep,
   segmentPosition,
 } from "./wizardSteps";
 
@@ -43,6 +44,13 @@ const BASE_ROW: SlackImportRow = {
   messagesStatus: "idle",
   filesStatus: "idle",
   memoryStatus: "idle",
+  circlesStatus: "idle",
+  probeStatus: "idle",
+  circlesConfirmedByMemberId: null,
+  extrasCursor: null,
+  followUpsScheduledAt: null,
+  activitySweptAt: null,
+  activitySweepPages: null,
   channelCount: 0,
   personCount: 0,
   invitedCount: 0,
@@ -114,6 +122,44 @@ describe("clampStep", () => {
   });
 });
 
+describe("resumeStep", () => {
+  it("starts at connect without an import", () => {
+    expect(resumeStep(null)).toBe("connect");
+    expect(resumeStep(undefined)).toBe("connect");
+  });
+
+  it("follows the import's step", () => {
+    expect(resumeStep({ ...BASE_ROW, wizardStep: "announce" })).toBe("announce");
+    expect(
+      resumeStep({ ...BASE_ROW, status: "failed", failedStage: "files", wizardStep: "export" }),
+    ).toBe("export");
+  });
+
+  it("returns to circles when creating them failed, from any later step", () => {
+    const circlesFailed = {
+      ...BASE_ROW,
+      status: "failed" as const,
+      failedStage: "circles" as const,
+      circlesStatus: "failed" as const,
+    };
+
+    expect(resumeStep({ ...circlesFailed, wizardStep: "people" })).toBe("circles");
+    expect(resumeStep({ ...circlesFailed, wizardStep: "extras" })).toBe("circles");
+    expect(resumeStep({ ...circlesFailed, wizardStep: "export" })).toBe("circles");
+    expect(clampStep(Option.some("people"), resumeStep(circlesFailed))).toBe("circles");
+  });
+
+  it("moves on again once the retry reactivates the import", () => {
+    const retried = {
+      ...BASE_ROW,
+      wizardStep: "people" as const,
+      circlesStatus: "queued" as const,
+    };
+
+    expect(resumeStep(retried)).toBe("people");
+  });
+});
+
 describe("previousStep", () => {
   it("walks back one step and stops at connect", () => {
     expect(previousStep("people")).toEqual(Option.some("circles"));
@@ -175,6 +221,28 @@ describe("connectView", () => {
       channelCount: 42,
       personCount: 17,
       proposalStatus: "idle",
+      source: "oauth",
+      activitySwept: false,
+    });
+  });
+
+  it("reports the activity sweep once it lands", () => {
+    const row = { ...BASE_ROW, snapshotStatus: "running" as const, activitySweptAt: 1 };
+
+    expect(connectView({ ...IDLE_OPTIONS, row })).toMatchObject({
+      kind: "working",
+      source: "oauth",
+      activitySwept: true,
+    });
+  });
+
+  it("carries the export source while an export snapshot runs", () => {
+    const row = { ...BASE_ROW, source: "export" as const, snapshotStatus: "running" as const };
+
+    expect(connectView({ ...IDLE_OPTIONS, row })).toMatchObject({
+      kind: "working",
+      source: "export",
+      activitySwept: false,
     });
   });
 
@@ -187,6 +255,8 @@ describe("connectView", () => {
       channelCount: 0,
       personCount: 0,
       proposalStatus: "idle",
+      source: "oauth",
+      activitySwept: false,
     });
   });
 

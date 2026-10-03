@@ -4,6 +4,9 @@ import type {
   CircleDraftGroupSource,
   CirclePlacement,
   CircleSkipReason,
+  CirclesDraftSource,
+  DraftState,
+  ShownSkipReason,
 } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
@@ -14,24 +17,23 @@ export const SKIP_REASON_ORDER = [
   "archived",
   "empty",
   "botFeed",
+  "inactive",
   "user",
 ] as const satisfies readonly CircleSkipReason[];
 
-const OWN_CIRCLE_EMOJI = "💬";
+export const DEFAULT_CIRCLE_EMOJI = "💬";
 
 export const CIRCLE_NAME_MAX_LENGTH = 80;
 
-export const OWN_KEY_PREFIX = "own:";
-
 export const CHANNEL_NAME_ORDER = Order.mapInput(
   Order.string,
-  (channel: CircleDraftChannel) => channel.name,
+  (channel: Pick<CircleDraftChannel, "name">) => channel.name,
 );
 
 export const circleDisplayName = (group: Pick<CircleDraftGroup, "name">) =>
   group.name.trim() || m.slack_import_untitled_circle();
 
-const titleCase = (channelName: string) =>
+export const suggestedCircleName = (channelName: string) =>
   pipe(
     channelName.replace(/^#/, "").split(/[-_\s]+/),
     Array.filter((word) => word.length > 0),
@@ -53,43 +55,105 @@ export const uniqueSlug = (name: string, taken: HashSet.HashSet<string>) => {
   );
 };
 
-export const seedPlacement = ({ groupId, decision }: CircleDraftChannel): CirclePlacement | null =>
-  groupId === null ? null : { kind: decision === "fold" ? "fold" : "group", key: groupId };
+export const shownSkipReason = (reason: CircleSkipReason | null) =>
+  pipe(
+    Option.fromNullable(reason),
+    Option.flatMap((proposed) => Array.findFirst(SKIP_REASON_ORDER, (shown) => shown === proposed)),
+    Option.getOrElse(() => "user" as const),
+  );
 
-export const draftGroup = (
-  group: CircleDraftGroupSource,
-  previous: Option.Option<CircleDraftGroup>,
-): CircleDraftGroup => {
-  const existingTeamId = group.isGeneral ? group.teamId : null;
+export const placementKey = (placement: CirclePlacement) =>
+  placement.kind === "skipped"
+    ? `skipped:${placement.reason}`
+    : `${placement.kind}:${placement.key}`;
 
-  return {
-    key: group.id,
-    groupId: group.id,
-    name: group.name,
-    emoji: group.emoji,
-    included: true,
-    isGeneral: group.isGeneral,
-    reason: group.proposedReason,
-    existingTeamId,
-    teamId:
-      existingTeamId ??
-      Option.match(previous, { onNone: createId, onSome: ({ teamId }) => teamId }),
-    teamMemberId: Option.match(previous, {
-      onNone: createId,
-      onSome: ({ teamMemberId }) => teamMemberId,
-    }),
-  };
-};
+export const circleKeyOf = (placement: CirclePlacement) =>
+  placement.kind === "skipped" ? Option.none() : Option.some(placement.key);
 
-export const ownDraftGroup = (channel: CircleDraftChannel): CircleDraftGroup => ({
-  key: `${OWN_KEY_PREFIX}${channel.id}`,
-  groupId: createId(),
-  name: titleCase(channel.name),
-  emoji: OWN_CIRCLE_EMOJI,
+export const circleAt = (key: string): CirclePlacement => ({ kind: "circle", key });
+
+export const foldAt = (key: string): CirclePlacement => ({ kind: "fold", key });
+
+export const skippedAs = (reason: ShownSkipReason): CirclePlacement => ({
+  kind: "skipped",
+  reason,
+});
+
+export const draftGroup = (group: CircleDraftGroupSource): CircleDraftGroup => ({
+  key: group.id,
+  name: group.name,
+  emoji: group.emoji,
+  included: true,
+  isGeneral: group.isGeneral,
+  reason: group.proposedReason,
+  existingTeamId: group.isGeneral ? group.teamId : null,
+  origin: "proposal",
+  visibility: "public",
+});
+
+export const newCircleGroup = (name: string): CircleDraftGroup => ({
+  key: createId(),
+  name: name.trim().slice(0, CIRCLE_NAME_MAX_LENGTH),
+  emoji: DEFAULT_CIRCLE_EMOJI,
   included: true,
   isGeneral: false,
   reason: null,
   existingTeamId: null,
-  teamId: createId(),
-  teamMemberId: createId(),
+  origin: "user",
+  visibility: "public",
 });
+
+const proposedKind = (channel: CircleDraftChannel) =>
+  channel.decision === "fold" && !channel.isGeneral ? ("fold" as const) : ("circle" as const);
+
+const seedPlacement = (
+  channel: CircleDraftChannel,
+  circles: ReadonlyMap<string, CircleDraftGroup>,
+): CirclePlacement =>
+  pipe(
+    Option.fromNullable(channel.groupId),
+    Option.filter((key) => circles.has(key)),
+    Option.match({
+      onNone: () => ({ kind: "skipped" as const, reason: shownSkipReason(channel.skipReason) }),
+      onSome: (key) => ({ kind: proposedKind(channel), key }),
+    }),
+  );
+
+export const draftProposal = ({ groups, channels }: CirclesDraftSource): DraftState => {
+  const circles = new Map(Array.map(groups, (group) => [group.id, draftGroup(group)] as const));
+  const seeded = Array.map(
+    channels,
+    (channel) => [channel.id, seedPlacement(channel, circles)] as const,
+  );
+  const ownKeys = new Set(
+    Array.filterMap(seeded, ([, placement]) =>
+      placement.kind === "circle" ? Option.some(placement.key) : Option.none(),
+    ),
+  );
+  const settled = Array.map(seeded, ([id, placement]): readonly [string, CirclePlacement] =>
+    placement.kind === "fold" && !ownKeys.has(placement.key)
+      ? [id, { kind: "circle", key: placement.key }]
+      : [id, placement],
+  );
+  const owned = Array.groupBy(
+    Array.filterMap(settled, ([, placement]) =>
+      placement.kind === "circle" ? Option.some(placement.key) : Option.none(),
+    ),
+    (key) => key,
+  );
+  const proposalOrder = Order.combineAll<CircleDraftGroup>([
+    Order.mapInput(Order.boolean, ({ isGeneral }) => !isGeneral),
+    Order.mapInput(Order.reverse(Order.number), ({ key }) => owned[key]?.length ?? 0),
+    Order.mapInput(Order.string, ({ name }) => name),
+  ]);
+
+  return {
+    circles: new Map(
+      Array.map(
+        Array.sort(circles.values(), proposalOrder),
+        (group) => [group.key, group] as const,
+      ),
+    ),
+    placements: new Map(settled),
+  };
+};

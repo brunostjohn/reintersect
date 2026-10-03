@@ -77,6 +77,35 @@ export interface SlackPostMessageOptions extends SlackChannelOptions {
   readonly text: string;
 }
 
+export type SlackSearchSort = "score" | "timestamp";
+
+export type SlackSortDirection = "asc" | "desc";
+
+export interface SlackSearchMessagesOptions {
+  readonly token: SlackToken;
+  readonly query: string;
+  readonly count: number;
+  readonly sort: SlackSearchSort;
+  readonly sortDir: SlackSortDirection;
+  readonly cursor: Option.Option<string>;
+}
+
+export interface SlackSearchMatch {
+  readonly ts: string;
+  readonly channelId: Option.Option<string>;
+  readonly userId: Option.Option<string>;
+  readonly username: Option.Option<string>;
+  readonly botId: Option.Option<string>;
+  readonly subtype: Option.Option<string>;
+}
+
+export interface SlackMessageSearch {
+  readonly total: number;
+  readonly newestTs: Option.Option<string>;
+  readonly matches: ReadonlyArray<SlackSearchMatch>;
+  readonly nextCursor: Option.Option<string>;
+}
+
 export interface SlackDownloadPrivateFileOptions {
   readonly token: SlackToken;
   readonly url: string;

@@ -1,7 +1,10 @@
 import type { CircleDraftChannel, CircleDraftGroupSource } from "./types";
+import { SLACK_IMPORT_FOLDS_MAX } from "@reintersect/zero";
 
 const members = (count: number, offset = 0) =>
   Array.from({ length: count }, (_, index) => `U${String(index + offset).padStart(3, "0")}`);
+
+export const STORY_WINDOW_DAYS = 90;
 
 const channel = (id: string, overrides: Partial<CircleDraftChannel> = {}): CircleDraftChannel => ({
   id,
@@ -15,6 +18,17 @@ const channel = (id: string, overrides: Partial<CircleDraftChannel> = {}): Circl
   isGeneral: false,
   decision: overrides.groupId ? "keep" : "skip",
   proposedReason: null,
+  needsReview: false,
+  membersUnknown: false,
+  sampledMessageCount: null,
+  botMessageCount: null,
+  humanAuthorCount: null,
+  botNames: [],
+  activityCoveredSince: null,
+  newestMessageAt: null,
+  recentMessageCount: null,
+  activeDaysInWindow: null,
+  activityProbedAt: null,
   ...overrides,
 });
 
@@ -107,6 +121,7 @@ export const STORY_CHANNELS: readonly CircleDraftChannel[] = [
     memberSlackIds: members(3, 12),
     groupId: customers,
     isPrivate: true,
+    needsReview: true,
   }),
   channel("cchwatercooler00000000001", {
     name: "watercooler",
@@ -122,6 +137,10 @@ export const STORY_CHANNELS: readonly CircleDraftChannel[] = [
     name: "github-notifications",
     memberSlackIds: members(3),
     skipReason: "botFeed",
+    sampledMessageCount: 40,
+    botMessageCount: 39,
+    humanAuthorCount: 1,
+    botNames: ["GitHub"],
   }),
   channel("cchoffsite000000000000001", {
     name: "q3-offsite",
@@ -169,4 +188,111 @@ export const STORY_FOLDED_CHANNELS: readonly CircleDraftChannel[] = [
   }),
 ];
 
+const WRITTEN_IN = { sampledMessageCount: 40, botMessageCount: 9, humanAuthorCount: 6 } as const;
+
+export const STORY_PEOPLE_CHANNELS: readonly CircleDraftChannel[] = [
+  ...STORY_CHANNELS,
+  channel("cchaskengineering00000001", {
+    name: "ask-engineering",
+    memberSlackIds: members(8, 1),
+    skipReason: "botFeed",
+    botNames: ["PagerDuty"],
+    ...WRITTEN_IN,
+  }),
+  channel("cchdailystandup0000000001", {
+    name: "daily-standup",
+    memberSlackIds: members(4, 13),
+    skipReason: "botFeed",
+    botNames: ["Geekbot"],
+    ...WRITTEN_IN,
+  }),
+];
+
 export const STORY_IMPORT_ID = "cslackimportstory00000001";
+
+const STORY_PROBED_AT = Date.UTC(2026, 8, 24, 9, 30);
+
+const STORY_COVERED_SINCE = Date.UTC(2025, 0, 1);
+
+const INACTIVE_PREFIXES = ["proj", "client", "temp", "event", "team", "launch"] as const;
+
+const STORY_WORDS = ["atlas", "birch", "cedar", "delta", "ember", "fjord", "grove", "harbor"];
+
+const inactiveChannel = (index: number) =>
+  channel(`cchinactive${String(index).padStart(14, "0")}`, {
+    name: `${INACTIVE_PREFIXES[index % INACTIVE_PREFIXES.length]}-${STORY_WORDS[index % STORY_WORDS.length]}-${index + 1}`,
+    memberSlackIds: members(1 + (index % 4), index % 9),
+    skipReason: "inactive",
+    recentMessageCount: 0,
+    activityCoveredSince: STORY_COVERED_SINCE,
+    newestMessageAt: index % 3 === 0 ? null : Date.UTC(2025, index % 12, 1 + (index % 27)),
+  });
+
+export const STORY_INACTIVE_CHANNELS: readonly CircleDraftChannel[] = [
+  ...STORY_CHANNELS,
+  ...Array.from({ length: 450 }, (_, index) => inactiveChannel(index)),
+];
+
+const probed = (source: CircleDraftChannel, recentMessageCount: number | null) => ({
+  ...source,
+  recentMessageCount,
+  activityCoveredSince: STORY_COVERED_SINCE,
+  activityProbedAt: STORY_PROBED_AT,
+});
+
+const INACTIVE_PROBED_NAMES = ["deploys", "design-crit", "legal"];
+
+export const STORY_PROBED_CHANNELS: readonly CircleDraftChannel[] = STORY_CHANNELS.map((source) =>
+  source.groupId === null
+    ? source
+    : probed(source, INACTIVE_PROBED_NAMES.includes(source.name) ? 0 : 40 + source.name.length),
+);
+
+const EXTRA_GROUP_COUNT = 203;
+
+const extraGroupId = (index: number) => `cgroupextra${String(index).padStart(14, "0")}`;
+
+const EXTRA_GROUPS: readonly CircleDraftGroupSource[] = Array.from(
+  { length: EXTRA_GROUP_COUNT },
+  (_, index) => ({
+    id: extraGroupId(index),
+    name: `Project ${STORY_WORDS[index % STORY_WORDS.length]} ${index + 1}`,
+    emoji: "💬",
+    isGeneral: false,
+    proposedReason: null,
+    teamId: null,
+  }),
+);
+
+export const STORY_OVER_LIMIT_GROUPS: readonly CircleDraftGroupSource[] = [
+  ...STORY_GROUPS,
+  ...EXTRA_GROUPS,
+];
+
+export const STORY_OVER_LIMIT_CHANNELS: readonly CircleDraftChannel[] = [
+  ...STORY_CHANNELS,
+  ...EXTRA_GROUPS.map(({ id }, index) =>
+    channel(`cchextra${String(index).padStart(17, "0")}`, {
+      name: `project-${STORY_WORDS[index % STORY_WORDS.length]}-${index + 1}`,
+      memberSlackIds: members(3, index % 9),
+      groupId: id,
+    }),
+  ),
+];
+
+const EXTRA_FOLD_COUNT =
+  SLACK_IMPORT_FOLDS_MAX +
+  1 -
+  STORY_FOLDED_CHANNELS.filter(({ decision }) => decision === "fold").length;
+
+export const STORY_FOLD_LIMIT_CHANNELS: readonly CircleDraftChannel[] = [
+  ...STORY_FOLDED_CHANNELS,
+  ...Array.from({ length: EXTRA_FOLD_COUNT }, (_, index) =>
+    channel(`cchincidentx${String(index).padStart(13, "0")}`, {
+      name: `incident-${index + 3000}`,
+      memberSlackIds: members(4, index % 9),
+      groupId: engineering,
+      decision: "fold",
+    }),
+  ),
+];

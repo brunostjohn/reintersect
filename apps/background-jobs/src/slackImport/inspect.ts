@@ -1,55 +1,138 @@
-import type { DayFile, ExportManifest } from "@reintersect/slack-export";
+import type { DayFile, ExportManifest, ImportWindow, ZipArchive } from "@reintersect/slack-export";
+import type { ChannelActivityEvidence } from "#slackImport/activityEvidence";
 import type { SlackImportRow } from "#slackImport/types";
 import { PrismaService } from "@reintersect/database";
-import { computeWindow, dayFileMayOverlap, detectIntegrations } from "@reintersect/slack-export";
+import { Prisma } from "@reintersect/database/generatedClient";
+import {
+  computeWindow,
+  dayFileMayOverlap,
+  decodeDayFile,
+  detectIntegrations,
+} from "@reintersect/slack-export";
 import { Array, Clock, Effect, Number, Option, pipe } from "effect";
+import { exportEvidence, writeActivityEvidence } from "#slackImport/activityEvidence";
 import { upsertSnapshotChannels } from "#slackImport/channels";
+import { SLACK_EXPORT_DAY_FILE_MAX_BYTES } from "#slackImport/constants";
 import { openExportPart } from "#slackImport/exportArchive";
 import { recordDetectedIntegrations } from "#slackImport/integrations";
-import { failExportPart } from "#slackImport/messages";
+import { failExportPart, isReadyForMessages } from "#slackImport/messages";
 import { upsertSnapshotPeople } from "#slackImport/people";
 import { failureCodeFor, loadActiveImport, transitionTrack } from "#slackImport/runState";
 import { SlackImportScheduling } from "#slackImport/scheduling";
 import { refreshSnapshotCounts } from "#slackImport/snapshot";
+import { botUserIdsOf } from "#slackImport/snapshotMapping";
+
+const EVIDENCE_DAY_FILES = 3;
+
+const EVIDENCE_MESSAGES = 300;
 
 const dateStart = (date: string) => new Date(`${date}T00:00:00.000Z`);
 
-interface ChannelActivityOptions {
-  readonly importId: string;
-  readonly manifest: ExportManifest;
-  readonly windowDays: 30 | 90;
-  readonly nowMs: number;
-}
-
-const channelActivity = (
-  dayFiles: ReadonlyArray<DayFile>,
-  window: ReturnType<typeof computeWindow>,
-) => ({
+const channelActivity = (dayFiles: ReadonlyArray<DayFile>, window: ImportWindow) => ({
   activeDaysInWindow: Array.filter(dayFiles, (file) => dayFileMayOverlap(file.date, window)).length,
   newestMessageAt: Option.getOrNull(
     Option.map(Array.last(dayFiles), (file) => dateStart(file.date)),
   ),
 });
 
+interface ChannelActivityOptions {
+  readonly importId: string;
+  readonly manifest: ExportManifest;
+  readonly window: ImportWindow;
+}
+
 const storeChannelActivity = Effect.fn("slackImport.storeChannelActivity")(function* ({
   importId,
   manifest,
-  windowDays,
-  nowMs,
+  window,
 }: ChannelActivityOptions) {
   const db = yield* PrismaService;
-  const window = computeWindow({ newestDate: manifest.newestDate, fallbackMs: nowMs, windowDays });
 
-  yield* Effect.forEach(
-    manifest.channels,
-    (channel) =>
-      db.slackImportChannel.updateMany({
-        where: { importId, slackChannelId: channel.slackChannelId },
-        data: channelActivity(manifest.dayFilesByFolder.get(channel.name) ?? [], window),
-      }),
-    { concurrency: 4, discard: true },
-  );
+  const activity = Array.map(manifest.channels, (channel) => ({
+    slackChannelId: channel.slackChannelId,
+    ...channelActivity(manifest.dayFilesByFolder.get(channel.name) ?? [], window),
+  }));
+
+  yield* db.$executeRaw(Prisma.sql`
+    UPDATE "SlackImportChannel" AS c
+    SET "activeDaysInWindow" = v.active_days_in_window,
+      "newestMessageAt" = v.newest_message_at::timestamp(3),
+      "updatedAt" = (now() AT TIME ZONE 'UTC')
+    FROM unnest(
+      ${Array.map(activity, ({ slackChannelId }) => slackChannelId)}::text[],
+      ${Array.map(activity, ({ activeDaysInWindow }) => activeDaysInWindow)}::integer[],
+      ${Array.map(activity, ({ newestMessageAt }) => newestMessageAt?.toISOString() ?? null)}::text[]
+    ) AS v(slack_channel_id, active_days_in_window, newest_message_at)
+    WHERE c."importId" = ${importId} AND c."slackChannelId" = v.slack_channel_id
+  `);
 });
+
+interface NewestMessagesOptions {
+  readonly archive: ZipArchive;
+  readonly dayFiles: ReadonlyArray<DayFile>;
+  readonly window: ImportWindow;
+}
+
+const newestMessages = Effect.fn("slackImport.newestExportMessages")(function* ({
+  archive,
+  dayFiles,
+  window,
+}: NewestMessagesOptions) {
+  const files = pipe(
+    Array.filter(dayFiles, (file) => dayFileMayOverlap(file.date, window)),
+    Array.takeRight(EVIDENCE_DAY_FILES),
+    Array.reverse,
+  );
+  const perFile = yield* Effect.forEach(files, ({ entryName }) => {
+    const skip = ({ _tag }: { readonly _tag: string }) =>
+      Effect.logWarning("Skipped an unreadable Slack day file for activity", {
+        entryName,
+        cause: _tag,
+      }).pipe(Effect.as([]));
+
+    return archive.readEntry(entryName, { maxBytes: SLACK_EXPORT_DAY_FILE_MAX_BYTES }).pipe(
+      Effect.flatMap((bytes) => decodeDayFile({ entryName, bytes })),
+      Effect.map(({ messages }) => Array.reverse(messages)),
+      Effect.catchTags({
+        ZipEntryReadError: skip,
+        ZipEntryTooLargeError: skip,
+        ExportDecodeError: skip,
+      }),
+    );
+  });
+
+  return Array.take(Array.flatten(perFile), EVIDENCE_MESSAGES);
+});
+
+interface InspectExportOptions {
+  readonly objectKey: string;
+  readonly windowDays: number;
+  readonly nowMs: number;
+}
+
+const inspectExport = Effect.fn("slackImport.inspectExport")(function* ({
+  objectKey,
+  windowDays,
+  nowMs,
+}: InspectExportOptions) {
+  const { archive, manifest } = yield* openExportPart(objectKey);
+
+  const window = computeWindow({
+    newestDate: manifest.newestDate,
+    fallbackMs: nowMs,
+    windowDays: windowDays === 30 ? 30 : 90,
+  });
+  const botUserIds = botUserIdsOf(manifest.people);
+  const evidence = yield* Effect.forEach(manifest.channels, ({ slackChannelId, name }) =>
+    newestMessages({ archive, dayFiles: manifest.dayFilesByFolder.get(name) ?? [], window }).pipe(
+      Effect.map((messages) =>
+        exportEvidence({ slackChannelId, messages, botUserIds, windowStartMs: window.startMs }),
+      ),
+    ),
+  );
+
+  return { manifest, window, evidence };
+}, Effect.scoped);
 
 const isWorkspaceMismatch = (imported: SlackImportRow, manifest: ExportManifest) =>
   imported.slackTeamId !== null &&
@@ -128,28 +211,35 @@ interface StoreManifestOptions {
   readonly partId: string;
   readonly imported: SlackImportRow;
   readonly manifest: ExportManifest;
+  readonly window: ImportWindow;
+  readonly evidence: ReadonlyArray<ChannelActivityEvidence>;
+  readonly now: number;
 }
 
 const storeManifest = Effect.fn("slackImport.storeExportManifest")(function* ({
   partId,
   imported,
   manifest,
+  window,
+  evidence,
+  now,
 }: StoreManifestOptions) {
   const db = yield* PrismaService;
 
   const importId = imported.id;
-  const now = yield* Clock.currentTimeMillis;
   const dayFileCount = Number.sumAll(
     Array.map(Array.fromIterable(manifest.dayFilesByFolder.values()), (files) => files.length),
   );
 
-  yield* upsertSnapshotChannels({ importId, channels: manifest.channels });
-  yield* storeChannelActivity({
+  yield* upsertSnapshotChannels({
     importId,
-    manifest,
-    windowDays: imported.windowDays === 30 ? 30 : 90,
-    nowMs: now,
+    channels: Array.map(manifest.channels, (channel) => ({
+      ...channel,
+      membersUnknown: channel.memberCount === null,
+    })),
   });
+  yield* storeChannelActivity({ importId, manifest, window });
+  yield* writeActivityEvidence({ importId, evidence });
   yield* upsertSnapshotPeople({
     importId,
     organizationId: imported.organizationId,
@@ -198,10 +288,15 @@ export const runExportInspect = Effect.fn("slackImport.runExportInspect")(functi
 
   if (claimed.count === 0) return;
 
+  const now = yield* Clock.currentTimeMillis;
   const invalid = (error: unknown) =>
     failExportPart({ partId, code: failureCodeFor(error) }).pipe(Effect.as(Option.none()));
-  const manifest = yield* Effect.scoped(openExportPart(part.value.objectKey)).pipe(
-    Effect.map((opened) => Option.some(opened.manifest)),
+  const inspected = yield* inspectExport({
+    objectKey: part.value.objectKey,
+    windowDays: imported.windowDays,
+    nowMs: now,
+  }).pipe(
+    Effect.map(Option.some),
     Effect.catchTags({
       ZipOpenError: invalid,
       ZipEntryReadError: invalid,
@@ -211,23 +306,21 @@ export const runExportInspect = Effect.fn("slackImport.runExportInspect")(functi
     }),
   );
 
-  if (Option.isNone(manifest)) return;
+  if (Option.isNone(inspected)) return;
 
-  if (isWorkspaceMismatch(imported, manifest.value)) {
+  const { manifest } = inspected.value;
+
+  if (isWorkspaceMismatch(imported, manifest)) {
     return yield* failExportPart({ partId, code: "exportWorkspaceMismatch" });
   }
 
-  yield* storeManifest({ partId, imported, manifest: manifest.value });
-  yield* completeExportSnapshot({ imported, manifest: manifest.value }).pipe(
+  yield* storeManifest({ partId, imported, ...inspected.value, now });
+  yield* completeExportSnapshot({ imported, manifest }).pipe(
     Effect.when(() => imported.source === "export" && imported.snapshotStatus !== "completed"),
   );
 
   const current = yield* loadActiveImport(imported.id);
-  const confirmed = Option.exists(
-    current,
-    ({ circlesConfirmedAt, optionsConfirmedAt }) =>
-      circlesConfirmedAt !== null && optionsConfirmedAt !== null,
-  );
+  const ready = Option.exists(current, isReadyForMessages);
 
-  yield* scheduling.messages(partId).pipe(Effect.when(() => confirmed));
+  yield* scheduling.messages(partId).pipe(Effect.when(() => ready));
 });

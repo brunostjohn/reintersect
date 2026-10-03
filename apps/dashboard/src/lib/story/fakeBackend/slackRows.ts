@@ -11,7 +11,7 @@ import type {
   WorkspaceGroupSeed,
   WorkspacePersonSeed,
 } from "./types";
-import { Array } from "effect";
+import { Array, identity, Option } from "effect";
 import { storyPerson } from "$lib/components/slackImport/people/peopleStoryFixtures";
 import { storyImportRow } from "$lib/components/slackImport/story/slackStoryFixtures";
 
@@ -61,6 +61,9 @@ export const newImportFields = (id: string, source: "oauth" | "export"): SlackIm
     peopleConfirmedAt: null,
     snapshotStatus: "idle",
     proposalStatus: "idle",
+    circlesStatus: "idle",
+    probeStatus: "idle",
+    circlesConfirmedByMemberId: null,
     channelCount: 0,
     personCount: 0,
     invitedCount: 0,
@@ -71,35 +74,105 @@ export const newImportFields = (id: string, source: "oauth" | "export"): SlackIm
   };
 };
 
-const channelRow = (importId: string, seed: WorkspaceChannelSeed): SlackImportChannelRow => ({
-  id: channelIdFor(importId, seed.name),
-  importId,
-  slackChannelId: slackChannelIdFor(seed.name),
-  name: seed.name,
-  topic: seed.topic,
-  purpose: seed.purpose,
-  memberCount: seed.memberCount,
-  memberSlackIds: [],
-  isArchived: seed.isArchived,
-  isPrivate: seed.isPrivate,
-  isGeneral: seed.isGeneral,
-  slackCreatedAt: STORY_NOW - 400 * DAY_MS,
-  activeDaysInWindow: seed.messages > 0 ? Math.min(90, 8 + seed.messages) : 0,
-  newestMessageAt: seed.messages > 0 ? STORY_NOW - (seed.name.length % 5) * DAY_MS : null,
-  decision: "keep",
-  skipReason: null,
-  proposedReason: null,
-  groupId: null,
-  pinnedMessageTs: [],
-  messagesImported: 0,
-  foldedPostId: null,
-  foldSkipReason: null,
-  createdAt: STORY_NOW,
-  updatedAt: STORY_NOW,
-});
+export const slackUserIdFor = (key: string) => `U${key.toUpperCase()}`;
 
-export const channelRows = (importId: string, seed: SlackWorkspaceSeed) =>
-  Array.map(seed.channels, (channel) => channelRow(importId, channel));
+type LateEvidence = "inactive" | "feed" | "none";
+
+interface ChannelRowOptions {
+  readonly importId: string;
+  readonly seed: WorkspaceChannelSeed;
+  readonly position: number;
+  readonly circle: number;
+  readonly humans: ReadonlyArray<string>;
+}
+
+const COVERED_DAYS = 120;
+
+const FEED_SAMPLE = { sampledMessageCount: 40, botMessageCount: 39, humanAuthorCount: 1 };
+
+const NO_SAMPLE = { sampledMessageCount: null, botMessageCount: null, humanAuthorCount: null };
+
+const FEED_APPS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/github/, "GitHub"],
+  [/linear/, "Linear"],
+  [/sentry/, "Sentry"],
+  [/alert/, "PagerDuty"],
+];
+
+const feedApps = (name: string) =>
+  Array.filterMap(FEED_APPS, ([pattern, app]) =>
+    pattern.test(name) ? Option.some(app) : Option.none(),
+  );
+
+const lateEvidence = (seed: WorkspaceChannelSeed, position: number): LateEvidence => {
+  if (seed.group === null || seed.isGeneral) return "none";
+  if (position % 17 === 16) return "inactive";
+
+  return position % 29 === 20 ? "feed" : "none";
+};
+
+const memberIds = ({ seed, circle, humans }: ChannelRowOptions) =>
+  Array.filterMap(Array.makeBy(Math.min(seed.memberCount, humans.length), identity), (index) =>
+    Array.get(humans, (circle * 3 + index) % humans.length),
+  );
+
+const channelRow = (options: ChannelRowOptions): SlackImportChannelRow => {
+  const { importId, seed, position } = options;
+  const late = lateEvidence(seed, position);
+  const feed = late === "feed" || seed.skipReason === "botFeed";
+  const active = seed.messages > 0 && late !== "inactive";
+  const apps = feed ? feedApps(seed.name) : [];
+
+  return {
+    id: channelIdFor(importId, seed.name),
+    importId,
+    slackChannelId: slackChannelIdFor(seed.name),
+    name: seed.name,
+    topic: seed.topic,
+    purpose: seed.purpose,
+    memberCount: seed.memberCount,
+    memberSlackIds: memberIds(options),
+    membersUnknown: false,
+    isArchived: seed.isArchived,
+    isPrivate: seed.isPrivate,
+    isGeneral: seed.isGeneral,
+    slackCreatedAt: STORY_NOW - 400 * DAY_MS,
+    activeDaysInWindow: null,
+    newestMessageAt: active ? STORY_NOW - (seed.name.length % 5) * DAY_MS : null,
+    recentMessageCount: active ? seed.messages : 0,
+    activityCoveredSince: STORY_NOW - COVERED_DAYS * DAY_MS,
+    activityProbeQueuedAt: null,
+    activityProbedAt: null,
+    ...(feed ? FEED_SAMPLE : NO_SAMPLE),
+    botNames: feed && apps.length === 0 ? ["Linear"] : apps,
+    needsReview: late === "none" && seed.group !== null && !seed.isGeneral && position % 11 === 9,
+    decision: "keep",
+    skipReason: null,
+    proposedReason: null,
+    groupId: null,
+    pinnedMessageTs: [],
+    messagesImported: 0,
+    foldedPostId: null,
+    foldSkipReason: null,
+    createdAt: STORY_NOW,
+    updatedAt: STORY_NOW,
+  };
+};
+
+export const channelRows = (importId: string, seed: SlackWorkspaceSeed) => {
+  const humans = Array.filterMap(seed.people, ({ key, isBot }) =>
+    isBot ? Option.none() : Option.some(slackUserIdFor(key)),
+  );
+  const circleOf = (group: string | null) =>
+    Option.getOrElse(
+      Array.findFirstIndex(seed.groups, ({ key }) => key === group),
+      () => 0,
+    );
+
+  return Array.map(seed.channels, (channel, position) =>
+    channelRow({ importId, seed: channel, position, circle: circleOf(channel.group), humans }),
+  );
+};
 
 const personRow = (importId: string, seed: WorkspacePersonSeed): SlackImportPersonRow => ({
   ...storyPerson({
@@ -108,7 +181,7 @@ const personRow = (importId: string, seed: WorkspacePersonSeed): SlackImportPers
     email: seed.email,
   }),
   importId,
-  slackUserId: `U${seed.key.toUpperCase().slice(0, 9)}`,
+  slackUserId: slackUserIdFor(seed.key),
   realName: seed.realName,
   title: seed.title,
   isAdmin: seed.isAdmin,
@@ -140,6 +213,8 @@ export const groupRow = ({ id, importId, seed, position }: GroupRowOptions): Sla
   proposedReason: seed.reason,
   position,
   confirmed: false,
+  createSlug: null,
+  createVisibility: null,
   teamId: seed.isGeneral ? GENERAL_TEAM_ID : null,
   promotionCompletedAt: null,
   createdAt: STORY_NOW,
@@ -173,6 +248,7 @@ export const exportPartRow = ({
   channelCount: null,
   dayFileCount: null,
   newestMessageAt: null,
+  channelCursor: null,
   uploadedAt: null,
   inspectedAt: null,
   importedAt: null,

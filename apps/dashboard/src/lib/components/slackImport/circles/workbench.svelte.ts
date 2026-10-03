@@ -1,0 +1,130 @@
+import type { CirclesDraft } from "./circlesDraft.svelte";
+import type { PickerRequest, WorkbenchStateOptions } from "./workbenchState.svelte";
+import { IsTabletOrBelow } from "@reintersect/ui";
+import { Array, Match, Option } from "effect";
+import { createContext } from "svelte";
+import { evidenceLine } from "./evidenceCopy";
+import { PageScroll } from "./pageScroll.svelte";
+import { WorkbenchActions } from "./workbenchActions";
+import { WorkbenchDnd } from "./workbenchDnd.svelte";
+import { WorkbenchState } from "./workbenchState.svelte";
+import { navEntries, navSections, resolveView, viewKey } from "./workbenchView";
+
+export interface WorkbenchOptions {
+  readonly draft: CirclesDraft;
+  readonly editable: () => boolean;
+  readonly windowDays: () => number;
+  readonly initial?: WorkbenchStateOptions;
+}
+
+export class Workbench {
+  readonly draft: CirclesDraft;
+  readonly ui: WorkbenchState;
+  readonly actions: WorkbenchActions;
+  readonly dnd: WorkbenchDnd;
+  readonly page: PageScroll;
+
+  readonly #narrow = new IsTabletOrBelow();
+  readonly #isEditable: () => boolean;
+  readonly #windowDaysOf: () => number;
+  readonly #editable = $derived.by(() => this.#isEditable());
+  readonly #windowDays = $derived.by(() => this.#windowDaysOf());
+  readonly #sections = $derived.by(() =>
+    navSections({
+      circles: this.draft.overview.circles,
+      flagged: this.#editable ? this.draft.review.worthALook.total : 0,
+      conversations: this.draft.overview.summary.conversations,
+      leftInSlack: this.draft.overview.summary.leftInSlack,
+      pinnedFirst: this.#narrow.current,
+    }),
+  );
+  readonly #entries = $derived(navEntries(this.#sections));
+  readonly #view = $derived.by(() => resolveView(this.ui.view, this.#entries));
+
+  constructor({ draft, editable, windowDays, initial }: WorkbenchOptions) {
+    this.draft = draft;
+    this.ui = new WorkbenchState(initial);
+    this.actions = new WorkbenchActions(draft, this.ui);
+    this.dnd = new WorkbenchDnd({
+      draft,
+      actions: this.actions,
+      allowed: () => this.#editable && !this.#narrow.current,
+    });
+    this.page = new PageScroll({
+      narrow: () => this.#narrow.current,
+      drilled: () => this.drilled,
+    });
+    this.#isEditable = editable;
+    this.#windowDaysOf = windowDays;
+  }
+
+  get editable() {
+    return this.#editable;
+  }
+
+  get windowDays() {
+    return this.#windowDays;
+  }
+
+  get sections() {
+    return this.#sections;
+  }
+
+  get entries() {
+    return this.#entries;
+  }
+
+  get view() {
+    return this.#view;
+  }
+
+  get drilled() {
+    return this.ui.detailOpen || this.ui.searching;
+  }
+
+  get selecting() {
+    return this.#editable && this.draft.selection.size > 0;
+  }
+
+  get bulkBarPlacement() {
+    return this.#narrow.current && !this.drilled ? "list" : "pane";
+  }
+
+  get bulkBarFloats() {
+    return this.#narrow.current;
+  }
+
+  evidence = (id: string) =>
+    evidenceLine(this.draft.review.evidenceFor(id), this.actions.circleName);
+
+  pick = (request: PickerRequest, key: string) => {
+    if (request.kind === "merge") {
+      this.#merge(request.key, key);
+      return;
+    }
+
+    Match.value(request.mode).pipe(
+      Match.when("channels", () => this.actions.move(request.ids, key)),
+      Match.when("folds", () => Array.map(request.ids, (id) => this.actions.fold(id, key))),
+      Match.when("bringBack", () =>
+        Array.map(request.ids, (id) => this.actions.bringBack(id, key)),
+      ),
+      Match.exhaustive,
+    );
+    if (request.bulk) this.draft.selection.clear();
+  };
+
+  #merge = (from: string, into: string) => {
+    const viewing = Option.exists(
+      this.#view,
+      (view) => viewKey(view) === viewKey({ kind: "circle", key: from }),
+    );
+
+    if (this.actions.merge(from, into) && viewing)
+      this.ui.open({ kind: "circle", key: into }, true);
+  };
+}
+
+export type BulkBarPlacement = Workbench["bulkBarPlacement"];
+
+export const [useWorkbench, provideWorkbench] = createContext<Workbench>();

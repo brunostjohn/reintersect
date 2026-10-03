@@ -993,6 +993,31 @@ describe("carryOutTurn when agents are paused", () => {
   );
 });
 
+describe("carryOutTurn when the thread stayed busy", () => {
+  const ending = CircleAgentTurnEnding.ThreadBusy();
+  const failureReason = Option.some("thread_busy" as const);
+
+  it.effect("on a mention posts the failure reply", () =>
+    expectTurn(
+      { ending },
+      {
+        outcome: "failed",
+        failureReason,
+        methods: ["postReply"],
+        posted: { texts: [FAILED_REPLY], block: null },
+      },
+    ),
+  );
+
+  it.effect("on a follow-up posts nothing", () =>
+    expectTurn({ ending, trigger: "implicit" }, { outcome: "failed", failureReason, methods: [] }),
+  );
+
+  it.effect("on a check back posts nothing", () =>
+    expectTurn({ ending, trigger: "checkBack" }, { outcome: "failed", failureReason, methods: [] }),
+  );
+});
+
 describe("carryOutTurn when recovering a turn", () => {
   it.effect.each(["explicit", "implicit"] as const)(
     "after a change reports on a %s turn",

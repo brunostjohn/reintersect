@@ -435,8 +435,9 @@ choose), `ReferenceContextReasonSchema` (those skips plus the system reasons, ma
 The backend analytics registry records `web_reference_resolved` (trigger, outcome, closed failure
 category, content source, image and favicon presence, duration), `reference_context_written`
 (provider, kind, write or skip decision, model skip reason, latency, whether memory or a quote was
-available) and `reference_context_failed` (provider, kind, `invariant`, `generation` or `timeout`).
-None of them carries a URL, title or generated text.
+available) and `reference_context_failed` (provider, kind, `invariant` or `generation`; `timeout`
+stays in the type for events captured before the generation call lost its timeout). None of them
+carries a URL, title or generated text.
 
 ### Web and Reintersect reference identity
 
@@ -935,8 +936,8 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 
 `src/services/index.ts` exports services for Analytics, Coding repositories cache, Deepgram live
 transcription, Drizzle, Expo, Granola, image transform, link fetch, LiveKit, live transcription,
-logging, Meilisearch, Mux, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe,
-Vercel Sandbox, WaitTokens, and Web Push.
+logging, Meilisearch (including the search token cache), Mux, PostHog, Prisma, Recent activity,
+Redis, Redis KV, Resend, S3, Slack, Stripe, TypeSafe, Vercel Sandbox, WaitTokens, and Web Push.
 
 ### File access and object reads
 
@@ -1079,6 +1080,17 @@ recap link without a lookup: `pane=transcript&segment=<seq>` for a turn, `pane=c
 for a chat message, `segment=<first cite>` for a summary item, and the plain summary for the call,
 each with `source=citation`. `getCallRecapPermalink` accepts `pane: "transcript"` for that turn
 link.
+
+### Meilisearch search tokens
+
+`src/services/meilisearchTokens.ts` owns the cache of member search tokens shared by the backend and
+the worker. `MEILISEARCH_SEARCH_RULES_VERSION` versions the tenant token rules, and
+`meilisearchTokenKey(memberId)` builds the scoped Redis key a member's token is cached under.
+`evictMeilisearchTokens(memberIds)` dedupes the members and `UNLINK`s their keys in one call,
+failing with `RedisError`. The backend's `invalidateMeilisearchTokens` wraps it with logging and
+Sentry reporting; the Slack import worker calls it after creating circles so the owner and, for
+public circles, every active member pick up the new circles on their next token. The backend
+re-exports the version and key builder. See [Search](/architecture/search) for the token rules.
 
 ### Vercel Sandbox service
 
@@ -1585,6 +1597,45 @@ the initiating product so a later queue drain does not inherit another user's re
 Autonomous jobs without an initiating product use `unknown`.
 
 Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
+
+#### Slack import circle events
+
+`BackendAnalyticsEventProperties` (`services/analytics/types.ts`) registers the Slack import
+outcomes. Grouping and circle creation own three of them:
+
+- `slack_import_circles_proposed`, captured by the worker once per import and proposal request after
+  the proposal is written: `request`, `source` (`pipeline`, or `empty` when only General came out),
+  the counts `circles`, `folded`, `skipped`, `inactive`, `bot_feeds`, `flagged`, `merged_for_cap`,
+  `escalated`, and `probe_queued`, `cost_usd`, and the stage times `map_ms`, `naming_ms`,
+  `escalation_ms`, and `assemble_ms`. Three properties describe the evidence behind it:
+  `bot_feeds_from_evidence` (the feed skips decided by sampled authorship, not by name or
+  membership), `sweep_pages` (the workspace search pages the activity sweep read), and
+  `sweep_coverage_days` (how many days back the least-covered channel's evidence reaches, 0 with
+  none).
+- `slack_import_circles_confirmed`, captured by the backend's `confirmCircles` mutator: `kept`,
+  `merged`, `skipped`, `folded`, and `circles_to_create`. Confirm only queues creation, so the
+  count of new circles is `circles_to_create` rather than `circles_created`. `skipped_inactive`
+  counts the skipped channels the mutator recorded as `inactive`. `suggestions_accepted` counts the
+  skipped channels recorded as `inactive` or `botFeed` that the proposal had placed: the live
+  suggestions the reviewer accepted after the probe proved them inactive or found them to be app
+  feeds. `probed` counts the import's channels with `activityProbedAt` set at confirm.
+  The rest compare the proposal with what was confirmed:
+
+  | Property | Counts |
+  | --- | --- |
+  | `worth_a_look_shown` | Proposal channels with `needsReview` |
+  | `worth_a_look_kept` | Flagged channels confirmed into the group the proposal put them in |
+  | `worth_a_look_moved` | Flagged channels confirmed into another group, or skipped |
+  | `merges` | Proposed circles other than General that were not confirmed while at least one of their channels was placed elsewhere |
+  | `circles_created_from_selection` | Confirmed groups the proposal did not have |
+  | `brought_back` | Channels the proposal skipped that the confirmation places |
+
+  Escalation is not stored per channel, so `escalated` stays on `slack_import_circles_proposed`.
+- `slack_import_circles_created`, captured by the worker once per import when the last circle has
+  been created: `circles`, `public_circles`, `private_circles`, and `duration_ms` since the confirm.
+
+`SlackImportAnalyticsStage` includes `circles`, which `slack_import_failed` reports when circle
+creation fails after its attempts.
 
 ### AI observability service
 
@@ -2155,16 +2206,16 @@ there is no local Opus 5.5 or Sonnet 5.5 allowlist or model-specific limit overr
 Headers start from the provider's own `Headers` and only the OAuth-owned fields are overwritten, so
 `anthropic-version`, tracing headers, and every SDK-derived beta survive; the two baseline betas
 lead the list and provider betas follow in order. Any caller credential (a stale `authorization`,
-an `x-api-key`, a cookie) is deleted rather than forwarded. Cancellation is merged, not replaced:
-the caller's `AbortSignal` and the adapter's timeout are combined with `AbortSignal.any`, so Effect
-interruption still aborts an in-flight stream. The timeout is fresh on every account attempt, so a
-failover does not inherit the time the failed account spent. The session id in the header and in
+an `x-api-key`, a cookie) is deleted rather than forwarded. The adapter adds no timeout of its own
+(see [No timeouts on model calls](/architecture/ai#no-timeouts-on-model-calls)): every account
+attempt sends the caller's `AbortSignal` unchanged, so Effect interruption still aborts an in-flight
+stream, and `createClaudeCode` takes no timeout option. The session id in the header and in
 `metadata.user_id` come from one resolution per attempt, keyed by the credential record id and
 claimed through Redis `SET NX` so concurrent cold starts converge on one id.
 
-Streaming Messages requests abort after `STREAM_TIMEOUT` (30 minutes, sized for Fable-class turns
-that run many minutes at high effort). `REFRESH_MARGIN_MS` in the credential adapter derives from
-it plus five minutes so a token handed to a request outlives it; the two constants move together.
+`REFRESH_MARGIN_MS` in the credential adapter (`claudeCode/constants.ts`) is 35 minutes: a token
+expiring sooner than that is refreshed before a turn uses it, so a token handed to a long
+Fable-class turn that runs many minutes at high effort outlives it.
 
 Anthropic gates newer models on the advertised version. A stale profile fails with
 `400 invalid_request_error` and `error_code: claude_code_version_too_old`, naming the minimum
@@ -2259,6 +2310,88 @@ share: true outside production (the `dev` constant), otherwise the PostHog `agen
 for the user with the `organization` group, and false when the evaluation fails.
 `UserModelCredentials.isListedFixtureModel(modelId)` tells the worker a model id is one of
 `FIXTURE_MODEL_DETAILS`, which include `fixture:codex` on `OpenAICodex`.
+
+### Slack
+
+`Slack` (`src/services/slack`) wraps `@slack/web-api` for the Slack import. It reads
+`SLACK_IMPORT_CLIENT_ID`, `SLACK_IMPORT_CLIENT_SECRET`, and `SLACK_API_BASE_URL` (the fake Slack
+server in e2e), turns SDK retries off and rejects rate-limited calls, and decodes every response
+with Schema. `read` operations retry on `READ_RETRY_SCHEDULE` (jittered exponential, a few
+retries, never sooner than Slack's `Retry-After`); a rate limit that outlasts the retries fails with
+`SlackRateLimitedError` carrying `retryAfterMs`. Other failures are `SlackApiError` with the
+operation (`SlackOperation`) and a closed cause, or `SlackTokenInvalidError` for a revoked token.
+
+`authorizeUrl` asks for no bot scopes and the user scopes in `SLACK_IMPORT_REQUIRED_USER_SCOPES`,
+the one scope list of the import. It includes `search:read`. The backend's OAuth callback rejects a
+grant missing any of them, and the worker fails an import whose stored token lacks `search:read`
+with `slackScopeMissing`, so the Slack app must list every scope.
+
+`listUsers` returns `SlackUser` rows whose `isBot` is true when `is_bot` or `is_workflow_bot` is
+set, `profile.bot_id` is non-empty, or the id is `USLACKBOT`. `is_app_user` is not a bot signal:
+Slack sets it on a person who authorized the app.
+
+`searchMessages({ token, query, count, sort, sortDir, cursor })` calls `search.messages` (operation
+`searchMessages`) and returns `SlackMessageSearch`:
+
+| Field | Value |
+| --- | --- |
+| `total` | Slack's number of matches for the query |
+| `newestTs` | The first match's `ts`, as an `Option` |
+| `matches` | One `SlackSearchMatch` per returned message: `ts`, and `channelId`, `userId`, `username`, `botId`, and `subtype` as `Option`s, where an empty string reads as none |
+| `nextCursor` | The cursor of the next page, as an `Option` |
+
+`cursor` is an `Option`: `Option.none()` sends no cursor and reads one page, and `Option.some("*")`
+starts cursor paging, after which each page's `nextCursor` is passed back. The worker's activity
+sweep pages a workspace-wide `after:` query this way and probes single channels with
+`in:#name after:` (see [Activity sweep](/apps/background-jobs#activity-sweep)); the author fields
+are what tell a bot message from a person's.
+
+`downloadImage({ url, maxBytes })` fetches emoji, workspace icons, and profile pictures. It accepts
+only https URLs on `*.slack-edge.com` and `*.slack.com`, `secure.gravatar.com` (Slack serves many
+default avatars from Gravatar), and the WordPress image proxy hosts `i0.wp.com` through `i3.wp.com`
+when the first path segment is a Slack host, which is where a Gravatar default avatar redirects.
+Every redirect hop is checked against the same list, up to three, so a proxy URL for any other
+image is refused with `forbidden`. It also refuses non-raster content types and anything over
+`maxBytes`, by header or while streaming.
+
+### TypeSafe
+
+`TypeSafe` (`src/services/typesafe.ts`) wraps `@typesafe-ai/sdk` for Jev, TypeSafe's System One
+classifier. The official Effect provider needs Effect 4, so the service wraps the plain SDK the same
+way the Loops and Attio services do. Construction is inline in the `Effect.Service` declaration,
+with no separate factory: it reads `TYPESAFE_API_KEY` (redacted) and an optional
+`TYPESAFE_BASE_URL`. Without a key the service still builds: `isConfigured` is `false` and
+`systemOne` fails with `TypeSafeUnavailableError`, so callers can fall back. With a key the client
+is built in `Effect.try` with SDK retries off, logging off, and `timeout: TYPESAFE_NO_TIMEOUT_MS`,
+the largest delay a timer accepts, so Effect owns retries and nothing cuts a request short. A client
+constructor that throws fails the layer with `TypeSafeUnavailableError`.
+
+`systemOne(request)` sends one System One request (a `state` object and named `questions`) through
+`Effect.tryPromise` with the fiber's abort signal, annotates the span with the model, question count,
+and token usage, and returns the SDK's typed `SystemOneResult`. The service re-exports the question
+builders `choice`, `noul`, and `score` and the request and response types.
+
+Every failure the SDK reports is one `TypeSafeRequestError` with a closed `cause`
+(`errors/typesafe.ts`):
+
+| Cause | When |
+| --- | --- |
+| `TypeSafeRateLimitedCause` | A rate limit, with `retryAfterMs` as an `Option` |
+| `TypeSafeOverloadedCause` | HTTP 529 |
+| `TypeSafeUnauthorizedCause` | HTTP 401 or 403 |
+| `TypeSafeServerCause` | HTTP 408 or 500 and above, with the status |
+| `TypeSafeConnectionCause` | The request never reached TypeSafe |
+| `TypeSafeInvalidRequestCause` | Any other API or SDK rejection |
+
+Only the SDK's own error classes (`RateLimitError`, `APIError`, `APIConnectionError`, and the base
+`TypeSafeError`) become request errors. Any other thrown value is a defect: `systemOne` dies with it
+instead of failing, so a bug in the SDK or the adapter is never retried or sent to a fallback as
+if TypeSafe had refused the request.
+
+`isRetryableTypeSafeError` is true for the rate limit, overload, server, and connection causes.
+The Slack import's escalation retries those with jittered backoff that honours `retryAfterMs`
+(see [Slack circle grouping](/apps/background-jobs#slack-circle-grouping)). `TypeSafe.Default` is
+part of the worker's main layer.
 
 ### Composio
 

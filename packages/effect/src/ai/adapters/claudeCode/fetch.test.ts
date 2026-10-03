@@ -3,11 +3,10 @@ import type {
   ClaudeCodeAccount,
   ClaudeCodeRequestContext,
   ClaudeCodeSendOptions,
-  ClaudeCodeTimeouts,
 } from "#ai/adapters/claudeCode/types";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { generateText } from "ai";
-import { Duration, Option } from "effect";
+import { Option } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { patchClaudeCodeCch } from "#ai/adapters/claudeCode/checksum";
 import {
@@ -60,10 +59,9 @@ const messagesBody = (overrides: Record<string, unknown> = {}) =>
 interface HarnessOptions {
   attempts?: ReadonlyArray<ReadonlyArray<ClaudeCodeRequestContext>>;
   respond?: (request: Request) => Promise<Response>;
-  timeouts?: ClaudeCodeTimeouts;
 }
 
-const harness = ({ attempts = [[FIRST_CONTEXT]], respond, timeouts }: HarnessOptions = {}) => {
+const harness = ({ attempts = [[FIRST_CONTEXT]], respond }: HarnessOptions = {}) => {
   const seen: Request[] = [];
   const sends: ClaudeCodeSendOptions[] = [];
 
@@ -92,11 +90,7 @@ const harness = ({ attempts = [[FIRST_CONTEXT]], respond, timeouts }: HarnessOpt
   });
 
   return {
-    claudeFetch: createClaudeCodeFetch({
-      fetchImplementation: transport,
-      sendWithAccount,
-      timeouts,
-    }),
+    claudeFetch: createClaudeCodeFetch({ fetchImplementation: transport, sendWithAccount }),
     sendWithAccount,
     sends,
     seen,
@@ -219,22 +213,6 @@ describe("createClaudeCodeFetch", () => {
     expect(first.messages).toEqual(second.messages);
   });
 
-  it("gives every attempt its own timeout", async () => {
-    const { claudeFetch, seen } = harness({
-      attempts: [[FIRST_CONTEXT, SECOND_CONTEXT]],
-      timeouts: { messages: Duration.millis(20), streamMessages: Duration.minutes(10) },
-      respond: (request) =>
-        request.headers.get("authorization") === "Bearer oauth-access-1"
-          ? abortEvent(request.signal).then(() => new Response(null, { status: 429 }))
-          : Promise.resolve(new Response(ANTHROPIC_RESPONSE)),
-    });
-
-    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
-
-    expect(seen[0].signal.aborted).toBe(true);
-    expect(seen[1].signal.aborted).toBe(false);
-  });
-
   it("rejects with the transport's abort error", async () => {
     const { claudeFetch } = harness({
       respond: () => Promise.reject(new DOMException("The operation was aborted.", "AbortError")),
@@ -336,28 +314,6 @@ describe("createClaudeCodeFetch", () => {
       body: messagesBody(),
       signal: controller.signal,
     });
-
-    expect(seen[0].signal.aborted).toBe(true);
-  });
-
-  it("applies the non-streaming timeout when the body does not stream", async () => {
-    const { claudeFetch, seen } = harness({
-      timeouts: { messages: Duration.millis(20), streamMessages: Duration.minutes(10) },
-    });
-
-    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
-    await abortEvent(seen[0].signal);
-
-    expect(seen[0].signal.aborted).toBe(true);
-  });
-
-  it("applies the streaming timeout when the body streams", async () => {
-    const { claudeFetch, seen } = harness({
-      timeouts: { messages: Duration.minutes(10), streamMessages: Duration.millis(20) },
-    });
-
-    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody({ stream: true }) });
-    await abortEvent(seen[0].signal);
 
     expect(seen[0].signal.aborted).toBe(true);
   });

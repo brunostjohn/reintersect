@@ -1,14 +1,23 @@
-import { describe, expect, it } from "@effect/vitest";
+import { afterEach, describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { PosthogTest } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Effect } from "effect";
-import { materializeDirectMessages } from "#slackImport/dmMaterialize";
+import { Array, Effect, Exit, Layer, Ref } from "effect";
+import { vi } from "vitest";
+import { materializeDirectMessages, materializeDmPair } from "#slackImport/dmMaterialize";
+import { DM_MATERIALIZE_CHUNK } from "#slackImport/dmPair";
+import { SlackImportSchedulingRecorder, SlackImportSchedulingTest } from "#slackImport/scheduling";
 
 const IMPORT_ID = "slack-import-dms";
 
-const testLayer = createAllDbsLayer({ seed: true });
+const SEEDED_PAIR_MESSAGES = 3;
+
+const LARGE_PAIR_MESSAGES = 5000;
+
+const ADA_GRACE = { importId: IMPORT_ID, fromSlackUserId: "U1", toSlackUserId: "U2" };
+
+const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), SlackImportSchedulingTest);
 
 const createMember = Effect.fn("test.createDmMember")(function* (name: string) {
   const db = yield* PrismaService;
@@ -60,6 +69,18 @@ const staged = ({
   createdAt: new Date(Date.UTC(2026, 8, 10, 9, minute)),
 });
 
+const bulkRows = (count: number) =>
+  Array.makeBy(count, (index) =>
+    staged({
+      id: `sdm_bulk_${String(index).padStart(5, "0")}`,
+      slackDmId: "D9",
+      from: index % 2 === 0 ? "U1" : "U2",
+      to: index % 2 === 0 ? "U2" : "U1",
+      minute: 10 + index,
+      text: `Message ${index}`,
+    }),
+  );
+
 const seed = Effect.gen(function* () {
   const db = yield* PrismaService;
 
@@ -108,6 +129,15 @@ const seed = Effect.gen(function* () {
   return { ada, grace, linus };
 });
 
+const matchLinus = Effect.fn("test.matchLinus")(function* (linusId: string) {
+  const db = yield* PrismaService;
+
+  yield* db.slackImportPerson.update({
+    where: { importId_slackUserId: { importId: IMPORT_ID, slackUserId: "U3" } },
+    data: { matchedMemberId: linusId },
+  });
+});
+
 const conversationOf = (fromMemberId: string, toMemberId: string) =>
   Effect.flatMap(PrismaService, (db) =>
     db.memberChatConversation.findUnique({
@@ -116,20 +146,110 @@ const conversationOf = (fromMemberId: string, toMemberId: string) =>
     }),
   );
 
+const importCounters = Effect.flatMap(PrismaService, (db) =>
+  db.slackImport.findUniqueOrThrow({
+    where: { id: IMPORT_ID },
+    select: { dmMessagesImported: true, dmConversationsImported: true },
+  }),
+);
+
+const messagesWith = (memberId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.memberChatMessage.count({
+      where: { OR: [{ fromMemberId: memberId }, { toMemberId: memberId }] },
+    }),
+  );
+
+const newestMessageId = (memberId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.memberChatMessage.findFirstOrThrow({
+      where: { OR: [{ fromMemberId: memberId }, { toMemberId: memberId }] },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    }),
+  ).pipe(Effect.map(({ id }) => id));
+
 const importedEvents = Effect.flatMap(PosthogTest, (posthog) =>
   Effect.map(posthog.getCapturedEvents, (events) =>
     Array.filter(events, ({ event }) => event === "slack_import_dms_imported"),
   ),
 );
 
+const scheduledPairs = Effect.flatMap(SlackImportSchedulingRecorder, Ref.get);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("materializeDirectMessages", () => {
-  it.effect("imports matched pairs as read history and skips unmatched people", () =>
+  it.effect("schedules one pair job per matched pair and writes no messages itself", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+      yield* materializeDirectMessages({ importId: IMPORT_ID });
+
+      expect(yield* scheduledPairs).toEqual([{ job: "materializeDmPair", ...ADA_GRACE }]);
+      expect(yield* db.memberChatMessage.count({ where: { fromMemberId: "ada-member" } })).toBe(0);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("schedules every matched pair once in a stable order", () =>
+    Effect.gen(function* () {
+      const { linus } = yield* seed;
+
+      yield* matchLinus(linus.id);
+      yield* materializeDirectMessages({ importId: IMPORT_ID });
+
+      expect(yield* scheduledPairs).toEqual([
+        { job: "materializeDmPair", ...ADA_GRACE },
+        {
+          job: "materializeDmPair",
+          importId: IMPORT_ID,
+          fromSlackUserId: "U1",
+          toSlackUserId: "U3",
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("schedules only the claimed person's pairs", () =>
+    Effect.gen(function* () {
+      const { linus } = yield* seed;
+
+      yield* matchLinus(linus.id);
+      yield* materializeDirectMessages({ importId: IMPORT_ID, slackUserId: "U3" });
+
+      expect(yield* scheduledPairs).toEqual([
+        {
+          job: "materializeDmPair",
+          importId: IMPORT_ID,
+          fromSlackUserId: "U1",
+          toSlackUserId: "U3",
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("skips pairs with nothing left to materialize", () =>
+    Effect.gen(function* () {
+      yield* seed;
+      yield* materializeDmPair(ADA_GRACE);
+      yield* materializeDirectMessages({ importId: IMPORT_ID });
+
+      expect(yield* scheduledPairs).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+describe("materializeDmPair", () => {
+  it.effect("imports a matched pair as read history once", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
       const { ada, grace } = yield* seed;
 
-      yield* materializeDirectMessages({ importId: IMPORT_ID });
+      yield* materializeDmPair({ importId: IMPORT_ID, fromSlackUserId: "U2", toSlackUserId: "U1" });
 
       const messages = yield* db.memberChatMessage.findMany({
         where: { OR: [{ fromMemberId: ada.id }, { toMemberId: ada.id }] },
@@ -141,7 +261,6 @@ describe("materializeDirectMessages", () => {
         where: { importId: IMPORT_ID },
         orderBy: { id: "asc" },
       });
-      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
 
       expect(
         Array.map(messages, ({ fromMemberId, toMemberId, content, reactions }) => ({
@@ -171,8 +290,16 @@ describe("materializeDirectMessages", () => {
         },
       ]);
       expect(
-        Array.map(rows, ({ materializedMessageId }) => materializedMessageId !== null),
-      ).toEqual([true, true, true, false]);
+        Array.map(rows, ({ materializedMessageId, materializedAt }) => [
+          materializedMessageId !== null,
+          materializedAt !== null,
+        ]),
+      ).toEqual([
+        [true, true],
+        [true, true],
+        [true, true],
+        [false, false],
+      ]);
       expect(yield* conversationOf(ada.id, grace.id)).toEqual({
         messageCount: 3,
         eventCount: 3,
@@ -185,23 +312,54 @@ describe("materializeDirectMessages", () => {
         unreadCount: 0,
         lastReadMessageId: newest,
       });
-      expect(imported).toMatchObject({ dmMessagesImported: 3, dmConversationsImported: 1 });
+      expect(yield* importCounters).toEqual({ dmMessagesImported: 3, dmConversationsImported: 1 });
       expect(Array.map(yield* importedEvents, ({ properties }) => properties)).toMatchObject([
         { import_id: IMPORT_ID, conversations: 1, messages: 3 },
       ]);
 
-      yield* materializeDirectMessages({ importId: IMPORT_ID });
+      yield* materializeDmPair(ADA_GRACE);
 
       expect(yield* db.memberChatMessage.count({ where: { fromMemberId: ada.id } })).toBe(2);
-      expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } })).toMatchObject({
-        dmMessagesImported: 3,
-        dmConversationsImported: 1,
-      });
+      expect(yield* importCounters).toEqual({ dmMessagesImported: 3, dmConversationsImported: 1 });
       expect(yield* importedEvents).toHaveLength(1);
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("imports a claimed person's pairs into their existing conversations", () =>
+  it.effect("reports the import's direct messages once, after its last matched pair", () =>
+    Effect.gen(function* () {
+      const { linus } = yield* seed;
+
+      yield* matchLinus(linus.id);
+      yield* materializeDmPair(ADA_GRACE);
+
+      expect(yield* importedEvents).toEqual([]);
+
+      yield* materializeDmPair({ importId: IMPORT_ID, fromSlackUserId: "U1", toSlackUserId: "U3" });
+      yield* materializeDmPair(ADA_GRACE);
+
+      expect(Array.map(yield* importedEvents, ({ properties }) => properties)).toMatchObject([
+        {
+          import_id: IMPORT_ID,
+          conversations: 2,
+          messages: SEEDED_PAIR_MESSAGES + 1,
+          $insert_id: `slack-import-dms-imported-${IMPORT_ID}`,
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves a pair alone until both people are matched", () =>
+    Effect.gen(function* () {
+      const { ada } = yield* seed;
+
+      yield* materializeDmPair({ importId: IMPORT_ID, fromSlackUserId: "U1", toSlackUserId: "U3" });
+
+      expect(yield* messagesWith(ada.id)).toBe(0);
+      expect(yield* importCounters).toEqual({ dmMessagesImported: 0, dmConversationsImported: 0 });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("imports a claimed person's pair into their existing conversations", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
@@ -216,11 +374,8 @@ describe("materializeDirectMessages", () => {
           unreadCount: 2,
         },
       });
-      yield* db.slackImportPerson.update({
-        where: { importId_slackUserId: { importId: IMPORT_ID, slackUserId: "U3" } },
-        data: { matchedMemberId: linus.id },
-      });
-      yield* materializeDirectMessages({ importId: IMPORT_ID, slackUserId: "U3" });
+      yield* matchLinus(linus.id);
+      yield* materializeDmPair({ importId: IMPORT_ID, fromSlackUserId: "U1", toSlackUserId: "U3" });
 
       const message = yield* db.memberChatMessage.findFirstOrThrow({
         where: { fromMemberId: linus.id },
@@ -240,10 +395,152 @@ describe("materializeDirectMessages", () => {
         unreadCount: 0,
         lastReadMessageId: message.id,
       });
-      expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } })).toMatchObject({
-        dmMessagesImported: 1,
+      expect(yield* importCounters).toEqual({ dmMessagesImported: 1, dmConversationsImported: 1 });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "materializes a 5,000 message pair in chunks of constant statements",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { ada, grace } = yield* seed;
+
+        yield* db.slackImportDirectMessage.createMany({
+          data: bulkRows(LARGE_PAIR_MESSAGES - SEEDED_PAIR_MESSAGES),
+        });
+
+        const transactions = vi.spyOn(db, "$transaction");
+        const messageBatches = vi.spyOn(db.memberChatMessage, "createMany");
+        const singleMessages = vi.spyOn(db.memberChatMessage, "create");
+        const statements = [
+          vi.spyOn(db, "$queryRaw"),
+          vi.spyOn(db, "$executeRaw"),
+          vi.spyOn(db.slackImportDirectMessage, "findMany"),
+          vi.spyOn(db.slackImportDirectMessage, "findFirst"),
+          messageBatches,
+          vi.spyOn(db.memberChatMessageReaction, "createMany"),
+          vi.spyOn(db.memberChatConversation, "updateMany"),
+          vi.spyOn(db.memberChatConversation, "upsert"),
+          vi.spyOn(db.slackImport, "update"),
+        ];
+
+        yield* materializeDmPair(ADA_GRACE);
+
+        const chunks = LARGE_PAIR_MESSAGES / DM_MATERIALIZE_CHUNK;
+        const statementCount = Array.reduce(
+          statements,
+          0,
+          (sum, spy) => sum + spy.mock.calls.length,
+        );
+
+        expect(messageBatches).toHaveBeenCalledTimes(chunks);
+        expect(singleMessages).not.toHaveBeenCalled();
+        expect(transactions).toHaveBeenCalledTimes(chunks + 1);
+        expect(statementCount).toBeLessThanOrEqual(transactions.mock.calls.length * 10);
+        expect(
+          yield* db.slackImportDirectMessage.count({
+            where: { importId: IMPORT_ID, slackDmId: { in: ["D1", "D9"] }, materializedAt: null },
+          }),
+        ).toBe(0);
+        expect(yield* db.memberChatMessage.count({ where: { fromMemberId: ada.id } })).toBe(2501);
+        expect(yield* db.memberChatMessage.count({ where: { fromMemberId: grace.id } })).toBe(2499);
+        expect(yield* conversationOf(ada.id, grace.id)).toEqual({
+          messageCount: LARGE_PAIR_MESSAGES,
+          eventCount: LARGE_PAIR_MESSAGES,
+          unreadCount: 0,
+          lastReadMessageId: yield* newestMessageId(ada.id),
+        });
+        expect(yield* importCounters).toEqual({
+          dmMessagesImported: LARGE_PAIR_MESSAGES,
+          dmConversationsImported: 1,
+        });
+        expect(Array.map(yield* importedEvents, ({ properties }) => properties)).toMatchObject([
+          { import_id: IMPORT_ID, conversations: 1, messages: LARGE_PAIR_MESSAGES },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    120_000,
+  );
+
+  it.effect("resumes a partially materialized pair without duplicating messages", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { ada, grace } = yield* seed;
+
+      yield* db.slackImportDirectMessage.createMany({
+        data: bulkRows(450 - SEEDED_PAIR_MESSAGES),
+      });
+
+      const { createMany } = db.memberChatMessage;
+      const interrupted = vi
+        .spyOn(db.memberChatMessage, "createMany")
+        .mockImplementationOnce(createMany)
+        .mockImplementationOnce(() => Effect.die(new Error("worker lost")));
+
+      expect(Exit.isFailure(yield* Effect.exit(materializeDmPair(ADA_GRACE)))).toBe(true);
+      expect(yield* messagesWith(ada.id)).toBe(DM_MATERIALIZE_CHUNK);
+      expect(yield* importCounters).toEqual({
+        dmMessagesImported: DM_MATERIALIZE_CHUNK,
         dmConversationsImported: 1,
       });
+      expect(yield* importedEvents).toHaveLength(0);
+
+      interrupted.mockRestore();
+      yield* materializeDmPair(ADA_GRACE);
+
+      const newest = yield* newestMessageId(ada.id);
+
+      expect(yield* messagesWith(ada.id)).toBe(450);
+      expect(
+        yield* db.slackImportDirectMessage.count({
+          where: { importId: IMPORT_ID, materializedMessageId: { not: null } },
+        }),
+      ).toBe(450);
+      expect(yield* conversationOf(ada.id, grace.id)).toMatchObject({
+        messageCount: 450,
+        lastReadMessageId: newest,
+      });
+      expect(yield* conversationOf(grace.id, ada.id)).toMatchObject({
+        messageCount: 450,
+        lastReadMessageId: newest,
+      });
+      expect(yield* importCounters).toEqual({
+        dmMessagesImported: 450,
+        dmConversationsImported: 1,
+      });
+      expect(Array.map(yield* importedEvents, ({ properties }) => properties)).toMatchObject([
+        { import_id: IMPORT_ID, conversations: 1, messages: 450 },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("marks a row without a renderable document as materialized without a message", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+      yield* db.slackImportDirectMessage.create({
+        data: staged({
+          id: "sdm_empty",
+          slackDmId: "D1",
+          from: "U1",
+          to: "U2",
+          minute: 5,
+          text: "",
+          withContent: false,
+        }),
+      });
+      yield* materializeDmPair(ADA_GRACE);
+
+      expect(
+        yield* db.slackImportDirectMessage.findUniqueOrThrow({
+          where: { id: "sdm_empty" },
+          select: { materializedMessageId: true, materializedAt: true },
+        }),
+      ).toEqual({ materializedMessageId: null, materializedAt: expect.any(Date) });
+      expect(yield* importCounters).toEqual({ dmMessagesImported: 3, dmConversationsImported: 1 });
     }).pipe(Effect.provide(testLayer)),
   );
 });

@@ -82,6 +82,14 @@ export default defineConfig({
           exclude: ["src/**/*.svelte.{test,spec}.{js,ts}"],
         },
       },
+      {
+        extends: true,
+        test: {
+          name: "fake-slack",
+          environment: "node",
+          include: ["e2e/fakeSlack/*.vitest.ts"],
+        },
+      },
     ],
   },
   resolve: {

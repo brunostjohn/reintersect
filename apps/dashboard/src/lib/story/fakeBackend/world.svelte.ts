@@ -18,7 +18,7 @@ import {
 } from "./onboardingHandlers";
 import { type OnboardingSeed, OnboardingWorld } from "./onboardingWorld.svelte";
 import { Pace } from "./pace.svelte";
-import { applyConfirmCircles } from "./slackCircles";
+import { applyConfirmCircles, startCircleCreation } from "./slackCircles";
 import { FAKE_UPLOAD_ORIGIN } from "./slackExportParts";
 import { slackImportRoute } from "./slackImportHandlers";
 import { seedSlackStage } from "./slackStages";
@@ -28,6 +28,7 @@ import { zeroViewFor } from "./zeroViews";
 
 export const NO_FAILURES: SlackFailurePlan = {
   proposalFailures: 0,
+  circlesFailures: 0,
   expireFirstHandoff: false,
   rejectExportName: null,
 };
@@ -129,6 +130,7 @@ export class FlowWorld {
         try {
           if (mutatorName === "slackImport.confirmCircles") {
             applyConfirmCircles(this.slack, args as typeof ConfirmSlackCirclesArgsSchema.Encoded);
+            startCircleCreation(this.slack, this.pace);
           }
 
           resolve();

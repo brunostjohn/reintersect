@@ -41,7 +41,6 @@ export {
   isCompactionRowVisible,
   isLatestTurnCompacted,
   nextPendingCompactionExpiry,
-  PENDING_COMPACTION_VISIBILITY_MAX_MS,
   toCompactionRow,
 } from "./compactionRow";
 export { ConversationTodoSchema, todosFromConversationRow } from "./conversationTodos";

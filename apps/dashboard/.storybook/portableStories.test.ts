@@ -94,12 +94,8 @@ import * as slackArchiveEntry from "$lib/components/slackArchive/SlackArchiveEnt
 import * as slackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.stories.svelte";
 import * as slackOriginLine from "$lib/components/slackArchive/SlackOriginLine.stories.svelte";
 import * as announcePanel from "$lib/components/slackImport/announce/AnnouncePanel.stories.svelte";
-import * as channelChip from "$lib/components/slackImport/circles/ChannelChip.stories.svelte";
 import * as circlesPanel from "$lib/components/slackImport/circles/CirclesPanel.stories.svelte";
-import * as foldedChannels from "$lib/components/slackImport/circles/FoldedChannels.stories.svelte";
-import * as generalCircleCard from "$lib/components/slackImport/circles/GeneralCircleCard.stories.svelte";
-import * as proposedCircleCard from "$lib/components/slackImport/circles/ProposedCircleCard.stories.svelte";
-import * as skippedChannels from "$lib/components/slackImport/circles/SkippedChannels.stories.svelte";
+import * as circlesWorkbench from "$lib/components/slackImport/circles/CirclesWorkbench.stories.svelte";
 import * as connectPanel from "$lib/components/slackImport/connect/ConnectPanel.stories.svelte";
 import * as readScopeList from "$lib/components/slackImport/connect/ReadScopeList.stories.svelte";
 import * as snapshotWorking from "$lib/components/slackImport/connect/SnapshotWorking.stories.svelte";
@@ -340,12 +336,8 @@ const modules = {
   jumpToDate,
   slackOriginLine,
   announcePanel,
-  channelChip,
   circlesPanel,
-  foldedChannels,
-  generalCircleCard,
-  proposedCircleCard,
-  skippedChannels,
+  circlesWorkbench,
   connectPanel,
   readScopeList,
   snapshotWorking,

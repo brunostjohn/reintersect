@@ -4,11 +4,7 @@ import type { ReferenceContextPromptOptions } from "#referenceContext/types";
 import { type AiObservability, withAiTrace } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { generateObject, type ReasoningEffort } from "#ai";
-import {
-  REFERENCE_CONTEXT_TIMEOUT,
-  referenceContextModel,
-  referenceContextReasoning,
-} from "#referenceContext/config";
+import { referenceContextModel, referenceContextReasoning } from "#referenceContext/config";
 import {
   createReferenceContextPrompt,
   REFERENCE_CONTEXT_PROMPT_VERSION,
@@ -19,11 +15,6 @@ const REFERENCE_CONTEXT_PROMPT_NAME = "reference-context";
 
 export class ReferenceContextGenerationError extends Schema.TaggedError<ReferenceContextGenerationError>()(
   "ReferenceContextGenerationError",
-  {},
-) {}
-
-export class ReferenceContextTimeoutError extends Schema.TaggedError<ReferenceContextTimeoutError>()(
-  "ReferenceContextTimeoutError",
   {},
 ) {}
 
@@ -64,9 +55,7 @@ export const generateReferenceContext = Effect.fn("referenceContext.generate")(f
       prompt: { name: REFERENCE_CONTEXT_PROMPT_NAME, version: REFERENCE_CONTEXT_PROMPT_VERSION },
     },
   }).pipe(
-    Effect.timeout(REFERENCE_CONTEXT_TIMEOUT),
     Effect.catchTags({
-      TimeoutException: () => Effect.fail(new ReferenceContextTimeoutError()),
       HttpRequestError: toGenerationError,
       HttpResponseError: toGenerationError,
       MalformedInput: toGenerationError,

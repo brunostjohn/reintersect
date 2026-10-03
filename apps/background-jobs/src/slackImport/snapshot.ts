@@ -1,18 +1,38 @@
 import type { SlackConversation, SlackToken } from "@reintersect/effect/services";
-import type { SlackImportSubject } from "#slackImport/types";
+import type { SlackImportRow } from "#slackImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Slack } from "@reintersect/effect/services";
 import { detectIntegrations } from "@reintersect/slack-export";
-import { Array, Chunk, Effect, Option, Stream } from "effect";
-import { upsertSnapshotChannels } from "#slackImport/channels";
-import { SLACK_CHANNEL_MEMBERS_CONCURRENCY } from "#slackImport/constants";
+import {
+  Array,
+  Chunk,
+  Clock,
+  Deferred,
+  Effect,
+  HashMap,
+  HashSet,
+  Option,
+  Ref,
+  Stream,
+} from "effect";
+import { activityWindow } from "#slackImport/activityEvidence";
+import { importGrantsSearch } from "#slackImport/activityProbe";
+import { recordActivitySweep, sweepActivity } from "#slackImport/activitySweep";
+import { channelMembers, upsertSnapshotChannels } from "#slackImport/channels";
+import {
+  SLACK_ACTIVITY_SWEEP_GRACE,
+  SLACK_CHANNEL_MEMBERS_CONCURRENCY,
+} from "#slackImport/constants";
 import { storeEmojiManifest } from "#slackImport/emoji";
 import { recordDetectedIntegrations } from "#slackImport/integrations";
 import { upsertSnapshotPeople } from "#slackImport/people";
 import { failImport, importToken, loadActiveImport, transitionTrack } from "#slackImport/runState";
 import { SlackImportScheduling } from "#slackImport/scheduling";
 import {
+  botUserIdsOf,
   conversationToSnapshotChannel,
+  conversationToSweepChannel,
+  probeOrder,
   snapshotTeamFields,
   userToSnapshotPerson,
 } from "#slackImport/snapshotMapping";
@@ -33,39 +53,64 @@ export const refreshSnapshotCounts = Effect.fn("slackImport.refreshSnapshotCount
   return { channelCount, personCount };
 });
 
-interface ChannelMembersOptions {
+interface SnapshotChannelsOptions {
+  readonly importId: string;
   readonly token: SlackToken;
-  readonly conversation: SlackConversation;
+  readonly conversations: ReadonlyArray<SlackConversation>;
+  readonly fetchedMembers: Ref.Ref<HashMap.HashMap<string, ReadonlyArray<string>>>;
+  readonly membersFetched: Deferred.Deferred<void>;
 }
 
-const channelMembers = Effect.fn("slackImport.snapshotChannelMembers")(function* ({
+const snapshotChannels = Effect.fn("slackImport.snapshotChannels")(function* ({
+  importId,
   token,
-  conversation,
-}: ChannelMembersOptions) {
+  conversations,
+  fetchedMembers,
+  membersFetched,
+}: SnapshotChannelsOptions) {
+  const channels = yield* Effect.forEach(
+    conversations,
+    (conversation) =>
+      channelMembers({ token, conversation }).pipe(
+        Effect.tap(({ memberSlackIds }) =>
+          Ref.update(fetchedMembers, HashMap.set(conversation.id, memberSlackIds)),
+        ),
+        Effect.map((members) => conversationToSnapshotChannel(conversation, members)),
+      ),
+    { concurrency: SLACK_CHANNEL_MEMBERS_CONCURRENCY },
+  );
+
+  yield* Deferred.succeed(membersFetched, undefined);
+  yield* upsertSnapshotChannels({ importId, channels });
+  yield* refreshSnapshotCounts(importId);
+});
+
+interface SnapshotPeopleOptions {
+  readonly importId: string;
+  readonly organizationId: string;
+  readonly token: SlackToken;
+}
+
+const snapshotPeople = Effect.fn("slackImport.snapshotPeople")(function* ({
+  importId,
+  organizationId,
+  token,
+}: SnapshotPeopleOptions) {
   const slack = yield* Slack;
 
-  if (conversation.isArchived) return [];
+  const users = yield* slack.listUsers(token).pipe(Stream.runCollect);
+  const people = Chunk.toReadonlyArray(Chunk.map(users, userToSnapshotPerson));
 
-  return yield* slack.listConversationMembers({ token, channelId: conversation.id }).pipe(
-    Effect.catchTags({
-      SlackApiError: ({ cause }) =>
-        Effect.logWarning("Skipped Slack channel members", {
-          channelId: conversation.id,
-          cause: cause._tag,
-        }).pipe(Effect.as<ReadonlyArray<string>>([])),
-      SlackRateLimitedError: ({ retryAfterMs }) =>
-        Effect.logWarning("Skipped rate limited Slack channel members", {
-          channelId: conversation.id,
-          retryAfterMs,
-        }).pipe(Effect.as<ReadonlyArray<string>>([])),
-    }),
-  );
+  yield* upsertSnapshotPeople({ importId, organizationId, people });
+
+  return people;
 });
 
 const snapshotWorkspace = Effect.fn("slackImport.snapshotWorkspace")(function* ({
   id: importId,
   organizationId,
-}: SlackImportSubject) {
+  windowDays,
+}: SlackImportRow) {
   const db = yield* PrismaService;
   const slack = yield* Slack;
   const scheduling = yield* SlackImportScheduling;
@@ -76,23 +121,52 @@ const snapshotWorkspace = Effect.fn("slackImport.snapshotWorkspace")(function* (
   yield* db.slackImport.update({ where: { id: importId }, data: snapshotTeamFields(team) });
   yield* applySlackWorkspaceLogo({ importId });
 
-  const conversations = yield* slack.listConversations(token).pipe(Stream.runCollect);
-  const channels = yield* Effect.forEach(
-    conversations,
-    (conversation) =>
-      channelMembers({ token, conversation }).pipe(
-        Effect.map((memberSlackIds) => conversationToSnapshotChannel(conversation, memberSlackIds)),
+  const conversations = Chunk.toReadonlyArray(
+    yield* slack.listConversations(token).pipe(Stream.runCollect),
+  );
+  const window = activityWindow(yield* Clock.currentTimeMillis, windowDays);
+  const fetchedMembers = yield* Ref.make(HashMap.empty<string, ReadonlyArray<string>>());
+  const knownBots = yield* Ref.make(HashSet.empty<string>());
+  const membersFetched = yield* Deferred.make<void>();
+
+  const probeTargets = Effect.all([Ref.get(fetchedMembers), Ref.get(knownBots)]).pipe(
+    Effect.map(([members, bots]) =>
+      probeOrder(
+        Array.map(conversations, (conversation) =>
+          conversationToSweepChannel(
+            conversation,
+            Option.getOrElse(HashMap.get(members, conversation.id), () => []),
+          ),
+        ),
+        bots,
       ),
-    { concurrency: SLACK_CHANNEL_MEMBERS_CONCURRENCY },
+    ),
+  );
+  const [, people, sweep] = yield* Effect.all(
+    [
+      snapshotChannels({ importId, token, conversations, fetchedMembers, membersFetched }),
+      snapshotPeople({ importId, organizationId, token }).pipe(
+        Effect.tap((listed) => Ref.set(knownBots, botUserIdsOf(listed))),
+      ),
+      sweepActivity({
+        token,
+        window,
+        targets: probeTargets,
+        closes: Deferred.await(membersFetched).pipe(
+          Effect.zipRight(Effect.sleep(SLACK_ACTIVITY_SWEEP_GRACE)),
+        ),
+      }),
+    ],
+    { concurrency: "unbounded" },
   );
 
-  yield* upsertSnapshotChannels({ importId, channels });
-  yield* refreshSnapshotCounts(importId);
-
-  const users = yield* slack.listUsers(token).pipe(Stream.runCollect);
-  const people = Chunk.toReadonlyArray(Chunk.map(users, userToSnapshotPerson));
-
-  yield* upsertSnapshotPeople({ importId, organizationId, people });
+  yield* recordActivitySweep({
+    importId,
+    window,
+    outcome: sweep,
+    slackChannelIds: Array.map(conversations, ({ id }) => id),
+    botUserIds: botUserIdsOf(people),
+  });
   yield* refreshSnapshotCounts(importId);
   yield* scheduling.avatars(importId);
   yield* recordDetectedIntegrations({
@@ -132,6 +206,18 @@ export const runSlackImportSnapshot = Effect.fn("slackImport.runSnapshot")(funct
   });
 
   if (!started) return;
+
+  const searchable = yield* importGrantsSearch(importId);
+
+  if (!searchable) {
+    yield* failImport({
+      importId,
+      stage: "snapshot",
+      code: "slackScopeMissing",
+      track: "snapshot",
+    });
+    return;
+  }
 
   const revoked = failImport({
     importId,

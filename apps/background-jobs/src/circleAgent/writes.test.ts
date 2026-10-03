@@ -54,6 +54,7 @@ const schedulingStub = ({ calls, failing = [] }: SchedulingStubOptions) => {
     scheduleDecisionGathering: record("scheduleDecisionGathering"),
     scheduleReplyFollowUps: record("scheduleReplyFollowUps"),
     scheduleBindPostResources: record("scheduleBindPostResources"),
+    scheduleTurnAfterBusyThread: record("scheduleTurnAfterBusyThread"),
   });
 };
 

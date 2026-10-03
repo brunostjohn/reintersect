@@ -42,18 +42,157 @@ consistency lines while the checks are off, expected annotations, the carried le
 the guest recap stayed unchanged, and grades each line as an observation or a judgment with
 `AI_CALL_DEBRIEF_JUDGE_MODEL`), `decisions`, `memory` (see `memory-commands-and-fixtures.md`),
 `documents` (file summary model bake-off; see `apps/background-jobs/src/evals/documents/README.md`),
-`links` (see `links-commands-and-fixtures.md`), `slack` (the Slack import circle proposal:
-`validate <fixtures dir>` checks the fixtures and reports their input integrity without a model,
-`run <fixtures dir> [--runs=n]` calls the proposal model, `score <run.json> <fixtures dir>` rescores
-a run) and `circle-agent` (routing of the agent that answers in circle conversations; see
-`circle-agent-commands-and-fixtures.md`). Because they share command names such as `validate`,
-`run`, `extract`, `replay` and `record-baseline`, always prefix the domain
-(`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
+`links` (see `links-commands-and-fixtures.md`), `slack` (the Slack import: `grouping run|compare`
+for circle grouping and `titles-validate|titles-run|titles-score` for thread titles; see
+[Slack grouping and titles](#slack-grouping-and-titles)) and `circle-agent` (routing of the agent
+that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`). Because they
+share command names such as `validate`, `run`, `extract`, `replay` and `record-baseline`, always
+prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
 `pnpm evals decisions validate …`, `pnpm evals memory validate …`,
-`pnpm evals documents validate …`, `pnpm evals links validate …`, `pnpm evals slack validate …`,
-`pnpm evals circle-agent validate …`); an unprefixed collision fails.
+`pnpm evals documents validate …`, `pnpm evals links validate …`,
+`pnpm evals slack grouping run …`, `pnpm evals circle-agent validate …`); an unprefixed collision
+fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
+
+## Slack grouping and titles
+
+`grouping` runs the Slack import's circle grouping pipeline
+(`apps/background-jobs/src/slackImport/grouping/pipeline.ts`) unchanged against generated,
+gold-labelled workspaces. `apps/background-jobs/src/evals/slack/baselines/README.md` is the
+authority for the corpus, scorer, decision rule, and recorded baselines; `grouping/args.ts` owns the
+flags.
+
+```bash
+pnpm evals slack grouping run [--sizes 120,400,905] [--seeds 1,2,3] \
+  [--reveal sample|none|export] [--sweep-pages <n>] [--probe-budget <n>] \
+  [--probe] [--offline] [--naming-model <id>] [--naming-provider <slug,...>] \
+  [--naming-reasoning <effort>] [--escalation jev|llm] [--escalation-model <id>] \
+  [--escalation-provider <slug,...>] [--escalation-reasoning <effort>] \
+  [--embedding-model <id>|none] [--stub-naming] [--stub-escalation] [--judge] [--out <run.json>]
+pnpm evals slack grouping compare <baseline.json> <candidate.json>
+```
+
+- `--sizes` takes any of 120, 400, 905 and 2000 channels (default `120,400,905`) and `--seeds`
+  defaults to `1,2,3`. Each size and seed is one deterministic synthetic workspace from
+  `src/evals/slack/workspace/`, with no customer data. The corpus
+  (`SLACK_GROUPING_CORPUS_VERSION`, `2026-10-02.3`) includes app feeds with a bot member, webhook
+  feeds with none, human alert and human update channels that must stay circles, dormant channels
+  whose gold is `inactive`, and channels with unknown membership. A gold feed has a bot share of
+  0.9 to 1.0, so it sits at or above the pipeline's `BOT_FEED_MIN_BOT_SHARE`.
+- `--reveal sample` (default) simulates the OAuth activity sweep (`workspace/sweep.ts`). Like
+  `sweepActivity` it alternates a newest-first page of 100 messages with a per-channel probe,
+  starting with a page, until the window is exhausted, no channel is left to probe, or both budgets
+  are spent. Probes go to unreached channels in the worker's order: feed-like channels
+  (`looksLikeFeed`) first, then the most human members, then by name. Channels the pages reach get
+  sampled authorship and the watermark (the oldest message reached) as coverage. Unreached channels
+  get 0 messages with that partial watermark, so they stay unproven. Probed channels get
+  full-window evidence from a 20-message sample.
+- The budget scales with the workspace by default. `scaledSweepBudget` (`workspace/evidence.ts`)
+  models the snapshot's time box (one minute of member fetch per 100 channels plus the 60 second
+  grace, one request every 3 seconds) and splits it into pages and probes: 22/22 at 120 channels,
+  50/50 at 400, 101/100 at 905 and 210/210 at 2000. `--sweep-pages` and `--probe-budget` each
+  replace one of the two numbers at every size, and are rejected with any other reveal mode.
+- Authorship samples are drawn with seeded noise: a sample smaller than the channel's window draws
+  its bot and human messages at random from the gold mix (seeded per channel, so a run is
+  repeatable), and can therefore under- or over-state a channel's bot share the way a real partial
+  sample does. A sample that covers the whole window is exact.
+- `--reveal export` gives the full window, exact authorship and known membership.
+- `--reveal none` withholds all evidence. It is a diagnostic for the no-evidence name, membership
+  and description rules, not a production condition: `search:read` is a required scope and every
+  OAuth import runs the sweep. Judge a change on `sample` (and `export` for the export path), and
+  read a `none` run only to see what the fallback rules do on their own. It has no placement
+  coverage gate and no bot feed gates, because a human channel whose name alone reads as a feed has
+  no evidence to clear it; the structural and inactive precision gates still apply.
+- `--probe` reveals full-window probe evidence for the first pass's `probeChannelIds` and reruns
+  from that pass's draft. The probed pass reports map reuse and decision changes;
+  `changes.nonEvidence` counts changes that neither enter nor leave an `inactive` or `botFeed` skip,
+  and should stay 0.
+- Model flags override the `AI_SLACK_GROUPING_*` and `AI_SLACK_IMPORT_CLASSIFIER` defaults from
+  `src/slackImport/grouping/config.ts`. `--embedding-model none` maps with TF-IDF instead of
+  embeddings. Jev is the default classifier and needs `TYPESAFE_API_KEY`; without it, or for any
+  channel Jev cannot place, escalation falls back to the LLM, and each pass's `models.escalation`
+  records the model that answered.
+- Routing flags: `--naming-provider` and `--escalation-provider` take comma-separated OpenRouter
+  provider slugs (for example `cerebras`) as that stage's provider order. Evals pin the order with
+  fallbacks off (`allowProviderFallbacks: false`), so a provider that cannot serve the model or the
+  JSON schema fails the call instead of moving to another host. Production sends the same order
+  with fallbacks on, so OpenRouter serves from another host after the preferred providers; an eval
+  score therefore describes the preferred provider, not every host production may reach.
+  `--naming-reasoning` and `--escalation-reasoning` take `none`, `minimal`, `low`, `medium`, `high`
+  or `xhigh`. A configured provider order belongs to its model: when `--naming-model` or
+  `--escalation-model` names a different model, the run drops that stage's configured order unless
+  the matching provider flag is given. The default naming model keeps its `cerebras` order.
+- `--judge` grades the proposed circle names after each successful pass with a model judge
+  (`openai/gpt-5.6-sol`, low reasoning, `src/evals/slack/grouping/judge.ts`): `recognisable` from 1
+  to 5 and a `generic` flag per circle, General excluded. Summary rows add `judge 1-5`, `generic`
+  and `judge $`, kept apart from the pipeline `cost $`. A batch the judge cannot answer is left
+  unjudged rather than failing the run, so read the unjudged circle count before the mean.
+- `--stub-naming` and `--stub-escalation` swap one stage for its offline stub in an online run, for
+  stage ablation: `--stub-naming` names each community after its first channel, and
+  `--stub-escalation` answers nothing, so every channel propagation could not place goes to its
+  best-fit circle with a flag. Each rejects its own stage's model, routing and reasoning flags.
+- `--offline` makes no model or classifier call and costs $0: the map uses TF-IDF, naming is a stub
+  that names each community after its first channel, escalation answers nothing, and any OpenRouter
+  or Jev request dies. It rejects every model, routing, stub and judge flag. Use it for features,
+  evidence rules, graph fusion, communities, propagation thresholds, assembly, best fit and review
+  flags. `--offline --probe` runs a real probed pass: probe selection is pure, so the second pass
+  reveals the selected channels and regroups without a model.
+- Offline `run` and `compare` resolve as model-free commands. An online `run` is model-backed and
+  runs under `infisical run --env=dev --`.
+- `run` writes the artifact to `.claude/experiments/slack-grouping/` at the repository root
+  (`offline-<ms>.json` or `online-<ms>.json`) unless `--out` names a path, then prints the summary
+  table and a gate table. It exits non-zero with `SlackGroupingGateFailedError`, naming each
+  failed check, when any gate fails.
+  The artifact identity records the resolved routing per stage, `allowProviderFallbacks` (the
+  table header prints a pinned order as `via cerebras pinned`), the judge, the corpus version,
+  `sweepBudgets` (the page and probe budget per size under `sample`, else null), and
+  `stubs: { naming, escalation }`; a stubbed naming stage reads as `offline-stub`, a stubbed
+  escalation as classifier `none`, and the table header prints `stubbed <stages>`. `compare` decodes
+  two artifacts, prints baseline, candidate and delta per size and pass, judge metrics included, and
+  warns when sizes, seeds, reveal, sweep budgets, probe, prompt version, corpus version, stubbed
+  stages or judge differ. Artifacts written before the `sweepBudgets` field no longer decode; rerun
+  them.
+
+Each summary row covers one size and pass. Quality metrics are means across seeds; stage times are
+p50/p95 across seeds in milliseconds.
+
+| Metric | Meaning |
+| --- | --- |
+| pairwise F1, precision, recall | Same gold circle against same proposed group, over every pair of gold circle channels |
+| ARI | Adjusted Rand index of the same partition |
+| placement coverage | Channels that must be placed (gold circle, or a gold fold neither archived nor silent in the window) that landed in a circle or fold |
+| inactive P/R | Precision: channels skipped as inactive that truly have no message in the window; recall: gold inactive channels skipped as inactive |
+| bot feed P/R | Channels skipped as feeds against the gold feeds |
+| flag rate, flag precision, wrong and unflagged rate | Flagged share of placed channels; share of flagged channels outside their group's majority gold circle; share of placed channels in the wrong circle with no flag |
+| fold P/R, fold target | Ephemeral channels folded into a conversation, and whether the fold lands with most of its gold circle |
+| archived accuracy | Gold archived channels skipped as archived |
+| circles / gold | Proposed groups, General included, against distinct gold circles |
+| sweep d | Under `--reveal sample`, mean days the sweep covered |
+| structural failures | Failed runs plus runs that miss, duplicate or invent a channel, or miss or invent General |
+| map, naming, escalation, assemble, total | Stage latency; escalation includes label propagation |
+| cost $ | Summed provider cost; 0 offline |
+| judge 1-5, generic, judge $ | With `--judge`: mean name score, share of names flagged generic, and judge cost |
+
+Gates (`src/evals/slack/grouping/gates.ts`) apply to every summary row:
+
+| Gate | Threshold | Reveal modes |
+| --- | --- | --- |
+| structural failures | at most 0 | every mode |
+| placement coverage | at least 1.0 | `sample`, `export` |
+| inactive precision | at least 1.0 | every mode |
+| bot feed recall | at least 0.8 | `sample` |
+| bot feed precision | at least 0.99 | `sample` |
+
+`titles-validate <directory>` (model-free), `titles-run <directory> [--runs=<1..20>]
+[--model=<id>] [--out=<run.json>]` and `titles-score <run.json> <directory>` check the thread title
+prompt (`SLACK_IMPORT_TITLE_PROMPT_VERSION`) against `src/evals/slack/title-fixtures`.
+`titles-run` (`src/evals/slack/titleRun.ts`) is model-backed: `--model=<id>` overrides
+`AI_SLACK_IMPORT_TITLE_MODEL` for the run (the worker's title call takes no provider order, so a
+title run cannot pin one), and each result records the answering model and `durationMs`, including
+a corrective second attempt. `titles-run` and `titles-score` both print latency p50/p95
+(`latencyMs`) next to the integrity counts and per-result checks. Artifacts go to
+`.claude/experiments/slack-title/` at the repository root unless `--out` names a path.
 
 ## Before any run
 

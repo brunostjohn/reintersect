@@ -8,10 +8,14 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
-import { createAllDbsLayer, fabiaContext, runMutator } from "#__test__/index";
+import { Array, Effect, Exit, Option, Order, Record } from "effect";
+import { createAllDbsLayer, fabiaContext, runMutator, runTransaction } from "#__test__/index";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { slackImportClientMutators } from "#mutations/slackImport";
+import {
+  provenInactive,
+  SLACK_IMPORT_GROUPS_MAX,
+  slackImportClientMutators,
+} from "#mutations/slackImport";
 
 const austinContext = {
   memberId: AUSTIN_MEMBER_ID,
@@ -92,9 +96,61 @@ const seedFoldImport = Effect.gen(function* () {
   return { ...seeded, incidentChannelId: incident.id };
 });
 
+const SCALE_CHANNELS = 905;
+
+const seedScaleImport = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const slackImport = yield* db.slackImport.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      activeOrganizationId: REINTERSECT_ORG_ID,
+      source: "oauth",
+      wizardStep: "circles",
+    },
+  });
+  const groups = Array.makeBy(SLACK_IMPORT_GROUPS_MAX, (position) => ({
+    groupId: createId(),
+    position,
+    channelIds: Array.makeBy(Math.ceil((SCALE_CHANNELS - position) / SLACK_IMPORT_GROUPS_MAX), () =>
+      createId(),
+    ),
+  }));
+
+  yield* db.slackImportGroup.createMany({
+    data: Array.map(groups, ({ groupId, position }) => ({
+      id: groupId,
+      importId: slackImport.id,
+      name: `Proposed ${position}`,
+      emoji: "🌱",
+      position,
+    })),
+  });
+  yield* db.slackImportChannel.createMany({
+    data: Array.flatMap(groups, ({ groupId, position, channelIds }) =>
+      Array.map(channelIds, (id, index) => ({
+        id,
+        importId: slackImport.id,
+        slackChannelId: `C${position}x${index}`,
+        name: `channel-${position}-${index}`,
+        groupId,
+      })),
+    ),
+  });
+
+  return { importId: slackImport.id, groups };
+});
+
+const CONFIRMED_AT = Date.UTC(2026, 8, 24);
+const DAY_MS = 86_400_000;
+const WINDOW_DAYS = 90;
+const WINDOW_START = new Date(CONFIRMED_AT - WINDOW_DAYS * DAY_MS);
+const BEFORE_WINDOW = new Date(CONFIRMED_AT - 120 * DAY_MS);
+const INSIDE_WINDOW = new Date(CONFIRMED_AT - 30 * DAY_MS);
+
 const confirmArgs = ({ importId, proposedGroupId, channelIds }: SeededImport) => ({
   importId,
-  createdAt: Date.UTC(2026, 8, 24),
+  createdAt: CONFIRMED_AT,
   groups: [
     {
       groupId: proposedGroupId,
@@ -108,13 +164,7 @@ const confirmArgs = ({ importId, proposedGroupId, channelIds }: SeededImport) =>
       name: "Launch",
       emoji: "🚀",
       channelIds: [channelIds.launch] as const,
-      target: {
-        _tag: "create" as const,
-        teamId: createId(),
-        teamMemberId: createId(),
-        slug: "launch",
-        visibility: "public" as const,
-      },
+      target: { _tag: "create" as const, slug: "launch", visibility: "public" as const },
     },
   ],
   folds: [],
@@ -134,15 +184,96 @@ const foldArgs = (seeded: Effect.Effect.Success<typeof seedFoldImport>) => {
 const invalidFolds = (message: string) =>
   Exit.fail(new InvalidArgumentException({ message, argumentName: "folds" }));
 
+const seedEvidenceImport = Effect.gen(function* () {
+  const db = yield* PrismaService;
+  const seeded = yield* seedImport;
+
+  const evidence = {
+    oldArchive: { decision: "skip", skipReason: "archived" },
+    ghostTown: { decision: "skip", skipReason: "empty" },
+    exportSilent: { groupId: seeded.staleGroupId, activeDaysInWindow: 0 },
+    exportBusy: {
+      groupId: seeded.staleGroupId,
+      activeDaysInWindow: 4,
+      recentMessageCount: 0,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    searchSilent: {
+      groupId: seeded.staleGroupId,
+      recentMessageCount: 0,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    searchEdge: {
+      groupId: seeded.staleGroupId,
+      recentMessageCount: 0,
+      activityCoveredSince: WINDOW_START,
+    },
+    searchPartial: {
+      groupId: seeded.staleGroupId,
+      recentMessageCount: 0,
+      activityCoveredSince: INSIDE_WINDOW,
+    },
+    searchBusy: {
+      groupId: seeded.staleGroupId,
+      recentMessageCount: 7,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    unswept: { groupId: seeded.staleGroupId, recentMessageCount: 0 },
+    silentFeed: { decision: "skip", skipReason: "botFeed", activeDaysInWindow: 0 },
+    provenFeed: {
+      groupId: seeded.staleGroupId,
+      recentMessageCount: 12,
+      sampledMessageCount: 12,
+      botMessageCount: 11,
+      humanAuthorCount: 1,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    discussedAlerts: {
+      groupId: seeded.staleGroupId,
+      recentMessageCount: 12,
+      sampledMessageCount: 12,
+      botMessageCount: 6,
+      humanAuthorCount: 3,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    revivedInactive: {
+      decision: "skip",
+      skipReason: "inactive",
+      recentMessageCount: 2,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    disprovenFeed: {
+      decision: "skip",
+      skipReason: "botFeed",
+      recentMessageCount: 12,
+      sampledMessageCount: 12,
+      botMessageCount: 2,
+      humanAuthorCount: 3,
+      activityCoveredSince: BEFORE_WINDOW,
+    },
+    unprovenFeed: { decision: "skip", skipReason: "botFeed" },
+  } as const;
+  const created = yield* Effect.all(
+    Record.map(evidence, (data, name) =>
+      db.slackImportChannel.create({
+        data: { importId: seeded.importId, slackChannelId: `E_${name}`, name, ...data },
+      }),
+    ),
+  );
+
+  return { ...seeded, evidence: Record.map(created, ({ id }) => id) };
+});
+
 describe("[zero.client] slackImport.confirmCircles", () => {
   it.effect(
-    "confirms groups, creates circles and records channel decisions",
+    "records groups, create targets and channel decisions without creating circles",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
         const seeded = yield* seedImport;
         const args = confirmArgs(seeded);
         const [company, launch] = args.groups;
+        const workspaceCircles = yield* db.team.count({ where: { orgId: REINTERSECT_ORG_ID } });
 
         const result = yield* runMutator(slackImportClientMutators.confirmCircles, {
           args,
@@ -157,12 +288,14 @@ describe("[zero.client] slackImport.confirmCircles", () => {
         });
 
         expect(
-          groups.map(({ id, name, position, confirmed, teamId }) => ({
+          groups.map(({ id, name, position, confirmed, teamId, createSlug, createVisibility }) => ({
             id,
             name,
             position,
             confirmed,
             teamId,
+            createSlug,
+            createVisibility,
           })),
         ).toStrictEqual([
           {
@@ -171,23 +304,23 @@ describe("[zero.client] slackImport.confirmCircles", () => {
             position: 0,
             confirmed: true,
             teamId: ALL_HANDS_TEAM_ID,
+            createSlug: null,
+            createVisibility: null,
           },
           {
             id: launch?.groupId,
             name: "Launch",
             position: 1,
             confirmed: true,
-            teamId: launch?.target.teamId,
+            teamId: null,
+            createSlug: "launch",
+            createVisibility: "public",
           },
         ]);
-
-        const circle = yield* db.team
-          .findFirst({ where: { id: launch?.target.teamId }, include: { teamMembers: true } })
-          .pipe(Effect.andThen(Option.fromNullable));
-
-        expect(circle.slug).toBe("launch");
-        expect(circle.visibility).toBe("public");
-        expect(circle.teamMembers.length).toBeGreaterThan(1);
+        expect(yield* db.team.count({ where: { orgId: REINTERSECT_ORG_ID } })).toBe(
+          workspaceCircles,
+        );
+        expect(yield* db.team.findFirst({ where: { slug: "launch" } })).toBeNull();
 
         const channels = yield* db.slackImportChannel.findMany({
           where: { importId: seeded.importId },
@@ -208,44 +341,194 @@ describe("[zero.client] slackImport.confirmCircles", () => {
           .findFirst({ where: { id: seeded.importId } })
           .pipe(Effect.andThen(Option.fromNullable));
 
+        expect(slackImport).toMatchObject({
+          circlesConfirmedByMemberId: AUSTIN_MEMBER_ID,
+          circlesStatus: "queued",
+          wizardStep: "people",
+        });
         expect(slackImport.circlesConfirmedAt?.getTime()).toBe(args.createdAt);
-        expect(slackImport.wizardStep).toBe("people");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
 
   it.effect(
-    "suffixes a create slug that a workspace circle already uses",
+    "derives each skipped channel's reason from the proposal and the activity evidence",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
-        const seeded = yield* seedImport;
+        const seeded = yield* seedEvidenceImport;
         const args = confirmArgs(seeded);
-        const [, launch] = args.groups;
-
-        yield* db.team.create({
-          data: {
-            name: "Launch",
-            slug: "launch",
-            emoji: "🚀",
-            visibility: "public",
-            orgId: REINTERSECT_ORG_ID,
-          },
-        });
 
         const result = yield* runMutator(slackImportClientMutators.confirmCircles, {
-          args,
+          args: {
+            ...args,
+            skippedChannelIds: [...args.skippedChannelIds, ...Record.values(seeded.evidence)],
+          },
           ctx: austinContext,
         }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const circle = yield* db.team
-          .findFirst({ where: { id: launch?.target.teamId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const skipped = yield* db.slackImportChannel.findMany({
+          where: { importId: seeded.importId, decision: "skip" },
+        });
 
-        expect(circle.slug).toBe("launch-2");
+        expect(
+          Object.fromEntries(
+            skipped.map(({ name, groupId, skipReason }) => [name, { groupId, skipReason }]),
+          ),
+        ).toStrictEqual({
+          random: { groupId: null, skipReason: "user" },
+          alerts: { groupId: null, skipReason: "botFeed" },
+          oldArchive: { groupId: null, skipReason: "archived" },
+          ghostTown: { groupId: null, skipReason: "empty" },
+          exportSilent: { groupId: null, skipReason: "inactive" },
+          exportBusy: { groupId: null, skipReason: "user" },
+          searchSilent: { groupId: null, skipReason: "inactive" },
+          searchEdge: { groupId: null, skipReason: "inactive" },
+          searchPartial: { groupId: null, skipReason: "user" },
+          searchBusy: { groupId: null, skipReason: "user" },
+          unswept: { groupId: null, skipReason: "user" },
+          silentFeed: { groupId: null, skipReason: "inactive" },
+          provenFeed: { groupId: null, skipReason: "botFeed" },
+          discussedAlerts: { groupId: null, skipReason: "user" },
+          revivedInactive: { groupId: null, skipReason: "user" },
+          disprovenFeed: { groupId: null, skipReason: "user" },
+          unprovenFeed: { groupId: null, skipReason: "botFeed" },
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "never records inactive for a skipped channel whose evidence shows activity or falls short of the window",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedEvidenceImport;
+        const args = confirmArgs(seeded);
+        const { exportBusy, searchPartial, searchBusy, unswept, revivedInactive } = seeded.evidence;
+        const stillActive = [exportBusy, searchPartial, searchBusy, unswept, revivedInactive];
+
+        yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.groupId === seeded.proposedGroupId
+                ? {
+                    ...group,
+                    channelIds: Array.appendAll(
+                      Array.make(seeded.channelIds.general, seeded.channelIds.design),
+                      Array.difference(Record.values(seeded.evidence), stillActive),
+                    ),
+                  }
+                : group,
+            ),
+            skippedChannelIds: [...args.skippedChannelIds, ...stillActive],
+          },
+          ctx: austinContext,
+        });
+
+        const skipped = yield* db.slackImportChannel.findMany({
+          where: { importId: seeded.importId, decision: "skip" },
+        });
+
+        expect(
+          Object.fromEntries(skipped.map(({ name, skipReason }) => [name, skipReason])),
+        ).toStrictEqual({
+          random: "user",
+          alerts: "botFeed",
+          exportBusy: "user",
+          searchPartial: "user",
+          searchBusy: "user",
+          unswept: "user",
+          revivedInactive: "user",
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "returns the proposal rows as they stood before the confirmation wrote over them",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+
+        yield* db.slackImportChannel.update({
+          where: { id: seeded.channelIds.design },
+          data: { needsReview: true },
+        });
+
+        const confirmed = yield* runTransaction(
+          slackImportClientMutators.confirmCircles.effect({ args, ctx: austinContext }),
+        );
+
+        expect(
+          Object.fromEntries(
+            confirmed.proposalChannels.map(({ name, groupId, decision, needsReview }) => [
+              name,
+              { groupId, decision, needsReview },
+            ]),
+          ),
+        ).toStrictEqual({
+          general: { groupId: seeded.staleGroupId, decision: "keep", needsReview: false },
+          design: { groupId: seeded.staleGroupId, decision: "keep", needsReview: true },
+          launch: { groupId: seeded.staleGroupId, decision: "keep", needsReview: false },
+          random: { groupId: seeded.staleGroupId, decision: "keep", needsReview: false },
+          alerts: { groupId: null, decision: "skip", needsReview: false },
+        });
+        expect(
+          Array.sort(
+            Array.map(confirmed.proposalGroups, ({ id }) => id),
+            Order.string,
+          ),
+        ).toStrictEqual(Array.sort([seeded.proposedGroupId, seeded.staleGroupId], Order.string));
+        expect(confirmed.skippedChannels).toStrictEqual([
+          { id: seeded.channelIds.random, skipReason: "user" },
+          { id: seeded.channelIds.alerts, skipReason: "botFeed" },
+        ]);
+        expect(
+          yield* db.slackImportGroup.findUnique({ where: { id: seeded.staleGroupId } }),
+        ).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets several groups target the same existing circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+
+        const result = yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) => ({
+              ...group,
+              target: { _tag: "existing" as const, teamId: ALL_HANDS_TEAM_ID },
+            })),
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const groups = yield* db.slackImportGroup.findMany({
+          where: { importId: seeded.importId },
+        });
+
+        expect(groups.map(({ teamId }) => teamId)).toStrictEqual([
+          ALL_HANDS_TEAM_ID,
+          ALL_HANDS_TEAM_ID,
+        ]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -323,19 +606,11 @@ describe("[zero.client] slackImport.confirmCircles", () => {
         const foreign = yield* runMutator(slackImportClientMutators.confirmCircles, {
           args: {
             ...args,
-            groups: [
-              {
-                groupId: seeded.proposedGroupId,
-                name: "Company",
-                emoji: "👋",
-                channelIds: [
-                  seeded.channelIds.general,
-                  seeded.channelIds.design,
-                  seeded.channelIds.launch,
-                ] as const,
-                target: { _tag: "existing" as const, teamId: foreignTeam.id },
-              },
-            ],
+            groups: args.groups.map((group) =>
+              group.groupId === seeded.proposedGroupId
+                ? group
+                : { ...group, target: { _tag: "existing" as const, teamId: foreignTeam.id } },
+            ),
           },
           ctx: austinContext,
         }).pipe(Effect.exit);
@@ -513,4 +788,111 @@ describe("[zero.client] slackImport.confirmCircles", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+
+  it.effect(
+    "confirms 905 channels across 200 groups without creating circles",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const { importId, groups } = yield* seedScaleImport;
+        const workspaceCircles = yield* db.team.count({ where: { orgId: REINTERSECT_ORG_ID } });
+
+        const result = yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: {
+            importId,
+            createdAt: Date.UTC(2026, 8, 24),
+            groups: Array.map(groups, ({ groupId, position, channelIds }) => ({
+              groupId,
+              name: `Circle ${position}`,
+              emoji: "🧭",
+              channelIds,
+              target:
+                position === 0
+                  ? { _tag: "existing" as const, teamId: ALL_HANDS_TEAM_ID }
+                  : {
+                      _tag: "create" as const,
+                      slug: `circle-${position}`,
+                      visibility: "private" as const,
+                    },
+            })),
+            folds: [],
+            skippedChannelIds: [],
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* db.slackImportChannel.count({ where: { importId, decision: "merge" } })).toBe(
+          SCALE_CHANNELS,
+        );
+        expect(
+          yield* db.slackImportGroup.count({
+            where: { importId, confirmed: true, createSlug: { not: null } },
+          }),
+        ).toBe(SLACK_IMPORT_GROUPS_MAX - 1);
+        expect(yield* db.team.count({ where: { orgId: REINTERSECT_ORG_ID } })).toBe(
+          workspaceCircles,
+        );
+        expect(yield* db.slackImport.findUniqueOrThrow({ where: { id: importId } })).toMatchObject({
+          circlesStatus: "queued",
+          circlesConfirmedByMemberId: AUSTIN_MEMBER_ID,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("provenInactive", () => {
+  const activityWindow = { nowMs: CONFIRMED_AT, windowDays: WINDOW_DAYS };
+  const noEvidence = {
+    activeDaysInWindow: null,
+    recentMessageCount: null,
+    activityCoveredSince: null,
+  };
+
+  it("trusts a complete export window over search evidence", () => {
+    expect(provenInactive({ ...noEvidence, activeDaysInWindow: 0 }, activityWindow)).toBe(true);
+    expect(
+      provenInactive(
+        {
+          activeDaysInWindow: 3,
+          recentMessageCount: 0,
+          activityCoveredSince: BEFORE_WINDOW.getTime(),
+        },
+        activityWindow,
+      ),
+    ).toBe(false);
+  });
+
+  it("needs search coverage that reaches the start of the window with no messages", () => {
+    const silent = { ...noEvidence, recentMessageCount: 0 };
+
+    expect(
+      provenInactive({ ...silent, activityCoveredSince: BEFORE_WINDOW.getTime() }, activityWindow),
+    ).toBe(true);
+    expect(
+      provenInactive({ ...silent, activityCoveredSince: WINDOW_START.getTime() }, activityWindow),
+    ).toBe(true);
+    expect(
+      provenInactive(
+        { ...silent, activityCoveredSince: WINDOW_START.getTime() + 1 },
+        activityWindow,
+      ),
+    ).toBe(false);
+    expect(provenInactive(silent, activityWindow)).toBe(false);
+    expect(
+      provenInactive(
+        { ...noEvidence, recentMessageCount: 1, activityCoveredSince: BEFORE_WINDOW.getTime() },
+        activityWindow,
+      ),
+    ).toBe(false);
+    expect(
+      provenInactive(
+        { ...noEvidence, activityCoveredSince: BEFORE_WINDOW.getTime() },
+        activityWindow,
+      ),
+    ).toBe(false);
+    expect(provenInactive(noEvidence, activityWindow)).toBe(false);
+  });
 });

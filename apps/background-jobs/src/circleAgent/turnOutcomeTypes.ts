@@ -32,6 +32,7 @@ export type CircleAgentTurnEnding = Data.TaggedEnum<{
   ModelFailed: { readonly reason: "model_failed" | "model_timeout" };
   ModelUnavailable: { readonly reason: "none" | "stale" };
   Paused: Record.ReadonlyRecord<never, never>;
+  ThreadBusy: Record.ReadonlyRecord<never, never>;
   Recovered: Record.ReadonlyRecord<never, never>;
   Moved: { readonly chatId: string };
 }>;

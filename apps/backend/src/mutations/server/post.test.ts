@@ -713,7 +713,7 @@ describe("[zero.server] post.create", () => {
               repliesToId: null,
             },
             idempotencyKey: `circle-agent-post-${TEST_POST_ID}`,
-            options: { attempts: 2, backoff: { type: "exponential", delay: 5000 } },
+            options: { attempts: 2, backoff: { type: "exponential", delay: 5000, jitter: 0.2 } },
           },
         ]);
         expect(created).toMatchObject([

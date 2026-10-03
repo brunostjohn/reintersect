@@ -8,14 +8,13 @@ import { memorySummaryModelMetadata } from "#memory/model";
 const CALL_SUMMARY_TEMPERATURE = 0.2;
 const CALL_SUMMARY_MAX_OUTPUT_TOKENS = 8000;
 
-const withCallSummaryRetry = withModelRetry({
-  timeout: Duration.minutes(3),
-  schedule: makeModelRetrySchedule({
+const withCallSummaryRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: Duration.seconds(2),
     delayCap: Duration.seconds(20),
     totalBudget: Duration.minutes(4),
   }),
-});
+);
 
 export const callSummaryModel = Config.option(Config.string("AI_CALL_SUMMARY_MODEL")).pipe(
   Effect.flatMap(

@@ -5,7 +5,6 @@ import { makeModelRetrySchedule, withModelRetry } from "#ai/modelResilience";
 import {
   SLACK_IMPORT_TITLE_DEFAULT_MODEL,
   SLACK_IMPORT_TITLE_MAX_OUTPUT_TOKENS,
-  SLACK_IMPORT_TITLE_TIMEOUT,
 } from "#slackImport/constants";
 import {
   createTitleVoicePrompt,
@@ -25,14 +24,13 @@ export const voiceTitlesActive = inPlaywright.pipe(
   Effect.orDie,
 );
 
-const withTitleRetry = withModelRetry({
-  timeout: SLACK_IMPORT_TITLE_TIMEOUT,
-  schedule: makeModelRetrySchedule({
+const withTitleRetry = withModelRetry(
+  makeModelRetrySchedule({
     base: "1 second",
     delayCap: "8 seconds",
     totalBudget: "30 seconds",
   }),
-});
+);
 
 export class SlackImportTitleError extends Schema.TaggedError<SlackImportTitleError>()(
   "SlackImportTitleError",

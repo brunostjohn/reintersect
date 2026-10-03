@@ -3,14 +3,30 @@ import { PrismaService } from "@reintersect/database";
 import { MeilisearchTest, MeilisearchTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_TEAM_ID, createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Effect, Layer } from "effect";
-import { indexSlackImportConversations } from "./indexSlackImportConversations";
+import { Array, Cause, Effect, Exit, Layer, Logger } from "effect";
+import {
+  IndexSlackImportConversations,
+  indexSlackImportConversations,
+} from "./indexSlackImportConversations";
 
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   MeilisearchTestLayer,
   S3TestLayer,
 );
+
+interface CapturedLog {
+  readonly level: string;
+  readonly message: unknown;
+}
+
+const captureLogs = (logs: CapturedLog[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      logs.push({ level: logLevel.label, message });
+    }),
+  );
 
 const seed = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -67,6 +83,22 @@ describe("indexSlackImportConversations", () => {
 
       expect((yield* meilisearch.getPosts).added).toEqual([]);
       expect(yield* meilisearch.getWaitedTaskUids).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("only logs the conversations after the final attempt fails", () =>
+    Effect.gen(function* () {
+      const logs: CapturedLog[] = [];
+      const payload = { postIds: ["first-thread-aaaa1111", "second-thread-bbbb2222"] };
+
+      const exit = yield* Effect.exit(
+        (
+          IndexSlackImportConversations.onFinalFailure?.(payload, Cause.die("boom")) ?? Effect.void
+        ).pipe(Effect.provide(captureLogs(logs))),
+      );
+
+      expect(exit).toStrictEqual(Exit.void);
+      expect(logs).toEqual([{ level: "WARN", message: [expect.any(String), payload] }]);
     }).pipe(Effect.provide(testLayer)),
   );
 });

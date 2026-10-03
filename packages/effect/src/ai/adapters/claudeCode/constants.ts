@@ -20,5 +20,3 @@ export const ANTHROPIC_MESSAGES_PATH = "/v1/messages";
 
 export const SESSION_TTL_MIN = Duration.minutes(30);
 export const SESSION_TTL_MAX = Duration.minutes(300);
-export const STREAM_TIMEOUT = Duration.minutes(30);
-export const MESSAGES_TIMEOUT = Duration.seconds(30);

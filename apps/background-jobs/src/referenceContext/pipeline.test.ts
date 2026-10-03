@@ -9,7 +9,6 @@ import { Effect, Layer, Option, Schema } from "effect";
 import {
   ReferenceContextGeneration,
   ReferenceContextGenerationError,
-  ReferenceContextTimeoutError,
 } from "#referenceContext/generate";
 import { decideReferenceContext } from "#referenceContext/pipeline";
 
@@ -96,10 +95,7 @@ const written = (overrides: Partial<ReferenceContextOutput>): ReferenceContextOu
   ...overrides,
 });
 
-type Answer = Effect.Effect<
-  ReferenceContextOutput,
-  ReferenceContextGenerationError | ReferenceContextTimeoutError
->;
+type Answer = Effect.Effect<ReferenceContextOutput, ReferenceContextGenerationError>;
 
 const stubGeneration = (answer: Answer) =>
   Layer.succeed(
@@ -246,19 +242,6 @@ describe("decideReferenceContext", () => {
 
       expect(outcome).toMatchObject({ status: "ready", memoryKey: null });
     }).pipe(Effect.provide(stubGeneration(Effect.succeed(written({ memoryKey: "m9" }))))),
-  );
-
-  it.effect("surfaces a timeout as a failed outcome for the job to retry", () =>
-    Effect.gen(function* () {
-      const outcome = yield* decideReferenceContext(WEB_INPUT);
-
-      expect(outcome).toMatchObject({
-        status: "failed",
-        reason: "timeout",
-        decidedBy: "model",
-        wire: null,
-      });
-    }).pipe(Effect.provide(stubGeneration(Effect.fail(new ReferenceContextTimeoutError())))),
   );
 
   it.effect("surfaces a model failure as a failed generation", () =>

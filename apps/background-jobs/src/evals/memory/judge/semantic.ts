@@ -1,7 +1,7 @@
 import type { GenerationObservability } from "#ai/generationObservability";
 import type { MemoryJudgePayloadOptions } from "#evals/memory/judge/payload";
 import type { MemoryEvalUsage } from "#evals/memory/runs/usage";
-import { Array, Config, Duration, Effect, Either, Option, Ref } from "effect";
+import { Array, Config, Effect, Either, Option, Ref } from "effect";
 import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
 import { withModelRetry } from "#ai/modelResilience";
 import { memoryJudgeIssues } from "#evals/memory/judge/gold";
@@ -24,7 +24,6 @@ import { memoryExtractionModelMetadata } from "#memory/model";
 
 export const MEMORY_JUDGE_PROMPT_VERSION = "2026-09-15.1";
 
-const JUDGE_TIMEOUT = Duration.minutes(2);
 const JUDGE_MAX_OUTPUT_TOKENS = 8000;
 
 const judgeModel = Config.option(Config.string("AI_MEMORY_JUDGE_MODEL"));
@@ -89,7 +88,7 @@ ${JSON.stringify(memoryJudgePayload({ fixture, produced }))}`;
         ),
       ),
       Effect.retry(MEMORY_EVAL_MALFORMED_OUTPUT_RETRY),
-      withModelRetry({ timeout: JUDGE_TIMEOUT, schedule: MEMORY_EVAL_MODEL_RETRY }),
+      withModelRetry(MEMORY_EVAL_MODEL_RETRY),
     );
   const attemptMatch = (prompt: string) =>
     generateMatch(prompt).pipe(

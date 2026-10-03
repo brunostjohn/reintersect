@@ -20,7 +20,6 @@ import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
 import { makeModelRetrySchedule, withModelRetry } from "#ai/modelResilience";
 import { modelResponseUsage } from "#decisions/modelUsage";
 
-const DECISION_MODEL_TIMEOUT = Duration.minutes(3);
 const DECISION_MODEL_RETRY_DELAY_CAP = Duration.seconds(20);
 const DECISION_MODEL_RETRY_TOTAL_BUDGET = Duration.minutes(6);
 export const DECISION_MODEL_RETRY_POLICY_VERSION = "2026-08-20.1";
@@ -31,10 +30,7 @@ export const DECISION_MODEL_RETRY = makeModelRetrySchedule({
   totalBudget: DECISION_MODEL_RETRY_TOTAL_BUDGET,
 });
 
-const withDecisionModelRetry = withModelRetry({
-  timeout: DECISION_MODEL_TIMEOUT,
-  schedule: DECISION_MODEL_RETRY,
-});
+const withDecisionModelRetry = withModelRetry(DECISION_MODEL_RETRY);
 
 const extractionModel = Config.string("AI_DECISION_EXTRACTION_MODEL").pipe(
   Config.withDefault("openai/gpt-5.6-luna"),

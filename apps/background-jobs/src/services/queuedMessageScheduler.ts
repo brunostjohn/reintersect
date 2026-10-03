@@ -144,7 +144,7 @@ export const QueuedMessageSchedulerLive = Layer.effect(
       if (Option.isSome(compaction)) {
         yield* scheduleDrainJob(
           conversationId,
-          `compaction-${compaction.value.systemEventId}`,
+          `compaction-${compaction.value.systemEventId}-${compaction.value.heartbeatAtMs}`,
           Duration.millis(compaction.value.staleInMs),
         );
 

@@ -13,7 +13,7 @@ import { Array, Effect, Layer } from "effect";
 import { beforeEach, vi } from "vitest";
 import { ensureAgentActor } from "./actor";
 import { runCircleAgentCheckBack } from "./checkBack";
-import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
+import { CircleAgentCheckBackScheduling, circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { runCircleAgentCheckBackTurn } from "./turn";
 import { CircleAgentWrites } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
@@ -26,6 +26,7 @@ const MockedTurnLive = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   Layer.succeed(CircleAgentTurnSteps, {} as never),
   Layer.succeed(CircleAgentWrites, {} as never),
+  Layer.succeed(CircleAgentCheckBackScheduling, {} as never),
   Layer.succeed(RedisClientService, {} as never),
 );
 
@@ -113,7 +114,7 @@ describe("runCircleAgentCheckBack", () => {
     () =>
       Effect.gen(function* () {
         vi.mocked(runCircleAgentCheckBackTurn).mockImplementation(
-          () => answeredTurn.pipe(Effect.asVoid) as never,
+          () => answeredTurn.pipe(Effect.as("settled")) as never,
         );
 
         yield* seedCheckBack("pending", true);
@@ -126,6 +127,26 @@ describe("runCircleAgentCheckBack", () => {
         expect(row.status).toBe("done");
         expect(row.firedAt).toBeInstanceOf(Date);
         expect(fired).toMatchObject([{ properties: { nudged: true } }]);
+      }).pipe(Effect.provide(MockedTurnLive)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "leaves the check back pending while its turn waits for a busy thread",
+    () =>
+      Effect.gen(function* () {
+        vi.mocked(runCircleAgentCheckBackTurn).mockImplementation(
+          () => Effect.succeed("waiting") as never,
+        );
+
+        yield* seedCheckBack("pending", true);
+        yield* runCircleAgentCheckBack({ checkBackId: CHECK_BACK_ID });
+
+        const row = yield* checkBackStatus;
+
+        expect(row.status).toBe("pending");
+        expect(row.firedAt).toBeNull();
+        expect(yield* firedEvents).toEqual([]);
       }).pipe(Effect.provide(MockedTurnLive)),
     TEST_TIMEOUT,
   );

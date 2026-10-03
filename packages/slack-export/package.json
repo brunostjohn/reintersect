@@ -32,6 +32,10 @@
       "types": "./src/emojiNames.ts",
       "default": "./src/emojiNames.ts"
     },
+    "./grouping": {
+      "types": "./src/grouping/index.ts",
+      "default": "./src/grouping/index.ts"
+    },
     "./integrations": {
       "types": "./src/integrations.ts",
       "default": "./src/integrations.ts"
@@ -51,6 +55,8 @@
   "dependencies": {
     "@emoji-mart/data": "catalog:",
     "@reintersect/tiptap": "workspace:*",
+    "ngraph.graph": "catalog:",
+    "ngraph.leiden": "catalog:",
     "yauzl": "catalog:"
   },
   "devDependencies": {

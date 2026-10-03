@@ -1,6 +1,9 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { shortId } from "$e2e/fixtures/shortId";
 import { fillEditor } from "$e2e/fixtures/tiptap";
+
+const ROW_ACTION_ATTEMPT_TIMEOUT_MS = 5000;
+const ROW_ACTION_RETRY_TIMEOUT_MS = 30_000;
 
 /** Locates a top-level reply card by its text content. */
 const locateReply = (page: Page, text: string) =>
@@ -9,6 +12,34 @@ const locateReply = (page: Page, text: string) =>
 /** Locates a sub-reply element by its text content. */
 const locateSubreply = (page: Page, text: string) =>
   page.locator('[id*="-subreply-"]').filter({ hasText: text }).first();
+
+interface RowActionOptions {
+  page: Page;
+  row: Locator;
+  action: Locator;
+}
+
+const hoverRowAndClick = async ({ page, row, action }: RowActionOptions) => {
+  await page.mouse.move(0, 0);
+  await row.hover({ timeout: ROW_ACTION_ATTEMPT_TIMEOUT_MS });
+  await action.click({ timeout: ROW_ACTION_ATTEMPT_TIMEOUT_MS });
+};
+
+const deleteOwnReply = async (page: Page, row: Locator) => {
+  const moreOptions = row.getByTestId("replyMoreOptions");
+  const deleteItem = page.getByRole("menuitem", { name: "Delete reply" });
+
+  await expect(async () => {
+    if (await deleteItem.isHidden()) await hoverRowAndClick({ page, row, action: moreOptions });
+
+    await expect(deleteItem).toBeVisible({ timeout: ROW_ACTION_ATTEMPT_TIMEOUT_MS });
+  }).toPass({ timeout: ROW_ACTION_RETRY_TIMEOUT_MS });
+
+  await deleteItem.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete my reply" }).click();
+
+  await expect(row).not.toBeVisible();
+};
 
 /**
  * Creates a top-level comment on the currently open post page.
@@ -42,21 +73,7 @@ export const makeComment = async ({
   const reply = locateReply(page, content);
   await expect(reply).toBeVisible();
 
-  const deleteComment = async () => {
-    const target = locateReply(page, content);
-    await target.hover();
-
-    const ellipsis = target.getByTestId("replyMoreOptions");
-    await expect(ellipsis).toBeVisible();
-    await ellipsis.click();
-
-    await page.getByRole("menuitem", { name: "Delete reply" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete my reply" }).click();
-
-    await expect(target).not.toBeVisible();
-  };
-
-  return { content, deleteComment };
+  return { content, deleteComment: () => deleteOwnReply(page, locateReply(page, content)) };
 };
 
 interface MakeThreadReplyOptions {
@@ -79,16 +96,15 @@ export const makeThreadReply = async ({
   const content = rawContent ?? `E2E thread reply ${shortId()}`;
 
   const parentReply = locateReply(page, parentCommentText);
-
-  await expect(parentReply).toBeVisible();
-  await parentReply.hover();
-
   const replyButton = parentReply
     .getByRole("button")
     .filter({ has: page.locator(".lucide-reply") })
     .first();
-  await expect(replyButton).toBeVisible();
-  await replyButton.click();
+
+  await expect(parentReply).toBeVisible();
+  await expect(() => hoverRowAndClick({ page, row: parentReply, action: replyButton })).toPass({
+    timeout: ROW_ACTION_RETRY_TIMEOUT_MS,
+  });
 
   const threadComposer = page.getByTestId("post-floating-composer");
   await fillEditor({ locator: threadComposer, text: content });
@@ -100,19 +116,5 @@ export const makeThreadReply = async ({
   const subreply = locateSubreply(page, content);
   await expect(subreply).toBeVisible();
 
-  const deleteReply = async () => {
-    const target = locateSubreply(page, content);
-    await target.hover();
-
-    const ellipsis = target.getByTestId("replyMoreOptions");
-    await expect(ellipsis).toBeVisible();
-    await ellipsis.click();
-
-    await page.getByRole("menuitem", { name: "Delete reply" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete my reply" }).click();
-
-    await expect(target).not.toBeVisible();
-  };
-
-  return { content, deleteReply };
+  return { content, deleteReply: () => deleteOwnReply(page, locateSubreply(page, content)) };
 };

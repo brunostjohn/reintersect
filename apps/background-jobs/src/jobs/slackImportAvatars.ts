@@ -9,4 +9,6 @@ export const SlackImportAvatars = createJob({
   run: Effect.fn("SlackImportAvatarsJob.run")(function* ({ importId }) {
     yield* importSlackAvatars(importId);
   }),
+  onFinalFailure: ({ importId }: { importId: string }) =>
+    Effect.logWarning("Slack profile picture import exhausted its attempts", { importId }),
 });

@@ -27,7 +27,7 @@ import {
 import { REFERENCE_CONTEXT_PROMPT_VERSION } from "#referenceContext/contextualisePrompt";
 import {
   ReferenceContextGeneration,
-  ReferenceContextTimeoutError,
+  ReferenceContextGenerationError,
 } from "#referenceContext/generate";
 
 vi.mock("#memory/flag", async (importOriginal) => {
@@ -75,7 +75,7 @@ const written = (overrides: Partial<ReferenceContextOutput> = {}): ReferenceCont
 
 interface ModelStub {
   calls: number;
-  answer: Effect.Effect<ReferenceContextOutput, ReferenceContextTimeoutError>;
+  answer: Effect.Effect<ReferenceContextOutput, ReferenceContextGenerationError>;
 }
 
 const generationLayer = (stub: ModelStub) =>
@@ -392,11 +392,14 @@ describe("WriteReferenceContext", () => {
   );
 
   it.effect(
-    "hands a timeout to BullMQ and marks the row failed once retries run out",
+    "hands a generation failure to BullMQ and marks the row failed once retries run out",
     () => {
-      const stub: ModelStub = { calls: 0, answer: Effect.fail(new ReferenceContextTimeoutError()) };
+      const stub: ModelStub = {
+        calls: 0,
+        answer: Effect.fail(new ReferenceContextGenerationError()),
+      };
       const failure = new ReferenceContextGenerationFailedError({
-        failure: "timeout",
+        failure: "generation",
         kind: "web_page",
         memberId: BRUNO_MEMBER_ID,
         organizationId: REINTERSECT_ORG_ID,
@@ -417,11 +420,11 @@ describe("WriteReferenceContext", () => {
             failure: "failure" in error ? error.failure : null,
           })),
         ).toStrictEqual(
-          Option.some({ _tag: "ReferenceContextGenerationFailedError", failure: "timeout" }),
+          Option.some({ _tag: "ReferenceContextGenerationFailedError", failure: "generation" }),
         );
         expect(yield* storedRow).toMatchObject({
           status: "failed",
-          reason: "timeout",
+          reason: "generation",
           attempts: 1,
           recordRevision: CURRENT_REVISION,
           line: null,
@@ -430,13 +433,13 @@ describe("WriteReferenceContext", () => {
 
         yield* WriteReferenceContext.onFinalFailure?.(PAYLOAD, Cause.fail(failure)) ?? Effect.void;
 
-        expect(yield* storedRow).toMatchObject({ status: "failed", reason: "timeout" });
+        expect(yield* storedRow).toMatchObject({ status: "failed", reason: "generation" });
         expect(
           (yield* capturedContextEvents).map(({ event, properties }) => ({ event, properties })),
         ).toEqual([
           {
             event: "reference_context_failed",
-            properties: expect.objectContaining({ provider: "web", failure: "timeout" }),
+            properties: expect.objectContaining({ provider: "web", failure: "generation" }),
           },
         ]);
       }).pipe(Effect.provide(testLayer(stub)));

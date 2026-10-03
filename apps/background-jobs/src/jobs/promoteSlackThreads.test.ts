@@ -1,6 +1,7 @@
 import type { ScheduleSlackImportMemoryOptions } from "#memory/scheduling";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
+import { type PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { PosthogTest } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
@@ -9,7 +10,7 @@ import {
   createAllDbsLayer,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Option, Ref } from "effect";
+import { Array, Cause, Effect, Exit, Layer, Logger, Option, Ref } from "effect";
 import { PromoteSlackThreads } from "#jobs/promoteSlackThreads";
 import { MemoryScheduling } from "#memory/scheduling";
 import { PROMOTION_THREADS_PER_JOB } from "#slackImport/constants";
@@ -30,11 +31,65 @@ const MemorySchedulingRecorder = Layer.succeed(MemoryScheduling, {
     }),
 });
 
-const testLayer = Layer.mergeAll(
-  createAllDbsLayer({ seed: true }),
-  SlackImportSchedulingTest,
-  MemorySchedulingRecorder,
-);
+const POISONED_PARENT_ID = "sam_threadParent_03";
+
+const UNREADABLE_ROW = new Error("Unreadable archive row");
+
+const dbsLayer = createAllDbsLayer({ seed: true });
+
+const testLayer = Layer.mergeAll(dbsLayer, SlackImportSchedulingTest, MemorySchedulingRecorder);
+
+interface FailingThreadOptions {
+  readonly failure: Error;
+  readonly operation: "findMany" | "count";
+  readonly times?: number;
+}
+
+const poisonedAttempts: string[] = [];
+
+const failingThreadLayer = ({
+  failure,
+  operation,
+  times = Number.POSITIVE_INFINITY,
+}: FailingThreadOptions) => {
+  const failFor = <A>(name: FailingThreadOptions["operation"], args: unknown, run: () => A) => {
+    if (name !== operation || !JSON.stringify(args).includes(POISONED_PARENT_ID)) return run();
+
+    poisonedAttempts.push(name);
+
+    return poisonedAttempts.length > times ? run() : Promise.reject(failure);
+  };
+
+  return Layer.merge(
+    testLayer,
+    Layer.fresh(PrismaService.Default).pipe(
+      Layer.provide(
+        Layer.effect(
+          PrismaClientService,
+          Effect.map(
+            PrismaClientService,
+            (client) =>
+              client.$extends({
+                query: {
+                  slackArchiveMessage: {
+                    findMany: ({ args, query }) => failFor("findMany", args, () => query(args)),
+                    count: ({ args, query }) => failFor("count", args, () => query(args)),
+                  },
+                },
+              }) as unknown as PrismaClient,
+          ),
+        ),
+      ),
+      Layer.provide(dbsLayer),
+    ),
+  );
+};
+
+const prismaFailure = (code: string) =>
+  new Prisma.PrismaClientKnownRequestError(`Prisma failed with ${code}`, {
+    code,
+    clientVersion: "test",
+  });
 
 const archiveMessage = (index: number, kind: "threadParent" | "threadReply") => {
   const parentTs = `${BASE_SECONDS + index * 100}.000100`;
@@ -96,6 +151,19 @@ const seed = Effect.gen(function* () {
 const calls = Effect.flatMap(SlackImportSchedulingRecorder, (recorder) =>
   Ref.getAndSet(recorder, []),
 );
+
+interface CapturedLog {
+  readonly level: string;
+  readonly message: unknown;
+}
+
+const captureLogs = (logs: CapturedLog[]) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      logs.push({ level: logLevel.label, message });
+    }),
+  );
 
 describe("PromoteSlackThreads", () => {
   it.effect("promotes a slice, chains the next one and finishes the import once", () =>
@@ -367,5 +435,188 @@ describe("PromoteSlackThreads", () => {
       expect(posts).toBe(0);
       expect(yield* calls).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("logs a final failure and leaves the chain for the stall sweep", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const logs: CapturedLog[] = [];
+      const payload = {
+        importId: IMPORT_ID,
+        teamId: BRUNO_TEAM_ID,
+        afterId: "sam_threadParent_25",
+      };
+
+      yield* seed;
+      const exit = yield* Effect.exit(
+        (
+          PromoteSlackThreads.onFinalFailure?.(payload, Cause.die("Transaction already closed")) ??
+          Effect.void
+        ).pipe(Effect.provide(captureLogs(logs))),
+      );
+      const imported = yield* db.slackImport.findUniqueOrThrow({
+        where: { id: IMPORT_ID },
+        include: { groups: true },
+      });
+
+      expect(exit).toStrictEqual(Exit.void);
+      expect(logs).toEqual([{ level: "WARN", message: [expect.any(String), payload] }]);
+      expect(imported).toMatchObject({ status: "active", failedStage: null, failureCode: null });
+      expect(imported.groups[0]?.promotionCompletedAt).toBeNull();
+      expect(yield* calls).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.live("retries a thread whose transaction keeps timing out, then finishes without it", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const logs: CapturedLog[] = [];
+
+      poisonedAttempts.length = 0;
+      yield* seed;
+      yield* PromoteSlackThreads.run(
+        { importId: IMPORT_ID, teamId: BRUNO_TEAM_ID },
+        Option.none(),
+      ).pipe(Effect.provide(captureLogs(logs)));
+      const first = yield* calls;
+      const cursor = first.find((call) => call.job === "promote");
+
+      yield* PromoteSlackThreads.run(
+        {
+          importId: IMPORT_ID,
+          teamId: BRUNO_TEAM_ID,
+          afterCreatedAt: cursor?.job === "promote" ? cursor.afterCreatedAt : undefined,
+          afterId: cursor?.job === "promote" ? cursor.afterId : undefined,
+        },
+        Option.none(),
+      );
+      const second = yield* calls;
+
+      const imported = yield* db.slackImport.findUniqueOrThrow({
+        where: { id: IMPORT_ID },
+        include: { groups: true },
+      });
+      const poisoned = yield* db.slackArchiveMessage.findUniqueOrThrow({
+        where: { id: POISONED_PARENT_ID },
+      });
+
+      expect(poisonedAttempts).toEqual(["count", "count", "count"]);
+      expect(cursor).toMatchObject({ job: "promote", afterId: "sam_threadParent_25" });
+      expect(
+        Array.filterMap(first, (call) =>
+          call.job === "indexConversations" ? Option.some(call.postIds.length) : Option.none(),
+        ),
+      ).toEqual([PROMOTION_THREADS_PER_JOB - 1]);
+      expect(Array.map(second, ({ job }) => job)).toContain("finalize");
+      expect(imported.conversationsPromoted).toBe(THREAD_COUNT - 1);
+      expect(imported.groups[0]?.promotionCompletedAt).not.toBeNull();
+      expect(poisoned).toMatchObject({ promotedAt: null, postId: null });
+      expect(Array.filter(logs, ({ level }) => level === "ERROR" || level === "WARN")).toEqual([
+        {
+          level: "WARN",
+          message: [
+            expect.any(String),
+            {
+              importId: IMPORT_ID,
+              teamId: BRUNO_TEAM_ID,
+              parentId: POISONED_PARENT_ID,
+              failures: ["P2028"],
+            },
+          ],
+        },
+      ]);
+    }).pipe(
+      Effect.provide(failingThreadLayer({ failure: prismaFailure("P2028"), operation: "count" })),
+    ),
+  );
+
+  it.live("promotes a thread once its lock conflict clears on a retry", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      poisonedAttempts.length = 0;
+      yield* seed;
+      yield* PromoteSlackThreads.run({ importId: IMPORT_ID, teamId: BRUNO_TEAM_ID }, Option.none());
+
+      const parent = yield* db.slackArchiveMessage.findUniqueOrThrow({
+        where: { id: POISONED_PARENT_ID },
+      });
+
+      expect(poisonedAttempts).toEqual(["count", "count"]);
+      expect(parent.postId).not.toBeNull();
+    }).pipe(
+      Effect.provide(
+        failingThreadLayer({ failure: prismaFailure("P2034"), operation: "count", times: 1 }),
+      ),
+    ),
+  );
+
+  it.effect("fails the slice on a connection pool timeout so the job retry handles it", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const logs: CapturedLog[] = [];
+
+      poisonedAttempts.length = 0;
+      yield* seed;
+      const exit = yield* Effect.exit(
+        PromoteSlackThreads.run({ importId: IMPORT_ID, teamId: BRUNO_TEAM_ID }, Option.none()),
+      ).pipe(Effect.provide(captureLogs(logs)));
+      const promoted = yield* db.slackArchiveMessage.count({
+        where: { importId: IMPORT_ID, kind: "threadParent", promotedAt: { not: null } },
+      });
+
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+        _tag: "PrismaConnectionError",
+      });
+      expect(poisonedAttempts).toEqual(["findMany"]);
+      expect(promoted).toBe(2);
+      expect(Array.filter(logs, ({ level }) => level === "ERROR" || level === "WARN")).toEqual([]);
+      expect(yield* calls).toEqual([]);
+    }).pipe(
+      Effect.provide(
+        failingThreadLayer({ failure: prismaFailure("P2024"), operation: "findMany" }),
+      ),
+    ),
+  );
+
+  it.effect("fails the slice loudly when a thread hits a defect", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const logs: CapturedLog[] = [];
+
+      poisonedAttempts.length = 0;
+      yield* seed;
+      const exit = yield* Effect.exit(
+        PromoteSlackThreads.run({ importId: IMPORT_ID, teamId: BRUNO_TEAM_ID }, Option.none()),
+      ).pipe(Effect.provide(captureLogs(logs)));
+      const poisoned = yield* db.slackArchiveMessage.findUniqueOrThrow({
+        where: { id: POISONED_PARENT_ID },
+      });
+
+      expect(Exit.isFailure(exit) && Cause.isDie(exit.cause)).toBe(true);
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+        message: UNREADABLE_ROW.message,
+      });
+      expect(poisoned).toMatchObject({ promotedAt: null, postId: null });
+      expect(Array.filter(logs, ({ level }) => level === "ERROR" || level === "WARN")).toEqual([
+        {
+          level: "ERROR",
+          message: [
+            expect.any(String),
+            {
+              importId: IMPORT_ID,
+              teamId: BRUNO_TEAM_ID,
+              parentId: POISONED_PARENT_ID,
+              failures: ["defect"],
+            },
+          ],
+        },
+      ]);
+      expect(yield* calls).toEqual([]);
+    }).pipe(Effect.provide(failingThreadLayer({ failure: UNREADABLE_ROW, operation: "findMany" }))),
   );
 });

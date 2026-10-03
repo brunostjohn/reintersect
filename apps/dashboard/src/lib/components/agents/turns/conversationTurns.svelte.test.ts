@@ -127,6 +127,7 @@ const compactionEvent = (sortPath: string): AgentEventRow => ({
     kind: "compaction",
     actorId: null,
     createdAt: 1,
+    updatedAt: 1,
     data: { status: "done", summary: "Summary", durationMs: 5400 },
   },
 });
