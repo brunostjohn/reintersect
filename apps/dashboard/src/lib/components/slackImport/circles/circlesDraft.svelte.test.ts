@@ -805,6 +805,17 @@ describe("CirclesDraft evidence", () => {
     expect(draft.review.evidenceFor("missing")).toEqual({ kind: "none" });
   });
 
+  it("says a channel alone in its circle becomes its own circle", () => {
+    const { draft } = mount();
+
+    expect(channelsIn(draft, "group-design")).toEqual(["design"]);
+    expect(draft.review.evidenceFor("design")).toEqual({ kind: "ownCircle" });
+
+    draft.placeInto(["eng"], "group-design");
+
+    expect(draft.review.evidenceFor("design")).toEqual({ kind: "none" });
+  });
+
   it("explains channels left in Slack from their evidence", () => {
     const { draft } = mount(
       source([

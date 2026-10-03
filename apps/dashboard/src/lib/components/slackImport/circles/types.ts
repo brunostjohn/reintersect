@@ -148,6 +148,7 @@ export type PlacedEvidence =
       readonly circleKey: string;
     }
   | { readonly kind: "namePrefix"; readonly prefix: string }
+  | { readonly kind: "ownCircle" }
   | { readonly kind: "none" };
 
 export type SkippedEvidence =

@@ -235,6 +235,7 @@
   "slack_import_evidence_shared_people": "{total, plural, one {Shares {shared, number} of {total, number} person with {circle}} other {Shares {shared, number} of {total, number} people with {circle}}}",
   "slack_import_evidence_name_prefix": "Named like {prefix}",
   "slack_import_evidence_best_fit": "Closest match among your circles",
+  "slack_import_evidence_own_circle": "Becomes its own circle",
   "slack_import_evidence_apps_none": "Messages from apps",
   "slack_import_evidence_apps_one": "Messages from {first}",
   "slack_import_evidence_apps_two": "Messages from {first} and {second}",

@@ -35,6 +35,7 @@ export const evidenceLine = (evidence: ChannelEvidence, circleName: (key: string
         m.slack_import_evidence_shared_people({ shared, total, circle: circleName(circleKey) }),
       namePrefix: ({ prefix }) =>
         m.slack_import_evidence_name_prefix({ prefix: prefixLabel(prefix) }),
+      ownCircle: () => m.slack_import_evidence_own_circle(),
       none: () => m.slack_import_evidence_best_fit(),
       apps: ({ names }) => appsLine(names),
       people: () => m.slack_import_evidence_people(),
