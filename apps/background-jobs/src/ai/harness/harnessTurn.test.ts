@@ -20,6 +20,7 @@ import {
   UserModelCredentialsProvider,
   VercelSandboxOperationFailedError,
 } from "@reintersect/effect/services";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { agentRecallTokenHash } from "@reintersect/effect/utils";
 import { Deferred, Duration, Effect, Fiber, Layer, Option, Record, TestClock } from "effect";
 import { vi } from "vitest";
@@ -27,9 +28,11 @@ import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { HarnessBackupSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import { GithubCoding } from "#services/githubCoding";
 import { HarnessSessionBackup } from "#services/harnessSessionBackup";
 import { HarnessSessions } from "#services/harnessSessions";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
+import { githubPlaceholder } from "./harnessGithubAccess";
 import { recallEnvironment } from "./harnessRecallBroker";
 import { openHarnessTurn } from "./harnessTurn";
 
@@ -72,6 +75,9 @@ const BOUND_ACCOUNT = {
 const NEW_PLACEHOLDER = `aisdkhc_${"n".repeat(43)}`;
 const STORED_PLACEHOLDER = `aisdkhc_${"s".repeat(43)}`;
 const RECALL_ENVIRONMENT = recallEnvironment("harness-session-1");
+const GITHUB_TOKEN = "real-github-token";
+const GITHUB_PLACEHOLDER = githubPlaceholder("harness-session-1");
+const GITHUB_ENVIRONMENT = { GH_TOKEN: GITHUB_PLACEHOLDER, GITHUB_TOKEN: GITHUB_PLACEHOLDER };
 const TOOL_SPECS: HarnessToolSpecsPayload = [
   { name: "SearchReintersect", description: "Search the workspace.", inputSchema: {} },
 ];
@@ -158,6 +164,13 @@ interface FixtureOptions {
   readonly detachFails?: boolean;
   readonly clearFails?: boolean;
   readonly values?: Readonly<Record<string, string>>;
+  readonly githubToken?: string | null;
+  readonly repositoryIds?: ReadonlyArray<string>;
+}
+
+interface MintRequest {
+  readonly orgId: string;
+  readonly repositoryIds: ReadonlyArray<string>;
 }
 
 const rejects = (message: string) => () => Promise.reject(new Error(message));
@@ -174,6 +187,7 @@ const fixture = (options: FixtureOptions = {}) => {
   const added: Array<ReadonlyArray<HarnessV1RequestTransformation>> = [];
   const issued: Array<IssueHarnessRecallTokenOptions> = [];
   const revoked: Array<string> = [];
+  const minted: Array<MintRequest> = [];
   const row = options.row === undefined ? null : options.row;
   const values = options.values ?? { DATABASE_URL: "postgres://secret-database" };
 
@@ -267,7 +281,7 @@ const fixture = (options: FixtureOptions = {}) => {
     extendTimeout: () => Effect.sync(() => calls.push("extendTimeout")),
   } as unknown as VercelSandboxInstance;
 
-  const lease = { wrapper } as unknown as CodingSandboxLease;
+  const lease = { wrapper, row: { id: "sandbox-1" } } as unknown as CodingSandboxLease;
 
   const layer = Layer.mergeAll(
     Layer.succeed(PosthogService, {
@@ -362,8 +376,33 @@ const fixture = (options: FixtureOptions = {}) => {
       memberAgentConversationCodingSandbox: {
         upsert: () => Effect.sync(() => calls.push("touchTurn")),
       },
+      memberAgentConversationCodingRepository: {
+        findMany: () =>
+          Effect.sync(() => {
+            calls.push("openedRepositories");
+
+            return (options.repositoryIds ?? []).map((githubRepositoryId) => ({
+              githubRepositoryId,
+            }));
+          }),
+      },
     } as unknown as PrismaService),
+    Layer.succeed(GithubCoding, {
+      sandboxCredential: (request: MintRequest) =>
+        Effect.sync(() => {
+          calls.push("githubCredential");
+          minted.push(request);
+
+          return options.githubToken === null
+            ? Option.none()
+            : Option.some({
+                accessToken: options.githubToken ?? GITHUB_TOKEN,
+                expiresAt: new Date(0),
+              });
+        }),
+    } as unknown as GithubCoding),
     HarnessBackupSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),
+    RedisTestLayer,
   );
 
   return {
@@ -376,6 +415,7 @@ const fixture = (options: FixtureOptions = {}) => {
     environments,
     issued,
     layer,
+    minted,
     revoked,
     saved,
     started,
@@ -441,6 +481,9 @@ describe("openHarnessTurn", () => {
         "createSession",
         "installedTransformations",
         "issueRecallToken",
+        "addRequestTransformations",
+        "openedRepositories",
+        "githubCredential",
         "addRequestTransformations",
       ]);
       expect(test.created).toStrictEqual([
@@ -535,6 +578,7 @@ describe("openHarnessTurn", () => {
           DATABASE_URL: "postgres://secret-database",
           GREETING: "hello",
           CODEX_HOME: "/reintersect/.reintersect-harness/codex",
+          ...GITHUB_ENVIRONMENT,
           ...RECALL_ENVIRONMENT,
         },
       ]);
@@ -559,6 +603,7 @@ describe("openHarnessTurn", () => {
         {
           GREETING: "hello",
           CLAUDE_CONFIG_DIR: "/reintersect/.reintersect-harness/claudeCode",
+          ...GITHUB_ENVIRONMENT,
           ...RECALL_ENVIRONMENT,
         },
       ]);
@@ -575,6 +620,7 @@ describe("openHarnessTurn", () => {
         {
           DATABASE_URL: "postgres://secret-database",
           CLAUDE_CONFIG_DIR: "/reintersect/.reintersect-harness/claudeCode",
+          ...GITHUB_ENVIRONMENT,
           ...RECALL_ENVIRONMENT,
         },
       ]);
@@ -605,6 +651,88 @@ describe("openHarnessTurn", () => {
       ]);
       expect(test.issued[0]?.tokenHash).toBe(agentRecallTokenHash(token));
       expect(Record.values(test.environments[0] ?? {})).not.toContain(token);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect(
+    "gives the agent's shell a GitHub placeholder and swaps the real token in only on GitHub requests",
+    () => {
+      const test = fixture({ repositoryIds: ["101", "202"] });
+      const basic = (token: string) =>
+        `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+
+      return Effect.gen(function* () {
+        yield* Effect.scoped(openHarnessTurn(OPTIONS));
+
+        const [, rules = []] = test.added;
+
+        expect(test.minted).toStrictEqual([
+          { orgId: OPTIONS.user.orgId, repositoryIds: ["101", "202"] },
+        ]);
+        expect(
+          rules.map(({ match, transform }) => ({
+            host: match.host,
+            from: match.headers?.[0]?.value,
+            to: transform.headers.authorization,
+          })),
+        ).toStrictEqual([
+          {
+            host: "api.github.com",
+            from: { exact: `token ${GITHUB_PLACEHOLDER}` },
+            to: `token ${GITHUB_TOKEN}`,
+          },
+          {
+            host: "api.github.com",
+            from: { exact: `Bearer ${GITHUB_PLACEHOLDER}` },
+            to: `Bearer ${GITHUB_TOKEN}`,
+          },
+          {
+            host: "github.com",
+            from: { exact: basic(GITHUB_PLACEHOLDER) },
+            to: basic(GITHUB_TOKEN),
+          },
+        ]);
+        expect(Record.values(test.environments[0] ?? {})).not.toContain(GITHUB_TOKEN);
+      }).pipe(Effect.provide(test.layer));
+    },
+  );
+
+  it.effect("leaves a GitHub token the member configured alone", () => {
+    const test = fixture({ values: { GH_TOKEN: "member-github-token" } });
+
+    return Effect.gen(function* () {
+      yield* Effect.scoped(openHarnessTurn(OPTIONS));
+
+      expect(test.environments[0]?.GH_TOKEN).toBe("member-github-token");
+      expect(test.environments[0]).not.toHaveProperty("GITHUB_TOKEN");
+      expect(test.minted).toStrictEqual([]);
+      expect(test.added).toHaveLength(1);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("opens the turn without a GitHub rule when the workspace has no GitHub App", () => {
+    const test = fixture({ githubToken: null });
+
+    return Effect.gen(function* () {
+      yield* Effect.scoped(openHarnessTurn(OPTIONS));
+
+      expect(test.minted).toHaveLength(1);
+      expect(test.added).toHaveLength(1);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("mints a fresh GitHub token well before the last one expires", () => {
+    const test = fixture();
+
+    return Effect.gen(function* () {
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* openHarnessTurn(OPTIONS);
+          yield* TestClock.adjust(Duration.minutes(25));
+        }),
+      );
+
+      expect(test.minted.length).toBeGreaterThanOrEqual(2);
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -664,6 +792,7 @@ describe("openHarnessTurn", () => {
           STORED_PLACEHOLDER,
           NEW_PLACEHOLDER,
           RECALL_ENVIRONMENT.REINTERSECT_API_KEY,
+          GITHUB_PLACEHOLDER,
         ].sort(),
       );
       expect(secrets).not.toContain(REAL_TOKEN);

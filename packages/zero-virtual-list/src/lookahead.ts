@@ -6,6 +6,7 @@ export const LOOKAHEAD_FLOOR_PX = 2000;
 
 export interface LookaheadInputs {
   viewportHeight: number;
+  viewports?: number;
   pageContentPx: number;
   pageEstimatePx: number;
   chasing: boolean;
@@ -19,12 +20,14 @@ const chasedLookaheadPx = (pageContentPx: number, pageEstimatePx: number) =>
 
 export const lookaheadPx = ({
   viewportHeight,
+  viewports = LOOKAHEAD_VIEWPORTS,
   pageContentPx,
   pageEstimatePx,
   chasing,
 }: LookaheadInputs) =>
   Math.max(
     LOOKAHEAD_VIEWPORTS * viewportHeight,
+    Math.min(viewports * viewportHeight, LOOKAHEAD_CHAIN_CAP * pageEstimatePx),
     chasing ? chasedLookaheadPx(pageContentPx, pageEstimatePx) : 0,
     LOOKAHEAD_FLOOR_PX,
   );

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { SYSTEM_METADATA_CLOSE_TAG, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Option, pipe } from "effect";
-import { CODING_GITHUB_ACCESS_PROMPT } from "#ai/codingPrompt";
+import { CODING_GITHUB_ACCESS_PROMPT, HARNESS_GITHUB_ACCESS_PROMPT } from "#ai/codingPrompt";
 
 export interface HarnessContextBlockOptions {
   readonly promptSuffix: string;
@@ -22,7 +22,7 @@ export const buildHarnessContextBlock = ({
 }: HarnessContextBlockOptions) => {
   const sections = pipe(
     [
-      promptSuffix.replace(`\n\n${CODING_GITHUB_ACCESS_PROMPT}`, ""),
+      promptSuffix.replace(CODING_GITHUB_ACCESS_PROMPT, HARNESS_GITHUB_ACCESS_PROMPT),
       ...Option.toArray(Option.map(memoryBlock, metadataBody)),
     ],
     Array.map((section) => section.trim()),

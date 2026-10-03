@@ -30,11 +30,27 @@ export type AgentCompactionSystemEventPayload =
   | AgentCompactionPendingPayload
   | AgentCompactionDonePayload;
 
+export interface AgentExecuteCallWindowPayload {
+  readonly callId: string;
+  readonly echoId: string;
+  readonly fromMs: number;
+  readonly toMs: number;
+}
+
+export interface AgentExecuteModelPayload {
+  readonly conversationType: string;
+  readonly modelProvider: string;
+  readonly modelId: string;
+  readonly reasoningEffort?: string;
+}
+
 export interface AgentExecuteSystemEventPayload {
   readonly kind: typeof EXECUTE_SYSTEM_EVENT_KIND;
   readonly postId: string;
   readonly focusReplyId?: string;
   readonly note?: JSONContent;
+  readonly call?: AgentExecuteCallWindowPayload;
+  readonly model?: AgentExecuteModelPayload;
 }
 
 export type AgentSystemEventPayload =

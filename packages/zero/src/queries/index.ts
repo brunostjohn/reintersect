@@ -83,7 +83,7 @@ export const queries = defineQueries({
 
 export { SLACK_THREAD_REPLY_LIMIT } from "#queries/slackArchive";
 
-export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 60;
+export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 200;
 export const AGENT_CONVERSATION_MESSAGES_LIMIT = 200;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
 export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 11;

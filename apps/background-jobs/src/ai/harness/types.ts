@@ -14,6 +14,7 @@ import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type {
   HarnessCredentialBrokerError,
   PosthogService,
+  RedisClientService,
   UserModelCredentialsProvider,
   VercelSandboxError,
 } from "@reintersect/effect/services";
@@ -23,6 +24,7 @@ import type { TurnUser } from "#ai/agentTurnContext";
 import type { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import type { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import type { CodingWorkspace } from "#services/codingWorkspace";
+import type { GithubCoding } from "#services/githubCoding";
 import type { HarnessBackupScheduling } from "#services/harnessBackupScheduling";
 import type { HarnessSessionBackup } from "#services/harnessSessionBackup";
 import type { HarnessSessions } from "#services/harnessSessions";
@@ -69,11 +71,13 @@ export type OpenHarnessTurnError =
 export type OpenHarnessTurnServices =
   | CodingEnvironmentVariables
   | CodingWorkspace
+  | GithubCoding
   | HarnessAdapters
   | HarnessBackupScheduling
   | HarnessSessionBackup
   | HarnessSessions
   | PosthogService
   | PrismaService
+  | RedisClientService
   | UserModelCredentialsProvider
   | Scope.Scope;

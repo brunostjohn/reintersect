@@ -35,6 +35,7 @@ export interface PagersOptions<TRow, TStartRow> {
   getScrollElement: () => HTMLElement | null;
   distanceToEdgePx: (edge: RunEdge) => number | null;
   viewportHeight: () => number;
+  lookaheadViewports: () => number | undefined;
   pageContentPx: () => number;
   pageEstimatePx: () => number;
   isScrolling: () => boolean;
@@ -579,6 +580,7 @@ export class Pagers<TRow, TStartRow> {
       distance <=
       lookaheadPx({
         viewportHeight: this.#options.viewportHeight(),
+        viewports: this.#options.lookaheadViewports(),
         pageContentPx: this.#options.pageContentPx(),
         pageEstimatePx: this.#options.pageEstimatePx(),
         chasing: this.#options.travelDirection() === edge,

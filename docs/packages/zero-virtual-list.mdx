@@ -138,6 +138,7 @@ own complete-query and target-positioning rules.
 | `itemSize` | yes | Estimated row pitch. Load-bearing — see the chain cap below. |
 | `estimateRowSize(row)` | no | Per-row estimate for rows that have not measured yet, and the end-anchored `initialOffset` sums it. `itemSize` stays the fallback, the unproven-edge inset, and the unit of the paging math, so keep it at or below the mean estimated pitch (see the chain cap below). |
 | `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`, or its app-scoped selection of those constants. Circle feeds select 15 on phones and 25 otherwise once per app mount. Keep the size stable and identical to the initial preload limit. |
+| `lookaheadViewports` | no | Viewport multiple for the parked runway. Defaults to `LOOKAHEAD_VIEWPORTS` (2.5). Raise it only when one landed page buys far more than the default runway; `lookaheadViewports × viewportHeight` must stay below what one landed page buys back (see the chain cap below). Agent chat passes 4 with 200-event pages because one turn spans many segment rows. |
 | `listDir` | no | Sort order of the visible list, not a page direction. Default `"backward"` (newest first). |
 | `initialAnchor` | no | `"end"` starts at the bottom (DMs). |
 | `stationaryReader` | no | Keeps the reader's content stationary through size changes above the viewport: repays a compensation write the browser clamped because the sizer had not grown yet, compensates above-fold re-measures even while scrolling backward, and on iOS holds those deltas, and prepend restores, in content space (rows shift and the sizer renders `totalSize - pendingShift` tall, not `scrollTop`) until the reader's motion ends at `scrollend` (or a 1000 ms fallback quiet, or a non-touch input), never on a 150 ms quiet. Only end-anchored lists that mount never-measured rows above the reader need it; agent chat passes it. See [virtual-svelte](/packages/virtual-svelte#compensation-writes-that-outrun-the-sizer). |
@@ -398,7 +399,9 @@ They must not read derived state or mutate the run after a query changes or a li
 
 An edge arms when the viewport comes within `lookaheadPx(...)` of it. The runway is the largest of a
 viewport multiple, an absolute floor, and — only while the reader is actively travelling toward that
-edge — a chased term.
+edge — a chased term. The viewport multiple defaults to `LOOKAHEAD_VIEWPORTS` and a list may raise it
+with `lookaheadViewports`; that term is not capped, so it carries the same obligation as the chased
+term: it must stay below what one landed page buys.
 
 The chased term is capped, and the unit of the cap is the constraint that matters:
 

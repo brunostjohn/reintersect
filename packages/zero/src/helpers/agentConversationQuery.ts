@@ -109,7 +109,9 @@ export const withEventMessageRelated =
       .related("assistantSegment", (segment) =>
         segment.related("assistantMessage", (message) => withAssistantMessageRelated(ctx)(message)),
       )
-      .related("systemEvent");
+      .related("systemEvent", (systemEvent) =>
+        systemEvent.related("actor", (actor) => actor.related("user")),
+      );
 
 export const accessibleAgentConversationEvents =
   (ctx: WithMemberId, conversationId: string) =>

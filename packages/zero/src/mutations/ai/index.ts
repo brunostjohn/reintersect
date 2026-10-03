@@ -10,6 +10,7 @@ import { aiQueueClientMutators } from "./queue.ts";
 import { aiReactionClientMutators } from "./reactions.ts";
 import { aiReadStateClientMutators } from "./readState.ts";
 import { aiShareClientMutators } from "./share.ts";
+import { aiTranscriptUpgradeClientMutators } from "./transcriptUpgrade.ts";
 
 export const aiClientMutators = {
   ...aiGenerationClientMutators,
@@ -24,6 +25,7 @@ export const aiClientMutators = {
   ...aiExecuteClientMutators,
   ...aiCompactionClientMutators,
   ...aiLimitScheduleClientMutators,
+  ...aiTranscriptUpgradeClientMutators,
 };
 
 export { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
@@ -95,6 +97,8 @@ export {
   SendQueuedMessageNowArgsSchema,
   StartGenerationArgsSchema,
   SteerGenerationArgsSchema,
+  UpgradeTranscriptsArgsSchema,
 } from "./schemas.ts";
 export { aiShareClientMutators } from "./share.ts";
 export { assistantMessageColumns, upsertTranscriptRows } from "./transcript.ts";
+export { aiTranscriptUpgradeClientMutators, MAX_TRANSCRIPT_UPGRADES } from "./transcriptUpgrade.ts";

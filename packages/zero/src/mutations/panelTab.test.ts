@@ -328,22 +328,27 @@ describe("[zero.client] panelTab.add for activity surfaces", () => {
   );
 
   it.effect(
-    "rejects Activity and subagent tabs for an agent that reports no activity",
+    "opens Activity and subagent tabs for a Codex conversation now that it reports background agents",
     () =>
       Effect.gen(function* () {
         const conversationId = yield* brunoConversation;
         const taskId = yield* seedSubagentTask(conversationId);
-        const unsupported = Exit.fail(
-          new NotAllowedException({
-            message: "A codex conversation does not support activity.",
-          }),
-        );
 
         yield* lockToCodex(conversationId);
 
-        expect(yield* addActivityTab({ conversationId })).toStrictEqual(unsupported);
-        expect(yield* addSubagentTab({ conversationId, taskId })).toStrictEqual(unsupported);
-        expect(yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).toStrictEqual([]);
+        expect(yield* addActivityTab({ conversationId })).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* addSubagentTab({ conversationId, taskId })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+        expect(
+          (yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).map(({ kind, targetId }) => ({
+            kind,
+            targetId,
+          })),
+        ).toStrictEqual([
+          { kind: "activity", targetId: null },
+          { kind: "subagent", targetId: taskId },
+        ]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

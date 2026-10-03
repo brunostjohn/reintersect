@@ -1,4 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import {
+  COMPACTION_SYSTEM_EVENT_KIND,
+  EXECUTE_SYSTEM_EVENT_KIND,
+} from "@reintersect/database/browser";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -238,7 +242,12 @@ export const aiQueries = {
               cmp("userMessageId", "IS NOT", null),
               cmp("assistantMessageId", "IS NOT", null),
               cmp("assistantSegmentId", "IS NOT", null),
-              exists("systemEvent", (systemEvent) => systemEvent.where("kind", "=", "compaction")),
+              exists("systemEvent", (systemEvent) =>
+                systemEvent.where("kind", "IN", [
+                  COMPACTION_SYSTEM_EVENT_KIND,
+                  EXECUTE_SYSTEM_EVENT_KIND,
+                ]),
+              ),
             ),
           ),
         ),

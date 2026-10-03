@@ -438,7 +438,7 @@ describe("ai soft deletion", () => {
   );
 
   it.effect(
-    "serves compaction system events but keeps other system events out of the page",
+    "serves compaction and execute system events but keeps other system events out of the page",
     () =>
       Effect.gen(function* () {
         const conversationId = yield* seedConversation({
@@ -459,6 +459,12 @@ describe("ai soft deletion", () => {
           kind: "coding-command-completed",
           data: { summary: "command finished" },
         });
+        const executeId = yield* seedSystemEvent({
+          conversationId,
+          sortPath: "00000000000000",
+          kind: "execute",
+          data: { kind: "execute", postId: "post-1" },
+        });
 
         const page = yield* runZQL(
           aiQueries.conversationEvents.fn({
@@ -467,10 +473,12 @@ describe("ai soft deletion", () => {
           }),
         );
 
-        expect(page).toHaveLength(2);
-        expect(page[1]?.systemEventId).toBe(compactionId);
-        expect(page[1]?.systemEvent?.kind).toBe("compaction");
-        expect(page[1]?.systemEvent?.data).toMatchObject({ status: "done" });
+        expect(page).toHaveLength(3);
+        expect(page[0]?.systemEventId).toBe(executeId);
+        expect(page[0]?.systemEvent?.kind).toBe("execute");
+        expect(page[2]?.systemEventId).toBe(compactionId);
+        expect(page[2]?.systemEvent?.kind).toBe("compaction");
+        expect(page[2]?.systemEvent?.data).toMatchObject({ status: "done" });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

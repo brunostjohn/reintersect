@@ -5,6 +5,7 @@ import { Effect, Option } from "effect";
 import { markRevoked } from "#services/userModelCredentials/accountState";
 import { updateSpecifics } from "#services/userModelCredentials/persistCredentials";
 import { readCredentials } from "#services/userModelCredentials/readCredentials";
+import { publishCredentialsRefreshed } from "#services/userModelCredentials/refreshEvents";
 import {
   isRefreshContended,
   refreshContended,
@@ -44,6 +45,10 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
       );
 
       yield* updateSpecifics({ userId, accountId, provider, specifics: outcome.specifics }).pipe(
+        Effect.when(() => outcome.refreshed),
+      );
+      yield* publishCredentialsRefreshed(accountId).pipe(
+        logAndIgnoreFailure({ label: "userModelCredentials.refreshCredentials.publishRefreshed" }),
         Effect.when(() => outcome.refreshed),
       );
 

@@ -470,3 +470,35 @@ describe("replies.location", () => {
     { timeout: 30_000 },
   );
 });
+
+describe("replies.byline", () => {
+  it.effect(
+    "reads an accessible reply with its author and nothing else, and hides it otherwise",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+        });
+
+        const byline = (ctx: ReplyQueryContext, id: string) =>
+          runZQL(repliesQueries.byline.fn({ args: { id }, ctx }));
+
+        const reply = yield* byline(brunoSession, ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
+        const foreign = yield* byline(
+          { memberId: sandboxMember.id, orgId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+          ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+        );
+
+        expect(reply).toMatchObject({
+          id: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          author: { member: { user: { firstName: expect.any(String) } } },
+        });
+        expect(reply).not.toHaveProperty("reactions");
+        expect(reply).not.toHaveProperty("replies");
+        expect(foreign).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

@@ -81,8 +81,8 @@ describe("AGENT_CAPABILITIES", () => {
         compact: false,
         steer: true,
         copy: false,
-        subagents: false,
-        activity: false,
+        subagents: true,
+        activity: true,
       },
     });
   });

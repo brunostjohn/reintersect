@@ -117,6 +117,11 @@ describe("[zero.server] ai.executePost", () => {
           kind: "execute",
           postId: DECISION_DEMO_POST_ID,
           note: args.note,
+          model: {
+            conversationType: "reintersect",
+            modelProvider: "OpenAICodex",
+            modelId: "gpt-5.5",
+          },
         });
 
         const jobs = yield* bgJobs.getScheduledJobs;

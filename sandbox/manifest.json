@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "b8c52e4bff20",
+  "manifestHash": "7a87296e0741",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",

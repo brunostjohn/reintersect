@@ -17,6 +17,11 @@ export type {
   MessageFeedback,
   MessageReaction,
 } from "./eventsToChatMessages";
+export type {
+  ExecuteKickoffModel,
+  ExecuteKickoffRow,
+  ExecuteKickoffSource,
+} from "./executeKickoffRow";
 export type { MessageAttachmentView } from "./messageAttachmentViews";
 export type { PendingAttachmentPreview } from "./pendingAttachmentPreviews.svelte";
 export type { TurnPhase } from "./turnState";
@@ -41,6 +46,7 @@ export {
 } from "./compactionRow";
 export { ConversationTodoSchema, todosFromConversationRow } from "./conversationTodos";
 export { authorDisplayName, toMessageAuthor } from "./eventsToChatMessages";
+export { kickoffStartedWith } from "./executeKickoffRow";
 export {
   isCompactionInFlight,
   isCompactionPending,

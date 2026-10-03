@@ -2953,6 +2953,14 @@ through `contentToPlainText`, caps its width, and only offers a tooltip with the
 text actually overflows. `useIsTruncated` re-measures on every text change, because a `truncate` box
 keeps its `clientWidth` when the words inside it change and no resize is observed.
 
+An execute chat opens with a kickoff card (`agents/rows/ExecuteKickoffRow.svelte`), built from the
+`execute` system event by `toExecuteKickoffRow`. It is a flat bordered panel across the reading
+column: the requester (a `PersonReference`, "You" for the viewer, "A former member" once they are
+gone), what they executed, and when; the same model chips as the agent list (`AgentModelChips`);
+then their note. A whole-conversation run says "executed this conversation" because the chat title
+already names it, while a reply run links "Ada's reply" (author from `queries.replies.byline`) and a
+call run links "a moment from the call, 4:12 to 5:12" to the call transcript.
+
 ## Realtime activity
 
 `src/lib/realtimeActivity` maintains the dashboard's desired typing, viewing, and focused state and

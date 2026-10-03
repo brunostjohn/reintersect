@@ -19,6 +19,8 @@ import {
 const SCROLLER = '[role="log"]';
 const WHEEL_NOTCH_PX = 600;
 const MAX_BACKWARD_STEPS = 64;
+const WALK_START_PX = 14_000;
+const TRAVEL_BURST_NOTCHES = 10;
 const STEPS_AFTER_PREPEND = 3;
 const PARK_NOTCHES = 2;
 const STATIONARITY_TOLERANCE_PX = 48;
@@ -169,7 +171,26 @@ const readViewport = (page: Page, trackedKey: string | null) =>
     { selector: SCROLLER, key: trackedKey },
   );
 
+const travelTowardStart = async (page: Page) => {
+  const scroller = page.locator(SCROLLER);
+  const box = await scroller.boundingBox();
+  if (box === null) throw new Error("agent scroller has no box");
+
+  await scroller.hover({ position: { x: SCROLLER_GUTTER_PX, y: box.height / 2 } });
+  for (;;) {
+    const remaining = (await scrollTopOf(page)) - WALK_START_PX;
+    if (remaining <= 0) return;
+
+    const notches = Math.min(TRAVEL_BURST_NOTCHES, Math.ceil(remaining / WHEEL_NOTCH_PX));
+    for (const _ of Array.from({ length: notches }).keys()) {
+      await page.mouse.wheel(0, -WHEEL_NOTCH_PX);
+    }
+    await waitForStableScroll(page);
+  }
+};
+
 const walkBackwardUntilPaged = async (page: Page) => {
+  await travelTowardStart(page);
   const { anchor } = await readViewport(page, null);
   const walk = { anchor, prependedRows: 0, stepsAfterPrepend: 0 };
 

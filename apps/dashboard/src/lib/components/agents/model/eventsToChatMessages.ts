@@ -70,6 +70,9 @@ export interface ConversationEventRow {
     id: string;
     message: unknown;
     createdAt: number;
+    modelProvider?: string | null;
+    modelId?: string | null;
+    reasoningEffort?: string | null;
     feedback?: readonly MessageFeedback[];
     reactions?: readonly MessageReaction[];
     attachments?: readonly MessageAttachment[];
@@ -78,6 +81,7 @@ export interface ConversationEventRow {
     id: string;
     kind: string;
     actorId: string | null;
+    actor?: MessageAuthorRow | null;
     data: unknown;
     createdAt: number;
   } | null;

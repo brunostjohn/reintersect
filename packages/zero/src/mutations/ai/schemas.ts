@@ -30,6 +30,10 @@ export const RejectClientToolArgsSchema = Schema.Struct({
   toolName: AgentClientToolNameSchema,
 });
 
+export const UpgradeTranscriptsArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+});
+
 export const CopyConversationArgsSchema = Schema.Struct({
   sourceConversationId: Cuid2Schema,
   newConversationId: Cuid2Schema,

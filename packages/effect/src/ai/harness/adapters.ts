@@ -7,6 +7,13 @@ import { harnessBootstraps } from "./bootstrap";
 
 const CHATGPT_ACCOUNT_ID_HEADER = "ChatGPT-Account-ID";
 const BRIDGE_TOKEN_VARIABLE = "BRIDGE_CHANNEL_TOKEN";
+const BACKGROUND_WAIT_CEILING_MS = 3_600_000;
+
+const CLAUDE_CODE_ENVIRONMENT = {
+  [BRIDGE_TOKEN_VARIABLE]: "",
+  CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+  HARNESS_BACKGROUND_WAIT_CEILING_MS: String(BACKGROUND_WAIT_CEILING_MS),
+};
 
 const CODEX_SHELL_ENVIRONMENT_POLICY = {
   inherit: "all",
@@ -32,7 +39,7 @@ export const HarnessAdaptersLive = Layer.succeed(HarnessAdapters, {
           effort: options.reasoningEffort,
           forwardSubagentText: true,
           startupTimeoutMs,
-          env: { [BRIDGE_TOKEN_VARIABLE]: "" },
+          env: CLAUDE_CODE_ENVIRONMENT,
         }),
         headers: {},
       })),

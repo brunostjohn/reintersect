@@ -49,7 +49,7 @@ const tabRow = (id: string, overrides: Partial<PanelTabRow> = {}) =>
 
 const setup = (
   conversationType: ConversationType = "claudeCode",
-  activityEnabled = AGENT_CAPABILITIES[conversationType].activity,
+  activityEnabled: boolean = AGENT_CAPABILITIES[conversationType].activity,
 ) => {
   const panels: ConversationPanelState[] = [];
   const destroy = $effect.root(() => {
@@ -199,7 +199,7 @@ describe("ConversationPanelState activity surfaces", () => {
     destroy();
   });
 
-  it("hides every Activity surface for an agent that reports no tasks", () => {
+  it("shows Codex's Activity and subagent tabs now that it reports background agents", () => {
     zero.rows = [
       tabRow("1"),
       tabRow("2", { kind: "activity", title: "Activity" }),
@@ -207,14 +207,8 @@ describe("ConversationPanelState activity surfaces", () => {
     ];
     const { panel, destroy } = setup("codex");
 
-    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal"]);
-    expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
-
-    panel.openActivity({ source: "menu" });
-    panel.openSubagent({ taskId: "task-4", description: "Audit", source: "transcript" });
-
-    expect(mutateCalls()).toStrictEqual([]);
-    expect(analytics.capture).not.toHaveBeenCalled();
+    expect(panel.menuKinds.map(({ kind }) => kind)).toContain("activity");
+    expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1", "2", "3"]);
     destroy();
   });
 

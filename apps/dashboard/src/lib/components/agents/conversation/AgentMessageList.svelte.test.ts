@@ -380,6 +380,8 @@ describe("AgentMessageList virtual list contract", () => {
     expect(listProp("compareRows")).toBe(compareAgentRows);
     expect(listProp("groupEndKey")).toBe(agentTurnEndKey);
     expect(listProp("itemSize")).toBe(40);
+    expect(listProp("pageSize")).toBe(200);
+    expect(listProp("lookaheadViewports")).toBe(4);
     expect(listProp("overscan")).toBe(1);
 
     await vi.advanceTimersByTimeAsync(250);

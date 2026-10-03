@@ -72,7 +72,11 @@ describe("HarnessAdaptersLive", () => {
         effort: "high",
         forwardSubagentText: true,
         startupTimeoutMs: 90_000,
-        env: { BRIDGE_CHANNEL_TOKEN: "" },
+        env: {
+          BRIDGE_CHANNEL_TOKEN: "",
+          CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+          HARNESS_BACKGROUND_WAIT_CEILING_MS: "3600000",
+        },
       });
       expect(built.harness.harnessId).toBe("claude-code");
       expect(built.headers).toEqual({});

@@ -1,4 +1,7 @@
 import { Schema } from "effect";
+import { ConversationTypeSchema } from "./conversationType";
+import { ReasoningEffort } from "./modelDetails";
+import { ModelProviderSchema } from "./modelProvider";
 
 export const AgentConversationPurposeSchema = Schema.Literal("chat", "execute");
 
@@ -17,12 +20,22 @@ export const ExecuteCallWindowSchema = Schema.Struct({
 
 export type ExecuteCallWindow = typeof ExecuteCallWindowSchema.Type;
 
+export const ExecuteModelSchema = Schema.Struct({
+  conversationType: ConversationTypeSchema,
+  modelProvider: ModelProviderSchema,
+  modelId: Schema.String,
+  reasoningEffort: Schema.optional(ReasoningEffort),
+});
+
+export type ExecuteModel = typeof ExecuteModelSchema.Type;
+
 export const ExecuteSystemEventDataSchema = Schema.Struct({
   kind: Schema.Literal("execute"),
   postId: Schema.String,
   focusReplyId: Schema.optional(Schema.String),
   note: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
   call: Schema.optional(ExecuteCallWindowSchema),
+  model: Schema.optional(ExecuteModelSchema),
 });
 
 export type ExecuteSystemEventData = typeof ExecuteSystemEventDataSchema.Type;

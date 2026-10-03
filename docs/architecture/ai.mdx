@@ -84,8 +84,11 @@ live in the [transcript tiers](/packages/database#agent-transcript-tiers) and
 `assembleAssistantMessageRow` puts them back together. `MemberAgentConversationSystemEvent` carries
 out-of-band system text: a free-form `kind` plus a `data` payload (`AgentSystemEventPayload`).
 Legacy kinds store `{ summary }` and render that summary verbatim; the `execute` kind stores only
-`{ kind, postId, focusReplyId?, note? }` and is rendered at run time (see "Execute runs" below). It
-is not the system prompt.
+`{ kind, postId, focusReplyId?, note?, call?, model? }` (`ExecuteSystemEventDataSchema`) and is
+rendered at run time (see "Execute runs" below). It is not the system prompt. `model` records the
+agent kind, model and effort the run started with, so the transcript can show them after the chat
+switches models; runs started before it was recorded read it from their first reply, whose
+model columns `executePost` writes once and never changes.
 `eventCount` and `messageCount` on the conversation are recomputed from the root events by
 `refreshConversationCounts`; `messageCount` also excludes system events.
 
@@ -2579,7 +2582,8 @@ under [Claude Code and Codex in the dashboard](/apps/dashboard#claude-code-and-c
    `createSession({ sessionId, sandboxSession, resumeFrom })`. It then fails with
    `HarnessCredentialBrokerError` unless at least one credential transformation was installed,
    brokers the turn's memory recall token
-   ([Memory in harness sessions](#memory-in-harness-sessions)), and forks two turn-scoped fibers:
+   ([Memory in harness sessions](#memory-in-harness-sessions)) and GitHub access
+   ([GitHub in harness sessions](#github-in-harness-sessions)), and forks two turn-scoped fibers:
    credential rotation and a
    keep-alive that, every 10 minutes, extends the sandbox session to 35 minutes and touches the
    coding turn so the idle stop job cannot stop the sandbox under a long turn. The stored resume
@@ -2703,7 +2707,11 @@ real token, current or rotated away, with `HarnessCredentialBrokerError`, and a 
 with no installed transformation stops before any prompt is sent.
 
 A turn-scoped fiber (`keepCredentialFresh`) re-reads the same account by its row id every 60
-seconds (jittered), so a refresh never moves the turn to another account. It also rewrites the
+seconds (jittered), and immediately whenever any process refreshes that account:
+`refreshCredentials` publishes the account id on the Redis channel
+`model-credentials:refreshed:<accountId>` after it persists a rotated token, because the provider
+revokes the previous access token and a sandbox still holding it would fail its next request. A
+refresh never moves the turn to another account. It also rewrites the
 conversation's binding, because the CLI's requests never touch the binding's sliding TTL. When the
 access token changed, it calls `reissueCredential`, which swaps the new token into the same rules.
 Nothing else would remove the rules: re-acquiring a sandbox no longer resets its network policy, and
@@ -2770,6 +2778,25 @@ token to `RecallForCodingSession` ([Agent recall tokens](/architecture/mcp#agent
 so the session captures nothing, and the hooks' requests never appear in the transcript; the
 placeholder joins the turn's redaction set. A fixture turn brokers nothing. A local dev stack's
 `.local` backend is unreachable from a Vercel sandbox, so recall only works on deployed stages.
+
+### GitHub in harness sessions
+
+Claude Code and Codex run their own shells, so they cannot take the per-command `GH_TOKEN` that
+`RunCommand` injects. Instead `harnessEnvironment` sets `GH_TOKEN` and `GITHUB_TOKEN` to a
+placeholder (`githubPlaceholder`: `aisdkhc_` plus the base64url SHA-256 of
+`reintersect-github:<harnessSessionId>`), unless the member configured either variable themselves,
+in which case theirs is forwarded untouched and nothing is brokered. `brokerGithubAccess`
+(`harnessGithubAccess.ts`) mints the same `GithubCoding.sandboxCredential` the coding tools use
+(read-only before a repository is open, scoped to the open repositories after) and installs three
+Vercel request transformations that swap the placeholder for the real token: `token <placeholder>`
+and `Bearer <placeholder>` on `api.github.com` (gh and API clients) and the `x-access-token` Basic
+credential on `github.com` (git through the image's `gh auth git-credential` helper). The real token
+never enters the sandbox. A turn-scoped fiber re-mints and reinstalls the rules every 10 minutes
+(`HARNESS_GITHUB_REFRESH_INTERVAL`), well inside the token's hour and quick to pick up a repository
+opened mid-turn. A workspace without the GitHub App mints nothing and the turn goes on; the
+placeholder joins the redaction set and release clears the rules with the others. The harness
+context block swaps `CODING_GITHUB_ACCESS_PROMPT` for `HARNESS_GITHUB_ACCESS_PROMPT`, which
+describes the same access without `RunCommand`.
 
 ### Session backup and restore
 
@@ -2892,8 +2919,8 @@ dashboard and the server guards both read:
 | `compact` | yes | yes | no |
 | `steer` | yes | yes | yes |
 | `copy` | yes | no | no |
-| `subagents` | no | yes | no |
-| `activity` | yes | yes | no |
+| `subagents` | no | yes | yes |
+| `activity` | yes | yes | yes |
 
 An option an agent does not support is hidden, never rendered disabled. That covers the edit and
 regenerate message actions, `/compact` in the slash menu, Make a copy in the conversation menu, and
@@ -2926,10 +2953,17 @@ model runs the scripted fixture harness instead
 - Forwarded environment variables are fixed when the bridge starts and change only after it
   respawns. Redaction is ours alone, so the model provider sees their raw values in tool output.
 - Tool results reach the CLI as JSON text; image tools answer with a sandbox path.
-- Codex reports no subagents and no background tasks, and cannot compact on request. Its plans
-  become todos only through our bridge patch, which has to be re-created on every adapter bump.
-- Subagents and harness background shells end with the turn. Rows still running when it ends are
-  settled `Cancelled`, or `Lost` when the sandbox went away.
+- Codex background terminals are not tracked as tasks: Codex keeps them running across turns and
+  never reports when they exit. Codex cannot compact on request. Its plans and subagents reach us
+  only through our bridge patch, which has to be re-created on every adapter bump.
+- A turn stays open while background agents run. The Claude Code bridge waits for the CLI's
+  `session_state_changed: idle` (enabled with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`), so a
+  finished background agent re-invokes the model inside the same turn. The Codex bridge waits until
+  every subagent it saw spawn reports back and, if Codex does not start a turn on its own, starts one
+  with their results. Both stop waiting after `HARNESS_BACKGROUND_WAIT_CEILING_MS` (one hour), and a
+  steer sent while waiting is delivered as the next prompt. Claude Code background shells still end
+  with the turn. Rows still running when it ends are settled `Cancelled`, or `Lost` when the sandbox
+  went away.
 - A foreground `bash` the CLI moves to the background mid-run is not tracked as a task.
 - A conversation keeps the tool set and instructions it started with.
 - `classifyHarnessFailure` matches bridge error text, so a message it has not seen becomes an

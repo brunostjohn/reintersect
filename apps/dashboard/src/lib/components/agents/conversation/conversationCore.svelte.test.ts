@@ -105,6 +105,7 @@ vi.mock("$lib/components/authGuard/context", () => ({
 vi.mock("$lib/analytics/session", () => ({ currentAnalyticsSessionId: () => undefined }));
 vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/zero-svelte")>()),
+  useZero: () => ({ mutate: vi.fn() }),
   useZeroQuery: (query: () => unknown, options?: unknown) => ({
     get current() {
       if (options !== undefined) return controls.events?.();

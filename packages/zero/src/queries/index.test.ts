@@ -94,12 +94,12 @@ describe("conversation navigation query identity", () => {
 });
 
 describe("getInitialAgentConversationEventPageQuery", () => {
-  it("shares the sixty-event entry window with the conversation list", () => {
+  it("shares the two-hundred-event entry window with the conversation list", () => {
     const prefetched = getInitialAgentConversationEventPageQuery({ conversationId: "chat-1" });
     expect(prefetched.args).toEqual({
       conversationId: "chat-1",
       dir: "backward",
-      limit: 60,
+      limit: 200,
       start: null,
     });
     expect(prefetched).toEqual(

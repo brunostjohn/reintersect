@@ -6,6 +6,7 @@ import {
   HarnessCredentialsStaleError,
 } from "@reintersect/effect/errors";
 import {
+  credentialRefreshes,
   failoverDecision,
   markFailedAccount,
   modelFamily,
@@ -25,6 +26,7 @@ import {
   Redacted,
   Ref,
   Schedule,
+  Stream,
 } from "effect";
 
 export const HARNESS_CREDENTIAL_ROTATION_INTERVAL = Duration.seconds(60);
@@ -156,8 +158,19 @@ export const keepCredentialFresh = Effect.fn("harness.keepCredentialFresh")(func
     Effect.withSpan("harness.rotateCredential", { attributes: { "harness.kind": kind } }),
   );
 
-  return yield* rotate.pipe(
-    Effect.schedule(Schedule.jittered(Schedule.spaced(HARNESS_CREDENTIAL_ROTATION_INTERVAL))),
+  const ticks = Stream.fromSchedule(
+    Schedule.jittered(Schedule.spaced(HARNESS_CREDENTIAL_ROTATION_INTERVAL)),
+  );
+  const refreshes = credentialRefreshes(accountRowId).pipe(
+    Stream.catchAll((cause) =>
+      Stream.fromEffect(
+        Effect.logWarning("Stopped listening for harness credential refreshes", { cause, kind }),
+      ).pipe(Stream.drain),
+    ),
+  );
+
+  return yield* Stream.merge(ticks, refreshes).pipe(
+    Stream.runForEach(() => rotate),
     Effect.forkScoped,
   );
 });

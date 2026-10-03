@@ -1,8 +1,48 @@
 diff --git a/dist/bridge/index.mjs b/dist/bridge/index.mjs
-index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38f0a59c2a 100644
+index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..93129edbb69c6e93d319a4b25e8125173bbfa9a9 100644
 --- a/dist/bridge/index.mjs
 +++ b/dist/bridge/index.mjs
-@@ -809,7 +809,9 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -801,19 +801,187 @@ function isJsonRpcError(value) {
+ }
+ //#endregion
+ //#region src/bridge/create-app-server-event-handler.ts
+-function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning, emitError }) {
++const SUBAGENT_END_STATUS = {
++	completed: "completed",
++	errored: "failed",
++	notFound: "failed",
++	interrupted: "killed",
++	shutdown: "killed"
++};
++const SUBAGENT_FOLLOW_UP_GRACE_MS = 1500;
++const MAX_SUBAGENT_FOLLOW_UPS = 3;
++const DEFAULT_BACKGROUND_WAIT_CEILING_MS = 36e5;
++function backgroundWaitCeilingMs() {
++	const configured = Number(process.env.HARNESS_BACKGROUND_WAIT_CEILING_MS);
++	return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_BACKGROUND_WAIT_CEILING_MS;
++}
++function describeSubagent(prompt) {
++	const line = typeof prompt === "string" ? prompt.trim().split("\n")[0]?.trim() ?? "" : "";
++	if (line.length === 0) return "Background agent";
++	return line.length > 80 ? `${line.slice(0, 79)}…` : line;
++}
++function subagentNotification(finished) {
++	return ["Background agents you started have finished:", ...finished.map(({ description, status, message }) => `- ${description} (${status})${message ? `: ${message}` : ""}`), "Review their results and continue."].join("\n");
++}
++function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")) }) {
+ 	let activeThreadId;
+ 	let activeTurnId;
+ 	let settled = false;
++	const subagents = /* @__PURE__ */ new Map();
++	const threadStatuses = /* @__PURE__ */ new Map();
++	let turnOpen = true;
++	let ceilingReached = false;
++	let deferredResult;
++	let unseenFinished = [];
++	let followUps = 0;
++	let graceTimer;
++	let ceilingTimer;
+ 	let accumulatedUsage = emptyUsageBreakdown();
  	let lastCumulativeUsageKey;
  	const textByItem = /* @__PURE__ */ new Map();
  	const reasoningByItem = /* @__PURE__ */ new Map();
@@ -12,7 +52,201 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38
  	let resolveCompletion = () => {};
  	const completion = new Promise((resolve) => {
  		resolveCompletion = resolve;
-@@ -963,7 +965,11 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 	});
++	const settle = (result) => {
++		if (settled) return;
++		settled = true;
++		clearTimeout(graceTimer);
++		clearTimeout(ceilingTimer);
++		resolveCompletion(result);
++	};
++	const hasRunningSubagents = () => [...subagents.values()].some((subagent) => !subagent.finished);
++	const waitingForBackground = () => !settled && !turnOpen && deferredResult != null;
++	const resume = (text) => {
++		clearTimeout(graceTimer);
++		graceTimer = void 0;
++		turnOpen = true;
++		return startFollowUp(text).catch((error) => {
++			turnOpen = false;
++			maybeSettle();
++			throw error;
++		});
++	};
++	const maybeSettle = () => {
++		if (settled || deferredResult == null || turnOpen) return;
++		if (ceilingReached) {
++			settle(deferredResult);
++			return;
++		}
++		if (hasRunningSubagents()) return;
++		if (unseenFinished.length === 0 || followUps >= MAX_SUBAGENT_FOLLOW_UPS) {
++			settle(deferredResult);
++			return;
++		}
++		if (graceTimer != null) return;
++		graceTimer = setTimeout(() => {
++			graceTimer = void 0;
++			if (!waitingForBackground()) return;
++			const finished = unseenFinished;
++			unseenFinished = [];
++			followUps += 1;
++			resume(subagentNotification(finished)).catch((error) => {
++				emitWarning({ message: `Could not report finished background agents: ${error?.message ?? String(error)}` });
++				settle(deferredResult);
++			});
++		}, SUBAGENT_FOLLOW_UP_GRACE_MS);
++		graceTimer.unref?.();
++	};
++	const armCeiling = () => {
++		if (ceilingTimer != null) return;
++		ceilingTimer = setTimeout(() => {
++			emitWarning({ message: "Stopped waiting for background agents after the wait ceiling." });
++			ceilingReached = true;
++			maybeSettle();
++		}, backgroundWaitCeilingMs());
++		ceilingTimer.unref?.();
++	};
++	const emitTask = (value) => emitStreamEvent({
++		type: "raw",
++		value
++	});
++	const trackSubagent = ({ threadId, toolCallId, description }) => {
++		if (subagents.has(threadId)) return;
++		const seen = threadStatuses.get(threadId);
++		subagents.set(threadId, {
++			toolCallId,
++			description,
++			finished: false,
++			sawActive: seen?.sawActive ?? false
++		});
++		emitTask({
++			type: "system",
++			subtype: "task_started",
++			task_id: threadId,
++			tool_use_id: toolCallId,
++			description,
++			task_type: "local_agent",
++			is_backgrounded: true,
++			session_id: activeThreadId ?? threadId
++		});
++		if (seen?.status === "systemError") finishSubagent({
++			threadId,
++			status: "failed"
++		});
++		else if (seen?.status === "idle" && seen.sawActive) finishSubagent({
++			threadId,
++			status: "completed"
++		});
++	};
++	const finishSubagent = ({ threadId, status, message }) => {
++		const subagent = subagents.get(threadId);
++		if (subagent == null || subagent.finished) return;
++		subagent.finished = true;
++		emitTask({
++			type: "system",
++			subtype: "task_notification",
++			task_id: threadId,
++			tool_use_id: subagent.toolCallId,
++			status,
++			...message ? { summary: message } : {},
++			session_id: activeThreadId ?? threadId
++		});
++		if (deferredResult != null && !turnOpen) unseenFinished.push({
++			description: subagent.description,
++			status,
++			message
++		});
++		maybeSettle();
++	};
++	const observeSubagents = (item) => {
++		if (item.type === "collabAgentToolCall") {
++			const receivers = Array.isArray(item.receiverThreadIds) ? item.receiverThreadIds.filter((threadId) => typeof threadId === "string") : [];
++			if (item.tool === "spawnAgent" && typeof item.id === "string") for (const threadId of receivers) trackSubagent({
++				threadId,
++				toolCallId: item.id,
++				description: describeSubagent(item.prompt)
++			});
++			for (const [threadId, state] of Object.entries(asRecord$2(item.agentsStates) ?? {})) {
++				const record = asRecord$2(state);
++				const status = SUBAGENT_END_STATUS[record?.status];
++				if (status != null) finishSubagent({
++					threadId,
++					status,
++					message: typeof record?.message === "string" ? record.message : void 0
++				});
++			}
++			return;
++		}
++		if (item.type === "subAgentActivity" && typeof item.agentThreadId === "string") {
++			if (item.kind === "completed") finishSubagent({
++				threadId: item.agentThreadId,
++				status: "completed"
++			});
++			else if (item.kind === "interrupted") finishSubagent({
++				threadId: item.agentThreadId,
++				status: "killed"
++			});
++		}
++	};
+ 	const announceThread = (threadId) => {
+ 		if (activeThreadId != null) return;
+ 		activeThreadId = threadId;
+@@ -823,6 +991,8 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 		});
+ 	};
+ 	const handleItem = ({ eventType, params }) => {
++		const observed = asRecord$2(params.item);
++		if (observed != null && params.threadId === activeThreadId) observeSubagents(observed);
+ 		if (!matchesActiveTurn({
+ 			params,
+ 			activeThreadId,
+@@ -911,6 +1081,12 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 		setTurnId(turnId) {
+ 			activeTurnId = turnId;
+ 		},
++		waitingForBackground,
++		resumeWith(text) {
++			const finished = unseenFinished;
++			unseenFinished = [];
++			return resume(finished.length === 0 ? text : `${text}\n\n${subagentNotification(finished)}`);
++		},
+ 		handle(notification) {
+ 			const params = asRecord$2(notification.params);
+ 			if (notification.method === "thread/started") {
+@@ -920,7 +1096,31 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 			}
+ 			if (notification.method === "turn/started") {
+ 				const turn = asRecord$2(params?.turn);
+-				if (params?.threadId === activeThreadId && typeof turn?.id === "string") activeTurnId = turn.id;
++				if (params?.threadId === activeThreadId && typeof turn?.id === "string") {
++					activeTurnId = turn.id;
++					turnOpen = true;
++					clearTimeout(graceTimer);
++					graceTimer = void 0;
++				}
++				return;
++			}
++			if (notification.method === "thread/status/changed" && params != null) {
++				const subagent = subagents.get(params.threadId);
++				const statusType = asRecord$2(params.status)?.type;
++				if (typeof params.threadId === "string") threadStatuses.set(params.threadId, {
++					status: statusType,
++					sawActive: statusType === "active" || threadStatuses.get(params.threadId)?.sawActive === true
++				});
++				if (subagent == null) return;
++				if (statusType === "active") subagent.sawActive = true;
++				else if (statusType === "systemError") finishSubagent({
++					threadId: params.threadId,
++					status: "failed"
++				});
++				else if (statusType === "idle" && subagent.sawActive) finishSubagent({
++					threadId: params.threadId,
++					status: "completed"
++				});
+ 				return;
+ 			}
+ 			if (notification.method === "item/started" && params != null) {
+@@ -963,7 +1163,11 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				activeThreadId,
  				activeTurnId
  			}) && typeof params.itemId === "string" && typeof params.delta === "string") {
@@ -25,7 +259,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38
  				reasoningByItem.set(params.itemId, text);
  				emitStreamEvent({
  					type: "item.updated",
-@@ -975,6 +981,35 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -975,6 +1179,35 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				});
  				return;
  			}
@@ -61,7 +295,53 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38
  			if (notification.method === "thread/tokenUsage/updated" && params != null && matchesActiveTurn({
  				params,
  				activeThreadId,
-@@ -1085,7 +1120,8 @@ function normalizeItem({ item, textByItem, reasoningByItem }) {
+@@ -1020,7 +1253,7 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 				activeTurnId
+ 			})) {
+ 				if (settled) return;
+-				settled = true;
++				turnOpen = false;
+ 				const turn = asRecord$2(params.turn);
+ 				const status = typeof turn?.status === "string" ? turn.status : "failed";
+ 				const turnError = asRecord$2(turn?.error);
+@@ -1035,10 +1268,18 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 					type: "turn.completed",
+ 					usage: toLegacyUsage(accumulatedUsage)
+ 				});
+-				resolveCompletion({
++				const result = {
+ 					status,
+ 					...typeof turnError?.message === "string" ? { error: turnError.message } : {}
+-				});
++				};
++				if (status !== "completed") {
++					settle(result);
++					return;
++				}
++				deferredResult = result;
++				unseenFinished = [];
++				if (hasRunningSubagents()) armCeiling();
++				maybeSettle();
+ 			}
+ 		},
+ 		waitForCompletion: () => completion
+@@ -1058,6 +1299,15 @@ function normalizeNativeToolCall({ item }) {
+ 	};
+ }
+ function normalizeItem({ item, textByItem, reasoningByItem }) {
++	if (item.type === "collabAgentToolCall") {
++		if (item.tool !== "spawnAgent") return;
++		return {
++			type: "collab_agent",
++			id: typeof item.id === "string" ? item.id : void 0,
++			prompt: typeof item.prompt === "string" ? item.prompt : "",
++			status: item.status === "completed" ? "completed" : item.status === "inProgress" ? "in_progress" : "failed"
++		};
++	}
+ 	const id = typeof item.id === "string" ? item.id : void 0;
+ 	if (item.type === "agentMessage") {
+ 		const text = typeof item.text === "string" ? item.text : "";
+@@ -1085,7 +1335,8 @@ function normalizeItem({ item, textByItem, reasoningByItem }) {
  		command: typeof item.command === "string" ? item.command : "",
  		exit_code: typeof item.exitCode === "number" ? item.exitCode : void 0,
  		aggregated_output: typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : void 0,
@@ -71,7 +351,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38
  	};
  	if (item.type === "mcpToolCall") {
  		const result = asRecord$2(item.result);
-@@ -1135,6 +1171,43 @@ function normalizeCommandStatus(value) {
+@@ -1135,6 +1386,43 @@ function normalizeCommandStatus(value) {
  	if (value === "inProgress") return "in_progress";
  	return "failed";
  }
@@ -115,7 +395,127 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..0a50886fabbf61fdf3ac89c0cdb98b38
  function matchesActiveTurn({ params, activeThreadId, activeTurnId }) {
  	const nestedTurn = asRecord$2(params.turn);
  	const turnId = typeof params.turnId === "string" ? params.turnId : typeof nestedTurn?.id === "string" ? nestedTurn.id : void 0;
-@@ -1844,7 +1917,10 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+@@ -1303,11 +1591,13 @@ function createCodexAppServerRuntime() {
+ 			cliOverrides: trustedHook?.cliOverrides ?? []
+ 		};
+ 		if (client != null && !isDeepStrictEqual(loadedConfig, processConfig)) await close();
++		let startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("The Codex turn has not started."));
+ 		const handler = createAppServerEventHandler({
+ 			stepTracker: options.stepTracker,
+ 			emitStreamEvent: options.emitStreamEvent,
+ 			emitWarning: turn.emitWarning,
+-			emitError: turn.emitError
++			emitError: turn.emitError,
++			startFollowUp: (text) => startFollowUp(text)
+ 		});
+ 		const dynamicTools = createDynamicTools(start.tools ?? []);
+ 		let rejectProtocolFailure = () => {};
+@@ -1333,7 +1623,7 @@ function createCodexAppServerRuntime() {
+ 				onNotification: (notification) => {
+ 					if (client !== created || activeTurn == null) return;
+ 					const params = asRecord(notification.params);
+-					if (notification.method === "turn/started" && params?.threadId === activeTurn.threadId && activeTurn.turnId == null) {
++					if (notification.method === "turn/started" && params?.threadId === activeTurn.threadId) {
+ 						const turnId = asRecord(params?.turn)?.id;
+ 						if (typeof turnId === "string") activeTurn.turnId = turnId;
+ 					}
+@@ -1402,6 +1692,11 @@ function createCodexAppServerRuntime() {
+ 		});
+ 		const userMessageLoop = async () => {
+ 			for await (const message of turn.experimental_userMessages) try {
++				if (handler.waitingForBackground()) {
++					await raceWithProcess({ operation: handler.resumeWith(message.text) });
++					message.accept();
++					continue;
++				}
+ 				if (asRecord(await Promise.race([raceWithProcess({ operation: runningClient.request({
+ 					method: "turn/steer",
+ 					params: {
+@@ -1493,6 +1788,26 @@ function createCodexAppServerRuntime() {
+ 				method: "turn/start"
+ 			});
+ 			handler.setTurnId(currentTurn.turnId);
++			startFollowUp = async (text) => {
++				currentTurn.turnId = readNestedString({
++					value: await raceWithProcess({ operation: runningClient.request({
++						method: "turn/start",
++						params: createTurnParams({
++							threadId: currentTurn.threadId,
++							start: {
++								...start,
++								prompt: text,
++								responseFormat: void 0
++							},
++							codexModel,
++							disableEnvironments: toolPolicy.disableEnvironments
++						})
++					}) }),
++					path: ["turn", "id"],
++					method: "turn/start"
++				});
++				handler.setTurnId(currentTurn.turnId);
++			};
+ 			userMessageLoop();
+ 			const result = await raceWithProcess({ operation: handler.waitForCompletion() });
+ 			keepClient = true;
+@@ -1697,7 +2012,7 @@ function isModelStepItem(item) {
+ 	return item.type === "reasoning" || item.type === "agent_message";
+ }
+ function isToolStepItem(item) {
+-	return item.type === "command_execution" || item.type === "native_tool" || item.type === "mcp_tool_call" || item.type === "dynamic_tool_call" || item.type === "web_search" || item.type === "file_change" || item.type === "todo_list";
++	return item.type === "command_execution" || item.type === "native_tool" || item.type === "mcp_tool_call" || item.type === "dynamic_tool_call" || item.type === "web_search" || item.type === "file_change" || item.type === "todo_list" || item.type === "collab_agent";
+ }
+ function defaultUsage() {
+ 	return {
+@@ -1730,7 +2045,15 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+ 	const textByItem = /* @__PURE__ */ new Map();
+ 	const reasoningByItem = /* @__PURE__ */ new Map();
+ 	const emittedWebSearchToolCalls = /* @__PURE__ */ new Set();
++	const emittedAgentToolCalls = /* @__PURE__ */ new Set();
+ 	return (event) => {
++		if (event.type === "raw") {
++			send({
++				type: "raw",
++				rawValue: event.value
++			});
++			return;
++		}
+ 		if (event.type === "thread.started" && typeof event.thread_id === "string") {
+ 			setThreadId(event.thread_id);
+ 			send({
+@@ -1837,6 +2160,31 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+ 			observeStep();
+ 			return;
+ 		}
++		if (item.type === "collab_agent") {
++			if (!emittedAgentToolCalls.has(id)) {
++				emittedAgentToolCalls.add(id);
++				send({
++					type: "tool-call",
++					toolCallId: id,
++					toolName: "Agent",
++					nativeName: "spawn_agent",
++					input: JSON.stringify({
++						description: describeSubagent(item.prompt),
++						prompt: item.prompt ?? ""
++					}),
++					providerExecuted: true
++				});
++			}
++			if (event.type === "item.completed") send({
++				type: "tool-result",
++				toolCallId: id,
++				toolName: "Agent",
++				result: item.status === "failed" ? "Codex could not start the background agent." : "Started a background agent. Its result arrives when it finishes.",
++				...item.status === "failed" ? { isError: true } : {}
++			});
++			observeStep();
++			return;
++		}
+ 		if (item.type === "command_execution") {
+ 			const nativeName = "shell";
+ 			if (event.type === "item.started") send({
+@@ -1844,7 +2192,10 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
  				toolCallId: id,
  				toolName: toCommonName(nativeName),
  				nativeName,

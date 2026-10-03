@@ -12,10 +12,12 @@ const SURFACES = [
   { name: "thread", pageSize: 50, itemSize: 200, measuredMean: 234.14, viewportHeight: 900 },
   { name: "dm", pageSize: 100, itemSize: 96, measuredMean: 143.6, viewportHeight: 680 },
   { name: "notifications", pageSize: 100, itemSize: 72, measuredMean: 65.92, viewportHeight: 900 },
-  { name: "agent", pageSize: 30, itemSize: 480, measuredMean: 538.2, viewportHeight: 850 },
+  { name: "agent", pageSize: 200, itemSize: 40, measuredMean: 64, viewportHeight: 850 },
 ] as const;
 
 type Surface = (typeof SURFACES)[number];
+
+const AGENT_LOOKAHEAD_VIEWPORTS = 4;
 
 const inputsFor = (surface: Surface, mean: number) => ({
   viewportHeight: surface.viewportHeight,
@@ -100,6 +102,28 @@ describe("lookaheadPx", () => {
         Math.max(LOOKAHEAD_VIEWPORTS * surface.viewportHeight, LOOKAHEAD_FLOOR_PX),
       );
     }
+  });
+
+  test("lets a list ask for more viewports of runway while staying under a landed page", () => {
+    const [, , , , agent] = SURFACES;
+    const inputs = { ...measuredInputs(agent), viewports: AGENT_LOOKAHEAD_VIEWPORTS };
+
+    expect(lookaheadPx({ ...inputs, chasing: false })).toBe(
+      AGENT_LOOKAHEAD_VIEWPORTS * agent.viewportHeight,
+    );
+    expect(lookaheadPx({ ...inputs, chasing: true })).toBeLessThan(inputs.pageEstimatePx);
+  });
+
+  test("caps a raised viewport multiple on a tall screen", () => {
+    const [, , , , agent] = SURFACES;
+    const inputs = {
+      ...measuredInputs(agent),
+      viewportHeight: 2400,
+      viewports: AGENT_LOOKAHEAD_VIEWPORTS,
+    };
+
+    expect(lookaheadPx({ ...inputs, chasing: false })).toBeLessThan(inputs.pageEstimatePx);
+    expect(lookaheadPx({ ...inputs, chasing: true })).toBeLessThan(inputs.pageEstimatePx);
   });
 
   test("holds the floor for a short pane", () => {

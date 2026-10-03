@@ -2,6 +2,7 @@ import type { AgentEventRow, AgentSegmentRow } from "./agentRow";
 import { Array, Match, Option } from "effect";
 import { isSegmentEventRow, segmentText } from "./agentRow";
 import { toCompactionRow } from "./compactionRow";
+import { toExecuteKickoffRow } from "./executeKickoffRow";
 
 const TURN_HEAD_ROW_PX = 8;
 const USER_ROW_ESTIMATE_PX = 96;
@@ -19,6 +20,8 @@ const COMPACT_FOOTER_PX = 56;
 const CONTINUING_FOOTER_PX = 8;
 const FOOTER_REACTIONS_PX = 36;
 const COMPACTION_ROW_ESTIMATE_PX = 36;
+const KICKOFF_CARD_PX = 116;
+const KICKOFF_NOTE_PX = 56;
 
 export type FooterLayout = "compact" | "continuing";
 
@@ -84,7 +87,10 @@ export const estimateAgentRowSize = (event: AgentEventRow, context: AgentRowEsti
   if (event.userMessage || event.localMessage) return USER_ROW_ESTIMATE_PX;
   if (event.assistantMessage) return TURN_HEAD_ROW_PX;
 
-  return COMPACTION_ROW_ESTIMATE_PX;
+  return Option.match(Option.fromNullable(toExecuteKickoffRow(event)), {
+    onNone: () => COMPACTION_ROW_ESTIMATE_PX,
+    onSome: ({ note }) => (note === null ? KICKOFF_CARD_PX : KICKOFF_CARD_PX + KICKOFF_NOTE_PX),
+  });
 };
 
 const rootRowOf = (event: AgentEventRow): Option.Option<RootRow> => {

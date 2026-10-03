@@ -111,6 +111,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   listDir?: ListDir;
 
   pageSize?: number;
+  lookaheadViewports?: number;
   itemSize: number;
   estimateRowSize?: (row: TRow) => number;
   overscan?: number;

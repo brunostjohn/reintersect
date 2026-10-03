@@ -629,6 +629,7 @@ patchedDependencies:
   svelte-sonner@1.1.1: patches/svelte-sonner@1.1.1.patch
   svelte-streamdown@3.1.2: patches/svelte-streamdown@3.1.2.patch
   effect-prisma-generator@0.7.1: patches/effect-prisma-generator@0.7.1.patch
+  '@ai-sdk/harness-claude-code@1.0.138': patches/@ai-sdk__harness-claude-code@1.0.138.patch
 
 publicHoistPattern:
   - '*prisma*'

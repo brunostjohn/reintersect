@@ -4,6 +4,7 @@ export interface RootAssistantMessage {
   readonly id: string;
   readonly persistedSteps: number;
   readonly persistedParts: number;
+  readonly schemaVersion?: number;
   readonly completedAt?: number | null;
   readonly transcriptSummary?: unknown;
 }

@@ -1,0 +1,147 @@
+diff --git a/dist/bridge/index.mjs b/dist/bridge/index.mjs
+index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..e24c6fa6e32acc4170040b9ef48c286abe288c7d 100644
+--- a/dist/bridge/index.mjs
++++ b/dist/bridge/index.mjs
+@@ -638,11 +638,7 @@ function createClaudeStreamEventState() {
+ 		observedTerminalError: void 0
+ 	};
+ }
+-const UNRECOVERABLE_API_RETRY_STATUSES = /* @__PURE__ */ new Set([
+-	401,
+-	403,
+-	404
+-]);
++const UNRECOVERABLE_API_RETRY_STATUSES = /* @__PURE__ */ new Set([403, 404]);
+ const HOST_TOOL_PREFIX = "mcp__harness-tools__";
+ const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
+ 	"background_tasks_changed",
+@@ -679,10 +675,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
+ 			emitTerminalError(msg.error);
+ 			return;
+ 		}
+-		if (type === "system" && msg.subtype === "task_updated" && msg.patch?.status === "failed" && typeof msg.patch.error === "string") {
+-			emitTerminalError(msg.patch.error);
+-			return;
+-		}
++		if (type === "system" && msg.subtype === "task_updated" && msg.patch?.status === "failed" && typeof msg.patch.error === "string") emitWarning({ message: `Background task failed: ${msg.patch.error}` });
+ 		if (type === "system" && msg.subtype === "compact_boundary") {
+ 			const meta = msg.compact_metadata;
+ 			if (meta) onCompactionBoundary({
+@@ -1540,22 +1533,42 @@ async function runTurn(start, turn) {
+ 		onCompactionBoundary: (boundary) => compaction.onBoundary(boundary),
+ 		toCommonName
+ 	});
++	let ceilingReached = false;
++	const sessionIdle = createSessionIdleGate({
++		ceilingMs: backgroundWaitCeilingMs(start.env),
++		onCeiling: () => {
++			ceilingReached = true;
++			turn.emitWarning({ message: "Stopped waiting for background tasks after the wait ceiling." });
++			queryInput.close();
++			Promise.resolve().then(() => q.return?.(void 0)).catch(() => abortCtl.abort());
++		}
++	});
++	const failResult = (message) => {
++		if (!queryInput.hasObservedResult) {
++			emitTerminalError(message);
++			return false;
++		}
++		turn.emitWarning({ message: `A background follow-up failed: ${message?.trim() || "Unknown error"}` });
++		queryInput.close();
++		return true;
++	};
+ 	try {
+ 		for await (const msg of q) {
+-			if (abortCtl.signal.aborted) break;
++			if (abortCtl.signal.aborted || ceilingReached) break;
+ 			const type = msg.type;
+ 			if (type === "command_lifecycle") queryInput.handleLifecycle(msg);
++			if (type === "system" && msg.subtype === "session_state_changed") sessionIdle.observe(msg.state);
+ 			const sessionId = msg.session_id;
+ 			if (typeof sessionId === "string" && sessionId.length > 0) lastClaudeSessionId = sessionId;
+ 			emitStreamEvent(msg);
+ 			if (type === "result") {
+ 				if (msg.subtype === "success") {
+ 					if (msg.is_error) {
+-						emitTerminalError(msg.result?.trim() || streamEventState.observedTerminalError || (typeof msg.api_error_status === "number" ? `Claude Code reported an API error (HTTP ${msg.api_error_status})` : "Claude Code reported a failed result"));
++						if (failResult(msg.result?.trim() || streamEventState.observedTerminalError || (typeof msg.api_error_status === "number" ? `Claude Code reported an API error (HTTP ${msg.api_error_status})` : "Claude Code reported a failed result"))) break;
+ 						continue;
+ 					}
+ 					if (!msg.result?.trim?.() && streamEventState.observedTerminalError) {
+-						emitTerminalError(streamEventState.observedTerminalError);
++						if (failResult(streamEventState.observedTerminalError)) break;
+ 						continue;
+ 					}
+ 					const harnessUsage = mapUsage(msg.usage ?? msg.message?.usage);
+@@ -1584,25 +1597,29 @@ async function runTurn(start, turn) {
+ 						usage: streamEventState.pendingStepUsage ?? harnessUsage
+ 					});
+ 					queryInput.observeResult();
+-					if (!queryInput.hasActiveUserMessages()) {
++					if (!queryInput.hasActiveUserMessages() && sessionIdle.settled()) {
+ 						queryInput.close();
+ 						break;
+ 					}
+-				} else emitTerminalError((Array.isArray(msg.errors) ? msg.errors.join("\n") : void 0) || streamEventState.observedTerminalError || msg.result || "Unknown error");
++					if (!queryInput.hasActiveUserMessages()) sessionIdle.awaitIdle();
++				} else if (failResult((Array.isArray(msg.errors) ? msg.errors.join("\n") : void 0) || streamEventState.observedTerminalError || msg.result || "Unknown error")) break;
+ 				continue;
+ 			}
+-			if (queryInput.hasObservedResult && !queryInput.hasActiveUserMessages()) {
++			if (queryInput.hasObservedResult && !queryInput.hasActiveUserMessages() && sessionIdle.settled()) {
+ 				queryInput.close();
+ 				break;
+ 			}
+ 		}
+ 	} catch (err) {
+-		if (!turn.abortSignal.aborted && !(abortCtl.signal.aborted && emittedTerminalError)) turn.emitError({
+-			error: err,
+-			message: "claude-code turn failed"
+-		});
+-		return;
++		if (!ceilingReached) {
++			if (!turn.abortSignal.aborted && !(abortCtl.signal.aborted && emittedTerminalError)) turn.emitError({
++				error: err,
++				message: "claude-code turn failed"
++			});
++			return;
++		}
+ 	} finally {
++		sessionIdle.dispose();
+ 		gracefulAbort = void 0;
+ 		if (hardAbortTimer != null) clearTimeout(hardAbortTimer);
+ 		turn.abortSignal.removeEventListener("abort", onHostAbort);
+@@ -1626,6 +1643,33 @@ async function runTurn(start, turn) {
+ 		} } } : {}
+ 	});
+ }
++const DEFAULT_BACKGROUND_WAIT_CEILING_MS = 36e5;
++function backgroundWaitCeilingMs(env) {
++	const configured = Number(env?.HARNESS_BACKGROUND_WAIT_CEILING_MS);
++	return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_BACKGROUND_WAIT_CEILING_MS;
++}
++function createSessionIdleGate({ ceilingMs, onCeiling }) {
++	let reported = false;
++	let idle = false;
++	let timer;
++	const dispose = () => {
++		if (timer != null) clearTimeout(timer);
++		timer = void 0;
++	};
++	return {
++		observe(state) {
++			reported = true;
++			idle = state === "idle";
++		},
++		settled: () => !reported || idle,
++		awaitIdle() {
++			if (idle || timer != null) return;
++			timer = setTimeout(() => onCeiling(), ceilingMs);
++			timer.unref?.();
++		},
++		dispose
++	};
++}
+ function createQueryInput({ initialUserMessage, userMessages, abortSignal }) {
+ 	let closed = false;
+ 	let observedResult = false;

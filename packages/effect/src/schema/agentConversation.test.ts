@@ -17,6 +17,19 @@ describe("ExecuteSystemEventDataSchema", () => {
     expect(Schema.decodeUnknownSync(ExecuteSystemEventDataSchema)(BRIEF)).toStrictEqual(BRIEF);
   });
 
+  it("reads the agent and model a brief started with", () => {
+    const model = {
+      conversationType: "claudeCode",
+      modelProvider: "AnthropicClaudeCode",
+      modelId: "claude-opus-5-5",
+      reasoningEffort: "high",
+    } as const;
+
+    expect(
+      Schema.decodeUnknownSync(ExecuteSystemEventDataSchema)({ ...BRIEF, model }),
+    ).toStrictEqual({ ...BRIEF, model });
+  });
+
   it("rejects a fractional window bound", () => {
     expect(() =>
       Schema.decodeUnknownSync(ExecuteSystemEventDataSchema)({

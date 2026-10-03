@@ -34,6 +34,12 @@ const note = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "Start with Linear." }] }],
 };
 
+const startedWith = {
+  conversationType: "reintersect",
+  modelProvider: "OpenAICodex",
+  modelId: "gpt-5.5",
+};
+
 const executeArgs = (postId: string) => {
   const now = Date.now();
 
@@ -127,7 +133,7 @@ describe("[zero.client] ai.executePost", () => {
         id: args.systemEventId,
         actorId: BRUNO_MEMBER_ID,
         kind: "execute",
-        data: { kind: "execute", postId: DECISION_DEMO_POST_ID, note },
+        data: { kind: "execute", postId: DECISION_DEMO_POST_ID, note, model: startedWith },
       });
 
       const events = yield* db.memberAgentConversationEvent.findMany({
@@ -313,8 +319,14 @@ describe("[zero.client] ai.executePost", () => {
         postId: DECISION_DEMO_POST_ID,
         note,
         call,
+        model: startedWith,
       });
-      expect(plain?.data).toStrictEqual({ kind: "execute", postId: DECISION_DEMO_POST_ID, note });
+      expect(plain?.data).toStrictEqual({
+        kind: "execute",
+        postId: DECISION_DEMO_POST_ID,
+        note,
+        model: startedWith,
+      });
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );

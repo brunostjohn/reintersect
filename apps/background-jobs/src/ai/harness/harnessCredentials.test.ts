@@ -13,6 +13,7 @@ import {
   UserModelCredentialsRefreshContendedCause,
 } from "@reintersect/effect/errors";
 import {
+  publishCredentialsRefreshed,
   readBinding,
   UserModelCredentialsProvider,
   writeBinding,
@@ -28,6 +29,7 @@ import {
   Random,
   Redacted,
   Ref,
+  Schedule,
   TestClock,
 } from "effect";
 import {
@@ -334,7 +336,10 @@ describe("keepCredentialFresh", () => {
         expect(new Set(fixture.requested.map(({ accountRowId }) => accountRowId))).toStrictEqual(
           new Set(["claude-b"]),
         );
-      }).pipe(Effect.withRandom(UNJITTERED), Effect.provide(fixture.layer));
+      }).pipe(
+        Effect.withRandom(UNJITTERED),
+        Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)),
+      );
     },
   );
 
@@ -367,6 +372,33 @@ describe("keepCredentialFresh", () => {
     );
   });
 
+  it.live("reissues as soon as another process refreshes the account", () => {
+    const fixture = credentialsFixture({ replies: [account("token-2")] });
+
+    return Effect.gen(function* () {
+      const current = yield* Ref.make(Redacted.make("token-1"));
+
+      yield* keepCredentialFresh({
+        userId: "user-1",
+        kind: "claudeCode",
+        accountRowId: "claude-refreshed",
+        conversationId: CONVERSATION_ID,
+        current,
+        reissue: () => Effect.void,
+      });
+
+      yield* publishCredentialsRefreshed("claude-refreshed").pipe(
+        Effect.zipRight(Ref.get(current)),
+        Effect.filterOrFail((token) => Redacted.value(token) === "token-2"),
+        Effect.retry(Schedule.spaced(Duration.millis(50))),
+        Effect.timeout(Duration.seconds(5)),
+      );
+
+      expect(Redacted.value(yield* Ref.get(current))).toBe("token-2");
+      expect(fixture.requested).toHaveLength(1);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)));
+  });
+
   it.scoped("keeps the current token when the reissue fails", () => {
     const fixture = credentialsFixture({ replies: [account("token-2")] });
 
@@ -387,7 +419,10 @@ describe("keepCredentialFresh", () => {
 
       expect(fixture.requested).toHaveLength(1);
       expect(Redacted.value(yield* Ref.get(current))).toBe("token-1");
-    }).pipe(Effect.withRandom(UNJITTERED), Effect.provide(fixture.layer));
+    }).pipe(
+      Effect.withRandom(UNJITTERED),
+      Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)),
+    );
   });
 });
 

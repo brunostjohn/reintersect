@@ -57,6 +57,13 @@ export const repliesQueries = {
       )
       .one(),
   ),
+  byline: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    builder.teamMessageBoardPostComment
+      .where("id", "=", id)
+      .whereExists("post", inAccessibleTeam(ctx))
+      .related("author", withActorIdentity)
+      .one(),
+  ),
   location: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     builder.teamMessageBoardPostComment
       .where("id", "=", id)

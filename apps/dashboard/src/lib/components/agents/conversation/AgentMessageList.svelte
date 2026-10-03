@@ -34,6 +34,7 @@
   import { useAssetDeepLink } from "$lib/hooks/useAssetDeepLink.svelte";
 
   const AGENT_MESSAGE_ITEM_SIZE = 40;
+  const AGENT_LOOKAHEAD_VIEWPORTS = 4;
   const MOUNT_OVERSCAN = 1;
   const SETTLED_OVERSCAN = 12;
   const SETTLED_OVERSCAN_DELAY_MS = 250;
@@ -151,6 +152,7 @@
   {endInset}
   permalinkID={permalink.id}
   pageSize={AGENT_CONVERSATION_EVENTS_PAGE_SIZE}
+  lookaheadViewports={AGENT_LOOKAHEAD_VIEWPORTS}
   itemSize={AGENT_MESSAGE_ITEM_SIZE}
   overscan={listOverscan}
 >

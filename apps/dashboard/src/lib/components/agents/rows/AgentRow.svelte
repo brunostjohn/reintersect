@@ -9,10 +9,12 @@
   import {
     classifyAgentRow,
     isCompactionRowVisible,
+    kickoffStartedWith,
     toCompactionRow,
   } from "$lib/components/agents/model";
   import ChainSegmentRow from "./ChainSegmentRow.svelte";
   import DataSegmentRow from "./DataSegmentRow.svelte";
+  import ExecuteKickoffRow from "./ExecuteKickoffRow.svelte";
   import TextSegmentRow from "./TextSegmentRow.svelte";
   import TurnFooterRow from "./TurnFooterRow.svelte";
   import TurnHeadRow from "./TurnHeadRow.svelte";
@@ -98,6 +100,15 @@
   >
     <UserMessage {core} message={shape.row.message} meta={shape.row.meta} />
   </MessageKit.Root>
+{:else if shape.kind === "execute"}
+  <ExecuteKickoffRow
+    kickoff={shape.kickoff}
+    startedWith={kickoffStartedWith({
+      kickoff: shape.kickoff,
+      conversationType: core.conversationType,
+      firstReply: nextEvent?.assistantMessage,
+    })}
+  />
 {:else if shape.kind === "compaction"}
   <ContextCompactionRow
     row={shape.compaction}

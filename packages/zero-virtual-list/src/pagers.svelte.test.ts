@@ -81,6 +81,7 @@ const mountPagers = (
     distanceToEnd: null as number | null,
     pageContentPx: PAGE_CONTENT_PX,
     pageEstimatePx: PAGE_CONTENT_PX,
+    lookaheadViewports: undefined as number | undefined,
     scrolling: false,
     targetPending: false,
     travelDirection: null as "start" | "end" | null,
@@ -113,6 +114,7 @@ const mountPagers = (
       getScrollElement: () => scroller.element,
       distanceToEdgePx: (edge) => (edge === "start" ? state.distanceToStart : state.distanceToEnd),
       viewportHeight: () => VIEWPORT_HEIGHT,
+      lookaheadViewports: () => state.lookaheadViewports,
       pageContentPx: () => state.pageContentPx,
       pageEstimatePx: () => state.pageEstimatePx,
       isScrolling: () => state.scrolling,
@@ -596,6 +598,27 @@ describe("away pager", () => {
     mounted.state.pageEstimatePx = 40_000;
     mounted.state.distanceToEnd = beyondViewportRule;
     mounted.state.travelDirection = "end";
+    await settle();
+
+    expect(mounted.run.length).toBeGreaterThan(PAGE_SIZE);
+    mounted.dispose();
+  });
+
+  test("arms a parked edge from further away when the list asks for more viewports", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const mounted = mountPagers();
+    await settle();
+
+    const beyondDefaultRunway = 3000;
+    mounted.state.pageContentPx = 40_000;
+    mounted.state.pageEstimatePx = 40_000;
+    mounted.state.distanceToEnd = beyondDefaultRunway;
+    await settle();
+
+    expect(mounted.run.length).toBe(PAGE_SIZE);
+
+    mounted.state.lookaheadViewports = 6;
     await settle();
 
     expect(mounted.run.length).toBeGreaterThan(PAGE_SIZE);

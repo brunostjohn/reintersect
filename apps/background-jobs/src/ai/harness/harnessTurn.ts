@@ -34,6 +34,12 @@ import {
   keepCredentialFresh,
   resolveHarnessCredentials,
 } from "./harnessCredentials";
+import {
+  brokerGithubAccess,
+  configuresOwnGithubToken,
+  githubEnvironment,
+  githubPlaceholder,
+} from "./harnessGithubAccess";
 import { HARNESS_PATHS } from "./harnessPaths";
 import { brokerRecallToken, recallEnvironment } from "./harnessRecallBroker";
 import {
@@ -108,13 +114,19 @@ const harnessEnvironment = Effect.fn("harness.environment")(function* ({
     },
   ).pipe(Effect.unless(() => Record.isEmptyRecord(dropped)));
 
+  const github = configuresOwnGithubToken(forwarded)
+    ? Option.none<string>()
+    : Option.some(githubPlaceholder(harnessSessionId));
+
   return {
     environment: {
       ...forwarded,
+      ...Option.match(github, { onNone: () => ({}), onSome: githubEnvironment }),
       [HARNESS_PATHS[kind].configVariable]: HARNESS_PATHS[kind].configDirectory,
       ...recallEnvironment(harnessSessionId),
     },
     sensitiveValues: configured.sensitiveValues,
+    github,
   };
 });
 
@@ -266,7 +278,7 @@ export const openHarnessTurn: (
     conversationId,
     modelId: options.modelId,
   });
-  const { environment, sensitiveValues } = yield* harnessEnvironment({
+  const { environment, sensitiveValues, github } = yield* harnessEnvironment({
     conversationId,
     user,
     kind,
@@ -312,6 +324,17 @@ export const openHarnessTurn: (
     memberId: user.memberId,
     harnessSessionId: row.harnessSessionId,
   });
+  yield* Effect.forEach(
+    Option.toArray(github),
+    (placeholder) =>
+      brokerGithubAccess({
+        harnessSandbox,
+        orgId: user.orgId,
+        sandboxId: lease.row.id,
+        placeholder,
+      }),
+    { discard: true },
+  );
   const currentToken = yield* Ref.make(credentials.accessToken);
 
   yield* keepCredentialFresh({
@@ -332,6 +355,7 @@ export const openHarnessTurn: (
       ...Option.match(stored, { onNone: () => [], onSome: resumeSecrets }),
       ...credentialPlaceholders(installed),
       recallApiKey,
+      ...Option.toArray(github),
     ]),
     row,
     provider: HARNESS_PROVIDERS[kind],

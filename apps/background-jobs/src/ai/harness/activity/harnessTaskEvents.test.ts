@@ -51,6 +51,38 @@ describe("HarnessTaskEvent", () => {
     }),
   );
 
+  it("tracks a Codex background agent as a subagent task", () => {
+    const events = Array.filterMap(
+      [
+        {
+          type: "system",
+          subtype: "task_started",
+          task_id: "thread-child",
+          tool_use_id: "spawn-1",
+          description: "Research the auth flow",
+          task_type: "local_agent",
+          is_backgrounded: true,
+          session_id: "thread-parent",
+        },
+        {
+          type: "system",
+          subtype: "task_notification",
+          task_id: "thread-child",
+          tool_use_id: "spawn-1",
+          status: "completed",
+          summary: "Found the bug.",
+          session_id: "thread-parent",
+        },
+      ],
+      decode,
+    );
+
+    expect(events.map(({ _tag }) => _tag)).toStrictEqual(["TaskStarted", "TaskNotification"]);
+    expect(
+      events[0]?._tag === "TaskStarted" ? harnessTaskKind(events[0]) : Option.none(),
+    ).toStrictEqual(Option.some("Subagent"));
+  });
+
   it("ignores stream events, level signals and unknown shapes", () => {
     const ignored = [
       null,

@@ -14,6 +14,7 @@ import type {
   MessageFeedback,
   MessageReaction,
 } from "./eventsToChatMessages";
+import type { ExecuteKickoffRow } from "./executeKickoffRow";
 import {
   TRANSCRIPT_FOOTER_ANCHOR,
   transcriptSegmentKey,
@@ -21,6 +22,7 @@ import {
 import { Array, Option, Order, Schema } from "effect";
 import { toCompactionRow } from "./compactionRow";
 import { toMessageAuthor } from "./eventsToChatMessages";
+import { toExecuteKickoffRow } from "./executeKickoffRow";
 
 interface AgentSegmentFields {
   id: string;
@@ -86,6 +88,7 @@ export type AgentRowShape =
   | { kind: "turnHead"; messageId: string }
   | { kind: "segment"; row: AgentSegmentEventRow }
   | { kind: "compaction"; compaction: CompactionRow }
+  | { kind: "execute"; kickoff: ExecuteKickoffRow }
   | { kind: "none" };
 
 const decodeTextPart = Schema.decodeUnknownOption(
@@ -189,6 +192,10 @@ export const classifyAgentRow = (event: AgentEventRow): AgentRowShape => {
   const compaction = toCompactionRow(event);
 
   if (compaction !== null) return { kind: "compaction", compaction };
+
+  const kickoff = toExecuteKickoffRow(event);
+
+  if (kickoff !== null) return { kind: "execute", kickoff };
 
   const row = toUserRow(event);
 

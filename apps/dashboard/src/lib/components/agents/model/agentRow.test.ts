@@ -109,6 +109,23 @@ const compactionEvent: AgentEventRow = {
   },
 };
 
+const executeEvent: AgentEventRow = {
+  id: "execute-event",
+  sortPath: "00",
+  parentId: null,
+  systemEvent: {
+    id: "execute-system",
+    kind: "execute",
+    actorId: "member-1",
+    createdAt: 1,
+    data: {
+      kind: "execute",
+      postId: "post-1",
+      note: { type: "doc", content: [{ type: "paragraph" }] },
+    },
+  },
+};
+
 describe("agentEventKey", () => {
   it("keys user and turn head rows by their message id", () => {
     expect(agentEventKey(userEvent("user1"))).toBe("user1");
@@ -170,6 +187,18 @@ describe("classifyAgentRow", () => {
     });
     expect(classifyAgentRow(segmentEvent({ kind: "chain", anchor: 0 })).kind).toBe("segment");
     expect(classifyAgentRow(compactionEvent).kind).toBe("compaction");
+    expect(classifyAgentRow(executeEvent)).toEqual({
+      kind: "execute",
+      kickoff: {
+        eventId: "execute-event",
+        postId: "post-1",
+        startedAt: 1,
+        requester: { memberId: "member-1", firstName: null, lastName: null, image: null },
+        source: { kind: "conversation" },
+        model: null,
+        note: { type: "doc", content: [{ type: "paragraph" }] },
+      },
+    });
     expect(classifyAgentRow({ id: "bare", sortPath: "04" }).kind).toBe("none");
     expect(classifyAgentRow(pendingEvent)).toEqual({
       kind: "user",
@@ -235,6 +264,7 @@ describe("estimateAgentRowSize", () => {
     expect(estimateAgentRowSize(segmentEvent({ kind: "update", anchor: 1 }), SETTLED)).toBe(96);
     expect(estimateAgentRowSize(segmentEvent({ kind: "outcome", anchor: 1 }), SETTLED)).toBe(96);
     expect(estimateAgentRowSize(compactionEvent, SETTLED)).toBe(36);
+    expect(estimateAgentRowSize(executeEvent, SETTLED)).toBe(172);
   });
 
   it("prices a closed chain as its header, spaced below the first chain", () => {

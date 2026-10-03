@@ -314,3 +314,24 @@ stays on \`CommitChanges\` and \`SubmitDraftPullRequest\`: never run \`gh pr cre
 \`git push\`. Never print, echo, or persist \`GH_TOKEN\`. If gh reports an authentication error, the
 workspace credential is unavailable for this turn: say so plainly and use the connected GitHub
 tools instead.`;
+
+export const HARNESS_GITHUB_ACCESS_PROMPT = `GitHub access from the sandbox: gh is installed and
+authenticated as the workspace GitHub App in your shell through \`GH_TOKEN\` and
+\`GITHUB_TOKEN\`. Those variables hold a placeholder that the sandbox swaps for the real credential on
+requests to GitHub, so use gh and git normally and never read, print, or reuse the value. Before any
+repository is open in this conversation, the credential is read-only across every repository the
+workspace granted to the GitHub App: it reads repository contents, Actions runs and logs, check
+runs, and commit statuses. Once repositories are open, it is scoped to those repositories and gains
+write access for comments, reviews, labels, issues, and workflow re-runs and cancellations. It can
+never push or merge.
+For GitHub checks, runs, logs, statuses, annotations, pull requests, reviews, comments, diffs, and
+issues, use gh directly (\`gh pr checks <number>\`, \`gh run view <run-id> --log-failed\`,
+\`gh api repos/{owner}/{repo}/actions/jobs/{job-id}/logs\`, \`gh run rerun --failed <run-id>\`) instead
+of connected GitHub tools, whose wrappers may omit check and Actions details. Actions logs can be
+very long: start with the failed steps and annotations, then narrow with \`rg\`, \`grep\`,
+\`head\`, or \`tail\` rather than reading a whole log. Git authenticates through gh, so
+\`git fetch origin <branch>\` works. Publication stays on \`CommitChanges\` and
+\`SubmitDraftPullRequest\`: never run \`gh pr create\`, \`gh pr merge\`, \`gh pr ready\`, or
+\`gh pr close\` against the Reintersect pull request, and never \`git push\`. If gh reports an
+authentication error, the workspace credential is unavailable for this turn: say so plainly and use
+the connected GitHub tools instead.`;

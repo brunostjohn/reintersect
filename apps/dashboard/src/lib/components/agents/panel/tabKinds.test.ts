@@ -53,13 +53,18 @@ describe("panel tab kinds", () => {
     expect(isPanelTabKind("browser")).toBe(false);
   });
 
-  it("hides Activity and subagent tabs for an agent without activity", () => {
+  it("offers Activity and subagent tabs to every agent that reports tasks", () => {
     const available = (capabilities: AgentCapabilities) =>
       Object.keys(PANEL_TAB_KINDS).filter((kind) =>
         panelTabKindAvailable(kind as keyof typeof PANEL_TAB_KINDS, capabilities),
       );
 
-    expect(available(AGENT_CAPABILITIES.codex)).toStrictEqual(["terminal", "commandTerminal"]);
+    expect(available(AGENT_CAPABILITIES.codex)).toStrictEqual([
+      "terminal",
+      "activity",
+      "commandTerminal",
+      "subagent",
+    ]);
     expect(available(AGENT_CAPABILITIES.claudeCode)).toStrictEqual([
       "terminal",
       "activity",

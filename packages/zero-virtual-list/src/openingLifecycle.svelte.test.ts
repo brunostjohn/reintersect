@@ -97,6 +97,7 @@ const mountOpening = (permalink: string | null, restoreIndex?: number) => {
       getScrollElement: () => null,
       distanceToEdgePx: (edge) => (edge === "start" ? state.startDistance : state.endDistance),
       viewportHeight: () => 600,
+      lookaheadViewports: () => undefined,
       pageContentPx: () => 5000,
       pageEstimatePx: () => 5000,
       isScrolling: () => false,

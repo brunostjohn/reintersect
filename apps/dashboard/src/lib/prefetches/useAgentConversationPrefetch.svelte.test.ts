@@ -97,14 +97,14 @@ describe("agent conversation prefetch intent", () => {
     dispose();
   });
 
-  it("never warms activity tasks for a Reintersect chat or an agent without activity", async () => {
+  it("never warms activity tasks for a Reintersect chat", async () => {
     const { options, node, dispose } = await setup();
     const opened = { conversationId: "conversation-a", initiatedFromPostId: "post-a" };
     node.dispatchEvent(new Event("pointerenter"));
     options.origin = { ...options.origin, conversationType: "reintersect" };
     expect(activeIdentities()).toEqual(destinationIdentities(opened));
     options.origin = { ...options.origin, conversationType: "codex" };
-    expect(activeIdentities()).toEqual(destinationIdentities(opened));
+    expect(activeIdentities()).toEqual(destinationIdentities({ ...opened, activity: true }));
     dispose();
   });
 

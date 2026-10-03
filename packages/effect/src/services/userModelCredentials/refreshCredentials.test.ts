@@ -3,12 +3,13 @@ import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { Deferred, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Option, Ref, Stream } from "effect";
 import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterSetupFailedCause,
 } from "#errors/index";
 import { refreshCredentials } from "#services/userModelCredentials/refreshCredentials";
+import { credentialRefreshes } from "#services/userModelCredentials/refreshEvents";
 import { RedisTestLayer } from "#testFixtures/redis";
 
 const USER_ID = "usr_race";
@@ -171,6 +172,29 @@ describe("refreshCredentials under contention", () => {
       expect(Exit.isInterrupted(exit)).toBe(true);
       expect(yield* Ref.get(recorder.exchanges)).toBe(1);
       expect((yield* Ref.get(recorder.row)).refreshToken).toBe("refresh-1");
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, HttpClientStub))),
+  );
+
+  it.live("tells running sessions as soon as it refreshes an account", () =>
+    Effect.gen(function* () {
+      const recorder = yield* makeRecorder;
+      const heard = yield* credentialRefreshes("auth_announced").pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.timeout("5 seconds"),
+        Effect.fork,
+      );
+
+      yield* Effect.sleep("100 millis");
+      yield* refreshCredentials({
+        userId: USER_ID,
+        accountId: "auth_announced",
+        provider: "OpenAICodex",
+        adapter: rejectingAdapter(recorder),
+        specifics: initialSpecifics,
+      }).pipe(Effect.provide(prismaLayer(recorder)));
+
+      expect([...(yield* Fiber.join(heard))]).toStrictEqual(["auth_announced"]);
     }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, HttpClientStub))),
   );
 

@@ -19,6 +19,7 @@ import { ConversationRecord } from "./conversationRecord.svelte";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 import { ConversationTransportState } from "./conversationTransportState.svelte";
 import { latestResumeTarget, resumeTargets } from "./rootEvents";
+import { useTranscriptUpgrade } from "./transcriptUpgrade.svelte";
 
 interface ConversationCoreInputs {
   id: () => string | undefined;
@@ -154,6 +155,12 @@ export class ConversationCore {
     );
 
     $effect(() => this.#composerSend.reconcile(this.#record.rootEvents));
+
+    useTranscriptUpgrade({
+      conversationId: () => this.#conversationId,
+      rootEvents: () => this.#record.rootEvents,
+      settled: () => this.#record.rootsSettled,
+    });
 
     this.#feedbackApi = useMessageFeedback(() => this.#conversationId);
 

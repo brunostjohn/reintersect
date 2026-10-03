@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { SYSTEM_METADATA_CLOSE_TAG, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { CODING_GITHUB_ACCESS_PROMPT } from "#ai/codingPrompt";
+import { CODING_GITHUB_ACCESS_PROMPT, HARNESS_GITHUB_ACCESS_PROMPT } from "#ai/codingPrompt";
 import { buildHarnessContextBlock } from "./harnessContext";
 
 const SUFFIX =
@@ -49,7 +49,7 @@ describe("buildHarnessContextBlock", () => {
     expect(withoutMemory.digest).not.toBe(withMemory.digest);
   });
 
-  it("drops the sandbox GitHub credential paragraph the agent's own shell cannot use", () => {
+  it("swaps the RunCommand GitHub paragraph for the one that matches the agent's own shell", () => {
     const block = Option.getOrThrow(
       buildHarnessContextBlock({
         promptSuffix: `${SUFFIX}\n\n${CODING_GITHUB_ACCESS_PROMPT}`,
@@ -58,11 +58,8 @@ describe("buildHarnessContextBlock", () => {
     );
 
     expect(block.text).not.toContain(CODING_GITHUB_ACCESS_PROMPT);
-    expect(block).toStrictEqual(
-      Option.getOrThrow(
-        buildHarnessContextBlock({ promptSuffix: SUFFIX, memoryBlock: Option.none() }),
-      ),
-    );
+    expect(block.text).toContain(HARNESS_GITHUB_ACCESS_PROMPT);
+    expect(block.text).not.toContain("RunCommand");
   });
 
   it("renders nothing when there is no context to send", () => {

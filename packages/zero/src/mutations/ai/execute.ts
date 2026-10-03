@@ -135,6 +135,12 @@ export const aiExecuteClientMutators = {
           ...(focusReplyId !== undefined && { focusReplyId }),
           ...(note !== undefined && { note }),
           ...(call !== undefined && { call }),
+          model: {
+            conversationType,
+            modelProvider,
+            modelId,
+            ...(reasoningEffort !== undefined && { reasoningEffort }),
+          },
         },
         schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
         createdAt: now,
