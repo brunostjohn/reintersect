@@ -32,6 +32,16 @@ describe("calls eval CLI routing", () => {
     expect(Option.isSome<unknown>(callsCommandWithModel("live", ["live", "--model"]))).toBe(false);
   });
 
+  it("routes the echo replay model free and only with a call", () => {
+    expect(
+      Option.isSome<unknown>(
+        callsCommandWithoutModel("echo-replay", ["call-1", "--topics=pricing|launch"]),
+      ),
+    ).toBe(true);
+    expect(Option.isSome<unknown>(callsCommandWithoutModel("echo-replay", []))).toBe(false);
+    expect(Option.isSome<unknown>(callsCommandWithModel("echo-replay", ["call-1"]))).toBe(false);
+  });
+
   it("keeps summarize model backed", () => {
     expect(Option.isSome<unknown>(callsCommandWithModel("summarize", ["fixtures"]))).toBe(true);
     expect(Option.isSome<unknown>(callsCommandWithoutModel("summarize", ["fixtures"]))).toBe(false);

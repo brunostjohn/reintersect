@@ -395,7 +395,11 @@ Retrieval is five steps:
    ever visible in the scope it was recorded in, so a possessive alias in a member scope never
    reaches a shared search. Confirmed names then pick up their other stored forms: a first name
    adds the full names it opens ("priya" adds "priya natarajan") and a full name adds its first
-   token when that is a stored name on its own, so a fact tagged either way counts for both. What is still unresolved and at least four characters long goes to
+   token when that is a stored name on its own, so a fact tagged either way counts for both.
+   `nameForms: "people"` limits this step to person entities, for a caller that needs only what
+   was said: the call Echo gate, where "ai" would otherwise confirm every stored name starting with
+   "ai ". `retrieve` and `retrieveKeyword` take `confirmedEntities` to skip confirming the query
+   again when the caller has already confirmed its names. What is still unresolved and at least four characters long goes to
    `searchEntityIndex` (`search/entityIndex.ts`): one `multiSearch` query per name against the
    `entities` index, limit 1, ranking score threshold `MEMORY_ENTITY_INDEX_SCORE_THRESHOLD`
    (`0.6`), hybrid at `MEMORY_ENTITY_INDEX_SEMANTIC_RATIO` (`0.5`) unless the caller is

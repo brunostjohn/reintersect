@@ -21,6 +21,7 @@ import { decodeIndexedMemoryHits } from "./types";
 const MILLIS_PER_SECOND = 1000;
 
 export interface RetrieveMemoriesOptions {
+  readonly confirmedEntities?: ReadonlyArray<string>;
   readonly entity?: string;
   readonly entityIndex?: boolean;
   readonly excludeKept?: boolean;
@@ -43,6 +44,7 @@ const entityHitCount = (lists: ReadonlyArray<ReadonlyArray<IndexedMemoryHit>>) =
   );
 
 export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
+  confirmedEntities,
   entity,
   entityIndex = true,
   excludeKept = false,
@@ -76,15 +78,21 @@ export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
         scopes,
       }),
   });
-  const confirmed = Option.isSome(requested)
-    ? resolved
-    : yield* confirmQueryEntities({
-        entityIndex,
-        keywordOnly,
-        names: queryEntityCandidates(query),
-        organizationId: subject.orgId,
-        scopes,
-      });
+  const confirmed = yield* Option.match(requested, {
+    onSome: () => Effect.succeed(resolved),
+    onNone: () =>
+      Option.match(Option.fromNullable(confirmedEntities), {
+        onSome: (names) => Effect.succeed(names),
+        onNone: () =>
+          confirmQueryEntities({
+            entityIndex,
+            keywordOnly,
+            names: queryEntityCandidates(query),
+            organizationId: subject.orgId,
+            scopes,
+          }),
+      }),
+  });
 
   const runQuery = (search: MultiSearchQuery) =>
     meilisearch.multiSearch<RecordAny>({ queries: [search] }).pipe(

@@ -19,6 +19,7 @@
     "build": "bun run build.ts",
     "email:test": "infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- bun run src/scripts/sendTestEmails.ts",
     "evals": "bun run src/evals/evalCli.ts",
+    "evals:echo-replay": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run src/evals/evalCli.ts calls echo-replay \"$@\"' sh",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "search:rebuild": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run src/scripts/rebuildSearchIndexes.ts'",

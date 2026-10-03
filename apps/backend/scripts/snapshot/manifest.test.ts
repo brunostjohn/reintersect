@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EXCLUDED_TABLES, SNAPSHOT_TABLES } from "./manifest";
+import { EXCLUDED_TABLES, leaksCredentialColumn, SNAPSHOT_TABLES } from "./manifest";
 
 interface PrismaModel {
   readonly name: string;
@@ -52,6 +52,14 @@ describe("snapshot manifest", () => {
     expect(tables.filter((table) => exported.has(table) && EXCLUDED_TABLES.has(table))).toEqual([]);
   });
 
+  it("lists every exported table once", () => {
+    expect(
+      SNAPSHOT_TABLES.map((entry) => entry.table).filter(
+        (table, index, all) => all.indexOf(table) !== index,
+      ),
+    ).toEqual([]);
+  });
+
   it("names only tables the schema declares", () => {
     expect([...exported].filter((table) => !tables.includes(table))).toEqual([]);
     expect(
@@ -68,6 +76,29 @@ describe("snapshot manifest", () => {
     );
 
     expect(stray).toEqual([]);
+  });
+
+  it("replaces every credential-named column of an exported table", () => {
+    const columns = new Map(models.map((model) => [tableName(model), columnNames(model)]));
+    const unscrubbed = SNAPSHOT_TABLES.flatMap((entry) =>
+      (columns.get(entry.table) ?? [])
+        .filter((column) => leaksCredentialColumn(entry, column))
+        .map((column) => `${entry.table}.${column}`),
+    );
+
+    expect(unscrubbed).toEqual([]);
+  });
+
+  it("does not count an override that repeats the column as a replacement", () => {
+    const entry = { table: "Call", where: "true", overrides: { shareToken: ` "shareToken" ` } };
+
+    expect(leaksCredentialColumn(entry, "shareToken")).toBe(true);
+    expect(leaksCredentialColumn({ ...entry, overrides: { shareToken: "" } }, "shareToken")).toBe(
+      true,
+    );
+    expect(
+      leaksCredentialColumn({ ...entry, overrides: { shareToken: "NULL" } }, "shareToken"),
+    ).toBe(false);
   });
 
   it("writes a connector record before the provenance row that points at it", () => {

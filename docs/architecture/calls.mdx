@@ -1317,10 +1317,15 @@ for five minutes), two paths run side by side:
      the latest written-form topics of the minute pass from `::topics` (`readLiveTopics`, a Redis
      failure reads as none), so "r and d" in speech still finds "R&D". Within a 400 ms budget (a
      timeout means no echo) it reads in parallel the entity names in that text confirmed against
-     the circle and workspace scopes; with at least one confirmed name, up to six current memories
-     through `AgentMemory.retrieveKeyword` with `excludeKept: true` and past call moments through
-     `searchCalls` (keyword only, the call's circle, this call excluded), both queried with the same
-     text and topics. The 40 character floor still counts only the spoken text. It also waits,
+     the circle and workspace scopes, widening only people's names to their other forms
+     (`nameForms: "people"`: "Priya" reaches "Priya Natarajan", "AI" does not reach every "AI ..."
+     name); with at least one confirmed name, up to six current memories through
+     `AgentMemory.retrieveKeyword` (`excludeKept: true`, the confirmed names passed as
+     `confirmedEntities` so its entity-filtered search runs on them) and past call moments through
+     `searchCalls` (keyword only, the call's circle, this call excluded). Both search on the confirmed
+     names followed by the topics, lowercased and deduplicated to the first ten words
+     (`ECHO_SEARCH_TERM_LIMIT`), because Meilisearch ignores every query word after the tenth; the
+     raw speech never reaches the search. The 40 character floor still counts only the spoken text. It also waits,
      inside the same budget, for the kept path's match.
   3. It ranks **kept** over **relationship** over **memory** over **past call**:
      - *Kept*: the commitment the kept path matched, cited through its newest provenance. A match
@@ -1334,12 +1339,19 @@ for five minutes), two paths run side by side:
        number of the same kind that differs with none equal. A **figure** echo ("Alex quoted $18
        per seat per month") needs the room's last 30 seconds to cover the figure's label.
        Generic words such as "rate" or "price" count only when a topic has nothing more specific.
-     - *Memory*: a decision or commitment scoring at least 0.45 on
-       `0.7 × shared entities / confirmed entities + 0.3 × token Jaccard` with at least one shared
-       entity, cited through its newest provenance the circle can read.
+     - *Memory*: a decision or commitment scoring at least 0.7 on
+       `0.6 × shared entities / the memory's entities + 0.4 × text coverage` with at least one
+       shared entity, cited through its newest provenance the circle can read. Text coverage is the
+       share of the memory's content words (stop words, modal fillers such as "should", its own entity
+       names and a commitment's owner prefix removed) that the spoken text and topics also contain. Both terms measure the
+       memory, not the room, so a room naming many people and projects still echoes a memory it
+       fully covers: every one of its names plus a quarter of what it says passes, the names alone
+       do not. `pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:echo-replay
+       <callId>` replays a stored call through the gate (see the calls eval domain).
      - *Past call*: a turn of an earlier call scoring at least 0.6, rendered as `You spent 4
        minutes on this on Sep 3's call` from that call's segments naming the same entities, in the
-       creator's time zone.
+       creator's time zone. Under two minutes of such segments shows nothing: a passing mention of
+       a generic name is not worth recalling.
   4. A winner claims the slot, is appended to `::echoes`, and captures `call_echo_shown` with
      `$insert_id: echo-<id>`. Echo ids are `<callId>_<kind>_<sourceId>`, so one source is never
      echoed twice in a call.

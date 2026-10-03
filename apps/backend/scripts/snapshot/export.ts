@@ -20,9 +20,9 @@ import {
   ASSET_SOURCES,
   ENUM_CAST_TOKEN,
   EXCLUDED_TABLES,
+  leaksCredentialColumn,
   MIGRATIONS_TABLE,
   NOTIFICATION_TABLE,
-  SECRET_COLUMN_PATTERN,
   SNAPSHOT_TABLES,
   SNAPSHOT_VERSION,
 } from "./manifest";
@@ -133,9 +133,11 @@ const exportTable = async ({
     return null;
   }
 
-  const credentialColumn = columns.find((column) => SECRET_COLUMN_PATTERN.test(column.name));
+  const credentialColumn = columns.find((column) => leaksCredentialColumn(entry, column.name));
   if (credentialColumn) {
-    throw new Error(`Column ${entry.table}.${credentialColumn.name} reads as a credential`);
+    throw new Error(
+      `Column ${entry.table}.${credentialColumn.name} reads as a credential and nothing replaces it`,
+    );
   }
 
   const strayOverride = Object.keys(entry.overrides ?? {}).find(

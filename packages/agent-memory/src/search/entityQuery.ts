@@ -159,6 +159,7 @@ export const queryEntityCandidates = (text: string) =>
 export interface ConfirmQueryEntitiesOptions {
   readonly entityIndex?: boolean;
   readonly keywordOnly?: boolean;
+  readonly nameForms?: "all" | "people";
   readonly names: ReadonlyArray<string>;
   readonly organizationId: string;
   readonly scopes: ReadonlyArray<MemoryScope>;
@@ -171,7 +172,7 @@ const indexedNames = Effect.fn("agentMemory.confirmQueryEntities.index")(functio
   names,
   organizationId,
   scopes,
-}: Required<Omit<ConfirmQueryEntitiesOptions, "entityIndex">>) {
+}: Required<Omit<ConfirmQueryEntitiesOptions, "entityIndex" | "nameForms">>) {
   const lookups = EffectArray.filter(
     names,
     (name) => name.length >= INDEX_LOOKUP_MIN_CHARS && !isPossessivePhrase(name),
@@ -196,12 +197,14 @@ const LIKE_WILDCARD = /[\\%_]/gu;
 const escapeLikePattern = (name: string) => name.replace(LIKE_WILDCARD, "\\$&");
 
 interface NameFormsOptions {
+  readonly nameForms: "all" | "people";
   readonly names: ReadonlyArray<string>;
   readonly organizationId: string;
   readonly scopes: ReadonlyArray<MemoryScope>;
 }
 
 const otherNameForms = Effect.fn("agentMemory.confirmQueryEntities.forms")(function* ({
+  nameForms,
   names,
   organizationId,
   scopes,
@@ -227,7 +230,12 @@ const otherNameForms = Effect.fn("agentMemory.confirmQueryEntities.forms")(funct
 
   const rows = yield* db.agentMemoryEntity.groupBy({
     by: ["normalizedName"],
-    where: { organizationId, scopeKey: { in: scopes.map(scopeKey) }, OR: [...passes] },
+    where: {
+      organizationId,
+      scopeKey: { in: scopes.map(scopeKey) },
+      type: nameForms === "people" ? "person" : undefined,
+      OR: [...passes],
+    },
     orderBy: { normalizedName: "asc" },
     take: MEMORY_QUERY_ENTITY_MAX,
   });
@@ -238,6 +246,7 @@ const otherNameForms = Effect.fn("agentMemory.confirmQueryEntities.forms")(funct
 export const confirmQueryEntities = Effect.fn("agentMemory.confirmQueryEntities")(function* ({
   entityIndex = true,
   keywordOnly = true,
+  nameForms = "all",
   names,
   organizationId,
   scopes,
@@ -263,7 +272,7 @@ export const confirmQueryEntities = Effect.fn("agentMemory.confirmQueryEntities"
   const aliasResolved = HashSet.fromIterable(EffectArray.map(aliased, ({ alias }) => alias));
   const unknown = EffectArray.filter(unresolved, (name) => !HashSet.has(aliasResolved, name));
   const named = [...exact, ...EffectArray.map(aliased, ({ canonical }) => canonical)];
-  const forms = yield* otherNameForms({ names: named, organizationId, scopes });
+  const forms = yield* otherNameForms({ nameForms, names: named, organizationId, scopes });
   const resolved = EffectArray.dedupe([...named, ...forms]);
   const indexed =
     !entityIndex || unknown.length === 0 || resolved.length >= MEMORY_QUERY_ENTITY_MAX

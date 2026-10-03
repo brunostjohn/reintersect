@@ -31,7 +31,7 @@ export const contextFingerprint = ({ settled, open, lastCall }: CallContext) =>
     ...Array.map(settled.decisions, (decision) =>
       decision.kind === "decision" ? `d:${decision.decisionId}` : `c:${decision.memoryId}`,
     ),
-    ...Array.map(settled.owners, (owner) => `o:${owner.memoryId}`),
+    ...Array.map(settled.owners, (owner) => `o:${owner.memberId}`),
     ...Array.map(open, (commitment) => `k:${commitment.memoryId}`),
     ...(lastCall === null ? [] : [`l:${lastCall.callId}`]),
   ].join("|");

@@ -217,10 +217,18 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     where: `"runId" IN (${DECISION_RUNS})`,
     overrides: { conversation: "NULL", composition: "NULL" },
   },
-  { table: "Call", where: `"teamId" IN (${TEAMS})` },
+  {
+    table: "Call",
+    where: `"teamId" IN (${TEAMS})`,
+    overrides: { shareToken: `md5(random()::text || "id")`, recapShareToken: "NULL" },
+  },
   { table: "CallParticipant", where: `"callId" IN (${CALLS})` },
   { table: "CallParticipantSession", where: `"callId" IN (${CALLS})` },
-  { table: "CallInvite", where: `"callId" IN (${CALLS})` },
+  {
+    table: "CallInvite",
+    where: `"callId" IN (${CALLS})`,
+    overrides: { tokenHash: "NULL", recapTokenHash: "NULL" },
+  },
   { table: "CallChatMessage", where: `"callId" IN (${CALLS})` },
   { table: "CallChatReaction", where: `"callId" IN (${CALLS})` },
   { table: "CallListenSession", where: `"callId" IN (${CALLS})` },
@@ -231,7 +239,6 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "CallCounterpart", where: `"teamId" IN (${TEAMS})` },
   { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
   { table: "ConnectorResource", where: ORGANIZATION_OWNED, overrides: { webPageId: "NULL" } },
-  { table: "TeamMessageBoardPostDecisionResource", where: ORGANIZATION_OWNED },
   { table: "PostResource", where: ORGANIZATION_OWNED },
   { table: "TeamMessageBoardPostDecisionResource", where: `"decisionId" IN (${DECISIONS})` },
   { table: "PostLink", where: ORGANIZATION_OWNED },
@@ -417,7 +424,21 @@ export const SECRET_PATTERNS: ReadonlyArray<RegExp> = [
 
 export const REDACTION_MARKER = "[redacted]";
 
-export const SECRET_COLUMN_PATTERN = /token|secret|password|apikey|encrypted/i;
+const SECRET_COLUMN_PATTERN = /token|secret|password|apikey|encrypted/i;
+
+export const KEPT_CREDENTIAL_NAMED_COLUMNS: ReadonlySet<string> = new Set([
+  "SlackImport.tokenRevokedAt",
+]);
+
+export const leaksCredentialColumn = (entry: SnapshotTable, column: string) => {
+  const override = entry.overrides?.[column]?.trim();
+
+  return (
+    SECRET_COLUMN_PATTERN.test(column) &&
+    !KEPT_CREDENTIAL_NAMED_COLUMNS.has(`${entry.table}.${column}`) &&
+    (!override || override === `"${column}"`)
+  );
+};
 
 export const ASSET_SOURCES: ReadonlyArray<SnapshotAssetSource> = [
   { table: "user", column: "image", bucket: "apollo" },

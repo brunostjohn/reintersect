@@ -30,7 +30,12 @@ Eight domains are registered: `calls` (call summaries: `validate <directory>` an
 agreements, owners and agenda coverage by kind, handle and keyword, prints a table, writes the
 report to `../../.claude/experiments/calls-live/` unless `--out` names a file, and exits non-zero
 when notes and owned actions miss 0.9 recall or precision, owner accuracy misses 0.9, any
-`noNotes` window gets a note or any call fails), `call-debrief` (the member-only call debrief: `validate <directory>`
+`noNotes` window gets a note or any call fails; `echo-replay <callId> [--topics=<a|b>]
+[--out=<report.json>]` is model free and replays a stored call's transcript through the live Echo
+gate against a stack, one 30 second window per final segment with the 30 second throttle, kept and
+relationship echoes off, and lists every echo it would show; run it as
+`pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:echo-replay <callId>` on a
+stack restored from a production snapshot, and keep its report under `.claude/experiments/`), `call-debrief` (the member-only call debrief: `validate <directory>`
 checks fixture refs, the deterministic carried ledger and the leakage canaries without a model;
 `run <directory> [--runs=n]` drafts every fixture under each consistency variant, scores cites,
 consistency lines while the checks are off, expected annotations, the carried ledger and whether

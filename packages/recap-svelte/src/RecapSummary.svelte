@@ -122,7 +122,7 @@
       bind:this={bar}
       bind:offsetHeight={barHeight}
       data-desktop-titlebar-controls
-      class="recap-chips sticky z-10 -mx-3 -mb-4 -mt-4 bg-background px-3 py-2"
+      class="sticky top-0 z-10 -mx-3 -mb-4 -mt-4 bg-background px-3 py-2"
     >
       <RecapViewChips {chips} view={shown} onSelect={(next) => void select(next)} />
       <div
@@ -170,15 +170,3 @@
     {/if}
   </div>
 </article>
-
-<style>
-  .recap-chips {
-    top: var(--recap-chips-top, var(--mobile-topbar-offset, 0px));
-  }
-
-  @media (min-width: 1024px) {
-    .recap-chips {
-      top: var(--recap-chips-top, 0px);
-    }
-  }
-</style>

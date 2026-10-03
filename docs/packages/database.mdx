@@ -1159,6 +1159,9 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
   `Running` coding command becomes `Lost`, and a `pending` or `running` `ConnectorImport` becomes
   `failed`. Decision run privates drop `conversation` and `composition` and keep `extraction`, which
   the decisions index reads.
+- Call links: `Call.shareToken` becomes a fresh random value per call, and `Call.recapShareToken`
+  and both `CallInvite` token hashes are null, so no production join or recap link opens a
+  restored call.
 - Agent tasks: `MemberAgentConversationTask` is exported scoped by conversation, its continuation is
   reset to `Disabled` with a null `continuationClaimId`, `continuationClaimedAt`, and
   `continuationConsumedAt`, and a `Running` task becomes `Lost`. Nothing survives the export to
@@ -1167,7 +1170,10 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
   their exported tasks, so a restored subagent keeps its transcript.
 
 Two guards run alongside: a column whose name matches `/token|secret|password|apikey|encrypted/i`
-aborts its table, and every emitted line is matched against `SECRET_PATTERNS`, the GitHub, GitLab,
+aborts its table unless an override replaces it (one that only repeats the column, or is empty,
+does not count) or `KEPT_CREDENTIAL_NAMED_COLUMNS` lists it as not a secret (only
+`SlackImport.tokenRevokedAt`, a timestamp). `leaksCredentialColumn` is the one rule both the export
+and the manifest test apply, so CI fails before an export would, and every emitted line is matched against `SECRET_PATTERNS`, the GitHub, GitLab,
 Linear, Granola, OpenAI, Slack, npm and AWS token shapes plus PEM private key headers. A match inside
 free text (an agent message quoting a token, for example) is replaced with `[redacted]`; the export
 prints the affected row ids and the manifest records `redactedRows` per table. Rotate any credential

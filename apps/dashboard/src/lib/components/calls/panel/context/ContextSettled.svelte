@@ -59,7 +59,7 @@
 {#if owners.length > 0}
   <div class="flex flex-col">
     <ul class="-mx-2 flex flex-col" aria-label={m.calls_panel_context_owners_label()}>
-      {#each owners as owner (owner.memoryId)}
+      {#each owners as owner (owner.memberId)}
         <li class="min-w-0">
           <ContextOwnerRow {owner} onopen={() => onopen("owner")} />
         </li>

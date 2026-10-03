@@ -1,10 +1,11 @@
 import { prepareCallSummaryInput } from "@reintersect/calls";
-import { Array, Console, Effect, Option, Schema } from "effect";
+import { Array, Console, Effect, Option, pipe, Schema } from "effect";
 import { buildCallSummaryInput } from "#calls/summaryInput";
 import { callSummaryModel, openRouterCallSummaryGenerate } from "#calls/summaryModel";
 import { summarizePreparedCall } from "#calls/summaryPipeline";
 import { evalCorpusConcurrency, readJsonFixture, readNumberedFixtures } from "#evals/corpus";
 import { parseEvalFlags } from "#evals/flags";
+import { EchoReplayLive, runEchoReplay } from "./echoReplay";
 import {
   type CallSummaryEvalFixture,
   CallSummaryEvalFixtureSchema,
@@ -15,9 +16,11 @@ import { validateCallLiveCorpus } from "./liveValidate";
 import { aggregateCallSummaryScores, scoreCallSummary } from "./score";
 
 export const CALLS_EVAL_USAGE =
-  "calls: validate <directory> | summarize <directory> | live-validate <directory> | live <directory> [--runs=<1..10>] [--model=<id>] [--out=<report.json>]";
+  "calls: validate <directory> | summarize <directory> | live-validate <directory> | live <directory> [--runs=<1..10>] [--model=<id>] [--out=<report.json>] | echo-replay <callId> [--topics=<a|b>] [--out=<report.json>]";
 
 const DEFAULT_LIVE_RUNS = "3";
+
+const TOPIC_SEPARATOR = "|";
 
 const parseLiveRuns = Schema.decodeUnknownOption(
   Schema.NumberFromString.pipe(Schema.int(), Schema.between(1, 10)),
@@ -134,13 +137,27 @@ const summarizeCorpus = (directory: string) =>
   });
 
 export const callsCommandWithoutModel = (command: string, paths: readonly string[]) => {
-  const [directory] = paths;
+  const { positionals, flags } = parseEvalFlags(paths);
+  const [target] = positionals;
 
-  if (command === "validate" && directory !== undefined) {
-    return Option.some(validateCorpus(directory).pipe(Effect.flatMap(printJson)));
+  if (command === "validate" && target !== undefined) {
+    return Option.some(validateCorpus(target).pipe(Effect.flatMap(printJson)));
   }
-  if (command === "live-validate" && directory !== undefined) {
-    return Option.some(validateCallLiveCorpus(directory).pipe(Effect.flatMap(printJson)));
+  if (command === "live-validate" && target !== undefined) {
+    return Option.some(validateCallLiveCorpus(target).pipe(Effect.flatMap(printJson)));
+  }
+  if (command === "echo-replay" && target !== undefined) {
+    return Option.some(
+      runEchoReplay({
+        callId: target,
+        topics: pipe(
+          (flags.get("topics") ?? "").split(TOPIC_SEPARATOR),
+          Array.map((topic) => topic.trim()),
+          Array.filter((topic) => topic.length > 0),
+        ),
+        out: Option.fromNullable(flags.get("out")),
+      }).pipe(Effect.provide(EchoReplayLive)),
+    );
   }
 
   return Option.none();

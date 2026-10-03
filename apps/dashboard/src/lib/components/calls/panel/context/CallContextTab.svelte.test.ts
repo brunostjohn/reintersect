@@ -177,6 +177,26 @@ describe("CallContextTab", () => {
     expect(target.textContent).toContain("Show fewer");
   });
 
+  it("lists both people when one fact is about each of them", async () => {
+    const fact = { fact: "Ada and Grace own the beta invite list", memoryId: "memory-shared" };
+    const context = {
+      ...STORY_CONTEXT,
+      settled: {
+        ...STORY_CONTEXT.settled,
+        owners: [
+          { ...fact, memberId: "self", name: "Ada Lovelace" },
+          { ...fact, memberId: "story-1", name: "Grace Hopper" },
+        ],
+      },
+    };
+    const { target } = render({ args: argsFor(["member-1"]), source: resolving(context) });
+
+    await vi.waitFor(() => expect(target.textContent).toContain("Background"));
+    openBackground(target);
+
+    expect(target.querySelectorAll("ul[aria-label='People who know'] > li")).toHaveLength(2);
+  });
+
   it("reports which kind of row was opened", async () => {
     const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
 

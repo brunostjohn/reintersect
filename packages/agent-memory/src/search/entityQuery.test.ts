@@ -35,12 +35,14 @@ interface SeedEntityOptions {
   readonly memoryId: string;
   readonly name: string;
   readonly scopeKey: string;
+  readonly type?: "person" | "system";
 }
 
 const seedEntity = Effect.fn("entityQuery.test.seedEntity")(function* ({
   memoryId,
   name,
   scopeKey,
+  type = "system",
 }: SeedEntityOptions) {
   const db = yield* PrismaService;
 
@@ -51,7 +53,7 @@ const seedEntity = Effect.fn("entityQuery.test.seedEntity")(function* ({
       memoryId,
       name,
       normalizedName: name.toLowerCase(),
-      type: "system",
+      type,
     },
     select: { id: true },
   });
@@ -274,6 +276,36 @@ describe("confirmQueryEntities", () => {
 
         expect([...fromShort].sort()).toStrictEqual(["priya", "priya natarajan"]);
         expect([...fromFull].sort()).toStrictEqual(["priya", "priya natarajan"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "widens only people's names when asked for people's forms",
+    () =>
+      Effect.gen(function* () {
+        yield* seedEntity({
+          memoryId: REINTERSECT_WORKSPACE_MEMORY_ID,
+          name: "Priya Natarajan",
+          scopeKey: WORKSPACE_SCOPE_KEY,
+          type: "person",
+        });
+        yield* seedEntity({ memoryId: BRUNO_MEMORY_ID, name: "Priya", scopeKey: MEMBER_SCOPE_KEY });
+        yield* seedEntity({
+          memoryId: REINTERSECT_WORKSPACE_MEMORY_ID,
+          name: "AI Entitlement Model",
+          scopeKey: WORKSPACE_SCOPE_KEY,
+        });
+        yield* seedEntity({ memoryId: BRUNO_MEMORY_ID, name: "AI", scopeKey: MEMBER_SCOPE_KEY });
+
+        const confirmed = yield* confirmQueryEntities({
+          nameForms: "people",
+          names: ["priya", "ai"],
+          organizationId: REINTERSECT_ORG_ID,
+          scopes: [MEMBER_SCOPE, WORKSPACE_SCOPE],
+        });
+
+        expect([...confirmed].sort()).toStrictEqual(["ai", "priya", "priya natarajan"]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

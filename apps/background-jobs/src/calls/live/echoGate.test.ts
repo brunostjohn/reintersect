@@ -274,12 +274,6 @@ describe("decideEcho", () => {
             }),
         }),
       );
-      const single = yield* decide(
-        readsWith({
-          searchPastCalls: () => Effect.succeed([PAST_CALL_HIT]),
-          pastCallMinutes: () => Effect.succeed(Option.some({ ...PAST_CALL, minutes: 1 })),
-        }),
-      );
       expect(asked).toStrictEqual([["billing", "platform"]]);
       expect(Option.getOrThrow(decided)).toStrictEqual({
         id: `${CALL_ID}_pastCall_${PAST_CALL_ID}`,
@@ -301,9 +295,6 @@ describe("decideEcho", () => {
         action: null,
         atMs: null,
       });
-      expect(Option.map(single, ({ text }) => text)).toStrictEqual(
-        Option.some("You spent 1 minute on this on Sep 3's call"),
-      );
     }),
   );
 
@@ -351,11 +342,7 @@ describe("decideEcho", () => {
     Effect.gen(function* () {
       const decided = yield* decide(
         readsWith({ retrieveMemories: () => Effect.succeed([memory({})]) }),
-        {
-          alreadyEchoed: HashSet.make(`${CALL_ID}_kept_mem_promise`),
-          kept: PROMISE,
-          segment: BRUNO_SEGMENT,
-        },
+        { alreadyEchoed: HashSet.make(`${CALL_ID}_kept_mem_promise`), kept: PROMISE },
       );
 
       expect(Option.map(decided, ({ id }) => id)).toStrictEqual(
@@ -394,7 +381,111 @@ describe("decideEcho", () => {
     }),
   );
 
-  it.effect("adds the room's topics to what it confirms and searches", () =>
+  it.effect("echoes a memory the room covers however many other names it says", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          confirmEntities: () =>
+            Effect.succeed([
+              "billing",
+              "platform",
+              "bruno",
+              "bruno st john",
+              "fabia",
+              "stripe",
+              "october",
+              "launch",
+            ]),
+          retrieveMemories: () => Effect.succeed([memory({})]),
+        }),
+      );
+
+      expect(Option.map(decided, ({ id }) => id)).toStrictEqual(
+        Option.some(`${CALL_ID}_decision_mem_decision`),
+      );
+    }),
+  );
+
+  it.effect("stays quiet when only the names match and the memory says something else", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          retrieveMemories: () =>
+            Effect.succeed([memory({ text: "Platform billing invoices go out on the first." })]),
+        }),
+        {
+          segment: liveSegment({ text: "Billing and platform are both on the agenda next week." }),
+        },
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("stays quiet when a person's name and filler words are all the room shares", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          confirmEntities: () => Effect.succeed(["austin", "austin powers"]),
+          retrieveMemories: () =>
+            Effect.succeed([
+              memory({
+                entities: ["austin powers"],
+                text: "Austin Powers said the native context menu should be shown while editing posts.",
+              }),
+            ]),
+        }),
+        {
+          segment: liveSegment({ text: "We should leave a note for Austin. Read the whole post." }),
+        },
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("leaves out an earlier call the room spent under two minutes on", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          searchPastCalls: () => Effect.succeed([PAST_CALL_HIT]),
+          pastCallMinutes: () => Effect.succeed(Option.some({ ...PAST_CALL, minutes: 1 })),
+        }),
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("searches on the first ten distinct words of the names and topics it heard", () =>
+    Effect.gen(function* () {
+      const queries: Array<string> = [];
+      const topics = JSON.stringify({
+        revision: 1,
+        topics: ["Platform billing migration plan", "Q4 hiring plan for the platform team"],
+        atMs: 58_000,
+      });
+
+      yield* decide(
+        readsWith({
+          confirmEntities: () => Effect.succeed(["billing", "platform circle"]),
+          retrieveMemories: ({ query }) =>
+            Effect.sync(() => {
+              queries.push(query);
+
+              return [];
+            }),
+        }),
+        { topics },
+      );
+
+      expect(queries).toStrictEqual([
+        "billing platform circle migration plan q4 hiring for the team",
+      ]);
+    }),
+  );
+
+  it.effect("confirms only the names the room and its topics said, then searches on them", () =>
     Effect.gen(function* () {
       const confirmedTexts: Array<string> = [];
       const queries: Array<string> = [];
@@ -406,9 +497,9 @@ describe("decideEcho", () => {
 
       yield* decide(
         readsWith({
-          confirmEntities: ({ text }) =>
+          confirmEntities: ({ nameForms, text }) =>
             Effect.sync(() => {
-              confirmedTexts.push(text);
+              confirmedTexts.push(`${nameForms}:${text}`);
 
               return ["R&D grant"];
             }),
@@ -429,9 +520,10 @@ describe("decideEcho", () => {
       );
 
       const heard = `${liveSegment().text}. R&D grant sign-off. Q4 hiring plan`;
+      const searched = "r&d grant sign-off q4 hiring plan";
 
-      expect(confirmedTexts).toStrictEqual([heard]);
-      expect(queries).toStrictEqual([heard, heard]);
+      expect(confirmedTexts).toStrictEqual([`people:${heard}`]);
+      expect(queries).toStrictEqual([searched, searched]);
     }),
   );
 

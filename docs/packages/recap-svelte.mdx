@@ -153,9 +153,10 @@ Until then a panel open on the server renders docked.
 2. The category chips (`RecapViewChips`): All, then one chip per kind the call has, in a fixed
    order (Next steps, Agreed, To confirm, Concerns, Blocked, Open questions, Figures or Offer,
    Ideas, What worked, Problems, Changes, Updates, Quotes), each with its glyph and count. Plain
-   points and answered questions never get a chip. The row is sticky: it pins at
-   `var(--recap-chips-top)` (falling back to the dashboard's `--mobile-topbar-offset` below
-   1024px and to 0 above it) on a `bg-background` band with a 24px fade under it, scrolls
+   points and answered questions never get a chip. The row is sticky at `top: 0` of its scroll
+   container: the dashboard's `main` already pads its top by the mobile top bar, and sticky
+   offsets count from inside that padding, so adding the bar's height again pinned the row a bar
+   below it on phones. It sits on a `bg-background` band with a 24px fade under it, scrolls
    sideways below a 36rem summary width and wraps above it.
 3. The spine: `recapSpine(summary, extraRowKinds)` wraps `callSummarySpine`, so the sections come
    in the order the call's purposes give them. Each section heading is 16px semibold in the

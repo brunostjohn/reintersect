@@ -5,17 +5,20 @@ import type { EchoCitation, EchoGateReads, OpenCommitment } from "./echoReads";
 import type { KeptMatch } from "./kept";
 import type { RoomRelationship } from "./relationshipReads";
 import type { OnLiveSegmentOptions } from "./types";
-import { memoryTokens, tokenJaccard } from "@reintersect/agent-memory";
-import { Array, Effect, HashSet, Option, Order, pipe } from "effect";
+import { Array, type Duration, Effect, HashSet, Option, Order, pipe } from "effect";
+import { debriefContentTokens } from "#calls/debrief/tokens";
 import { safeText } from "#memory/callTurns";
 import {
   ECHO_BUDGET,
-  ECHO_ENTITY_OVERLAP_WEIGHT,
+  ECHO_ENTITY_COVERAGE_WEIGHT,
+  ECHO_FILLER_WORDS,
   ECHO_MIN_SCORE,
   ECHO_MIN_SHARED_ENTITIES,
   ECHO_MIN_WINDOW_CHARS,
+  ECHO_PAST_CALL_MIN_MINUTES,
   ECHO_PAST_CALL_MIN_SCORE,
-  ECHO_TOKEN_JACCARD_WEIGHT,
+  ECHO_SEARCH_TERM_LIMIT,
+  ECHO_TEXT_COVERAGE_WEIGHT,
 } from "./constants";
 import { echoIdFor, withoutCommitmentOwner } from "./echoCopy";
 import { pastCallEcho } from "./pastCall";
@@ -24,6 +27,7 @@ import { readLiveTopics } from "./topicsStore";
 
 export interface DecideEchoOptions {
   readonly alreadyEchoed: HashSet.HashSet<string>;
+  readonly budget?: Duration.Duration;
   readonly event: OnLiveSegmentOptions;
   readonly kept: Effect.Effect<Option.Option<KeptMatch>>;
   readonly reads: EchoGateReads;
@@ -43,6 +47,8 @@ const byScoreDescending = Order.reverse(
 
 const isEchoable = (memory: RetrievedMemory): memory is EchoableMemory =>
   memory.kind === "decision" || memory.kind === "commitment";
+
+const WHITESPACE = /\s+/u;
 
 const recentText = (event: OnLiveSegmentOptions) =>
   pipe(
@@ -66,6 +72,19 @@ const citedEcho = (
   sourceLabel: citation.sourceLabel,
 });
 
+const echoWords = (text: string) =>
+  HashSet.difference(debriefContentTokens(text), ECHO_FILLER_WORDS);
+
+const searchTerms = (phrases: ReadonlyArray<string>) =>
+  pipe(
+    phrases,
+    Array.flatMap((phrase) => phrase.toLowerCase().split(WHITESPACE)),
+    Array.filter((term) => term.length > 0),
+    Array.dedupe,
+    Array.take(ECHO_SEARCH_TERM_LIMIT),
+    Array.join(" "),
+  );
+
 interface ScoreMemoriesOptions {
   readonly alreadyEchoed: HashSet.HashSet<string>;
   readonly callId: string;
@@ -75,7 +94,7 @@ interface ScoreMemoriesOptions {
 }
 
 const bestMemory = ({ alreadyEchoed, callId, confirmed, memories, text }: ScoreMemoriesOptions) => {
-  const spoken = memoryTokens(text);
+  const spoken = echoWords(text);
   const named = HashSet.fromIterable(confirmed);
 
   return pipe(
@@ -86,13 +105,22 @@ const bestMemory = ({ alreadyEchoed, callId, confirmed, memories, text }: ScoreM
     ),
     Array.filterMap((memory) => {
       const shared = Array.filter(memory.entities, (name) => HashSet.has(named, name)).length;
-      const score =
-        (ECHO_ENTITY_OVERLAP_WEIGHT * shared) / confirmed.length +
-        ECHO_TOKEN_JACCARD_WEIGHT * tokenJaccard(spoken, memoryTokens(memory.text));
 
-      return shared >= ECHO_MIN_SHARED_ENTITIES && score >= ECHO_MIN_SCORE
-        ? Option.some<ScoredMemory>({ memory, score })
-        : Option.none();
+      if (shared < ECHO_MIN_SHARED_ENTITIES) return Option.none();
+
+      const said = HashSet.difference(
+        echoWords(memory.kind === "commitment" ? withoutCommitmentOwner(memory.text) : memory.text),
+        debriefContentTokens(Array.join(memory.entities, " ")),
+      );
+      const textShare =
+        HashSet.size(said) === 0
+          ? 0
+          : HashSet.size(HashSet.intersection(spoken, said)) / HashSet.size(said);
+      const score =
+        (ECHO_ENTITY_COVERAGE_WEIGHT * shared) / memory.entities.length +
+        ECHO_TEXT_COVERAGE_WEIGHT * textShare;
+
+      return Option.liftPredicate<ScoredMemory>({ memory, score }, () => score >= ECHO_MIN_SCORE);
     }),
     Array.sort(byScoreDescending),
     Array.head,
@@ -156,7 +184,7 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
   const { callId, organizationId, teamId } = event;
   const text = recentText(event);
   const topics = yield* readLiveTopics(callId);
-  const query = Array.join([text, ...Array.map(topics, safeText)], ". ");
+  const roomText = Array.join([text, ...Array.map(topics, safeText)], ". ");
   const subject = {
     memberId: event.createdByMemberId,
     orgId: organizationId,
@@ -164,14 +192,20 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
   };
   const confirmed =
     text.length >= ECHO_MIN_WINDOW_CHARS
-      ? yield* reads.confirmEntities({ organizationId, teamId, text: query })
+      ? yield* reads.confirmEntities({
+          nameForms: "people",
+          organizationId,
+          teamId,
+          text: roomText,
+        })
       : Array.empty<string>();
   const searchable = confirmed.length >= ECHO_MIN_SHARED_ENTITIES;
+  const query = searchTerms([...confirmed, ...Array.map(topics, safeText)]);
   const [heard, memories, pastCalls, known] = yield* Effect.all(
     [
       kept,
       searchable
-        ? reads.retrieveMemories({ organizationId, query, subject, teamId })
+        ? reads.retrieveMemories({ entities: confirmed, organizationId, query, subject, teamId })
         : Effect.succeed(Array.empty<RetrievedMemory>()),
       searchable
         ? reads.searchPastCalls({ callId, organizationId, query, teamId })
@@ -186,7 +220,7 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
     ({ commitment }) =>
       !HashSet.has(alreadyEchoed, echoIdFor({ callId, kind: "kept", sourceId: commitment.id })),
   );
-  const memory = bestMemory({ alreadyEchoed, callId, confirmed, memories, text });
+  const memory = bestMemory({ alreadyEchoed, callId, confirmed, memories, text: roomText });
   const pastCall = bestPastCall({ alreadyEchoed, callId, hits: pastCalls });
   const fromRoom = Effect.succeed(
     Option.flatMap(known, (found) => relationshipEcho({ alreadyEchoed, event, room: found })),
@@ -216,9 +250,15 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
     Option.match(pastCall, {
       onNone: () => Effect.succeed(Option.none<CallEchoWire>()),
       onSome: (hit) =>
-        reads
-          .pastCallMinutes({ callId: hit.callId, entities: confirmed })
-          .pipe(Effect.map(Option.map((details) => pastCallEcho({ callId, details, hit })))),
+        reads.pastCallMinutes({ callId: hit.callId, entities: confirmed }).pipe(
+          Effect.map((found) =>
+            pipe(
+              found,
+              Option.filter(({ minutes }) => minutes >= ECHO_PAST_CALL_MIN_MINUTES),
+              Option.map((details) => pastCallEcho({ callId, details, hit })),
+            ),
+          ),
+        ),
     });
 
   return yield* Option.match(unechoedKept, {
@@ -230,7 +270,9 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
 export const decideEcho = Effect.fn("calls.live.decideEcho")(function* (
   options: DecideEchoOptions,
 ) {
-  const decided = yield* gatherEcho(options).pipe(Effect.timeoutOption(ECHO_BUDGET));
+  const decided = yield* gatherEcho(options).pipe(
+    Effect.timeoutOption(options.budget ?? ECHO_BUDGET),
+  );
 
   yield* Effect.annotateCurrentSpan({
     "calls.echo.timed_out": Option.isNone(decided),

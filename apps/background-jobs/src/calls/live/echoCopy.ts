@@ -22,7 +22,7 @@ export interface PastCallCopyOptions {
 }
 
 export const pastCallCopy = ({ minutes, startedAt, timeZone }: PastCallCopyOptions) =>
-  `You spent ${minutes} ${minutes === 1 ? "minute" : "minutes"} on this on ${shortLocalDate(startedAt, timeZone)}'s call`;
+  `You spent ${minutes} minutes on this on ${shortLocalDate(startedAt, timeZone)}'s call`;
 
 export interface EchoIdOptions {
   readonly callId: string;

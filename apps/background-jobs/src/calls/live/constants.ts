@@ -1,4 +1,4 @@
-import { Duration } from "effect";
+import { Duration, HashSet } from "effect";
 
 export const ECHO_WINDOW_MS = 30_000;
 
@@ -6,17 +6,23 @@ export const ECHO_MIN_WINDOW_CHARS = 40;
 
 export const ECHO_MEMORY_LIMIT = 6;
 
-export const ECHO_ENTITY_OVERLAP_WEIGHT = 0.7;
+export const ECHO_ENTITY_COVERAGE_WEIGHT = 0.6;
 
-export const ECHO_TOKEN_JACCARD_WEIGHT = 0.3;
+export const ECHO_TEXT_COVERAGE_WEIGHT = 0.4;
 
-export const ECHO_MIN_SCORE = 0.45;
+export const ECHO_MIN_SCORE = 0.7;
+
+export const ECHO_SEARCH_TERM_LIMIT = 10;
 
 export const ECHO_MIN_SHARED_ENTITIES = 1;
 
 export const ECHO_PAST_CALL_LIMIT = 3;
 
 export const ECHO_PAST_CALL_MIN_SCORE = 0.6;
+
+export const ECHO_PAST_CALL_MIN_MINUTES = 2;
+
+export const ECHO_FILLER_WORDS = HashSet.make("should", "could", "must", "might", "shall");
 
 export const ECHO_KEPT_MIN_JACCARD = 0.35;
 

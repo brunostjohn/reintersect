@@ -1,4 +1,6 @@
 import type { CallMinuteOutput } from "@reintersect/agent-memory/prompts";
+import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { HashSet } from "effect";
 import type { LiveWindowScore } from "./liveScore";
 
 export interface LiveAttemptUsage {
@@ -25,3 +27,16 @@ export interface FailedLiveAttempt {
 }
 
 export type LiveAttempt = CompletedLiveAttempt | FailedLiveAttempt;
+
+export interface EchoReplayEcho extends Pick<CallEchoWire, "kind" | "text" | "sourceLabel"> {
+  readonly atMs: number;
+  readonly afterCallStart: boolean;
+}
+
+export interface EchoReplayState {
+  readonly alreadyEchoed: HashSet.HashSet<string>;
+  readonly decided: number;
+  readonly echoes: ReadonlyArray<EchoReplayEcho>;
+  readonly quietUntilMs: number;
+  readonly throttled: number;
+}

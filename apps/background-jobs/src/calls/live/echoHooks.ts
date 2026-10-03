@@ -221,6 +221,7 @@ export const CallLiveHooksLive = Layer.effect(
         const confirmed = yield* Effect.if(remembering && text.length >= ECHO_MIN_WINDOW_CHARS, {
           onTrue: () =>
             reads.confirmEntities({
+              nameForms: "all",
               organizationId: call.organizationId,
               teamId: call.teamId,
               text,

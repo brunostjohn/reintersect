@@ -1,4 +1,9 @@
-import type { MemoryScope, MemorySubject, RetrievedMemory } from "@reintersect/agent-memory";
+import type {
+  ConfirmQueryEntitiesOptions,
+  MemoryScope,
+  MemorySubject,
+  RetrievedMemory,
+} from "@reintersect/agent-memory";
 import type { CallHit } from "@reintersect/effect/services";
 import {
   AgentMemory,
@@ -22,10 +27,12 @@ export interface EchoCircle {
 }
 
 export interface ConfirmEchoEntitiesOptions extends EchoCircle {
+  readonly nameForms: NonNullable<ConfirmQueryEntitiesOptions["nameForms"]>;
   readonly text: string;
 }
 
 export interface RetrieveEchoMemoriesOptions extends EchoCircle {
+  readonly entities: ReadonlyArray<string>;
   readonly query: string;
   readonly subject: MemorySubject;
 }
@@ -228,16 +235,18 @@ export const echoGateReadsLive = Effect.gen(function* () {
       );
 
   return {
-    confirmEntities: ({ text, ...circle }) =>
+    confirmEntities: ({ nameForms, text, ...circle }) =>
       confirmQueryEntities({
         entityIndex: false,
+        nameForms,
         names: queryEntityCandidates(text),
         organizationId: circle.organizationId,
         scopes: echoScopes(circle),
       }).pipe(bestEffort("entities", () => Array.empty<string>())),
-    retrieveMemories: ({ query, subject, ...circle }) =>
+    retrieveMemories: ({ entities, query, subject, ...circle }) =>
       agentMemory
         .retrieveKeyword({
+          confirmedEntities: entities,
           entityIndex: false,
           excludeKept: true,
           limit: ECHO_MEMORY_LIMIT,
