@@ -89,6 +89,8 @@ const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
 
 const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
 
+const UNSTARTED_REPLY = { persistedParts: 0, completedAt: null } as const;
+
 export const memoryTurnCounters = (record: AgentTurnMemoryRecord) => ({
   memory_injected_count: record.injectedIds.length,
   memory_searched_count: record.searchedIds.length,
@@ -377,12 +379,16 @@ export const RunGeneration = createJob({
         Effect.ignore,
         Effect.when(() => continuationTaskIds !== undefined),
       );
-      yield* db.memberAgentConversationEvent.deleteMany({ where: { assistantMessageId } }).pipe(
-        Effect.ignore,
-        Effect.when(() => assistantMessageId !== undefined),
-      );
+      yield* db.memberAgentConversationEvent
+        .deleteMany({ where: { assistantMessageId, assistantMessage: UNSTARTED_REPLY } })
+        .pipe(
+          Effect.ignore,
+          Effect.when(() => assistantMessageId !== undefined),
+        );
       yield* db.memberAgentConversationAssistantMessage
-        .deleteMany({ where: { id: assistantMessageId, conversationId: chatId } })
+        .deleteMany({
+          where: { id: assistantMessageId, conversationId: chatId, ...UNSTARTED_REPLY },
+        })
         .pipe(
           Effect.ignore,
           Effect.when(() => assistantMessageId !== undefined),

@@ -1,4 +1,5 @@
 import type { AgentSystemEventPayload } from "@reintersect/database";
+import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscript";
 import type { Milestone } from "@reintersect/effect/schema";
 import type { Context } from "effect";
 import { OpenRouterClient } from "@effect/ai-openrouter";
@@ -9,7 +10,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { TestLayer as WorkerTestLayer } from "@reintersect/background-jobs/test";
-import { ModelProvider, PrismaService } from "@reintersect/database";
+import { ModelProvider, PrismaClientService, PrismaService } from "@reintersect/database";
+import { transcriptRows } from "@reintersect/database/agentTranscript";
+import {
+  insertTranscriptRows,
+  transcriptMessageData,
+} from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
 import { HarnessAdapters } from "@reintersect/effect/ai/harness";
 import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
@@ -86,6 +92,12 @@ const WITHDRAWN_UNLOCK_ID = "run-generation-withdrawn-unlock";
 const WITHDRAWN_EVENT_ID = "run-generation-withdrawn-event";
 const WITHDRAWN_ASSISTANT_MESSAGE_ID = createId();
 const WITHDRAWN_QUEUED_MESSAGE_ID = createId();
+
+const REDELIVERED_CHAT_ID = "run-generation-redelivered-conversation";
+const REDELIVERED_STREAM_ID = "run-generation-redelivered-stream";
+const REDELIVERED_UNLOCK_ID = "run-generation-redelivered-unlock";
+const REDELIVERED_EVENT_ID = createUlid(Date.UTC(2026, 9, 3, 11));
+const REDELIVERED_ASSISTANT_MESSAGE_ID = createId();
 
 const CORRUPT_SUMMARY_DATA = { status: "pending" } satisfies AgentSystemEventPayload;
 
@@ -350,6 +362,55 @@ const seedWithdrawnConversation = Effect.gen(function* () {
       assistantMessageId: WITHDRAWN_ASSISTANT_MESSAGE_ID,
     },
   });
+});
+
+const seedRedeliveredConversation = Effect.gen(function* () {
+  const db = yield* PrismaService;
+  const client = yield* PrismaClientService;
+
+  const message = {
+    id: REDELIVERED_ASSISTANT_MESSAGE_ID,
+    parts: [
+      { type: "step-start" },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+      { type: "text", state: "done", text: "Built the review tab." },
+    ],
+  } satisfies TranscriptRowsOptions["message"];
+  const parentEvent = { id: REDELIVERED_EVENT_ID, sortPath: REDELIVERED_EVENT_ID };
+  const rows = transcriptRows({
+    conversationId: REDELIVERED_CHAT_ID,
+    parentEvent,
+    message,
+    settled: false,
+  });
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: REDELIVERED_CHAT_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "New Chat",
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+    },
+  });
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: message.id,
+      conversationId: REDELIVERED_CHAT_ID,
+      triggeredById: BRUNO_MEMBER_ID,
+      ...transcriptMessageData({ message, rows, seededAt: new Date() }),
+      completedAt: null,
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { ...parentEvent, conversationId: REDELIVERED_CHAT_ID, assistantMessageId: message.id },
+  });
+  yield* Effect.promise(() => insertTranscriptRows({ tx: client, rows: [rows] }));
+
+  return rows;
 });
 
 interface ContinuationSeedOptions {
@@ -793,6 +854,54 @@ describe("RunGeneration", () => {
         expect(queueDrains).toContain(WITHDRAWN_CHAT_ID);
 
         expect(activations).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "keeps a reply that already holds transcript when its withdrawn generation job is redelivered",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const rows = yield* seedRedeliveredConversation;
+
+        const exit = yield* RunGeneration.run(
+          {
+            memberId: BRUNO_MEMBER_ID,
+            chatId: REDELIVERED_CHAT_ID,
+            conversationType: "reintersect",
+            modelProvider: ModelProvider.OpenAICodex,
+            modelId: MODEL_ID,
+            streamId: REDELIVERED_STREAM_ID,
+            unlockId: REDELIVERED_UNLOCK_ID,
+            assistantMessageId: REDELIVERED_ASSISTANT_MESSAGE_ID,
+          },
+          Option.none(),
+        ).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+
+        const assistantMessage = yield* db.memberAgentConversationAssistantMessage.findUnique({
+          where: { id: REDELIVERED_ASSISTANT_MESSAGE_ID },
+          select: { persistedParts: true },
+        });
+        const event = yield* db.memberAgentConversationEvent.findUnique({
+          where: { id: REDELIVERED_EVENT_ID },
+          select: { assistantMessageId: true },
+        });
+        const items = yield* db.memberAgentConversationAssistantItem.count({
+          where: { assistantMessageId: REDELIVERED_ASSISTANT_MESSAGE_ID },
+        });
+        const segments = yield* db.memberAgentConversationAssistantSegment.count({
+          where: { assistantMessageId: REDELIVERED_ASSISTANT_MESSAGE_ID },
+        });
+
+        expect(rows.items.length).toBeGreaterThan(0);
+        expect(assistantMessage).toStrictEqual({ persistedParts: rows.message.persistedParts });
+        expect(event).toStrictEqual({ assistantMessageId: REDELIVERED_ASSISTANT_MESSAGE_ID });
+        expect(items).toBe(rows.items.length);
+        expect(segments).toBe(rows.segments.length);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
