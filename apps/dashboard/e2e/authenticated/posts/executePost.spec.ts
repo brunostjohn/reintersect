@@ -201,6 +201,7 @@ test.describe("execute a conversation", () => {
     await expect(adminPage.getByTestId("agentRunsChip").first()).toContainText("2", {
       timeout: 15_000,
     });
+    await awaitServerMutations(adminPage);
   });
 
   test("starts a run from one reply and records which reply it was", async ({

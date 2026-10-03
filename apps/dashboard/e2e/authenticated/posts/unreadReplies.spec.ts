@@ -257,7 +257,7 @@ test.describe("post unread replies", () => {
     expect(targetAfterSecondNextThread).not.toBe(targetAfterFirstNextThread);
 
     await userPage.locator("#main-content").hover();
-    await userPage.mouse.wheel(0, -900);
+    await userPage.mouse.wheel(0, -300);
     await expect(postNavigation).not.toHaveAttribute("inert", "");
     await expect(previousThread).toBeEnabled();
     await previousThread.click();

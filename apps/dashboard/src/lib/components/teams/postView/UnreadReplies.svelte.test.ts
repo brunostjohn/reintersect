@@ -62,6 +62,8 @@ const mount = (
     id,
     replyId: id,
     sortPath: id,
+    kind: "reply",
+    parentId: null,
   })),
 ) => {
   const result = $state<NeighborResult>({
@@ -317,7 +319,9 @@ describe("floating post navigation", () => {
       parentId: id === "b" ? "a" : null,
       reply: { id } as ConversationEvent["reply"],
     }));
-    const { navigateToKey } = mount({}, rows);
+    const { navigateToKey, scroller } = mount({}, rows);
+    const scrollTo = vi.fn();
+    scroller.scrollTo = scrollTo;
     await fireEvent.click(next());
     expect(navigateToKey).toHaveBeenLastCalledWith("c", { id: "c", sortPath: "c" });
     expect(mocks.query()).toBeUndefined();
@@ -325,7 +329,26 @@ describe("floating post navigation", () => {
     expect(navigateToKey).toHaveBeenLastCalledWith("a", { id: "a", sortPath: "a" });
     expect(mocks.query()).toBeUndefined();
     await fireEvent.click(screen.getByRole("button", { name: "Previous thread" }));
-    expect(mocks.query()).toMatchObject({ sortPath: "a", direction: "previous" });
+    expect(mocks.query()).toBeUndefined();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+  });
+
+  it("reaches a proven end without a lookup when no loaded row can start a thread", async () => {
+    const rows = ["a", "b"].map((id) => ({
+      id,
+      replyId: id,
+      sortPath: id,
+      kind: "reply" as const,
+      parentId: id === "b" ? "a" : null,
+      reply: { id } as ConversationEvent["reply"],
+    }));
+    const { state, navigateToKey } = mount({}, rows);
+    state.center = "b";
+    flushSync();
+    await fireEvent.click(next());
+    expect(mocks.query()).toBeUndefined();
+    expect(navigateToKey).not.toHaveBeenCalled();
+    expect(state.navigationPending).toBe(true);
   });
 
   it("anchors rapid thread navigation to the selected unread target during its scroll", async () => {

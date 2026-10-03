@@ -5,6 +5,27 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { accessibleAgentConversationById } from "#helpers/index";
 
+interface FindAccessibleConversationOptions {
+  memberId: string;
+  conversationId: string;
+}
+
+const findAccessibleConversation = Effect.fn("ai.readState.findAccessibleConversation")(function* ({
+  memberId,
+  conversationId,
+}: FindAccessibleConversationOptions) {
+  const tx = yield* TransactionService;
+
+  return yield* tx
+    .run(
+      accessibleAgentConversationById(
+        { memberId },
+        conversationId,
+      )(builder.memberAgentConversation).one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+});
+
 export const aiReadStateClientMutators = {
   markConversationRead: defineEffectMutator(
     Schema.Struct({
@@ -18,14 +39,8 @@ export const aiReadStateClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const conversation = yield* findAccessibleConversation({ memberId, conversationId });
+      if (Option.isNone(conversation)) return;
 
       const existing = yield* tx
         .run(
@@ -68,14 +83,8 @@ export const aiReadStateClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const conversation = yield* findAccessibleConversation({ memberId, conversationId });
+      if (Option.isNone(conversation)) return;
 
       const existing = yield* tx
         .run(
@@ -113,14 +122,8 @@ export const aiReadStateClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const conversation = yield* findAccessibleConversation({ memberId, conversationId });
+      if (Option.isNone(conversation)) return;
 
       const existing = yield* tx.run(
         builder.memberAgentConversationMute
@@ -150,14 +153,8 @@ export const aiReadStateClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const conversation = yield* findAccessibleConversation({ memberId, conversationId });
+      if (Option.isNone(conversation)) return;
 
       const existing = yield* tx
         .run(

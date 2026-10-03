@@ -10,6 +10,7 @@ import {
   type ConversationType,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -1560,7 +1561,7 @@ describe("[zero.client] ai conversation mutators", () => {
   );
 
   it.effect(
-    "refuses to mark a conversation belonging to another member unread",
+    "ignores marking a conversation belonging to another member unread without writing",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -1576,12 +1577,85 @@ describe("[zero.client] ai conversation mutators", () => {
           ctx: fabiaContext,
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
 
         expect(reads).toHaveLength(1);
+        expect(reads[0]?.memberId).toBe(BRUNO_MEMBER_ID);
         expect(reads[0]?.markedUnreadAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "ignores a read mark that arrives after the circle share granting access is gone",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const shareId = createId();
+        const firstReadAt = Date.now();
+
+        yield* db.sharedCircleToMemberAgentConversation.create({
+          data: {
+            id: shareId,
+            teamId: FRENS_TEAM_ID,
+            conversationId,
+            permission: "read",
+            grantedById: BRUNO_MEMBER_ID,
+          },
+        });
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt: firstReadAt },
+          ctx: austinContext,
+        });
+        yield* db.sharedCircleToMemberAgentConversation.delete({ where: { id: shareId } });
+
+        const result = yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt: firstReadAt + 1000 },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
+
+        expect(reads).toHaveLength(1);
+        expect(reads[0]?.memberId).toBe(AUSTIN_MEMBER_ID);
+        expect(reads[0]?.lastReadAt).toStrictEqual(new Date(firstReadAt));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "ignores read marks for a deleted conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { deletedAt: new Date() },
+        });
+
+        const read = yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt: Date.now() },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const unread = yield* runMutator(aiClientMutators.markConversationUnread, {
+          args: { conversationId, readStateId: createId() },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(read).toStrictEqual(Exit.succeed(undefined));
+        expect(unread).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.memberAgentConversationRead.findMany({ where: { conversationId } }),
+        ).toStrictEqual([]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1666,7 +1740,7 @@ describe("[zero.client] ai mute mutators", () => {
   );
 
   it.effect(
-    "refuses to mute a conversation the caller cannot access",
+    "ignores muting a conversation the caller cannot access without writing",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -1677,13 +1751,54 @@ describe("[zero.client] ai mute mutators", () => {
           ctx: fabiaContext,
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const muted = yield* db.memberAgentConversationMute.findMany({
           where: { conversationId },
         });
 
         expect(muted).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "ignores unmuting once the grant to a muted conversation is gone",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const shareId = createId();
+
+        yield* db.sharedMemberToMemberAgentConversation.create({
+          data: {
+            id: shareId,
+            memberId: FABIA_MEMBER_ID,
+            conversationId,
+            permission: "read",
+            grantedById: BRUNO_MEMBER_ID,
+          },
+        });
+        yield* runMutator(aiClientMutators.muteConversation, {
+          args: { conversationId, muteId: createId() },
+          ctx: fabiaContext,
+        });
+        yield* db.sharedMemberToMemberAgentConversation.delete({ where: { id: shareId } });
+
+        const result = yield* runMutator(aiClientMutators.unmuteConversation, {
+          args: { conversationId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const muted = yield* db.memberAgentConversationMute.findMany({
+          where: { conversationId },
+        });
+
+        expect(muted).toHaveLength(1);
+        expect(muted[0]?.memberId).toBe(FABIA_MEMBER_ID);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

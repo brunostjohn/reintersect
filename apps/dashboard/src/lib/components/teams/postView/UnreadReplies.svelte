@@ -32,8 +32,9 @@
   const listReady = $derived(
     controller !== undefined && (controller.loadedRows.length > 0 || controller.complete),
   );
+  const isRootReply = (row: ConversationEvent) => row.kind === "reply" && row.parentId === null;
   const isParent = (row: ConversationEvent) =>
-    row.kind === "reply" && row.parentId === null && row.replyId !== null && row.reply != null;
+    isRootReply(row) && row.replyId !== null && row.reply != null;
   const navigationAnchor = $derived(
     controller?.loadedRows.find((row) => (row.replyId ?? row.id) === controller?.navigationKey)
       ?.sortPath,
@@ -65,6 +66,17 @@
     unread.ready && unread.unreadDirection ? unread.firstUnread : undefined,
   );
 
+  const reachEdge = (direction: "previous" | "next") => {
+    ownedNavigation = (controller?.navigationInteraction ?? 0) + 1;
+    if (direction === "previous") {
+      threadAnchor = "";
+      controller?.scrollToStart();
+    } else {
+      threadAnchor = undefined;
+      controller?.navigateToEnd();
+    }
+  };
+
   $effect(() => {
     if (!neighbor || parent.stale || !parent.complete) return;
     const request = neighbor;
@@ -74,17 +86,13 @@
       if (dispatch.cancelled || neighbor !== request) return;
 
       neighbor = undefined;
-      ownedNavigation = (controller?.navigationInteraction ?? 0) + 1;
-      if (row?.replyId) {
-        threadAnchor = row.sortPath;
-        controller?.navigateToKey(row.replyId, { id: row.id, sortPath: row.sortPath });
-      } else if (request.direction === "previous") {
-        threadAnchor = "";
-        controller?.scrollToStart();
-      } else {
-        threadAnchor = undefined;
-        controller?.navigateToEnd();
+      if (!row?.replyId) {
+        reachEdge(request.direction);
+        return;
       }
+      ownedNavigation = (controller?.navigationInteraction ?? 0) + 1;
+      threadAnchor = row.sortPath;
+      controller?.navigateToKey(row.replyId, { id: row.id, sortPath: row.sortPath });
     });
     return () => {
       dispatch.cancelled = true;
@@ -134,6 +142,17 @@
     controller?.navigateToKey(ref.replyId, { id: ref.eventId, sortPath: ref.sortPath });
   };
 
+  const loadedNeighbor = (direction: "previous" | "next", anchorIndex: number) => {
+    const rows = controller?.loadedRows ?? [];
+    const previous = direction === "previous";
+    const beyond = previous ? rows.slice(0, anchorIndex) : rows.slice(anchorIndex + 1);
+    const edgeProven = previous ? controller?.provenStart : controller?.provenEnd;
+    return {
+      parent: previous ? beyond.findLast(isParent) : beyond.find(isParent),
+      atProvenEdge: anchorIndex !== -1 && edgeProven === true && !beyond.some(isRootReply),
+    };
+  };
+
   const jumpThread = (direction: "previous" | "next") => {
     if (!(listReady && controller)) return;
     const viewport = controller.viewportRows;
@@ -151,12 +170,8 @@
     analytics.capture("post_navigation_requested", { post_id: postId, destination: direction });
     const sortPath =
       threadAnchor ?? navigationAnchor ?? viewport?.center.sortPath ?? (before ? "" : "\uffff");
-    const rows = controller?.loadedRows ?? [];
-    const anchorIndex = rows.findIndex((row) => row.sortPath === sortPath);
-    const loadedParent =
-      direction === "previous"
-        ? rows.slice(0, anchorIndex).findLast(isParent)
-        : rows.slice(anchorIndex + 1).find(isParent);
+    const anchorIndex = controller.loadedRows.findIndex((row) => row.sortPath === sortPath);
+    const { parent: loadedParent, atProvenEdge } = loadedNeighbor(direction, anchorIndex);
 
     if (
       (anchorIndex !== -1 || (before && direction === "next" && controller.provenStart)) &&
@@ -168,6 +183,10 @@
         id: loadedParent.id,
         sortPath: loadedParent.sortPath,
       });
+      return;
+    }
+    if (atProvenEdge) {
+      reachEdge(direction);
       return;
     }
     if (direction === "next" && anchorIndex !== -1 && nextPreload !== undefined) {

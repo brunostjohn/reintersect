@@ -696,7 +696,7 @@ const phoneTest = test.extend({
 });
 
 phoneTest("attachment touch preserves the existing editor focus", async ({ adminPage, post }) => {
-  await adminPage.goto(post.url);
+  await post.navigateTo({ page: adminPage });
   const editor = floatingEditor(adminPage);
   await fillEditor({
     locator: floatingComposer(adminPage),

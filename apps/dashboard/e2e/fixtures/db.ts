@@ -388,6 +388,7 @@ export const createCircle = async ({
         ).toBeVisible({
           timeout: 30_000,
         });
+        await expect(page.getByTestId("app-startup")).toHaveCount(0, { timeout: 30_000 });
       },
       navigateToSettings: async ({ page, section }: NavigateToCircleSettingsOptions) => {
         const url = `/settings/circle/${circle.slug}/${section ?? "general"}`;
@@ -573,6 +574,7 @@ export const createPost = async ({
         await expect(page.getByTestId("postTitle").getByText(title)).toBeVisible({
           timeout: 30_000,
         });
+        await expect(page.getByTestId("app-startup")).toHaveCount(0, { timeout: 30_000 });
       },
       title,
       url: `/circles/${circle.slug}/conversation/${post.id}`,
