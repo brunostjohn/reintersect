@@ -7,7 +7,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { isViewerTimeZone, LocalTime } from "@reintersect/tiptap-svelte";
-  import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
   import { watch } from "runed";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -34,6 +34,7 @@
   const { id, user, conversation, timeZone, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
+  const phone = new IsPhone();
   const memoryExtras = useMemoryExtrasFeature();
   const readState = usePersonReadState(() => ({ personId: id, conversation }));
   const muteState = usePersonMuteState(() => ({ personId: id, conversation }));
@@ -138,7 +139,10 @@
       </div>
     </Sidebar.MenuItem>
   </DropdownContextMenu.Area>
-  <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+  <DropdownContextMenu.Content
+    mobileAccessibleLabel={m.common_a11y_actions_for({ name: userDisplayName(user) })}
+    onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
+  >
     <PersonMenuItems personId={id} {readState} {muteState} />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

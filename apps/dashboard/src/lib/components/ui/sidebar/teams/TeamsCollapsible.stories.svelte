@@ -9,6 +9,10 @@
 </script>
 
 <Story name="Unread, activity, read, and muted" />
+<Story
+  name="Mobile circle drawers"
+  globals={{ viewport: { value: "mobile1", isRotated: false } }}
+/>
 <Story name="Scrollable circles" args={{ scrollable: true }} />
 <Story name="Loading" args={{ state: "loading" }} />
 <Story name="Error" args={{ state: "error" }} />

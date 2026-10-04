@@ -78,7 +78,7 @@
 {/if}
 
 {#if isOwner}
-  <DropdownContextMenu.Item disabled={!canRename} onSelect={onRename}>
+  <DropdownContextMenu.Item disabled={!canRename} deferSelectUntilClosed onSelect={onRename}>
     <Pencil class="mr-2 size-4" />
     <span>{m.common_actions_rename()}</span>
   </DropdownContextMenu.Item>

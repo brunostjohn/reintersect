@@ -1,6 +1,7 @@
 import { m } from "@reintersect/copy/messages";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { goto } from "$app/navigation";
 import CircleActionsTest from "./CircleActions.test.svelte";
 
 interface StoryQuery {
@@ -89,6 +90,24 @@ beforeEach(() => {
 });
 
 describe("CircleActions", () => {
+  it.each([
+    [m.circles_actions_circle_settings(), "/settings/circle/product"],
+    ["Add an app stream", "/settings/circle/product/apps?new=1"],
+  ])("dismisses the owning navigation before %s", async (label, destination) => {
+    const onNavigate = vi.fn();
+    render(CircleActionsTest, { props: { menu: "dropdown", onNavigate } });
+
+    await fireEvent.click(await screen.findByRole("menuitem", { name: label }));
+
+    expect(onNavigate).toHaveBeenCalledOnce();
+    expect(goto).toHaveBeenCalledWith(destination, {
+      state: { settingsReturnMeToUrl: "/circles/product" },
+    });
+    expect(onNavigate.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(goto).mock.invocationCallOrder[0],
+    );
+  });
+
   it.each<"dropdown" | "contextMenu">(["dropdown", "contextMenu"])(
     "offers no memory entry in the %s while the memory feature is on",
     async (menu) => {

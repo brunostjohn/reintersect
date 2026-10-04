@@ -41,6 +41,7 @@
     showBookmarkActions?: boolean;
     onLeaveRequest: () => void;
     onConnectRequest?: (connectionId: string | undefined) => void;
+    onNavigate?: () => void;
   }
 
   const {
@@ -51,6 +52,7 @@
     showBookmarkActions = false,
     onLeaveRequest,
     onConnectRequest,
+    onNavigate,
   }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
@@ -132,7 +134,9 @@
 {#if canOpenSettings}
   <div {@attach settingsIntent.attach}>
     <DropdownContextMenu.Item
+      deferSelectUntilClosed
       onSelect={() => {
+      onNavigate?.();
       void goto(`/settings/circle/${slug}`, {
         state: { settingsReturnMeToUrl: page.url.pathname },
       });
@@ -143,7 +147,9 @@
     </DropdownContextMenu.Item>
 
     <DropdownContextMenu.Item
+      deferSelectUntilClosed
       onSelect={() => {
+      onNavigate?.();
       void goto(`/settings/circle/${slug}/apps?new=1`, {
         state: { settingsReturnMeToUrl: page.url.pathname },
       });

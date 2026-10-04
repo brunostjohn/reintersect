@@ -9,7 +9,7 @@
   } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { CONNECT_ENDED_PEER_STATUSES, circlePath } from "@reintersect/effect/schema";
-  import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
   import { useIntersectionObserver } from "runed";
@@ -92,6 +92,7 @@
   let leaveDialogOpen = $state(false);
   const connectRequest = useConnectRequest();
   const sidebar = Sidebar.useSidebar();
+  const phone = new IsPhone();
   const circleMute = useCircleNotificationMute(() => ({
     member: { notificationsMutedAt, notificationsMutedUntil },
     teamSlug: team.slug,
@@ -217,12 +218,16 @@
       </div>
     </Sidebar.MenuItem>
   </DropdownContextMenu.Area>
-  <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+  <DropdownContextMenu.Content
+    mobileAccessibleLabel={m.circles_actions_label()}
+    onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
+  >
     <CircleActions
       slug={team.slug}
       {circleMute}
       {circleRead}
       {notificationMode}
+      onNavigate={closeMobileSidebar}
       onLeaveRequest={() => (leaveDialogOpen = true)}
       onConnectRequest={connectRequest.request}
     />

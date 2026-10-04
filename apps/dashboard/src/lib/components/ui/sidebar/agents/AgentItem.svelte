@@ -6,7 +6,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { m } from "@reintersect/copy/messages";
-  import { cn, DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -41,6 +41,7 @@
   const { agent, class: className, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
+  const phone = new IsPhone();
   const auth = useAuthContext();
 
   const readState = useConversationReadState(() => agent);
@@ -168,7 +169,10 @@
       {/if}
     </Sidebar.MenuItem>
   </DropdownContextMenu.Area>
-  <DropdownContextMenu.Content onCloseAutoFocus={rename.handleMenuCloseAutoFocus}>
+  <DropdownContextMenu.Content
+    mobileAccessibleLabel={m.common_a11y_conversation_actions()}
+    onCloseAutoFocus={(event) => { if (!phone.current) rename.handleMenuCloseAutoFocus(event); }}
+  >
     <ConversationMenuItems
       conversationId={agent.id}
       conversationType={agent.conversationType}

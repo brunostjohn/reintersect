@@ -1,6 +1,6 @@
 import type { ConversationFixture } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -370,6 +370,58 @@ describe("AgentItem", () => {
 
     await waitFor(() => {
       expect(goto).toHaveBeenCalledWith("/agents");
+    });
+  });
+});
+
+describe("AgentItem mobile drawer", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("767"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("restores focus to the opener after marking a conversation unread", async () => {
+    renderItem({ ...AGENT, lastRespondedAt: 2000, readStates: { lastReadAt: 3000 } });
+    const opener = screen.getByRole("button", { name: "Conversation actions" });
+    await fireEvent.click(opener);
+    const action = await screen.findByRole<HTMLButtonElement>("button", { name: "Mark as unread" });
+    expect(action.disabled).toBe(false);
+    action.focus();
+    await fireEvent.click(action);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Conversation actions" })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.markConversationUnread",
+      args: { conversationId: "conversation-1", readStateId: expect.any(String) },
+    });
+  });
+
+  it("focuses the rename input after the drawer closes and saves the edit", async () => {
+    renderItem(AGENT);
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    const input = await screen.findByLabelText<HTMLInputElement>("Conversation title");
+
+    expect(screen.queryByRole("dialog", { name: "Conversation actions" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    await fireEvent.input(input, { target: { value: "Renamed conversation" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.conversationTitle",
+      args: { id: "conversation-1", title: "Renamed conversation" },
     });
   });
 });
