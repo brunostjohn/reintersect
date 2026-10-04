@@ -266,12 +266,21 @@ ordering. Both sort fields are required, so null placement does not change store
 Harness tasks are keyed by the harness's tool call: `toolCallId` is unique per conversation
 (`AgentTask_conversationId_toolCallId_key`; rows without one never collide), `assistantMessageId`
 names the assistant message that was current when the task started (after a steer split, the new
-segment's message), and `activity` holds its latest one-line progress. A subagent's transcript is appended to `MemberAgentConversationTaskPartChunk` (`parts`,
-PrismaJson `AgentTaskPartChunkParts`, an array of AI SDK UI message parts) and a background
-command's output to `MemberAgentConversationTaskOutputChunk` (`stream`, `content`, the same shape
-as `MemberAgentConversationCodingCommandOutputChunk`). Both are unique on `(taskId, cursor)`,
-cascade with the task, and are excluded from Zero sync; the dashboard pages them through backend
-routes instead.
+segment's message), and `activity` holds its latest one-line progress. A Claude Code subagent's
+transcript is a child agent conversation: `subagentConversationId` (unique, `SetNull`) points at a
+`MemberAgentConversation` whose `parentId` is the chat the subagent ran in, holding one assistant
+reply in the transcript tiers like any other agent chat. Its transcript is readable exactly when its
+parent is, through the Zero transcript queries (`accessibleAgentTranscriptById` follows `parent` and
+ignores the child's own owner and shares). Every other access helper, Zero and Prisma, matches only
+conversations without a parent, so a child is never writable, reactable, shareable or listed. It
+cascades with its parent. A background
+command's output is appended to `MemberAgentConversationTaskOutputChunk` (`stream`, `content`, the
+same shape as `MemberAgentConversationCodingCommandOutputChunk`), unique on `(taskId, cursor)`,
+cascading with the task, and excluded from Zero sync; the dashboard pages it through a backend route
+instead. `MemberAgentConversationTaskPartChunk` (`parts`, PrismaJson `AgentTaskPartChunkParts`)
+holds subagent transcripts from before child conversations. Nothing writes or reads it any more
+except the `subagent-conversations` backfill, which moves each into a child conversation; the
+table goes once that backfill has run.
 
 `MemberAgentConversationHarnessSession` holds one Claude Code or Codex session per conversation,
 keyed by `conversationId` (cascade) and excluded from Zero sync. `harnessSessionId` (a cuid, unique)
@@ -1367,8 +1376,9 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
   reset to `Disabled` with a null `continuationClaimId`, `continuationClaimedAt`, and
   `continuationConsumedAt`, and a `Running` task becomes `Lost`. Nothing survives the export to
   finish that work, so a restored workspace reads it as a task that stopped reporting rather than as
-  one still waiting for a continuation turn. `MemberAgentConversationTaskPartChunk` rows follow
-  their exported tasks, so a restored subagent keeps its transcript.
+  one still waiting for a continuation turn. A subagent's child conversation is exported with the
+  workspace's other conversations, so a restored subagent keeps its transcript, and any
+  `MemberAgentConversationTaskPartChunk` rows not yet moved follow their exported tasks.
 
 Two guards run alongside: a column whose name matches `/token|secret|password|apikey|encrypted/i`
 aborts its table unless an override replaces it (one that only repeats the column, or is empty,

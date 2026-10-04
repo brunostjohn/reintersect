@@ -1,14 +1,15 @@
+import type { TranscriptWriter } from "#ai/transcript/index";
 import type {
   HarnessActivityWrite,
   HarnessTaskActivity,
   HarnessTaskKind,
   HarnessTaskOutput,
-  HarnessTaskPartsBatch,
   HarnessTaskState,
   HarnessTasks,
+  OpenedSubagentConversation,
 } from "./types";
 import { Array, Duration, HashMap, Option, pipe } from "effect";
-import { emptySubagentTranscript } from "./harnessSubagentParts";
+import { appendSubagentPart, emptySubagentTranscript } from "./harnessSubagentParts";
 
 type Taken<A> = readonly [ReadonlyArray<A>, HarnessTasks];
 
@@ -56,6 +57,7 @@ export const newTaskState = (options: NewTaskStateOptions): HarnessTaskState => 
   end: Option.none(),
   activity: { writtenAt: Option.none(), pending: Option.none(), last: Option.none() },
   transcript: emptySubagentTranscript(),
+  subagentConversation: Option.none(),
 });
 
 interface NoteActivityOptions {
@@ -124,26 +126,65 @@ export const takePendingActivity =
     ];
   };
 
-export const pendingPartBatch = ({
-  toolCallId,
-  rowId,
-  transcript,
-}: HarnessTaskState): Option.Option<HarnessTaskPartsBatch> =>
-  Array.isNonEmptyReadonlyArray(transcript.pending)
-    ? Option.some({ toolCallId, rowId, cursor: transcript.nextCursor, parts: transcript.pending })
-    : Option.none();
+const writtenRevisionOf = (task: HarnessTaskState) =>
+  Option.match(task.subagentConversation, {
+    onNone: () => 0,
+    onSome: ({ writtenRevision }) => writtenRevision,
+  });
 
-export const pendingPartBatches = (tasks: HarnessTasks) =>
-  Array.filterMap(Array.fromIterable(HashMap.values(tasks)), pendingPartBatch);
+export const transcriptBehind = (task: HarnessTaskState) =>
+  task.kind === "Subagent" &&
+  !task.transcript.unavailable &&
+  task.transcript.revision > writtenRevisionOf(task);
 
-export const commitPartBatch =
-  ({ toolCallId, cursor, parts }: HarnessTaskPartsBatch) =>
+export const transcriptsBehind = (tasks: HarnessTasks) =>
+  Array.filter(Array.fromIterable(HashMap.values(tasks)), transcriptBehind);
+
+interface AttachSubagentConversationOptions {
+  readonly toolCallId: string;
+  readonly opened: OpenedSubagentConversation;
+  readonly writer: TranscriptWriter;
+}
+
+export const attachSubagentConversation =
+  ({ toolCallId, opened, writer }: AttachSubagentConversationOptions) =>
   (tasks: HarnessTasks) =>
     HashMap.modify(tasks, toolCallId, (task) => ({
       ...task,
       transcript: {
         ...task.transcript,
-        pending: Array.filter(task.transcript.pending, (part) => !parts.includes(part)),
-        nextCursor: cursor + 1,
+        parts: Array.reduce(task.transcript.parts, opened.storedParts, appendSubagentPart),
       },
+      subagentConversation: Option.some({
+        conversationId: opened.conversationId,
+        messageId: opened.messageId,
+        startedAt: opened.startedAt,
+        writer,
+        writtenRevision: 0,
+        sealed: false,
+      }),
+    }));
+
+export const markTranscriptUnavailable = (toolCallId: string) => (tasks: HarnessTasks) =>
+  HashMap.modify(tasks, toolCallId, (task) => ({
+    ...task,
+    transcript: { ...task.transcript, unavailable: true },
+  }));
+
+interface MarkTranscriptWrittenOptions {
+  readonly toolCallId: string;
+  readonly revision: number;
+  readonly sealed: boolean;
+}
+
+export const markTranscriptWritten =
+  ({ toolCallId, revision, sealed }: MarkTranscriptWrittenOptions) =>
+  (tasks: HarnessTasks) =>
+    HashMap.modify(tasks, toolCallId, (task) => ({
+      ...task,
+      subagentConversation: Option.map(task.subagentConversation, (conversation) => ({
+        ...conversation,
+        writtenRevision: Math.max(conversation.writtenRevision, revision),
+        sealed,
+      })),
     }));

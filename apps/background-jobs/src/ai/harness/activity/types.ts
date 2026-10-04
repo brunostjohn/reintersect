@@ -1,19 +1,21 @@
 import type {
   AgentTaskKind,
-  AgentTaskPartChunkPartsPayload,
   PrismaConnectionError,
   PrismaDbConstraintError,
   PrismaForeignKeyConstraintError,
   PrismaInputValidationError,
   PrismaMissingRequiredValueError,
   PrismaRelatedRecordNotFoundError,
+  PrismaRelationViolationError,
   PrismaService,
   PrismaTransactionConflictError,
   PrismaUniqueConstraintError,
   PrismaValueOutOfRangeError,
   PrismaValueTooLongError,
 } from "@reintersect/database";
+import type { UIMessage } from "ai";
 import type { Effect, HashMap, Option, Ref } from "effect";
+import type { TranscriptWriter } from "#ai/transcript/index";
 
 export type HarnessTaskKind = Extract<AgentTaskKind, "Subagent" | "BackgroundCommand">;
 
@@ -21,7 +23,7 @@ export type HarnessTaskEndState = "Completed" | "Failed" | "Cancelled";
 
 export type HarnessTaskSettledState = "Cancelled" | "Lost";
 
-export type SubagentPart = AgentTaskPartChunkPartsPayload[number];
+export type SubagentPart = UIMessage["parts"][number];
 
 export interface SandboxFileSlice {
   readonly content: string;
@@ -55,6 +57,7 @@ export type HarnessActivityWriteError =
   | PrismaInputValidationError
   | PrismaMissingRequiredValueError
   | PrismaRelatedRecordNotFoundError
+  | PrismaRelationViolationError
   | PrismaTransactionConflictError
   | PrismaUniqueConstraintError
   | PrismaValueOutOfRangeError
@@ -90,10 +93,32 @@ export interface HarnessTaskActivity {
 }
 
 export interface HarnessSubagentTranscript {
-  readonly pending: ReadonlyArray<SubagentPart>;
-  readonly nextCursor: number;
+  readonly parts: ReadonlyArray<SubagentPart>;
+  readonly revision: number;
+  readonly unavailable: boolean;
   readonly calls: HashMap.HashMap<string, SubagentToolCall>;
   readonly lastMessageId: Option.Option<string>;
+}
+
+export interface SubagentConversationRef {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly startedAt: number;
+}
+
+export interface OpenedSubagentConversation extends SubagentConversationRef {
+  readonly storedParts: ReadonlyArray<SubagentPart>;
+}
+
+export type SubagentConversationOpening =
+  | { readonly _tag: "Opened"; readonly opened: OpenedSubagentConversation }
+  | { readonly _tag: "Unavailable" }
+  | { readonly _tag: "Retry" };
+
+export interface HarnessSubagentConversation extends SubagentConversationRef {
+  readonly writer: TranscriptWriter;
+  readonly writtenRevision: number;
+  readonly sealed: boolean;
 }
 
 export interface HarnessTaskOutput {
@@ -113,6 +138,7 @@ export interface HarnessTaskState {
   readonly end: Option.Option<HarnessTaskEnd>;
   readonly activity: HarnessTaskActivity;
   readonly transcript: HarnessSubagentTranscript;
+  readonly subagentConversation: Option.Option<HarnessSubagentConversation>;
   readonly output: Option.Option<HarnessTaskOutput>;
 }
 
@@ -136,16 +162,6 @@ export interface HarnessActivityRecorder {
 export interface HarnessTaskOutputChunk {
   readonly cursor: number;
   readonly content: string;
-}
-
-export interface HarnessTaskPartsChunk {
-  readonly rowId: string;
-  readonly cursor: number;
-  readonly parts: ReadonlyArray<SubagentPart>;
-}
-
-export interface HarnessTaskPartsBatch extends HarnessTaskPartsChunk {
-  readonly toolCallId: string;
 }
 
 export interface HarnessActivityWrite {

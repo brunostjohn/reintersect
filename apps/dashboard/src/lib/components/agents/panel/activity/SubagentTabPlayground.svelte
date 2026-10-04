@@ -1,39 +1,49 @@
 <script lang="ts">
   import type { ConversationTask } from "$lib/components/agents/activity/types";
-  import type { FakeChunkScript } from "./fakeTaskChunkTransport";
-  import type { TaskPartChunk } from "./types.ts";
+  import type { AllParts } from "$lib/components/agents/parts/types";
   import { cn, setIsPhoneContext, Tooltip } from "@reintersect/ui";
-  import { untrack } from "svelte";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { setContext, untrack } from "svelte";
   import { provideConversationActivity } from "$lib/components/agents/activity/conversationActivity.svelte";
   import {
     conversationTask,
     FIXTURE_CONVERSATION_ID,
   } from "$lib/components/agents/activity/taskFixtures";
-  import { COMPLETE, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import {
-    LONG_SUBAGENT_TRANSCRIPT,
+    LONG_SUBAGENT_PARTS,
     STORY_TASK_IDS,
-    SUBAGENT_TRANSCRIPT,
-    UNFINISHED_SUBAGENT_TRANSCRIPT,
+    SUBAGENT_PARTS,
+    UNFINISHED_SUBAGENT_PARTS,
   } from "./activityStoryFixtures";
-  import { fakeActivityTransports } from "./fakeTaskChunkTransport";
   import SubagentTab from "./SubagentTab.svelte";
+  import {
+    SUBAGENT_STORY_CONVERSATION_ID,
+    subagentStoryRows,
+    subagentStoryView,
+  } from "./subagentStoryRows";
 
   type Scenario =
     | "running"
     | "completed"
     | "failed"
+    | "failedLong"
     | "frozen"
     | "lost"
     | "missing"
     | "long"
     | "loading"
-    | "loadFailed"
     | "empty";
 
   interface Props {
     scenario?: Scenario;
     phone?: boolean;
+  }
+
+  interface Transcript {
+    readonly parts: ReadonlyArray<AllParts> | undefined;
+    readonly settled: boolean;
   }
 
   const { scenario = "running", phone = false }: Props = $props();
@@ -42,6 +52,19 @@
   const NOW = Date.now();
   const TASK_ID = STORY_TASK_IDS.auditSubagent;
   const DESCRIPTION = "Audit the billing webhook retries";
+  const STARTED_AT = NOW - 7 * MINUTE_MS;
+
+  const STORY_SESSION = {
+    memberId: "member-story",
+    orgId: "organization-story",
+    userId: "user-story",
+  };
+
+  const LONG_FAILURE = Array.from(
+    { length: 24 },
+    (_, index) =>
+      `at retryWebhook (src/billing/webhooks.ts:${120 + index}:7) while replaying delivery ${index + 1}`,
+  ).join("\n");
 
   const TASK_FIELDS: Readonly<Record<Scenario, Partial<ConversationTask>>> = {
     running: { state: "Running", activity: "Reading src/billing/webhooks.ts" },
@@ -52,6 +75,7 @@
       finishedAt: NOW - 3 * MINUTE_MS,
       summary: "The provider rate limited the subagent. Try again in a few minutes.",
     },
+    failedLong: { state: "Failed", finishedAt: NOW - 3 * MINUTE_MS, summary: LONG_FAILURE },
     frozen: {
       state: "Cancelled",
       finishedAt: NOW - 4 * MINUTE_MS,
@@ -60,58 +84,93 @@
     lost: { state: "Lost", updatedAt: NOW - 6 * MINUTE_MS },
     missing: { state: "Completed" },
     loading: { state: "Completed", finishedAt: NOW - 2 * MINUTE_MS },
-    loadFailed: { state: "Completed", finishedAt: NOW - 2 * MINUTE_MS },
     empty: { state: "Completed", finishedAt: NOW - 2 * MINUTE_MS },
   };
 
-  const PARTS: Readonly<Record<Scenario, FakeChunkScript<TaskPartChunk>>> = {
-    running: { kind: "chunks", chunks: SUBAGENT_TRANSCRIPT, everyMs: 1500 },
-    long: { kind: "chunks", chunks: LONG_SUBAGENT_TRANSCRIPT },
-    completed: { kind: "chunks", chunks: SUBAGENT_TRANSCRIPT },
-    failed: { kind: "chunks", chunks: SUBAGENT_TRANSCRIPT.slice(0, 2) },
-    frozen: { kind: "chunks", chunks: UNFINISHED_SUBAGENT_TRANSCRIPT },
-    lost: { kind: "chunks", chunks: SUBAGENT_TRANSCRIPT.slice(0, 3) },
-    missing: { kind: "missing" },
-    loading: { kind: "pending" },
-    loadFailed: { kind: "failed" },
-    empty: { kind: "chunks", chunks: [] },
+  const TRANSCRIPTS: Readonly<Record<Scenario, Transcript>> = {
+    running: { parts: UNFINISHED_SUBAGENT_PARTS, settled: false },
+    long: { parts: LONG_SUBAGENT_PARTS, settled: true },
+    completed: { parts: SUBAGENT_PARTS, settled: true },
+    failed: { parts: SUBAGENT_PARTS.slice(0, 6), settled: true },
+    failedLong: { parts: SUBAGENT_PARTS.slice(0, 6), settled: true },
+    frozen: { parts: UNFINISHED_SUBAGENT_PARTS, settled: true },
+    lost: { parts: SUBAGENT_PARTS.slice(0, 9), settled: true },
+    missing: { parts: undefined, settled: true },
+    loading: { parts: undefined, settled: true },
+    empty: { parts: undefined, settled: true },
   };
 
   const initial = untrack(() => scenario);
+  const transcript = TRANSCRIPTS[initial];
   const task = conversationTask({
     id: TASK_ID,
     kind: "Subagent",
     toolCallId: "toolu_audit",
     description: DESCRIPTION,
-    startedAt: NOW - 7 * MINUTE_MS,
+    startedAt: STARTED_AT,
     updatedAt: NOW - 2000,
+    subagentConversationId: initial === "empty" ? null : SUBAGENT_STORY_CONVERSATION_ID,
     ...TASK_FIELDS[initial],
   });
-  const tasks = initial === "missing" ? [] : [task];
-  const transports = fakeActivityTransports({ parts: { [TASK_ID]: PARTS[initial] } });
+  const viewFor = subagentStoryView({
+    tasks: initial === "missing" ? [] : [task],
+    rows:
+      transcript.parts === undefined
+        ? undefined
+        : subagentStoryRows({
+            parts: transcript.parts,
+            settled: transcript.settled,
+            startedAt: STARTED_AT,
+          }),
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   setIsPhoneContext();
-  setStoryZero((queryName) =>
-    queryName === "ai.conversationTasks"
-      ? { current: tasks, details: COMPLETE }
-      : { current: undefined, details: UNKNOWN },
-  );
+  setContext(AUTH_CTX_KEY, STORY_SESSION);
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: STORY_SESSION,
+    current: {
+      preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }),
+      run: () => Promise.resolve([]),
+    },
+    destroyView: () => undefined,
+    // biome-ignore lint/complexity/useMaxParams: matches the Zero materialize signature
+    materialize: (
+      _query: unknown,
+      _refetch: () => void,
+      _options: unknown,
+      args: unknown,
+      queryName: string | undefined,
+    ) => ({
+      get current() {
+        return viewFor(queryName, args).current;
+      },
+      get details() {
+        return viewFor(queryName, args).details;
+      },
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+    mutate: () => undefined,
+  });
   provideConversationActivity(() => ({ conversationId: FIXTURE_CONVERSATION_ID, turnLive: true }));
 </script>
 
-<Tooltip.Provider>
-  <div
-    class={cn(
-      "bg-background text-foreground relative border-l border-border/70",
-      phone ? "h-[720px] w-[390px]" : "h-[640px] w-[460px]",
-    )}
-  >
-    <SubagentTab
-      tab={{ title: DESCRIPTION, targetId: TASK_ID }}
-      conversationId={FIXTURE_CONVERSATION_ID}
-      conversationType="claudeCode"
-      active
-      {transports}
-    />
-  </div>
-</Tooltip.Provider>
+<QueryClientProvider client={queryClient}>
+  <Tooltip.Provider>
+    <div
+      class={cn(
+        "bg-background text-foreground relative border-l border-border/70",
+        phone ? "h-[720px] w-[390px]" : "h-[640px] w-[460px]",
+      )}
+    >
+      <SubagentTab
+        tab={{ title: DESCRIPTION, targetId: TASK_ID }}
+        conversationId={FIXTURE_CONVERSATION_ID}
+        conversationType="claudeCode"
+        active
+      />
+    </div>
+  </Tooltip.Provider>
+</QueryClientProvider>

@@ -3,7 +3,7 @@ import type { AgentCodingCommandState } from "@reintersect/database/zero";
 import type { ConversationTask } from "$lib/components/agents/activity/types";
 import type { AllParts } from "$lib/components/agents/parts/types";
 import type { FakeActivityScripts } from "./fakeTaskChunkTransport";
-import type { TaskOutputChunk, TaskPartChunk } from "./types.ts";
+import type { TaskOutputChunk } from "./types.ts";
 import { HARNESS_CLAUDE_TURN_PARTS } from "@reintersect/database/agentFixtures";
 import { Array } from "effect";
 import {
@@ -201,9 +201,6 @@ const PYTHON_LINES = [
 const outputChunks = (lines: ReadonlyArray<string>): ReadonlyArray<TaskOutputChunk> =>
   Array.map(lines, (content, index) => ({ cursor: index + 1, stream: "Stdout", content }));
 
-const partChunks = (parts: ReadonlyArray<AllParts>, size: number): ReadonlyArray<TaskPartChunk> =>
-  Array.map(Array.chunksOf(parts, size), (chunk, index) => ({ cursor: index + 1, parts: chunk }));
-
 const withToolCallSuffix = (parts: ReadonlyArray<AllParts>, suffix: string) =>
   Array.map(parts, (part) =>
     "toolCallId" in part
@@ -211,16 +208,15 @@ const withToolCallSuffix = (parts: ReadonlyArray<AllParts>, suffix: string) =>
       : part,
   );
 
-export const SUBAGENT_TRANSCRIPT = partChunks(CLAUDE_TURN, 3);
+export const SUBAGENT_PARTS = CLAUDE_TURN;
 
-export const UNFINISHED_SUBAGENT_TRANSCRIPT = partChunks(
-  [...Array.take(CLAUDE_TURN, SETTLED_STEP_COUNT), ...UNFINISHED_STEPS],
-  3,
-);
+export const UNFINISHED_SUBAGENT_PARTS: ReadonlyArray<AllParts> = [
+  ...Array.take(CLAUDE_TURN, SETTLED_STEP_COUNT),
+  ...UNFINISHED_STEPS,
+];
 
-export const LONG_SUBAGENT_TRANSCRIPT = partChunks(
-  Array.flatMap(Array.range(1, 6), (round) => withToolCallSuffix(CLAUDE_TURN, `r${round}`)),
-  4,
+export const LONG_SUBAGENT_PARTS = Array.flatMap(Array.range(1, 6), (round) =>
+  withToolCallSuffix(CLAUDE_TURN, `r${round}`),
 );
 
 export const ACTIVITY_OUTPUT_SCRIPTS: FakeActivityScripts = {

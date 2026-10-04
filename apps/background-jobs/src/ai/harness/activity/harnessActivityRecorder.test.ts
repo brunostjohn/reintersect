@@ -118,18 +118,6 @@ describe("makeHarnessActivityRecorder", () => {
         summary: expect.stringContaining("contains 3 entries"),
         activity: 'Running ls -A /reintersect/sandbox; echo "count: $(ls -A …',
       });
-      expect(database.partChunks(subagent.id as string)).toStrictEqual([
-        {
-          taskId: subagent.id,
-          cursor: 1,
-          parts: [
-            { type: "step-start" },
-            expect.objectContaining({ type: "tool-bash", state: "output-available" }),
-            { type: "step-start" },
-            expect.objectContaining({ type: "text" }),
-          ],
-        },
-      ]);
 
       sandbox.files.set(COMMAND_OUTPUT, "tick 1\n");
       yield* TestClock.adjust("2 seconds");
@@ -205,126 +193,6 @@ describe("makeHarnessActivityRecorder", () => {
         state: "Completed",
         activity: "Writing the summary",
       });
-    }).pipe(Effect.provide(database.layer));
-  });
-
-  it.scoped("appends subagent parts in cursor order, one batch per flush", () => {
-    const setup = fixture();
-    const { database } = setup;
-
-    return Effect.gen(function* () {
-      const recorder = yield* recorderFor(setup);
-
-      yield* recorder.onRaw(subagentStarted("toolu_a", "task-a"));
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_1", "First."));
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_2", "Second."));
-      yield* TestClock.adjust("500 millis");
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_3", "Third."));
-      yield* TestClock.adjust("500 millis");
-      yield* TestClock.adjust("500 millis");
-
-      const taskId = rowOf(database, "toolu_a").id as string;
-      const texts = database
-        .partChunks(taskId)
-        .map(({ cursor, parts }) => [
-          cursor,
-          (parts as ReadonlyArray<{ type: string; text?: string }>).flatMap(({ text }) =>
-            text === undefined ? [] : [text],
-          ),
-        ]);
-
-      expect(texts).toStrictEqual([
-        [1, ["First.", "Second."]],
-        [2, ["Third."]],
-      ]);
-      expect(database.calls().filter((call) => call === "partChunk.create")).toHaveLength(2);
-    }).pipe(Effect.provide(database.layer));
-  });
-
-  it.scoped("stores a subagent's last parts before its row settles", () => {
-    const setup = fixture();
-    const { database } = setup;
-
-    return Effect.gen(function* () {
-      const recorder = yield* recorderFor(setup);
-
-      yield* recorder.onRaw(subagentStarted("toolu_a", "task-a"));
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_1", "The answer."));
-      yield* recorder.onRaw(updated("task-a", "completed"));
-
-      const task = rowOf(database, "toolu_a");
-
-      expect(task).toMatchObject({ state: "Completed" });
-      expect(database.partChunks(task.id as string)).toStrictEqual([
-        {
-          taskId: task.id,
-          cursor: 1,
-          parts: [{ type: "step-start" }, expect.objectContaining({ text: "The answer." })],
-        },
-      ]);
-      expect(database.calls()).toStrictEqual([
-        "task.upsert",
-        "partChunk.create",
-        "task.updateMany",
-      ]);
-
-      yield* TestClock.adjust("500 millis");
-
-      expect(database.calls().filter((call) => call === "partChunk.create")).toHaveLength(1);
-    }).pipe(Effect.provide(database.layer));
-  });
-
-  it.scoped("keeps a batch whose insert failed, with its cursor, for the next flush", () => {
-    const setup = fixture();
-    const { database } = setup;
-
-    return Effect.gen(function* () {
-      const recorder = yield* recorderFor(setup);
-
-      yield* recorder.onRaw(subagentStarted("toolu_a", "task-a"));
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_1", "First."));
-      database.failing.add("partChunk.create");
-      yield* TestClock.adjust("500 millis");
-
-      const taskId = rowOf(database, "toolu_a").id as string;
-
-      expect(database.partChunks(taskId)).toStrictEqual([]);
-
-      database.failing.delete("partChunk.create");
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_2", "Second."));
-      yield* TestClock.adjust("500 millis");
-
-      expect(
-        database
-          .partChunks(taskId)
-          .map(({ cursor, parts }) => [
-            cursor,
-            (parts as ReadonlyArray<{ type: string; text?: string }>).flatMap(({ text }) =>
-              text === undefined ? [] : [text],
-            ),
-          ]),
-      ).toStrictEqual([[1, ["First.", "Second."]]]);
-      expect(database.calls().filter((call) => call === "partChunk.create")).toHaveLength(2);
-    }).pipe(Effect.provide(database.layer));
-  });
-
-  it.scoped("strips NUL characters from subagent parts before storing them", () => {
-    const setup = fixture();
-    const { database } = setup;
-
-    return Effect.gen(function* () {
-      const recorder = yield* recorderFor(setup);
-
-      yield* recorder.onRaw(subagentStarted("toolu_a", "task-a"));
-      yield* recorder.onRaw(subagentText("toolu_a", "msg_1", "a\u0000b and a literal \\u0000"));
-      yield* TestClock.adjust("500 millis");
-
-      const [chunk] = database.partChunks(rowOf(database, "toolu_a").id as string);
-
-      expect(chunk?.parts).toStrictEqual([
-        { type: "step-start" },
-        { type: "text", text: "ab and a literal \\u0000", state: "done" },
-      ]);
     }).pipe(Effect.provide(database.layer));
   });
 
@@ -444,7 +312,7 @@ describe("makeHarnessActivityRecorder", () => {
 
       database.failing.delete("task.upsert");
       yield* recorder.onRaw(subagentText("toolu_a", "msg_1", "Recovered."));
-      database.failing.add("partChunk.create");
+      database.failing.add("task.findUnique");
       yield* TestClock.adjust("500 millis");
 
       const reconciled = yield* recorder.reconcile({ sandboxAlive: true }).pipe(Effect.exit);
@@ -458,6 +326,35 @@ describe("makeHarnessActivityRecorder", () => {
       });
     }).pipe(Effect.provide(database.layer));
   });
+
+  it.scoped(
+    "keeps flushing and settles every task when a subagent's conversation won't open",
+    () => {
+      const setup = fixture();
+      const { database } = setup;
+
+      return Effect.gen(function* () {
+        const recorder = yield* recorderFor(setup);
+
+        yield* recorder.onRaw(subagentStarted("toolu_a", "task-a"));
+        yield* recorder.onRaw(subagentStarted("toolu_c", "task-c"));
+        database.failingUntagged.add("task.findUnique");
+        yield* recorder.onRaw(subagentText("toolu_a", "msg_1", "Looking around."));
+        yield* TestClock.adjust("500 millis");
+        yield* recorder.onRaw(progress("task-c", "Reading the README"));
+        yield* recorder.onRaw(progress("task-c", "Searching for tests"));
+        yield* TestClock.adjust("1 second");
+
+        expect(rowOf(database, "toolu_c")).toMatchObject({ activity: "Searching for tests" });
+
+        const reconciled = yield* recorder.reconcile({ sandboxAlive: true }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(reconciled)).toBe(true);
+        expect(rowOf(database, "toolu_a")).toMatchObject({ state: "Cancelled" });
+        expect(rowOf(database, "toolu_c")).toMatchObject({ state: "Cancelled" });
+      }).pipe(Effect.provide(database.layer));
+    },
+  );
 
   it.scoped("does nothing for unrecognised events or a Codex turn", () => {
     const setup = fixture();

@@ -387,7 +387,7 @@ describe("ReadConversation", () => {
     );
   });
 
-  it.effect("only opens a chat the member owns, takes part in, or was shared", () => {
+  it.effect("only opens a top-level chat the member owns, takes part in, or was shared", () => {
     const { findConversation, layer } = agentLayer(AGENT_CONVERSATION);
 
     return ReadConversationLive({ conversationId: "conversation-1" }).pipe(
@@ -398,6 +398,7 @@ describe("ReadConversation", () => {
               where: {
                 id: "conversation-1",
                 deletedAt: null,
+                parentId: null,
                 organizationId: SUBJECT.orgId,
                 OR: [
                   { memberId: SUBJECT.memberId },

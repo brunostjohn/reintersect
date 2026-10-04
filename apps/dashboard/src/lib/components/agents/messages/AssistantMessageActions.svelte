@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import type { AgentEventRow, AssistantMessageRow } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import type { ZeroVirtualListController } from "$lib/components/zero";
@@ -23,7 +23,7 @@
   const COPY_LOCAL_TIMEOUT = Duration.millis(250);
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     turn: TurnView;
     message: AssistantMessageRow | undefined;
     summary: TranscriptSummary | undefined;
@@ -129,13 +129,15 @@
     tooltipEnabled={interactive}
   />
 
-  <MessageFeedbackActions
-    assistantMessageId={turn.messageId}
-    feedback={message?.feedback?.[0]}
-    api={feedbackApi}
-    {interactive}
-    bind:open={feedbackReasonOpen}
-  />
+  {#if feedbackApi !== undefined}
+    <MessageFeedbackActions
+      assistantMessageId={turn.messageId}
+      feedback={message?.feedback?.[0]}
+      api={feedbackApi}
+      {interactive}
+      bind:open={feedbackReasonOpen}
+    />
+  {/if}
 
   {#if addReactionConversationId !== undefined}
     <AddReactionAction

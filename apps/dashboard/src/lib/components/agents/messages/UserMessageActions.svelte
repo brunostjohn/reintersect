@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import type { ConversationMessageMeta } from "$lib/components/agents/model";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import { getUserContent } from "@reintersect/background-jobs/ai";
@@ -12,7 +12,7 @@
   import MessageCopyButton from "./MessageCopyButton.svelte";
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     message: AgentUIMessage;
     meta?: ConversationMessageMeta;
     canEdit: boolean;

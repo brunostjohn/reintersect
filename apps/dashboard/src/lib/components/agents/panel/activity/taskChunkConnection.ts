@@ -1,13 +1,10 @@
 import type {
   ActivityTransports,
   TaskChunkCallbacks,
-  TaskChunkPage,
   TaskChunkPageReader,
   TaskChunkTransport,
   TaskOutputChunk,
   TaskOutputTarget,
-  TaskPartChunk,
-  TaskTarget,
 } from "./types.ts";
 import { Duration, Effect, Fiber, Match, Queue, Ref, Schedule } from "effect";
 import { APIClient } from "$lib/effect/api";
@@ -92,16 +89,6 @@ export const liveTaskChunkTransport =
     };
   };
 
-const taskPartsPage =
-  ({ conversationId, taskId }: TaskTarget) =>
-  (afterCursor: number) =>
-    Effect.flatMap(APIClient, (client) =>
-      client.ChatTasks.taskParts({
-        path: { id: conversationId, taskId },
-        urlParams: { afterCursor },
-      }),
-    ).pipe(Effect.map((page) => page as TaskChunkPage<TaskPartChunk>));
-
 const taskOutputPage = (target: TaskOutputTarget) => (afterCursor: number) =>
   Effect.flatMap(APIClient, (client) =>
     Match.value(target).pipe(
@@ -122,6 +109,5 @@ const taskOutputPage = (target: TaskOutputTarget) => (afterCursor: number) =>
   );
 
 export const LIVE_ACTIVITY_TRANSPORTS: ActivityTransports = {
-  parts: (target) => liveTaskChunkTransport<TaskPartChunk>(taskPartsPage(target)),
   output: (target) => liveTaskChunkTransport<TaskOutputChunk>(taskOutputPage(target)),
 };

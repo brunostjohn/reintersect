@@ -14,7 +14,7 @@ type Where = Readonly<Record<string, unknown>>;
 export type ActivityOperation =
   | "task.upsert"
   | "task.updateMany"
-  | "partChunk.create"
+  | "task.findUnique"
   | "outputChunk.createMany";
 
 interface Upsert {
@@ -32,10 +32,6 @@ interface Write {
   readonly data: Row;
 }
 
-interface Create {
-  readonly data: Row;
-}
-
 interface CreateMany {
   readonly data: ReadonlyArray<Row>;
 }
@@ -44,11 +40,11 @@ export interface ActivityTestDatabase {
   readonly layer: Layer.Layer<PrismaService>;
   readonly tasks: () => ReadonlyArray<Row>;
   readonly task: (toolCallId: string) => Row | undefined;
-  readonly partChunks: (taskId: string) => ReadonlyArray<Row>;
   readonly outputChunks: (taskId: string) => ReadonlyArray<Row>;
   readonly calls: () => ReadonlyArray<ActivityOperation>;
   readonly activityWrites: () => ReadonlyArray<Row>;
   readonly failing: Set<ActivityOperation>;
+  readonly failingUntagged: Set<ActivityOperation>;
   readonly seedTask: (row: Row) => void;
 }
 
@@ -65,15 +61,24 @@ const matches = (row: Row, where: Where) =>
 
 export const makeActivityTestDatabase = (): ActivityTestDatabase => {
   const tasks: Row[] = [];
-  const partChunks: Row[] = [];
   const outputChunks: Row[] = [];
   const calls: ActivityOperation[] = [];
   const activityWrites: Row[] = [];
   const failing = new Set<ActivityOperation>();
+  const failingUntagged = new Set<ActivityOperation>();
 
   const attempt = <A>(operation: ActivityOperation, run: () => A) =>
     Effect.suspend(() => {
       calls.push(operation);
+
+      if (failingUntagged.has(operation)) {
+        return Effect.fail(
+          new Prisma.PrismaClientKnownRequestError("Transaction already closed", {
+            code: "P2028",
+            clientVersion: "7",
+          }) as never,
+        );
+      }
 
       return failing.has(operation)
         ? Effect.fail(
@@ -128,15 +133,7 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
 
           return { count: hits.length };
         }),
-    },
-    memberAgentConversationTaskPartChunk: {
-      create: ({ data }: Create) =>
-        attempt("partChunk.create", () => {
-          uniqueCursor(partChunks, data);
-          partChunks.push(data);
-
-          return { id: `part-${partChunks.length}` };
-        }),
+      findUnique: () => attempt("task.findUnique", () => null),
     },
     memberAgentConversationTaskOutputChunk: {
       createMany: ({ data }: CreateMany) =>
@@ -153,11 +150,6 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
     layer: Layer.succeed(PrismaService, prisma as never),
     tasks: () => [...tasks],
     task: (toolCallId) => tasks.find((row) => row.toolCallId === toolCallId),
-    partChunks: (taskId) =>
-      pipe(
-        partChunks,
-        Array.filter((chunk) => chunk.taskId === taskId),
-      ),
     outputChunks: (taskId) =>
       pipe(
         outputChunks,
@@ -166,6 +158,7 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
     calls: () => [...calls],
     activityWrites: () => [...activityWrites],
     failing,
+    failingUntagged,
     seedTask: (row) => {
       tasks.push(row);
     },

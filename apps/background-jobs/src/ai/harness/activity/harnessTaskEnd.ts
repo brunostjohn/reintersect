@@ -1,8 +1,9 @@
 import type { HarnessTaskEventOf } from "./harnessTaskEvents";
 import type { HarnessActivityContext, HarnessTaskEndState, HarnessTaskState } from "./types";
 import { Clock, Effect, HashMap, Option, Ref, String } from "effect";
-import { bestEffort, flushTaskParts, readTaskOutput, updateTask } from "./harnessActivityFlush";
+import { bestEffort, readTaskOutput, updateTask } from "./harnessActivityFlush";
 import { findTask, takePendingActivity } from "./harnessActivityState";
+import { sealSubagentTranscript } from "./harnessSubagentTranscript";
 import { taskEndState } from "./harnessTaskEvents";
 import { endHarnessTask, summarizeHarnessTask } from "./harnessTaskRows";
 
@@ -43,7 +44,9 @@ const endTask = (context: HarnessActivityContext, options: EndTaskOptions) =>
       context.outputLock.withPermits(1),
       Effect.when(() => kind === "BackgroundCommand"),
     );
-    yield* flushTaskParts(context, toolCallId);
+    yield* sealSubagentTranscript(context, { toolCallId, finishedAt }).pipe(
+      Effect.when(() => kind === "Subagent"),
+    );
 
     const now = yield* Clock.currentTimeMillis;
     const activity = yield* Ref.modify(context.tasks, takePendingActivity({ toolCallId, now }));

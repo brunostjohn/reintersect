@@ -13,7 +13,6 @@ interface OutputPage {
 const api = vi.hoisted(() => ({
   taskOutput: (_afterCursor: number): unknown => undefined,
   commandOutput: (_afterCursor: number): unknown => undefined,
-  taskParts: (_afterCursor: number): unknown => undefined,
   requests: [] as string[],
 }));
 
@@ -27,14 +26,14 @@ vi.mock("$lib/effect/client", async () => {
   const { Layer, ManagedRuntime } = await import("effect");
   const { APIClient } = await import("$lib/effect/api");
   const request =
-    (name: "taskOutput" | "commandOutput" | "taskParts") =>
+    (name: "taskOutput" | "commandOutput") =>
     ({ urlParams }: { urlParams: { afterCursor: number } }) => {
       api.requests.push(`${name}:${urlParams.afterCursor}`);
 
       return api[name](urlParams.afterCursor);
     };
   const client = {
-    ChatTasks: { taskOutput: request("taskOutput"), taskParts: request("taskParts") },
+    ChatTasks: { taskOutput: request("taskOutput") },
     Chat: { codingCommandOutput: request("commandOutput") },
   };
 
@@ -155,18 +154,20 @@ describe("task chunk transport", () => {
   });
 
   it("reports a task the caller can no longer read without retrying", async () => {
-    api.taskParts = () => Effect.fail(new NotFoundError({ message: "Task not found" }));
+    api.taskOutput = () => Effect.fail(new NotFoundError({ message: "Task not found" }));
     const onMissing = vi.fn();
-    const handle = LIVE_ACTIVITY_TRANSPORTS.parts({
-      conversationId: "conversation-1",
-      taskId: "task-1",
-    })({ onChunks: vi.fn(), onRead: vi.fn(), onMissing, onFailed: vi.fn() });
+    const handle = LIVE_ACTIVITY_TRANSPORTS.output(BACKGROUND)({
+      onChunks: vi.fn(),
+      onRead: vi.fn(),
+      onMissing,
+      onFailed: vi.fn(),
+    });
 
     handle.follow(true);
     await vi.waitFor(() => expect(onMissing).toHaveBeenCalledTimes(1));
     await vi.advanceTimersByTimeAsync(10_000);
 
-    expect(api.requests).toStrictEqual(["taskParts:0"]);
+    expect(api.requests).toStrictEqual(["taskOutput:0"]);
     handle.stop();
   });
 });

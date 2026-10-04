@@ -4,7 +4,7 @@ import { AGENT_INITIATION_SYSTEM_EVENT_KIND } from "@reintersect/database/browse
 import { Schema } from "effect";
 import {
   accessibleAgentConversation,
-  accessibleAgentConversationById,
+  accessibleAgentTranscriptById,
   sharedAgentConversation,
 } from "./agentConversation";
 
@@ -118,7 +118,7 @@ export const accessibleAgentConversationEvents =
   <T extends Query<"memberAgentConversationEvent", LiveSchema>>(q: T) =>
     q
       .where("conversationId", "=", conversationId)
-      .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+      .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
         scalar: true,
       });
 

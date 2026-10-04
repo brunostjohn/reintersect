@@ -1,12 +1,9 @@
-import type { AgentTaskPartChunkPartsPayload } from "@reintersect/database";
 import type {
   HarnessActivityWrite,
   HarnessTaskEndState,
   HarnessTaskKind,
   HarnessTaskOutputChunk,
-  HarnessTaskPartsChunk,
   HarnessTaskSettledState,
-  SubagentPart,
 } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option } from "effect";
@@ -16,11 +13,6 @@ import {
 } from "#exports/services/agentTasks";
 
 const HARNESS_TASK_KINDS: HarnessTaskKind[] = ["Subagent", "BackgroundCommand"];
-
-const ESCAPED_NUL = /(?<!\\)((?:\\\\)*)\\u0000/gu;
-
-const withoutNul = (parts: ReadonlyArray<SubagentPart>): AgentTaskPartChunkPartsPayload =>
-  JSON.parse(JSON.stringify(parts).replace(ESCAPED_NUL, "$1"));
 
 interface UpsertHarnessTaskOptions {
   readonly conversationId: string;
@@ -119,24 +111,6 @@ export const writeHarnessTaskActivity = Effect.fn("harness.activity.writeActivit
   const db = yield* PrismaService;
 
   yield* db.memberAgentConversationTask.updateMany({ where: { id: rowId }, data: { activity } });
-});
-
-export const appendHarnessTaskParts = Effect.fn("harness.activity.appendParts")(function* ({
-  rowId,
-  cursor,
-  parts,
-}: HarnessTaskPartsChunk) {
-  const db = yield* PrismaService;
-
-  yield* Effect.annotateCurrentSpan({
-    "harness.task.cursor": cursor,
-    "harness.task.parts": parts.length,
-  });
-
-  yield* db.memberAgentConversationTaskPartChunk.create({
-    data: { taskId: rowId, cursor, parts: withoutNul(parts) },
-    select: { id: true },
-  });
 });
 
 interface AppendHarnessTaskOutputOptions {

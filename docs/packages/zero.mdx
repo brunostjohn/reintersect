@@ -813,6 +813,9 @@ share grantee sees the owner's tasks. The dashboard's conversation activity runs
 them by task id
 (see [Dashboard: Activity tab](/apps/dashboard#activity-tab)).
 Both are members of `getAgentConversationOpenQueries` when it is called with `activity: true`.
+`queries.ai.conversationTask({ conversationId, taskId })` returns one task row behind the same
+gate, whatever its age, so a subagent tab still finds a task after newer tasks push it out of the
+50 newest.
 
 ### Setup checklist
 

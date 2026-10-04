@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import type { AgentEventRow, AgentSegmentEventRow } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import type { ZeroVirtualListController } from "$lib/components/zero";
@@ -11,10 +11,11 @@
   import { useRowInteractive } from "$lib/hooks";
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     turn: TurnView;
     row: AgentSegmentEventRow;
     compact?: boolean;
+    actions?: boolean;
     continuesBelow?: boolean;
     revealed?: boolean;
     controller?: ZeroVirtualListController<AgentEventRow>;
@@ -25,6 +26,7 @@
     turn,
     row,
     compact = false,
+    actions = true,
     continuesBelow = false,
     revealed = false,
     controller,
@@ -52,8 +54,8 @@
 <div
   bind:this={rowElement}
   class={cn(
-    "group mx-auto flex w-full max-w-3xl flex-col items-start px-0 md:px-6",
-    compact || continuesBelow ? "pb-2" : "pb-12",
+    "group mx-auto flex w-full max-w-3xl flex-col items-start px-0 md:px-[var(--agent-row-inset,1.5rem)]",
+    compact || continuesBelow || !actions ? "pb-2" : "pb-12",
   )}
 >
   {#if attachmentViews.length > 0}
@@ -71,7 +73,7 @@
     />
   {/if}
 
-  {#if !continuesBelow}
+  {#if actions && !continuesBelow}
     <AssistantMessageActions
       {core}
       {turn}

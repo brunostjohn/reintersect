@@ -1,28 +1,23 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
-  import type { Attachment } from "svelte/attachments";
-  import type { ActivityTransports, TaskChunkStream, TaskPartChunk } from "./types.ts";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
-  import { onDestroy } from "svelte";
+  import { queries } from "@reintersect/zero";
   import { useConversationActivity } from "$lib/components/agents/activity/conversationActivity.svelte";
   import { isTaskPhaseOngoing, taskPhase } from "$lib/components/agents/activity/conversationTasks";
   import TaskElapsed from "$lib/components/agents/activity/TaskElapsed.svelte";
+  import { AgentMessageList } from "$lib/components/agents/conversation";
+  import { provideConversationDisclosure } from "$lib/components/agents/disclosure";
   import HarnessStepError from "$lib/components/agents/harness/HarnessStepError.svelte";
   import { isHarnessConversation } from "$lib/components/agents/harness/harnessItems";
-  import { AgentMarkdown } from "$lib/components/agents/mdx";
-  import { StepReveal } from "$lib/components/agents/motion";
-  import PanelErrorState from "$lib/components/agents/panel/PanelErrorState.svelte";
+  import { clearComposerSendContext } from "$lib/components/agents/mdx/composerSendContext";
   import { usePanelTabFocus } from "$lib/components/agents/panel/panelTabFocus.svelte";
   import TerminalTabEmptyState from "$lib/components/agents/panel/terminal/TerminalTabEmptyState.svelte";
-  import ChainSegmentItems from "$lib/components/agents/rows/ChainSegmentItems.svelte";
-  import { useChainClock } from "$lib/components/agents/rows/chainClock.svelte";
   import { PopInLine } from "$lib/components/teams/postView/agentRuns";
+  import { useZeroQuery } from "$lib/components/zero";
   import { provideActivitySource } from "./activityNavigator";
   import { taskLatestLine, taskPhaseLabel } from "./activityRows";
-  import { subagentTranscriptSegments } from "./subagentTranscript";
-  import { LIVE_ACTIVITY_TRANSPORTS } from "./taskChunkConnection";
-  import { TaskChunkFeed } from "./taskChunkFeed.svelte";
+  import { SubagentConversationCore } from "./subagentConversationCore.svelte";
 
   interface SubagentTabRow {
     readonly title: string;
@@ -37,7 +32,6 @@
     active: boolean;
     focusSignal?: number;
     claimFocus?: () => boolean;
-    transports?: ActivityTransports;
   }
 
   const {
@@ -47,87 +41,52 @@
     active,
     focusSignal = 0,
     claimFocus = () => false,
-    transports = LIVE_ACTIVITY_TRANSPORTS,
   }: Props = $props();
 
   const activity = useConversationActivity();
 
   provideActivitySource("activity");
 
-  const STICK_SLACK_PX = 48;
+  const LIST_END_INSET_PX = 24;
 
   const conversationId = $derived(tab.conversationId ?? viewedConversationId);
-  const task = $derived(tab.targetId === null ? undefined : activity?.byId(tab.targetId));
+  const taskQuery = useZeroQuery(() =>
+    conversationId === undefined || tab.targetId === null
+      ? undefined
+      : queries.ai.conversationTask({ conversationId, taskId: tab.targetId }),
+  );
+  const task = $derived(taskQuery.current);
   const phase = $derived(
     task === undefined ? undefined : taskPhase({ task, turnLive: activity?.turnLive ?? false }),
   );
   const running = $derived(phase !== undefined && isTaskPhaseOngoing(phase));
+  const live = $derived(phase === "running");
   const title = $derived(task?.description.trim() || tab.title);
   const latest = $derived(
     task !== undefined && phase !== undefined && running ? taskLatestLine(task, phase) : "",
   );
   const failure = $derived(task?.state === "Failed" ? (task.summary?.trim() ?? "") : "");
+  const subagentConversationId = $derived(task?.subagentConversationId ?? undefined);
+  const harness = $derived(isHarnessConversation(conversationType));
 
-  const feed = new TaskChunkFeed<TaskPartChunk>({
-    stream: (): TaskChunkStream<TaskPartChunk> | undefined => {
-      const taskId = tab.targetId;
-
-      if (conversationId === undefined || taskId === null) return undefined;
-
-      return {
-        key: [conversationId, taskId].join(":"),
-        transport: transports.parts({ conversationId, taskId }),
-      };
-    },
-    live: () => active && phase === "running",
+  const core = new SubagentConversationCore({
+    conversationId: () => subagentConversationId,
+    conversationType: () => conversationType,
+    running: () => live,
   });
 
-  const segments = $derived(subagentTranscriptSegments(feed.chunks));
-  const harness = $derived(
-    isHarnessConversation(conversationType) ? { live: phase === undefined || running } : undefined,
-  );
-  const clock = useChainClock(() => ({
-    running: phase === "running",
-    timing: undefined,
-    startedAt: task?.startedAt,
-    firstStepIndex: 0,
-    lastStepIndex: 0,
-    recordedMs: undefined,
-  }));
+  provideConversationDisclosure(() => subagentConversationId);
+  clearComposerSendContext();
 
-  const missing = $derived(tab.targetId === null || feed.missing);
+  const missing = $derived(tab.targetId === null || (taskQuery.complete && task === undefined));
   const missingView = {
     title: m.agents_panel_subagent_missing_title(),
     body: m.agents_panel_subagent_missing_body(),
   };
 
-  let pinned = $state(true);
   let root = $state<HTMLElement | null>(null);
   let heading = $state<HTMLElement | null>(null);
-
-  const measurePinned = (event: Event & { currentTarget: EventTarget & HTMLElement }) => {
-    const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-
-    if (clientHeight === 0) return;
-
-    pinned = scrollHeight - scrollTop - clientHeight < STICK_SLACK_PX;
-  };
-
-  const followLatest: Attachment<HTMLElement> = (content) => {
-    const viewport = content.parentElement;
-
-    if (viewport === null) return;
-
-    const stickToEnd = () => {
-      if (pinned) viewport.scrollTop = viewport.scrollHeight;
-    };
-    const observer = new ResizeObserver(stickToEnd);
-
-    observer.observe(viewport);
-    observer.observe(content);
-
-    return () => observer.disconnect();
-  };
+  let scroller = $state<HTMLElement | null>(null);
 
   usePanelTabFocus({
     active: () => active,
@@ -135,8 +94,6 @@
     claimFocus: () => claimFocus(),
     focus: () => (heading ?? root)?.focus({ preventScroll: true }),
   });
-
-  onDestroy(() => feed.dispose());
 </script>
 
 <div bind:this={root} tabindex="-1" class="h-full outline-none">
@@ -175,63 +132,37 @@
             <PopInLine text={latest} changeKey={latest} class="leading-5" />
           </span>
         {/if}
+
+        {#if failure}
+          <div class="mt-2 max-h-32 overflow-y-auto overscroll-contain">
+            <HarnessStepError text={failure} />
+          </div>
+        {/if}
       </header>
 
-      {#if feed.failed}
-        <div class="min-h-0 flex-1">
-          <PanelErrorState
-            message={m.agents_panel_subagent_load_failed()}
-            onRetry={() => feed.retry()}
-          />
-        </div>
-      {:else}
-        <section
-          aria-label={m.agents_panel_subagent_transcript_label()}
-          aria-busy={running || !feed.loaded}
-          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6"
-          onscroll={measurePinned}
-          data-subagent-transcript
-        >
-          <div class="flow-root" {@attach followLatest}>
-            {#each segments as segment (segment.key)}
-              {#if segment.type === "text"}
-                <div class="mt-3 first:mt-4">
-                  <AgentMarkdown content={segment.text} />
-                </div>
-              {:else if conversationId !== undefined}
-                {@const reveal = new StepReveal(true)}
-                <div
-                  class="mt-4 mb-2 motion-reduce:[&_.animate-chain-step-reveal]:animate-none"
-                  data-subagent-steps
-                >
-                  <ChainSegmentItems
-                    items={segment.items}
-                    fullParts={segment.fullParts}
-                    chainActive={phase === "running" && !segment.complete}
-                    open
-                    nowMs={clock.nowMs}
-                    {conversationId}
-                    {reveal}
-                    {harness}
-                  />
-                </div>
-              {/if}
-            {/each}
-
-            {#if failure}
-              <div class="mt-4">
-                <HarnessStepError text={failure} />
-              </div>
-            {/if}
-
-            {#if feed.loaded && segments.length === 0 && !running && !failure}
-              <p class="text-muted-foreground mt-4 text-[13px]" data-subagent-empty>
-                {m.agents_panel_subagent_empty()}
-              </p>
-            {/if}
-          </div>
-        </section>
-      {/if}
+      <section
+        bind:this={scroller}
+        aria-label={m.agents_panel_subagent_transcript_label()}
+        aria-busy={live}
+        class="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-2 [--agent-row-inset:0px]"
+        data-subagent-transcript
+      >
+        {#if subagentConversationId !== undefined}
+          {#if harness}
+            <AgentMessageList
+              {core}
+              {scroller}
+              endInset={LIST_END_INSET_PX}
+              permalinks={false}
+              messageActions={false}
+            />
+          {/if}
+        {:else if task !== undefined && !running}
+          <p class="text-muted-foreground mt-4 text-[13px]" data-subagent-empty>
+            {m.agents_panel_subagent_empty()}
+          </p>
+        {/if}
+      </section>
     </div>
   {/if}
 </div>

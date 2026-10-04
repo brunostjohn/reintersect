@@ -263,7 +263,6 @@ describe("ActivityTab", () => {
   it("follows command output only while the work it belongs to is still going", async () => {
     const follows = new Map<string, ReturnType<typeof vi.fn>>();
     const transports: ActivityTransports = {
-      parts: () => () => ({ follow: vi.fn(), stop: vi.fn() }),
       output: (target) => () => {
         const follow = vi.fn();
 

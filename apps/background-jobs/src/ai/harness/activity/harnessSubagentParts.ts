@@ -74,20 +74,25 @@ const contentBlocks = (content: SubagentMessageEvent["message"]["content"]) =>
     ? Array.of<ContentBlock>({ type: "text", text: content })
     : Array.filterMap(content, (block) => Schema.decodeUnknownOption(ContentBlock)(block));
 
+const ESCAPED_NUL = /(?<!\\)((?:\\\\)*)\\u0000/gu;
+
+const withoutNul = (parts: ReadonlyArray<SubagentPart>): ReadonlyArray<SubagentPart> =>
+  JSON.parse(JSON.stringify(parts).replace(ESCAPED_NUL, "$1"));
+
 const toolCallIdOf = (part: SubagentPart) =>
   "toolCallId" in part ? Option.some(part.toolCallId) : Option.none<string>();
 
-const appendPart = (pending: ReadonlyArray<SubagentPart>, part: SubagentPart) =>
+export const appendSubagentPart = (parts: ReadonlyArray<SubagentPart>, part: SubagentPart) =>
   pipe(
     toolCallIdOf(part),
     Option.flatMap((toolCallId) =>
-      Array.findFirstIndex(pending, (candidate) =>
+      Array.findFirstIndex(parts, (candidate) =>
         Option.contains(toolCallIdOf(candidate), toolCallId),
       ),
     ),
     Option.match({
-      onNone: () => Array.append(pending, part),
-      onSome: (index) => Array.replace(pending, index, part),
+      onNone: () => Array.append(parts, part),
+      onSome: (index) => Array.replace(parts, index, part),
     }),
   );
 
@@ -97,8 +102,9 @@ const startsStep = (transcript: HarnessSubagentTranscript, message: SubagentMess
     !Option.contains(transcript.lastMessageId, message.message.id));
 
 export const emptySubagentTranscript = (): HarnessSubagentTranscript => ({
-  pending: [],
-  nextCursor: 1,
+  parts: [],
+  revision: 0,
+  unavailable: false,
   calls: HashMap.empty(),
   lastMessageId: Option.none(),
 });
@@ -118,12 +124,13 @@ export const transcribeSubagentMessage = (
   const transcribed = Array.reduce(blocks, initial, transcribeBlock(context));
   const parts: ReadonlyArray<SubagentPart> =
     transcribed.parts.length > 0 && startsStep(transcript, message)
-      ? [{ type: "step-start" }, ...transcribed.parts]
-      : transcribed.parts;
+      ? [{ type: "step-start" }, ...withoutNul(transcribed.parts)]
+      : withoutNul(transcribed.parts);
 
   return {
     ...transcript,
-    pending: Array.reduce(parts, transcript.pending, appendPart),
+    parts: Array.reduce(parts, transcript.parts, appendSubagentPart),
+    revision: parts.length > 0 ? transcript.revision + 1 : transcript.revision,
     calls: transcribed.calls,
     lastMessageId:
       message.type === "assistant" && parts.length > 0

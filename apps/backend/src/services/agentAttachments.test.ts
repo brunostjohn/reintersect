@@ -70,6 +70,7 @@ interface ConversationRow {
   organizationId: string;
   memberId: string;
   deletedAt: Date | null;
+  parentId: string | null;
 }
 
 interface AttachmentRow {
@@ -140,7 +141,10 @@ const imageFile = (overrides: Partial<FileRow> = {}): FileRow => ({
 
 const makeWorld = (overrides: Partial<World> = {}): World => ({
   conversations: new Map([
-    [CONVERSATION_ID, { organizationId: ORG_ID, memberId: "member_owner", deletedAt: null }],
+    [
+      CONVERSATION_ID,
+      { organizationId: ORG_ID, memberId: "member_owner", deletedAt: null, parentId: null },
+    ],
   ]),
   accessibleConversationIds: new Set([CONVERSATION_ID]),
   participantMemberIds: new Set<string>(),
@@ -719,6 +723,36 @@ describe("agent attachment draft conversations", () => {
         );
 
         expect(error._tag).toBe("NotAllowedError");
+      }),
+    );
+  });
+
+  it.effect("treats a subagent's conversation as not found, even for the chat's owner", () => {
+    const world = makeWorld();
+
+    world.conversations.set("conversation_subagent", {
+      organizationId: ORG_ID,
+      memberId: "member_owner",
+      deletedAt: null,
+      parentId: CONVERSATION_ID,
+    });
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          service.reserve({
+            actor: actorFor("member_owner"),
+            conversationId: "conversation_subagent",
+            userMessageId: USER_MESSAGE_ID,
+            fileName: "photo.png",
+            mimeType: "image/png",
+            fileSize: 1024,
+            source: "picker",
+          }),
+        );
+
+        expect(error._tag).toBe("NotFoundError");
+        expect(world.files).toStrictEqual([]);
       }),
     );
   });

@@ -10,6 +10,7 @@ import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Duration, Effect, Fiber, HashMap, Option, Ref, Schema } from "effect";
 import { bestEffort, flushTasks, pollTaskOutputs, readTaskOutput } from "./harnessActivityFlush";
 import { handleHarnessTaskEvent } from "./harnessActivityHandlers";
+import { flushSubagentTranscripts, sealSubagentTranscripts } from "./harnessSubagentTranscript";
 import { HarnessTaskEvent } from "./harnessTaskEvents";
 import { hasUnreadOutput } from "./harnessTaskOutput";
 import { endHarnessTask, settleRunningHarnessTasks } from "./harnessTaskRows";
@@ -90,6 +91,11 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
       outputLock,
     };
     const flusher = yield* flushTasks(context, { force: false }).pipe(
+      Effect.zipRight(flushSubagentTranscripts(context)),
+      logAndIgnoreFailure({
+        label: "Failed to flush harness activity",
+        context: { conversationId },
+      }),
       Effect.delay(FLUSH_INTERVAL),
       Effect.forever,
       Effect.forkScoped,
@@ -121,6 +127,7 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
         yield* Fiber.interrupt(flusher).pipe(flushLock.withPermits(1));
         yield* readFinalOutputs(context).pipe(Effect.when(() => sandboxAlive));
         yield* flushTasks(context, { force: true });
+        yield* sealSubagentTranscripts(context);
         yield* persistEnds(context);
         yield* settleRunningHarnessTasks({
           conversationId,

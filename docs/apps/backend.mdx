@@ -609,19 +609,24 @@ The request, response and event schemas live in `@reintersect/effect/codingRevie
 The backend owns three things for [Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents):
 paging task chunks, resetting a lost session, and the server side of the agent lock and panel tabs.
 
-`src/routes/chatTasks.ts` is the `ChatTasks` HttpApi group behind the paid middleware, one group for
-the two chunk routes that `src/routes/chatTaskChunks.ts` implements:
+`src/routes/chatTasks.ts` is the `ChatTasks` HttpApi group behind the paid middleware, with the one
+chunk route that `src/routes/chatTaskChunks.ts` implements:
 
 | Route | Returns |
 | --- | --- |
-| `GET /chat/:id/tasks/:taskId/parts?afterCursor=` | `{ chunks: [{ cursor, parts }], cursor, hasMore }`, 16 chunks a page, from `MemberAgentConversationTaskPartChunk`: a subagent's transcript as UI message parts. |
 | `GET /chat/:id/tasks/:taskId/output?afterCursor=` | `{ chunks: [{ cursor, stream, content }], cursor, hasMore }`, 32 chunks a page, from `MemberAgentConversationTaskOutputChunk`: a background command's output, `stream` being `Stdout` or `Stderr`. |
 
-Both read the task only through `agentConversationAccessibleBy`, so anyone who can read the
-conversation can page its tasks, and anything else, including a task in another conversation,
-answers `NotFound`. `afterCursor` defaults to 0 and `cursor` echoes it when the page is empty. The
-chunk tables are excluded from Zero, which is why these are HTTP routes: the dashboard follows the
-task row through Zero and pages the chunks here, polling once a second while the task runs.
+It reads the task only through `agentConversationAccessibleBy`, so anyone who can read the
+conversation can page its tasks' output, and anything else, including a task in another
+conversation, answers `NotFound`. `afterCursor` defaults to 0 and `cursor` echoes it when the page
+is empty. The output chunk table is excluded from Zero, which is why this is an HTTP route: the
+dashboard follows the task row through Zero and pages the output here, polling once a second while
+the task runs. A subagent's transcript has no route of its own: it is a child agent conversation,
+read through Zero like any other agent chat (see the subagent tab in the dashboard docs).
+
+`agentConversationAccessibleBy` and `agentConversationWritableBy` only ever match a conversation
+without a parent, so no backend route reads, sends into, stops or shares a subagent's child
+conversation. Its transcript is read only through the Zero transcript queries.
 
 `POST /chat/:id/agent-session/reset` (chat HttpApi group, paid, `src/routes/chatAgentSession.ts`)
 backs the `session-unrecoverable` error card's Start fresh session action. It answers `NotFound`

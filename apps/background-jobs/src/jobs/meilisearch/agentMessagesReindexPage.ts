@@ -139,7 +139,7 @@ const loadEventPage = Effect.fn("meilisearch.agentMessagesEventPage")(function* 
     take: REINDEX_PAGE_SIZE,
     where: {
       ...getReindexWhere(after),
-      conversation: { deletedAt: null },
+      conversation: { deletedAt: null, parentId: null },
       parentId: null,
       OR: [{ userMessageId: { not: null } }, { assistantMessageId: { not: null } }],
     },

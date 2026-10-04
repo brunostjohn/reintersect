@@ -8,3 +8,6 @@ export const setComposerSendContext = (composerSend: ComposerSend) =>
 
 export const getComposerSendContext = () =>
   getContext<ComposerSend | undefined>(COMPOSER_SEND_CONTEXT_KEY);
+
+export const clearComposerSendContext = () =>
+  setContext<ComposerSend | undefined>(COMPOSER_SEND_CONTEXT_KEY, undefined);

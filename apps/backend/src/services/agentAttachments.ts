@@ -78,12 +78,12 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
         const conversation = yield* db.memberAgentConversation
           .findUnique({
             where: { id: conversationId },
-            select: { organizationId: true, memberId: true, deletedAt: true },
+            select: { organizationId: true, memberId: true, deletedAt: true, parentId: true },
           })
           .pipe(Effect.mapError((error) => new DbError({ message: error.message })));
 
         if (conversation === null) return false;
-        if (conversation.deletedAt !== null)
+        if (conversation.deletedAt !== null || conversation.parentId !== null)
           return yield* new NotFoundError({ message: "Conversation not found" });
         if (conversation.organizationId !== actor.org.id) {
           return yield* new NotAllowedError({ message: "Conversation access denied" });

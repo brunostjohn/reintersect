@@ -2407,7 +2407,7 @@ The handoff comment in that file says when to remove the condition.
 | `agents/panel/terminal/interactiveTerminalSession.svelte.ts` | xterm lifecycle, fit, theme, sticky Ctrl, connection phases. |
 | `agents/panel/terminal/terminalConnection.ts`, `terminalFrames.ts` | WebSocket transport, keepalive, close-code classification, retry schedules. |
 | `agents/panel/terminal/TerminalKeyBar.svelte` | Phone key bar. |
-| `agents/panel/activity/ActivityTab.svelte`, `ActivityTaskRow.svelte`, `SubagentTab.svelte`, `subagentTranscript.ts`, `TaskOutputLog.svelte` | Activity tab, its rows, the subagent transcript tab and the fold of its task parts, and in-place task output. |
+| `agents/panel/activity/ActivityTab.svelte`, `ActivityTaskRow.svelte`, `SubagentTab.svelte`, `subagentConversationCore.svelte.ts`, `TaskOutputLog.svelte` | Activity tab, its rows, the subagent tab and the read-only list core it renders the subagent's conversation with, and in-place task output. |
 | `agents/panel/activity/taskChunkConnection.ts`, `taskChunkFeed.svelte.ts` | Paging and polling of the task chunk routes. |
 | `agents/panel/terminal/CommandTerminalTab.svelte`, `commandTerminalSession.svelte.ts`, `commandTerminalConnection.ts` | Terminal attached to a running interactive command. |
 | `agents/panel/panelTabOpening.ts`, `tabTitles.ts`, `commandTerminal.ts` | Dedupe, limit, and least recently used replacement for programmatic tabs; tab titles; `canAttachCommandTerminal`. |
@@ -2640,11 +2640,10 @@ queries depend on the flag, which the prefetch does not read, so they are not wa
 the conversation opens.
 
 The Activity tab lists the conversation's tasks, running first, then finished newest first. A
-subagent row opens a `subagent` tab titled with its description, which pages the transcript from
-`GET /chat/:id/tasks/:taskId/parts` (rendering below). A background command row shows its output in
-place from `GET /chat/:id/tasks/:taskId/output` (a Reintersect command row from the command output
-route).
-Both poll once a second while the task is running and the view is showing, and read once
+subagent row opens a `subagent` tab titled with its description, which renders the subagent's own
+child conversation (rendering below). A background command row shows its output in place from
+`GET /chat/:id/tasks/:taskId/output` (a Reintersect command row from the command output route),
+polling once a second while the task is running and the view is showing, and reading once
 otherwise. A subagent or background command counts as running only while its turn is live, so its
 feed stops polling when the turn ends.
 Opening the Activity tab or a subagent tab, from the menu, a transcript step, or the Activity tab
@@ -2652,16 +2651,31 @@ itself, captures `agent_activity_opened`. `openSubagent` and `openCommandTermina
 for the same target, and at the eight-tab limit a new subagent tab replaces the least recently used
 subagent tab (`planTabOpen`); any other kind shows the limit toast instead.
 
-The subagent tab (`panel/activity/SubagentTab.svelte`) renders its transcript with the main
-transcript's pieces. The task part chunks hold raw parts under the same CLI tool names the reply
-uses. `subagentTranscriptSegments` (`panel/activity/subagentTranscript.ts`) merges the chunks into
-one part list (`mergeTaskParts`, where a later part with a known `toolCallId` replaces the earlier
-one), folds it with `foldAssistantTranscript`, and keeps the text segments and the chains that have
-a visible item, so the tab hides the same bookkeeping the reply hides. Text renders through
-`AgentMarkdown`. Each chain renders through `ChainSegmentItems`, always open, with the visible
-items' full parts and `harness = { live }`, where `live` holds while the task is running or its row
-has not arrived. The tab provides no item detail scope: its items already are full parts, so a
-step expands without loading anything.
+The subagent tab (`panel/activity/SubagentTab.svelte`) renders the subagent the same way the agent
+chat renders a conversation. A Claude Code subagent's transcript is a child agent conversation
+(`MemberAgentConversation.parentId` is the chat it ran in), which the task row names in
+`subagentConversationId`. The tab reads its task through `queries.ai.conversationTask` rather than
+the Activity tab's 50 newest, so a saved tab keeps working however many tasks follow it, and it
+shows the missing state only once that query completes empty. The tab mounts `AgentMessageList`
+for that conversation once the chat is known to be a harness conversation, so it opens at
+the bottom, pages older history four viewports ahead, keeps the reader in place while rows prepend,
+and follows new steps, exactly like the chat. `SubagentConversationCore`
+(`panel/activity/subagentConversationCore.svelte.ts`) is the list's core: it reads the child's root
+messages through `getInitialAgentConversationMessagesQuery`, builds a `ConversationTurns` with no
+live stream, reports the turn as working while the task's phase is `running`, and turns off writing,
+reactions, feedback and rewrites with fixed read-only capabilities rather than the chat's. The
+list takes `ConversationListCore`, the narrow interface the
+message rows use, which `ConversationCore` and `SubagentConversationCore` both satisfy. The tab
+passes `permalinks={false}` so the page's `#agent-…` and asset hashes only drive the chat, and
+`messageActions={false}` so a turn shows no copy or feedback actions. It sets
+`--agent-row-inset` to `0px`, which drops the rows' `md` side inset (1.5rem in the chat) so the
+transcript lines up with the tab's header, provides its own
+conversation disclosure scope, and clears the composer send context so a suggestion in the
+subagent's text cannot send into the chat's composer. A subagent with no child conversation yet
+shows nothing while it runs, and "Nothing was recorded" once it finishes (a Codex subagent never
+gets one). The header keeps the task's description, state, elapsed time, latest activity line and,
+for a failed subagent, its error, which scrolls within a capped height so a long error cannot
+squeeze the transcript out of view.
 
 ### Command terminal tab
 

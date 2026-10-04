@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import type { AgentSegmentEventRow } from "$lib/components/agents/model";
   import type { AllParts } from "$lib/components/agents/parts/types";
   import type { TurnView } from "$lib/components/agents/turns";
@@ -16,7 +16,7 @@
   import { provideSegmentContexts, SEGMENT_ROW_CLASS } from "./segmentRow.svelte";
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     turn: TurnView;
     row: AgentSegmentEventRow;
   }

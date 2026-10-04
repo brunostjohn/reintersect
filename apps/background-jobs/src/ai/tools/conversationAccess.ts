@@ -15,6 +15,7 @@ export interface CallRecapTarget {
 export const agentConversationAccessWhere = (subject: ReintersectSearchSubject) =>
   ({
     deletedAt: null,
+    parentId: null,
     organizationId: subject.orgId,
     OR: [
       { memberId: subject.memberId },

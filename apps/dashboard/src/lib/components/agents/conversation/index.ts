@@ -1,3 +1,4 @@
+export type { ConversationListCore } from "./types.ts";
 export { default as AgentConversationNotFound } from "./AgentConversationNotFound.svelte";
 export { default as AgentMessageList } from "./AgentMessageList.svelte";
 export { default as ConversationBottomChrome } from "./ConversationBottomChrome.svelte";

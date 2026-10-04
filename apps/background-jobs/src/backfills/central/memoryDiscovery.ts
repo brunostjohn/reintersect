@@ -87,7 +87,13 @@ export const discoverAgentMemory = Effect.fn("backfill.memory.discover")(functio
     if (phase === 1) {
       const conversations = yield* db.memberAgentConversation.findMany({
         ...pagination,
-        where: { ...pagination.where, organizationId, deletedAt: null, messageCount: { gt: 1 } },
+        where: {
+          ...pagination.where,
+          organizationId,
+          deletedAt: null,
+          parentId: null,
+          messageCount: { gt: 1 },
+        },
         select: {
           id: true,
           organizationId: true,

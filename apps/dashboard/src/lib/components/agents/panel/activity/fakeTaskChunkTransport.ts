@@ -3,7 +3,6 @@ import type {
   TaskChunkTransport,
   TaskOutputChunk,
   TaskOutputTarget,
-  TaskPartChunk,
 } from "./types.ts";
 import { outputStreamKey } from "./activityRows";
 
@@ -14,11 +13,8 @@ export type FakeChunkScript<C> =
   | { readonly kind: "pending" };
 
 export interface FakeActivityScripts {
-  readonly parts?: Readonly<Record<string, FakeChunkScript<TaskPartChunk>>>;
   readonly output?: Readonly<Record<string, FakeChunkScript<TaskOutputChunk>>>;
 }
-
-const PENDING = { kind: "pending" } as const;
 
 export const fakeChunkTransport =
   <C>(script: FakeChunkScript<C>): TaskChunkTransport<C> =>
@@ -59,10 +55,8 @@ export const fakeChunkTransport =
   };
 
 export const fakeActivityTransports = ({
-  parts = {},
   output = {},
 }: FakeActivityScripts): ActivityTransports => ({
-  parts: ({ taskId }) => fakeChunkTransport(parts[taskId] ?? PENDING),
   output: (target: TaskOutputTarget) =>
     fakeChunkTransport(output[outputStreamKey(target)] ?? { kind: "chunks", chunks: [] }),
 });

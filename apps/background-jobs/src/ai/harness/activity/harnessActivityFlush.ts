@@ -2,23 +2,12 @@ import type {
   HarnessActivityContext,
   HarnessActivityWrite,
   HarnessActivityWriteError,
-  HarnessTaskPartsBatch,
   HarnessTaskState,
 } from "./types";
 import { Array, Clock, Effect, HashMap, Option, pipe, Ref } from "effect";
-import {
-  commitPartBatch,
-  noteActivity,
-  pendingPartBatch,
-  pendingPartBatches,
-  takeDueActivities,
-} from "./harnessActivityState";
+import { noteActivity, takeDueActivities } from "./harnessActivityState";
 import { activityLine, hasUnreadOutput, nextTaskOutput } from "./harnessTaskOutput";
-import {
-  appendHarnessTaskOutput,
-  appendHarnessTaskParts,
-  writeHarnessTaskActivity,
-} from "./harnessTaskRows";
+import { appendHarnessTaskOutput, writeHarnessTaskActivity } from "./harnessTaskRows";
 
 type Annotations = Readonly<Record<string, string>>;
 
@@ -37,6 +26,7 @@ export const bestEffort =
         PrismaInputValidationError: skip,
         PrismaMissingRequiredValueError: skip,
         PrismaRelatedRecordNotFoundError: skip,
+        PrismaRelationViolationError: skip,
         PrismaTransactionConflictError: skip,
         PrismaUniqueConstraintError: skip,
         PrismaValueOutOfRangeError: skip,
@@ -100,26 +90,6 @@ export const noteTaskActivity = (
     });
   });
 
-const appendPartBatch = (context: HarnessActivityContext, batch: HarnessTaskPartsBatch) =>
-  appendHarnessTaskParts(batch).pipe(
-    Effect.zipRight(Ref.update(context.tasks, commitPartBatch(batch))),
-    bestEffort("Failed to record harness subagent parts", {
-      conversationId: context.options.conversationId,
-      taskId: batch.rowId,
-    }),
-  );
-
-export const flushTaskParts = (context: HarnessActivityContext, toolCallId: string) =>
-  Effect.gen(function* () {
-    const tasks = yield* Ref.get(context.tasks);
-    const batch = Option.flatMap(HashMap.get(tasks, toolCallId), pendingPartBatch);
-
-    yield* Option.match(batch, {
-      onNone: () => Effect.void,
-      onSome: (pending) => appendPartBatch(context, pending),
-    });
-  }).pipe(context.flushLock.withPermits(1));
-
 interface FlushTasksOptions {
   readonly force: boolean;
 }
@@ -129,10 +99,8 @@ export const flushTasks = (context: HarnessActivityContext, { force }: FlushTask
     const { conversationId } = context.options;
 
     const now = yield* Clock.currentTimeMillis;
-    const batches = pendingPartBatches(yield* Ref.get(context.tasks));
     const activities = yield* Ref.modify(context.tasks, takeDueActivities({ now, force }));
 
-    yield* Effect.forEach(batches, (batch) => appendPartBatch(context, batch), { discard: true });
     yield* Effect.forEach(
       activities,
       (write) =>

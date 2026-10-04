@@ -12,7 +12,7 @@ import {
 import { Array, Effect } from "effect";
 import { createAllDbsLayer } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
-import { agentTaskOutput, agentTaskParts } from "#routes/chatTaskChunks";
+import { agentTaskOutput } from "#routes/chatTaskChunks";
 
 const TEST_LAYER = createAllDbsLayer({ seed: true });
 
@@ -60,12 +60,6 @@ const seedTask = Effect.gen(function* () {
       kind: "Subagent",
       description: "Survey the repository",
       startedAt: new Date(),
-      partChunks: {
-        create: Array.map(Array.range(1, 3), (cursor) => ({
-          cursor,
-          parts: [{ type: "text", text: `Part ${cursor}`, state: "done" }],
-        })),
-      },
       outputChunks: {
         create: Array.map(Array.range(1, OUTPUT_CHUNKS), (cursor) => ({
           cursor,
@@ -81,26 +75,6 @@ const seedTask = Effect.gen(function* () {
 });
 
 describe("chat task chunks", () => {
-  it.effect("pages subagent parts after the cursor for the conversation's owner", () =>
-    Effect.gen(function* () {
-      const { conversationId, taskId } = yield* seedTask;
-
-      const first = yield* agentTaskParts({ conversationId, taskId, afterCursor: 0 });
-      const rest = yield* agentTaskParts({ conversationId, taskId, afterCursor: 1 });
-
-      expect(first).toStrictEqual({
-        chunks: [1, 2, 3].map((cursor) => ({
-          cursor,
-          parts: [{ type: "text", text: `Part ${cursor}`, state: "done" }],
-        })),
-        cursor: 3,
-        hasMore: false,
-      });
-      expect(rest.chunks.map(({ cursor }) => cursor)).toStrictEqual([2, 3]);
-      expect(rest.cursor).toBe(3);
-    }).pipe(Effect.provideService(CurrentPaid, OWNER), Effect.provide(TEST_LAYER)),
-  );
-
   it.effect("pages command output for a member the conversation is shared with", () =>
     Effect.gen(function* () {
       const { conversationId, taskId } = yield* seedTask;
@@ -122,14 +96,10 @@ describe("chat task chunks", () => {
     Effect.gen(function* () {
       const { conversationId, taskId } = yield* seedTask;
 
-      const parts = yield* agentTaskParts({ conversationId, taskId, afterCursor: 0 }).pipe(
-        Effect.flip,
-      );
       const output = yield* agentTaskOutput({ conversationId, taskId, afterCursor: 0 }).pipe(
         Effect.flip,
       );
 
-      expect(parts._tag).toBe("NotFoundError");
       expect(output._tag).toBe("NotFoundError");
     }).pipe(Effect.provideService(CurrentPaid, OUTSIDER), Effect.provide(TEST_LAYER)),
   );
@@ -138,7 +108,7 @@ describe("chat task chunks", () => {
     Effect.gen(function* () {
       const { otherConversationId, taskId } = yield* seedTask;
 
-      const error = yield* agentTaskParts({
+      const error = yield* agentTaskOutput({
         conversationId: otherConversationId,
         taskId,
         afterCursor: 0,

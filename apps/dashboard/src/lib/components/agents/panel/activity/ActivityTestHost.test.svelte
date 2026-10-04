@@ -61,7 +61,6 @@
       conversationId={FIXTURE_CONVERSATION_ID}
       {conversationType}
       {active}
-      {transports}
       {focusSignal}
       {claimFocus}
     />

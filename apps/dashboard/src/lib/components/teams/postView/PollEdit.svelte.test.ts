@@ -32,21 +32,6 @@ afterEach(() => {
 
 for (const kind of ["post", "reply"] as const) {
   describe(`${kind} poll edit`, () => {
-    it("keeps the draft when Zero resolves an authoritative save with an error", async () => {
-      const confirm = vi.spyOn(editDrafts, "confirm");
-      render(PollEditStoryFrame, { kind, scenario: "error" });
-      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-      await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
-      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-      await waitFor(() => expect(mocks.toastError).toHaveBeenCalledOnce());
-      expect(confirm).not.toHaveBeenCalled();
-      await waitFor(() =>
-        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
-          false,
-        ),
-      );
-    });
-
     it("preserves ordinary saves before a poll query completes", async () => {
       const confirm = vi.spyOn(editDrafts, "confirm");
       render(PollEditStoryFrame, { kind, scenario: "loading" });
@@ -54,25 +39,60 @@ for (const kind of ["post", "reply"] as const) {
       await waitFor(() => expect(confirm).toHaveBeenCalled());
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
-
-    it("prevents editing during authoritative save and retains its draft", async () => {
-      const confirm = vi.spyOn(editDrafts, "confirm");
-      const view = render(PollEditStoryFrame, { kind, scenario: "saving" });
-      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-      await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
-      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-      await waitFor(() =>
-        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
-          true,
-        ),
-      );
-      expect([...view.container.querySelectorAll("div")].some((element) => element.inert)).toBe(
-        true,
-      );
-      expect((view.container.querySelector("button:disabled") as HTMLButtonElement)?.disabled).toBe(
-        true,
-      );
-      expect(confirm).not.toHaveBeenCalled();
-    });
   });
 }
+
+describe("post poll edit", () => {
+  it("settles on the client and still reports a save the server rejects", async () => {
+    const confirm = vi.spyOn(editDrafts, "confirm");
+    render(PollEditStoryFrame, { kind: "post", scenario: "error" });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledOnce());
+  });
+
+  it("closes without waiting for the server to settle the save", async () => {
+    const confirm = vi.spyOn(editDrafts, "confirm");
+    render(PollEditStoryFrame, { kind: "post", scenario: "saving" });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+});
+
+describe("reply poll edit", () => {
+  it("keeps the draft when Zero resolves an authoritative save with an error", async () => {
+    const confirm = vi.spyOn(editDrafts, "confirm");
+    render(PollEditStoryFrame, { kind: "reply", scenario: "error" });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledOnce());
+    expect(confirm).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
+  });
+
+  it("prevents editing during authoritative save and retains its draft", async () => {
+    const confirm = vi.spyOn(editDrafts, "confirm");
+    const view = render(PollEditStoryFrame, { kind: "reply", scenario: "saving" });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
+        true,
+      ),
+    );
+    expect([...view.container.querySelectorAll("div")].some((element) => element.inert)).toBe(true);
+    expect((view.container.querySelector("button:disabled") as HTMLButtonElement)?.disabled).toBe(
+      true,
+    );
+    expect(confirm).not.toHaveBeenCalled();
+  });
+});

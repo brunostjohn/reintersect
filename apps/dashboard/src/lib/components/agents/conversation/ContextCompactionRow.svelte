@@ -40,7 +40,9 @@
 </script>
 
 {#if visible}
-  <div class="mx-auto w-full max-w-3xl px-0 pb-2 md:px-6 overflow-hidden">
+  <div
+    class="mx-auto w-full max-w-3xl px-0 pb-2 md:px-[var(--agent-row-inset,1.5rem)] overflow-hidden"
+  >
     <div class="overflow-hidden">
       <Checkpoint.Root class="gap-2">
         <Checkpoint.Icon>

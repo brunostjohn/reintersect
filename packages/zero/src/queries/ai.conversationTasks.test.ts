@@ -178,6 +178,84 @@ describe("ai.conversationTasks", () => {
   );
 });
 
+describe("ai.conversationTask", () => {
+  it.effect(
+    "returns one task by id, even one older than the recent window",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId, setup } = yield* seedConversationWithTasks({
+          memberId: BRUNO_MEMBER_ID,
+        });
+
+        yield* Effect.forEach(
+          Array.from({ length: CONVERSATION_TASKS_QUERY_LIMIT }, (_, index) => index),
+          (index) =>
+            seedTask({
+              conversationId,
+              kind: "Command",
+              startedAt: at(10 + index),
+              finishedAt: at(11 + index),
+              state: "Completed",
+            }),
+          { discard: true },
+        );
+
+        const task = yield* runZQL(
+          aiQueries.conversationTask.fn({
+            args: { conversationId, taskId: setup },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(task?.id).toBe(setup);
+        expect(task?.state).toBe("Running");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns nothing for another conversation's task or a member it was never shared with",
+    () =>
+      Effect.gen(function* () {
+        const { conversationId, setup } = yield* seedConversationWithTasks({
+          memberId: BRUNO_MEMBER_ID,
+        });
+        const other = yield* seedConversationWithTasks({ memberId: BRUNO_MEMBER_ID });
+
+        const crossed = yield* runZQL(
+          aiQueries.conversationTask.fn({
+            args: { conversationId, taskId: other.setup },
+            ctx: brunoContext,
+          }),
+        );
+        const unshared = yield* runZQL(
+          aiQueries.conversationTask.fn({
+            args: { conversationId, taskId: setup },
+            ctx: fabiaContext,
+          }),
+        );
+
+        yield* grantMemberShare({
+          conversationId,
+          memberId: FABIA_MEMBER_ID,
+          permission: "read",
+        });
+
+        const shared = yield* runZQL(
+          aiQueries.conversationTask.fn({
+            args: { conversationId, taskId: setup },
+            ctx: fabiaContext,
+          }),
+        );
+
+        expect(crossed).toBeUndefined();
+        expect(unshared).toBeUndefined();
+        expect(shared?.id).toBe(setup);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("ai.conversationRunningTasks", () => {
   it.effect(
     "returns only the running tasks, even one older than the recent window",

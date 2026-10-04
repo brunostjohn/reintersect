@@ -11,6 +11,7 @@ import {
   AgentConversationFilterSchema,
   accessibleAgentConversation,
   accessibleAgentConversationById,
+  accessibleAgentTranscriptById,
   EXECUTE_CONVERSATIONS_FOR_POST_LIMIT,
   executeConversations,
   hasAccess,
@@ -284,7 +285,7 @@ export const aiQueries = {
         .where("conversationId", "=", conversationId)
         .where("segmentId", "=", segmentId)
         .where("hidden", "=", false)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+        .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
           scalar: true,
         })
         .orderBy("partIndex", "asc"),
@@ -296,7 +297,7 @@ export const aiQueries = {
         .where("conversationId", "=", conversationId)
         .where("assistantMessageId", "=", messageId)
         .where("kind", "=", "text")
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+        .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
           scalar: true,
         })
         .orderBy("anchor", "asc"),
@@ -307,7 +308,7 @@ export const aiQueries = {
       builder.memberAgentConversationAssistantItemDetail
         .where("itemId", "=", itemId)
         .where("conversationId", "=", conversationId)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+        .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
           scalar: true,
         })
         .one(),
@@ -396,6 +397,20 @@ export const aiQueries = {
       readableCodingCommandById(ctx, { conversationId, commandId })(
         builder.memberAgentConversationCodingCommand,
       ).one(),
+  ),
+  conversationTask: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+      taskId: Schema.String,
+    }),
+    ({ args: { conversationId, taskId }, ctx }) =>
+      builder.memberAgentConversationTask
+        .where("id", "=", taskId)
+        .where("conversationId", "=", conversationId)
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
+          scalar: true,
+        })
+        .one(),
   ),
   conversationTasks: defineQuery(
     Schema.Struct({

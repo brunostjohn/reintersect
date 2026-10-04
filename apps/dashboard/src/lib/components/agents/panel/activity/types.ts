@@ -1,17 +1,13 @@
 import type { Effect } from "effect";
 import type { ConversationTask } from "$lib/components/agents/activity/types";
 import type { ConversationPanelState } from "$lib/components/agents/panel/panelState.svelte";
-import type { AllParts, ChainPart, IndexedChainPart } from "$lib/components/agents/parts/types";
 import type { APIClient } from "$lib/effect/api";
-
-type TaskPartsCall = APIClient["ChatTasks"]["taskParts"];
 
 type TaskOutputCall = APIClient["ChatTasks"]["taskOutput"];
 
 type CommandOutputCall = APIClient["Chat"]["codingCommandOutput"];
 
 export type TaskChunkReadError =
-  | Effect.Effect.Error<ReturnType<TaskPartsCall>>
   | Effect.Effect.Error<ReturnType<TaskOutputCall>>
   | Effect.Effect.Error<ReturnType<CommandOutputCall>>;
 
@@ -55,38 +51,11 @@ export interface TaskOutputChunk {
   readonly content: string;
 }
 
-export interface TaskPartChunk {
-  readonly cursor: number;
-  readonly parts: ReadonlyArray<AllParts>;
-}
-
-export interface SubagentTextSegment {
-  readonly type: "text";
-  readonly key: string;
-  readonly text: string;
-}
-
-export interface SubagentChainSegment {
-  readonly type: "chain";
-  readonly key: string;
-  readonly complete: boolean;
-  readonly items: ReadonlyArray<IndexedChainPart>;
-  readonly fullParts: ReadonlyMap<number, ChainPart>;
-}
-
-export type SubagentTranscriptSegment = SubagentTextSegment | SubagentChainSegment;
-
-export interface TaskTarget {
-  readonly conversationId: string;
-  readonly taskId: string;
-}
-
 export type TaskOutputTarget =
   | { readonly kind: "taskOutput"; readonly conversationId: string; readonly taskId: string }
   | { readonly kind: "commandOutput"; readonly conversationId: string; readonly commandId: string };
 
 export interface ActivityTransports {
-  readonly parts: (target: TaskTarget) => TaskChunkTransport<TaskPartChunk>;
   readonly output: (target: TaskOutputTarget) => TaskChunkTransport<TaskOutputChunk>;
 }
 

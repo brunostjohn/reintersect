@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import type { AgentSegmentEventRow } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
@@ -42,7 +42,7 @@
   const COMPLETE_SETTLE_MS = 300;
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     turn: TurnView;
     row: AgentSegmentEventRow;
   }

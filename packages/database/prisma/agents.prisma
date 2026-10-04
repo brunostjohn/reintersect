@@ -65,6 +65,7 @@ model MemberAgentConversation {
   agentMemoryProvenance   AgentMemoryProvenance[]
   agentInitiations        MemberAgentInitiation[]
   tasks                   MemberAgentConversationTask[]
+  subagentOf              MemberAgentConversationTask?                 @relation("AgentTaskSubagentConversation")
   panelTabs               MemberAgentConversationPanelTab[]
   reviewComments          MemberAgentConversationReviewComment[]
   searches                SearchQuery[]                                @relation("searchesAgentConversation")
@@ -364,6 +365,8 @@ model MemberAgentConversationTask {
   continuationClaimId    String?
   continuationClaimedAt  DateTime?
   continuationConsumedAt DateTime?
+  subagentConversationId String?                                  @unique(map: "AgentTask_subagentConversationId_key")
+  subagentConversation   MemberAgentConversation?                 @relation("AgentTaskSubagentConversation", fields: [subagentConversationId], references: [id], onDelete: SetNull, map: "AgentTask_subagentConversationId_fkey")
   startedAt              DateTime
   finishedAt             DateTime?
   createdAt              DateTime                                 @default(now())

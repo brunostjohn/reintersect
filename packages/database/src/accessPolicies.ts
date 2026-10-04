@@ -34,6 +34,7 @@ const agentConversationWithGrant = (
   permissions: SharePermission[],
 ): Prisma.MemberAgentConversationWhereInput => ({
   deletedAt: null,
+  parentId: null,
   OR: [
     { memberId: session.memberId },
     {

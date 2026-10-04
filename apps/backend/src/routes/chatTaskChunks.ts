@@ -3,7 +3,6 @@ import { NotFoundError } from "@reintersect/effect/errors";
 import { Effect, Option } from "effect";
 import { CurrentPaid } from "#middleware/paid/definition";
 
-const TASK_PART_CHUNK_PAGE_SIZE = 16;
 const TASK_OUTPUT_CHUNK_PAGE_SIZE = 32;
 
 interface ReadableTaskOptions {
@@ -57,24 +56,6 @@ const page = <A extends { readonly cursor: number }>(
   chunks,
   cursor: chunks.at(-1)?.cursor ?? afterCursor,
   hasMore: chunks.length === size,
-});
-
-export const agentTaskParts = Effect.fn("chat.agentTaskParts")(function* (
-  options: AgentTaskChunksOptions,
-) {
-  const db = yield* PrismaService;
-
-  const task = yield* readableTask(options);
-  const chunks = yield* db.memberAgentConversationTaskPartChunk
-    .findMany({
-      where: { taskId: task.id, cursor: { gt: options.afterCursor } },
-      orderBy: { cursor: "asc" },
-      take: TASK_PART_CHUNK_PAGE_SIZE,
-      select: { cursor: true, parts: true },
-    })
-    .pipe(Effect.catchTag("PrismaConnectionError", (error) => Effect.die(error)));
-
-  return page(chunks, { afterCursor: options.afterCursor, size: TASK_PART_CHUNK_PAGE_SIZE });
 });
 
 export const agentTaskOutput = Effect.fn("chat.agentTaskOutput")(function* (

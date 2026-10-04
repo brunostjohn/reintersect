@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import type { AgentEventRow, FooterLayout } from "$lib/components/agents/model";
   import type { TurnHover } from "$lib/components/agents/turns";
   import type { ZeroVirtualListController } from "$lib/components/zero";
@@ -20,11 +20,12 @@
   import TurnHeadRow from "./TurnHeadRow.svelte";
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     event: AgentEventRow;
     nextEvent: AgentEventRow | null | undefined;
     controller: ZeroVirtualListController<AgentEventRow> | undefined;
     permalinkID: string | null;
+    messageActions?: boolean;
     nowMs: number;
     footerLayouts?: ReadonlyMap<string, FooterLayout>;
     hover?: TurnHover;
@@ -36,6 +37,7 @@
     nextEvent,
     controller,
     permalinkID,
+    messageActions = true,
     nowMs,
     footerLayouts = new Map(),
     hover,
@@ -79,6 +81,7 @@
           {turn}
           {row}
           {compact}
+          actions={messageActions}
           continuesBelow={turn.continuesBelow || footerLayouts.get(messageId) === "continuing"}
           revealed={hover?.revealed(messageId) ?? false}
           {controller}
@@ -94,7 +97,7 @@
   <MessageKit.Root
     data-permalink-ring=""
     class={cn(
-      "mx-auto flex w-full max-w-3xl isolate flex-col items-end gap-2 rounded-2xl px-0 md:px-6",
+      "mx-auto flex w-full max-w-3xl isolate flex-col items-end gap-2 rounded-2xl px-0 md:px-[var(--agent-row-inset,1.5rem)]",
       compact ? "pb-2" : "pb-12",
     )}
   >

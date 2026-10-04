@@ -1,4 +1,10 @@
+import type { ConversationType } from "@reintersect/database/browser";
+import type { AgentCapabilities } from "@reintersect/effect/schema";
+import type { MessageFeedbackApi } from "$lib/components/agents/hooks";
 import type { PersistedTurn } from "$lib/components/agents/live";
+import type { TurnPhase } from "$lib/components/agents/model";
+import type { ConversationTurns } from "$lib/components/agents/turns";
+import type { ConversationCore } from "./conversationCore.svelte";
 
 export interface RootAssistantMessage {
   readonly id: string;
@@ -19,4 +25,24 @@ export interface RootEvent {
 export interface ResumeTarget {
   readonly messageId: string;
   readonly persisted: PersistedTurn;
+}
+
+export interface ConversationListCore {
+  readonly conversationId: string | undefined;
+  readonly conversationType: ConversationType;
+  readonly capabilities: AgentCapabilities;
+  readonly turns: ConversationTurns;
+  readonly turnPhase: TurnPhase;
+  readonly turnSettled: boolean;
+  readonly latestTurnCompacted: boolean;
+  readonly reactionsEnabled: boolean;
+  readonly canWrite: boolean;
+  readonly hasMultipleParticipants: boolean;
+  readonly selfAuthor: ConversationCore["selfAuthor"];
+  readonly feedbackApi: MessageFeedbackApi | undefined;
+  readonly turnRewrite: Pick<
+    ConversationCore["turnRewrite"],
+    "retryReply" | "resendEditedMessage" | "regenerate"
+  >;
+  readonly composerSend: Pick<ConversationCore["composerSend"], "retry" | "pendingMessage">;
 }

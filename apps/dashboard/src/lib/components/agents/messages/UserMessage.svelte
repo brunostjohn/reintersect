@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-  import type { ConversationCore } from "$lib/components/agents/conversation";
+  import type { ConversationListCore } from "$lib/components/agents/conversation";
   import { getUserContent } from "@reintersect/background-jobs/ai";
   import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap-svelte";
@@ -23,7 +23,7 @@
   import UserMessageActions from "./UserMessageActions.svelte";
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     message: AgentUIMessage;
     meta?: ConversationMessageMeta;
   }

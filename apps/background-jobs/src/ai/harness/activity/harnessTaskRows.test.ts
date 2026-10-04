@@ -4,7 +4,6 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Option } from "effect";
 import {
   appendHarnessTaskOutput,
-  appendHarnessTaskParts,
   endHarnessTask,
   markHarnessTasksLost,
   settleRunningHarnessTasks,
@@ -38,7 +37,7 @@ const task = (conversationId: string, toolCallId: string, kind: "Subagent" | "Ba
   });
 
 describe("harness task rows", () => {
-  it.effect("keeps one row per tool call and stores its transcript and output", () =>
+  it.effect("keeps one row per tool call and stores its output", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
@@ -46,11 +45,6 @@ describe("harness task rows", () => {
       const rowId = yield* task(conversationId, "toolu_a", "Subagent");
       const again = yield* task(conversationId, "toolu_a", "Subagent");
 
-      yield* appendHarnessTaskParts({
-        rowId,
-        cursor: 1,
-        parts: [{ type: "step-start" }, { type: "text", text: "Listing.", state: "done" }],
-      });
       yield* appendHarnessTaskOutput({
         rowId,
         chunks: [
@@ -70,7 +64,7 @@ describe("harness task rows", () => {
 
       const row = yield* db.memberAgentConversationTask.findUniqueOrThrow({
         where: { id: rowId },
-        include: { partChunks: true, outputChunks: { orderBy: { cursor: "asc" } } },
+        include: { outputChunks: { orderBy: { cursor: "asc" } } },
       });
 
       expect(again).toBe(rowId);
@@ -85,9 +79,6 @@ describe("harness task rows", () => {
         finishedAt: new Date("2026-09-30T16:50:28.603Z"),
         continuationState: "Disabled",
       });
-      expect(row.partChunks.map(({ cursor, parts }) => [cursor, parts])).toStrictEqual([
-        [1, [{ type: "step-start" }, { type: "text", text: "Listing.", state: "done" }]],
-      ]);
       expect(row.outputChunks.map(({ stream, content }) => [stream, content])).toStrictEqual([
         ["Stdout", "tick 1\n"],
         ["Stdout", "tick 2\n"],

@@ -5,7 +5,7 @@
     GetSingleQuery,
     ZeroVirtualListController,
   } from "$lib/components/zero";
-  import type { ConversationCore } from "./conversationCore.svelte";
+  import type { ConversationListCore } from "./types.ts";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { transcriptSegmentKey } from "@reintersect/database/agentTranscript";
@@ -15,6 +15,7 @@
     queries,
   } from "@reintersect/zero";
   import { Array, Option } from "effect";
+  import { untrack } from "svelte";
   import {
     type AgentEventRow,
     type AgentStartRow,
@@ -40,18 +41,29 @@
   const SETTLED_OVERSCAN_DELAY_MS = 250;
 
   interface Props {
-    core: ConversationCore;
+    core: ConversationListCore;
     scroller: HTMLElement | null;
     endInset: number;
+    permalinks?: boolean;
+    messageActions?: boolean;
     controller?: ZeroVirtualListController<AgentEventRow>;
   }
 
-  let { core, scroller, endInset, controller = $bindable() }: Props = $props();
+  let {
+    core,
+    scroller,
+    endInset,
+    permalinks = true,
+    messageActions = true,
+    controller = $bindable(),
+  }: Props = $props();
 
   const permalink = usePermalinkHash(() => "agentMessage");
-  useAssetDeepLink({ source: "agent_chat" });
+
+  if (untrack(() => permalinks)) useAssetDeepLink({ source: "agent_chat" });
 
   const conversationId = $derived(core.conversationId);
+  const permalinkID = $derived(permalinks ? permalink.id : null);
 
   const getPageQuery: GetPageQuery<AgentEventRow, AgentStartRow> = ({ limit, start, dir }) => ({
     query: getAgentConversationEventPageQuery({
@@ -150,7 +162,7 @@
   {isTailRowRetired}
   tailRows={core.turns.listTailRows}
   {endInset}
-  permalinkID={permalink.id}
+  {permalinkID}
   pageSize={AGENT_CONVERSATION_EVENTS_PAGE_SIZE}
   lookaheadViewports={AGENT_LOOKAHEAD_VIEWPORTS}
   itemSize={AGENT_MESSAGE_ITEM_SIZE}
@@ -162,7 +174,8 @@
       {event}
       {nextEvent}
       {controller}
-      permalinkID={permalink.id}
+      {permalinkID}
+      {messageActions}
       nowMs={Math.max(compactionNowMs, Date.now())}
       {footerLayouts}
       {hover}

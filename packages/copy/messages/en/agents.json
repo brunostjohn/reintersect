@@ -219,7 +219,6 @@
   "agents_panel_subagent_label": "Subagent",
   "agents_panel_subagent_transcript_label": "What the subagent did",
   "agents_panel_subagent_empty": "Nothing was recorded for this subagent.",
-  "agents_panel_subagent_load_failed": "Couldn't load what the subagent did.",
   "agents_panel_subagent_missing_title": "Subagent not available",
   "agents_panel_subagent_missing_body": "It was removed, or you no longer have access to it.",
   "agents_panel_browser_label": "Browser",

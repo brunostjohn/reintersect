@@ -40,7 +40,7 @@ describe("transcribeSubagentMessage", () => {
 
       const transcript = transcribe(...messages);
 
-      expect(transcript.pending).toStrictEqual([
+      expect(transcript.parts).toStrictEqual([
         { type: "step-start" },
         {
           type: "tool-bash",
@@ -68,18 +68,15 @@ describe("transcribeSubagentMessage", () => {
     }),
   );
 
-  it("keeps one part per tool call in the pending batch, the latest winning", () => {
+  it("keeps one part per tool call where it started, the latest winning", () => {
     const transcript = transcribe(
       assistant("msg_1", [
         { type: "tool_use", id: "call_1", name: "Read", input: { file_path: "a" } },
       ]),
     );
-    const settled = transcribeSubagentMessage(
-      { ...transcript, pending: [] },
-      user([toolResult("call_1", "alpha")]),
-    );
+    const settled = transcribeSubagentMessage(transcript, user([toolResult("call_1", "alpha")]));
 
-    expect(transcript.pending).toStrictEqual([
+    expect(transcript.parts).toStrictEqual([
       { type: "step-start" },
       {
         type: "tool-read",
@@ -89,7 +86,8 @@ describe("transcribeSubagentMessage", () => {
         state: "input-available",
       },
     ]);
-    expect(settled.pending).toStrictEqual([
+    expect(settled.parts).toStrictEqual([
+      { type: "step-start" },
       {
         type: "tool-read",
         toolCallId: "call_1",
@@ -108,7 +106,7 @@ describe("transcribeSubagentMessage", () => {
       assistant("msg_2", "Done."),
     );
 
-    expect(transcript.pending).toStrictEqual([
+    expect(transcript.parts).toStrictEqual([
       { type: "step-start" },
       { type: "reasoning", text: "Plan the listing.", state: "done" },
       { type: "text", text: "Listing now.", state: "done" },
@@ -133,7 +131,7 @@ describe("transcribeSubagentMessage", () => {
       user([toolResult("mcp", '{"issues":[]}')]),
       user([toolResult("bash", "boom", true)]),
     );
-    const settled = transcript.pending.filter((part) => "toolCallId" in part);
+    const settled = transcript.parts.filter((part) => "toolCallId" in part);
 
     expect(settled).toStrictEqual([
       {
@@ -172,7 +170,7 @@ describe("transcribeSubagentMessage", () => {
       user([toolResult("bash", "a\nb")], { stdout: "a\nb", stderr: "", interrupted: false }),
     );
 
-    expect(transcript.pending.at(-1)).toMatchObject({
+    expect(transcript.parts.at(-1)).toMatchObject({
       state: "output-available",
       output: { stdout: "a\nb", stderr: "", interrupted: false },
     });

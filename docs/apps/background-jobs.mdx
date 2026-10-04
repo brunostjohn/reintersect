@@ -136,11 +136,14 @@ defaults.
 
 [Backfill Central](/reference/backfill-central) exposes discovery, previews, durable execution,
 progress, controls, and recovery through seven generic Retool RPCs. Definitions cover page renders,
-image transforms, video file-node rewrites, failed video ingests, agent memory, and agent
-transcripts; each supports all-product or selected-workspace scope. `agent-transcripts` converts
-assistant messages still stored as one `message` JSON into the transcript tiers once, after the
-tiers migration and worker deploy; its discovery, per-record transaction, skips and rerun behaviour
-are in [Agent transcripts](/reference/backfill-central#agent-transcripts).
+image transforms, video file-node rewrites, failed video ingests, agent memory, agent transcripts,
+and subagent conversations; each supports all-product or selected-workspace scope.
+`agent-transcripts` converts assistant messages still stored as one `message` JSON into the
+transcript tiers once, after the tiers migration and worker deploy; its discovery, per-record
+transaction, skips and rerun behaviour are in
+[Agent transcripts](/reference/backfill-central#agent-transcripts). `subagent-conversations` moves
+subagent transcripts stored as `MemberAgentConversationTaskPartChunk` rows into child conversations
+([Subagent conversations](/reference/backfill-central#subagent-conversations)).
 
 `run-backfill` executes persisted runs under a renewed Redis mutex. `recover-backfills` runs every
 minute in both local and deployed cron registries. `BackfillRunnerLive` captures the worker's
@@ -1021,7 +1024,7 @@ their payload, and `runGeneration` refuses a payload that disagrees with the row
 `omitHarnessInlineMedia` (`harnessInlineMedia.ts`) is the first stage of `harnessUIStream`. It
 replaces every base64 image or PDF payload in a `tool-result` output or a `raw` value with
 `{ omitted: true, mediaType, bytes }` before redaction, so neither the persisted message nor the
-subagent part chunks the activity recorder writes from `raw` parts ever hold the bytes (the
+subagent conversations the activity recorder writes from `raw` parts ever hold the bytes (the
 matching rules are under
 [AI: Inline media, Codex plans, and command actions](/architecture/ai#inline-media-codex-plans-and-command-actions)).
 
@@ -1085,23 +1088,44 @@ the turn's `currentReplyMessageId`, which a steer split advances, so a task star
 names the new segment's message.
 
 A flusher fiber writes buffered changes every 500 ms: the task's `activity` line (at most 80
-characters, written at most once a second) and new subagent part chunks. Subagent messages become AI
-SDK UI parts with the tool names the main transcript uses (`Bash` becomes `tool-bash`,
-`mcp__harness-tools__X` becomes `tool-X`, any other `mcp__` tool a `dynamic-tool`), appended to
-`MemberAgentConversationTaskPartChunk`. A poller fiber reads each background command's output file
-every 2 seconds (Claude writes it to `/tmp/claude-1000/-reintersect-sandbox/<session_id>/tasks/<task_id>.output`,
-or to the `output_file` a notification names), redacts it, and appends
-`MemberAgentConversationTaskOutputChunk` rows, stopping at 1 MB with a truncation line. Task end
-statuses map `completed` to `Completed`, `failed` to `Failed`, and `killed` or `stopped` to
-`Cancelled`. Ending a task first flushes that task's pending part chunks (`flushTaskParts`) and
-only then writes the finished state, so a settled subagent row always has its final transcript.
+characters, written at most once a second) and each subagent's transcript. Subagent messages become
+AI SDK UI parts with the tool names the main transcript uses (`Bash` becomes `tool-bash`,
+`mcp__harness-tools__X` becomes `tool-X`, any other `mcp__` tool a `dynamic-tool`), kept as the
+subagent's whole part list in the task state, a later part with a known `toolCallId` replacing the
+earlier one where it stood. The first time a subagent has parts to write, `openSubagentConversation`
+(`harnessSubagentConversation.ts`) opens its transcript as a child agent conversation: a
+`MemberAgentConversation` with `parentId` set to the chat, the chat's owner, workspace, agent and
+model, the task's description as its title, one open assistant message with its turn event and
+pending rows, and the task row's `subagentConversationId` pointing at it, all in one transaction
+that links the task only while it has no child yet, so a concurrent open or the backfill cannot
+link a second one.
+From then on `harnessSubagentTranscript.ts` streams the part list into that reply through
+`makeTranscriptWriter`, the same writer the chat's own replies use, so the subagent lands as tier
+rows step by step. A task whose row already names a child conversation, because a later turn picked
+the subagent up again, reopens that reply with its stored parts first. Codex reports subagents only
+as task events, so a Codex subagent never gets a child conversation. A poller fiber reads each
+background command's output file every 2 seconds (Claude writes it to
+`/tmp/claude-1000/-reintersect-sandbox/<session_id>/tasks/<task_id>.output`, or to the
+`output_file` a notification names), redacts it, and appends `MemberAgentConversationTaskOutputChunk`
+rows, stopping at 1 MB with a truncation line. Task end statuses map `completed` to `Completed`,
+`failed` to `Failed`, and `killed` or `stopped` to `Cancelled`. Ending a subagent first writes and
+seals its transcript (`sealSubagentTranscript`) and only then writes the finished state, so a
+settled subagent row always has its final transcript. Parts that arrive after the seal reopen the
+reply, and the turn's reconcile seals it again. A task whose row is gone or whose stored transcript
+cannot be read is marked unavailable and not retried for the rest of the turn. Any other failure
+writing or sealing one subagent's transcript, including an untagged Prisma transaction timeout
+(P2028) that the generated `$transaction` passes through, is logged for that subagent alone: the
+flusher keeps running, the other subagents keep writing, and the task still records its end.
 
 The bridge ends the CLI query with the turn, so at turn end `reconcile({ sandboxAlive })` stops both
-fibers, reads final output while the sandbox is alive, flushes, persists recorded ends, and settles
-every harness task still `Running`: `Cancelled` when the sandbox is alive, `Lost` when the turn
-failed because it went away. `markHarnessTasksLost` does the same for teardown, the idle stop job,
-and a sandbox rebuild. The dashboard reads the rows through Zero and the chunks through the backend
-task routes.
+fibers, reads final output while the sandbox is alive, flushes, seals every subagent transcript the
+turn opened, persists recorded ends, and settles every harness task still `Running`: `Cancelled`
+when the sandbox is alive, `Lost` when the turn failed because it went away.
+`markHarnessTasksLost` does the same for teardown, the idle stop job, and a sandbox rebuild. The
+dashboard reads the rows and the subagent conversations through Zero and background command output
+through the backend task route. Child conversations stay out of search reindexing and agent memory:
+the agent conversation and agent message reindex pages and both memory backfills only read
+conversations without a parent.
 
 ### Session backup job
 

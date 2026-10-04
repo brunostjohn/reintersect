@@ -26,7 +26,7 @@ export const makeAgentConversationDocumentsPageLoader = Effect.fn(
       orderBy: { id: "asc" },
       select: AGENT_CONVERSATION_DOCUMENT_SELECT,
       take: REINDEX_PAGE_SIZE,
-      where: { ...getReindexWhere(cursor), deletedAt: null },
+      where: { ...getReindexWhere(cursor), deletedAt: null, parentId: null },
     });
     const results = yield* Effect.forEach(rows, (row) =>
       buildAgentConversationDocument(row).pipe(

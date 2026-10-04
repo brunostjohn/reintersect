@@ -3,6 +3,7 @@ export { withActorIdentity } from "./actor";
 export {
   accessibleAgentConversation,
   accessibleAgentConversationById,
+  accessibleAgentTranscriptById,
   ownedAgentConversation,
   ownedAgentConversationById,
   reactableAgentConversation,

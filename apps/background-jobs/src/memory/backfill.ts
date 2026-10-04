@@ -174,6 +174,7 @@ const conversationsStep = Effect.fn("memory.backfill.conversations")(function* (
     where: {
       organizationId: payload.organizationId,
       deletedAt: null,
+      parentId: null,
       messageCount: { gt: 1 },
       ...lastMessagedAfter(payload.cursor),
     },

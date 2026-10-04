@@ -11,7 +11,7 @@ import {
 import { assistantTranscriptSummary } from "$lib/components/agents/model";
 
 export const SEGMENT_ROW_CLASS =
-  "mx-auto isolate flex min-h-2 w-full max-w-3xl flex-col px-0 md:px-6";
+  "mx-auto isolate flex min-h-2 w-full max-w-3xl flex-col px-0 md:px-[var(--agent-row-inset,1.5rem)]";
 
 const CONTENT_KINDS: ReadonlySet<string> = new Set(["text", "error", "update", "outcome"]);
 
