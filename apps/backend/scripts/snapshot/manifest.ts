@@ -419,7 +419,6 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
       continuationClaimId: "NULL",
     },
   },
-  { table: "MemberAgentConversationTaskPartChunk", where: `"taskId" IN (${TASKS})` },
   { table: "AgentMemory", where: ORGANIZATION_OWNED },
   { table: "AgentMemoryEntity", where: ORGANIZATION_OWNED },
   { table: "AgentMemoryEntityAlias", where: ORGANIZATION_OWNED },

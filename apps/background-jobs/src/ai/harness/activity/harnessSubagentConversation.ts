@@ -14,7 +14,7 @@ export class SubagentConversationTakenError extends Schema.TaggedError<SubagentC
   { taskId: Schema.String },
 ) {}
 
-export const SUBAGENT_TASK_SELECT = {
+const SUBAGENT_TASK_SELECT = {
   id: true,
   description: true,
   startedAt: true,
@@ -59,7 +59,7 @@ export const subagentMessage = ({
   parts: parts as AgentUIMessage["parts"],
 });
 
-export const newSubagentConversationRef = (startedAt: Date) => {
+const newSubagentConversationRef = (startedAt: Date) => {
   const eventId = createUlid(startedAt.getTime());
 
   return {
@@ -82,7 +82,7 @@ interface InsertSubagentConversationOptions {
   readonly rows: TranscriptTierRows;
 }
 
-export const insertSubagentConversation = Effect.fn("harness.activity.insertSubagentConversation")(
+const insertSubagentConversation = Effect.fn("harness.activity.insertSubagentConversation")(
   function* ({ task, ref, message, rows }: InsertSubagentConversationOptions) {
     const db = yield* PrismaService;
 

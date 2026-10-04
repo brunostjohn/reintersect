@@ -7,7 +7,6 @@ import {
   VideoFileNodesBackfill,
 } from "./media";
 import { AgentMemoryBackfill } from "./memory";
-import { SubagentConversationsBackfill } from "./subagentConversations";
 import { BackfillNotFound } from "./types";
 
 export const BACKFILLS = [
@@ -17,7 +16,6 @@ export const BACKFILLS = [
   FailedVideoIngestsBackfill,
   AgentMemoryBackfill,
   AgentTranscriptsBackfill,
-  SubagentConversationsBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

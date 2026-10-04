@@ -136,14 +136,12 @@ defaults.
 
 [Backfill Central](/reference/backfill-central) exposes discovery, previews, durable execution,
 progress, controls, and recovery through seven generic Retool RPCs. Definitions cover page renders,
-image transforms, video file-node rewrites, failed video ingests, agent memory, agent transcripts,
-and subagent conversations; each supports all-product or selected-workspace scope.
+image transforms, video file-node rewrites, failed video ingests, agent memory and agent transcripts;
+each supports all-product or selected-workspace scope.
 `agent-transcripts` converts assistant messages still stored as one `message` JSON into the
 transcript tiers once, after the tiers migration and worker deploy; its discovery, per-record
 transaction, skips and rerun behaviour are in
-[Agent transcripts](/reference/backfill-central#agent-transcripts). `subagent-conversations` moves
-subagent transcripts stored as `MemberAgentConversationTaskPartChunk` rows into child conversations
-([Subagent conversations](/reference/backfill-central#subagent-conversations)).
+[Agent transcripts](/reference/backfill-central#agent-transcripts).
 
 `run-backfill` executes persisted runs under a renewed Redis mutex. `recover-backfills` runs every
 minute in both local and deployed cron registries. `BackfillRunnerLive` captures the worker's

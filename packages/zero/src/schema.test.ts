@@ -40,7 +40,6 @@ describe("dashboard Zero schema", () => {
 
   it("keeps harness sessions and harness task chunks out of the client schema", () => {
     expect(schema.tables).not.toHaveProperty("memberAgentConversationHarnessSession");
-    expect(schema.tables).not.toHaveProperty("memberAgentConversationTaskPartChunk");
     expect(schema.tables).not.toHaveProperty("memberAgentConversationTaskOutputChunk");
     expect(schema.tables).toHaveProperty("memberAgentConversationTask");
   });

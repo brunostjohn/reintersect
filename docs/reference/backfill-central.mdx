@@ -20,7 +20,6 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `failed-video-ingests` | A previously failed ingest reaches ready playback or terminal failure. | 2 |
 | `agent-memory` | Selected decision, conversation, and optional post source windows finish persisting memories. | 2 |
 | `agent-transcripts` | The reply's transcript segments, child events, items, and details are persisted and its message is stored at schema version 2. | 2 |
-| `subagent-conversations` | The subagent task points at a child conversation whose sealed reply holds its whole transcript. | 2 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`. The override applies only to the run's feature
@@ -54,30 +53,6 @@ then slims `message` to `{ id, role, metadata, parts: [] }` and sets `schemaVers
 Duplicate-skipping inserts and the version check make a rerun a no-op and let a partly written
 transcript converge. Success metrics report `parts`, `steps`, and `segments`. The conversion is
 invisible to people and adds no product events.
-
-### Subagent conversations
-
-`subagent-conversations` moves Claude Code subagent transcripts written before subagents became
-child conversations. Those transcripts are `MemberAgentConversationTaskPartChunk` rows; the worker
-now writes each subagent into a child agent conversation instead (see the activity recorder in the
-background jobs docs). Run it once after the deploy that adds
-`MemberAgentConversationTask.subagentConversationId`. Preview first: the candidates are subagent
-tasks with stored chunks and no child conversation, and tasks still `Running` are reported as
-`still_running` skips, because their turn may still be appending chunks. Rerun the definition once
-those settle.
-
-Discovery pages subagent tasks by ID, scoped through the chat's workspace and bounded by the run
-cutoff. Each record is processed in one interactive transaction with a 60-second timeout. It
-rechecks scope and cutoff and skips a task that already has a child conversation
-(`already_converted`), is still running (`still_running`), or has no parts (`no_parts`). Otherwise
-it merges the chunks in cursor order into one part list, a later part with a known `toolCallId`
-replacing the earlier one where it first appeared, and writes the child conversation with the
-worker's own `insertSubagentConversation`: the conversation under the chat, one assistant reply
-sealed at the task's `finishedAt` (or `updatedAt`), its turn event, the rows from `transcriptRows`
-with `settled: true`, and the task's `subagentConversationId`. The chunk rows stay in place as the
-record of what was moved; dropping the table is a follow-up once this has run everywhere. Success
-metrics report `parts`, `steps`, and `segments`. The move is invisible to people apart from older
-subagent tabs showing their transcript again, and adds no product events.
 
 ## Scope and preview
 

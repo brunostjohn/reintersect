@@ -371,7 +371,6 @@ model MemberAgentConversationTask {
   finishedAt             DateTime?
   createdAt              DateTime                                 @default(now())
   updatedAt              DateTime                                 @updatedAt
-  partChunks             MemberAgentConversationTaskPartChunk[]
   outputChunks           MemberAgentConversationTaskOutputChunk[]
 
   @@unique([conversationId, toolCallId], map: "AgentTask_conversationId_toolCallId_key")
@@ -434,18 +433,6 @@ model MemberAgentConversationCodingCommandOutputChunk {
 
   @@unique([commandId, cursor], map: "CodingCommandOutputChunk_commandId_cursor_key")
   @@index([commandId, createdAt], map: "CodingCommandOutputChunk_commandId_createdAt_idx")
-}
-
-model MemberAgentConversationTaskPartChunk {
-  id        String                      @id @default(cuid())
-  taskId    String
-  task      MemberAgentConversationTask @relation(fields: [taskId], references: [id], onDelete: Cascade, map: "AgentTaskPartChunk_taskId_fkey")
-  cursor    Int
-  /// [AgentTaskPartChunkParts]
-  parts     Json
-  createdAt DateTime                    @default(now())
-
-  @@unique([taskId, cursor], map: "AgentTaskPartChunk_taskId_cursor_key")
 }
 
 model MemberAgentConversationTaskOutputChunk {

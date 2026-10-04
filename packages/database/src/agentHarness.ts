@@ -1,4 +1,4 @@
-import type { JSONValue, UIMessage } from "ai";
+import type { JSONValue } from "ai";
 
 export type HarnessJsonObject = Readonly<Record<string, JSONValue>>;
 
@@ -9,5 +9,3 @@ export interface HarnessToolSpec {
 }
 
 export type HarnessToolSpecsPayload = ReadonlyArray<HarnessToolSpec>;
-
-export type AgentTaskPartChunkPartsPayload = UIMessage["parts"];
