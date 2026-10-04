@@ -20,6 +20,9 @@ describe("SweepExpiredCodingSandboxes", () => {
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
         memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
+        memberAgentConversationCodingReviewSnapshot: {
+          deleteMany: () => Effect.succeed({ count: 0 }),
+        },
         memberAgentConversationCodingSandbox: {
           findMany: (request: Record<string, unknown>) => {
             selections.push(request);

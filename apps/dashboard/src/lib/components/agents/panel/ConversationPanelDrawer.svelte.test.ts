@@ -66,6 +66,24 @@ describe("ConversationPanelDrawer", () => {
     expect(screen.getByRole("button", { name: /^Terminal/ })).toBeTruthy();
   });
 
+  it("takes the empty tab host out of the way so the new-tab choices receive taps", async () => {
+    render(ConversationPanelDrawerHarness, { props: { tabs: [] } });
+    await settle();
+
+    const host = screen.getByRole("dialog").querySelector<HTMLElement>("[data-panel-tab-host]");
+
+    expect(host?.classList.contains("hidden")).toBe(true);
+  });
+
+  it("shows the tab host once a tab exists", async () => {
+    render(ConversationPanelDrawerHarness, { props: { tabs: [TAB] } });
+    await settle();
+
+    const host = screen.getByRole("dialog").querySelector<HTMLElement>("[data-panel-tab-host]");
+
+    expect(host?.classList.contains("hidden")).toBe(false);
+  });
+
   it("keeps the tab strip once a tab exists", async () => {
     render(ConversationPanelDrawerHarness, { props: { tabs: [TAB] } });
     await settle();

@@ -31,6 +31,8 @@ import {
   sendCodingCommandInput,
   stopCodingCommand,
 } from "#routes/chatCodingCommand";
+import { codingReview, codingReviewFile, codingReviewPatches } from "#routes/chatCodingReview";
+import { codingReviewEvents } from "#routes/chatCodingReviewEvents";
 import { wakeCodingSandbox } from "#routes/chatCodingSandbox";
 import { lockChatGeneration } from "#routes/chatGenerationLock";
 import { recordChatParticipation } from "#routes/chatParticipation";
@@ -421,6 +423,12 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
     )
     .handle("codingCommandStop", ({ path: { id, commandId } }) => stopCodingCommand(id, commandId))
     .handle("codingSandboxWake", ({ path: { id } }) => wakeCodingSandbox(id))
+    .handle("codingReview", ({ path: { id }, urlParams }) => codingReview(id, urlParams))
+    .handle("codingReviewPatches", ({ path: { id }, payload }) => codingReviewPatches(id, payload))
+    .handle("codingReviewFile", ({ path: { id }, urlParams }) => codingReviewFile(id, urlParams))
+    .handle("codingReviewEvents", ({ path: { id }, urlParams }) =>
+      codingReviewEvents(id, urlParams),
+    )
     .handle("agentSessionReset", ({ path: { id } }) => resetAgentSession(id))
     .handle(
       "stopGeneration",

@@ -8,6 +8,15 @@ import {
   Multipart,
 } from "@effect/platform";
 import { ClientToolResultSchema } from "@reintersect/background-jobs/ai/clientTools";
+import {
+  CodingReviewEventsQuery,
+  CodingReviewFileQuery,
+  CodingReviewFileResponse,
+  CodingReviewPatchesRequest,
+  CodingReviewPatchesResponse,
+  CodingReviewQuery,
+  CodingReviewResponse,
+} from "@reintersect/effect/codingReview";
 import { SandboxWakeResponse } from "@reintersect/effect/codingTerminal";
 import {
   AnotherCallLiveError,
@@ -1130,6 +1139,50 @@ export const ChatApi = HttpApiGroup.make("Chat")
     HttpApiEndpoint.post("codingSandboxWake", "/chat/:id/sandbox/wake")
       .setPath(Schema.Struct({ id: Schema.String }))
       .addSuccess(SandboxWakeResponse)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("codingReview", "/chat/:id/review")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .setUrlParams(CodingReviewQuery)
+      .addSuccess(CodingReviewResponse)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("codingReviewPatches", "/chat/:id/review/patches")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .setPayload(CodingReviewPatchesRequest)
+      .addSuccess(CodingReviewPatchesResponse)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("codingReviewFile", "/chat/:id/review/file")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .setUrlParams(CodingReviewFileQuery)
+      .addSuccess(CodingReviewFileResponse)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("codingReviewEvents", "/chat/:id/review/events")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .setUrlParams(CodingReviewEventsQuery)
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),
+        ),
+      )
       .addError(GenericError)
       .addError(UnauthorizedError)
       .addError(NotFoundError)

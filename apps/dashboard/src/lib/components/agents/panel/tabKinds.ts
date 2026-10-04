@@ -1,12 +1,13 @@
 import type { AgentCapabilities } from "@reintersect/effect/schema";
 import Activity from "@lucide/svelte/icons/activity";
 import Bot from "@lucide/svelte/icons/bot";
+import FileDiff from "@lucide/svelte/icons/file-diff";
 import Globe from "@lucide/svelte/icons/globe";
 import SquareTerminal from "@lucide/svelte/icons/square-terminal";
 import Terminal from "@lucide/svelte/icons/terminal";
 import { m } from "@reintersect/copy/messages";
 
-export type MenuPanelTabKind = "terminal" | "activity" | "browser";
+export type MenuPanelTabKind = "terminal" | "activity" | "review" | "browser";
 
 export type ProgrammaticPanelTabKind = "commandTerminal" | "subagent";
 
@@ -68,6 +69,14 @@ export const MENU_PANEL_TAB_KINDS: Record<MenuPanelTabKind, MenuPanelTabKindDefi
     requiresWrite: false,
     allowsMany: false,
     capability: "activity",
+  },
+  review: {
+    kind: "review",
+    icon: FileDiff,
+    label: m.agents_review_tab_label(),
+    defaultTitle: () => m.agents_review_tab_label(),
+    requiresWrite: true,
+    allowsMany: false,
   },
   browser: {
     kind: "browser",

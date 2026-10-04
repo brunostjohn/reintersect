@@ -33,6 +33,11 @@ describe("dashboard Zero schema", () => {
     expect(schema.tables).toHaveProperty("memberAgentConversationCodingPreview");
   });
 
+  it("keeps stored review patches out of the client schema", () => {
+    expect(schema.tables).not.toHaveProperty("memberAgentConversationCodingReviewSnapshot");
+    expect(schema.tables).toHaveProperty("memberAgentConversationCodingRepository");
+  });
+
   it("keeps harness sessions and harness task chunks out of the client schema", () => {
     expect(schema.tables).not.toHaveProperty("memberAgentConversationHarnessSession");
     expect(schema.tables).not.toHaveProperty("memberAgentConversationTaskPartChunk");

@@ -61,6 +61,7 @@ import { MemoryScheduling, type ScheduleMemoryReinforcementOptions } from "#memo
 import { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
 import { CallDoItScheduling } from "#services/callDoItScheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
@@ -142,6 +143,7 @@ const SchedulingTestLayer = Layer.mergeAll(
     deferSandboxStop: () => Effect.void,
     scheduleSandboxStop: () => Effect.void,
     scheduleCacheSave: () => Effect.void,
+    scheduleReviewSnapshot: () => Effect.void,
     resumeCommandWatches: () => Effect.void,
     scheduleContinuations: () => Effect.void,
     scheduleRepositorySetup: () => Effect.void,
@@ -182,6 +184,7 @@ const unreached = <Identifier, Service>(tag: Context.Tag<Identifier, Service>) =
 const UnreachedTestLayer = Layer.mergeAll(
   unreached(AgentEnvironmentEncryption),
   unreached(CodingEnvironmentVariables),
+  unreached(CodingReviewSnapshots),
   unreached(CodingSandboxRuntime),
   unreached(CodingWorkspace),
   unreached(CodingWorkspaceAttachments),

@@ -6,7 +6,7 @@
   import type { PanelTabRow } from "./types.ts";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Drawer } from "@reintersect/ui";
+  import { Button, cn, Drawer } from "@reintersect/ui";
   import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
   import NewTabMenu from "./NewTabMenu.svelte";
   import PanelEmptyState from "./PanelEmptyState.svelte";
@@ -41,7 +41,11 @@
 </script>
 
 <div bind:this={parking} hidden>
-  <div bind:this={tabHost} class="absolute inset-0">
+  <div
+    bind:this={tabHost}
+    class={cn("absolute inset-0", panel.tabs.length === 0 && "hidden")}
+    data-panel-tab-host
+  >
     <PanelTabHost {core} {panel} {renderTab} />
   </div>
 </div>

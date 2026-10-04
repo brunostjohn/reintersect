@@ -29,6 +29,7 @@ import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
+import { reviewCommentQueries } from "#queries/reviewComments";
 import { slackArchiveQueries } from "#queries/slackArchive";
 import { slackImportQueries } from "#queries/slackImports";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
@@ -63,6 +64,7 @@ type QueryDefinitionTree = {
   panelTabs: typeof panelTabQueries;
   people: typeof personQueries;
   postDrafts: typeof postDraftQueries;
+  reviewComments: typeof reviewCommentQueries;
   posts: typeof postQueries;
   polls: typeof pollQueries;
   referenceContexts: typeof referenceContextQueries;
@@ -100,6 +102,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   panelTabs: panelTabQueries,
   people: personQueries,
   postDrafts: postDraftQueries,
+  reviewComments: reviewCommentQueries,
   posts: postQueries,
   polls: pollQueries,
   referenceContexts: referenceContextQueries,

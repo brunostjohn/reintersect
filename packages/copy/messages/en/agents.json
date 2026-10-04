@@ -35,6 +35,8 @@
   "agents_attachment_rail_label": "Attachments",
   "agents_attachment_rail_remove": "Remove {fileName}",
   "agents_attachment_rail_drop_to_attach": "Drop to attach",
+  "agents_attachment_rail_review_comment": "Review comment on {path} line {line}: {body}",
+  "agents_attachment_rail_remove_review_comment": "Remove the review comment on {line}",
   "agents_attachments_too_large": "Couldn't add {count, plural, one {that file} other {those files}}. Attachments can total at most 250 MB.",
   "agents_attachments_retry_unavailable": "Couldn't retry that upload. Attach the file again.",
   "agents_attachments_send_failed": "Couldn't send those attachments. Attach them again.",

@@ -1,5 +1,6 @@
 import type { ComposerAttachment } from "$lib/components/agents/composer/composerAttachments.svelte";
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import type { ReviewComment } from "$lib/components/agents/panel/review";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AttachmentRail from "$lib/components/agents/composer/AttachmentRail.svelte";
 
@@ -29,9 +30,51 @@ const createAttachments = (items: ComposerAttachment[]) => ({
   isReady: items.every((item) => item.status === "uploaded"),
 });
 
+const reviewComment = (overrides: Partial<ReviewComment> = {}): ReviewComment => ({
+  id: "comment-1",
+  conversationId: "conversation-1",
+  path: "apps/api/src/handler.ts",
+  side: "additions",
+  startLine: 10,
+  endLine: 12,
+  excerpt: [],
+  body: "Read the retry count from config.",
+  ...overrides,
+});
+
 beforeEach(cleanup);
 
 describe("AttachmentRail", () => {
+  it("shows queued review comments beside files and lets them be opened or removed", async () => {
+    const onOpenReviewComment = vi.fn();
+    const onRemoveReviewComment = vi.fn();
+
+    render(AttachmentRail, {
+      props: {
+        attachments: createAttachments([]),
+        reviewComments: [reviewComment()],
+        onOpenReviewComment,
+        onRemoveReviewComment,
+      },
+    });
+
+    const tile = screen.getByRole("button", {
+      name: "Review comment on apps/api/src/handler.ts line R10–R12: Read the retry count from config.",
+    });
+
+    expect(screen.getByLabelText("Attachments")).toBeTruthy();
+    expect(tile.textContent).toContain("handler.ts");
+    expect(tile.textContent).toContain(":R10–R12");
+
+    await fireEvent.click(tile);
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Remove the review comment on handler.ts:R10–R12" }),
+    );
+
+    expect(onOpenReviewComment).toHaveBeenCalledWith("comment-1");
+    expect(onRemoveReviewComment).toHaveBeenCalledWith("comment-1");
+  });
+
   it("renders nothing until something is attached or dragged in", () => {
     render(AttachmentRail, { props: { attachments: createAttachments([]) } });
 

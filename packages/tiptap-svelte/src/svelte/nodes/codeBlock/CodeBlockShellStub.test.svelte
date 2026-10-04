@@ -21,6 +21,7 @@
   <button
     type="button"
     data-testid="code-block-shell-toggle"
+    aria-label="Toggle code block"
     onclick={() => onExpandedChange?.(!expanded)}
   ></button>
   {@render children()}

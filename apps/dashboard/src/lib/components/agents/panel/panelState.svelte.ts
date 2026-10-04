@@ -242,6 +242,11 @@ export class ConversationPanelState {
       return;
     }
 
+    if (kind === "review") {
+      this.openReview();
+      return;
+    }
+
     if (kind === "browser") {
       this.openTab({ kind, targetId: null, path: null, title: MENU_PANEL_TAB_KINDS[kind].label });
       return;
@@ -278,6 +283,24 @@ export class ConversationPanelState {
 
     this.#activityFocus = taskId === undefined ? undefined : { taskId, nonce: this.#focusSignal };
     this.#captureOpened("activity", source);
+  };
+
+  openReview = () => {
+    const conversationId = this.#options.conversationId();
+
+    if (conversationId === undefined || !this.canAdd("review")) return;
+
+    const opened = this.openTab({
+      kind: "review",
+      title: MENU_PANEL_TAB_KINDS.review.defaultTitle(1),
+    });
+
+    if (!opened) return;
+
+    analytics.capture("agent_review_opened", {
+      conversation_id: conversationId,
+      agent_kind: this.#options.conversationType(),
+    });
   };
 
   openSubagent = ({ taskId, description, source }: SubagentTabRequest) => {
@@ -345,7 +368,7 @@ export class ConversationPanelState {
     const plan = planTabOpen({
       tabs: this.#tabs,
       kind: request.kind,
-      targetId: request.kind === "activity" ? null : request.targetId,
+      targetId: "targetId" in request ? request.targetId : null,
       id,
       lastUsed: this.#lastUsed,
     });

@@ -628,6 +628,13 @@ export const RunGeneration = createJob({
             ),
           );
         yield* codingRuntimeScheduling
+          .scheduleReviewSnapshot(chatId)
+          .pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.logWarning("Failed to schedule the coding review snapshot", { cause, chatId }),
+            ),
+          );
+        yield* codingRuntimeScheduling
           .scheduleCacheSave({
             conversationId: chatId,
             memberId,

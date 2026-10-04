@@ -9,12 +9,14 @@ import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
 import { CLEARED_SANDBOX_LEASES, CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { createJob } from "#lib/jobs/index";
+import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { HarnessSessions } from "#services/harnessSessions";
 
 const IDLE_TIMEOUT_MESSAGE =
   "Stopped after 30 minutes without an agent turn, authorized preview activity, or terminal activity.\n";
 const COMMAND_TIMEOUT_TASK_SUMMARY = "Timed out when the idle sandbox stopped.";
+const REVIEW_SNAPSHOT_TIME_LIMIT = Duration.seconds(20);
 
 const codingSandboxStopDeadline = (
   sandbox: Pick<
@@ -54,6 +56,7 @@ export const StopCodingSandbox = createJob({
     const redis = yield* RedisClientService;
     const runtime = yield* CodingSandboxRuntime;
     const harnessSessions = yield* HarnessSessions;
+    const reviewSnapshots = yield* CodingReviewSnapshots;
 
     const mutex = redis.synchronizedMutex(conversationId);
     const locked = yield* mutex.unsafeLock.pipe(
@@ -190,6 +193,14 @@ export const StopCodingSandbox = createJob({
     });
     yield* markHarnessTasksLost(conversationId);
 
+    yield* reviewSnapshots.capture(conversationId).pipe(
+      Effect.timeout(REVIEW_SNAPSHOT_TIME_LIMIT),
+      logAndIgnoreFailure({
+        label: "Failed to keep the review snapshot of a stopping sandbox",
+        context: { conversationId },
+      }),
+      Effect.withSpan("jobs.stopCodingSandbox.captureReviewSnapshot"),
+    );
     yield* harnessSessions.revokeRecallToken(conversationId).pipe(
       logAndIgnoreFailure({
         label: "Failed to revoke the recall token of a stopping sandbox",

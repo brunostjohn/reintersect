@@ -223,6 +223,7 @@ model Member {
   initiatedCodingCommands                       MemberAgentConversationCodingCommand[]    @relation("CodingCommandInitiatedBy")
   agentTasksInitiated                           MemberAgentConversationTask[]             @relation("AgentTaskInitiatedBy")
   panelTabs                                     MemberAgentConversationPanelTab[]
+  reviewComments                                MemberAgentConversationReviewComment[]
   agentEnvironmentVariables                     AgentEnvironmentVariable[]
   integrationConnections                        IntegrationConnection[]
   installedWorkspaceIntegrations                WorkspaceIntegration[]

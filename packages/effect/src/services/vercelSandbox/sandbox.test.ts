@@ -1,7 +1,7 @@
 import type { Command, Sandbox as SdkSandbox } from "@vercel/sandbox";
 import { describe, expect, it } from "@effect/vitest";
 import { APIError } from "@vercel/sandbox";
-import { Effect, Fiber, Logger, Redacted, Ref } from "effect";
+import { Chunk, Effect, Exit, Fiber, Logger, Redacted, Ref, Stream } from "effect";
 import { beforeEach, vi } from "vitest";
 import { VercelSandboxCommand } from "./command";
 import { LIST_FILES_SCRIPT_PATH } from "./fileListing";
@@ -712,6 +712,67 @@ describe("VercelSandboxCommand", () => {
       expect(logs).toHaveLength(1);
       expect(logs[0]?.level).toBe("WARN");
       expect(logs[0]?.message).toEqual(["Failed to stop a foreground Vercel Sandbox command"]);
+    }),
+  );
+
+  it.effect("follows the command's logs live and stops reading once the reader leaves", () =>
+    Effect.gen(function* () {
+      const reads: AbortSignal[] = [];
+      const sdkCommand = {
+        cmdId: "command",
+        exitCode: null,
+        logs: ({ signal }: { readonly signal: AbortSignal }) => {
+          reads.push(signal);
+
+          return (async function* () {
+            yield { stream: "stdout", data: "one\n" };
+            yield { stream: "stderr", data: "two\n" };
+            await new Promise((_resolve, reject) => {
+              signal.addEventListener("abort", () => reject(new Error("aborted")));
+            });
+          })();
+        },
+      } as unknown as Command;
+      const command = new VercelSandboxCommand(sdkCommand, yield* Ref.make(false));
+
+      const logs = yield* Stream.runCollect(Stream.take(command.followLogs, 2));
+
+      expect(Chunk.toReadonlyArray(logs)).toStrictEqual([
+        { stream: "stdout", data: "one\n" },
+        { stream: "stderr", data: "two\n" },
+      ]);
+      expect(reads.map(({ aborted }) => aborted)).toStrictEqual([true]);
+    }),
+  );
+
+  it.effect("ends with the command and fails when the log read breaks", () =>
+    Effect.gen(function* () {
+      const logsThen = (data: string, failure?: Error) =>
+        (async function* () {
+          for await (const line of [data]) yield { stream: "stdout", data: line };
+
+          if (failure !== undefined) throw failure;
+        })();
+      const exited = {
+        cmdId: "command",
+        exitCode: 0,
+        logs: () => logsThen("done\n"),
+      } as unknown as Command;
+      const broken = {
+        cmdId: "command",
+        exitCode: null,
+        logs: () => logsThen("partial", new APIError(new Response("", { status: 500 }))),
+      } as unknown as Command;
+
+      const ended = yield* Stream.runCollect(
+        new VercelSandboxCommand(exited, yield* Ref.make(false)).followLogs,
+      );
+      const failed = yield* Stream.runCollect(
+        new VercelSandboxCommand(broken, yield* Ref.make(false)).followLogs,
+      ).pipe(Effect.exit);
+
+      expect(Chunk.toReadonlyArray(ended)).toStrictEqual([{ stream: "stdout", data: "done\n" }]);
+      expect(Exit.isFailure(failed)).toBe(true);
     }),
   );
 });

@@ -42,7 +42,7 @@ export interface SubagentTabRequest {
 }
 
 export type OpenTabRequest =
-  | { readonly kind: "activity"; readonly title: string }
+  | { readonly kind: "activity" | "review"; readonly title: string }
   | { readonly kind: ProgrammaticPanelTabKind; readonly targetId: string; readonly title: string }
   | {
       readonly kind: "browser";

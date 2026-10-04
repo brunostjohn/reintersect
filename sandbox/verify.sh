@@ -130,6 +130,7 @@ runtime_scripts_parse() {
     node --check "$RUNTIME_DIR/preview-gateway.mjs" &&
     node --check "$RUNTIME_DIR/preview-preload.mjs" &&
     node --check "$RUNTIME_DIR/preview-warm.mjs" &&
+    node --check "$RUNTIME_DIR/review-program.mjs" &&
     bash -n "$RUNTIME_DIR/list-files.sh" &&
     bash -n "$RUNTIME_DIR/search-files.sh" &&
     bash -n "$RUNTIME_DIR/similar-paths.sh" &&

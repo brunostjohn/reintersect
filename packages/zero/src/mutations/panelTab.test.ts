@@ -376,6 +376,39 @@ describe("[zero.client] panelTab.add for activity surfaces", () => {
   );
 });
 
+const addReviewTab = ({ conversationId, ctx = brunoContext }: AddActivityTabOptions) =>
+  runMutator(panelTabClientMutators.add, {
+    args: { id: createId(), conversationId, kind: "review", title: "Review", position: "a0" },
+    ctx,
+  }).pipe(Effect.exit);
+
+describe("[zero.client] panelTab.add for the review tab", () => {
+  it.effect(
+    "keeps one Review tab for a writer and refuses a reader",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID, permission: "read" });
+
+        expect(yield* addReviewTab({ conversationId })).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* addReviewTab({ conversationId })).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* addReviewTab({ conversationId, ctx: fabiaContext })).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "You can't add tabs to this conversation." }),
+          ),
+        );
+        expect(
+          (yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).map(({ kind, targetId }) => ({
+            kind,
+            targetId,
+          })),
+        ).toStrictEqual([{ kind: "review", targetId: null }]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("[zero.client] panelTab.rename and remove", () => {
   it.effect(
     "changes only the caller's own tab and ignores missing rows",

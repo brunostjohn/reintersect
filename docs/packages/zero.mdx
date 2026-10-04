@@ -44,8 +44,8 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. `queries` is typed as `QueryRegistry<QueryDefinitionTree, DefaultSchema>`, where `QueryDefinitionTree` names each group as `typeof <group>Queries`, so the declaration build emits it by reference instead of hitting TS7056; a new group goes in both. |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `navigate`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`, `browser`), whose backend overrides check a `subagent`, `commandTerminal` or `browser` tab's `targetId` on `add` and `navigate` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
+| `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. `queries` is typed as `QueryRegistry<QueryDefinitionTree, DefaultSchema>`, where `QueryDefinitionTree` names each group as `typeof <group>Queries`; a new group goes in both. |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `navigate`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`, `browser`), whose backend overrides check a `subagent`, `commandTerminal` or `browser` tab's `targetId` on `add` and `navigate` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `reviewComment.ts` owns the per-member unsent Review comments (`add`, `edit`, `remove`) with no server override; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -762,6 +762,15 @@ are personal layout: a share grantee sees only the tabs they opened, never the o
 remove, and reorder only touch rows the caller owns and are silent no-ops otherwise. Tab mutations
 capture no analytics because panel layout is UI state, not a product outcome.
 
+`queries.reviewComments.forConversation({ conversationId })` returns the caller's own
+`memberAgentConversationReviewComment` rows for that conversation, oldest first, behind the same
+`conversation` scalar gate. These are the Review tab's unsent line comments: private to the member
+who wrote them, synced to their other devices, and deleted by the client once the message that
+carries them is sent. `mutators.reviewComment` (`src/mutations/reviewComment.ts`) has no server
+override. `add` needs write access to the conversation, is idempotent on `id`, trims the body, and
+stops at `REVIEW_COMMENT_LIMIT` (100) rows per member and conversation; `edit` and `remove` only
+touch rows the caller owns and are silent no-ops otherwise.
+
 `AddPanelTabArgsSchema` is a union on `kind`. A `terminal` tab needs write access to the
 conversation; `activity`, `subagent`, and `commandTerminal` tabs only need read access, so a
 read-only share can watch the agent's work. `subagent` and `commandTerminal` carry a `targetId` (a
@@ -1374,9 +1383,9 @@ runs deferred effects only after a commit.
 
 ## Build and typecheck
 
-- `build` runs tsdown (browser platform, ESM, dts via tsc). `codegen` is an alias for `build`.
-- `typecheck` and `typecheck:ci` both run `tsc --noEmit -p tsconfig.tests.json` so test files and `src/__test__/` are checked without becoming part of the production composite build.
-- `tsconfig.json` and `tsconfig.build.json` exclude `src/__test__/**` and `*.test.ts`; the `./test` exports intentionally point at source files because they are private workspace test utilities, not browser bundle entrypoints.
+- There is no build step. Every export points at `src`, and every consumer (the apps, the other packages and the mobile app) compiles the source itself. A `dist` build only ever fed nothing, and its declaration emit broke once the `queries` registry outgrew what TypeScript will serialize (TS7056), so it was removed.
+- `typecheck` and `typecheck:ci` both run `tsgo --noEmit -p tsconfig.tests.json` so test files and `src/__test__/` are checked too.
+- `tsconfig.json` excludes `src/__test__/**` and `*.test.ts`; the `./test` exports point at source files because they are private workspace test utilities.
 - Client mutator and ZQL helper behavior tests live in this package next to the implementations. Backend-only server mutator and file-upload helper tests stay in `apps/backend` but consume the shared `@reintersect/zero/test` harness. Svelte client tests live in `packages/zero-svelte`.
 
 ## Product attribution during replay

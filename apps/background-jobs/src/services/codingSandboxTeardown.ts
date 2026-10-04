@@ -89,6 +89,9 @@ export const teardownCodingSandbox = Effect.fn("codingRuntime.teardownSandbox")(
   yield* vercel
     .deleteSandbox(sandbox.value.vercelSandboxName)
     .pipe(Effect.catchTag("VercelSandboxNotFoundError", () => Effect.void));
+  yield* db.memberAgentConversationCodingReviewSnapshot.deleteMany({
+    where: { repository: { sandboxId: sandbox.value.id } },
+  });
   yield* db.memberAgentConversationCodingSandbox.updateMany({
     where: { id: sandbox.value.id },
     data: { state: "Expired", ...CLEARED_SANDBOX_LEASES },

@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { ReviewComment } from "$lib/components/agents/panel/review";
   import type { ComposerAttachment, ComposerAttachments } from "./composerAttachments.svelte";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import AttachmentRail from "./AttachmentRail.svelte";
@@ -81,11 +82,38 @@
     hasAttachments: items.length > 0,
     isReady: items.every((item) => item.status === "uploaded"),
   });
+
+  const reviewComment = (overrides: Partial<ReviewComment>): ReviewComment => ({
+    id: "review-comment",
+    conversationId: "story-conversation",
+    path: "apps/background-jobs/src/ai/compaction/summarize.test.ts",
+    side: "additions",
+    startLine: 10,
+    endLine: 10,
+    excerpt: ['import { ModelProvider } from "@reintersect/database";'],
+    body: "Import this from the browser entry so the test doesn't pull in Prisma.",
+    ...overrides,
+  });
+
+  const reviewComments = [
+    reviewComment({}),
+    reviewComment({
+      id: "review-comment-range",
+      path: "packages/effect/src/ai/adapters/claudeCode/index.ts",
+      startLine: 6,
+      endLine: 9,
+      body: "Keep the medium default when no effort is set.",
+    }),
+  ];
 </script>
 
-{#snippet rail(items: ComposerAttachment[], dropActive = false)}
+{#snippet rail(
+  items: ComposerAttachment[],
+  dropActive = false,
+  reviewComments: ReadonlyArray<ReviewComment> = [],
+)}
   <div class="bg-background border-border/70 w-[28rem] max-w-full rounded-xl border pb-3">
-    <AttachmentRail attachments={railOf(items)} {dropActive} />
+    <AttachmentRail attachments={railOf(items)} {dropActive} {reviewComments} />
   </div>
 {/snippet}
 
@@ -99,4 +127,10 @@
 
 <Story name="Mixed attachments" asChild>
   {@render rail([uploadingVideo, image, failedVideo, pdf, probingVideo])}
+</Story>
+
+<Story name="Review comments" asChild>{@render rail([], false, reviewComments)}</Story>
+
+<Story name="Review comments with files" asChild>
+  {@render rail([image, pdf], false, reviewComments)}
 </Story>

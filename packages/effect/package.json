@@ -12,6 +12,14 @@
       "types": "./src/codingTerminal.ts",
       "default": "./src/codingTerminal.ts"
     },
+    "./codingReview": {
+      "types": "./src/codingReview.ts",
+      "default": "./src/codingReview.ts"
+    },
+    "./codingReviewProgram": {
+      "types": "./src/codingReviewProgram/index.ts",
+      "default": "./src/codingReviewProgram/index.ts"
+    },
     "./previewUrls": {
       "types": "./src/previewUrls.ts",
       "default": "./src/previewUrls.ts"

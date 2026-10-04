@@ -37,6 +37,8 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/test/slackEmulator`
 - `@reintersect/effect/previewUrls`
 - `@reintersect/effect/codingTerminal`
+- `@reintersect/effect/codingReview`
+- `@reintersect/effect/codingReviewProgram`
 - `@reintersect/effect/ai` (the Vercel AI SDK bridge, including the `HarnessAgent` wrapper)
 - `@reintersect/effect/ai/harness` (Claude Code and Codex adapters, pinned bootstraps, failure
   classification; see [Claude Code and Codex harnesses](#claude-code-and-codex-harnesses))
@@ -1230,6 +1232,30 @@ endpoint's `SandboxWakeResponse`. Browser stdin and relay stdout travel as BINAR
 control messages are TEXT. Terminal analytics are `agent_coding_terminal_connected` (relay) and
 `agent_coding_sandbox_woken` (worker, with the closed `AgentCodingWakeFailureReason`), and never
 carry tokens, URLs, commands or terminal output.
+
+The `@reintersect/effect/codingReview` entrypoint is the service-free contract for the Review tab:
+the closed `CodingReviewScope` (`uncommitted`, `unstaged`, `staged`, `branch`, `commit`), the query
+schemas for the review, file and events routes and the patches request (paths must stay inside the
+repository), the `Ready` file list (`CodingReviewFileSummary` per file, with a section `hash`),
+`Unchanged`, `Patches`, `Contents` and `Unavailable` responses, the `CodingReviewEvent` union the
+events stream sends (`Watching`, `Changed`, `Unavailable`), and the patch, file and commit limits.
+`codingReviewPatchBatches` packs files into requests of at most `CODING_REVIEW_PATCH_BATCH_FILES`
+files and `CODING_REVIEW_PATCH_BATCH_MAX_BYTES`; the dashboard and the worker both use it. A
+`Ready` answer carries `storedAt` when it was read from the stored snapshot of a sleeping sandbox
+rather than from the sandbox itself; `CODING_REVIEW_SNAPSHOT_MAX_BYTES` (8 MB) caps the patches one
+repository's snapshot keeps.
+
+`@reintersect/effect/codingReviewProgram` runs the review program that the sandbox image bakes at
+`/opt/reintersect/runtime/review-program.mjs` (`REVIEW_PROGRAM_PATH`): `runReviewProgram` for
+`diff`, `patches` and `file`, `watchReviewProgram` for `watch`, and the Schemas for its answers. The backend's
+review routes and the worker's review snapshots both use it. The program itself lives in
+`sandbox/runtime/`, and how it works is described under "The review program" in
+`docs/apps/backend.mdx`.
+
+`VercelSandboxCommand.followLogs` is a `Stream` of a detached command's output as it is written,
+one `{ stream, data }` entry per chunk the provider delivers. It ends when the command exits and
+stops reading as soon as the consumer's scope closes. `getLogs` still returns the whole output at
+once.
 
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.

@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ComposerSend } from "$lib/components/agents/hooks";
+  import type { ReviewComment } from "$lib/components/agents/panel/review";
   import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { watch } from "runed";
+  import { analytics } from "$lib/analytics";
+  import { useReviewComments, withReviewComments } from "$lib/components/agents/panel/review";
   import QueuePanel from "$lib/components/agents/queue/QueuePanel.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
@@ -28,6 +31,7 @@
   let { core, bottomInset = $bindable(0) }: Props = $props();
 
   const auth = useAuthContext();
+  const reviewComments = useReviewComments();
 
   const conversationId = $derived(core.conversationId);
   const conversationReady = $derived(conversationId === undefined || core.conversationReady);
@@ -99,29 +103,62 @@
 
   const dropActive = $derived(dragDepth > 0);
 
+  const hasSendableContent = () =>
+    getDocStatus(tiptap.editor.state.doc).ready ||
+    attachments.hasAttachments ||
+    (reviewComments?.items.length ?? 0) > 0;
+
+  interface SettleReviewCommentsOptions {
+    readonly comments: ReadonlyArray<ReviewComment>;
+    readonly sent: boolean;
+    readonly conversationId: string;
+  }
+
+  const settleReviewComments = ({
+    comments,
+    sent,
+    conversationId: sentTo,
+  }: SettleReviewCommentsOptions) => {
+    if (comments.length === 0) return;
+    if (!sent) {
+      reviewComments?.restore(comments);
+      return;
+    }
+
+    reviewComments?.discard(comments);
+
+    analytics.capture("agent_review_comments_sent", {
+      conversation_id: sentTo,
+      agent_kind: core.conversationType,
+      comment_count: comments.length,
+    });
+  };
+
   const submitWith = async (
     send: (
       content: ReturnType<typeof trimJsonContent>,
       attachmentOptions?: AttachmentSendOptions,
     ) => Promise<string>,
   ) => {
-    if (!(getDocStatus(tiptap.editor.state.doc).ready || attachments.hasAttachments)) return;
-    if (!attachments.isReady) return;
+    if (!(hasSendableContent() && attachments.isReady)) return;
 
     const content = trimJsonContent(tiptap.getJSON());
     const draftId = conversationId ?? core.session.chat.id;
     const draft = attachments.hasAttachments ? attachments.take() : undefined;
+    const comments = reviewComments?.take() ?? [];
 
     tiptap.clear();
     typing.stopTyping();
 
     const outcome = await send(
-      content,
+      withReviewComments(content, comments),
       draft && {
         userMessageId: draft.userMessageId,
         attachmentIds: draft.items.flatMap((item) => (item.id === undefined ? [] : [item.id])),
       },
     );
+
+    settleReviewComments({ comments, sent: outcome !== "rejected", conversationId: draftId });
 
     if (outcome !== "rejected") return;
 

@@ -95,6 +95,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "BackfillRun",
   "BackfillRunItem",
   "BackfillRunEvent",
+  "MemberAgentConversationCodingReviewSnapshot",
+  "MemberAgentConversationCodingReviewSnapshotFile",
   "account",
   "apikey",
   "twoFactor",
@@ -364,6 +366,10 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   },
   {
     table: "MemberAgentConversationPanelTab",
+    where: `"conversationId" IN (${CONVERSATIONS})`,
+  },
+  {
+    table: "MemberAgentConversationReviewComment",
     where: `"conversationId" IN (${CONVERSATIONS})`,
   },
   {

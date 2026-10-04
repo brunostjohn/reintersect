@@ -2257,6 +2257,79 @@ On phones `TerminalKeyBar` sits under a connected terminal as a toolbar ("Termin
 Tab, a sticky Ctrl, arrows, `^C`, and Paste. It is not rendered while the tab shows an empty or
 waking state.
 
+### Review tab
+
+`ReviewTab.svelte` (in `agents/panel/review/`) is a singleton tab for anyone who can edit the
+conversation. It shows what the agent changed in the conversation's sandbox checkout, modelled on
+the Codex review panel. The scope menu offers Uncommitted, Unstaged, Staged, Committed (a submenu of
+the latest 30 commits on `HEAD`) and Branch, which is the default and compares the working tree,
+untracked files included, with the merge base of `origin/<default branch>`. The toolbar shows the
+totals, `head → base` (or the commit's subject), Refresh and the Files toggle.
+
+`ReviewSession` loads `GET /chat/:id/review` when the tab is first shown and again when it is shown
+after more than four seconds, and only replaces the view with an error when nothing is on screen
+yet. While the tab is shown and a diff is on screen it also holds `GET /chat/:id/review/events`
+open (an `EventSource` in `reviewTransport.ts`) and refreshes quietly when the sandbox reports a
+change: one diff at a time, at most one per second, with changes that arrive meanwhile folded into
+one follow-up. Each refresh sends the `revision` on screen, so an unchanged diff costs no
+transfer. Working tree edits are ignored while a commit or the staged changes are shown; git
+changes are not. The session stops watching when the tab is hidden, when the sandbox answers
+`Unavailable`, or after three dropped connections in a row, and Refresh always works.
+The review route answers with a file list, not a patch. `reviewFilesFromSummaries` hands back the
+previous `ReviewFile` for every file whose `hash` did not change. Patches come from
+`ReviewPatches` (`reviewPatches.svelte.ts`), a cache keyed by repository, scope, commit, path and
+hash: the tab asks for the files `CodeView` has rendered plus the next 12, `codingReviewPatchBatches`
+packs them into `POST /chat/:id/review/patches` requests (two in flight at most), and a live
+update refetches only the files whose hash changed. Binary files, files without line changes and
+files over the per-file limit never need a request. Each new file list drops failed and
+`notStored` entries and asks again for the last window, so a wake or a commit fills them in without
+a scroll; Refresh retries failed entries too. Switching scope, repository or conversation aborts
+the requests still in flight.
+
+`ReviewDiffList.svelte` renders every file through one `@pierre/diffs` `CodeView`, which
+virtualizes the whole review: only the files near the viewport are in the DOM, and inside a long
+file only the lines near the viewport are. It runs container-managed with a slot coordinator, and
+`ReviewItemSlots.svelte` portals the file header (`ReviewFileHeader.svelte`, the `header-custom`
+slot) and the comment cards and forms (annotation slots) into each rendered item, removing them
+again when `CodeView` releases it. A file without its patch yet is a collapsed item whose header
+says why ("Loading…", "Binary file", "Too large to show", "Wake to view", "Couldn't load").
+`reviewItems.ts` turns files into `CodeView` items and bumps an item's `version` only when its
+diff, collapse state or annotation positions change, so unchanged files keep their scroll
+position, expanded context and open comment boxes through a live update. Diffs are unified with
+`line-info` hunk separators, sticky headers, and a `loadDiffFiles` loader that calls
+`GET /chat/:id/review/file` so the "N unmodified lines" chevrons can expand. The file tree is
+virtualized too (`RunesVirtualizer`, fixed 28px rows over `flattenReviewTree`), folds
+single-child folders, filters by path, and floats over the diff below 640px.
+
+When the sandbox is asleep the Branch view still shows the changes: the route answers with the
+snapshot the worker kept when the last turn ended or the sandbox stopped, marked with `storedAt`.
+The tab then shows a notice above the files ("The sandbox is asleep, so this is the branch as it
+was 12 minutes ago") with Wake for people who can edit, keeps commenting available, and turns off
+hunk expansion, because the full files live in the sandbox. A stored diff opens no events stream,
+and the next load after it never sends `known`, so the first read after a wake replaces it with
+the live diff. Whenever a stored diff is on screen and the sandbox row is `Running` or `Expired`, the
+tab reloads, which also covers a wake that lands during the first load and an image release that
+tears the sandbox down. The notice's age ticks every 30 seconds ("just now" under a minute). Other
+scopes show "Sandbox is asleep" with Wake, with the toolbar kept so Branch is one click away, and
+an `Expired` sandbox says the sandbox expired, with no Wake because there is no VM to wake. A wake
+the worker reports as failed (`wakeFailedAt`) re-enables Wake with a toast. `agent_review_comment_added` records `sandbox_asleep` for comments
+written on a stored diff.
+
+Hovering a line number shows the gutter "+" (on touch screens, tapping the line number does the
+same) and opens `ReviewCommentForm` under that line. A saved comment becomes a `ReviewComment` in
+`ReviewComments`, which `Conversation.svelte` provides per conversation. Unsent comments are server
+state: the store reads `queries.reviewComments.forConversation({ conversationId })` and writes
+through `mutators.reviewComment.add`, `edit` and `remove`, so they survive a reload, a sleeping or
+rebuilt sandbox, and follow the member to their other tabs and devices. They are private to the
+member who wrote them. The composer's `AttachmentRail` lists those comments as tiles beside file
+attachments; tapping a tile opens the Review tab at that file. On send, `take()` hides the comments
+without deleting them and `withReviewComments` appends one paragraph per comment (path and line, the
+quoted lines, the comment) to the message. A send that goes out calls `discard()`, which deletes the
+rows; a rejected send calls `restore()`, which shows them again. A comment written on another device
+while the message was sending is not part of that send and stays.
+Analytics are `agent_review_opened`, `agent_review_comment_added` and `agent_review_comments_sent`;
+none of them carry paths, code or comment text.
+
 ### Browser tab
 
 A `browser` tab frames one of the conversation's previews (`queries.ai.codingPreviews`) in an
@@ -2338,6 +2411,11 @@ The handoff comment in that file says when to remove the condition.
 | `agents/panel/activity/taskChunkConnection.ts`, `taskChunkFeed.svelte.ts` | Paging and polling of the task chunk routes. |
 | `agents/panel/terminal/CommandTerminalTab.svelte`, `commandTerminalSession.svelte.ts`, `commandTerminalConnection.ts` | Terminal attached to a running interactive command. |
 | `agents/panel/panelTabOpening.ts`, `tabTitles.ts`, `commandTerminal.ts` | Dedupe, limit, and least recently used replacement for programmatic tabs; tab titles; `canAttachCommandTerminal`. |
+| `agents/panel/review/ReviewTab.svelte`, `reviewSession.svelte.ts`, `reviewTransport.ts` | Review tab layout, loading and refresh, and the review routes. |
+| `agents/panel/review/reviewPatches.svelte.ts` | Patch cache by path and hash, and batched loading of the files near the viewport. |
+| `agents/panel/review/ReviewDiffList.svelte`, `ReviewItemSlots.svelte`, `ReviewFileHeader.svelte`, `reviewItems.ts` | The virtualized `CodeView` of every file, with headers and comment slots portaled into rendered items. |
+| `agents/panel/review/ReviewFileTree.svelte` | The virtualized changed-file tree. |
+| `agents/panel/review/reviewComments.svelte.ts`, `reviewPrompt.ts` | Unsent line comments per conversation, synced through Zero, and the paragraphs they add to a sent message. |
 | `agents/panel/browser/BrowserTab.svelte`, `BrowserAddressBar.svelte`, `BrowserPreviewList.svelte` | Browser tab: the framed preview with its loading bar, the address bar and preview picker, and the list a blank tab starts on. |
 | `agents/panel/browser/previewAddress.ts` | Pure address handling: what a typed address resolves to, the frame URL for a preview and path, tab titles. |
 | `agents/panel/browser/previewNavigator.svelte.ts`, `previewNavigation.ts`, `showPreviewRequests.ts` | `PreviewNavigator` (open a preview in the panel, auto-open on `ShowPreview`), its context, and the reader of settled `ShowPreview` calls. |

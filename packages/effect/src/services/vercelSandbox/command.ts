@@ -1,6 +1,13 @@
 import type { Command } from "@vercel/sandbox";
-import type { VercelSandboxCommandLogs, VercelSandboxCommandResult } from "./types";
-import { Duration, Effect, Ref } from "effect";
+import type { StreamEmit } from "effect";
+import type { VercelSandboxError } from "./errors";
+import type {
+  VercelSandboxCommandLog,
+  VercelSandboxCommandLogs,
+  VercelSandboxCommandResult,
+} from "./types";
+import { Duration, Effect, Ref, Stream } from "effect";
+import { toVercelSandboxError } from "./errors";
 import { vercelSandboxSdkEffect } from "./sdk";
 
 const commandResult = async (
@@ -20,6 +27,32 @@ const commandResult = async (
     stderr,
     stdout,
   };
+};
+
+const followCommandLogs = (
+  command: Command,
+  emit: StreamEmit.EmitOpsPush<VercelSandboxError, VercelSandboxCommandLog>,
+) => {
+  const controller = new AbortController();
+  const follow = async () => {
+    for await (const log of command.logs({ signal: controller.signal })) emit.single(log);
+  };
+
+  follow().then(
+    () => emit.end(),
+    (error: unknown) =>
+      controller.signal.aborted
+        ? emit.end()
+        : emit.fail(
+            toVercelSandboxError({
+              error,
+              operation: "command.followLogs",
+              resourceId: command.cmdId,
+            }),
+          ),
+  );
+
+  return controller;
 };
 
 export class VercelSandboxCommand {
@@ -65,6 +98,15 @@ export class VercelSandboxCommand {
         return { output: `${stdout}${stderr}`, stderr, stdout };
       },
     });
+  }
+
+  get followLogs() {
+    return Stream.asyncPush<VercelSandboxCommandLog, VercelSandboxError>((emit) =>
+      Effect.acquireRelease(
+        Effect.sync(() => followCommandLogs(this.command, emit)),
+        (controller) => Effect.sync(() => controller.abort()),
+      ),
+    );
   }
 
   get stop() {

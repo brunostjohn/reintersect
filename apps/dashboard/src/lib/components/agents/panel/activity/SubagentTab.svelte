@@ -108,13 +108,25 @@
   const measurePinned = (event: Event & { currentTarget: EventTarget & HTMLElement }) => {
     const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
 
+    if (clientHeight === 0) return;
+
     pinned = scrollHeight - scrollTop - clientHeight < STICK_SLACK_PX;
   };
 
-  const followLatest: Attachment<HTMLElement> = (node) => {
-    void segments;
+  const followLatest: Attachment<HTMLElement> = (content) => {
+    const viewport = content.parentElement;
 
-    if (running && pinned) node.scrollTop = node.scrollHeight;
+    if (viewport === null) return;
+
+    const stickToEnd = () => {
+      if (pinned) viewport.scrollTop = viewport.scrollHeight;
+    };
+    const observer = new ResizeObserver(stickToEnd);
+
+    observer.observe(viewport);
+    observer.observe(content);
+
+    return () => observer.disconnect();
   };
 
   usePanelTabFocus({
@@ -174,49 +186,50 @@
         </div>
       {:else}
         <section
-          {@attach followLatest}
           aria-label={m.agents_panel_subagent_transcript_label()}
           aria-busy={running || !feed.loaded}
           class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6"
           onscroll={measurePinned}
           data-subagent-transcript
         >
-          {#each segments as segment (segment.key)}
-            {#if segment.type === "text"}
-              <div class="mt-3 first:mt-4">
-                <AgentMarkdown content={segment.text} />
-              </div>
-            {:else if conversationId !== undefined}
-              {@const reveal = new StepReveal(true)}
-              <div
-                class="mt-4 mb-2 motion-reduce:[&_.animate-chain-step-reveal]:animate-none"
-                data-subagent-steps
-              >
-                <ChainSegmentItems
-                  items={segment.items}
-                  fullParts={segment.fullParts}
-                  chainActive={phase === "running" && !segment.complete}
-                  open
-                  nowMs={clock.nowMs}
-                  {conversationId}
-                  {reveal}
-                  {harness}
-                />
+          <div class="flow-root" {@attach followLatest}>
+            {#each segments as segment (segment.key)}
+              {#if segment.type === "text"}
+                <div class="mt-3 first:mt-4">
+                  <AgentMarkdown content={segment.text} />
+                </div>
+              {:else if conversationId !== undefined}
+                {@const reveal = new StepReveal(true)}
+                <div
+                  class="mt-4 mb-2 motion-reduce:[&_.animate-chain-step-reveal]:animate-none"
+                  data-subagent-steps
+                >
+                  <ChainSegmentItems
+                    items={segment.items}
+                    fullParts={segment.fullParts}
+                    chainActive={phase === "running" && !segment.complete}
+                    open
+                    nowMs={clock.nowMs}
+                    {conversationId}
+                    {reveal}
+                    {harness}
+                  />
+                </div>
+              {/if}
+            {/each}
+
+            {#if failure}
+              <div class="mt-4">
+                <HarnessStepError text={failure} />
               </div>
             {/if}
-          {/each}
 
-          {#if failure}
-            <div class="mt-4">
-              <HarnessStepError text={failure} />
-            </div>
-          {/if}
-
-          {#if feed.loaded && segments.length === 0 && !running && !failure}
-            <p class="text-muted-foreground mt-4 text-[13px]" data-subagent-empty>
-              {m.agents_panel_subagent_empty()}
-            </p>
-          {/if}
+            {#if feed.loaded && segments.length === 0 && !running && !failure}
+              <p class="text-muted-foreground mt-4 text-[13px]" data-subagent-empty>
+                {m.agents_panel_subagent_empty()}
+              </p>
+            {/if}
+          </div>
         </section>
       {/if}
     </div>

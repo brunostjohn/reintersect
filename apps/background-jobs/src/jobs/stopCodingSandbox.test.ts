@@ -2,11 +2,12 @@ import type { AgentCodingSandboxState } from "@reintersect/database";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Exit, Layer, Option, Ref } from "effect";
+import { Duration, Effect, Exit, Fiber, Layer, Option, Ref, TestClock } from "effect";
 import {
   CodingSandboxRuntime,
   CodingSandboxRuntimeError,
 } from "#exports/services/codingSandboxRuntime";
+import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { HarnessSessions } from "#services/harnessSessions";
 import { StopCodingSandbox } from "./stopCodingSandbox";
@@ -17,6 +18,8 @@ interface FixtureOptions {
   readonly renewDuringClaim?: boolean;
   readonly renewTerminalDuringClaim?: boolean;
   readonly failStop?: boolean;
+  readonly failReviewSnapshot?: boolean;
+  readonly hangReviewSnapshot?: boolean;
   readonly state?: AgentCodingSandboxState;
   readonly activeCommands?: ReadonlyArray<{
     readonly id: string;
@@ -43,6 +46,7 @@ const fixture = (options: FixtureOptions = {}) =>
     const taskUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
     const sandboxUpdates = yield* Ref.make<ReadonlyArray<Record<string, unknown>>>([]);
     const revocations = yield* Ref.make<ReadonlyArray<string>>([]);
+    const reviewSnapshots = yield* Ref.make<ReadonlyArray<number>>([]);
 
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
@@ -119,6 +123,7 @@ const fixture = (options: FixtureOptions = {}) =>
           Ref.update(deferrals, (values) => [...values, deadline]),
         scheduleSandboxStop: () => Effect.void,
         scheduleCacheSave: () => Effect.void,
+        scheduleReviewSnapshot: () => Effect.void,
         scheduleCommandWatch: () => Effect.void,
         resumeCommandWatches: () => Effect.void,
         scheduleContinuations: () => Effect.void,
@@ -128,6 +133,16 @@ const fixture = (options: FixtureOptions = {}) =>
         revokeRecallToken: (conversationId: string) =>
           Ref.update(revocations, (values) => [...values, conversationId]),
       } as unknown as HarnessSessions),
+      Layer.succeed(CodingReviewSnapshots, {
+        capture: () =>
+          Effect.gen(function* () {
+            const stopsSoFar = yield* Ref.get(stops);
+
+            yield* Ref.update(reviewSnapshots, (values) => [...values, stopsSoFar]);
+            if (options.failReviewSnapshot) return yield* Effect.die("the sandbox did not answer");
+            if (options.hangReviewSnapshot) return yield* Effect.never;
+          }),
+      } as unknown as CodingReviewSnapshots),
     );
     return {
       row,
@@ -137,6 +152,7 @@ const fixture = (options: FixtureOptions = {}) =>
       taskUpdates,
       sandboxUpdates,
       revocations,
+      reviewSnapshots,
       layer,
     };
   });
@@ -226,6 +242,48 @@ describe("preview-aware sandbox stop", () => {
       expect(Exit.isFailure(exit)).toBe(true);
       expect((yield* Ref.get(test.row)).state).toBe("Stopping");
       expect(yield* Ref.get(test.invalidations)).toBe(1);
+    }),
+  );
+  it.effect("keeps the review snapshot while the sandbox can still answer, then stops it", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer));
+
+      expect(yield* Ref.get(test.reviewSnapshots)).toEqual([0]);
+      expect(yield* Ref.get(test.stops)).toBe(1);
+    }),
+  );
+  it.effect("still stops the sandbox when the review snapshot cannot be taken", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ failReviewSnapshot: true });
+
+      yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer));
+
+      expect(yield* Ref.get(test.stops)).toBe(1);
+      expect((yield* Ref.get(test.row)).state).toBe("Stopped");
+    }),
+  );
+  it.effect("gives up on a review snapshot that hangs and stops the sandbox anyway", () =>
+    Effect.gen(function* () {
+      const test = yield* fixture({ hangReviewSnapshot: true });
+
+      const stopping = yield* StopCodingSandbox.run(
+        { conversationId: "conversation", lifecycleRevision: 1 },
+        Option.none(),
+      ).pipe(Effect.provide(test.layer), Effect.fork);
+
+      yield* TestClock.adjust(Duration.seconds(20));
+      yield* Fiber.join(stopping);
+
+      expect(yield* Ref.get(test.stops)).toBe(1);
+      expect((yield* Ref.get(test.row)).state).toBe("Stopped");
     }),
   );
   it.effect("revokes the harness recall token before the provider stop clears its rules", () =>

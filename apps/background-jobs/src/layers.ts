@@ -63,6 +63,7 @@ import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 import { CodingSandboxRuntimeLive } from "#services/codingSandboxRuntime";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
@@ -176,6 +177,9 @@ const CodingSandboxRuntimeLayer = CodingSandboxRuntimeLive.pipe(
   Layer.provide(VercelSandbox.Default),
 );
 const HarnessSessionsLayer = HarnessSessions.Default.pipe(Layer.provide(PrismaLayer));
+const CodingReviewSnapshotsLayer = CodingReviewSnapshots.Default.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, VercelSandbox.Default)),
+);
 const HarnessSessionBackupLayer = HarnessSessionBackup.Default.pipe(
   Layer.provide(Layer.mergeAll(PrismaLayer, S3Service.Default, VercelSandbox.Default)),
 );
@@ -252,6 +256,7 @@ export const MainLive = Layer.mergeAll(
   CodingWorkspaceSetupLayer,
   GithubCodingLayer,
   CodingWorkspaceLayer,
+  CodingReviewSnapshotsLayer,
   HarnessSessionsLayer,
   HarnessSessionBackupLayer,
   HarnessAdaptersLive,

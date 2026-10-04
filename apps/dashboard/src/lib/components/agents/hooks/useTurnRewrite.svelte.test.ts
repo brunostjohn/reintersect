@@ -1,6 +1,7 @@
 import type { AgentErrorKind, AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { AgentChat } from "$lib/components/agents/live";
 import { agentErrorData } from "@reintersect/database/agentFixtures";
+import { GenericError } from "@reintersect/effect/errors";
 import { Exit } from "effect";
 import { assert, describe, expect, it, vi } from "vitest";
 import { useTurnRewrite } from "./useTurnRewrite.svelte";
@@ -232,7 +233,7 @@ describe("useTurnRewrite", () => {
     const { cleanup, inputs, rewrite } = createRewrite([], { regenerateSupported: false });
 
     mocks.resetAgentSession.mockResolvedValueOnce(
-      Exit.fail(new Error("A reply is still running.")),
+      Exit.fail(new GenericError({ message: "A reply is still running." })),
     );
 
     await rewrite.retryReply(

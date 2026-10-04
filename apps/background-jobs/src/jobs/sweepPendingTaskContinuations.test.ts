@@ -24,6 +24,7 @@ const sweepFixture = (conversationIds: ReadonlyArray<string>) => {
       scheduleCommandWatch: () => Effect.void,
       scheduleSandboxStop: () => Effect.void,
       scheduleCacheSave: () => Effect.void,
+      scheduleReviewSnapshot: () => Effect.void,
       resumeCommandWatches: () => Effect.void,
       scheduleContinuations: (conversationId: string) =>
         Effect.sync(() => {

@@ -33,6 +33,7 @@
     PaneMotion,
     paneGroupContentWidth,
   } from "$lib/components/agents/panel/paneMotion.svelte";
+  import { provideReviewComments } from "$lib/components/agents/panel/review";
   import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
   import { useAgentHarnessesFlag, useTitle } from "$lib/hooks";
   import { PANEL_MAX_PERCENT, PANEL_MIN_PERCENT } from "$lib/preferences";
@@ -97,6 +98,11 @@
     isPhone: () => isPhone.current,
   });
   const paneMotion = new PaneMotion();
+
+  provideReviewComments({
+    conversationId: () => core.conversationId,
+    onReveal: () => panel.openReview(),
+  });
 
   provideActivityNavigator(
     new ActivityNavigator({

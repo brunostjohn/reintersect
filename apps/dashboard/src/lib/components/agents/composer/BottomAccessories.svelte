@@ -12,6 +12,7 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
   import { useClientTools, useModelProviderGate } from "$lib/components/agents/hooks";
+  import { useReviewComments } from "$lib/components/agents/panel/review";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { cmdOrCtrl } from "$lib/hooks/isMac.svelte";
   import { useAgentHarnessesFlag } from "$lib/hooks/useAgentHarnessesFlag.svelte";
@@ -53,6 +54,11 @@
     disablePromptSubmit = false,
   }: Props = $props();
 
+  const reviewComments = useReviewComments();
+
+  const hasDraftAttachments = $derived(
+    attachments.hasAttachments || (reviewComments?.items.length ?? 0) > 0,
+  );
   const chatId = $derived(core.conversationId);
   const modelVendor = $derived(core.modelVendor);
   const agent = $derived(core.conversationType);
@@ -117,7 +123,7 @@
       isStopping: core.generation.isStopping,
       isCompacting: core.isCompacting,
       hasPrompt: !tiptap.isBlank,
-      hasAttachments: attachments.hasAttachments,
+      hasAttachments: hasDraftAttachments,
     }),
   );
 
@@ -198,7 +204,13 @@
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="flex flex-col pt-1" onpointerdown={focusPromptFromChrome}>
-      <AttachmentRail {attachments} {dropActive} />
+      <AttachmentRail
+        {attachments}
+        {dropActive}
+        reviewComments={reviewComments?.items}
+        onOpenReviewComment={reviewComments?.reveal}
+        onRemoveReviewComment={reviewComments?.remove}
+      />
       {#if editorReady}
         <Tiptap
           controller={tiptap}
@@ -230,7 +242,7 @@
             title={sendTitle}
             disabled={action === "stopping" ||
               ((action === "send" || action === "queue") &&
-                ((!attachments.hasAttachments && tiptap.isBlank) || disablePromptSubmit))}
+                ((!hasDraftAttachments && tiptap.isBlank) || disablePromptSubmit))}
             onclick={handleAction}
             class="size-9 shrink-0 rounded-full"
           >

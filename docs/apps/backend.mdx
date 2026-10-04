@@ -505,6 +505,105 @@ row to `Provisioning` with a compare-and-set, clears `wakeFailedAt`, and enqueue
 `wake-coding-sandbox` attempt. A failed enqueue reverts the row to `Stopped` with `wakeFailedAt`.
 `Running` and `Provisioning` rows answer their state; other states fail with `GenericError`.
 
+## Coding review routes
+
+`GET /chat/:id/review`, `POST /chat/:id/review/patches`, `GET /chat/:id/review/file` and
+`GET /chat/:id/review/events` (chat HttpApi group, paid) back the dashboard's Review tab. They live in
+`src/routes/chatCodingReview.ts` (review, patches and file), `chatCodingReviewEvents.ts` (the event
+stream), `chatCodingReviewStored.ts` (stored snapshot reads) and `chatCodingReviewWorkspace.ts`
+(access, repository choice and the program runner they share). All of them require
+write access to the conversation, pick the requested repository (or the first one opened) from the
+conversation's sandbox, and answer `Unavailable` instead of failing when there is nothing to read.
+They never resume a sandbox and never renew a lease: a `Stopped` row or a sandbox the provider no
+longer has reads as `sandboxNotRunning`, so an open Review tab does not keep a sandbox awake.
+
+The review is split in two so a large diff never travels or renders in one piece. `GET /review`
+answers with a file list: per file its path, previous path, status, binary flag, line counts, byte
+size and a `hash` of its patch section, but no patch text. `POST /review/patches` takes up to
+`CODING_REVIEW_PATCH_BATCH_FILES` (50) files (path, plus the previous path of a rename so git still
+pairs the rename) and answers each with `ready` and its patch, `tooLarge` (over
+`CODING_REVIEW_FILE_PATCH_MAX_BYTES`), `missing` (no longer in the diff) or `notStored`. The client
+asks only for files near the viewport and caches patches by path and hash, so a refresh after an
+edit refetches only the files whose hash changed.
+
+While the sandbox row is not `Running` (asleep, stopping or waking, but not `Expired`), a `branch`
+review answers from the repository's `MemberAgentConversationCodingReviewSnapshot` instead: the
+same `Ready` shape built from its `MemberAgentConversationCodingReviewSnapshotFile` rows, with
+`storedAt` set to when the worker captured it, and never `Unchanged`, so a client holding a live
+diff with the same revision still learns the sandbox went to sleep. Stored patches come from the
+same rows; a file the snapshot kept without its patch answers `notStored` (or `tooLarge`). Other
+scopes, file reads and the events stream answer `sandboxNotRunning` as before, and a repository
+without a snapshot does too. The worker writes those rows; see "Review snapshots" in
+`docs/apps/background-jobs.mdx`.
+
+#### The review program
+
+All three routes talk to one Node program that runs inside the sandbox:
+`/opt/reintersect/runtime/review-program.mjs`, baked into the sandbox image from
+`sandbox/runtime/review-program.mjs` like the other runtime scripts. The runner and the Schemas for
+its answers live in `@reintersect/effect/codingReviewProgram` so the backend and the worker share
+them. The program has no dependencies, takes one JSON argument, and answers in JSON; nothing is
+assembled into a shell string and nothing is parsed out of free text.
+
+- `diff` resolves the head ref, the base ref and the last 30 commits, then lists the files of a
+  scope with the summary and section hash described above (at most `CODING_REVIEW_FILE_LIMIT`).
+  The merge base comes from `origin/<default branch>`, falling back to the repository's recorded
+  `baseSha` when the shallow clone cannot find one. Scopes that include untracked files copy the
+  index to a scratch `GIT_INDEX_FILE`, run `git add --intent-to-add --ignore-removal` over the
+  whole tree (git lists the files itself, so a file that vanishes mid-run cannot drop the rest, and
+  the cost stays linear), take back out any repository nested in the checkout, then diff against
+  the working tree. Git before 2.53 refuses that add when a nested repository has no commit yet (a
+  bare `git init` in a subfolder), so a failed add is retried with every nested repository excluded
+  by pathspec. The real index is never written and no file contents are written to the object
+  store. Git reports a file swapped for a symlink (or back) as a deletion and an addition of the
+  same path; the program lists it once, as `modified`, with both sections joined and hashed
+  together. The answer carries a `revision` (a hash of everything in it); a caller that sends the
+  revision it already holds as `known` gets `Unchanged` back instead of the list. The patch it
+  lists from stops at `CODING_REVIEW_SOURCE_MAX_BYTES` and drops the partial last file, which sets
+  `truncated`. When git itself fails or times out the program exits non-zero and the route fails,
+  so a broken read never shows up as an empty diff.
+- `patches` runs the same diff limited to the requested paths (literal pathspecs) and returns each
+  file's section with the same hash `diff` listed, so a caller can tell a patch that changed in
+  between. Only the requested paths go into the scratch index. Files sent with a `previousPath`
+  are read with rename detection (both paths in the pathspec); the rest are read with
+  `--no-renames`, so a batch never pairs an addition and a deletion that the full listing left
+  apart (it does that past git's `diff.renameLimit`). Output stops at twice
+  `CODING_REVIEW_PATCH_BATCH_MAX_BYTES`; a file cut by that reads as `missing`.
+- `file` returns both sides of one file for hunk expansion, capped at
+  `CODING_REVIEW_FILE_MAX_BYTES`. A path whose directory resolves outside the repository, through
+  `..` or through a symlinked directory, reads as absent, and a symlink reads as its target path,
+  the way git stores it.
+- `watch` reports changes as they happen, one JSON line each. It holds one inotify watch per
+  directory that git does not ignore (never `node_modules` or build output), plus the git
+  directory's `HEAD`, `index` and reflog for commits, checkouts and staging. Events are coalesced
+  for 200 ms (1 s at most under constant churn), paths git ignores are dropped with one
+  `git check-ignore` per batch, and new or replaced directories are picked up as they appear. It
+  runs at a lower CPU priority than the agent, allows four watchers per sandbox (`Busy` beyond
+  that), stops itself after 30 minutes, and sends `Alive` every 20 seconds. It also sends `Alive`
+  one and three seconds after it starts: the provider delivers output written before the reader
+  attached only once more output arrives, so without that nudge the first lines sit unread until
+  the next change.
+
+Every git child runs with `GIT_OPTIONAL_LOCKS=0` and a 20 second limit, and git arguments are passed
+as an array, so a commit or path can never be read as an option.
+
+Because the program ships in the image, nothing is written into the sandbox at runtime, and boot's
+`chattr -R +i` over `/opt/reintersect` keeps the agent from editing or deleting it. A change to the
+program therefore needs a sandbox image release, and the backend and worker that call it need an
+image that has it: a sandbox on an older image answers every review request as a failure until it
+is rebuilt on the new image. Its tests run the committed file against real git in
+`apps/background-jobs/src/services/codingReviewProgramRuntime.test.ts`. Treat its output as
+untrusted anyway: it reads a repository the agent controls, including that repository's git
+configuration.
+
+`GET /chat/:id/review/events` is a server-sent event stream. It starts `watch` as a foreground
+command, so the watcher is stopped when the reader disconnects, follows its output with
+`VercelSandboxCommand.followLogs`, and relays `Watching`, `Changed` and a final `Unavailable`
+(`noRepository`, `sandboxNotRunning` or `busy`). The stream simply ends when the watcher expires,
+goes quiet for 60 seconds, or the provider fails; the dashboard reconnects.
+
+The request, response and event schemas live in `@reintersect/effect/codingReview`.
+
 ## Claude Code and Codex routes
 
 The backend owns three things for [Claude Code and Codex agents](/architecture/ai#claude-code-and-codex-agents):

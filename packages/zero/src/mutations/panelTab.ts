@@ -28,6 +28,7 @@ const PanelTabPlacementFields = {
 export const AddPanelTabArgsSchema = Schema.Union(
   Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("terminal") }),
   Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("activity") }),
+  Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("review") }),
   Schema.Struct({
     ...PanelTabPlacementFields,
     kind: Schema.Literal("commandTerminal"),
@@ -100,6 +101,7 @@ const panelTabPath = (args: AddPanelTabArgs) =>
 const panelTabConversationAccess = (kind: AddPanelTabArgs["kind"]) =>
   Match.value(kind).pipe(
     Match.when("terminal", () => writableAgentConversationById),
+    Match.when("review", () => writableAgentConversationById),
     Match.orElse(() => accessibleAgentConversationById),
   );
 
@@ -110,11 +112,13 @@ interface PanelTabIdentity {
   readonly targetId: string | null;
 }
 
+const SINGLETON_KINDS: ReadonlySet<string> = new Set(["activity", "review"]);
+
 const isAlreadyOpen = (
   tabs: ReadonlyArray<PanelTabIdentity>,
   { kind, targetId }: PanelTabIdentity,
 ) =>
-  kind === "activity"
+  SINGLETON_KINDS.has(kind)
     ? tabs.some((tab) => tab.kind === kind)
     : targetId !== null && tabs.some((tab) => tab.kind === kind && tab.targetId === targetId);
 

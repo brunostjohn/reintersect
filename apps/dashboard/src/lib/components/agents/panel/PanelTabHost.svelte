@@ -6,6 +6,7 @@
   import { cn } from "@reintersect/ui";
   import { ActivityTab, SubagentTab } from "./activity";
   import { BrowserTab } from "./browser";
+  import { ReviewTab } from "./review";
   import { CommandTerminalTab, TerminalTab } from "./terminal";
   import { panelIdFor, tabIdFor } from "./types.ts";
 
@@ -50,6 +51,15 @@
       <ActivityTab
         {panel}
         conversationType={panel.conversationType}
+        {active}
+        focusSignal={panel.focusSignal}
+        claimFocus={() => panel.claimFocus(tab.id)}
+      />
+    {:else if tab.kind === "review"}
+      <ReviewTab
+        conversationId={tab.conversationId ?? core.conversationId}
+        conversationType={panel.conversationType}
+        canWrite={core.canWrite}
         {active}
         focusSignal={panel.focusSignal}
         claimFocus={() => panel.claimFocus(tab.id)}

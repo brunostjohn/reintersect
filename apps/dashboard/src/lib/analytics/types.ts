@@ -1,4 +1,5 @@
 import type { ConversationType } from "@reintersect/database/browser";
+import type { CodingReviewScope } from "@reintersect/effect/codingReview";
 import type {
   ConnectorResourceProviderValue,
   NotificationAnalyticsType,
@@ -898,6 +899,23 @@ export interface FrontendAnalyticsEventProperties {
     agent_kind: ConversationType;
     activity_surface: AgentActivitySurface;
     source: AgentActivitySource;
+  };
+  agent_review_opened: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+  };
+  agent_review_comment_added: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    review_scope: CodingReviewScope;
+    line_side: "additions" | "deletions";
+    line_count: number;
+    sandbox_asleep: boolean;
+  };
+  agent_review_comments_sent: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    comment_count: number;
   };
   agent_preview_tab_opened: {
     conversation_id: string;

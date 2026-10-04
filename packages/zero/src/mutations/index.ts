@@ -171,6 +171,13 @@ import {
 } from "#mutations/post";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
+import {
+  REVIEW_COMMENT_BODY_MAX_LENGTH,
+  REVIEW_COMMENT_EXCERPT_LINE_MAX_LENGTH,
+  REVIEW_COMMENT_EXCERPT_MAX_LINES,
+  REVIEW_COMMENT_LIMIT,
+  reviewCommentClientMutators,
+} from "#mutations/reviewComment";
 import { searchesClientMutators } from "#mutations/searches";
 import {
   ConfirmSlackCirclesArgsSchema,
@@ -260,6 +267,7 @@ const __clientMutators = {
   panelTab: panelTabClientMutators,
   post: postClientMutators,
   postDraft: postDraftClientMutators,
+  reviewComment: reviewCommentClientMutators,
   postReaction: postReactionClientMutators,
   poll: pollClientMutators,
   searches: searchesClientMutators,
@@ -406,6 +414,10 @@ export {
   postReactionClientMutators,
   provenBotFeed,
   provenInactive,
+  REVIEW_COMMENT_BODY_MAX_LENGTH,
+  REVIEW_COMMENT_EXCERPT_LINE_MAX_LENGTH,
+  REVIEW_COMMENT_EXCERPT_MAX_LINES,
+  REVIEW_COMMENT_LIMIT,
   type ReimportedConnectorLink,
   RejectClientToolArgsSchema,
   RemoveDecisionArgsSchema,
@@ -426,6 +438,7 @@ export {
   requireWorkspaceAdmin,
   resolveAppendPosition,
   resolveBetweenPosition,
+  reviewCommentClientMutators,
   SETUP_ITEM_SLUGS,
   SendQueuedMessageNowArgsSchema,
   SetConnectorCommentBackArgsSchema,

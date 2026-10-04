@@ -60,6 +60,7 @@ const tabRow = (id: string, overrides: Partial<PanelTabRow> = {}) =>
 const setup = (
   conversationType: ConversationType = "claudeCode",
   activityEnabled: boolean = AGENT_CAPABILITIES[conversationType].activity,
+  canWrite = false,
 ) => {
   const panels: ConversationPanelState[] = [];
   const destroy = $effect.root(() => {
@@ -68,7 +69,7 @@ const setup = (
         conversationId: () => CONVERSATION_ID,
         conversationType: () => conversationType,
         activityEnabled: () => activityEnabled,
-        canWrite: () => false,
+        canWrite: () => canWrite,
       }),
     );
   });
@@ -146,6 +147,49 @@ describe("ConversationPanelState.openCommandTerminal", () => {
   });
 });
 
+describe("ConversationPanelState.openReview", () => {
+  it("opens one Review tab for someone who can edit and records it", () => {
+    const { panel, destroy } = setup("codex", false, true);
+
+    panel.addTab("review");
+
+    expect(addCalls()).toStrictEqual([
+      expect.objectContaining({
+        conversationId: CONVERSATION_ID,
+        kind: "review",
+        title: "Review",
+      }),
+    ]);
+    expect(analytics.capture).toHaveBeenCalledWith("agent_review_opened", {
+      conversation_id: CONVERSATION_ID,
+      agent_kind: "codex",
+    });
+    expect(panel.sidePanelOpen).toBe(true);
+    destroy();
+  });
+
+  it("reveals the Review tab that is already open instead of adding another", () => {
+    zero.rows = [tabRow("1"), tabRow("2", { kind: "review", title: "Review" })];
+    const { panel, destroy } = setup("claudeCode", true, true);
+
+    panel.openReview();
+
+    expect(addCalls()).toStrictEqual([]);
+    expect(panel.activeTabId).toBe("2");
+    destroy();
+  });
+
+  it("keeps readers out of Review", () => {
+    const { panel, destroy } = setup();
+
+    panel.openReview();
+
+    expect(addCalls()).toStrictEqual([]);
+    expect(analytics.capture).not.toHaveBeenCalled();
+    destroy();
+  });
+});
+
 describe("ConversationPanelState activity surfaces", () => {
   it("opens one Activity tab for a reader, focuses it after that and records where it came from", () => {
     const { panel, destroy } = setup();
@@ -153,6 +197,7 @@ describe("ConversationPanelState activity surfaces", () => {
     expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual([
       "terminal",
       "activity",
+      "review",
       "browser",
     ]);
     expect(panel.canAdd("activity")).toBe(true);
@@ -225,6 +270,7 @@ describe("ConversationPanelState activity surfaces", () => {
     expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual([
       "terminal",
       "activity",
+      "review",
       "browser",
     ]);
     expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1", "2", "3"]);
@@ -235,7 +281,11 @@ describe("ConversationPanelState activity surfaces", () => {
     zero.rows = [tabRow("1"), tabRow("2", { kind: "activity", title: "Activity" })];
     const { panel, destroy } = setup("reintersect", false);
 
-    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal", "browser"]);
+    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual([
+      "terminal",
+      "review",
+      "browser",
+    ]);
     expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
 
     panel.openActivity({ source: "transcript", taskId: "task-lint" });
@@ -409,7 +459,11 @@ describe("ConversationPanelState browser tabs", () => {
     zero.rows = [tabRow("1"), browserRow("2", "preview-1")];
     const { panel, destroy } = setup();
 
-    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual(["terminal", "activity"]);
+    expect(panel.menuKinds.map(({ kind }) => kind)).toStrictEqual([
+      "terminal",
+      "activity",
+      "review",
+    ]);
     expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
     destroy();
   });

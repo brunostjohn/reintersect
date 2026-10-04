@@ -62,6 +62,11 @@ export interface VercelSandboxCommandLogs {
   readonly stdout: string;
 }
 
+export interface VercelSandboxCommandLog {
+  readonly stream: "stdout" | "stderr";
+  readonly data: string;
+}
+
 export interface VercelSandboxFileInfo {
   readonly isDirectory: boolean;
   readonly isSymbolicLink: boolean;

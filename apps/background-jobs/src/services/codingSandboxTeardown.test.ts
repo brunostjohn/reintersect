@@ -47,6 +47,7 @@ const teardownFixture = (options: TeardownFixtureOptions = {}) => {
   const deletions: Array<string> = [];
   const deletedBackups: Array<string> = [];
   const harnessSessionDeletes: Array<Record<string, unknown>> = [];
+  const reviewSnapshotDeletes: Array<Record<string, unknown>> = [];
   const revocations: Array<string> = [];
   const harnessBackupKey =
     options.harnessBackupKey === undefined ? HARNESS_BACKUP_KEY : options.harnessBackupKey;
@@ -73,6 +74,14 @@ const teardownFixture = (options: TeardownFixtureOptions = {}) => {
         },
       },
       memberAgentConversationCodingPreview: { updateMany: () => Effect.succeed({ count: 0 }) },
+      memberAgentConversationCodingReviewSnapshot: {
+        deleteMany: (request: Record<string, unknown>) =>
+          Effect.sync(() => {
+            reviewSnapshotDeletes.push(request);
+
+            return { count: 1 };
+          }),
+      },
       memberAgentConversationCodingCommand: {
         findMany: () => Effect.succeed(options.activeCommands ?? []),
         findUniqueOrThrow: () => Effect.succeed({ firstDiagnostic: null, task: null }),
@@ -174,6 +183,7 @@ const teardownFixture = (options: TeardownFixtureOptions = {}) => {
     deletions,
     harnessSessionDeletes,
     layer,
+    reviewSnapshotDeletes,
     revocations,
     sandboxUpdates,
     stops,
@@ -223,6 +233,9 @@ describe("teardownCodingSandbox", () => {
       expect(fixture.revocations).toStrictEqual(["conversation-1"]);
       expect(fixture.stops).toStrictEqual(["vercel-1"]);
       expect(fixture.deletions).toStrictEqual(["vercel-1"]);
+      expect(fixture.reviewSnapshotDeletes).toStrictEqual([
+        { where: { repository: { sandboxId: "sandbox-row" } } },
+      ]);
       expect(fixture.sandboxUpdates).toStrictEqual([
         {
           where: { id: "sandbox-row" },

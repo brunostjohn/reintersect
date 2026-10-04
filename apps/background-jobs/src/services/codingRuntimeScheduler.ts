@@ -95,6 +95,25 @@ export const CodingRuntimeSchedulerLive = Layer.effect(
           backoff: { type: "exponential", delay: 1000 },
         });
       }),
+      scheduleReviewSnapshot: Effect.fn("codingRuntime.scheduleReviewSnapshot")(function* (
+        conversationId: string,
+      ) {
+        const db = yield* PrismaService;
+
+        const now = yield* Clock.currentTimeMillis;
+        const sandbox = yield* db.memberAgentConversationCodingSandbox
+          .findFirst({ where: { conversationId, state: "Running" }, select: { id: true } })
+          .pipe(Effect.map(Option.fromNullable));
+
+        if (Option.isNone(sandbox)) return;
+
+        yield* schedule("capture-coding-review-snapshot", {
+          payload: { conversationId },
+          idempotencyKey: `${conversationId}-${now}`,
+          attempts: 2,
+          backoff: { type: "exponential", delay: 1000 },
+        });
+      }),
       scheduleCacheSave: Effect.fn("codingRuntime.scheduleCacheSave")(function* (options) {
         const now = yield* Clock.currentTimeMillis;
         const delay = Duration.toMillis(CODING_CACHE_SAVE_DELAY);

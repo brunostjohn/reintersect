@@ -235,6 +235,28 @@ constraint and index names use explicit `PanelTab_*` maps for the same 63-byte r
 reload. There is no separate terminal cap column: `previewMaxUntil` is already the runtime-session
 cap and doubles as the hard limit on how long a terminal can keep the sandbox awake.
 
+`MemberAgentConversationReviewComment` stores a member's unsent Review tab comments for a
+conversation: the file `path`, the diff `side` (`AgentReviewCommentSide`: `additions` or
+`deletions`), the `startLine` to `endLine` range, the quoted lines as `excerpt`, and the `body`. Rows
+are private to `memberId`, cascade with the member and the conversation, and are deleted once the
+message that carries them is sent. They live in Postgres rather than in the sandbox or the browser so
+a comment outlives a sleeping, expired or rebuilt sandbox and reaches the member's other devices.
+Constraint and index names use explicit `ReviewComment_*` maps for the 63-byte limit.
+
+`MemberAgentConversationCodingReviewSnapshot` keeps the last branch diff of one coding repository
+(unique on `repositoryId`, cascading with the repository row) so the Review tab can show it while
+the sandbox sleeps: `head`, `base`, `commits` (JSON array of `{ sha, shortSha, subject }`, decoded
+with `CodingReviewCommit` on read), `truncated`, `revision` and `capturedAt`. Its files are
+`MemberAgentConversationCodingReviewSnapshotFile` rows, one per changed file and unique on
+`(snapshotId, path)`: the summary (`previousPath`, `status` as `AgentCodingReviewFileStatus`,
+`binary`, `additions`, `deletions`, `lines`, `bytes`), the patch section's `hash`, and `patch`, which
+is null when the file is binary or has no line changes, was too large or past the repository's
+budget, or changed while the worker was reading it. One row per file lets the
+worker rewrite only the files whose hash changed and lets the backend serve patches a batch at a
+time. The worker writes both tables and the backend reads them; both are excluded from the Zero
+schema so patches never reach clients through sync. Names use `CodingReviewSnapshot_*` and
+`CodingReviewSnapshotFile_*` maps.
+
 `MemberAgentConversationAssistantMessage` uses `(conversationId, createdAt DESC, id ASC)` for latest-
 message lookups, replacing the conversation-only index. Prisma records the key directions but cannot
 represent PostgreSQL `NULLS FIRST` or `NULLS LAST`; migration

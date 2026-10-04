@@ -18,6 +18,8 @@ import {
 const PrismaLayer = Layer.succeed(PrismaService, {
   memberAgentConversationCodingSandbox: {
     findUnique: () => Effect.succeed({ lifecycleRevision: 7 }),
+    findFirst: ({ where }: { where: { conversationId: string } }) =>
+      Effect.succeed(where.conversationId === "conversation-asleep" ? null : { id: "sandbox-1" }),
   },
 } as unknown as PrismaService);
 const Dependencies = Layer.merge(BackgroundJobsTestLayer, PrismaLayer);
@@ -150,6 +152,25 @@ describe("CodingRuntimeScheduler", () => {
             attempts: 3,
             backoff: { type: "exponential", delay: 1000 },
           },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("captures the review snapshot after a turn only while the sandbox runs", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* CodingRuntimeScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleReviewSnapshot("conversation-1");
+      yield* scheduler.scheduleReviewSnapshot("conversation-asleep");
+
+      expect(yield* jobs.getScheduledJobs).toStrictEqual([
+        {
+          jobId: "capture-coding-review-snapshot",
+          payload: { conversationId: "conversation-1" },
+          idempotencyKey: "conversation-1-0",
+          options: { attempts: 2, backoff: { type: "exponential", delay: 1000 } },
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),

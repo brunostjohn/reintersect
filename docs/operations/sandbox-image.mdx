@@ -145,6 +145,7 @@ template literals.
 | `/opt/reintersect/runtime/list-files.sh` | every `ListFiles` and `listFiles` call | a fixed path in `packages/effect` |
 | `/opt/reintersect/runtime/search-files.sh` | every `SearchFiles` call | a fixed path in the worker |
 | `/opt/reintersect/runtime/similar-paths.sh` | the "did you mean" suggestions on a missing path | a fixed path in the worker |
+| `/opt/reintersect/runtime/review-program.mjs` | the Review tab: branch and scope diffs, file contents for hunk expansion, the live file watcher, and the worker's review snapshots | `REVIEW_PROGRAM_PATH` in `@reintersect/effect/codingReviewProgram` |
 | `/opt/reintersect/runtime/attachments-config` | copied to the attachment credential directory at build time | `AWS_CONFIG_FILE` on the Mountpoint process |
 
 The three shell scripts were generated as argv on every call before they were baked: the listing

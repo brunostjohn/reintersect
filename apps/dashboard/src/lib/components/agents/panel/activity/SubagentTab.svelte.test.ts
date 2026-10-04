@@ -336,6 +336,43 @@ describe("SubagentTab", () => {
     expect(afterTurn.follow).toHaveBeenLastCalledWith(false);
   });
 
+  it("opens a finished transcript at its end and keeps following until the reader scrolls up", async () => {
+    const observed: Array<() => void> = [];
+
+    class RecordingResizeObserver {
+      constructor(callback: () => void) {
+        observed.push(callback);
+      }
+
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    }
+
+    vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+    renderSubagent({ task: subagent({ state: "Completed", summary: "Done" }), turnLive: false });
+    await tick();
+
+    const transcript = document.querySelector<HTMLElement>("[data-subagent-transcript]");
+
+    if (transcript === null) throw new Error("transcript missing");
+
+    Object.defineProperty(transcript, "scrollHeight", { configurable: true, value: 1200 });
+    Object.defineProperty(transcript, "clientHeight", { configurable: true, value: 300 });
+
+    for (const callback of observed) callback();
+
+    expect(transcript.scrollTop).toBe(1200);
+
+    transcript.scrollTop = 100;
+    await fireEvent.scroll(transcript);
+    Object.defineProperty(transcript, "scrollHeight", { configurable: true, value: 1600 });
+
+    for (const callback of observed) callback();
+
+    expect(transcript.scrollTop).toBe(100);
+  });
+
   it("says nothing was recorded for a finished subagent with no steps", () => {
     renderSubagent({
       task: subagent({ state: "Completed", finishedAt: NOW }),

@@ -15,10 +15,12 @@ describe("panel tab kinds", () => {
     expect(MENU_PANEL_TAB_KIND_LIST.map(({ kind }) => kind)).toStrictEqual([
       "terminal",
       "activity",
+      "review",
       "browser",
     ]);
     expect(MENU_PANEL_TAB_KIND_LIST.map(({ shortcut }) => shortcut)).toStrictEqual([
       { ctrl: true, shift: true, keys: "`" },
+      undefined,
       undefined,
       undefined,
     ]);
@@ -43,6 +45,16 @@ describe("panel tab kinds", () => {
     expect(MENU_PANEL_TAB_KINDS.activity.defaultTitle(2)).toBe("Activity");
   });
 
+  it("keeps a single Review tab for people who can edit, whatever the agent", () => {
+    expect(MENU_PANEL_TAB_KINDS.review).toMatchObject({
+      label: "Review",
+      requiresWrite: true,
+      allowsMany: false,
+    });
+    expect(MENU_PANEL_TAB_KINDS.review.capability).toBeUndefined();
+    expect(MENU_PANEL_TAB_KINDS.review.defaultTitle(3)).toBe("Review");
+  });
+
   it("keeps programmatic kinds out of the New tab menu while still rendering them", () => {
     const menuKinds = new Set<string>(MENU_PANEL_TAB_KIND_LIST.map(({ kind }) => kind));
 
@@ -62,8 +74,8 @@ describe("panel tab kinds", () => {
     expect(isPanelTabKind("commandTerminal")).toBe(true);
     expect(isPanelTabKind("activity")).toBe(true);
     expect(isPanelTabKind("subagent")).toBe(true);
+    expect(isPanelTabKind("review")).toBe(true);
     expect(isPanelTabKind("browser")).toBe(true);
-    expect(isPanelTabKind("review")).toBe(false);
   });
 
   it("offers Activity and subagent tabs to every agent that reports tasks", () => {
@@ -71,11 +83,11 @@ describe("panel tab kinds", () => {
       Object.keys(PANEL_TAB_KINDS).filter((kind) =>
         panelTabKindAvailable(kind as keyof typeof PANEL_TAB_KINDS, capabilities),
       );
-    const everyKind = ["terminal", "activity", "browser", "commandTerminal", "subagent"];
+    const everyKind = ["terminal", "activity", "review", "browser", "commandTerminal", "subagent"];
 
     expect(available({ ...AGENT_CAPABILITIES.codex, browser: true })).toStrictEqual(everyKind);
     expect(available({ ...AGENT_CAPABILITIES.claudeCode, browser: true })).toStrictEqual(everyKind);
-    expect(available({ ...AGENT_CAPABILITIES.reintersect, browser: true })).toHaveLength(5);
+    expect(available({ ...AGENT_CAPABILITIES.reintersect, browser: true })).toHaveLength(6);
   });
 
   it("hides Browser tabs where embedded previews are switched off", () => {

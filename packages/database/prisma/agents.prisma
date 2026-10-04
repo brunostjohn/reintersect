@@ -66,6 +66,7 @@ model MemberAgentConversation {
   agentInitiations        MemberAgentInitiation[]
   tasks                   MemberAgentConversationTask[]
   panelTabs               MemberAgentConversationPanelTab[]
+  reviewComments          MemberAgentConversationReviewComment[]
   searches                SearchQuery[]                                @relation("searchesAgentConversation")
   referenceOccurrences    ReferenceOccurrence[]
 
@@ -144,7 +145,15 @@ enum AgentConversationPanelTabKind {
   activity
   subagent
   commandTerminal
+  review
   browser
+}
+
+enum AgentCodingReviewFileStatus {
+  added
+  deleted
+  modified
+  renamed
 }
 
 enum AgentCodingCommandOutputStream {
@@ -212,9 +221,9 @@ model MemberAgentConversationCodingPreview {
 }
 
 model MemberAgentConversationCodingRepository {
-  id                     String                                 @id @default(cuid())
+  id                     String                                       @id @default(cuid())
   sandboxId              String
-  sandbox                MemberAgentConversationCodingSandbox   @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+  sandbox                MemberAgentConversationCodingSandbox         @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
   githubInstallationId   String
   githubRepositoryId     String
   owner                  String
@@ -228,17 +237,51 @@ model MemberAgentConversationCodingRepository {
   pullRequestNumber      Int?
   pullRequestUrl         String?
   pullRequestState       String?
-  cacheBypassed          Boolean                                @default(false)
+  cacheBypassed          Boolean                                      @default(false)
   configurationOfferedAt DateTime?
   commands               MemberAgentConversationCodingCommand[]
   previews               MemberAgentConversationCodingPreview[]
   setupTasks             MemberAgentConversationTask[]
-  createdAt              DateTime                               @default(now())
-  updatedAt              DateTime                               @updatedAt
+  reviewSnapshot         MemberAgentConversationCodingReviewSnapshot?
+  createdAt              DateTime                                     @default(now())
+  updatedAt              DateTime                                     @updatedAt
 
   @@unique([sandboxId, githubRepositoryId], map: "CodingRepository_sandboxId_githubRepositoryId_key")
   @@unique([sandboxId, localPath])
   @@index([githubInstallationId], map: "CodingRepository_githubInstallationId_idx")
+}
+
+model MemberAgentConversationCodingReviewSnapshot {
+  id           String                                            @id @default(cuid())
+  repositoryId String                                            @unique(map: "CodingReviewSnapshot_repositoryId_key")
+  repository   MemberAgentConversationCodingRepository           @relation(fields: [repositoryId], references: [id], onDelete: Cascade, map: "CodingReviewSnapshot_repositoryId_fkey")
+  head         String
+  base         String
+  commits      Json
+  truncated    Boolean
+  revision     String
+  capturedAt   DateTime
+  files        MemberAgentConversationCodingReviewSnapshotFile[]
+  createdAt    DateTime                                          @default(now())
+  updatedAt    DateTime                                          @updatedAt
+}
+
+model MemberAgentConversationCodingReviewSnapshotFile {
+  id           String                                      @id @default(cuid())
+  snapshotId   String
+  snapshot     MemberAgentConversationCodingReviewSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade, map: "CodingReviewSnapshotFile_snapshotId_fkey")
+  path         String
+  previousPath String?
+  status       AgentCodingReviewFileStatus
+  binary       Boolean
+  additions    Int
+  deletions    Int
+  lines        Int
+  bytes        Int
+  hash         String
+  patch        String?
+
+  @@unique([snapshotId, path], map: "CodingReviewSnapshotFile_snapshotId_path_key")
 }
 
 model MemberAgentConversationCodingConfigurationPullRequest {
@@ -351,6 +394,30 @@ model MemberAgentConversationPanelTab {
 
   @@index([memberId, conversationId, position], map: "PanelTab_memberId_conversationId_position_idx")
   @@index([conversationId], map: "PanelTab_conversationId_idx")
+}
+
+enum AgentReviewCommentSide {
+  additions
+  deletions
+}
+
+model MemberAgentConversationReviewComment {
+  id             String                  @id @default(cuid())
+  memberId       String
+  member         Member                  @relation(fields: [memberId], references: [id], onDelete: Cascade, map: "ReviewComment_memberId_fkey")
+  conversationId String
+  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, map: "ReviewComment_conversationId_fkey")
+  path           String
+  side           AgentReviewCommentSide
+  startLine      Int
+  endLine        Int
+  excerpt        String[]
+  body           String
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@index([memberId, conversationId, createdAt], map: "ReviewComment_memberId_conversationId_createdAt_idx")
+  @@index([conversationId], map: "ReviewComment_conversationId_idx")
 }
 
 model MemberAgentConversationCodingCommandOutputChunk {

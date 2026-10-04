@@ -188,6 +188,9 @@ worker still boots. The `connect` PostHog flag gates product surfaces only, neve
   stall class): archives a Claude Code or Codex conversation's native session files to S3 after a
   turn. Described under [Claude Code and Codex turns](#claude-code-and-codex-turns).
 - `CaptionCustomEmoji`
+- `CaptureCodingReviewSnapshot` (`capture-coding-review-snapshot`, payload `{ conversationId }`):
+  keeps the branch diff of each repository in a running coding sandbox. Described under
+  [Review snapshots](#review-snapshots).
 - `CircleAgentTurn`
 - `BindAgentMessageReferences`
 - `CompactConversation`
@@ -1607,6 +1610,44 @@ runs `tmux kill-session -t rei-<tabId>` as argv through `getSandboxWithoutResume
 tab closes. It is best effort: it skips sandboxes that are not `Running`, ignores a non-zero exit
 (the session was already gone) and a sandbox that disappeared mid-call, and never resumes a stopped
 VM.
+
+#### Review snapshots
+
+The Review tab reads the sandbox directly, so a sleeping sandbox has nothing to show. To keep the
+work reviewable, `CodingReviewSnapshots` (`src/services/codingReviewSnapshots.ts`) runs the review
+program's `diff` for the `branch` scope in every repository of a `Running` or `Stopping` sandbox.
+Each repository keeps one `MemberAgentConversationCodingReviewSnapshot` row (head, base, commits,
+`truncated`, `revision`, `capturedAt`) and one `MemberAgentConversationCodingReviewSnapshotFile` row
+per changed file (the file summary, its section `hash`, and the patch or `null`).
+
+Captures are incremental, because an agent's branch mostly grows a few files at a time. The
+service sends the stored revision as `known`, so an unchanged checkout only moves `capturedAt`
+forward. Otherwise it compares the new file list with the stored rows by path and hash
+(`snapshotDelta` in `codingReviewSnapshotDelta.ts`): rows whose file left the diff are deleted,
+rows with the same hash are left alone, and only new or changed files (plus kept rows that still
+lack a patch) are read with the program's `patches` command, in batches. Binary files and files
+without line changes never get a patch (the Review tab shows a note for them). Patches over
+`CODING_REVIEW_FILE_PATCH_MAX_BYTES` and anything past `CODING_REVIEW_SNAPSHOT_MAX_BYTES` per
+repository are stored without their patch, and so is a patch whose hash no longer matches the list
+(the file changed mid-capture; the next capture picks it up). NUL characters are replaced because
+Postgres text cannot hold them. The header upsert, the deletes and the inserts run in one
+transaction with a 30 second timeout, and every path it writes is deleted first, so two captures
+that overlap end in a unique-constraint failure and a retry rather than a duplicate row. A checkout
+that is no longer a repository loses its rows. It never resumes a sandbox and treats one the
+provider no longer has as nothing to capture. The program's output is untrusted (it reads a
+repository the agent controls), so the answer is decoded with limits on the commit list and the
+ref names, and an answer over them fails the capture instead of being stored. A file whose path is
+over 800 characters is left out, and the snapshot is marked `truncated`.
+
+It runs at two points. `RunGeneration` schedules `CaptureCodingReviewSnapshot` through
+`CodingRuntimeScheduling.scheduleReviewSnapshot` after every turn while the sandbox is `Running`,
+and `StopCodingSandbox` captures once more after claiming `Stopping` and before the provider stop,
+bounded to 20 seconds and logged and ignored on failure so a broken capture never keeps a sandbox
+awake. Teardown to `Expired` deletes the rows with the VM. Teardown takes no mutex, so a capture
+racing it can still write a row for an `Expired` sandbox; the review route never serves one, and the
+next capture replaces it. A sandbox rebuilt for a new image re-clones into the same repository rows,
+so the old snapshot (which may show edits the rebuild discarded) stays until the first capture
+after the rebuild, which runs when that turn ends. It is only served while the sandbox sleeps.
 
 `RunGeneration` also schedules `SaveCodingCaches` for coding conversations. The job is debounced per
 conversation through BullMQ deduplication (`replace` plus `extend` on a five-minute TTL), so a
