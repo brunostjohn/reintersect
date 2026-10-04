@@ -109,13 +109,14 @@
   const reintersect = hasContext(ZERO_CONTEXT_KEY)
     ? useReintersectReference(() => reintersectDetails)
     : undefined;
+  const callWhen = $derived(reintersect?.callWhen);
   const title = $derived.by(() => {
     if (!(reintersectDetails && reintersect)) return singleLineText(row.title);
     if (reintersect.status === "private") {
       return m.circles_resource_private_reintersect({ noun: reintersect.noun });
     }
 
-    return reintersect.title ?? singleLineText(row.title);
+    return reintersect.callHeadline ?? reintersect.title ?? singleLineText(row.title);
   });
   const savedTitle = $derived(
     row.savedTitle !== null && singleLineText(row.savedTitle) !== title ? row.savedTitle : null,
@@ -195,7 +196,9 @@
 {#snippet lead()}
   <ReferenceGlyph attrs={glyphAttrs} details={row.details} />
 
-  <span class="flex min-w-0 flex-1 flex-col @sm:flex-row @sm:items-center @sm:gap-2">
+  <span
+    class={cn("flex min-w-0 flex-1 flex-col", callWhen ? "gap-0.5" : "@sm:flex-row @sm:items-center @sm:gap-2")}
+  >
     {#if identifier !== null}
       <span
         class={cn(
@@ -226,6 +229,25 @@
         {title}
       >
         {title}
+      </span>
+    {/if}
+    {#if callWhen && (callWhen.live || callWhen.date || callWhen.duration)}
+      <span
+        class="flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums text-muted-foreground"
+      >
+        {#if callWhen.live}
+          <span>{m.editor_references_call_live()}</span>
+        {:else}
+          {#if callWhen.date}
+            <span>{callWhen.date}</span>
+          {/if}
+          {#if callWhen.date && callWhen.duration}
+            <span aria-hidden="true">·</span>
+          {/if}
+          {#if callWhen.duration}
+            <span>{callWhen.duration}</span>
+          {/if}
+        {/if}
       </span>
     {/if}
   </span>

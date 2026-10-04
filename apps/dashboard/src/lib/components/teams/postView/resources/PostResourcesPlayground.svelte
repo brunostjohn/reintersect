@@ -3,9 +3,11 @@
   import type { Attachment } from "svelte/attachments";
   import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
   import type { LinkedResource } from "./types";
+  import { connectorResourceRefDetails } from "@reintersect/effect/schema";
   import { createTiptap, setMentionAdapter, Tiptap } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { SvelteSet } from "svelte/reactivity";
+  import { provideZeroReferenceData } from "$lib/components/editor/adapters/referenceData";
   import { provideReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import { provideStoryZero, STORY_COMPLETE } from "$lib/components/zero/storyZero";
   import PostResourcesBlock from "./PostResourcesBlock.svelte";
@@ -42,16 +44,10 @@
     canManage?: boolean;
     open?: boolean;
     replyComposer?: boolean;
+    referenceResult?: Parameters<typeof provideStoryZero>[0];
   }
 
   const CREATED_AT = Date.UTC(2026, 8, 17, 9);
-  const DETAIL_TAGS = {
-    Github: "github",
-    Granola: "granola",
-    Linear: "linear",
-    Web: "web",
-    Reintersect: "reintersect",
-  } as const;
 
   let {
     postId = "post-resources-story",
@@ -62,11 +58,13 @@
     canManage = false,
     open = $bindable(),
     replyComposer = false,
+    referenceResult,
   }: Props = $props();
 
   setIsPhoneContext();
   setMentionAdapter({ search: () => Promise.resolve([]) });
-  provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }));
+  provideStoryZero(() => referenceResult?.() ?? { current: undefined, details: STORY_COMPLETE });
+  provideZeroReferenceData();
 
   const replyTarget = provideReplyComposerTarget();
   const tiptap = createTiptap({ type: "comments", allowUploads: false, placeholder: "Reply..." });
@@ -107,7 +105,7 @@
             externalCreatedAt: null,
             externalUpdatedAt: null,
             details: {
-              _tag: DETAIL_TAGS[resource.provider],
+              ...connectorResourceRefDetails(resource),
               folderIds: [],
               stateType: resource.stateType,
               stateColor: resource.stateColor,

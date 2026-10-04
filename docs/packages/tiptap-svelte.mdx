@@ -818,7 +818,11 @@ card (`callReference.ts`) reads "Call" and the circle, the title linking to the 
 has ended and to the call route otherwise (`callReferenceHref`), "Live" or the date and duration
 (`callReferenceWhen`), and the summary headline, falling back to the living row's `liveHeadline`
 while the call is live (`callReferenceHeadline`). `ReintersectBlockBody` shows the same headline and
-meta line in a block.
+meta line in a block. `useReintersectReference` also exposes `callHeadline` and `callWhen` from
+these helpers once the call is available. Conversation and Decision resource rows use the recap
+headline as their title, falling back to the call title, with the call date and duration underneath.
+They read the live call through Zero, so existing Decisions do not need regeneration for updated
+recap labels to appear.
 
 **The block.** `ReferenceBlock` (`nodes/referenceBlock/extension.ts`) is the editor node view and
 `ReferenceBlockNode` the read-only one, which renders `InteractiveReferenceBlock` or

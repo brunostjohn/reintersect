@@ -4,7 +4,7 @@ import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
 import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
 import { parseReintersectReferenceLocation } from "@reintersect/effect/schema/externalReferences";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
-import { callAnchorOfLink } from "./callReference.ts";
+import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
 import { useReferenceDataAdapter } from "./dataAdapter";
 
 const referenceStatusOf = (query: ReactiveQuery<unknown> | undefined) => {
@@ -50,6 +50,12 @@ export const useReintersectReference = (
     return referenceStatusOf(kindQueries[kind]);
   });
   const noun = $derived(REINTERSECT_REFERENCE_LABELS[kind].toLowerCase());
+  const callHeadline = $derived(
+    status === "ready" && callQuery?.current ? callReferenceHeadline(callQuery.current) : undefined,
+  );
+  const callWhen = $derived(
+    status === "ready" && callQuery?.current ? callReferenceWhen(callQuery.current) : undefined,
+  );
   const title = $derived.by(() => {
     if (status !== "ready") return undefined;
 
@@ -101,6 +107,12 @@ export const useReintersectReference = (
     },
     get call() {
       return callQuery?.current;
+    },
+    get callHeadline() {
+      return callHeadline;
+    },
+    get callWhen() {
+      return callWhen;
     },
   };
 };

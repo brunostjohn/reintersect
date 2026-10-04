@@ -1,5 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
+  import { STORY_COMPLETE, STORY_ERRORED, STORY_UNKNOWN } from "$lib/components/zero/storyZero";
   import PostResourcesPlayground from "./PostResourcesPlayground.svelte";
 
   const { Story } = defineMeta({
@@ -14,6 +16,22 @@
     title: "Keep the replica lag alarm under two minutes",
     state: "open",
   };
+
+  const CALL = {
+    provider: "Reintersect" as const,
+    externalRef: "reintersect:call:call-1",
+    url: "https://app.reintersect.com/circles/product/conversation/post-1/call/call-1/summary",
+    title: "Calls rollout",
+  };
+  const CALL_RECORD = {
+    status: "ended",
+    title: CALL.title,
+    startedAt: new Date(2026, 8, 30, 10).getTime(),
+    durationSeconds: 3120,
+    summary: {
+      headline: "Connect walkthrough, onboarding design, migration debugging, and demo planning",
+    },
+  };
 </script>
 
 <Story name="Populated">
@@ -26,4 +44,43 @@
 
 <Story name="Empty">
   <PostResourcesPlayground />
+</Story>
+
+<Story
+  name="Call recap"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(CALL_RECORD.summary.headline)).toBeVisible();
+    await expect(canvas.getByText("52m")).toBeVisible();
+  }}
+>
+  <PostResourcesPlayground
+    linked={[CALL]}
+    referenceResult={() => ({ current: CALL_RECORD, details: STORY_COMPLETE })}
+  />
+</Story>
+
+<Story name="Call without recap">
+  <PostResourcesPlayground
+    linked={[CALL]}
+    referenceResult={() => ({ current: { ...CALL_RECORD, summary: null }, details: STORY_COMPLETE })}
+  />
+</Story>
+
+<Story name="Call loading">
+  <PostResourcesPlayground
+    linked={[CALL]}
+    referenceResult={() => ({ current: undefined, details: STORY_UNKNOWN })}
+  />
+</Story>
+
+<Story name="Call error">
+  <PostResourcesPlayground
+    linked={[CALL]}
+    referenceResult={() => ({ current: undefined, details: STORY_ERRORED })}
+  />
+</Story>
+
+<Story name="Private call">
+  <PostResourcesPlayground linked={[CALL]} />
 </Story>

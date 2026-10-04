@@ -3,6 +3,7 @@ import type { ResourceRow } from "./types";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STORY_COMPLETE, STORY_ERRORED, STORY_UNKNOWN } from "$lib/components/zero/storyZero";
 import PostResourceRowTest from "./PostResourceRow.test.svelte";
 
 const capture = vi.hoisted(() => vi.fn());
@@ -67,6 +68,30 @@ const DECISION: ResourceRow = {
   stateColor: null,
 };
 
+const CALL = {
+  ...DECISION,
+  externalRef: "reintersect:call:call-1",
+  url: "https://app.reintersect.com/circles/platform/conversation/post_runbook/call/call-1/summary",
+  title: "Calls rollout",
+  details: {
+    provider: "reintersect",
+    kind: "call",
+    access: "restricted",
+    identifier: "call-1",
+    url: "https://app.reintersect.com/circles/platform/conversation/post_runbook/call/call-1/summary",
+    title: "Calls rollout",
+    description: null,
+  },
+} satisfies ResourceRow;
+
+const CALL_RECORD = {
+  status: "ended",
+  title: CALL.title,
+  startedAt: new Date(2026, 8, 30, 10).getTime(),
+  durationSeconds: 3120,
+  summary: { headline: "Connect walkthrough and migration debugging" },
+};
+
 type Harness = { replyContent: () => JSONContent };
 
 const renderRow = async (props: { row?: ResourceRow; composer?: boolean } = {}) => {
@@ -124,6 +149,76 @@ describe("PostResourceRow GitHub file", () => {
         .classList.contains("text-muted-foreground"),
     ).toBe(true);
     expect(screen.getByText("18b4a77").classList.contains("font-mono")).toBe(true);
+  });
+});
+
+describe("PostResourceRow call", () => {
+  it("distinguishes calls with the same saved title using their recap and duration", async () => {
+    render(PostResourceRowTest, {
+      row: CALL,
+      composer: false,
+      referenceResult: () => ({ current: CALL_RECORD, details: STORY_COMPLETE }),
+    });
+    render(PostResourceRowTest, {
+      row: {
+        ...CALL,
+        externalRef: "reintersect:call:call-2",
+        url: CALL.url.replace("call-1", "call-2"),
+        details: {
+          ...CALL.details,
+          identifier: "call-2",
+          url: CALL.url.replace("call-1", "call-2"),
+        },
+      },
+      composer: false,
+      referenceResult: () => ({
+        current: {
+          ...CALL_RECORD,
+          durationSeconds: 720,
+          summary: { headline: "First call feature walkthrough" },
+        },
+        details: STORY_COMPLETE,
+      }),
+    });
+    await tick();
+
+    const first = screen.getByRole("link", { name: /Connect walkthrough and migration debugging/ });
+    const second = screen.getByRole("link", { name: /First call feature walkthrough/ });
+    expect(first.textContent).toMatch(/Sep 30.*52m/s);
+    expect(second.textContent).toMatch(/Sep 30.*12m/s);
+    expect(first.getAttribute("href")).toBe(CALL.url);
+    expect(second.getAttribute("href")).toContain("call-2/summary");
+  });
+
+  it("keeps the call title and available metadata when no recap headline exists", async () => {
+    render(PostResourceRowTest, {
+      row: CALL,
+      composer: false,
+      referenceResult: () => ({
+        current: { ...CALL_RECORD, summary: null, durationSeconds: null },
+        details: STORY_COMPLETE,
+      }),
+    });
+    await tick();
+
+    expect(screen.getByRole("link", { name: /Calls rollout/ }).textContent).toContain("Sep 30");
+    expect(screen.queryByText("52m")).toBeNull();
+  });
+
+  it.each([
+    [STORY_UNKNOWN, "Calls rollout"],
+    [STORY_ERRORED, "Calls rollout"],
+    [STORY_COMPLETE, "Private call"],
+  ])("does not invent call metadata for an unavailable query", async (details, label) => {
+    render(PostResourceRowTest, {
+      row: CALL,
+      composer: false,
+      referenceResult: () => ({ current: undefined, details }),
+    });
+    await tick();
+
+    expect(screen.getByRole("link", { name: label })).toBeTruthy();
+    expect(screen.queryByText("52m")).toBeNull();
   });
 });
 
