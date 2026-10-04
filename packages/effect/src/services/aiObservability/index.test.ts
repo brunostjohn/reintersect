@@ -4,6 +4,7 @@ import {
   AiObservability,
   AiObservabilityDisabled,
   AiObservabilityFromConfig,
+  AiPrivacyMode,
   assistantMessage,
   currentAiTrace,
   setAiTraceOutput,
@@ -379,6 +380,37 @@ describe("AiObservability", () => {
       expect(event?.properties).not.toHaveProperty("reasoning");
       expect(event?.properties?.$ai_error).not.toHaveProperty("message");
     }).pipe(Effect.provide(PrivacyLayer)),
+  );
+
+  it.effect("omits prompt content for a call run in AI privacy mode", () =>
+    Effect.gen(function* () {
+      const observability = yield* AiObservability;
+      const posthog = yield* PosthogTest;
+
+      yield* observability
+        .captureGeneration({ ...subscriptionGeneration, reasoningText: "secret" })
+        .pipe(
+          withAiSpan({ name: "naming", input: { prompt: "secret" }, output: () => "secret" }),
+          withAiTrace({ name: "private_trace", input: { prompt: "secret" } }),
+          Effect.locally(AiPrivacyMode, true),
+        );
+      yield* observability.captureGeneration(subscriptionGeneration).pipe(provideTestAiTrace());
+
+      const [privateGeneration, publicGeneration] = yield* posthog.getCapturedAiEvents;
+      const others = yield* posthog.getCapturedEvents;
+
+      expect(privateGeneration?.properties).toMatchObject({ $ai_input_tokens: 10 });
+      expect(privateGeneration?.properties).not.toHaveProperty("$ai_input");
+      expect(privateGeneration?.properties).not.toHaveProperty("$ai_output_choices");
+      expect(privateGeneration?.properties).not.toHaveProperty("reasoning");
+      expect(publicGeneration?.properties).toHaveProperty("$ai_input");
+      expect(others.map(({ event }) => event).sort()).toEqual(["$ai_span", "$ai_trace"]);
+      expect(
+        others.flatMap(({ properties }) =>
+          Object.keys(properties ?? {}).filter((key) => key.endsWith("_state")),
+        ),
+      ).toEqual([]);
+    }).pipe(Effect.provide(AiObservabilityTestLayer)),
   );
 
   it.scoped("falls back to the disabled layer when the posthog credentials are absent", () =>

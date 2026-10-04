@@ -33,8 +33,13 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
 | `ui` | `packages/ui` |
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
-| `slack-import` | Slack import wizard, home card, export upload and settings entry |
-| `slack-archive` | Slack archive page, feed, circle entry and imported-post origin line |
+| `chat-import` | The chat import shared by Slack and Discord: the Slack wizard, the Circles workbench, shared Slack channels, people, extras, export upload, the home card, failures and the settings entry |
+| `chat-import-picker` | The Slack or Discord source picker in onboarding and Settings → Imports |
+| `chat-import-discord-connect` | The Discord connect step: adding the bot, its scope list, and the DiscordChatExporter upload |
+| `chat-import-discord-people` | The Discord people step: who may join through the link, and typed emails |
+| `chat-import-announce` | The Discord announcement step (the bot's message, its preview and the send outcomes), the shared preview labels, the app name and tag both previews show, and the Slack reconnect line |
+| `chat-import-join` | The Join with Discord page at `/auth/join/[token]` |
+| `chat-archive` | The imported archive page, feed, circle entry and imported-post origin line for both providers |
 | `connect-sidebar` | Connected circles: the External sidebar section, the circle header identity, the Connected chip and the read-only banner |
 | `connect-authors` | External authors from a connected workspace or Slack channel: subtitles and origin labels |
 | `connect-settings` | Circle settings Connections page: peer rows, the connect dialog, the read-only link and disconnect |

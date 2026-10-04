@@ -1,4 +1,4 @@
-import type { GroupingSkipReason } from "@reintersect/slack-export/grouping";
+import type { GroupingSkipReason } from "@reintersect/chat-import/grouping";
 import type {
   ChannelSpec,
   GoldAuthorship,
@@ -6,7 +6,7 @@ import type {
   GoldChannelKind,
   GoldDisposition,
 } from "#evals/slack/workspace/types";
-import { isChannelStillLive } from "@reintersect/slack-export/proposal";
+import { isChannelStillLive } from "@reintersect/chat-import/proposal";
 import { Array, HashSet } from "effect";
 
 const FOLDABLE_KINDS: ReadonlyArray<GoldChannelKind> = ["project", "incident"];

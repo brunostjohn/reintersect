@@ -1,18 +1,18 @@
+import type { TitleViolation } from "#chatImport/types";
 import type {
   NamedSlackTitleFixture,
   SlackTitleCheck,
   SlackTitleRunArtifact,
   SlackTitleRunResult,
 } from "#evals/slack/types";
-import type { TitleViolation } from "#slackImport/types";
 import { FileSystem, Path } from "@effect/platform";
 import { Array, Effect, Either, Equivalence, HashMap, Option, Order, pipe } from "effect";
+import { PROMOTED_TITLE_MAX_LENGTH } from "#chatImport/constants";
+import { boundVoiceSample } from "#chatImport/titleVoice";
+import { titleViolations, writesLowercase } from "#chatImport/titleVoiceCheck";
 import { EvalCorpusError, readJsonFixture } from "#evals/corpus";
 import { percentile } from "#evals/memory/runs/latency";
 import { SlackTitleFixtureSchema, SlackTitleRunArtifactSchema } from "#evals/slack/types";
-import { PROMOTED_TITLE_MAX_LENGTH } from "#slackImport/constants";
-import { boundVoiceSample } from "#slackImport/titleVoice";
-import { titleViolations, writesLowercase } from "#slackImport/titleVoiceCheck";
 
 const MEDIAN_RANK = 0.5;
 

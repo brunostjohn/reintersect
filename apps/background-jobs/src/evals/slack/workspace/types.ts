@@ -1,5 +1,5 @@
-import type { GroupingInput, GroupingSkipReason } from "@reintersect/slack-export/grouping";
-import type { NormalizedProposal } from "@reintersect/slack-export/proposal";
+import type { GroupingInput, GroupingSkipReason } from "@reintersect/chat-import/grouping";
+import type { NormalizedProposal } from "@reintersect/chat-import/proposal";
 import type { Array, HashSet } from "effect";
 
 export type WorkspaceChannelCount = 120 | 400 | 905 | 2000;
@@ -120,7 +120,7 @@ export interface OfficeEntry {
 }
 
 export interface GeneratedPerson {
-  readonly slackUserId: string;
+  readonly sourceUserId: string;
   readonly isBot: boolean;
   readonly isDeleted: boolean;
   readonly isGuest: boolean;

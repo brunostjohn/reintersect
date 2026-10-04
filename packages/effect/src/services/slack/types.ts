@@ -3,13 +3,20 @@ import type { SlackApiError } from "#errors/slack";
 
 export type SlackToken = Redacted.Redacted<string>;
 
+export interface SlackImportBotGrant {
+  readonly accessToken: SlackToken;
+  readonly botUserId: string;
+  readonly scopes: ReadonlyArray<string>;
+}
+
 export interface SlackUserGrant {
-  readonly slackUserId: string;
+  readonly sourceUserId: string;
   readonly accessToken: SlackToken;
   readonly scopes: ReadonlyArray<string>;
   readonly teamId: string;
   readonly teamName: string;
   readonly isEnterpriseInstall: boolean;
+  readonly bot: Option.Option<SlackImportBotGrant>;
 }
 
 export interface SlackTeamInfo {

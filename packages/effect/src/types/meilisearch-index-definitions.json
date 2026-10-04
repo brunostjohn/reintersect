@@ -1025,7 +1025,7 @@
     }
   },
   {
-    "name": "slackMessages",
+    "name": "importedMessages",
     "settings": {
       "foreignKeys": [
         {
@@ -1033,8 +1033,17 @@
           "foreignIndexUid": "circles"
         }
       ],
-      "filterableAttributes": ["id", "orgId", "teamId", "importId", "kind", "postId", "createdAt"],
-      "searchableAttributes": ["text", "threadText", "authorName", "slackChannelName"],
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "teamId",
+        "importId",
+        "provider",
+        "kind",
+        "postId",
+        "createdAt"
+      ],
+      "searchableAttributes": ["text", "threadText", "authorName", "sourceChannelName"],
       "sortableAttributes": ["createdAt"],
       "displayedAttributes": [
         "authorAvatarUrl",
@@ -1047,15 +1056,16 @@
         "kind",
         "orgId",
         "postId",
+        "provider",
         "replyCount",
-        "slackChannelName",
+        "sourceChannelName",
         "teamId",
         "text",
         "threadText"
       ]
     },
     "embedder": {
-      "name": "slackMessages-text",
+      "name": "importedMessages-text",
       "settings": {
         "source": "rest",
         "url": "https://api.voyageai.com/v1/embeddings",
@@ -1075,7 +1085,7 @@
         "dimensions": 1024,
         "indexingFragments": {
           "text": {
-            "value": "Represent the document for retrieval: A Slack message in #{{doc.slackChannelName}} from {{doc.authorName}}: {% if doc.threadText %}{{doc.threadText | truncatewords: 250}}{% else %}{{doc.text | truncatewords: 150}}{% endif %}"
+            "value": "Represent the document for retrieval: A {% if doc.provider == \"discord\" %}Discord{% else %}Slack{% endif %} message in #{{doc.sourceChannelName}} from {{doc.authorName}}: {% if doc.threadText %}{{doc.threadText | truncatewords: 250}}{% else %}{{doc.text | truncatewords: 150}}{% endif %}"
           }
         },
         "searchFragments": {

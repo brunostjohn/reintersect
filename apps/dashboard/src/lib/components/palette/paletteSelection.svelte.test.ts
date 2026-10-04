@@ -4,10 +4,10 @@ import type {
   CallTurnSearchResult,
   DecisionSearchResult,
   FileSearchResult,
+  ImportedMessageSearchResult,
   LinkSearchResult,
   PostSearchResult,
   SearchResult,
-  SlackMessageSearchResult,
 } from "$lib/search/types";
 import FileText from "@lucide/svelte/icons/file-text";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -130,10 +130,11 @@ const link: LinkSearchResult = {
   connectorResourceId: "resource-1",
 };
 
-const slackMessage: SlackMessageSearchResult = {
-  key: resultKey("slackMessage", "sam_1"),
-  kind: "slackMessage",
+const importedMessage: ImportedMessageSearchResult = {
+  key: resultKey("importedMessage", "sam_1"),
+  kind: "importedMessage",
   id: "sam_1",
+  provider: "slack",
   title: "Deploy is stuck",
   context: "Engineering",
   channelName: "eng",
@@ -365,10 +366,15 @@ describe("destinationOf", () => {
     ["file without a destination", file, undefined],
     ["post without a circle", { ...post, circleSlug: "" }, undefined],
     ["link", link, "https://svelte.dev/blog/runes"],
-    ["Slack message", slackMessage, "/base/circles/engineering/slack#message-sam_1"],
+    ["Slack message", importedMessage, "/base/circles/engineering/slack#message-sam_1"],
+    [
+      "Discord message",
+      { ...importedMessage, provider: "discord" },
+      "/base/circles/engineering/discord#message-sam_1",
+    ],
     [
       "Slack thread opened as a conversation",
-      { ...slackMessage, postId: "post-9" },
+      { ...importedMessage, postId: "post-9" },
       "/base/circles/engineering/conversation/post-9",
     ],
   ])("routes a %s", (_name, result, expected) => {
@@ -408,8 +414,8 @@ describe("selectionRecordOf", () => {
   });
 
   it("records a Slack message only once it opened as a conversation", () => {
-    expect(selectionRecordOf(slackMessage)).toBeNull();
-    expect(selectionRecordOf({ ...slackMessage, postId: "post-9" })).toEqual({
+    expect(selectionRecordOf(importedMessage)).toBeNull();
+    expect(selectionRecordOf({ ...importedMessage, postId: "post-9" })).toEqual({
       type: "post",
       postId: "post-9",
     });
@@ -465,9 +471,10 @@ describe("useSelectResult", () => {
   it("opens a Slack message in its circle archive and tracks the archive open", async () => {
     const { selection, dispose } = mountSelection();
 
-    await selection.select(slackMessage, { query: "deploy", phase: "hybrid" });
+    await selection.select(importedMessage, { query: "deploy", phase: "hybrid" });
 
-    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("slack_archive_opened", {
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("import_archive_opened", {
+      provider: "slack",
       source: "search",
     });
     expect(mocks.mutate).not.toHaveBeenCalled();
@@ -477,11 +484,29 @@ describe("useSelectResult", () => {
     dispose();
   });
 
+  it("opens a Discord message in its circle's Discord archive with the provider", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(
+      { ...importedMessage, provider: "discord" },
+      { query: "deploy", phase: "hybrid" },
+    );
+
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("import_archive_opened", {
+      provider: "discord",
+      source: "search",
+    });
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/base/circles/engineering/discord#message-sam_1",
+    );
+    dispose();
+  });
+
   it("opens a promoted Slack thread as its conversation without an archive event", async () => {
     const { selection, dispose } = mountSelection();
 
     await selection.select(
-      { ...slackMessage, postId: "post-9" },
+      { ...importedMessage, postId: "post-9" },
       { query: "deploy", phase: "hybrid" },
     );
 

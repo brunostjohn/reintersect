@@ -1,5 +1,6 @@
+import type { ZipArchive } from "@reintersect/chat-import/zip";
 import type { ExportLayout } from "./layout.ts";
-import type { SlackIntegrationLog, ZipArchive } from "./types.ts";
+import type { SlackIntegrationLog } from "./types.ts";
 import { Array, Effect, Option, Predicate, pipe, Record, Schema } from "effect";
 import { readEntryText } from "./manifestEntries.ts";
 import { lenient } from "./schema.ts";

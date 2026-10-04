@@ -2,7 +2,8 @@ import type {
   AssetPartKindSchema,
   AssetSource,
   FilePreviewKind,
-  SlackMessageKind,
+  ImportedMessageKind,
+  ImportedMessageProvider,
 } from "@reintersect/effect/types";
 import { Schema } from "effect";
 
@@ -12,9 +13,9 @@ export const ReintersectSearchKind = Schema.Literal(
   "conversation",
   "decision",
   "file",
+  "importedMessage",
   "person",
   "reply",
-  "slackMessage",
 );
 export type ReintersectSearchKind = Schema.Schema.Type<typeof ReintersectSearchKind>;
 
@@ -138,8 +139,9 @@ export interface ReintersectReplySearchResult {
   readonly url: string;
 }
 
-export interface ReintersectSlackMessageSearchResult {
-  readonly kind: "slackMessage";
+export interface ReintersectImportedMessageSearchResult {
+  readonly kind: "importedMessage";
+  readonly provider: ImportedMessageProvider;
   readonly authorName: string;
   readonly channelName: string;
   readonly circle: ReintersectSearchCircleContext;
@@ -147,7 +149,7 @@ export interface ReintersectSlackMessageSearchResult {
   readonly createdAt: Date;
   readonly excerpt: string;
   readonly id: string;
-  readonly messageKind: SlackMessageKind;
+  readonly messageKind: ImportedMessageKind;
   readonly replyCount: number;
   readonly url: string;
 }
@@ -159,8 +161,8 @@ export type ReintersectSearchResult =
   | ReintersectDecisionSearchResult
   | ReintersectFileSearchResult
   | ReintersectPersonSearchResult
-  | ReintersectReplySearchResult
-  | ReintersectSlackMessageSearchResult;
+  | ReintersectImportedMessageSearchResult
+  | ReintersectReplySearchResult;
 
 export interface ReintersectSearchPage {
   readonly hasMore: boolean;

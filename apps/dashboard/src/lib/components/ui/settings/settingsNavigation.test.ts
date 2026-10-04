@@ -82,7 +82,7 @@ describe("settings navigation", () => {
       isAdminOrOwner: true,
       isDesktop: false,
       pendingInvitesCount: 0,
-      hasSlackImportFeatureFlag: true,
+      hasChatImportFeatureFlag: true,
       agentsLabel: "Agents",
     });
     const workspace = navigation.find(({ id }) => id === "workspace");
@@ -109,7 +109,7 @@ describe("settings navigation", () => {
       isAdminOrOwner: false,
       isDesktop: false,
       pendingInvitesCount: 0,
-      hasSlackImportFeatureFlag: true,
+      hasChatImportFeatureFlag: true,
       agentsLabel: "Agents",
     });
     const hasImports = (navigation: typeof withoutFlag) =>

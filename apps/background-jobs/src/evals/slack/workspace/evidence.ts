@@ -1,14 +1,14 @@
-import type { GroupingChannel, GroupingInput } from "@reintersect/slack-export/grouping";
+import type { GroupingChannel, GroupingInput } from "@reintersect/chat-import/grouping";
 import type { GoldChannel } from "#evals/slack/workspace/types";
 import { Array, Duration, HashSet } from "effect";
-import { DAY_MS } from "#evals/slack/workspace/activity";
-import { createPrng } from "#evals/slack/workspace/prng";
 import {
   SLACK_ACTIVITY_PROBE_SAMPLE_SIZE,
   SLACK_ACTIVITY_SEARCH_PACE,
   SLACK_ACTIVITY_SWEEP_GRACE,
   SLACK_ACTIVITY_SWEEP_PAGE_SIZE,
-} from "#slackImport/constants";
+} from "#chatImport/constants";
+import { DAY_MS } from "#evals/slack/workspace/activity";
+import { createPrng } from "#evals/slack/workspace/prng";
 
 export const DEFAULT_SWEEP_PAGES = 60;
 

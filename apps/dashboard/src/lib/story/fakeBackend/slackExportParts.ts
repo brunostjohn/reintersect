@@ -2,11 +2,11 @@
 
 import type { FlowWorld } from "./world.svelte";
 import {
+  ChatImportNotFoundError,
+  ChatImportStateError,
   SlackExportPartLimitError,
   SlackExportPartTooLargeError,
   SlackExportUploadMissingError,
-  SlackImportNotFoundError,
-  SlackImportStateError,
 } from "@reintersect/effect/errors";
 import { Array, Effect, Option } from "effect";
 import { exportPartRow } from "./slackRows";
@@ -17,14 +17,13 @@ const MAX_PART_BYTES = 2 * 1024 ** 3;
 const MAX_PARTS = 20;
 const UPLOAD_TTL_MS = 60 * 60_000;
 
-export const stateError = (expected: string) =>
-  Effect.fail(new SlackImportStateError({ expected }));
+export const stateError = (expected: string) => Effect.fail(new ChatImportStateError({ expected }));
 
 export const activeImport = (world: FlowWorld, importId: string) =>
   Effect.gen(function* () {
     const { fields } = world.slack;
 
-    if (fields === null || fields.id !== importId) return yield* new SlackImportNotFoundError();
+    if (fields === null || fields.id !== importId) return yield* new ChatImportNotFoundError();
 
     return fields;
   });
@@ -33,7 +32,7 @@ const findPart = (world: FlowWorld, partId: string) =>
   Effect.gen(function* () {
     const part = Option.getOrUndefined(world.slack.findPart(partId));
 
-    if (part === undefined) return yield* new SlackImportNotFoundError();
+    if (part === undefined) return yield* new ChatImportNotFoundError();
 
     return part;
   });

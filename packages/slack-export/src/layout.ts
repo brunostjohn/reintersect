@@ -1,4 +1,5 @@
-import type { DayFile, ZipEntryInfo } from "./types.ts";
+import type { ZipEntryInfo } from "@reintersect/chat-import/zip";
+import type { DayFile } from "./types.ts";
 import { Array, Option, Order, pipe, Schema } from "effect";
 
 const MANIFEST_ENTRY =

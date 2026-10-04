@@ -829,6 +829,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       decisions: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
+      importedMessages: {
+        filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
+      },
       links: {
         filter: `orgId = "${org.id}" AND (memberIds = "${member.id}" OR circleIds IN ${circleIdsFilter})`,
       },
@@ -836,9 +839,6 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
         filter: `orgId = "${org.id}"`,
       },
       posts: {
-        filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
-      },
-      slackMessages: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
     } satisfies TokenSearchRules;

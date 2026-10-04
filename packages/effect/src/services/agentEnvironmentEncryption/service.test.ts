@@ -78,21 +78,49 @@ describe("AgentEnvironmentEncryption", () => {
     withEncryption(
       Effect.gen(function* () {
         const encryption = yield* AgentEnvironmentEncryption;
-        const envelope = yield* encryption.encryptSlackImportToken({
+        const envelope = yield* encryption.encryptChatImportToken({
           importId: "import-1",
           token: Redacted.make("xoxp-secret"),
         });
-        const token = yield* encryption.decryptSlackImportToken({
+        const token = yield* encryption.decryptChatImportToken({
           importId: "import-1",
           envelope,
         });
         const wrongImport = yield* encryption
-          .decryptSlackImportToken({ importId: "import-2", envelope })
+          .decryptChatImportToken({ importId: "import-2", envelope })
           .pipe(Effect.flip);
 
         expect(Redacted.value(token)).toBe("xoxp-secret");
         expect(envelope).not.toContain("xoxp-secret");
         expect(wrongImport._tag).toBe("AgentEnvironmentAuthenticationError");
+      }),
+    ),
+  );
+
+  it.effect("round trips a Slack import bot token apart from the user token", () =>
+    withEncryption(
+      Effect.gen(function* () {
+        const encryption = yield* AgentEnvironmentEncryption;
+
+        const envelope = yield* encryption.encryptChatImportBotToken({
+          importId: "import-1",
+          token: Redacted.make("xoxb-secret"),
+        });
+        const token = yield* encryption.decryptChatImportBotToken({
+          importId: "import-1",
+          envelope,
+        });
+        const wrongImport = yield* encryption
+          .decryptChatImportBotToken({ importId: "import-2", envelope })
+          .pipe(Effect.flip);
+        const asUserToken = yield* encryption
+          .decryptChatImportToken({ importId: "import-1", envelope })
+          .pipe(Effect.flip);
+
+        expect(Redacted.value(token)).toBe("xoxb-secret");
+        expect(envelope).not.toContain("xoxb-secret");
+        expect(wrongImport._tag).toBe("AgentEnvironmentAuthenticationError");
+        expect(asUserToken._tag).toBe("AgentEnvironmentAuthenticationError");
       }),
     ),
   );
@@ -106,7 +134,7 @@ describe("AgentEnvironmentEncryption", () => {
           values: { TOKEN: "secret" },
         });
         const error = yield* encryption
-          .decryptSlackImportToken({ importId: "import-1", envelope })
+          .decryptChatImportToken({ importId: "import-1", envelope })
           .pipe(Effect.flip);
 
         expect(error._tag).toBe("AgentEnvironmentAuthenticationError");

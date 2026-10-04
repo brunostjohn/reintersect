@@ -1876,12 +1876,14 @@ unconditionally and its `mdx` plugin strips unclosed tags, so a chip appears ato
 closes rather than flashing raw text while streaming.
 
 Reaching for a mention requires the model to know an id. `SearchReintersect` discovers people,
-circles, conversations, replies, decisions, files, and imported Slack messages by natural-language
-query while enforcing the current member's active circle access. A `slackMessage` result comes from
-the `slackMessages` index under `SLACK_MESSAGES_SEMANTIC_RATIO`, is re-read from
-`SlackArchiveMessage` within the caller's accessible circles, and carries the excerpt, channel,
-author, Slack time, reply count, `messageKind`, the archive or Conversation `url`, and
-`conversationId` when the thread was promoted, which `GetConversation` then opens. `GetCircles` also returns Circle ids, and `GetConversations`
+circles, conversations, replies, decisions, files, and imported Slack and Discord messages by
+natural-language query while enforcing the current member's active circle access. An
+`importedMessage` result comes from the `importedMessages` index under
+`IMPORTED_MESSAGES_SEMANTIC_RATIO`, is re-read from `ChatArchiveMessage` within the caller's
+accessible circles (`services/reintersectSearch/importedMessageResults.ts`), and carries the
+`provider` (`slack` or `discord`), excerpt, channel, author, message time, reply count,
+`messageKind`, the archive url (the circle's `slack` or `discord` archive page at the message) or
+Conversation `url`, and `conversationId` when the thread was promoted, which `GetConversation` then opens. `GetCircles` also returns Circle ids, and `GetConversations`
 browses recent conversations across all accessible Circles or an optional subset.
 `ListCircleBookmarks { circleId }` (`ai/tools/listCircleBookmarks.ts`) returns the links a Circle
 keeps pinned in its sidebar, each with its exact `href` and the name of its folder (`null` at the top
@@ -2549,7 +2551,7 @@ a dead connection, so it cut healthy long answers off. Instead:
   provider error that the same retry and fallback rules handle.
 - A long generation streams, so its bytes keep the socket alive and the reader sees progress.
   Structured output that can run long uses `streamObject` (`apps/background-jobs/src/ai/streamObject.ts`),
-  as the Slack circle naming does.
+  as the chat import's circle naming does.
 
 Bounds on the reads around a model call stay, because they guard IO rather than the model: memory
 retrieval, connection loading, and a tool's own read time. A request that waits on a model, such as

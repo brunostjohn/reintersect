@@ -8,11 +8,11 @@
   import CircleRow from "./CircleRow.svelte";
   import DecisionRow from "./DecisionRow.svelte";
   import FileRow from "./FileRow.svelte";
+  import ImportedMessageRow from "./ImportedMessageRow.svelte";
   import LinkRow from "./LinkRow.svelte";
   import MemberRow from "./MemberRow.svelte";
   import PostRow from "./PostRow.svelte";
   import ReplyRow from "./ReplyRow.svelte";
-  import SlackMessageRow from "./SlackMessageRow.svelte";
 
   interface Props {
     result: SearchResult;
@@ -37,8 +37,8 @@
   <FileRow {result} {onSelect} />
 {:else if result.kind === "link"}
   <LinkRow {result} {onSelect} />
-{:else if result.kind === "slackMessage"}
-  <SlackMessageRow {result} {onSelect} />
+{:else if result.kind === "importedMessage"}
+  <ImportedMessageRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
 {:else if result.kind === "call"}

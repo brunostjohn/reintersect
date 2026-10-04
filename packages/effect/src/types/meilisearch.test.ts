@@ -252,30 +252,32 @@ describe("Meilisearch index definitions", () => {
     expect(agentMessages.settings.foreignKeys).toBeUndefined();
   });
 
-  it("scopes Slack archive messages by circle and embeds channel, author and thread text", () => {
-    const slackMessages = MEILISEARCH_INDEX_DEFINITIONS.find(
-      (definition) => definition.name === "slackMessages",
+  it("scopes imported chat messages by circle and provider and embeds channel, author and thread text", () => {
+    const importedMessages = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "importedMessages",
     );
 
-    if (!slackMessages) throw new Error("Missing slackMessages index definition");
+    if (!importedMessages) throw new Error("Missing importedMessages index definition");
 
-    expect(slackMessages.settings.filterableAttributes).toEqual(
-      expect.arrayContaining(["orgId", "teamId", "kind", "importId"]),
+    expect(importedMessages.settings.filterableAttributes).toEqual(
+      expect.arrayContaining(["orgId", "teamId", "kind", "importId", "provider"]),
     );
-    expect(slackMessages.settings.sortableAttributes).toEqual(["createdAt"]);
-    expect(slackMessages.settings.searchableAttributes).toEqual([
+    expect(importedMessages.settings.displayedAttributes).toContain("provider");
+    expect(importedMessages.settings.sortableAttributes).toEqual(["createdAt"]);
+    expect(importedMessages.settings.searchableAttributes).toEqual([
       "text",
       "threadText",
       "authorName",
-      "slackChannelName",
+      "sourceChannelName",
     ]);
-    expect(slackMessages.settings.foreignKeys).toEqual([
+    expect(importedMessages.settings.foreignKeys).toEqual([
       { fieldName: "circle", foreignIndexUid: "circles" },
     ]);
-    expect(textDocumentTemplate("slackMessages")).toMatch(new RegExp(`^${DOCUMENT_PREFIX}`));
-    expect(textDocumentTemplate("slackMessages")).toContain("{{doc.slackChannelName}}");
-    expect(textDocumentTemplate("slackMessages")).toContain("{{doc.authorName}}");
-    expect(textDocumentTemplate("slackMessages")).toContain("doc.threadText");
+    expect(textDocumentTemplate("importedMessages")).toMatch(new RegExp(`^${DOCUMENT_PREFIX}`));
+    expect(textDocumentTemplate("importedMessages")).toContain("{{doc.sourceChannelName}}");
+    expect(textDocumentTemplate("importedMessages")).toContain("{{doc.authorName}}");
+    expect(textDocumentTemplate("importedMessages")).toContain("doc.threadText");
+    expect(textDocumentTemplate("importedMessages")).toContain('doc.provider == "discord"');
   });
 
   it("scopes call documents by circle and embeds who said what on which call", () => {

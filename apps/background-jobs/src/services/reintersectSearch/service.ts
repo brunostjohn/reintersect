@@ -21,7 +21,7 @@ const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
   "file",
   "circle",
   "person",
-  "slackMessage",
+  "importedMessage",
   "call",
 ];
 const DEFAULT_SEARCH_LIMIT = 20;

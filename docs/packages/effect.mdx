@@ -976,7 +976,7 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Coding repositories cache, Deepgram live
-transcription, Drizzle, Expo, Granola, image transform, link fetch, LiveKit, live transcription,
+transcription, Discord, Drizzle, Expo, Granola, image transform, link fetch, LiveKit, live transcription,
 logging, Meilisearch (including the search token cache), Mux, PostHog, Prisma, Recent activity,
 Redis, Redis KV, Resend, S3, Slack, Stripe, TypeSafe, Vercel Sandbox, WaitTokens, and Web Push.
 
@@ -1044,7 +1044,7 @@ in-memory maps. The `MuxTest` tag records `calls` and seeds state with `setAsset
 rejects anything that is not a raster image, `uploadProfileImageBytes({ bytes, contentType, prefix })`
 stores the bytes under `<prefix>/<cuid>.<ext>` in the `apollo` bucket, and `uploadOrgImageBytes`
 is that with the `orgProfiles/<orgId>` prefix. The backend's user and workspace logo uploads, the
-domain logo fetch, and the Slack import's workspace icon and re-hosted profile pictures all go
+domain logo fetch, and the chat import's workspace or server icon and re-hosted profile pictures all go
 through these helpers, so the key layout lives in one place.
 
 ### Image transform
@@ -1135,7 +1135,7 @@ the worker. `MEILISEARCH_SEARCH_RULES_VERSION` versions the tenant token rules, 
 `meilisearchTokenKey(memberId)` builds the scoped Redis key a member's token is cached under.
 `evictMeilisearchTokens(memberIds)` dedupes the members and `UNLINK`s their keys in one call,
 failing with `RedisError`. The backend's `invalidateMeilisearchTokens` wraps it with logging and
-Sentry reporting; the Slack import worker calls it after creating circles so the owner and, for
+Sentry reporting; the chat import worker calls it after creating circles so the owner and, for
 public circles, every active member pick up the new circles on their next token. The backend
 re-exports the version and key builder. See [Search](/architecture/search) for the token rules.
 
@@ -1260,7 +1260,7 @@ once.
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.
 
-`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, `SlackMessagesIndexDocument`, and `CallsIndexDocument`), `SLACK_MESSAGES_SEMANTIC_RATIO` for hybrid queries over the imported Slack archive, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. The agent contracts hold agent chats and Conversations only. `CallsIndexDocument` is the `calls` index document: `kind` (`CallsIndexDocumentKindSchema`: `call`, `summary`, `turn`, `chat`), `orgId`, `circleIds`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt` in epoch milliseconds, and the nullable `speakerName`, `speakerMemberId`, `summaryKind` (`CallSummaryDocumentKindSchema`: `overview`, `nextStep` and every topic item kind of `CallSummaryItemKindSchema` from `@reintersect/calls`), `segmentSeq`, `startMs` and `messageId`. `callChatMessageId(documentId)` reads a chat message id back from any part of a `callchat_` document id. `callMirrorDocumentId(mirrorId)` names the one `call` document a Connect call mirror gets in the peer workspace (`callmirror_<mirrorId>`), and `callMirrorIdOfDocument(documentId)` reads the mirror id back, which the worker's reindex and the dashboard's palette use to tell a mirror from a call. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
+`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, `ImportedMessagesIndexDocument`, and `CallsIndexDocument`), `IMPORTED_MESSAGES_SEMANTIC_RATIO` (0.5) for hybrid queries over the imported Slack and Discord archives, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. The agent contracts hold agent chats and Conversations only. `CallsIndexDocument` is the `calls` index document: `kind` (`CallsIndexDocumentKindSchema`: `call`, `summary`, `turn`, `chat`), `orgId`, `circleIds`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt` in epoch milliseconds, and the nullable `speakerName`, `speakerMemberId`, `summaryKind` (`CallSummaryDocumentKindSchema`: `overview`, `nextStep` and every topic item kind of `CallSummaryItemKindSchema` from `@reintersect/calls`), `segmentSeq`, `startMs` and `messageId`. `callChatMessageId(documentId)` reads a chat message id back from any part of a `callchat_` document id. `callMirrorDocumentId(mirrorId)` names the one `call` document a Connect call mirror gets in the peer workspace (`callmirror_<mirrorId>`), and `callMirrorIdOfDocument(documentId)` reads the mirror id back, which the worker's reindex and the dashboard's palette use to tell a mirror from a call. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
 
 `src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the ten text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
 
@@ -1679,12 +1679,56 @@ Autonomous jobs without an initiating product use `unknown`.
 
 Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
 
-#### Slack import circle events
+#### Chat import events
 
-`BackendAnalyticsEventProperties` (`services/analytics/types.ts`) registers the Slack import
-outcomes. Grouping and circle creation own three of them:
+`BackendAnalyticsEventProperties` (`services/analytics/types.ts`) registers the chat import
+outcomes, and `FrontendAnalyticsEventProperties` (`apps/dashboard/src/lib/analytics/types.ts`) the
+wizard's. Both providers share one set of `import_*` events, and every event carries `import_id`
+and `provider` (`ChatImportProviderValue`: `slack` or `discord`), so a PostHog insight splits by
+provider instead of by event name.
 
-- `slack_import_circles_proposed`, captured by the worker once per import and proposal request after
+| Event | Captured by | Properties besides `import_id` and `provider` |
+| --- | --- | --- |
+| `import_started` | Backend | `source` (`oauth` or `export`) |
+| `import_circles_proposed`, `import_circles_confirmed`, `import_circles_created` | Worker, backend, worker | See below |
+| `import_people_invited` | Backend | `invited`, `matched_existing`, `matched_by_admin`, `failed`, and `suggested_matches`, `suggestions_accepted`, `suggestions_dismissed` (suggestions shown, accepted as matches, and dismissed) |
+| `import_member_suggestions_ready` | Worker | `members_considered`, `suggestions` (people left with a suggested match after the job commits) |
+| `import_announced` | Backend | `channels`, `failed_channels` |
+| `import_partners_confirmed`, `import_partner_invites_posted` | Backend | See below; `provider` is always `slack` |
+| `import_export_uploaded` | Backend | `parts`, `bytes` |
+| `import_export_retention_changed` | Backend | `keep_export`, `parts_deleted` |
+| `import_messages_completed` | Worker | `circles`, `messages`, `threads`, `window_days`, `channels_failed` (Discord channels whose crawl used up its attempts), `duration_ms` |
+| `import_threads_promoted` | Worker | `circles`, `threads`, `replies` (accepted Discord reply chains count as threads, their other messages as replies) |
+| `import_reply_chains_classified` | Worker | `candidates`, `accepted`, `attached_to_threads`, `failed` (Discord inline reply chains Jev judged; see [Discord reply chains](/apps/background-jobs#discord-reply-chains)) |
+| `import_channel_folded` | Worker | `replies`, `bot_replies`, `outcome` (`folded`, `over_cap`, `no_messages`, `still_live`) |
+| `import_files_completed` | Worker | `files`, `bytes`, `skipped`, `failed` |
+| `import_emoji_imported`, `import_emoji_scoped` | Worker | `imported` and `skipped`; `scoped` and `considered` |
+| `import_dms_imported` | Worker | `conversations`, `messages` (Slack only) |
+| `import_memory_completed` | Worker | `units`, `posts`, `windows`, `memories_added`, `capped`, `duration_ms` |
+| `import_failed` | Backend and worker | `stage` and `reason` (below) |
+| `import_join_claimed` | Backend | `circles`, `messages`, `already_member`; `provider` is always `discord` |
+| `import_step_viewed` | Dashboard | `step`, `entry` (`onboarding` or `settings`) |
+| `import_export_deferred`, `import_export_upload_failed` | Dashboard | `entry`; `reason` and `part_count` |
+| `import_archive_opened` | Dashboard | `source` (`circle_entry`, `post_marker`, `home_card`, `settings`, or `search`) |
+
+`import_failed.stage` (`ChatImportAnalyticsStage`) is `oauth`, `snapshot`, `proposal`, `circles`,
+`export`, `messages`, `extras`, `files`, or `finalize`. `import_failed.reason`
+(`ChatImportAnalyticsFailureReason`) is `access_denied`, `auth_revoked`, `scope_missing`,
+`enterprise_unsupported`, `rate_limited`, `provider_unavailable`, `export_invalid`,
+`export_too_large`, `export_workspace_mismatch`, `workspace_mismatch`,
+`export_markdown_rendered`, `missing_permissions`, `bot_removed`, `storage_unavailable`, or
+`internal`. The worker maps each `ChatImportFailureCode` to its reason in `FAILURE_REASONS`
+(`apps/background-jobs/src/chatImport/runState.ts`).
+
+These events replaced the `slack_import_*` events, `slack_export_uploaded`,
+`slack_export_retention_changed`, and `slack_archive_opened` when the import gained Discord, and the
+reasons that started with `slack_` lost the prefix (`slack_unavailable` became
+`provider_unavailable`). PostHog insights read the new names from then on; see
+[Deploying the rename](/apps/background-jobs#deploying-the-rename).
+
+Grouping and circle creation own three of the events:
+
+- `import_circles_proposed`, captured by the worker once per import and proposal request after
   the proposal is written: `request`, `source` (`pipeline`, or `empty` when only General came out),
   the counts `circles`, `folded`, `skipped`, `inactive`, `bot_feeds`, `flagged`, `merged_for_cap`,
   `escalated`, and `probe_queued`, `cost_usd`, and the stage times `map_ms`, `naming_ms`,
@@ -1693,7 +1737,7 @@ outcomes. Grouping and circle creation own three of them:
   membership), `sweep_pages` (the workspace search pages the activity sweep read), and
   `sweep_coverage_days` (how many days back the least-covered channel's evidence reaches, 0 with
   none).
-- `slack_import_circles_confirmed`, captured by the backend's `confirmCircles` mutator: `kept`,
+- `import_circles_confirmed`, captured by the backend's `confirmCircles` mutator: `kept`,
   `merged`, `skipped`, `folded`, and `circles_to_create`. Confirm only queues creation, so the
   count of new circles is `circles_to_create` rather than `circles_created`. `skipped_inactive`
   counts the skipped channels the mutator recorded as `inactive`. `suggestions_accepted` counts the
@@ -1711,21 +1755,21 @@ outcomes. Grouping and circle creation own three of them:
   | `circles_created_from_selection` | Confirmed groups the proposal did not have |
   | `brought_back` | Channels the proposal skipped that the confirmation places |
 
-  Escalation is not stored per channel, so `escalated` stays on `slack_import_circles_proposed`.
-- `slack_import_circles_created`, captured by the worker once per import when the last circle has
+  Escalation is not stored per channel, so `escalated` stays on `import_circles_proposed`.
+- `import_circles_created`, captured by the worker once per import when the last circle has
   been created: `circles`, `public_circles`, `private_circles`, and `duration_ms` since the confirm.
 
-The Connect steps for shared channels own two more (see
-[Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)):
+The Connect steps for a Slack import's shared channels own two more, both with `provider: "slack"`
+(see [Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)):
 
-- `slack_import_partners_confirmed`, captured by the backend's `confirmSlackImportPartners` once per
+- `import_partners_confirmed`, captured by the backend's `confirmSlackImportPartners` once per
   import, when it moves the wizard from `partners` to `people`: `offered` (shared channels alone in
   a new circle) and `connected` (those the admin left switched on).
-- `slack_import_partner_invites_posted`, captured by `announceSlackImport` when at least one
-  Connect invite posted into a shared channel: `posted` and `failed`. `slack_import_announced`
-  counts only the announcement channels.
+- `import_partner_invites_posted`, captured by `announceSlackImport` when at least one Connect
+  invite posted into a shared channel: `posted` and `failed`. `import_announced` counts only the
+  announcement channels and is captured only when at least one of them posted.
 
-`SlackImportAnalyticsStage` includes `circles`, which `slack_import_failed` reports when circle
+`ChatImportAnalyticsStage` includes `circles`, which `import_failed` reports when circle
 creation fails after its attempts.
 
 ### AI observability service
@@ -1745,6 +1789,14 @@ tool results as `tool` messages. Capture runs wherever the PostHog credentials a
 `POSTHOG_AI_PRIVACY_MODE` strips prompt and output bodies, and `AiObservabilityDisabled` /
 `AiObservabilityFromConfig` (credential-presence gated) serve CLIs that must not require PostHog
 credentials.
+
+`AiPrivacyMode` (`context.ts`) is the per-call form of privacy mode: a `FiberRef` that is `false`
+by default. A caller turns it on around the work with `Effect.locally(AiPrivacyMode, true)` (or
+`Effect.locallyWith`), and every generation, span, and trace captured in that fiber or its children
+then uses privacy settings, whatever `POSTHOG_AI_PRIVACY_MODE` says. The events keep usage, cost,
+latency, and error tags but no prompt, output, reasoning, error message, or input and output state.
+The worker's chat import sets it for every model call over a Discord import's content (see
+[Discord import](/apps/background-jobs#discord-import)).
 
 `toolState.ts` owns the one shape that privacy mode keeps: `boundedToolState(value, budgetBytes)`
 runs `redactDeep`, then the key-based `sanitizeTelemetryValue` (which blanks `content`, `body`,
@@ -2412,10 +2464,20 @@ retries, never sooner than Slack's `Retry-After`); a rate limit that outlasts th
 `SlackRateLimitedError` carrying `retryAfterMs`. Other failures are `SlackApiError` with the
 operation (`SlackOperation`) and a closed cause, or `SlackTokenInvalidError` for a revoked token.
 
-`authorizeUrl` asks for no bot scopes and the user scopes in `SLACK_IMPORT_REQUIRED_USER_SCOPES`,
-the one scope list of the import. It includes `search:read`. The backend's OAuth callback rejects a
-grant missing any of them, and the worker fails an import whose stored token lacks `search:read`
-with `slackScopeMissing`, so the Slack app must list every scope.
+`authorizeUrl` asks for the user scopes in `SLACK_IMPORT_REQUIRED_USER_SCOPES`, the one scope list
+of the import. It includes `search:read`. The backend's OAuth callback rejects a grant missing any
+of them, and the worker fails an import whose stored token lacks `search:read` with `scopeMissing`,
+so the Slack app must list every scope.
+
+It also asks for the bot scopes in `SLACK_IMPORT_BOT_SCOPES`: `chat:write` and
+`chat:write.public`. The announcement posts with the app's bot token, so it shows as the app ("Move
+to Reintersect" with the purple icon, set in the Slack app's settings rather than through
+`username` or `icon_url`, so the app never asks for `chat:write.customize`) and reaches any public
+channel without joining it or needing the admin to be a member. `exchangeCode` returns the user
+grant with `bot`, an `Option` of the bot token, its `botUserId`, and its scopes; Slack only sends it
+when bot scopes were requested. `AgentEnvironmentEncryption.encryptChatImportBotToken` and
+`decryptChatImportBotToken` seal it with AAD `["slack-import-bot-v1", importId]`, apart from the
+user token's `slack-import-token-v1`.
 
 `listUsers` returns `SlackUser` rows whose `isBot` is true when `is_bot` or `is_workflow_bot` is
 set, `profile.bot_id` is non-empty, or the id is `USLACKBOT`. `is_app_user` is not a bot signal:
@@ -2450,6 +2512,85 @@ when the first path segment is a Slack host, which is where a Gravatar default a
 Every redirect hop is checked against the same list, up to three, so a proxy URL for any other
 image is refused with `forbidden`. It also refuses non-raster content types and anything over
 `maxBytes`, by header or while streaming.
+
+### Discord
+
+`Discord` (`src/services/discord`, exported from `@reintersect/effect/services`, errors from
+`@reintersect/effect/errors`) is the chat import's Discord client: the bot install, server reads,
+message history, the announcement post, and leaving the server. It wraps `@discordjs/rest` against
+API v10, with `discord-api-types` for routes and payload types. The backend and the worker both
+provide `Discord.Default`.
+
+| Variable | Read as | Default |
+| --- | --- | --- |
+| `DISCORD_IMPORT_CLIENT_ID` | Optional string | None |
+| `DISCORD_IMPORT_CLIENT_SECRET` | Optional, redacted | None |
+| `DISCORD_IMPORT_BOT_TOKEN` | Optional, redacted | None |
+| `DISCORD_API_BASE_URL` | String, trailing slashes trimmed | `https://discord.com/api` |
+| `DISCORD_CDN_BASE_URL` | String, trailing slashes trimmed | `https://cdn.discordapp.com` |
+
+A missing credential fails only the method that needs it, with `DiscordNotConfiguredError`
+(`credential`: `clientId`, `clientSecret`, or `botToken`), so an environment without the Discord app
+still boots. The e2e stack points `DISCORD_API_BASE_URL` at a fake Discord server.
+
+`Discord.Default` includes `DiscordTransport.Default`, whose `makeRequest` is the library's fetch.
+Tests provide `Discord.DefaultWithoutDependencies` with a `DiscordTransport` built from a stub
+`makeRequest`, so they run the real request, retry, and decode code against canned responses. The
+`REST` client is acquired with its sweepers cleared on release.
+
+| Member | Returns | Behaviour |
+| --- | --- | --- |
+| `cdnBaseUrl` | `string` | The configured CDN base |
+| `installUrl({ state, redirectUri })` | `Effect<string>` | The guild install URL: scope `bot identify`, `permissions` `DISCORD_IMPORT_PERMISSIONS` (`"8"`, Administrator), `response_type=code`, `integration_type=0` |
+| `exchangeInstallCode({ code, redirectUri })` | `Effect<DiscordInstall>` | `{ guild, installerUserId }` (below) |
+| `guild(guildId)` | `Effect<DiscordGuild>` | The guild with approximate counts |
+| `guildChannels(guildId)` | `Effect<DiscordChannel[]>` | Every channel the bot can see |
+| `activeThreads(guildId)` | `Effect<DiscordThread[]>` | The guild's active threads |
+| `archivedThreads({ channelId, visibility })` | `Stream<DiscordThread>` | Public or private archived threads, 100 a page, paged by archive time |
+| `messages({ channelId, before })` | `Stream<DiscordMessage>` | 100 a page, newest first, until an empty page; the caller stops at the window start |
+| `message({ channelId, messageId })` | `Effect<DiscordMessage>` | One message, used to refresh expired attachment URLs |
+| `members(guildId)` | `Stream<DiscordMember>` | 1,000 a page by user id; needs the Server Members intent |
+| `createMessage({ channelId, content, components })` | `Effect<{ id, channelId }>` | Posts as the bot; `components` (`{ label, url }`) become one row of link buttons |
+| `leaveGuild(guildId)` | `Effect<void>` | Removes the bot from the server |
+
+Every bot call authorizes with `Bot` and the bot token. `exchangeInstallCode` posts the code to
+`/oauth2/token` with HTTP Basic client auth, reads `/users/@me` with the bearer token to learn the
+installer, and always revokes the token afterwards; a failed revoke only logs a warning. A token
+response without a `guild` fails as `invalidRequest`. The token response carries no granted
+permissions, so the backend checks Administrator from the callback's `permissions` query parameter.
+
+Responses decode leniently into camelCase types: nullable fields become `Option`, missing booleans
+`false`, missing arrays empty, and timestamps and permission bitfields stay strings. A body that
+does not decode is `unavailable`.
+
+Errors are `DiscordRequestError` with the `operation` (`DiscordOperation`), the HTTP `status`, the
+Discord JSON `code`, and a closed `reason`, chosen in this order:
+
+| Condition | Reason |
+| --- | --- |
+| Code 50001 or 50013 (missing access or permissions) | `forbidden` |
+| Code 10003, 10004, or 10008 (unknown channel, guild, or message) | `notFound` |
+| Status 401 | `unauthorized` |
+| Status 403 | `forbidden` |
+| Status 404 | `notFound` |
+| Status 429 | `rateLimited` |
+| Any other 4xx | `invalidRequest` |
+| A 5xx, a network failure, or an undecodable body | `unavailable` |
+
+`DiscordError` is the union of both errors. The library queues requests per rate limit bucket and
+globally and waits out short limits itself, with its own retries turned off. A limit that would wait
+longer than a minute (`DISCORD_RATE_LIMIT_MAX_WAIT`) fails at once as `rateLimited`, and the caller
+picks its own delay. Reads retry only `unavailable`, at most twice more on a jittered exponential
+schedule from 500 ms; writes (`createMessage`, `leaveGuild`, and the OAuth calls) run once.
+`leaveGuild` on a server the bot already left fails with `notFound` (code 10004), which callers
+treat as success.
+
+The pure helpers build URLs without a request. `discordGuildIconUrl({ cdnBaseUrl, guildId, icon })`
+(an `Option`) and `discordUserAvatarUrl({ cdnBaseUrl, userId, avatar })` return 256 px static PNGs,
+the avatar falling back to Discord's default avatar for the user. `discordEmojiUrl({ cdnBaseUrl, id,
+animated })` returns a GIF for an animated emoji and a PNG otherwise, and
+`discordMessageUrl({ guildId, channelId, messageId })` is the `https://discord.com/channels/…` link
+to a message.
 
 ### TypeSafe
 
@@ -2486,8 +2627,8 @@ instead of failing, so a bug in the SDK or the adapter is never retried or sent 
 if TypeSafe had refused the request.
 
 `isRetryableTypeSafeError` is true for the rate limit, overload, server, and connection causes.
-The Slack import's escalation retries those with jittered backoff that honours `retryAfterMs`
-(see [Slack circle grouping](/apps/background-jobs#slack-circle-grouping)). `TypeSafe.Default` is
+The chat import's grouping escalation retries those with jittered backoff that honours
+`retryAfterMs` (see [Circle grouping](/apps/background-jobs#circle-grouping)). `TypeSafe.Default` is
 part of the worker's main layer.
 
 ### Composio
@@ -3289,8 +3430,11 @@ and `decryptSlackConnectBotToken` seal the bot token with AAD
 `SlackEmulator` (`src/testFixtures/slackEmulator/`, exported from `@reintersect/effect/test/slackEmulator`)
 runs `@emulators/slack` 0.12.0 in-process for tests, seeded with one workspace, three people with
 user tokens, a public and a private channel, the Connect and Import OAuth apps and the signing
-secret, with strict scopes on. `SlackEmulatorTestLayer` provides `Slack` and `SlackEventVerifier`
-pointed at it through `SLACK_API_BASE_URL`. `installSlackEmulatorBot(person)` runs the real consent
+secret, with strict scopes on. The Import app is seeded with `SLACK_IMPORT_BOT_SCOPES`, so an import
+grant carries a bot token that posts as the app's bot user in any public channel it never joined, as
+`chat:write.public` allows, and is refused in a private channel it is not in.
+`SlackEmulatorTestLayer` provides `Slack` and `SlackEventVerifier` pointed at it through
+`SLACK_API_BASE_URL`. `installSlackEmulatorBot(person)` runs the real consent
 and `connectExchangeCode`. The fixture verifies and records every signed event callback, adds the
 `api_app_id` the emulator omits, relays callbacks to a handler given to `handleEvents`, and adds
 the `auth.revoke` and `response_url` routes the emulator lacks. The event matchers
@@ -3347,7 +3491,7 @@ recorded deletions, so cleanup tests can upload a ladder, delete it, and assert 
 The Meilisearch fixture covers every index in the registry the same way, `memories`,
 `assetParts`, `agentMessages` and `agentConversations` included: `MeilisearchTest.getMemories`,
 `MeilisearchTest.getAssetParts`, `MeilisearchTest.getAgentMessages` and
-`MeilisearchTest.getAgentConversations` return the documents written to each (`getLinks`, `getSlackMessages` and `getCalls` likewise), `getDocumentIds(indexName)` and `setDocumentIds` drive the
+`MeilisearchTest.getAgentConversations` return the documents written to each (`getLinks`, `getImportedMessages` and `getCalls` likewise), `getDocumentIds(indexName)` and `setDocumentIds` drive the
 reindex orphan scan, and the index effects are wired the same way. It also scripts multi-search:
 `setSearchResponses(responses)` queues one hit array per query in position order and
 `getSearchRequests` returns every `MultiSearchQuery` the code under test sent, so retrieval and

@@ -84,7 +84,7 @@ export class SlackWorker {
       slack.patchPart(partId, {
         status: "inspected",
         inspectedAt: Date.now(),
-        slackTeamId: slack.seed.teamId,
+        sourceWorkspaceId: slack.seed.teamId,
         channelCount: slack.seed.channels.length,
         dayFileCount: 1318,
         newestMessageAt: Date.now() - 86_400_000,

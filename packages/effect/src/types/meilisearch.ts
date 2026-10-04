@@ -304,19 +304,22 @@ export interface LinksIndexDocument {
   faviconKey?: string;
 }
 
-export type SlackMessageKind = "message" | "threadParent" | "threadReply" | "broadcast";
+export type ImportedMessageKind = "message" | "threadParent" | "threadReply" | "broadcast";
 
-export interface SlackMessagesIndexDocument {
+export type ImportedMessageProvider = "slack" | "discord";
+
+export interface ImportedMessagesIndexDocument {
   id: string;
   orgId: string;
   teamId: string;
   importId: string;
+  provider: ImportedMessageProvider;
   circle: string;
-  slackChannelName: string;
+  sourceChannelName: string;
   authorName: string;
   authorKind: Extract<IndexedAuthorKind, "imported">;
   authorAvatarUrl?: string;
-  kind: SlackMessageKind;
+  kind: ImportedMessageKind;
   text: string;
   threadText?: string;
   replyCount: number;
@@ -324,7 +327,7 @@ export interface SlackMessagesIndexDocument {
   createdAt: number;
 }
 
-export const SLACK_MESSAGES_SEMANTIC_RATIO = 0.5;
+export const IMPORTED_MESSAGES_SEMANTIC_RATIO = 0.5;
 
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
@@ -352,7 +355,7 @@ export type MeiliIndexDocument =
   | AgentMessagesIndexDocument
   | AgentConversationsIndexDocument
   | LinksIndexDocument
-  | SlackMessagesIndexDocument
+  | ImportedMessagesIndexDocument
   | CallsIndexDocument;
 
 export type MeiliSearchDocument =
@@ -375,7 +378,7 @@ export type MeiliIndexByName = {
   agentMessages: AgentMessagesIndexDocument;
   agentConversations: AgentConversationsIndexDocument;
   links: LinksIndexDocument;
-  slackMessages: SlackMessagesIndexDocument;
+  importedMessages: ImportedMessagesIndexDocument;
   calls: CallsIndexDocument;
 };
 
@@ -403,7 +406,7 @@ const [
   agentMessages,
   agentConversations,
   links,
-  slackMessages,
+  importedMessages,
   calls,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
@@ -420,6 +423,6 @@ export const EMBEDDER_NAME_BY_INDEX = {
   agentMessages: agentMessages.embedder.name,
   agentConversations: agentConversations.embedder.name,
   links: links.embedder.name,
-  slackMessages: slackMessages.embedder.name,
+  importedMessages: importedMessages.embedder.name,
   calls: calls.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

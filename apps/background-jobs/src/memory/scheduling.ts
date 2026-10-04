@@ -120,18 +120,18 @@ export type ScheduleCallMirrorOptions = CallTranscriptVersionOptions;
 export const memoryCallMirrorKey = ({ callId, transcriptVersion }: ScheduleCallMirrorOptions) =>
   `memory-call-mirror-${callId}-v${transcriptVersion}`;
 
-export interface ScheduleSlackImportMemoryOptions {
+export interface ScheduleChatImportMemoryOptions {
   readonly importId: string;
   readonly restartKey?: string;
   readonly startedAtMs?: number;
   readonly unitsDone: number;
 }
 
-export const slackImportMemoryKey = ({
+export const chatImportMemoryKey = ({
   importId,
   restartKey,
   unitsDone,
-}: ScheduleSlackImportMemoryOptions) =>
+}: ScheduleChatImportMemoryOptions) =>
   `slack-import-memory-${importId}-${unitsDone}${restartKey === undefined ? "" : `-${restartKey}`}`;
 
 export type MemoryBackfillPhase = "decisions" | "conversations" | "posts";
@@ -206,8 +206,8 @@ export interface MemorySchedulingService {
   readonly scheduleBackfill: (
     options: ScheduleBackfillOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
-  readonly scheduleSlackImportMemory: (
-    options: ScheduleSlackImportMemoryOptions,
+  readonly scheduleChatImportMemory: (
+    options: ScheduleChatImportMemoryOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleDerivedPostLinks: (
     options: ScheduleDerivedPostLinksOptions,

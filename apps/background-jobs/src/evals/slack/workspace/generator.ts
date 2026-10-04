@@ -1,4 +1,4 @@
-import type { GroupingChannel, GroupingInput } from "@reintersect/slack-export/grouping";
+import type { GroupingChannel, GroupingInput } from "@reintersect/chat-import/grouping";
 import type {
   ChannelSpec,
   GeneratedWorkspace,
@@ -109,19 +109,19 @@ const withUniqueNames = (specs: ReadonlyArray<ChannelSpec>) =>
   })[1];
 
 interface SpecChannelOptions {
-  readonly slackChannelId: string;
+  readonly sourceChannelId: string;
   readonly spec: ChannelSpec;
-  readonly slackCreatedAtMs: number;
+  readonly sourceCreatedAtMs: number;
   readonly membersUnknown: boolean;
 }
 
 const specChannel = ({
-  slackChannelId,
+  sourceChannelId,
   spec,
-  slackCreatedAtMs,
+  sourceCreatedAtMs,
   membersUnknown,
 }: SpecChannelOptions): GroupingChannel => ({
-  slackChannelId,
+  sourceChannelId,
   name: spec.name,
   topic: spec.topic,
   purpose: spec.purpose,
@@ -129,9 +129,11 @@ const specChannel = ({
   isArchived: spec.isArchived,
   isPrivate: spec.isPrivate,
   isGeneral: spec.isGeneral,
-  memberSlackIds: membersUnknown ? [] : spec.members,
+  memberSourceIds: membersUnknown ? [] : spec.members,
   membersUnknown,
-  slackCreatedAtMs,
+  sourceCreatedAtMs,
+  kind: "text",
+  categoryName: null,
   ...HIDDEN_EVIDENCE,
 });
 
@@ -154,20 +156,20 @@ export const generateWorkspace = (options: GenerateWorkspaceOptions): GeneratedW
   );
   const activePeople = HashSet.fromIterable(
     Array.filterMap(org.people, (person) =>
-      Option.liftPredicate(person.slackUserId, () => !(person.isBot || person.isDeleted)),
+      Option.liftPredicate(person.sourceUserId, () => !(person.isBot || person.isDeleted)),
     ),
   );
   const bots = HashSet.fromIterable(org.bots);
   const identified = Array.map(specs, (spec, index) => ({
-    slackChannelId: `C${String(index + 1).padStart(6, "0")}`,
+    sourceChannelId: `C${String(index + 1).padStart(6, "0")}`,
     spec,
-    slackCreatedAtMs:
+    sourceCreatedAtMs:
       (spec.activity.newestMessageAtMs ?? GENERATED_NOW_MS) - prng.int(14, 1500) * DAY_MS,
   }));
 
   const gold = Record.fromEntries(
-    Array.map(identified, ({ slackChannelId, spec }) => [
-      slackChannelId,
+    Array.map(identified, ({ sourceChannelId, spec }) => [
+      sourceChannelId,
       goldChannel({
         spec,
         activePeople,
@@ -181,10 +183,10 @@ export const generateWorkspace = (options: GenerateWorkspaceOptions): GeneratedW
       }),
     ]),
   );
-  const placeable = Array.filterMap(identified, ({ slackChannelId, spec }) =>
-    Option.liftPredicate(slackChannelId, () =>
+  const placeable = Array.filterMap(identified, ({ sourceChannelId, spec }) =>
+    Option.liftPredicate(sourceChannelId, () =>
       Option.exists(
-        Record.get(gold, slackChannelId),
+        Record.get(gold, sourceChannelId),
         (channel) => channel.disposition === "circle" && !spec.isGeneral,
       ),
     ),
@@ -194,15 +196,16 @@ export const generateWorkspace = (options: GenerateWorkspaceOptions): GeneratedW
   );
 
   const input: GroupingInput = {
+    providerLabel: "Slack",
     channels: Array.map(identified, (entry) =>
       specChannel({
         ...entry,
         membersUnknown:
-          reveal.mode !== "export" && HashSet.has(membersUnknown, entry.slackChannelId),
+          reveal.mode !== "export" && HashSet.has(membersUnknown, entry.sourceChannelId),
       }),
     ),
-    people: Array.map(org.people, ({ slackUserId, isBot, isDeleted }) => ({
-      slackUserId,
+    people: Array.map(org.people, ({ sourceUserId, isBot, isDeleted }) => ({
+      sourceUserId,
       isBot,
       isDeleted,
     })),

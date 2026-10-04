@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import { PosthogError, PosthogFeatureFlagCause } from "#errors/index";
 import { PosthogService } from "#services/posthog/index";
 import { PosthogTestLayer } from "#testFixtures/posthog";
-import { slackImportEnabled } from "./flag";
+import { chatImportEnabled } from "./flag";
 
 vi.mock("#utils/dev", () => ({ dev: false }));
 
@@ -16,10 +16,10 @@ const posthogLayer = (isFeatureEnabled: PosthogService["isFeatureEnabled"]) =>
     Effect.map(PosthogService, (posthog) => PosthogService.make({ ...posthog, isFeatureEnabled })),
   ).pipe(Layer.provide(PosthogTestLayer));
 
-describe("slackImportEnabled", () => {
+describe("chatImportEnabled", () => {
   it.effect("returns the PostHog flag outside development", () =>
     Effect.gen(function* () {
-      const enabled = yield* slackImportEnabled(OPTIONS);
+      const enabled = yield* chatImportEnabled(OPTIONS);
 
       expect(enabled).toBe(true);
     }).pipe(Effect.provide(posthogLayer(() => Effect.succeed(true)))),
@@ -27,7 +27,7 @@ describe("slackImportEnabled", () => {
 
   it.effect("treats a PostHog failure as disabled", () =>
     Effect.gen(function* () {
-      const enabled = yield* slackImportEnabled(OPTIONS);
+      const enabled = yield* chatImportEnabled(OPTIONS);
 
       expect(enabled).toBe(false);
     }).pipe(
@@ -48,7 +48,7 @@ describe("slackImportEnabled", () => {
 
   it.effect("lets a defect propagate", () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(slackImportEnabled(OPTIONS));
+      const exit = yield* Effect.exit(chatImportEnabled(OPTIONS));
 
       expect(exit).toStrictEqual(Exit.die("boom"));
     }).pipe(Effect.provide(posthogLayer(() => Effect.die("boom")))),

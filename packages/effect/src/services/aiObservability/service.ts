@@ -9,10 +9,11 @@ import type {
   WithSpanOptions,
 } from "#services/aiObservability/types";
 import { createId } from "@paralleldrive/cuid2";
-import { Clock, Effect, Exit, Option, Ref } from "effect";
+import { Clock, Effect, Exit, FiberRef, Option, Ref } from "effect";
 import { dual } from "effect/Function";
 import { aiObservabilitySettings, isFixtureGeneration } from "#services/aiObservability/config";
 import {
+  AiPrivacyMode,
   CurrentAiTrace,
   childTraceContext,
   currentAiTrace,
@@ -42,6 +43,12 @@ export const makeAiObservability = ({ settings, send }: MakeAiObservabilityOptio
     defaultSource: settings.source,
   });
 
+  const captureSettings = Effect.map(
+    FiberRef.get(AiPrivacyMode),
+    (privacyMode): AiObservabilitySettings =>
+      privacyMode ? { ...settings, privacyMode } : settings,
+  );
+
   const resolveTrace = (explicit: AiTraceContext | undefined) =>
     explicit === undefined
       ? currentAiTrace.pipe(
@@ -57,7 +64,7 @@ export const makeAiObservability = ({ settings, send }: MakeAiObservabilityOptio
     const trace = yield* resolveTrace(options.trace);
     if (!trace.enabled) return;
 
-    yield* send(buildGenerationEvent({ options, trace, settings }));
+    yield* send(buildGenerationEvent({ options, trace, settings: yield* captureSettings }));
   });
 
   const captureSpan = Effect.fn("aiObservability.captureSpan")(function* (
@@ -73,7 +80,7 @@ export const makeAiObservability = ({ settings, send }: MakeAiObservabilityOptio
     }
     if (!trace.enabled) return;
 
-    yield* send(buildSpanEvent({ options, trace, settings }));
+    yield* send(buildSpanEvent({ options, trace, settings: yield* captureSettings }));
   });
 
   const captureTrace = Effect.fn("aiObservability.captureTrace")(function* (
@@ -81,7 +88,7 @@ export const makeAiObservability = ({ settings, send }: MakeAiObservabilityOptio
   ) {
     if (!options.trace.enabled) return;
 
-    yield* send(buildTraceEvent({ options, settings }));
+    yield* send(buildTraceEvent({ options, settings: yield* captureSettings }));
   });
 
   const withTrace =

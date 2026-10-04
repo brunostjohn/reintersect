@@ -6,18 +6,18 @@ import { channelIdFor, channelRows, groupRow, personRows, sharedTeamRows } from 
 export const connectTeam = (slack: SlackWorld) =>
   slack.patch({
     source: "oauth",
-    slackTeamId: slack.seed.teamId,
-    slackTeamName: slack.seed.teamName,
+    sourceWorkspaceId: slack.seed.teamId,
+    sourceWorkspaceName: slack.seed.teamName,
     connectedAt: Date.now(),
   });
 
 export const teamInfoInto = (slack: SlackWorld) =>
   slack.patch({
-    slackTeamId: slack.seed.teamId,
-    slackTeamName: slack.seed.teamName,
-    slackTeamDomain: slack.seed.teamDomain,
-    slackEmailDomain: slack.seed.emailDomain,
-    slackTeamIconUrl: slack.seed.iconUrl,
+    sourceWorkspaceId: slack.seed.teamId,
+    sourceWorkspaceName: slack.seed.teamName,
+    sourceWorkspaceDomain: slack.seed.teamDomain,
+    sourceEmailDomain: slack.seed.emailDomain,
+    sourceWorkspaceIconUrl: slack.seed.iconUrl,
   });
 
 export const snapshotInto = (slack: SlackWorld) => {

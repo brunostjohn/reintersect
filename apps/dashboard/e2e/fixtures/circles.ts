@@ -16,7 +16,7 @@ const CREATE_CIRCLE_EMOJI_CHOICES = [
 type CreateCircleEmojiChoice = (typeof CREATE_CIRCLE_EMOJI_CHOICES)[number];
 
 export const waitForCircleSidebar = async (page: Page) => {
-  await expect(page.getByTestId("circlesSidebar")).toBeVisible();
+  await expect(page.getByTestId("circlesSidebar")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("circleSkeleton")).toHaveCount(0, { timeout: 30_000 });
 };
 

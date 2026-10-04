@@ -430,8 +430,8 @@ worker still boots. The `connect` PostHog flag gates product surfaces only, neve
   [Calls: Debrief](/architecture/calls#debrief).
 - `WriteReferenceContext`
 
-The Slack import jobs are declared in `slackImportJobs` in the same file and spread into `jobs`; see
-[Slack import pipeline](#slack-import-pipeline).
+The chat import jobs are declared in `chatImportJobs` in the same file and spread into `jobs`; see
+[Chat import pipeline](#chat-import-pipeline).
 
 `cronsList.ts` carries `everyHours` and `everyMinutes` builders next to `dailyAt` and splits
 `frequentCrons` from `nightlyCrons`. `RefreshIntegrationTokens` exists because
@@ -2620,58 +2620,187 @@ a `makeModelRetrySchedule` schedule, checks that each batch returned one embeddi
 order, and returns the vectors in input order with `inputTokens` and `costUsd`. Every failure is one
 `EmbeddingError`.
 
-## Slack import pipeline
+## Chat import pipeline
 
-The Slack import is a chain of jobs grouped in `slackImportJobs` (`src/jobsList.ts`). Their
-definitions live in `src/jobs/`, the work in `src/slackImport/`, and the worker enqueues every one
-of them through the `SlackImportScheduling` tag (`slackImport/scheduler.ts`), whose idempotency keys
-make a repeated enqueue a no-op. Each track keeps its own status on `SlackImport` (`snapshotStatus`,
-`proposalStatus`, `probeStatus`, `circlesStatus`, `extrasStatus`, `messagesStatus`, and
-`filesStatus`), moved only by compare-and-set `transitionTrack` calls in `slackImport/runState.ts`;
-`memoryStatus` has its own `moveMemoryTrack`.
+The chat import brings a team's Slack workspace or Discord server into Reintersect. It is one
+pipeline with two providers: `ChatImport.provider` (`slack` or `discord`) picks the adapter for the
+steps that read the source, and every later step is shared. The jobs are grouped in
+`chatImportJobs` (`src/jobsList.ts`), their definitions live in `src/jobs/`, and the work lives in
+`src/chatImport/`:
+
+| Path | Owns |
+| --- | --- |
+| `chatImport/` | The shared pipeline: run state (`runState.ts`), scheduling, snapshot rows, the proposal and its apply, circle creation, the messages track and archive writer, the file queue, fold, promotion, titles, emoji scoping, memory, finalize, and the sweep |
+| `chatImport/grouping/` | The model-backed grouping stages (see [Circle grouping](#circle-grouping)) |
+| `chatImport/images/` | Rehosting avatars, the workspace or server logo, and custom emoji for both providers |
+| `chatImport/slack/` | The Slack adapter: the API snapshot, the activity sweep and probe, the export zip, bookmarks and pins, DMs, and file downloads |
+| `chatImport/discord/` | The Discord adapter: `snapshot/`, `crawl/`, `archive/` (DiscordChatExporter uploads), `files/`, `extras/`, and `lifecycle/` (see [Discord import](#discord-import)) |
+
+The pure logic lives in packages: [`@reintersect/chat-import`](/packages/chat-import) for what both
+providers share, [`@reintersect/slack-export`](/packages/slack-export) for Slack, and
+[`@reintersect/discord-export`](/packages/discord-export) for Discord. The worker enqueues every job
+through the `ChatImportScheduling` tag (`chatImport/scheduling.ts`, implemented by
+`ChatImportSchedulerLive` in `scheduler.ts`), whose idempotency keys make a repeated enqueue a no-op.
+Each track keeps its own status on `ChatImport` (`snapshotStatus`, `proposalStatus`, `probeStatus`,
+`circlesStatus`, `extrasStatus`, `messagesStatus`, and `filesStatus`), moved only by compare-and-set
+`transitionTrack` calls in `chatImport/runState.ts`; `memoryStatus` has its own `moveMemoryTrack`.
+
+A provider-specific job either belongs to one provider or matches on `provider` and calls that
+provider's function:
+
+| Step | Slack | Discord |
+| --- | --- | --- |
+| Snapshot | `chat-import-snapshot` reads the Slack API | `chat-import-discord-snapshot` reads the server with the bot |
+| Export inspect | `chat-import-export-inspect` reads a Slack export zip | The same job reads a DiscordChatExporter upload |
+| History | `chat-import-messages` imports each export part | A bot import crawls with `chat-import-discord-history`; an upload imports every part in one `chat-import-messages` run |
+| Activity probe | `chat-import-probe-activity` searches Slack | None |
+| Extras | `chat-import-extras`: bookmarks, pins, and emoji | `chat-import-extras`: emoji |
+| Avatars and logo | `chat-import-avatars` | `chat-import-avatars` |
+| Files | `chat-import-files` downloads with the Slack token, paced | `chat-import-files` downloads from the CDN or the uploaded archive, unpaced |
+| DMs | `chat-import-materialize-dms` | None |
+| Leaving | Finalize revokes the token | `chat-import-discord-leave` removes the bot |
+
+The proposal, circle creation, fold, promotion, titles, emoji scoping, archive indexing, memory,
+finalize, and the sweep are shared. `providerLabelOf` (`chatImport/provider.ts`) turns the provider
+into the `providerLabel` the grouping prompts read.
+
+### Suggested member matches
+
+`chat-import-suggest-member-matches` (`chatImport/memberSuggestions/job.ts`) guesses which imported
+people are already workspace members when no email or linked account proved it. Every snapshot path
+enqueues it after the people are upserted and the deterministic matches applied: the Slack and
+Discord bot snapshots once the snapshot track completes, a Slack export upload per inspected part,
+and a DiscordChatExporter upload after each merge. The key carries the run (`snapshot-<ms>`,
+`part-<partId>`, `archive-<ms>`) so a reconnect or a new part is a new job despite BullMQ's retained
+job ids. The job skips an import that is not active or whose people are confirmed. Its inputs are
+the active members not already matched in the import (name and email local part) and the unmatched
+people who are not bots, deleted, excluded, or placeholders; `suggestMemberMatches`
+(`memberSuggestions/suggest.ts`) runs only when both are non-empty and never fails on a model error.
+`persistMemberSuggestions` then, in one transaction of constant size, clears `suggestedMemberId` on
+people no longer suggested and sets it on the returned pairs with one `UPDATE … FROM unnest`,
+skipping matched people, members matched elsewhere in the import, unchanged rows, and imports
+confirmed meanwhile. It never touches `matchedMemberId` or `inviteStatus`; the admin accepts or
+dismisses suggestions in the People step (see [Chat import](/apps/backend#chat-import)). When the
+import is still open it captures `import_member_suggestions_ready` with `members_considered` and
+`suggestions` (people left with a suggestion).
+
+### Discord reply chains
+
+Discord members answer each other with inline replies in the channel instead of opening a thread.
+After the messages track, `chat-import-classify-reply-chains` (`chatImport/replyChains/`, job
+`jobs/chatImportClassifyReplyChains.ts`) asks Jev which of those reply chains are real
+conversations, and promotion turns the accepted ones into conversations like threads.
+
+- **When it runs.** `scheduleMessagesFollowUps` (`messageFollowUps.ts`) enqueues it in place of the
+  follow-ups for a Discord import (bot crawl or upload) with at least one unpromoted, unclaimed
+  `message` row that has a `replyToSourceMessageId` outside a fold channel (`hasOpenReplies`);
+  Slack imports and quiet Discord imports go straight to the follow-ups. The key is
+  `${importId}-reply-chains-<hour bucket>`, so a later restart is a new job despite BullMQ's
+  retained ids. The job skips an import that is not active or whose `followUpsScheduledAt` is set,
+  classifies, reconciles the totals, schedules the follow-ups exactly as before, and captures
+  `import_reply_chains_classified`. After its last attempt `skipReplyChainClassification` schedules
+  the follow-ups so threads still promote.
+- **Chains** (`buildReplyChains` in `replyChains/chains.ts`, pure). Per channel, an edge runs from
+  a reply to its target when both are human `message` rows and the target is earlier. A root is a
+  human `message` row without such an edge (no target, a missing or deleted one, a bot message, a
+  thread reply); its chain is the root plus every transitive reply. A root whose target is a human,
+  unpromoted `threadParent` is a thread attachment: it and its replies join that thread's
+  conversation (`chainThreadId` is `threadIdOf(starter)`) and the starter goes to Jev as context.
+  Candidates are attachments of any size and other chains with at least one reply; a chain is
+  skipped when its root has `replyChainCheckedAt` or any member is promoted or already carries a
+  `chainThreadId`. Rows load per channel through the `replyTo` index: the replies, then their
+  targets.
+- **Jev** (`replyChains/jev.ts`). One `systemOne` request per chain in batches of 50, at most
+  `CHAT_IMPORT_GROUPING_JEV_CONCURRENCY` in flight and `CHAT_IMPORT_GROUPING_JEV_REQUESTS_PER_SECOND`
+  started per second, retryable TypeSafe failures retried five times with jittered backoff that
+  honours `Retry-After`, no timeout, inside `withImportAiPrivacy`. The state
+  (`replyChainState`) names the channel, its kind and category, the thread starter for an
+  attachment, and the messages in order with the author's display name, text clipped to
+  `REPLY_CHAIN_STATE_MESSAGE_MAX_CHARS` (500) plus an attachment count, and the position each one
+  replies to; a chain longer than 30 keeps the first 20 and the last 10 and says how many were
+  skipped.
+- **Questions and thresholds.** Every question, the state limits, the thresholds and the model
+  default live in `replyChains/questions.ts`: `conversation` and `smallTalk` (Nouls) and
+  `substance` (a four-level Score, normalised to 0 to 1). A chain is accepted when
+  `conversation >= CONVERSATION_MIN`, `smallTalk <= SMALL_TALK_MAX` and
+  `substance >= SUBSTANCE_MIN` (0.5, 0.5 and 0.333, picked from the 2026-10-04 three-run eval baseline).
+  `AI_CHAT_IMPORT_REPLY_CHAINS_JEV_MODEL` overrides `REPLY_CHAIN_JEV_DEFAULT_MODEL` (`jev-1.13.0`,
+  pinned because the thresholds are tuned against it); `TYPESAFE_API_KEY` is required.
+- **Writes** (`replyChains/write.ts`). Per batch, one transaction of three statements locks the
+  rows sorted by id, sets `replyChainCheckedAt` on the decided roots that were still unchecked
+  (`RETURNING` them), and sets `chainThreadId` on every member of the accepted chains among those
+  roots. A chain Jev could not judge (unconfigured, a failed request, an answer that does not
+  decode) is left unmarked, counted as failed and asked again by a later run.
+- **Promotion.** `loadPromotionCandidates` reads one stream of parents: `threadParent` rows and
+  `message` rows with `chainThreadId` and `replyChainCheckedAt` set, keeping those whose
+  `chainThreadId` is their own `sourceMessageId` (attachment roots are read and dropped). A
+  parent's replies are its thread's `threadReply` and `broadcast` rows plus the `message` rows whose
+  `chainThreadId` is its thread id, so attachments join the thread's conversation. Inside a
+  conversation an inline reply nests one level under the comment it answers (`nestOneLevel`), a
+  reply to a nested comment flattens under its top-level ancestor, and thread replies stay flat.
+  Post and reply ids keep their deterministic `slack-post:` and `slack-reply:` seeds.
+- **Counters.** `reconcileImportTotals` and the `import_threads_promoted` counts treat a chain root
+  as a thread and its other members as replies. The archive writer's running counters cannot know
+  chains yet; the job reconciles the totals after it writes.
+
+`import_reply_chains_classified { import_id, provider, candidates, accepted, attached_to_threads,
+failed }` counts decided roots from the database plus the chains that failed in this run.
+
+The `chat-import reply-chains` eval domain measures the questions on a synthetic labelled corpus:
+`run --offline` checks the corpus and the chain builder without a network call, `run` asks Jev
+(`--runs`, `--model`, threshold flags), `rescore` re-scores an artifact at other thresholds, and
+`compare` diffs two artifacts. `src/evals/chatImport/replyChains/baselines/README.md` has the
+corpus, metrics, decision rule and recorded baselines.
 
 ### Attempts and terminal states
 
-Every Slack import job other than the hourly sweep is enqueued with `SLACK_IMPORT_JOB_ATTEMPTS` and the jittered exponential
-`SLACK_IMPORT_JOB_BACKOFF` (`slackImport/constants.ts`, mirrored in the backend's
-`slackImport/jobOptions.ts`), except `summarize-imported-post`, which has its own three attempts,
-and `seed-slack-import-memory`, which uses the memory extraction options. Each job ends in a known
-state once its attempts are spent:
+Every chat import job other than the hourly sweep is enqueued with `CHAT_IMPORT_JOB_ATTEMPTS` (3)
+and the jittered exponential `CHAT_IMPORT_JOB_BACKOFF` (from 5 seconds; `chatImport/constants.ts`,
+mirrored in the backend's `chatImport/jobOptions.ts`), except `summarize-imported-post`, which has
+its own three attempts, and `seed-chat-import-memory`, which uses the memory extraction options. Each
+job id has its own BullMQ queue, and each job ends in a known state once its attempts are spent:
 
 | Job | Concurrency | After the last attempt |
 | --- | --- | --- |
-| `slack-import-snapshot` | 4 | `failImport` at stage `snapshot` |
-| `slack-import-propose-circles` | 4 | Proposal track `failed`; the person retries from the Circles step |
-| `slack-import-probe-activity` | 2 | Probe track `failed` |
-| `slack-import-create-circles` | 4 | `failImport` at stage `circles` |
-| `slack-import-export-inspect`, `slack-import-messages` | 1 | `failExportPart` |
-| `slack-import-extras` | 2 | Extras track `failed` |
-| `slack-import-files` | 2 | Logged; the sweep restarts the chain while files are pending, otherwise the files track settles |
-| `promote-slack-threads` | 2 | Logged; the sweep restarts stalled promotions (see [Locks and transaction failures](#locks-and-transaction-failures)) |
-| `slack-import-fold` | 2 | `releaseFailedFold` sets the channel back to `keep` and reschedules promotion |
-| `slack-import-materialize-dms` | 2 | None; it only fans out pair jobs |
-| `slack-import-materialize-dm-pair` | 2 | Logged; the sweep restarts stalled pairs |
-| `slack-import-scope-emoji` | 2 | Logged; the emoji stay workspace-wide |
-| `slack-import-avatars` | 2 | Logged |
-| `index-slack-archive` | 1 | Logged; the sweep restarts the chain from its saved cursor |
-| `index-slack-import-conversations` | 1 | Logged |
-| `seed-slack-import-memory` | 2 | None; the sweep reschedules the chain or fails the memory track |
-| `slack-import-finalize` | Default | Logged |
+| `chat-import-snapshot` | 4 | `failImport` at stage `snapshot` |
+| `chat-import-discord-snapshot` | 4 | `failImport` at stage `snapshot`, with `botRemoved` when the server answered `forbidden` or `notFound` |
+| `chat-import-propose-circles` | 4 | Proposal track `failed`; the person retries from the Circles step |
+| `chat-import-probe-activity` | 2 | Probe track `failed` |
+| `chat-import-create-circles` | 4 | `failImport` at stage `circles` |
+| `chat-import-export-inspect`, `chat-import-messages` | 1 | `failExportPart` |
+| `chat-import-discord-history` | 2 | Logged; the sweep restarts the crawl |
+| `chat-import-discord-crawl-channel` | 4 | Logged; the channel is marked crawled with whatever it already wrote and counted in `historyChannelsFailed` |
+| `chat-import-extras` | 2 | Extras track `failed` |
+| `chat-import-files` | 2 | Logged; the sweep restarts the chain while files are pending, otherwise the files track settles |
+| `promote-chat-import-threads` | 2 | Logged; the sweep restarts stalled promotions (see [Locks and transaction failures](#locks-and-transaction-failures)) |
+| `chat-import-fold` | 2 | `releaseFailedFold` sets the channel back to `keep` and reschedules promotion |
+| `chat-import-materialize-dms` | 2 | None; it only fans out pair jobs |
+| `chat-import-materialize-dm-pair` | 2 | Logged; the sweep restarts stalled pairs |
+| `chat-import-scope-emoji` | 2 | Logged; the emoji stay workspace-wide |
+| `chat-import-avatars` | 2 | Logged |
+| `chat-import-suggest-member-matches` | 4 | Logged; the People step works without suggestions |
+| `chat-import-classify-reply-chains` | 2 | `skipReplyChainClassification` schedules the follow-ups; undecided chains stay in the archive |
+| `chat-import-discord-leave` | 2 | Logged; the sweep schedules the leave again |
+| `index-chat-archive` | 1 | Logged; the sweep restarts the chain from its saved cursor |
+| `index-chat-import-conversations` | 1 | Logged |
+| `seed-chat-import-memory` | 2 | None; the sweep reschedules the chain or fails the memory track |
+| `chat-import-finalize` | Default | Logged |
 
-`failImport` marks the import `failed` with `failedStage` and a `failureCode`, and the backend's
-retry route restarts that stage (see [Slack import](/apps/backend#slack-import)).
+`failImport` marks the import `failed` with `failedStage` and a `failureCode`, captures
+`import_failed` with the stage and the reason from `FAILURE_REASONS`, and the backend's retry route
+restarts that stage (see [Chat import](/apps/backend#chat-import)).
 
-### Snapshot
+### Slack snapshot
 
-`slack-import-snapshot` (`{ importId }`, `runSlackImportSnapshot` in `slackImport/snapshot.ts`)
-reads an OAuth import's workspace before any circle is proposed.
+`chat-import-snapshot` (`{ importId }`, `runChatImportSnapshot` in `chatImport/slack/snapshot.ts`)
+reads a Slack OAuth import's workspace before any circle is proposed.
 
 1. It moves the snapshot track to `running`, then checks the stored token scopes. A token without
-   `search:read` fails the import at stage `snapshot` with `slackScopeMissing` before any Slack
+   `search:read` fails the import at stage `snapshot` with `scopeMissing` before any Slack
    call, and the person reconnects.
 2. It reads the team, applies the workspace logo, and lists the conversations.
 3. Three pieces of work then run at the same time:
-   - **Members.** `channelMembers` (`slackImport/channels.ts`) calls `conversations.members` for
+   - **Members.** `channelMembers` (`chatImport/slack/channelMembers.ts`) calls `conversations.members` for
      every channel that is not archived, `SLACK_CHANNEL_MEMBERS_CONCURRENCY` at a time. A rate limit
      retries up to three more times with jittered exponential backoff that never undercuts Slack's
      `Retry-After` (capped at `SLACK_RATE_LIMIT_MAX_WAIT`). A channel that stays rate limited, or
@@ -2680,19 +2809,25 @@ reads an OAuth import's workspace before any circle is proposed.
    - **People.** `users.list` is read and upserted (`upsertSnapshotPeople`). `isBot` comes from the
      `Slack` service (see [Slack](/packages/effect#slack)).
    - **Activity sweep.** See below.
-4. It records the sweep, schedules the avatars, records the detected integrations, and stores the
+4. It records which channels are shared with other Slack workspaces (`mergeChannelSharing` in
+   `chatImport/channels.ts`) and names those workspaces (`recordSharedTeams` in
+   `chatImport/slack/sharedTeams.ts`; see
+   [Reconnecting imported Slack Connect channels](/architecture/connect#reconnecting-imported-slack-connect-channels)),
+   then records the sweep, schedules the avatars, records the detected integrations, and stores the
    emoji manifest.
-5. A revoked or missing token fails the import with `slackAuthRevoked`. Otherwise the snapshot track
+5. A revoked or missing token fails the import with `authRevoked`. Otherwise the snapshot track
    completes, the proposal track moves to `queued`, and request 0 of
-   `slack-import-propose-circles` is scheduled.
+   `chat-import-propose-circles` is scheduled.
 
 A later snapshot of the same channel keeps the member ids it already has when the new read returns
-none, and clears `membersUnknown` once any are stored.
+none, and clears `membersUnknown` once any are stored. A later snapshot of a person never unsets or
+replaces a match: once `matchedMemberId` is set, `upsertSnapshotPeople` keeps the matched user and
+member, `inviteDecision`, `inviteStatus`, and `invitationId`, and only refreshes the profile.
 
 ### Activity sweep
 
-An OAuth import has no message history when circles are proposed, so the worker asks Slack search
-who posted where. `sweepActivity` (`slackImport/activitySweep.ts`) alternates two kinds of
+A Slack OAuth import has no message history when circles are proposed, so the worker asks Slack
+search who posted where. `sweepActivity` (`chatImport/slack/activitySweep.ts`) alternates two kinds of
 `search.messages` request, starting with a page:
 
 | Request | Query | Size |
@@ -2700,12 +2835,12 @@ who posted where. `sweepActivity` (`slackImport/activitySweep.ts`) alternates tw
 | Workspace page | `after:` plus the date two days before the window start, sorted by timestamp, newest first, paged by cursor | `SLACK_ACTIVITY_SWEEP_PAGE_SIZE` (100) |
 | Channel probe | `in:#name after:` plus the same date, newest first | `SLACK_ACTIVITY_PROBE_SAMPLE_SIZE` (20) |
 
-The date reaches back two days (`AFTER_DATE_TIMEZONE_SLACK_MS` in `slackImport/activityEvidence.ts`)
+The date reaches back two days (`AFTER_DATE_TIMEZONE_SLACK_MS` in `chatImport/slack/activityEvidence.ts`)
 as slack for the time zone Slack reads it in, so the query is sure to hold the whole window. It only
 bounds the query: every count below uses the match timestamps and drops anything older than the
 window start.
 
-- **Probe order.** `probeOrder` (`slackImport/snapshotMapping.ts`) ranks the channels that are not
+- **Probe order.** `probeOrder` (`chatImport/slack/snapshotMapping.ts`) ranks the channels that are not
   archived: feed-like names and descriptions first (`looksLikeFeed`), then the most human members,
   then by name. It is recomputed before every request from the members and bots read so far, and it
   leaves out any channel a page already showed or a probe already tried.
@@ -2726,8 +2861,9 @@ window start.
   timestamp any page reached: every message newer than it was seen, so a channel that appeared in no
   page had no message since the watermark. With no match read, there is no watermark.
 
-`sweepEvidence` (`slackImport/activityEvidence.ts`) turns the result into one row per channel, and
-`writeActivityEvidence` stores them with a single `UPDATE … FROM unnest`:
+`sweepEvidence` (`chatImport/slack/activityEvidence.ts`) turns the result into one row per channel,
+and `writeActivityEvidence` (`chatImport/activityEvidence.ts`, shared with Discord) stores them with
+a single `UPDATE … FROM unnest`:
 
 | Column | Probed channel | Channel the pages covered |
 | --- | --- | --- |
@@ -2744,63 +2880,310 @@ has no user id, or its user id belongs to a person the import marks as a bot. A 
 neither probed nor covered by a watermark gets no row, and its evidence columns stay null. A channel
 the pages never showed gets zero counts with the watermark as its coverage, which proves it inactive
 only when the watermark reaches the window start (see
-[Activity evidence](/packages/slack-export#activity-evidence)).
+[Activity evidence](/packages/chat-import#activity-evidence)).
 
-`recordActivitySweep` then sets `SlackImport.activitySweptAt` and `activitySweepPages` (the pages
+`recordActivitySweep` then sets `ChatImport.activitySweptAt` and `activitySweepPages` (the pages
 read) and annotates the span with `slack_import.sweep.pages`, `probes`, `exhausted`, `matches`,
 `total_at_start`, `watermark`, and `coverage_days`. The sweep runs in the snapshot only; no later
 job repeats it, and the [activity probe](#activity-probe) is what fills the gaps it left.
 
-An export needs no search. `slack-import-export-inspect` (`slackImport/inspect.ts`) reads the same
+A Slack export needs no search. `chat-import-export-inspect` (`chatImport/slack/inspect.ts`) reads the same
 columns from the archive: for each channel, the newest `EVIDENCE_DAY_FILES` (3) day files that
 overlap the window, newest message first, up to `EVIDENCE_MESSAGES` (300) messages. `exportEvidence`
 counts them with `classifyMessage` (bots kept) and `isBotMessage`, takes bot names from
 `bot_profile.name` or `username`, and sets `activityCoveredSince` to the window start. An export's
 activity itself comes from `activeDaysInWindow`, so its channels never depend on the sample to be
 proven inactive. An export channel that lists no members is stored with `membersUnknown: true`, like
-an OAuth channel whose member fetch failed.
+an OAuth channel whose member fetch failed. The inspect records shared channels and their workspaces
+through the same `mergeChannelSharing` and `recordSharedTeams` as the snapshot.
 
-### Slack circle grouping
+### Discord import
 
-`slack-import-propose-circles` (`{ importId, request }`) runs `runCircleProposal`
-(`slackImport/proposal.ts`). The pure stages live in
-[`@reintersect/slack-export/grouping`](/packages/slack-export#circle-grouping); the worker supplies
-the IO, the models, and the classifier.
+A Discord import comes from one of two sources. A bot import (`source: "oauth"`) installs the
+import bot with Administrator in the admin's server: the bot reads the server through the `Discord`
+service (see [Discord](/packages/effect#discord)) and leaves once the history and files are in (see
+[Leaving the server](#leaving-the-server)). An upload
+(`source: "export"`) is a DiscordChatExporter export the admin made themselves. `isDiscordBotImport`
+(`discord/lifecycle/bot.ts`) is true for a Discord import with `source: "oauth"`. Both sources end
+in the same rows, so the proposal, circles, promotion, and memory do not know which one ran.
+
+Discord's developer policy allows API data to improve the product only once it is de-identified, so
+every model call over a Discord import's content runs in PostHog AI privacy mode, for both sources.
+`withImportAiPrivacy(provider)` (`chatImport/aiPrivacy.ts`) sets `AiPrivacyMode` (see
+[AI observability service](/packages/effect#ai-observability-service)) when the provider is
+`discord`, so the generation, span, and trace events keep usage, cost, and latency but carry no
+prompt, output, or error text. It wraps the grouping pipeline in `runCircleProposal` (map, naming,
+review, and escalation), each unit of `seed-chat-import-memory`, and the voice title and summary in
+`summarize-imported-post`, which reads the provider from the post's archive row. Jobs those steps
+queue run without it: the profile refresh after an extraction and the follow-up windows of a long
+thread in `extract-post-memories`.
+
+#### Discord snapshot
+
+The backend's install callback queues `chat-import-discord-snapshot` (`{ importId }`,
+`runDiscordSnapshot` in `discord/snapshot/snapshot.ts`). It reads the server in parallel
+(`discord/snapshot/read.ts`): the guild with its roles, emoji, system channel, owner, and approximate
+member count; the channels; and the guild's active threads.
+
+- **Channels.** Text (type 0), announcement (5), forum (15), media (16), voice (2), and stage (13)
+  channels are imported, with `kind` set from the type (`KIND_BY_TYPE` in `channels.ts`). A
+  category (type 4) is only read for `categoryName`, and `sourceParentId` holds its id.
+- **Threads.** Archived public threads of text, announcement, forum, and media channels, and
+  archived private threads of text channels, are read newest first until one was archived before the
+  window start, `DISCORD_SNAPSHOT_CONCURRENCY` (4) channels at a time. A thread is kept when its
+  newest message (or its creation) is inside the window.
+- **Members.** The member list is read, 1,000 a page, only when the approximate member count is at
+  most `DISCORD_MEMBER_LIST_MAX` (10,000); a `forbidden` answer (the Server Members intent is off)
+  reads as no list. With a list every member becomes a person: bots and system users are bots, the
+  owner and anyone with an Administrator role are admins, and the display name is the server
+  nickname, then the global name, then the username. Without a list the people are the authors of
+  the sampled messages.
+- **Privacy.** A channel is private when an `@everyone` overwrite denies View Channel
+  (`everyoneCannotView` in `visibility.ts`). A channel synced to its category already carries the
+  category's overwrites. `canViewChannel` resolves one member: the owner and administrators see
+  everything; otherwise View Channel from the member's roles is the start, and the `@everyone`
+  overwrite, the member's role overwrites, and the member's own overwrite apply in that order.
+- **General.** The server's system channel when it is imported, else the lowest text channel named
+  `general`.
+
+Activity evidence comes from one page of the newest `DISCORD_MESSAGES_PAGE_SIZE` (100) messages of
+each text, announcement, voice, and stage channel whose newest message is inside the window
+(`discord/snapshot/activity.ts`). Command responses and messages from bots, system users, and
+webhooks count as bot messages; other non-content types are noise.
+
+| Column | Text, announcement, voice, and stage channels | Forum and media channels |
+| --- | --- | --- |
+| `recentMessageCount` | The sampled messages in the window plus the messages of its threads | The messages of its threads plus the posts created in the window |
+| `sampledMessageCount`, `botMessageCount`, `humanAuthorCount` | Counted from the sample in the window | Null |
+| `botNames` | The five most frequent bot names in the sample | Empty |
+| `newestMessageAt` | The newest of the channel, the sample, and its threads | The same |
+| `activityCoveredSince` | The oldest sampled message when the page was full, else the window start (or the channel's creation, when earlier) | The window start or the channel's creation |
+| `postCount` | Null | The number of threads |
+
+`memberSourceIds` holds, for a private channel with a member list, every human member
+`canViewChannel` admits; for a private channel without a list, nobody, with `membersUnknown`; and
+for a public channel, the human authors of the sample in the window plus the thread owners, with
+`membersUnknown` when that is empty. The snapshot also stores the emoji manifest (name to CDN URL),
+the server name and icon, the people, and the integrations `detectIntegrations` finds in the bot
+names. It then completes the snapshot track, moves the wizard from Connect to Circles, and schedules
+request 0 of `chat-import-propose-circles` with `providerLabel` `Discord` and each channel's
+category as the [weak hint](/packages/chat-import#category-hint).
+
+Discord gives no emails, so after the people are upserted `matchDiscordMembers`
+(`discord/snapshot/members.ts`) matches the people it can prove are already on Reintersect, for bot
+snapshots and uploads alike. The installer (`ChatImportPrivate.sourceUserId`, bot imports only) is
+the import's creating member, and a person whose `sourceUserId` is the `accountId` of a `discord`
+Better Auth account is that account's user's active member of the workspace. The installer wins a
+tie, each member and each person is matched at most once per import, and a member already matched
+in the import is skipped. One `UPDATE … FROM unnest` sets `matchedMemberId`, `matchedUserId`,
+`inviteDecision: "existing"`, and `inviteStatus: "alreadyMember"` on people that are unmatched, not
+bots or deleted, and have no imported actor yet, so no written post is left behind; a person with
+posts is claimed through the join link or the admin's match instead. The crawl and the archive
+import then author their messages as the matched member. No analytics event covers the snapshot.
+
+A `rateLimited` or `unavailable` answer fails the attempt so BullMQ retries it. A `forbidden` or
+`notFound` answer fails the import with `botRemoved` (the bot was kicked or lost its access), and a
+missing credential with `internal`. The window the snapshot measures against comes from
+`ChatImport.windowDays`, which is still the schema default (90) at this point: the plan's clamp to
+30 days happens when the options are confirmed, after the proposal.
+
+#### History crawl
+
+For a bot import, `ConfirmChatImportOptions` queues `chat-import-discord-history` (`{ importId }`,
+`runDiscordHistory` in `discord/crawl/history.ts`). It waits, rescheduling itself every
+`DISCORD_HISTORY_GATE_WAIT` (one minute), while circles are being created and while the extras
+track is queued or running, so the custom emoji are imported before any message that uses them is
+converted. Then it starts the messages track, fixes the window (ending now), sets
+`historyChannelsTotal` to the placed channels (not skipped, in a confirmed group with a circle) and
+`historyChannelsDone` to those already crawled, starts the file trickle so files download during the
+crawl, and queues one `chat-import-discord-crawl-channel` per channel still to crawl. A forum or
+media channel starts at the threads phase; every other channel at the messages phase.
+
+`chat-import-discord-crawl-channel` (`discord/crawl/channel.ts` and `phases.ts`) does one step per
+run and queues the next one. Its cursor lives in the payload only: `{ importId, channelId, phase,
+before, threadCursor }`.
+
+1. **Messages.** It reads the channel newest first from `before`, stopping at the window start, at
+   most `DISCORD_CRAWL_MESSAGES_PER_RUN` (1,000) messages a run. In a channel that can hold threads
+   it drops each message that started a thread, because the threads phase imports it with its
+   thread. A full page continues from the oldest id; otherwise a voice or stage channel is done and
+   any other moves to the threads phase.
+2. **Threads.** It lists the channel's active threads and its archived public threads (and private
+   ones for a text channel, where a `forbidden` answer reads as none), keeps those active since the
+   window start, and works through them in snowflake order after `threadCursor`. A run takes threads
+   until their message counts pass `DISCORD_CRAWL_THREAD_MESSAGES_PER_RUN` (2,000), at least one.
+   Each thread is read whole, and the starter message of a text or announcement thread is fetched
+   from the parent channel when the thread lacks it. A thread that answers `forbidden` or
+   `notFound` reads as empty.
+
+Each page goes through `prepareDiscordMessages` (one call per channel page or whole thread) with the
+window, `keepBots: false`, and the file size cap, and then through the shared archive writer
+(`writePreparedArchive`). A fold channel is crawled with no window and with bots kept, because its
+whole history becomes one conversation, but only its timeline bots and at most
+`FOLD_BOT_REPLY_CAP` of them reach the writer (see
+[Folding an ephemeral channel](#folding-an-ephemeral-channel-into-one-conversation)). A rate limit
+waits `DISCORD_CRAWL_RATE_LIMIT_WAIT` (60 seconds) and repeats the same step, a channel the bot
+cannot read is done with what it has, and a server that answers `forbidden` or `notFound` fails the
+import with `botRemoved`.
+
+When a channel is done, `finishDiscordChannel` (`finish.ts`) adds every human author of the
+channel's messages in the window to `memberSourceIds` of a public channel (one raw SQL statement),
+stamps `historyCrawledAt`, and increments `historyChannelsDone`. A crawl job that used up its
+attempts finishes its channel the same way from `onFinalFailure`, with `failed: true`: the channel
+keeps what it already wrote, `historyChannelsFailed` is incremented with `historyChannelsDone`, the
+span carries `chat_import.discord.channel_failed`, and a warning is logged, so one broken channel
+never holds the track open. When no placed channel is left without `historyCrawledAt`,
+`completeMessagesIfDone` reconciles the totals, schedules the follow-ups shared with Slack (folds,
+promotion per circle, emoji scoping, archive indexing, and the file trickle), or first
+`chat-import-classify-reply-chains` when the import has open inline replies (see
+[Discord reply chains](#discord-reply-chains)), completes the messages track, and captures `import_messages_completed`, whose `channels_failed` is
+`historyChannelsFailed` (always 0 for Slack and for uploads).
+
+A restart (from the sweep or a retry) re-plans only the channels without `historyCrawledAt` and
+starts them from the top: the payload cursors are gone, and the archive writer's
+`skipDuplicates` keeps the rows it already wrote.
+
+#### Discord files
+
+`chat-import-files` matches on the provider (`runFileTrickle` in `fileTrickle.ts`), and a Discord
+import runs `transferDiscordFiles` (`discord/files/transfer.ts`). Discord does not pace downloads
+the way Slack does, so a run takes up to `DISCORD_FILE_CONCURRENCY` (4) CDN files, or a batch of
+`DISCORD_ARCHIVE_FILE_BATCH` (25) archive files from one export part, and schedules the next run at
+once. A rate limit pushes the next run back by `DISCORD_FILE_RATE_LIMIT_WAIT` (60 seconds). While the
+messages track is still running and no file is pending, the chain polls every
+`DISCORD_FILES_IDLE_POLL` (20 seconds); after that it completes, captures `import_files_completed`,
+and schedules finalize.
+
+- **CDN files.** Only `cdn.discordapp.com`, `media.discordapp.net`, and the configured CDN host are
+  fetched; any other host is skipped as `forbidden`. Attachment URLs are signed and expire after
+  about a day, so a 403 or 404 reads as expired: the worker fetches the message again
+  (`refreshedAttachmentUrl` in `download.ts`, from the thread when the message is in one), finds the
+  attachment by id (forwarded messages included), and downloads the fresh URL. A URL that is still
+  refused is `notFound`. A download has `DISCORD_FILE_DOWNLOAD_TIMEOUT` (five minutes) and retries
+  transfer and storage failures twice on `DISCORD_FILE_RETRY_SCHEDULE`.
+- **Archive media.** A DiscordChatExporter export made with `--media` holds the files.
+  `resolveArchiveFile` (`discord/archive/open.ts`) turns an archive-mode file ref into
+  `archive:<partId>/<entry path>` when the entry exists, and the transfer reads it from that export
+  part. A file whose entry is missing is skipped as `notFound`. An upload without `--media` has only
+  CDN links, which cannot be refreshed without the bot, so the expired ones are skipped.
+
+Both kinds are staged as `FileUpload` rows in the `ChatArchive` location and share the caps of the
+Slack path: `CHAT_IMPORT_FILE_MAX_BYTES` (100 MiB) per file, `CHAT_IMPORT_MAX_TOTAL_BYTES` (5 GiB) per
+import (`quotaExceeded`), and `CHAT_IMPORT_FILE_MAX_ATTEMPTS` (3) attempts with a one, five, and
+thirty minute backoff.
+
+#### DiscordChatExporter uploads
+
+An upload goes through the same export part flow as a Slack export, as a zip or as loose `.json`
+files. `chat-import-export-inspect` matches on the provider and runs `runDiscordExportInspect`
+(`discord/archive/inspect.ts`):
+
+1. It claims the part and opens it (`openDiscordExportPart`): a zip, or a single loose `.json`
+   file.
+2. `readDceArchive` (see [Scan](/packages/discord-export#scan)) reads the server, its channels and
+   threads, the people, and the skipped entries, at most `DISCORD_EXPORT_ENTRY_MAX_BYTES` (256 MiB)
+   per entry. Skipped entries are only counted on the span. A part from another server than the
+   import's, or than the other parts', fails with `exportWorkspaceMismatch`; otherwise the part
+   becomes `inspected`.
+3. Once no part is still uploading or being inspected, `mergeInspectedParts` reads every readable
+   part again as one composite archive, whose entry names start with the part id, and writes the
+   snapshot (`writeArchiveSnapshot`): the channels, the people with their avatars as archive references, the
+   emoji manifest, and the activity evidence. An upload holds the whole window, so each channel
+   counts every message in it, and `activeDaysInWindow` is the number of UTC days with one. The
+   window ends at the export's newest day (`archiveWindow` in `evidence.ts`). `memberSourceIds` is
+   the human authors in the window. `matchDiscordMembers` then matches the people with linked
+   Discord accounts (see [Discord snapshot](#discord-snapshot)), and a later part's snapshot keeps
+   every match. The snapshot then queues the proposal as the bot path does.
+
+After the options are confirmed, `chat-import-messages` runs `runDiscordArchiveImport`
+(`discord/archive/importParts.ts`) for the whole import, not one part at a time: it claims every
+inspected part, fixes the window from the earliest upload, and imports the placed channels in id
+order with `readDceChannel` and `prepareDiscordMessages`, resuming after the lowest `channelCursor`
+of the parts and incrementing `historyChannelsDone` per channel. A zip, decode, missing export, or
+rendered markdown error fails every importing part (`discordExportFailureCode`: rendered markdown is
+`exportMarkdownRendered`, an undecodable or missing export `exportInvalid`). The parts stay in
+storage until finalize, because the archive media is read from them, and are deleted then unless the
+admin chose to keep the export.
+
+#### Discord extras
+
+`chat-import-extras` runs `runDiscordExtras` (`discord/extras/extras.ts`), which imports the custom
+emoji when the admin asked for them: names normalised with `normalizeSlackEmojiName`, images from
+the CDN or the archive. Bookmarks and pins are Slack only. `chat-import-avatars`
+(`importDiscordAvatars`) applies the server icon as the workspace logo and rehosts the people's
+avatars; it is not a track. The Discord extras do not wait for circles, and the history crawl waits
+for them.
+
+#### Leaving the server
+
+The bot only needs the server until the history and files are in: the crawl reads it, and the file
+trickle fetches a message again to refresh an expired attachment URL. Promotion, folds, and memory
+seeding work from the archive and can take hours, so the bot leaves before them.
+`leaveDiscordGuildOnceHistorySettled` (`discord/lifecycle/settled.ts`) runs when the messages track
+completes (`completeMessagesTrack`) and when the files track completes (`completeFileTrickle`). It
+schedules `chat-import-discord-leave` for an `active` bot import that still holds the bot
+(`botLeftAt` null and a server id) once both tracks are `completed`, `skipped`, or `failed`. The
+file trickle of a bot import keeps polling while the crawl runs, so in practice the leave follows
+the last file. `finalizeChatImport` still schedules the same leave for a bot import that holds the
+bot when it finalizes; both use the idempotency key `${importId}-leave`, so BullMQ drops the second
+add once the first ran.
+
+`leaveDiscordGuild` (`discord/lifecycle/leave.ts`) calls `leaveGuild`, treats a `notFound` answer
+as already gone, and stamps `botLeftAt`. When another bot import of the same server still holds the
+bot, it stamps `botLeftAt` without leaving. An import holds the bot while `botLeftAt` is null and
+its status is in `DISCORD_BOT_HOLDING_STATUSES` (`discord/lifecycle/bot.ts`): `active`, or `failed`,
+because a failed import keeps the bot so a reconnect and retry can read the server again. A
+completed or cancelled import does not hold it. The backend's `leaveUnusedDiscordServer` uses the
+same list (see [Chat import](/apps/backend#chat-import)).
+
+The backend's cancel and dismiss queue the leave too, and the sweep's `scheduleOwedDiscordLeaves`
+catches the rest: a bot import that still holds the bot 30 minutes after it was cancelled,
+completed, or failed and released its workspace slot.
+
+### Circle grouping
+
+`chat-import-propose-circles` (`{ importId, request }`) runs `runCircleProposal`
+(`chatImport/proposal.ts`) for both providers. The pure stages live in
+[`@reintersect/chat-import/grouping`](/packages/chat-import#circle-grouping); the worker supplies
+the IO, the models, and the classifier. The import's provider becomes the `providerLabel` every
+prompt names, and a Discord channel's category reaches the stages as a
+[weak hint](/packages/chat-import#category-hint).
 
 1. It exits when the import is no longer active or its circles are already confirmed. When the
    proposal track is `completed` and `proposalRequestCount` is above this `request` (a retry after
    this request applied, or a late delivery after a newer one), it skips the pipeline and the apply
    and only runs the probe follow-up in step 6. Otherwise it moves the proposal track to `running`
    from any state.
-2. `ensureActivityEvidence` (`slackImport/activitySweep.ts`) is the scope check. An OAuth import
-   whose stored token scopes lack `search:read` fails at stage `circles` with `slackScopeMissing`;
+2. For a Slack import, `ensureActivityEvidence` (`chatImport/slack/activitySweep.ts`) is the scope
+   check; a Discord import skips it. A Slack OAuth import whose stored token scopes lack
+   `search:read` fails at stage `circles` with `scopeMissing`;
    the job then stops and the Circles step asks the person to reconnect. It makes no Slack call and
    runs no sweep: the proposal groups on whatever evidence the snapshot and the probe have stored,
    and an export always passes.
 3. `loadGroupingInput` reads the channels with their [activity evidence](#activity-sweep) and
-   `membersUnknown`, and the people. `loadProposalDraft` (`slackImport/proposalDraft.ts`) reads the
+   `membersUnknown`, and the people. `loadProposalDraft` (`chatImport/proposalDraft.ts`) reads the
    draft saved for this `request`. A draft for another request is ignored; one that no longer
    decodes is logged and discarded.
-4. `runGroupingPipeline` (`slackImport/grouping/pipeline.ts`) runs the stages below and saves the
+4. `runGroupingPipeline` (`chatImport/grouping/pipeline.ts`) runs the stages below and saves the
    draft after each model-backed stage through `saveProposalDraft`.
-5. It resolves the analytics session, then `applyProposal` (`slackImport/proposalApply.ts`) writes
+5. It resolves the analytics session, then `applyProposal` (`chatImport/proposalApply.ts`) writes
    the result.
-6. Once the apply commits it captures `slack_import_circles_proposed`, then schedules
-   `slack-import-probe-activity` (keyed by the import and `request`) when the probe track is
+6. Once the apply commits it captures `import_circles_proposed`, then schedules
+   `chat-import-probe-activity` (keyed by the import and `request`) when the probe track is
    `queued` and a channel awaits probing.
 
 | Stage | File | Work |
 | --- | --- | --- |
-| Map | `grouping/map.ts` | `buildFeatures`, the text view (`embedTexts` on `AI_SLACK_GROUPING_EMBEDDING_MODEL` at `SLACK_GROUPING_EMBEDDING_DIMENSIONS`, then `blendedTextNeighbors`, the average of TF-IDF and the mean-centred embedding cosine; TF-IDF alone, with a warning, when embedding fails), `socialNeighbors`, `fuseGraph`, and `detectCommunities` |
-| Naming | `grouping/naming.ts` | Naming batches for the communities of at least `coreCommunityMinSize(graph)` channels through `streamObject` on `AI_SLACK_GROUPING_NAMING_MODEL` at `SLACK_GROUPING_NAMING_CONCURRENCY`, all sharing the `session_id` `slack-grouping-` plus the import id, then one review call when at least two circles came back |
+| Map | `grouping/map.ts` | `buildFeatures`, the text view (`embedTexts` on `AI_SLACK_GROUPING_EMBEDDING_MODEL` at `CHAT_IMPORT_GROUPING_EMBEDDING_DIMENSIONS`, then `blendedTextNeighbors`, the average of TF-IDF and the mean-centred embedding cosine; TF-IDF alone, with a warning, when embedding fails), `socialNeighbors`, `fuseGraph`, and `detectCommunities` |
+| Naming | `grouping/naming.ts` | Naming batches for the communities of at least `coreCommunityMinSize(graph)` channels through `streamObject` on `AI_SLACK_GROUPING_NAMING_MODEL` at `CHAT_IMPORT_GROUPING_NAMING_CONCURRENCY`, all sharing the `session_id` `slack-grouping-` plus the import id, then one review call when at least two circles came back |
 | Sort | `grouping/pipeline.ts` | `applyReview`, `selectCoreSeeds` with the same `coreCommunityMinSize`, and `propagateLabels`, all pure |
 | Escalation | `grouping/escalation.ts`, `escalationJev.ts`, `escalationLlm.ts` | Jev or the LLM fallback for every channel propagation left at `escalate`, except the company-wide ones (`channelsMovedToGeneral`), which join General whatever a classifier would say |
-| Assembly | `grouping/pipeline.ts` | `assembleProposal` with the fused graph and `SLACK_GROUPING_CAPS` |
+| Assembly | `grouping/pipeline.ts`, `grouping/sharedChannels.ts` | `assembleProposal` with the fused graph and `CHAT_IMPORT_GROUPING_CAPS` (less one circle per shared Slack channel), then `isolateSharedChannels`, which keeps each shared channel alone in its own circle; a Discord import has no shared channels |
 
 Neither model stage can fail the job or leave a channel without a home. A community the model does
 not name takes a name built from its channels, and a channel escalation does not answer goes to its
 best-fit circle with a review flag (see
-[Assembly and caps](/packages/slack-export#assembly-and-caps)).
+[Assembly and caps](/packages/chat-import#assembly-and-caps)).
 
 A naming call retries by its `StreamObjectError` reason. A `transport` failure retries on a
 jittered schedule (exponential from one second, at most about 15 seconds apart, given up after two
@@ -2811,8 +3194,8 @@ dropped, counts as `malformed`. An answer that names only some of them is kept, 
 call asks for the missing communities alone, with transport retries but no output retries. Every
 community the model still has not named, whether its follow-up failed or its whole batch did, takes
 its deterministic `fallback` name from `namingCommunities` (the shared leading words of its
-channels, or their most telling tokens; see
-[Naming and review](/packages/slack-export#naming-and-review)), and a warning logs how many. So
+channels, the shared category, or their most telling tokens; see
+[Naming and review](/packages/chat-import#naming-and-review)), and a warning logs how many. So
 naming always returns one circle per community, even when every batch fails. The review call
 retries the same way, runs when at least two circles exist, and a failed review keeps the circles
 as they are. Channels that are company-wide (`channelsMovedToGeneral`) are left out of the naming
@@ -2825,8 +3208,8 @@ Escalation uses Jev only when `AI_SLACK_IMPORT_CLASSIFIER` is `jev` (the default
 gets one System One request per channel, with only that channel's facts and its likely circles as
 state, and three questions in the one call: `circle` (a choice over the circles, with no "none"
 option), `kind` (`team`, `project`, `feed`, `social`), and `important` (a noul). At most
-`SLACK_GROUPING_JEV_CONCURRENCY` (30) requests are in flight, and at most
-`SLACK_GROUPING_JEV_REQUESTS_PER_SECOND` (40) start in any one-second fixed window, retries
+`CHAT_IMPORT_GROUPING_JEV_CONCURRENCY` (30) requests are in flight, and at most
+`CHAT_IMPORT_GROUPING_JEV_REQUESTS_PER_SECOND` (40) start in any one-second fixed window, retries
 included. The `RateLimiter` behind that cap belongs to one escalation run, so each import has its
 own budget. Retryable TypeSafe failures retry up to five times with jittered backoff that never
 undercuts the rate limit's `Retry-After`.
@@ -2837,8 +3220,8 @@ kind must each carry a probability. An answer that does not decode fails its cha
 `InvalidJevAnswer`. Channels Jev could not answer (a request that failed or an `InvalidJevAnswer`),
 or every channel when Jev is off or unconfigured, go to the LLM fallback: `generateObject` on
 `AI_SLACK_GROUPING_ESCALATION_MODEL` with the escalation routing and reasoning below,
-`SLACK_GROUPING_ESCALATION_BATCH_SIZE` channels per call with short handles,
-`SLACK_GROUPING_ESCALATION_LLM_CONCURRENCY` calls at a time, under `withModelRetry` (one-second
+`CHAT_IMPORT_GROUPING_ESCALATION_BATCH_SIZE` channels per call with short handles,
+`CHAT_IMPORT_GROUPING_ESCALATION_LLM_CONCURRENCY` calls at a time, under `withModelRetry` (one-second
 base, ten-second cap, one-minute budget).
 
 The escalation stage keeps whatever was answered and never fails. A channel left unanswered,
@@ -2847,9 +3230,9 @@ LLM answers `confident` as a yes or no, stored as a circle confidence of 0.8 or 
 confident answer clears `escalationConfidence` (0.6) and places the channel without a flag. The
 stage logs a warning with the unanswered count, annotates `slack_grouping.escalation.unanswered`,
 and saves its draft like any other run. An escalation answer of kind `feed` does not skip a channel;
-only the evidence and rules in [Features and rules](/packages/slack-export#features-and-rules) do.
+only the evidence and rules in [Features and rules](/packages/chat-import#features-and-rules) do.
 
-**Resume.** The draft (`SlackImportPrivate.proposalDraft` with `proposalDraftRequest`) holds the map,
+**Resume.** The draft (`ChatImportPrivate.proposalDraft` with `proposalDraftRequest`) holds the map,
 naming, and escalation outputs. A retry of the same request reuses them in order: the map only when
 the recomputed features have the same channel ids and graph nodes, naming only when the map was
 reused, and escalation only when naming was. Nothing a model or classifier already answered for a
@@ -2861,13 +3244,13 @@ another run got there first), reads the highest confirmed group position, delete
 groups, inserts the new groups with `createMany` (ids from `createId`), sets `groupId`, `decision`,
 `skipReason`, `proposedReason`, `needsReview`, `activityProbeQueuedAt`, and `updatedAt` on every
 channel with one `UPDATE … FROM unnest`, records the model, source, cost, and prompt version on
-`SlackImportPrivate`, raises `proposalRequestCount` to at least `request + 1`, and moves the probe
+`ChatImportPrivate`, raises `proposalRequestCount` to at least `request + 1`, and moves the probe
 track to `queued` from `idle`, `completed`, `skipped`, or `failed` when a channel awaits probing. A
 channel in `probeChannelIds` gets `now()` plus its rank in that list in milliseconds as
 `activityProbeQueuedAt`, so the probe works through the channels in the proposal's order. A channel the new proposal does not rank loses its stamp when it was never probed, so a stale
 stamp from an earlier request is not probed; a probed channel keeps its stamp. `needsReview` is true
 for the channels in the result's `reviewChannelIds` (see
-[Review flags](/packages/slack-export#review-flags)), which the Circles step lists under Worth a
+[Review flags](/packages/chat-import#review-flags)), which the Circles step lists under Worth a
 look. `proposedReason` is the group's reason for a channel in a group, the fold reason for a fold,
 and null for a skipped channel: the server stores no evidence sentence, and the dashboard derives
 each row's evidence line from the stored columns.
@@ -2877,7 +3260,7 @@ request applied, keeps the group ids a person may already be editing, and schedu
 the same job key, which BullMQ drops when the first attempt queued it. The event is captured once,
 right after the commit; its `$insert_id` also deduplicates a repeat.
 
-`slack_import_circles_proposed` carries the request, `source` (`pipeline`, or `empty` when only
+`import_circles_proposed` carries the request, `source` (`pipeline`, or `empty` when only
 General came out), the `stats` counts (`circles`, `folded`, `skipped`, `inactive`, `bot_feeds`,
 `flagged`, `merged_for_cap`, `escalated`, `probe_queued`), `bot_feeds_from_evidence` (the feed skips
 whose channel had at least `BOT_FEED_MIN_SAMPLED_MESSAGES` sampled messages), `sweep_pages`
@@ -2889,20 +3272,21 @@ was reused, and `slack_import.proposal.reconnect_required`, true when step 2 sto
 
 ### Model configuration
 
-`slackGroupingConfig` (`slackImport/grouping/config.ts`) reads these worker variables. A model
-default is the named constant in the same file, chosen from the grouping evals.
+`chatImportGroupingConfig` (`chatImport/grouping/config.ts`) reads these worker variables for both
+providers; the variables keep their Slack names. A model default is the named constant in the same
+file, chosen from the grouping evals.
 
 | Variable | Default | Used for |
 | --- | --- | --- |
-| `AI_SLACK_GROUPING_NAMING_MODEL` | `SLACK_GROUPING_NAMING_DEFAULT_MODEL` | Naming and review, streamed |
-| `AI_SLACK_GROUPING_NAMING_PROVIDER` | `SLACK_GROUPING_NAMING_DEFAULT_PROVIDER_ORDER` while the naming model is the default, otherwise unset | Naming and review routing |
+| `AI_SLACK_GROUPING_NAMING_MODEL` | `CHAT_IMPORT_GROUPING_NAMING_DEFAULT_MODEL` | Naming and review, streamed |
+| `AI_SLACK_GROUPING_NAMING_PROVIDER` | `CHAT_IMPORT_GROUPING_NAMING_DEFAULT_PROVIDER_ORDER` while the naming model is the default, otherwise unset | Naming and review routing |
 | `AI_SLACK_GROUPING_NAMING_REASONING` | Unset | Naming and review reasoning effort |
-| `AI_SLACK_GROUPING_ESCALATION_MODEL` | `SLACK_GROUPING_ESCALATION_DEFAULT_MODEL` | The LLM escalation fallback |
+| `AI_SLACK_GROUPING_ESCALATION_MODEL` | `CHAT_IMPORT_GROUPING_ESCALATION_DEFAULT_MODEL` | The LLM escalation fallback |
 | `AI_SLACK_GROUPING_ESCALATION_PROVIDER` | Unset | LLM escalation routing |
-| `AI_SLACK_GROUPING_ESCALATION_REASONING` | `SLACK_GROUPING_ESCALATION_DEFAULT_REASONING` | LLM escalation reasoning effort |
-| `AI_SLACK_GROUPING_EMBEDDING_MODEL` | `SLACK_GROUPING_EMBEDDING_DEFAULT_MODEL` | The text view embeddings |
-| `AI_SLACK_GROUPING_JEV_MODEL` | `SLACK_GROUPING_JEV_DEFAULT_MODEL` | Jev escalation |
-| `AI_SLACK_IMPORT_CLASSIFIER` | `SLACK_GROUPING_DEFAULT_CLASSIFIER` (`jev`) | `jev` or `llm`; `llm` skips Jev entirely |
+| `AI_SLACK_GROUPING_ESCALATION_REASONING` | `CHAT_IMPORT_GROUPING_ESCALATION_DEFAULT_REASONING` | LLM escalation reasoning effort |
+| `AI_SLACK_GROUPING_EMBEDDING_MODEL` | `CHAT_IMPORT_GROUPING_EMBEDDING_DEFAULT_MODEL` | The text view embeddings |
+| `AI_SLACK_GROUPING_JEV_MODEL` | `CHAT_IMPORT_GROUPING_JEV_DEFAULT_MODEL` | Jev escalation |
+| `AI_SLACK_IMPORT_CLASSIFIER` | `CHAT_IMPORT_GROUPING_DEFAULT_CLASSIFIER` (`jev`) | `jev` or `llm`; `llm` skips Jev entirely |
 | `TYPESAFE_API_KEY` | None | Jev access; without it escalation uses the LLM fallback |
 
 The defaults come from the 2026-10-01 bake-off, which tuned one stage at a time:
@@ -2935,9 +3319,13 @@ classifier to `llm`.
 
 ### Activity probe
 
-The sweep is time-boxed, so some channels reach the proposal with `unknown` activity.
-`slack-import-probe-activity` (`{ importId }`, `slackImport/activityProbe.ts`) keeps checking them
-while the person reviews. It probes the channels `applyProposal` stamped with
+The Slack sweep is time-boxed, so some channels reach the proposal with `unknown` activity.
+`chat-import-probe-activity` (`{ importId }`, `chatImport/slack/activityProbe.ts`) keeps checking
+them with Slack search while the person reviews. The probe is Slack only: `applyProposal` moves
+`probeStatus` to `queued`, `scheduleAwaitingProbe` (`chatImport/proposal.ts`) schedules the job,
+and the sweep's `restartStalledProbes` restarts it only for an import whose provider is `slack`. A
+Discord proposal can still stamp channels with `activityProbeQueuedAt`, but its probe track stays
+`idle` and no probe job runs. It probes the channels `applyProposal` stamped with
 `activityProbeQueuedAt`:
 
 - It moves the probe track to `completed` once circles are confirmed, to `failed` when the token is
@@ -2945,7 +3333,7 @@ while the person reviews. It probes the channels `applyProposal` stamped with
 - Each run takes up to `PROBE_BATCH` (20) unprobed channels by `activityProbeQueuedAt`, then Slack
   id, and waits `SLACK_ACTIVITY_SEARCH_PACE` (jittered) before each call, the same pace as the
   sweep. The stamps carry the proposal's probe rank, so the channels go in the tier order of
-  [Probe selection](/packages/slack-export#probe-selection) (unproven feeds, lone circles,
+  [Probe selection](/packages/chat-import#probe-selection) (unproven feeds, lone circles,
   fragile circles, other members, then folds), at most `PROBE_BUDGET` of them. The first tier
   includes channels the proposal skipped as `botFeed` on their name or membership alone, so the
   probe can confirm or overturn that skip.
@@ -2965,13 +3353,13 @@ for apps outside the Marketplace. Probe results never rewrite a proposal on the 
 step reads them through Zero and shows them as live suggestions: the channels now proven inactive
 and the app feeds the probe found, with one action to leave them in Slack in the local draft. A
 later proposal request reads the evidence like any other, and `confirmCircles` reads it when it
-derives each skip reason (see [Slack import circles](/packages/zero#slack-import-circles)).
+derives each skip reason (see [Chat import circles](/packages/zero#chat-import-circles)).
 
 ### Creating confirmed circles
 
 The `confirmCircles` mutation only records the person's choices and sets `circlesStatus: "queued"`;
-the backend then queues `slack-import-create-circles` (`{ importId }`). `runSlackImportCreateCircles`
-(`slackImport/createCircles.ts`) moves the circles track to `running` and resolves the owner: the
+the backend then queues `chat-import-create-circles` (`{ importId }`). `runChatImportCreateCircles`
+(`chatImport/createCircles.ts`) moves the circles track to `running` and resolves the owner: the
 member who confirmed, else the member who started the import, else the oldest active workspace
 owner (`SlackCircleOwnerMissingError` when there is none). It then works in chunks of
 `CREATE_CIRCLES_CHUNK` confirmed groups that still need a circle (`createSlug` set, `teamId` null):
@@ -2989,22 +3377,25 @@ owner (`SlackCircleOwnerMissingError` when there is none). It then works in chun
    tokens of the owner and, for public circles, of every active member (`evictMeilisearchTokens`),
    and identifies each circle for analytics. All three are best effort. `captureCreatedCircles` then
    captures `circle_created` for each circle on the owner, with `target_circle_id`,
-   `circle_visibility`, `source: "slack_import"`, `$set_once.first_circle_created_at`, and
-   `$insert_id` per circle.
+   `circle_visibility`, `source: "chat_import"`, the import's `provider`,
+   `$set_once.first_circle_created_at`, and `$insert_id` per circle. Events captured before the
+   Discord import carry `source: "slack_import"` and no `provider`, so an insight over imported
+   circles filters on both source values.
 
 When no group is left it runs `syncCreatedCircles` once more over every circle the import created,
 so a circle whose chunk sync failed or ran in an earlier attempt is still indexed and identified.
-Then it completes the track, captures `slack_import_circles_created` (`circles`, `public_circles`,
+Then it completes the track, captures `import_circles_created` (`circles`, `public_circles`,
 `private_circles`, and `duration_ms` since the confirm, `$insert_id` per import), and schedules the
 `createdCircle` marketing activation. The link guard makes the job idempotent: a rerun only creates
 what is still missing.
 
-Until the track settles, the messages job waits and re-queues itself after
-`SLACK_MESSAGES_EXTRAS_WAIT`, the extras job exits and leaves its track `queued` (see the extras
-bullet below), and the Circles step shows that the circles are being created. Every run of the job,
+Until the track settles, the messages job and the Discord history crawl wait and re-queue
+themselves after a minute (`CHAT_IMPORT_MESSAGES_EXTRAS_WAIT`, `DISCORD_HISTORY_GATE_WAIT`), the
+Slack extras job exits and leaves its track `queued` (see the extras bullet below), and the Circles
+step shows that the circles are being created. Every run of the job,
 including a rerun that finds the track already `completed`, ends in `resumeAfterCircles`: once the
-circles track is `completed` and the options are confirmed, it schedules `slack-import-messages` for
-every inspected export part and, while the extras track is still `queued`, `slack-import-extras`.
+circles track is `completed` and the options are confirmed, it schedules `chat-import-messages` for
+every inspected export part and, while the extras track is still `queued`, `chat-import-extras`.
 Both use the restart key `circles-` plus `circlesConfirmedAt` in milliseconds: BullMQ drops an add
 whose job id it still retains, so a part or extras job that already ran under its usual key would
 not run again.
@@ -3019,61 +3410,84 @@ single bulk statements (`createMany`, `INSERT … ON CONFLICT`, or `UPDATE … F
   `INSERT … ON CONFLICT … FROM unnest`, and every channel's activity evidence in one
   `UPDATE … FROM unnest`.
 - **Proposal and circles**: the apply and chunk transactions above.
-- **Messages** (`messages.ts`, `messagePart.ts`): the part row keeps a `channelCursor`, so a retried
-  part resumes after the last finished channel. When no part is left pending,
-  `completeMessagesIfDone` reconciles the import totals (below), then schedules the follow-ups
-  (folds, promotion per circle, DMs, emoji scoping, archive indexing, and the file trickle) before
-  the track moves to `completed`, and `followUpsScheduledAt` records that they were.
-- **Archive writer** (`archiveWriter.ts`): the `SlackImport` counters are incremented after the
+- **Messages** (`messages.ts`, `slack/messagePart.ts`, `discord/archive/importParts.ts`): the part
+  row keeps a `channelCursor`, so a retried part resumes after the last finished channel. The
+  Discord crawl writes one page or thread per run and stamps `historyCrawledAt` per channel. When
+  no part or channel is left, `completeMessagesIfDone` reconciles the import totals (below), then
+  schedules the follow-ups (folds, promotion per circle, DMs, emoji scoping, archive indexing, and
+  the file trickle) before the track moves to `completed`, and `followUpsScheduledAt` records that
+  they were. `scheduleMessagesFollowUps` (`messageFollowUps.ts`) first enqueues
+  `chat-import-classify-reply-chains` instead for a Discord import with open inline replies; that
+  job schedules the same follow-ups when it finishes.
+- **Archive writer** (`archiveWriter.ts`, shared by every source): rows go in batches of
+  `CHAT_IMPORT_ARCHIVE_BATCH_SIZE` (500) with `createManyAndReturn` and `skipDuplicates`, so a
+  repeated page writes nothing new. The `ChatImport` counters are incremented after the
   batch transaction commits, so concurrent parts never queue on one hot row inside it. A worker that
   dies between the commit and the increment leaves the counters short, so `reconcileImportTotals`
   (`archiveTotals.ts`) recomputes `messagesImported`, `threadsImported`, `repliesImported`,
-  `filesTotal`, and `filesSkipped` from the stored `SlackArchiveMessage` and `SlackImportFile` rows
-  in one `UPDATE` under the import's row lock (30-second timeout). `slack_import_messages_completed`
+  `filesTotal`, and `filesSkipped` from the stored `ChatArchiveMessage` and `ChatImportFile` rows
+  in one `UPDATE` under the import's row lock (30-second timeout). `import_messages_completed`
   reports the reconciled counts.
 - **Promotion** (`promotionWrite.ts`): a thread's comments are one `createMany` and its reply links
   one `UPDATE … FROM unnest`, in a transaction that holds the circle row's lock for only those
   statements. Folds follow the same shape (see
   [Folding an ephemeral channel](#folding-an-ephemeral-channel-into-one-conversation)). Failures
   are sorted per thread (see [Locks and transaction failures](#locks-and-transaction-failures)).
-- **Direct messages** (`dmMaterialize.ts`, `dmPair.ts`): `slack-import-materialize-dms` only lists
-  the pending member pairs and queues one `slack-import-materialize-dm-pair` per pair. Each pair job
+- **Direct messages** (`slack/dmMaterialize.ts`, `slack/dmPair.ts`, Slack only):
+  `chat-import-materialize-dms` only lists the pending member pairs and queues one
+  `chat-import-materialize-dm-pair` per pair. Each pair job
   writes `DM_MATERIALIZE_CHUNK` messages per transaction with bulk inserts and one
   `UPDATE … FROM unnest`, until the pair is done. A pair job that wrote messages then checks whether
   any pair of distinct matched members still has unmaterialized DMs; the one that finds none
-  captures `slack_import_dms_imported` (`conversations` and `messages` from the import's DM
+  captures `import_dms_imported` (`conversations` and `messages` from the import's DM
   counters) with `$insert_id` per import, so the event lands once per import even when the last
   pairs finish together.
-- **Extras** (`extras.ts`): a rate limit reschedules the job after Slack's `Retry-After`, and
+- **Extras** (`slack/extras.ts`): a rate limit reschedules the job after Slack's `Retry-After`, and
   `extrasCursor` lets it resume at the next channel. While confirmed circles are `queued`,
   `running`, or `failed` (`CIRCLES_BLOCKING_EXTRAS`), the job exits without touching its track,
   which stays `queued` until circle creation completes and resumes it. Each bookmark becomes a
-  circle bookmark in a transaction that also claims its `SlackImportBookmark` row (`teamBookmarkId`
+  circle bookmark in a transaction that also claims its `ChatImportBookmark` row (`teamBookmarkId`
   set only while still null); the run that loses the claim rolls its bookmark back, so overlapping
   runs never duplicate one.
-- **Archive search index** (`jobs/meilisearch/indexSlackArchive.ts`): `index-slack-archive` indexes
-  `SLACK_ARCHIVE_INDEX_PAGE_SIZE` (250) archive messages per run in (createdAt, id) order, then
-  persists its cursor and progress on `SlackImportPrivate` (`archiveIndexAfterCreatedAt`,
+- **Archive search index** (`jobs/meilisearch/indexChatArchive.ts`): `index-chat-archive` indexes
+  `CHAT_ARCHIVE_INDEX_PAGE_SIZE` (250) archive messages per run in (createdAt, id) order into
+  `importedMessages`, then
+  persists its cursor and progress on `ChatImportPrivate` (`archiveIndexAfterCreatedAt`,
   `archiveIndexAfterId`, `archiveIndexProgressAt`, and `archiveIndexCompletedAt` once a short page
   ends the chain) before it queues the next page. A run whose payload cursor does not match the saved
   one, or that finds the chain completed, is a stale or duplicate slice and stops without indexing.
 - **Memory seed** (`memoryPlan.ts`, `memorySeed.ts`): the unit plan is one SQL query, newest first
   and capped. A unit the provider rejects with HTTP 400, 403, 413, or 422 is logged and skipped, like
   malformed input or output and a removed circle; see
-  [Seeding from a Slack import](/packages/agent-memory#seeding-from-a-slack-import) for the rest of
+  [Seeding from a chat import](/packages/agent-memory#seeding-from-a-chat-import) for the rest of
   the chain.
+
+### Matching thread replies
+
+A thread's replies are the `threadReply` and `broadcast` rows of the parent's channel whose
+`sourceThreadId` is the parent's thread id, `threadIdOf` (`chatImport/threadId.ts`): the parent's
+`sourceThreadId`, else its `sourceMessageId`. A Slack parent's two ids are the same `ts`. A Discord
+thread without a starter message takes its earliest human message as the parent, so that parent's
+`sourceMessageId` is not the thread id its replies carry, and matching on it would leave the thread
+unpromoted. Every place that pairs a parent with its replies goes through the thread id: promotion
+candidates (`loadPromotionCandidates`), the memory plan's promoted-thread exclusion (a `COALESCE`
+in its SQL) and the memory window's promoted-parent lookup, the voice title's replies, the fold's
+reply nesting (`planFold`), and the archive index's `threadText`. An accepted Discord reply chain
+uses the same id: its rows carry `chainThreadId`, which is the thread id of the conversation they
+join (see [Discord reply chains](#discord-reply-chains)).
 
 ### Locks and transaction failures
 
 Every import transaction takes its row locks in one order: the circle (`Team`, `FOR NO KEY UPDATE`)
-first, then `SlackImportChannel`, then `SlackArchiveMessage` rows sorted by id, then `SlackImport`.
+first, then `ChatImportChannel`, then `ChatArchiveMessage` rows sorted by id, then `ChatImport`.
 A transaction that took them in another order could deadlock against promotion and file commits.
 Promotion (`promotionWrite.ts`) locks the circle, then the thread's archive rows. The fold commit
-(`foldWrite.ts`) locks the circle, the channel, and the archive rows, and updates `SlackImport`
+(`foldWrite.ts`) locks the circle, the channel, and the archive rows, and updates `ChatImport`
 last. Both pass an explicit timeout instead of Prisma's 5-second default: 30 seconds for a
 promotion, 2 minutes for a fold.
 
-`promote-slack-threads` promotes one page of candidate threads through `promoteThreadOrSkip`
+`promote-chat-import-threads` promotes one page of candidate threads (`PROMOTION_THREADS_PER_JOB`,
+25) through `promoteThreadOrSkip`
 (`promotion.ts`). A thread another run already promoted (`SlackThreadPromotionConflict` or a unique
 constraint) is skipped, and one whose files changed underneath its plan
 (`SlackThreadPromotionStale`) is planned again up to twice. Other failures are handled by kind:
@@ -3087,30 +3501,34 @@ constraint) is skipped, and one whose files changed underneath its plan
 
 ### Sweep
 
-`slack-import-sweep` (`runSlackImportSweep` in `slackImport/sweep.ts`) runs every hour at five
-past. Each restart uses the key `sweep-` plus the hour bucket (`sweepTick` in
-`slackImport/sweepTick.ts`), because BullMQ silently drops a job id it has already seen. Every scan
-is ordered oldest first and capped at `SWEEP_BATCH_SIZE` (100) rows a run unless the table names
-another budget. The grace for a track restart is `SLACK_TRACK_STALL_GRACE` (30 minutes). In order:
+`chat-import-sweep` (`runChatImportSweep` in `chatImport/sweep.ts`) runs every hour at five past,
+from the cron scheduler `chat-import-sweep-hourly` (`src/cronsList.ts`). The entry is not in
+`localDevelopmentCrons`, so a local stack never sweeps on its own. Each restart uses the key
+`sweep-` plus the hour bucket (`sweepTick` in `chatImport/sweepTick.ts`), because BullMQ silently
+drops a job id it has already seen. Every scan is ordered oldest first and capped at
+`SWEEP_BATCH_SIZE` (100) rows a run unless the table names another budget. The grace for a track
+restart is `CHAT_IMPORT_TRACK_STALL_GRACE` (30 minutes). It covers both providers, in order:
 
 | Category | Stall signal | Action |
 | --- | --- | --- |
 | Stale downloads | A file `downloading` for 15 minutes | Back to `pending` |
-| File chains (`restartStalledFileChains`) | Files track `running` with `filesNextRunAt`, or `updatedAt` when that is unset, older than `SLACK_FILES_STALL_GRACE` | Claims the chain with a compare-and-set on `filesNextRunAt` and schedules the next files run |
+| File chains (`restartStalledFileChains`) | Files track `running` with `filesNextRunAt`, or `updatedAt` when that is unset, older than `CHAT_IMPORT_FILES_STALL_GRACE` | Claims the chain with a compare-and-set on `filesNextRunAt` and schedules the next files run |
 | Abandoned parts | An export part `reserved` for 24 hours | Deletes the object and the part, then reruns `completeMessagesIfDone` for its import |
 | People | An unmatched person in an active import whose email now belongs to an active member | Matches them |
-| Circle creation (`restartStalledCircleCreation`) | Circles track `queued` or `running` and the import's `updatedAt` older than the grace; each created chunk refreshes it | Requeues `slack-import-create-circles` |
-| Extras (`restartStalledExtras`) | Extras track `queued` or `running` and `updatedAt` older than the grace, excluding imports whose confirmed circles are `queued`, `running`, or `failed` | Requeues `slack-import-extras`; circle completion resumes the excluded ones |
-| Message parts (`restartStalledMessageParts`) | A part `inspected` or `importing` with `updatedAt` older than the grace, on an import whose circles and options are confirmed, whose circles track is `idle` or `completed`, and whose extras track has settled | Requeues `slack-import-messages` for the part |
-| Probes (`restartStalledProbes`) | Probe track `queued` or `running` and `updatedAt` older than the grace | Requeues the probe while circles are open; completes the track once they are confirmed |
+| Circle creation (`restartStalledCircleCreation`) | Circles track `queued` or `running` and the import's `updatedAt` older than the grace; each created chunk refreshes it | Requeues `chat-import-create-circles` |
+| Extras (`restartStalledExtras`) | Extras track `queued` or `running` and `updatedAt` older than the grace, excluding imports whose confirmed circles are `queued`, `running`, or `failed` | Requeues `chat-import-extras`; circle completion resumes the excluded ones |
+| Message parts (`restartStalledMessageParts`) | A part `inspected` or `importing` with `updatedAt` older than the grace, on an import whose circles and options are confirmed, whose circles track is `idle` or `completed`, and whose extras track has settled | Requeues `chat-import-messages` for the part |
+| Probes (`restartStalledProbes`) | A Slack import's probe track `queued` or `running` and `updatedAt` older than the grace | Requeues the probe while circles are open; completes the track once they are confirmed |
 | Owed follow-ups (`retryOwedFollowUps`) | An imported part, the messages track unsettled or `completed` without `followUpsScheduledAt`, and `updatedAt` older than the grace | Reruns `completeMessagesIfDone` |
-| Promotion (`sweepPromotions.ts`) | Messages `completed`, follow-ups scheduled before `SLACK_PROMOTION_STALL_GRACE`, a confirmed circle without `promotionCompletedAt`, and no archive message promoted since then | Requeues promotion for up to `PROMOTION_RESTART_BUDGET` (100) circles and stamps their groups |
-| Archive index (`sweepArchiveIndex.ts`) | Index not completed and the last progress (`archiveIndexProgressAt`, else `followUpsScheduledAt`) older than the grace but newer than `SLACK_ARCHIVE_INDEX_GIVE_UP_AFTER` (one day) | Restarts `index-slack-archive` from the saved cursor; after a day without progress the sweep gives up |
+| Promotion (`sweepPromotions.ts`) | Messages `completed`, follow-ups scheduled before `CHAT_IMPORT_PROMOTION_STALL_GRACE`, a confirmed circle without `promotionCompletedAt`, and no archive message promoted since then | Requeues promotion for up to `PROMOTION_RESTART_BUDGET` (100) circles and stamps their groups |
+| Archive index (`sweepArchiveIndex.ts`) | Index not completed and the last progress (`archiveIndexProgressAt`, else `followUpsScheduledAt`) older than the grace but newer than `CHAT_IMPORT_ARCHIVE_INDEX_GIVE_UP_AFTER` (one day) | Restarts `index-chat-archive` from the saved cursor; after a day without progress the sweep gives up |
 | DM pairs (`restartStalledDmPairs`) | Follow-ups scheduled before the grace, a pair of distinct active matched members with DMs imported before then still unmaterialized, and no DM of the import materialized since | Requeues up to `DM_PAIR_RESTART_BUDGET` (200) pairs |
-| Memory seed | Memory track `queued` or `running` and `updatedAt` older than `SLACK_IMPORT_MEMORY_STALL_GRACE` | Reschedules the chain, or after `SLACK_IMPORT_MEMORY_GIVE_UP_AFTER` fails the track and schedules finalize |
+| Memory seed | Memory track `queued` or `running` and `updatedAt` older than `CHAT_IMPORT_MEMORY_STALL_GRACE` | Reschedules the chain, or after `CHAT_IMPORT_MEMORY_GIVE_UP_AFTER` fails the track and schedules finalize |
 | Settled or idle imports | An active import with messages and files settled, or idle for 30 days | Finalizes as `completed` when ready, otherwise as `idle` |
-| Failed imports | Failed past `SLACK_FAILED_IMPORT_TTL` while still holding the active slot or a token | Finalizes as `idle` |
-| Token revocations (`sweepTerminal.ts`) | A cancelled import, or a dismissed failed one that released its slot, still holding a token after the grace | Schedules finalize `cancelled`, which revokes the token |
+| Failed imports | Failed past `CHAT_IMPORT_FAILED_TTL` (7 days) while still holding the active slot or a token | Finalizes as `idle` |
+| Token revocations (`sweepTerminal.ts`) | A cancelled Slack import, or a dismissed failed one that released its slot, still holding a token after the grace | Schedules finalize `cancelled`, which revokes the token |
+| Discord history (`restartStalledDiscordHistory`) | A bot import with circles and options confirmed, the messages track `idle`, `queued`, or `running`, and `updatedAt` older than the grace (every crawl run refreshes it) | Requeues `chat-import-discord-history` with a restart key, which crawls the channels still without `historyCrawledAt` |
+| Discord leaves (`scheduleOwedDiscordLeaves`) | A bot import still holding the bot, cancelled or completed, or failed with its workspace slot released, and `updatedAt` older than the grace | Requeues `chat-import-discord-leave` |
 
 ### Grouping evals
 
@@ -3177,20 +3595,20 @@ two points of the best F1 or judge score whose run passes every gate.
 
 ### Operating
 
-Before deploying a worker with this pipeline:
+These steps came with the Slack grouping pipeline and still hold:
 
 - Add the `search:read` user scope to every Slack app the import uses before the worker and backend
   deploy. It is one of `SLACK_IMPORT_REQUIRED_USER_SCOPES`, the single list the authorize URL
   requests and the OAuth callback checks, so a grant without it is rejected as
-  `slack_scope_missing`. An app that does not list the scope cannot connect any import.
+  `scope_missing`. An app that does not list the scope cannot connect any import.
 - Expect imports connected before the scope was required to reconnect once. Their stored token
   lacks `search:read`, so the snapshot or the next proposal request fails them with
-  `slackScopeMissing` and the Circles step shows the reconnect state. Reconnect Slack cancels that
+  `scopeMissing` and the Circles step shows the reconnect state. Reconnect Slack cancels that
   import and begins a new one with a fresh grant.
-- The migration `20261021120000_slack_import_scale` carries every schema change of this pipeline.
-  For grouping it adds the `inactive` skip reason, the sweep columns on `SlackImport`
+- The migration `20261021120000_slack_import_scale` carries the grouping schema changes. It adds
+  the `inactive` skip reason, the sweep columns on `ChatImport`
   (`activitySweptAt`, `activitySweepPages`), and the evidence and review columns on
-  `SlackImportChannel` (`recentMessageCount`, `sampledMessageCount`, `botMessageCount`,
+  `ChatImportChannel` (`recentMessageCount`, `sampledMessageCount`, `botMessageCount`,
   `humanAuthorCount`, `botNames`, `activityCoveredSince`, `membersUnknown`, `needsReview`,
   `activityProbeQueuedAt`, `activityProbedAt`). Every new column is nullable or has a default, so
   nothing is backfilled. An OAuth import whose snapshot ran before the sweep existed has
@@ -3203,23 +3621,93 @@ Before deploying a worker with this pipeline:
   on purpose.
 - Remove `AI_SLACK_CIRCLE_PROPOSAL_MODEL` from every environment; nothing reads it.
 
-## Slack import titles
+### Running the Discord import
 
-A Slack thread promoted by an import first gets the first sentence of its parent message as its
-title (`promotedTitleText` in `slackImport/promotionContent.ts`). `summarize-imported-post` then
-rewrites that title in the voice of the parent message's Slack author, before it writes
-`aiGeneratedSummary` and `aiGeneratedTitle` and schedules the post sync.
+- The Discord application needs a bot with the Message Content and Server Members privileged
+  intents, and two redirect URIs: `{backendUrl}/chat-import/discord/install/callback` for the bot
+  install and `{backendUrl}/auth/callback/discord` for Join with Discord. Set
+  `DISCORD_IMPORT_CLIENT_ID`, `DISCORD_IMPORT_CLIENT_SECRET`, and `DISCORD_IMPORT_BOT_TOKEN` on the
+  backend and the worker (see [Chat import](/reference/env-vars#chat-import)). Without them the
+  import fails only when it reaches Discord.
+- The `discord-import` PostHog flag gates Discord, separately from `slack-import`. Both are on in
+  development.
+- Without the Message Content intent the bot reads messages with empty content, and without Server
+  Members the member list reads as missing, so private channels have no known members.
 
-`loadTitleVoiceInput` (`slackImport/titleVoiceSource.ts`) finds the parent through
-`SlackArchiveMessage.postId` and reads the author from that row's `SlackImportPerson`, never the
+### Deploying the rename
+
+The Discord import renamed the shipped Slack import to the chat import in one release. The
+persisted names that changed need these steps, in order:
+
+1. **Migration.** `20261105120000_chat_import_discord` renames the tables, enums, columns,
+   constraints, and indexes, and adds the Discord columns (see
+   [Chat import models](/packages/database#chat-import-models)). It renames and never drops, so it
+   runs before the new backend and worker start, like any migration.
+2. **Zero.** The replicated table names changed, so resync the Zero replica after the migration,
+   before the new dashboard reads the `chatImport` and `chatArchive` queries.
+3. **Search.** Run the backend's Meilisearch setup (`meili:setup`, see
+   [Meilisearch setup](/apps/backend#meilisearch-setup)) to create the `importedMessages` index and
+   its `importedMessages-text` embedder, then enqueue `reindex-imported-messages-in-meilisearch` to
+   fill it from the archive (`pnpm search:rebuild` in `apps/background-jobs` rebuilds every index,
+   this one included). Tenant tokens moved to rules version 8, so cached tokens that still name
+   `slackMessages` are not served. Once the new index is filled, delete the `slackMessages` index by
+   hand: nothing in the code removes it.
+4. **Queues.** Every job id changed from `slack-import-*` (and `promote-slack-threads`,
+   `seed-slack-import-memory`, `index-slack-archive`, `index-slack-import-conversations`) to the
+   `chat-import-*` names, and each job id has its own BullMQ queue. Jobs still waiting in an old
+   queue have no worker and never run. The sweep does not re-arm them by id: it restarts stalled
+   work by the import's state after the 30-minute grace, which covers circle creation, extras,
+   message parts, the probe, owed follow-ups, promotion, the archive index, DM pairs, memory, file
+   chains, and finalize. It does not cover a lost snapshot, proposal, export inspect, fold, avatars,
+   emoji scoping, or conversation indexing. A lost fold also keeps its circle's promotion from
+   completing, so the import waits for the 30-day idle finalize. Deploy when no import is between
+   those steps, or requeue them by hand from the import's state.
+5. **Cron.** The scheduler is now `chat-import-sweep-hourly` on the `chat-import-sweep` queue. Cron
+   reconciliation only looks at the queues of current job ids, so it does not remove
+   `slack-import-sweep-hourly` from the old `slack-import-sweep` queue. Remove that scheduler (and
+   obliterate the empty `slack-import-*` queues) by hand, or it keeps adding a job every hour that
+   nothing runs.
+6. **Analytics.** The events are now `import_*` with a `provider` property, and the old
+   `slack_import_*`, `slack_export_*`, and `slack_archive_opened` names stop arriving (see
+   [Chat import events](/packages/effect#chat-import-events)). Move the PostHog insights and
+   dashboards to the new names, and filter on `provider` where a chart was Slack only. The failure
+   reason `slack_unavailable` is now `provider_unavailable`, and `slack_scope_missing` and the other
+   `slack_` reasons lost the prefix.
+7. **Flag.** Create the `discord-import` flag in PostHog before turning the Discord import on.
+8. **Slack import app bot.** Before the backend deploys, give each Slack import app (dev, staging,
+   prod) a bot user named "Move to Reintersect" with the purple icon and the bot scopes `chat:write`
+   and `chat:write.public`. The authorize URL now asks for both, and announcements post with the bot
+   token. Imports connected earlier hold no bot token; their Announce step asks the admin to
+   reconnect Slack.
+
+The names that did not change, because something outside the code depends on them: the
+`slack-import` flag, the Slack OAuth callback path `/slack-import/oauth/callback`, the token
+encryption label `slack-import-token-v1`, the `SLACK_IMPORT_*` and `AI_SLACK_*` variables, the
+`slack-exports/` object key prefix, and the title trace name `slack_import_title`.
+
+## Chat import titles
+
+A thread promoted by an import first gets a title from its parent message. A Discord thread or forum
+post has a name, stored as the parent's `threadTitle`, and that name is the title. Any other thread
+gets the first sentence of its parent message (`promotedTitleText` in
+`chatImport/promotionContent.ts`). A parent with no text gets the copy key
+`chat_import_promoted_thread_title_fallback`, which names the provider and the date ("Slack thread
+from" or "Discord thread from", then the date); `PromotionMessage` carries the archive row's
+`provider` for it. `summarize-imported-post`
+then rewrites a first-sentence title in the voice of the parent message's author, before it writes
+`aiGeneratedSummary` and `aiGeneratedTitle` and schedules the post sync. A parent with a
+`threadTitle` keeps its name: `loadTitleVoiceInput` returns nothing for it.
+
+`loadTitleVoiceInput` (`chatImport/titleVoiceSource.ts`) finds the parent through
+`ChatArchiveMessage.postId` and reads the author from that row's `ChatImportPerson`, never the
 admin who ran the import. It sends the parent text (at most 1,500 characters), the first five human
 replies with their authors (300 characters each) and a voice sample: the author's most recent other
 archive messages in the same circle, whitespace collapsed, deduplicated, each clipped to 280
 characters, at most eight and at most 1,600 characters in total. The sample stays inside the circle
 so a title never draws on messages its readers cannot see.
 
-`createTitleVoicePrompt` (`slackImport/titleVoice.ts`, versioned by
-`SLACK_IMPORT_TITLE_PROMPT_VERSION`) puts the instructions in a system message and the thread as one
+`createTitleVoicePrompt` (`chatImport/titleVoice.ts`, versioned by
+`CHAT_IMPORT_TITLE_PROMPT_VERSION`) puts the instructions in a system message and the thread as one
 JSON object between `<slack_thread>` markers with `<` escaped, marked as untrusted data. The
 instructions ask for a title the author could have posted in that thread: their casing, slang,
 terseness, language and emoji habits, the thread's register, at most `PROMOTED_TITLE_MAX_LENGTH`
@@ -3232,7 +3720,7 @@ replies and the summary title.
 One `generateObject` call to `AI_SLACK_IMPORT_TITLE_MODEL` (default `openai/gpt-6-luna`, the cheapest
 OpenRouter model in use at $0.10 per million input tokens) at minimal reasoning returns `{ title }`, with no wall-clock timeout and a
 jittered retry of transient failures bounded at 30 seconds. `normalizeVoiceTitle`
-(`slackImport/titleVoiceCheck.ts`) keeps the first line, collapses whitespace, strips a `Title:` or
+(`chatImport/titleVoiceCheck.ts`) keeps the first line, collapses whitespace, strips a `Title:` or
 `Subject:` label and wrapping quotes, and cuts at a word boundary to 80 characters without an
 ellipsis. `titleViolations` then rejects an empty title, a dash form the author never writes (em
 dash, en dash, spaced hyphen, double hyphen), a stock AI word the thread never uses, title case when
@@ -3240,18 +3728,18 @@ the author never writes it, a leading capital from a lowercase author (unless th
 acronym or the author capitalises it), a trailing period (an ellipsis is fine), wrapping quotes, an
 emoji from an author who never uses emoji, a staged colon from an author who never writes `: `, and
 a not X but Y contrast. A rejected title gets one more call that names the previous title and each
-broken rule; a second rejection, or a model failure (`SlackImportTitleError`, logged as a warning),
+broken rule; a second rejection, or a model failure (`ChatImportTitleError`, logged as a warning),
 keeps the first sentence title.
 
 The accepted title is written as a validated Tiptap `title` document with an `updateMany` guarded on
 `editedAt: null`, and the step is skipped for a post someone already edited and under
 `IN_PLAYWRIGHT`. The prompt input comes from the archive, not the current title, so a rerun
 regenerates the title from the same input instead of rewriting its own output. The outcome is part
-of `slack_import_threads_promoted`; there is no separate analytics event.
+of `import_threads_promoted`; there is no separate analytics event.
 
 ### Shared voice module
 
-`src/voice/` holds the humanizer rules shared by the Slack import title, the summary title and
+`src/voice/` holds the humanizer rules shared by the chat import title, the summary title and
 @Reintersect replies. `rules.ts` has the stock AI word list (`AI_WORDS`), the dash forms, the
 contrast patterns, the staged opener, the stock openers and sign-offs, the bold label pattern and
 the emoji patterns. `check.ts` has `proseViolations(text, { emojiCap })` for multi-sentence
@@ -3265,7 +3753,7 @@ violations into one plain sentence each for a rewrite request. `prompt.ts` has
 has `scrubDashes`, which turns a spaced em dash, en dash or double hyphen into `, ` and any other
 em or en dash into `-` (through `withoutTypographicDashes`). Title-only checks (title case, casing,
 trailing period, wrapping quotes and the broad title colon rule) live in
-`slackImport/titleVoiceCheck.ts`, which reuses the shared word, dash, contrast and emoji rules.
+`chatImport/titleVoiceCheck.ts`, which reuses the shared word, dash, contrast and emoji rules.
 
 `summarizePost` (`jobs/createAISummaryAndNotify.utils.ts`, used by `create-ai-summary-and-notify`
 and `summarize-imported-post`) writes `aiGeneratedTitle` through `generateSummaryTitle`
@@ -3282,15 +3770,25 @@ call fails the job.
 A channel the proposal marked `fold` (incident, sev, outage, war room, postmortem, launch, short
 project or RFC names that are no longer live, archived ones included, plus escalated channels the
 classifier confidently called a `project` of a known circle) comes over
-as one conversation inside its circle instead of threads plus archive. The messages job reads every
-day file of a fold channel with `keepBots` and `ignoreWindow`, keeps only timeline bots
-(`selectBotTimeline`: alerting, monitoring, incident, status, deploy and CI tooling by name, or
-alert-shaped text, capped at `FOLD_BOT_REPLY_CAP` per channel) and writes archive rows as usual.
-`completeMessagesIfDone` then schedules `slack-import-fold { importId, channelId }` per fold channel
+as one conversation inside its circle instead of threads plus archive. The Slack messages job reads
+every day file of a fold channel with `keepBots` and `ignoreWindow`, keeps only timeline bots
+(`selectBotTimeline` in `slack/foldBots.ts`: alerting, monitoring, incident, status, deploy and CI
+tooling by name, or alert-shaped text, capped at `FOLD_BOT_REPLY_CAP` per channel) and writes
+archive rows as usual. A Discord fold channel is read with no window and goes through the same rule
+(`chatImport/discord/foldBots.ts`, which calls `selectBotTimeline` from
+`@reintersect/chat-import/fold`): a message is a bot message when `classifyDiscordMessage` says
+`bot`, and the rule reads its content plus its embed titles and descriptions, since Discord bots
+often post embeds only. An upload filters the channel and every one of its threads as one timeline
+(`keepUnitsFoldBotTimeline`), exactly like a Slack export. The bot crawl writes a page at a time, so
+`keepCrawledFoldBotTimeline` counts the bot rows the channel's earlier pages and threads kept and
+spends only what is left of `FOLD_BOT_REPLY_CAP` (100) on the page. Once the cap is reached the two
+paths can differ: the crawl reads newest first, so newer pages win over older ones.
+`completeMessagesIfDone` then schedules
+`chat-import-fold { importId, channelId }` per fold channel
 (idempotency `${importId}-fold-${channelId}`) before the per-team promote jobs, and team promotion
 waits while a fold is still pending so memory seeding and finalize see the folded post.
 
-`runSlackChannelFold` (`slackImport/fold.ts`) decides in this order: still live
+`runSlackChannelFold` (`chatImport/fold.ts`) decides in this order: still live
 (`isChannelStillLive`, not archived and newest message within `FOLD_QUIET_DAYS` of the import's
 `windowEndAt`) sets `foldSkipReason = stillLive`; no human top-level message sets `noMessages`;
 more than `FOLD_TOP_LEVEL_CAP` top-level messages sets `overCap`. Every skip re-schedules promote for
@@ -3302,13 +3800,16 @@ the archive rows sorted by id, in that order (see
 underneath it, and creates the post from the first human message with
 `foldedTitleText` and `buildFoldedBody` (purpose, kickoff, a "Key updates" list from pinned
 messages), every other kept message as a comment in (createdAt, id) order with thread replies
-nested through `repliesToId` (one `createMany`), back-links and `promotedAt` on the archive rows
+nested through `repliesToId` (one `createMany`), and Discord inline replies nested one level under
+the top-level comment they answer through `replyToSourceMessageId` (`nestOneLevel` in
+`replyChains/nesting.ts`; a reply to a nested comment flattens under its top-level ancestor, and a
+reply to the kickoff stays top-level), back-links and `promotedAt` on the archive rows
 (one `UPDATE … FROM unnest`), pending files at
-trickle priority 0, `SlackImportChannel.foldedPostId` and `SlackImport.channelsFolded`. Follow-ups
+trickle priority 0, `ChatImportChannel.foldedPostId` and `ChatImport.channelsFolded`. Follow-ups
 are the same as promotion: search indexing, the voice title (fed the channel purpose, the kickoff
 and the first six replies for a folded post) and memory seeding. A fold that fails after its BullMQ
 retries sets the channel back to `keep` and re-schedules promote. Each outcome captures
-`slack_import_channel_folded { import_id, replies, bot_replies, outcome }` once.
+`import_channel_folded { import_id, replies, bot_replies, outcome }` once.
 
 The `slack` eval domain checks the prompt without a model: `pnpm evals slack titles-validate
 src/evals/slack/title-fixtures` decodes the synthetic fixtures and confirms each voice sample is

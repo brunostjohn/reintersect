@@ -1,17 +1,17 @@
 // i18n-ignore-file: storybook playground
 
-import type { ArchiveMessage } from "$lib/components/slackArchive/archiveGrouping";
+import type { ArchiveMessage } from "$lib/components/chatArchive/archiveGrouping";
 import type {
-  SlackImportChannelRow,
-  SlackImportExportPartRow,
-  SlackImportPersonRow,
-  SlackImportRow,
-  SlackImportSharedTeamRow,
-} from "$lib/components/slackImport/types";
+  ChatImportChannelRow,
+  ChatImportExportPartRow,
+  ChatImportPersonRow,
+  ChatImportRow,
+  ChatImportSharedTeamRow,
+} from "$lib/components/chatImport/types";
 import type {
+  ChatImportFields,
   SlackFailurePlan,
   SlackGroupFields,
-  SlackImportFields,
   SlackWorkspaceSeed,
   StoryCircle,
 } from "./types";
@@ -25,18 +25,15 @@ const GENERAL_CIRCLE: StoryCircle = {
   emoji: "🌀",
 };
 
-const byName = Order.mapInput(Order.string, (channel: SlackImportChannelRow) => channel.name);
+const byName = Order.mapInput(Order.string, (channel: ChatImportChannelRow) => channel.name);
 
 const byPosition = Order.mapInput(Order.number, (group: SlackGroupFields) => group.position);
 
-const byCreatedAt = Order.mapInput(
-  Order.number,
-  (part: SlackImportExportPartRow) => part.createdAt,
-);
+const byCreatedAt = Order.mapInput(Order.number, (part: ChatImportExportPartRow) => part.createdAt);
 
 const byDisplayName = Order.mapInput(
   Order.string,
-  (person: SlackImportPersonRow) => person.displayName,
+  (person: ChatImportPersonRow) => person.displayName,
 );
 
 export interface SlackWorldOptions {
@@ -50,12 +47,12 @@ export class SlackWorld {
   readonly failures: SlackFailurePlan;
   readonly ids = new IdSource();
 
-  fields = $state<SlackImportFields | null>(null);
-  channels = $state<SlackImportChannelRow[]>([]);
+  fields = $state<ChatImportFields | null>(null);
+  channels = $state<ChatImportChannelRow[]>([]);
   groups = $state<SlackGroupFields[]>([]);
-  parts = $state<SlackImportExportPartRow[]>([]);
-  people = $state<SlackImportPersonRow[]>([]);
-  sharedTeams = $state<SlackImportSharedTeamRow[]>([]);
+  parts = $state<ChatImportExportPartRow[]>([]);
+  people = $state<ChatImportPersonRow[]>([]);
+  sharedTeams = $state<ChatImportSharedTeamRow[]>([]);
   circles = $state<StoryCircle[]>([GENERAL_CIRCLE]);
   archive = $state.raw<ReadonlyArray<ArchiveMessage>>([]);
   uploadedParts = $state<string[]>([]);
@@ -64,7 +61,7 @@ export class SlackWorld {
   circlesFailuresLeft = $state(0);
   handoffsSeen = $state(0);
 
-  readonly current = $derived.by((): SlackImportRow | null => {
+  readonly current = $derived.by((): ChatImportRow | null => {
     const { fields } = this;
     if (fields === null) return null;
 
@@ -101,7 +98,7 @@ export class SlackWorld {
     return this.fields?.id;
   }
 
-  patch = (patch: Partial<SlackImportFields>) => {
+  patch = (patch: Partial<ChatImportFields>) => {
     if (this.fields === null) return;
 
     Object.assign(this.fields, patch, { updatedAt: Date.now() });
@@ -109,12 +106,12 @@ export class SlackWorld {
 
   findPart = (partId: string) => Array.findFirst(this.parts, (part) => part.id === partId);
 
-  patchPart = (partId: string, patch: Partial<SlackImportExportPartRow>) =>
+  patchPart = (partId: string, patch: Partial<ChatImportExportPartRow>) =>
     Option.map(this.findPart(partId), (part) => Object.assign(part, patch));
 
   circleBySlug = (slug: string) => Array.findFirst(this.circles, (circle) => circle.slug === slug);
 
-  teamIdForChannel = (channel: SlackImportChannelRow) =>
+  teamIdForChannel = (channel: ChatImportChannelRow) =>
     Array.findFirst(this.groups, (group) => group.id === channel.groupId).pipe(
       Option.flatMapNullable((group) => (group.confirmed ? group.teamId : null)),
     );

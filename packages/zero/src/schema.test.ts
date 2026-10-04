@@ -45,12 +45,12 @@ describe("dashboard Zero schema", () => {
   });
 
   it("keeps Slack import credentials, the download queue and bookmark links out of the client schema", () => {
-    expect(schema.tables).not.toHaveProperty("slackImportPrivate");
-    expect(schema.tables).not.toHaveProperty("slackImportFile");
-    expect(schema.tables).not.toHaveProperty("slackImportBookmark");
-    expect(schema.tables).toHaveProperty("slackImport");
-    expect(schema.tables).toHaveProperty("slackImportPerson");
-    expect(schema.tables).toHaveProperty("slackArchiveMessage");
+    expect(schema.tables).not.toHaveProperty("chatImportPrivate");
+    expect(schema.tables).not.toHaveProperty("chatImportFile");
+    expect(schema.tables).not.toHaveProperty("chatImportBookmark");
+    expect(schema.tables).toHaveProperty("chatImport");
+    expect(schema.tables).toHaveProperty("chatImportPerson");
+    expect(schema.tables).toHaveProperty("chatArchiveMessage");
   });
 
   it("synchronizes the Better Auth API-key table directly", () => {

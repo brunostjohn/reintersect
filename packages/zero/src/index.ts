@@ -47,11 +47,11 @@ export type {
   ReferenceContextRow,
 } from "#queries/index";
 export {
+  CHAT_IMPORT_FOLDS_MAX,
+  CHAT_IMPORT_GROUPS_MAX,
   clientMutators as mutators,
   SETUP_ITEM_SLUGS,
   SetupItemSlugSchema,
-  SLACK_IMPORT_FOLDS_MAX,
-  SLACK_IMPORT_GROUPS_MAX,
   TEAM_DESCRIPTION_MAX_LENGTH,
 } from "#mutations/index";
 export {
@@ -81,6 +81,7 @@ export {
   getAppConversationPageQuery,
   getCallRecapChatPageQuery,
   getCallRecapTranscriptPageQuery,
+  getChatArchivePageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
   getDmMessagesPageQuery,
@@ -94,7 +95,6 @@ export {
   getInitialDmMessagesQuery,
   getInitialNotificationsPageQuery,
   getNotificationsPageQuery,
-  getSlackArchivePageQuery,
   NOTIFICATIONS_PAGE_SIZE,
   queries,
   SLACK_ARCHIVE_PAGE_SIZE,

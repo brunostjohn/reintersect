@@ -1,10 +1,11 @@
+import type { ArchiveFileRef } from "@reintersect/chat-import";
 import type { SlackExportMessage } from "./schema.ts";
-import type { ArchiveFileRef, SlackFileSkipReason } from "./types.ts";
+import type { SlackFileSkipReason } from "./types.ts";
 import { Array, Option } from "effect";
 
 export const extractFileRefs = (message: SlackExportMessage) =>
   Array.map(message.files ?? [], (file, position) => ({
-    slackFileId: file.id,
+    sourceFileId: file.id,
     position,
     name: file.name || file.title || file.id,
     mimetype: file.mimetype || "application/octet-stream",
@@ -12,7 +13,7 @@ export const extractFileRefs = (message: SlackExportMessage) =>
     sizeBytes: file.size ?? 0,
     mode: file.mode ?? null,
     isExternal: Boolean(file.is_external) || file.mode === "external",
-    urlPrivateDownload: file.url_private_download ?? file.url_private ?? null,
+    downloadUrl: file.url_private_download ?? file.url_private ?? null,
     permalink: file.permalink ?? null,
   }));
 
@@ -28,7 +29,7 @@ export const skipReasonFor = (
   if (ref.mode === "hidden_by_limit") return Option.some("hiddenByLimit");
   if (ref.isExternal) return Option.some("external");
   if (ref.sizeBytes > maxBytes) return Option.some("tooLarge");
-  if (ref.urlPrivateDownload === null) return Option.some("notFound");
+  if (ref.downloadUrl === null) return Option.some("notFound");
 
   return Option.none();
 };

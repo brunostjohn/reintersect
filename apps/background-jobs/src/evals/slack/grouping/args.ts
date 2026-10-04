@@ -1,8 +1,8 @@
 import type { GroupingCommand, GroupingRunOptions } from "#evals/slack/grouping/types";
 import { Array, Either, HashSet, Option, ParseResult, Record, Schema } from "effect";
 import { REASONING_EFFORTS } from "#ai";
+import { ChatImportGroupingProviderOrderSchema } from "#chatImport/grouping/config";
 import { GroupingRevealSchema } from "#evals/slack/grouping/types";
-import { SlackGroupingProviderOrderSchema } from "#slackImport/grouping/config";
 
 export const SLACK_GROUPING_USAGE =
   "grouping run [--sizes 120,400,905] [--seeds 1,2,3] [--reveal sample|none|export] [--sweep-pages <n>] [--probe-budget <n>] [--probe] [--offline] [--naming-model <id>] [--naming-provider <slug,...>] [--naming-reasoning <effort>] [--escalation jev|llm] [--escalation-model <id>] [--escalation-provider <slug,...>] [--escalation-reasoning <effort>] [--embedding-model <id>|none] [--stub-naming] [--stub-escalation] [--judge] [--out <run.json>] | grouping compare <baseline.json> <candidate.json>";
@@ -110,11 +110,13 @@ const RunFlagsSchema = Schema.Struct({
   probe: Schema.optionalWith(Schema.BooleanFromString, { default: () => false }),
   offline: Schema.optionalWith(Schema.BooleanFromString, { default: () => false }),
   "naming-model": Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
-  "naming-provider": Schema.optionalWith(SlackGroupingProviderOrderSchema, { as: "Option" }),
+  "naming-provider": Schema.optionalWith(ChatImportGroupingProviderOrderSchema, { as: "Option" }),
   "naming-reasoning": Schema.optionalWith(Schema.Literal(...REASONING_EFFORTS), { as: "Option" }),
   escalation: Schema.optionalWith(Schema.Literal("jev", "llm"), { as: "Option" }),
   "escalation-model": Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
-  "escalation-provider": Schema.optionalWith(SlackGroupingProviderOrderSchema, { as: "Option" }),
+  "escalation-provider": Schema.optionalWith(ChatImportGroupingProviderOrderSchema, {
+    as: "Option",
+  }),
   "escalation-reasoning": Schema.optionalWith(Schema.Literal(...REASONING_EFFORTS), {
     as: "Option",
   }),

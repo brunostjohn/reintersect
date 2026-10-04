@@ -3,28 +3,36 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
+import { claimChatImportPerson } from "#chatImport/claim";
 import { DbError, InviteError } from "#errors/index";
 import { scheduleInviteAcceptedMarketing } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
-import { claimSlackImportPerson } from "#slackImport/claim";
+
+export type MemberJoinPublicCircles = "join" | "skip";
 
 interface AddMemberToTeamsOptions {
   readonly memberId: string;
   readonly orgId: string;
   readonly extraTeamIds?: readonly string[];
+  readonly publicCircles: MemberJoinPublicCircles;
 }
 
 const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
   memberId,
   orgId,
   extraTeamIds = [],
+  publicCircles,
 }: AddMemberToTeamsOptions) {
   const db = yield* PrismaService;
 
+  const listed = { id: { in: [...extraTeamIds] } };
   const teams = yield* db.team
     .findMany({
-      where: { orgId, OR: [{ visibility: "public" }, { id: { in: [...extraTeamIds] } }] },
+      where: {
+        orgId,
+        OR: publicCircles === "join" ? [{ visibility: "public" }, listed] : [listed],
+      },
       select: { id: true, latestActivityId: true },
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to get public teams" })));
@@ -84,6 +92,7 @@ interface CompleteMemberJoinOptions {
   readonly userEmail: string;
   readonly organizationId: string;
   readonly teamIds?: readonly string[];
+  readonly publicCircles?: MemberJoinPublicCircles;
 }
 
 export const completeMemberJoin = Effect.fn("workspaceDomains.completeMemberJoin")(function* ({
@@ -92,15 +101,21 @@ export const completeMemberJoin = Effect.fn("workspaceDomains.completeMemberJoin
   userEmail,
   organizationId,
   teamIds,
+  publicCircles = "join",
 }: CompleteMemberJoinOptions) {
   const db = yield* PrismaService;
   const schedule = yield* BackgroundJobs;
 
   yield* scheduleInviteAcceptedMarketing(userId, organizationId);
 
-  yield* addMemberToTeams({ memberId, orgId: organizationId, extraTeamIds: teamIds });
+  yield* addMemberToTeams({
+    memberId,
+    orgId: organizationId,
+    extraTeamIds: teamIds,
+    publicCircles,
+  });
 
-  yield* claimSlackImportPerson({ memberId, userId, email: userEmail }).pipe(
+  yield* claimChatImportPerson({ memberId, userId, email: userEmail }).pipe(
     logAndIgnoreFailure({ label: "Failed to claim Slack import people", context: { memberId } }),
   );
 

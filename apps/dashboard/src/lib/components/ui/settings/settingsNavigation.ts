@@ -50,7 +50,7 @@ interface GetSettingsNavigationOptions {
   memberCircles?: MemberCircleNavigationItem[];
   pendingInvitesCount: number;
   hasAgentsFeatureFlag?: boolean;
-  hasSlackImportFeatureFlag?: boolean;
+  hasChatImportFeatureFlag?: boolean;
   hasCallsFeatureFlag?: boolean;
   agentsLabel: string;
 }
@@ -84,7 +84,7 @@ export const getSettingsNavigation = ({
   memberCircles = [],
   pendingInvitesCount,
   hasAgentsFeatureFlag = false,
-  hasSlackImportFeatureFlag = false,
+  hasChatImportFeatureFlag = false,
   hasCallsFeatureFlag = false,
   agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
@@ -184,7 +184,7 @@ export const getSettingsNavigation = ({
               icon: Blocks,
               href: "/settings/workspace/integrations",
             },
-            ...(hasSlackImportFeatureFlag
+            ...(hasChatImportFeatureFlag
               ? [
                   {
                     id: "workspace-imports",

@@ -11,5 +11,8 @@ export const resolveSignInMethod = (ctx?: AuthRouteContext | null) =>
     Match.when({ path: "/callback/:id", params: { id: "google" } }, () =>
       Option.some<SignInMethod>("google"),
     ),
+    Match.when({ path: "/callback/:id", params: { id: "discord" } }, () =>
+      Option.some<SignInMethod>("discord"),
+    ),
     Match.orElse(() => Option.none<SignInMethod>()),
   );

@@ -1,13 +1,13 @@
+import type { ArchiveMessageDraft } from "@reintersect/chat-import";
 import type { SlackExportMessage } from "./schema.ts";
-import type { ArchiveMessageDraft } from "./types.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import {
-  archiveMessageId,
   classifyMessage,
   messageAuthorId,
   missingThreadParents,
   NOISE_SUBTYPES,
+  toFoldBotMessage,
 } from "./messages.ts";
 
 const message = (fields: Partial<SlackExportMessage>): SlackExportMessage => ({
@@ -105,25 +105,42 @@ describe("messageAuthorId", () => {
   });
 });
 
-describe("archiveMessageId", () => {
-  it("is deterministic and scoped to the import, channel and ts", () => {
-    const id = archiveMessageId({ importId: "imp", slackChannelId: "C1", ts: "1.0" });
+describe("toFoldBotMessage", () => {
+  it("reads the bot profile name, the text and the ts", () => {
+    expect(
+      toFoldBotMessage(
+        message({
+          ts: "1760000000.123456",
+          bot_profile: { name: "PagerDuty" },
+          username: "pd",
+          text: "Alert triggered",
+        }),
+      ),
+    ).toEqual({
+      sourceMessageId: "1760000000.123456",
+      createdAtMs: 1_760_000_000_123,
+      botName: "PagerDuty",
+      text: "Alert triggered",
+    });
+  });
 
-    expect(id).toMatch(/^sam_[0-9a-f]{64}$/);
-    expect(archiveMessageId({ importId: "imp", slackChannelId: "C1", ts: "1.0" })).toBe(id);
-    expect(archiveMessageId({ importId: "imp", slackChannelId: "C2", ts: "1.0" })).not.toBe(id);
+  it("falls back to the username when there is no bot profile", () => {
+    expect(toFoldBotMessage(message({ username: "sentry", text: null })).botName).toBe("sentry");
+    expect(toFoldBotMessage(message({ text: null })).text).toBe("");
   });
 });
 
 describe("missingThreadParents", () => {
   const draft = (
-    fields: Pick<ArchiveMessageDraft, "ts" | "kind" | "threadTs">,
+    fields: Pick<ArchiveMessageDraft, "sourceMessageId" | "kind" | "sourceThreadId">,
   ): ArchiveMessageDraft => ({
-    id: fields.ts,
+    id: fields.sourceMessageId,
     importId: "imp",
-    slackChannelId: "C1",
-    slackChannelName: "general",
-    authorSlackUserId: "U1",
+    sourceChannelId: "C1",
+    sourceChannelName: "general",
+    replyToSourceMessageId: null,
+    threadTitle: null,
+    authorSourceUserId: "U1",
     content: null,
     plainText: "",
     reactions: [],
@@ -138,12 +155,12 @@ describe("missingThreadParents", () => {
 
   it("returns each parent that is neither drafted nor seen", () => {
     const drafts = [
-      draft({ ts: "5.0", kind: "threadReply", threadTs: "1.0" }),
-      draft({ ts: "6.0", kind: "broadcast", threadTs: "1.0" }),
-      draft({ ts: "7.0", kind: "threadReply", threadTs: "2.0" }),
-      draft({ ts: "8.0", kind: "threadReply", threadTs: "3.0" }),
-      draft({ ts: "3.0", kind: "threadParent", threadTs: "3.0" }),
-      draft({ ts: "9.0", kind: "message", threadTs: null }),
+      draft({ sourceMessageId: "5.0", kind: "threadReply", sourceThreadId: "1.0" }),
+      draft({ sourceMessageId: "6.0", kind: "broadcast", sourceThreadId: "1.0" }),
+      draft({ sourceMessageId: "7.0", kind: "threadReply", sourceThreadId: "2.0" }),
+      draft({ sourceMessageId: "8.0", kind: "threadReply", sourceThreadId: "3.0" }),
+      draft({ sourceMessageId: "3.0", kind: "threadParent", sourceThreadId: "3.0" }),
+      draft({ sourceMessageId: "9.0", kind: "message", sourceThreadId: null }),
     ];
 
     expect(missingThreadParents(drafts, new Set(["2.0"]))).toEqual(["1.0"]);

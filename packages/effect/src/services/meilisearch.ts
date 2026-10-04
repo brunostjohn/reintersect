@@ -14,11 +14,11 @@ import type {
   CommentsIndexDocument,
   DecisionsIndexDocument,
   EntitiesIndexDocument,
+  ImportedMessagesIndexDocument,
   LinksIndexDocument,
   MembersIndexDocument,
   MemoriesIndexDocument,
   PostsIndexDocument,
-  SlackMessagesIndexDocument,
 } from "#types/index";
 import { Config, Duration, Effect, Option, Redacted, Schedule } from "effect";
 import { type KeysQuery, Meilisearch, type Task } from "meilisearch";
@@ -67,7 +67,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const agentConversationsIndex =
         meilisearch.index<AgentConversationsIndexDocument>("agentConversations");
       const linksIndex = meilisearch.index<LinksIndexDocument>("links");
-      const slackMessagesIndex = meilisearch.index<SlackMessagesIndexDocument>("slackMessages");
+      const importedMessagesIndex =
+        meilisearch.index<ImportedMessagesIndexDocument>("importedMessages");
       const callsIndex = meilisearch.index<CallsIndexDocument>("calls");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
@@ -119,10 +120,11 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         linksIndex,
         "links",
       );
-      const slackMessagesIndexEffects = createMeilisearchIndexEffects<SlackMessagesIndexDocument>(
-        slackMessagesIndex,
-        "slackMessages",
-      );
+      const importedMessagesIndexEffects =
+        createMeilisearchIndexEffects<ImportedMessagesIndexDocument>(
+          importedMessagesIndex,
+          "importedMessages",
+        );
       const callsIndexEffects = createMeilisearchIndexEffects<CallsIndexDocument>(
         callsIndex,
         "calls",
@@ -239,7 +241,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         agentMessages: agentMessagesIndexEffects,
         agentConversations: agentConversationsIndexEffects,
         links: linksIndexEffects,
-        slackMessages: slackMessagesIndexEffects,
+        importedMessages: importedMessagesIndexEffects,
         calls: callsIndexEffects,
       };
     }),

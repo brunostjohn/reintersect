@@ -1,6 +1,6 @@
 import type { OnboardingMemberRole, OnboardingStepSlug } from "./steps";
 import { useTimeout } from "@reintersect/ui";
-import { Array, Duration, Option } from "effect";
+import { Array, Duration, Match, Option } from "effect";
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -8,9 +8,14 @@ import { page } from "$app/state";
 import { analytics } from "$lib/analytics";
 import { completeOnboardingFlow } from "$lib/analytics/onboardingFlow";
 import { useAuthContext } from "$lib/components/authGuard/context";
+import { useDiscordImportFlag } from "$lib/components/chatImport/useDiscordImportFlag.svelte";
+import { useSlackImportFlag } from "$lib/components/chatImport/useSlackImportFlag.svelte";
 import { HOME_LANDING_PATH } from "$lib/hooks";
-import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 import {
+  CHAT_IMPORT_PROVIDERS,
+  IMPORT_PICKER_PATH,
+  importWizardAt,
+  isImportPickerPath,
   nextStep,
   OWNER_STEPS,
   previousStep,
@@ -25,9 +30,9 @@ const ONBOARDING_FLOW_CTX_KEY = "onboardingFlow";
 
 const SETTINGS_WORKSPACE_PATH = "/settings/workspace";
 
-const SLACK_FLAG_WAIT = Duration.millis(1500);
+const IMPORT_FLAG_WAIT = Duration.millis(1500);
 
-interface SlackImportSync {
+interface ChatImportSync {
   readonly invitedCount: number;
 }
 
@@ -72,12 +77,10 @@ export class OnboardingFlowState {
   #landingPath = $state<string>(HOME_LANDING_PATH);
   #invitedCount = $state(0);
 
-  readonly #slackFlag = useFeatureFlag(
-    () => "slack-import",
-    () => ({ inDevValue: true, fallbackValue: false }),
-  );
-  readonly #slackWait = useTimeout(() => ({
-    time: SLACK_FLAG_WAIT,
+  readonly #slackFlag = useSlackImportFlag();
+  readonly #discordFlag = useDiscordImportFlag();
+  readonly #importWait = useTimeout(() => ({
+    time: IMPORT_FLAG_WAIT,
     autoStart: true,
     execute: () => undefined,
   }));
@@ -88,27 +91,39 @@ export class OnboardingFlowState {
   readonly #flow = $derived(
     this.#fromSettings || !this.#roleKnown ? "owner" : resolveOnboardingFlow(this.#role),
   );
-  readonly #slackSettled = $derived(this.#slackFlag.flagResolved || !this.#slackWait.isActive);
+  readonly #importSettled = $derived(
+    (this.#slackFlag.flagResolved && this.#discordFlag.flagResolved) || !this.#importWait.isActive,
+  );
   readonly #includeSlack = $derived(this.#slackFlag.flagValue === true);
+  readonly #includeDiscord = $derived(this.#discordFlag.flagValue === true);
+  readonly #importProviders = $derived(
+    Array.filter(CHAT_IMPORT_PROVIDERS, (provider) =>
+      Match.value(provider).pipe(
+        Match.when("slack", () => this.#includeSlack),
+        Match.when("discord", () => this.#includeDiscord),
+        Match.exhaustive,
+      ),
+    ),
+  );
   readonly #steps = $derived(
     stepsForFlow(this.#flow, {
       omitDomain: this.#auth.usesPublicEmailDomain,
-      includeSlack: this.#includeSlack,
-      omitTeam: this.#includeSlack && this.#invitedCount > 0,
+      importProviders: this.#importProviders,
+      omitTeam: this.#importProviders.length > 0 && this.#invitedCount > 0,
     }),
   );
-  readonly #stepsWithSlack = $derived(
+  readonly #stepsWithImport = $derived(
     stepsForFlow(this.#flow, {
       omitDomain: this.#auth.usesPublicEmailDomain,
-      includeSlack: true,
+      importProviders: CHAT_IMPORT_PROVIDERS,
       omitTeam: false,
     }),
   );
   readonly #current = $derived(stepAtPath(this.#steps, page.url.pathname));
-  readonly #slackMayBeNext = $derived(
+  readonly #importMayBeNext = $derived(
     this.#current.pipe(
-      Option.flatMap((step) => nextStep(this.#stepsWithSlack, step.slug)),
-      Option.exists((step) => step.slug === "slack"),
+      Option.flatMap((step) => nextStep(this.#stepsWithImport, step.slug)),
+      Option.exists((step) => step.slug === "import"),
     ),
   );
   readonly #index = $derived(
@@ -124,28 +139,48 @@ export class OnboardingFlowState {
   );
   readonly #awaitingRole = $derived(!(this.#roleKnown || this.#roleFreeStep));
   readonly #canAdvance = $derived(
-    (this.#slackSettled || !this.#slackMayBeNext) &&
+    (this.#importSettled || !this.#importMayBeNext) &&
       !this.#awaitingRole &&
       Option.isSome(this.#current),
   );
+  readonly #settingsSearch = $derived(this.#fromSettings ? "?from=settings" : "");
+  readonly #backToPicker = $derived(
+    this.#importProviders.length > 1 && Option.isSome(importWizardAt(page.url.pathname)),
+  );
   readonly #backStep = $derived(
     this.#current.pipe(
-      Option.filter(() => this.#roleKnown),
+      Option.filter(() => this.#roleKnown && !this.#fromSettings),
       Option.flatMap((step) => previousStep(this.#steps, step.slug)),
       Option.filter((step) => !step.required),
     ),
   );
+  readonly #singleImportTarget = $derived(
+    this.#current.pipe(
+      Option.filter(
+        (step) =>
+          step.slug === "import" &&
+          step.path !== IMPORT_PICKER_PATH &&
+          isImportPickerPath(page.url.pathname),
+      ),
+      Option.map((step) => `${step.path}${page.url.search}`),
+    ),
+  );
   readonly #redirectTarget = $derived.by(() => {
-    if (!(this.#roleKnown && this.#slackSettled)) return Option.none<string>();
+    if (!(this.#roleKnown && this.#importSettled)) return Option.none<string>();
 
-    return stepAtPath(OWNER_STEPS, page.url.pathname).pipe(
-      Option.filter((step) => Option.isNone(stepAtPath(this.#steps, step.path))),
-      Option.map((step) =>
-        Array.findFirst(
-          this.#steps,
-          (available) => ownerIndexOf(available.slug) >= step.index,
-        ).pipe(
-          Option.match({ onNone: () => this.finishPath, onSome: (available) => available.path }),
+    return Option.orElse(this.#singleImportTarget, () =>
+      stepAtPath(OWNER_STEPS, page.url.pathname).pipe(
+        Option.filter(() => Option.isNone(this.#current)),
+        Option.map((step) =>
+          Array.findFirst(
+            this.#steps,
+            (available) => ownerIndexOf(available.slug) >= step.index,
+          ).pipe(
+            Option.match({
+              onNone: () => this.finishPath,
+              onSome: (available) => available.path,
+            }),
+          ),
         ),
       ),
     );
@@ -192,7 +227,7 @@ export class OnboardingFlowState {
   }
 
   get canGoBack() {
-    return Option.isSome(this.#backStep);
+    return this.#backToPicker || Option.isSome(this.#backStep);
   }
 
   get canFinishLater() {
@@ -201,6 +236,18 @@ export class OnboardingFlowState {
 
   get includeSlack() {
     return this.#includeSlack;
+  }
+
+  get includeDiscord() {
+    return this.#includeDiscord;
+  }
+
+  get importProviders() {
+    return this.#importProviders;
+  }
+
+  get importSettled() {
+    return this.#importSettled;
   }
 
   get fromSettings() {
@@ -226,7 +273,7 @@ export class OnboardingFlowState {
     this.#landingPath = path;
   };
 
-  syncSlackImport = ({ invitedCount }: SlackImportSync) => {
+  syncChatImport = ({ invitedCount }: ChatImportSync) => {
     this.#invitedCount = invitedCount;
   };
 
@@ -245,6 +292,11 @@ export class OnboardingFlowState {
   back = () => {
     const step = Option.getOrUndefined(this.#current);
     if (!step) return;
+
+    if (this.#backToPicker) {
+      void goto(`${resolve(IMPORT_PICKER_PATH)}${this.#settingsSearch}`);
+      return;
+    }
 
     const previous = this.#backStep;
     if (Option.isNone(previous)) return;

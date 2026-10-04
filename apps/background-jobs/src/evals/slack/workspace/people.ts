@@ -24,7 +24,7 @@ interface CatalogTeam {
   readonly department: DepartmentEntry;
 }
 
-type PersonDraft = Omit<GeneratedPerson, "slackUserId">;
+type PersonDraft = Omit<GeneratedPerson, "sourceUserId">;
 
 const CATALOG = Array.flatMap(DEPARTMENTS, (department) =>
   Array.map(department.teams, (entry): CatalogTeam => ({ entry, department })),
@@ -96,7 +96,7 @@ const companyName = (prng: Prng) => {
 };
 
 const userIds = (people: ReadonlyArray<GeneratedPerson>) =>
-  Array.map(people, (person) => person.slackUserId);
+  Array.map(people, (person) => person.sourceUserId);
 
 export const buildOrganization = (
   prng: Prng,
@@ -114,7 +114,7 @@ export const buildOrganization = (
     prng.shuffle(drafts),
     (draft, index): GeneratedPerson => ({
       ...draft,
-      slackUserId: `U${String(index + 1).padStart(6, "0")}`,
+      sourceUserId: `U${String(index + 1).padStart(6, "0")}`,
     }),
   );
   const humans = Array.filter(people, (person) => !(person.isBot || person.isGuest));

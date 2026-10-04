@@ -1,4 +1,4 @@
-import type { GroupingChannel, GroupingInput } from "@reintersect/slack-export/grouping";
+import type { GroupingChannel, GroupingInput } from "@reintersect/chat-import/grouping";
 import type {
   GeneratedWorkspace,
   GoldChannel,
@@ -6,7 +6,7 @@ import type {
   WorkspaceChannelCount,
 } from "#evals/slack/workspace/types";
 import { describe, expect, it } from "@effect/vitest";
-import { BOT_FEED_MIN_BOT_SHARE, looksLikeFeed } from "@reintersect/slack-export/grouping";
+import { BOT_FEED_MIN_BOT_SHARE, looksLikeFeed } from "@reintersect/chat-import/grouping";
 import { Array, Duration, Effect, HashSet, Option, Record } from "effect";
 import { DAY_MS } from "#evals/slack/workspace/activity";
 import {
@@ -41,13 +41,13 @@ const provesInactive = (channel: GroupingChannel, windowStartMs: number) =>
 const impactOf = (workspace: GeneratedWorkspace, channel: GroupingChannel) => {
   const bots = HashSet.fromIterable(
     Array.filterMap(workspace.input.people, (person) =>
-      Option.liftPredicate(person.slackUserId, () => person.isBot),
+      Option.liftPredicate(person.sourceUserId, () => person.isBot),
     ),
   );
 
-  return channel.memberSlackIds.length === 0
+  return channel.memberSourceIds.length === 0
     ? (channel.memberCount ?? 0)
-    : Array.filter(channel.memberSlackIds, (id) => !HashSet.has(bots, id)).length;
+    : Array.filter(channel.memberSourceIds, (id) => !HashSet.has(bots, id)).length;
 };
 
 const gold = (overrides: Partial<GoldChannel["activity"]>): GoldChannel => ({
@@ -68,26 +68,32 @@ const gold = (overrides: Partial<GoldChannel["activity"]>): GoldChannel => ({
 
 const NOW_MS = Date.UTC(2026, 8, 30);
 
-const handBuiltChannel = (slackChannelId: string, memberSlackIds: ReadonlyArray<string>) => ({
-  slackChannelId,
-  name: slackChannelId.toLowerCase(),
+const handBuiltChannel = (
+  sourceChannelId: string,
+  memberSourceIds: ReadonlyArray<string>,
+): GroupingChannel => ({
+  sourceChannelId,
+  name: sourceChannelId.toLowerCase(),
   topic: "",
   purpose: "",
-  memberCount: memberSlackIds.length,
+  memberCount: memberSourceIds.length,
   isArchived: false,
   isPrivate: false,
   isGeneral: false,
-  memberSlackIds,
+  memberSourceIds,
   membersUnknown: false,
-  slackCreatedAtMs: null,
+  sourceCreatedAtMs: null,
+  kind: "text",
+  categoryName: null,
   ...HIDDEN_EVIDENCE,
 });
 
 const HAND_BUILT_INPUT: GroupingInput = {
+  providerLabel: "Slack",
   channels: [handBuiltChannel("CNEW", ["U1"]), handBuiltChannel("COLD", ["U1", "U2"])],
   people: [
-    { slackUserId: "U1", isBot: false, isDeleted: false },
-    { slackUserId: "U2", isBot: false, isDeleted: false },
+    { sourceUserId: "U1", isBot: false, isDeleted: false },
+    { sourceUserId: "U2", isBot: false, isDeleted: false },
   ],
   nowMs: NOW_MS,
   windowDays: 90,
@@ -120,7 +126,7 @@ describe("reveal modes", () => {
     const windowStartMs = windowStartOf(workspace.input);
 
     Array.forEach(workspace.input.channels, (channel) => {
-      const { activity, authorship } = goldOf(workspace, channel.slackChannelId);
+      const { activity, authorship } = goldOf(workspace, channel.sourceChannelId);
 
       expect(channel).toMatchObject({
         activeDaysInWindow: activity.activeDaysInWindow,
@@ -137,13 +143,13 @@ describe("reveal modes", () => {
 
   it("reveals full-window probe evidence only for the probed channels", () => {
     const workspace = generateWorkspace({ seed: 21, channelCount: 120 });
-    const probedIds = Array.map(Array.take(workspace.input.channels, 10), (c) => c.slackChannelId);
+    const probedIds = Array.map(Array.take(workspace.input.channels, 10), (c) => c.sourceChannelId);
     const probed = revealProbe(workspace, probedIds);
     const windowStartMs = windowStartOf(workspace.input);
 
     Array.forEach(probed.input.channels, (channel) => {
-      const { activity } = goldOf(workspace, channel.slackChannelId);
-      const wasProbed = probedIds.includes(channel.slackChannelId);
+      const { activity } = goldOf(workspace, channel.sourceChannelId);
+      const wasProbed = probedIds.includes(channel.sourceChannelId);
 
       expect(channel.recentMessageCount).toBe(wasProbed ? activity.recentMessageCount : null);
       expect(channel.sampledMessageCount).toBe(
@@ -181,14 +187,14 @@ describe("sample reveal", () => {
     const probedMessages = Array.reduce(
       probed,
       0,
-      (sum, c) => sum + goldOf(workspace, c.slackChannelId).activity.recentMessageCount,
+      (sum, c) => sum + goldOf(workspace, c.sourceChannelId).activity.recentMessageCount,
     );
 
     expect(sweptMessages + probedMessages).toBeGreaterThan(budget * 0.95);
     expect(sweptMessages).toBeLessThanOrEqual(budget + sweep.reached);
 
     Array.forEach(swept, (channel) => {
-      const { activity } = goldOf(workspace, channel.slackChannelId);
+      const { activity } = goldOf(workspace, channel.sourceChannelId);
       const newerThanWatermark = (activity.newestMessageAtMs ?? 0) > sweep.coveredSinceMs;
 
       expect(channel.recentMessageCount).toBe(channel.sampledMessageCount);
@@ -202,7 +208,7 @@ describe("sample reveal", () => {
       expect(channel.activeDaysInWindow).toBeNull();
     });
     Array.forEach(probed, (channel) => {
-      const { activity } = goldOf(workspace, channel.slackChannelId);
+      const { activity } = goldOf(workspace, channel.sourceChannelId);
 
       expect(channel.isArchived).toBe(false);
       expect(channel.recentMessageCount).toBe(activity.recentMessageCount);
@@ -245,7 +251,7 @@ describe("sample reveal", () => {
           const windowStartMs = windowStartOf(workspace.input);
 
           Array.forEach(workspace.input.channels, (channel) => {
-            const { activity } = goldOf(workspace, channel.slackChannelId);
+            const { activity } = goldOf(workspace, channel.sourceChannelId);
 
             expect(provesInactive(channel, windowStartMs) && activity.recentMessageCount > 0).toBe(
               false,
@@ -268,7 +274,7 @@ describe("sample reveal", () => {
     expect(sweep).toMatchObject({ exhausted: true, coveredSinceMs: windowStartMs, probed: 0 });
     expect(sweep.pages).toBeLessThan(100_000);
     Array.forEach(workspace.input.channels, (channel) => {
-      const { activity, authorship } = goldOf(workspace, channel.slackChannelId);
+      const { activity, authorship } = goldOf(workspace, channel.sourceChannelId);
 
       expect(provesInactive(channel, windowStartMs)).toBe(activity.recentMessageCount === 0);
       expect(channel).toMatchObject({
@@ -294,7 +300,7 @@ describe("sample reveal", () => {
     expect(sweep.probed).toBeLessThanOrEqual(DEFAULT_PROBE_BUDGET);
     expect(sweep.pages - sweep.probed).toBeLessThanOrEqual(1);
     Array.forEach(workspace.input.channels, (channel) => {
-      const { activity } = goldOf(workspace, channel.slackChannelId);
+      const { activity } = goldOf(workspace, channel.sourceChannelId);
       const seen = (channel.recentMessageCount ?? 0) > 0;
       const probed = channel.activityCoveredSinceMs === windowStartMs;
 

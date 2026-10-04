@@ -7,11 +7,11 @@ import type {
   CircleSearchResult,
   DecisionSearchResult,
   FileSearchResult,
+  ImportedMessageSearchResult,
   LinkSearchResult,
   MemberSearchResult,
   PostSearchResult,
   ReplySearchResult,
-  SlackMessageSearchResult,
 } from "$lib/search/types";
 import Bell from "@lucide/svelte/icons/bell";
 import House from "@lucide/svelte/icons/house";
@@ -267,10 +267,11 @@ export const STORY_PLAIN_LINK: LinkSearchResult = {
   favicon: { id: "favicon-zero", key: "web/favicons/favicon-zero/0123456789abcdef" },
 };
 
-export const STORY_SLACK_MESSAGE: SlackMessageSearchResult = {
-  key: resultKey("slackMessage", "sam_palette"),
-  kind: "slackMessage",
+export const STORY_IMPORTED_MESSAGE: ImportedMessageSearchResult = {
+  key: resultKey("importedMessage", "sam_palette"),
+  kind: "importedMessage",
   id: "sam_palette",
+  provider: "slack",
   title: "Can we keep the palette open after a search result is copied?",
   context: PRODUCT_CIRCLE.name,
   channelName: "product-feedback",
@@ -286,9 +287,9 @@ export const STORY_SLACK_MESSAGE: SlackMessageSearchResult = {
   ],
 };
 
-export const STORY_PROMOTED_SLACK_MESSAGE: SlackMessageSearchResult = {
-  ...STORY_SLACK_MESSAGE,
-  key: resultKey("slackMessage", "sam_rollout"),
+export const STORY_PROMOTED_IMPORTED_MESSAGE: ImportedMessageSearchResult = {
+  ...STORY_IMPORTED_MESSAGE,
+  key: resultKey("importedMessage", "sam_rollout"),
   id: "sam_rollout",
   title: "Rollout thread for the palette beta, notes from the design review inside",
   channelName: "eng",
@@ -623,18 +624,19 @@ export const STORY_HITS = [
     ...federation("links", 0.52),
   },
   {
-    id: STORY_SLACK_MESSAGE.id,
+    id: STORY_IMPORTED_MESSAGE.id,
     teamId: PRODUCT_CIRCLE.id,
+    provider: STORY_IMPORTED_MESSAGE.provider,
     circle: PRODUCT_CIRCLE,
-    slackChannelName: STORY_SLACK_MESSAGE.channelName,
+    sourceChannelName: STORY_IMPORTED_MESSAGE.channelName,
     authorName: "Kai Moreno",
     authorKind: "imported",
     kind: "message",
-    text: STORY_SLACK_MESSAGE.title,
+    text: STORY_IMPORTED_MESSAGE.title,
     replyCount: 0,
-    createdAt: Math.floor(STORY_SLACK_MESSAGE.createdAt / 1000),
+    createdAt: Math.floor(STORY_IMPORTED_MESSAGE.createdAt / 1000),
     _matchesPosition: { text: [{ start: 16, length: 7 }] },
-    ...federation("slackMessages", 0.55),
+    ...federation("importedMessages", 0.55),
   },
   {
     id: STORY_AGENT_CHAT.id,

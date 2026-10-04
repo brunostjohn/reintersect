@@ -25,11 +25,11 @@ import {
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
   ReindexEntitiesInMeilisearch,
+  ReindexImportedMessagesInMeilisearch,
   ReindexLinksInMeilisearch,
   ReindexMembersInMeilisearch,
   ReindexMemoriesInMeilisearch,
   ReindexPostsInMeilisearch,
-  ReindexSlackMessagesInMeilisearch,
 } from "#jobs/meilisearch/index";
 import { DocumentSummarySchedulerLive } from "#services/documentSummaryScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
@@ -68,7 +68,7 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
   },
   { index: "assets and assetParts", run: ReindexAssetsInMeilisearch.run({}, Option.none()) },
   { index: "links", run: ReindexLinksInMeilisearch.run({}, Option.none()) },
-  { index: "slackMessages", run: ReindexSlackMessagesInMeilisearch.run({}, Option.none()) },
+  { index: "importedMessages", run: ReindexImportedMessagesInMeilisearch.run({}, Option.none()) },
   { index: "calls", run: ReindexCallsInMeilisearch.run({}, Option.none()) },
 ];
 

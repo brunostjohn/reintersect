@@ -19,12 +19,12 @@ import type {
   CommentsIndexDocument,
   DecisionsIndexDocument,
   EntitiesIndexDocument,
+  ImportedMessagesIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
   MemoriesIndexDocument,
   PostsIndexDocument,
-  SlackMessagesIndexDocument,
 } from "#types/index";
 import {
   Context,
@@ -64,7 +64,9 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
       MeilisearchTestIndexDocuments<AgentConversationsIndexDocument>
     >;
     getLinks: Effect.Effect<MeilisearchTestIndexDocuments<LinksIndexDocument>>;
-    getSlackMessages: Effect.Effect<MeilisearchTestIndexDocuments<SlackMessagesIndexDocument>>;
+    getImportedMessages: Effect.Effect<
+      MeilisearchTestIndexDocuments<ImportedMessagesIndexDocument>
+    >;
     getCalls: Effect.Effect<MeilisearchTestIndexDocuments<CallsIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
@@ -119,7 +121,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const agentConversations =
       createMeilisearchTestIndexDocuments<AgentConversationsIndexDocument>();
     const links = createMeilisearchTestIndexDocuments<LinksIndexDocument>();
-    const slackMessages = createMeilisearchTestIndexDocuments<SlackMessagesIndexDocument>();
+    const importedMessages = createMeilisearchTestIndexDocuments<ImportedMessagesIndexDocument>();
     const calls = createMeilisearchTestIndexDocuments<CallsIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
@@ -137,7 +139,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("agentMessages"),
         emptyDocumentIdsEntry("agentConversations"),
         emptyDocumentIdsEntry("links"),
-        emptyDocumentIdsEntry("slackMessages"),
+        emptyDocumentIdsEntry("importedMessages"),
         emptyDocumentIdsEntry("calls"),
       ),
     );
@@ -197,7 +199,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getAgentMessages: Effect.succeed(agentMessages),
       getAgentConversations: Effect.succeed(agentConversations),
       getLinks: Effect.succeed(links),
-      getSlackMessages: Effect.succeed(slackMessages),
+      getImportedMessages: Effect.succeed(importedMessages),
       getCalls: Effect.succeed(calls),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
@@ -379,9 +381,9 @@ const MeilisearchTestService = Layer.effect(
         indexName: "links",
         state,
       }),
-      slackMessages: createMeilisearchTestIndexEffects({
-        getDocs: meili.getSlackMessages,
-        indexName: "slackMessages",
+      importedMessages: createMeilisearchTestIndexEffects({
+        getDocs: meili.getImportedMessages,
+        indexName: "importedMessages",
         state,
       }),
       calls: createMeilisearchTestIndexEffects({

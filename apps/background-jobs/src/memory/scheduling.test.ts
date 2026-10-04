@@ -277,8 +277,8 @@ describe("MemoryScheduling", () => {
       const scheduling = yield* MemoryScheduling;
       const scheduled = yield* BackgroundJobsTest;
 
-      yield* scheduling.scheduleSlackImportMemory({ importId: "import-1", unitsDone: 0 });
-      yield* scheduling.scheduleSlackImportMemory({
+      yield* scheduling.scheduleChatImportMemory({ importId: "import-1", unitsDone: 0 });
+      yield* scheduling.scheduleChatImportMemory({
         importId: "import-1",
         restartKey: "sweep-5",
         startedAtMs: 5,
@@ -291,12 +291,12 @@ describe("MemoryScheduling", () => {
       ).toEqual([
         {
           idempotencyKey: "slack-import-memory-import-1-0",
-          jobId: "seed-slack-import-memory",
+          jobId: "seed-chat-import-memory",
           payload: { importId: "import-1", startedAtMs: undefined },
         },
         {
           idempotencyKey: "slack-import-memory-import-1-20-sweep-5",
-          jobId: "seed-slack-import-memory",
+          jobId: "seed-chat-import-memory",
           payload: { importId: "import-1", startedAtMs: 5 },
         },
       ]);

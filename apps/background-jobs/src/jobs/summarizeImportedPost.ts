@@ -3,12 +3,13 @@ import { withAiTrace } from "@reintersect/effect/services";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Effect, Option, Schema } from "effect";
+import { withImportAiPrivacy } from "#chatImport/aiPrivacy";
+import { validTitleDocument } from "#chatImport/promotionContent";
+import { generateVoiceTitle, voiceTitlesActive } from "#chatImport/titleVoiceModel";
+import { loadTitleVoiceInput } from "#chatImport/titleVoiceSource";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
 import { createJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
-import { validTitleDocument } from "#slackImport/promotionContent";
-import { generateVoiceTitle, voiceTitlesActive } from "#slackImport/titleVoiceModel";
-import { loadTitleVoiceInput } from "#slackImport/titleVoiceSource";
 
 interface VoiceTitleOptions {
   readonly postId: string;
@@ -36,7 +37,7 @@ const voiceTitleDocument = Effect.fn("SummarizeImportedPostJob.voiceTitle")(func
       properties: { feature: "slack_import_title", post_id: postId, team_id: teamId },
     }),
     Effect.map(({ title }) => title),
-    Effect.catchTag("SlackImportTitleError", () =>
+    Effect.catchTag("ChatImportTitleError", () =>
       Effect.logWarning("Kept the first sentence title of an imported conversation", {
         postId,
       }).pipe(Effect.as(Option.none<string>())),
@@ -69,12 +70,17 @@ export const SummarizeImportedPost = createJob({
 
     if (Option.isNone(post)) return;
 
+    const source = yield* db.chatArchiveMessage.findUnique({
+      where: { postId },
+      select: { provider: true },
+    });
+    const privacy = withImportAiPrivacy(source?.provider ?? null);
     const { author, content, editedAt, team, teamId, title } = post.value;
     const voiceActive = (yield* voiceTitlesActive) && editedAt === null;
     const voiceTitle = yield* Effect.if(voiceActive, {
       onTrue: () => voiceTitleDocument({ postId, userId, orgId: team.orgId, teamId }),
       onFalse: () => Effect.succeed(Option.none()),
-    });
+    }).pipe(privacy);
     const contentMarkdown = yield* convertToMarkdown("posts", content);
     const titleMarkdown = yield* convertToMarkdown("title", title);
     const { contentSummary, betterTitle } = yield* summarizePost({
@@ -86,7 +92,7 @@ export const SummarizeImportedPost = createJob({
       teamName: team.name,
       titleMarkdown,
       contentMarkdown,
-    });
+    }).pipe(privacy);
 
     yield* Effect.annotateCurrentSpan({ "slack_import.voice_title": Option.isSome(voiceTitle) });
     yield* Effect.forEach(Option.toArray(voiceTitle), (document) =>

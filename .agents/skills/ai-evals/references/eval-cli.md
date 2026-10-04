@@ -44,22 +44,29 @@ the guest recap stayed unchanged, and grades each line as an observation or a ju
 `documents` (file summary model bake-off; see `apps/background-jobs/src/evals/documents/README.md`),
 `links` (see `links-commands-and-fixtures.md`), `slack` (the Slack import: `grouping run|compare`
 for circle grouping and `titles-validate|titles-run|titles-score` for thread titles; see
-[Slack grouping and titles](#slack-grouping-and-titles)) and `circle-agent` (routing of the agent
+[Slack grouping and titles](#slack-grouping-and-titles)), `chat-import` (member matching and
+Discord reply chains; see [Chat import matching and reply chains](#chat-import-matching-and-reply-chains))
+and `circle-agent` (routing of the agent
 that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`). Because they
 share command names such as `validate`, `run`, `extract`, `replay` and `record-baseline`, always
 prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
 `pnpm evals decisions validate …`, `pnpm evals memory validate …`,
 `pnpm evals documents validate …`, `pnpm evals links validate …`,
-`pnpm evals slack grouping run …`, `pnpm evals circle-agent validate …`); an unprefixed collision
+`pnpm evals slack grouping run …`, `pnpm evals chat-import matching run …`,
+`pnpm evals circle-agent validate …`); an unprefixed collision
 fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
 
 ## Slack grouping and titles
 
-`grouping` runs the Slack import's circle grouping pipeline
-(`apps/background-jobs/src/slackImport/grouping/pipeline.ts`) unchanged against generated,
-gold-labelled workspaces. `apps/background-jobs/src/evals/slack/baselines/README.md` is the
+`grouping` runs the chat import's circle grouping pipeline
+(`apps/background-jobs/src/chatImport/grouping/pipeline.ts`, shared by the Slack and Discord
+imports) unchanged against generated, gold-labelled workspaces. The corpus is Slack-shaped: it
+passes `providerLabel: "Slack"` and has no channel categories, so the Discord category hint is
+covered only by the unit tests in `packages/chat-import` (`categories.test.ts`). Discord content
+never goes into an eval corpus or fixture, because Discord's developer policy forbids it; build any
+Discord-shaped case synthetically. `apps/background-jobs/src/evals/slack/baselines/README.md` is the
 authority for the corpus, scorer, decision rule, and recorded baselines; `grouping/args.ts` owns the
 flags.
 
@@ -109,7 +116,7 @@ pnpm evals slack grouping compare <baseline.json> <candidate.json>
   `changes.nonEvidence` counts changes that neither enter nor leave an `inactive` or `botFeed` skip,
   and should stay 0.
 - Model flags override the `AI_SLACK_GROUPING_*` and `AI_SLACK_IMPORT_CLASSIFIER` defaults from
-  `src/slackImport/grouping/config.ts`. `--embedding-model none` maps with TF-IDF instead of
+  `src/chatImport/grouping/config.ts`. `--embedding-model none` maps with TF-IDF instead of
   embeddings. Jev is the default classifier and needs `TYPESAFE_API_KEY`; without it, or for any
   channel Jev cannot place, escalation falls back to the LLM, and each pass's `models.escalation`
   records the model that answered.
@@ -193,6 +200,32 @@ title run cannot pin one), and each result records the answering model and `dura
 a corrective second attempt. `titles-run` and `titles-score` both print latency p50/p95
 (`latencyMs`) next to the integrity counts and per-result checks. Artifacts go to
 `.claude/experiments/slack-title/` at the repository root unless `--out` names a path.
+
+## Chat import matching and reply chains
+
+`chat-import` is one command group (`src/evals/chatImport/commands/cli.ts`) with two evals, both on
+synthetic corpora only (no real Discord content).
+
+```bash
+pnpm evals chat-import matching validate
+pnpm evals chat-import matching run --offline [--split dev|held-out|all]
+infisical run --env=dev -- pnpm evals chat-import matching run --classifier llm|jev [--split held-out]
+pnpm evals chat-import matching rescore <run.json> [--floor high|medium] [--guards on|off] [--with <other.json>] [--with-min-same <0..1>]
+pnpm evals chat-import matching compare <baseline.json> <candidate.json>
+pnpm evals chat-import reply-chains run --offline
+infisical run --env=dev -- pnpm evals chat-import reply-chains run --runs=3
+pnpm evals chat-import reply-chains rescore <run.json> [--conversation-min=<0..1>] [--small-talk-max=<0..1>] [--substance-min=<0..1>]
+pnpm evals chat-import reply-chains compare <baseline.json> <candidate.json>
+```
+
+- `matching` scores the People-step member suggestions (`chatImport/memberSuggestions/`): shortlist
+  recall, precision and recall at the `high` and `medium` floors, per-category breakdown, for the
+  LLM or Jev classifier. `rescore` re-applies guards, floor and an optional agreement partner to
+  stored answers with no model calls. The held-out split must not be used to tune guards or
+  prompts. Authority: `src/evals/chatImport/memberMatching/baselines/README.md`.
+- `reply-chains` scores the Jev questions that decide whether a Discord inline reply chain becomes
+  a conversation (`chatImport/replyChains/questions.ts`), with a threshold sweep. Authority:
+  `src/evals/chatImport/replyChains/baselines/README.md`.
 
 ## Before any run
 

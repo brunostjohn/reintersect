@@ -1,0 +1,16 @@
+{
+  "chat_import_picker_step_label": "Import",
+  "chat_import_picker_page_title": "Bring your team over | Reintersect",
+  "chat_import_picker_title": "Where does your team talk today?",
+  "chat_import_picker_description": "We turn your channels into circles and bring your people and recent history with them.",
+  "chat_import_picker_sources_label": "Import sources",
+  "chat_import_picker_slack_name": "Slack",
+  "chat_import_picker_slack_description": "Channels, people and message history from your workspace.",
+  "chat_import_picker_discord_name": "Discord",
+  "chat_import_picker_discord_description": "Channels, forums, people and message history from your server.",
+  "chat_import_picker_continue_slack": "Continue your Slack import",
+  "chat_import_picker_continue_discord": "Continue your Discord import",
+  "chat_import_picker_continue_description": "Pick up where you left off with {workspace}.",
+  "chat_import_picker_continue_description_unnamed": "Pick up where you left off.",
+  "chat_import_picker_one_at_a_time": "You can start another import once this one finishes."
+}

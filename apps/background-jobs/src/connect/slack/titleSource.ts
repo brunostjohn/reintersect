@@ -10,8 +10,8 @@ import {
   TITLE_VOICE_REPLY_COUNT,
   TITLE_VOICE_REPLY_MAX_CHARS,
   TITLE_VOICE_SAMPLE_COUNT,
-} from "#slackImport/constants";
-import { boundVoiceSample, clipText } from "#slackImport/titleVoice";
+} from "#chatImport/constants";
+import { boundVoiceSample, clipText } from "#chatImport/titleVoice";
 
 interface SampleMessage {
   readonly type: TiptapContentType;

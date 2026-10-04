@@ -1,4 +1,4 @@
-import type { NormalizedProposal } from "@reintersect/slack-export/proposal";
+import type { NormalizedProposal } from "@reintersect/chat-import/proposal";
 import { Array, Equivalence, HashMap, HashSet, Option, pipe } from "effect";
 
 const EVIDENCE_DECISIONS: ReadonlyArray<string> = ["skip:inactive", "skip:botFeed"];

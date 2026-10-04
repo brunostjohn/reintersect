@@ -85,8 +85,8 @@ const TASKS = `SELECT id FROM "MemberAgentConversationTask" WHERE "conversationI
 const FILE_UPLOADS = `SELECT id FROM "fileUploads" WHERE "memberId" IN (${MEMBERS})`;
 const MEMORIES = 'SELECT id FROM "AgentMemory" WHERE "organizationId" = $1';
 const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organizationId" = $1';
-const SLACK_IMPORTS = 'SELECT id FROM "SlackImport" WHERE "organizationId" = $1';
-const SLACK_IMPORTED_ACTORS = `SELECT "actorId" FROM "SlackImportPerson" WHERE "importId" IN (${SLACK_IMPORTS}) AND "actorId" IS NOT NULL`;
+const SLACK_IMPORTS = 'SELECT id FROM "ChatImport" WHERE "organizationId" = $1';
+const SLACK_IMPORTED_ACTORS = `SELECT "actorId" FROM "ChatImportPerson" WHERE "importId" IN (${SLACK_IMPORTS}) AND "actorId" IS NOT NULL`;
 const CONNECTIONS = `SELECT "connectionId" FROM "TeamConnectionPeer" WHERE "teamId" IN (${TEAMS}) OR "organizationId" = $1`;
 const CONNECT_PEERS = `SELECT id FROM "TeamConnectionPeer" WHERE "connectionId" IN (${CONNECTIONS})`;
 
@@ -139,14 +139,14 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "webPageContentParts",
   "WebFavicon",
   "VideoAssetTranscriptCue",
-  "SlackImportPrivate",
+  "ChatImportPrivate",
   "ActorPrivate",
-  "SlackImportPersonContact",
+  "ChatImportPersonContact",
   "CallCounterpartContact",
-  "SlackImportExportPart",
-  "SlackImportFile",
-  "SlackImportBookmark",
-  "SlackImportDirectMessage",
+  "ChatImportExportPart",
+  "ChatImportFile",
+  "ChatImportBookmark",
+  "ChatImportDirectMessage",
   "CircleAgentTurn",
   "CircleAgentAction",
   "CircleAgentCheckBack",
@@ -429,19 +429,20 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "AgentMemoryConversationCursor", where: `"conversationId" IN (${CONVERSATIONS})` },
   { table: "AgentMemoryPostCursor", where: `"postId" IN (${POSTS})` },
   {
-    table: "SlackImport",
+    table: "ChatImport",
     where: ORGANIZATION_OWNED,
     overrides: {
       status: `(CASE WHEN "status"::text = 'active' THEN 'cancelled' ELSE "status"::text END)${ENUM_CAST_TOKEN}`,
       activeOrganizationId: "NULL",
+      joinToken: "NULL",
     },
   },
-  { table: "SlackImportGroup", where: `"importId" IN (${SLACK_IMPORTS})` },
-  { table: "SlackImportChannel", where: `"importId" IN (${SLACK_IMPORTS})` },
-  { table: "SlackImportPerson", where: `"importId" IN (${SLACK_IMPORTS})` },
-  { table: "SlackImportSharedTeam", where: `"importId" IN (${SLACK_IMPORTS})` },
-  { table: "SlackArchiveMessage", where: ORGANIZATION_OWNED },
-  { table: "SlackArchiveMessageFile", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "ChatImportGroup", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "ChatImportChannel", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "ChatImportPerson", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "ChatImportSharedTeam", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "ChatArchiveMessage", where: ORGANIZATION_OWNED },
+  { table: "ChatArchiveMessageFile", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "AgentCodingSession", where: ORGANIZATION_OWNED },
   { table: "AgentCodingSessionEvent", where: `"sessionId" IN (${CODING_SESSIONS})` },
   { table: "MemberAgentInitiation", where: ORGANIZATION_OWNED },
@@ -475,7 +476,7 @@ export const REDACTION_MARKER = "[redacted]";
 const SECRET_COLUMN_PATTERN = /token|secret|password|apikey|encrypted/i;
 
 export const KEPT_CREDENTIAL_NAMED_COLUMNS: ReadonlySet<string> = new Set([
-  "SlackImport.tokenRevokedAt",
+  "ChatImport.tokenRevokedAt",
 ]);
 
 export const leaksCredentialColumn = (entry: SnapshotTable, column: string) => {
@@ -493,7 +494,7 @@ export const ASSET_SOURCES: ReadonlyArray<SnapshotAssetSource> = [
   { table: "organization", column: "logo", bucket: "apollo" },
   { table: "Team", column: "image", bucket: "aphrodite" },
   { table: "CustomEmoji", column: "image", bucket: "apollo" },
-  { table: "SlackImportPerson", column: "avatarKey", bucket: "apollo" },
+  { table: "ChatImportPerson", column: "avatarKey", bucket: "apollo" },
   {
     table: "fileUploads",
     column: "objectUrl",

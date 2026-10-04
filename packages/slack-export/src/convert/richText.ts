@@ -1,19 +1,21 @@
+import type { JSONContent } from "@reintersect/chat-import";
 import type { RichTextElement, RichTextInline, SlackMessageBlock } from "#schema";
-import type { JSONContent } from "#types";
 import type { EntityScope } from "./entities.ts";
-import { paragraphNode } from "@reintersect/tiptap/isomorphic";
-import { Array, Match, Option, pipe } from "effect";
-import { emojiNodes } from "./emojiNodes.ts";
-import { channelNodes, linkNodes, personNodes, usergroupNodes } from "./entities.ts";
 import {
   blockquoteNode,
   codeBlockNode,
   groupConsecutive,
   inlineToParagraphs,
+  linkNodes,
+  listNodes,
   markOf,
   nodesPlainText,
+  personMentionNodes,
   textNodes,
-} from "./nodes.ts";
+} from "@reintersect/chat-import/tiptap";
+import { Array, Match, Option, pipe } from "effect";
+import { emojiNodes } from "./emojiNodes.ts";
+import { channelNodes, usergroupNodes } from "./entities.ts";
 
 interface RichTextStyle {
   readonly bold?: boolean | null;
@@ -23,16 +25,6 @@ interface RichTextStyle {
 }
 
 type ListElement = Extract<RichTextElement, { type: "rich_text_list" }>;
-
-interface ListItemInput {
-  readonly ordered: boolean;
-  readonly indent: number;
-  readonly content: ReadonlyArray<JSONContent>;
-}
-
-interface ListEntry extends ListItemInput {
-  readonly children: ReadonlyArray<ListItemInput>;
-}
 
 const STYLE_MARKS = ["bold", "italic", "strike", "code"] as const;
 
@@ -56,12 +48,16 @@ const inlineNodes = (element: RichTextInline, scope: EntityScope): ReadonlyArray
   Match.value(element).pipe(
     Match.discriminatorsExhaustive("type")({
       text: ({ text, style }) => textNodes(text, scoped(scope, style).marks),
-      link: ({ url, text, style }) => linkNodes(url, scoped(scope, style), text || undefined),
-      user: ({ user_id, style }) => personNodes(user_id, scoped(scope, style)),
-      channel: ({ channel_id, style }) => channelNodes(channel_id, scoped(scope, style)),
+      link: ({ url, text, style }) =>
+        linkNodes({ href: url, marks: scoped(scope, style).marks, label: text || undefined }),
+      user: ({ user_id, style }) =>
+        personMentionNodes({ sourceId: user_id, scope: scoped(scope, style) }),
+      channel: ({ channel_id, style }) =>
+        channelNodes({ id: channel_id, scope: scoped(scope, style) }),
       emoji: ({ name, skin_tone }) =>
         emojiNodes({ shortcode: name, skinTone: skin_tone ?? undefined, scope }),
-      usergroup: ({ usergroup_id, style }) => usergroupNodes(usergroup_id, scoped(scope, style)),
+      usergroup: ({ usergroup_id, style }) =>
+        usergroupNodes({ id: usergroup_id, scope: scoped(scope, style) }),
       broadcast: ({ range, style }) => textNodes(`@${range}`, scoped(scope, style).marks),
       date: ({ timestamp, fallback }) => textNodes(dateText(timestamp, fallback), scope.marks),
       unsupported: () => [],
@@ -70,34 +66,6 @@ const inlineNodes = (element: RichTextInline, scope: EntityScope): ReadonlyArray
 
 const inlineList = (elements: ReadonlyArray<RichTextInline>, scope: EntityScope) =>
   Array.flatMap(elements, (element) => inlineNodes(element, scope));
-
-const levelEntries = (items: ReadonlyArray<ListItemInput>): ReadonlyArray<ListEntry> =>
-  Array.match(items, {
-    onEmpty: () => [],
-    onNonEmpty: ([head, ...tail]) => {
-      const [children, rest] = Array.span(tail, (item) => item.indent > head.indent);
-
-      return [{ ...head, children }, ...levelEntries(rest)];
-    },
-  });
-
-const listNodes = (items: ReadonlyArray<ListItemInput>): ReadonlyArray<JSONContent> =>
-  Array.map(
-    groupConsecutive(levelEntries(items), (left, right) => left.ordered === right.ordered),
-    (group) => ({
-      type: Array.headNonEmpty(group).ordered ? "orderedList" : "bulletList",
-      content: Array.map(group, (entry) => ({
-        type: "listItem",
-        content: [
-          ...Array.match(inlineToParagraphs(entry.content), {
-            onEmpty: () => [paragraphNode()],
-            onNonEmpty: Array.fromIterable,
-          }),
-          ...listNodes(entry.children),
-        ],
-      })),
-    }),
-  );
 
 const listItems = (lists: ReadonlyArray<ListElement>, scope: EntityScope) =>
   Array.flatMap(lists, (list) =>

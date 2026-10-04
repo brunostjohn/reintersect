@@ -24,13 +24,13 @@
   const flow = useOnboardingFlow();
   const step = useDomainStep();
   const setupSkip = useSetupSkip();
-  const slackImport = useZeroQuery(() =>
-    flow.includeSlack ? queries.slackImports.current({}) : undefined,
+  const chatImport = useZeroQuery(() =>
+    flow.includeSlack ? queries.chatImports.current({}) : undefined,
   );
 
   const slackUsesDomain = $derived(
     step.domain.length > 0 &&
-      slackImport.current?.slackEmailDomain?.toLowerCase() === step.domain.toLowerCase(),
+      chatImport.current?.sourceEmailDomain?.toLowerCase() === step.domain.toLowerCase(),
   );
 
   const description = $derived(

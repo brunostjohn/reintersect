@@ -121,7 +121,7 @@ test.describe("onboarding redirect guards", () => {
     await expect(page).toHaveURL(/\/onboarding\/domain/);
     await expect(await countTestWorkspacesByName(workspaceName)).toBe(1);
 
-    await skipOnboardingStep(page, /\/onboarding\/slack/);
+    await skipOnboardingStep(page, /\/onboarding\/import/);
     await skipOnboardingStep(page, /\/onboarding\/team/);
     await expect(page.getByRole("heading", { name: "Invite people" })).toBeVisible();
 

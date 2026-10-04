@@ -154,7 +154,9 @@ describe("ViewerConversation on the server", () => {
     expect(body).toContain("https://picsum.photos/seed/viewer-trace/1200/800?w=");
     expect(body).toMatch(/<img[^>]*src="https:\/\/picsum\.photos\/seed\/viewer-repro\/1200\/800"/u);
     expect(body).toContain(m.connect_viewer_slack_origin({ channel: "rocicorp-partners" }));
-    expect(body).not.toContain(m.slack_archive_origin_line({ channel: "rocicorp-partners" }));
+    expect(body).not.toContain(
+      m.chat_archive_origin_line({ channel: "rocicorp-partners", provider: "slack" }),
+    );
     expect(body).toContain(m.connect_viewer_reaction_label({ emoji: "🎉", count: 4 }));
     expect(body).not.toContain('aria-busy="true"');
     expect(body).not.toContain("connect-viewer-replies-loading");

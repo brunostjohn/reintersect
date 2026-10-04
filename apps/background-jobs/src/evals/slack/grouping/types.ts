@@ -1,4 +1,4 @@
-import type { GroupingStats } from "@reintersect/slack-export/grouping";
+import type { GroupingStats } from "@reintersect/chat-import/grouping";
 import type { ReasoningEffort } from "#ai";
 import type {
   GroupingScore,

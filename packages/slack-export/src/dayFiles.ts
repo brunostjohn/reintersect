@@ -2,23 +2,24 @@ import type {
   ArchiveMessageDraft,
   ArchiveMessageKind,
   ConvertContext,
-  DayFileChannel,
   ImportWindow,
-  PreparedDayFile,
   UnknownAuthor,
-} from "./types.ts";
+} from "@reintersect/chat-import";
+import type { DayFileChannel, PreparedDayFile } from "./types.ts";
+import { isInWindow } from "@reintersect/chat-import";
+import { archiveMessageId } from "@reintersect/chat-import/ids";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { convertMessage, convertReactions } from "./convert";
 import { ExportDecodeError } from "./errors.ts";
 import { extractFileRefs } from "./files.ts";
-import { archiveMessageId, classifyMessage, isBotMessage, messageAuthorId } from "./messages.ts";
+import { classifyMessage, isBotMessage, messageAuthorId } from "./messages.ts";
 import {
   decodeJsonArray,
   issuePaths,
   type SlackExportMessage,
   SlackExportMessageSchema,
 } from "./schema.ts";
-import { isInWindow, tsToMs } from "./window.ts";
+import { tsToMs } from "./window.ts";
 
 interface DecodeDayFileOptions {
   readonly entryName: string;
@@ -64,15 +65,16 @@ const optionalDate = (ts: string | null | undefined) =>
     Option.getOrNull,
   );
 
-const unknownAuthor = (message: SlackExportMessage, slackUserId: string): UnknownAuthor => {
+const unknownAuthor = (message: SlackExportMessage, sourceUserId: string): UnknownAuthor => {
   const { user_profile: profile, bot_profile: bot } = message;
   const teamId = message.user_team || profile?.team || null;
 
   if (isBotMessage(message)) {
     return {
-      slackUserId,
+      sourceUserId,
       teamId,
       displayName: bot?.name || message.username || profile?.real_name || "Slack app",
+      username: null,
       realName: "",
       avatarUrl: bot?.icons?.image_72 ?? profile?.image_72 ?? null,
       isBot: true,
@@ -80,9 +82,10 @@ const unknownAuthor = (message: SlackExportMessage, slackUserId: string): Unknow
   }
 
   return {
-    slackUserId,
+    sourceUserId,
     teamId,
     displayName: profile?.display_name || profile?.real_name || profile?.name || "Slack user",
+    username: null,
     realName: profile?.real_name || "",
     avatarUrl: profile?.image_72 ?? null,
     isBot: false,
@@ -99,7 +102,7 @@ export const prepareDayFile = Effect.fn("slackExport.prepareDayFile")(function* 
   keepBots = false,
   ignoreWindow = false,
 }: PrepareDayFileOptions) {
-  const pinnedTs = HashSet.fromIterable(channel.pinnedMessageTs ?? []);
+  const pinnedTs = HashSet.fromIterable(channel.pinnedMessageIds ?? []);
 
   const selected = Array.filterMap(messages, (message) =>
     Option.flatMap(
@@ -123,14 +126,20 @@ export const prepareDayFile = Effect.fn("slackExport.prepareDayFile")(function* 
     converted,
     ({ message, kind, createdAtMs, outsideWindow, content, plainText }) => {
       const draft: ArchiveMessageDraft = {
-        id: archiveMessageId({ importId, slackChannelId: channel.slackChannelId, ts: message.ts }),
+        id: archiveMessageId({
+          importId,
+          sourceChannelId: channel.sourceChannelId,
+          sourceMessageId: message.ts,
+        }),
         importId,
-        slackChannelId: channel.slackChannelId,
-        slackChannelName: channel.name,
-        ts: message.ts,
-        threadTs: message.thread_ts ?? null,
+        sourceChannelId: channel.sourceChannelId,
+        sourceChannelName: channel.name,
+        sourceMessageId: message.ts,
+        sourceThreadId: message.thread_ts ?? null,
+        replyToSourceMessageId: null,
+        threadTitle: null,
         kind,
-        authorSlackUserId: Option.getOrNull(messageAuthorId(message)),
+        authorSourceUserId: Option.getOrNull(messageAuthorId(message)),
         content: Option.getOrNull(content),
         plainText,
         reactions: convertReactions(message.reactions),
@@ -139,7 +148,7 @@ export const prepareDayFile = Effect.fn("slackExport.prepareDayFile")(function* 
         editedAt: optionalDate(message.edited?.ts),
         pinned:
           HashSet.has(pinnedTs, message.ts) ||
-          (message.pinned_to ?? []).includes(channel.slackChannelId),
+          (message.pinned_to ?? []).includes(channel.sourceChannelId),
         outsideWindow,
         createdAt: new Date(createdAtMs),
       };
@@ -162,11 +171,11 @@ export const prepareDayFile = Effect.fn("slackExport.prepareDayFile")(function* 
     Array.filterMap(({ message }) =>
       pipe(
         messageAuthorId(message),
-        Option.filter((slackUserId) => !ctx.people.has(slackUserId)),
-        Option.map((slackUserId) => unknownAuthor(message, slackUserId)),
+        Option.filter((sourceUserId) => !ctx.people.has(sourceUserId)),
+        Option.map((sourceUserId) => unknownAuthor(message, sourceUserId)),
       ),
     ),
-    Array.dedupeWith((left, right) => left.slackUserId === right.slackUserId),
+    Array.dedupeWith((left, right) => left.sourceUserId === right.sourceUserId),
   );
 
   return { drafts, files, unknownAuthors } satisfies PreparedDayFile;

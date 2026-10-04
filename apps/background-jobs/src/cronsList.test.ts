@@ -16,11 +16,11 @@ describe("scheduledCrons", () => {
     expect(Array.dedupe(schedulerIds)).toEqual(schedulerIds);
   });
 
-  it("sweeps Slack imports five minutes past every hour", () => {
-    const sweep = Array.findFirst(scheduledCrons, ({ jobId }) => jobId === "slack-import-sweep");
+  it("sweeps chat imports five minutes past every hour", () => {
+    const sweep = Array.findFirst(scheduledCrons, ({ jobId }) => jobId === "chat-import-sweep");
 
     expect(Option.map(sweep, ({ schedulerId }) => schedulerId)).toEqual(
-      Option.some("slack-import-sweep-hourly"),
+      Option.some("chat-import-sweep-hourly"),
     );
     expect(Option.map(sweep, ({ schedule }) => schedule.pattern)).toEqual(
       Option.some("5 */1 * * *"),

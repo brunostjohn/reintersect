@@ -61,6 +61,7 @@ import { resolveSignInMethod } from "#auth/signInMethod";
 import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
 import { invalidateWorkspacePublicRecaps } from "#auth/workspaceRecaps";
 import { scheduleConnectSubscriptionLifecycle } from "#billing/connectLapse";
+import { discordSocialProvider, enforceDiscordSignup } from "#chatImport/join/discordSignup";
 import { drizzle, prisma, redis } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
@@ -573,6 +574,7 @@ export const auth = betterAuth({
       clientSecret: env.GOOGLE_CLIENT_SECRET,
       disableIdTokenSignIn: true,
     },
+    ...discordSocialProvider(env),
   },
   advanced: {
     generateId: () => createId(),
@@ -641,7 +643,10 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        before: enforceGoogleSignup,
+        before: async (user, ctx) => {
+          await enforceDiscordSignup(user, ctx);
+          await enforceGoogleSignup(user, ctx);
+        },
         after: async (user, ctx) =>
           startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
             span.setAttribute("user.id", user.id);

@@ -5,6 +5,8 @@ import { PrismaService, PrismaTransactionClientService } from "@reintersect/data
 import { withAiTrace } from "@reintersect/effect/services";
 import { markConnectApply } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Option, pipe } from "effect";
+import { validTitleDocument } from "#chatImport/promotionContent";
+import { generateVoiceTitle, voiceTitlesActive } from "#chatImport/titleVoiceModel";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { hasReintersectReply, lockSlackPeer } from "#connect/slack/burst";
 import { slackTsDate } from "#connect/slack/event";
@@ -12,8 +14,6 @@ import { loadSlackTitleSource } from "#connect/slack/titleSource";
 import { SLACK_TITLE_SETTLE } from "#connect/slack/types";
 import { contentHash } from "#connect/transform";
 import { SearchSyncScheduler } from "#services/searchSync";
-import { validTitleDocument } from "#slackImport/promotionContent";
-import { generateVoiceTitle, voiceTitlesActive } from "#slackImport/titleVoiceModel";
 
 const lastJoinedAt = ({ memberTs }: ConnectBurstStatePayload) =>
   Array.reduce(memberTs, 0, (latest, ts) => Math.max(latest, slackTsDate(ts).getTime()));
@@ -73,7 +73,7 @@ const generateTitle = Effect.fn("connect.slack.generateTitle")(function* ({
       properties: { feature: "connect_slack_title", post_id: postId, team_id: teamId },
     }),
     Effect.map(({ title }) => title),
-    Effect.catchTag("SlackImportTitleError", () =>
+    Effect.catchTag("ChatImportTitleError", () =>
       Effect.logWarning("Kept the provisional title of a Slack conversation", { postId }).pipe(
         Effect.as(Option.none<string>()),
       ),

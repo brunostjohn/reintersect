@@ -95,7 +95,7 @@ const answerOptions = {
   prompt: "Answer with JSON",
   schema: Answer,
   schemaName: "answer",
-  observability: { spanName: "slack_import_grouping", properties: { feature: "slack_import" } },
+  observability: { spanName: "chat_import_grouping", properties: { feature: "slack_import" } },
 };
 
 const SENT_REQUEST = {
@@ -168,7 +168,7 @@ describe("streamObject", () => {
         model: SERVED_MODEL,
       });
       expect(event?.properties).toMatchObject({
-        $ai_span_name: "slack_import_grouping",
+        $ai_span_name: "chat_import_grouping",
         $ai_model: MODEL,
         $ai_output_choices: [
           { role: "assistant", content: [{ type: "text", text: '{"answer":"42"}' }] },

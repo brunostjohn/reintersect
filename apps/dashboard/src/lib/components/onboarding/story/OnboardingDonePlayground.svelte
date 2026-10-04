@@ -2,9 +2,9 @@
   import type { FlowWorld } from "$lib/story/fakeBackend";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import { Array } from "effect";
+  import ChatImportHomeCard from "$lib/components/chatImport/home/ChatImportHomeCard.svelte";
+  import { useChatImportHome } from "$lib/components/chatImport/home/chatImportHome.svelte";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
-  import SlackImportHomeCard from "$lib/components/slackImport/home/SlackImportHomeCard.svelte";
-  import { useSlackImportHome } from "$lib/components/slackImport/home/slackImportHome.svelte";
 
   interface Props {
     world: FlowWorld;
@@ -12,7 +12,7 @@
 
   const { world }: Props = $props();
 
-  const home = useSlackImportHome();
+  const home = useChatImportHome();
 
   const circles = $derived(Math.max(world.slack.circles.length - 1, 0));
   const invited = $derived(
@@ -56,6 +56,6 @@
       {/each}
     </ul>
 
-    <SlackImportHomeCard {home} standalone />
+    <ChatImportHomeCard {home} standalone />
   </div>
 </div>

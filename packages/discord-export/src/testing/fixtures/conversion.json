@@ -1,0 +1,1991 @@
+[
+  {
+    "name": "bold",
+    "message": {
+      "content": "**Ship it** today"
+    },
+    "expected": {
+      "plainText": "Ship it today",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ship it",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " today"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "italic with stars",
+    "message": {
+      "content": "*quietly* done"
+    },
+    "expected": {
+      "plainText": "quietly done",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "quietly",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " done"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "italic with underscores",
+    "message": {
+      "content": "_quietly_ done"
+    },
+    "expected": {
+      "plainText": "quietly done",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "quietly",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " done"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "snake case stays literal",
+    "message": {
+      "content": "call snake_case_name now"
+    },
+    "expected": {
+      "plainText": "call snake_case_name now",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "call snake_case_name now"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "underline",
+    "message": {
+      "content": "__under__ line"
+    },
+    "expected": {
+      "plainText": "under line",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "under",
+                "marks": [
+                  {
+                    "type": "underline"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " line"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bold italic",
+    "message": {
+      "content": "***both*** here"
+    },
+    "expected": {
+      "plainText": "both here",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "both",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " here"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "underline bold",
+    "message": {
+      "content": "__**loud**__ voice"
+    },
+    "expected": {
+      "plainText": "loud voice",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "loud",
+                "marks": [
+                  {
+                    "type": "underline"
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " voice"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "strike",
+    "message": {
+      "content": "~~old plan~~ new plan"
+    },
+    "expected": {
+      "plainText": "old plan new plan",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "old plan",
+                "marks": [
+                  {
+                    "type": "strike"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " new plan"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "inline code",
+    "message": {
+      "content": "run `pnpm test` & wait"
+    },
+    "expected": {
+      "plainText": "run pnpm test & wait",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "run "
+              },
+              {
+                "type": "text",
+                "text": "pnpm test",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " & wait"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "inline code keeps tokens",
+    "message": {
+      "content": "type `<@111> **raw**` exactly"
+    },
+    "expected": {
+      "plainText": "type <@111> **raw** exactly",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "type "
+              },
+              {
+                "type": "text",
+                "text": "<@111> **raw**",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " exactly"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "double backtick code",
+    "message": {
+      "content": "use ``a ` tick`` here"
+    },
+    "expected": {
+      "plainText": "use a ` tick here",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "use "
+              },
+              {
+                "type": "text",
+                "text": "a ` tick",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " here"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "spoiler keeps text",
+    "message": {
+      "content": "the answer is ||**42**||"
+    },
+    "expected": {
+      "plainText": "the answer is 42",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "the answer is "
+              },
+              {
+                "type": "text",
+                "text": "42",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "masked link",
+    "message": {
+      "content": "see [the docs](https://example.com/docs) now"
+    },
+    "expected": {
+      "plainText": "see the docs now",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "see "
+              },
+              {
+                "type": "text",
+                "text": "the docs",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/docs"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " now"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "masked link with formatted label",
+    "message": {
+      "content": "[**bold docs**](<https://example.com/a_(b)>)"
+    },
+    "expected": {
+      "plainText": "bold docs",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "bold docs",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/a_(b)"
+                    }
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "masked link with unsafe url",
+    "message": {
+      "content": "[click](javascript:alert(1))"
+    },
+    "expected": {
+      "plainText": "[click](javascript:alert(1))",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "[click](javascript:alert(1))"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bare url",
+    "message": {
+      "content": "visit https://example.com/path_name. Thanks"
+    },
+    "expected": {
+      "plainText": "visit https://example.com/path_name. Thanks",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "visit "
+              },
+              {
+                "type": "text",
+                "text": "https://example.com/path_name",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/path_name"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": ". Thanks"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "angle url",
+    "message": {
+      "content": "<https://example.com/quiet> and <mailto:ada@example.com>"
+    },
+    "expected": {
+      "plainText": "https://example.com/quiet and ada@example.com",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "https://example.com/quiet",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/quiet"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "text": "ada@example.com",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "mailto:ada@example.com"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "member mention",
+    "message": {
+      "content": "<@111> please review"
+    },
+    "expected": {
+      "plainText": "@Ada please review",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "person",
+                  "id": "member_ada",
+                  "text": "Ada",
+                  "emoji": null,
+                  "contextLabel": null
+                }
+              },
+              {
+                "type": "text",
+                "text": " please review"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "legacy nickname mention",
+    "message": {
+      "content": "thanks <@!111>"
+    },
+    "expected": {
+      "plainText": "thanks @Ada",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "thanks "
+              },
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "person",
+                  "id": "member_ada",
+                  "text": "Ada",
+                  "emoji": null,
+                  "contextLabel": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unmatched person",
+    "message": {
+      "content": "ask <@222>"
+    },
+    "expected": {
+      "plainText": "ask @Grace",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "ask "
+              },
+              {
+                "type": "text",
+                "text": "@Grace"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown person with a mention label",
+    "message": {
+      "content": "cc <@999>",
+      "mentions": [
+        {
+          "id": "999",
+          "displayName": "Linus"
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "cc @Linus",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "cc "
+              },
+              {
+                "type": "text",
+                "text": "@Linus"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown person without a label",
+    "message": {
+      "content": "cc <@998>"
+    },
+    "expected": {
+      "plainText": "cc @someone",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "cc "
+              },
+              {
+                "type": "text",
+                "text": "@someone"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "role mentions",
+    "message": {
+      "content": "<@&555> and <@&556> please"
+    },
+    "expected": {
+      "plainText": "@Moderators and @role please",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "@Moderators"
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "text": "@role"
+              },
+              {
+                "type": "text",
+                "text": " please"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "channel mentions",
+    "message": {
+      "content": "move to <#333>, <#444> or <#999>"
+    },
+    "expected": {
+      "plainText": "move to #Engineering, #random or #channel",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "move to "
+              },
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "circle",
+                  "id": "team_eng",
+                  "text": "Engineering",
+                  "emoji": "🛠️",
+                  "contextLabel": null
+                }
+              },
+              {
+                "type": "text",
+                "text": ", "
+              },
+              {
+                "type": "text",
+                "text": "#random"
+              },
+              {
+                "type": "text",
+                "text": " or "
+              },
+              {
+                "type": "text",
+                "text": "#channel"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "custom emoji",
+    "message": {
+      "content": "yay <:partyparrot:123> <a:dance:456>"
+    },
+    "expected": {
+      "plainText": "yay :partyparrot: :dance:",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "yay "
+              },
+              {
+                "type": "customEmoji",
+                "attrs": {
+                  "id": "cemoji_parrot",
+                  "name": "partyparrot"
+                }
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": ":dance:"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unicode emoji",
+    "message": {
+      "content": "nice 🎉"
+    },
+    "expected": {
+      "plainText": "nice 🎉",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "nice 🎉"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "timestamps",
+    "message": {
+      "content": "t <t:1618935630:t>\nT <t:1618935630:T>\nd <t:1618935630:d>\nD <t:1618935630:D>\nf <t:1618935630:f>\nF <t:1618935630:F>\nR <t:1618935630:R>\ndefault <t:1618935630>"
+    },
+    "expected": {
+      "plainText": "t 16:20 UTC\nT 16:20:30 UTC\nd 20/04/2021\nD 20 April 2021\nf 20 April 2021 16:20 UTC\nF Tuesday, 20 April 2021 16:20 UTC\nR 20 April 2021 16:20 UTC\ndefault 20 April 2021 16:20 UTC",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "t "
+              },
+              {
+                "type": "text",
+                "text": "16:20 UTC"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "T "
+              },
+              {
+                "type": "text",
+                "text": "16:20:30 UTC"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "d "
+              },
+              {
+                "type": "text",
+                "text": "20/04/2021"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "D "
+              },
+              {
+                "type": "text",
+                "text": "20 April 2021"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "f "
+              },
+              {
+                "type": "text",
+                "text": "20 April 2021 16:20 UTC"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "F "
+              },
+              {
+                "type": "text",
+                "text": "Tuesday, 20 April 2021 16:20 UTC"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "R "
+              },
+              {
+                "type": "text",
+                "text": "20 April 2021 16:20 UTC"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "default "
+              },
+              {
+                "type": "text",
+                "text": "20 April 2021 16:20 UTC"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "slash commands",
+    "message": {
+      "content": "use </deploy:1234> or </deploy prod:1234>"
+    },
+    "expected": {
+      "plainText": "use /deploy or /deploy prod",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "use "
+              },
+              {
+                "type": "text",
+                "text": "/deploy"
+              },
+              {
+                "type": "text",
+                "text": " or "
+              },
+              {
+                "type": "text",
+                "text": "/deploy prod"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "everyone and here",
+    "message": {
+      "content": "@everyone the build is green @here"
+    },
+    "expected": {
+      "plainText": "@everyone the build is green @here",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "@everyone the build is green @here"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fenced code with language",
+    "message": {
+      "content": "look:\n```ts\nconst x = 1;\nconst y = **x**;\n```\ndone"
+    },
+    "expected": {
+      "plainText": "look:\nconst x = 1;\nconst y = **x**;\ndone",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "look:"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "ts"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "const x = 1;\nconst y = **x**;"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "done"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fenced code without language",
+    "message": {
+      "content": "```\nplain text\n```"
+    },
+    "expected": {
+      "plainText": "plain text",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": null
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "plain text"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "fenced code on one line",
+    "message": {
+      "content": "```one line```"
+    },
+    "expected": {
+      "plainText": "one line",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": null
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "one line"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unclosed fence",
+    "message": {
+      "content": "```oops"
+    },
+    "expected": {
+      "plainText": "```oops",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "```oops"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "quote lines",
+    "message": {
+      "content": "> quoted **bold**\n> still quoted\nnot quoted"
+    },
+    "expected": {
+      "plainText": "quoted bold\nstill quoted\nnot quoted",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "quoted "
+                  },
+                  {
+                    "type": "text",
+                    "text": "bold",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "hardBreak"
+                  },
+                  {
+                    "type": "text",
+                    "text": "still quoted"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "not quoted"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rest of message quote",
+    "message": {
+      "content": "before\n>>> all of\n> this\n- and this"
+    },
+    "expected": {
+      "plainText": "before\nall of\n> this\nand this",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "before"
+              }
+            ]
+          },
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "all of"
+                  },
+                  {
+                    "type": "hardBreak"
+                  },
+                  {
+                    "type": "text",
+                    "text": "> this"
+                  }
+                ]
+              },
+              {
+                "type": "bulletList",
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "and this"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "not a quote without a space",
+    "message": {
+      "content": ">no space"
+    },
+    "expected": {
+      "plainText": ">no space",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": ">no space"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "headings",
+    "message": {
+      "content": "# Title\n## Sub *it*\n### Small\n#### not a heading"
+    },
+    "expected": {
+      "plainText": "Title\nSub it\nSmall\n#### not a heading",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Title"
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Sub "
+              },
+              {
+                "type": "text",
+                "text": "it",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 3
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Small"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "#### not a heading"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "subtext",
+    "message": {
+      "content": "-# small print"
+    },
+    "expected": {
+      "plainText": "small print",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "small print"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bullet list",
+    "message": {
+      "content": "- one\n- two\n  - nested\n* star"
+    },
+    "expected": {
+      "plainText": "one\ntwo\nnested\nstar",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "one"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "two"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "nested"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "star"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ordered list",
+    "message": {
+      "content": "1. first\n2. second **bold**"
+    },
+    "expected": {
+      "plainText": "first\nsecond bold",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "first"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "second "
+                      },
+                      {
+                        "type": "text",
+                        "text": "bold",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "hard breaks and paragraphs",
+    "message": {
+      "content": "line one\nline two\n\nnew paragraph"
+    },
+    "expected": {
+      "plainText": "line one\nline two\nnew paragraph",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "line one"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "line two"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "new paragraph"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unmatched markers",
+    "message": {
+      "content": "2 * 3 = 6 and **unclosed and __half ~~ ||"
+    },
+    "expected": {
+      "plainText": "2 * 3 = 6 and **unclosed and __half ~~ ||",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "2 * 3 = 6 and **unclosed and __half ~~ ||"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "escaped markers",
+    "message": {
+      "content": "\\*not italic\\* and \\_\\_nope\\_\\_ \\<@111>"
+    },
+    "expected": {
+      "plainText": "*not italic* and __nope__ <@111>",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "*not italic* and __nope__ <@111>"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty content",
+    "message": {
+      "content": ""
+    },
+    "expected": {
+      "plainText": "",
+      "content": null
+    }
+  },
+  {
+    "name": "whitespace only",
+    "message": {
+      "content": "  \n "
+    },
+    "expected": {
+      "plainText": "",
+      "content": null
+    }
+  },
+  {
+    "name": "forwarded message",
+    "message": {
+      "content": "",
+      "forwarded": [
+        {
+          "content": "**fwd** text",
+          "attachments": []
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "fwd text",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "fwd",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " text"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "sticker",
+    "message": {
+      "content": "gm",
+      "stickers": [
+        {
+          "id": "777",
+          "name": "Wave"
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "gm\nWave",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "gm"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Wave",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "poll",
+    "message": {
+      "content": "",
+      "poll": {
+        "question": "Lunch?",
+        "answers": ["Pizza", "Sushi"]
+      }
+    },
+    "expected": {
+      "plainText": "Lunch?\nPizza\nSushi",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Lunch?"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Pizza"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Sushi"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bot embed",
+    "message": {
+      "content": "Deploy finished",
+      "isBot": true,
+      "embeds": [
+        {
+          "title": "Build #42",
+          "description": "All **green**\n- api\n- web"
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "Deploy finished\nBuild #42\nAll green\napi\nweb",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Deploy finished"
+              }
+            ]
+          },
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Build #42",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "All "
+                  },
+                  {
+                    "type": "text",
+                    "text": "green",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "bulletList",
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "api"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "web"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "human embed is not rendered",
+    "message": {
+      "content": "look at this",
+      "embeds": [
+        {
+          "title": "Link preview",
+          "description": "Preview text"
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "look at this",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "look at this"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "carriage returns",
+    "message": {
+      "content": "a\r\nb"
+    },
+    "expected": {
+      "plainText": "a\nb",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "quoted list and heading",
+    "message": {
+      "content": ">>> # Title\n- item\nbody"
+    },
+    "expected": {
+      "plainText": "Title\nitem\nbody",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 1
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Title"
+                  }
+                ]
+              },
+              {
+                "type": "bulletList",
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "item"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "body"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

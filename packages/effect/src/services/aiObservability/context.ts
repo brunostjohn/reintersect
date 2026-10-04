@@ -6,13 +6,15 @@ import type {
   AiTraceOutput,
 } from "#services/aiObservability/types";
 import { createId } from "@paralleldrive/cuid2";
-import { Clock, Context, Effect, Option, Ref } from "effect";
+import { Clock, Context, Effect, FiberRef, Option, Ref } from "effect";
 
 export class CurrentAiTrace extends Context.Tag(
   "@reintersect/effect/aiObservability/CurrentAiTrace",
 )<CurrentAiTrace, AiTraceContext>() {}
 
 export const currentAiTrace = Effect.serviceOption(CurrentAiTrace);
+
+export const AiPrivacyMode = FiberRef.unsafeMake(false);
 
 interface MakeAiTraceContextOptions extends AiTraceInit {
   readonly defaultSource: AiEventSource;

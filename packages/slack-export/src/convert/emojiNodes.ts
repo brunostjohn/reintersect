@@ -1,9 +1,8 @@
 import type { EntityScope } from "./entities.ts";
-import { makeCustomEmojiNode } from "@reintersect/tiptap/isomorphic";
+import { customEmojiNodes, textNodes } from "@reintersect/chat-import/tiptap";
 import { Option, pipe } from "effect";
 import { normalizeSlackEmojiName, parseShortcode } from "#emojiNames";
 import { shortcodeToUnicode } from "./emoji.ts";
-import { textNodes } from "./nodes.ts";
 
 interface EmojiNodesOptions {
   readonly shortcode: string;
@@ -18,8 +17,7 @@ export const emojiNodes = ({ shortcode, skinTone, scope }: EmojiNodesOptions) =>
     Option.orElse(() =>
       pipe(
         normalizeSlackEmojiName(parseShortcode(shortcode).name),
-        Option.flatMap((name) => Option.fromNullable(scope.context.customEmoji?.get(name))),
-        Option.map(({ id, name }) => [makeCustomEmojiNode({ id, name })]),
+        Option.flatMap((name) => customEmojiNodes(name, scope.context)),
       ),
     ),
     Option.getOrElse(() => textNodes(`:${shortcode}:`, scope.marks)),

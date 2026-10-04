@@ -96,7 +96,7 @@ export default defineConfig({
         test: {
           name: "fake-slack",
           environment: "node",
-          include: ["e2e/fakeSlack/*.vitest.ts"],
+          include: ["e2e/fakeSlack/*.vitest.ts", "e2e/fakeDiscord/*.vitest.ts"],
         },
       },
     ],

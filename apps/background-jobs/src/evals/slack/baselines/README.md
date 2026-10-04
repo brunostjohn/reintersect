@@ -1,13 +1,13 @@
 # Slack circle grouping baselines
 
 The Slack import groups channels into circles with a staged pipeline
-(`apps/background-jobs/src/slackImport/grouping/pipeline.ts`): map (features, a text view, social
+(`apps/background-jobs/src/chatImport/grouping/pipeline.ts`): map (features, a text view, social
 overlap, Leiden communities), naming (one model call per batch of communities plus a review),
 escalation (label propagation, then Jev or an LLM for the channels propagation cannot place) and
 assemble (General, circles, folds, skips and the activity probe list). This eval runs that pipeline,
 unchanged, against a gold-labelled synthetic corpus.
 
-The text view (`blendedTextNeighbors` in `@reintersect/slack-export/grouping`) averages two
+The text view (`blendedTextNeighbors` in `@reintersect/chat-import/grouping`) averages two
 neighbour lists per channel: TF-IDF cosine over name tokens, topic and purpose, and embedding cosine
 after subtracting the mean embedding of the workspace, so the direction every channel shares (all
 of them are Slack channels of one company) stops counting as similarity. A pair missing from one list
@@ -102,7 +102,7 @@ channels themselves.
 `--reveal` sets how much of the gold activity and authorship the pipeline sees.
 
 **`sample`** (the default) simulates the snapshot's activity sweep over OAuth
-(`src/slackImport/activitySweep.ts`), in `workspace/sweep.ts`:
+(`src/chatImport/activitySweep.ts`), in `workspace/sweep.ts`:
 
 1. **Budget.** The real sweep is time-boxed: it runs while the member lists load and for
    `SLACK_ACTIVITY_SWEEP_GRACE` (60 seconds) after, one request every `SLACK_ACTIVITY_SEARCH_PACE`
@@ -230,7 +230,7 @@ take `none`, `minimal`, `low`, `medium`, `high` or `xhigh`. The worker reads the
 `AI_SLACK_GROUPING_NAMING_PROVIDER`, `AI_SLACK_GROUPING_ESCALATION_PROVIDER`,
 `AI_SLACK_GROUPING_NAMING_REASONING` and `AI_SLACK_GROUPING_ESCALATION_REASONING`. Unset, the
 default naming model (`openai/gpt-oss-120b`) prefers `cerebras`
-(`SLACK_GROUPING_NAMING_DEFAULT_PROVIDER_ORDER`), any other naming model is left to OpenRouter
+(`CHAT_IMPORT_GROUPING_NAMING_DEFAULT_PROVIDER_ORDER`), any other naming model is left to OpenRouter
 routing, naming reasoning is left to the model, and escalation keeps `minimal` reasoning. A
 configured provider order belongs to the configured model: when `--naming-model` or
 `--escalation-model` names a different model, the eval drops that stage's configured provider order
@@ -400,7 +400,7 @@ circles, and none of the 92 channels it skips as quiet is gold quiet.
 ### Titles
 
 `titles-run src/evals/slack/title-fixtures --runs=3` (four fixtures, twelve titles per model, prompt
-`SLACK_IMPORT_TITLE_PROMPT_VERSION`). Verbatim counts titles whose words appear as one unbroken run
+`CHAT_IMPORT_TITLE_PROMPT_VERSION`). Verbatim counts titles whose words appear as one unbroken run
 in the thread's first message.
 
 | title model | checks | accepted / retried | latency p50 / p95 s | mean length (references 36.5) | verbatim | artifact |
@@ -420,7 +420,7 @@ summary quality. Title artifacts live in `.claude/experiments/slack-title/` at t
 
 ## Titles
 
-The same domain checks the Slack import title prompt (`SLACK_IMPORT_TITLE_PROMPT_VERSION`) against
+The same domain checks the Slack import title prompt (`CHAT_IMPORT_TITLE_PROMPT_VERSION`) against
 the synthetic fixtures in `src/evals/slack/title-fixtures`:
 
 ```bash
@@ -437,7 +437,7 @@ they measure rule compliance, not how well a title matches the author's voice; j
 the candidates next to the references.
 
 `titles-run` takes `--model=<id>` to override `AI_SLACK_IMPORT_TITLE_MODEL` for the run (the worker
-default is `SLACK_IMPORT_TITLE_DEFAULT_MODEL` in `src/slackImport/constants.ts`); it cannot pin a
+default is `CHAT_IMPORT_TITLE_DEFAULT_MODEL` in `src/chatImport/constants.ts`); it cannot pin a
 provider, because the worker's title call takes none. Each result records the answering model and
 `durationMs`, the whole title including a corrective second attempt, and `titles-run` and
 `titles-score` report `latencyMs` p50/p95. Artifacts go to the ignored

@@ -1,0 +1,461 @@
+{
+  "guild": {
+    "id": "869237470565392384",
+    "name": "Rustaceans",
+    "iconUrl": "https://cdn.discordapp.com/icons/869237470565392384/a1b2c3d4.png?size=512"
+  },
+  "channel": {
+    "id": "869237470565392387",
+    "type": "GuildTextChat",
+    "categoryId": "869237470565392385",
+    "category": "Text Channels",
+    "name": "general",
+    "topic": "Say hi"
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-10-03T11:00:00.123+01:00",
+  "messages": [
+    {
+      "id": "1554055063142400001",
+      "type": "GuildMemberJoin",
+      "timestamp": "2026-09-28T09:00:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Joined the server.",
+      "author": {
+        "id": "1046811009574916127",
+        "name": "grace",
+        "discriminator": "0000",
+        "nickname": "Grace",
+        "color": null,
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "Rustaceans - Text Channels - general [869237470565392387].json_Files\\grace-9c7d1f0e2b3a4c5d.png"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554059014910771201",
+      "type": "Default",
+      "timestamp": "2026-09-28T09:15:42.175+00:00",
+      "timestampEdited": "2026-09-28T09:16:03.001+00:00",
+      "callEndedTimestamp": null,
+      "isPinned": true,
+      "content": "Hey <@1046811009574916127>, the RFC is in <#869237470565392388> <:ferris:1130000000000000001> **today** 🎉",
+      "author": {
+        "id": "1046811009574916126",
+        "name": "ada",
+        "discriminator": "0000",
+        "nickname": "Ada Lovelace",
+        "color": "#58B9FF",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916126/a_1f2e3d4c5b6a.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "👍",
+            "code": "thumbsup",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f44d.svg"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "1046811009574916127",
+              "name": "grace",
+              "discriminator": "0000",
+              "nickname": "Grace",
+              "color": null,
+              "isBot": false,
+              "roles": [
+                {
+                  "id": "869237470565392390",
+                  "name": "Maintainers",
+                  "color": "#58B9FF",
+                  "position": 3
+                }
+              ],
+              "avatarUrl": "Rustaceans - Text Channels - general [869237470565392387].json_Files\\grace-9c7d1f0e2b3a4c5d.png"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "1130000000000000001",
+            "name": "ferris",
+            "code": "ferris",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1130000000000000001.png?size=96"
+          },
+          "count": 1,
+          "users": []
+        }
+      ],
+      "mentions": [
+        {
+          "id": "1046811009574916127",
+          "name": "grace",
+          "discriminator": "0000",
+          "nickname": "Grace",
+          "color": null,
+          "isBot": false,
+          "roles": [
+            {
+              "id": "869237470565392390",
+              "name": "Maintainers",
+              "color": "#58B9FF",
+              "position": 3
+            }
+          ],
+          "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916127/a_1f2e3d4c5b6a.png?size=512"
+        }
+      ],
+      "inlineEmojis": [
+        {
+          "id": "1130000000000000001",
+          "name": "ferris",
+          "code": "ferris",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1130000000000000001.png?size=96"
+        },
+        {
+          "id": "",
+          "name": "🎉",
+          "code": "tada",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f389.svg"
+        }
+      ]
+    },
+    {
+      "id": "1554060096307200001",
+      "type": "Reply",
+      "timestamp": "2026-09-28T09:20:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "On it, <@&869237470565392390> please review",
+      "author": {
+        "id": "1046811009574916127",
+        "name": "grace",
+        "discriminator": "0000",
+        "nickname": "Grace",
+        "color": null,
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "Rustaceans - Text Channels - general [869237470565392387].json_Files\\grace-9c7d1f0e2b3a4c5d.png"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "reference": {
+        "type": "Default",
+        "messageId": "1554059014910771201",
+        "channelId": "869237470565392387",
+        "guildId": "869237470565392384"
+      },
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554061354598400001",
+      "type": "Default",
+      "timestamp": "2026-09-28T09:25:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Notes attached",
+      "author": {
+        "id": "1046811009574916127",
+        "name": "grace",
+        "discriminator": "0000",
+        "nickname": "Grace",
+        "color": null,
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "Rustaceans - Text Channels - general [869237470565392387].json_Files\\grace-9c7d1f0e2b3a4c5d.png"
+      },
+      "attachments": [
+        {
+          "id": "1554061354598400002",
+          "url": "Rustaceans - Text Channels - general [869237470565392387].json_Files\\Test-5f5c8b9c1a2b3c4d.txt",
+          "fileName": "Test.txt",
+          "fileSizeBytes": 11
+        },
+        {
+          "id": "1554061354598400003",
+          "url": "https://cdn.discordapp.com/attachments/869237470565392387/1554061354598400003/photo.png?ex=68e00000&is=68deae80&hm=0123abcd",
+          "fileName": "photo.png",
+          "fileSizeBytes": 204800
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554062612889600001",
+      "type": "20",
+      "timestamp": "2026-09-28T09:30:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "1046811009574916128",
+        "name": "Weatherly",
+        "discriminator": "0000",
+        "nickname": "Weatherly",
+        "color": null,
+        "isBot": true,
+        "roles": [],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916128/a_1f2e3d4c5b6a.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [
+        {
+          "title": "Weather",
+          "url": null,
+          "timestamp": null,
+          "description": "Sunny, **24C** in Dublin",
+          "color": "#58B9FF",
+          "images": [],
+          "fields": [
+            {
+              "name": "Wind",
+              "value": "Light",
+              "isInline": true
+            }
+          ],
+          "inlineEmojis": []
+        }
+      ],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "interaction": {
+        "id": "1554062612889600000",
+        "name": "weather",
+        "user": {
+          "id": "1046811009574916126",
+          "name": "ada",
+          "discriminator": "0000",
+          "nickname": "Ada Lovelace",
+          "color": "#58B9FF",
+          "isBot": false,
+          "roles": [
+            {
+              "id": "869237470565392390",
+              "name": "Maintainers",
+              "color": "#58B9FF",
+              "position": 3
+            }
+          ],
+          "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916126/a_1f2e3d4c5b6a.png?size=512"
+        }
+      },
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554063871180800001",
+      "type": "Default",
+      "timestamp": "2026-09-28T09:35:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "1046811009574916126",
+        "name": "ada",
+        "discriminator": "0000",
+        "nickname": "Ada Lovelace",
+        "color": "#58B9FF",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916126/a_1f2e3d4c5b6a.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "reference": {
+        "type": "Forward",
+        "messageId": "1400000000000000001",
+        "channelId": "1300000000000000001",
+        "guildId": "1200000000000000001"
+      },
+      "forwardedMessage": {
+        "timestamp": "2026-09-01T08:00:00.000+00:00",
+        "timestampEdited": null,
+        "content": "Original **text**",
+        "attachments": [],
+        "embeds": [],
+        "stickers": []
+      },
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554065129472000001",
+      "type": "Default",
+      "timestamp": "2026-09-28T09:40:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "1046811009574916127",
+        "name": "grace",
+        "discriminator": "0000",
+        "nickname": "Grace",
+        "color": null,
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "Rustaceans - Text Channels - general [869237470565392387].json_Files\\grace-9c7d1f0e2b3a4c5d.png"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [
+        {
+          "id": "749054660769218631",
+          "name": "Wave",
+          "format": "Png",
+          "sourceUrl": "https://cdn.discordapp.com/stickers/749054660769218631.png"
+        }
+      ],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554066387763200001",
+      "type": "ThreadCreated",
+      "timestamp": "2026-09-28T09:45:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Started a thread.",
+      "author": {
+        "id": "1046811009574916126",
+        "name": "ada",
+        "discriminator": "0000",
+        "nickname": "Ada Lovelace",
+        "color": "#58B9FF",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "869237470565392390",
+            "name": "Maintainers",
+            "color": "#58B9FF",
+            "position": 3
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916126/a_1f2e3d4c5b6a.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "reference": {
+        "type": "Default",
+        "messageId": null,
+        "channelId": "1554066387763200005",
+        "guildId": "869237470565392384"
+      },
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554067646054400001",
+      "type": "24",
+      "timestamp": "2026-09-28T09:50:00.000+00:00",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "1046811009574916128",
+        "name": "Weatherly",
+        "discriminator": "0000",
+        "nickname": "Weatherly",
+        "color": null,
+        "isBot": true,
+        "roles": [],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1046811009574916128/a_1f2e3d4c5b6a.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1554068904345600001",
+      "type": "Default",
+      "timestamp": "2026-09-28T09:55:00.000+00:00",
+      "content": "no author"
+    }
+  ],
+  "messageCount": 10
+}

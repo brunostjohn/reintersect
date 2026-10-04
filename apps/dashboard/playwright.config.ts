@@ -177,7 +177,7 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 300 * 1000,
     cwd: "../../",
-    url: COMMON_BACKEND_ENV.DASHBOARD_URL,
+    url: `${COMMON_BACKEND_ENV.DASHBOARD_URL}/favicon.png`,
     stdout: PIPE_STDIO ? "pipe" : "ignore",
     stderr: PIPE_STDIO ? "pipe" : "ignore",
     env: {

@@ -10,7 +10,7 @@ import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
 import type { FilePreviewKind } from "@reintersect/effect/types";
 import type { RecapSummaryKind } from "@reintersect/recap-svelte";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
-import type { SlackWizardStep } from "$lib/components/slackImport/types";
+import type { ChatImportProvider, ChatImportWizardStep } from "$lib/components/chatImport/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { SearchMode } from "$lib/search/types";
 import type {
@@ -165,7 +165,7 @@ export interface OnboardingToolEventProperties {
   scope: "workspace" | "member";
 }
 
-export type SlackImportEntry = "onboarding" | "settings";
+export type ChatImportEntry = "onboarding" | "settings";
 
 export type SlackExportDeferEntry = "handoff";
 
@@ -177,7 +177,7 @@ export type SlackExportUploadFailureReason =
   | "upload"
   | "complete";
 
-export type SlackArchiveOpenSource =
+export type ChatArchiveOpenSource =
   | "circle_entry"
   | "post_marker"
   | "home_card"
@@ -966,19 +966,23 @@ export interface FrontendAnalyticsEventProperties {
     section: SidebarSectionKey;
     collapsed: boolean;
   };
-  slack_import_step_viewed: {
-    step: SlackWizardStep;
-    entry: SlackImportEntry;
+  import_step_viewed: {
+    provider: ChatImportProvider;
+    step: ChatImportWizardStep;
+    entry: ChatImportEntry;
   };
-  slack_import_export_deferred: {
+  import_export_deferred: {
+    provider: ChatImportProvider;
     entry: SlackExportDeferEntry;
   };
-  slack_import_export_upload_failed: {
+  import_export_upload_failed: {
+    provider: ChatImportProvider;
     reason: SlackExportUploadFailureReason;
     part_count: number;
   };
-  slack_archive_opened: {
-    source: SlackArchiveOpenSource;
+  import_archive_opened: {
+    provider: ChatImportProvider;
+    source: ChatArchiveOpenSource;
   };
   connect_invite_link_copied: {
     target_connection_id: string;

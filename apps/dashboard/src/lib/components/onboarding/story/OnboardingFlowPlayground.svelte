@@ -19,6 +19,7 @@
     prepareWorld,
     scenarioWorld,
     screenLabel,
+    screenStep,
   } from "./storyOnboarding";
 
   interface Props {
@@ -33,9 +34,11 @@
     "you",
     "workspace",
     "domain",
+    "import",
     "slack",
     "join-offer",
   ];
+  const WIZARD_PATH = "/onboarding/slack";
 
   const storyScenario = untrack(() => scenario);
   const world = new FlowWorld(
@@ -46,7 +49,7 @@
   );
 
   let flowKind = $state<OnboardingFlow>("owner");
-  let extraScreen = $state<"join-offer" | "done" | null>(null);
+  let extraScreen = $state<"join-offer" | "done" | "slack" | null>(null);
   let jumpKey = $state(0);
 
   const flow = new FakeOnboardingFlow({
@@ -71,6 +74,20 @@
   const showStep = (slug: OnboardingStepSlug) => {
     extraScreen = null;
     flow.goTo(slug);
+  };
+
+  watch(
+    () => flow.slug,
+    (slug) => {
+      if (extraScreen === "slack" && slug !== "import") extraScreen = null;
+    },
+  );
+
+  const openWizard = (path: string) => {
+    if (!path.startsWith(WIZARD_PATH)) return false;
+
+    extraScreen = "slack";
+    return true;
   };
 
   watch(
@@ -103,13 +120,14 @@
     if (BEFORE_SLACK.includes(target)) world.jumpTo("connect");
 
     flowKind = storyScenario === "joiner" && JOINER_ONLY.includes(target) ? "joiner" : "owner";
-    extraScreen = target === "join-offer" || target === "done" ? target : null;
-    if (extraScreen === null) flow.goTo(target as OnboardingStepSlug);
+    extraScreen =
+      target === "join-offer" || target === "done" || target === "slack" ? target : null;
+    if (target !== "join-offer" && target !== "done") flow.goTo(screenStep(target));
     jumpKey += 1;
   };
 </script>
 
-<FlowStoryProviders {world} onNavigate={() => false}>
+<FlowStoryProviders {world} onNavigate={openWizard}>
   <div class="min-h-svh overflow-y-auto bg-background text-foreground">
     {#key `${screen}:${jumpKey}`}
       <OnboardingStepPlayground {world} {screen} />

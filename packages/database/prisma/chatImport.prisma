@@ -1,0 +1,581 @@
+enum ChatImportProvider {
+  slack
+  discord
+}
+
+enum ChatImportChannelKind {
+  text
+  announcement
+  forum
+  media
+  voice
+  stage
+}
+
+enum ChatImportSource {
+  oauth
+  export
+}
+
+enum ChatImportStatus {
+  active
+  completed
+  cancelled
+  failed
+}
+
+enum ChatImportWizardStep {
+  connect
+  circles
+  partners
+  people
+  announce
+  extras
+  export
+  done
+}
+
+enum ChatImportTrackStatus {
+  idle
+  queued
+  running
+  completed
+  failed
+  skipped
+}
+
+enum ChatImportStage {
+  oauth
+  snapshot
+  proposal
+  circles
+  export
+  messages
+  extras
+  files
+  finalize
+}
+
+enum ChatImportFailureCode {
+  accessDenied
+  authRevoked
+  scopeMissing
+  enterpriseUnsupported
+  rateLimited
+  providerUnavailable
+  exportInvalid
+  exportWorkspaceMismatch
+  exportTooLarge
+  exportMarkdownRendered
+  storageUnavailable
+  missingPermissions
+  botRemoved
+  internal
+}
+
+enum ChatImportChannelDecision {
+  keep
+  merge
+  skip
+  fold
+}
+
+enum ChatImportFoldSkipReason {
+  overCap
+  noMessages
+  stillLive
+}
+
+enum ChatImportChannelSkipReason {
+  archived
+  empty
+  botFeed
+  private
+  user
+  inactive
+}
+
+enum ChatImportInviteDecision {
+  invite
+  skip
+  existing
+  excluded
+}
+
+enum ChatImportInviteStatus {
+  notInvited
+  invited
+  failed
+  alreadyMember
+  joined
+}
+
+enum ChatImportExportPartStatus {
+  reserved
+  uploaded
+  inspecting
+  inspected
+  importing
+  imported
+  failed
+}
+
+enum ChatImportFileStatus {
+  pending
+  downloading
+  uploaded
+  skipped
+  failed
+}
+
+enum ChatImportFileSkipReason {
+  tombstone
+  hiddenByLimit
+  external
+  tooLarge
+  quotaExceeded
+  notFound
+  forbidden
+}
+
+enum ChatArchiveMessageKind {
+  message
+  threadParent
+  threadReply
+  broadcast
+}
+
+model ChatImport {
+  id                         String                    @id @default(cuid())
+  organizationId             String
+  organization               Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  activeOrganizationId       String?                   @unique
+  createdByMemberId          String?
+  createdByMember            Member?                   @relation("ChatImportCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  provider                   ChatImportProvider
+  source                     ChatImportSource
+  status                     ChatImportStatus          @default(active)
+  wizardStep                 ChatImportWizardStep      @default(connect)
+  sourceWorkspaceId          String?
+  sourceWorkspaceName        String?
+  sourceWorkspaceDomain      String?
+  sourceEmailDomain          String?
+  sourceWorkspaceIconUrl     String?
+  connectedAt                DateTime?
+  tokenRevokedAt             DateTime?
+  windowDays                 Int                       @default(90)
+  windowStartAt              DateTime?
+  windowEndAt                DateTime?
+  includeBookmarks           Boolean                   @default(true)
+  includePins                Boolean                   @default(true)
+  includeEmoji               Boolean                   @default(true)
+  includeMemory              Boolean                   @default(true)
+  circlesConfirmedAt         DateTime?
+  peopleConfirmedAt          DateTime?
+  announcedAt                DateTime?
+  slackBotConnected          Boolean                   @default(false)
+  optionsConfirmedAt         DateTime?
+  snapshotStatus             ChatImportTrackStatus     @default(idle)
+  proposalStatus             ChatImportTrackStatus     @default(idle)
+  extrasStatus               ChatImportTrackStatus     @default(idle)
+  messagesStatus             ChatImportTrackStatus     @default(idle)
+  filesStatus                ChatImportTrackStatus     @default(idle)
+  memoryStatus               ChatImportTrackStatus     @default(idle)
+  circlesStatus              ChatImportTrackStatus     @default(idle)
+  probeStatus                ChatImportTrackStatus     @default(idle)
+  circlesConfirmedByMemberId String?
+  circlesConfirmedByMember   Member?                   @relation("ChatImportCirclesConfirmedBy", fields: [circlesConfirmedByMemberId], references: [id], onDelete: SetNull)
+  extrasCursor               String?
+  followUpsScheduledAt       DateTime?
+  activitySweptAt            DateTime?
+  activitySweepPages         Int?
+  channelCount               Int                       @default(0)
+  personCount                Int                       @default(0)
+  invitedCount               Int                       @default(0)
+  messagesImported           Int                       @default(0)
+  threadsImported            Int                       @default(0)
+  repliesImported            Int                       @default(0)
+  conversationsPromoted      Int                       @default(0)
+  channelsFolded             Int                       @default(0)
+  filesTotal                 Int                       @default(0)
+  filesDownloaded            Int                       @default(0)
+  filesSkipped               Int                       @default(0)
+  filesFailed                Int                       @default(0)
+  filesBytes                 Float                     @default(0)
+  bookmarksImported          Int                       @default(0)
+  customEmojiCount           Int                       @default(0)
+  customEmojiImported        Int                       @default(0)
+  customEmojiSkipped         Int                       @default(0)
+  memoryUnitsPlanned         Int                       @default(0)
+  memoryUnitsDone            Int                       @default(0)
+  memoriesImported           Int                       @default(0)
+  keepExport                 Boolean                   @default(true)
+  huddleTranscriptCount      Int                       @default(0)
+  groupDmCount               Int                       @default(0)
+  dmMessagesImported         Int                       @default(0)
+  dmConversationsImported    Int                       @default(0)
+  avatarsImported            Int                       @default(0)
+  logoAppliedAt              DateTime?
+  joinToken                  String?                   @unique
+  joinLinkDisabledAt         DateTime?
+  joinedCount                Int                       @default(0)
+  botLeftAt                  DateTime?
+  historyChannelsTotal       Int                       @default(0)
+  historyChannelsDone        Int                       @default(0)
+  historyChannelsFailed      Int                       @default(0)
+  announcementPermalink      String?
+  /// [SlackDetectedIntegrations]
+  detectedIntegrations       Json                      @default("[]")
+  failedStage                ChatImportStage?
+  failureCode                ChatImportFailureCode?
+  rateLimitedUntil           DateTime?
+  filesNextRunAt             DateTime?
+  filesEstimatedEndAt        DateTime?
+  messagesStartedAt          DateTime?
+  completedAt                DateTime?
+  dismissedAt                DateTime?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+  private                    ChatImportPrivate?
+  groups                     ChatImportGroup[]
+  channels                   ChatImportChannel[]
+  people                     ChatImportPerson[]
+  exportParts                ChatImportExportPart[]
+  files                      ChatImportFile[]
+  bookmarks                  ChatImportBookmark[]
+  archiveMessages            ChatArchiveMessage[]
+  archiveMessageFiles        ChatArchiveMessageFile[]
+  directMessages             ChatImportDirectMessage[]
+  sharedTeams                ChatImportSharedTeam[]
+
+  @@index([organizationId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model ChatImportPrivate {
+  importId                   String     @id
+  import                     ChatImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  tokenEnvelope              String?    @db.Text
+  botTokenEnvelope           String?    @db.Text
+  sourceUserId               String?
+  tokenScopes                String?
+  /// [SlackEmojiManifest]
+  emojiManifest              Json?
+  proposalPromptVersion      String?
+  proposalModel              String?
+  proposalSource             String?
+  proposalCostUsd            Float?
+  proposalRequestCount       Int        @default(0)
+  proposalDraft              Json?
+  proposalDraftRequest       Int?
+  archiveIndexAfterCreatedAt DateTime?
+  archiveIndexAfterId        String?
+  archiveIndexProgressAt     DateTime?
+  archiveIndexCompletedAt    DateTime?
+  createdAt                  DateTime   @default(now())
+  updatedAt                  DateTime   @updatedAt
+}
+
+model ChatImportGroup {
+  id                   String              @id @default(cuid())
+  importId             String
+  import               ChatImport          @relation(fields: [importId], references: [id], onDelete: Cascade)
+  name                 String
+  emoji                String
+  isGeneral            Boolean             @default(false)
+  proposedReason       String?
+  position             Int
+  confirmed            Boolean             @default(false)
+  createSlug           String?
+  createVisibility     TeamVisibility?
+  teamId               String?
+  team                 Team?               @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  promotionCompletedAt DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  channels             ChatImportChannel[]
+
+  @@index([importId, position])
+  @@index([teamId])
+}
+
+model ChatImportChannel {
+  id                    String                       @id @default(cuid())
+  importId              String
+  import                ChatImport                   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceChannelId       String
+  kind                  ChatImportChannelKind        @default(text)
+  name                  String
+  topic                 String                       @default("")
+  purpose               String                       @default("")
+  memberCount           Int?
+  memberSourceIds       String[]                     @default([])
+  isArchived            Boolean                      @default(false)
+  isPrivate             Boolean                      @default(false)
+  isGeneral             Boolean                      @default(false)
+  sourceCreatedAt       DateTime?
+  categoryName          String?
+  sourceParentId        String?
+  postCount             Int?
+  historyCrawledAt      DateTime?
+  activeDaysInWindow    Int?
+  newestMessageAt       DateTime?
+  recentMessageCount    Int?
+  sampledMessageCount   Int?
+  botMessageCount       Int?
+  humanAuthorCount      Int?
+  botNames              String[]                     @default([])
+  activityCoveredSince  DateTime?
+  membersUnknown        Boolean                      @default(false)
+  needsReview           Boolean                      @default(false)
+  activityProbeQueuedAt DateTime?
+  activityProbedAt      DateTime?
+  decision              ChatImportChannelDecision    @default(keep)
+  skipReason            ChatImportChannelSkipReason?
+  proposedReason        String?
+  groupId               String?
+  group                 ChatImportGroup?             @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  pinnedMessageIds      String[]                     @default([])
+  messagesImported      Int                          @default(0)
+  foldedPostId          String?                      @unique
+  foldedPost            TeamMessageBoardPost?        @relation(fields: [foldedPostId], references: [id], onDelete: SetNull)
+  foldSkipReason        ChatImportFoldSkipReason?
+  sharedWithTeamIds     String[]                     @default([])
+  reconnectAfterImport  Boolean                      @default(false)
+  connectInvitePostedAt DateTime?
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
+
+  @@unique([importId, sourceChannelId])
+  @@index([groupId])
+}
+
+model ChatImportSharedTeam {
+  importId          String
+  import            ChatImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceWorkspaceId String
+  name              String?
+  iconUrl           String?
+  createdAt         DateTime   @default(now())
+
+  @@id([importId, sourceWorkspaceId])
+}
+
+model ChatImportPerson {
+  id                String                   @id @default(cuid())
+  importId          String
+  import            ChatImport               @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceUserId      String
+  sourceWorkspaceId String?
+  displayName       String
+  username          String?
+  realName          String                   @default("")
+  title             String                   @default("")
+  avatarUrl         String?
+  avatarKey         String?
+  isBot             Boolean                  @default(false)
+  isDeleted         Boolean                  @default(false)
+  isGuest           Boolean                  @default(false)
+  isAdmin           Boolean                  @default(false)
+  isPlaceholder     Boolean                  @default(false)
+  tz                String?
+  matchedUserId     String?
+  matchedUser       User?                    @relation(fields: [matchedUserId], references: [id], onDelete: SetNull)
+  matchedMemberId   String?
+  matchedMember     Member?                  @relation("ChatImportPersonMember", fields: [matchedMemberId], references: [id], onDelete: SetNull)
+  suggestedMemberId String?
+  suggestedMember   Member?                  @relation("ChatImportPersonSuggestedMember", fields: [suggestedMemberId], references: [id], onDelete: SetNull)
+  actorId           String?                  @unique
+  actor             Actor?                   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  inviteDecision    ChatImportInviteDecision @default(skip)
+  inviteStatus      ChatImportInviteStatus   @default(notInvited)
+  invitationId      String?
+  invitedAt         DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  contact           ChatImportPersonContact?
+  archiveMessages   ChatArchiveMessage[]
+
+  @@unique([importId, sourceUserId])
+  @@index([sourceWorkspaceId])
+  @@index([matchedUserId])
+  @@index([matchedMemberId])
+  @@index([suggestedMemberId])
+}
+
+model ChatImportPersonContact {
+  personId  String           @id
+  person    ChatImportPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  email     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([email])
+}
+
+model ChatImportExportPart {
+  id                 String                     @id @default(cuid())
+  importId           String
+  import             ChatImport                 @relation(fields: [importId], references: [id], onDelete: Cascade)
+  uploadedByMemberId String?
+  uploadedByMember   Member?                    @relation("SlackExportPartUploader", fields: [uploadedByMemberId], references: [id], onDelete: SetNull)
+  objectKey          String                     @unique
+  fileName           String
+  sizeBytes          Float
+  status             ChatImportExportPartStatus @default(reserved)
+  failureCode        ChatImportFailureCode?
+  sourceWorkspaceId  String?
+  channelCount       Int?
+  dayFileCount       Int?
+  newestMessageAt    DateTime?
+  channelCursor      String?
+  uploadedAt         DateTime?
+  inspectedAt        DateTime?
+  importedAt         DateTime?
+  objectDeletedAt    DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([importId, createdAt])
+  @@index([uploadedByMemberId])
+}
+
+model ChatImportFile {
+  id             String                    @id @default(cuid())
+  importId       String
+  import         ChatImport                @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceFileId   String
+  name           String
+  mimetype       String
+  filetype       String?
+  sizeBytes      Float
+  mode           String?
+  isExternal     Boolean                   @default(false)
+  downloadUrl    String?
+  permalink      String?
+  firstMessageId String
+  messageAt      DateTime
+  priority       Int                       @default(1)
+  status         ChatImportFileStatus      @default(pending)
+  skipReason     ChatImportFileSkipReason?
+  attempts       Int                       @default(0)
+  nextAttemptAt  DateTime?
+  lastErrorCode  String?
+  fileUploadId   String?                   @unique
+  fileUpload     FileUpload?               @relation(fields: [fileUploadId], references: [id], onDelete: SetNull)
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  @@unique([importId, sourceFileId])
+  @@index([importId, status, priority, messageAt(sort: Desc)])
+}
+
+model ChatImportBookmark {
+  id               String        @id @default(cuid())
+  importId         String
+  import           ChatImport    @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceChannelId  String
+  sourceBookmarkId String
+  teamBookmarkId   String?       @unique
+  teamBookmark     TeamBookmark? @relation(fields: [teamBookmarkId], references: [id], onDelete: SetNull)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([importId, sourceBookmarkId])
+}
+
+model ChatArchiveMessage {
+  id                     String                       @id
+  organizationId         String
+  organization           Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  importId               String
+  provider               ChatImportProvider
+  import                 ChatImport                   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  teamId                 String
+  team                   Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sourceChannelId        String
+  sourceChannelName      String
+  sourceMessageId        String
+  sourceThreadId         String?
+  replyToSourceMessageId String?
+  chainThreadId          String?
+  replyChainCheckedAt    DateTime?
+  threadTitle            String?
+  kind                   ChatArchiveMessageKind
+  authorId               String?
+  author                 ChatImportPerson?            @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorSourceUserId     String?
+  /// [TiptapDocument]
+  content                Json?
+  plainText              String
+  /// [ChatArchiveReactions]
+  reactions              Json                         @default("[]")
+  replyCount             Int                          @default(0)
+  latestReplyAt          DateTime?
+  editedAt               DateTime?
+  pinned                 Boolean                      @default(false)
+  outsideWindow          Boolean                      @default(false)
+  postId                 String?                      @unique
+  post                   TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: SetNull)
+  commentId              String?                      @unique
+  comment                TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  promotedAt             DateTime?
+  createdAt              DateTime
+  importedAt             DateTime                     @default(now())
+  files                  ChatArchiveMessageFile[]
+
+  @@unique([importId, sourceChannelId, sourceMessageId])
+  @@index([teamId, createdAt])
+  @@index([teamId, sourceChannelId, createdAt])
+  @@index([importId, sourceChannelId, sourceThreadId, createdAt])
+  @@index([importId, sourceChannelId, replyToSourceMessageId], map: "ChatArchiveMessage_replyTo_idx")
+  @@index([importId, sourceChannelId, chainThreadId], map: "ChatArchiveMessage_chainThread_idx")
+  @@index([authorId])
+}
+
+model ChatArchiveMessageFile {
+  id           String               @id @default(cuid())
+  messageId    String
+  message      ChatArchiveMessage   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  importId     String
+  import       ChatImport           @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceFileId String
+  position     Int
+  name         String
+  mimetype     String
+  sizeBytes    Float
+  mode         String?
+  permalink    String?
+  status       ChatImportFileStatus
+  fileUploadId String?
+  fileUpload   FileUpload?          @relation(fields: [fileUploadId], references: [id], onDelete: SetNull)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([messageId, sourceFileId])
+  @@index([importId, sourceFileId])
+  @@index([fileUploadId])
+}
+
+model ChatImportDirectMessage {
+  id                    String             @id
+  importId              String
+  import                ChatImport         @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceDmId            String
+  fromSourceUserId      String
+  toSourceUserId        String
+  sourceMessageId       String
+  /// [TiptapDocument]
+  content               Json?
+  plainText             String
+  /// [ChatArchiveReactions]
+  reactions             Json
+  createdAt             DateTime
+  importedAt            DateTime           @default(now())
+  materializedMessageId String?            @unique
+  materializedMessage   MemberChatMessage? @relation(fields: [materializedMessageId], references: [id], onDelete: SetNull)
+  materializedAt        DateTime?
+
+  @@unique([importId, sourceDmId, sourceMessageId])
+  @@index([importId, fromSourceUserId, toSourceUserId, createdAt])
+}

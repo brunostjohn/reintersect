@@ -120,10 +120,10 @@ export const destinationOf = (result: SearchResult) =>
           Match.exhaustive,
         ),
       link: ({ url }) => url,
-      slackMessage: ({ id, postId, circleSlug }) =>
+      importedMessage: ({ id, postId, circleSlug, provider }) =>
         postId
           ? conversationPath(circleSlug, postId)
-          : `${resolve(`/circles/${circleSlug}/slack`)}${formatMessagePermalinkHash(id)}`,
+          : `${resolve(`/circles/${circleSlug}/${provider}`)}${formatMessagePermalinkHash(id)}`,
       action: () => undefined,
       askAgent: () => undefined,
     }),
@@ -153,7 +153,7 @@ export const selectionRecordOf = (result: SearchResult) =>
       call: ({ postId }) => ({ type: "post" as const, postId }),
       callTurn: ({ postId }) => ({ type: "post" as const, postId }),
       link: () => ({ type: "link" as const }),
-      slackMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
+      importedMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
       action: ({ id }) => ({ type: "action" as const, actionId: id }),
       askAgent: () => null,
     }),
@@ -217,8 +217,8 @@ export const useSelectResult = () => {
 
     const destination = destinationOf(result);
 
-    if (result.kind === "slackMessage" && result.postId === undefined) {
-      analytics.capture("slack_archive_opened", { source: "search" });
+    if (result.kind === "importedMessage" && result.postId === undefined) {
+      analytics.capture("import_archive_opened", { provider: result.provider, source: "search" });
     }
 
     await record(result, options.query);

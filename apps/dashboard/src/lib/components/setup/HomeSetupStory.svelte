@@ -1,10 +1,10 @@
 <script lang="ts">
-  import HomeSetupWithSlackImport from "$lib/components/slackImport/home/HomeSetupWithSlackImport.svelte";
-  import { useSlackImportHome } from "$lib/components/slackImport/home/slackImportHome.svelte";
+  import { useChatImportHome } from "$lib/components/chatImport/home/chatImportHome.svelte";
+  import HomeSetupWithChatImport from "$lib/components/chatImport/home/HomeSetupWithChatImport.svelte";
   import { useSetupChecklist } from "./useSetupChecklist.svelte";
 
   const checklist = useSetupChecklist();
-  const home = useSlackImportHome();
+  const home = useChatImportHome();
 </script>
 
-<HomeSetupWithSlackImport {checklist} {home} />
+<HomeSetupWithChatImport {checklist} {home} />

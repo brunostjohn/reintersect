@@ -16,6 +16,11 @@ describe("resolveSignInMethod", () => {
       expected: "google",
       label: "the direct Google callback",
     },
+    {
+      ctx: { path: "/callback/:id", params: { id: "discord" } },
+      expected: "discord",
+      label: "the Discord join callback",
+    },
     { ctx: { path: "/electron/token" }, expected: null, label: "the desktop token exchange" },
     {
       ctx: { path: "/callback/:id", params: { id: "github" } },

@@ -1,4 +1,4 @@
-import type { GroupingInput } from "@reintersect/slack-export/grouping";
+import type { GroupingInput } from "@reintersect/chat-import/grouping";
 import type {
   GeneratedWorkspace,
   GoldWorkspace,
@@ -36,7 +36,7 @@ export const revealEvidence = ({ input, gold, reveal }: RevealEvidenceOptions) =
         input: {
           ...input,
           channels: Array.map(input.channels, (channel) =>
-            Option.match(Record.get(gold, channel.slackChannelId), {
+            Option.match(Record.get(gold, channel.sourceChannelId), {
               onNone: () => channel,
               onSome: (channelGold) => ({
                 ...channel,
@@ -72,8 +72,8 @@ export const revealProbe = (
       ...workspace.input,
       channels: Array.map(workspace.input.channels, (channel) =>
         Option.match(
-          Option.filter(Record.get(workspace.gold, channel.slackChannelId), () =>
-            HashSet.has(probed, channel.slackChannelId),
+          Option.filter(Record.get(workspace.gold, channel.sourceChannelId), () =>
+            HashSet.has(probed, channel.sourceChannelId),
           ),
           {
             onNone: () => channel,

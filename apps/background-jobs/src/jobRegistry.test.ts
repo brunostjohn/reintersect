@@ -14,9 +14,9 @@ describe("encodeJobPayload", () => {
     }),
   );
 
-  it.effect("encodes a Slack channel fold payload", () =>
+  it.effect("encodes a chat import channel fold payload", () =>
     Effect.gen(function* () {
-      const payload = yield* encodeJobPayload("slack-import-fold", {
+      const payload = yield* encodeJobPayload("chat-import-fold", {
         importId: "import-1",
         channelId: "C_INC",
       });

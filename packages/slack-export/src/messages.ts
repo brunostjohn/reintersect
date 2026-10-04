@@ -1,7 +1,9 @@
+import type { ArchiveMessageDraft, ArchiveMessageKind } from "@reintersect/chat-import";
+import type { FoldBotMessage } from "@reintersect/chat-import/fold";
 import type { SlackExportMessage } from "./schema.ts";
-import type { ArchiveMessageDraft, ArchiveMessageKind } from "./types.ts";
 import { createHash } from "node:crypto";
 import { Array, HashSet, Option, pipe } from "effect";
+import { tsToMs } from "./window.ts";
 
 export const NOISE_SUBTYPES = [
   "channel_join",
@@ -76,35 +78,36 @@ export const messageAuthorId = (message: SlackExportMessage) =>
     Option.flatMap(Option.fromNullable),
   );
 
-interface ArchiveMessageIdOptions {
-  readonly importId: string;
-  readonly slackChannelId: string;
-  readonly ts: string;
-}
-
-export const archiveMessageId = ({ importId, slackChannelId, ts }: ArchiveMessageIdOptions) =>
-  `sam_${createHash("sha256").update(`${importId}/${slackChannelId}/${ts}`).digest("hex")}`;
+export const toFoldBotMessage = (message: SlackExportMessage): FoldBotMessage => ({
+  sourceMessageId: message.ts,
+  createdAtMs: tsToMs(message.ts),
+  botName: message.bot_profile?.name || message.username || "",
+  text: message.text ?? "",
+});
 
 interface DirectMessageIdOptions {
   readonly importId: string;
-  readonly slackDmId: string;
+  readonly sourceDmId: string;
   readonly ts: string;
 }
 
-export const directMessageId = ({ importId, slackDmId, ts }: DirectMessageIdOptions) =>
-  `sdm_${createHash("sha256").update(`${importId}/${slackDmId}/${ts}`).digest("hex").slice(0, 24)}`;
+export const directMessageId = ({ importId, sourceDmId, ts }: DirectMessageIdOptions) =>
+  `sdm_${createHash("sha256").update(`${importId}/${sourceDmId}/${ts}`).digest("hex").slice(0, 24)}`;
 
 export const missingThreadParents = (
   drafts: ReadonlyArray<ArchiveMessageDraft>,
-  seenTs: ReadonlySet<string>,
+  seenMessageIds: ReadonlySet<string>,
 ) => {
-  const draftTs = HashSet.fromIterable(Array.map(drafts, (draft) => draft.ts));
+  const draftIds = HashSet.fromIterable(Array.map(drafts, (draft) => draft.sourceMessageId));
 
   return pipe(
     drafts,
     Array.filter((draft) => draft.kind === "threadReply" || draft.kind === "broadcast"),
-    Array.filterMap((draft) => Option.fromNullable(draft.threadTs)),
-    Array.filter((threadTs) => !(seenTs.has(threadTs) || HashSet.has(draftTs, threadTs))),
+    Array.filterMap((draft) => Option.fromNullable(draft.sourceThreadId)),
+    Array.filter(
+      (sourceThreadId) =>
+        !(seenMessageIds.has(sourceThreadId) || HashSet.has(draftIds, sourceThreadId)),
+    ),
     Array.dedupe,
   );
 };

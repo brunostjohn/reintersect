@@ -9,7 +9,12 @@ import type {
 } from "$lib/components/authGuard/types";
 import { Array, Option } from "effect";
 import { isJoinOfferSnoozed } from "$lib/components/onboarding/joinOfferSnooze";
-import { JOINER_STEPS, optionalStepPaths, stepsForFlow } from "$lib/components/onboarding/steps";
+import {
+  CHAT_IMPORT_PROVIDERS,
+  JOINER_STEPS,
+  optionalStepPaths,
+  stepsForFlow,
+} from "$lib/components/onboarding/steps";
 
 export type {
   AuthContext,
@@ -115,6 +120,7 @@ export const getAuthRouteDecision = (
   if (currentPath.startsWith("/auth/accept-invite")) return { status: "ready" };
   if (currentPath === "/auth/google/complete") return { status: "ready" };
   if (currentPath.startsWith("/auth/mcp")) return { status: "ready" };
+  if (currentPath.startsWith("/auth/join/")) return { status: "ready" };
 
   const destination = getAuthRedirectDestination(data);
 
@@ -162,7 +168,7 @@ export const getOnboardingRouteDecision = (
   const destination = getAuthRedirectDestination(data, inviteId);
   const ownerSteps = stepsForFlow("owner", {
     omitDomain: data?.usesPublicEmailDomain === true,
-    includeSlack: true,
+    importProviders: CHAT_IMPORT_PROVIDERS,
     omitTeam: false,
   });
   const normalizedPath = trimTrailingSlash(currentPath);

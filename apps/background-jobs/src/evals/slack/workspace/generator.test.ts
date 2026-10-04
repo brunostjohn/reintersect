@@ -15,7 +15,7 @@ const goldOf = (workspace: GeneratedWorkspace, id: string) =>
 
 const channelsWhere = (workspace: GeneratedWorkspace, predicate: (gold: GoldChannel) => boolean) =>
   Array.filter(workspace.input.channels, (channel) =>
-    predicate(goldOf(workspace, channel.slackChannelId)),
+    predicate(goldOf(workspace, channel.sourceChannelId)),
   );
 
 const jaccard = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) => {
@@ -29,8 +29,8 @@ const jaccard = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) => {
 const meanOf = (values: ReadonlyArray<number>) =>
   Array.reduce(values, 0, (sum, value) => sum + value) / Math.max(1, values.length);
 
-const idsOf = (people: ReadonlyArray<{ readonly slackUserId: string }>) =>
-  HashSet.fromIterable(Array.map(people, (person) => person.slackUserId));
+const idsOf = (people: ReadonlyArray<{ readonly sourceUserId: string }>) =>
+  HashSet.fromIterable(Array.map(people, (person) => person.sourceUserId));
 
 const activeHumansOf = (workspace: GeneratedWorkspace) =>
   idsOf(Array.filter(workspace.input.people, (person) => !(person.isBot || person.isDeleted)));
@@ -65,7 +65,7 @@ describe("generateWorkspace", () => {
         const [elapsed, workspace] = yield* Effect.timed(
           Effect.sync(() => generateWorkspace({ seed: 11, channelCount })),
         );
-        const ids = Array.map(workspace.input.channels, (channel) => channel.slackChannelId);
+        const ids = Array.map(workspace.input.channels, (channel) => channel.sourceChannelId);
         const names = Array.map(workspace.input.channels, (channel) => channel.name);
 
         expect(Duration.toMillis(elapsed)).toBeLessThan(2000);
@@ -101,7 +101,7 @@ describe("generateWorkspace", () => {
     const workspace = generateWorkspace({ seed: 5, channelCount: 905 });
 
     Array.forEach(workspace.input.channels, (channel) => {
-      const gold = goldOf(workspace, channel.slackChannelId);
+      const gold = goldOf(workspace, channel.sourceChannelId);
       const skippedForEvidence = gold.skipReason !== null && gold.skipReason !== "inactive";
 
       expect(gold.skipReason === "inactive").toBe(
@@ -158,8 +158,8 @@ describe("generateWorkspace", () => {
     const circleOf = (id: string) => goldOf(workspace, id).circle;
     const pairs = Array.flatMap(teamChannels, (left, index) =>
       Array.map(Array.drop(teamChannels, index + 1), (right) => ({
-        same: circleOf(left.slackChannelId) === circleOf(right.slackChannelId),
-        overlap: jaccard(left.memberSlackIds, right.memberSlackIds),
+        same: circleOf(left.sourceChannelId) === circleOf(right.sourceChannelId),
+        overlap: jaccard(left.memberSourceIds, right.memberSourceIds),
       })),
     );
     const same = meanOf(
@@ -187,25 +187,25 @@ describe("generateWorkspace", () => {
     Array.forEach(
       channelsWhere(workspace, (gold) => gold.kind === "slackConnect"),
       (channel) => {
-        expect(Array.some(channel.memberSlackIds, (id) => !HashSet.has(people, id))).toBe(true);
+        expect(Array.some(channel.memberSourceIds, (id) => !HashSet.has(people, id))).toBe(true);
       },
     );
     Array.forEach(
       channelsWhere(workspace, (gold) => gold.kind === "appFeed"),
       (channel) => {
-        expect(countIn(channel.memberSlackIds, bots)).toBeGreaterThan(0);
+        expect(countIn(channel.memberSourceIds, bots)).toBeGreaterThan(0);
       },
     );
     Array.forEach(
       channelsWhere(workspace, (gold) => gold.kind === "webhookFeed"),
       (channel) => {
-        expect(countIn(channel.memberSlackIds, bots)).toBe(0);
+        expect(countIn(channel.memberSourceIds, bots)).toBe(0);
       },
     );
     Array.forEach(
       channelsWhere(workspace, (gold) => gold.skipReason === "botFeed"),
       (channel) => {
-        expect(countIn(channel.memberSlackIds, humans)).toBeGreaterThan(0);
+        expect(countIn(channel.memberSourceIds, humans)).toBeGreaterThan(0);
       },
     );
   });
@@ -216,7 +216,7 @@ describe("generateWorkspace", () => {
 
     expect(feeds.length).toBeGreaterThan(30);
     Array.forEach(feeds, (channel) => {
-      const { activity, authorship } = goldOf(workspace, channel.slackChannelId);
+      const { activity, authorship } = goldOf(workspace, channel.sourceChannelId);
 
       expect(activity.recentMessageCount).toBeGreaterThan(0);
       expect(authorship.botMessageCount / activity.recentMessageCount).toBeGreaterThanOrEqual(0.9);
@@ -234,16 +234,16 @@ describe("generateWorkspace", () => {
     expect(alerts.length).toBeGreaterThan(5);
     expect(updates.length).toBeGreaterThan(3);
     Array.forEach(alerts, (channel) => {
-      const gold = goldOf(workspace, channel.slackChannelId);
+      const gold = goldOf(workspace, channel.sourceChannelId);
 
       expect(gold.disposition).toBe("circle");
-      expect(countIn(channel.memberSlackIds, humans)).toBeGreaterThanOrEqual(3);
+      expect(countIn(channel.memberSourceIds, humans)).toBeGreaterThanOrEqual(3);
       expect(gold.authorship.humanAuthorCount).toBeGreaterThanOrEqual(3);
       expect(gold.authorship.botMessageCount / gold.activity.recentMessageCount).toBeLessThan(0.8);
       expect(gold.authorship.botNames.length).toBeGreaterThan(0);
     });
     Array.forEach(updates, (channel) => {
-      const gold = goldOf(workspace, channel.slackChannelId);
+      const gold = goldOf(workspace, channel.sourceChannelId);
 
       expect(gold.disposition).toBe("circle");
       expect(gold.authorship.humanAuthorCount).toBeGreaterThanOrEqual(2);
@@ -259,10 +259,10 @@ describe("generateWorkspace", () => {
 
     expect(dormant.length).toBeGreaterThan(10);
     Array.forEach(dormant, (channel) => {
-      const gold = goldOf(workspace, channel.slackChannelId);
+      const gold = goldOf(workspace, channel.sourceChannelId);
 
       expect(gold.skipReason).toBe("inactive");
-      expect(countIn(channel.memberSlackIds, humans)).toBeGreaterThan(0);
+      expect(countIn(channel.memberSourceIds, humans)).toBeGreaterThan(0);
       expect(gold.activity.newestMessageAtMs ?? windowStartMs).toBeLessThan(windowStartMs);
     });
   });
@@ -272,8 +272,8 @@ describe("generateWorkspace", () => {
     const bots = botsOf(workspace);
 
     Array.forEach(workspace.input.channels, (channel) => {
-      const { activity, authorship } = goldOf(workspace, channel.slackChannelId);
-      const posters = channel.memberSlackIds.length - countIn(channel.memberSlackIds, bots);
+      const { activity, authorship } = goldOf(workspace, channel.sourceChannelId);
+      const posters = channel.memberSourceIds.length - countIn(channel.memberSourceIds, bots);
 
       expect(authorship.botMessageCount).toBeLessThanOrEqual(activity.recentMessageCount);
       expect(authorship.humanAuthorCount).toBeLessThanOrEqual(posters);
@@ -291,9 +291,9 @@ describe("generateWorkspace", () => {
 
     expect(unknown.length).toBe(27);
     Array.forEach(unknown, (channel) => {
-      expect(channel.memberSlackIds).toEqual([]);
+      expect(channel.memberSourceIds).toEqual([]);
       expect(channel.memberCount).toBeGreaterThan(0);
-      expect(goldOf(oauth, channel.slackChannelId).disposition).toBe("circle");
+      expect(goldOf(oauth, channel.sourceChannelId).disposition).toBe("circle");
     });
     expect(Array.some(exported.input.channels, (channel) => channel.membersUnknown)).toBe(false);
     expect(exported.gold).toEqual(oauth.gold);

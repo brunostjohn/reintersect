@@ -1,4 +1,4 @@
-import type { ConvertContext } from "#types";
+import type { ConvertContext } from "@reintersect/chat-import";
 import { describe, expect, it } from "@effect/vitest";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit, Option, Schema } from "effect";
@@ -208,9 +208,9 @@ describe("convertReactions", () => {
         { name: "eyes", count: 4 },
       ]),
     ).toEqual([
-      { name: "+1::skin-tone-3", unicode: "👍🏼", count: 2, slackUserIds: ["U1", "U2"] },
-      { name: "partyparrot", unicode: null, count: 1, slackUserIds: ["U1"] },
-      { name: "eyes", unicode: "👀", count: 4, slackUserIds: [] },
+      { name: "+1::skin-tone-3", unicode: "👍🏼", count: 2, sourceUserIds: ["U1", "U2"] },
+      { name: "partyparrot", unicode: null, count: 1, sourceUserIds: ["U1"] },
+      { name: "eyes", unicode: "👀", count: 4, sourceUserIds: [] },
     ]);
   });
 });

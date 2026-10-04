@@ -30,7 +30,7 @@
 
 {#snippet wordmark()}
   <div class="flex shrink-0 items-center">
-    <LogoOnly class="h-7 w-fit text-foreground @xl/strip:hidden" />
+    <LogoOnly class="h-7 text-foreground @xl/strip:hidden" />
     <LogoWithText class="hidden h-5 w-fit text-foreground @xl/strip:block" />
   </div>
 {/snippet}

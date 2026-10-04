@@ -73,6 +73,72 @@ import * as participantTile from "$lib/components/calls/stage/ParticipantTile.st
 import * as callPipView from "$lib/components/calls/stage/pip/CallPipView.stories.svelte";
 import * as statusStrip from "$lib/components/calls/stage/StatusStrip.stories.svelte";
 import * as stepOutPicker from "$lib/components/calls/stage/StepOutPicker.stories.svelte";
+import * as archiveDaySeparator from "$lib/components/chatArchive/ArchiveDaySeparator.stories.svelte";
+import * as archiveFeed from "$lib/components/chatArchive/ArchiveFeed.stories.svelte";
+import * as archiveFileCard from "$lib/components/chatArchive/ArchiveFileCard.stories.svelte";
+import * as archiveMessageRow from "$lib/components/chatArchive/ArchiveMessageRow.stories.svelte";
+import * as archiveReactions from "$lib/components/chatArchive/ArchiveReactions.stories.svelte";
+import * as archiveRowSkeleton from "$lib/components/chatArchive/ArchiveRowSkeleton.stories.svelte";
+import * as archiveThreadReplies from "$lib/components/chatArchive/ArchiveThreadReplies.stories.svelte";
+import * as archiveToolbar from "$lib/components/chatArchive/ArchiveToolbar.stories.svelte";
+import * as chatArchiveEntry from "$lib/components/chatArchive/ChatArchiveEntry.stories.svelte";
+import * as chatArchiveHeaderEntry from "$lib/components/chatArchive/ChatArchiveHeaderEntry.stories.svelte";
+import * as chatArchivePage from "$lib/components/chatArchive/ChatArchivePage.stories.svelte";
+import * as importOriginLine from "$lib/components/chatArchive/ImportOriginLine.stories.svelte";
+import * as jumpToDate from "$lib/components/chatArchive/JumpToDate.stories.svelte";
+import * as announcePanel from "$lib/components/chatImport/announce/AnnouncePanel.stories.svelte";
+import * as partnerInvites from "$lib/components/chatImport/announce/PartnerInvites.stories.svelte";
+import * as brandGlyphs from "$lib/components/chatImport/brand/BrandGlyphs.stories.svelte";
+import * as circlesCreationFailed from "$lib/components/chatImport/circles/CirclesCreationFailed.stories.svelte";
+import * as circlesPanel from "$lib/components/chatImport/circles/CirclesPanel.stories.svelte";
+import * as circlesWorkbench from "$lib/components/chatImport/circles/CirclesWorkbench.stories.svelte";
+import * as connectPanel from "$lib/components/chatImport/connect/ConnectPanel.stories.svelte";
+import * as readScopeList from "$lib/components/chatImport/connect/ReadScopeList.stories.svelte";
+import * as snapshotWorking from "$lib/components/chatImport/connect/SnapshotWorking.stories.svelte";
+import * as discordAnnouncePanel from "$lib/components/chatImport/discord/announce/DiscordAnnouncePanel.stories.svelte";
+import * as discordConnectPanel from "$lib/components/chatImport/discord/connect/DiscordConnectPanel.stories.svelte";
+import * as discordExportGuide from "$lib/components/chatImport/discord/connect/DiscordExportGuide.stories.svelte";
+import * as discordScopeList from "$lib/components/chatImport/discord/connect/DiscordScopeList.stories.svelte";
+import * as discordSnapshotWorking from "$lib/components/chatImport/discord/connect/DiscordSnapshotWorking.stories.svelte";
+import * as discordPeoplePanel from "$lib/components/chatImport/discord/people/DiscordPeoplePanel.stories.svelte";
+import * as discordPersonRow from "$lib/components/chatImport/discord/people/DiscordPersonRow.stories.svelte";
+import * as discordJoinLink from "$lib/components/chatImport/discord/people/JoinLink.stories.svelte";
+import * as personEmailDialog from "$lib/components/chatImport/discord/people/PersonEmailDialog.stories.svelte";
+import * as discordImportFlows from "$lib/components/chatImport/discord/story/DiscordImportFlow.stories.svelte";
+import * as discordWizard from "$lib/components/chatImport/discord/wizard/DiscordWizard.stories.svelte";
+import * as discordWizardProgress from "$lib/components/chatImport/discord/wizard/DiscordWizardProgress.stories.svelte";
+import * as cantBringList from "$lib/components/chatImport/extras/CantBringList.stories.svelte";
+import * as detectedIntegrations from "$lib/components/chatImport/extras/DetectedIntegrations.stories.svelte";
+import * as extrasPanel from "$lib/components/chatImport/extras/ExtrasPanel.stories.svelte";
+import * as exportInstructions from "$lib/components/chatImport/handoff/ExportInstructions.stories.svelte";
+import * as handoffPanel from "$lib/components/chatImport/handoff/HandoffPanel.stories.svelte";
+import * as chatImportHomeCard from "$lib/components/chatImport/home/ChatImportHomeCard.stories.svelte";
+import * as chatImportSetupSection from "$lib/components/chatImport/home/ChatImportSetupSection.stories.svelte";
+import * as homeCardDone from "$lib/components/chatImport/home/HomeCardDone.stories.svelte";
+import * as homeCardFailed from "$lib/components/chatImport/home/HomeCardFailed.stories.svelte";
+import * as homeCardProgress from "$lib/components/chatImport/home/HomeCardProgress.stories.svelte";
+import * as discordJoinPage from "$lib/components/chatImport/join/DiscordJoinPage.stories.svelte";
+import * as partnerChannelRow from "$lib/components/chatImport/partners/PartnerChannelRow.stories.svelte";
+import * as partnerLogo from "$lib/components/chatImport/partners/PartnerLogo.stories.svelte";
+import * as partnersPanel from "$lib/components/chatImport/partners/PartnersPanel.stories.svelte";
+import * as peoplePanel from "$lib/components/chatImport/people/PeoplePanel.stories.svelte";
+import * as peopleToolbar from "$lib/components/chatImport/people/PeopleToolbar.stories.svelte";
+import * as personRow from "$lib/components/chatImport/people/PersonRow.stories.svelte";
+import * as sourcePicker from "$lib/components/chatImport/picker/SourcePicker.stories.svelte";
+import * as addPeopleDialog from "$lib/components/chatImport/settings/AddPeopleDialog.stories.svelte";
+import * as archivesPanel from "$lib/components/chatImport/settings/ArchivesPanel.stories.svelte";
+import * as chatImportSettingsEntry from "$lib/components/chatImport/settings/ChatImportSettingsEntry.stories.svelte";
+import * as chatImportsSettings from "$lib/components/chatImport/settings/ChatImportsSettings.stories.svelte";
+import * as exportPanel from "$lib/components/chatImport/settings/ExportPanel.stories.svelte";
+import * as importsPanel from "$lib/components/chatImport/settings/ImportsPanel.stories.svelte";
+import * as joinLinkPanel from "$lib/components/chatImport/settings/JoinLinkPanel.stories.svelte";
+import * as latestImportPanel from "$lib/components/chatImport/settings/LatestImportPanel.stories.svelte";
+import * as latestImportStatus from "$lib/components/chatImport/settings/LatestImportStatus.stories.svelte";
+import * as pastImportsPanel from "$lib/components/chatImport/settings/PastImportsPanel.stories.svelte";
+import * as chatImportFlows from "$lib/components/chatImport/story/ChatImportFlow.stories.svelte";
+import * as exportDropZone from "$lib/components/chatImport/upload/ExportDropZone.stories.svelte";
+import * as exportPartRow from "$lib/components/chatImport/upload/ExportPartRow.stories.svelte";
+import * as slackWizardProgress from "$lib/components/chatImport/wizard/SlackWizardProgress.stories.svelte";
 import * as agentMemoryScopeNote from "$lib/components/connect/AgentMemoryScopeNote.stories.svelte";
 import * as connectDialog from "$lib/components/connect/ConnectDialog.stories.svelte";
 import * as connectedChip from "$lib/components/connect/ConnectedChip.stories.svelte";
@@ -95,45 +161,6 @@ import * as commandPalette from "$lib/components/palette/CommandPalette.stories.
 import * as fileThumb from "$lib/components/palette/FileThumb.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
 import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
-import * as archiveDaySeparator from "$lib/components/slackArchive/ArchiveDaySeparator.stories.svelte";
-import * as archiveFeed from "$lib/components/slackArchive/ArchiveFeed.stories.svelte";
-import * as archiveFileCard from "$lib/components/slackArchive/ArchiveFileCard.stories.svelte";
-import * as archiveMessageRow from "$lib/components/slackArchive/ArchiveMessageRow.stories.svelte";
-import * as archiveReactions from "$lib/components/slackArchive/ArchiveReactions.stories.svelte";
-import * as archiveRowSkeleton from "$lib/components/slackArchive/ArchiveRowSkeleton.stories.svelte";
-import * as archiveThreadReplies from "$lib/components/slackArchive/ArchiveThreadReplies.stories.svelte";
-import * as archiveToolbar from "$lib/components/slackArchive/ArchiveToolbar.stories.svelte";
-import * as jumpToDate from "$lib/components/slackArchive/JumpToDate.stories.svelte";
-import * as slackArchiveEntry from "$lib/components/slackArchive/SlackArchiveEntry.stories.svelte";
-import * as slackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.stories.svelte";
-import * as slackOriginLine from "$lib/components/slackArchive/SlackOriginLine.stories.svelte";
-import * as announcePanel from "$lib/components/slackImport/announce/AnnouncePanel.stories.svelte";
-import * as partnerInvites from "$lib/components/slackImport/announce/PartnerInvites.stories.svelte";
-import * as circlesCreationFailed from "$lib/components/slackImport/circles/CirclesCreationFailed.stories.svelte";
-import * as circlesPanel from "$lib/components/slackImport/circles/CirclesPanel.stories.svelte";
-import * as circlesWorkbench from "$lib/components/slackImport/circles/CirclesWorkbench.stories.svelte";
-import * as connectPanel from "$lib/components/slackImport/connect/ConnectPanel.stories.svelte";
-import * as readScopeList from "$lib/components/slackImport/connect/ReadScopeList.stories.svelte";
-import * as snapshotWorking from "$lib/components/slackImport/connect/SnapshotWorking.stories.svelte";
-import * as cantBringList from "$lib/components/slackImport/extras/CantBringList.stories.svelte";
-import * as extrasPanel from "$lib/components/slackImport/extras/ExtrasPanel.stories.svelte";
-import * as exportInstructions from "$lib/components/slackImport/handoff/ExportInstructions.stories.svelte";
-import * as handoffPanel from "$lib/components/slackImport/handoff/HandoffPanel.stories.svelte";
-import * as homeCardDone from "$lib/components/slackImport/home/HomeCardDone.stories.svelte";
-import * as homeCardFailed from "$lib/components/slackImport/home/HomeCardFailed.stories.svelte";
-import * as homeCardProgress from "$lib/components/slackImport/home/HomeCardProgress.stories.svelte";
-import * as slackImportHomeCard from "$lib/components/slackImport/home/SlackImportHomeCard.stories.svelte";
-import * as partnerChannelRow from "$lib/components/slackImport/partners/PartnerChannelRow.stories.svelte";
-import * as partnerLogo from "$lib/components/slackImport/partners/PartnerLogo.stories.svelte";
-import * as partnersPanel from "$lib/components/slackImport/partners/PartnersPanel.stories.svelte";
-import * as peoplePanel from "$lib/components/slackImport/people/PeoplePanel.stories.svelte";
-import * as peopleToolbar from "$lib/components/slackImport/people/PeopleToolbar.stories.svelte";
-import * as personRow from "$lib/components/slackImport/people/PersonRow.stories.svelte";
-import * as slackImportSettingsEntry from "$lib/components/slackImport/settings/SlackImportSettingsEntry.stories.svelte";
-import * as slackImportFlows from "$lib/components/slackImport/story/SlackImportFlow.stories.svelte";
-import * as exportDropZone from "$lib/components/slackImport/upload/ExportDropZone.stories.svelte";
-import * as exportPartRow from "$lib/components/slackImport/upload/ExportPartRow.stories.svelte";
-import * as slackWizardProgress from "$lib/components/slackImport/wizard/SlackWizardProgress.stories.svelte";
 import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
 import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
 import * as memberSearch from "$lib/components/teams/addMembersDialog/MemberSearchInput.stories.svelte";
@@ -310,7 +337,8 @@ const modules = {
   archiveThreadReplies,
   archiveToolbar,
   jumpToDate,
-  slackOriginLine,
+  importOriginLine,
+  chatArchivePage,
   announcePanel,
   partnerInvites,
   partnersPanel,
@@ -329,17 +357,43 @@ const modules = {
   homeCardDone,
   homeCardFailed,
   homeCardProgress,
-  slackImportHomeCard,
+  chatImportHomeCard,
   peoplePanel,
   peopleToolbar,
   personRow,
-  slackImportSettingsEntry,
+  chatImportSettingsEntry,
   exportDropZone,
   exportPartRow,
   slackWizardProgress,
-  slackArchiveEntry,
-  slackArchiveHeaderEntry,
-  slackImportFlows,
+  chatArchiveEntry,
+  chatArchiveHeaderEntry,
+  chatImportFlows,
+  brandGlyphs,
+  discordAnnouncePanel,
+  discordConnectPanel,
+  discordExportGuide,
+  discordScopeList,
+  discordSnapshotWorking,
+  discordPeoplePanel,
+  discordPersonRow,
+  discordJoinLink,
+  personEmailDialog,
+  discordImportFlows,
+  discordWizard,
+  discordWizardProgress,
+  chatImportSetupSection,
+  discordJoinPage,
+  sourcePicker,
+  addPeopleDialog,
+  joinLinkPanel,
+  detectedIntegrations,
+  archivesPanel,
+  chatImportsSettings,
+  exportPanel,
+  importsPanel,
+  latestImportPanel,
+  latestImportStatus,
+  pastImportsPanel,
   onboardingFlows,
   connectionsPage,
   connectDialog,

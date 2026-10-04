@@ -44,11 +44,13 @@ blockExoticSubdeps: false
 catalog:
   '@atlaskit/pragmatic-drag-and-drop': 3.1.0
   '@atlaskit/pragmatic-drag-and-drop-hitbox': 2.2.2
+  '@discordjs/rest': 2.6.3
   '@mozilla/readability': 0.6.0
   '@visulima/free-email-domains': 1.0.1
   '@fontsource-variable/geist': 5.3.0
   '@fontsource/geist': 5.3.0
   '@types/web-push': 3.6.4
+  discord-api-types: 0.38.55
   firecrawl: 4.40.0
   htmlparser2: 12.0.0
   linkedom: 0.18.13

@@ -592,7 +592,7 @@ reply is only the decision block, so nothing in it goes stale.
 ## Voice
 
 One shared module (`apps/background-jobs/src/voice/`) holds the rules and the checker used by the
-Slack import titles, the summary title and Reintersect. The prompt carries `VOICE_RULES_SECTION`.
+chat import titles, the summary title and Reintersect. The prompt carries `VOICE_RULES_SECTION`.
 The `Reply` handler runs `proseViolations` with the room's emoji cap: on the first violation it
 returns rewrite feedback and keeps the draft, and the second attempt is recorded as written. If the
 loop ends early (step cap or provider error) the kept draft is posted. `scrubDashes` then

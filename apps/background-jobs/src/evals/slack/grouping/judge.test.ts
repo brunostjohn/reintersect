@@ -1,5 +1,5 @@
-import type { GroupingChannel } from "@reintersect/slack-export/grouping";
-import type { NormalizedProposalGroup } from "@reintersect/slack-export/proposal";
+import type { GroupingChannel } from "@reintersect/chat-import/grouping";
+import type { NormalizedProposalGroup } from "@reintersect/chat-import/proposal";
 import type { GeneratedWorkspace, GoldChannel } from "#evals/slack/workspace/types";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
@@ -69,18 +69,20 @@ const PayloadSchema = Schema.parseJson(
   }),
 );
 
-const channel = (slackChannelId: string, topic: string): GroupingChannel => ({
-  slackChannelId,
-  name: `chan-${slackChannelId}`,
+const channel = (sourceChannelId: string, topic: string): GroupingChannel => ({
+  sourceChannelId,
+  name: `chan-${sourceChannelId}`,
   topic,
   purpose: "",
   memberCount: 3,
   isArchived: false,
   isPrivate: false,
   isGeneral: false,
-  memberSlackIds: [],
+  memberSourceIds: [],
   membersUnknown: false,
-  slackCreatedAtMs: null,
+  sourceCreatedAtMs: null,
+  kind: "text",
+  categoryName: null,
   ...HIDDEN_EVIDENCE,
   activeDaysInWindow: 1,
 });
@@ -124,6 +126,7 @@ const layout = Array.flatMap(Array.range(0, CIRCLES - 1), (circle) =>
 const WORKSPACE: GeneratedWorkspace = {
   workspaceName: "Acme",
   input: {
+    providerLabel: "Slack",
     channels: [
       channel("C-general", ""),
       ...Array.map(layout, ({ id, topic }) => channel(id, topic)),

@@ -107,14 +107,14 @@ describe("onboarding playthrough", () => {
     await heading(m.onboarding_domain_title());
     await clickPrimary(CLAIM_DOMAIN_LABEL);
 
-    await heading(m.slack_import_connect_title());
+    await heading(m.chat_import_picker_title());
     await fireEvent.click(
       await screen.findByRole("button", { name: m.onboarding_step_skip() }, STEP_TIMEOUT),
     );
 
     await waitFor(
       () =>
-        expect(screen.queryByRole("heading", { name: m.slack_import_connect_title() })).toBeNull(),
+        expect(screen.queryByRole("heading", { name: m.chat_import_picker_title() })).toBeNull(),
       STEP_TIMEOUT,
     );
     await fireEvent.click(

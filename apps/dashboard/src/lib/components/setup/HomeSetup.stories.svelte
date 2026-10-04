@@ -1,11 +1,11 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { userEvent, within } from "storybook/test";
-  import NoPermission from "$lib/components/notifications/NoPermission.svelte";
   import {
     storyExportPart,
     storyImportRow,
-  } from "$lib/components/slackImport/story/slackStoryFixtures";
+  } from "$lib/components/chatImport/story/slackStoryFixtures";
+  import NoPermission from "$lib/components/notifications/NoPermission.svelte";
   import HomeSetupPlayground from "./HomeSetupPlayground.svelte";
   import HomeSetupStory from "./HomeSetupStory.svelte";
 
@@ -18,7 +18,7 @@
   const noop = () => undefined;
   const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
 
-  const expandSlackImport = async () => {
+  const expandChatImport = async () => {
     const body = within(document.body);
 
     await userEvent.click(await body.findByRole("button", { name: "Your Slack history is here" }));
@@ -142,7 +142,7 @@
 </Story>
 
 <Story name="Checklist with the Slack import done">
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -153,7 +153,7 @@
 <Story name="Checklist with the Slack import and memories">
   <HomeSetupPlayground
     scenario="incomplete"
-    slackImport={SLACK_DONE_WITH_MEMORIES}
+    chatImport={SLACK_DONE_WITH_MEMORIES}
     slackCircles={SLACK_CIRCLES}
   >
     <div class={FRAME}>
@@ -164,7 +164,7 @@
 </Story>
 
 <Story name="Checklist waiting for the Slack export">
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_AWAITING}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_AWAITING}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -173,7 +173,7 @@
 </Story>
 
 <Story name="Checklist while the Slack history imports">
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_IMPORTING}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_IMPORTING}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -182,7 +182,7 @@
 </Story>
 
 <Story name="Checklist while the Slack files come over">
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_FILES}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_FILES}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -191,7 +191,7 @@
 </Story>
 
 <Story name="Slack import running on a phone" globals={phoneViewport}>
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_IMPORTING}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_IMPORTING}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -200,11 +200,7 @@
 </Story>
 
 <Story name="Checklist after hiding the Slack import">
-  <HomeSetupPlayground
-    scenario="incomplete"
-    slackImport={SLACK_HIDDEN}
-    slackCircles={SLACK_CIRCLES}
-  >
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_HIDDEN} slackCircles={SLACK_CIRCLES}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -213,7 +209,7 @@
 </Story>
 
 <Story name="Slack import done, checklist dismissed">
-  <HomeSetupPlayground scenario="dismissed" slackImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
+  <HomeSetupPlayground scenario="dismissed" chatImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -222,7 +218,7 @@
 </Story>
 
 <Story name="Slack import collapsed on a phone" globals={phoneViewport}>
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}
@@ -230,8 +226,8 @@
   </HomeSetupPlayground>
 </Story>
 
-<Story name="Slack import expanded on a phone" globals={phoneViewport} play={expandSlackImport}>
-  <HomeSetupPlayground scenario="incomplete" slackImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
+<Story name="Slack import expanded on a phone" globals={phoneViewport} play={expandChatImport}>
+  <HomeSetupPlayground scenario="incomplete" chatImport={SLACK_DONE} slackCircles={SLACK_CIRCLES}>
     <div class={FRAME}>
       <HomeSetupStory />
       {@render inboxStart()}

@@ -100,7 +100,7 @@
 </script>
 
 {#snippet brand()}
-  <LogoOnly class="h-7 w-fit text-foreground @3xl/doorway:hidden" />
+  <LogoOnly class="h-7 text-foreground @3xl/doorway:hidden" />
   <LogoWithText class="hidden h-5 w-fit text-foreground @3xl/doorway:block" />
 {/snippet}
 

@@ -238,6 +238,16 @@ describe("getAuthRouteDecision", () => {
     });
   });
 
+  it("keeps the Discord join page reachable for signed-in and incomplete users", () => {
+    expect(getAuthRouteDecision(fullAuthData, "/auth/join/token-1")).toEqual({ status: "ready" });
+    expect(
+      getAuthRouteDecision(
+        { ...fullAuthData, user: { id: "user_1", firstName: null, lastName: null } },
+        "/auth/join/token-1",
+      ),
+    ).toEqual({ status: "ready" });
+  });
+
   it("keeps the mcp login page reachable for signed-in users", () => {
     expect(getAuthRouteDecision(fullAuthData, "/auth/mcp")).toEqual({ status: "ready" });
   });
@@ -369,20 +379,25 @@ describe("getOnboardingRouteDecision", () => {
     }
   });
 
-  it("moves public email owners from required steps onto the Slack step", () => {
+  it("moves public email owners from required steps onto the import step", () => {
     const publicEmailOwner = { ...fullAuthData, usesPublicEmailDomain: true };
 
     for (const path of ["/onboarding/you", "/onboarding/workspace"]) {
       expect(getOnboardingRouteDecision(publicEmailOwner, path)).toEqual({
         status: "redirect",
         inviteId: undefined,
-        targetPath: "/onboarding/slack",
+        targetPath: "/onboarding/import",
       });
     }
   });
 
-  it("keeps fully onboarded users on the Slack step so it can resume", () => {
-    for (const path of ["/onboarding/slack", "/onboarding/slack/"]) {
+  it("keeps fully onboarded users on the import picker and wizards so they can resume", () => {
+    for (const path of [
+      "/onboarding/import",
+      "/onboarding/slack",
+      "/onboarding/slack/",
+      "/onboarding/discord",
+    ]) {
       expect(getOnboardingRouteDecision(fullAuthData, path)).toEqual({
         status: "ready",
         inviteId: undefined,
@@ -390,7 +405,7 @@ describe("getOnboardingRouteDecision", () => {
     }
   });
 
-  it("redirects public email owners from the domain route onto the Slack step", () => {
+  it("redirects public email owners from the domain route onto the import step", () => {
     expect(
       getOnboardingRouteDecision(
         { ...fullAuthData, usesPublicEmailDomain: true },
@@ -399,7 +414,7 @@ describe("getOnboardingRouteDecision", () => {
     ).toEqual({
       status: "redirect",
       inviteId: undefined,
-      targetPath: "/onboarding/slack",
+      targetPath: "/onboarding/import",
     });
   });
 
@@ -413,7 +428,9 @@ describe("getOnboardingRouteDecision", () => {
   it("keeps fully onboarded users on optional steps but not required ones", () => {
     for (const path of [
       "/onboarding/domain",
+      "/onboarding/import",
       "/onboarding/slack",
+      "/onboarding/discord",
       "/onboarding/plan",
       "/onboarding/tools",
     ]) {

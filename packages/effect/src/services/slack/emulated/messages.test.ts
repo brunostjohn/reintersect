@@ -5,6 +5,7 @@ import { classifyDeliveryFailure, Slack } from "#services/slack/index";
 import {
   installSlackEmulatorBot,
   SLACK_EMULATOR_CONNECT_APP,
+  SLACK_EMULATOR_IMPORT_APP,
   SLACK_EMULATOR_IMPORT_REDIRECT_URI,
   SlackEmulator,
   SlackEmulatorTestLayer,
@@ -44,6 +45,19 @@ const CARD_BLOCKS = [
   { type: "header", text: { type: "plain_text", text: "Call" } },
   { type: "section", text: { type: "mrkdwn", text: "*Pricing sync*\nLive now" } },
 ];
+
+const importGrant = Effect.gen(function* () {
+  const slack = yield* Slack;
+  const emulator = yield* SlackEmulator;
+
+  const authorizeUrl = slack.authorizeUrl({
+    state: "import-state",
+    redirectUri: SLACK_EMULATOR_IMPORT_REDIRECT_URI,
+  });
+  const { code } = yield* emulator.authorize({ authorizeUrl, person: "grace" });
+
+  return yield* slack.exchangeCode({ code, redirectUri: SLACK_EMULATOR_IMPORT_REDIRECT_URI });
+});
 
 const connectedBot = Effect.gen(function* () {
   const slack = yield* Slack;
@@ -221,15 +235,7 @@ describe("Slack messages against the emulator", () => {
       const slack = yield* Slack;
       const emulator = yield* SlackEmulator;
 
-      const authorizeUrl = slack.authorizeUrl({
-        state: "import-state",
-        redirectUri: SLACK_EMULATOR_IMPORT_REDIRECT_URI,
-      });
-      const { code } = yield* emulator.authorize({ authorizeUrl, person: "grace" });
-      const grant = yield* slack.exchangeCode({
-        code,
-        redirectUri: SLACK_EMULATOR_IMPORT_REDIRECT_URI,
-      });
+      const grant = yield* importGrant;
       const posted = yield* slack.postMessage({
         token: grant.accessToken,
         channelId: emulator.channels.launch,
@@ -244,6 +250,56 @@ describe("Slack messages against the emulator", () => {
         unfurlLinks: Option.some(false),
         unfurlMedia: Option.some(false),
       });
+    }).pipe(Effect.provide(SlackEmulatorTestLayer)),
+  );
+
+  it.live("posts the import announcement as the app in a public channel it never joined", () =>
+    Effect.gen(function* () {
+      const slack = yield* Slack;
+      const emulator = yield* SlackEmulator;
+
+      const grant = yield* importGrant;
+      const bot = Option.getOrThrow(grant.bot);
+      const channelId = emulator.channels.launch;
+      const posted = yield* slack.postMessage({
+        token: bot.accessToken,
+        channelId,
+        text: "We're moving to Reintersect",
+      });
+
+      expect(yield* emulator.members(channelId)).not.toContain(SLACK_EMULATOR_IMPORT_APP.botUserId);
+      expect(Option.getOrThrow(yield* emulator.message(channelId, posted.ts))).toMatchObject({
+        user: SLACK_EMULATOR_IMPORT_APP.botUserId,
+        text: "We're moving to Reintersect",
+        username: Option.none(),
+        iconUrl: Option.none(),
+      });
+    }).pipe(Effect.provide(SlackEmulatorTestLayer)),
+  );
+
+  it.live("refuses the import app in a private channel it is not in", () =>
+    Effect.gen(function* () {
+      const slack = yield* Slack;
+      const emulator = yield* SlackEmulator;
+
+      const grant = yield* importGrant;
+      const bot = Option.getOrThrow(grant.bot);
+      const exit = yield* Effect.exit(
+        slack.postMessage({
+          token: bot.accessToken,
+          channelId: emulator.channels.secret,
+          text: "We're moving to Reintersect",
+        }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new SlackApiError({
+            operation: "chatPostMessage",
+            cause: new SlackPlatformCause({ code: "not_in_channel" }),
+          }),
+        ),
+      );
     }).pipe(Effect.provide(SlackEmulatorTestLayer)),
   );
 });

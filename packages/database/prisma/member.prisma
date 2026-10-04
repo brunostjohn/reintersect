@@ -1,17 +1,17 @@
 model MemberChatMessage {
-  id                       String                      @id @default(cuid())
+  id                      String                      @id @default(cuid())
   /// [TiptapDocument]
-  content                  Json
-  createdAt                DateTime                    @default(now())
-  updatedAt                DateTime                    @updatedAt
-  editedAt                 DateTime?
-  fromMemberId             String
-  fromMember               Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
-  toMemberId               String
-  toMember                 Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
-  reactions                MemberChatMessageReaction[] @relation("message")
-  memberChatConversations  MemberChatConversation[]    @relation("lastReadMessage")
-  slackImportDirectMessage SlackImportDirectMessage?
+  content                 Json
+  createdAt               DateTime                    @default(now())
+  updatedAt               DateTime                    @updatedAt
+  editedAt                DateTime?
+  fromMemberId            String
+  fromMember              Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
+  toMemberId              String
+  toMember                Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
+  reactions               MemberChatMessageReaction[] @relation("message")
+  memberChatConversations MemberChatConversation[]    @relation("lastReadMessage")
+  chatImportDirectMessage ChatImportDirectMessage?
 
   @@index([fromMemberId, toMemberId, createdAt(sort: Asc)])
   @@index([toMemberId, fromMemberId, createdAt(sort: Asc)])

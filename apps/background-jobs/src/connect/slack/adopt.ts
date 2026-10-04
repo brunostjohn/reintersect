@@ -44,16 +44,16 @@ export const adoptImportedActorsForSlackPeer = Effect.fn("connect.slack.adoptImp
 
     if (Option.isNone(peer)) return 0;
 
-    const people = yield* db.slackImportPerson.findMany({
+    const people = yield* db.chatImportPerson.findMany({
       where: {
-        slackTeamId,
+        sourceWorkspaceId: slackTeamId,
         import: { organizationId: peer.value.hostOrganizationId },
         actor: { is: { kind: "imported" } },
       },
       orderBy: { createdAt: "asc" },
-      select: { slackUserId: true, actorId: true },
+      select: { sourceUserId: true, actorId: true },
     });
-    const slackUserIds = Array.dedupe(Array.map(people, ({ slackUserId }) => slackUserId));
+    const slackUserIds = Array.dedupe(Array.map(people, ({ sourceUserId }) => sourceUserId));
     const taken = yield* db.actor.findMany({
       where: { sourcePeerId: peerId, externalUserId: { in: slackUserIds } },
       select: { externalUserId: true },
@@ -63,10 +63,10 @@ export const adoptImportedActorsForSlackPeer = Effect.fn("connect.slack.adoptImp
     );
     const candidates = pipe(
       people,
-      Array.dedupeWith((left, right) => left.slackUserId === right.slackUserId),
-      Array.filter(({ slackUserId }) => !HashSet.has(takenIds, slackUserId)),
-      Array.filterMap(({ slackUserId, actorId }) =>
-        Option.map(Option.fromNullable(actorId), (id) => ({ id, slackUserId })),
+      Array.dedupeWith((left, right) => left.sourceUserId === right.sourceUserId),
+      Array.filter(({ sourceUserId }) => !HashSet.has(takenIds, sourceUserId)),
+      Array.filterMap(({ sourceUserId, actorId }) =>
+        Option.map(Option.fromNullable(actorId), (id) => ({ id, slackUserId: sourceUserId })),
       ),
     );
 

@@ -2,11 +2,11 @@ import type { ExportZipContents } from "#testing/index";
 import { FileSystem } from "@effect/platform";
 import { NodeFileSystem } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
+import { openZipArchive } from "@reintersect/chat-import/zip";
 import { Effect, Exit, Option } from "effect";
 import { writeExportZip } from "#testing/index";
 import { ExportManifestMissingError } from "./errors.ts";
 import { readExportManifest } from "./manifest.ts";
-import { openZipArchive } from "./zip.ts";
 
 const readManifest = (contents: ExportZipContents) =>
   Effect.gen(function* () {
@@ -77,54 +77,64 @@ describe("readExportManifest", () => {
 
       expect(manifest.channels).toEqual([
         {
-          slackChannelId: "C1",
+          sourceChannelId: "C1",
           name: "general",
           topic: "",
           purpose: "Everyone",
           memberCount: 2,
-          memberSlackIds: ["U1", "U2"],
+          memberSourceIds: ["U1", "U2"],
           isArchived: false,
           isPrivate: false,
           isGeneral: true,
           createdAt: new Date(1_700_000_000_000),
+          kind: "text",
+          categoryName: null,
+          sourceParentId: null,
           sharedWithTeamIds: [],
           looksShared: false,
         },
         {
-          slackChannelId: "C2",
+          sourceChannelId: "C2",
           name: "incident-db",
           topic: "",
           purpose: "",
           memberCount: null,
-          memberSlackIds: [],
+          memberSourceIds: [],
           isArchived: true,
           isPrivate: false,
           isGeneral: false,
           createdAt: null,
+          kind: "text",
+          categoryName: null,
+          sourceParentId: null,
           sharedWithTeamIds: [],
           looksShared: false,
         },
         {
-          slackChannelId: "G1",
+          sourceChannelId: "G1",
           name: "leadership",
           topic: "",
           purpose: "",
           memberCount: 1,
-          memberSlackIds: ["U1"],
+          memberSourceIds: ["U1"],
           isArchived: false,
           isPrivate: true,
           isGeneral: false,
           createdAt: null,
+          kind: "text",
+          categoryName: null,
+          sourceParentId: null,
           sharedWithTeamIds: [],
           looksShared: false,
         },
       ]);
 
       expect(manifest.people[0]).toEqual({
-        slackUserId: "U1",
+        sourceUserId: "U1",
         teamId: "T1",
         displayName: "ada",
         realName: "Ada Lovelace",
+        username: null,
         title: "Engineer",
         email: "ada@example.com",
         avatarUrl: "https://avatars.example/192.png",
@@ -140,7 +150,7 @@ describe("readExportManifest", () => {
         teamId: "T1",
       });
       expect(manifest.people[2]).toMatchObject({ isGuest: true, isDeleted: true, email: null });
-      expect(manifest.slackTeamIds).toEqual(["T1", "T2"]);
+      expect(manifest.sourceWorkspaceIds).toEqual(["T1", "T2"]);
       expect(manifest.newestDate).toEqual(Option.some("2026-09-02"));
       expect([...manifest.dayFilesByFolder.keys()].sort()).toEqual(["general", "leadership"]);
       expect(manifest.dayFilesByFolder.get("general")?.map((dayFile) => dayFile.date)).toEqual([
@@ -163,7 +173,7 @@ describe("readExportManifest", () => {
         ],
       });
 
-      expect(manifest.slackTeamIds).toEqual(["THOME", "TCONNECT"]);
+      expect(manifest.sourceWorkspaceIds).toEqual(["THOME", "TCONNECT"]);
     }),
   );
 
@@ -180,7 +190,7 @@ describe("readExportManifest", () => {
         ],
       });
 
-      expect(manifest.people.map(({ slackUserId, isBot }) => [slackUserId, isBot])).toEqual([
+      expect(manifest.people.map(({ sourceUserId, isBot }) => [sourceUserId, isBot])).toEqual([
         ["U1", false],
         ["U2", true],
         ["U3", true],
@@ -243,7 +253,7 @@ describe("readExportManifest", () => {
         },
         { name: "ext-agency", sharedWithTeamIds: [], looksShared: true },
       ]);
-      expect(manifest.slackTeamIds).toEqual(["THOME"]);
+      expect(manifest.sourceWorkspaceIds).toEqual(["THOME"]);
     }),
   );
 
@@ -330,8 +340,8 @@ describe("readExportManifest", () => {
 
       expect(manifest.directMessages).toEqual([
         {
-          slackDmId: "D0123456789",
-          memberSlackIds: ["U1", "U2"],
+          sourceDmId: "D0123456789",
+          memberSourceIds: ["U1", "U2"],
           createdAt: new Date(1_700_000_000_000),
         },
       ]);

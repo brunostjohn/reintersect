@@ -40,7 +40,7 @@ const connectorExtractionModel = Config.string("AI_MEMORY_CONNECTOR_EXTRACTION_M
   Config.withDefault("openai/gpt-5.6-luna"),
 );
 
-const slackImportMemoryModel = Config.string("AI_SLACK_IMPORT_MEMORY_MODEL").pipe(
+const chatImportMemoryModel = Config.string("AI_SLACK_IMPORT_MEMORY_MODEL").pipe(
   Config.withDefault("openai/gpt-5.6-luna"),
 );
 
@@ -78,8 +78,8 @@ export const connectorMemoryRoute = Effect.map(
   (model): MemoryModelRoute => ({ kind: "openrouter", model }),
 );
 
-export const slackImportMemoryRoute = Effect.map(
-  slackImportMemoryModel,
+export const chatImportMemoryRoute = Effect.map(
+  chatImportMemoryModel,
   (model): MemoryModelRoute => ({ kind: "openrouter", model }),
 );
 

@@ -1,0 +1,44 @@
+{
+  "name": "@reintersect/discord-export",
+  "version": "0.0.1",
+  "type": "module",
+  "imports": {
+    "#fixtures/*": "./src/testing/fixtures/*",
+    "#*": "./src/*.ts"
+  },
+  "scripts": {
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run --config vitest.config.ts --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./testing": {
+      "types": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "effect": "catalog:effect"
+  },
+  "dependencies": {
+    "@reintersect/chat-import": "workspace:*",
+    "@reintersect/tiptap": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-node": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "effect": "catalog:effect",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

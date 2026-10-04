@@ -25,6 +25,9 @@ Reintersect is split into deployable apps, shared packages, and config packages.
 | --- | --- |
 | `packages/database` | Prisma schema, migrations, generated Prisma client, generated Zero schema, generated Drizzle schema, database helpers. |
 | `packages/effect` | Shared Effect services, service layers, errors, schemas, utilities, and test layers. |
+| `packages/chat-import` | Provider-neutral chat import logic: shared types, windows, archive ids, zip reading, Tiptap builders, circle grouping, and fold rules. |
+| `packages/slack-export` | Slack-only export parsing, message classification, and Slack text conversion for the chat import. |
+| `packages/discord-export` | Discord message mapping, markdown conversion, and DiscordChatExporter reading for the chat import. |
 | `packages/ui` | Shared Svelte component library built from bits-ui/shadcn-style components. |
 | `packages/tiptap` | Platform-neutral Tiptap package with server, isomorphic, utility, error, and React Native entrypoints. |
 | `packages/tiptap-svelte` | Svelte Tiptap editor: components, node views, static rendering, and editor UI. |

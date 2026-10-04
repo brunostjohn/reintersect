@@ -89,6 +89,10 @@ const methodResponse = ({ method, params, posts, messages, baseUrl }: MethodResp
     return {
       ok: true,
       app_id: "A_FAKE",
+      access_token: "xoxb-fake-import",
+      token_type: "bot",
+      scope: "chat:write,chat:write.public",
+      bot_user_id: "U_FAKE_IMPORT_BOT",
       authed_user: {
         id: "U_OWNER",
         access_token: "xoxp-fake",

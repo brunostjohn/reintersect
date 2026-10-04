@@ -97,11 +97,12 @@ const LINK_FIELDS = [
   "faviconKey",
 ];
 
-const SLACK_MESSAGE_FIELDS = [
+const IMPORTED_MESSAGE_FIELDS = [
   "id",
   "teamId",
+  "provider",
   "circle",
-  "slackChannelName",
+  "sourceChannelName",
   "authorName",
   "authorKind",
   "authorAvatarUrl",
@@ -178,10 +179,10 @@ const keywordPayloads = {
     cropLength: 40,
     showMatchesPosition: true,
   },
-  slackMessages: {
+  importedMessages: {
     ...base,
-    indexUid: "slackMessages",
-    attributesToRetrieve: SLACK_MESSAGE_FIELDS,
+    indexUid: "importedMessages",
+    attributesToRetrieve: IMPORTED_MESSAGE_FIELDS,
     showMatchesPosition: true,
     federationOptions: { weight: 0.8 },
   },
@@ -207,7 +208,7 @@ describe("buildPaletteQueries", () => {
       keywordPayloads.assets,
       keywordPayloads.assetParts,
       keywordPayloads.links,
-      keywordPayloads.slackMessages,
+      keywordPayloads.importedMessages,
       { ...keywordPayloads.calls, distinct: "callId" },
     ]);
     expect(queries.every((query) => !("hybrid" in query))).toBe(true);
@@ -248,7 +249,7 @@ describe("buildPaletteQueries", () => {
       { embedder: "assets-multimodal", semanticRatio: 0.5 },
       { embedder: "assetParts-text", semanticRatio: 0.5 },
       { embedder: "links-multimodal", semanticRatio: 0.5 },
-      { embedder: "slackMessages-text", semanticRatio: 0.5 },
+      { embedder: "importedMessages-text", semanticRatio: 0.5 },
       { embedder: EMBEDDER_NAME_BY_INDEX.calls, semanticRatio: 0.5 },
     ]);
   });

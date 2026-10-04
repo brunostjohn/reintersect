@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   AgentEnvironmentVariablesRPC,
   AgentsRPC,
+  ChatImportJoinRPC,
+  ChatImportRPC,
   ConnectionsRPC,
   ConnectRPC,
   DomainJoinRPC,
@@ -15,7 +17,6 @@ import {
   OrganisationRPC,
   PushRPC,
   RealtimeActivityRPC,
-  SlackImportRPC,
   WorkspaceDomainRPC,
   WorkspaceRPC,
 } from "#rpc";
@@ -37,7 +38,8 @@ const SERVED_GROUPS = [
   DomainJoinRPC,
   McpRPC,
   ConnectRPC,
-  SlackImportRPC,
+  ChatImportRPC,
+  ChatImportJoinRPC,
 ];
 
 describe("served RPC groups", () => {

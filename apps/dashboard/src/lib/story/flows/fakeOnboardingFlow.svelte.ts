@@ -5,7 +5,7 @@ import type {
 } from "$lib/components/onboarding/steps";
 import { Array, Option } from "effect";
 import { setContext } from "svelte";
-import { nextStep, previousStep } from "$lib/components/onboarding/steps";
+import { CHAT_IMPORT_PROVIDERS, nextStep, previousStep } from "$lib/components/onboarding/steps";
 
 const ONBOARDING_FLOW_CTX_KEY = "onboardingFlow";
 
@@ -77,6 +77,9 @@ export class FakeOnboardingFlow {
   readonly roleKnown = true;
   readonly awaitingRole = false;
   readonly includeSlack = true;
+  readonly includeDiscord = true;
+  readonly importProviders = CHAT_IMPORT_PROVIDERS;
+  readonly importSettled = true;
   readonly finishPath = "/";
   readonly redirectTarget = Option.none<string>();
 
@@ -114,7 +117,7 @@ export class FakeOnboardingFlow {
 
   syncLandingPath = () => undefined;
 
-  syncSlackImport = () => undefined;
+  syncChatImport = () => undefined;
 }
 
 export const provideFakeOnboardingFlow = (flow: FakeOnboardingFlow) =>

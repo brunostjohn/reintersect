@@ -306,25 +306,26 @@ describe("hasAccessToFile", () => {
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
-        const slackImport = yield* db.slackImport.create({
-          data: { organizationId: REINTERSECT_ORG_ID, source: "export" },
+        const chatImport = yield* db.chatImport.create({
+          data: { organizationId: REINTERSECT_ORG_ID, provider: "slack", source: "export" },
         });
-        const message = yield* db.slackArchiveMessage.create({
+        const message = yield* db.chatArchiveMessage.create({
           data: {
             id: `sam_${createId()}`,
             organizationId: REINTERSECT_ORG_ID,
-            importId: slackImport.id,
+            importId: chatImport.id,
+            provider: "slack",
             teamId: FRENS_TEAM_ID,
-            slackChannelId: "C0001",
-            slackChannelName: "frens",
-            ts: "1700000000.000100",
+            sourceChannelId: "C0001",
+            sourceChannelName: "frens",
+            sourceMessageId: "1700000000.000100",
             kind: "message",
             plainText: "Hello from Slack",
             createdAt: new Date("2026-09-01T00:00:00.000Z"),
           },
         });
         const file = yield* createFileUpload({
-          uploadLocation: "SlackArchive",
+          uploadLocation: "ChatArchive",
           locationId: message.id,
         });
 
@@ -354,7 +355,7 @@ describe("hasAccessToFile", () => {
     Effect.fn(
       function* () {
         const file = yield* createFileUpload({
-          uploadLocation: "SlackArchive",
+          uploadLocation: "ChatArchive",
           locationId: "sam_missing",
         });
 

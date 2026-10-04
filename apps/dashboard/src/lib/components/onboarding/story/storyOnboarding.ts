@@ -1,6 +1,11 @@
 import type { OnboardingFlow, OnboardingStepSlug } from "$lib/components/onboarding/steps";
 import type { PlaythroughScreen } from "$lib/story/flows/FlowPlaythroughPanel.svelte";
-import { JOINER_STEPS, stepsForFlow } from "$lib/components/onboarding/steps";
+import { Match } from "effect";
+import {
+  CHAT_IMPORT_PROVIDERS,
+  JOINER_STEPS,
+  stepsForFlow,
+} from "$lib/components/onboarding/steps";
 import {
   ACME_ORG,
   type FlowSpeed,
@@ -10,7 +15,7 @@ import {
 
 export type OnboardingScenario = "founder" | "joiner";
 
-export type OnboardingScreen = OnboardingStepSlug | "join-offer" | "done";
+export type OnboardingScreen = OnboardingStepSlug | "slack" | "join-offer" | "done";
 
 export const scenarioWorld = (
   scenario: OnboardingScenario,
@@ -40,7 +45,7 @@ export const flowSteps = (world: FlowWorld, flow: OnboardingFlow) =>
     ? JOINER_STEPS
     : stepsForFlow("owner", {
         omitDomain: false,
-        includeSlack: true,
+        importProviders: CHAT_IMPORT_PROVIDERS,
         omitTeam: (world.slack.fields?.invitedCount ?? 0) > 0,
       });
 
@@ -51,6 +56,7 @@ export const ONBOARDING_SCREENS: Readonly<
     { value: "you", label: "You" },
     { value: "workspace", label: "Workspace" },
     { value: "domain", label: "Domain" },
+    { value: "import", label: "Import" },
     { value: "slack", label: "Slack" },
     { value: "team", label: "People" },
     { value: "plan", label: "Plan" },
@@ -90,6 +96,13 @@ export const prepareWorld = ({ world, scenario, screen }: PrepareWorldOptions) =
     onboarding.offer = null;
   }
 };
+
+export const screenStep = (screen: OnboardingScreen) =>
+  Match.value(screen).pipe(
+    Match.when("slack", () => "import" as const),
+    Match.whenOr("join-offer", "done", () => "you" as const),
+    Match.orElse((step) => step),
+  );
 
 export const screenLabel = (scenario: OnboardingScenario, screen: OnboardingScreen) =>
   ONBOARDING_SCREENS[scenario].find((candidate) => candidate.value === screen)?.label ?? screen;

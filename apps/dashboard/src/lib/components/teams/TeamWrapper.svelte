@@ -9,6 +9,7 @@
   import { queries } from "@reintersect/zero";
   import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
+  import ChatArchiveHeaderEntry from "$lib/components/chatArchive/ChatArchiveHeaderEntry.svelte";
   import ConnectedReadOnlyBanner from "$lib/components/connect/ConnectedReadOnlyBanner.svelte";
   import ConnectedWelcomeBanner from "$lib/components/connect/ConnectedWelcomeBanner.svelte";
   import ConversionTransitionBanner from "$lib/components/connect/ConversionTransitionBanner.svelte";
@@ -17,7 +18,6 @@
     hasConnectedWelcome,
     withoutConnectedWelcome,
   } from "$lib/components/connect/connectedLanding";
-  import SlackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte";
   import BookmarkChipsStrip from "$lib/components/teams/bookmarks/BookmarkChipsStrip.svelte";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
@@ -200,7 +200,7 @@
         <MobileCircleDescription {description} />
       {/if}
 
-      <SlackArchiveHeaderEntry {slug} class="mt-1.5 pl-2 sm:pl-3 xl:hidden" />
+      <ChatArchiveHeaderEntry {slug} class="mt-1.5 pl-2 sm:pl-3 xl:hidden" />
 
       {#if thisCircleQuery.incomplete || (thisCircle?.bookmarks.length ?? 0) > 0}
         <div class="min-h-14 pt-4 xl:hidden">

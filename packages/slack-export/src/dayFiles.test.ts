@@ -1,11 +1,12 @@
+import type { ConvertContext } from "@reintersect/chat-import";
 import type { SlackExportFile } from "./schema.ts";
-import type { ConvertContext } from "./types.ts";
 import { describe, expect, it } from "@effect/vitest";
+import { computeWindow } from "@reintersect/chat-import";
+import { archiveMessageId } from "@reintersect/chat-import/ids";
 import { Array, Effect, Option, pipe } from "effect";
 import { decodeDayFile, prepareDayFile } from "./dayFiles.ts";
 import { extractFileRefs, skipReasonFor } from "./files.ts";
-import { archiveMessageId, directMessageId, missingThreadParents } from "./messages.ts";
-import { computeWindow } from "./window.ts";
+import { directMessageId, missingThreadParents } from "./messages.ts";
 
 const window = computeWindow({
   newestDate: Option.some("2026-09-20"),
@@ -18,7 +19,7 @@ const ctx: ConvertContext = {
   channels: new Map(),
 };
 
-const channel = { slackChannelId: "C1", name: "general", pinnedMessageTs: ["1789000200.000000"] };
+const channel = { sourceChannelId: "C1", name: "general", pinnedMessageIds: ["1789000200.000000"] };
 
 const secondsAt = (iso: string) => `${Date.parse(iso) / 1000}.000000`;
 
@@ -98,20 +99,23 @@ describe("prepareDayFile", () => {
 
       expect(recent.drafts).toHaveLength(1);
       expect(recent.drafts[0]).toMatchObject({
-        id: archiveMessageId({ importId: "imp", slackChannelId: "C1", ts: REPLY_TS }),
+        id: archiveMessageId({ importId: "imp", sourceChannelId: "C1", sourceMessageId: REPLY_TS }),
+        sourceMessageId: REPLY_TS,
         kind: "threadReply",
-        threadTs: PARENT_TS,
-        authorSlackUserId: "U2",
+        sourceThreadId: PARENT_TS,
+        replyToSourceMessageId: null,
+        threadTitle: null,
+        authorSourceUserId: "U2",
         plainText: "late reply",
         outsideWindow: false,
         pinned: false,
-        reactions: [{ name: "tada", unicode: "🎉", count: 1, slackUserIds: ["U1"] }],
+        reactions: [{ name: "tada", unicode: "🎉", count: 1, sourceUserIds: ["U1"] }],
         editedAt: new Date(Date.parse("2026-09-19T10:00:00Z")),
         createdAt: new Date(Date.parse("2026-09-19T10:00:00Z")),
       });
       expect(recent.files).toEqual([
         {
-          slackFileId: "F1",
+          sourceFileId: "F1",
           position: 0,
           name: "plan.pdf",
           mimetype: "application/pdf",
@@ -119,7 +123,7 @@ describe("prepareDayFile", () => {
           sizeBytes: 10,
           mode: null,
           isExternal: false,
-          urlPrivateDownload: "https://files.slack.com/F1",
+          downloadUrl: "https://files.slack.com/F1",
           permalink: null,
           messageId: recent.drafts[0]?.id,
           messageAt: new Date(Date.parse("2026-09-19T10:00:00Z")),
@@ -127,9 +131,10 @@ describe("prepareDayFile", () => {
       ]);
       expect(recent.unknownAuthors).toEqual([
         {
-          slackUserId: "U2",
+          sourceUserId: "U2",
           teamId: "TPARTNER",
           displayName: "grace",
+          username: null,
           realName: "Grace Hopper",
           avatarUrl: "https://a/72",
           isBot: false,
@@ -176,7 +181,7 @@ describe("prepareDayFile", () => {
     Effect.gen(function* () {
       const prepared = yield* prepareDayFile({
         importId: "imp",
-        channel: { ...channel, pinnedMessageTs: [REPLY_TS] },
+        channel: { ...channel, pinnedMessageIds: [REPLY_TS] },
         window,
         ctx,
         messages: [{ ts: REPLY_TS, user: "U1", text: "pinned" }],
@@ -190,7 +195,7 @@ describe("prepareDayFile", () => {
     Effect.gen(function* () {
       const prepared = yield* prepareDayFile({
         importId: "imp",
-        channel: { slackChannelId: "D0123456789", name: "D0123456789" },
+        channel: { sourceChannelId: "D0123456789", name: "D0123456789" },
         window,
         ctx,
         messages: [
@@ -202,8 +207,8 @@ describe("prepareDayFile", () => {
 
       expect(prepared.drafts).toHaveLength(1);
       expect(prepared.drafts[0]).toMatchObject({
-        slackChannelId: "D0123456789",
-        authorSlackUserId: "U1",
+        sourceChannelId: "D0123456789",
+        authorSourceUserId: "U1",
         plainText: "hey there",
         kind: "message",
       });
@@ -239,7 +244,7 @@ describe("prepareDayFile for a folded channel", () => {
       });
 
       expect(
-        prepared.drafts.map((draft) => [draft.authorSlackUserId, draft.outsideWindow]),
+        prepared.drafts.map((draft) => [draft.authorSourceUserId, draft.outsideWindow]),
       ).toEqual([
         ["U1", false],
         ["B1", false],
@@ -247,17 +252,19 @@ describe("prepareDayFile for a folded channel", () => {
       ]);
       expect(prepared.unknownAuthors).toEqual([
         {
-          slackUserId: "B1",
+          sourceUserId: "B1",
           teamId: null,
           displayName: "PagerDuty",
+          username: null,
           realName: "",
           avatarUrl: "https://pd/72",
           isBot: true,
         },
         {
-          slackUserId: "B2",
+          sourceUserId: "B2",
           teamId: null,
           displayName: "ci",
+          username: null,
           realName: "",
           avatarUrl: null,
           isBot: true,
@@ -283,11 +290,11 @@ describe("prepareDayFile for a folded channel", () => {
 
 describe("directMessageId", () => {
   it("is deterministic and distinct per message", () => {
-    const id = directMessageId({ importId: "imp", slackDmId: "D1", ts: REPLY_TS });
+    const id = directMessageId({ importId: "imp", sourceDmId: "D1", ts: REPLY_TS });
 
     expect(id).toMatch(/^sdm_[0-9a-f]{24}$/);
-    expect(directMessageId({ importId: "imp", slackDmId: "D1", ts: REPLY_TS })).toBe(id);
-    expect(directMessageId({ importId: "imp", slackDmId: "D2", ts: REPLY_TS })).not.toBe(id);
+    expect(directMessageId({ importId: "imp", sourceDmId: "D1", ts: REPLY_TS })).toBe(id);
+    expect(directMessageId({ importId: "imp", sourceDmId: "D2", ts: REPLY_TS })).not.toBe(id);
   });
 });
 

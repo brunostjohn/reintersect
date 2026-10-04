@@ -17,9 +17,9 @@ action aliases and nullable-preference resolver exports have been removed.
 
 | Entrypoint | Contents |
 | --- | --- |
-| `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, the Slack import caps `SLACK_IMPORT_GROUPS_MAX` and `SLACK_IMPORT_FOLDS_MAX`, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
+| `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, the chat import caps `CHAT_IMPORT_GROUPS_MAX` and `CHAT_IMPORT_FOLDS_MAX`, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
-| `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), the locked entity lookups and `lockMemberRow` used by backend server mutators, and `provenInactive`, `provenBotFeed`, and `disprovenBotFeed` with the `SLACK_BOT_FEED_*` thresholds (the Slack import evidence predicates shared by `confirmCircles` and the circles review draft). Other low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
+| `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), the locked entity lookups and `lockMemberRow` used by backend server mutators, and `provenInactive`, `provenBotFeed`, and `disprovenBotFeed` with the `SLACK_BOT_FEED_*` thresholds (the chat import evidence predicates shared by `confirmCircles` and the circles review draft). Other low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
 | `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a `zeroDrizzle` transaction), the `ServerZeroDatabase` tag with `makeServerZeroDatabase` and `ServerZeroDatabaseLive` (see [Server transactions](#server-transactions)), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
@@ -55,7 +55,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 - `apps/dashboard` imports `mutators`, `queries`, `schema`, and types from `@reintersect/zero`; the reactive Svelte client comes from `@reintersect/zero-svelte` re-exported through `$lib/components/zero`.
 - `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
 - `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
-- `apps/background-jobs` declares `@reintersect/zero` as a dev dependency. Its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture. Reintersect's circle turns import `ServerZero` from `@reintersect/zero/server` and run `circleAgentMutators` and `aiExecuteClientMutators.executePost` from `@reintersect/zero/mutations` in the worker (see [Circle agent mutators](#circle-agent-mutators)). The Slack import's circle grouping reads `SLACK_IMPORT_GROUPS_MAX` and `SLACK_IMPORT_FOLDS_MAX` from the root for its proposal caps (see [Slack import circles](#slack-import-circles)).
+- `apps/background-jobs` declares `@reintersect/zero` as a dev dependency. Its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture. Reintersect's circle turns import `ServerZero` from `@reintersect/zero/server` and run `circleAgentMutators` and `aiExecuteClientMutators.executePost` from `@reintersect/zero/mutations` in the worker (see [Circle agent mutators](#circle-agent-mutators)). The chat import's circle grouping reads `CHAT_IMPORT_GROUPS_MAX` and `CHAT_IMPORT_FOLDS_MAX` from the root for its proposal caps (see [Chat import circles](#chat-import-circles)).
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` only for editor-owned interactive UI, today the `/granola` slash search. Its node views read through [data adapters](/packages/tiptap-svelte#data-adapters), which the dashboard backs with these queries in `apps/dashboard/src/lib/components/editor/adapters/`. `@reintersect/tiptap` itself never imports Zero.
 
 ### Selected thread navigation
@@ -1204,12 +1204,46 @@ rows whose anchor changed. The server overrides replay the same client effect, s
 commits in the server transaction without separate backend code. An anchor whose text was
 deleted keeps its old value and no longer resolves; the dashboard treats it as orphaned.
 
-### Slack import circles
+### Chat import reads
 
-`slackImportClientMutators.confirmCircles` (`src/mutations/slackImport.ts`) records the Slack import's
-Circles step and nothing more. `ConfirmSlackCirclesArgsSchema` takes `groups` (at most
-`SLACK_IMPORT_GROUPS_MAX`, each `{ groupId, name, emoji, channelIds, target }`), `folds` (at most
-`SLACK_IMPORT_FOLDS_MAX`, each `{ channelId, groupId }`), and `skippedChannelIds`. A target is
+The chat import's wizard, settings, and archive pages read through two query groups. Both serve
+Slack and Discord imports; a workspace has at most one active import at a time, whichever the
+provider.
+
+`queries.chatImports` (`src/queries/chatImports.ts`) is limited to workspace admins and owners:
+
+| Query | Returns |
+| --- | --- |
+| `current` | The import that is neither dismissed nor cancelled, with its groups, channels, export parts, and `sharedTeams` (the other Slack workspaces its shared channels connect to, by `sourceWorkspaceId`) |
+| `latest` | The same, with each group's circle |
+| `history` | Past imports, at most `SLACK_IMPORT_HISTORY_LIMIT` (20) |
+| `people({ importId })` | The import's human people with `contact`, `matchedMember` (with `user`), and `suggestedMember` (with `user`, only while that member is active); `suggestedMemberId` is the worker's [suggested match](/apps/background-jobs#suggested-member-matches) |
+| `discordChannelsForAnnounce({ importId })` | The text and announcement channels of a Discord import that are not private, general first, then by name; the announcement step's channel picker |
+
+The rows carry every column, so the Discord fields reach the dashboard as they are: `provider`,
+`joinToken` (the join link is built from it), `joinLinkDisabledAt`, `joinedCount`, `botLeftAt`,
+`historyChannelsTotal` and `historyChannelsDone` (the crawl's progress), `announcementPermalink`,
+each channel's `kind`, `categoryName`, `sourceParentId`, and `postCount`, and each person's
+`username`. `ChatImportPrivate`, `ChatImportFile`, `ChatImportBookmark`, and
+`ChatImportDirectMessage` stay out of the Zero schema.
+
+`queries.chatArchive` (`src/queries/chatArchive.ts`) reads a circle's imported archive. The reads a
+page makes take `provider` (`ChatArchiveProviderSchema`: `slack` or `discord`), so a circle's Slack
+and Discord archive pages stay apart: `circleChannels({ circleSlug, provider })`,
+`feed({ circleSlug, provider, sourceChannelIds, dir, limit, start })`,
+`thread({ circleSlug, provider, sourceChannelId, sourceThreadId })` (at most
+`SLACK_THREAD_REPLY_LIMIT`, 100, replies), and
+`firstAtOrAfter({ circleSlug, provider, createdAt, sourceChannelIds })` for jumping to a date.
+`messageById({ circleSlug, id })` and `originForPost({ postId })` need no provider; the origin line
+of a promoted conversation reads the message's `provider` from the row. `getChatArchivePageQuery`
+builds the feed query for the virtualized archive list.
+
+### Chat import circles
+
+`chatImportClientMutators.confirmCircles` (`src/mutations/chatImport.ts`, registered as
+`mutators.chatImport`) records the chat import's Circles step for either provider and nothing more. `ConfirmSlackCirclesArgsSchema` takes `groups` (at most
+`CHAT_IMPORT_GROUPS_MAX`, each `{ groupId, name, emoji, channelIds, target }`), `folds` (at most
+`CHAT_IMPORT_FOLDS_MAX`, each `{ channelId, groupId }`), and `skippedChannelIds`. A target is
 `{ _tag: "existing", teamId }` for a circle the workspace already has, or
 `{ _tag: "create", slug, visibility }` for a new one, where `slug` is trimmed, non-empty and only
 letters, digits, `-` and `_`, and `visibility` is `public` or `private`.
@@ -1228,7 +1262,7 @@ the groups (an existing target sets `teamId`, a create target sets `createSlug` 
 made from a selection), writes the channel decisions, deletes the groups that were not confirmed,
 and sets `circlesConfirmedAt`, `circlesConfirmedByMemberId`, `circlesStatus: "queued"`, and
 `wizardStep`: `"partners"` when at least one shared channel is alone in a new circle, `"people"`
-otherwise. It returns the proposal's channel and group rows and the skipped channels
+otherwise. Only Slack channels are ever shared, so a Discord import always moves to `"people"`. It returns the proposal's channel and group rows and the skipped channels
 with their reasons, which the backend override reads for analytics.
 
 The arguments carry no skip reason. The mutator derives one for every channel in
@@ -1252,14 +1286,14 @@ has since shown people writing in, is therefore stored as `user` when the review
 never as `botFeed`.
 
 The thresholds are declared in this package, which does not depend on
-`@reintersect/slack-export`, so they must be kept equal to `BOT_FEED_*` in
-`@reintersect/slack-export/grouping` (see
-[Features and rules](/packages/slack-export#features-and-rules)). The dashboard calls the same
+`@reintersect/chat-import`, so they must be kept equal to `BOT_FEED_*` in
+`@reintersect/chat-import/grouping` (see
+[Features and rules](/packages/chat-import#features-and-rules)). The dashboard calls the same
 predicates for its live suggestions and evidence lines, so an accepted suggestion arrives as an
 ordinary skip and gets the reason the client showed.
 
 It creates no team, neither in the optimistic run nor on the server. The backend override runs the
-same effect and, after commit, queues `slack-import-create-circles`, which creates the circles in
+same effect and, after commit, queues `chat-import-create-circles`, which creates the circles in
 bulk (see [Creating confirmed circles](/apps/background-jobs#creating-confirmed-circles)). The
 caps are 200 groups, General included, and 200 folds; both constants are exported from the root and
 `@reintersect/zero/mutations`, so the worker keeps every proposal within them and the dashboard can

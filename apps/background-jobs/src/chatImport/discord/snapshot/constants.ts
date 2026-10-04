@@ -1,0 +1,5 @@
+export const DISCORD_MEMBER_LIST_MAX = 10_000;
+
+export const DISCORD_MESSAGES_PAGE_SIZE = 100;
+
+export const DISCORD_SNAPSHOT_CONCURRENCY = 4;

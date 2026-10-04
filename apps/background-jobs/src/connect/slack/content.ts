@@ -1,13 +1,13 @@
-import type { ConvertPerson } from "@reintersect/slack-export";
+import type { ConvertPerson } from "@reintersect/chat-import";
 import type { JSONContent } from "@tiptap/core";
 import type { ConvertedInbound, InboundMessage } from "#connect/slack/types";
 import { convertMessage, SlackExportMessageSchema } from "@reintersect/slack-export";
 import { documentNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Effect, Match, Option, Predicate, pipe, Schema, String } from "effect";
+import { promotedTitleText, validTitleDocument } from "#chatImport/promotionContent";
 import { contentHash } from "#connect/transform";
 import { ConnectApplyRowTerminalError } from "#connect/types";
-import { promotedTitleText, validTitleDocument } from "#slackImport/promotionContent";
 
 const USER_MENTION = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
 
@@ -70,7 +70,7 @@ export const convertInbound = Effect.fn("connect.slack.convert")(function* ({
 });
 
 const titleText = (plainText: string, createdAt: Date) =>
-  promotedTitleText({ id: "", content: null, plainText, createdAt });
+  promotedTitleText({ id: "", content: null, plainText, createdAt, provider: "slack" });
 
 export const provisionalTitle = (plainText: string, createdAt: Date) => {
   const firstSentence = titleText(plainText, createdAt);

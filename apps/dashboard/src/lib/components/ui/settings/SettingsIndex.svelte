@@ -5,8 +5,8 @@
   import { Badge } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
+  import { useChatImportFlag } from "$lib/components/chatImport/useChatImportFlag.svelte";
   import CircleListMarks from "$lib/components/connect/CircleListMarks.svelte";
-  import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import {
     getSettingsNavigation,
     navigateWithinSettings,
@@ -32,7 +32,7 @@
     () => ({ inDevValue: true, fallbackValue: false }),
   );
 
-  const slackImportFlag = useSlackImportFlag();
+  const chatImportFlag = useChatImportFlag();
   const callsFlag = useCallsFlag();
 
   const settingsGroups = $derived(
@@ -42,7 +42,7 @@
       memberCircles: memberCircles.current,
       pendingInvitesCount,
       hasAgentsFeatureFlag: agentsFlag.flagValue,
-      hasSlackImportFeatureFlag: slackImportFlag.flagValue,
+      hasChatImportFeatureFlag: chatImportFlag.flagValue,
       hasCallsFeatureFlag: callsFlag.flagValue,
       agentsLabel: agentNoun.titlePlural,
     }),

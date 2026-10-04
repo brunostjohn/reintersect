@@ -1,6 +1,10 @@
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "@effect/rpc";
 import { MemoryKindSchema } from "@reintersect/agent-memory/schema";
 import {
+  ChatImportDisabledError,
+  ChatImportNotFoundError,
+  ChatImportStateError,
+  ChatImportWorkspaceMismatchError,
   GenericError,
   MeilisearchError,
   ModelOauthError,
@@ -11,13 +15,10 @@ import {
   S3Error,
   SlackAnnouncementTooLongError,
   SlackApiError,
+  SlackBotMissingError,
   SlackExportPartLimitError,
   SlackExportPartTooLargeError,
   SlackExportUploadMissingError,
-  SlackImportDisabledError,
-  SlackImportNotFoundError,
-  SlackImportStateError,
-  SlackImportWorkspaceMismatchError,
   SlackOAuthHandoffInvalidError,
   SlackRateLimitedError,
   SlackTokenInvalidError,
@@ -60,6 +61,15 @@ import {
 import { RecentActivityEntry } from "@reintersect/effect/services/recentActivity";
 import { CodingRepositorySummarySchema } from "@reintersect/effect/types";
 import { Layer, Schema } from "effect";
+import {
+  DiscordAnnounceChannelGoneError,
+  DiscordAnnounceMissingAccessError,
+  DiscordInstallHandoffInvalidError,
+  DiscordJoinLinkOffError,
+  DiscordJoinNoDiscordAccountError,
+  DiscordJoinNotFoundError,
+  DiscordJoinNotOnListError,
+} from "#chatImport/discord/errors";
 import { ConnectRPC } from "#connect/rpc";
 import {
   BetterAuthError,
@@ -71,6 +81,7 @@ import {
   ModelError,
   PushEndpointUnsupportedError,
   UnauthorizedError,
+  UnpaidError,
 } from "#errors/index";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
 import {
@@ -97,6 +108,7 @@ import {
   NotWorkspaceOwner,
 } from "#workspaceDomains/errors";
 
+export * from "#chatImport/discord/errors";
 export * from "#connect/rpc";
 
 export class McpRPC extends RpcGroup.make(
@@ -805,11 +817,11 @@ export class DomainJoinRPC extends RpcGroup.make(
   }),
 ).middleware(AuthRpcMiddleware) {}
 
-const SlackImportIdSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64));
+const ChatImportIdSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64));
 
-export const SlackImportSourceSchema = Schema.Literal("oauth", "export");
+export const ChatImportSourceSchema = Schema.Literal("oauth", "export");
 
-export const SlackExportPartStatusSchema = Schema.Literal(
+export const ChatImportExportPartStatusSchema = Schema.Literal(
   "reserved",
   "uploaded",
   "inspecting",
@@ -827,12 +839,12 @@ export const SlackAnnouncementOutcomeSchema = Schema.Literal(
   "failed",
 );
 
-export const BeginSlackImportPayload = Schema.Struct({
-  source: SlackImportSourceSchema,
+export const BeginChatImportPayload = Schema.Struct({
+  source: ChatImportSourceSchema,
   returnTo: Schema.optional(Schema.String.pipe(Schema.maxLength(2048))),
 });
 
-export const BeginSlackImportSuccess = Schema.Struct({
+export const BeginChatImportSuccess = Schema.Struct({
   importId: Schema.String,
   authorizeUrl: Schema.NullOr(Schema.String),
 });
@@ -841,71 +853,88 @@ export const CompleteSlackOAuthPayload = Schema.Struct({
   handoff: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
 });
 
-export const SlackImportIdPayload = Schema.Struct({ importId: SlackImportIdSchema });
+export const ChatImportIdPayload = Schema.Struct({ importId: ChatImportIdSchema });
 
-export const SlackImportIdSuccess = Schema.Struct({ importId: Schema.String });
+export const ChatImportIdSuccess = Schema.Struct({ importId: Schema.String });
 
-export const ReserveSlackExportPartPayload = Schema.Struct({
-  importId: SlackImportIdSchema,
+export const ReserveChatImportExportPartPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
   fileName: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(255)),
   sizeBytes: Schema.Number.pipe(Schema.int(), Schema.positive()),
   partId: Schema.optional(Cuid2Schema),
 });
 
-export const ReserveSlackExportPartSuccess = Schema.Struct({
+export const ReserveChatImportExportPartSuccess = Schema.Struct({
   partId: Schema.String,
   uploadUrl: Schema.String,
   expiresAt: Schema.Date,
 });
 
-export const CompleteSlackExportPartPayload = Schema.Struct({
+export const CompleteChatImportExportPartPayload = Schema.Struct({
   partId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
 });
 
-export const CompleteSlackExportPartSuccess = Schema.Struct({
+export const CompleteChatImportExportPartSuccess = Schema.Struct({
   partId: Schema.String,
-  status: SlackExportPartStatusSchema,
+  status: ChatImportExportPartStatusSchema,
 });
 
-export const InviteSlackPeoplePayload = Schema.Struct({
-  importId: SlackImportIdSchema,
+export const ChatImportMemberMatchSchema = Schema.Struct({
+  personId: ChatImportIdSchema,
+  memberId: ChatImportIdSchema,
+});
+
+const ChatImportMemberMatchesSchema = Schema.optionalWith(
+  Schema.Array(ChatImportMemberMatchSchema).pipe(Schema.maxItems(500)),
+  { default: () => [] },
+);
+
+const DismissedSuggestionPersonIdsSchema = Schema.optionalWith(
+  Schema.Array(ChatImportIdSchema).pipe(Schema.maxItems(500)),
+  { default: () => [] },
+);
+
+export const InviteChatImportPeoplePayload = Schema.Struct({
+  importId: ChatImportIdSchema,
   personIds: Schema.Array(Schema.String).pipe(Schema.maxItems(500)),
+  memberMatches: ChatImportMemberMatchesSchema,
+  dismissedSuggestionPersonIds: DismissedSuggestionPersonIdsSchema,
 });
 
-export const InviteSlackPeopleSuccess = Schema.Struct({
+export const InviteChatImportPeopleSuccess = Schema.Struct({
   invited: Schema.Number,
   alreadyMembers: Schema.Number,
   failures: Schema.Array(Schema.Struct({ personId: Schema.String, reason: Schema.String })),
 });
 
-const SLACK_IMPORT_PARTNER_CHANNELS_MAX = 200;
+const CHAT_IMPORT_PARTNER_CHANNELS_MAX = 200;
 
-const SlackImportPartnerChannelIdsSchema = Schema.Array(Schema.String).pipe(
-  Schema.maxItems(SLACK_IMPORT_PARTNER_CHANNELS_MAX),
+const ChatImportPartnerChannelIdsSchema = Schema.Array(Schema.String).pipe(
+  Schema.maxItems(CHAT_IMPORT_PARTNER_CHANNELS_MAX),
 );
 
-export const ConfirmSlackImportPartnersPayload = Schema.Struct({
-  importId: SlackImportIdSchema,
-  connectChannelIds: SlackImportPartnerChannelIdsSchema,
+export const ConfirmChatImportPartnersPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
+  connectChannelIds: ChatImportPartnerChannelIdsSchema,
 });
 
-export const ConfirmSlackImportPartnersSuccess = Schema.Struct({ connected: Schema.Number });
+export const ConfirmChatImportPartnersSuccess = Schema.Struct({ connected: Schema.Number });
 
-export const AnnounceSlackImportPayload = Schema.Struct({
-  importId: SlackImportIdSchema,
+export const AnnounceChatImportPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
   channelIds: Schema.Array(Schema.String).pipe(Schema.maxItems(20)),
-  partnerChannelIds: SlackImportPartnerChannelIdsSchema,
+  partnerChannelIds: ChatImportPartnerChannelIdsSchema,
   text: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(4000)),
 });
 
-export const AnnounceSlackImportSuccess = Schema.Struct({
+export const AnnounceChatImportSuccess = Schema.Struct({
   results: Schema.Array(
     Schema.Struct({ channelId: Schema.String, outcome: SlackAnnouncementOutcomeSchema }),
   ),
 });
 
-export const ConfirmSlackImportOptionsPayload = Schema.Struct({
-  importId: SlackImportIdSchema,
+export const ConfirmChatImportOptionsPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
   windowDays: Schema.Literal(30, 90),
   includeBookmarks: Schema.Boolean,
   includePins: Schema.Boolean,
@@ -913,83 +942,162 @@ export const ConfirmSlackImportOptionsPayload = Schema.Struct({
   includeMemory: Schema.Boolean,
 });
 
-export const UpdateSlackImportRetentionPayload = Schema.Struct({
-  importId: SlackImportIdSchema,
+export const UpdateChatImportRetentionPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
   keepExport: Schema.Boolean,
 });
 
-const SLACK_IMPORT_ACCESS_ERRORS = [
-  SlackImportDisabledError,
-  SlackImportNotFoundError,
+const ReturnToSchema = Schema.String.pipe(Schema.maxLength(2048));
+
+export const BeginDiscordImportPayload = Schema.Struct({
+  source: ChatImportSourceSchema,
+  returnTo: Schema.optional(ReturnToSchema),
+});
+
+export const BeginDiscordImportSuccess = Schema.Struct({
+  importId: Schema.String,
+  installUrl: Schema.Option(Schema.String),
+});
+
+export const ReconnectDiscordImportPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
+  returnTo: Schema.optional(ReturnToSchema),
+});
+
+export const ReconnectDiscordImportSuccess = Schema.Struct({
+  importId: Schema.String,
+  installUrl: Schema.String,
+});
+
+export const CompleteDiscordInstallPayload = Schema.Struct({
+  handoff: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+});
+
+export const DiscordEmailInviteSchema = Schema.Struct({
+  personId: ChatImportIdSchema,
+  email: Schema.String.pipe(Schema.minLength(3), Schema.maxLength(320)),
+});
+
+export const ConfirmDiscordPeoplePayload = Schema.Struct({
+  importId: ChatImportIdSchema,
+  allowPersonIds: Schema.Array(ChatImportIdSchema).pipe(Schema.maxItems(10_000)),
+  emails: Schema.Array(DiscordEmailInviteSchema).pipe(Schema.maxItems(500)),
+  memberMatches: ChatImportMemberMatchesSchema,
+  dismissedSuggestionPersonIds: DismissedSuggestionPersonIdsSchema,
+});
+
+export const ConfirmDiscordPeopleSuccess = Schema.Struct({
+  allowed: Schema.Number,
+  invited: Schema.Number,
+  alreadyMembers: Schema.Number,
+  failures: Schema.Array(Schema.Struct({ personId: Schema.String, reason: Schema.String })),
+  joinUrl: Schema.String,
+});
+
+export const AnnounceDiscordImportPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
+  channelId: ChatImportIdSchema,
+  text: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(2000)),
+});
+
+export const AnnounceDiscordImportSuccess = Schema.Struct({
+  messageUrl: Schema.Option(Schema.String),
+});
+
+export const UpdateDiscordJoinLinkPayload = Schema.Struct({
+  importId: ChatImportIdSchema,
+  enabled: Schema.Boolean,
+});
+
+export const UpdateDiscordJoinLinkSuccess = Schema.Struct({
+  importId: Schema.String,
+  enabled: Schema.Boolean,
+  joinUrl: Schema.String,
+});
+
+export const AllowDiscordPeoplePayload = Schema.Struct({
+  importId: ChatImportIdSchema,
+  personIds: Schema.Array(ChatImportIdSchema).pipe(Schema.maxItems(10_000)),
+});
+
+export const AllowDiscordPeopleSuccess = Schema.Struct({
+  allowed: Schema.Number,
+  joinUrl: Schema.String,
+});
+
+const CHAT_IMPORT_ACCESS_ERRORS = [
+  ChatImportDisabledError,
+  ChatImportNotFoundError,
   UnauthorizedError,
   DbError,
 ] as const;
 
-export class SlackImportRPC extends RpcGroup.make(
-  Rpc.make("BeginSlackImport", {
-    payload: BeginSlackImportPayload,
-    success: BeginSlackImportSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+export class ChatImportRPC extends RpcGroup.make(
+  Rpc.make("BeginChatImport", {
+    payload: BeginChatImportPayload,
+    success: BeginChatImportSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
   }),
   Rpc.make("CompleteSlackOAuth", {
     payload: CompleteSlackOAuthPayload,
-    success: SlackImportIdSuccess,
+    success: ChatImportIdSuccess,
     error: Schema.Union(
-      ...SLACK_IMPORT_ACCESS_ERRORS,
+      ...CHAT_IMPORT_ACCESS_ERRORS,
       SlackOAuthHandoffInvalidError,
-      SlackImportWorkspaceMismatchError,
-      SlackImportStateError,
+      ChatImportWorkspaceMismatchError,
+      ChatImportStateError,
       GenericError,
     ),
   }),
-  Rpc.make("ReserveSlackExportPart", {
-    payload: ReserveSlackExportPartPayload,
-    success: ReserveSlackExportPartSuccess,
+  Rpc.make("ReserveChatImportExportPart", {
+    payload: ReserveChatImportExportPartPayload,
+    success: ReserveChatImportExportPartSuccess,
     error: Schema.Union(
-      ...SLACK_IMPORT_ACCESS_ERRORS,
-      SlackImportStateError,
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      ChatImportStateError,
       SlackExportPartTooLargeError,
       SlackExportPartLimitError,
       GenericError,
     ),
   }),
-  Rpc.make("CompleteSlackExportPart", {
-    payload: CompleteSlackExportPartPayload,
-    success: CompleteSlackExportPartSuccess,
+  Rpc.make("CompleteChatImportExportPart", {
+    payload: CompleteChatImportExportPartPayload,
+    success: CompleteChatImportExportPartSuccess,
     error: Schema.Union(
-      ...SLACK_IMPORT_ACCESS_ERRORS,
-      SlackImportStateError,
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      ChatImportStateError,
       SlackExportUploadMissingError,
       GenericError,
     ),
   }),
-  Rpc.make("RetrySlackCircleProposal", {
-    payload: SlackImportIdPayload,
-    success: SlackImportIdSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  Rpc.make("RetryChatImportCircleProposal", {
+    payload: ChatImportIdPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
   }),
-  Rpc.make("InviteSlackPeople", {
-    payload: InviteSlackPeoplePayload,
-    success: InviteSlackPeopleSuccess,
+  Rpc.make("InviteChatImportPeople", {
+    payload: InviteChatImportPeoplePayload,
+    success: InviteChatImportPeopleSuccess,
     error: Schema.Union(
-      ...SLACK_IMPORT_ACCESS_ERRORS,
-      SlackImportStateError,
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      ChatImportStateError,
       BetterAuthError,
       GenericError,
     ),
   }),
-  Rpc.make("ConfirmSlackImportPartners", {
-    payload: ConfirmSlackImportPartnersPayload,
-    success: ConfirmSlackImportPartnersSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError),
+  Rpc.make("ConfirmChatImportPartners", {
+    payload: ConfirmChatImportPartnersPayload,
+    success: ConfirmChatImportPartnersSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError),
   }),
-  Rpc.make("AnnounceSlackImport", {
-    payload: AnnounceSlackImportPayload,
-    success: AnnounceSlackImportSuccess,
+  Rpc.make("AnnounceChatImport", {
+    payload: AnnounceChatImportPayload,
+    success: AnnounceChatImportSuccess,
     error: Schema.Union(
-      ...SLACK_IMPORT_ACCESS_ERRORS,
-      SlackImportStateError,
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      ChatImportStateError,
       SlackAnnouncementTooLongError,
+      SlackBotMissingError,
       SlackApiError,
       SlackRateLimitedError,
       SlackTokenInvalidError,
@@ -997,32 +1105,165 @@ export class SlackImportRPC extends RpcGroup.make(
       GenericError,
     ),
   }),
-  Rpc.make("ConfirmSlackImportOptions", {
-    payload: ConfirmSlackImportOptionsPayload,
-    success: SlackImportIdSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  Rpc.make("ConfirmChatImportOptions", {
+    payload: ConfirmChatImportOptionsPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
   }),
-  Rpc.make("RetrySlackImport", {
-    payload: SlackImportIdPayload,
-    success: SlackImportIdSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  Rpc.make("RetryChatImport", {
+    payload: ChatImportIdPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
   }),
-  Rpc.make("CancelSlackImport", {
-    payload: SlackImportIdPayload,
-    success: SlackImportIdSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  Rpc.make("CancelChatImport", {
+    payload: ChatImportIdPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
   }),
-  Rpc.make("DismissSlackImport", {
-    payload: SlackImportIdPayload,
-    success: SlackImportIdSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  Rpc.make("DismissChatImport", {
+    payload: ChatImportIdPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
   }),
-  Rpc.make("UpdateSlackImportRetention", {
-    payload: UpdateSlackImportRetentionPayload,
-    success: SlackImportIdSuccess,
-    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError),
+  Rpc.make("UpdateChatImportRetention", {
+    payload: UpdateChatImportRetentionPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError),
+  }),
+  Rpc.make("BeginDiscordImport", {
+    payload: BeginDiscordImportPayload,
+    success: BeginDiscordImportSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
+  }),
+  Rpc.make("ReconnectDiscordImport", {
+    payload: ReconnectDiscordImportPayload,
+    success: ReconnectDiscordImportSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError, GenericError),
+  }),
+  Rpc.make("CompleteDiscordInstall", {
+    payload: CompleteDiscordInstallPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      DiscordInstallHandoffInvalidError,
+      ChatImportStateError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("ConfirmDiscordPeople", {
+    payload: ConfirmDiscordPeoplePayload,
+    success: ConfirmDiscordPeopleSuccess,
+    error: Schema.Union(
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      ChatImportStateError,
+      BetterAuthError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("AnnounceDiscordImport", {
+    payload: AnnounceDiscordImportPayload,
+    success: AnnounceDiscordImportSuccess,
+    error: Schema.Union(
+      ...CHAT_IMPORT_ACCESS_ERRORS,
+      ChatImportStateError,
+      DiscordAnnounceMissingAccessError,
+      DiscordAnnounceChannelGoneError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("SkipDiscordAnnouncement", {
+    payload: ChatImportIdPayload,
+    success: ChatImportIdSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError),
+  }),
+  Rpc.make("UpdateDiscordJoinLink", {
+    payload: UpdateDiscordJoinLinkPayload,
+    success: UpdateDiscordJoinLinkSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError),
+  }),
+  Rpc.make("AllowDiscordPeople", {
+    payload: AllowDiscordPeoplePayload,
+    success: AllowDiscordPeopleSuccess,
+    error: Schema.Union(...CHAT_IMPORT_ACCESS_ERRORS, ChatImportStateError),
   }),
 ).middleware(PaidRpcMiddleware) {}
+
+const DiscordJoinTokenPayload = Schema.Struct({
+  token: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
+});
+
+export const DiscordJoinInfoSchema = Schema.Struct({
+  active: Schema.Boolean,
+  workspace: Schema.Struct({ name: Schema.String, logoUrl: Schema.Option(Schema.String) }),
+  server: Schema.Struct({ name: Schema.String, iconUrl: Schema.Option(Schema.String) }),
+  admin: Schema.Struct({ name: Schema.String, imageUrl: Schema.Option(Schema.String) }),
+});
+
+export const DiscordJoinCircleSchema = Schema.Struct({ name: Schema.String, emoji: Schema.String });
+
+const DiscordJoinWorkspaceFields = {
+  organizationId: Schema.String,
+  slug: Schema.NullOr(Schema.String),
+};
+
+const DiscordJoinMatchFields = {
+  person: Schema.Struct({
+    displayName: Schema.String,
+    avatarUrl: Schema.Option(Schema.String),
+  }),
+  messageCount: Schema.Number,
+  circles: Schema.Array(DiscordJoinCircleSchema),
+};
+
+export const DiscordJoinPreviewSchema = Schema.Union(
+  Schema.TaggedStruct("noDiscordAccount", {}),
+  Schema.TaggedStruct("notOnList", { adminName: Schema.String }),
+  Schema.TaggedStruct("alreadyMember", DiscordJoinWorkspaceFields),
+  Schema.TaggedStruct("linkOff", {}),
+  Schema.TaggedStruct("match", DiscordJoinMatchFields),
+  Schema.TaggedStruct("memberMatch", { ...DiscordJoinMatchFields, ...DiscordJoinWorkspaceFields }),
+  Schema.TaggedStruct("memberNoDiscord", DiscordJoinWorkspaceFields),
+);
+
+export const StartDiscordJoinSuccess = Schema.Struct({ intent: Schema.String });
+
+export const ClaimDiscordJoinSuccess = Schema.Struct({
+  organizationId: Schema.String,
+  slug: Schema.NullOr(Schema.String),
+});
+
+export class ChatImportJoinRPC extends RpcGroup.make(
+  Rpc.make("GetDiscordJoin", {
+    payload: DiscordJoinTokenPayload,
+    success: DiscordJoinInfoSchema,
+    error: Schema.Union(DiscordJoinNotFoundError, DbError),
+  }),
+  Rpc.make("StartDiscordJoin", {
+    payload: DiscordJoinTokenPayload,
+    success: StartDiscordJoinSuccess,
+    error: Schema.Union(DiscordJoinNotFoundError, DiscordJoinLinkOffError, GenericError, DbError),
+  }),
+  Rpc.make("GetDiscordJoinPreview", {
+    payload: DiscordJoinTokenPayload,
+    success: DiscordJoinPreviewSchema,
+    error: Schema.Union(DiscordJoinNotFoundError, DbError),
+  }).middleware(AuthRpcMiddleware),
+  Rpc.make("ClaimDiscordJoin", {
+    payload: DiscordJoinTokenPayload,
+    success: ClaimDiscordJoinSuccess,
+    error: Schema.Union(
+      DiscordJoinNotFoundError,
+      DiscordJoinLinkOffError,
+      DiscordJoinNoDiscordAccountError,
+      DiscordJoinNotOnListError,
+      UnpaidError,
+      BetterAuthError,
+      InviteError,
+      GenericError,
+      DbError,
+    ),
+  }).middleware(AuthRpcMiddleware),
+) {}
 
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
@@ -1124,9 +1365,15 @@ const ConnectHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
-const SlackImportHttpProtocol = RpcServer.layerHttpRouter({
-  path: "/rpc/slack-import",
-  group: SlackImportRPC,
+const ChatImportHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/chat-import",
+  group: ChatImportRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const ChatImportJoinHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/chat-import-join",
+  group: ChatImportJoinRPC,
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
@@ -1146,6 +1393,7 @@ export const AllRPCs = Layer.mergeAll(
   WorkspaceDomainHttpProtocol,
   DomainJoinHttpProtocol,
   McpHttpProtocol,
-  SlackImportHttpProtocol,
+  ChatImportHttpProtocol,
+  ChatImportJoinHttpProtocol,
   ConnectHttpProtocol,
 );

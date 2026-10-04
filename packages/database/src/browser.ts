@@ -15,6 +15,11 @@ import type {
 } from "./agentTranscript";
 import type { LinkArtifactData } from "./artifacts";
 import type {
+  ChatArchiveReactionsPayload,
+  SlackDetectedIntegrationsPayload,
+  SlackEmojiManifestPayload,
+} from "./chatImport";
+import type {
   ConnectBurstStatePayload,
   ConnectCallMirrorPeoplePayload,
   ConnectSlackEventPayload,
@@ -25,11 +30,6 @@ import type {
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 import type { ReactionAnchor as ReactionAnchorPayload } from "./reactionAnchor";
-import type {
-  SlackArchiveReactionsPayload,
-  SlackDetectedIntegrationsPayload,
-  SlackEmojiManifestPayload,
-} from "./slackImport";
 
 declare global {
   namespace PrismaJson {
@@ -51,7 +51,7 @@ declare global {
     type CallDebrief = CallDebriefPayload;
     type EmojiColourMap = EmojiColourMapPayload;
     type ReactionAnchor = ReactionAnchorPayload;
-    type SlackArchiveReactions = SlackArchiveReactionsPayload;
+    type ChatArchiveReactions = ChatArchiveReactionsPayload;
     type SlackEmojiManifest = SlackEmojiManifestPayload;
     type SlackDetectedIntegrations = SlackDetectedIntegrationsPayload;
     type ConnectBurstState = ConnectBurstStatePayload;
@@ -137,6 +137,13 @@ export type {
 export type { AgentTaskCompletedPayload } from "./agentTasks";
 export type { AgentConversationTodo, AgentConversationTodosPayload } from "./agentTodos";
 export type {
+  ChatArchiveReaction,
+  ChatArchiveReactionsPayload,
+  SlackDetectedIntegration,
+  SlackDetectedIntegrationsPayload,
+  SlackEmojiManifestPayload,
+} from "./chatImport";
+export type {
   ConnectBurstStatePayload,
   ConnectCallMirrorPeoplePayload,
   ConnectCallMirrorPerson,
@@ -152,13 +159,6 @@ export type {
   WorkspaceLinearIntegrationState,
 } from "./integrations";
 export type { ReactionAnchor } from "./reactionAnchor";
-export type {
-  SlackArchiveReaction,
-  SlackArchiveReactionsPayload,
-  SlackDetectedIntegration,
-  SlackDetectedIntegrationsPayload,
-  SlackEmojiManifestPayload,
-} from "./slackImport";
 export {
   AgentCodingCommandMode,
   AgentCodingCommandState,

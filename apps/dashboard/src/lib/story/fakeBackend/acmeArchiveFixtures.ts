@@ -1,8 +1,8 @@
-import type { ArchiveMessage } from "$lib/components/slackArchive/archiveGrouping";
+import type { ArchiveMessage } from "$lib/components/chatArchive/archiveGrouping";
 import type { SlackWorkspaceSeed } from "./types";
 import { Array } from "effect";
-import { storyFile, storyMessage } from "$lib/components/slackArchive/archiveStoryFixtures";
-import { DAY_MS, personRows, STORY_NOW, slackChannelIdFor } from "./slackRows";
+import { storyFile, storyMessage } from "$lib/components/chatArchive/archiveStoryFixtures";
+import { DAY_MS, personRows, STORY_NOW, sourceChannelIdFor } from "./slackRows";
 
 const MINUTE_MS = 60_000;
 
@@ -48,9 +48,9 @@ const FALLBACK_LINES = [
 const DETAILED_GROUPS = ["general", "engineering", "incidents", "design"];
 
 const REACTIONS = [
-  { name: "tada", unicode: "🎉", count: 4, slackUserIds: ["UMAYA", "UOMAR", "UPRIYA", "UAIKO"] },
-  { name: "eyes", unicode: "👀", count: 2, slackUserIds: ["UJONAS", "UKWAME"] },
-  { name: "shipit", unicode: null, count: 3, slackUserIds: ["UPRIYA", "UDIEGO", "UKWAME"] },
+  { name: "tada", unicode: "🎉", count: 4, sourceUserIds: ["UMAYA", "UOMAR", "UPRIYA", "UAIKO"] },
+  { name: "eyes", unicode: "👀", count: 2, sourceUserIds: ["UJONAS", "UKWAME"] },
+  { name: "shipit", unicode: null, count: 3, sourceUserIds: ["UPRIYA", "UDIEGO", "UKWAME"] },
 ];
 
 export const acmeArchive = (seed: SlackWorkspaceSeed): ReadonlyArray<ArchiveMessage> => {
@@ -63,7 +63,7 @@ export const acmeArchive = (seed: SlackWorkspaceSeed): ReadonlyArray<ArchiveMess
     const lines = LINES[group] ?? FALLBACK_LINES;
     const count = Math.min(channel.messages, detailed ? 9 : 3);
     const slackChannel = {
-      slackChannelId: slackChannelIdFor(channel.name),
+      sourceChannelId: sourceChannelIdFor(channel.name),
       name: channel.name,
     };
 
@@ -84,12 +84,12 @@ export const acmeArchive = (seed: SlackWorkspaceSeed): ReadonlyArray<ArchiveMess
             reactions: index % 3 === 0 ? [REACTIONS[index % REACTIONS.length]] : [],
             files:
               detailed && index % 5 === 2
-                ? [storyFile({ id: `${id}file`, messageId: id, slackFileId: `F${id}` })]
+                ? [storyFile({ id: `${id}file`, messageId: id, sourceFileId: `F${id}` })]
                 : [],
             ...(threaded
               ? {
                   kind: "threadParent" as const,
-                  threadTs: `${createdAt / 1000}.000100`,
+                  sourceThreadId: `${createdAt / 1000}.000100`,
                   replyCount: 2,
                   latestReplyAt: createdAt + 12 * MINUTE_MS,
                 }
@@ -108,7 +108,7 @@ export const acmeArchive = (seed: SlackWorkspaceSeed): ReadonlyArray<ArchiveMess
               createdAt: createdAt + (reply + 1) * 6 * MINUTE_MS,
               author: authors[(channelIndex + reply + 1) % authors.length],
               channel: slackChannel,
-              overrides: { kind: "threadReply", threadTs: message.threadTs },
+              overrides: { kind: "threadReply", sourceThreadId: message.sourceThreadId },
             }),
           ),
         ];

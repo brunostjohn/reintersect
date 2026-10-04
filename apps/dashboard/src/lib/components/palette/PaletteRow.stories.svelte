@@ -37,6 +37,7 @@
     STORY_EXTERNAL_POST,
     STORY_EXTERNAL_REPLY,
     STORY_IMAGE_FILE,
+    STORY_IMPORTED_MESSAGE,
     STORY_LINK,
     STORY_MEANING_CALL_TURN,
     STORY_MEMBER,
@@ -45,11 +46,10 @@
     STORY_PDF_FILE,
     STORY_PLAIN_LINK,
     STORY_POST,
-    STORY_PROMOTED_SLACK_MESSAGE,
+    STORY_PROMOTED_IMPORTED_MESSAGE,
     STORY_REPLY,
     STORY_SETTINGS_ACTION,
     STORY_SHEET_MATCH_FILE,
-    STORY_SLACK_MESSAGE,
     STORY_UNPLACED_CALL,
   } from "./storyFixtures";
 
@@ -128,13 +128,13 @@
 
 <Story asChild name="Slack message">
   <PaletteRowStoryFrame>
-    <PaletteResultRow result={STORY_SLACK_MESSAGE} {onSelect} />
+    <PaletteResultRow result={STORY_IMPORTED_MESSAGE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 
 <Story asChild name="Slack thread opened as a conversation">
   <PaletteRowStoryFrame>
-    <PaletteResultRow result={STORY_PROMOTED_SLACK_MESSAGE} {onSelect} />
+    <PaletteResultRow result={STORY_PROMOTED_IMPORTED_MESSAGE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

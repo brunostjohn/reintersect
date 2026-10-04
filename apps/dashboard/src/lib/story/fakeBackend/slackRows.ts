@@ -1,19 +1,19 @@
 import type {
-  SlackImportChannelRow,
-  SlackImportExportPartRow,
-  SlackImportPersonRow,
-} from "$lib/components/slackImport/types";
+  ChatImportChannelRow,
+  ChatImportExportPartRow,
+  ChatImportPersonRow,
+} from "$lib/components/chatImport/types";
 import type {
+  ChatImportFields,
   SlackGroupFields,
-  SlackImportFields,
   SlackWorkspaceSeed,
   WorkspaceChannelSeed,
   WorkspaceGroupSeed,
   WorkspacePersonSeed,
 } from "./types";
 import { Array, identity, Option } from "effect";
-import { storyPerson } from "$lib/components/slackImport/people/peopleStoryFixtures";
-import { storyImportRow } from "$lib/components/slackImport/story/slackStoryFixtures";
+import { storyPerson } from "$lib/components/chatImport/people/peopleStoryFixtures";
+import { storyImportRow } from "$lib/components/chatImport/story/slackStoryFixtures";
 
 export const STORY_ORG_ID = "corgacme000000000000001";
 export const STORY_MEMBER_ID = "cmembermaya0000000000001";
@@ -35,12 +35,12 @@ export class IdSource {
 export const channelIdFor = (importId: string, name: string) =>
   `ch${importId.slice(-6)}${name.replace(/[^a-z0-9]/g, "").slice(0, 16)}`;
 
-export const slackChannelIdFor = (name: string) =>
+export const sourceChannelIdFor = (name: string) =>
   `C${name.replace(/[^a-z0-9]/g, "").toUpperCase()}`;
 
 export const personIdFor = (key: string) => `cperson${key.replace(/[^a-z0-9]/g, "")}`;
 
-export const newImportFields = (id: string, source: "oauth" | "export"): SlackImportFields => {
+export const newImportFields = (id: string, source: "oauth" | "export"): ChatImportFields => {
   const {
     groups: _groups,
     channels: _channels,
@@ -57,12 +57,13 @@ export const newImportFields = (id: string, source: "oauth" | "export"): SlackIm
     createdByMemberId: STORY_MEMBER_ID,
     source,
     wizardStep: "connect",
-    slackTeamId: null,
-    slackTeamName: null,
-    slackTeamDomain: null,
-    slackEmailDomain: null,
-    slackTeamIconUrl: null,
+    sourceWorkspaceId: null,
+    sourceWorkspaceName: null,
+    sourceWorkspaceDomain: null,
+    sourceEmailDomain: null,
+    sourceWorkspaceIconUrl: null,
     connectedAt: null,
+    slackBotConnected: false,
     circlesConfirmedAt: null,
     peopleConfirmedAt: null,
     snapshotStatus: "idle",
@@ -80,7 +81,7 @@ export const newImportFields = (id: string, source: "oauth" | "export"): SlackIm
   };
 };
 
-export const slackUserIdFor = (key: string) => `U${key.toUpperCase()}`;
+export const sourceUserIdFor = (key: string) => `U${key.toUpperCase()}`;
 
 type LateEvidence = "inactive" | "feed" | "none";
 
@@ -122,7 +123,7 @@ const memberIds = ({ seed, circle, humans }: ChannelRowOptions) =>
     Array.get(humans, (circle * 3 + index) % humans.length),
   );
 
-const channelRow = (options: ChannelRowOptions): SlackImportChannelRow => {
+const channelRow = (options: ChannelRowOptions): ChatImportChannelRow => {
   const { importId, seed, position } = options;
   const late = lateEvidence(seed, position);
   const feed = late === "feed" || seed.skipReason === "botFeed";
@@ -132,17 +133,22 @@ const channelRow = (options: ChannelRowOptions): SlackImportChannelRow => {
   return {
     id: channelIdFor(importId, seed.name),
     importId,
-    slackChannelId: slackChannelIdFor(seed.name),
+    sourceChannelId: sourceChannelIdFor(seed.name),
+    kind: "text",
     name: seed.name,
     topic: seed.topic,
     purpose: seed.purpose,
     memberCount: seed.memberCount,
-    memberSlackIds: memberIds(options),
+    memberSourceIds: memberIds(options),
     membersUnknown: false,
     isArchived: seed.isArchived,
     isPrivate: seed.isPrivate,
     isGeneral: seed.isGeneral,
-    slackCreatedAt: STORY_NOW - 400 * DAY_MS,
+    sourceCreatedAt: STORY_NOW - 400 * DAY_MS,
+    categoryName: null,
+    sourceParentId: null,
+    postCount: null,
+    historyCrawledAt: null,
     activeDaysInWindow: null,
     newestMessageAt: active ? STORY_NOW - (seed.name.length % 5) * DAY_MS : null,
     recentMessageCount: active ? seed.messages : 0,
@@ -156,7 +162,7 @@ const channelRow = (options: ChannelRowOptions): SlackImportChannelRow => {
     skipReason: null,
     proposedReason: null,
     groupId: null,
-    pinnedMessageTs: [],
+    pinnedMessageIds: [],
     messagesImported: 0,
     foldedPostId: null,
     foldSkipReason: null,
@@ -170,7 +176,7 @@ const channelRow = (options: ChannelRowOptions): SlackImportChannelRow => {
 
 export const channelRows = (importId: string, seed: SlackWorkspaceSeed) => {
   const humans = Array.filterMap(seed.people, ({ key, isBot }) =>
-    isBot ? Option.none() : Option.some(slackUserIdFor(key)),
+    isBot ? Option.none() : Option.some(sourceUserIdFor(key)),
   );
   const circleOf = (group: string | null) =>
     Option.getOrElse(
@@ -183,14 +189,14 @@ export const channelRows = (importId: string, seed: SlackWorkspaceSeed) => {
   );
 };
 
-const personRow = (importId: string, seed: WorkspacePersonSeed): SlackImportPersonRow => ({
+const personRow = (importId: string, seed: WorkspacePersonSeed): ChatImportPersonRow => ({
   ...storyPerson({
     id: personIdFor(seed.key),
     displayName: seed.displayName,
     email: seed.email,
   }),
   importId,
-  slackUserId: slackUserIdFor(seed.key),
+  sourceUserId: sourceUserIdFor(seed.key),
   realName: seed.realName,
   title: seed.title,
   isAdmin: seed.isAdmin,
@@ -209,7 +215,7 @@ export const personRows = (importId: string, seed: SlackWorkspaceSeed) =>
 export const sharedTeamRows = (importId: string, seed: SlackWorkspaceSeed) =>
   Array.map(seed.sharedTeams, ({ teamId, name, iconUrl }) => ({
     importId,
-    slackTeamId: teamId,
+    sourceWorkspaceId: teamId,
     name,
     iconUrl,
     createdAt: STORY_NOW,
@@ -253,7 +259,7 @@ export const exportPartRow = ({
   fileName,
   sizeBytes,
   createdAt,
-}: ExportPartOptions): SlackImportExportPartRow => ({
+}: ExportPartOptions): ChatImportExportPartRow => ({
   id,
   importId,
   uploadedByMemberId: STORY_MEMBER_ID,
@@ -262,7 +268,7 @@ export const exportPartRow = ({
   sizeBytes,
   status: "reserved",
   failureCode: null,
-  slackTeamId: null,
+  sourceWorkspaceId: null,
   channelCount: null,
   dayFileCount: null,
   newestMessageAt: null,

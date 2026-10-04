@@ -84,7 +84,7 @@
   const view = (queryName: string | undefined) => {
     if (state === "loading") return { current: undefined, details: UNKNOWN };
     if (state === "error") return { current: undefined, details: ERRORED };
-    if (queryName === "slackImports.latest") return { current: importRow, details: COMPLETE };
+    if (queryName === "chatImports.latest") return { current: importRow, details: COMPLETE };
     if (queryName === "circles.meMember") return { current: membership, details: COMPLETE };
     if (queryName === "connect.forCircle") return { current: connectionFor(), details: COMPLETE };
 

@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   },
   capture: vi.fn(),
   goto: vi.fn(() => Promise.resolve()),
-  slackFlag: { value: true, resolved: true },
+  flags: {
+    "slack-import": { value: true, resolved: true },
+    "discord-import": { value: false, resolved: true },
+  } as Record<string, { value: boolean; resolved: boolean }>,
 }));
 
 const pageState = $state({ url: new URL("https://app.reintersect.com/onboarding/you") });
@@ -37,12 +40,12 @@ vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 vi.mock("$lib/components/authGuard/context", () => ({ useAuthContext: () => mocks.auth }));
 
 vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
-  useFeatureFlag: () => ({
+  useFeatureFlag: (name: () => string) => ({
     get flagValue() {
-      return mocks.slackFlag.value;
+      return mocks.flags[name()]?.value;
     },
     get flagResolved() {
-      return mocks.slackFlag.resolved;
+      return mocks.flags[name()]?.resolved;
     },
   }),
 }));
@@ -61,6 +64,8 @@ interface StateOptions {
   usesPublicEmailDomain?: boolean;
   slackFlag?: boolean;
   slackFlagResolved?: boolean;
+  discordFlag?: boolean;
+  discordFlagResolved?: boolean;
 }
 
 const createState = ({
@@ -72,12 +77,14 @@ const createState = ({
   usesPublicEmailDomain = false,
   slackFlag = true,
   slackFlagResolved = true,
+  discordFlag = false,
+  discordFlagResolved = true,
 }: StateOptions) => {
   landOn(pathname);
   mocks.auth.memberId = memberId;
   mocks.auth.usesPublicEmailDomain = usesPublicEmailDomain;
-  mocks.slackFlag.value = slackFlag;
-  mocks.slackFlag.resolved = slackFlagResolved;
+  mocks.flags["slack-import"] = { value: slackFlag, resolved: slackFlagResolved };
+  mocks.flags["discord-import"] = { value: discordFlag, resolved: discordFlagResolved };
 
   let state: OnboardingFlowState | undefined;
   const cleanup = $effect.root(() => {
@@ -122,7 +129,7 @@ describe("OnboardingFlowState", () => {
     expect(state.steps.map((step) => step.slug)).toEqual([
       "you",
       "workspace",
-      "slack",
+      "import",
       "team",
       "plan",
       "tools",
@@ -165,6 +172,8 @@ describe("OnboardingFlowState", () => {
     { pathname: "/onboarding/domain" },
     { pathname: "/onboarding/domain", slackFlag: false },
     { pathname: "/onboarding/slack", usesPublicEmailDomain: true },
+    { pathname: "/onboarding/slack?from=settings" },
+    { pathname: "/onboarding/import?from=settings", discordFlag: true },
     { pathname: "/onboarding/team", usesPublicEmailDomain: true, slackFlag: false },
     { pathname: "/onboarding/plan", role: "member" },
     { pathname: "/onboarding/plan", sync: false },
@@ -183,6 +192,14 @@ describe("OnboardingFlowState", () => {
   it.each([
     { pathname: "/onboarding/team", previous: "/onboarding/slack" },
     { pathname: "/onboarding/slack", previous: "/onboarding/domain" },
+    { pathname: "/onboarding/team", discordFlag: true, previous: "/onboarding/import" },
+    { pathname: "/onboarding/import", discordFlag: true, previous: "/onboarding/domain" },
+    { pathname: "/onboarding/slack", discordFlag: true, previous: "/onboarding/import" },
+    {
+      pathname: "/onboarding/discord?from=settings",
+      discordFlag: true,
+      previous: "/onboarding/import?from=settings",
+    },
     { pathname: "/onboarding/team", slackFlag: false, previous: "/onboarding/domain" },
     { pathname: "/onboarding/team", usesPublicEmailDomain: true, previous: "/onboarding/slack" },
     { pathname: "/onboarding/tools", usesPublicEmailDomain: true, previous: "/onboarding/plan" },
@@ -558,7 +575,7 @@ describe("OnboardingFlowState", () => {
   it("drops the team step once the Slack import invited people", () => {
     const { cleanup, state } = createState({ pathname: "/onboarding/slack" });
 
-    state.syncSlackImport({ invitedCount: 3 });
+    state.syncChatImport({ invitedCount: 3 });
     flushSync();
 
     expect(state.steps.map((step) => step.slug)).not.toContain("team");
@@ -572,7 +589,7 @@ describe("OnboardingFlowState", () => {
   it("walks an owner off the team step once the Slack import invited people", () => {
     const { cleanup, state } = createState({ pathname: "/onboarding/team" });
 
-    state.syncSlackImport({ invitedCount: 1 });
+    state.syncChatImport({ invitedCount: 1 });
     flushSync();
 
     expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/plan");
@@ -582,7 +599,7 @@ describe("OnboardingFlowState", () => {
   it("keeps the team step when the Slack step is off", () => {
     const { cleanup, state } = createState({ pathname: "/onboarding/team", slackFlag: false });
 
-    state.syncSlackImport({ invitedCount: 4 });
+    state.syncChatImport({ invitedCount: 4 });
     flushSync();
 
     expect(Option.isNone(state.redirectTarget)).toBe(true);
@@ -612,6 +629,122 @@ describe("OnboardingFlowState", () => {
 
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/settings/workspace?tab=slack");
     expect(sessionStorage.getItem(ONBOARDING_FINISH_PATH_STORAGE_KEY)).toBeNull();
+    cleanup();
+  });
+
+  it("points the import step at the picker when both imports are on", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/domain", discordFlag: true });
+
+    state.continue();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/import");
+    cleanup();
+  });
+
+  it("goes straight to the Discord wizard when only the Discord import is on", () => {
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/domain",
+      slackFlag: false,
+      discordFlag: true,
+    });
+
+    state.continue();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/discord");
+    cleanup();
+  });
+
+  it.each(["/onboarding/import", "/onboarding/slack", "/onboarding/discord"])(
+    "places %s on the import step when both imports are on",
+    (pathname) => {
+      const { cleanup, state } = createState({ pathname, discordFlag: true });
+
+      expect(Option.getOrNull(state.current)?.slug).toBe("import");
+      expect(state.index).toBe(3);
+      expect(Option.isNone(state.redirectTarget)).toBe(true);
+      cleanup();
+    },
+  );
+
+  it("reports the import step once across the picker and the wizard", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/import", discordFlag: true });
+
+    state.viewed();
+    landOn("/onboarding/slack");
+    state.viewed();
+
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_step_viewed", {
+      step: "import",
+      flow: "owner",
+      step_index: 3,
+    });
+    cleanup();
+  });
+
+  it("sends the picker straight to the only wizard and keeps where it was opened from", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/import?from=settings" });
+
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/slack?from=settings");
+    cleanup();
+  });
+
+  it("walks a Slack link onto the Discord wizard while only the Discord import is on", () => {
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/slack",
+      slackFlag: false,
+      discordFlag: true,
+    });
+
+    expect(Option.isNone(state.current)).toBe(true);
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/discord");
+    cleanup();
+  });
+
+  it("walks the picker on to the team step while neither import is on", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/import", slackFlag: false });
+
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/team");
+    cleanup();
+  });
+
+  it("keeps the step before the import closed until the Discord flag wait ends", () => {
+    vi.useFakeTimers();
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/domain",
+      discordFlagResolved: false,
+    });
+
+    expect(state.canAdvance).toBe(false);
+
+    vi.advanceTimersByTime(1500);
+    flushSync();
+
+    expect(state.canAdvance).toBe(true);
+    cleanup();
+  });
+
+  it("drops the team step once the Discord import invited people", () => {
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/discord",
+      slackFlag: false,
+      discordFlag: true,
+    });
+
+    state.syncChatImport({ invitedCount: 2 });
+    flushSync();
+
+    state.continue();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/plan");
+    cleanup();
+  });
+
+  it("exposes the imports that are on", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/import", discordFlag: true });
+
+    expect(state.importProviders).toEqual(["slack", "discord"]);
+    expect(state.includeSlack).toBe(true);
+    expect(state.includeDiscord).toBe(true);
     cleanup();
   });
 });

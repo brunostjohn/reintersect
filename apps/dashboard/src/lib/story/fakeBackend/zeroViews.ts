@@ -1,5 +1,5 @@
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
-import type { ArchiveMessage } from "$lib/components/slackArchive/archiveGrouping";
+import type { ArchiveMessage } from "$lib/components/chatArchive/archiveGrouping";
 import type { FlowWorld } from "./world.svelte";
 import { Array, Option, Predicate } from "effect";
 import { COMPLETE } from "$lib/components/agents/storyZero";
@@ -38,12 +38,12 @@ const archiveChannels = (world: FlowWorld, args: unknown) =>
 const archiveMessages = (world: FlowWorld, args: unknown): ReadonlyArray<ArchiveMessage> => {
   const channels = archiveChannels(world, args);
   const teamId = Option.getOrElse(circleTeamId(world, args), () => "");
-  const wanted = field(args, "slackChannelIds");
+  const wanted = field(args, "sourceChannelIds");
   const selected = Array.isArray(wanted) && wanted.length > 0 ? wanted : undefined;
 
   return Array.filterMap(world.slack.archive, (message) =>
-    Array.some(channels, (channel) => channel.slackChannelId === message.slackChannelId) &&
-    (selected === undefined || selected.includes(message.slackChannelId))
+    Array.some(channels, (channel) => channel.sourceChannelId === message.sourceChannelId) &&
+    (selected === undefined || selected.includes(message.sourceChannelId))
       ? Option.some({ ...message, teamId })
       : Option.none(),
   );
@@ -77,36 +77,37 @@ const archiveStamp = (world: FlowWorld) =>
     ...Array.map(world.slack.circles, (circle) => circle.id),
   ].join("|");
 
-const MEMOIZED = ["slackArchive.", "circles."];
+const MEMOIZED = ["chatArchive.", "circles."];
 
 const viewFor = (world: FlowWorld) => (queryName: string | undefined, args: unknown) => {
   const { slack, onboarding } = world;
 
   switch (queryName) {
-    case "slackImports.current":
+    case "chatImports.current":
       return view(slack.current ?? undefined);
-    case "slackImports.people":
+    case "chatImports.people":
       return view(slack.visiblePeople);
-    case "slackArchive.circleChannels":
+    case "chatArchive.circleChannels":
       return view(archiveChannels(world, args));
-    case "slackArchive.feed":
+    case "chatArchive.feed":
       return view(topLevel(world, args));
-    case "slackArchive.messageById":
+    case "chatArchive.messageById":
       return view(
         Array.findFirst(
           archiveMessages(world, args),
           (message) => message.id === text(args, "id"),
         ).pipe(Option.getOrUndefined),
       );
-    case "slackArchive.thread":
+    case "chatArchive.thread":
       return view(
         Array.filter(
           archiveMessages(world, args),
           (message) =>
-            REPLY_KINDS.includes(message.kind) && message.threadTs === text(args, "threadTs"),
+            REPLY_KINDS.includes(message.kind) &&
+            message.sourceThreadId === text(args, "sourceThreadId"),
         ),
       );
-    case "slackArchive.firstAtOrAfter":
+    case "chatArchive.firstAtOrAfter":
       return view(
         Array.findFirst(
           topLevel(world, args),

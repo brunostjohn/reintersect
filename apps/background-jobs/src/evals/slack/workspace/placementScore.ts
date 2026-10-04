@@ -1,4 +1,4 @@
-import type { GroupingChannel } from "@reintersect/slack-export/grouping";
+import type { GroupingChannel } from "@reintersect/chat-import/grouping";
 import type { GoldChannel, GoldWorkspace, ScoredProposal } from "#evals/slack/workspace/types";
 import { Array, HashMap, HashSet, Option, pipe, Record } from "effect";
 import { countBy, ratio } from "#evals/slack/workspace/partition";
@@ -54,7 +54,7 @@ export const placementScore = ({ channels, gold, result }: PlacementOptions) => 
     Array.map(result.skipped, ({ channelId, reason }) => [channelId, reason] as const),
   );
   const placeable = Array.filterMap(channels, (channel) =>
-    Option.liftPredicate(channel.slackChannelId, (id) =>
+    Option.liftPredicate(channel.sourceChannelId, (id) =>
       Option.exists(Record.get(gold, id), (known) => mustBePlaced(channel, known)),
     ),
   );

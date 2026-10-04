@@ -1,6 +1,6 @@
 import type { SlackWorkspaceSeed, WorkspaceChannelSeed, WorkspacePersonSeed } from "./types";
 import { Array } from "effect";
-import { STORY_SLACK_TEAM_ICON } from "$lib/components/slackImport/story/slackStoryFixtures";
+import { STORY_SLACK_TEAM_ICON } from "$lib/components/chatImport/story/slackStoryFixtures";
 
 const channel = (
   name: string,

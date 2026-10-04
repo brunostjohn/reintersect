@@ -993,6 +993,9 @@ see
   the workspace avatar, "You'll join `<name>` once you're in", and a member count, so a new signup on
   a claimed email domain knows where they are about to land before they type the code. The field is
   `null` for an address that already has an account, so the badge never appears for a returning user.
+  `/auth/join/[token]` is the Join with Discord page for people invited by a Discord import's
+  announcement (see [Chat import](#chat-import)); the auth guard lets every `/auth/join/` path
+  through without a session, like invite acceptance.
 - `/integrations/complete` the landing tab for a workspace integration OAuth round trip. It reads
   `provider` from the query string for its title, calls `window.close()` on mount, and otherwise
   shows "Connected. You can close this tab." with a link back to `/onboarding/tools` for a
@@ -1000,8 +1003,10 @@ see
   `$lib/components/onboarding/integrations/useIntegrationConnect.svelte.ts` builds the `returnTo`
   handed to `IntegrationsRPC.BeginWorkspaceIntegration`.
 - `/onboarding/**` the setup wizard. `/onboarding` redirects to `/onboarding/you`. Step routes are
-  `you`, `workspace`, `domain`, `slack`, `team`, `plan`, and `tools`; `join-workspace` (invite acceptance)
-  and `join-offer` sit alongside them without being steps. The optional step routes live in the
+  `you`, `workspace`, `domain`, `import`, `team`, `plan`, and `tools`; `join-workspace` (invite acceptance)
+  and `join-offer` sit alongside them without being steps. The `import` step owns three routes,
+  `/onboarding/import` (the source picker), `/onboarding/slack`, and `/onboarding/discord` (see
+  [Chat import](#chat-import)). The optional step routes live in the
   `(steps)` route group, whose layout mounts `ZeroInit` and `OnboardingRoleSync`; `you` and
   `workspace` render outside it, so a fresh account never opens a Zero connection before its
   workspace exists and the workspace form is not remounted mid-submit by a member appearing.
@@ -1457,10 +1462,12 @@ the host's favicon from the hit's `faviconId` and `faviconKey`, else a globe, th
 picking one opens the page in a new tab through `openUrlInNewContext`, closes the palette, and
 records the pick with `type: "link"`.
 
-Everything also federates `slackMessages` (weight 0.8) with no category of its own. A
-`SlackMessageRow` shows the archive icon, the message as a one-line highlighted title, and
+Everything also federates `importedMessages` (`IMPORTED_MESSAGE_FEDERATION_WEIGHT`, 0.8) with no
+category of its own; `importedMessageHits.ts` decodes each hit's `provider`. An
+`ImportedMessageRow` shows the archive icon, the message as a one-line highlighted title, and
 `#channel · Author · date · circle`, plus `Opened as a conversation` once the thread was promoted.
-Picking one opens `/circles/<slug>/slack#message-<id>` and captures `slack_archive_opened` with
+Picking one opens the provider's archive page (`/circles/<slug>/slack` or `/circles/<slug>/discord`)
+at `#message-<id>` and captures `import_archive_opened` with
 `source: "search"`; a promoted thread opens its Conversation instead and is recorded as a `post`
 pick. See [Search](/architecture/search) for the index.
 
@@ -1550,12 +1557,83 @@ the GitHub payoff (`onboarding_github_repositories_shown`, `onboarding_github_re
 the plan step (`onboarding_plan_provider_selected`, `onboarding_plan_connected`). The backend owns
 `user_onboarded`, the `workspace_domain_*` events, `connection_*`, and `model_provider_*`.
 
-## Slack import circles review
+## Chat import
 
-The Circles step of the Slack import wizard (`/onboarding/slack`) lives in
-`$lib/components/slackImport/circles/`. The worker side is described in
-[Slack circle grouping](/apps/background-jobs#slack-circle-grouping), and the confirm mutation in
-[Slack import circles](/packages/zero#slack-import-circles).
+The chat import brings a team's Slack workspace or Discord server over (see
+[Chat import pipeline](/apps/background-jobs#chat-import-pipeline)). Its components live in
+`$lib/components/chatImport/`: the shared steps at the top level (`circles/`, `people/`,
+`announce/`, `extras/`, `handoff/`, `upload/`, `home/`, `settings/`), the Slack wizard in
+`wizard/`, the Discord wizard and its screens in `discord/`, the source picker in `picker/`, and the
+join page in `join/`. `chatImportActions.svelte.ts` wraps each `ChatImportRPC` call
+(`/rpc/chat-import`) in a TanStack mutation, and `join/joinRpc.ts` is the client of
+`ChatImportJoinRPC` (`/rpc/chat-import-join`). Parts of the Discord UI are still being built; this
+section covers the routes and flows as they stand.
+
+Each provider has its own PostHog flag: `slack-import` (`useChatImportFlag`) and `discord-import`
+(`useDiscordImportFlag`), both on in development. `useOnboardingFlow` turns the flags into
+`importProviders`, and `steps.ts` (`CHAT_IMPORT_PROVIDERS`, `IMPORT_WIZARD_PATHS`,
+`importStepPath`) decides where the owner's `import` step goes:
+
+- With both providers, the step opens `/onboarding/import`, where `ImportSourceStep` shows the Slack
+  and Discord choice and continues to that provider's wizard.
+- With one provider, the step goes straight to `/onboarding/slack` or `/onboarding/discord`.
+- With neither, the step is left out of the flow.
+
+Settings → Imports (`/settings/workspace/imports`, `settings/ChatImportsSettings.svelte`) starts a
+new import through the same choice (`useImportProviders`) and lists the latest and past imports.
+For a Discord import it also holds the join link (`JoinLinkPanel`, on or off) and Add people
+(`AddPeopleDialog`, which calls `AllowDiscordPeople`).
+
+`/onboarding/discord` renders `DiscordStep`, which wraps `DiscordWizard` and keeps the current
+step in `?step=`. A bot import walks connect, circles, people, announce, extras, export, and done; a
+DiscordChatExporter upload has no announce step (`discord/discordWizardSteps.ts`). Connect sends the
+admin to Discord's install page, and the backend callback returns with `?discordHandoff=` (finished
+by `CompleteDiscordInstall`) or `?chatImport=expired|denied|missing_permissions|failed`; the step
+strips those parameters once read. The upload path shows the DiscordChatExporter command
+(`discord/connect/discordExportCommand.ts`) and uploads through the same export part flow as a
+Slack export. For a bot import the export step shows no upload: the handoff panel
+(`handoff/HandoffPanel.svelte`) follows the crawl through `historyChannelsDone` and
+`historyChannelsTotal`.
+
+The People step of both providers reviews suggested matches to existing members (see
+[Suggested member matches](/apps/background-jobs#suggested-member-matches)). Rows read
+`suggestedMemberId` and `suggestedMember` from the `people` query; a pending suggestion shows
+"Looks like {member}" with Accept and Not this person (in the row menu and the phone drawer too),
+`people/SuggestionsBar.svelte` offers Review (the Suggested filter) and Accept all, and an accepted
+suggestion looks and behaves like an admin's "Already on Reintersect" pick. The shared draft
+`people/memberMatchDraft.svelte.ts` holds pairings and dismissals; confirm sends them as
+`memberMatches` and `dismissedSuggestionPersonIds` on `InviteChatImportPeople` (Slack) or
+`ConfirmDiscordPeople` (Discord). Suggestions arrive live when the worker commits them; there is no
+loading state for them.
+
+`/auth/join/[token]` renders `DiscordJoinPage`. It reads the public `GetDiscordJoin`, then on
+"Continue with Discord" calls `StartDiscordJoin` and signs in with the `discord` Better Auth
+provider, passing the intent as `additionalData`. Sign-in errors come back as `?error=`, and
+`joinView.ts` maps `waitlist_required`, `unverified_discord_email`, and `account_not_linked` to
+their own screens; any other code is a generic failure. Signed in, the page shows
+`GetDiscordJoinPreview` (the person, their message count, and the circles they will land in, or
+why they cannot join) and claims with `ClaimDiscordJoin`, then sets the active workspace and sends
+the new member on to the joiner onboarding at `/onboarding/plan`
+(`join/discordJoin.svelte.ts`).
+
+A circle's archive has a page per provider: `/circles/[slug]/slack` and `/circles/[slug]/discord`.
+The archive components in `$lib/components/chatArchive/` (`ChatArchivePage`, `ArchiveFeed`,
+`ArchiveToolbar`, `ArchiveMessageRow`, `ArchiveThreadReplies`, `ArchiveFileCard`,
+`ArchiveReplyLine`, `JumpToDate`, `ImportOriginLine`, `ChatArchiveEntry`, and
+`ChatArchiveHeaderEntry`) take a `provider` prop, pass it to the `queries.chatArchive` reads, and
+pick the glyph and path from `archiveProvider.ts` (`chatArchivePath(slug, provider)`). The Discord
+page renders the shared `ChatArchivePage`; the Slack page still assembles the toolbar and feed
+itself.
+
+Copy lives in `packages/copy/messages/en/chat-import.json` and the files beside it (see
+[Copy](/packages/copy)).
+
+## Chat import circles review
+
+The Circles step of both import wizards (`/onboarding/slack` and `/onboarding/discord`) lives in
+`$lib/components/chatImport/circles/`. The worker side is described in
+[Circle grouping](/apps/background-jobs#circle-grouping), and the confirm mutation in
+[Chat import circles](/packages/zero#chat-import-circles).
 
 `wizard/SlackStep.svelte` keeps the onboarding chrome (the top bar, the wizard progress, the title,
 and the description) at `max-w-2xl` on every step, so nothing above the step moves when the
@@ -1571,7 +1649,7 @@ confirmed:
 | View | When | Shows |
 | --- | --- | --- |
 | `proposing` | The proposal track has not settled | The snapshot progress (`connect/snapshotLines.ts`) |
-| `reconnect` | `failureCode` is `slackScopeMissing` | The reconnect notice. Reconnect Slack cancels the import and begins a new one from the same source |
+| `reconnect` | `failureCode` is `scopeMissing` | The reconnect notice. Reconnect Slack cancels the import and begins a new one from the same source |
 | `proposalFailed` | The proposal track is `failed` | Try again, or Start over once the retries are used up |
 | `reviewing` | The proposal settled and the import has channels | The workbench, editable |
 | `empty` | The import has no channels | A note, with Create |
@@ -1788,8 +1866,8 @@ runs a draft edit, announces it in a polite live region, and shows the undo toas
   closing the reset dialog to the overflow button.
 - **Footer.** `WorkbenchFooter.svelte` holds Create and Back. Create is held while a circle lacks a
   name or an emoji or the draft is over a cap. `createBlockers.ts` supplies the notes beside it:
-  a circle without a name, more circles than `SLACK_IMPORT_GROUPS_MAX`, or more conversations than
-  `SLACK_IMPORT_FOLDS_MAX`, each cap note saying by how much. A proposal never starts over the caps.
+  a circle without a name, more circles than `CHAT_IMPORT_GROUPS_MAX`, or more conversations than
+  `CHAT_IMPORT_FOLDS_MAX`, each cap note saying by how much. A proposal never starts over the caps.
 - **Narrow screens.** Below `lg` the panes become one: the list, then the detail under a sticky
   Back bar. Nothing inside the workbench scrolls there; the lists scroll with the page.
   `PageScroll` (`pageScroll.svelte.ts`) finds the page's scroller from the workbench root
@@ -1805,7 +1883,7 @@ runs a draft edit, announces it in a polite live region, and shows the undo toas
   reaches `@xl`.
 
 Optimistic edits show no saving or pending label. Copy lives in
-`packages/copy/messages/en/slack-import.json`.
+`packages/copy/messages/en/chat-import.json`.
 
 `circlesConfirmation.ts` builds the confirm arguments from the included circles that hold at least
 one channel: each circle's channels, its folds, a `create` target with a unique slug and the
@@ -1821,7 +1899,7 @@ menu from a right-click, the "Move to" submenu, the New circle dialog, an empty 
 hand, the cap, and the read-only state. At phone width it covers the left pane, an open circle,
 Worth a look, bulk selection, and the drawers for the row menu, the picker, and New circle.
 
-E2E coverage is in `e2e/authenticated/slackImport/workbench.spec.ts`. `dragChannel`
+E2E coverage is in `e2e/authenticated/chatImport/workbench.spec.ts`. `dragChannel`
 (`circlesWorkbench.ts`) drives a drag with `page.mouse` instead of `locator.dragTo`. It presses on
 the channel name, moves inside the row, and waits for `data-dragging` before it heads for the
 target, because `WorkbenchDnd` accepts a drop only after pragmatic-drag-and-drop has called
@@ -1838,7 +1916,9 @@ phone test runs the same fixture at 390 by 844 through its `reviewViewport` opti
 
 ## Slack import partners and invites
 
-The Partners step (`$lib/components/slackImport/partners/`) sits between Circles and People. The
+The Partners step (`$lib/components/chatImport/partners/`) sits between Circles and People in
+the Slack wizard only; the Discord wizard (`DISCORD_BOT_STEPS`, `DISCORD_ARCHIVE_STEPS`) never
+visits it. The
 server side is described in
 [Reconnecting imported Slack Connect channels](/architecture/connect#reconnecting-imported-slack-connect-channels).
 
@@ -1855,11 +1935,11 @@ server side is described in
   `PartnerChannelRow.svelte` shows the square `PartnerLogo.svelte` (`ConnectPeerLogo`, or a muted
   building tile for an unknown company), the partner, `#channel → circle`, and one switch, on by
   default; the other rows show the switch off and disabled with the one-line note.
-- **Continue.** `PartnersPanel.svelte` calls `ConfirmSlackImportPartners` with the switched-on
+- **Continue.** `PartnersPanel.svelte` calls `ConfirmChatImportPartners` with the switched-on
   offered channels (`connectChannelIds`) through an inline mutation. While a chosen channel's
   circle has no `teamId` (`circlesReady`), the panel shows "Creating your circles…"; Continue then
   queues the call and sends it once the ids land, and the mutation also retries
-  `SlackImportStateError { expected: "circlesCreated" }` on a bounded, jittered schedule. When the
+  `ChatImportStateError { expected: "circlesCreated" }` on a bounded, jittered schedule. When the
   `connect` flag is off, the panel confirms with no channels as soon as it mounts, shows only a
   quiet "Saving…" line, and `SlackStep` hides the step's title, so nothing about Connect flashes.
   The backend moves `wizardStep` on, and the usual `wizardStep` watch navigates.
@@ -1867,20 +1947,30 @@ server side is described in
   creation failure, the quiet pass-through, the empty note, the switches, or the saved choices.
   When circle creation fails while the import is on this step, `resumeStep` keeps the wizard on
   Partners instead of sending it back to Circles, and the panel shows the list locked above
-  `CirclesCreationFailed.svelte`, the same failure line, hint, and Try again (or Start over when
-  Slack must be reconnected) that the Circles step shows. A queued Continue survives the retry and
-  is sent once the circles exist.
+  `CirclesCreationFailed.svelte`, the same failure line, hint, and recovery that the Circles step
+  shows: Try again, Start over when Slack must be reconnected, or Reconnect Discord when the bot
+  was removed. A queued Continue survives the retry and is sent once the circles exist.
 - **Announce.** `AnnouncePanel.svelte` lists the offered channels that stayed connected in
   `PartnerInvites.svelte` (`partnerInvites.ts`): a tick per channel (ticked by default), "Invite
   posted" for a channel with `connectInvitePostedAt`, and one preview of
   `connect_import_partner_invite_message` with the workspace name and an "invite link" placeholder
   drawn as a link (`previewParts`). Shared channels are left out of the announcement's channel
   picker. The panel sends the ticked ids as `partnerChannelIds`. The backend moves the step on once
-  anything posts, so `SlackImportActions` toasts each failed partner invite
+  anything posts, so `ChatImportActions` toasts each failed partner invite
   (`strandedInviteFailures`) where the toast outlives the step; when nothing posted, the panel
   lists every failure inline instead.
+- **Posting as the app.** Channel announcements post as the Slack import app, so
+  `SlackMessagePreview.svelte` draws the app rather than the admin: the purple Reintersect mark on
+  Slack's rounded-square app avatar, `chat_import_announce_app_name` ("Move to Reintersect"), and
+  the grey App tag (`chat_import_announce_app_tag`, shared with the Discord preview). When the import
+  holds no bot token (`slackBotConnected` false), or the last send failed with
+  `SlackBotMissingError`, and there is a public channel to post in, the panel replaces the composer
+  and the partner invites with a one-line card and "Reconnect Slack" as the primary action, with
+  Skip under it. Reconnect runs `BeginChatImport` with the current URL as `returnTo`, so the admin
+  comes back to Announce. Stories: "Needs reconnect", "Phone, needs reconnect", "Needs reconnect,
+  partner invites", and "Needs reconnect after Slack refused the app".
 
-The step views capture `slack_import_step_viewed` with `step: "partners"`. The backend owns the
+The step views capture `import_step_viewed` with `provider: "slack"` and `step: "partners"`. The backend owns the
 Connect outcomes, so the dashboard adds no event of its own. Stories:
 `PartnersPanel.stories.svelte`, `PartnerChannelRow.stories.svelte`, `PartnerLogo.stories.svelte`,
 `PartnerInvites.stories.svelte`, the partner states in `AnnouncePanel.stories.svelte`, and the

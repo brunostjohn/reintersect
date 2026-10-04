@@ -62,10 +62,11 @@ const seed = (people: ReadonlyArray<ImportedPerson>) =>
         },
       ],
     });
-    yield* db.slackImport.create({
+    yield* db.chatImport.create({
       data: {
         id: IMPORT_ID,
         organizationId: REINTERSECT_ORG_ID,
+        provider: "slack",
         source: "export",
         status: "completed",
       },
@@ -77,11 +78,11 @@ const seed = (people: ReadonlyArray<ImportedPerson>) =>
           data: { kind: "imported", displayName, avatarUrl: `https://avatars/${slackUserId}` },
         });
 
-        yield* db.slackImportPerson.create({
+        yield* db.chatImportPerson.create({
           data: {
             importId: IMPORT_ID,
-            slackUserId,
-            slackTeamId,
+            sourceUserId: slackUserId,
+            sourceWorkspaceId: slackTeamId,
             displayName,
             actorId: actor.id,
           },

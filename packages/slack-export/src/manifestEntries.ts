@@ -1,4 +1,4 @@
-import type { ZipArchive } from "./types.ts";
+import type { ZipArchive } from "@reintersect/chat-import/zip";
 import { Effect, Option, type Schema } from "effect";
 import { ExportDecodeError } from "./errors.ts";
 import { decodeJsonArray, issuePaths } from "./schema.ts";

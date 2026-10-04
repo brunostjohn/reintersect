@@ -27,8 +27,8 @@ model FileUpload {
   parts                       FileUploadPart[]
   videoAsset                  VideoAsset?
   searches                    SearchQuery[]                      @relation("searchesFile")
-  slackImportFile             SlackImportFile?
-  slackArchiveFiles           SlackArchiveMessageFile[]
+  chatImportFile              ChatImportFile?
+  chatArchiveFiles            ChatArchiveMessageFile[]
   createdAt                   DateTime                           @default(now())
   updatedAt                   DateTime                           @updatedAt
 
@@ -101,7 +101,7 @@ enum UploadLocation {
   PostDraft
   Comment
   Message
-  SlackArchive
+  ChatArchive
 }
 
 enum FileUploadStatus {

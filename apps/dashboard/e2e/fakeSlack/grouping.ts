@@ -2,10 +2,10 @@ import type {
   CircleNamingOutput,
   CircleReviewOutput,
   LlmEscalationOutput,
-} from "@reintersect/slack-export/grouping";
+} from "@reintersect/chat-import/grouping";
 import { Array, Option, pipe, String } from "effect";
 
-const SLACK_DATA = /<slack_data>\n([\s\S]*?)\n<\/slack_data>/;
+const WORKSPACE_DATA = /<workspace_data>\n([\s\S]*?)\n<\/workspace_data>/;
 
 const COMMUNITY_HEADER = /^#(\d+) \(\d+ channels?\)/;
 
@@ -25,7 +25,7 @@ export const FAKE_REVIEW_ANSWER: CircleReviewOutput = { merges: [], renames: [] 
 
 const dataLines = (prompt: string) =>
   pipe(
-    Option.fromNullable(SLACK_DATA.exec(prompt)?.[1]),
+    Option.fromNullable(WORKSPACE_DATA.exec(prompt)?.[1]),
     Option.map((block) => block.split("\n")),
     Option.getOrElse(Array.empty<string>),
   );

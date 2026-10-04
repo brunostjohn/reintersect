@@ -1,4 +1,4 @@
-import type { NormalizedProposalGroup } from "@reintersect/slack-export/proposal";
+import type { NormalizedProposalGroup } from "@reintersect/chat-import/proposal";
 import type { ReasoningEffort } from "#ai";
 import type { GroupingJudgeReport, JudgedCircle } from "#evals/slack/grouping/types";
 import type { GeneratedWorkspace } from "#evals/slack/workspace/types";
@@ -87,7 +87,7 @@ const judgeItems = (
   groups: ReadonlyArray<NormalizedProposalGroup>,
 ) => {
   const channels = HashMap.fromIterable(
-    Array.map(workspace.input.channels, (channel) => [channel.slackChannelId, channel] as const),
+    Array.map(workspace.input.channels, (channel) => [channel.sourceChannelId, channel] as const),
   );
 
   return pipe(

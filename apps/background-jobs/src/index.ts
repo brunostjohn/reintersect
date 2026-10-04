@@ -7,6 +7,7 @@ import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import {
   DeepgramLiveTranscriptionLive,
+  Discord,
   LiveKit,
   LivePrismaLayer,
   RedisClientService,
@@ -21,6 +22,7 @@ import { CallLiveHooksLive } from "#calls/live/echoHooks";
 import { CallMinuteModelLive } from "#calls/live/minuteModel";
 import { CallRoomSessions } from "#calls/live/roomSession";
 import { CallSideEffectsLive } from "#calls/sideEffects";
+import { ChatImportSchedulerLive } from "#chatImport/scheduler";
 import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
 import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
@@ -73,7 +75,6 @@ import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
 import { runWorkerMain } from "#shutdown";
-import { SlackImportSchedulerLive } from "#slackImport/scheduler";
 import { VideoSchedulerLive } from "#videos/videoScheduler";
 
 const HealthzLive = HttpLayerRouter.add(
@@ -135,7 +136,7 @@ const JobSchedulingLive = Layer.mergeAll(
   WebPageSummarySchedulerLive,
   PageRenderBackfillSchedulerLive,
   VideoSchedulerLive,
-  SlackImportSchedulerLive,
+  ChatImportSchedulerLive,
   CircleAgentSchedulerLive,
   CircleAgentCheckBackSchedulerLive,
   WarmupSchedulerLive,
@@ -156,6 +157,7 @@ const WorkerDependenciesLive = Layer.mergeAll(
   SharpImageTransformLive,
   PageRenderWorkerLive,
   SlackLive,
+  Discord.Default,
   JobSchedulingLive,
   LiveKit.Default,
 );

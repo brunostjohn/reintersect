@@ -22,7 +22,7 @@ export class ReconnectInviteState {
     this.#connectFlag.flagValue === true ? this.#teamId() : undefined,
   );
   readonly #importQuery = useZeroQuery(() =>
-    this.#enabledTeamId === undefined ? undefined : queries.slackImports.latest({}),
+    this.#enabledTeamId === undefined ? undefined : queries.chatImports.latest({}),
   );
   readonly #reconnectGroup = $derived(
     pipe(

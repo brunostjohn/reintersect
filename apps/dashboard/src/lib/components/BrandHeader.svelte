@@ -25,7 +25,7 @@
 
 <div class={cn("flex flex-col items-center gap-2", className)}>
   <div class="flex items-center justify-center rounded-md">
-    <LogoOnly class="h-10 w-fit" />
+    <LogoOnly class="h-10" />
   </div>
   {#if !title}
     <span class="sr-only">{m.sidebar_chrome_brand_name()}</span>

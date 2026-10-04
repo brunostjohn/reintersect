@@ -1,19 +1,19 @@
-import type { SlackCircleProposalDraft } from "@reintersect/slack-export/grouping";
+import type { CircleProposalDraft } from "@reintersect/chat-import/grouping";
+import type { ChatImportGroupingConfig } from "#chatImport/grouping/config";
 import type { GroupingStageStubs } from "#evals/slack/grouping/types";
 import type { GeneratedWorkspace } from "#evals/slack/workspace/types";
-import type { SlackGroupingConfig } from "#slackImport/grouping/config";
 import { Effect, Option } from "effect";
+import { CHAT_IMPORT_GROUPING_CAPS } from "#chatImport/grouping/config";
+import { runGroupingPipeline } from "#chatImport/grouping/pipeline";
 import { isMapReusable, stubbedDraft } from "#evals/slack/grouping/offline";
-import { SLACK_GROUPING_CAPS } from "#slackImport/grouping/config";
-import { runGroupingPipeline } from "#slackImport/grouping/pipeline";
 
 const EVAL_REQUEST = 0;
 
 export interface GroupingPassOptions {
   readonly importId: string;
   readonly workspace: GeneratedWorkspace;
-  readonly previous: Option.Option<SlackCircleProposalDraft>;
-  readonly config: SlackGroupingConfig;
+  readonly previous: Option.Option<CircleProposalDraft>;
+  readonly config: ChatImportGroupingConfig;
   readonly embeddings: boolean;
   readonly stubs: GroupingStageStubs;
 }
@@ -47,7 +47,7 @@ export const runGroupingPass = Effect.fn("evals.slack.grouping.pass")(function* 
     ),
     saveDraft: () => Effect.void,
     config,
-    caps: SLACK_GROUPING_CAPS,
+    caps: CHAT_IMPORT_GROUPING_CAPS,
     embeddings,
   });
 

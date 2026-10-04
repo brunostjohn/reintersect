@@ -1,24 +1,23 @@
-import type { SlackExportMessage } from "#schema";
 import type {
   ArchiveMessageDraft,
+  ChatImportHistoryWindowDays,
   ConvertContext,
-  DayFile,
   ImportWindow,
-  SlackHistoryWindowDays,
   SnapshotChannel,
-  ZipArchive,
-} from "#types";
+} from "@reintersect/chat-import";
+import type { ZipArchive } from "@reintersect/chat-import/zip";
+import type { SlackExportMessage } from "#schema";
+import type { DayFile } from "#types";
 import { NodeContext } from "@effect/platform-node";
+import { CHAT_IMPORT_HISTORY_WINDOW_DAYS, computeWindow } from "@reintersect/chat-import";
+import { openZipArchive } from "@reintersect/chat-import/zip";
 import { Array, Effect, Option, Record } from "effect";
-import { SLACK_HISTORY_WINDOW_DAYS } from "#constants";
 import {
   classifyMessage,
-  computeWindow,
   dayFileMayOverlap,
   decodeDayFile,
   extractFileRefs,
   missingThreadParents,
-  openZipArchive,
   prepareDayFile,
   readExportManifest,
   skipReasonFor,
@@ -42,8 +41,8 @@ const windowFor = (
     : computeWindow({
         newestDate,
         fallbackMs: Date.now(),
-        windowDays: Array.contains(SLACK_HISTORY_WINDOW_DAYS, Number(argument))
-          ? (Number(argument) as SlackHistoryWindowDays)
+        windowDays: Array.contains(CHAT_IMPORT_HISTORY_WINDOW_DAYS, Number(argument))
+          ? (Number(argument) as ChatImportHistoryWindowDays)
           : 90,
       });
 
@@ -121,7 +120,7 @@ const inspectChannel = Effect.fn("slackExport.inspectChannel")(function* ({
 
     const prepared = yield* prepareDayFile({
       importId: "inspect",
-      channel: { slackChannelId: channel.slackChannelId, name: channel.name },
+      channel: { sourceChannelId: channel.sourceChannelId, name: channel.name },
       messages: decoded.messages,
       window,
       ctx,
@@ -149,10 +148,10 @@ const inspect = Effect.fn("slackExport.inspect")(function* (
   const window = windowFor(windowArgument, manifest.newestDate);
   const ctx: ConvertContext = {
     people: new Map(
-      manifest.people.map((person) => [person.slackUserId, { displayName: person.displayName }]),
+      manifest.people.map((person) => [person.sourceUserId, { displayName: person.displayName }]),
     ),
     channels: new Map(
-      manifest.channels.map((channel) => [channel.slackChannelId, { name: channel.name }]),
+      manifest.channels.map((channel) => [channel.sourceChannelId, { name: channel.name }]),
     ),
   };
   const perChannel: Record<string, ChannelSummary> = {};

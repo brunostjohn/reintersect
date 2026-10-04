@@ -1,0 +1,262 @@
+---
+title: Discord export
+description: Pure Discord message mapping, markdown conversion, and DiscordChatExporter reading for the Discord import
+---
+
+The `@reintersect/discord-export` package turns Discord messages into archive drafts that the chat
+import can persist. Messages reach it from two sources and end in the same shape: the worker reads
+them from the Discord API with the import bot, or an admin uploads a DiscordChatExporter (DCE) JSON
+export. The package classifies messages, converts Discord markdown to Tiptap, maps channels and
+threads to archive drafts and file rows, and reads a DCE archive. It has no database, queue,
+Discord API, or network dependency: the `Discord` service in `@reintersect/effect` makes the API
+calls (see [Discord](/packages/effect#discord)) and the worker owns persistence (see
+[Discord import](/apps/background-jobs#discord-import)). The provider-neutral types, ids, zip
+reader, and Tiptap builders come from [`@reintersect/chat-import`](/packages/chat-import).
+
+## Entry points
+
+| Import | Contents |
+| --- | --- |
+| `@reintersect/discord-export` | The `DiscordMessage` input types, `classifyDiscordMessage`, `DISCORD_MESSAGE_TYPES`, `convertDiscordMessage`, `prepareDiscordMessages`, file and reaction mapping, snowflake helpers, the DCE reader, and the DCE errors |
+| `@reintersect/discord-export/testing` | `buildDiscordMessage`, `dceExportFiles`, `buildDceExportZip`, and the DCE fixture types |
+
+Drafts use `archiveMessageId` from `@reintersect/chat-import/ids`, which imports `node:crypto`, so
+only the worker and its tests import this package.
+
+## The message shape
+
+`DiscordMessage` (`src/types.ts`) is the input both sources map to. The worker maps the API message
+that the `Discord` service decodes; `dceToDiscordMessages` maps a DCE file.
+
+| Field | Holds |
+| --- | --- |
+| `id`, `channelId` | Snowflakes |
+| `type` | The Discord message type number |
+| `content` | The raw Discord markdown |
+| `author` | `{ id, username, displayName, avatarUrl, isBot }` |
+| `isWebhook` | True for a webhook message |
+| `timestampMs`, `editedTimestampMs` | Epoch milliseconds |
+| `pinned` | Pin state |
+| `attachments` | `{ id, filename, contentType, sizeBytes, url, localPath }`; `localPath` is the zip entry of a DCE media file |
+| `reactions` | `{ name, emojiId, animated, count }` |
+| `mentions` | `{ id, displayName }` for the users the message mentions |
+| `mentionRoleIds` | Mentioned role ids |
+| `referencedMessageId` | The message a reply answers |
+| `forwarded` | `{ content, attachments }` of each forwarded message |
+| `stickers`, `embeds`, `poll` | `{ id, name }`, `{ title, description }`, and `{ question, answers }` |
+
+`DiscordConvertContext` is the chat-import `ConvertContext` plus `roles`, a map from role id to
+name. `people` is keyed by Discord user id, `channels` by channel id (a channel with a `teamId`
+renders as a circle mention), and `customEmoji` by Discord emoji name, with the imported workspace
+emoji `{ id, name }` as values.
+
+## Classification
+
+`classifyDiscordMessage(message)` returns `keep`, `bot`, or `noise`, using the type numbers in
+`DISCORD_MESSAGE_TYPES`:
+
+1. A slash command or context menu response (types 20 and 23) is `bot`.
+2. Any type other than a default message (0), a reply (19), or a thread starter (21) is `noise`:
+   joins, pins, boosts, thread notices, calls, and the rest.
+3. A content message from a bot author or a webhook is `bot`.
+4. Everything else is `keep`.
+
+`prepareDiscordMessages` keeps `keep` messages, and `bot` messages too when the caller passes
+`keepBots`. It always drops a thread starter placeholder: a type 21 message with no content and no
+attachments, which Discord posts in a thread to point at its parent message.
+
+## Converting markdown
+
+`convertDiscordMessage(message, context)` (`src/markdown`) returns a chat-import
+`ConvertedMessage`. It parses the content into blocks, then appends each forwarded message as a
+quote, each sticker as an italic paragraph with its name, and a poll as its question followed by a
+bullet list of the answers. Embeds are added only for a `bot` message, each as a quote with a bold
+title and its description; on a person's message an embed is a link preview, and the link is
+already in the text.
+
+The document is validated with `validateTiptapDocument({ type: "comments", document })`. When the
+message produces no blocks or the document fails validation, the result falls back to a plain text
+document with one paragraph per non-blank line, and to `Option.none()` when there is no text at all.
+
+Block rules (`markdown/blocks.ts`):
+
+- Text between triple backticks is a code block. A first line that is only a language name sets
+  the block's `language`. An unmatched last fence stays text, and a block of only whitespace is
+  dropped.
+- `#`, `##`, and `###` followed by a space are headings of level 1 to 3. A `-# ` subtext line is an
+  ordinary paragraph.
+- `-`, `*`, and `1.` lines are list items, nested by their leading spaces. Consecutive ordered and
+  bullet items become separate lists.
+- Consecutive `> ` lines form one quote, and `>>> ` quotes the rest of the message. Quotes do not
+  nest.
+- Other consecutive lines form one paragraph with hard breaks, and a blank line starts a new one.
+
+Inline rules (`markdown/inline.ts`), first match at each position:
+
+| Syntax | Result |
+| --- | --- |
+| A backslash before punctuation | The literal character |
+| Text in backticks | The `code` mark, which excludes every other mark |
+| `<@id>` or `<@!id>` | A person mention when the person matched a member, else `@` and the display name from `mentions`, else `@someone` |
+| `<@&id>` | `@` and the role name from `context.roles`, else `@role`, as text |
+| `<#id>` | A circle mention when the channel came over as a circle, else `#` and its name, else `#channel` |
+| `<:name:id>` or `<a:name:id>` | A `customEmoji` node when the name was imported as a workspace emoji, else `:name:` text |
+| `<t:seconds:style>` | UTC text in the style's form: `t` and `T` a time, `d` a `DD/MM/YYYY` date, `D` a long date, `f` a long date and time, `F` the same with the weekday. Relative and unknown styles use the `f` form |
+| `</name:id>` | `/name` text |
+| `<https://…>`, a bare `http` or `https` URL, `[label](https://…)` | A link mark (on the label when there is one); only `http`, `https`, and `mailto` become links |
+| `**bold**`, `*italic*` or `_italic_`, `__underline__`, `~~strike~~` | The bold, italic, underline, and strike marks |
+| `\|\|spoiler\|\|` | The text, without a mark |
+
+`discordReactions` keeps the reaction name, the unicode emoji for a standard emoji (one without an
+emoji id), and the count. Neither source lists who reacted, so `sourceUserIds` is empty, and a
+custom reaction keeps `unicode: null` for the dashboard to resolve by name.
+
+## Archive drafts
+
+`prepareDiscordMessages` (`src/drafts.ts`) turns one channel's or one thread's messages into
+`ArchiveMessageDraft`s, file rows, and unknown authors. It takes `importId`, `channel`, `thread`,
+`messages`, `context`, `window`, `keepBots`, and `maxFileBytes`.
+
+- **Channel.** `channel` is `{ sourceChannelId, name }`. For a thread it is the parent channel, so
+  the thread's messages belong to the parent's archive and `sourceThreadId` holds the thread id.
+- **Kinds.** Without a thread every message is a `message`. In a thread the message whose id is
+  `thread.starterMessageId` is the `threadParent`, with `threadTitle` set to the thread name, and
+  every other message is a `threadReply`. A forum post is a thread whose starter is the post, so it
+  arrives as a thread parent too.
+- **Whole threads.** Pass a whole thread per call: the parent's `replyCount` and `latestReplyAt`
+  count the replies passed in.
+- **Replies.** `replyToSourceMessageId` is the referenced message of a reply (type 19) and null for
+  any other message.
+- **Window.** With a `window`, a message outside `[startMs, endMs)` is dropped, except a thread
+  parent from before the window with a reply inside it, which is kept with `outsideWindow: true`.
+  `window: null` keeps every message.
+- **Ids.** Draft ids come from `archiveMessageId({ importId, sourceChannelId, sourceMessageId })`,
+  the same hash the Slack import uses.
+- **Unknown authors.** Authors missing from `context.people` come back once each, with the username,
+  the display name (the username when it is blank), the avatar, and `isBot` for a bot or a webhook.
+
+### Files
+
+`discordFileRefs(message)` lists the attachments of the message and of its forwarded messages, in
+order. Each becomes an `ArchiveFileRef` with the attachment id as `sourceFileId`, its content type
+(else `application/octet-stream`), and its extension as `filetype`. `downloadUrl` is the zip entry
+path for DCE media (`localPath`) and the CDN URL otherwise, and a file from a DCE archive carries
+`mode: DISCORD_ARCHIVE_FILE_MODE` (`"archive"`), which tells the files job to read it from the
+uploaded archive instead of the network. `discordFileSkipReason(ref, { maxBytes })` is `notFound`
+when there is neither a URL nor a path and `tooLarge` over the limit; `prepareDiscordMessages`
+stores it on each file as `skipReason`.
+
+## Snowflakes
+
+`snowflakeToMs(id)` and `msToSnowflake(ms)` convert between Discord ids and epoch milliseconds from
+`DISCORD_EPOCH_MS` (the start of 2015). `msToSnowflake` returns `"0"` for a time before that epoch.
+`SNOWFLAKE_ORDER` compares ids as numbers, because string order is wrong between ids of different
+lengths.
+
+## Reading a DiscordChatExporter archive
+
+An admin who does not install the bot uploads a DCE export. The import accepts the JSON format
+only, and the Discord connect step shows the command to run (`DISCORD_EXPORT_COMMAND` in
+`apps/dashboard/src/lib/components/chatImport/discord/connect/discordExportCommand.ts`):
+
+```bash
+DiscordChatExporter.Cli exportguild --token <token> --guild <server id> --format Json --markdown false --include-threads all --media --utc --output <folder>
+```
+
+The upload is a zip or several loose `.json` files. `looseFilesArchive(files)` presents loose files
+as a chat-import `ZipArchive`, so both readers below take one shape. Reading happens in two steps:
+a scan that builds the snapshot, then one load per channel.
+
+### Scan
+
+`readDceArchive({ archive, maxEntryBytes })` (`src/dce/archive.ts`) builds a `DceArchive`:
+
+1. The candidates are the `.json` entries in name order, leaving out dotfiles, `__MACOSX/`, and
+   anything inside a `*_Files/` media folder.
+2. Each candidate is read (at most `maxEntryBytes`) and decoded by `decodeDceExport`. The envelope
+   (guild, channel, messages) must decode; each message then decodes on its own, so a malformed
+   message only counts toward `invalidCount`. A file whose envelope does not decode is skipped as
+   `notAnExport`, with only the failing JSON paths in the error.
+3. A file exported with rendered markdown fails the whole read with `DceMarkdownRenderedError` (see
+   [Rendered markdown](#rendered-markdown)).
+4. Files of the direct messages pseudo server (guild id `0`) are skipped as `directMessages`. The
+   archive's server is the guild with the most files, ties going to the lower id, and files of any
+   other guild are skipped as `otherServer`. A file whose channel type the import does not handle
+   is skipped as `unsupportedChannel`.
+5. An archive with no server file fails with `DceExportMissingError`.
+
+`dceChannel` (`src/dce/channel.ts`) maps the DCE channel types: `GuildTextChat` is `text`,
+`GuildNews` `announcement`, `GuildVoiceChat` `voice`, `GuildStageVoice` `stage`, `GuildForum`
+`forum`, and `16` `media`. DCE writes each thread as its own file, with the parent channel in the
+`categoryId` and `category` fields. A `GuildPublicThread` is read as a post of a forum, a
+`GuildPrivateThread` as a private thread of a text channel, and a `GuildNewsThread` as a thread of
+an announcement channel. `assembleChannels` then groups the files by channel:
+
+- The channel's snapshot comes from its own file, else from one of its thread files, since a forum
+  has no file of its own. DCE exports no channel privacy or member list, so `isPrivate` is false,
+  `topic` is the channel topic, and `categoryName` and `sourceParentId` are its category.
+  `memberSourceIds` lists the human authors of the channel and its threads, and `memberCount` is
+  their number.
+- DCE splits a long channel into partitions. `entryNames` lists every file of a channel or thread,
+  `messageCount` sums them, and `newestMessageMs` is the newest message across them.
+- `isGeneral` goes to the first text channel named `general`, because DCE does not export the
+  server's system channel.
+- Channels and threads are ordered by snowflake.
+
+Beside the channels, a `DceArchive` holds the guild (`{ id, name, iconUrl }`), the people (one
+`SnapshotPerson` per author, with `username` and no email), the roles found on authors, the custom
+emoji used inline, in embeds, or as reactions, the message and invalid counts, the newest message,
+and `skippedEntries` sorted by entry name.
+
+### Per-channel load
+
+`readDceChannel({ archive, channel, maxEntryBytes })` (`src/dce/channelMessages.ts`) loads one
+`DceArchiveChannel`. It reads every partition of the channel and of each thread, then sorts each
+list by snowflake and drops duplicate ids. The starter of a text channel's thread sits in the parent
+channel's file under the thread's id: it is removed from the channel's own messages and added to the
+thread when the thread file does not already hold it. A thread's `starterMessageId` is the message
+with the thread's id, else its first `keep` message, else its first message. The result is
+`{ messages, threads, invalidCount }`, where each thread is `{ thread, messages }` ready for one
+`prepareDiscordMessages` call.
+
+### Media paths
+
+With `--media`, DCE saves attachments, avatars, and emoji images beside the JSON and writes their
+paths relative to the JSON file. `assetLocation` (`src/dce/paths.ts`) keeps an `http` or `https`
+value as a URL, resolves a relative path against the JSON file's folder into a zip entry path
+(`localPath`, with `.` and `..` segments resolved), and drops an absolute path, which points at the
+exporting machine. An attachment with a `localPath` becomes an archive-mode file ref.
+
+DCE message types map back to the Discord numbers (`Default` 0, `Reply` 19, `ThreadStarterMessage`
+21, and the other named types), and an unknown name becomes -1, which classifies as noise. DCE
+records no webhook flag or attachment content type, so `isWebhook` is false and `contentType` is
+null.
+
+### Rendered markdown
+
+An export made with `--markdown true` has mentions and custom emoji already replaced by display
+text, which cannot be turned back into mentions. `ensureRawMarkdown` (`src/dce/markdownRendered.ts`)
+fails a file with `DceMarkdownRenderedError` when any message lost a custom emoji (an inline emoji
+with an id whose `<:name:id>` form is missing from the content) or lost a user mention (a default,
+non-reply, non-command message from a person that lists mentions while its content has no `<@`).
+The worker records it as the failure code `exportMarkdownRendered`, and the dashboard asks for a
+new export with `--markdown false`.
+
+## Testing
+
+```sh
+cd packages/discord-export
+./node_modules/.bin/tsgo --noEmit
+./node_modules/.bin/vitest run
+```
+
+Conversion goldens live in `src/testing/fixtures/conversion.json`, and every golden document must
+pass `validateTiptapDocument`. `src/testing/fixtures/dce-general.json` is a DCE export in the real
+file shape that the decoder tests read. The `testing` entry point builds fixtures for this package
+and the worker:
+
+- `buildDiscordMessage(overrides)` returns a `DiscordMessage` with defaults.
+- `dceExportFiles(contents)` returns the zip entries a DCE export of `DceExportContents` would hold:
+  one file per channel other than a forum and one per thread, with the parent channel in the
+  thread's `categoryId`.
+- `buildDceExportZip(contents)` zips those entries with the chat-import `buildZip`.

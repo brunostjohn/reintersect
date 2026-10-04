@@ -38,11 +38,11 @@ describe("buildSearchQueries", () => {
     );
   });
 
-  it("searches imported Slack messages within the authorized circles with the Slack ratio", () => {
+  it("searches imported chat messages within the authorized circles with the imported ratio", () => {
     const queries = buildSearchQueries({
       circleIds: ["circle-1"],
       keywordOnly: false,
-      kinds: ["slackMessage"],
+      kinds: ["importedMessage"],
       memberId: "member-1",
       orgId: "org-1",
       query: "deploy stuck",
@@ -50,10 +50,10 @@ describe("buildSearchQueries", () => {
 
     expect(queries).toEqual([
       expect.objectContaining({
-        indexUid: "slackMessages",
+        indexUid: "importedMessages",
         filter: 'orgId = "org-1" AND teamId IN ["circle-1"]',
         attributesToCrop: ["text", "threadText"],
-        hybrid: { embedder: "slackMessages-text", semanticRatio: 0.5 },
+        hybrid: { embedder: "importedMessages-text", semanticRatio: 0.5 },
       }),
     ]);
   });
@@ -99,12 +99,12 @@ describe("buildSearchQueries", () => {
     ).toEqual([]);
   });
 
-  it("skips Slack messages when no circles are accessible", () => {
+  it("skips imported messages when no circles are accessible", () => {
     expect(
       buildSearchQueries({
         circleIds: [],
         keywordOnly: true,
-        kinds: ["slackMessage"],
+        kinds: ["importedMessage"],
         memberId: "member-1",
         orgId: "org-1",
         query: "deploy",

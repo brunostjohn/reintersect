@@ -130,5 +130,5 @@ export interface FileRow {
   readonly mimeType: string;
   readonly objectUrl: string;
   readonly status: string;
-  readonly uploadLocation: "Comment" | "Message" | "Post" | "PostDraft" | "SlackArchive" | null;
+  readonly uploadLocation: "Comment" | "Message" | "Post" | "PostDraft" | "ChatArchive" | null;
 }

@@ -1,6 +1,9 @@
 import type { ReintersectSearchKind } from "#services/reintersectSearch/types";
 import { callsAccessFilter } from "@reintersect/effect/services";
-import { EMBEDDER_NAME_BY_INDEX, SLACK_MESSAGES_SEMANTIC_RATIO } from "@reintersect/effect/types";
+import {
+  EMBEDDER_NAME_BY_INDEX,
+  IMPORTED_MESSAGES_SEMANTIC_RATIO,
+} from "@reintersect/effect/types";
 import { Array, Option, pipe } from "effect";
 
 const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
@@ -71,13 +74,13 @@ const partSearchQuery = ({ keywordOnly, query, ...options }: BuildSearchQueriesO
     ...hybrid(EMBEDDER_NAME_BY_INDEX.assetParts, keywordOnly),
   }));
 
-const slackMessageSearchQuery = ({
+const importedMessageSearchQuery = ({
   circleIds,
   keywordOnly,
   orgId,
   query,
 }: BuildSearchQueriesOptions) => ({
-  indexUid: "slackMessages",
+  indexUid: "importedMessages",
   q: query,
   filter: contentFilter(orgId, circleIds),
   rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
@@ -88,8 +91,8 @@ const slackMessageSearchQuery = ({
     ? {}
     : {
         hybrid: {
-          embedder: EMBEDDER_NAME_BY_INDEX.slackMessages,
-          semanticRatio: SLACK_MESSAGES_SEMANTIC_RATIO,
+          embedder: EMBEDDER_NAME_BY_INDEX.importedMessages,
+          semanticRatio: IMPORTED_MESSAGES_SEMANTIC_RATIO,
         },
       }),
 });
@@ -129,7 +132,7 @@ const indexSearchQueries = ({
 }: BuildSearchQueriesOptions) =>
   pipe(
     kinds,
-    Array.filter((kind) => kind !== "slackMessage" && kind !== "call"),
+    Array.filter((kind) => kind !== "importedMessage" && kind !== "call"),
     Array.filterMap((kind) => {
       if (kind === "person") {
         return Option.some({
@@ -241,8 +244,8 @@ const indexSearchQueries = ({
 
 export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
   const searchesFiles = Array.contains(options.kinds, "file");
-  const searchesSlack =
-    Array.contains(options.kinds, "slackMessage") &&
+  const searchesImported =
+    Array.contains(options.kinds, "importedMessage") &&
     Array.isNonEmptyReadonlyArray(options.circleIds);
   const searchesCalls =
     Array.contains(options.kinds, "call") && Array.isNonEmptyReadonlyArray(options.circleIds);
@@ -250,7 +253,7 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
   return [
     ...indexSearchQueries(options),
     ...(searchesFiles ? Option.toArray(partSearchQuery(options)) : []),
-    ...(searchesSlack ? [slackMessageSearchQuery(options)] : []),
+    ...(searchesImported ? [importedMessageSearchQuery(options)] : []),
     ...(searchesCalls ? [callSearchQuery(options)] : []),
   ];
 };

@@ -1,6 +1,6 @@
-import type { GroupingChannel, GroupingInput } from "@reintersect/slack-export/grouping";
+import type { GroupingChannel, GroupingInput } from "@reintersect/chat-import/grouping";
 import type { GoldChannel, GoldWorkspace, SweepReport } from "#evals/slack/workspace/types";
-import { looksLikeFeed } from "@reintersect/slack-export/grouping";
+import { looksLikeFeed } from "@reintersect/chat-import/grouping";
 import { Array, HashMap, HashSet, Option, Order, pipe, Record } from "effect";
 import { DAY_MS } from "#evals/slack/workspace/activity";
 import {
@@ -85,7 +85,7 @@ const sweptEvidence = (gold: GoldChannel, sinceMs: number) => {
 };
 
 const impactOf = (channel: GroupingChannel, bots: HashSet.HashSet<string>) =>
-  Array.match(channel.memberSlackIds, {
+  Array.match(channel.memberSourceIds, {
     onEmpty: () => channel.memberCount ?? 0,
     onNonEmpty: (members) => Array.filter(members, (id) => !HashSet.has(bots, id)).length,
   });
@@ -107,7 +107,7 @@ const BY_IMPACT = Order.combine(
 const probeOrder = (input: GroupingInput) => {
   const bots = HashSet.fromIterable(
     Array.filterMap(input.people, (person) =>
-      Option.liftPredicate(person.slackUserId, () => person.isBot),
+      Option.liftPredicate(person.sourceUserId, () => person.isBot),
     ),
   );
 
@@ -119,12 +119,12 @@ const probeOrder = (input: GroupingInput) => {
       impact: impactOf(channel, bots),
     })),
     Array.sort(BY_IMPACT),
-    Array.map(({ channel }) => channel.slackChannelId),
+    Array.map(({ channel }) => channel.sourceChannelId),
   );
 };
 
 interface SweepTarget {
-  readonly slackChannelId: string;
+  readonly sourceChannelId: string;
   readonly newerMessages: number;
 }
 
@@ -152,8 +152,8 @@ const nextRequest = (
   const exhausted = progress.pages > 0 && sweptMessages >= windowMessages;
   const target = Array.findFirst(
     targets,
-    ({ slackChannelId, newerMessages }) =>
-      newerMessages >= sweptMessages && !HashSet.has(progress.probed, slackChannelId),
+    ({ sourceChannelId, newerMessages }) =>
+      newerMessages >= sweptMessages && !HashSet.has(progress.probed, sourceChannelId),
   );
 
   if (exhausted || Option.isNone(target)) return { ...progress, stopped: true };
@@ -162,7 +162,7 @@ const nextRequest = (
   }
   if (probes >= probeBudget) return { ...progress, stopped: true };
 
-  return { ...progress, probed: HashSet.add(progress.probed, target.value.slackChannelId) };
+  return { ...progress, probed: HashSet.add(progress.probed, target.value.sourceChannelId) };
 };
 
 const alternate = (options: AlternationOptions) =>
@@ -182,18 +182,18 @@ interface SampleRevealOptions {
 export const revealSample = ({ input, gold, sweepPages, probeBudget }: SampleRevealOptions) => {
   const windowStartMs = evidenceWindowStartMs(input);
   const timelineById = HashMap.fromIterable(
-    Array.filterMap(input.channels, ({ slackChannelId }) =>
+    Array.filterMap(input.channels, ({ sourceChannelId }) =>
       Option.map(
-        Option.flatMap(Record.get(gold, slackChannelId), timelineOf),
-        (timeline) => [slackChannelId, timeline] as const,
+        Option.flatMap(Record.get(gold, sourceChannelId), timelineOf),
+        (timeline) => [sourceChannelId, timeline] as const,
       ),
     ),
   );
   const timelines = Array.fromIterable(HashMap.values(timelineById));
   const { pages, probed } = alternate({
-    targets: Array.map(probeOrder(input), (slackChannelId) => ({
-      slackChannelId,
-      newerMessages: Option.match(HashMap.get(timelineById, slackChannelId), {
+    targets: Array.map(probeOrder(input), (sourceChannelId) => ({
+      sourceChannelId,
+      newerMessages: Option.match(HashMap.get(timelineById, sourceChannelId), {
         onNone: () => Number.POSITIVE_INFINITY,
         onSome: ({ newestMs }) => totalSince(timelines, newestMs),
       }),
@@ -210,10 +210,10 @@ export const revealSample = ({ input, gold, sweepPages, probeBudget }: SampleRev
   });
 
   const channels = Array.map(input.channels, (channel) =>
-    Option.match(Record.get(gold, channel.slackChannelId), {
+    Option.match(Record.get(gold, channel.sourceChannelId), {
       onNone: () => channel,
       onSome: (known) =>
-        HashSet.has(probed, channel.slackChannelId)
+        HashSet.has(probed, channel.sourceChannelId)
           ? { ...channel, ...probeEvidence(known, windowStartMs) }
           : { ...channel, ...sweptEvidence(known, sinceMs) },
     }),

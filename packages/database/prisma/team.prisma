@@ -49,8 +49,8 @@ model Team {
   customEmojis             CustomEmoji[]
   appStreams               AppStream[]
   latestActivityId         String?
-  slackImportGroups        SlackImportGroup[]
-  slackArchiveMessages     SlackArchiveMessage[]
+  chatImportGroups         ChatImportGroup[]
+  chatArchiveMessages      ChatArchiveMessage[]
   connectPeer              TeamConnectionPeer?
 
   @@index([slug, orgId])
@@ -115,8 +115,8 @@ model TeamMessageBoardPost {
   agentMemoryProvenance    AgentMemoryProvenance[]
   mentions                 PostLink[]                         @relation("PostLinkFrom")
   mentionedIn              PostLink[]                         @relation("PostLinkTo")
-  slackArchiveMessage      SlackArchiveMessage?
-  slackFoldedChannel       SlackImportChannel?
+  chatArchiveMessage       ChatArchiveMessage?
+  slackFoldedChannel       ChatImportChannel?
   circleAgentTurns         CircleAgentTurn[]
   circleAgentCheckBacks    CircleAgentCheckBack[]
   connectReplica           ConnectReplica?
@@ -351,7 +351,7 @@ model TeamMessageBoardPostComment {
   hint                        PostReplyHint?
   referenceOccurrences        ReferenceOccurrence[]
   referenceContexts           ReferenceContext[]
-  slackArchiveMessage         SlackArchiveMessage?
+  chatArchiveMessage          ChatArchiveMessage?
   continuedInConversations    MemberAgentConversation[]                     @relation("ConversationInitiatedFromReply")
   connectReplica              ConnectReplica?
 
@@ -481,7 +481,7 @@ model TeamBookmark {
   addedByMemberId      String?
   addedBy              Member?               @relation("TeamBookmarkAddedBy", fields: [addedByMemberId], references: [id], onDelete: SetNull)
   referenceOccurrences ReferenceOccurrence[]
-  slackImportBookmark  SlackImportBookmark?
+  chatImportBookmark   ChatImportBookmark?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 

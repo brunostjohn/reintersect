@@ -38,7 +38,7 @@ describe("CATEGORIES", () => {
         "assets",
         "assetParts",
         "links",
-        "slackMessages",
+        "importedMessages",
         "calls",
       ],
       conversations: ["posts", "comments"],
@@ -121,14 +121,14 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("everything", "askAgent")).toBe(true);
     expect(categoryIncludesKind("everything", "agentConversation")).toBe(true);
     expect(categoryIncludesKind("everything", "link")).toBe(true);
-    expect(categoryIncludesKind("everything", "slackMessage")).toBe(true);
+    expect(categoryIncludesKind("everything", "importedMessage")).toBe(true);
   });
 
   it("keeps Slack messages out of every filtered category", () => {
     const filtered = CATEGORIES.filter((category) => category.id !== "everything");
 
-    expect(filtered.some((category) => category.kinds.includes("slackMessage"))).toBe(false);
-    expect(filtered.some((category) => category.meiliIndexes.includes("slackMessages"))).toBe(
+    expect(filtered.some((category) => category.kinds.includes("importedMessage"))).toBe(false);
+    expect(filtered.some((category) => category.meiliIndexes.includes("importedMessages"))).toBe(
       false,
     );
   });
@@ -171,7 +171,7 @@ describe("paletteIndexesFor", () => {
     "assets",
     "assetParts",
     "links",
-    "slackMessages",
+    "importedMessages",
   ];
 
   it("searches agent chats only when memory extras are on", () => {

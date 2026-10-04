@@ -22,7 +22,7 @@ import {
   SlackRequestCause,
   SlackTokenInvalidError,
 } from "#errors/slack";
-import { SLACK_IMPORT_REQUIRED_USER_SCOPES, Slack } from "./service";
+import { SLACK_IMPORT_BOT_SCOPES, SLACK_IMPORT_REQUIRED_USER_SCOPES, Slack } from "./service";
 
 const TOKEN = Redacted.make("xoxp-test");
 
@@ -646,14 +646,53 @@ describe("Slack Web API", () => {
 
       expect(Redacted.value(grant.accessToken)).toBe("xoxp-granted");
       expect(grant).toMatchObject({
-        slackUserId: "U1",
+        sourceUserId: "U1",
         scopes: ["channels:read", "users:read"],
         teamId: "T1",
         teamName: "Acme",
         isEnterpriseInstall: false,
+        bot: Option.none(),
       });
       expect(sent[0]?.params.get("client_id")).toBe("client-1");
       expect(sent[0]?.params.get("redirect_uri")).toBe("https://app.test/cb");
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("keeps the bot token Slack grants beside the user token", () => {
+    stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          access_token: "xoxb-granted",
+          token_type: "bot",
+          scope: "chat:write,chat:write.public",
+          bot_user_id: "U_BOT",
+          app_id: "A1",
+          authed_user: {
+            id: "U1",
+            access_token: "xoxp-granted",
+            scope: "channels:read,users:read",
+            token_type: "user",
+          },
+          team: { id: "T1", name: "Acme" },
+          enterprise: null,
+          is_enterprise_install: false,
+        }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const grant = yield* slack.exchangeCode({
+        code: "code-1",
+        redirectUri: "https://app.test/cb",
+      });
+      const bot = Option.getOrThrow(grant.bot);
+
+      expect(Redacted.value(grant.accessToken)).toBe("xoxp-granted");
+      expect(grant.scopes).toStrictEqual(["channels:read", "users:read"]);
+      expect(Redacted.value(bot.accessToken)).toBe("xoxb-granted");
+      expect(bot).toMatchObject({ botUserId: "U_BOT", scopes: [...SLACK_IMPORT_BOT_SCOPES] });
     }).pipe(Effect.provide(slackLayer()));
   });
 
@@ -678,7 +717,8 @@ describe("Slack Web API", () => {
       );
       expect(SLACK_IMPORT_REQUIRED_USER_SCOPES).toContain("files:read");
       expect(SLACK_IMPORT_REQUIRED_USER_SCOPES).toContain("search:read");
-      expect(authorizeUrl.searchParams.get("scope")).toBe("");
+      expect(authorizeUrl.searchParams.get("scope")).toBe("chat:write,chat:write.public");
+      expect(SLACK_IMPORT_BOT_SCOPES).not.toContain("chat:write.customize");
       expect(authorizeUrl.searchParams.get("state")).toBe("state-1");
       expect(sent[0]?.url).toBe("https://fake-slack.test/api/team.info");
     }).pipe(

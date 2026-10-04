@@ -9,5 +9,5 @@ export const convertReactions = (
     name: reaction.name,
     unicode: Option.getOrNull(shortcodeToUnicode(reaction.name)),
     count: reaction.count ?? reaction.users?.length ?? 0,
-    slackUserIds: reaction.users ?? [],
+    sourceUserIds: reaction.users ?? [],
   }));

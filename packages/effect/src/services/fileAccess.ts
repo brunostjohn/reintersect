@@ -166,43 +166,44 @@ const hasAccessToPostDraft = Effect.fn("files.hasAccessToPostDraft")(function* (
   return true;
 });
 
-const hasAccessToSlackArchiveMessage = Effect.fn("files.hasAccessToSlackArchiveMessage")(
-  function* ({ id, policy }: LocationAccessOptions) {
-    const db = yield* PrismaService;
+const hasAccessToChatArchiveMessage = Effect.fn("files.hasAccessToChatArchiveMessage")(function* ({
+  id,
+  policy,
+}: LocationAccessOptions) {
+  const db = yield* PrismaService;
 
-    const message = yield* Match.value(policy).pipe(
-      Match.when({ kind: "live" }, () =>
-        db.slackArchiveMessage.findFirst({ where: { id }, select: { id: true } }),
-      ),
-      Match.when({ kind: "member" }, ({ memberId }) =>
-        db.slackArchiveMessage.findFirst({
-          where: { id, team: { teamMembers: { some: { memberId, disabled: false } } } },
-          select: { id: true },
+  const message = yield* Match.value(policy).pipe(
+    Match.when({ kind: "live" }, () =>
+      db.chatArchiveMessage.findFirst({ where: { id }, select: { id: true } }),
+    ),
+    Match.when({ kind: "member" }, ({ memberId }) =>
+      db.chatArchiveMessage.findFirst({
+        where: { id, team: { teamMembers: { some: { memberId, disabled: false } } } },
+        select: { id: true },
+      }),
+    ),
+    Match.when({ kind: "circles" }, ({ circleIds }) =>
+      db.chatArchiveMessage.findFirst({
+        where: { id, teamId: { in: [...circleIds] } },
+        select: { id: true },
+      }),
+    ),
+    Match.exhaustive,
+    Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
+    Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+  );
+
+  yield* Effect.fromNullable(message).pipe(
+    Effect.mapError(
+      () =>
+        new NotFoundError({
+          message: "Archived message not found, or you don't have access to it",
         }),
-      ),
-      Match.when({ kind: "circles" }, ({ circleIds }) =>
-        db.slackArchiveMessage.findFirst({
-          where: { id, teamId: { in: [...circleIds] } },
-          select: { id: true },
-        }),
-      ),
-      Match.exhaustive,
-      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
-      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
-    );
+    ),
+  );
 
-    yield* Effect.fromNullable(message).pipe(
-      Effect.mapError(
-        () =>
-          new NotFoundError({
-            message: "Archived message not found, or you don't have access to it",
-          }),
-      ),
-    );
-
-    return true;
-  },
-);
+  return true;
+});
 
 const hasAccessToAgentAttachment = Effect.fn("files.hasAccessToAgentAttachment")(function* ({
   fileId,
@@ -270,7 +271,7 @@ export const assertFileLocationAccess = Effect.fn("files.assertFileLocationAcces
     Match.when("Post", () => hasAccessToPost({ id: locationId, policy })),
     Match.when("PostDraft", () => hasAccessToPostDraft({ id: locationId, policy })),
     Match.when("Comment", () => hasAccessToComment({ id: locationId, policy })),
-    Match.when("SlackArchive", () => hasAccessToSlackArchiveMessage({ id: locationId, policy })),
+    Match.when("ChatArchive", () => hasAccessToChatArchiveMessage({ id: locationId, policy })),
     Match.exhaustive,
   );
 });

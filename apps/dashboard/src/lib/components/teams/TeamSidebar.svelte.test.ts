@@ -20,7 +20,7 @@ vi.mock("$lib/components/zero", () => ({ useZeroQuery: () => meMember }));
 vi.mock("$lib/components/teams/bookmarks/CircleBookmarks.svelte", () => ({
   default: () => undefined,
 }));
-vi.mock("$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte", () => ({
+vi.mock("$lib/components/chatArchive/ChatArchiveHeaderEntry.svelte", () => ({
   default: () => undefined,
 }));
 vi.mock("$lib/components/ui/AvatarWrapper.svelte", () => ({ default: () => undefined }));

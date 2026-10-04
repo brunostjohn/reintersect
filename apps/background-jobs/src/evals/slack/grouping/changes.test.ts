@@ -1,4 +1,4 @@
-import type { NormalizedProposal } from "@reintersect/slack-export/proposal";
+import type { NormalizedProposal } from "@reintersect/chat-import/proposal";
 import { describe, expect, it } from "@effect/vitest";
 import { decisionChanges } from "#evals/slack/grouping/changes";
 

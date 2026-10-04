@@ -1251,13 +1251,33 @@ export const IntegrationApi = HttpApiGroup.make("Integrations").add(
     .middleware(OrgMiddleware),
 );
 
-export const SlackImportApi = HttpApiGroup.make("SlackImport").add(
+export const SlackOAuthCallbackApi = HttpApiGroup.make("SlackOAuthCallback").add(
   HttpApiEndpoint.get("slackOAuthCallback", "/slack-import/oauth/callback")
     .setUrlParams(
       Schema.Struct({
         code: Schema.OptionFromUndefinedOr(Schema.String),
         state: Schema.OptionFromUndefinedOr(Schema.String),
         error: Schema.OptionFromUndefinedOr(Schema.String),
+      }),
+    )
+    .addSuccess(
+      Schema.Undefined.annotations({
+        jsonSchema: {
+          type: "undefined",
+        },
+      }),
+    )
+    .addError(HttpApiError.HttpApiDecodeError),
+);
+
+export const DiscordInstallCallbackApi = HttpApiGroup.make("DiscordInstallCallback").add(
+  HttpApiEndpoint.get("discordInstallCallback", "/chat-import/discord/install/callback")
+    .setUrlParams(
+      Schema.Struct({
+        code: Schema.OptionFromUndefinedOr(Schema.String),
+        state: Schema.OptionFromUndefinedOr(Schema.String),
+        error: Schema.OptionFromUndefinedOr(Schema.String),
+        permissions: Schema.OptionFromUndefinedOr(Schema.String),
       }),
     )
     .addSuccess(
@@ -1841,7 +1861,8 @@ export const Api = HttpApi.make("Api")
   .add(VideoUploadsApi)
   .add(VideosApi)
   .add(MuxWebhookApi)
-  .add(SlackImportApi);
+  .add(SlackOAuthCallbackApi)
+  .add(DiscordInstallCallbackApi);
 
 export const ClientApi = HttpApi.make("Api")
   .add(AssetApi)

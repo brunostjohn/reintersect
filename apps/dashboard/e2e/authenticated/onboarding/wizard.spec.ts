@@ -16,14 +16,14 @@ test.describe("onboarding wizard", () => {
       name: "owner desktop",
       domain: `${shortId()}.test`,
       firstStep: "domain",
-      nextStep: "slack",
+      nextStep: "import",
       total: 7,
       width: 1280,
     },
     {
       name: "public email owner mobile",
       domain: "gmail.com",
-      firstStep: "slack",
+      firstStep: "import",
       nextStep: "team",
       total: 6,
       width: 390,
@@ -103,7 +103,7 @@ test.describe("onboarding wizard", () => {
     await page.getByLabel("Your workspace's name").fill(`E2E Workspace ${shortId()}`);
     await page.getByRole("button", { name: "Continue" }).click();
 
-    await expect(page).toHaveURL("/onboarding/slack", { timeout: 30_000 });
+    await expect(page).toHaveURL("/onboarding/import", { timeout: 30_000 });
     await expectOnboardingStep(page, 3, 6);
     await skipOnboardingStep(page, "/onboarding/team");
     await expectOnboardingStep(page, 4, 6);
@@ -111,9 +111,9 @@ test.describe("onboarding wizard", () => {
 
     await page.goto("/onboarding/domain");
 
-    await expect(page).toHaveURL("/onboarding/slack", { timeout: 30_000 });
+    await expect(page).toHaveURL("/onboarding/import", { timeout: 30_000 });
     await expect(
-      page.getByRole("heading", { name: "Bring your team over from Slack" }),
+      page.getByRole("heading", { name: "Where does your team talk today?" }),
     ).toBeVisible();
 
     await context.close();
@@ -130,9 +130,9 @@ test.describe("onboarding wizard", () => {
     await expect(page).toHaveURL("/onboarding/domain", { timeout: 30_000 });
 
     await expectOnboardingStep(page, 3, 7);
-    await expect(page.getByText("Next: Slack")).toBeVisible();
+    await expect(page.getByText("Next: Import")).toBeVisible();
 
-    await skipOnboardingStep(page, /\/onboarding\/slack/);
+    await skipOnboardingStep(page, /\/onboarding\/import/);
 
     await expectOnboardingStep(page, 4, 7);
     await expect(page.getByText("Next: People")).toBeVisible();
@@ -164,9 +164,9 @@ test.describe("onboarding wizard", () => {
 
     await page.getByRole("button", { name: "Back" }).click();
 
-    await expect(page).toHaveURL("/onboarding/slack");
+    await expect(page).toHaveURL("/onboarding/import");
     await expect(
-      page.getByRole("heading", { name: "Bring your team over from Slack" }),
+      page.getByRole("heading", { name: "Where does your team talk today?" }),
     ).toBeVisible();
     await expectOnboardingStep(page, 4, 7);
 

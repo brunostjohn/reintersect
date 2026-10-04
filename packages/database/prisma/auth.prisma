@@ -31,7 +31,7 @@ model User {
   modelLimitSchedule       ModelLimitSchedule?
   userWebPushSubscriptions UserWebPushSubscription[]
   domainJoinDismissals     WorkspaceDomainJoinDismissal[]
-  slackImportMatches       SlackImportPerson[]
+  chatImportMatches        ChatImportPerson[]
 
   @@unique([email])
   @@unique([normalizedEmail])
@@ -128,8 +128,8 @@ model Organization {
   referenceContexts         ReferenceContext[]
   videoAssets               VideoAsset[]
   videoMomentReactions      VideoMomentReaction[]
-  slackImports              SlackImport[]
-  slackArchiveMessages      SlackArchiveMessage[]
+  chatImports               ChatImport[]
+  chatArchiveMessages       ChatArchiveMessage[]
   circleAgentTurns          CircleAgentTurn[]
   circleAgentCheckBacks     CircleAgentCheckBack[]
   circleAgentModels         CircleAgentWorkspaceModel[]
@@ -250,10 +250,11 @@ model Member {
   promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
   authoredReferenceOccurrences                  ReferenceOccurrence[]
   videoMomentReactions                          VideoMomentReaction[]
-  createdSlackImports                           SlackImport[]                             @relation("SlackImportCreatedBy")
-  circlesConfirmedSlackImports                  SlackImport[]                             @relation("SlackImportCirclesConfirmedBy")
-  slackImportPeople                             SlackImportPerson[]                       @relation("SlackImportPersonMember")
-  uploadedSlackExportParts                      SlackImportExportPart[]                   @relation("SlackExportPartUploader")
+  createdChatImports                            ChatImport[]                              @relation("ChatImportCreatedBy")
+  circlesConfirmedChatImports                   ChatImport[]                              @relation("ChatImportCirclesConfirmedBy")
+  chatImportPeople                              ChatImportPerson[]                        @relation("ChatImportPersonMember")
+  chatImportSuggestions                         ChatImportPerson[]                        @relation("ChatImportPersonSuggestedMember")
+  uploadedSlackExportParts                      ChatImportExportPart[]                    @relation("SlackExportPartUploader")
   triggeredReplies                              TeamMessageBoardPostComment[]             @relation("CommentTriggeredBy")
   triggeredCircleAgentTurns                     CircleAgentTurn[]
   requestedCircleAgentCheckBacks                CircleAgentCheckBack[]

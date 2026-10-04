@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
-  import SlackImportSettingsEntry from "$lib/components/slackImport/settings/SlackImportSettingsEntry.svelte";
+  import ChatImportSettingsEntry from "$lib/components/chatImport/settings/ChatImportSettingsEntry.svelte";
   import WorkspaceForm from "$lib/components/ui/settings/parts/organisation/WorkspaceForm.svelte";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -17,5 +17,5 @@
     <WorkspaceForm thisOrg={thisOrgQuery.current} />
   {/if}
 
-  <SlackImportSettingsEntry />
+  <ChatImportSettingsEntry />
 </SettingPartContainer>

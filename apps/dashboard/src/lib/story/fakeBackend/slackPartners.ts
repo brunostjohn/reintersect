@@ -4,7 +4,7 @@ import {
   circlesReady,
   isOffered,
   partnerChannels,
-} from "$lib/components/slackImport/partners/partnerChannels";
+} from "$lib/components/chatImport/partners/partnerChannels";
 
 export const offeredPartners = (slack: SlackWorld) =>
   Option.match(Option.fromNullable(slack.current), {

@@ -48,6 +48,7 @@ infrastructure failure, not model quality.
 | Run links commands or change unfurl or context fixtures, context scorers, or the link context judge | `references/links-commands-and-fixtures.md` |
 | Run circle-agent routing commands or change its fixtures, simulated tools or scorers | `references/circle-agent-commands-and-fixtures.md` |
 | Run the Slack grouping or title evals | `references/eval-cli.md` (Slack grouping and titles) |
+| Run the chat import member matching or Discord reply chain evals | `references/eval-cli.md` (Chat import matching and reply chains) |
 | Choose a model per pipeline stage | [Model bake-off](#model-bake-off) below |
 
 For an unlisted AI task, start with `references/optimization-playbook.md` and
@@ -82,7 +83,7 @@ Choose a model for each stage of a multi-stage pipeline this way. The Slack circ
    passes every gate.
 4. Record the decision and its numbers in
    `apps/background-jobs/src/evals/slack/baselines/README.md`, then set the winning `Config`
-   defaults in `apps/background-jobs/src/slackImport/grouping/config.ts`.
+   defaults in `apps/background-jobs/src/chatImport/grouping/config.ts`.
 5. Pin any model judge to `openai/gpt-5.6-sol` at low reasoning. Never use Sonnet as a judge.
 
 ## Handoff

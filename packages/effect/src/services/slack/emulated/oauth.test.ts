@@ -3,6 +3,7 @@ import { Effect, Exit, Option, Redacted } from "effect";
 import { SlackApiError, SlackPlatformCause, SlackTokenInvalidError } from "#errors/slack";
 import {
   SLACK_CONNECT_BOT_SCOPES,
+  SLACK_IMPORT_BOT_SCOPES,
   SLACK_IMPORT_REQUIRED_USER_SCOPES,
   Slack,
 } from "#services/slack/index";
@@ -10,6 +11,7 @@ import {
   installSlackEmulatorBot,
   SLACK_EMULATOR_CONNECT_APP,
   SLACK_EMULATOR_CONNECT_REDIRECT_URI,
+  SLACK_EMULATOR_IMPORT_APP,
   SLACK_EMULATOR_IMPORT_REDIRECT_URI,
   SLACK_EMULATOR_TEAM,
   SlackEmulator,
@@ -122,7 +124,7 @@ describe("Slack OAuth against the emulator", () => {
       const grant = yield* importGrant;
 
       expect(grant).toMatchObject({
-        slackUserId: emulator.people.grace.id,
+        sourceUserId: emulator.people.grace.id,
         teamId: SLACK_EMULATOR_TEAM.id,
         teamName: SLACK_EMULATOR_TEAM.name,
         isEnterpriseInstall: false,
@@ -130,6 +132,20 @@ describe("Slack OAuth against the emulator", () => {
       expect(grant.scopes).toEqual([...SLACK_IMPORT_REQUIRED_USER_SCOPES]);
       expect(Redacted.value(grant.accessToken)).toMatch(/^xoxp-/);
       expect(yield* emulator.tokenActive(Redacted.value(grant.accessToken))).toBe(true);
+    }).pipe(Effect.provide(SlackEmulatorTestLayer)),
+  );
+
+  it.live("grants the import app's bot token with the requested bot scopes", () =>
+    Effect.gen(function* () {
+      const emulator = yield* SlackEmulator;
+
+      const grant = yield* importGrant;
+      const bot = Option.getOrThrow(grant.bot);
+
+      expect(bot.botUserId).toBe(SLACK_EMULATOR_IMPORT_APP.botUserId);
+      expect(bot.scopes).toEqual([...SLACK_IMPORT_BOT_SCOPES]);
+      expect(Redacted.value(bot.accessToken)).toMatch(/^xoxb-/);
+      expect(yield* emulator.tokenActive(Redacted.value(bot.accessToken))).toBe(true);
     }).pipe(Effect.provide(SlackEmulatorTestLayer)),
   );
 

@@ -5,7 +5,7 @@ import { Array, Effect, Exit, Fiber, Layer, Order, Ref, Schema, TestClock } from
 import { EmbeddingError, embedTexts } from "#ai/embeddings";
 
 const MODEL = "voyageai/voyage-4-lite";
-const OBSERVABILITY = { spanName: "slack_import_grouping" };
+const OBSERVABILITY = { spanName: "chat_import_grouping" };
 const EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings";
 
 type CreateEmbeddings = Generated.Client["createEmbeddings"];

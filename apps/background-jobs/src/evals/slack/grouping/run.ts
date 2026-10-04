@@ -1,11 +1,12 @@
+import type { ChatImportGroupingConfig } from "#chatImport/grouping/config";
 import type { GroupingRunArtifact, GroupingRunOptions } from "#evals/slack/grouping/types";
-import type { SlackGroupingConfig } from "#slackImport/grouping/config";
 import { FileSystem, Path } from "@effect/platform";
 import {
   DEFAULT_GROUPING_THRESHOLDS,
   GROUPING_PROMPT_VERSION,
-} from "@reintersect/slack-export/grouping";
+} from "@reintersect/chat-import/grouping";
 import { Array, Clock, Console, DateTime, Effect, Option } from "effect";
+import { CHAT_IMPORT_GROUPING_CAPS, chatImportGroupingConfig } from "#chatImport/grouping/config";
 import { makeEvalProgress } from "#evals/progress";
 import {
   checkGroupingGates,
@@ -22,11 +23,10 @@ import { summarizeGroupingRun } from "#evals/slack/grouping/summary";
 import { renderGroupingRunTable } from "#evals/slack/grouping/table";
 import { evaluateWorkspace, sweepBudgetFor } from "#evals/slack/grouping/workspace";
 import { SLACK_GROUPING_CORPUS_VERSION } from "#evals/slack/workspace/generator";
-import { SLACK_GROUPING_CAPS, slackGroupingConfig } from "#slackImport/grouping/config";
 
 const DEFAULT_ARTIFACT_DIRECTORY = "../../.claude/experiments/slack-grouping";
 
-const resolveConfig = (base: SlackGroupingConfig, options: GroupingRunOptions) => {
+const resolveConfig = (base: ChatImportGroupingConfig, options: GroupingRunOptions) => {
   const namingModel = Option.getOrElse(options.namingModel, () => base.namingModel);
   const escalationModel = Option.getOrElse(options.escalationModel, () => base.escalationModel);
 
@@ -56,7 +56,10 @@ const resolveConfig = (base: SlackGroupingConfig, options: GroupingRunOptions) =
 
 const liveOnly = <A>(stubbed: boolean, value: A) => (stubbed ? null : value);
 
-const runIdentity = ({ stubs, ...options }: GroupingRunOptions, config: SlackGroupingConfig) => ({
+const runIdentity = (
+  { stubs, ...options }: GroupingRunOptions,
+  config: ChatImportGroupingConfig,
+) => ({
   promptVersion: GROUPING_PROMPT_VERSION,
   corpusVersion: SLACK_GROUPING_CORPUS_VERSION,
   offline: options.offline,
@@ -90,13 +93,13 @@ const runIdentity = ({ stubs, ...options }: GroupingRunOptions, config: SlackGro
       }
     : null,
   thresholds: DEFAULT_GROUPING_THRESHOLDS,
-  caps: SLACK_GROUPING_CAPS,
+  caps: CHAT_IMPORT_GROUPING_CAPS,
 });
 
 export const evaluateGroupingCorpus = Effect.fn("evals.slack.grouping.evaluate")(function* (
   options: GroupingRunOptions,
 ) {
-  const base = yield* slackGroupingConfig;
+  const base = yield* chatImportGroupingConfig;
 
   const config = resolveConfig(base, options);
   const plan = Array.flatMap(options.sizes, (size) =>

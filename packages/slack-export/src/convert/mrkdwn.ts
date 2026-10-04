@@ -1,8 +1,5 @@
-import type { JSONContent, JSONMark } from "#types";
+import type { JSONContent, JSONMark } from "@reintersect/chat-import";
 import type { EntityScope } from "./entities.ts";
-import { Array, Match, Option, pipe } from "effect";
-import { emojiNodes } from "./emojiNodes.ts";
-import { resolveEntity } from "./entities.ts";
 import {
   blockquoteNode,
   codeBlockNode,
@@ -10,8 +7,11 @@ import {
   inlineToParagraphs,
   markOf,
   textNodes,
-  unescapeMrkdwn,
-} from "./nodes.ts";
+  unescapeHtmlEntities,
+} from "@reintersect/chat-import/tiptap";
+import { Array, Match, Option, pipe } from "effect";
+import { emojiNodes } from "./emojiNodes.ts";
+import { resolveEntity } from "./entities.ts";
 
 const INLINE_TOKEN =
   /<([^<>\n]+)>|`([^`\n]+)`|:([a-z0-9_+'-]+(?:::skin-tone-[2-6])?):|(?<![\p{L}\p{N}_*~`])([*_~])(?![\s*_~])([^\n]*?[^\s])\4(?![\p{L}\p{N}_])/gu;
@@ -38,7 +38,7 @@ const LINE_PREFIXES: ReadonlyArray<readonly [LineKind, RegExp]> = [
 ];
 
 const plainNodes = (text: string, marks: ReadonlyArray<JSONMark>) =>
-  textNodes(unescapeMrkdwn(text), marks);
+  textNodes(unescapeHtmlEntities(text), marks);
 
 const tokenNodes = (match: RegExpExecArray | RegExpMatchArray, scope: EntityScope) => {
   const [raw, entity, code, emoji, marker, emphasized] = match;
@@ -146,7 +146,8 @@ const fenceSegments = (text: string) => {
     : parts;
 };
 
-const codeText = (segment: string) => unescapeMrkdwn(segment.replace(/^\n/, "").replace(/\n$/, ""));
+const codeText = (segment: string) =>
+  unescapeHtmlEntities(segment.replace(/^\n/, "").replace(/\n$/, ""));
 
 export const mrkdwnToBlocks = (text: string, scope: EntityScope) =>
   Array.flatMap(fenceSegments(text), (segment, index) =>

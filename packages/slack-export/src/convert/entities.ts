@@ -1,21 +1,21 @@
-import type { ConvertContext, JSONContent, JSONMark } from "#types";
+import type { InlineScope } from "@reintersect/chat-import/tiptap";
 import {
-  MentionIdSchema,
-  makeMentionNode,
-  personMentionNode,
-} from "@reintersect/tiptap/isomorphic";
+  atLabel,
+  circleMentionNodes,
+  linkNodes,
+  personMentionNodes,
+  textNodes,
+  unescapeHtmlEntities,
+} from "@reintersect/chat-import/tiptap";
 import { Array, Option, pipe } from "effect";
-import { linkMark, textNodes, unescapeMrkdwn } from "./nodes.ts";
 
 export interface EntityLabels {
   readonly channels: ReadonlyMap<string, string>;
   readonly usergroups: ReadonlyMap<string, string>;
 }
 
-export interface EntityScope {
-  readonly context: ConvertContext;
+export interface EntityScope extends InlineScope {
   readonly labels: EntityLabels;
-  readonly marks: ReadonlyArray<JSONMark>;
 }
 
 const LABELLED_ENTITY = /<(#C[A-Z0-9]+|!subteam\^[A-Z0-9]+)\|([^<>\n]+)>/g;
@@ -30,7 +30,7 @@ export const entityLabelsFromText = (text: string): EntityLabels => {
       Array.filterMap(matches, ([, head = "", label = ""]) =>
         Option.map(
           Option.liftPredicate(head, (value) => value.startsWith(prefix)),
-          (value) => [value.slice(prefix.length), unescapeMrkdwn(label)] as const,
+          (value) => [value.slice(prefix.length), unescapeHtmlEntities(label)] as const,
         ),
       ),
     );
@@ -38,56 +38,31 @@ export const entityLabelsFromText = (text: string): EntityLabels => {
   return { channels: labelsFor("#"), usergroups: labelsFor("!subteam^") };
 };
 
-const withAt = (label: string) => (label.startsWith("@") ? label : `@${label}`);
+interface EntityNodesOptions {
+  readonly id: string;
+  readonly scope: EntityScope;
+  readonly label?: string;
+}
 
-export const personNodes = (userId: string, scope: EntityScope, label?: string) =>
-  Option.match(Option.fromNullable(scope.context.people.get(userId)), {
-    onNone: () => textNodes(withAt(label ?? "someone"), scope.marks),
-    onSome: (person): ReadonlyArray<JSONContent> =>
-      person.memberId
-        ? [personMentionNode(person.memberId, person.displayName)]
-        : textNodes(withAt(person.displayName), scope.marks),
-  });
+export const channelNodes = ({ id, scope, label }: EntityNodesOptions) =>
+  circleMentionNodes({ sourceId: id, scope, label: label ?? scope.labels.channels.get(id) });
 
-export const channelNodes = (channelId: string, scope: EntityScope, label?: string) =>
-  Option.match(Option.fromNullable(scope.context.channels.get(channelId)), {
-    onNone: () =>
-      textNodes(`#${label ?? scope.labels.channels.get(channelId) ?? "channel"}`, scope.marks),
-    onSome: (channel): ReadonlyArray<JSONContent> =>
-      channel.teamId
-        ? [
-            makeMentionNode({
-              itemType: "circle",
-              id: MentionIdSchema.make(channel.teamId),
-              text: channel.name,
-              emoji: channel.emoji ?? null,
-            }),
-          ]
-        : textNodes(`#${channel.name}`, scope.marks),
-  });
-
-export const usergroupNodes = (usergroupId: string, scope: EntityScope, label?: string) =>
-  textNodes(withAt(label ?? scope.labels.usergroups.get(usergroupId) ?? "group"), scope.marks);
-
-export const linkNodes = (href: string, scope: EntityScope, label?: string) =>
-  Option.match(linkMark(href), {
-    onNone: () => textNodes(label ?? href, scope.marks),
-    onSome: (mark) => textNodes(label || href.replace(/^mailto:/i, ""), [...scope.marks, mark]),
-  });
+export const usergroupNodes = ({ id, scope, label }: EntityNodesOptions) =>
+  textNodes(atLabel(label ?? scope.labels.usergroups.get(id) ?? "group"), scope.marks);
 
 export const resolveEntity = (body: string, scope: EntityScope) => {
   const [head = "", ...rest] = body.split("|");
   const label = pipe(
     Option.liftPredicate(rest, Array.isNonEmptyReadonlyArray),
-    Option.map((parts) => unescapeMrkdwn(parts.join("|"))),
+    Option.map((parts) => unescapeHtmlEntities(parts.join("|"))),
     Option.getOrUndefined,
   );
 
-  if (head.startsWith("@")) return personNodes(head.slice(1), scope, label);
-  if (head.startsWith("#")) return channelNodes(head.slice(1), scope, label);
-  if (head.startsWith("!subteam^")) return usergroupNodes(head.slice(9), scope, label);
+  if (head.startsWith("@")) return personMentionNodes({ sourceId: head.slice(1), scope, label });
+  if (head.startsWith("#")) return channelNodes({ id: head.slice(1), scope, label });
+  if (head.startsWith("!subteam^")) return usergroupNodes({ id: head.slice(9), scope, label });
   if (BROADCASTS.has(head)) return textNodes(`@${head.slice(1)}`, scope.marks);
   if (head.startsWith("!")) return textNodes(label ?? "", scope.marks);
 
-  return linkNodes(unescapeMrkdwn(head), scope, label);
+  return linkNodes({ href: unescapeHtmlEntities(head), marks: scope.marks, label });
 };

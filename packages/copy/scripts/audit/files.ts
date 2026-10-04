@@ -64,8 +64,9 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/notifications/connectCallStarted.ts",
   "apps/background-jobs/src/notifications/connectCallSummaryReady.ts",
   "apps/backend/src/connect/slackCommandReplies.ts",
-  "apps/backend/src/slackImport/partnerInvites.ts",
+  "apps/backend/src/chatImport/slack/partnerInvites.ts",
   "apps/background-jobs/src/connect/slack/resolutionMessage.ts",
+  "apps/background-jobs/src/chatImport/promotionContent.ts",
 ];
 
 export const isScanned = (root: ScanRoot, relative: string) =>

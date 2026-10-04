@@ -9,11 +9,11 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service, Slack } from "@reintersect/effect/services";
 import { paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option, Stream, String } from "effect";
+import { slackFileNode } from "#chatImport/promotionContent";
 import { retryable } from "#connect/apply";
 import { targetFileOwner } from "#connect/fileOwner";
 import { SLACK_CONNECT_FILE_MAX_BYTES, SLACK_CONNECT_FILE_TIMEOUT } from "#connect/slack/types";
 import { ConnectApplyRateLimitedError, ConnectApplyRetryableError } from "#connect/types";
-import { slackFileNode } from "#slackImport/promotionContent";
 
 const SKIPPED_FILE_MODES: ReadonlyArray<string> = ["tombstone", "hidden_by_limit"];
 

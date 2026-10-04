@@ -90,7 +90,7 @@ describe("SearchReintersect", () => {
     expect(SearchReintersect.description).toContain("ViewAsset");
   });
 
-  it("accepts every kind at once, including calls, files and Slack messages", () => {
+  it("accepts every kind at once, including calls, files and imported messages", () => {
     const decode = Schema.decodeUnknownEither(SearchReintersect.parametersSchema);
     const kinds = [
       "call",
@@ -98,9 +98,9 @@ describe("SearchReintersect", () => {
       "conversation",
       "decision",
       "file",
+      "importedMessage",
       "person",
       "reply",
-      "slackMessage",
     ];
 
     expect(decode({ query: "sketch", kinds })._tag).toBe("Right");
@@ -173,5 +173,25 @@ describe("SearchReintersect", () => {
         ],
       })._tag,
     ).toBe("Left");
+  });
+
+  it("returns imported messages with the provider they came from", () => {
+    const decode = Schema.decodeUnknownEither(SearchReintersect.successSchema);
+    const importedMessage = (provider: string) => ({
+      kind: "importedMessage",
+      provider,
+      authorName: "Kai",
+      channelName: "eng",
+      circle: { emoji: "🛠️", id: "circle-1", name: "Eng", slug: "eng" },
+      createdAt: "2026-08-01T10:00:00.000Z",
+      excerpt: "Deploy is stuck",
+      id: "dam_1",
+      messageKind: "message",
+      replyCount: 0,
+      url: "https://app.reintersect.com/circles/eng/discord#message-dam_1",
+    });
+
+    expect(decode({ hasMore: false, results: [importedMessage("discord")] })._tag).toBe("Right");
+    expect(decode({ hasMore: false, results: [importedMessage("teams")] })._tag).toBe("Left");
   });
 });

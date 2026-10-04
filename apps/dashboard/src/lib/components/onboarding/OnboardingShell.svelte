@@ -7,9 +7,10 @@
   import { Option } from "effect";
   import { watch } from "runed";
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import OnboardingProgress from "./OnboardingProgress.svelte";
-  import { ONBOARDING_STEP_VISUALS } from "./stepVisuals";
+  import { onboardingStepVisual } from "./stepVisuals";
   import { useOnboardingFlow } from "./useOnboardingFlow.svelte";
 
   interface BackControl {
@@ -44,7 +45,9 @@
   const flow = useOnboardingFlow();
   const canGoBack = $derived(back?.available ?? flow.canGoBack);
   const currentSlug = $derived(Option.getOrUndefined(flow.current)?.slug);
-  const StepIcon = $derived(currentSlug ? ONBOARDING_STEP_VISUALS[currentSlug] : undefined);
+  const StepIcon = $derived(
+    currentSlug ? onboardingStepVisual(currentSlug, page.url.pathname) : undefined,
+  );
 
   watch(
     () => currentSlug,

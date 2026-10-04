@@ -143,10 +143,10 @@ export const completeJoinerOnboarding = async (page: Page) => {
 };
 
 /** Claims the signed-in user's email domain on /onboarding/domain, which also moves on to the
- *  Slack step. */
+ *  import step. */
 const claimDomainStep = async (page: Page) => {
   await page.getByRole("button", { name: "Claim domain" }).click();
-  await expect(page).toHaveURL(/\/onboarding\/slack/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/onboarding\/import/, { timeout: 30_000 });
 };
 
 interface CompleteWorkspaceSetupInfo {
@@ -157,7 +157,7 @@ interface CompleteWorkspaceSetupInfo {
   finishInviteStep?: boolean;
 }
 /** Fills the /onboarding/workspace form and walks the owner steps: you, workspace, domain,
- *  slack, team, plan and tools, landing in the General circle. The Slack step is skipped.
+ *  import, team, plan and tools, landing in the General circle. The import step is skipped.
  *  Optionally uploads a workspace logo (absolute path to an image file).
  *  With `claimDomain`, the domain step claims the signed-in user's email domain instead of
  *  skipping it. With `finishInviteStep` off, the walk stops on the team step so the caller
@@ -182,7 +182,7 @@ export const completeWorkspaceSetup = async ({
   if (claimDomain) {
     await claimDomainStep(page);
   } else {
-    await skipOnboardingStep(page, /\/onboarding\/slack/);
+    await skipOnboardingStep(page, /\/onboarding\/import/);
   }
 
   await skipOnboardingStep(page, /\/onboarding\/team/);

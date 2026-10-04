@@ -26,6 +26,11 @@ import {
   callsCommandWithoutModel,
 } from "#evals/calls/index";
 import {
+  CHAT_IMPORT_EVAL_USAGE,
+  chatImportCommandWithModel,
+  chatImportCommandWithoutModel,
+} from "#evals/chatImport/commands/cli";
+import {
   CIRCLE_AGENT_EVAL_USAGE,
   circleAgentCommandWithoutModel,
   circleAgentCommandWithSubscription,
@@ -154,6 +159,14 @@ const domains: readonly EvalDomain[] = [
     withoutModel: circleAgentCommandWithoutModel,
     withModel: () => Option.none(),
     withSubscription: circleAgentCommandWithSubscription,
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "chat-import",
+    usage: CHAT_IMPORT_EVAL_USAGE,
+    withoutModel: chatImportCommandWithoutModel,
+    withModel: chatImportCommandWithModel,
+    withSubscription: () => Option.none(),
     withBenchmark: () => Option.none(),
   },
 ];

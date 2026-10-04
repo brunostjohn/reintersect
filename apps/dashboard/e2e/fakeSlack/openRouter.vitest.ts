@@ -6,7 +6,7 @@ import {
   LlmEscalationSchema,
   namingPrompt,
   reviewPrompt,
-} from "@reintersect/slack-export/grouping";
+} from "@reintersect/chat-import/grouping";
 import { Array, Chunk, Effect, Number, Option, Schema, Stream } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 import { FAKE_GROUPING_ESCALATION_MODEL } from "./openRouter";
@@ -140,6 +140,7 @@ describe("fake OpenRouter", () => {
         {
           role: "user",
           content: namingPrompt({
+            providerLabel: "Slack",
             workspaceName: WORKSPACE_NAME,
             communities: [
               {
@@ -195,6 +196,7 @@ describe("fake OpenRouter", () => {
         {
           role: "user",
           content: reviewPrompt({
+            providerLabel: "Slack",
             workspaceName: WORKSPACE_NAME,
             circles: [
               {
@@ -220,6 +222,7 @@ describe("fake OpenRouter", () => {
 
   it("answers escalation with each channel's first likely circle, or an unsure first circle", async () => {
     const { prompt, channelHandles, circleHandles } = escalationPrompt({
+      providerLabel: "Slack",
       workspaceName: WORKSPACE_NAME,
       circles: [
         {
@@ -242,13 +245,13 @@ describe("fake OpenRouter", () => {
       candidates: [
         {
           index: 3,
-          slackChannelId: "C_ONCALL",
+          sourceChannelId: "C_ONCALL",
           ...channel("eng-oncall"),
           candidateCircleKeys: ["circle-design", "circle-engineering"],
         },
         {
           index: 5,
-          slackChannelId: "C_RANDOM",
+          sourceChannelId: "C_RANDOM",
           ...channel("random"),
           candidateCircleKeys: [],
         },

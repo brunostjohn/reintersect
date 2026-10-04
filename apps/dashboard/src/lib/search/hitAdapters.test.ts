@@ -539,8 +539,9 @@ describe("hitsToResults per index", () => {
     const slackHit: Hit = {
       id: "sam_1",
       teamId: "circle-1",
+      provider: "slack",
       circle,
-      slackChannelName: "eng",
+      sourceChannelName: "eng",
       authorName: " Kai ",
       authorKind: "imported",
       authorAvatarUrl: "https://cdn.example.com/kai.png",
@@ -552,10 +553,11 @@ describe("hitsToResults per index", () => {
       _rankingScore: 0.66,
     };
 
-    expect(adapt(slackHit, "slackMessages")).toEqual({
-      key: "slackMessage:sam_1",
-      kind: "slackMessage",
+    expect(adapt(slackHit, "importedMessages")).toEqual({
+      key: "importedMessage:sam_1",
+      kind: "importedMessage",
       id: "sam_1",
+      provider: "slack",
       title: "Deploy is stuck on the launch migration",
       context: "Launch",
       channelName: "eng",
@@ -577,8 +579,9 @@ describe("hitsToResults per index", () => {
   it("carries a promoted Slack thread's conversation and falls back for an empty message", () => {
     const promotedHit: Hit = {
       id: "sam_2",
+      provider: "slack",
       circle,
-      slackChannelName: "eng",
+      sourceChannelName: "eng",
       authorName: "",
       text: "  ",
       postId: "post-9",
@@ -586,7 +589,7 @@ describe("hitsToResults per index", () => {
       _rankingScore: 0.4,
     };
 
-    expect(adapt(promotedHit, "slackMessages")).toMatchObject({
+    expect(adapt(promotedHit, "importedMessages")).toMatchObject({
       title: "Slack message",
       author: null,
       postId: "post-9",
@@ -596,7 +599,10 @@ describe("hitsToResults per index", () => {
 
   it("drops a Slack message without a hydrated circle", () => {
     expect(
-      adapt({ id: "sam_3", slackChannelName: "eng", text: "hi", createdAt: 1 }, "slackMessages"),
+      adapt(
+        { id: "sam_3", sourceChannelName: "eng", text: "hi", createdAt: 1 },
+        "importedMessages",
+      ),
     ).toBeNull();
   });
 

@@ -663,6 +663,72 @@ Important domains:
 - `circleAgent.prisma`: Reintersect's turns in circle conversations and their action ledger.
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
 - `connect.prisma`: Connect links between circles and Slack channels, their delivery outbox, replicas, and Slack installations.
+- `chatImport.prisma`: the Slack and Discord chat import, its archive, and its staged DMs (see [Chat import models](#chat-import-models)).
+
+## Chat import models
+
+`prisma/chatImport.prisma` holds the chat import, one pipeline with two providers (see
+[Chat import pipeline](/apps/background-jobs#chat-import-pipeline)). `ChatImport.provider`
+(`ChatImportProvider`: `slack` or `discord`) picks the provider, and every other model is shared:
+
+| Model | Holds |
+| --- | --- |
+| `ChatImport` | One import: provider, source (`oauth` or `export`), status, wizard step, the per-track statuses, the source workspace or server (`sourceWorkspaceId`, `sourceWorkspaceName`, `sourceWorkspaceDomain`, `sourceWorkspaceIconUrl`, `sourceEmailDomain`), options, counters, and failure fields |
+| `ChatImportPrivate` | What the dashboard must never sync: the Slack user token envelope and scopes, the Slack import app's bot token envelope (`botTokenEnvelope`), the connecting person's `sourceUserId` (the Slack user or the Discord installer), the emoji manifest, the proposal metadata and draft, and the archive index cursor |
+| `ChatImportGroup` | A proposed or confirmed circle |
+| `ChatImportChannel` | A source channel with its decision, activity evidence, and review flags; for a Slack Connect channel also `sharedWithTeamIds`, `reconnectAfterImport`, and `connectInvitePostedAt` (see [Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)) |
+| `ChatImportPerson`, `ChatImportPersonContact` | Source people with their `sourceWorkspaceId`, their match to a member, their invite state, and typed emails |
+| `ChatImportSharedTeam` | The other Slack workspaces a Slack import's shared channels connect to (`sourceWorkspaceId`, `name`, `iconUrl`), synced through Zero as `sharedTeams` |
+| `ChatImportExportPart` | An uploaded export part (a Slack zip, or a DiscordChatExporter zip or JSON file) |
+| `ChatImportFile`, `ChatArchiveMessageFile` | Files to download and their link to archive messages |
+| `ChatImportBookmark` | Slack channel bookmarks |
+| `ChatArchiveMessage` | One archive row per imported message |
+| `ChatImportDirectMessage` | Staged Slack DMs |
+
+`activeOrganizationId` is unique, so a workspace has at most one active import whichever the
+provider. `ChatImport.slackBotConnected` (default false) is the Zero-visible side of
+`ChatImportPrivate.botTokenEnvelope`: true while a Slack import holds the app's bot token, so the
+Announce step knows whether it can post or must ask for a reconnect. `ChatImportPrivate`, `ChatImportFile`, `ChatImportBookmark`, and
+`ChatImportDirectMessage` are excluded from Zero.
+
+The Discord import added these columns and values; every column is nullable or has a default:
+
+| Where | Added |
+| --- | --- |
+| `ChatImport` | `joinToken` (unique; the join link), `joinLinkDisabledAt`, `joinedCount`, `botLeftAt`, `historyChannelsTotal`, `historyChannelsDone`, `announcementPermalink` |
+| `ChatImportChannel` | `kind` (`ChatImportChannelKind`: `text`, `announcement`, `forum`, `media`, `voice`, `stage`; default `text`), `categoryName`, `sourceParentId`, `postCount`, `historyCrawledAt` |
+| `ChatImportPerson` | `username` |
+| `ChatArchiveMessage` | `provider`, `replyToSourceMessageId`, `threadTitle` |
+| `ChatImportFailureCode` | `missingPermissions`, `botRemoved`, `exportMarkdownRendered` |
+| `ChatImportInviteStatus` | `joined` (claimed through the join link) |
+
+Migration `20261105120000_chat_import_discord` renamed the shipped Slack import in place and added
+the Discord columns. It renames and never drops, so no imported data moves:
+
+- Tables: `SlackImport*` (`SlackImportSharedTeam` included) to `ChatImport*`, and `SlackArchiveMessage` and `SlackArchiveMessageFile`
+  to `ChatArchiveMessage` and `ChatArchiveMessageFile`. Every primary key, foreign key, and index is
+  renamed with them; a few index names are cut at Postgres's 63 characters.
+- Enums: `SlackImport*` to `ChatImport*`, `SlackArchiveMessageKind` to `ChatArchiveMessageKind`, the
+  failure codes `slackAccessDenied`, `slackAuthRevoked`, `slackScopeMissing`,
+  `slackEnterpriseUnsupported`, `slackRateLimited`, and `slackUnavailable` to `accessDenied`,
+  `authRevoked`, `scopeMissing`, `enterpriseUnsupported`, `rateLimited`, and
+  `providerUnavailable`, and `UploadLocation.SlackArchive` to `ChatArchive`.
+- Columns: `slackTeam*` to `sourceWorkspace*` (and `slackEmailDomain` to `sourceEmailDomain`),
+  `slackUserId` to `sourceUserId`, `slackChannelId` and `slackChannelName` to `sourceChannelId` and
+  `sourceChannelName`, `memberSlackIds` to `memberSourceIds`, `slackCreatedAt` to `sourceCreatedAt`,
+  `pinnedMessageTs` to `pinnedMessageIds`, `slackFileId` to `sourceFileId`, `urlPrivateDownload` to
+  `downloadUrl`, `slackBookmarkId` to `sourceBookmarkId`, `slackDmId` to `sourceDmId`,
+  `fromSlackUserId` and `toSlackUserId` to `fromSourceUserId` and `toSourceUserId`, the archive and
+  DM `ts` to `sourceMessageId`, `threadTs` to `sourceThreadId`, and `authorSlackUserId` to
+  `authorSourceUserId`.
+- `ChatImport.provider` and `ChatArchiveMessage.provider` are added, backfilled to `slack` (the
+  archive row from its import), and then made `NOT NULL`.
+
+The Prisma relations followed (`Organization.chatImports`, `Team.chatImportGroups`,
+`Actor.chatImportPerson`, and so on), except three that keep their Slack names:
+`Member.uploadedSlackExportParts` with its relation `SlackExportPartUploader`, and
+`TeamMessageBoardPost.slackFoldedChannel`. Raw SQL in the worker uses the new table and column
+names. The deploy steps are in [Deploying the rename](/apps/background-jobs#deploying-the-rename).
 
 ## Agent memory models
 
@@ -1022,7 +1088,7 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261027120000_connect_reactions_and_notices` | `ConnectObjectKind.reaction`; `ActorPrivate` (Zero-excluded, `externalEmail` for Slack people when the `users:read.email` scope is granted); `TeamConnectionPeer.slackNoticeTs` (the channel notice a Slack peer keeps) |
 | `20261028120000_connect_reaction_capture` | The reaction registry markers: `connect_capture_post_reaction` and `connect_capture_reply_reaction` with their four AFTER INSERT/DELETE triggers on the two reaction tables |
 | `20261029120000_connect_resolution_capture` | The resolution registry markers: `connect_capture_post_resolution` and its `AFTER UPDATE OF "currentDecisionId"` trigger on `TeamMessageBoardPost` |
-| `20261101120000_slack_import_partners` | The Slack import's Partners step: `SlackImportWizardStep.partners` (between `circles` and `people`), `SlackImportChannel.connectInvitePostedAt`, and `SlackImportSharedTeam` (`importId`, `slackTeamId`, nullable `name` and `iconUrl`; keyed by both ids, cascading with the import, synced through Zero as `sharedTeams`) |
+| `20261101120000_slack_import_partners` | The Slack import's Partners step: `SlackImportWizardStep.partners` (between `circles` and `people`), `SlackImportChannel.connectInvitePostedAt`, and `SlackImportSharedTeam` (`importId`, `slackTeamId`, nullable `name` and `iconUrl`; keyed by both ids, cascading with the import, synced through Zero as `sharedTeams`); `20261105120000_chat_import_discord` later renames them to `ChatImport*` and `sourceWorkspaceId` |
 
 ## Web pages and reference models
 
@@ -1379,7 +1445,7 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
 Two guards run alongside: a column whose name matches `/token|secret|password|apikey|encrypted/i`
 aborts its table unless an override replaces it (one that only repeats the column, or is empty,
 does not count) or `KEPT_CREDENTIAL_NAMED_COLUMNS` lists it as not a secret (only
-`SlackImport.tokenRevokedAt`, a timestamp). `leaksCredentialColumn` is the one rule both the export
+`ChatImport.tokenRevokedAt`, a timestamp). `leaksCredentialColumn` is the one rule both the export
 and the manifest test apply, so CI fails before an export would, and every emitted line is matched against `SECRET_PATTERNS`, the GitHub, GitLab,
 Linear, Granola, OpenAI, Slack, npm and AWS token shapes plus PEM private key headers. A match inside
 free text (an agent message quoting a token, for example) is replaced with `[redacted]`; the export

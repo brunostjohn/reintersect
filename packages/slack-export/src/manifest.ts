@@ -1,11 +1,6 @@
-import type {
-  DayFile,
-  ExportManifest,
-  ManifestChannel,
-  SnapshotChannel,
-  SnapshotPerson,
-  ZipArchive,
-} from "./types.ts";
+import type { SnapshotChannel, SnapshotPerson } from "@reintersect/chat-import";
+import type { ZipArchive } from "@reintersect/chat-import/zip";
+import type { DayFile, ExportManifest, ManifestChannel } from "./types.ts";
 import { Array, Chunk, Effect, HashMap, Option, Order } from "effect";
 import { readDirectMessages } from "./directMessages.ts";
 import { ExportManifestMissingError } from "./errors.ts";
@@ -21,27 +16,31 @@ import { looksShared, scanSharedTeams } from "./sharedChannels.ts";
 import { readWorkspaceFiles } from "./workspaceFiles.ts";
 
 const toSnapshotChannel = (channel: SlackExportChannel, isPrivate: boolean): SnapshotChannel => ({
-  slackChannelId: channel.id,
+  sourceChannelId: channel.id,
   name: channel.name,
   topic: channel.topic?.value ?? "",
   purpose: channel.purpose?.value ?? "",
   memberCount: channel.members?.length ?? null,
-  memberSlackIds: channel.members ?? [],
+  memberSourceIds: channel.members ?? [],
   isArchived: channel.is_archived ?? false,
   isPrivate,
   isGeneral: channel.is_general ?? false,
   createdAt: channel.created ? new Date(channel.created * 1000) : null,
+  kind: "text",
+  categoryName: null,
+  sourceParentId: null,
 });
 
 const toSnapshotPerson = (user: SlackExportUser): SnapshotPerson => {
   const { profile } = user;
 
   return {
-    slackUserId: user.id,
+    sourceUserId: user.id,
     teamId: user.team_id ?? profile?.team ?? null,
     displayName:
       profile?.display_name || profile?.real_name || user.real_name || user.name || user.id,
     realName: user.real_name || profile?.real_name || "",
+    username: null,
     title: profile?.title ?? "",
     email: profile?.email ? profile.email.trim().toLowerCase() : null,
     avatarUrl: profile?.image_192 ?? profile?.image_72 ?? profile?.image_512 ?? null,
@@ -143,12 +142,12 @@ export const readExportManifest = Effect.fn("slackExport.readManifest")(function
   });
 
   const people = Array.map(users, toSnapshotPerson);
-  const slackTeamIds = teamIdsByFrequency(people);
+  const sourceWorkspaceIds = teamIdsByFrequency(people);
   const dayFilesByFolder = groupDayFiles(layout.dayFiles);
   const sharedTeamsByFolder = yield* scanSharedTeams({
     archive,
     dayFilesByFolder,
-    exportTeamId: Array.head(slackTeamIds),
+    exportTeamId: Array.head(sourceWorkspaceIds),
   });
 
   const toManifestChannel = (channel: SlackExportChannel, isPrivate: boolean): ManifestChannel => {
@@ -167,7 +166,7 @@ export const readExportManifest = Effect.fn("slackExport.readManifest")(function
       ...Array.map(groups, (channel) => toManifestChannel(channel, true)),
     ],
     people,
-    slackTeamIds,
+    sourceWorkspaceIds,
     newestDate: newestDateOf(layout.dayFiles),
     dayFilesByFolder,
     ...directMessages,

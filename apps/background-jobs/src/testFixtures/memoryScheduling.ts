@@ -14,7 +14,7 @@ export const memorySchedulingNoop: MemorySchedulingService = {
   scheduleBackfill: () => Effect.void,
   scheduleMemoryReinforcement: () => Effect.void,
   scheduleDerivedPostLinks: () => Effect.void,
-  scheduleSlackImportMemory: () => Effect.void,
+  scheduleChatImportMemory: () => Effect.void,
   scheduleMemoryClarification: () => Effect.void,
 };
 

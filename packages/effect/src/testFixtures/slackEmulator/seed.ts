@@ -7,7 +7,11 @@ import type {
   SlackEmulatorPersonSeed,
 } from "#testFixtures/slackEmulator/types";
 import { Array, Record } from "effect";
-import { SLACK_CONNECT_BOT_SCOPES, SLACK_IMPORT_REQUIRED_USER_SCOPES } from "#services/slack/index";
+import {
+  SLACK_CONNECT_BOT_SCOPES,
+  SLACK_IMPORT_BOT_SCOPES,
+  SLACK_IMPORT_REQUIRED_USER_SCOPES,
+} from "#services/slack/index";
 import { backendUrl } from "#utils/appUrl";
 
 export const SLACK_EMULATOR_SIGNING_SECRET = "emulated-slack-signing-secret";
@@ -103,7 +107,7 @@ export const SLACK_EMULATOR_SEED: SlackSeedConfig = {
     oauthAppSeed({
       app: SLACK_EMULATOR_IMPORT_APP,
       redirectUri: SLACK_EMULATOR_IMPORT_REDIRECT_URI,
-      scopes: [],
+      scopes: SLACK_IMPORT_BOT_SCOPES,
       userScopes: SLACK_IMPORT_REQUIRED_USER_SCOPES,
     }),
   ],

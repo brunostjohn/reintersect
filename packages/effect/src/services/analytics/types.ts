@@ -63,7 +63,7 @@ export interface PreviewOutcomeProperties {
   protocol: PreviewProtocol;
 }
 
-export type SignInMethod = "email_otp" | "google";
+export type SignInMethod = "email_otp" | "google" | "discord";
 
 export interface BackendAnalyticsEventProperties {
   setup_checklist_completed: {
@@ -281,7 +281,8 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id: string;
     circle_visibility: string;
     circle_external: boolean;
-    source?: "slack_import";
+    source?: "chat_import";
+    provider?: ChatImportProviderValue;
   };
   circle_banner_updated: {
     target_circle_id: string;
@@ -1439,12 +1440,14 @@ export interface BackendAnalyticsEventProperties {
     post_id: string | null;
     moment_seconds: number;
   };
-  slack_import_started: {
+  import_started: {
     import_id: string;
-    source: SlackImportAnalyticsSource;
+    provider: ChatImportProviderValue;
+    source: ChatImportAnalyticsSource;
   };
-  slack_import_circles_confirmed: {
+  import_circles_confirmed: {
     import_id: string;
+    provider: ChatImportProviderValue;
     kept: number;
     merged: number;
     skipped: number;
@@ -1460,8 +1463,9 @@ export interface BackendAnalyticsEventProperties {
     circles_created_from_selection: number;
     brought_back: number;
   };
-  slack_import_circles_proposed: {
+  import_circles_proposed: {
     import_id: string;
+    provider: ChatImportProviderValue;
     request: number;
     source: "pipeline" | "empty";
     circles: number;
@@ -1482,88 +1486,122 @@ export interface BackendAnalyticsEventProperties {
     escalation_ms: number;
     assemble_ms: number;
   };
-  slack_import_circles_created: {
+  import_circles_created: {
     import_id: string;
+    provider: ChatImportProviderValue;
     circles: number;
     public_circles: number;
     private_circles: number;
     duration_ms: number;
   };
-  slack_import_people_invited: {
+  import_people_invited: {
     import_id: string;
+    provider: ChatImportProviderValue;
     invited: number;
     matched_existing: number;
+    matched_by_admin?: number;
+    suggested_matches: number;
+    suggestions_accepted: number;
+    suggestions_dismissed: number;
     failed: number;
   };
-  slack_import_announced: {
+  import_member_suggestions_ready: {
     import_id: string;
+    provider: ChatImportProviderValue;
+    members_considered: number;
+    suggestions: number;
+  };
+  import_announced: {
+    import_id: string;
+    provider: ChatImportProviderValue;
     channels: number;
     failed_channels: number;
   };
-  slack_import_partners_confirmed: {
+  import_partners_confirmed: {
     import_id: string;
+    provider: "slack";
     offered: number;
     connected: number;
   };
-  slack_import_partner_invites_posted: {
+  import_partner_invites_posted: {
     import_id: string;
+    provider: "slack";
     posted: number;
     failed: number;
   };
-  slack_export_uploaded: {
+  import_export_uploaded: {
     import_id: string;
+    provider: ChatImportProviderValue;
     parts: number;
     bytes: number;
   };
-  slack_export_retention_changed: {
+  import_export_retention_changed: {
     import_id: string;
+    provider: ChatImportProviderValue;
     keep_export: boolean;
     parts_deleted: number;
   };
-  slack_import_messages_completed: {
+  import_messages_completed: {
     import_id: string;
+    provider: ChatImportProviderValue;
     circles: number;
     messages: number;
     threads: number;
     window_days: number;
+    channels_failed: number;
     duration_ms: number;
   };
-  slack_import_threads_promoted: {
+  import_threads_promoted: {
     import_id: string;
+    provider: ChatImportProviderValue;
     circles: number;
     threads: number;
     replies: number;
   };
-  slack_import_channel_folded: {
+  import_reply_chains_classified: {
     import_id: string;
+    provider: ChatImportProviderValue;
+    candidates: number;
+    accepted: number;
+    attached_to_threads: number;
+    failed: number;
+  };
+  import_channel_folded: {
+    import_id: string;
+    provider: ChatImportProviderValue;
     replies: number;
     bot_replies: number;
-    outcome: SlackImportFoldAnalyticsOutcome;
+    outcome: ChatImportFoldAnalyticsOutcome;
   };
-  slack_import_files_completed: {
+  import_files_completed: {
     import_id: string;
+    provider: ChatImportProviderValue;
     files: number;
     bytes: number;
     skipped: number;
     failed: number;
   };
-  slack_import_emoji_imported: {
+  import_emoji_imported: {
     import_id: string;
+    provider: ChatImportProviderValue;
     imported: number;
     skipped: number;
   };
-  slack_import_emoji_scoped: {
+  import_emoji_scoped: {
     import_id: string;
+    provider: ChatImportProviderValue;
     scoped: number;
     considered: number;
   };
-  slack_import_dms_imported: {
+  import_dms_imported: {
     import_id: string;
+    provider: ChatImportProviderValue;
     conversations: number;
     messages: number;
   };
-  slack_import_memory_completed: {
+  import_memory_completed: {
     import_id: string;
+    provider: ChatImportProviderValue;
     units: number;
     posts: number;
     windows: number;
@@ -1571,10 +1609,18 @@ export interface BackendAnalyticsEventProperties {
     capped: boolean;
     duration_ms: number;
   };
-  slack_import_failed: {
+  import_failed: {
     import_id: string;
-    stage: SlackImportAnalyticsStage;
-    reason: SlackImportAnalyticsFailureReason;
+    provider: ChatImportProviderValue;
+    stage: ChatImportAnalyticsStage;
+    reason: ChatImportAnalyticsFailureReason;
+  };
+  import_join_claimed: {
+    import_id: string;
+    provider: "discord";
+    circles: number;
+    messages: number;
+    already_member: boolean;
   };
   circle_connection_created: {
     target_circle_id: string;
@@ -1657,11 +1703,13 @@ export type ConnectSlackCommandName = "help" | "status" | "link" | "disconnect" 
 
 export type ConnectAnalyticsBackfill = "none" | "days30" | "all";
 
-export type SlackImportAnalyticsSource = "oauth" | "export";
+export type ChatImportProviderValue = "slack" | "discord";
 
-export type SlackImportFoldAnalyticsOutcome = "folded" | "over_cap" | "no_messages" | "still_live";
+export type ChatImportAnalyticsSource = "oauth" | "export";
 
-export type SlackImportAnalyticsStage =
+export type ChatImportFoldAnalyticsOutcome = "folded" | "over_cap" | "no_messages" | "still_live";
+
+export type ChatImportAnalyticsStage =
   | "oauth"
   | "snapshot"
   | "proposal"
@@ -1672,17 +1720,21 @@ export type SlackImportAnalyticsStage =
   | "files"
   | "finalize";
 
-export type SlackImportAnalyticsFailureReason =
-  | "slack_access_denied"
-  | "slack_auth_revoked"
-  | "slack_scope_missing"
-  | "slack_enterprise_unsupported"
-  | "slack_rate_limited"
-  | "slack_unavailable"
+export type ChatImportAnalyticsFailureReason =
+  | "access_denied"
+  | "auth_revoked"
+  | "scope_missing"
+  | "enterprise_unsupported"
+  | "rate_limited"
+  | "provider_unavailable"
+  | "workspace_mismatch"
   | "export_invalid"
   | "export_workspace_mismatch"
   | "export_too_large"
+  | "export_markdown_rendered"
   | "storage_unavailable"
+  | "missing_permissions"
+  | "bot_removed"
   | "internal";
 
 interface CodingPullRequestProperties {

@@ -3,9 +3,9 @@ import type {
   AssetPartsIndexDocument,
   AssetsIndexDocument,
   CallsIndexDocument,
+  ImportedMessagesIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
-  SlackMessagesIndexDocument,
 } from "@reintersect/effect/types";
 import type { SearchableMentionable } from "@reintersect/tiptap/isomorphic";
 import type { MultiSearchQueryWithFederation } from "meilisearch";
@@ -66,7 +66,7 @@ type HiddenLinkField =
   | "publishedAt"
   | "embeddingText";
 
-type HiddenSlackMessageField = "orgId" | "importId" | "threadText";
+type HiddenImportedMessageField = "orgId" | "importId" | "threadText";
 
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
@@ -80,7 +80,7 @@ const MEMBER_FEDERATION_WEIGHT = 1.2;
 const REPLY_FEDERATION_WEIGHT = 0.9;
 const CALL_FEDERATION_WEIGHT = 0.9;
 const ONE_MOMENT_PER_CALL = { distinct: "callId" } as const;
-const SLACK_MESSAGE_FEDERATION_WEIGHT = 0.8;
+const IMPORTED_MESSAGE_FEDERATION_WEIGHT = 0.8;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
 const HYBRID_SEMANTIC_RATIO = 0.5;
 const SNIPPET_CROP_LENGTH = 40;
@@ -186,14 +186,15 @@ const RETRIEVED_LINK_FIELDS: Record.ReadonlyRecord<
   faviconKey: true,
 };
 
-const RETRIEVED_SLACK_MESSAGE_FIELDS: Record.ReadonlyRecord<
-  Exclude<keyof SlackMessagesIndexDocument, HiddenSlackMessageField>,
+const RETRIEVED_IMPORTED_MESSAGE_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof ImportedMessagesIndexDocument, HiddenImportedMessageField>,
   true
 > = {
   id: true,
   teamId: true,
+  provider: true,
   circle: true,
-  slackChannelName: true,
+  sourceChannelName: true,
   authorName: true,
   authorKind: true,
   authorAvatarUrl: true,
@@ -254,10 +255,10 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
   },
-  slackMessages: {
-    attributesToRetrieve: Record.keys(RETRIEVED_SLACK_MESSAGE_FIELDS),
+  importedMessages: {
+    attributesToRetrieve: Record.keys(RETRIEVED_IMPORTED_MESSAGE_FIELDS),
     showMatchesPosition: true,
-    federationOptions: { weight: SLACK_MESSAGE_FEDERATION_WEIGHT },
+    federationOptions: { weight: IMPORTED_MESSAGE_FEDERATION_WEIGHT },
   },
 };
 

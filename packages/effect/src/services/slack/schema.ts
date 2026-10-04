@@ -35,6 +35,9 @@ export const nextCursor = (page: CursorPage) =>
 const NamedTeam = Schema.Struct({ id: Schema.String, name: OptionalString });
 
 export const OAuthAccessResponse = Schema.Struct({
+  access_token: Schema.optional(Schema.NullOr(Schema.Redacted(Schema.String))),
+  bot_user_id: OptionalString,
+  scope: OptionalString,
   authed_user: Schema.Struct({
     id: Schema.String,
     access_token: Schema.Redacted(Schema.String),

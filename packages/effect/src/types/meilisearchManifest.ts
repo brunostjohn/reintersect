@@ -13,7 +13,7 @@ export const MeiliIndexNameSchema = Schema.Literal(
   "agentMessages",
   "agentConversations",
   "links",
-  "slackMessages",
+  "importedMessages",
   "calls",
 );
 
@@ -119,7 +119,7 @@ export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
     makeMeilisearchIndexDefinitionSchema("agentMessages", "agentMessages-text"),
     makeMeilisearchIndexDefinitionSchema("agentConversations", "agentConversations-text"),
     makeMeilisearchIndexDefinitionSchema("links", "links-multimodal"),
-    makeMeilisearchIndexDefinitionSchema("slackMessages", "slackMessages-text"),
+    makeMeilisearchIndexDefinitionSchema("importedMessages", "importedMessages-text"),
     makeMeilisearchIndexDefinitionSchema("calls", "calls-text"),
   ),
 );

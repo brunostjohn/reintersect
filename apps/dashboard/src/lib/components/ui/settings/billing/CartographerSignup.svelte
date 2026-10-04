@@ -133,7 +133,7 @@
 <div class="flex flex-col gap-6">
   <div class="flex flex-col gap-6">
     <div class="mx-auto flex max-w-sm flex-col items-center gap-2">
-      <div class="flex items-center justify-center rounded-md"><LogoOnly class="h-10 w-fit" /></div>
+      <div class="flex items-center justify-center rounded-md"><LogoOnly class="h-10" /></div>
       <!-- i18n-ignore: product name -->
       <span class="sr-only">Reintersect</span>
       <!-- i18n-ignore: product name -->

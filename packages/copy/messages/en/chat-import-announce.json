@@ -1,0 +1,20 @@
+{
+  "chat_import_announce_preview_label": "Preview",
+  "chat_import_announce_app_name": "Move to Reintersect",
+  "chat_import_announce_app_tag": "App",
+  "chat_import_announce_reconnect_line": "Reconnect Slack so Move to Reintersect can send your announcement.",
+  "chat_import_announce_discord_message_label": "Message",
+  "chat_import_announce_discord_default": "Hi everyone, we're moving from Discord to Reintersect. From now on we'll talk in {workspace}, and our channels are already set up there as circles. Join with your Discord account using the button below.",
+  "chat_import_announce_discord_default_unnamed": "Hi everyone, we're moving from Discord to Reintersect. From now on we'll talk there, and our channels are already set up as circles. Join with your Discord account using the button below.",
+  "chat_import_announce_discord_characters_left": "{count, plural, one {{count} character left} other {{count} characters left}}",
+  "chat_import_announce_discord_send": "Send to {channel}",
+  "chat_import_announce_discord_send_unpicked": "Send announcement",
+  "chat_import_announce_discord_sent": "Posted in {channel}.",
+  "chat_import_announce_discord_sent_unknown_channel": "Posted in Discord.",
+  "chat_import_announce_discord_open_message": "Open the message in Discord",
+  "chat_import_announce_discord_missing_access": "The bot can't post in {channel}. Pick another channel.",
+  "chat_import_announce_discord_channel_gone": "Discord can't find {channel} anymore. Pick another channel.",
+  "chat_import_announce_discord_failed": "Discord didn't take the message in {channel}. Try again.",
+  "chat_import_announce_discord_no_channel": "There's no channel the bot can post in, so there's nothing to send. You can continue without an announcement.",
+  "chat_import_announce_discord_load_failed": "We couldn't load your Discord channels. Check your connection and try again."
+}

@@ -89,6 +89,18 @@ import {
   ShareCallRecapArgsSchema,
   UnshareCallRecapArgsSchema,
 } from "#mutations/calls";
+import {
+  CHAT_IMPORT_FOLDS_MAX,
+  CHAT_IMPORT_GROUPS_MAX,
+  ConfirmSlackCirclesArgsSchema,
+  chatImportClientMutators,
+  disprovenBotFeed,
+  provenBotFeed,
+  provenInactive,
+  SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
+  SLACK_BOT_FEED_MIN_BOT_SHARE,
+  SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
+} from "#mutations/chatImport";
 import { circleAgentMutators } from "#mutations/circleAgent";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
@@ -180,18 +192,6 @@ import {
 } from "#mutations/reviewComment";
 import { searchesClientMutators } from "#mutations/searches";
 import {
-  ConfirmSlackCirclesArgsSchema,
-  disprovenBotFeed,
-  provenBotFeed,
-  provenInactive,
-  SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
-  SLACK_BOT_FEED_MIN_BOT_SHARE,
-  SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
-  SLACK_IMPORT_FOLDS_MAX,
-  SLACK_IMPORT_GROUPS_MAX,
-  slackImportClientMutators,
-} from "#mutations/slackImport";
-import {
   CircleDescriptionSchema,
   freeCircleSlug,
   TEAM_DESCRIPTION_MAX_LENGTH,
@@ -271,7 +271,7 @@ const __clientMutators = {
   postReaction: postReactionClientMutators,
   poll: pollClientMutators,
   searches: searchesClientMutators,
-  slackImport: slackImportClientMutators,
+  chatImport: chatImportClientMutators,
   team: teamClientMutators,
   teamBookmark: teamBookmarkClientMutators,
   teamMember: teamMemberClientMutators,
@@ -320,6 +320,8 @@ export {
   CALL_TITLE_MAX_LENGTH,
   CallNotScheduledError,
   CancelCallArgsSchema,
+  CHAT_IMPORT_FOLDS_MAX,
+  CHAT_IMPORT_GROUPS_MAX,
   CircleAgentModelArgsSchema,
   CircleDescriptionSchema,
   COMPACT_COMMAND_TEXT,
@@ -331,6 +333,7 @@ export {
   CreateVideoMomentReactionArgsSchema,
   callClientMutators,
   chatConversationTitle,
+  chatImportClientMutators,
   circleAgentMutators,
   commentReactionClientMutators,
   compactCommandContent,
@@ -450,14 +453,11 @@ export {
   SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
   SLACK_BOT_FEED_MIN_BOT_SHARE,
   SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
-  SLACK_IMPORT_FOLDS_MAX,
-  SLACK_IMPORT_GROUPS_MAX,
   StartGenerationArgsSchema,
   SteerGenerationArgsSchema,
   StoredJsonValue,
   searchesClientMutators,
   settledCopiedAssistantMessage,
-  slackImportClientMutators,
   stampSharedReply,
   TEAM_DESCRIPTION_MAX_LENGTH,
   type TeamNotificationMode,

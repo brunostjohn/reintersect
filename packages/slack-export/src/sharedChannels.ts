@@ -1,4 +1,5 @@
-import type { DayFile, ZipArchive } from "./types.ts";
+import type { ZipArchive } from "@reintersect/chat-import/zip";
+import type { DayFile } from "./types.ts";
 import { Array, Effect, HashMap, Option, Order, Predicate, pipe, String } from "effect";
 import { decodeJsonArray, SlackMessageTeamsSchema } from "./schema.ts";
 

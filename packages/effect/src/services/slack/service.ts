@@ -58,6 +58,8 @@ export const SLACK_IMPORT_REQUIRED_USER_SCOPES = [
   "search:read",
 ] as const;
 
+export const SLACK_IMPORT_BOT_SCOPES = ["chat:write", "chat:write.public"] as const;
+
 const DEFAULT_SLACK_BASE_URL = "https://slack.com";
 
 const isHtmlPath = (url: string) => /\.html?(?:$|[?#])/i.test(url);
@@ -120,7 +122,7 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
         const url = new URL(`${baseUrl}/oauth/v2/authorize`);
 
         url.searchParams.set("client_id", clientId);
-        url.searchParams.set("scope", "");
+        url.searchParams.set("scope", SLACK_IMPORT_BOT_SCOPES.join(","));
         url.searchParams.set("user_scope", SLACK_IMPORT_REQUIRED_USER_SCOPES.join(","));
         url.searchParams.set("redirect_uri", redirectUri);
         url.searchParams.set("state", state);
@@ -171,12 +173,18 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
                   ),
                 onSome: (team) =>
                   Effect.succeed({
-                    slackUserId: response.authed_user.id,
+                    sourceUserId: response.authed_user.id,
                     accessToken: response.authed_user.access_token,
                     scopes: scopeList(response.authed_user.scope),
                     teamId: team.id,
                     teamName: team.name ?? "",
                     isEnterpriseInstall: response.is_enterprise_install ?? false,
+                    bot: Option.all({
+                      accessToken: Option.fromNullable(response.access_token),
+                      botUserId: Option.fromNullable(response.bot_user_id),
+                    }).pipe(
+                      Option.map((granted) => ({ ...granted, scopes: scopeList(response.scope) })),
+                    ),
                   } satisfies SlackUserGrant),
               }),
             ),

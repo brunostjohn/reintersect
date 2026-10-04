@@ -42,6 +42,7 @@
     "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
+    "@reintersect/chat-import": "workspace:*",
     "@better-auth/api-key": "catalog:",
     "@better-auth/core": "catalog:",
     "@better-auth/electron": "catalog:",
@@ -50,6 +51,7 @@
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@better-fetch/fetch": "catalog:",
+    "@reintersect/discord-export": "workspace:*",
     "@reintersect/slack-export": "workspace:*",
     "better-auth": "catalog:",
     "better-call": "catalog:"

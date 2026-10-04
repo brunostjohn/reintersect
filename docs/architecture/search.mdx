@@ -41,7 +41,7 @@ worktree separate development and E2E instances and ports.
 | `agentMessages` | One index over everything said in agent chats and Conversations: agent turns, Conversation posts, and Conversation replies, so a single query reaches a fact wherever it was written. Readership lives on the document in `memberIds` and `circleIds`. Calls live in `calls`, never here. |
 | `agentConversations` | One document per agent conversation: its title, its opening user message, the same `memberIds` and `circleIds` readership, and its message document ids as a foreign key into `agentMessages`. Backs the mention popup's Agent tab, the palette's agent chats category, the search page's Agent conversations filter, and the search box on the all-conversations list. |
 | `links` | One document per workspace web record that someone shared: title, site, host, description, and a readable excerpt of the page, with `memberIds` and `circleIds` readership. Its `links-multimodal` embedder runs `voyage-multimodal-3.5` over a text fragment and the page's stored Open Graph image. Backs the palette's Links category and the `link` citations of the answer card. |
-| `slackMessages` | One document per imported Slack archive message (`SlackArchiveMessage`), keyed by the archive row id: channel, author, one-line text, and for a thread parent a `threadText` of the parent and its replies, scoped by `teamId`. Its `slackMessages-text` embedder runs `voyage-4-large` over the channel, author, and thread or message text. Rows in the palette's Everything results and `slackMessage` results of the `SearchReintersect` agent tool. |
+| `importedMessages` | One document per imported Slack or Discord archive message (`ChatArchiveMessage`), keyed by the archive row id: `provider`, channel, author, one-line text, and for a thread parent a `threadText` of the parent and its replies, scoped by `teamId`. Its `importedMessages-text` embedder runs `voyage-4-large` over the channel, author, and thread or message text. Rows in the palette's Everything results and `importedMessage` results of the `SearchReintersect` agent tool. |
 | `calls` | Everything said on an ended call, one document per moment: the call itself, each summary item, each window of a spoken turn, and each call chat message, readable only by the call's circle and written only behind the `calls` feature flag. Its `calls-text` embedder runs `voyage-4-large`. Backs the palette's Calls category and call rows in Everything, the agent's call search, live past-call echoes, and call citations in the search answer. |
 
 Run `pnpm stack exec -- pnpm --filter @reintersect/backend meili:setup` for local development so
@@ -56,7 +56,7 @@ API call; on Meilisearch Cloud, enable `multimodal` in the project UI as well. T
 declaring settings independently. The migration (`apps/backend/scripts/meiliMigrateScript.ts`) then populates `members`,
 `circles`, `posts`, `comments`, and `decisions`, including current decisions and the decision fields
 on post documents, through the canonical document builders and waits for every indexing task before
-it exits. `assets`, `memories`, `entities`, `agentMessages`, `agentConversations`, `links`, `slackMessages`, and `calls` are filled by their
+it exits. `assets`, `memories`, `entities`, `agentMessages`, `agentConversations`, `links`, `importedMessages`, and `calls` are filled by their
 sync jobs and reindexes instead. The local and test containers use `getmeili/meilisearch:latest`;
 foreign-key hydration requires Meilisearch 1.39 or newer.
 
@@ -80,7 +80,7 @@ Changing a document builder can leave already indexed documents stale even when 
 
 Posts store member and circle IDs in `author` and `circle`; comments and decisions additionally store a post ID in `post`. Meilisearch hydrates those fields from the `members`, `circles`, and `posts` indices in search responses. Foreign keys are for hydration only, never for a search path: a joined search is capped at a small number of matches, so a common term would exceed it. Every attribute a query must match is stored on the document itself. That is why `decisionTitle` and `decisionDocumentText` stay duplicated onto the posts index instead of being reached through a decision join, and why the decisions index carries its own `title`, `summary`, and `context`. The duplication is deliberate: one job writes both copies from the same validated composition in one transaction, and Meilisearch is a rebuildable derived index, so the no-duplication rule that governs sources of truth does not apply here. The decision foreign key points from a decision to its conversation, which is the direction a decision-first result needs. Posts also store a search-only `authorName` because foreign-key hydration does not make related member fields full-text searchable. Only member authors get the `author` foreign key; app, imported, and external authors store `authorName`, `authorKind`, and an absolute `authorAvatarUrl` on the post or comment document itself, and external authors (people on the other side of a connected circle) add `authorWorkspaceName`. The corresponding stored-document and hydrated-result contracts are separate so indexing code cannot accidentally send nested related documents.
 
-Search tenant tokens are generated by `GetMeilisearchJWT` in `apps/backend/src/routes/member.ts`. They grant twelve rules, `agentConversations`, `agentMessages`, `assets`, `assetParts`, `calls`, `circles`, `comments`, `decisions`, `links`, `members`, `posts`, and `slackMessages`, each scoped to the organization. A call document is readable only through its circle, `circleIds IN [...]` over the member's active circles; tokens are minted for members alone, so a call guest never reads the index. Circle-owned documents (`posts`, `comments`, `decisions`, `slackMessages`) require a `teamId` in the member's active circles. An asset or asset part document is also readable by its `ownerMemberId`, by a member listed in `sharedWithMembers`, or through a circle in `sharedWithCircles`; Meilisearch matches array attributes by containment, so `sharedWithMembers = "<member>"` and `sharedWithCircles IN [...]` test membership. A link document is readable by a member listed in `memberIds` or through a circle in `circleIds`, the same shape as the agent messages rule. Tokens expire after three days and are cached for two days under `reintersect::{meilisearchTokens}::v<MEILISEARCH_SEARCH_RULES_VERSION>::{member.id}`; the version is 7 since `calls` joined the rules. Bump `MEILISEARCH_SEARCH_RULES_VERSION` whenever the rule set changes, so cached tokens that lack the new rules are never served. Membership and circle-visibility changes best-effort invalidate affected cache entries so the next auth refresh issues rules for the member's current organization and circle access. Redis failures do not roll back the durable membership change; they are logged and reported to Sentry.
+Search tenant tokens are generated by `GetMeilisearchJWT` in `apps/backend/src/routes/member.ts`. They grant twelve rules, `agentConversations`, `agentMessages`, `assets`, `assetParts`, `calls`, `circles`, `comments`, `decisions`, `importedMessages`, `links`, `members`, and `posts`, each scoped to the organization. A call document is readable only through its circle, `circleIds IN [...]` over the member's active circles; tokens are minted for members alone, so a call guest never reads the index. Circle-owned documents (`posts`, `comments`, `decisions`, `importedMessages`) require a `teamId` in the member's active circles. An asset or asset part document is also readable by its `ownerMemberId`, by a member listed in `sharedWithMembers`, or through a circle in `sharedWithCircles`; Meilisearch matches array attributes by containment, so `sharedWithMembers = "<member>"` and `sharedWithCircles IN [...]` test membership. A link document is readable by a member listed in `memberIds` or through a circle in `circleIds`, the same shape as the agent messages rule. Tokens expire after three days and are cached for two days under `reintersect::{meilisearchTokens}::v<MEILISEARCH_SEARCH_RULES_VERSION>::{member.id}`; the version is 8 since `importedMessages` replaced `slackMessages` in the rules. Bump `MEILISEARCH_SEARCH_RULES_VERSION` whenever the rule set changes, so cached tokens that lack the new rules are never served. Membership and circle-visibility changes best-effort invalidate affected cache entries so the next auth refresh issues rules for the member's current organization and circle access. Redis failures do not roll back the durable membership change; they are logged and reported to Sentry.
 
 The cache is also what a new search rule waits on. A token minted before a deploy carries only the rules that existed when it was minted, so after adding an index to `GetMeilisearchJWT` a member's cached token does not grant that index for up to two days, or until a membership or circle-visibility change invalidates their entry. The browser surface behind the new rule does not work for that member until the token rolls over. `agentConversations` shipped this way; plan any further client-side index around the same window.
 
@@ -168,46 +168,56 @@ resources ledger. The index starts empty on deploy and fills as conversations ar
 replied to; there is no historical backfill. See
 [Web and Reintersect references](/architecture/references) for the crawl behind it.
 
-`slackMessages` is the twelfth index and holds a circle's imported Slack archive, including the
-thread parents imported from before the import window (`outsideWindow`). The document id is the
-`SlackArchiveMessage` id. `orgId`, `teamId`, `importId`, `kind` (`message`, `threadParent`,
+`importedMessages` is the twelfth index and holds a circle's imported Slack and Discord archives,
+including the thread parents imported from before the import window (`outsideWindow`). The
+document id is the `ChatArchiveMessage` id. `orgId`, `teamId`, `importId`, `provider` (`slack` or
+`discord`, from the import), `kind` (`ImportedMessageKind`: `message`, `threadParent`,
 `threadReply`, `broadcast`), `postId`, and `createdAt` are filterable and `createdAt` (epoch
-seconds, Slack time) is the only sortable attribute. `text` is the message's whitespace-collapsed
+seconds, the source's message time) is the only sortable attribute. `text` is the message's whitespace-collapsed
 plain text capped at 2,000 characters; a thread parent also carries `threadText`, the parent and
 every reply as `Author: text` lines capped at 8,000 characters, so a thread is one strong document
-while its replies keep their own rows. `text`, `threadText`, `authorName`, and `slackChannelName`
-are searchable in that order. The author is the `SlackImportPerson` display name (real name as a
+while its replies keep their own rows. `text`, `threadText`, `authorName`, and `sourceChannelName`
+are searchable in that order. The author is the `ChatImportPerson` display name (real name as a
 fallback) with `authorKind: "imported"` and the person's stored `avatarUrl`. `circle` is the
 circle id as a foreign key into `circles`, so a hit arrives with the circle's current name, slug,
 and emoji, which is why the index must stay after `circles` in the registry. `postId` is set once
-promotion opens the thread as a Conversation. The `slackMessages-text` embedder frames the channel
-and author before `threadText` (250 words) or, for any other message, `text` (150 words);
-`SLACK_MESSAGES_SEMANTIC_RATIO` (`0.5`, in `@reintersect/effect/types`) is the ratio agent search
+promotion opens the thread or forum post as a Conversation. The `importedMessages-text` embedder
+frames the message as a Slack or Discord message by `provider`, then the channel and author, before
+`threadText` (250 words) or, for any other message, `text` (150 words);
+`IMPORTED_MESSAGES_SEMANTIC_RATIO` (`0.5`, in `@reintersect/effect/types`) is the ratio agent search
 uses. The browser tenant rule is `orgId = "..." AND teamId IN [...]`, the same as `posts`.
 
-`index-slack-archive` (`IndexSlackArchive`, a Slack import job at concurrency 1) indexes one
+`index-chat-archive` (`IndexChatArchive`, a chat import job at concurrency 1) indexes one
 import in 250-row slices ordered by `createdAt` then `id`, and schedules the next slice through
-`SlackImportScheduling.indexArchive` with the last row as its cursor (idempotency key
+`ChatImportScheduling.indexArchive` with the last row as its cursor (idempotency key
 `<importId>` then `<importId>-<createdAt>-<id>`). `completeMessagesIfDone` schedules the first
 slice when the messages track completes. It writes with `updateDocuments`, a merge, so a slice
 built from a read taken before promotion cannot erase a `postId` written since. Promotion reaches
-the index through `index-slack-import-conversations`, which after the promoted posts and replies
+the index through `index-chat-import-conversations`, which after the promoted posts and replies
 also rebuilds the archive documents whose `postId` is one of its posts. A deleted circle's
 documents go with `SyncCircleToMeilisearch`'s `teamId` filter delete; archive rows are otherwise
 never deleted outside a cascade, and the reindex removes their orphans.
-`reindex-slack-messages-in-meilisearch` rebuilds the whole index, backfills imports that finished
-before the index existed, and is in `scripts/rebuildSearchIndexes.ts`; it has no cron entry.
+`reindex-imported-messages-in-meilisearch` (`ReindexImportedMessagesInMeilisearch`) rebuilds the
+whole index from every archive row, backfills imports that finished before the index existed, and
+is in `scripts/rebuildSearchIndexes.ts` (`pnpm search:rebuild` in `apps/background-jobs`); it has
+no cron entry. The index was called `slackMessages` before the import gained Discord. Nothing
+deletes the old index, so a deploy that renames it creates `importedMessages`, reindexes it, and
+then deletes `slackMessages` by hand (see
+[Deploying the rename](/apps/background-jobs#deploying-the-rename)).
 
 The palette federates the index into Everything only, with a `0.8` federation weight so native
-conversations outrank archive chatter of the same score; no category or filter chip names it. A
-`SlackMessageRow` shows the archive icon, the message as a one-line title with the matched words
-highlighted, and `#channel · Author · date · circle`, adding `Opened as a conversation` when the
-thread was promoted. A pick opens `/circles/<slug>/slack#message-<id>` and captures
-`slack_archive_opened` with `source: "search"`, or, for a promoted thread, opens the Conversation
+conversations outrank archive chatter of the same score; no category or filter chip names it.
+`importedMessageHits.ts` decodes the hits into `importedMessage` results that keep the `provider`.
+An `ImportedMessageRow` shows the archive icon, the message as a one-line title with the matched
+words highlighted, and `#channel · Author · date · circle`, adding `Opened as a conversation` when
+the thread was promoted. A pick opens the provider's archive page, `/circles/<slug>/slack` or
+`/circles/<slug>/discord`, at `#message-<id>`, and captures
+`import_archive_opened` with `source: "search"`, or, for a promoted thread, opens the Conversation
 and records the pick as a `post`, so `search_result_opened` covers it and the archive event does
-not fire. The `SearchReintersect` agent tool searches it as the `slackMessage` kind, re-reads the
-rows from the database under the caller's accessible circles, and returns the excerpt, channel,
-author, date, reply count, the conversation id when promoted, and the archive or Conversation url.
+not fire. The `SearchReintersect` agent tool searches it as the `importedMessage` kind, re-reads
+the rows from the database under the caller's accessible circles, and returns the `provider`,
+excerpt, channel, author, date, reply count, the conversation id when promoted, and the archive or
+Conversation url.
 
 Non-local dashboard post searches use the `posts-text` Voyage fragment embedder with a `0.5` semantic ratio. Post embeddings include the title, summary when present, the decision title when the conversation is resolved, and up to 200 words of plain-text content. A post embedding deliberately excludes `decisionDocumentText`: the `posts-text` indexing fragment carries only the title, summary, decision title, and truncated content, because the flattened decision record is unbounded and, even inside Voyage's 32k-token context, would dominate the conversation's own text in its vector and make a search for the original problem match a resolved post worse than an unresolved one. Keyword search over `decisionDocumentText` is unaffected because it remains a searchable attribute. Decision embeddings put the title first, then up to 250 words of summary, then up to 300 words of context when it is non-empty. Comment embeddings include up to 100 words of plain-text content. This keeps exact matching and semantic retrieval balanced for long, information-rich conversations. Dashboard multi-search requests also send the authenticated user ID in the `X-MS-USER-ID` header so Meilisearch Cloud can associate search analytics across sessions and devices.
 
@@ -368,8 +378,8 @@ chip.
 | `SyncLinkToMeilisearch` | Upserts one workspace web record's `links` document, or deletes it once no readable occurrence shares the link, the crawl failed, or the record is gone. |
 | `ReindexLinksInMeilisearch` | Rebuilds the links index from every indexable web record and deletes orphaned documents. Also in `scripts/rebuildSearchIndexes.ts`. |
 | `ReindexAgentConversationsInMeilisearch` | Rebuilds the agent conversations index from every conversation that is not soft-deleted and deletes orphaned documents. It carries no cron entry; run it from `search:rebuild` or enqueue it directly. |
-| `IndexSlackArchive` | Indexes one Slack import's archive messages in cursor slices and chains the next slice; scheduled when the import's messages track completes. |
-| `ReindexSlackMessagesInMeilisearch` | Rebuilds the Slack messages index from every archive row and deletes orphaned documents. Also in `scripts/rebuildSearchIndexes.ts`; no cron entry. |
+| `IndexChatArchive` | Indexes one chat import's archive messages in cursor slices and chains the next slice; scheduled when the import's messages track completes. |
+| `ReindexImportedMessagesInMeilisearch` | Rebuilds the imported messages index from every archive row and deletes orphaned documents. Also in `scripts/rebuildSearchIndexes.ts`; no cron entry. |
 
 The `entities` index has no producer of its own: `SyncMemoryToMeilisearch` refreshes the entity documents of every name the synced memory carries after it writes the memory document, counting current memories per name, taking the newest spelling and type, and using the most salient memory text as the gloss the embedder reads, and deletes a document once its name has no current memory left. Document ids are the base64url of the organisation, scope key and normalised name, so the reindex can decode an indexed id back to its key and check whether it is still live.
 

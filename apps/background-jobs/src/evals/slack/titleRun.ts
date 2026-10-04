@@ -5,9 +5,9 @@ import type {
 } from "#evals/slack/types";
 import { FileSystem, Path } from "@effect/platform";
 import { Array, Clock, ConfigProvider, Duration, Effect, Option } from "effect";
+import { CHAT_IMPORT_TITLE_PROMPT_VERSION } from "#chatImport/titleVoice";
+import { generateVoiceTitle } from "#chatImport/titleVoiceModel";
 import { readSlackTitleFixtures, scoreSlackTitleRun } from "#evals/slack/titleCorpus";
-import { SLACK_IMPORT_TITLE_PROMPT_VERSION } from "#slackImport/titleVoice";
-import { generateVoiceTitle } from "#slackImport/titleVoiceModel";
 
 const RUN_CONCURRENCY = 4;
 
@@ -72,7 +72,7 @@ export const runSlackTitleEval = Effect.fn("evals.slack.titles.run")(function* (
   const artifact: SlackTitleRunArtifact = {
     mode: "titles-run",
     createdAt: new Date(startedAtMs).toISOString(),
-    promptVersion: SLACK_IMPORT_TITLE_PROMPT_VERSION,
+    promptVersion: CHAT_IMPORT_TITLE_PROMPT_VERSION,
     runs,
     results,
     failures,

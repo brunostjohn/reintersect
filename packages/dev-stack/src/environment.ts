@@ -26,6 +26,8 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
 
 const fakeSlackPort = (ports: PortSet) => ports.mobile + 3;
 
+const fakeDiscordPort = (ports: PortSet) => ports.otlpHttp + 1;
+
 const SANDBOX_PREVIEW_ROOT = "previews.reintersect.com";
 const SANDBOX_PREVIEW_HOST = /^[a-z0-9]+(?:-[a-z0-9]+)*\.previews\.reintersect\.com$/u;
 
@@ -131,6 +133,7 @@ export const createE2eEnvironment = (
   const meilisearchUrl = `http://127.0.0.1:${lease.ports.e2e.meilisearch}`;
   const zeroUrl = `http://127.0.0.1:${lease.ports.e2e.zero}`;
   const fakeSlackUrl = `http://127.0.0.1:${fakeSlackPort(lease.ports.e2e)}`;
+  const fakeDiscordUrl = `http://127.0.0.1:${fakeDiscordPort(lease.ports.e2e)}`;
 
   return {
     ...createStackEnvironment(lease, inherited),
@@ -177,6 +180,11 @@ export const createE2eEnvironment = (
     AI_SLACK_GROUPING_EMBEDDING_MODEL: "reintersect-e2e/slack-grouping-embedding",
     AI_SLACK_IMPORT_CLASSIFIER: "llm",
     AI_BASE_URL: `${fakeSlackUrl}/__openrouter/api/v1`,
+    DISCORD_API_BASE_URL: `${fakeDiscordUrl}/api`,
+    DISCORD_CDN_BASE_URL: `${fakeDiscordUrl}/cdn`,
+    DISCORD_IMPORT_CLIENT_ID: "e2e-discord-client",
+    DISCORD_IMPORT_CLIENT_SECRET: "e2e-discord-secret",
+    DISCORD_IMPORT_BOT_TOKEN: "e2e-discord-bot-token",
     PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };
 };

@@ -41,7 +41,7 @@ const circlesDb = Layer.succeed(PrismaService, {
   teamMessageBoardPostComment: {
     findFirst: ({ where }: IdQuery) => Effect.succeed(REPLIES[where.id] ?? null),
   },
-  slackArchiveMessage: {
+  chatArchiveMessage: {
     findFirst: ({ where }: CircleScopedQuery) =>
       Effect.succeed(
         where.teamId.in.includes(SLACK_ARCHIVE_MESSAGES[where.id]?.teamId ?? "")
@@ -100,10 +100,10 @@ describe("assertFileLocationAccess with the circles policy", () => {
 
   it.effect("grants an archived Slack message file only in an allowed circle", () =>
     Effect.gen(function* () {
-      expect(yield* Effect.exit(access(fileAt("SlackArchive", "archive-allowed")))).toStrictEqual(
+      expect(yield* Effect.exit(access(fileAt("ChatArchive", "archive-allowed")))).toStrictEqual(
         Exit.succeed(true),
       );
-      expect(yield* refusal(fileAt("SlackArchive", "archive-outside"))).toBe("NotFoundError");
+      expect(yield* refusal(fileAt("ChatArchive", "archive-outside"))).toBe("NotFoundError");
     }),
   );
 

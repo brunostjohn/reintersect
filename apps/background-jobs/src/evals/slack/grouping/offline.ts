@@ -1,28 +1,28 @@
 import type {
+  CircleProposalDraft,
   DraftEscalationSchema,
   DraftNamingSchema,
   FeatureSet,
   GroupingInput,
   Partition,
   SimilarityGraph,
-  SlackCircleProposalDraft,
-} from "@reintersect/slack-export/grouping";
+} from "@reintersect/chat-import/grouping";
+import type { ChatImportGroupingConfig } from "#chatImport/grouping/config";
 import type { GroupingStageStubs } from "#evals/slack/grouping/types";
 import type { GeneratedWorkspace } from "#evals/slack/workspace/types";
-import type { SlackGroupingConfig } from "#slackImport/grouping/config";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { HttpClient } from "@effect/platform";
-import { AiObservabilityDisabled, TypeSafe } from "@reintersect/effect/services";
 import {
   channelsMovedToGeneral,
   coreCommunityMinSize,
   namingCommunities,
   tokenizeChannelName,
-} from "@reintersect/slack-export/grouping";
+} from "@reintersect/chat-import/grouping";
+import { AiObservabilityDisabled, TypeSafe } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Layer, Option } from "effect";
-import { SLACK_GROUPING_EMBEDDING_DIMENSIONS } from "#slackImport/grouping/config";
-import { encodeDraftMap, restoreMap, runMapStage } from "#slackImport/grouping/map";
-import { runNamingStage } from "#slackImport/grouping/naming";
+import { CHAT_IMPORT_GROUPING_EMBEDDING_DIMENSIONS } from "#chatImport/grouping/config";
+import { encodeDraftMap, restoreMap, runMapStage } from "#chatImport/grouping/map";
+import { runNamingStage } from "#chatImport/grouping/naming";
 
 export const OFFLINE_NAMING_MODEL = "offline-stub";
 
@@ -94,7 +94,7 @@ export const offlineNaming = ({ featureSet, graph, partition }: OfflineNamingOpt
 
 interface MapReuseOptions {
   readonly input: GroupingInput;
-  readonly draft: Option.Option<SlackCircleProposalDraft>;
+  readonly draft: Option.Option<CircleProposalDraft>;
 }
 
 export const isMapReusable = ({ input, draft }: MapReuseOptions) =>
@@ -107,7 +107,7 @@ interface StubbedDraftOptions {
   readonly importId: string;
   readonly request: number;
   readonly workspace: GeneratedWorkspace;
-  readonly config: SlackGroupingConfig;
+  readonly config: ChatImportGroupingConfig;
   readonly embeddings: boolean;
   readonly stubs: GroupingStageStubs;
 }
@@ -126,7 +126,7 @@ export const stubbedDraft = Effect.fn("evals.slack.grouping.stubbedDraft")(funct
     importId,
     input,
     embeddingModel: Option.liftPredicate(config.embeddingModel, () => embeddings),
-    dimensions: SLACK_GROUPING_EMBEDDING_DIMENSIONS,
+    dimensions: CHAT_IMPORT_GROUPING_EMBEDDING_DIMENSIONS,
   });
   const mappedAt = yield* Clock.currentTimeMillis;
 
@@ -153,7 +153,7 @@ export const stubbedDraft = Effect.fn("evals.slack.grouping.stubbedDraft")(funct
       map: encodeDraftMap(mapped),
       naming,
       escalation: stubs.escalation ? OFFLINE_ESCALATION : undefined,
-    } satisfies SlackCircleProposalDraft,
+    } satisfies CircleProposalDraft,
     timingsMs: { map: mappedAt - startedAt, naming: namedAt - mappedAt },
   };
 });

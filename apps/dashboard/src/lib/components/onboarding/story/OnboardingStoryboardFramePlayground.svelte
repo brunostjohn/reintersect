@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { OnboardingStepSlug } from "$lib/components/onboarding/steps";
   import { untrack } from "svelte";
   import { FlowWorld } from "$lib/story/fakeBackend";
   import FlowStoryProviders from "$lib/story/flows/FlowStoryProviders.svelte";
@@ -14,6 +13,7 @@
     type OnboardingScreen,
     prepareWorld,
     scenarioWorld,
+    screenStep,
   } from "./storyOnboarding";
 
   interface Props {
@@ -28,9 +28,7 @@
   const frame = untrack(() => ({ scenario, screen }));
   const world = new FlowWorld(scenarioWorld(frame.scenario));
   const flowKind = frame.scenario === "joiner" && frame.screen !== "you" ? "joiner" : "owner";
-  const stepSlug = (
-    frame.screen === "join-offer" || frame.screen === "done" ? "you" : frame.screen
-  ) as OnboardingStepSlug;
+  const stepSlug = screenStep(frame.screen);
 
   prepareWorld({ world, scenario: frame.scenario, screen: frame.screen });
   provideFakeOnboardingFlow(

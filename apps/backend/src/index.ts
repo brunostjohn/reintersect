@@ -19,6 +19,7 @@ import {
   AnalyticsService,
   AttioService,
   Composio,
+  Discord,
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
@@ -87,7 +88,9 @@ import { AppStreamApiLive } from "#routes/appStreams";
 import { AssetThumbnailRoute } from "#routes/assetThumbnail";
 import { CallRecapApiLive } from "#routes/calls/recap";
 import { CallRsvpApiLive } from "#routes/calls/rsvp";
+import { ChatImportJoinRPCLive, ChatImportRPCLive } from "#routes/chatImport";
 import { ChatTasksApiLive } from "#routes/chatTasks";
+import { DiscordInstallCallbackApiLive } from "#routes/discordInstallCallback";
 import {
   AgentAttachmentRoutes,
   AgentEnvironmentVariablesRPCLive,
@@ -146,8 +149,7 @@ import { LinkThumbnailRoute } from "#routes/linkThumbnail";
 import { PreviewRoutes } from "#routes/previews";
 import { ScreenStudioEmbedApiLive } from "#routes/screenStudio/embedApi";
 import { ShareViewerApiLive } from "#routes/shareViewer";
-import { SlackImportRPCLive } from "#routes/slackImport";
-import { SlackImportApiLive } from "#routes/slackImportCallback";
+import { SlackOAuthCallbackApiLive } from "#routes/slackOAuthCallback";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
 import { AgentAttachments, BetterAuth as BetterAuthService, Zero } from "#services/index";
@@ -179,7 +181,8 @@ const RPCLayer = AllRPCs.pipe(
       WorkspaceDomainRPCLive,
       DomainJoinRPCLive,
       AgentsRPCLive,
-      SlackImportRPCLive,
+      ChatImportRPCLive,
+      ChatImportJoinRPCLive,
       ConnectRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
@@ -221,7 +224,8 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       VideoUploadsApiLive,
       VideosApiLive,
       MuxWebhookApiLive,
-      SlackImportApiLive,
+      SlackOAuthCallbackApiLive,
+      DiscordInstallCallbackApiLive,
       ConnectInviteApiLive,
       ConnectInviteClaimApiLive,
       ConnectAvatarApiLive,
@@ -382,6 +386,7 @@ const LayersLive = Layer.mergeAll(
   Composio.Default,
   AgentEnvironmentEncryption.Default,
   Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
+  Discord.Default,
   LinkFetcher.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   IntegrationsLive.pipe(
     Layer.provide(

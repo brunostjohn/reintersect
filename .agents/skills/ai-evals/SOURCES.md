@@ -91,3 +91,7 @@ core loop; local implementation inspection remained more authoritative for exact
   alternation, seeded authorship noise, `sweepBudgets` in the artifact identity, and the gates as
   `gates.ts` has them (bot feed recall 0.8 and precision 0.99 under `sample`, placement coverage
   under `sample` and `export`).
+- 2026-10-04: The grouping pipeline now serves the chat import's Slack and Discord providers, and its
+  pure stages moved from `packages/slack-export/src/grouping` to `packages/chat-import/src/grouping`.
+  Noted in `references/eval-cli.md` that the corpus stays Slack-shaped, that the Discord category
+  hint is covered by unit tests only, and that Discord content never enters an eval corpus.

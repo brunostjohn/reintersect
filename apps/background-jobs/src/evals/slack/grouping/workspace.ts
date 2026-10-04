@@ -1,4 +1,5 @@
-import type { NormalizedProposal } from "@reintersect/slack-export/proposal";
+import type { NormalizedProposal } from "@reintersect/chat-import/proposal";
+import type { ChatImportGroupingConfig } from "#chatImport/grouping/config";
 import type {
   GroupingFailure,
   GroupingJudgeReport,
@@ -6,7 +7,6 @@ import type {
   GroupingRunOptions,
 } from "#evals/slack/grouping/types";
 import type { GeneratedWorkspace, WorkspaceChannelCount } from "#evals/slack/workspace/types";
-import type { SlackGroupingConfig } from "#slackImport/grouping/config";
 import { Array, Effect, Either, Option, pipe } from "effect";
 import { decisionChanges } from "#evals/slack/grouping/changes";
 import { judgeCircleNames } from "#evals/slack/grouping/judge";
@@ -64,7 +64,7 @@ export interface EvaluateWorkspaceOptions {
   readonly size: WorkspaceChannelCount;
   readonly seed: number;
   readonly options: GroupingRunOptions;
-  readonly config: SlackGroupingConfig;
+  readonly config: ChatImportGroupingConfig;
 }
 
 export const evaluateWorkspace = Effect.fn("evals.slack.grouping.workspace")(function* ({

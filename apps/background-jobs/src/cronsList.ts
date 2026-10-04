@@ -205,11 +205,11 @@ const frequentCrons = [
     schedulerId: "reconcile-video-assets-frequent",
   },
   {
-    jobId: "slack-import-sweep",
+    jobId: "chat-import-sweep",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
     schedule: everyHours({ hours: 1, minute: 5, timeZone: NIGHTLY_TIME_ZONE }),
-    schedulerId: "slack-import-sweep-hourly",
+    schedulerId: "chat-import-sweep-hourly",
   },
   {
     jobId: "sweep-model-limit-schedules",

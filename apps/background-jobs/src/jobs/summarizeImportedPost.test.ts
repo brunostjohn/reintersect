@@ -2,7 +2,8 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { AiObservabilityTestLayer } from "@reintersect/effect/test";
+import { AiPrivacyMode } from "@reintersect/effect/services";
+import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
   BRUNO_MEMBER_ID,
@@ -10,7 +11,7 @@ import {
   createAllDbsLayer,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, ConfigProvider, Effect, Layer, Option, Redacted, Ref } from "effect";
+import { Array, ConfigProvider, Effect, FiberRef, Layer, Option, Redacted, Ref } from "effect";
 import { vi } from "vitest";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
 import { SummarizeImportedPost } from "#jobs/summarizeImportedPost";
@@ -104,10 +105,11 @@ const archiveRow = ({ id, ts, kind, authorId, text, postId }: ArchiveRow) => ({
   organizationId: REINTERSECT_ORG_ID,
   importId: IMPORT_ID,
   teamId: BRUNO_TEAM_ID,
-  slackChannelId: "C_ENG",
-  slackChannelName: "eng",
-  ts,
-  threadTs: kind === "message" ? null : PARENT_TS,
+  sourceChannelId: "C_ENG",
+  provider: "slack" as const,
+  sourceChannelName: "eng",
+  sourceMessageId: ts,
+  sourceThreadId: kind === "message" ? null : PARENT_TS,
   kind,
   authorId,
   content: textDocument(text),
@@ -132,22 +134,23 @@ const seed = Effect.gen(function* () {
       createdAt: new Date("2026-08-01T10:00:00.000Z"),
     },
   });
-  yield* db.slackImport.create({
+  yield* db.chatImport.create({
     data: {
       id: IMPORT_ID,
       organizationId: REINTERSECT_ORG_ID,
       activeOrganizationId: REINTERSECT_ORG_ID,
       createdByMemberId: BRUNO_MEMBER_ID,
+      provider: "slack",
       source: "export",
     },
   });
-  yield* db.slackImportPerson.createMany({
+  yield* db.chatImportPerson.createMany({
     data: [
-      { id: "person-kai", importId: IMPORT_ID, slackUserId: "U_KAI", displayName: "kai" },
-      { id: "person-lin", importId: IMPORT_ID, slackUserId: "U_LIN", displayName: "lin" },
+      { id: "person-kai", importId: IMPORT_ID, sourceUserId: "U_KAI", displayName: "kai" },
+      { id: "person-lin", importId: IMPORT_ID, sourceUserId: "U_LIN", displayName: "lin" },
     ],
   });
-  yield* db.slackArchiveMessage.createMany({
+  yield* db.chatArchiveMessage.createMany({
     data: [
       archiveRow({
         id: "sam_parent",
@@ -220,6 +223,38 @@ describe("SummarizeImportedPost", () => {
       expect(request).toContain('\\"from\\":\\"lin\\"');
       expect(request).not.toContain("lunch plans");
       expect(yield* Ref.get(scheduledSyncs)).toEqual([POST_ID]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a Discord conversation's prompts and answers out of AI traces", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      yield* seed;
+      yield* db.chatImport.update({ where: { id: IMPORT_ID }, data: { provider: "discord" } });
+      yield* db.chatArchiveMessage.updateMany({
+        where: { importId: IMPORT_ID },
+        data: { provider: "discord" },
+      });
+      yield* Ref.set(modelReplies, ["deploy stuck on the migration step"]);
+      vi.mocked(summarizePost).mockImplementationOnce(() =>
+        Effect.map(FiberRef.get(AiPrivacyMode), (privacyMode) => ({
+          contentSummary: `privacy mode ${privacyMode}`,
+          betterTitle: "Stuck deploy",
+        })),
+      );
+
+      yield* run;
+      const post = yield* loadPost;
+      const generations = yield* posthog.getCapturedAiEvents;
+
+      expect(post.title).toEqual(textDocument("deploy stuck on the migration step"));
+      expect(post.aiGeneratedSummary).toBe("privacy mode true");
+      expect(generations).toHaveLength(1);
+      expect(generations[0]?.properties).toMatchObject({ $ai_input_tokens: 300 });
+      expect(generations[0]?.properties).not.toHaveProperty("$ai_input");
+      expect(generations[0]?.properties).not.toHaveProperty("$ai_output_choices");
     }).pipe(Effect.provide(testLayer)),
   );
 

@@ -24,7 +24,7 @@ const preview: { process: ChildProcess | null; build: "a" | "b" | null } = {
 };
 
 const isPreviewReachable = () =>
-  fetch(PREVIEW_ORIGIN)
+  fetch(`${PREVIEW_ORIGIN}/favicon.png`)
     .then(() => true)
     .catch(() => false);
 

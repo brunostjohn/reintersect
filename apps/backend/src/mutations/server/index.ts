@@ -8,6 +8,7 @@ import {
 } from "#mutations/server/appConversation";
 import { appStreamServerMutators } from "#mutations/server/appStream";
 import { callServerMutators } from "#mutations/server/calls";
+import { chatImportServerMutators } from "#mutations/server/chatImport";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 import { conversationNudgeServerMutators } from "#mutations/server/conversationNudges";
@@ -26,7 +27,6 @@ import { postServerMutators } from "#mutations/server/post";
 import { postDraftServerMutators } from "#mutations/server/postDraft";
 import { postReactionServerMutators } from "#mutations/server/postReaction";
 import { searchesServerMutators } from "#mutations/server/searches";
-import { slackImportServerMutators } from "#mutations/server/slackImport";
 import { teamServerMutators } from "#mutations/server/team";
 import { teamBookmarkServerMutators } from "#mutations/server/teamBookmark";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
@@ -56,7 +56,7 @@ const __serverOverrides = {
   postDraft: postDraftServerMutators,
   postReaction: postReactionServerMutators,
   searches: searchesServerMutators,
-  slackImport: slackImportServerMutators,
+  chatImport: chatImportServerMutators,
   team: teamServerMutators,
   teamBookmark: teamBookmarkServerMutators,
   teamMember: teamMemberServerMutators,

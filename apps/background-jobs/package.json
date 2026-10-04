@@ -200,6 +200,8 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@reintersect/discord-export": "workspace:*",
+    "@reintersect/chat-import": "workspace:*",
     "@livekit/rtc-node": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",

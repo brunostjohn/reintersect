@@ -1,5 +1,6 @@
+import type { ZipArchive } from "@reintersect/chat-import/zip";
 import type { ExportLayout } from "./layout.ts";
-import type { SnapshotDirectMessage, ZipArchive } from "./types.ts";
+import type { SnapshotDirectMessage } from "./types.ts";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { readManifestArray } from "./manifestEntries.ts";
 import { lenient } from "./schema.ts";
@@ -23,9 +24,9 @@ const toSnapshotDirectMessage = ({ id, members, created }: SlackExportDirectMess
     Option.all([Array.get(members, 0), Array.get(members, 1)] as const),
     Option.filter(([first, second]) => members.length === 2 && first !== second),
     Option.map(
-      (memberSlackIds): SnapshotDirectMessage => ({
-        slackDmId: id,
-        memberSlackIds,
+      (memberSourceIds): SnapshotDirectMessage => ({
+        sourceDmId: id,
+        memberSourceIds,
         createdAt: created ? new Date(created * 1000) : null,
       }),
     ),

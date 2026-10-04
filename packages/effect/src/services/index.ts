@@ -14,6 +14,7 @@ export * from "./connectors";
 export * from "./currentUser";
 export * from "./decisionSourceMaterial";
 export * from "./deepgram";
+export * from "./discord";
 export * from "./drizzle";
 export * from "./expo";
 export * from "./fileAccess";

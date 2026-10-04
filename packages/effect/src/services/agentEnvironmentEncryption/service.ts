@@ -55,12 +55,12 @@ interface DecryptCommandEnvironmentOptions {
   readonly envelope: string;
 }
 
-interface EncryptSlackImportTokenOptions {
+interface EncryptChatImportTokenOptions {
   readonly importId: string;
   readonly token: Redacted.Redacted<string>;
 }
 
-interface DecryptSlackImportTokenOptions {
+interface DecryptChatImportTokenOptions {
   readonly importId: string;
   readonly envelope: string;
 }
@@ -214,16 +214,28 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
             ),
             Effect.map(Redacted.make),
           ),
-        encryptSlackImportToken: (options: EncryptSlackImportTokenOptions) =>
+        encryptChatImportToken: (options: EncryptChatImportTokenOptions) =>
           encryptValue({
             key,
             aad: aad(["slack-import-token-v1", options.importId]),
             value: Redacted.value(options.token),
           }),
-        decryptSlackImportToken: (options: DecryptSlackImportTokenOptions) =>
+        decryptChatImportToken: (options: DecryptChatImportTokenOptions) =>
           decryptValue({
             key,
             aad: aad(["slack-import-token-v1", options.importId]),
+            envelope: options.envelope,
+          }).pipe(Effect.map(Redacted.make)),
+        encryptChatImportBotToken: (options: EncryptChatImportTokenOptions) =>
+          encryptValue({
+            key,
+            aad: aad(["slack-import-bot-v1", options.importId]),
+            value: Redacted.value(options.token),
+          }),
+        decryptChatImportBotToken: (options: DecryptChatImportTokenOptions) =>
+          decryptValue({
+            key,
+            aad: aad(["slack-import-bot-v1", options.importId]),
             envelope: options.envelope,
           }).pipe(Effect.map(Redacted.make)),
         encryptSlackConnectBotToken: (options: EncryptSlackConnectBotTokenOptions) =>

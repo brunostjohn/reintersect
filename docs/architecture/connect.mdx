@@ -2147,59 +2147,62 @@ The dashboard's palette opens a mirror hit on its conversation at `?call=<mirror
 
 ## Reconnecting imported Slack Connect channels
 
-Both import sources mark Slack Connect channels through `sharedWithTeamIds` on
-`SlackImportChannel`. A Slack export reads the foreign teams from its messages (see the
-[slack-export package](/packages/slack-export)) and records each person's `slackTeamId`; an OAuth
-snapshot reads `sharedTeamIds` from `conversations.list` (the `Slack` service keeps the outside
-workspaces of an `is_ext_shared` channel and drops the import's own team). Both go through
-`mergeChannelSharing`. A channel is shared when `sharedWithTeamIds` is non-empty.
+Both Slack import sources mark Slack Connect channels through `sharedWithTeamIds` on
+`ChatImportChannel`. A Slack export reads the foreign teams from its messages (see the
+[slack-export package](/packages/slack-export)) and records each person's `sourceWorkspaceId`; an OAuth snapshot
+reads `sharedTeamIds` from `conversations.list` (the `Slack` service keeps the outside workspaces of
+an `is_ext_shared` channel and drops the import's own team). Both go through `mergeChannelSharing`
+(`apps/background-jobs/src/chatImport/channels.ts`). A channel is shared when `sharedWithTeamIds` is
+non-empty.
 
 **Snapshot.** `mergeChannelSharing` sets `reconnectAfterImport = true` on a shared channel the first
 time the snapshot sees it, while the circles are not confirmed yet. The snapshot then upserts one
-`SlackImportSharedTeam` row (`importId`, `slackTeamId`, `name`, `iconUrl`) per distinct shared team
-with `team.info`; a lookup that fails leaves the name and icon null and never fails the snapshot,
-and the dashboard falls back to "another company". `queries.slackImports.current` returns these
-rows as `sharedTeams`.
+`ChatImportSharedTeam` row (`apps/background-jobs/src/chatImport/slack/sharedTeams.ts`) with
+`importId`, `sourceWorkspaceId`, `name`, and `iconUrl` per distinct shared team with `team.info`; a
+lookup that fails leaves the name and icon null and never fails the snapshot, and the dashboard
+falls back to "another company". `queries.chatImports.current` returns these rows as `sharedTeams`.
 
-**Grouping.** A post-pass in the worker's grouping (`grouping/sharedChannels.ts`) keeps every shared
-channel that is not General, archived or inactive alone in its own proposed circle, never merged or
-folded. A channel the grouping already proposed alone keeps that circle and its name; any other
-gets a new circle named like any single-channel proposal (`ownCircle`). Folds that pointed at a
-shared channel's circle move to General.
+**Grouping.** A post-pass in the worker's grouping (`chatImport/grouping/sharedChannels.ts`) keeps
+every shared channel that is not General, archived or inactive alone in its own proposed circle,
+never merged or folded. A channel the grouping already proposed alone keeps that circle and its
+name; any other gets a new circle named like any single-channel proposal (`ownCircle`). Folds that
+pointed at a shared channel's circle move to General.
 
 **Circles step.** The workbench shows a one-line note on a shared channel that ends up sharing a
 circle with another channel, folded, moved into an existing circle or left in Slack.
-`slackImport.confirmCircles` takes no Connect choice: a shared channel alone in a new circle (a
+`chatImport.confirmCircles` takes no Connect choice: a shared channel alone in a new circle (a
 `create` target with no other channel and no fold) keeps the snapshot's `reconnectAfterImport`, and
 every other channel is written with `false`. The confirmation moves `wizardStep` to `partners`
-when at least one shared channel is alone in a new circle, and to `people` otherwise.
+when at least one shared channel is alone in a new circle, and to `people` otherwise. Discord
+imports have no shared channels, so they never reach the Partners step.
 
 **Partners step.** Between Circles and People, the dashboard lists every shared channel with its
 partner's name and logo, the channel, the circle it lands in and one switch, on by default. Its
-continue calls `ConfirmSlackImportPartners { importId, connectChannelIds }` on `SlackImportRPC`
-(`apps/backend/src/slackImport/partners.ts`, workspace admins on a paid plan). The handler:
+continue calls `ConfirmChatImportPartners { importId, connectChannelIds }` on `ChatImportRPC`
+(`confirmSlackImportPartners` in `apps/backend/src/chatImport/slack/partners.ts`, workspace admins
+on a paid plan). The handler:
 
-1. Refuses an inactive import (`SlackImportStateError { expected: "active" }`) and one whose
-   circles are not confirmed (`expected: "partners"`).
+1. Refuses an inactive import (`ChatImportStateError { expected: "active" }`), a Discord import
+   (`expected: "slack"`), and one whose circles are not confirmed (`expected: "partners"`).
 2. Offers the shared channels alone in a new circle and ignores any other id it is sent.
 3. Once the step has moved on, returns `{ connected }` from the stored flags and writes nothing.
-4. Fails with `SlackImportStateError { expected: "circlesCreated" }` while a chosen channel's
+4. Fails with `ChatImportStateError { expected: "circlesCreated" }` while a chosen channel's
    circle has no `teamId` yet; the dashboard waits only for the circles of the channels it
    chose and sends the call once each of those has one. A choice with every partner switched off
    does not wait.
 5. Sets `reconnectAfterImport` on the offered channels (on for the chosen ones, off for the rest),
    runs `reconnectImportedCircles`, moves `wizardStep` from `partners` to `people`, and captures
-   `slack_import_partners_confirmed` once, when it moved the step.
+   `import_partners_confirmed` once, when it moved the step.
 
-`reconnectImportedCircles` (`apps/backend/src/slackImport/reconnect.ts`) is idempotent. For each
+`reconnectImportedCircles` (`apps/backend/src/chatImport/slack/reconnect.ts`) is idempotent. For each
 confirmed circle that has a flagged channel and no peer row yet, and only when the `connect` flag is
 on for the admin, it sets the circle's `external` flag and calls `createHostConnection` with
 `backfill: "all"` in one transaction; a circle that is already connected is logged and skipped,
 and that transaction rolls back. No invite URL is stored.
 
-**Announce step.** `AnnounceSlackImport` takes `partnerChannelIds` beside the announcement's
+**Announce step.** `AnnounceChatImport` takes `partnerChannelIds` beside the announcement's
 `channelIds`, and the admin sees the exact message and can untick each channel. After the
-announcement posts, `postPartnerInvites` (`apps/backend/src/slackImport/partnerInvites.ts`) walks
+announcement posts, `postPartnerInvites` (`apps/backend/src/chatImport/slack/partnerInvites.ts`) walks
 the partner channels in order:
 
 - It posts only into a channel whose circle hosts a `pending` connection and whose
@@ -2214,7 +2217,7 @@ the partner channels in order:
   same key with a placeholder link.
 
 The results carry `{ channelId, outcome }` for the announcement channels and then for the partner
-channels. The step advances when anything posted; `slack_import_partner_invites_posted` records
+channels. The step advances when anything posted; `import_partner_invites_posted` records
 the invite counts.
 
 **Circle banner.** The circle page mounts `ConnectReconnectBanner` (`reconnectInvite.svelte.ts`)
@@ -2225,8 +2228,8 @@ and keeps showing that link.
 
 When a Slack peer joins through `chooseChannel`, the backend schedules
 `connect-adopt-imported-actors { peerId, slackTeamId }` (idempotency key: the peer id). The worker
-(`connect/slack/adopt.ts`) converts `imported` actors of the host workspace's `SlackImportPerson`
-rows with that `slackTeamId` in place to `external` actors of the peer (`sourcePeerId`,
+(`connect/slack/adopt.ts`) converts `imported` actors of the host workspace's `ChatImportPerson`
+rows with that `sourceWorkspaceId` in place to `external` actors of the peer (`sourcePeerId`,
 `externalUserId` = Slack user id, `externalWorkspaceName` = peer display name), keeping their id,
 name and avatar so imported history keeps its authors. A Slack user the peer already has an actor
 for keeps the imported actor.
@@ -2240,8 +2243,8 @@ names or tokens are captured.
 | Event | Captured by | Properties |
 | --- | --- | --- |
 | `circle_connection_created` | `createHostConnection` | `target_circle_id`, `target_connection_id`, `backfill` |
-| `slack_import_partners_confirmed` | `confirmSlackImportPartners`, once per import | `import_id`, `offered` (shared channels alone in a new circle), `connected` (those switched on) |
-| `slack_import_partner_invites_posted` | `announceSlackImport`, when an invite posted | `import_id`, `posted`, `failed` |
+| `import_partners_confirmed` | `confirmSlackImportPartners`, once per import | `import_id`, `provider` (`slack`), `offered` (shared channels alone in a new circle), `connected` (those switched on) |
+| `import_partner_invites_posted` | `announceSlackImport`, when an invite posted | `import_id`, `provider` (`slack`), `posted`, `failed` |
 | `circle_connection_peer_joined` | `joinAsReintersectPeer`, `chooseChannel` | `target_connection_id`, `peer_kind`, `via` (`invite`, `conversion`) |
 | `connect_slack_installed` | `chooseChannel` | `target_connection_id`, `private_channel`, `resumed` (a paused Slack peer resumed in place; no `circle_connection_peer_joined` then) |
 | `connect_conversation_mirrored` | Worker, on a new mirrored conversation | `target_connection_id`, `direction` (`inbound`, `outbound`), `peer_kind` |

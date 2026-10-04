@@ -4,15 +4,15 @@ import { dev } from "#utils/dev";
 
 export const SLACK_IMPORT_FLAG = "slack-import";
 
-export interface SlackImportEnabledOptions {
+export interface ChatImportEnabledOptions {
   readonly organizationId: string;
   readonly userId: string;
 }
 
-export const slackImportEnabled = Effect.fn("slack.importFlag")(function* ({
+export const chatImportEnabled = Effect.fn("slack.importFlag")(function* ({
   organizationId,
   userId,
-}: SlackImportEnabledOptions) {
+}: ChatImportEnabledOptions) {
   return yield* Effect.if(dev, {
     onTrue: () => Effect.succeed(true),
     onFalse: () =>

@@ -429,7 +429,9 @@ export const createConnectBot = (people: ReadonlyArray<FakeSlackPerson>) => {
 
   return {
     authorizeCode: (url: URL) =>
-      (url.searchParams.get("scope") ?? "").length > 0 ? CONNECT_AUTHORIZE_CODE : undefined,
+      (url.searchParams.get("scope") ?? "").length > 0 && !url.searchParams.has("user_scope")
+        ? CONNECT_AUTHORIZE_CODE
+        : undefined,
     respond: ({ method, params, token }: ConnectRespondOptions) => {
       if (method === "oauth.v2.access" && params.get("code") === CONNECT_AUTHORIZE_CODE) {
         const install = mintInstall();

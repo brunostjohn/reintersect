@@ -2,6 +2,7 @@ import type {
   AssetKind,
   AssetPartKindSchema,
   CallSummaryDocumentKind,
+  ImportedMessageProvider,
   MeiliIndexName,
 } from "@reintersect/effect/types";
 import type { Component } from "svelte";
@@ -18,7 +19,7 @@ export type SearchKind =
   | "call"
   | "callTurn"
   | "link"
-  | "slackMessage"
+  | "importedMessage"
   | "action"
   | "askAgent";
 
@@ -171,7 +172,8 @@ export interface LinkSearchResult extends SearchResultBase<"link"> {
   favicon?: { id: string; key: string };
 }
 
-export interface SlackMessageSearchResult extends SearchResultBase<"slackMessage"> {
+export interface ImportedMessageSearchResult extends SearchResultBase<"importedMessage"> {
+  provider: ImportedMessageProvider;
   channelName: string;
   circleSlug: string;
   circleEmoji: string | null;
@@ -204,7 +206,7 @@ export type SearchResult =
   | CallSearchResult
   | CallTurnSearchResult
   | LinkSearchResult
-  | SlackMessageSearchResult
+  | ImportedMessageSearchResult
   | ActionSearchResult
   | AskAgentSearchResult;
 
@@ -220,7 +222,7 @@ export type PaletteIndex = Extract<
   | "agentConversations"
   | "calls"
   | "links"
-  | "slackMessages"
+  | "importedMessages"
 >;
 
 export interface RankedResult {

@@ -132,6 +132,36 @@ describe("completeMemberJoin", () => {
   );
 
   it.effect(
+    "adds only the listed circles when the join skips the public ones",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, privateTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+
+        yield* completeMemberJoin({
+          memberId,
+          userId,
+          userEmail,
+          organizationId,
+          teamIds: [privateTeamId],
+          publicCircles: "skip",
+        });
+
+        const teamMembers = yield* db.teamMember.findMany({
+          where: { memberId },
+          select: { teamId: true },
+        });
+
+        expect(teamMembers).toEqual([{ teamId: privateTeamId }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "ignores a circle that belongs to another workspace",
     Effect.fn(
       function* () {

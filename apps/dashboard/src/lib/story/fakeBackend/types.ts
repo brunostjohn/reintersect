@@ -1,19 +1,19 @@
 import type {
-  SlackImportChannelRow,
-  SlackImportGroupRow,
-  SlackImportRow,
-} from "$lib/components/slackImport/types";
+  ChatImportChannelRow,
+  ChatImportGroupRow,
+  ChatImportRow,
+} from "$lib/components/chatImport/types";
 
 export type FlowSpeed = "instant" | "realistic";
 
-export type SlackSkipReason = NonNullable<SlackImportChannelRow["skipReason"]>;
+export type SlackSkipReason = NonNullable<ChatImportChannelRow["skipReason"]>;
 
-export type SlackImportFields = Omit<
-  SlackImportRow,
+export type ChatImportFields = Omit<
+  ChatImportRow,
   "groups" | "channels" | "exportParts" | "sharedTeams"
 >;
 
-export type SlackGroupFields = Omit<SlackImportGroupRow, "channels">;
+export type SlackGroupFields = Omit<ChatImportGroupRow, "channels">;
 
 export interface WorkspaceChannelSeed {
   readonly name: string;

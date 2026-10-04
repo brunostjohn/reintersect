@@ -26,7 +26,7 @@ import {
 import { collapseFileHits, fileIdOfHit } from "#services/reintersectSearch/fileHits";
 import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
-import { makeSlackMessageResultHydrator } from "#services/reintersectSearch/slackMessageResults";
+import { makeImportedMessageResultHydrator } from "#services/reintersectSearch/importedMessageResults";
 
 const FormattedHit = Schema.Struct({
   caption: Schema.optional(Schema.String),
@@ -99,7 +99,7 @@ const idsForIndex = (hits: ReadonlyArray<IndexedSearchHit>, indexUid: string) =>
 
 export const makeSearchResultHydrator = (db: PrismaService) => {
   const hydrateFiles = makeFileResultHydrator(db);
-  const hydrateSlackMessages = makeSlackMessageResultHydrator(db);
+  const hydrateImportedMessages = makeImportedMessageResultHydrator(db);
   const hydrateCalls = makeCallResultHydrator(db);
 
   return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
@@ -109,7 +109,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
   }: HydrateSearchResultsOptions) {
     const sharedOnly = yield* sharedRepliesOnly;
 
-    const [conversations, decisions, people, replies, filesById, slackMessagesById, callsById] =
+    const [conversations, decisions, people, replies, filesById, importedMessagesById, callsById] =
       yield* Effect.all([
         db.teamMessageBoardPost.findMany({
           where: {
@@ -165,7 +165,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
           },
         }),
         hydrateFiles({ circles, hits, subject }),
-        hydrateSlackMessages({ circles, hits, subject }),
+        hydrateImportedMessages({ circles, hits, subject }),
         hydrateCalls({ circles, hits, subject }),
       ]);
 
@@ -308,7 +308,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                 })),
               ),
             ),
-            Match.when("slackMessages", () => HashMap.get(slackMessagesById, hit.id)),
+            Match.when("importedMessages", () => HashMap.get(importedMessagesById, hit.id)),
             Match.when("calls", () =>
               Option.flatMap(callIdOfHit(hit), (id) => HashMap.get(callsById, id)),
             ),

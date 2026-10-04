@@ -1,10 +1,10 @@
+import type { ConvertContext, ConvertedMessage } from "@reintersect/chat-import";
 import type { SlackExportMessage } from "#schema";
-import type { ConvertContext, ConvertedMessage } from "#types";
+import { blocksPlainText } from "@reintersect/chat-import/tiptap";
 import { documentNode, textDocument, validateTiptapDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option } from "effect";
 import { entityLabelsFromText } from "./entities.ts";
 import { mrkdwnToBlocks } from "./mrkdwn.ts";
-import { blocksPlainText } from "./nodes.ts";
 import { hasUnsupportedRichText, richTextToBlocks } from "./richText.ts";
 
 export { shortcodeToUnicode, unicodeToShortcode } from "./emoji.ts";

@@ -1,18 +1,11 @@
-import { FileSystem } from "@effect/platform";
-import { Array, Chunk, Effect, Stream } from "effect";
-import yazl from "yazl";
-
-const FIXED_MTIME = new Date("2026-01-01T00:00:00Z");
+import type { ZipFixtureEntry } from "@reintersect/chat-import/testing";
+import { buildZip, writeZip } from "@reintersect/chat-import/testing";
+import { Array } from "effect";
 
 export interface ExportZipDayFile {
   readonly folder: string;
   readonly date: string;
   readonly messages: ReadonlyArray<object>;
-}
-
-export interface ExportZipEntry {
-  readonly name: string;
-  readonly content: string;
 }
 
 export interface ExportZipContents {
@@ -25,7 +18,7 @@ export interface ExportZipContents {
   readonly huddleTranscripts?: ReadonlyArray<unknown> | object;
   readonly integrationLogs?: ReadonlyArray<object> | object;
   readonly dayFiles?: ReadonlyArray<ExportZipDayFile>;
-  readonly extraEntries?: ReadonlyArray<ExportZipEntry>;
+  readonly extraEntries?: ReadonlyArray<ZipFixtureEntry>;
   readonly zip64?: boolean;
 }
 
@@ -54,46 +47,13 @@ const exportEntries = (contents: ExportZipContents) => {
   );
 };
 
-export const buildExportZip = Effect.fn("slackExport.buildExportZip")(function* (
-  contents: ExportZipContents,
-) {
-  const forceZip64Format = contents.zip64 ?? false;
-
-  const zip = yield* Effect.sync(() => {
-    const file = new yazl.ZipFile();
-
-    Array.forEach(exportEntries(contents), (entry) =>
-      file.addBuffer(Buffer.from(entry.content), entry.name, {
-        mtime: FIXED_MTIME,
-        forceZip64Format,
-      }),
-    );
-    file.end({ forceZip64Format, comment: "" });
-
-    return file;
-  });
-
-  const chunks = yield* Stream.fromAsyncIterable(zip.outputStream, (cause) => cause).pipe(
-    Stream.map((chunk) => (typeof chunk === "string" ? Buffer.from(chunk, "binary") : chunk)),
-    Stream.runCollect,
-    Effect.orDie,
-  );
-
-  return new Uint8Array(Buffer.concat(Chunk.toReadonlyArray(chunks)));
-});
+export const buildExportZip = (contents: ExportZipContents) =>
+  buildZip({ entries: exportEntries(contents), zip64: contents.zip64 });
 
 interface WriteExportZipOptions {
   readonly path: string;
   readonly contents: ExportZipContents;
 }
 
-export const writeExportZip = Effect.fn("slackExport.writeExportZip")(function* ({
-  path,
-  contents,
-}: WriteExportZipOptions) {
-  const fs = yield* FileSystem.FileSystem;
-
-  const bytes = yield* buildExportZip(contents);
-
-  yield* fs.writeFile(path, bytes);
-});
+export const writeExportZip = ({ path, contents }: WriteExportZipOptions) =>
+  writeZip({ path, entries: exportEntries(contents), zip64: contents.zip64 });

@@ -64,7 +64,6 @@
   "onboarding_integration_granola_circles": "{count, plural, one {{count} folder goes} other {{count} folders go}} to {circleCount, plural, one {{circleCount} circle} other {{circleCount} circles}}",
   "onboarding_integration_granola_workspace_and_circles": "{count, plural, one {{count} folder goes} other {{count} folders go}} to the whole workspace and {circleCount, plural, one {{circleCount} circle} other {{circleCount} circles}}",
   "onboarding_step_label_you": "You",
-  "onboarding_step_label_slack": "Slack",
   "onboarding_step_label_domain": "Domain",
   "onboarding_step_label_tools": "Tools",
   "onboarding_step_label_plan": "Plan",

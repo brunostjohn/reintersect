@@ -6,6 +6,8 @@ import { appStreamQueries } from "#queries/appStreams";
 import { callDebriefQueries } from "#queries/callDebrief";
 import { callRecapQueries } from "#queries/callRecap";
 import { callQueries } from "#queries/calls";
+import { chatArchiveQueries } from "#queries/chatArchive";
+import { chatImportQueries } from "#queries/chatImports";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
 import { connectQueries } from "#queries/connect";
@@ -30,8 +32,6 @@ import { postQueries } from "#queries/posts";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
 import { reviewCommentQueries } from "#queries/reviewComments";
-import { slackArchiveQueries } from "#queries/slackArchive";
-import { slackImportQueries } from "#queries/slackImports";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
@@ -81,8 +81,8 @@ type QueryDefinitionTree = {
   memories: typeof memoryQueries;
   videoAssets: typeof videoAssetQueries;
   videoMomentReactions: typeof videoMomentReactionQueries;
-  slackArchive: typeof slackArchiveQueries;
-  slackImports: typeof slackImportQueries;
+  chatArchive: typeof chatArchiveQueries;
+  chatImports: typeof chatImportQueries;
 };
 
 export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = defineQueries({
@@ -119,11 +119,11 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   memories: memoryQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
-  slackArchive: slackArchiveQueries,
-  slackImports: slackImportQueries,
+  chatArchive: chatArchiveQueries,
+  chatImports: chatImportQueries,
 });
 
-export { SLACK_THREAD_REPLY_LIMIT } from "#queries/slackArchive";
+export { SLACK_THREAD_REPLY_LIMIT } from "#queries/chatArchive";
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 200;
 export const AGENT_CONVERSATION_MESSAGES_LIMIT = 200;
@@ -451,11 +451,12 @@ export const getInitialNotificationsPageQuery = () =>
     start: null,
   });
 
-export const getSlackArchivePageQuery = ({
+export const getChatArchivePageQuery = ({
   circleSlug,
-  slackChannelIds,
+  provider,
+  sourceChannelIds,
   dir,
   limit,
   start,
-}: Parameters<typeof queries.slackArchive.feed>[0]) =>
-  queries.slackArchive.feed({ circleSlug, slackChannelIds, dir, limit, start });
+}: Parameters<typeof queries.chatArchive.feed>[0]) =>
+  queries.chatArchive.feed({ circleSlug, provider, sourceChannelIds, dir, limit, start });

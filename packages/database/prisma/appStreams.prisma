@@ -45,7 +45,7 @@ model Actor {
   posts                 TeamMessageBoardPost[]
   comments              TeamMessageBoardPostComment[]
   activity              TeamMessageBoardActivity[]
-  slackImportPerson     SlackImportPerson?
+  chatImportPerson      ChatImportPerson?
   postReactions         TeamMessageBoardPostReaction[]
   commentReactions      TeamMessageBoardPostCommentReaction[]
   callParticipants      CallParticipant[]                     @relation("CallParticipantActor")

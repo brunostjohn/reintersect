@@ -28,7 +28,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/queries` | Registered Zero query modules. |
 | `src/mutations` | Client optimistic mutators and server overrides. |
 | `src/circleAgent` | The Reintersect trigger for circle conversations: the trigger function, the flag check, and turn scheduling. |
-| `src/slackImport` | The Slack import's request side: OAuth, export parts, options, invites, claims, retries, and the shared job options. See [Slack import](#slack-import). |
+| `src/chatImport` | The chat import's request side for Slack and Discord: OAuth and the bot install, export parts, options, people, the join link, announcements, claims, retries, and the shared job options. See [Chat import](#chat-import). |
 | `src/connect` | Reintersect Connect: connection lifecycle, invites, read-only links, the public viewer, Slack install and events ingress, conversion. See [Connect](#connect). |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
@@ -117,19 +117,20 @@ Outside `src/connect/`:
 - `src/billing/connectLapse.ts` (`scheduleConnectSubscriptionLifecycle`) runs from the Better Auth
   subscription hooks and schedules `connect-pause-organization` when the workspace has no billable
   subscription, `connect-resume-organization` when it has one.
-- `src/slackImport/reconnect.ts` (`reconnectImportedCircles`) makes each imported circle with a Slack
+- `src/chatImport/slack/reconnect.ts` (`reconnectImportedCircles`) makes each imported circle with a Slack
   Connect channel flagged `reconnectAfterImport` external and creates its host connection in the
   same transaction. It is idempotent and runs from `confirmSlackImportPartners`.
-- `src/slackImport/partners.ts` (`confirmSlackImportPartners`, the `ConfirmSlackImportPartners`
+- `src/chatImport/slack/partners.ts` (`confirmSlackImportPartners`, the `ConfirmChatImportPartners`
   RPC) records the import's Partners step: which shared channels alone in a new circle keep
   Connect, then the reconnect and the move to `people`.
-- `src/slackImport/partnerInvites.ts` (`postPartnerInvites`) posts the
+- `src/chatImport/slack/partnerInvites.ts` (`postPartnerInvites`) posts the
   `connect_import_partner_invite_message` copy with a reused or fresh join link into each partner
   channel from the Announce step, once per channel (`connectInvitePostedAt`). The file is listed in
   the copy audit's `REFERENCE_ONLY_FILES`.
-- `src/slackImport/slackPost.ts` (`postToSlackChannel`) posts one message with the import's user
-  token and maps Slack's refusals to the announce outcomes (`not_in_channel`, `is_archived`,
-  `restricted`, `failed`); the announcement and the partner invites share it.
+- `src/chatImport/slack/slackPost.ts` (`postToSlackChannel`) posts one message with the token it is
+  given and maps Slack's refusals to the announce outcomes (`not_in_channel`, `is_archived`,
+  `restricted`, `failed`); the announcement (the import's bot token) and the partner invites (the
+  admin's user token) share it.
 - The `post` and `comment` server overrides are described below.
 
 ## Connections RPC
@@ -1588,63 +1589,327 @@ comment create record `table_count`, the number of tables in the content, on
 `message_board_post_created` and `message_board_post_comment_created`. See
 [Tiptap: Tables](/packages/tiptap#tables).
 
-## Slack import
+## Chat import
 
-The backend owns the Slack import's request side; the worker runs the pipeline (see
-[Slack import pipeline](/apps/background-jobs#slack-import-pipeline)). `SlackImportRPC`
-(`src/routes/slackImport.ts`) routes to the functions in `src/slackImport/`, the OAuth callback is
-`src/routes/slackImportCallback.ts`, and the Circles step's confirm is a Zero server mutator
-(`src/mutations/server/slackImport.ts`). Every Slack import job the backend enqueues passes
-`SLACK_IMPORT_JOB_ATTEMPTS` and `SLACK_IMPORT_JOB_BACKOFF` from `src/slackImport/jobOptions.ts`, the
-same values the worker's scheduler uses.
+The backend owns the request side of the chat import for both providers, Slack and Discord; the
+worker runs the pipeline (see [Chat import pipeline](/apps/background-jobs#chat-import-pipeline)).
+Two RPC groups carry it, both declared in `src/rpc.ts` and handled in `src/routes/chatImport.ts`:
+`ChatImportRPC` at `/rpc/chat-import` for the import wizard and settings, and `ChatImportJoinRPC` at
+`/rpc/chat-import-join` for the Join with Discord page. Each handler logs a failure as
+`Failed to handle chatImport.<op>`. Two HTTP callbacks are declared in `src/api.ts`:
+`GET /slack-import/oauth/callback` (`src/routes/slackOAuthCallback.ts`, the path registered in the
+Slack apps) and `GET /chat-import/discord/install/callback` (`src/routes/discordInstallCallback.ts`).
+The Circles step's confirm is a Zero server mutator (`src/mutations/server/chatImport.ts`).
 
-- **OAuth callback.** A grant that lacks any scope in `SLACK_IMPORT_REQUIRED_USER_SCOPES` is
-  rejected as `scope_missing` and recorded as `slack_scope_missing`, its token is revoked, and the
-  person reconnects. The list includes `search:read`, which the worker needs to see which channels
-  are active and who posts in them, so no import connects without it.
+| Path | Owns |
+| --- | --- |
+| `src/chatImport/access.ts` | `requireImportAccess(provider)` and `loadImportForAdmin`: an owner or admin, and the provider's flag |
+| `src/chatImport/start.ts` | `ensureActiveImport`, which creates or reuses the workspace's one active import, sets its window from the plan, and captures `import_started` |
+| `src/chatImport/window.ts` | `planImportWindow`, the plan clamp for the history window, shared by import creation and `ConfirmChatImportOptions` |
+| `src/chatImport/exportParts.ts` | Reserving and completing export parts for both providers |
+| `src/chatImport/options.ts` | `ConfirmChatImportOptions`, cancel, dismiss, and the proposal retry |
+| `src/chatImport/retry.ts` | `retryChatImport` and `reactivateChatImport`, which restart a failed stage |
+| `src/chatImport/people.ts`, `claim.ts`, `retention.ts` | Email invites, claiming imported people, and export retention |
+| `src/chatImport/jobOptions.ts` | `CHAT_IMPORT_JOB_ATTEMPTS` (3) and `CHAT_IMPORT_JOB_BACKOFF` (exponential from 5 seconds, jittered), the same values the worker's scheduler uses |
+| `src/chatImport/slack/` | The Slack OAuth start and handoff (`oauth.ts`, `oauthSession.ts`), the reconnect that adds the app's bot token at Announce (`oauthReconnect.ts`), and the Slack announcement (`announce.ts`) |
+| `src/chatImport/discord/` | The bot install (`install.ts`, `installSession.ts`, `connect.ts`), the bot's tracks and leave (`bot.ts`), people and email invites, the join link, the announcement, and the Discord errors |
+| `src/chatImport/join/` | Join with Discord: the public link info, the sign-in intent, the preview, the claim, and the Better Auth `discord` provider and its sign-up rule (`discordSignup.ts`) |
+
+### Access and flags
+
+Every `ChatImportRPC` runs behind `PaidRpcMiddleware`, so the workspace needs a billable or trialing
+subscription, and every handler then requires an owner or admin. Each provider has its own PostHog
+flag: `slack-import` (`chatImportEnabled` in `@reintersect/effect`) and `discord-import`
+(`DISCORD_IMPORT_FLAG` in `src/chatImport/access.ts`). A begin RPC checks the flag of the provider it
+starts, and every other RPC checks the flag of the loaded import's provider, failing with
+`ChatImportDisabledError`. Both flags read as on in development. A workspace has at most one
+active import whichever the provider, through the unique `ChatImport.activeOrganizationId`. The join
+RPCs check no flag, so a link keeps working for the people it was sent to.
+
+### `ChatImportRPC`
+
+`ACCESS` stands for `ChatImportDisabledError`, `ChatImportNotFoundError`, `UnauthorizedError`, and
+`DbError`. The shared errors live in `@reintersect/effect/errors`; the Discord ones in
+`src/chatImport/discord/errors.ts`, re-exported from `src/rpc.ts`.
+
+| RPC | Provider | Does | Errors besides `ACCESS` |
+| --- | --- | --- | --- |
+| `BeginChatImport` | Slack | Creates or reuses the active import and returns the Slack authorize URL, or none for an export; at Announce, for an OAuth import, the URL reconnects Slack | `ChatImportStateError`, `GenericError` |
+| `CompleteSlackOAuth` | Slack | Takes the OAuth handoff, stores the workspace and the encrypted user and bot tokens, and queues `chat-import-snapshot`; a reconnect only replaces the tokens | `SlackOAuthHandoffInvalidError`, `ChatImportWorkspaceMismatchError`, `ChatImportStateError`, `GenericError` |
+| `ReserveChatImportExportPart`, `CompleteChatImportExportPart` | Both | Sign an upload URL for an export part, then check the object's size and queue `chat-import-export-inspect` | `ChatImportStateError`, `SlackExportPartTooLargeError`, `SlackExportPartLimitError`, `SlackExportUploadMissingError`, `GenericError` |
+| `RetryChatImportCircleProposal` | Both | Starts a new proposal request | `ChatImportStateError`, `GenericError` |
+| `InviteChatImportPeople` | Slack | Claims the admin's member matches, clears dismissed suggestions, and invites the picked people by email | `ChatImportStateError`, `BetterAuthError`, `GenericError` |
+| `ConfirmChatImportPartners` | Slack | Records which shared channels alone in a new circle keep Connect, reconnects them, and moves on to `people` | `ChatImportStateError` |
+| `AnnounceChatImport` | Slack | Posts the announcement to Slack channels as the Move to Reintersect app (the import's bot token), and the Connect invite into the partner channels in `partnerChannelIds` as the admin | `ChatImportStateError`, `SlackAnnouncementTooLongError`, `SlackBotMissingError`, Slack API errors, `GenericError` |
+| `ConfirmChatImportOptions` | Both | Saves the window and extras and starts the history | `ChatImportStateError`, `GenericError` |
+| `RetryChatImport`, `CancelChatImport`, `DismissChatImport` | Both | Restart a failed stage, cancel, or dismiss | `ChatImportStateError`, `GenericError` |
+| `UpdateChatImportRetention` | Both | Keeps or deletes the uploaded export | `ChatImportStateError` |
+| `BeginDiscordImport` | Discord | Creates or reuses the active import and returns the bot install URL, or none for a DiscordChatExporter upload | `ChatImportStateError`, `GenericError` |
+| `ReconnectDiscordImport` | Discord | Returns an install URL locked to the import's server for a failed bot import that needs a reconnect | `ChatImportStateError`, `GenericError` |
+| `CompleteDiscordInstall` | Discord | Takes the one-shot install handoff | `DiscordInstallHandoffInvalidError`, `ChatImportStateError`, `GenericError` |
+| `ConfirmDiscordPeople` | Discord | Sets who may join through the link, matches the people the admin picked to members, sends email invites, and returns the join URL | `ChatImportStateError`, `BetterAuthError`, `GenericError` |
+| `AnnounceDiscordImport`, `SkipDiscordAnnouncement` | Discord | Posts the bot's announcement, or skips the step | `ChatImportStateError`, `DiscordAnnounceMissingAccessError`, `DiscordAnnounceChannelGoneError`, `GenericError` |
+| `UpdateDiscordJoinLink`, `AllowDiscordPeople` | Discord | Turn the join link on or off, and allow more people later from Settings → Imports | `ChatImportStateError` |
+
+A missing Discord credential (`DiscordNotConfiguredError`) reaches the dashboard as
+`GenericError("Discord is not set up right now")`.
+
+### Slack OAuth
+
+`BeginChatImport` stores a one-time state in Redis (`reintersect::slack-import::state::…`, a
+32-byte nonce, ten minutes) and returns the authorize URL. The callback takes the state once,
+exchanges the code, and redirects to the landing (`/onboarding/slack` or a same-origin `returnTo`)
+with `?slackHandoff=`, carrying the encrypted token through a second one-time key, or with an
+outcome: `expired`, `denied`, `enterprise_unsupported`, `scope_missing`, or `failed`. A rejection
+revokes the token and captures `import_failed` with `stage: "oauth"`.
+
+A grant that lacks any scope in `SLACK_IMPORT_REQUIRED_USER_SCOPES` is rejected as
+`scope_missing`, its token is revoked, and the person reconnects. The list includes `search:read`,
+which the worker needs to see which channels are active and who posts in them, so no Slack import
+connects without it. `SLACK_IMPORT_REDIRECT_URI` overrides the callback URL; the default is
+`{backendUrl}/slack-import/oauth/callback`.
+
+The authorize URL also asks for the bot scopes `chat:write` and `chat:write.public`
+(`SLACK_IMPORT_BOT_SCOPES`), so channel announcements post as the app, "Move to Reintersect", into
+any public channel without the admin being a member. The callback seals the bot token next to the
+user token and the handoff carries both; `CompleteSlackOAuth` stores it as
+`ChatImportPrivate.botTokenEnvelope` and sets `ChatImport.slackBotConnected`, the flag the dashboard
+reads through Zero. A grant without a bot token still connects and leaves the flag false.
+`AnnounceChatImport` fails with `SlackBotMissingError` before claiming anything when channels are
+picked and no bot token is stored; skipping and partner invites alone need no bot token, and there
+is no fallback to posting as the admin. Bot tokens are never revoked: Slack issues one per workspace
+installation, so another import of the same Slack workspace may hold the same token.
+
+An import connected before the bot scopes holds no bot token, so Announce offers a reconnect.
+`BeginChatImport` with `source: "oauth"` on an active OAuth Slack import at Announce stores a state
+with `reconnect: true` and returns a fresh authorize URL. The handoff keeps the flag, and
+`CompleteSlackOAuth` then requires the same import still at Announce and the same Slack workspace,
+replaces the user and bot tokens, sets `slackBotConnected`, and leaves the wizard, the snapshot and
+`connectedAt` alone. Because Slack can hand back the very user token the running import uses, a
+refused reconnect revokes nothing, except for a different Slack workspace, whose new user token is
+revoked as on a first connect.
+
+### Discord install
+
+`BeginDiscordImport` creates the import with `provider: "discord"` and, for a bot import, stores a
+one-time state (`reintersect::discord-import::state::…`, holding the import, member, workspace,
+`returnTo`, and whether it reconnects) and returns `Discord.installUrl`: the bot scope with
+Administrator permissions, so the bot can read private channels and private threads. The redirect
+URI is always `{backendUrl}/chat-import/discord/install/callback`.
+
+The callback (`discordInstallCallback.ts` and `discord/connect.ts`) checks, in order:
+
+1. The state, taken once. A missing or expired state lands on `/onboarding/discord?chatImport=expired`.
+2. Discord's `error`: `access_denied` is `denied`, anything else or a missing code is `failed`.
+3. The code exchange, which also reads the installer's user id and revokes the installer's token.
+   It runs before the permission check, because Discord adds the bot to the server even without
+   Administrator and only the exchange names that server reliably.
+4. The server: another workspace's bot import of the same server that still has the bot fails as a
+   mismatch, and a reconnect must return to the import's own server.
+5. Administrator in the `permissions` query parameter. The token response carries no granted
+   permissions, so this is the only place to check. Without it, an import still at Connect, or a
+   failed one being reconnected, becomes `status: "failed"` with `failureCode:
+   "missingPermissions"` and `failedStage: "oauth"` (a reconnect keeps the stage it already failed
+   at). The server fields and the installer are recorded, `botLeftAt` is set so this import no
+   longer holds the server, and the outcome is `missing_permissions`. The dashboard then offers
+   `ReconnectDiscordImport`, locked to that server.
+6. The write: `sourceWorkspaceId`, `sourceWorkspaceName`, and `sourceWorkspaceIconUrl` from the
+   guild, `connectedAt`, `snapshotStatus: "queued"`, `botLeftAt: null`, and the installer as
+   `ChatImportPrivate.sourceUserId`. There is no token to store: the worker reads the server with
+   the bot token. It queues `chat-import-discord-snapshot`, keyed by the import and `connectedAt`.
+   A reconnect instead refreshes the server fields, sets `connectedAt` if it was never set, clears
+   `botLeftAt`, reactivates the failed import, and restarts its failed stage. A failure at `oauth`
+   runs the snapshot again, like a failure at `snapshot`.
+
+Success redirects to the landing with `?discordHandoff=`, a one-time key that
+`CompleteDiscordInstall` takes after checking the member and workspace again. A rejection captures
+`import_failed` (`stage: "oauth"`, the reason) and redirects with
+`?chatImport=denied|missing_permissions|failed`. After any rejection that follows the code
+exchange, `leaveUnusedDiscordServer` (`src/chatImport/discord/bot.ts`) makes the bot leave the
+server unless an import still holds it: a Discord bot import of that server with `botLeftAt: null`
+and a status in `DISCORD_BOT_HOLDING_STATUSES` (`active` and `failed`, since a failed import can be
+retried or reconnected). The worker's leave job uses the same rule. The snapshot job, not the
+callback, moves the wizard from Connect to Circles.
+
+### Discord people, join link, and announcement
+
+Discord gives the bot no email addresses, so a Discord import brings people in through a join link
+instead of email invites. Bots are never listed.
+
+- **People.** `ConfirmDiscordPeople({ importId, allowPersonIds, emails })` sets `inviteDecision:
+  "invite"` on the people the admin picked (the dashboard picks everyone who posted in the window by
+  default) and on anyone given a typed email, and `skip` on the rest who were not already invited.
+  Typed emails go out as ordinary workspace invites (`emailInvites.ts`, reusing a pending one). The
+  same transaction mints the join token, stores `peopleConfirmedAt`, and moves the wizard to
+  Announce, or to Extras for a DiscordChatExporter upload. It captures `import_people_invited`, whose
+  `invited` counts the people allowed in, `matched_existing` the people already on Reintersect, and
+  `matched_by_admin` the admin's matches.
+- **Admin matches.** `memberMatches` (`{ personId, memberId }` pairs, default empty, both providers:
+  `ConfirmDiscordPeople` and `InviteChatImportPeople`) are people the admin says are already on
+  Reintersect, picked by hand or by accepting a suggested match. `resolveChatImportMemberMatches`
+  (`chatImport/memberMatches.ts`) accepts a pair only when the person belongs to the import, is not a bot or deleted, and is
+  unmatched or already matched to that member, and the member is active in the workspace and not
+  matched to another person of the import; a duplicate person or member, or any other pair, fails
+  the whole call with `ChatImportStateError({ expected: "matchable person" })` before anything
+  changes. Each new pair goes through `claimChatImportPeople` with `inviteStatus: "alreadyMember"`,
+  so posts already written for an archive import move to the member and are reindexed, and the
+  confirm transaction sets their `inviteDecision: "existing"`. A matched person is never allowed in
+  or emailed and counts in `alreadyMembers`. Repeating a confirm with the same pairs is a no-op for
+  them. `claimChatImportMemberMatches` claims the pairs before any invite goes out.
+- **Suggested matches.** The worker stores a suggested member on `ChatImportPerson.suggestedMemberId`
+  (see [Suggested member matches](/apps/background-jobs#suggested-member-matches)); nothing links
+  until the admin accepts it, which sends it as an ordinary `memberMatches` pair.
+  `dismissedSuggestionPersonIds` (default empty, at most 500, both providers) are the suggestions the
+  admin rejected: `dismissChatImportSuggestions` (`chatImport/suggestions.ts`) fails with
+  `ChatImportStateError({ expected: "suggested person" })` before any claim or invite when an id is
+  not a person of the import, and otherwise clears their `suggestedMemberId`. Pending suggestions
+  are neither accepted nor dismissed by a confirm. `import_people_invited` counts them in
+  `suggested_matches`, `suggestions_accepted`, and `suggestions_dismissed`.
+- **Join link.** `ensureDiscordJoinToken` writes `ChatImport.joinToken` once: 24 random bytes,
+  base64url. The link is `{appUrl}/auth/join/{token}`. `UpdateDiscordJoinLink` sets or clears
+  `joinLinkDisabledAt` and never rotates the token. `AllowDiscordPeople` lets more people in on an
+  active or completed import, from Settings → Imports.
+- **Announcement.** `AnnounceDiscordImport({ importId, channelId, text })` needs a connected bot
+  import with a join token and text of 1 to 2,000 characters. `channelId` is a `ChatImportChannel`
+  row of the import, and it must be a `text` or `announcement` channel that is not private, the
+  same rule as the dashboard's `discordChannelsForAnnounce` query. Any other channel fails with
+  `ChatImportStateError` (`expected: "announcement channel"`) before anything is claimed or posted,
+  and a row the import does not have fails with `DiscordAnnounceChannelGoneError`. It claims
+  `announcedAt`, then the bot posts the admin's text with one link button, "Join on Reintersect",
+  to the join URL. A `forbidden` answer is
+  `DiscordAnnounceMissingAccessError`, `notFound` is `DiscordAnnounceChannelGoneError`, and any
+  failure releases the claim. On success it stores `announcementPermalink`, moves the wizard to
+  Extras, and captures `import_announced`. A second call returns the stored permalink.
+  `SkipDiscordAnnouncement` moves to Extras without posting.
+
+`ConfirmChatImportOptions` on a Discord import forces bookmarks and pins off (Slack only), queues
+`chat-import-extras` only when emoji are wanted, and starts the Discord tracks: avatars, and for a
+bot import `chat-import-discord-history`, the crawl. `CancelChatImport` and `DismissChatImport`
+also queue `chat-import-discord-leave` while the bot is still in the server.
+
+### Join with Discord
+
+A person the admin allowed opens `/auth/join/{token}` on the dashboard and signs in with Discord.
+The Discord id from that sign-in finds their imported person, and claiming makes them a member who
+owns their imported history.
+
+| RPC | Access | Returns | Errors |
+| --- | --- | --- | --- |
+| `GetDiscordJoin({ token })` | Public | `active` (the link is on and the import is active or completed), the workspace name and logo, the server name and icon, and the admin's name and image | `DiscordJoinNotFoundError`, `DbError` |
+| `StartDiscordJoin({ token })` | Public | `{ intent }` | `DiscordJoinNotFoundError`, `DiscordJoinLinkOffError`, `GenericError`, `DbError` |
+| `GetDiscordJoinPreview({ token })` | Session | `match` (the person, their message count, and their circles), `alreadyMember`, `notOnList` (with the admin's name), `noDiscordAccount`, or `linkOff`; for a member, `memberMatch` (same fields as `match`), `memberNoDiscord` (`organizationId`, `slug`), or `alreadyMember` | `DiscordJoinNotFoundError`, `DbError` |
+| `ClaimDiscordJoin({ token })` | Session | `{ organizationId, slug }` | `DiscordJoinNotFoundError`, `DiscordJoinLinkOffError`, `DiscordJoinNoDiscordAccountError`, `DiscordJoinNotOnListError`, `UnpaidError`, `BetterAuthError`, `InviteError`, `GenericError`, `DbError` |
+
+1. **Intent.** `StartDiscordJoin` stores a random 32-byte nonce in Redis
+   (`reintersect::discord-join::intent::…`, 15 minutes) that names the import. The page passes it
+   to Better Auth's social sign-in as `additionalData.discordJoinIntent`, with the join page as the
+   callback and error callback. An intent is single use: the sign-up check reads the key and deletes
+   it, and only the check whose delete removed it can pass. Every check that carries a well-formed
+   intent spends it, whether it allows the sign-up or not, so each attempt starts with a fresh
+   `StartDiscordJoin`.
+2. **Provider.** `discordSocialProvider` (`join/discordSignup.ts`) adds a `discord` social provider
+   to Better Auth when `DISCORD_IMPORT_CLIENT_ID` and `DISCORD_IMPORT_CLIENT_SECRET` are both set.
+   It uses the import's Discord application, asks only for `identify` and `email`, and maps the
+   Discord user id onto the user. Its callback is `{backendUrl}/auth/callback/discord`. The login
+   page offers only Google and email codes; the provider exists for the join link.
+3. **Sign-up rule.** `enforceDiscordSignup` runs before Better Auth creates a user through the
+   Discord callback. An unverified Discord email fails with `unverified_discord_email`. An email that
+   could sign up anyway (the waitlist is off, the email was accepted from the waitlist, it holds a
+   pending invitation, or its domain auto-joins a workspace) passes. Otherwise the intent must name
+   an import whose allowed, non-bot person has this Discord id, on an active or completed import
+   with the link on. Anyone else is added to the waitlist and fails with `waitlist_required`.
+   Existing users sign in as usual: Better Auth links Discord to a user whose verified email matches
+   a verified Discord email, and returns `account_not_linked` otherwise.
+4. **Preview.** The person is the import's allowed, non-bot person whose `sourceUserId` is the
+   user's Discord account id and who is not matched to someone else. Their circles
+   (`discordPersonCircles` in `join/person.ts`) are the confirmed General group plus every confirmed
+   group with a channel that is not skipped and whose `memberSourceIds` holds them. A public
+   channel's `memberSourceIds` are its human authors inside the window, and a private channel's are
+   the members whose roles can view it, so a joiner lands in the public circles they posted in and
+   the private circles they could see.
+
+   An active member of the workspace gets `memberNoDiscord` when no Discord account is linked to
+   them, and `memberMatch` when an unmatched, non-bot, non-deleted person of the import has their
+   Discord id, whether or not the admin allowed that person and whether or not the link is on (the
+   Discord sign-in proves the account). Otherwise they get `alreadyMember`.
+5. **Claim.** For someone who is not a member, `ClaimDiscordJoin` requires a billable subscription,
+   adds the member (or reactivates them), and runs `claimChatImportPeople` for the person with
+   `inviteStatus: "joined"`, which recounts `joinedCount` and hands their imported posts and replies
+   to them like an email claim (below). `completeMemberJoin` then runs with `publicCircles: "skip"`
+   and the `discordPersonCircles` list, so it adds them to exactly the preview's circles. Every other
+   join keeps the default `publicCircles: "join"`, which also adds every public circle of the
+   workspace. For an active member with a `memberMatch` person, the claim skips the link and
+   allow-list checks, claims with `inviteStatus: "alreadyMember"`, and changes no membership or
+   circles; without such a person it returns the workspace untouched. The claim then sets the active
+   workspace and captures `import_join_claimed` (`circles`, `messages`, `already_member`). The
+   dashboard lands them in the workspace.
+
+### Shared request side
+
 - **Confirming circles.** `confirmCircles` runs the client mutator, which only records the choices:
   confirmed groups with their targets, channel decisions, `circlesConfirmedAt`,
   `circlesConfirmedByMemberId`, and `circlesStatus: "queued"` (see
-  [Slack import circles](/packages/zero#slack-import-circles)). No team is created in the mutation,
+  [Chat import circles](/packages/zero#chat-import-circles)). No team is created in the mutation,
   and the client never sends a skip reason: the mutator derives one for every skipped channel.
-  After commit it queues `slack-import-create-circles`, keyed by the import id plus `-circles`, and
-  captures `slack_import_circles_confirmed`. The server override (`reviewChanges`) compares the
-  proposal rows the mutator returns with the confirmed arguments to count what the reviewer changed
-  (see [Slack import circle events](/packages/effect#slack-import-circle-events)).
-- **Partners.** `confirmCircles` moves the wizard to `partners` when a shared channel stays alone in
-  a new circle. `confirmSlackImportPartners` (`src/slackImport/partners.ts`) then records the
-  admin's Connect choice, waits for the chosen circles to exist (`SlackImportStateError` with
-  `expected: "circlesCreated"`), runs `reconnectImportedCircles` and moves on to `people`. The
-  Announce step's `partnerChannelIds` post the Connect invite into those channels (see
-  [Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)).
-- **Proposal retry.** `retrySlackCircleProposal` (`src/slackImport/options.ts`) claims the next
+  After commit it queues `chat-import-create-circles`, keyed by the import id plus `-circles`, and
+  captures `import_circles_confirmed` with the import's `provider`. The server override
+  (`reviewChanges`) compares the proposal rows the mutator returns with the confirmed arguments to
+  count what the reviewer changed (see [Chat import events](/packages/effect#chat-import-events)).
+- **Partners.** `confirmCircles` moves a Slack import's wizard to `partners` when a shared channel
+  stays alone in a new circle. `confirmSlackImportPartners` (`src/chatImport/slack/partners.ts`) then
+  records the admin's Connect choice, waits for the chosen circles to exist (`ChatImportStateError`
+  with `expected: "circlesCreated"`), runs `reconnectImportedCircles`
+  (`src/chatImport/slack/reconnect.ts`) and moves on to `people`. The Announce step's
+  `partnerChannelIds` post the Connect invite into those channels (see
+  [Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)). Discord imports
+  have no shared channels, so they never reach this step.
+- **History window.** `ensureActiveImport` sets `windowDays` when it creates an import, for both
+  providers, through `planImportWindow` (`src/chatImport/window.ts`): 90 days for a workspace with
+  an `active` or `past_due` subscription and 30 otherwise, a trial included, using
+  `clampImportWindow` from `@reintersect/effect`. The snapshot, the activity evidence, and the
+  inactive verdicts all run before the options step, so they read the plan's window from the start.
+  `ConfirmChatImportOptions` clamps the chosen window through the same helper.
+- **Proposal retry.** `retryChatImportCircleProposal` (`src/chatImport/options.ts`) claims the next
   request number with a compare-and-set on `proposalRequestCount`, up to
-  `SLACK_PROPOSAL_MAX_REQUESTS`, and queues `slack-import-propose-circles` for that request. A new
-  request starts the grouping from scratch; the worker's own retries resume the old one from its
-  draft.
-- **Retrying a failed import.** `retrySlackImport` (`src/slackImport/retry.ts`) reactivates a failed
-  import and restarts its failed stage: `snapshot`, `proposal`, `circles`, `extras`, `export`,
-  `messages`, `files`, or `finalize`. The `circles` stage sets `circlesStatus` back to `queued` and
-  queues `slack-import-create-circles` with a fresh key, so the job resumes with the circles that
-  are still missing. A failure at `oauth`, a revoked token (`slackAuthRevoked`), or a missing scope
-  (`slackScopeMissing`) asks for a reconnect instead. The import being retried may already hold the
-  workspace's active import slot.
-- **Inviting people.** `inviteSlackPeople` (`src/slackImport/people.ts`) reuses a pending,
-  unexpired invitation for an email instead of sending another, invites the rest in chunks of
-  `SLACK_INVITE_CHUNK_SIZE` through `bulkInviteMembersCore`, then records the outcome in one
-  transaction of a fixed number of statements: one `UPDATE … FROM unnest` for every invited person,
-  one `updateMany` each for failed and unselected people, and the import's counts.
-- **Claiming imported people.** When a member joins, `claimSlackImportPerson`
-  (`src/slackImport/claim.ts`) finds the unmatched `SlackImportPerson` rows in the organization with
+  `CHAT_IMPORT_PROPOSAL_MAX_REQUESTS` (3), and queues `chat-import-propose-circles` for that
+  request. A new request starts the grouping from scratch; the worker's own retries resume the old
+  one from its draft.
+- **Retrying a failed import.** `retryChatImport` (`src/chatImport/retry.ts`) reactivates a failed
+  import and restarts its failed stage: `snapshot` (`chat-import-snapshot`, or
+  `chat-import-discord-snapshot`), `proposal`, `circles`, `extras`, `export`, `messages` (the
+  Discord crawl for a bot import), `files`, or `finalize`. A Discord bot import's `messages` retry
+  sets `messagesStatus: "running"` and queues `chat-import-discord-history` with a `restartKey`, so
+  the crawl resumes with only the channels whose `historyCrawledAt` is still null. The `circles`
+  stage sets `circlesStatus` back to `queued` and queues `chat-import-create-circles` with a fresh
+  key, so the job resumes with
+  the circles that are still missing. A failure at `oauth` or with `authRevoked`, `scopeMissing`,
+  `missingPermissions`, or `botRemoved` asks for a reconnect instead (`needsChatImportReconnect`).
+  The import being retried may already hold the workspace's active import slot.
+- **Export parts.** A part is at most 2 GiB, an import holds at most 20, and the signed upload URL
+  lasts an hour. Both providers store parts under the `slack-exports/` prefix. Completing a part
+  captures `import_export_uploaded` and queues `chat-import-export-inspect`, which reads a Slack
+  export or a DiscordChatExporter upload by the import's provider. A Discord upload keeps its parts
+  until the files track settles, because its media is read from them.
+- **Inviting people (Slack).** `inviteChatImportPeople` (`src/chatImport/people.ts`) first resolves
+  and claims the admin's `memberMatches` and clears `dismissedSuggestionPersonIds` exactly as the
+  Discord confirm does, so a matched person is never invited. It then reuses a
+  pending, unexpired invitation for an email instead of sending another, invites the rest in chunks
+  of `CHAT_IMPORT_INVITE_CHUNK_SIZE` (50) through `bulkInviteMembersCore`, then records the outcome
+  in one transaction of a fixed number of statements: one `UPDATE … FROM unnest` for every invited
+  person, one `updateMany` each for failed and unselected people, and the import's counts.
+- **Claiming imported people.** When a member joins, `claimChatImportPerson`
+  (`src/chatImport/claim.ts`) finds the unmatched `ChatImportPerson` rows in the organization with
   the member's email. One transaction with a 30-second timeout then, when any of them has a
   placeholder actor, upserts the member's actor (`ensureMemberActor`) and hands the posts and
   comments authored by those placeholder actors to the member with two `updateManyAndReturn`
   statements, and in every case marks the people matched with one
   `updateMany` guarded on `matchedMemberId: null`, so a failure leaves neither half applied. The
   statement count is fixed, so a large history does not grow the transaction. After the commit it
-  queues `index-slack-import-conversations` for the touched posts in chunks of
-  `SLACK_CLAIM_INDEX_CHUNK_SIZE` (25), and `slack-import-materialize-dms` for each claimed person
-  with staged direct messages in an active or completed import.
+  queues `index-chat-import-conversations` for the touched posts in chunks of
+  `CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE` (25), and `chat-import-materialize-dms` for each claimed
+  person with staged direct messages in an active or completed import. `claimChatImportPeople`
+  is the shared core: the join link and the admin's member matches call it with a person id and
+  the `inviteStatus` to record.
 
 ## Build-scoped Redis caches
 

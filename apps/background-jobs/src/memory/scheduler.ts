@@ -6,6 +6,7 @@ import {
 } from "#exports/memorySync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
+  chatImportMemoryKey,
   MEMORY_EXTRACTION_DELAY_MS,
   MEMORY_EXTRACTION_JOB_OPTIONS,
   MEMORY_PROFILE_REFRESH_DELAY_MS,
@@ -22,6 +23,7 @@ import {
   type ScheduleBackfillOptions,
   type ScheduleCallExtractionOptions,
   type ScheduleCallMirrorOptions,
+  type ScheduleChatImportMemoryOptions,
   type ScheduleCodingSessionExtractionOptions,
   type ScheduleDecisionMirrorOptions,
   type ScheduleDerivedPostLinksOptions,
@@ -29,8 +31,6 @@ import {
   type ScheduleMemoryReinforcementOptions,
   type SchedulePostExtractionOptions,
   type ScheduleProfileRefreshOptions,
-  type ScheduleSlackImportMemoryOptions,
-  slackImportMemoryKey,
 } from "#memory/scheduling";
 
 const NO_PROGRESS = {
@@ -137,13 +137,13 @@ export const MemorySchedulerLive = Layer.effect(
           removeOnFail: true,
         });
       }),
-      scheduleSlackImportMemory: Effect.fn("memory.scheduleSlackImportMemory")(function* (
-        options: ScheduleSlackImportMemoryOptions,
+      scheduleChatImportMemory: Effect.fn("memory.scheduleChatImportMemory")(function* (
+        options: ScheduleChatImportMemoryOptions,
       ) {
-        yield* schedule("seed-slack-import-memory", {
+        yield* schedule("seed-chat-import-memory", {
           payload: { importId: options.importId, startedAtMs: options.startedAtMs },
           ...MEMORY_EXTRACTION_JOB_OPTIONS,
-          idempotencyKey: slackImportMemoryKey(options),
+          idempotencyKey: chatImportMemoryKey(options),
         });
       }),
       scheduleDerivedPostLinks: Effect.fn("memory.scheduleDerivedPostLinks")(function* ({

@@ -1,4 +1,4 @@
-import type { ProposalSkipReason } from "@reintersect/slack-export/proposal";
+import type { ProposalSkipReason } from "@reintersect/chat-import/proposal";
 import type {
   DetectionScore,
   GeneratedWorkspace,
@@ -60,7 +60,7 @@ interface ScoreGroupingOptions {
 
 export const scoreGrouping = ({ workspace, result }: ScoreGroupingOptions): GroupingScore => {
   const { input, gold } = workspace;
-  const channelIds = Array.map(input.channels, ({ slackChannelId }) => slackChannelId);
+  const channelIds = Array.map(input.channels, ({ sourceChannelId }) => sourceChannelId);
   const known = HashSet.fromIterable(channelIds);
   const goldOf = (id: string) => Record.get(gold, id);
   const goldIds = (predicate: (channel: GoldChannel) => boolean) =>

@@ -6,8 +6,8 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import ChatArchiveHeaderEntry from "$lib/components/chatArchive/ChatArchiveHeaderEntry.svelte";
   import { IdentityName } from "$lib/components/identity";
-  import SlackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import CircleBookmarks from "$lib/components/teams/bookmarks/CircleBookmarks.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -44,7 +44,7 @@
 </script>
 
 <aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
-  <SlackArchiveHeaderEntry {slug} placement="sidebar" class="-mt-1 mb-5" />
+  <ChatArchiveHeaderEntry {slug} placement="sidebar" class="-mt-1 mb-5" />
   {#key teamId}
     <CircleBookmarks
       {teamId}

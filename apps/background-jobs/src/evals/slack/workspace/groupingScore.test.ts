@@ -1,5 +1,5 @@
-import type { GroupingChannel } from "@reintersect/slack-export/grouping";
-import type { NormalizedProposalFold, ProposalSkip } from "@reintersect/slack-export/proposal";
+import type { GroupingChannel } from "@reintersect/chat-import/grouping";
+import type { NormalizedProposalFold, ProposalSkip } from "@reintersect/chat-import/proposal";
 import type { GeneratedWorkspace, GoldChannel, ScoredProposal } from "#evals/slack/workspace/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Option, Record } from "effect";
@@ -10,8 +10,8 @@ import { createPrng } from "#evals/slack/workspace/prng";
 
 const goldEntries = (workspace: GeneratedWorkspace) =>
   Array.map(workspace.input.channels, (channel) => ({
-    id: channel.slackChannelId,
-    gold: Option.getOrThrow(Record.get(workspace.gold, channel.slackChannelId)),
+    id: channel.sourceChannelId,
+    gold: Option.getOrThrow(Record.get(workspace.gold, channel.sourceChannelId)),
   }));
 
 const perfectProposal = (workspace: GeneratedWorkspace): ScoredProposal => {
@@ -50,20 +50,22 @@ const perfectProposal = (workspace: GeneratedWorkspace): ScoredProposal => {
 };
 
 const fakeChannel = (
-  slackChannelId: string,
+  sourceChannelId: string,
   overrides: Partial<GroupingChannel> = {},
 ): GroupingChannel => ({
-  slackChannelId,
-  name: slackChannelId.toLowerCase(),
+  sourceChannelId,
+  name: sourceChannelId.toLowerCase(),
   topic: "",
   purpose: "",
   memberCount: 3,
   isArchived: false,
   isPrivate: false,
   isGeneral: false,
-  memberSlackIds: [],
+  memberSourceIds: [],
   membersUnknown: false,
-  slackCreatedAtMs: null,
+  sourceCreatedAtMs: null,
+  kind: "text",
+  categoryName: null,
   ...HIDDEN_EVIDENCE,
   ...overrides,
 });
@@ -102,6 +104,7 @@ const inactive = fakeGold({
 const handBuilt: GeneratedWorkspace = {
   workspaceName: "Handbuilt",
   input: {
+    providerLabel: "Slack",
     channels: Array.map(["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"], (id) =>
       fakeChannel(id, { isGeneral: id === "C1" }),
     ),
@@ -136,6 +139,7 @@ const FLAG_GOLD: Readonly<Record<string, GoldChannel>> = {
 const flagWorkspace: GeneratedWorkspace = {
   workspaceName: "Flags",
   input: {
+    providerLabel: "Slack",
     channels: Array.map(Record.keys(FLAG_GOLD), (id) => fakeChannel(id)),
     people: [],
     nowMs: 0,

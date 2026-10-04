@@ -84,6 +84,12 @@ Zero queries and mutators should rely on shared helpers from `apps/backend/src/z
 
 New users that do not yet exist need one of three things before email OTP sign-in succeeds: an accepted waitlist row, a non-expired invitation, or an email domain that a billable workspace has claimed and opened for joining. Existing users are unaffected.
 
+A `discord` social provider exists only for Join with Discord, the link a Discord import's
+announcement carries; the login page does not offer it. A new user signing up through Discord needs
+a verified Discord email and passes the same three checks, or else a join intent naming an import
+that allows their Discord id. Anyone else lands on the waitlist (`waitlist_required`). See
+[Join with Discord](/apps/backend#join-with-discord).
+
 Set `DISABLE_WAITLIST=true` to open sign-ups to anyone with a valid OTP. When enabled:
 
 - `POST /auth/waitlist/add` short-circuits and returns `{ success: true, allowedAccess: true }` without writing to the waitlist.

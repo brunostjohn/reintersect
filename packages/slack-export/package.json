@@ -32,17 +32,9 @@
       "types": "./src/emojiNames.ts",
       "default": "./src/emojiNames.ts"
     },
-    "./grouping": {
-      "types": "./src/grouping/index.ts",
-      "default": "./src/grouping/index.ts"
-    },
     "./integrations": {
       "types": "./src/integrations.ts",
       "default": "./src/integrations.ts"
-    },
-    "./proposal": {
-      "types": "./src/proposal/index.ts",
-      "default": "./src/proposal/index.ts"
     },
     "./testing": {
       "types": "./src/testing/index.ts",
@@ -54,10 +46,8 @@
   },
   "dependencies": {
     "@emoji-mart/data": "catalog:",
-    "@reintersect/tiptap": "workspace:*",
-    "ngraph.graph": "catalog:",
-    "ngraph.leiden": "catalog:",
-    "yauzl": "catalog:"
+    "@reintersect/chat-import": "workspace:*",
+    "@reintersect/tiptap": "workspace:*"
   },
   "devDependencies": {
     "@effect/platform": "catalog:effect",
@@ -66,11 +56,9 @@
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@types/yauzl": "catalog:",
-    "@types/yazl": "catalog:",
     "effect": "catalog:effect",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "yazl": "catalog:"
+    "vitest": "catalog:"
   }
 }

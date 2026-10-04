@@ -1,8 +1,13 @@
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
+import { channelsMovedToGeneral, tokenizeChannelName } from "@reintersect/chat-import/grouping";
 import { TypeSafe } from "@reintersect/effect/services";
-import { channelsMovedToGeneral, tokenizeChannelName } from "@reintersect/slack-export/grouping";
 import { Array, Cause, Effect, Exit, HashSet, Option } from "effect";
+import {
+  CHAT_IMPORT_GROUPING_EMBEDDING_DIMENSIONS,
+  chatImportGroupingConfig,
+} from "#chatImport/grouping/config";
+import { runMapStage } from "#chatImport/grouping/map";
 import {
   isMapReusable,
   OFFLINE_ESCALATION,
@@ -13,11 +18,6 @@ import {
   stubbedDraft,
 } from "#evals/slack/grouping/offline";
 import { generateWorkspace } from "#evals/slack/workspace/generator";
-import {
-  SLACK_GROUPING_EMBEDDING_DIMENSIONS,
-  slackGroupingConfig,
-} from "#slackImport/grouping/config";
-import { runMapStage } from "#slackImport/grouping/map";
 
 const workspace = generateWorkspace({ seed: 1, channelCount: 120 });
 
@@ -31,7 +31,7 @@ describe("offline grouping stubs", () => {
         importId: "offline-test",
         input: workspace.input,
         embeddingModel: Option.none(),
-        dimensions: SLACK_GROUPING_EMBEDDING_DIMENSIONS,
+        dimensions: CHAT_IMPORT_GROUPING_EMBEDDING_DIMENSIONS,
       });
       const naming = offlineNaming(mapped);
       const channelNames = new Map(
@@ -70,7 +70,7 @@ describe("offline grouping stubs", () => {
 
   it.effect("builds a complete draft whose map the pipeline can restore", () =>
     Effect.gen(function* () {
-      const config = yield* slackGroupingConfig;
+      const config = yield* chatImportGroupingConfig;
 
       const { draft, timingsMs } = yield* stubbedDraft({
         importId: "offline-test",
@@ -92,7 +92,7 @@ describe("offline grouping stubs", () => {
 
   it.effect("leaves escalation to the pipeline when only naming is stubbed", () =>
     Effect.gen(function* () {
-      const config = yield* slackGroupingConfig;
+      const config = yield* chatImportGroupingConfig;
 
       const { draft } = yield* stubbedDraft({
         importId: "offline-test",

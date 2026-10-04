@@ -2,8 +2,8 @@ import type { ConnectBurstStatePayload } from "@reintersect/database";
 import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/generatedClient";
 import type { SlackToken } from "@reintersect/effect/services";
 import type { JSONContent } from "@tiptap/core";
+import type { TitleVoiceInput } from "#chatImport/types";
 import type { ApplyConnection, ApplyContext, MirrorResult } from "#connect/reintersect/types";
-import type { TitleVoiceInput } from "#slackImport/types";
 import { Data, Duration, type Option } from "effect";
 
 export const SLACK_BURST_WINDOW = Duration.minutes(10);
