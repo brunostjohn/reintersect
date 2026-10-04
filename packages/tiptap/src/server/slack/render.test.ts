@@ -352,6 +352,58 @@ describe("tiptapToSlack", () => {
     expect(render(content).text).toBe("Hi @Ada Lovelace in Design");
   });
 
+  it.each([
+    ["smiling_face_with_sunglasses", "sunglasses", "😎"],
+    ["party_popper", "tada", "🎉"],
+    ["THUMBSUP", "+1", "👍"],
+    ["star-struck", "star_struck", "🤩"],
+  ])("renders emoji alias %s using Slack's canonical name %s", (name, canonical, character) => {
+    const result = render(
+      documentNode([paragraphNode([textNode("hi!"), { type: "emoji", attrs: { name } }])]),
+    );
+
+    expect(result.blocks[0]).toEqual({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [text("hi!"), { type: "emoji", name: canonical }],
+        },
+      ],
+    });
+    expect(result.text).toBe(`hi!${character}`);
+  });
+
+  it.each([false, true])("normalizes emoji aliases in titles with safeBlocks=%s", (safeBlocks) => {
+    const result = tiptapToSlack({
+      type: "posts",
+      content: documentNode([
+        paragraphNode([textNode("Hello"), { type: "emoji", attrs: { name: "party_popper" } }]),
+      ]),
+      title: documentNode([
+        paragraphNode([{ type: "emoji", attrs: { name: "smiling_face_with_sunglasses" } }]),
+      ]),
+      viewUrl: VIEW_URL,
+      safeBlocks,
+    });
+
+    expect(result.blocks[0]).toEqual({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [
+            { type: "emoji", name: "sunglasses" },
+            text("\n\n"),
+            text("Hello"),
+            { type: "emoji", name: "tada" },
+          ],
+        },
+      ],
+    });
+    expect(result.text).toBe("😎\n\nHello🎉");
+  });
+
   it("renders emoji by shortcode and custom emoji as text", () => {
     const result = render(
       documentNode([

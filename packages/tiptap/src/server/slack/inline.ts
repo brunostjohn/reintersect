@@ -4,8 +4,8 @@ import { parseLinkUrl } from "@reintersect/effect/links";
 import { formatVideoTimestamp, videoMomentSearch } from "@reintersect/effect/schema/videoMoments";
 import { Array, Match, Option, pipe, Record, Schema } from "effect";
 import {
-  isStandardEmojiShortcode,
   mentionAttrsOption,
+  standardEmojiName,
   VideoMomentAttrsSchema,
 } from "#isomorphic/index.ts";
 import { lineFormElements } from "./kit.ts";
@@ -97,9 +97,10 @@ const emojiElement = (node: JSONContent) =>
       onNone: () => collapsedInline("emoji"),
       onSome: (name) =>
         rendered([
-          isStandardEmojiShortcode(name)
-            ? { type: "emoji" as const, name }
-            : textElement(`:${name}:`),
+          Option.match(standardEmojiName(name), {
+            onNone: () => textElement(`:${name}:`),
+            onSome: (canonical) => ({ type: "emoji" as const, name: canonical }),
+          }),
         ]),
     }),
   );
