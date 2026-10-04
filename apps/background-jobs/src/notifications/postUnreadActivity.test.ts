@@ -35,7 +35,7 @@ const createAppConversation = Effect.fn("test.createAppConversation")(function* 
   yield* db.appStream.create({
     data: { id: appStreamId, teamId: ALL_HANDS_TEAM_ID, name: "GitHub" },
   });
-  yield* db.actor.create({ data: { id: appActorId, kind: "app", appStreamId } });
+  yield* db.actor.create({ data: { id: appActorId, kind: "app", appStreamId, personaKey: "" } });
   yield* db.teamMessageBoardPost.create({
     data: {
       id: postId,

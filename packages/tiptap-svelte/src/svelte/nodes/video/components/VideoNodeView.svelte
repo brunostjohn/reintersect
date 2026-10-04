@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { VideoAttrs } from "@reintersect/tiptap/isomorphic";
   import type { NodeViewProps } from "@tiptap/core";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import VideoAssetPlayer from "./VideoAssetPlayer.svelte";
 

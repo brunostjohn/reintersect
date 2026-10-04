@@ -7,23 +7,58 @@ import PersonMentionCard from "./PersonMentionCard.svelte";
 import PostMentionCard from "./PostMentionCard.svelte";
 import ReplyMentionCard from "./ReplyMentionCard.svelte";
 
-vi.mock("@reintersect/ui", async () => {
-  const { default: Skeleton } = await import("./SkeletonStub.test.svelte");
-  const { default: FacehashAvatar } = await import("./FacehashAvatarStub.test.svelte");
-  const { default: ReintersectMarkAvatar } = await import(
-    "./ReintersectMarkAvatarStub.test.svelte"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { default: Skeleton } = await import("./SkeletonStub.test.svelte");
+    const { default: FacehashAvatar } = await import("./FacehashAvatarStub.test.svelte");
+    const { default: ReintersectMarkAvatar } = await import(
+      "./ReintersectMarkAvatarStub.test.svelte"
+    );
 
-  return {
-    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-    relativeAge: () => "",
-    useIsPhone: () => ({ current: false }),
-    useTimestamp: () => ({ time: "1m" }),
-    FacehashAvatar,
-    ReintersectMarkAvatar,
-    Skeleton,
+    return {
+      cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+      relativeAge: () => "",
+      useIsPhone: () => ({ current: false }),
+      useTimestamp: () => ({ time: "1m" }),
+      FacehashAvatar,
+      ReintersectMarkAvatar,
+      Skeleton,
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/relativeAge", async (importOriginal) => {
+  const { relativeAge } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), relativeAge };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/ReintersectMarkAvatar", async () => ({
+  default: (await uiStubs()).ReintersectMarkAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
 
 vi.mock("runed", async (importOriginal) => ({
   ...(await importOriginal<typeof import("runed")>()),
@@ -113,7 +148,7 @@ describe("mention card avatars", () => {
       authorId: "reintersect",
       authorName: "Reintersect",
       authorImageUrl: IMAGE_URL,
-      authorIsAgent: true,
+      authorKind: "agent" as const,
       postTitle: "Launch",
       href: "/circles/launch/conversation/post-1",
     });

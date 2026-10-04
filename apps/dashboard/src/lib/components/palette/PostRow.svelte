@@ -2,9 +2,12 @@
   import type { AppAvatar } from "$lib/identity/actorIdentity";
   import type { PostSearchResult, SearchResult } from "$lib/search/types";
   import CheckCheck from "@lucide/svelte/icons/check-check";
+  import AppChip from "@reintersect/connect-svelte/components/AppChip";
+  import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
+  import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { m } from "@reintersect/copy/messages";
   import { Badge, ReintersectMarkAvatar } from "@reintersect/ui";
-  import { AgentChip, AppChip, AppStreamAvatar } from "$lib/components/identity";
+  import { AgentChip, AppStreamAvatar } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
   import PaletteRow from "./PaletteRow.svelte";
@@ -34,6 +37,14 @@
       <ReintersectMarkAvatar class="size-8" />
     {:else if result.author?.kind === "app"}
       <AppStreamAvatar avatar={appAvatar} class="size-8" />
+    {:else if result.author?.kind === "external"}
+      <ExternalPersonAvatar
+        id={result.author.name}
+        name={result.author.name}
+        imageUrl={result.author.avatarUrl}
+        sizes="32px"
+        class="size-8"
+      />
     {:else}
       <AvatarWrapper
         sizes="32px"
@@ -55,6 +66,12 @@
         <AppChip class="align-middle" />
       {:else if result.author.kind === "agent"}
         <AgentChip class="align-middle" />
+      {:else if result.author.kind === "external" && result.author.workspaceName !== null}
+        <ExternalAuthorSubtitle
+          workspaceName={result.author.workspaceName}
+          peerKind={result.author.peerKind}
+          class="align-middle"
+        />
       {/if}
       {m.palette_row_post_byline_suffix({ circle })}
     {:else}

@@ -15,6 +15,7 @@
     source?: CirclesDraftSource;
     initial?: WorkbenchStateOptions;
     editable?: boolean;
+    connectNotes?: boolean;
     prepare?: (draft: CirclesDraft) => void;
   }
 
@@ -22,6 +23,7 @@
     source = { groups: STORY_GROUPS, channels: STORY_CHANNELS, windowDays: STORY_WINDOW_DAYS },
     initial,
     editable = true,
+    connectNotes = true,
     prepare,
   }: Props = $props();
 
@@ -39,7 +41,13 @@
 <Tooltip.Provider>
   <div class="h-dvh overflow-y-auto overscroll-contain bg-background text-foreground">
     <div class="w-full max-w-screen-xl p-4">
-      <CirclesWorkbench {draft} {editable} windowDays={source.windowDays} {initial} />
+      <CirclesWorkbench
+        {draft}
+        {editable}
+        windowDays={source.windowDays}
+        {connectNotes}
+        {initial}
+      />
 
       <WorkbenchFooter
         primaryLabel={createCirclesLabel(draft.overview.createCount)}

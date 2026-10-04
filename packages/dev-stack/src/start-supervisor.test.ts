@@ -130,13 +130,13 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 321,
-        profiles: ["connect"],
+        profiles: ["landing"],
         tokenPath: "/tmp/supervisor-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
       mocks.requireLease.mockReturnValue(Effect.succeed(lease));
 
-      expect(yield* startStack(runtime, ["connect"])).toBe(lease);
+      expect(yield* startStack(runtime, ["landing"])).toBe(lease);
       expect(mocks.verifyTmuxSession).toHaveBeenCalledOnce();
       expect(mocks.waitForHostServices).toHaveBeenCalledOnce();
       expect(mocks.upStack).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 321,
-        profiles: ["connect"],
+        profiles: ["landing"],
         tokenPath: "/tmp/supervisor-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
@@ -492,14 +492,14 @@ describe("detached stack start", () => {
         _tag: "TmuxExited",
         ...tmuxIdentity,
         exitCode: 1,
-        profiles: ["connect"],
+        profiles: ["landing"],
       });
       const running = stackLease({
         _tag: "TmuxRunning",
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 456,
-        profiles: ["connect"],
+        profiles: ["landing"],
         tokenPath: "/tmp/respawned-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(exited));
@@ -508,7 +508,7 @@ describe("detached stack start", () => {
         .mockReturnValueOnce(Effect.succeed(running));
       mocks.waitForTmuxLifecycle.mockReturnValue(Effect.succeed(running.lifecycle));
 
-      expect(yield* startStack(runtime, ["connect"])).toBe(running);
+      expect(yield* startStack(runtime, ["landing"])).toBe(running);
       expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
       expect(mocks.upStack).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),
@@ -542,7 +542,7 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 321,
-        profiles: ["connect"],
+        profiles: ["landing"],
         tokenPath: "/tmp/supervisor-token",
       });
       const resumedRunning = stackLease({
@@ -550,7 +550,7 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 654,
-        profiles: ["connect"],
+        profiles: ["landing"],
         tokenPath: "/tmp/resumed-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(staleRunning));
@@ -562,7 +562,7 @@ describe("detached stack start", () => {
       );
       mocks.waitForTmuxLifecycle.mockReturnValue(Effect.succeed(resumedRunning.lifecycle));
 
-      expect(yield* startStack(runtime, ["connect"])).toBe(resumedRunning);
+      expect(yield* startStack(runtime, ["landing"])).toBe(resumedRunning);
       expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
       expect(mocks.upStack).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),

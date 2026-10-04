@@ -280,6 +280,7 @@ export interface BackendAnalyticsEventProperties {
   circle_created: {
     target_circle_id: string;
     circle_visibility: string;
+    circle_external: boolean;
     source?: "slack_import";
   };
   circle_banner_updated: {
@@ -385,6 +386,7 @@ export interface BackendAnalyticsEventProperties {
     table_count: number;
     video_moment_count?: number;
     circle_agent_trigger?: CircleAgentTrigger;
+    internal_default?: ConnectInternalDefaultOutcome;
   };
   message_board_post_comment_deleted: {
     comment_id: string;
@@ -1035,19 +1037,19 @@ export interface BackendAnalyticsEventProperties {
     call_id: string;
     post_id: string;
     scheduled: boolean;
+    starter_kind: "member" | "external";
   };
-  call_joined: {
-    call_id: string;
-    participant_kind: "member" | "guest";
-  };
+  call_joined:
+    | { call_id: string; participant_kind: "member" | "guest" }
+    | { call_id: string; participant_kind: "external"; target_connection_id: string };
   call_chat_message_sent: {
     call_id: string;
-    participant_kind: "member" | "guest";
+    participant_kind: CallChatParticipantKind;
     custom_emoji_count: number;
   };
   call_chat_reacted: {
     call_id: string;
-    participant_kind: "member" | "guest";
+    participant_kind: CallChatParticipantKind;
     action: "added" | "removed";
     emoji_kind: "standard" | "custom";
   };
@@ -1169,7 +1171,7 @@ export interface BackendAnalyticsEventProperties {
   call_live_item_confirmed: {
     call_id: string;
     kind: CallLiveItemKind;
-    owner_kind: "member" | "guest" | "none";
+    owner_kind: "member" | "guest" | "external" | "none";
   };
   call_live_item_dismissed: {
     call_id: string;
@@ -1498,6 +1500,16 @@ export interface BackendAnalyticsEventProperties {
     channels: number;
     failed_channels: number;
   };
+  slack_import_partners_confirmed: {
+    import_id: string;
+    offered: number;
+    connected: number;
+  };
+  slack_import_partner_invites_posted: {
+    import_id: string;
+    posted: number;
+    failed: number;
+  };
   slack_export_uploaded: {
     import_id: string;
     parts: number;
@@ -1564,7 +1576,86 @@ export interface BackendAnalyticsEventProperties {
     stage: SlackImportAnalyticsStage;
     reason: SlackImportAnalyticsFailureReason;
   };
+  circle_connection_created: {
+    target_circle_id: string;
+    target_connection_id: string;
+    backfill: ConnectAnalyticsBackfill;
+  };
+  circle_connection_peer_joined: {
+    target_connection_id: string;
+    peer_kind: ConnectAnalyticsPeerKind;
+    via: "invite" | "conversion";
+  };
+  connect_slack_installed: {
+    target_connection_id: string;
+    private_channel: boolean;
+    resumed: boolean;
+  };
+  connect_conversation_mirrored: {
+    target_connection_id: string;
+    direction: "inbound" | "outbound";
+    peer_kind: ConnectAnalyticsPeerKind;
+  };
+  connect_decision_card_posted: {
+    target_connection_id: string;
+    peer_kind: ConnectAnalyticsPeerKind;
+  };
+  connect_delivery_dead_lettered: {
+    target_connection_id: string;
+    peer_kind: ConnectAnalyticsPeerKind;
+    reason: string;
+  };
+  circle_connection_disconnected: {
+    target_connection_id: string;
+    by: "host" | "peer";
+    peer_kind: ConnectAnalyticsPeerKind;
+    reason: string;
+  };
+  connect_link_rotated: {
+    target_connection_id: string;
+  };
+  connect_slack_command_used: {
+    target_connection_id: string;
+    command: ConnectSlackCommandName;
+  };
+  connect_workspace_created_from_invite: {
+    target_connection_id: string;
+  };
+  internal_reply_created: {
+    target_circle_id: string;
+  };
+  connect_view_opened: {
+    target_connection_id: string;
+    kind: "circle" | "conversation" | "call";
+    opened_from?: "slack_card";
+  };
+  connect_call_mirrored: {
+    target_connection_id: string;
+    peer_kind: ConnectAnalyticsPeerKind;
+    call_status: "scheduled" | "live" | "ended" | "cancelled";
+  };
+  connect_call_summary_mirrored: {
+    target_connection_id: string;
+    peer_kind: ConnectAnalyticsPeerKind;
+  };
+  connect_join_path_chosen: {
+    target_connection_id: string;
+    path: "slack";
+  };
+  connect_conversion_path_chosen: {
+    target_connection_id: string;
+    choice: "reintersect" | "slack";
+    by: "admin" | "deadline";
+  };
 }
+
+export type ConnectAnalyticsPeerKind = "reintersect" | "slack";
+
+export type ConnectInternalDefaultOutcome = "kept" | "switched_off";
+
+export type ConnectSlackCommandName = "help" | "status" | "link" | "disconnect" | "unknown";
+
+export type ConnectAnalyticsBackfill = "none" | "days30" | "all";
 
 export type SlackImportAnalyticsSource = "oauth" | "export";
 
@@ -1734,6 +1825,8 @@ export type CircleAgentTurnOutcome =
   | "call";
 
 export type CallScheduleSource = "app" | "agent";
+
+export type CallChatParticipantKind = "member" | "guest" | "external";
 
 export type CallQuoteSource = "transcript" | "chat" | "summary";
 

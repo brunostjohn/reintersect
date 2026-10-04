@@ -39,7 +39,7 @@
       updateTTL: () => undefined,
     }),
   });
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
   setIsPhoneContext();
 </script>
 

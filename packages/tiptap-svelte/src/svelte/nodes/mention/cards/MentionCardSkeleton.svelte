@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Skeleton } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
 </script>
 
 <div class="flex items-center gap-3 px-4 py-3.5">

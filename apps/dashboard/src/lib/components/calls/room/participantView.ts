@@ -5,7 +5,10 @@ import type {
   CallParticipantView,
   CallProfile,
 } from "$lib/components/calls/types";
+import type { CallNamePerspective } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema";
+import { Match } from "effect";
 import { buildAvatarSrcset } from "$lib/attachments/imageSources";
 
 export interface PublicationLike {
@@ -35,11 +38,21 @@ interface ToParticipantViewOptions {
   readonly localIdentity: string | null;
   readonly profiles: ReadonlyMap<string, CallProfile>;
   readonly speakingIdentities: ReadonlySet<string>;
+  readonly perspective?: CallNamePerspective;
 }
+
+export interface PerspectiveNameOptions {
+  readonly kind: CallParticipantKind;
+  readonly name: string;
+  readonly workspaceName: string | null | undefined;
+  readonly perspective: CallNamePerspective;
+}
+
+export const NO_PERSPECTIVE: CallNamePerspective = { memberWorkspace: null, homeWorkspace: null };
 
 const LIVEKIT_AGENT_KIND: ParticipantKind = 4;
 
-const IDENTITY_PATTERN = /^(member|guest|agent):(.+)$/u;
+const IDENTITY_PATTERN = /^(member|guest|agent|external):(.+)$/u;
 
 const QUALITIES = new Map<string, CallConnectionQuality>([
   ["excellent", "excellent"],
@@ -48,10 +61,11 @@ const QUALITIES = new Map<string, CallConnectionQuality>([
   ["lost", "lost"],
 ]);
 
-const FALLBACK_NAMES: Record<CallParticipantKind, string> = {
-  member: "Member",
-  guest: "Guest",
-  agent: "Agent",
+const FALLBACK_NAMES: Record<CallParticipantKind, () => string> = {
+  member: m.calls_stage_member_fallback_name,
+  guest: m.calls_recap_guest_fallback_name,
+  agent: m.calls_stage_agent_fallback_name,
+  external: m.calls_recap_guest_fallback_name,
 };
 
 export const parseCallIdentity = (identity: string): ParsedCallIdentity => {
@@ -59,7 +73,8 @@ export const parseCallIdentity = (identity: string): ParsedCallIdentity => {
   const kind = match?.[1];
   const id = match?.[2];
 
-  if (kind === "member" || kind === "guest" || kind === "agent") return { kind, id: id ?? "" };
+  if (kind === "member" || kind === "guest" || kind === "agent" || kind === "external")
+    return { kind, id: id ?? "" };
 
   return { kind: "guest", id: identity };
 };
@@ -71,6 +86,30 @@ const nonEmpty = (value: string | null | undefined) =>
   value === null || value === undefined || value.trim() === "" ? undefined : value.trim();
 
 const toQuality = (quality: string) => QUALITIES.get(quality) ?? "good";
+
+const shownWorkspace = ({ kind, workspaceName, perspective }: PerspectiveNameOptions) =>
+  Match.value(kind).pipe(
+    Match.when("member", () => perspective.memberWorkspace),
+    Match.when("external", () =>
+      workspaceName === perspective.homeWorkspace ? null : nonEmpty(workspaceName),
+    ),
+    Match.orElse(() => null),
+  );
+
+export const perspectiveName = (options: PerspectiveNameOptions) => {
+  const workspace = shownWorkspace(options);
+
+  return workspace
+    ? m.connect_calls_person_workspace({ name: options.name, workspace })
+    : options.name;
+};
+
+export const externalWorkspaceOf = (
+  participant: Pick<ParticipantLike, "identity" | "attributes">,
+) =>
+  parseCallIdentity(participant.identity).kind === "external"
+    ? (nonEmpty(participant.attributes.workspace) ?? null)
+    : null;
 
 export const readAwayUntil = (attributes: Readonly<Record<string, string>>) => {
   const untilMs = Number(attributes[CALL_AWAY_UNTIL_ATTRIBUTE] ?? "");
@@ -88,23 +127,34 @@ interface ResolveNameOptions {
   readonly parsed: ParsedCallIdentity;
   readonly participant: ParticipantLike;
   readonly profile: CallProfile | undefined;
+  readonly perspective: CallNamePerspective;
 }
 
 const resolveName = (options: ResolveNameOptions) => {
-  const { parsed, participant, profile } = options;
+  const { parsed, participant, profile, perspective } = options;
   const ownName = nonEmpty(participant.name);
   const attributeName = nonEmpty(participant.attributes.name);
   const candidates = {
     member: [nonEmpty(profile?.name), ownName],
     guest: [attributeName, ownName],
     agent: [attributeName],
+    external: [attributeName, ownName],
   }[parsed.kind];
+  const name =
+    candidates.find((candidate) => candidate !== undefined) ?? FALLBACK_NAMES[parsed.kind]();
+  const workspaceName = attributeName === undefined ? null : participant.attributes.workspace;
 
-  return candidates.find((candidate) => candidate !== undefined) ?? FALLBACK_NAMES[parsed.kind];
+  return perspectiveName({ kind: parsed.kind, name, workspaceName, perspective });
 };
 
 export const toParticipantView = (options: ToParticipantViewOptions): CallParticipantView => {
-  const { participant, localIdentity, profiles, speakingIdentities } = options;
+  const {
+    participant,
+    localIdentity,
+    profiles,
+    speakingIdentities,
+    perspective = NO_PERSPECTIVE,
+  } = options;
   const parsed = parseCallIdentity(participant.identity);
   const memberId = parsed.kind === "member" ? parsed.id : null;
   const profile = memberId === null ? undefined : profiles.get(memberId);
@@ -116,7 +166,7 @@ export const toParticipantView = (options: ToParticipantViewOptions): CallPartic
 
   return {
     identity: participant.identity,
-    name: resolveName({ parsed, participant, profile }),
+    name: resolveName({ parsed, participant, profile, perspective }),
     kind: parsed.kind,
     memberId,
     image,

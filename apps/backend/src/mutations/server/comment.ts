@@ -27,6 +27,7 @@ import {
   schedulePostMemoryExtraction,
   scheduleReplyMemoryRetraction,
 } from "#agentMemorySync";
+import { replySharedAcrossConnection } from "#circleAgent/connection";
 import { scheduleReplyAssistance } from "#circleAgent/schedule";
 import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
 import { scheduleActivation } from "#marketing/scheduling";
@@ -165,6 +166,8 @@ export const commentServerMutators = {
       eventId: UlidSchema,
       threadSubscriberId: Cuid2Schema,
       postSubscriberId: Cuid2Schema,
+      internal: Schema.optional(Schema.Boolean),
+      internalDefault: Schema.optional(Schema.Boolean),
     }),
     Effect.fn("comment.create.server")(function* ({
       args: {
@@ -176,6 +179,8 @@ export const commentServerMutators = {
         eventId: rawEventId,
         threadSubscriberId,
         postSubscriberId,
+        internal,
+        internalDefault,
       },
       ctx: { memberId, userId, orgId },
     }) {
@@ -231,6 +236,7 @@ export const commentServerMutators = {
           eventId,
           threadSubscriberId,
           postSubscriberId,
+          internal,
         },
         ctx: { memberId, userId, orgId },
       });
@@ -268,13 +274,6 @@ export const commentServerMutators = {
               Effect.asSome,
             ),
       });
-      const trigger = circleAgentTrigger({
-        kind: "reply",
-        id,
-        authorKind: "member",
-        content,
-        threadRoot,
-      });
 
       const topCommenterCount = yield* tx
         .run(builder.teamMessageBoardPostTopCommenter.where("postId", "=", postId))
@@ -292,9 +291,27 @@ export const commentServerMutators = {
             orgId,
           })(builder.teamMessageBoardPost)
             .where("id", "=", postId)
+            .related("author")
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+      const reply = yield* tx
+        .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+      const sharedAcrossConnection = yield* replySharedAcrossConnection({
+        teamId: post.teamId,
+        internal: reply.internal,
+        rootAuthorKind: Option.map(Option.fromNullable(post.author), ({ kind }) => kind),
+        parentAuthorKind: Option.map(threadRoot, ({ authorKind }) => authorKind),
+      });
+      const trigger = circleAgentTrigger({
+        kind: "reply",
+        id,
+        authorKind: "member",
+        content,
+        threadRoot,
+        sharedAcrossConnection,
+      });
 
       const session = analytics.sessionFromCtx(
         { memberId, userId, orgId },
@@ -303,6 +320,10 @@ export const commentServerMutators = {
       const mentionedMemberIds = getMentionNotificationRecipientIds(content);
       const activationEvent = repliesToId ? "subreply" : "reply";
       const plainText = yield* convertToPlainText("comments", content);
+      const internalDefaultOutcome = Option.liftPredicate(
+        reply.internal,
+        () => internalDefault === true,
+      ).pipe(Option.map((kept) => (kept ? "kept" : "switched_off")));
 
       yield* defer(
         schedule("create-comment-notifications", {
@@ -326,6 +347,10 @@ export const commentServerMutators = {
             onNone: () => ({}),
             onSome: ({ mode }) => ({ circle_agent_trigger: mode }),
           }),
+          ...Option.match(internalDefaultOutcome, {
+            onNone: () => ({}),
+            onSome: (outcome) => ({ internal_default: outcome }),
+          }),
           $set_once: { first_comment_at: new Date() },
         }),
         scheduleActivation(activationEvent, userId),
@@ -336,6 +361,10 @@ export const commentServerMutators = {
           participantKind: "member",
           callQuotes: quotes.callQuotes,
         }),
+      );
+      yield* session.capture("internal_reply_created", { target_circle_id: post.teamId }).pipe(
+        defer,
+        Effect.when(() => reply.internal),
       );
       yield* scheduleCommentSync(id).pipe(defer);
       yield* schedulePostMemoryExtraction(postId).pipe(defer);

@@ -5,7 +5,7 @@ import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
 
 export const PollIdArgsSchema = Schema.Struct({ pollId: Schema.String });
 
@@ -60,7 +60,8 @@ export const pollClientMutators = {
     Effect.fn("poll.setResponse.client")(function* ({ args: { pollId, optionIds }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { poll } = yield* findLockedPoll(pollId, ctx);
+      const { poll, post } = yield* findLockedPoll(pollId, ctx);
+      yield* assertCircleWritable(post.teamId);
       const now = yield* Clock.currentTimeMillis;
       if (poll.closedAt !== null || (poll.closesAt !== null && poll.closesAt <= now)) {
         return yield* new NotAllowedException({ message: "This poll is closed" });
@@ -113,7 +114,8 @@ export const pollClientMutators = {
     Effect.fn("poll.setDeadline.client")(function* ({ args: { pollId, closesAt }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { poll } = yield* findLockedPoll(pollId, ctx);
+      const { poll, post } = yield* findLockedPoll(pollId, ctx);
+      yield* assertCircleWritable(post.teamId);
       const now = yield* Clock.currentTimeMillis;
       yield* assertAuthor(poll.createdByMemberId, ctx.memberId);
       yield* validateDeadline(closesAt, now);
@@ -131,7 +133,8 @@ export const pollClientMutators = {
     Effect.fn("poll.close.client")(function* ({ args: { pollId }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { poll } = yield* findLockedPoll(pollId, ctx);
+      const { poll, post } = yield* findLockedPoll(pollId, ctx);
+      yield* assertCircleWritable(post.teamId);
       const now = yield* Clock.currentTimeMillis;
       yield* assertAuthor(poll.createdByMemberId, ctx.memberId);
       if (poll.closedAt !== null) return;
@@ -150,7 +153,8 @@ export const pollClientMutators = {
     Effect.fn("poll.reopen.client")(function* ({ args: { pollId, closesAt }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { poll } = yield* findLockedPoll(pollId, ctx);
+      const { poll, post } = yield* findLockedPoll(pollId, ctx);
+      yield* assertCircleWritable(post.teamId);
       const now = yield* Clock.currentTimeMillis;
       yield* assertAuthor(poll.createdByMemberId, ctx.memberId);
       yield* validateDeadline(closesAt, now);

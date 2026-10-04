@@ -3,7 +3,8 @@
   import type { ImageAttributes } from "#svelte/nodes/image/gallery/types.ts";
   import Info from "@lucide/svelte/icons/info";
   import { m } from "@reintersect/copy/messages";
-  import { BlurhashCanvas, cn } from "@reintersect/ui";
+  import BlurhashCanvas from "@reintersect/ui/components/BlurhashCanvas";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import {
     getPreferredImageDimensions,
@@ -14,13 +15,13 @@
   } from "#svelte/nodes/image/extension.ts";
   import { useImageColumn } from "#svelte/nodes/image/imageColumn.ts";
   import { isImageSrcLoaded, markImageSrcLoaded } from "#svelte/nodes/image/loadedImageSrcs.ts";
+  import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import {
     attachmentImageSizes,
     buildAttachmentPictureSources,
     isFileUploadSrc,
   } from "#svelte/nodes/image/pictureSources.ts";
   import { useSaveImageAction } from "#svelte/nodes/image/saveImageAction.svelte.ts";
-  import { getAssetUrl } from "#svelte/nodes/utils.ts";
 
   interface Props extends ImageAttributes {
     naturalWidth?: number;
@@ -51,11 +52,10 @@
 
   type ImageStatus = "loading" | "loaded" | "error";
 
+  const media = useMediaAdapter();
   const fileUploadId = $derived(isFileUploadSrc(src) ? src : undefined);
   const originalSrc = $derived(
-    fileUploadId === undefined
-      ? src || undefined
-      : getAssetUrl("image", `${fileUploadId}/${title}`),
+    fileUploadId === undefined ? src || undefined : media?.imageUrl({ fileUploadId, title }),
   );
 
   const imageColumn = useImageColumn();
@@ -64,8 +64,9 @@
   let failedVariantsFor = $state<string>();
   const variantsFailed = $derived(fileUploadId !== undefined && failedVariantsFor === fileUploadId);
   const picture = $derived(
-    fileUploadId !== undefined && !variantsFailed
+    fileUploadId !== undefined && media && !variantsFailed
       ? buildAttachmentPictureSources({
+          variantUrl: media.variantUrl,
           fileUploadId,
           title,
           width: Math.round(width ?? 0) || undefined,

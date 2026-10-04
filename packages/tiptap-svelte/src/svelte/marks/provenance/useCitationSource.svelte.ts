@@ -1,13 +1,5 @@
-import type { ProvenanceMessageSourceKind } from "@reintersect/tiptap/isomorphic";
+import type { CitationDataAdapter, CitationSourceArgs } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { conversationPath, replyPath } from "@reintersect/effect/schema";
-import { queries } from "@reintersect/zero";
-import { useZeroQuery } from "@reintersect/zero-svelte";
-
-interface CitationSourceInput {
-  kind: ProvenanceMessageSourceKind;
-  ref: string;
-}
 
 const CITATION_PRESENTATION = {
   post: {
@@ -27,62 +19,25 @@ const CITATION_PRESENTATION = {
   },
 } as const;
 
-export const useCitationSource = (getInput: () => CitationSourceInput) => {
+export const useCitationSource = (
+  data: CitationDataAdapter,
+  getInput: () => CitationSourceArgs,
+) => {
   const input = $derived(getInput());
-  const sourceQuery = useZeroQuery(() => queries.citations.citedSource(input));
-  const post = $derived(sourceQuery.stale ? undefined : sourceQuery.current);
-  const complete = $derived(!sourceQuery.stale && sourceQuery.complete);
-  const error = $derived(sourceQuery.stale ? undefined : sourceQuery.error);
-  const source = $derived.by(() => {
-    switch (input.kind) {
-      case "post":
-        return post ?? null;
-      case "reply":
-        return post?.comments ?? null;
-      case "resolution_note": {
-        const run = post?.decisions?.sourceRun;
-
-        return run
-          ? {
-              authorId: run.requestedByMemberId,
-              author: run.requestedByMember
-                ? {
-                    id: run.requestedByMember.id,
-                    kind: "member" as const,
-                    member: run.requestedByMember,
-                  }
-                : null,
-              content: run.resolutionNote,
-              createdAt: run.createdAt,
-              editedAt: null,
-            }
-          : null;
-      }
-    }
-  });
-  const href = $derived.by(() => {
-    const teamSlug = post?.team?.slug;
-    const postId = post?.id;
-
-    if (!(teamSlug && postId)) return undefined;
-    if (input.kind !== "reply") return conversationPath({ postId, teamSlug });
-
-    return replyPath({
-      parentReplyId: post?.comments?.repliesToId,
-      postId,
-      replyId: input.ref,
-      teamSlug,
-    });
-  });
+  const sourceQuery = data.useCitationSource(() => input);
+  const loaded = $derived(sourceQuery.current);
+  const source = $derived(loaded?.message ?? null);
+  const complete = $derived(sourceQuery.status === "complete" || sourceQuery.status === "notFound");
+  const error = $derived(sourceQuery.status === "error" ? sourceQuery.error : undefined);
   const citation = $derived({
     ...CITATION_PRESENTATION[input.kind],
     complete,
     error,
     loading: !(source || complete || error),
-    postId: post?.id,
-    teamId: post?.teamId,
+    postId: loaded?.postId,
+    teamId: loaded?.teamId,
     replyId: input.kind === "reply" ? input.ref : undefined,
-    href,
+    href: loaded?.href,
     source,
   });
 

@@ -4,11 +4,11 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Either } from "effect";
 import { agentBlockText } from "#isomorphic/agentBlock/attrs.ts";
+import { Emoji } from "#isomorphic/emojiExtension.ts";
 import {
   AGENT_BLOCK,
   AgentBlock,
   decodeQuoteAttrs,
-  Emoji,
   ExternalReference,
   getDecisionDetailsExtensions,
   getTableExtensions,

@@ -77,6 +77,24 @@
     data: { callId: "call-partner-sync", postId: "post-partner-launch" },
   });
 
+  const CONNECT_CALL_STARTED = storyNotification({
+    id: "notification-connect-call-started",
+    subject: "Dana Okafor · Rocicorp started “Pricing review” in 🤝Rocicorp.",
+    body: "Pricing for partners",
+    createdAt: TODAY,
+    workflow: "connect-call-started",
+    data: { callMirrorId: "mirror-pricing", postId: "post-partner-pricing" },
+  });
+
+  const CONNECT_CALL_SUMMARY = storyNotification({
+    id: "notification-connect-call-summary",
+    subject: "Pricing review summary is ready",
+    body: "Rocicorp takes the annual plan if onboarding ships by the 14th.",
+    createdAt: TODAY,
+    workflow: "connect-call-summary-ready",
+    data: { callMirrorId: "mirror-pricing", postId: "post-partner-pricing" },
+  });
+
   const CALL_RECAP_SEND = storyNotification({
     id: "notification-call-recap-send",
     subject: "Recap ready. Send it to Alex Chen and 1 other?",
@@ -271,6 +289,64 @@
       ],
     },
   } as unknown as StoryNotification;
+
+  const SLACK_PERSON_AVATAR =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%2371717a'/%3E%3C/svg%3E";
+
+  const EXTERNAL_REPLY = {
+    ...APP_REPLY,
+    id: "notification-external-reply",
+    subject: "Sync engine rollout",
+    body: "Aaron Boodman replied from Rocicorp",
+    avatar: SLACK_PERSON_AVATAR,
+    data: {
+      workflow: "new-post-activity",
+      workflowVariant: "single",
+      replyAuthors: [
+        {
+          id: "actor-aaron",
+          kind: "external",
+          firstName: "Aaron Boodman",
+          avatar: SLACK_PERSON_AVATAR,
+        },
+      ],
+    },
+  } as unknown as StoryNotification;
+
+  const EXTERNAL_REPLY_INITIALS = {
+    ...EXTERNAL_REPLY,
+    id: "notification-external-reply-initials",
+    body: "Wile Coyote replied from Acme",
+    avatar: null,
+    data: {
+      workflow: "new-post-activity",
+      workflowVariant: "single",
+      replyAuthors: [
+        { id: "actor-wile", kind: "external", firstName: "Wile Coyote", avatar: null },
+      ],
+    },
+  } as unknown as StoryNotification;
+
+  const EXTERNAL_REPLIES = {
+    ...EXTERNAL_REPLY,
+    id: "notification-external-replies",
+    body: "Aaron Boodman, Wile Coyote and Ada replied",
+    avatar: null,
+    data: {
+      workflow: "new-post-activity",
+      workflowVariant: "multiple",
+      replyAuthors: [
+        {
+          id: "actor-aaron",
+          kind: "external",
+          firstName: "Aaron Boodman",
+          avatar: SLACK_PERSON_AVATAR,
+        },
+        { id: "actor-wile", kind: "external", firstName: "Wile Coyote", avatar: null },
+        { id: "member-ada", kind: "member", firstName: "Ada", avatar: null },
+      ],
+    },
+  } as unknown as StoryNotification;
 </script>
 
 <Story asChild name="Loading">
@@ -319,6 +395,24 @@
 <Story asChild name="Agent stacked with two people">
   <NotificationItemStoryFrame>
     <NotificationItem notification={AGENT_STACKED_REPLY} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="External reply author with a Slack picture">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={EXTERNAL_REPLY} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="External reply author without a picture">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={EXTERNAL_REPLY_INITIALS} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="External and member reply authors">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={EXTERNAL_REPLIES} />
   </NotificationItemStoryFrame>
 </Story>
 
@@ -450,6 +544,26 @@
     <NotificationItemPlayground>
       <div class={FRAME}>
         <NotificationItem notification={CALL_RECAP_SEND} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Call started in a connected circle">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={CONNECT_CALL_STARTED} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Summary ready in a connected circle">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={CONNECT_CALL_SUMMARY} />
       </div>
     </NotificationItemPlayground>
   </NotificationItemStoryFrame>

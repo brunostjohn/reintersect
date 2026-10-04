@@ -12,7 +12,7 @@
   const { registered = true }: Props = $props();
 
   setIsPhoneContext();
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
   provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }));
 
   const target = provideReplyComposerTarget();

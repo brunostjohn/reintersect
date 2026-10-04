@@ -3,7 +3,7 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import { m } from "@reintersect/copy/messages";
-  import { useIsPhone } from "@reintersect/ui";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
   import LinearIcon from "./LinearIcon.svelte";
   import { referenceDateRangeLabel, referenceProgressLabel } from "./referenceFormats";
   import {

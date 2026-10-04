@@ -1,11 +1,11 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { syncShimmerPhase } from "@reintersect/ui";
+  import StaggeredShow from "@reintersect/ui/components/StaggeredShow";
   import { onMount } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
-  import StaggeredShow from "$lib/components/StaggeredShow.svelte";
 
   interface Props {
     class?: string;

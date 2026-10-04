@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import { contentToPlainText } from "./contentToPlainText";
 
-vi.mock("#svelte/editor/extensions.ts", async () => {
+vi.mock("#svelte/readOnlyPresets/presets.ts", async () => {
   const [{ Node }, { StarterKit }] = await Promise.all([
     import("@tiptap/core"),
     import("@tiptap/starter-kit"),
@@ -14,10 +14,10 @@ vi.mock("#svelte/editor/extensions.ts", async () => {
     inline: true,
     atom: true,
     addAttributes: () => ({ text: { default: null } }),
-    renderHTML: ({ node }) => ["span", `@${node.attrs.text}`],
+    renderHTML: ({ node }) => ["span", {}, `@${node.attrs.text}`],
   });
 
-  return { getSvelteExtensions: () => [StarterKit, Mention] };
+  return { getReadOnlyPresetExtensions: () => [StarterKit, Mention] };
 });
 
 const content: JSONContent = {

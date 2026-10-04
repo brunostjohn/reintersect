@@ -1,11 +1,12 @@
 <script module lang="ts">
+  import AppChip from "@reintersect/connect-svelte/components/AppChip";
+  import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { actorIdentity } from "$lib/identity/actorIdentity";
   import { type AgentNoun, DEFAULT_AGENT_NOUN, useAgentNoun } from "$lib/preferences";
   import ActorAvatar from "./ActorAvatar.svelte";
   import ActorChip from "./ActorChip.svelte";
   import AgentChip from "./AgentChip.svelte";
-  import AppChip from "./AppChip.svelte";
   import AppStreamAvatar from "./AppStreamAvatar.svelte";
   import IdentityName from "./IdentityName.svelte";
 
@@ -116,6 +117,46 @@
     return () => store.set(DEFAULT_AGENT_NOUN);
   };
 
+  const EXTERNAL_SLACK = actorIdentity(
+    {
+      id: "actor-aaron",
+      kind: "external",
+      displayName: "Aaron Boodman",
+      avatarUrl: PERSONA_IMAGE,
+      externalWorkspaceName: "Rocicorp",
+      sourcePeer: { kind: "slack", displayName: "Rocicorp", avatarUrl: null },
+    },
+    OPTIONS,
+  );
+
+  const EXTERNAL_REINTERSECT = actorIdentity(
+    {
+      id: "actor-wile",
+      kind: "external",
+      displayName: "Wile Coyote",
+      sourcePeer: { kind: "reintersect", displayName: "Acme", avatarUrl: null },
+    },
+    OPTIONS,
+  );
+
+  const EXTERNAL_BROKEN = actorIdentity(
+    {
+      id: "actor-erik",
+      kind: "external",
+      displayName: "Erik Arvidsson",
+      avatarUrl: BROKEN_IMAGE,
+      sourcePeer: { kind: "slack", displayName: "Rocicorp", avatarUrl: null },
+    },
+    OPTIONS,
+  );
+
+  const EXTERNAL_UNSYNCED = actorIdentity(
+    { id: "actor-unsynced", kind: "external", displayName: "Aaron", sourcePeer: null },
+    OPTIONS,
+  );
+
+  const EXTERNALS = [EXTERNAL_SLACK, EXTERNAL_REINTERSECT, EXTERNAL_BROKEN, EXTERNAL_UNSYNCED];
+
   const ROWS = [
     { label: "Member with image", identity: MEMBER_WITH_IMAGE },
     { label: "Member without image", identity: MEMBER_FACEHASH },
@@ -127,6 +168,8 @@
     { label: "App with broken image", identity: APP_BROKEN },
     { label: "Revoked app", identity: APP_REVOKED },
     { label: "Reintersect", identity: AGENT },
+    { label: "External person from Slack", identity: EXTERNAL_SLACK },
+    { label: "External person from Acme", identity: EXTERNAL_REINTERSECT },
   ];
 </script>
 
@@ -170,7 +213,7 @@
 
 <Story name="Sizes">
   <div class="flex flex-col gap-4 p-6">
-    {#each [MEMBER_WITH_IMAGE, MEMBER_FACEHASH, APP_TOOLKIT, APP_IMAGE, APP_GLYPH, AGENT] as identity (identity.id)}
+    {#each [MEMBER_WITH_IMAGE, MEMBER_FACEHASH, APP_TOOLKIT, APP_IMAGE, APP_GLYPH, AGENT, EXTERNAL_SLACK, EXTERNAL_REINTERSECT] as identity (identity.id)}
       <div class="flex items-center gap-3">
         {#each SIZES as size (size)}
           <ActorAvatar {identity} class={size} />
@@ -257,5 +300,24 @@
     <ActorAvatar identity={AGENT} sizes="24px" class="size-6" />
     <span class="font-medium leading-none">{AGENT.name}</span>
     <AgentChip />
+  </div>
+</Story>
+
+<Story name="External people">
+  <div class="flex flex-col gap-4 p-6">
+    {#each EXTERNALS as identity (identity.id)}
+      <div class="flex items-center gap-2.5">
+        <ActorAvatar {identity} sizes="36px" class="size-9" />
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="text-sm font-medium leading-none">{identity.name}</span>
+          {#if identity.kind === "external" && identity.workspaceName !== null}
+            <ExternalAuthorSubtitle
+              workspaceName={identity.workspaceName}
+              peerKind={identity.peerKind}
+            />
+          {/if}
+        </div>
+      </div>
+    {/each}
   </div>
 </Story>

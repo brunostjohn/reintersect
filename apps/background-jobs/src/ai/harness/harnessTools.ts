@@ -21,7 +21,7 @@ import {
   childTraceContext,
   currentAiTrace,
 } from "@reintersect/effect/services";
-import { Effect, HashSet, Option, Record, Scope } from "effect";
+import { Array, Effect, HashSet, Option, Record, Scope } from "effect";
 import { AgentComposioSessions } from "#ai/agentSession";
 import { clientTools } from "#ai/clientTools/index";
 import { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
@@ -36,6 +36,7 @@ import {
 import { CodingToolkit, OpenRepository, SubmitDraftPullRequest } from "#ai/tools/coding/tools";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import {
+  CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
   ExecuteToolkit,
   ExecuteToolkitLive,
   FullReintersectToolkit,
@@ -121,6 +122,7 @@ interface HarnessToolNamesOptions {
   readonly memoryAvailable: boolean;
   readonly memoryExtrasAvailable: boolean;
   readonly privateConversation: boolean;
+  readonly connectedCircle: boolean;
 }
 
 const harnessToolNames = ({
@@ -129,15 +131,20 @@ const harnessToolNames = ({
   memoryAvailable,
   memoryExtrasAvailable,
   privateConversation,
-}: HarnessToolNamesOptions) => [
-  ...HARNESS_KNOWLEDGE_TOOL_NAMES,
-  ...(memoryAvailable ? MEMORY_TOOL_NAMES : []),
-  ...(memoryExtrasAvailable ? MEMORY_EXTRAS_TOOL_NAMES : []),
-  ...(privateConversation ? HARNESS_PRIVATE_TOOL_NAMES : []),
-  ...HARNESS_CODING_TOOL_NAMES,
-  ...HARNESS_CLIENT_TOOL_NAMES[kind],
-  ...(purpose === "execute" ? HARNESS_EXECUTE_TOOL_NAMES : []),
-];
+  connectedCircle,
+}: HarnessToolNamesOptions) =>
+  Array.difference<string>(
+    [
+      ...HARNESS_KNOWLEDGE_TOOL_NAMES,
+      ...(memoryAvailable ? MEMORY_TOOL_NAMES : []),
+      ...(memoryExtrasAvailable ? MEMORY_EXTRAS_TOOL_NAMES : []),
+      ...(privateConversation ? HARNESS_PRIVATE_TOOL_NAMES : []),
+      ...HARNESS_CODING_TOOL_NAMES,
+      ...HARNESS_CLIENT_TOOL_NAMES[kind],
+      ...(purpose === "execute" ? HARNESS_EXECUTE_TOOL_NAMES : []),
+    ],
+    connectedCircle ? CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES : [],
+  );
 
 export interface BuildHarnessToolsetOptions {
   readonly kind: HarnessKind;
@@ -242,6 +249,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
       memoryAvailable: turnContext.memoryAvailable,
       memoryExtrasAvailable: turnContext.memoryExtrasAvailable,
       privateConversation: turnContext.privateConversation,
+      connectedCircle: memory.connectedCircle,
     }),
   ]);
 

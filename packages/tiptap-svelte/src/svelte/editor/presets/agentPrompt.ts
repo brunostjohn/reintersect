@@ -18,8 +18,10 @@ import {
   ExternalReference,
   getExternalReferenceAdapter,
 } from "#svelte/nodes/externalReference/index.ts";
-import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
-import { agentPromptStarterKit, sharedEmoji } from "./sharedExtensions";
+import { EditorMention } from "#svelte/nodes/mention/editorExtension.ts";
+import { getMentionAdapter } from "#svelte/nodes/mention/index.ts";
+import { agentPromptStarterKit } from "#svelte/readOnlyPresets/starterKits.ts";
+import { sharedEmoji } from "./sharedExtensions";
 
 export interface AgentPromptPresetConfig {
   placeholder?: PlaceholderOption;
@@ -50,7 +52,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
       placeholder: () => (typeof placeholder === "function" ? placeholder() : placeholder),
     }),
     agentPromptStarterKit(),
-    Mention.configure({ contexts }),
+    EditorMention.configure({ contexts }),
     ExternalReference.configure({ contexts }),
     PasteCallClip.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),

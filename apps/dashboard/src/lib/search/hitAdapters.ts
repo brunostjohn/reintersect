@@ -53,10 +53,12 @@ const MeiliAuthorFields = {
     Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
   ),
   authorName: Schema.optional(Schema.String),
-  authorKind: Schema.optionalWith(Schema.Literal("member", "app", "imported", "agent"), {
-    default: () => "member" as const,
-  }),
+  authorKind: Schema.optionalWith(
+    Schema.Literal("member", "app", "imported", "agent", "external"),
+    { default: () => "member" as const },
+  ),
   authorAvatarUrl: Schema.optional(Schema.String),
+  authorWorkspaceName: Schema.optional(Schema.String),
 };
 
 type MeiliAuthorHit = Schema.Struct.Type<typeof MeiliAuthorFields>;
@@ -176,14 +178,30 @@ const meiliFields = (hit: Hit, snippet: SnippetToken[] | undefined) => ({
 
 const searchAuthorOf = (hit: MeiliAuthorHit) =>
   Option.fromNullable(hit.author?.name.trim() || hit.authorName?.trim() || undefined).pipe(
-    Option.map(
-      (name): SearchAuthor => ({
-        kind: hit.authorKind,
-        name,
-        avatarUrl:
-          hit.authorKind === "agent" ? null : (hit.author?.avatar ?? hit.authorAvatarUrl ?? null),
-      }),
-    ),
+    Option.map((name) => {
+      const avatarUrl = hit.author?.avatar ?? hit.authorAvatarUrl ?? null;
+
+      return Match.value(hit.authorKind).pipe(
+        Match.when(
+          "external",
+          (): SearchAuthor => ({
+            kind: "external",
+            name,
+            avatarUrl,
+            workspaceName: hit.authorWorkspaceName?.trim() || null,
+            peerKind: null,
+          }),
+        ),
+        Match.when("agent", (kind): SearchAuthor => ({ kind, name, avatarUrl: null })),
+        Match.whenOr(
+          "member",
+          "app",
+          "imported",
+          (kind): SearchAuthor => ({ kind, name, avatarUrl }),
+        ),
+        Match.exhaustive,
+      );
+    }),
     Option.getOrNull,
   );
 

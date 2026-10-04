@@ -1,7 +1,8 @@
 import { COUNTERPART_PROMISE_TAG, normalizeEntityName } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { Array, Clock, Effect, Option, pipe, String } from "effect";
+import { Array, Clock, Effect, Match, Option, pipe, String } from "effect";
 import { companyEmailDomain } from "#calls/emailDomain";
+import { EXTERNAL_EMAIL_ACTOR_SELECT, externalActorEmail } from "#calls/externalEmails";
 import { normalizedEmail } from "./plan";
 
 export const KEPT_PROMISE_LIMIT = 12;
@@ -72,14 +73,34 @@ export const speakerCounterpartNames = Effect.fn("calls.counterparts.speakerName
         guestName: true,
         guestEmail: true,
         invite: { select: { email: true } },
+        actor: {
+          select: {
+            displayName: true,
+            externalWorkspaceName: true,
+            ...EXTERNAL_EMAIL_ACTOR_SELECT,
+          },
+        },
       },
     })
     .pipe(Effect.map(Option.fromNullable));
 
-  if (Option.isNone(participant) || participant.value.kind !== "guest") return [];
+  if (Option.isNone(participant)) return [];
 
-  const { guestEmail, guestName, invite } = participant.value;
-  const email = Option.map(Option.fromNullable(invite?.email ?? guestEmail), normalizedEmail);
+  const { actor, guestEmail, guestName, invite, kind } = participant.value;
+  const speaksForThem = Match.value(kind).pipe(
+    Match.whenOr("guest", "external", () => true),
+    Match.whenOr("member", "agent", () => false),
+    Match.exhaustive,
+  );
+
+  if (!speaksForThem) return [];
+
+  const externalEmail = yield* externalActorEmail(actor);
+  const email = pipe(
+    Option.fromNullable(invite?.email ?? guestEmail),
+    Option.map(normalizedEmail),
+    Option.orElse(() => externalEmail),
+  );
   const companies = yield* Option.match(email, {
     onNone: () => Effect.succeed(Array.empty<{ readonly normalizedName: string }>()),
     onSome: (address) =>
@@ -97,6 +118,9 @@ export const speakerCounterpartNames = Effect.fn("calls.counterparts.speakerName
 
   return Array.dedupe([
     ...Array.map(companies, ({ normalizedName }) => normalizedName),
-    ...Option.toArray(guestEntityName(guestName)),
+    ...Array.filterMap(
+      [actor?.externalWorkspaceName ?? null, actor?.displayName ?? null, guestName],
+      guestEntityName,
+    ),
   ]);
 });

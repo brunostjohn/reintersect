@@ -1,3 +1,4 @@
+import type { AttachmentVariantUrlOptions } from "./pictureSources";
 import { describe, expect, it } from "vitest";
 import { getAssetUrl } from "#svelte/nodes/utils.ts";
 import {
@@ -8,6 +9,7 @@ import {
   attachmentViewerUrl,
   buildAttachmentPictureSources,
   isFileUploadSrc,
+  largestVariantUrl,
   PHONE_IMAGE_COLUMN,
 } from "./pictureSources";
 
@@ -60,6 +62,7 @@ describe("attachmentVariantUrl", () => {
 describe("buildAttachmentPictureSources", () => {
   it("uses the full ladder when the source width is unknown", () => {
     const { sources, src, srcset, sizes } = buildAttachmentPictureSources({
+      variantUrl: attachmentVariantUrl,
       fileUploadId: FILE_UPLOAD_ID,
       sizes: SIZES,
     });
@@ -72,6 +75,7 @@ describe("buildAttachmentPictureSources", () => {
 
   it("trims rungs above the source and appends the source width", () => {
     const { sources, src, srcset } = buildAttachmentPictureSources({
+      variantUrl: attachmentVariantUrl,
       fileUploadId: FILE_UPLOAD_ID,
       width: 1000,
       sizes: SIZES,
@@ -87,6 +91,7 @@ describe("buildAttachmentPictureSources", () => {
 
   it("caps the appended rung at the ladder maximum", () => {
     const { srcset } = buildAttachmentPictureSources({
+      variantUrl: attachmentVariantUrl,
       fileUploadId: FILE_UPLOAD_ID,
       width: 4000,
       sizes: SIZES,
@@ -97,6 +102,7 @@ describe("buildAttachmentPictureSources", () => {
 
   it("serves a single source-width rung below the smallest rung", () => {
     const { src, srcset } = buildAttachmentPictureSources({
+      variantUrl: attachmentVariantUrl,
       fileUploadId: FILE_UPLOAD_ID,
       width: 200,
       sizes: SIZES,
@@ -108,6 +114,7 @@ describe("buildAttachmentPictureSources", () => {
 
   it("omits avif for animated images", () => {
     const { sources, srcset } = buildAttachmentPictureSources({
+      variantUrl: attachmentVariantUrl,
       fileUploadId: FILE_UPLOAD_ID,
       width: 500,
       animated: true,
@@ -119,6 +126,7 @@ describe("buildAttachmentPictureSources", () => {
 
   it("composes srcset entries as url and width descriptor pairs", () => {
     const { sources, srcset } = buildAttachmentPictureSources({
+      variantUrl: attachmentVariantUrl,
       fileUploadId: FILE_UPLOAD_ID,
       title: "a b.png",
       width: 768,
@@ -159,6 +167,20 @@ describe("attachmentImageSizes", () => {
 
   it("rounds fractional slot widths", () => {
     expect(attachmentImageSizes({ column: [], slotWidth: 533.33 })).toBe("533px");
+  });
+});
+
+describe("largestVariantUrl", () => {
+  it("resolves the top webp rung of the trimmed ladder through the given resolver", () => {
+    const variantUrl = ({ fileUploadId, width, format }: AttachmentVariantUrlOptions) =>
+      `https://assets.example.test/${fileUploadId}/${width}.${format}`;
+
+    expect(largestVariantUrl({ variantUrl, fileUploadId: FILE_UPLOAD_ID, width: 1000 })).toBe(
+      `https://assets.example.test/${FILE_UPLOAD_ID}/1000.webp`,
+    );
+    expect(largestVariantUrl({ variantUrl, fileUploadId: FILE_UPLOAD_ID })).toBe(
+      `https://assets.example.test/${FILE_UPLOAD_ID}/2560.webp`,
+    );
   });
 });
 

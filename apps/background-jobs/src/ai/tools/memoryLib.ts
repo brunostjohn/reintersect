@@ -32,6 +32,10 @@ export const MEMORY_POLICY_GUIDANCE = {
   repositoryUnavailable:
     "That repository isn't available to this workspace, so you can't write to its memory from here.",
   workspaceDenied: "You can't write workspace memory from this conversation.",
+  connectedCircleOnly:
+    "This conversation is in a Circle shared with another organisation, so only that Circle's memory is available here.",
+  connectedCircleWrite:
+    "This conversation is in a Circle shared with another organisation, so you can't save or share memory from here.",
   personalOutsideMember:
     "Circle, repository and workspace memory is for how the team works, not for facts about a person. Keep this one personal or leave it out.",
   sentinel:
@@ -136,6 +140,11 @@ export const toMemoryRelationOutput = (
 export const memoryPolicyFailure = (guidance: string) =>
   new ToolExecutionFailedError({ guidance, message: guidance });
 
+export const requireMemoryWritable = (context: AgentMemoryToolContextValue) =>
+  Effect.fail(memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.connectedCircleWrite)).pipe(
+    Effect.when(() => context.connectedCircle),
+  );
+
 export const requireNoSentinel = (text: string) =>
   Effect.fail(memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.sentinel)).pipe(
     Effect.when(() => containsSystemMetadataSentinel(text)),
@@ -201,6 +210,7 @@ const verifiedRepositoryScope = Effect.fn("ai.memoryLib.verifiedRepositoryScope"
 
 export const grantResolvedScope = (context: AgentMemoryToolContextValue, scope: MemoryScope) =>
   Ref.update(context.allowedScopes, (granted) =>
+    (context.connectedCircle && scope.kind !== "circle") ||
     Array.some(granted, (candidate) => scopeKey(candidate) === scopeKey(scope))
       ? granted
       : [...granted, scope],
@@ -221,6 +231,10 @@ export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
 
   if (Option.isSome(refusal)) {
     return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE[refusal.value]);
+  }
+
+  if (context.connectedCircle && scope !== "circle") {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.connectedCircleOnly);
   }
 
   if (scope === "personal") {

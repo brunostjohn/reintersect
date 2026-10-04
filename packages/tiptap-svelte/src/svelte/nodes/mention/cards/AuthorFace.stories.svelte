@@ -16,8 +16,13 @@
     {#each SIZES as size (size)}
       <div class="flex items-center gap-3">
         <AuthorFace id="member-ada" name="Ada Lovelace" class={size} />
-        <AuthorFace id="app-linear" name="Linear sync" isApp class={size} />
-        <AuthorFace id="reintersect" name={m.common_labels_reintersect()} isAgent class={size} />
+        <AuthorFace id="app-linear" name="Linear sync" kind="app" class={size} />
+        <AuthorFace
+          id="reintersect"
+          name={m.common_labels_reintersect()}
+          kind="agent"
+          class={size}
+        />
       </div>
     {/each}
   </div>

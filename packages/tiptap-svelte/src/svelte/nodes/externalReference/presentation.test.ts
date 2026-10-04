@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { referenceNavigationDetails } from "./presentation";
-
-vi.mock("@reintersect/ui", () => ({}));
 
 const RECAP = "https://app.reintersect.com/circles/eng/conversation/post_1/call/call_1/summary";
 

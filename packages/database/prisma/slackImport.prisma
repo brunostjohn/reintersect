@@ -13,6 +13,7 @@ enum SlackImportStatus {
 enum SlackImportWizardStep {
   connect
   circles
+  partners
   people
   announce
   extras
@@ -217,6 +218,7 @@ model SlackImport {
   archiveMessages            SlackArchiveMessage[]
   archiveMessageFiles        SlackArchiveMessageFile[]
   directMessages             SlackImportDirectMessage[]
+  sharedTeams                SlackImportSharedTeam[]
 
   @@index([organizationId, createdAt])
   @@index([status, updatedAt])
@@ -304,6 +306,9 @@ model SlackImportChannel {
   foldedPostId          String?                       @unique
   foldedPost            TeamMessageBoardPost?         @relation(fields: [foldedPostId], references: [id], onDelete: SetNull)
   foldSkipReason        SlackImportFoldSkipReason?
+  sharedWithTeamIds     String[]                      @default([])
+  reconnectAfterImport  Boolean                       @default(false)
+  connectInvitePostedAt DateTime?
   createdAt             DateTime                      @default(now())
   updatedAt             DateTime                      @updatedAt
 
@@ -311,11 +316,23 @@ model SlackImportChannel {
   @@index([groupId])
 }
 
+model SlackImportSharedTeam {
+  importId    String
+  import      SlackImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  slackTeamId String
+  name        String?
+  iconUrl     String?
+  createdAt   DateTime    @default(now())
+
+  @@id([importId, slackTeamId])
+}
+
 model SlackImportPerson {
   id              String                    @id @default(cuid())
   importId        String
   import          SlackImport               @relation(fields: [importId], references: [id], onDelete: Cascade)
   slackUserId     String
+  slackTeamId     String?
   displayName     String
   realName        String                    @default("")
   title           String                    @default("")
@@ -343,6 +360,7 @@ model SlackImportPerson {
   archiveMessages SlackArchiveMessage[]
 
   @@unique([importId, slackUserId])
+  @@index([slackTeamId])
   @@index([matchedUserId])
   @@index([matchedMemberId])
 }

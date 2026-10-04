@@ -13,6 +13,7 @@ export default {
     "../../packages/ui/src/**/*.{html,js,svelte,ts}",
     "../../packages/tiptap-svelte/src/**/*.{html,js,svelte,ts}",
     "../../packages/recap-svelte/src/**/*.{html,js,svelte,ts}",
+    "../../packages/connect-svelte/src/**/*.{html,js,svelte,ts}",
     "./node_modules/svelte-streamdown/**/*.{html,js,svelte,ts}",
     "./node_modules/streamdown-svelte/**/*.{html,js,svelte,ts}",
   ],

@@ -8,6 +8,7 @@
   import { setExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { setCitationContext } from "$lib/components/agents/mdx/citationContext";
+  import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
   import { provideStoryZero, STORY_UNKNOWN } from "$lib/components/zero/storyZero";
 
   interface Props {
@@ -20,6 +21,7 @@
 
   setIsPhoneContext();
   provideStoryZero(() => ({ current: undefined, details: STORY_UNKNOWN }));
+  provideZeroEditorData();
   setCitationContext(() => new Map(citations.map((source) => [source.url, source])));
   setExternalReferenceAdapter({
     resolve: (target) => {

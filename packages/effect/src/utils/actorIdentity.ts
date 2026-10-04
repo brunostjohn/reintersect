@@ -34,15 +34,30 @@ interface ActorAppStreamSource extends AppStreamAvatarSource {
   readonly name: string;
 }
 
-export type ActorIdentityKind = "member" | "app" | "imported" | "agent";
+export type ActorIdentityKind = "member" | "app" | "imported" | "agent" | "external";
+
+export type ActorPeerKind = "reintersect" | "slack";
+
+interface ActorSourcePeerSource {
+  readonly kind: ActorPeerKind;
+  readonly displayName: string;
+  readonly avatarUrl?: string | null;
+}
 
 export interface ActorIdentitySource {
   readonly id: string;
   readonly kind: ActorIdentityKind;
   readonly displayName?: string | null;
   readonly avatarUrl?: string | null;
+  readonly externalWorkspaceName?: string | null;
   readonly member?: ActorMemberSource | null;
   readonly appStream?: ActorAppStreamSource | null;
+  readonly sourcePeer?: ActorSourcePeerSource | null;
+}
+
+export interface ActorExternalOrigin {
+  readonly workspaceName: string;
+  readonly peerKind: ActorPeerKind;
 }
 
 export interface ActorIdentity {
@@ -54,6 +69,7 @@ export interface ActorIdentity {
   readonly firstName: string;
   readonly avatar: Option.Option<ActorAvatar>;
   readonly appStream: Option.Option<{ readonly id: string; readonly name: string }>;
+  readonly external: Option.Option<ActorExternalOrigin>;
 }
 
 const trimmedNonEmpty = (value: string | null | undefined) =>
@@ -96,6 +112,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
           Option.map((key) => ActorAvatar.StorageKey({ key })),
         ),
         appStream: Option.none(),
+        external: Option.none(),
       };
     }),
     Match.when("app", () => {
@@ -121,6 +138,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
           Option.orElse(() => appStreamAvatar(appStream)),
         ),
         appStream: Option.some({ id: appStream.id, name: appStream.name }),
+        external: Option.none(),
       };
     }),
     Match.when("imported", () => {
@@ -141,6 +159,37 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
           Option.map((url) => ActorAvatar.Url({ url })),
         ),
         appStream: Option.none(),
+        external: Option.none(),
+      };
+    }),
+    Match.when("external", () => {
+      const name = pipe(
+        trimmedNonEmpty(actor.displayName),
+        Option.getOrElse(() => UNKNOWN_MEMBER_NAME),
+      );
+
+      return {
+        id: actor.id,
+        kind: actor.kind,
+        memberId: Option.none(),
+        userId: Option.none(),
+        name,
+        firstName: name,
+        avatar: pipe(
+          trimmedNonEmpty(actor.avatarUrl),
+          Option.map((url) => ActorAvatar.Url({ url })),
+        ),
+        appStream: Option.none(),
+        external: pipe(
+          Option.fromNullable(actor.sourcePeer),
+          Option.map((peer) => ({
+            workspaceName: pipe(
+              trimmedNonEmpty(actor.externalWorkspaceName),
+              Option.getOrElse(() => peer.displayName),
+            ),
+            peerKind: peer.kind,
+          })),
+        ),
       };
     }),
     Match.when("agent", () => {
@@ -158,6 +207,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
         firstName: name,
         avatar: Option.none(),
         appStream: Option.none(),
+        external: Option.none(),
       };
     }),
     Match.exhaustive,
@@ -169,6 +219,7 @@ export const hasActorIdentitySource = (actor: ActorIdentitySource) =>
     Match.when("app", () => actor.appStream !== null && actor.appStream !== undefined),
     Match.when("imported", () => true),
     Match.when("agent", () => true),
+    Match.when("external", () => true),
     Match.exhaustive,
   );
 

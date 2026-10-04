@@ -8,7 +8,7 @@ import type {
 } from "./contextTypes";
 import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Clock, Effect, Option, pipe, Ref, Schema, String } from "effect";
+import { Array, Clock, Effect, HashSet, Option, pipe, Ref, Schema, String } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { loadPostBrief } from "#ai/execute/postBrief";
 import { personLabel } from "#ai/execute/text";
@@ -16,6 +16,7 @@ import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { Audience } from "#ai/tools/audience";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { connectedCircleIds } from "#services/connectedCircles";
 import { circleAgentCanPin, loadCircleAgentCapabilities } from "./capabilities";
 import { loadCircleAudience } from "./circleAudience";
 import { loadCircleAgentSource, threadMaterial } from "./contextSource";
@@ -97,16 +98,18 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     Effect.flatMap(Option.match({ onNone: () => lost("source-missing"), onSome: Effect.succeed })),
   );
 
-  const [plainSource, capabilities, pin, sensitiveValues, asOf] = yield* Effect.all(
+  const [plainSource, capabilities, pin, sensitiveValues, asOf, connected] = yield* Effect.all(
     [
       convertToPlainText(document.type, document.content),
       loadCircleAgentCapabilities({ organizationId: orgId, userId: member.userId }),
       circleAgentCanPin({ circleId: post.team.id, memberId }),
       resolveSensitiveValues({ personalAvailable: false, user: subject }),
       Clock.currentTimeMillis.pipe(Effect.map((millis) => new Date(millis))),
+      connectedCircleIds([post.team.id]),
     ],
     { concurrency: "unbounded" },
   );
+  const connectedCircle = HashSet.has(connected, post.team.id);
   const memoryQuery = Option.match(checkBack, {
     onNone: () => plainSource,
     onSome: ({ about }) => about,
@@ -119,12 +122,18 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
         prefetchCircleAgentMemories({
           subject,
           circleId: post.team.id,
+          connected,
           query: memoryQuery,
           sensitiveValues,
         }),
       onFalse: () => Effect.succeed(Array.empty<CircleAgentMemory>()),
     },
   );
+
+  const audienceCircleIds = Effect.if(connectedCircle, {
+    onTrue: () => Effect.succeed([post.team.id]),
+    onFalse: () => loadCircleAudience({ circleId: post.team.id, orgId }),
+  });
 
   const [brief, thread, allowedCircleIds, participantRows, memories, handoff] = yield* Effect.all(
     [
@@ -134,6 +143,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
         asOf,
         focusReplyId: Option.getOrUndefined(sourceReplyId),
         requesterMemberId: memberId,
+        sharedRepliesOnly: connectedCircle,
       }).pipe(Effect.catchTag("PostBriefUnavailableError", ({ reason }) => lost(reason))),
       Effect.transposeMapOption(Option.fromNullable(threadRootId), (rootId) =>
         loadCircleAgentThread({
@@ -143,7 +153,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
           sourceReplyId: Option.getOrNull(sourceReplyId),
         }),
       ).pipe(Effect.map(Option.flatten)),
-      loadCircleAudience({ circleId: post.team.id, orgId }),
+      audienceCircleIds,
       db.teamMessageBoardPostComment.findMany({
         where: { postId: turn.postId, author: { kind: "member" } },
         distinct: ["authorId"],
@@ -213,7 +223,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     todoSemaphore: yield* Effect.makeSemaphore(1),
     memory: {
       allowedScopes: yield* Ref.make<ReadonlyArray<MemoryScope>>(
-        circleMemoryScopes({ orgId, circleId: post.team.id }),
+        circleMemoryScopes({ orgId, circleId: post.team.id, connected }),
       ),
       privateConversation: false,
       participantMemberIds,
@@ -222,6 +232,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
       record: yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD),
       sensitiveValues,
       codingEnabled: false,
+      connectedCircle,
       repositories: [],
     },
   };

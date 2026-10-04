@@ -28,7 +28,7 @@ const foreignLease = {
       _tag: "Preparing" as const,
       ownershipToken: "foreign",
       ownerPid: 2,
-      profiles: ["future", "connect", "future"],
+      profiles: ["future", "landing", "future"],
       futureField: { retained: true },
     },
   },
@@ -60,7 +60,7 @@ describe("stored lifecycle profile compatibility", () => {
       expect(JSON.parse(yield* fs.readFileString(`${stateDirectory}/registry.json`))).toEqual(
         registry,
       );
-      expect(stackSummary(foreignLease).runtime.profiles).toEqual(["connect", "future", "future"]);
+      expect(stackSummary(foreignLease).runtime.profiles).toEqual(["future", "future", "landing"]);
     }).pipe(Effect.provide(BunContext.layer)),
   );
 

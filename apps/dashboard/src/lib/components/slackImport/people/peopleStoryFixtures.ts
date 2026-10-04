@@ -13,6 +13,7 @@ export const storyPerson = ({ email, ...overrides }: StoryPersonOptions) =>
   ({
     importId: "import-story",
     slackUserId: `U${overrides.id.toUpperCase()}`,
+    slackTeamId: null,
     realName: overrides.displayName,
     title: "",
     avatarUrl: null,

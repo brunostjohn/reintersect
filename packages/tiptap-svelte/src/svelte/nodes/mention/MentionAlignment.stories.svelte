@@ -7,10 +7,10 @@
 </script>
 
 <script lang="ts">
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext } from "svelte";
+  import { setMentionDataAdapter } from "./dataAdapter";
+  import { mentionDataStub } from "./mentionDataFixtures";
 
-  setContext(ZERO_CONTEXT_KEY, { context: { memberId: "ada" } });
+  setMentionDataAdapter(mentionDataStub({ selfMemberId: "ada" }));
 </script>
 
 {#snippet prose()}

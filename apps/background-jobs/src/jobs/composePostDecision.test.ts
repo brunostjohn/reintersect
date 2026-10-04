@@ -47,12 +47,16 @@ describe("ComposePostDecision", () => {
     );
     const layer = Layer.mergeAll(
       Layer.succeed(PrismaService, {
-        teamMessageBoardPostDecision: { findUniqueOrThrow: findDecision },
+        teamMessageBoardPostDecision: {
+          findUniqueOrThrow: findDecision,
+          findUnique: () => Effect.succeed({ crossable: false }),
+        },
         teamMessageBoardPostDecisionRun: {
           findUniqueOrThrow: findRun,
           updateMany,
         },
         teamMessageBoardPostDecisionRunPrivate: { update: updatePrivate },
+        teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
       } as never),
       Layer.succeed(Notifications, notify as never),
       Layer.succeed(SearchSyncScheduler, {

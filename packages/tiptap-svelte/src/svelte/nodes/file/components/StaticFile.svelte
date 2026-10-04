@@ -8,9 +8,10 @@
   import Download from "@lucide/svelte/icons/download";
   import Link2 from "@lucide/svelte/icons/link-2";
   import { m } from "@reintersect/copy/messages";
-  import { Button } from "@reintersect/ui";
+  import Button from "@reintersect/ui/components/Button";
   import { FilePreview, storedTextPreview } from "@reintersect/ui/file-preview";
   import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+  import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
 
   interface Props {
     id?: string | null;
@@ -35,6 +36,8 @@
     preview,
     source = "read_only",
   }: Props = $props();
+
+  const downloads = useMediaAdapter()?.downloads;
 </script>
 
 {#snippet inertAction(Icon: Component<{ class?: string }>)}
@@ -70,11 +73,13 @@
       urls={urls ?? { inline: "", content: "direct" }}
       {source}
       live={false}
-      available={Boolean(id || file)}
+      available={urls !== undefined}
     >
       {#snippet actions()}
-        {@render inertAction(Download)}
-        {#if !!id}
+        {#if file || downloads}
+          {@render inertAction(Download)}
+        {/if}
+        {#if id && downloads?.copyLink}
           {@render inertAction(Link2)}
         {/if}
       {/snippet}

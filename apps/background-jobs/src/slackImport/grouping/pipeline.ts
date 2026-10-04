@@ -18,6 +18,7 @@ import { SLACK_GROUPING_EMBEDDING_DIMENSIONS } from "#slackImport/grouping/confi
 import { runEscalation } from "#slackImport/grouping/escalation";
 import { encodeDraftMap, restoreMap, runMapStage } from "#slackImport/grouping/map";
 import { runNamingStage } from "#slackImport/grouping/naming";
+import { isolateSharedChannels, sharedCandidates } from "#slackImport/grouping/sharedChannels";
 
 type DraftStages = Omit<SlackCircleProposalDraft, "version" | "request">;
 
@@ -59,6 +60,7 @@ export interface RunGroupingPipelineOptions<E, R> {
   readonly caps: GroupingCaps;
   readonly thresholds?: GroupingThresholds;
   readonly embeddings?: boolean;
+  readonly sharedChannelIds?: ReadonlyArray<string>;
 }
 
 export const runGroupingPipeline = Effect.fn("slackImport.grouping.pipeline")(function* <E, R>({
@@ -72,6 +74,7 @@ export const runGroupingPipeline = Effect.fn("slackImport.grouping.pipeline")(fu
   caps,
   thresholds = DEFAULT_GROUPING_THRESHOLDS,
   embeddings = true,
+  sharedChannelIds = [],
 }: RunGroupingPipelineOptions<E, R>) {
   const startedAt = yield* Clock.currentTimeMillis;
 
@@ -160,17 +163,22 @@ export const runGroupingPipeline = Effect.fn("slackImport.grouping.pipeline")(fu
     "slack_import.grouping.escalation_unanswered": escalated.length - escalation.answers.length,
   });
 
-  const result = assembleProposal({
-    featureSet,
-    graph,
-    circles,
-    seeds,
-    placements,
-    escalations: new Map(
-      Array.map(escalation.answers, (answer) => [answer.slackChannelId, answer] as const),
-    ),
-    caps,
-    thresholds,
+  const shared = sharedCandidates({ features: featureSet.features, sharedChannelIds });
+  const result = isolateSharedChannels({
+    result: assembleProposal({
+      featureSet,
+      graph,
+      circles,
+      seeds,
+      placements,
+      escalations: new Map(
+        Array.map(escalation.answers, (answer) => [answer.slackChannelId, answer] as const),
+      ),
+      caps: { ...caps, maxGroups: Math.max(caps.maxGroups - shared.length, 1) },
+      thresholds,
+    }),
+    features: featureSet.features,
+    shared,
   });
   const assembledAt = yield* Clock.currentTimeMillis;
   const costUsd = pipe(
@@ -189,6 +197,7 @@ export const runGroupingPipeline = Effect.fn("slackImport.grouping.pipeline")(fu
     "slack_import.grouping.folded": result.stats.folded,
     "slack_import.grouping.skipped": result.stats.skipped,
     "slack_import.grouping.probe_queued": result.stats.probeQueued,
+    "slack_import.grouping.shared": shared.length,
     ...Option.match(costUsd, {
       onNone: () => ({}),
       onSome: (cost) => ({ "slack_import.grouping.cost_usd": cost }),

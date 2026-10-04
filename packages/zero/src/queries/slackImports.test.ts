@@ -71,7 +71,7 @@ describe("slackImportQueries.current", () => {
         organizationId: REINTERSECT_ORG_ID,
         createdAt: new Date("2026-09-05T00:00:00Z"),
       });
-      yield* seedImport({
+      const elsewhere = yield* seedImport({
         organizationId: SANDBOX_ORG_ID,
         createdAt: new Date("2026-09-20T00:00:00Z"),
       });
@@ -83,7 +83,15 @@ describe("slackImportQueries.current", () => {
       });
       yield* db.slackImportChannel.createMany({
         data: [
-          { importId: current.id, slackChannelId: "C2", name: "beta", groupId: first.id },
+          {
+            importId: current.id,
+            slackChannelId: "C2",
+            name: "beta",
+            groupId: first.id,
+            sharedWithTeamIds: ["TPARTNER"],
+            reconnectAfterImport: true,
+            connectInvitePostedAt: new Date("2026-09-06T00:00:00Z"),
+          },
           { importId: current.id, slackChannelId: "C1", name: "alpha", groupId: first.id },
           {
             importId: current.id,
@@ -102,6 +110,13 @@ describe("slackImportQueries.current", () => {
           sizeBytes: 1024,
         },
       });
+      yield* db.slackImportSharedTeam.createMany({
+        data: [
+          { importId: current.id, slackTeamId: "TPARTNER", name: "Partner", iconUrl: null },
+          { importId: current.id, slackTeamId: "TAGENCY", name: null, iconUrl: null },
+          { importId: elsewhere.id, slackTeamId: "TOTHER", name: "Other", iconUrl: null },
+        ],
+      });
 
       const result = yield* runZQL(slackImportQueries.current.fn({ args: {}, ctx: austinContext }));
 
@@ -110,6 +125,22 @@ describe("slackImportQueries.current", () => {
       expect(result?.groups[0]?.channels.map(({ name }) => name)).toEqual(["alpha", "beta"]);
       expect(result?.channels.map(({ name }) => name)).toEqual(["alpha", "beta", "random"]);
       expect(result?.exportParts).toHaveLength(1);
+      expect(
+        result?.sharedTeams.map(({ slackTeamId, name, iconUrl }) => ({
+          slackTeamId,
+          name,
+          iconUrl,
+        })),
+      ).toStrictEqual([
+        { slackTeamId: "TAGENCY", name: null, iconUrl: null },
+        { slackTeamId: "TPARTNER", name: "Partner", iconUrl: null },
+      ]);
+      expect(result?.groups[0]?.channels[1]).toMatchObject({
+        name: "beta",
+        sharedWithTeamIds: ["TPARTNER"],
+        reconnectAfterImport: true,
+        connectInvitePostedAt: Date.parse("2026-09-06T00:00:00Z"),
+      });
 
       const ownerResult = yield* runZQL(
         slackImportQueries.current.fn({ args: {}, ctx: brunoContext }),

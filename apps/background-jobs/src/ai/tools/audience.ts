@@ -1,6 +1,6 @@
-import type { Option } from "effect";
 import type { ReintersectSearchSubject } from "#services/reintersectSearch/types";
-import { Context, Data, Effect } from "effect";
+import { Context, Data, Effect, Option } from "effect";
+import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 export type Audience = Data.TaggedEnum<{
@@ -21,6 +21,13 @@ export class ToolAudience extends Context.Reference<ToolAudience>()(
     defaultValue: (): Audience => Audience.Caller(),
   },
 ) {}
+
+export const sharedRepliesOnly = Effect.map(
+  Effect.all([ToolAudience, Effect.serviceOption(AgentConversationContext)]),
+  ([audience, conversation]) =>
+    Audience.$is("Circle")(audience) &&
+    Option.exists(conversation, ({ memory }) => memory.connectedCircle),
+);
 
 export const readableCircleWhere = (subject: ReintersectSearchSubject) =>
   Effect.map(

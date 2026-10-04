@@ -1,4 +1,4 @@
-import { useIsPhone } from "@reintersect/ui";
+import { useIsPhone } from "@reintersect/ui/isMobile";
 import { on } from "svelte/events";
 
 const HOVER_OPEN_MS = 700;

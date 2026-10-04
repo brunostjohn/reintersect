@@ -1,4 +1,5 @@
 import type { InviteToCallArgsSchema, RescheduleCallArgsSchema } from "@reintersect/zero/mutations";
+import type { CallMirror } from "./callMirror";
 import type { CallLinkSource, CallRecord, CallRsvpResponse } from "./callRecord";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
@@ -44,6 +45,7 @@ export class PostCallsState {
   readonly #inputs: () => PostCallsInputs;
   readonly #flag;
   readonly #query;
+  readonly #mirrorQuery;
   readonly #permissions;
   readonly #memberId: string;
   readonly #create;
@@ -67,6 +69,11 @@ export class PostCallsState {
       const { postId, teamId } = this.#inputs();
 
       return this.#flag.flagValue ? queries.calls.forPost({ postId, teamId }) : undefined;
+    });
+    this.#mirrorQuery = useZeroQuery(() => {
+      const { postId, teamId } = this.#inputs();
+
+      return this.#flag.flagValue ? queries.calls.mirrorsForPost({ postId, teamId }) : undefined;
     });
     this.#permissions = useCirclePermissions(() => ({ slug: this.#inputs().teamSlug }));
     this.#memberId = useAuthContext().memberId;
@@ -118,6 +125,10 @@ export class PostCallsState {
 
   readonly #liveCall = $derived(this.#calls.find(({ status }) => status === "live"));
 
+  readonly #mirrors = $derived.by((): readonly CallMirror[] => this.#mirrorQuery.current ?? []);
+
+  readonly #liveMirror = $derived(this.#mirrors.find(({ status }) => status === "live"));
+
   readonly #pendingInstant = $derived(
     this.#calls.find(({ status, scheduledFor }) => status === "scheduled" && scheduledFor === null),
   );
@@ -144,7 +155,7 @@ export class PostCallsState {
   }
 
   get ready() {
-    return this.#query.complete;
+    return this.#query.complete && this.#mirrorQuery.complete;
   }
 
   get failed() {
@@ -161,6 +172,14 @@ export class PostCallsState {
 
   get liveCall() {
     return this.#liveCall;
+  }
+
+  get mirrors() {
+    return this.#mirrors;
+  }
+
+  get liveMirror() {
+    return this.#liveMirror;
   }
 
   get nextScheduled() {
@@ -213,7 +232,7 @@ export class PostCallsState {
     call.createdById === this.#memberId || this.#permissions.hasRole(["owner", "admin"]);
 
   startInstant = async () => {
-    const ongoing = this.#liveCall ?? this.#pendingInstant;
+    const ongoing = this.#liveCall ?? this.#liveMirror ?? this.#pendingInstant;
 
     if (ongoing !== undefined) return ongoing.id;
     if (this.#calls.some(({ id }) => id === this.#instantCallId)) this.#instantCallId = createId();

@@ -11,6 +11,7 @@ import { Array, Match, Option, pipe, Record } from "effect";
 export const SLACK_WIZARD_STEPS = [
   "connect",
   "circles",
+  "partners",
   "people",
   "announce",
   "extras",
@@ -51,11 +52,24 @@ export const clampStep = (urlStep: Option.Option<SlackWizardStep>, rowStep: Slac
     Option.getOrElse(() => rowStep),
   );
 
-export const previousStep = (step: SlackWizardStep) =>
-  Array.get(SLACK_WIZARD_STEPS, stepIndex(step) - 1);
+const visitable = (partners: boolean) => (step: SlackWizardStep) => partners || step !== "partners";
+
+export const previousStep = (step: SlackWizardStep, partners: boolean) =>
+  Array.findLast(Array.take(SLACK_WIZARD_STEPS, stepIndex(step)), visitable(partners));
+
+export const nextStep = (step: SlackWizardStep, partners: boolean) =>
+  Array.findFirst(Array.drop(SLACK_WIZARD_STEPS, stepIndex(step) + 1), visitable(partners));
+
+const segmentStep = (step: SlackWizardStep) => (step === "partners" ? "circles" : step);
+
+export const wizardSegment = (step: SlackWizardStep) =>
+  Array.findFirst(SLACK_WIZARD_SEGMENTS, (segment) => segment.step === segmentStep(step));
 
 export const segmentPosition = (step: SlackWizardStep) =>
-  Math.min(stepIndex(step), SLACK_WIZARD_SEGMENTS.length - 1);
+  Option.getOrElse(
+    Array.findFirstIndex(SLACK_WIZARD_SEGMENTS, (segment) => segment.step === segmentStep(step)),
+    () => SLACK_WIZARD_SEGMENTS.length - 1,
+  );
 
 export const parseConnectFailure = (value: string | null) =>
   pipe(
@@ -78,10 +92,16 @@ const failedEarly = (row: SlackImportRow) =>
   (row.status === "failed" &&
     Array.some(EARLY_FAILED_STAGES, (stage) => stage === row.failedStage));
 
+export const circlesCreationFailed = ({
+  status,
+  failedStage,
+}: Pick<SlackImportRow, "status" | "failedStage">) =>
+  status === "failed" && failedStage === "circles";
+
 export const resumeStep = (row: SlackImportRow | null | undefined) => {
   if (!row) return "connect" as const;
 
-  return row.status === "failed" && row.failedStage === "circles"
+  return circlesCreationFailed(row) && row.wizardStep !== "partners"
     ? ("circles" as const)
     : row.wizardStep;
 };

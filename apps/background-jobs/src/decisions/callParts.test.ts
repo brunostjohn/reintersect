@@ -17,8 +17,9 @@ interface SegmentOptions {
   readonly seq: number;
   readonly startMs: number;
   readonly text?: string;
-  readonly kind?: "member" | "guest" | "agent";
+  readonly kind?: "member" | "guest" | "agent" | "external";
   readonly guestName?: string | null;
+  readonly workspaceName?: string | null;
 }
 
 const segment = ({
@@ -27,6 +28,7 @@ const segment = ({
   text = `segment ${seq}`,
   kind = "member",
   guestName = null,
+  workspaceName = null,
 }: SegmentOptions): DecisionCallSegment => ({
   id: `segment-${seq}`,
   seq,
@@ -37,6 +39,7 @@ const segment = ({
   participant: {
     kind,
     guestName,
+    actor: kind === "external" ? { externalWorkspaceName: workspaceName } : null,
     member:
       kind === "member"
         ? {
@@ -216,6 +219,30 @@ describe("selectDecisionCallParts", () => {
       },
     ]);
     expect(result.partial).toBe(false);
+  });
+
+  it("cites a person from a connected workspace as a named guest", () => {
+    const result = selectDecisionCallParts({
+      source,
+      segments: [
+        segment({
+          seq: 0,
+          startMs: 0,
+          text: "Thursday works for us.",
+          kind: "external",
+          guestName: "Aaron Boodman",
+          workspaceName: "Rocicorp",
+        }),
+      ],
+      cited: HashSet.empty(),
+    });
+
+    expect(result.parts).toHaveLength(1);
+    expect(result.parts[0]).toMatchObject({
+      author: "Aaron Boodman (Rocicorp)",
+      bot: false,
+      call: { participantId: "participant-external", speakerKind: "guest" },
+    });
   });
 
   it("keeps whole final segments from an oversized final turn without clipping", () => {

@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
   import type { JSONContent } from "@tiptap/core";
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
@@ -7,8 +8,7 @@
   interface StoryAuthor {
     readonly id: string;
     readonly name: string;
-    readonly isApp?: boolean;
-    readonly isAgent?: boolean;
+    readonly kind?: ActorIdentityKind;
     readonly href?: string;
   }
 
@@ -35,11 +35,11 @@
     name: "Ada Lovelace",
     href: "/people/member-ada",
   };
-  const APP: StoryAuthor = { id: "app-linear", name: "Linear sync", isApp: true };
+  const APP: StoryAuthor = { id: "app-linear", name: "Linear sync", kind: "app" };
   const AGENT: StoryAuthor = {
     id: "reintersect",
     name: m.common_labels_reintersect(),
-    isAgent: true,
+    kind: "agent",
   };
 </script>
 
@@ -53,8 +53,7 @@
       content={CONTENT}
       authorId={author.id}
       authorName={author.name}
-      authorIsApp={author.isApp}
-      authorIsAgent={author.isAgent}
+      authorKind={author.kind}
       authorHref={author.href}
       href="/circles/eng/conversation/post-1"
       circleHref="/circles/eng"

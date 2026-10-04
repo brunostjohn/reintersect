@@ -38,10 +38,17 @@ export interface MemoryLinkedRecord {
   readonly externalRef: string;
   readonly heading: string;
   readonly kind: string | null;
+  readonly publicContent: boolean;
+  readonly publicHeading: string;
   readonly site: string | null;
   readonly source: string | null;
   readonly url: string;
 }
+
+export const sharedLinkedRecord = (record: MemoryLinkedRecord): MemoryLinkedRecord =>
+  record.publicContent
+    ? record
+    : { ...record, about: null, excerpt: null, heading: record.publicHeading };
 
 export interface MemoryLinkedRecordText {
   readonly connectorResourceId: string;
@@ -168,6 +175,7 @@ const siteOf = (details: ExternalReferenceDetails) =>
 interface ReferenceOccurrence {
   readonly externalRef: string;
   readonly heading: (title: string) => string;
+  readonly publicHeading: string;
 }
 
 const occurrencesIn = (content: JSONContent): ReadonlyArray<ReferenceOccurrence> =>
@@ -181,17 +189,28 @@ const occurrencesIn = (content: JSONContent): ReadonlyArray<ReferenceOccurrence>
           : Option.some({
               externalRef: classified.link.externalRef,
               heading: () => externalReferenceText(attrs),
+              publicHeading: externalReferenceText(
+                attrs.provider === "reintersect" ? { ...attrs, title: null } : attrs,
+              ),
             });
       }),
       ...Array.filterMap(getLinkHrefs(content), (href) =>
-        Option.map(parseConnectorResourceUrl(href), ({ externalRef }) => ({
-          externalRef,
-          heading: (title: string) =>
-            Option.match(Option.fromNullable(parseExternalReferenceUrl(href)), {
-              onNone: () => `${title} (${href})`,
-              onSome: (attrs) => externalReferenceText({ ...attrs, title: title || null }),
+        Option.map(parseConnectorResourceUrl(href), ({ externalRef }) => {
+          const parsed = Option.fromNullable(parseExternalReferenceUrl(href));
+
+          return {
+            externalRef,
+            heading: (title: string) =>
+              Option.match(parsed, {
+                onNone: () => `${title} (${href})`,
+                onSome: (attrs) => externalReferenceText({ ...attrs, title: title || null }),
+              }),
+            publicHeading: Option.match(parsed, {
+              onNone: () => href,
+              onSome: (attrs) => externalReferenceText({ ...attrs, title: null }),
             }),
-        })),
+          };
+        }),
       ),
     ],
     (left, right) => left.externalRef === right.externalRef,
@@ -287,6 +306,7 @@ export const loadPostLinks = Effect.fn("memory.sourceLinks.loadPost")(function* 
           Array.map(pairs, ({ occurrence, record }): MemoryLinkedRecord => {
             const details = referenceDetailsOfRecord(record);
             const contentful = record.provider === "Granola" || record.provider === "Reintersect";
+            const publicContent = record.provider === "Web";
 
             return {
               about: contentful ? record.state : record.description || record.state,
@@ -295,6 +315,10 @@ export const loadPostLinks = Effect.fn("memory.sourceLinks.loadPost")(function* 
               externalRef: record.externalRef,
               heading: occurrence.heading(record.title),
               kind: Option.getOrNull(Option.map(details, kindOf)),
+              publicContent,
+              publicHeading: publicContent
+                ? occurrence.heading(record.title)
+                : occurrence.publicHeading,
               site: Option.getOrNull(Option.flatMapNullable(details, siteOf)),
               source: PROVIDER_SOURCES[record.provider],
               url: record.url,

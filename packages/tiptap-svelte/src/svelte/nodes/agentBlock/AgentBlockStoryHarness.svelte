@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
-  import { READ_ONLY_COMPACT_CONFIG } from "#svelte/editor/presets/presets.ts";
+  import { untrack } from "svelte";
+  import { READ_ONLY_COMPACT_CONFIG } from "#svelte/editor/presets/readOnlyConfigs.ts";
   import { setRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import MaybeStaticContent from "#svelte/staticRenderer/MaybeStaticContent.svelte";
   import AgentBlockStoryBody from "./AgentBlockStoryBody.svelte";
@@ -24,18 +23,6 @@
       Chat: AgentBlockStoryBody,
     });
   }
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "storybook",
-    context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
-    current: {},
-    destroyView: () => undefined,
-    materialize: () => ({
-      current: undefined,
-      details: { type: "complete" },
-      destroy: () => undefined,
-      updateTTL: () => undefined,
-    }),
-  });
 </script>
 
 <div

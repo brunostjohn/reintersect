@@ -80,6 +80,12 @@ const prepareE2eData = Effect.fn("devStack.prepareE2eData")(function* (
   });
   yield* runCommand({
     command: "pnpm",
+    args: ["--filter", "@reintersect/database", "db:objects:apply"],
+    cwd: runtime.cwd,
+    environment,
+  });
+  yield* runCommand({
+    command: "pnpm",
     args: ["--filter", "@reintersect/database", "exec", "prisma", "db", "seed"],
     cwd: runtime.cwd,
     environment,

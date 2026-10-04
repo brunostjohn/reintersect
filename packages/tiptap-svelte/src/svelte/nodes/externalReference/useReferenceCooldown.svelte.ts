@@ -1,5 +1,5 @@
 import { m } from "@reintersect/copy/messages";
-import { ExternalReferenceRateLimited } from "@reintersect/effect/schema";
+import { ExternalReferenceRateLimited } from "@reintersect/effect/schema/externalReferences";
 import { Schema } from "effect";
 import { useInterval, watch } from "runed";
 

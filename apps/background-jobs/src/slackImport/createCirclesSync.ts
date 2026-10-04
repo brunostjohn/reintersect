@@ -102,6 +102,7 @@ export const captureCreatedCircles = Effect.fn("slackImport.captureCreatedCircle
         .capture("circle_created", {
           target_circle_id: teamId,
           circle_visibility: visibility,
+          circle_external: false,
           source: "slack_import",
           $insert_id: `slack-import-circle-created-${teamId}`,
           $set_once: { first_circle_created_at: createdAt },

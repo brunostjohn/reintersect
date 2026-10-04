@@ -3,9 +3,12 @@
   import type { VideoSurfaceKind } from "#svelte/nodes/video/types.ts";
   import type { VideoMomentSlots } from "./VideoMomentLayer.svelte";
   import { VIDEO_MAX_HEIGHT, VIDEO_MAX_WIDTH, videoText } from "@reintersect/tiptap/isomorphic";
-  import { cn, IsPhone } from "@reintersect/ui";
+  import { IsPhone } from "@reintersect/ui/isMobile";
+  import { cn } from "@reintersect/ui/utils";
   import { loadMediaElements, VideoSurface } from "@reintersect/ui/video-player";
   import { onMount, untrack } from "svelte";
+  import { useContentHydration } from "#svelte/adapters/contentHydration.svelte.ts";
+  import { useContentMutations } from "#svelte/adapters/contentMutations.ts";
   import { useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
   import { useVideoMomentActions } from "#svelte/nodes/video/momentActions.ts";
   import { VideoPlayerController } from "#svelte/nodes/video/playerController.svelte.ts";
@@ -48,6 +51,8 @@
   const adapter = useVideoAdapter();
   const registry = useVideoPlayerRegistry();
   const momentActions = useVideoMomentActions();
+  const mutations = useContentMutations();
+  const hydration = useContentHydration();
   const viewport = new IsPhone();
   const controller = new VideoPlayerController();
   const asset = useVideoAsset({
@@ -62,7 +67,7 @@
 
   const processing = $derived(PROCESSING_PHASES.has(asset.phase));
   const posterUrl = $derived(asset.posterUrl ?? (processing ? processingPoster : null));
-  const phone = $derived(viewport.current);
+  const phone = $derived(hydration.current && viewport.current);
   const copyText = $derived(
     videoText({
       id: fileUploadId,
@@ -73,7 +78,10 @@
       aspectRatio,
     }),
   );
-  const moments = $derived(editable ? undefined : momentActions);
+  const moments = $derived(editable || !mutations.enabled ? undefined : momentActions);
+  const readOnlyMarkers = $derived(
+    !(editable || mutations.enabled) && adapter?.useMomentReactions !== undefined,
+  );
   const playSurface = $derived(surface ?? momentActions?.surface ?? "other");
 
   const initialStartAtMs = untrack(() => startAtMs);
@@ -180,7 +188,7 @@
   style:--video-max-h="{VIDEO_MAX_HEIGHT}px"
   {@attach register}
 >
-  {#if moments}
+  {#if moments || readOnlyMarkers}
     <VideoMomentLayer {fileUploadId} {title} {controller} {phone} actions={moments}>
       {#snippet children(slots)}
         {@render surfaceWith(slots)}

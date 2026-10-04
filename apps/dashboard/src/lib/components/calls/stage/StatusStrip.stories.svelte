@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
-  import { STORY_META } from "$lib/components/calls/stories/fixtures";
+  import { STORY_GUEST_META, STORY_META } from "$lib/components/calls/stories/fixtures";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import LogoWithText from "$lib/components/LogoWithText.svelte";
   import StatusStrip from "./StatusStrip.svelte";
@@ -10,6 +10,12 @@
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
   const PRESENCE = "Grace and 2 others are in";
   const LONG_TITLE = "Pricing page before the beta opens, plus the onboarding email sequence";
+  const TITLED_META = {
+    ...STORY_GUEST_META,
+    conversationTitle: "Northwind onboarding",
+    subtitle: STORY_GUEST_META.conversationTitle,
+  };
+  const LONG_TITLED_META = { ...TITLED_META, conversationTitle: LONG_TITLE };
 
   const { Story } = defineMeta({
     title: "Dashboard/Calls/Status strip",
@@ -83,6 +89,24 @@
   </CallStoryFrame>
 </Story>
 
+<Story asChild name="Three items with a call title">
+  <CallStoryFrame class="p-3">
+    <StatusStrip meta={TITLED_META} joinedAtMs={null} leading={wordmark} trailing={presence} />
+  </CallStoryFrame>
+</Story>
+
+<Story asChild name="Three items with a long call title">
+  <CallStoryFrame class="p-3">
+    <StatusStrip meta={LONG_TITLED_META} joinedAtMs={null} leading={wordmark} trailing={presence} />
+  </CallStoryFrame>
+</Story>
+
+<Story asChild name="Two items with a call title">
+  <CallStoryFrame class="p-3">
+    <StatusStrip meta={TITLED_META} joinedAtMs={null} trailing={presence} />
+  </CallStoryFrame>
+</Story>
+
 <Story asChild name="Phone in call" globals={PHONE}>
   <CallStoryFrame class="p-2">
     <StatusStrip meta={STORY_META} joinedAtMs={JOINED_AT_MS} />
@@ -107,5 +131,17 @@
 <Story asChild name="Phone three items" globals={PHONE}>
   <CallStoryFrame class="p-3">
     <StatusStrip meta={STORY_META} joinedAtMs={null} leading={wordmark} trailing={presence} />
+  </CallStoryFrame>
+</Story>
+
+<Story asChild name="Phone three items with a call title" globals={PHONE}>
+  <CallStoryFrame class="p-3">
+    <StatusStrip meta={TITLED_META} joinedAtMs={null} leading={wordmark} trailing={presence} />
+  </CallStoryFrame>
+</Story>
+
+<Story asChild name="Phone three items with a long call title" globals={PHONE}>
+  <CallStoryFrame class="p-3">
+    <StatusStrip meta={LONG_TITLED_META} joinedAtMs={null} leading={wordmark} trailing={presence} />
   </CallStoryFrame>
 </Story>

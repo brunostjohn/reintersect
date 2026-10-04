@@ -22,9 +22,15 @@
     select?: RecapStorySelection;
     pinnedTranscriptVersion?: number;
     onReply?: (node: JSONContent) => void;
+    readOnly?: boolean;
   }
 
-  const { select, pinnedTranscriptVersion, onReply = () => undefined }: Props = $props();
+  const {
+    select,
+    pinnedTranscriptVersion,
+    onReply = () => undefined,
+    readOnly = false,
+  }: Props = $props();
 
   const SETTLE_MS = 120;
 
@@ -82,7 +88,12 @@
       </RecapListViewport>
     {/if}
   </div>
-  <RecapSelectionToolbar root={frame} {clipOptions} {historicalTranscript} {onReply} />
+  <RecapSelectionToolbar
+    root={frame}
+    {clipOptions}
+    {historicalTranscript}
+    onReply={readOnly ? undefined : onReply}
+  />
 </Tooltip.Provider>
 
 <Toaster />

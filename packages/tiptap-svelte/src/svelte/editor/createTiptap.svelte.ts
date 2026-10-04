@@ -1,19 +1,19 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Attachment } from "svelte/attachments";
-import type { EditorDerivedRef } from "./editorDerived.svelte";
+import type { EditorDerivedRef } from "#svelte/editorState/editorDerived.svelte.ts";
 import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Editor, isAndroid, isiOS, resolveFocusPosition } from "@tiptap/core";
 import { getAllContexts, onDestroy } from "svelte";
+import { editorDerived } from "#svelte/editorState/editorDerived.svelte.ts";
+import { createEditorEventScheduler } from "#svelte/editorState/editorEventScheduler.ts";
+import { scrollCaretIntoView } from "#svelte/editorState/scrollCaretIntoView.ts";
 import {
   IMAGE_GALLERY_CONTEXT_KEY,
   ImageGallery,
 } from "#svelte/nodes/image/gallery/context.svelte.ts";
 import { isDocEmpty } from "./docStatus";
-import { editorDerived } from "./editorDerived.svelte";
-import { createEditorEventScheduler } from "./editorEventScheduler";
 import { getSvelteExtensions } from "./extensions";
-import { scrollCaretIntoView } from "./scrollCaretIntoView";
 import { createTiptapScrollTarget } from "./tiptapScrollTarget";
 
 const DEFAULT_PLACEHOLDER = m.common_forms_editor_placeholder();

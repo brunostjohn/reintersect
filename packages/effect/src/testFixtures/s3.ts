@@ -1,11 +1,18 @@
 import type { PutObjectCommandOutput } from "@aws-sdk/client-s3";
 import type {
+  CopyFileOptions,
   DeleteFilesOptions,
   GetFileOptions,
   ListKeysOptions,
   UploadFileOptions,
 } from "#services/s3/index";
-import type { DeletedS3File, S3TestService, SignedS3File, StoredS3File } from "./types";
+import type {
+  CopiedS3File,
+  DeletedS3File,
+  S3TestService,
+  SignedS3File,
+  StoredS3File,
+} from "./types";
 import { Array, Context, Effect, Layer, Option, pipe, Ref, Stream } from "effect";
 import { GetFileCause, S3Error } from "#errors/s3";
 import { S3Service } from "#services/index";
@@ -45,14 +52,17 @@ const getTestFile = Effect.fn("s3.getFile.test")(function* (
 const S3TestLive = Layer.effect(
   S3Test,
   Effect.gen(function* () {
+    const copiedFiles = yield* Ref.make<ReadonlyArray<CopiedS3File>>(Array.empty());
     const deletedFiles = yield* Ref.make<ReadonlyArray<DeletedS3File>>(Array.empty());
     const signedFiles = yield* Ref.make<ReadonlyArray<SignedS3File>>(Array.empty());
     const uploadedFiles = yield* Ref.make<ReadonlyArray<StoredS3File>>(Array.empty());
 
     return {
+      getCopiedFiles: Ref.get(copiedFiles),
       getDeletedFiles: Ref.get(deletedFiles),
       getSignedFiles: Ref.get(signedFiles),
       getUploadedFiles: Ref.get(uploadedFiles),
+      recordCopiedFile: (file) => appendToRef(copiedFiles, file),
       recordDeletedFile: (file) => appendToRef(deletedFiles, file),
       recordSignedFile: (file) => appendToRef(signedFiles, file),
       recordUploadedFile: (file) => appendToRef(uploadedFiles, file),
@@ -85,6 +95,9 @@ const S3ServiceTestLayer = Layer.effect(
       getAgentAttachment: (key) => Effect.succeed(`https://downloads.example.test/${key}`),
       readAgentAttachment: () => Effect.succeed(new Uint8Array()),
       readFile: () => Effect.succeed(new Uint8Array()),
+      copyFile: Effect.fn("s3.copyFile.test")(function* (options: CopyFileOptions) {
+        yield* test.recordCopiedFile(options);
+      }),
       deleteFile: Effect.fn("s3.deleteFile.test")(function* (
         key: string,
         bucket: "apollo" | "aphrodite" = "aphrodite",

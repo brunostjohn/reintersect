@@ -65,9 +65,10 @@ export {
 export const CallChatWireMessage = Schema.Struct({
   id: Schema.String,
   participantId: Schema.String,
-  kind: Schema.Literal("member", "guest", "agent"),
+  kind: Schema.Literal("member", "guest", "agent", "external"),
   memberId: Schema.NullOr(Schema.String),
   name: Schema.String,
+  workspaceName: Schema.optional(Schema.String),
   image: Schema.NullOr(Schema.String),
   imageTransformedAt: Schema.NullOr(Schema.Number),
   body: Schema.parseJson(JsonContentSchema),

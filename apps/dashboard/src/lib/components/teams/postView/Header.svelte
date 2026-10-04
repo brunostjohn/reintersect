@@ -1,7 +1,9 @@
 <script lang="ts">
+  import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { m } from "@reintersect/copy/messages";
   import { appStreamsPath, conversationPath } from "@reintersect/effect/schema";
   import { MaybeStaticContent, READ_ONLY_TITLE_CONFIG } from "@reintersect/tiptap-svelte";
@@ -14,10 +16,11 @@
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     teamSlug: string;
+    counterpart?: ConnectPeerIdentity;
     ref?: HTMLDivElement;
   }
 
-  let { post, teamSlug, ref = $bindable() }: Props = $props();
+  let { post, teamSlug, counterpart, ref = $bindable() }: Props = $props();
 
   const circleIntent = usePrefetchIntent();
   const appsIntent = useAppConversationPrefetchIntent(() =>
@@ -43,7 +46,23 @@
       <Breadcrumb.List class="flex-nowrap overflow-hidden lg:min-h-10 lg:items-center">
         <Breadcrumb.Item class="shrink-0">
           <Breadcrumb.Link href={`/circles/${teamSlug}`} {@attach circleIntent.attach}>
-            <p>{post.team?.emoji} {post.team?.name}</p>
+            {#if counterpart}
+              <span class="flex items-center gap-1.5">
+                <span class="flex shrink-0" aria-hidden="true">
+                  <ConnectPeerLogo
+                    id={counterpart.id}
+                    organizationId={counterpart.organizationId}
+                    name={counterpart.displayName}
+                    avatarUrl={counterpart.avatarUrl}
+                    class="size-4"
+                    fallbackClass="text-[7px]"
+                  />
+                </span>
+                {counterpart.displayName}
+              </span>
+            {:else}
+              <p>{post.team?.emoji} {post.team?.name}</p>
+            {/if}
           </Breadcrumb.Link>
         </Breadcrumb.Item>
         <Breadcrumb.Separator class="shrink-0" />

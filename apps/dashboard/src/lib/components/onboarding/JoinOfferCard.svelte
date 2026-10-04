@@ -4,6 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -14,7 +15,7 @@
   import { analytics } from "$lib/analytics";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
   import { DomainJoinRPCClient, eq } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { createLogoutMutation } from "$lib/logout";

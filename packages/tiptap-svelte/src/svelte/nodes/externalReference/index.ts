@@ -1,6 +1,8 @@
 export type * from "./types";
 export * from "./adapter";
+export { callReferenceHref } from "./callReference";
 export { type ConnectorResourceRow, connectorRecordOfRow } from "./connectorRow";
+export * from "./dataAdapter";
 export { default as ExternalReferenceNode } from "./ExternalReferenceNode.svelte";
 export * from "./extension";
 export { referenceNavigationDetails } from "./presentation";
@@ -30,6 +32,7 @@ export {
   type ReferenceImageLayout,
   type ReferenceImageSources,
   type ReferenceImageSourcesOptions,
+  type ReferenceImageUrls,
   referenceImageLayout,
   referenceImageSources,
 } from "./webImages";

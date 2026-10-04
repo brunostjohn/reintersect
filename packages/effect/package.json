@@ -92,6 +92,10 @@
       "types": "./src/utils/userDisplayName.ts",
       "default": "./src/utils/userDisplayName.ts"
     },
+    "./utils/hashSecret": {
+      "types": "./src/utils/hashSecret.ts",
+      "default": "./src/utils/hashSecret.ts"
+    },
     "./questionGrammar": {
       "types": "./src/utils/questionGrammar.ts",
       "default": "./src/utils/questionGrammar.ts"
@@ -139,6 +143,30 @@
     "./schema/replyPermalink": {
       "types": "./src/schema/replyPermalink.ts",
       "default": "./src/schema/replyPermalink.ts"
+    },
+    "./schema/connect": {
+      "types": "./src/schema/connect.ts",
+      "default": "./src/schema/connect.ts"
+    },
+    "./schema/connectView": {
+      "types": "./src/schema/connectView.ts",
+      "default": "./src/schema/connectView.ts"
+    },
+    "./schema/permalinkUrls": {
+      "types": "./src/schema/permalinkUrls.ts",
+      "default": "./src/schema/permalinkUrls.ts"
+    },
+    "./schema/connectorReferences": {
+      "types": "./src/schema/connectorReferences.ts",
+      "default": "./src/schema/connectorReferences.ts"
+    },
+    "./schema/connectorResourceProjection": {
+      "types": "./src/schema/connectorResourceProjection.ts",
+      "default": "./src/schema/connectorResourceProjection.ts"
+    },
+    "./schema/connectorResources": {
+      "types": "./src/schema/connectorResources.ts",
+      "default": "./src/schema/connectorResources.ts"
     },
     "./test": {
       "types": "./src/testFixtures/index.ts",
@@ -192,6 +220,8 @@
     "@effect/opentelemetry": "catalog:effect",
     "@effect/platform": "catalog:effect",
     "@effect/vitest": "catalog:effect",
+    "@emulators/core": "catalog:",
+    "@emulators/slack": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/sdk-node": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",

@@ -1,6 +1,7 @@
 import type {
   DayFile,
   ExportManifest,
+  ManifestChannel,
   SnapshotChannel,
   SnapshotPerson,
   ZipArchive,
@@ -16,6 +17,7 @@ import {
   type SlackExportUser,
   SlackExportUserSchema,
 } from "./schema.ts";
+import { looksShared, scanSharedTeams } from "./sharedChannels.ts";
 import { readWorkspaceFiles } from "./workspaceFiles.ts";
 
 const toSnapshotChannel = (channel: SlackExportChannel, isPrivate: boolean): SnapshotChannel => ({
@@ -141,16 +143,33 @@ export const readExportManifest = Effect.fn("slackExport.readManifest")(function
   });
 
   const people = Array.map(users, toSnapshotPerson);
+  const slackTeamIds = teamIdsByFrequency(people);
+  const dayFilesByFolder = groupDayFiles(layout.dayFiles);
+  const sharedTeamsByFolder = yield* scanSharedTeams({
+    archive,
+    dayFilesByFolder,
+    exportTeamId: Array.head(slackTeamIds),
+  });
+
+  const toManifestChannel = (channel: SlackExportChannel, isPrivate: boolean): ManifestChannel => {
+    const sharedWithTeamIds = sharedTeamsByFolder.get(channel.name) ?? [];
+
+    return {
+      ...toSnapshotChannel(channel, isPrivate),
+      sharedWithTeamIds,
+      looksShared: looksShared(channel.name, sharedWithTeamIds),
+    };
+  };
 
   return {
     channels: [
-      ...Array.map(channels, (channel) => toSnapshotChannel(channel, false)),
-      ...Array.map(groups, (channel) => toSnapshotChannel(channel, true)),
+      ...Array.map(channels, (channel) => toManifestChannel(channel, false)),
+      ...Array.map(groups, (channel) => toManifestChannel(channel, true)),
     ],
     people,
-    slackTeamIds: teamIdsByFrequency(people),
+    slackTeamIds,
     newestDate: newestDateOf(layout.dayFiles),
-    dayFilesByFolder: groupDayFiles(layout.dayFiles),
+    dayFilesByFolder,
     ...directMessages,
     ...workspaceFiles,
     dmDayFilesById: groupDayFiles(layout.dmDayFiles),

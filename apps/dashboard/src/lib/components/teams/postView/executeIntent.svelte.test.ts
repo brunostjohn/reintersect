@@ -58,6 +58,9 @@ vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ userId: USER_ID }),
 }));
 vi.mock("$lib/hooks/useExecutePost.svelte", () => ({ useExecutePost: () => execute }));
+vi.mock("$lib/components/connect/circleWritable.svelte", () => ({
+  useCircleWritable: () => ({ current: true }),
+}));
 vi.mock("$lib/preferences", () => ({
   useAgentNoun: () => ({ lower: "agent", lowerPlural: "agents", titlePlural: "Agents" }),
 }));

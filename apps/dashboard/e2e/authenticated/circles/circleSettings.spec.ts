@@ -14,7 +14,7 @@ test.describe("Circle settings routes", () => {
     await adminPage.goto(circle.url, { waitUntil: "load" });
     await adminPage.getByRole("button", { name: "More circle actions" }).click();
     await expect(adminPage.getByRole("menuitem", { name: "Add members" })).toBeVisible();
-    await adminPage.getByRole("menuitem", { name: "Edit circle" }).click();
+    await adminPage.getByRole("menuitem", { name: "Circle settings" }).click();
     await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}`);
 
     const circleSettingsNavigation = adminPage.getByRole("navigation", {

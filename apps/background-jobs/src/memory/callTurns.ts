@@ -1,6 +1,7 @@
 import type { CallSegment, MemoryCall } from "#memory/callSelect";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { formatCallTimestamp, groupTranscriptSegments } from "@reintersect/calls";
+import { externalSpeakerName } from "@reintersect/effect/calls";
 import {
   neutralizeSystemMetadataSentinel,
   profileName,
@@ -49,6 +50,14 @@ export const timelineOrigin = (call: CallTimeline) =>
     Option.getOrElse(() => (call.startedAt ?? call.createdAt).getTime()),
   );
 
+const speakerName = ({ kind, guestName, actor }: MemoryCall["participants"][number]) => {
+  const name = guestName?.trim() || UNNAMED_GUEST;
+
+  return kind === "external"
+    ? externalSpeakerName({ name, workspaceName: actor?.externalWorkspaceName ?? null })
+    : name;
+};
+
 export const callSpeakers = (call: MemoryCall, spokeIds: HashSet.HashSet<string>) => {
   const present = call.participants.filter(
     ({ firstJoinedAt, id }) => firstJoinedAt !== null || HashSet.has(spokeIds, id),
@@ -75,12 +84,12 @@ export const callSpeakers = (call: MemoryCall, spokeIds: HashSet.HashSet<string>
   );
   const guests = pipe(
     present,
-    Array.filter(({ kind }) => kind === "guest"),
+    Array.filter(({ kind }) => kind === "guest" || kind === "external"),
     Array.map(
       (participant, index): CallSpeaker => ({
         participantId: participant.id,
         handle: `g${index + 1}`,
-        name: participant.guestName?.trim() || UNNAMED_GUEST,
+        name: speakerName(participant),
         memberId: null,
         timeZone: undefined,
       }),

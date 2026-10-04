@@ -2,8 +2,9 @@
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import type { ReferenceEditAction, ReferenceFallback } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn, mergeProps, useIsPhone } from "@reintersect/ui";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
   import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
+  import { cn, mergeProps } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { useExternalReferenceAdapter } from "./adapter";
   import Preview from "./Preview.svelte";

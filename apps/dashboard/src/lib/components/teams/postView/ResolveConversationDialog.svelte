@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, ResponsiveDialog, useIsPhone } from "@reintersect/ui";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { useStartPostDecision } from "$lib/hooks";
 
   interface Props {
@@ -16,6 +17,7 @@
 
   const startDecision = useStartPostDecision();
   const isPhone = useIsPhone();
+  const circleWritable = useCircleWritable();
 
   let submitting = $state(false);
 
@@ -27,7 +29,7 @@
   });
 
   const handleResolve = async () => {
-    if (submitting) return;
+    if (submitting || !circleWritable.current) return;
 
     submitting = true;
     const resolutionNote = getDocStatus(tiptap.editor.state.doc).ready
@@ -50,7 +52,10 @@
   };
 </script>
 
-<ResponsiveDialog.Root bind:open drawerRepositionInputs={false}>
+<ResponsiveDialog.Root
+  bind:open={() => open && circleWritable.current, (next) => (open = next)}
+  drawerRepositionInputs={false}
+>
   <ResponsiveDialog.Content
     dialogHideClose
     dialogOnOpenAutoFocus={(event) => {

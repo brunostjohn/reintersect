@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { jsonSchema, tool } from "ai";
 import { Array, Effect, Predicate, pipe, type Scope } from "effect";
 import {
+  CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
   FullReintersectToolkit,
   MEMORY_EXTRAS_TOOL_NAMES,
   MEMORY_TOOL_NAMES,
@@ -23,6 +24,7 @@ interface AssembleOptions {
   readonly kind: BuildHarnessToolsetOptions["kind"];
   readonly purpose: BuildHarnessToolsetOptions["purpose"];
   readonly flags: boolean;
+  readonly connectedCircle?: boolean;
 }
 
 const connectorTool = tool({
@@ -31,7 +33,7 @@ const connectorTool = tool({
   execute: () => "ok",
 });
 
-const assemble = ({ kind, purpose, flags }: AssembleOptions) =>
+const assemble = ({ kind, purpose, flags, connectedCircle = false }: AssembleOptions) =>
   buildHarnessToolset({
     kind,
     purpose,
@@ -47,7 +49,7 @@ const assemble = ({ kind, purpose, flags }: AssembleOptions) =>
       privateConversation: flags,
       sessions: { personal: {} as never, workspace: {} as never },
     },
-    memory: {} as never,
+    memory: { connectedCircle } as never,
     coding: { conversationId: "conversation-1" },
   }) as Effect.Effect<Toolset, never, Scope.Scope>;
 
@@ -107,6 +109,22 @@ describe("buildHarnessToolset", () => {
         expect(namesOf(off)).not.toContain(name);
         expect(namesOf(on)).toContain(name);
       }
+    }),
+  );
+
+  it.scoped("withholds memory writes in a circle shared with another workspace or Slack", () =>
+    Effect.gen(function* () {
+      const tools = yield* assemble({
+        kind: "claudeCode",
+        purpose: "chat",
+        flags: true,
+        connectedCircle: true,
+      });
+
+      for (const name of CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES) {
+        expect(namesOf(tools)).not.toContain(name);
+      }
+      expect(namesOf(tools)).toContain("SearchMemories");
     }),
   );
 

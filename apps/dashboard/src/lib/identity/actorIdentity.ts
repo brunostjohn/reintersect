@@ -5,9 +5,12 @@ import type {
   AgentIdentity,
   AppAvatar,
   AppIdentity,
+  ExternalAvatar,
+  ExternalIdentity,
   ImportedIdentity,
   MemberIdentity,
 } from "./types";
+import { externalAuthorSubtitle } from "@reintersect/connect-svelte/externalAuthor";
 import { m } from "@reintersect/copy/messages";
 import {
   ActorAvatar,
@@ -27,6 +30,9 @@ export type {
   AgentIdentity,
   AppAvatar,
   AppIdentity,
+  ExternalAvatar,
+  ExternalIdentity,
+  ExternalPeerKind,
   ImportedIdentity,
   MemberIdentity,
 } from "./types";
@@ -132,6 +138,42 @@ const agentIdentity = (source: ActorSource): AgentIdentity => ({
   href: undefined,
 });
 
+const INITIALS_AVATAR: ExternalAvatar = { kind: "initials" };
+
+const externalAvatar = (avatar: Option.Option<ActorAvatar>) =>
+  Option.match(avatar, {
+    onNone: () => INITIALS_AVATAR,
+    onSome: ActorAvatar.$match({
+      StorageKey: ({ key }): ExternalAvatar =>
+        pipe(
+          Option.fromNullable(wrapApollo(key)),
+          Option.match({
+            onNone: () => INITIALS_AVATAR,
+            onSome: (url) => ({ kind: "image", url }),
+          }),
+        ),
+      Url: ({ url }): ExternalAvatar => ({ kind: "image", url }),
+      Toolkit: () => INITIALS_AVATAR,
+    }),
+  });
+
+const externalIdentity = (source: ActorSource): ExternalIdentity => {
+  const resolved = resolveActorIdentity(source);
+  const origin = Option.getOrNull(resolved.external);
+
+  return {
+    kind: "external",
+    id: source.id,
+    name: resolved.name,
+    subtitle: pipe(resolved.external, Option.map(externalAuthorSubtitle), Option.getOrNull),
+    avatarId: source.id,
+    avatar: externalAvatar(resolved.avatar),
+    workspaceName: origin?.workspaceName ?? null,
+    peerKind: origin?.peerKind ?? null,
+    href: undefined,
+  };
+};
+
 export const actorIdentity = (
   actor: ActorSource | null | undefined,
   { fallbackId, teamSlug }: ActorIdentityOptions,
@@ -143,7 +185,8 @@ export const actorIdentity = (
         (source.kind === "member" && source.member != null) ||
         (source.kind === "app" && source.appStream != null) ||
         source.kind === "imported" ||
-        source.kind === "agent",
+        source.kind === "agent" ||
+        source.kind === "external",
     ),
     Option.match({
       onNone: () => unloadedMember(fallbackId),
@@ -153,6 +196,7 @@ export const actorIdentity = (
           Match.when("app", (): ActorIdentity => appIdentity(source, teamSlug)),
           Match.when("imported", (): ActorIdentity => importedIdentity(source)),
           Match.when("agent", (): ActorIdentity => agentIdentity(source)),
+          Match.when("external", (): ActorIdentity => externalIdentity(source)),
           Match.exhaustive,
         ),
     }),
@@ -163,13 +207,14 @@ export const isOwnedBy = (
   memberId: string | null | undefined,
 ) => authorId != null && memberId != null && authorId === memberId;
 
-export const appAvatarUrl = (
-  avatar: AppAvatar,
+export const actorAvatarUrl = (
+  avatar: AppAvatar | ExternalAvatar,
   toolkitLogoUrl: (slug: string) => string | undefined,
 ) =>
   Match.value(avatar).pipe(
     Match.when({ kind: "image" }, ({ url }): string | undefined => url),
     Match.when({ kind: "toolkit" }, ({ slug }) => toolkitLogoUrl(slug)),
     Match.when({ kind: "glyph" }, () => undefined),
+    Match.when({ kind: "initials" }, () => undefined),
     Match.exhaustive,
   );

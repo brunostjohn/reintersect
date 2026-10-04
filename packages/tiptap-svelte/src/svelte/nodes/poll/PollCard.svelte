@@ -5,9 +5,12 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import { m } from "@reintersect/copy/messages";
-  import { cn, FacehashAvatar, syncShimmerPhase } from "@reintersect/ui";
+  import { syncShimmerPhase } from "@reintersect/ui/attachments";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
+  import { cn } from "@reintersect/ui/utils";
   import { cubicOut } from "svelte/easing";
   import { fade } from "svelte/transition";
+  import { useContentHydration } from "#svelte/adapters/contentHydration.svelte.ts";
   import { deadlineLabel } from "./deadline";
   import { reveal } from "./reveal";
   import {
@@ -40,6 +43,8 @@
     settings,
     notice,
   }: Props = $props();
+
+  const hydration = useContentHydration();
 
   let panel = $state<"responses" | "settings">();
   let choices = $state<HTMLFieldSetElement>();
@@ -139,8 +144,10 @@
         {attrs.allowMultiple ? m.editor_poll_multiple_hint() : m.editor_poll_selection_hint()}
         {#if attrs.closesAt}
           <span aria-hidden="true">·</span>
-          <span class="tabular-nums"
-            >{m.editor_poll_closes({ date: deadlineLabel(attrs.closesAt) })}</span
+          <time class="tabular-nums" datetime={new Date(attrs.closesAt).toISOString()}
+            >{m.editor_poll_closes({
+              date: deadlineLabel(attrs.closesAt, hydration.current),
+            })}</time
           >
         {/if}
       {/if}

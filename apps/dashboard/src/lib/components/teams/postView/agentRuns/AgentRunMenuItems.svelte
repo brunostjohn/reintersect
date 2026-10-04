@@ -19,6 +19,7 @@
   import { analytics } from "$lib/analytics";
   import { useModelProviderGate } from "$lib/components/agents/hooks";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
@@ -43,6 +44,7 @@
   const z = useZero();
   const executePost = useExecutePost();
   const replyComposer = useReplyComposerTarget();
+  const circleWritable = useCircleWritable();
   const providerGate = useModelProviderGate(() => ({
     requiredProvider: run.modelProvider,
     lockedAgent: run.conversationType,
@@ -141,7 +143,7 @@
     </DropdownContextMenu.Item>
   {/if}
 
-  {#if terminal && agentAvailable && !providerGate.blocked}
+  {#if terminal && agentAvailable && circleWritable.current && !providerGate.blocked}
     <DropdownContextMenu.Item
       closeOnSelect
       disabled={runAgainModel === undefined}

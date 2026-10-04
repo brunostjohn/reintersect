@@ -1,33 +1,41 @@
-import type { ReintersectReferenceDetails } from "@reintersect/effect/schema";
+import type { ReintersectReferenceDetails } from "@reintersect/effect/schema/externalReferences";
 import type { JSONContent } from "@tiptap/core";
-import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema";
+import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
+import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
 import { parseReintersectReferenceLocation } from "@reintersect/effect/schema/externalReferences";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
-import { queries } from "@reintersect/zero";
-import { useZeroQuery } from "@reintersect/zero-svelte";
+import { callAnchorOfLink } from "./callReference.ts";
+import { useReferenceDataAdapter } from "./dataAdapter";
+
+const referenceStatusOf = (query: ReactiveQuery<unknown> | undefined) => {
+  if (query === undefined || query.status === "notFound") return "private";
+  if (query.status === "error") return "error";
+  if (query.current !== undefined) return "ready";
+
+  return "loading";
+};
 
 export const useReintersectReference = (
   reintersect: () => Pick<ReintersectReferenceDetails, "kind" | "identifier" | "url"> | undefined,
 ) => {
+  const data = useReferenceDataAdapter();
   const details = $derived(reintersect());
   const kind = $derived(details?.kind ?? "post");
   const id = $derived(details?.identifier ?? "");
   const location = $derived(details ? parseReintersectReferenceLocation(details.url) : undefined);
   const decisionPostId = $derived(location?.kind === "decision" ? location.postId : undefined);
 
-  const postQuery = useZeroQuery(() =>
-    details && kind === "post" ? queries.posts.reference({ postId: id }) : undefined,
+  const postQuery = data?.useReintersectPost?.(() =>
+    details && kind === "post" ? { postId: id } : undefined,
   );
-  const decisionQuery = useZeroQuery(() =>
-    kind === "decision" && decisionPostId
-      ? queries.decisions.byId({ decisionId: id, postId: decisionPostId })
-      : undefined,
+  const decisionQuery = data?.useReintersectDecision?.(() =>
+    kind === "decision" && decisionPostId ? { decisionId: id, postId: decisionPostId } : undefined,
   );
-  const agentQuery = useZeroQuery(() =>
-    details && kind === "agent" ? queries.ai.conversation({ id }) : undefined,
+  const agentQuery = data?.useReintersectConversation?.(() =>
+    details && kind === "agent" ? { conversationId: id } : undefined,
   );
-  const callQuery = useZeroQuery(() =>
-    details && kind === "call" ? queries.calls.reference({ callId: id }) : undefined,
+  const callQuery = data?.useReintersectCall?.(() =>
+    details && kind === "call" ? { callId: id, anchor: callAnchorOfLink(details.url) } : undefined,
   );
   const kindQueries = {
     post: postQuery,
@@ -37,32 +45,29 @@ export const useReintersectReference = (
   };
 
   const status = $derived.by(() => {
-    const query = kindQueries[kind];
-    if (query.error) return "error";
-    if (!details || query.notFound || (kind === "decision" && !decisionPostId)) return "private";
-    if (query.current) return "ready";
+    if (!details || (kind === "decision" && !decisionPostId)) return "private";
 
-    return "loading";
+    return referenceStatusOf(kindQueries[kind]);
   });
   const noun = $derived(REINTERSECT_REFERENCE_LABELS[kind].toLowerCase());
   const title = $derived.by(() => {
     if (status !== "ready") return undefined;
 
-    const post = postQuery.current;
+    const post = postQuery?.current;
     if (post)
       return proseText(post.title as JSONContent).trim() || REINTERSECT_REFERENCE_LABELS.post;
 
-    const decision = decisionQuery.current;
+    const decision = decisionQuery?.current;
     if (decision) return decision.titleText.trim() || undefined;
 
-    const conversation = agentQuery.current;
+    const conversation = agentQuery?.current;
     if (conversation) return conversation.title ?? REINTERSECT_REFERENCE_LABELS.agent;
 
-    const call = callQuery.current;
+    const call = callQuery?.current;
     if (call)
       return (
         call.title?.trim() ||
-        proseText(call.post?.title as JSONContent | undefined).trim() ||
+        proseText(call.postTitle as JSONContent | undefined).trim() ||
         REINTERSECT_REFERENCE_LABELS.call
       );
 
@@ -86,16 +91,16 @@ export const useReintersectReference = (
       return title;
     },
     get post() {
-      return postQuery.current;
+      return postQuery?.current;
     },
     get decision() {
-      return decisionQuery.current;
+      return decisionQuery?.current;
     },
     get conversation() {
-      return agentQuery.current;
+      return agentQuery?.current;
     },
     get call() {
-      return callQuery.current;
+      return callQuery?.current;
     },
   };
 };

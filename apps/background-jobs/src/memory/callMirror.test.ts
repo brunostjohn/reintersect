@@ -702,6 +702,43 @@ describe("mirrorCallMemory", () => {
   );
 
   it.effect(
+    "keeps a promise heard from a person who joined from a connected workspace",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedFirstCall();
+        yield* runMirror(1);
+        yield* seedLaterCall;
+        yield* db.callParticipant.update({
+          where: { id: participantId(LATER_CALL_ID, "guest") },
+          data: {
+            kind: "external",
+            identity: "external:memory-call-mirror-ana-actor",
+            guestEmail: null,
+          },
+        });
+        yield* runMirror(1, LATER_CALL_ID);
+
+        const promise = (yield* circleRows).find(({ text }) => text === THEIR_PROMISE);
+        const kept = yield* capturedEvents("counterpart_promise_kept");
+
+        expect(promise).toMatchObject({
+          scopeKind: "circle",
+          keptAt: new Date(LATER_CALL_STARTED_AT.getTime() + 4000),
+        });
+        expect(promise?.provenance.at(-1)).toMatchObject({
+          callId: LATER_CALL_ID,
+          callSegmentSeq: 2,
+          authorMemberId: null,
+          quote: "We sent the staging credentials to the circle yesterday.",
+        });
+        expect(kept).toHaveLength(1);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves a kept promise alone when its own call is summarised again",
     () =>
       Effect.gen(function* () {

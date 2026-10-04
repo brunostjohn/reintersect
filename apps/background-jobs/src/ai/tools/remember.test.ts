@@ -75,6 +75,7 @@ const makeStubs = ({
   accessRepository = vi.fn(() => Effect.die(new Error("no github"))),
   added = [{ id: "memory-1" }],
   circles = CIRCLES,
+  connectedCircle = false,
   conversationId = CONVERSATION_ID,
   privateConversation = true,
   sensitiveValues = [] as ReadonlyArray<string>,
@@ -82,6 +83,7 @@ const makeStubs = ({
   accessRepository?: ReturnType<typeof vi.fn>;
   added?: ReadonlyArray<{ readonly id: string }>;
   circles?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  connectedCircle?: boolean;
   conversationId?: string | null;
   privateConversation?: boolean;
   sensitiveValues?: ReadonlyArray<string>;
@@ -133,6 +135,7 @@ const makeStubs = ({
           attributionMemberId,
           record: turnRecord,
           sensitiveValues,
+          connectedCircle,
           codingEnabled: true,
           repositories: [],
         },
@@ -192,6 +195,25 @@ describe("Remember", () => {
 
       expect(sentinel.guidance).toBe(MEMORY_POLICY_GUIDANCE.sentinel);
       expect(secret.guidance).toBe(MEMORY_POLICY_GUIDANCE.secretValue);
+      expect(record).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("writes nothing in a conversation shared with a connected circle", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({
+        connectedCircle: true,
+        privateConversation: false,
+      });
+
+      const refused = yield* RememberLive({
+        text: "Our walk-away is 18% off list.",
+        kind: "knowledge",
+        scope: "circle",
+        circleId: "circle-1",
+      }).pipe(Effect.flip, Effect.provide(layer));
+
+      expect(refused.guidance).toBe(MEMORY_POLICY_GUIDANCE.connectedCircleWrite);
       expect(record).not.toHaveBeenCalled();
     }),
   );

@@ -11,6 +11,7 @@ export const threadAuthorLabel = (reply: CircleAgentThreadReply) =>
     Match.when("app", () => `${reply.authorName} (app)`),
     Match.when("member", () => reply.authorName),
     Match.when("imported", () => reply.authorName),
+    Match.when("external", () => reply.authorName),
     Match.exhaustive,
   );
 

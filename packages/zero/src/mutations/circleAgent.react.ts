@@ -4,7 +4,11 @@ import { CIRCLE_AGENT_ACTOR_ID, Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { findLockedAccessiblePost, findLockedCommentPost } from "#mutations/lockedEntities";
+import {
+  assertCircleWritable,
+  findLockedAccessiblePost,
+  findLockedCommentPost,
+} from "#mutations/lockedEntities";
 
 interface AgentReactionOptions {
   readonly id: string;
@@ -27,7 +31,9 @@ const reactToPost = Effect.fn("circleAgent.react.post")(function* ({
 
   if (replayed !== undefined) return false;
 
-  yield* findLockedAccessiblePost({ postId: targetId, ctx });
+  const post = yield* findLockedAccessiblePost({ postId: targetId, ctx });
+
+  yield* assertCircleWritable(post.teamId);
 
   const duplicate = yield* tx.run(
     builder.teamMessageBoardPostReaction
@@ -68,7 +74,9 @@ const reactToReply = Effect.fn("circleAgent.react.reply")(function* ({
 
   if (replayed !== undefined) return false;
 
-  yield* findLockedCommentPost({ commentId: targetId, ctx });
+  const { post } = yield* findLockedCommentPost({ commentId: targetId, ctx });
+
+  yield* assertCircleWritable(post.teamId);
 
   const duplicate = yield* tx.run(
     builder.teamMessageBoardPostCommentReaction

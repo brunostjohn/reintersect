@@ -2,6 +2,8 @@
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import AppChip from "@reintersect/connect-svelte/components/AppChip";
+  import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { m } from "@reintersect/copy/messages";
   import { decisionSummaryDocument } from "@reintersect/decisions";
   import { conversationPath } from "@reintersect/effect/schema";
@@ -14,6 +16,7 @@
     setRichContentInteractive,
     takeBlocksWithinHeight,
   } from "@reintersect/tiptap-svelte";
+  import { FEED_CARD_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
   import {
     Badge,
     cn,
@@ -24,11 +27,12 @@
   } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
-  import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import CallsCountChip from "$lib/components/calls/CallsCountChip.svelte";
   import LiveCallPill from "$lib/components/calls/LiveCallPill.svelte";
   import ScheduleCallDialog from "$lib/components/calls/ScheduleCallDialog.svelte";
-  import { ActorAvatar, AppChip, IdentityName } from "$lib/components/identity";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
+  import { ActorAvatar, IdentityName } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
@@ -101,6 +105,8 @@
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   const interactive = useRowInteractive(() => contentContainer);
+  const circleConnection = useCircleConnection(() => post.teamId);
+  provideCircleWritable(() => circleConnection.writable);
   const entryIntent = usePrefetchIntent();
   usePostPrefetch(() => ({
     active: interactive.ready || entryIntent.active,
@@ -198,7 +204,7 @@
             class="size-9 sm:size-10"
           />
           <div class="flex min-w-0 flex-col gap-1">
-            <p class="tracking-tigher truncate text-sm leading-none sm:text-base">
+            <p class="truncate text-sm leading-none tracking-tighter sm:text-base">
               {#if author.kind === "app"}
                 <span class="inline-flex items-center gap-1.5">{author.name}<AppChip /></span>
               {:else}
@@ -207,7 +213,14 @@
                 />
               {/if}
             </p>
-            {#if author.subtitle}
+            {#if author.kind === "external" && author.workspaceName !== null}
+              <ExternalAuthorSubtitle
+                workspaceName={author.workspaceName}
+                peerKind={author.peerKind}
+                variant="subtitle"
+                class="tracking-tighter"
+              />
+            {:else if author.subtitle}
               <p class="text-xs leading-none tracking-tighter text-muted-foreground">
                 {author.subtitle}
               </p>

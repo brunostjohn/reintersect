@@ -1,5 +1,8 @@
+export type * from "./types";
+export * from "./actorImage";
 export * from "./Component.svelte";
 export * from "./cards";
+export * from "./dataAdapter";
 export * from "./displayLabel";
 export * from "./extension";
 export { default as InteractiveMention } from "./InteractiveMention.svelte";

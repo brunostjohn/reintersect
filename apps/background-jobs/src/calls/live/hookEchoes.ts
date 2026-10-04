@@ -1,7 +1,9 @@
+import type { CallParticipantKind } from "@reintersect/database/generatedClient";
 import type { CallEcho, ListenerCall, RoomSession } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { GUEST_FALLBACK_NAME } from "@reintersect/effect/calls";
 import { Array, Effect, HashSet, Option, pipe, Ref } from "effect";
+import { EXTERNAL_EMAIL_ACTOR_SELECT, externalActorEmail } from "#calls/externalEmails";
 import { LIVE_HOOK_TIMEOUT } from "./constants";
 import { bestEffort, memberIdentitiesOf, publishEcho } from "./fanout";
 import { CallLiveHooks } from "./hooks";
@@ -26,15 +28,17 @@ export const shareHookEchoes = Effect.fn("calls.live.shareHookEchoes")(function*
   );
 }, bestEffort("Could not share a live echo"));
 
-interface LoadGuestOptions {
+export const isGreetedKind = (kind: CallParticipantKind) => kind === "guest" || kind === "external";
+
+interface LoadGreetedOptions {
   readonly callId: string;
   readonly identity: string;
 }
 
-const loadGuest = Effect.fn("calls.live.loadGuest")(function* ({
+const loadGreeted = Effect.fn("calls.live.loadGreeted")(function* ({
   callId,
   identity,
-}: LoadGuestOptions) {
+}: LoadGreetedOptions) {
   const db = yield* PrismaService;
 
   const row = yield* db.callParticipant.findUnique({
@@ -45,12 +49,13 @@ const loadGuest = Effect.fn("calls.live.loadGuest")(function* ({
       guestName: true,
       guestEmail: true,
       invite: { select: { email: true } },
+      actor: { select: EXTERNAL_EMAIL_ACTOR_SELECT },
     },
   });
 
   return pipe(
     Option.fromNullable(row),
-    Option.filter(({ kind }) => kind === "guest"),
+    Option.filter(({ kind }) => isGreetedKind(kind)),
   );
 });
 
@@ -75,17 +80,19 @@ export const makeGuestGreeter = Effect.fn("calls.live.guestGreeter")(function* (
 
     if (!first) return;
 
-    const guest = yield* loadGuest({ callId: call.callId, identity });
+    const guest = yield* loadGreeted({ callId: call.callId, identity });
 
     if (Option.isNone(guest)) return;
 
+    const { actor, guestEmail, guestName, invite } = guest.value;
+    const externalEmail = yield* externalActorEmail(actor);
     const echo = yield* hooks
       .onGuestJoined({
         call,
         identity,
         participantId: guest.value.id,
-        name: guest.value.guestName ?? GUEST_FALLBACK_NAME,
-        email: guest.value.guestEmail ?? guest.value.invite?.email ?? null,
+        name: guestName ?? GUEST_FALLBACK_NAME,
+        email: guestEmail ?? invite?.email ?? Option.getOrNull(externalEmail),
       })
       .pipe(
         Effect.timeout(LIVE_HOOK_TIMEOUT),

@@ -7,7 +7,7 @@ import { mrkdwnToBlocks } from "./mrkdwn.ts";
 import { blocksPlainText } from "./nodes.ts";
 import { hasUnsupportedRichText, richTextToBlocks } from "./richText.ts";
 
-export { shortcodeToUnicode } from "./emoji.ts";
+export { shortcodeToUnicode, unicodeToShortcode } from "./emoji.ts";
 export { convertReactions } from "./reactions.ts";
 
 const plainTextFallback = (plainText: string): ConvertedMessage => {

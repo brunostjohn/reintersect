@@ -43,7 +43,7 @@ import {
   welcomeParticipant,
 } from "./fanout";
 import { callsLiveEnabled } from "./flag";
-import { makeGuestGreeter } from "./hookEchoes";
+import { isGreetedKind, makeGuestGreeter } from "./hookEchoes";
 import { holdLease } from "./lease";
 import { abandonListenSession, finishListening, redispatchListener } from "./listenerExit";
 import { loadListenerCall, loadTrackParticipant } from "./listenerLoad";
@@ -262,7 +262,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
                 }),
               ),
               bestEffort("Could not welcome a participant"),
-              Effect.zipRight(Effect.when(greet(identity), () => kind === "guest")),
+              Effect.zipRight(Effect.when(greet(identity), () => isGreetedKind(kind))),
               Effect.forkScoped,
             ),
           ),
@@ -290,7 +290,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
     }),
   );
   yield* session.remoteIdentities.pipe(
-    Effect.map(Array.filter(({ kind }) => kind === "guest")),
+    Effect.map(Array.filter(({ kind }) => isGreetedKind(kind))),
     Effect.flatMap((present) =>
       Effect.forEach(present, ({ identity }) => greet(identity), { discard: true }),
     ),

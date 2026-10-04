@@ -17,6 +17,18 @@ GlobalFonts.registerFromPath(join(__dirname, "AppleColorEmoji.ttf"), "AppleColor
 
 const EMOJI_FONT = "175px AppleColorEmoji";
 
+const EMOJI_COLOUR_MAPS_PATH = join(
+  __dirname,
+  "..",
+  "..",
+  "..",
+  "packages",
+  "ui",
+  "src",
+  "lib",
+  "emojiColourMaps.json",
+);
+
 const processOneEmoji = async (emojiText: string): Promise<Option.Option<EmojiColourMap>> => {
   const canvas = createCanvas(EMOJI_COLOUR_SAMPLE_SIZE, EMOJI_COLOUR_SAMPLE_SIZE);
   const ctx = canvas.getContext("2d");
@@ -80,5 +92,5 @@ export const generateEmojiColourMaps = async () => {
 
   const emojiMaps = Object.fromEntries(Array.getSomes(entries));
 
-  await writeFile(join(__dirname, "emojiMaps.json"), JSON.stringify(emojiMaps));
+  await writeFile(EMOJI_COLOUR_MAPS_PATH, JSON.stringify(emojiMaps));
 };

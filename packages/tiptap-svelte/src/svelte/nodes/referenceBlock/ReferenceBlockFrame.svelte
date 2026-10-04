@@ -2,7 +2,7 @@
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     REFERENCE_BLOCK_FRAME_CLASS,
     REFERENCE_BLOCK_SELECTED_CLASS,

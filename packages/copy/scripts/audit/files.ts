@@ -52,12 +52,20 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
     "**/*.json",
   ]),
   scanRoot("packages/recap-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
+  scanRoot("packages/connect-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
   scanRoot("apps/shared/src", ["**/*Fixture.ts"]),
 ];
 
 export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/dashboard/vite.config.ts",
   "apps/background-jobs/src/notifications/pollClosed.ts",
+  "apps/background-jobs/src/notifications/connectConversionReminder.ts",
+  "apps/background-jobs/src/notifications/connectCallContent.ts",
+  "apps/background-jobs/src/notifications/connectCallStarted.ts",
+  "apps/background-jobs/src/notifications/connectCallSummaryReady.ts",
+  "apps/backend/src/connect/slackCommandReplies.ts",
+  "apps/backend/src/slackImport/partnerInvites.ts",
+  "apps/background-jobs/src/connect/slack/resolutionMessage.ts",
 ];
 
 export const isScanned = (root: ScanRoot, relative: string) =>

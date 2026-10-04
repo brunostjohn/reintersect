@@ -1,31 +1,31 @@
 <script lang="ts">
   import type { QuoteCallSummarySource } from "@reintersect/tiptap/isomorphic";
+  import type { CitationDataAdapter } from "#svelte/marks/provenance/types.ts";
   import type { QuoteChromeProps } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { quoteSourceHash } from "@reintersect/tiptap/isomorphic";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
+  import { untrack } from "svelte";
   import { callSummaryQuoteDrifted } from "./callSummaryDrift";
   import QuoteCallSummaryFrame from "./QuoteCallSummaryFrame.svelte";
 
   interface Props extends QuoteChromeProps {
     source: QuoteCallSummarySource;
+    useCallSummarySource: NonNullable<CitationDataAdapter["useCallSummarySource"]>;
     lines: ReadonlyArray<string>;
   }
 
-  const { source, lines, ...chrome }: Props = $props();
+  const { source, useCallSummarySource, lines, ...chrome }: Props = $props();
 
-  const call = useZeroQuery(() => queries.calls.reference({ callId: source.id }));
+  const call = untrack(() => useCallSummarySource)(() => source);
 
-  const title = $derived(call.current?.title?.trim() || undefined);
   const drifted = $derived(
     callSummaryQuoteDrifted({ summary: call.current?.summary, target: source.target, lines }),
   );
+  const href = $derived(call.current?.href ?? undefined);
 </script>
 
 <QuoteCallSummaryFrame
-  {title}
-  href={quoteSourceHash(source)}
+  title={call.current?.title}
+  {href}
   note={drifted ? m.editor_quote_call_summary_updated() : null}
   {...chrome}
 />

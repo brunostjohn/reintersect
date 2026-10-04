@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ActorIdentity } from "$lib/identity/types";
   import { m } from "@reintersect/copy/messages";
   import { circlePath, conversationPath, personPath, replyPath } from "@reintersect/effect/schema";
   import {
@@ -14,7 +15,7 @@
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
-  import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
+  import { actorAvatarUrl, actorIdentity } from "$lib/identity/actorIdentity";
   import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
   import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
@@ -28,8 +29,7 @@
     authorName?: string;
     authorImageUrl: string | undefined;
     authorImageSrcset: string | undefined;
-    authorIsApp: boolean;
-    authorIsAgent: boolean;
+    authorKind: ActorIdentity["kind"];
   }
 
   interface Props {
@@ -64,10 +64,9 @@
   );
   const authorName = $derived(author?.name);
   const authorImageUrl = $derived.by(() => {
-    if (author?.kind === "member") return wrapApollo(author.user?.image);
-    if (author?.kind === "app") return appAvatarUrl(author.avatar, toolkitLogoUrl);
-    if (author?.kind === "imported") return appAvatarUrl(author.avatar, toolkitLogoUrl);
-    return undefined;
+    if (author === null || author.kind === "agent") return undefined;
+    if (author.kind === "member") return wrapApollo(author.user?.image);
+    return actorAvatarUrl(author.avatar, toolkitLogoUrl);
   });
   const authorImageSrcset = $derived(
     author?.kind === "member"
@@ -183,13 +182,12 @@
       authorName={sourceComment.authorName}
       authorImageUrl={sourceComment.authorImageUrl}
       authorImageSrcset={sourceComment.authorImageSrcset}
-      authorIsApp={sourceComment.authorIsApp}
-      authorIsAgent={sourceComment.authorIsAgent}
+      authorKind={sourceComment.authorKind}
       {href}
       {circleHref}
-      authorHref={sourceComment.authorIsApp || sourceComment.authorIsAgent
-        ? undefined
-        : personPath({ personId: sourceComment.authorId })}
+      authorHref={sourceComment.authorKind === "member"
+        ? personPath({ personId: sourceComment.authorId })
+        : undefined}
     />
   {:else if post?.team?.slug}
     <PostMentionCard
@@ -197,7 +195,7 @@
       {authorName}
       {authorImageUrl}
       {authorImageSrcset}
-      authorIsApp={author?.kind === "app"}
+      authorKind={author?.kind}
       circleName={circleLabel}
       circleEmoji={post.team.emoji}
       createdAt={post.createdAt}

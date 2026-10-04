@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallApiError, createGuestCallApi, createMemberCallApi } from "./callApi";
+import { createGuestCallApi, createMemberCallApi } from "./callApi";
+import { CallApiError } from "./callApiCodec";
 
 vi.mock("$lib/constants", () => ({ API_URL: "https://api.test" }));
 
@@ -29,6 +30,8 @@ vi.mock("$lib/effect", async () => {
 });
 
 const fetchMock = vi.fn<typeof fetch>();
+
+const GUEST = { name: "Priya", email: "priya@northwind.test" };
 
 const CHAT_DOC = {
   type: "doc",
@@ -521,11 +524,11 @@ describe("createGuestCallApi", () => {
     });
   });
 
-  it("never loads live state for a guest room", async () => {
-    await expect(
-      createGuestCallApi({ shareToken: "share" }).roomApi("p1.secret").loadLive(),
-    ).resolves.toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+  it("offers a guest room neither live state nor nudges", () => {
+    const room = createGuestCallApi({ shareToken: "share" }).roomApi("p1.secret");
+
+    expect(room.loadLive).toBeUndefined();
+    expect(room.nudge).toBeUndefined();
   });
 
   it("maps an invalid link to its reason", async () => {
@@ -534,5 +537,39 @@ describe("createGuestCallApi", () => {
     await expect(
       failureOf(createGuestCallApi({ shareToken: "share" }).linkInfo()),
     ).resolves.toEqual({ kind: "linkInvalid", reason: "rotated" });
+  });
+
+  it("reads a refused entry as a dead link", async () => {
+    respond(404, { _tag: "CallLinkInvalidError", reason: "ended" });
+
+    await expect(
+      failureOf(createGuestCallApi({ shareToken: "share" }).enter(GUEST)),
+    ).resolves.toEqual({ kind: "linkInvalid", reason: "ended" });
+  });
+
+  it("reads a join refused because the call closed as a dead link, never unavailable", async () => {
+    respond(401, { _tag: "CallGuestUnauthorizedError", reason: "ended" });
+
+    await expect(
+      failureOf(createGuestCallApi({ shareToken: "share" }).join("p1.secret")),
+    ).resolves.toEqual({ kind: "linkInvalid", reason: "ended" });
+  });
+
+  it("keeps any other refused credential unauthorized", async () => {
+    respond(401, { _tag: "CallGuestUnauthorizedError", reason: "expired" });
+
+    await expect(
+      failureOf(createGuestCallApi({ shareToken: "share" }).join("p1.secret")),
+    ).resolves.toEqual({ kind: "unauthorized", reason: "expired" });
+  });
+
+  it("reads guest chat refused because the call closed as a dead link", async () => {
+    respond(401, { _tag: "CallGuestUnauthorizedError", reason: "ended" });
+
+    await expect(
+      failureOf(
+        createGuestCallApi({ shareToken: "share" }).roomApi("p1.secret").sendChat(CHAT_DOC),
+      ),
+    ).resolves.toEqual({ kind: "linkInvalid", reason: "ended" });
   });
 });

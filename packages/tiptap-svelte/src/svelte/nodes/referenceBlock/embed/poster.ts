@@ -1,13 +1,14 @@
 import type { WebReferenceDetails } from "@reintersect/effect/schema";
-import type { ReferenceImagePictureSource } from "#svelte/nodes/externalReference/webImages.ts";
-import type { VideoEmbedTarget } from "./types";
+import type {
+  ReferenceImagePictureSource,
+  ReferenceImageUrls,
+} from "#svelte/nodes/externalReference/webImages.ts";
+import type { EmbedMediaUrls, ScreenStudioMediaOptions, VideoEmbedTarget } from "./types";
 import { Array, Match, Option } from "effect";
 import { SvelteSet } from "svelte/reactivity";
 import { referenceImageSources } from "#svelte/nodes/externalReference/webImages.ts";
 import { API_URL } from "#svelte/nodes/utils.ts";
 import { EMBED_PORTRAIT_MAX_HEIGHT } from "./frame";
-
-export type ScreenStudioMedia = "video" | "poster";
 
 export interface EmbedPosterImage {
   readonly src: string;
@@ -27,6 +28,14 @@ interface EmbedPosterOptions {
   readonly target: VideoEmbedTarget;
   readonly details: WebReferenceDetails | undefined;
   readonly aspect: number;
+  readonly linkImage: ReferenceImageUrls["linkImage"] | undefined;
+  readonly screenStudioMedia: EmbedMediaUrls["screenStudio"] | undefined;
+}
+
+interface CrawledPosterOptions {
+  readonly details: WebReferenceDetails | undefined;
+  readonly sizes: string;
+  readonly linkImage: ReferenceImageUrls["linkImage"] | undefined;
 }
 
 const LANDSCAPE_POSTER_SIZES = "(max-width: 639px) calc(100vw - 32px), 720px";
@@ -46,7 +55,7 @@ const LETTERBOXED_CONTENT_ASPECT = 16 / 9;
 
 const failedPosterSrcs = new SvelteSet<string>();
 
-export const screenStudioMediaUrl = (id: string, media: ScreenStudioMedia) =>
+export const screenStudioMediaUrl = ({ id, media }: ScreenStudioMediaOptions) =>
   `${API_URL}/link/embed/screen-studio/${encodeURIComponent(id)}/${media}`;
 
 const plainPoster = (
@@ -72,12 +81,14 @@ const letterboxScale = (aspect: number) =>
     ),
   );
 
-const crawledPoster = (details: WebReferenceDetails | undefined, sizes: string) =>
+const crawledPoster = ({ details, sizes, linkImage }: CrawledPosterOptions) =>
   Option.fromNullable(details).pipe(
     Option.filter(({ crawlStatus }) => crawlStatus === "ready"),
     Option.flatMap(({ image, webPageId }) =>
-      Option.map(Option.fromNullable(image), (present) =>
-        referenceImageSources({ webPageId, image: present, layout: "hero" }),
+      Option.map(
+        Option.all([Option.fromNullable(image), Option.fromNullable(linkImage)]),
+        ([present, resolve]) =>
+          referenceImageSources({ webPageId, image: present, layout: "hero", linkImage: resolve }),
       ),
     ),
     Option.map(({ sources, src, srcset }) => ({
@@ -91,7 +102,7 @@ const crawledPoster = (details: WebReferenceDetails | undefined, sizes: string) 
     Option.toArray,
   );
 
-const providerPosters = (target: VideoEmbedTarget, aspect: number) =>
+const providerPosters = ({ target, aspect, screenStudioMedia }: EmbedPosterOptions) =>
   Match.value(target).pipe(
     Match.tagsExhaustive({
       youtube: ({ id, shape }) =>
@@ -107,15 +118,21 @@ const providerPosters = (target: VideoEmbedTarget, aspect: number) =>
           }),
         ),
       loom: ({ id }) => [plainPoster(`https://cdn.loom.com/sessions/thumbnails/${id}-00001.jpg`)],
-      screenStudio: ({ id }) => [plainPoster(screenStudioMediaUrl(id, "poster"))],
+      screenStudio: ({ id }) =>
+        Option.toArray(
+          Option.map(Option.fromNullable(screenStudioMedia?.({ id, media: "poster" })), (src) =>
+            plainPoster(src),
+          ),
+        ),
     }),
   );
 
-export const embedPosterImages = ({ target, details, aspect }: EmbedPosterOptions) => {
+export const embedPosterImages = (options: EmbedPosterOptions) => {
+  const { details, aspect, linkImage } = options;
   const sizes =
     aspect < 1 ? `${Math.ceil(EMBED_PORTRAIT_MAX_HEIGHT * aspect)}px` : LANDSCAPE_POSTER_SIZES;
 
-  return Array.appendAll(crawledPoster(details, sizes), providerPosters(target, aspect));
+  return Array.appendAll(crawledPoster({ details, sizes, linkImage }), providerPosters(options));
 };
 
 export const firstLivePoster = (images: ReadonlyArray<EmbedPosterImage>) =>

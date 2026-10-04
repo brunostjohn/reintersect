@@ -29,6 +29,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/mutations` | Client optimistic mutators and server overrides. |
 | `src/circleAgent` | The Reintersect trigger for circle conversations: the trigger function, the flag check, and turn scheduling. |
 | `src/slackImport` | The Slack import's request side: OAuth, export parts, options, invites, claims, retries, and the shared job options. See [Slack import](#slack-import). |
+| `src/connect` | Reintersect Connect: connection lifecycle, invites, read-only links, the public viewer, Slack install and events ingress, conversion. See [Connect](#connect). |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
 ## Scripts
@@ -70,6 +71,66 @@ Validation that never touches Zero can instead use the `PRISMA_ONLY_TRANSACTION`
 Better Auth uses its default verified-email account linking, so Google and email OTP can sign in to the same user. New Google users pass the same waitlist, invitation, and claimed-domain gate as email OTP. Google ID-token sign-in is disabled so account creation always runs through the gated OAuth callbacks. The browser callback is `/auth/google/complete` on the dashboard.
 
 Register a Google Web application client for the deployed dev backend with redirect URI `https://dev.api-internal.corp.reintersect.com/auth/callback/google`, and a separate production client with `https://api.reintersect.com/auth/callback/google`. This server-side flow does not need Google Authorized JavaScript origins. Local stacks proxy through the deployed dev backend; Infisical `dev` (local), Infisical `staging`, and the deployed dev backend must use the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Infisical `dev` and `staging` also share a dedicated `GOOGLE_OAUTH_PROXY_SECRET`, which is bound to the staging Railway Backend service. A local or `APP_STAGE=dev` backend refuses to boot without that secret. The proxy plugin is given `currentURL` from `backendUrl` because Better Auth sees the raw Bun request, whose URL is `http://` plus the Host header behind Portless and the Railway edge; without it the proxy would advertise an unreachable plain-HTTP callback and the deployed dev backend would proxy to itself. Production Google sign-in is direct and does not use the proxy.
+
+## Connect
+
+`src/connect/` owns the backend half of [Reintersect Connect](/architecture/connect). The worker
+delivers and applies; this app creates connections, admits peers, and serves the session-free
+surfaces.
+
+| Module | Role |
+| --- | --- |
+| `rpc.ts`, `handlers.ts` | `ConnectRPC` at `/rpc/connect` (`PaidRpcMiddleware`) and its handlers, plus `ConnectInviteApiLive` |
+| `access.ts`, `flag.ts` | `requireConnectAccess` (the `connect` flag), `assertCircleAdmin` (an enabled owner or admin membership of the circle), `loadConnectionForAdmin(connectionId)` (the caller's own peer row, then that check) and `loadHostConnectionForAdmin`; `connectEnabled` reads the `connect` PostHog flag |
+| `peers.ts`, `invite.ts`, `join.ts`, `backfill.ts`, `zeroTransaction.ts` | Host connection creation, invites, joining as a Reintersect peer (the mirrored circle is created with `teamServerMutators.create` inside the same Prisma transaction), backfill rows, disconnect and retry |
+| `deliveries.ts` | `cancelPendingDeliveries`, which cancels a peer's pending incoming rows on a disconnect or when a paused Slack peer is replaced |
+| `rateLimit.ts`, `serviceUnavailable.ts` | `consumeConnectBudget`, the one token-bucket check behind every Connect budget (429 `RateLimitError` when exhausted, 503 when the store fails), and `serviceUnavailable`, which logs the failing tag and answers 503 |
+| `link.ts`, `avatar.ts`, `avatarApi.ts` | Read-only link keys (`readOnlyUrl` on the share app's `shareUrl` origin, `verifyReadOnlyKey`) and rotation; the public avatar endpoint |
+| `viewApi.ts`, `viewContext.ts`, `viewCircle.ts`, `viewPeople.ts`, `viewSummary.ts`, `workspace.ts` | `ConnectViewApiLive`, the link check and budgets (`loadViewContext`, `rejectInvalidViewKey`), the circle, its people and the shared author and summary shapes |
+| `view.ts`, `viewIndex.ts`, `viewActivity.ts`, `viewReplies.ts`, `viewThreadWindow.ts`, `viewThreadRows.ts`, `viewWindow.ts` | The conversation header, the index and reply pages with their head, cursor and `around` windows |
+| `viewVisibility.ts`, `viewDocument.ts` | What the viewer may show (`visiblePostsWhere`, `VISIBLE_REPLY_WHERE`, `visibleReplyWhere`, `visibleThreadWhere`) and the `ViewerDocumentScope` it sanitizes every document with (`loadViewDocumentScope({ context, documents })`, including visible quoted videos and the viewer URL rewrite for shared Reintersect references) |
+| `viewResources.ts`, `viewNodes.ts` | `loadViewResources`, the per-page `resources` side table built from the nodes the sanitized documents keep, and `viewFileIds` for the rows |
+| `viewFiles.ts`, `viewFileResources.ts` | `loadVisibleFiles` (uploaded, host workspace, on a visible post or reply that references it) and the `files` and `videos` records with keyed URLs and signed Mux tokens |
+| `viewMentions.ts`, `viewReferences.ts`, `viewCustomEmoji.ts`, `viewDecisions.ts`, `viewReactions.ts`, `viewSlack.ts`, `viewPaths.ts` | The `mentions`, `quotes`, `references`, `customEmoji`, `decisions`, `textReactions` and `slack` records, whole-item reaction counts, and viewer paths (`viewPath`: the conversation path, or the `?reply=<id>#reply-<id>` reply permalink) |
+| `viewAsset.ts` | The session-free `GET /connect/asset/:connectionId/:key/:fileId` (variants, inline file, `?download=1`); its HMAC keys and backend-relative paths live in `@reintersect/effect/utils` (`connectLink.ts`) |
+| `viewStart.ts` | `startViewConversion`, the viewer's `POST .../start`: a 24-hour invite for conversion, 20 per key per hour |
+| `conversionSource.ts`, `conversionChoice.ts` | The [conversion transition](/architecture/connect#conversion-transition): `conversionTransitionFor` turns a joining invite's `conversionSourcePeerId` (written by `startViewConversion`) into `convertedFromPeerId` and a 30-day `transitionEndsAt` while that Slack peer is still live; `chooseConversionPath` backs `ChooseConversionPath`, lets the converted workspace's owners and admins end either the Slack peer (`converted`) or their own copy (`stayed_in_slack`) in one transaction, and schedules `connect-conversion-slack-notice` after a switch |
+| `viewOpened.ts` | `recordViewOpened`, the viewer's `POST .../opened` beacon: the only `connect_view_opened` capture, on its own per-link budget |
+| `viewCalls.ts`, `viewCallPeople.ts`, `viewCallRefs.ts`, `viewCallRecap.ts` | Calls in the viewer: `loadViewCalls` (the `calls` resources from host calls and host mirrors, with people, `detached`, `joinUrl` and `recapPath`), `loadViewPostCallIds` (the header's `callIds`), `findViewCallRefs` (a host call, origin call or host mirror id to its call, for the document scope and the beacon), and `loadViewCallRecap` behind `GET .../conversations/:postId/calls/:callId` |
+| `slackOAuth.ts`, `slackInstallSession.ts`, `slackChannels.ts`, `slackCopy.ts`, `slackLifecycle.ts`, `slackPublicApi.ts` | Slack app install, channel picker, channel notices (names escaped with `escapeMrkdwn`), uninstall and disconnect (`finalizeSlackPeerDisconnect` also strips the join link from the channel's open call cards through the worker's `retireOpenCallCards`); `assertNoActiveSlackPeer` in `slackLifecycle.ts` guards both install steps |
+| `slackEvents.ts`, `slackEventsApi.ts` | Events API ingress: signature check, dedupe on `event_id`, delivery rows in one transaction, and the payload stored only for events in a connected channel |
+| `inviteClaim.ts`, `inviteClaimApi.ts`, `conversion.ts` | The invite claim cookie and joining a newly created workspace to its invite |
+
+Every Connect HTTP group (`ConnectInvite`, `ConnectInviteClaim`, `ConnectView`,
+`ConnectSlackPublic`, `ConnectSlackEvents`, `ConnectAvatar`) is declared in `src/api.ts`, never in
+`src/connect/`: `ClientApi` is imported by the dashboard, and `src/api.client-safe.test.ts` fails
+when `api.ts` value-imports a `connect/` module other than `connect/rpc.ts`, the `services/` barrel,
+`@reintersect/database` or `@reintersect/effect/services`. The `*Live` handler layers are provided
+in `src/index.ts`. `ConnectSlackEvents` and `ConnectAvatar` are left out of `ClientApi` because
+only Slack calls them.
+
+Outside `src/connect/`:
+
+- `src/auth/waitlist.ts` lets a request carrying a usable invite claim cookie past the waitlist
+  (`hasConnectInviteClaim`), and `routes/workspace.ts` calls `joinConvertedWorkspace` after
+  `createWorkspace`.
+- `src/billing/connectLapse.ts` (`scheduleConnectSubscriptionLifecycle`) runs from the Better Auth
+  subscription hooks and schedules `connect-pause-organization` when the workspace has no billable
+  subscription, `connect-resume-organization` when it has one.
+- `src/slackImport/reconnect.ts` (`reconnectImportedCircles`) makes each imported circle with a Slack
+  Connect channel flagged `reconnectAfterImport` external and creates its host connection in the
+  same transaction. It is idempotent and runs from `confirmSlackImportPartners`.
+- `src/slackImport/partners.ts` (`confirmSlackImportPartners`, the `ConfirmSlackImportPartners`
+  RPC) records the import's Partners step: which shared channels alone in a new circle keep
+  Connect, then the reconnect and the move to `people`.
+- `src/slackImport/partnerInvites.ts` (`postPartnerInvites`) posts the
+  `connect_import_partner_invite_message` copy with a reused or fresh join link into each partner
+  channel from the Announce step, once per channel (`connectInvitePostedAt`). The file is listed in
+  the copy audit's `REFERENCE_ONLY_FILES`.
+- `src/slackImport/slackPost.ts` (`postToSlackChannel`) posts one message with the import's user
+  token and maps Slack's refusals to the announce outcomes (`not_in_channel`, `is_archived`,
+  `restricted`, `failed`); the announcement and the partner invites share it.
+- The `post` and `comment` server overrides are described below.
 
 ## Connections RPC
 
@@ -841,6 +902,55 @@ items exist only where the listener ran with `callsLive`. See
 `withCallInfrastructureErrors` maps Prisma failures to `DbError` (502) and `LiveKitError` to
 `ServiceUnavailable` (503) without exposing the SDK message.
 
+### Connected calls
+
+A call in a connected circle lives in the workspace that started it; another Reintersect workspace
+in the connection holds a `ConnectCallMirror` of it (see
+[Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles)). Its
+members join and chat through six more endpoints in the same `Calls` group (`PaidMiddleware`),
+keyed by the mirror id, handled in `src/routes/calls/connected*.ts`:
+
+| Endpoint | Route | Returns |
+| --- | --- | --- |
+| `joinConnectedCall` | `POST /calls/connected/:mirrorId/join` | `{url, token, identity, roomName, participantId}` (`CallNotJoinableError`, `AnotherCallLiveError`, `CallsConfigurationError`) |
+| `connectedToConnectedCall` | `POST /calls/connected/:mirrorId/connected` with `{participantSid}` | `{}` |
+| `endConnectedCall` | `POST /calls/connected/:mirrorId/end` | `{status: "ended"}` |
+| `listConnectedCallChat` | `GET /calls/connected/:mirrorId/chat?after=` | `{messages}`, empty unless the call is live |
+| `postConnectedCallChat` | `POST /calls/connected/:mirrorId/chat` | chat message (`CallChatMessageInvalidError`, `CallChatClosedError`) |
+| `toggleConnectedCallChatReaction` | `POST /calls/connected/:mirrorId/chat/:messageId/reactions` with `{emoji}` | `[{emoji, count, identities}]` (`CallChatMessageNotFoundError`, `CallChatReactionInvalidError`, `CallChatClosedError`) |
+
+Each starts with `loadConnectedCall` (`connectedAccess.ts`): the mirror in the caller's workspace
+(`CallNotFoundError`, 404), the caller an active, enabled member of its circle
+(`CallAccessDeniedError`, 403, `notMember`), the caller's peer and the origin peer `active` or
+`paused` and both circles writable (`ConnectCircleReadOnlyError`, 409), the mirror's replica live and its call object
+not retracted, and the origin call still in the origin peer's circle (404 otherwise). The routes
+then act on the origin `Call` row; nothing reads `loadCallForMember`, so the member routes stay
+scoped to the caller's own workspace.
+
+- `joinConnectedCall` (`joinCallAsPeer` in `connectedJoin.ts`) upserts the caller's external actor
+  on the origin side (`resolveExternalActor` from `@reintersect/background-jobs/services`, in its
+  own transaction), mints a token with `mintExternalJoin` (identity `external:<actorId>`, name
+  `Name · Workspace`, attribute `kind: "external"`, no `canUpdateOwnMetadata`, the member join
+  rules), ensures the room, marks a scheduled call live with an `external` starter, ensures the
+  participant (`CallAccessDeniedError`, `notAllowed`, when `isLiveExternalForCall` refuses), schedules
+  the listener for a live call, and captures `call_joined` with `participant_kind: "external"` and
+  `target_connection_id`.
+- `connectedToConnectedCall` (`confirmPeerConnection` in `connectedConnection.ts`) confirms the
+  session through the member route's `confirmRoomConnection` under the external identity, and does
+  nothing when the caller has no external actor yet.
+- The chat routes and `endConnectedCall` also need the caller's participant row
+  (`loadConnectedParticipant`, `CallAccessDeniedError` `notAllowed` without one). `listChatAsPeer`
+  answers an empty list unless the call is live; `sendAsPeer` refuses a body with quote nodes
+  (`CallChatMessageInvalidError`, `quote`) and captures `call_chat_message_sent`, and
+  `reactAsPeer` captures `call_chat_reacted`, both with `participant_kind: "external"`.
+  `endCallAsPeer` (`connectedEnd.ts`) ends the call only when the caller is the last present
+  member or external (`CALL_CIRCLE_SIDE_KINDS`), with `endedByActorId`; otherwise
+  `CallAccessDeniedError` (`notAllowed`).
+
+The LiveKit webhook (`webhookDispatch.ts`) accepts an `external:` identity as a starter only when
+`isLiveExternalForCall` holds, and `ensureParticipant` applies the same check to every session it
+opens.
+
 ### Guest flow (`CallGuest`, no middleware)
 
 1. `GET /call-guest/link/:shareToken` returns the call status, `scheduledFor`, the call's own
@@ -858,7 +968,11 @@ items exist only where the listener ran with `callsLive`. See
    `CallGuestNameInvalidError { reason: "taken" }`), creates or reuses the guest participant and returns a credential `<participantId>.<secret>`. Only the
    secret's SHA-256 is stored.
 3. Later requests send `Authorization: Bearer <credential>`; `authenticateGuestRequest` verifies it
-   with `authenticateGuest`. `GET /call-guest/state` reports `scheduled`, `lobby`, `joinable` or
+   with `authenticateGuest`, then refuses a credential for a call in a read-only connected copy with
+   `CallGuestUnauthorizedError { reason: "ended" }`, the answer the guest client already treats as
+   the end of the call (guest entry answers `CallLinkInvalidError { reason: "ended" }` there; see
+   [Calls in a read-only copy](/architecture/connect#calls-in-a-read-only-copy)).
+   `GET /call-guest/state` reports `scheduled`, `lobby`, `joinable` or
    `ended`; `POST /call-guest/join` mints a token only once a member is present; chat is
    `GET`/`POST /call-guest/chat`, and `POST /call-guest/chat/:messageId/reactions` toggles a
    reaction under the same `chat` rate limit.
@@ -1135,7 +1249,7 @@ The call is resolved by room name, and an unknown room is accepted with a span a
 | Event | Action |
 | --- | --- |
 | `room_started` | `markCallLive` with the organizer as actor when the call is still scheduled |
-| `participant_joined` | standard participants only; a member joining a scheduled call marks it live, then `applySessionJoined` |
+| `participant_joined` | standard participants only; a member, or an external that passes `isLiveExternalForCall`, joining a scheduled call marks it live, then `applySessionJoined` |
 | `participant_left`, `participant_connection_aborted` | `applySessionLeft` with the disconnect reason |
 | `room_finished` | `markCallEnded` with reason `roomFinished` |
 
@@ -1308,6 +1422,15 @@ people can still join an existing reaction. Anything else fails `InvalidArgument
 `custom_emoji_alias_added` and `custom_emoji_alias_removed` after commit with the scope, the target
 circle and the resulting `alias_count`. The alias rules themselves live in the Zero client mutators.
 
+The `post` and `comment` create, edit and delete overrides inherit the connected-circle read-only
+guard (`ConnectCircleReadOnlyError`) by replaying the client effect, so a refused write commits and
+defers nothing. `comment.create` forwards the optional `internal` flag; an internal reply is
+indexed for search and notifies circle members as usual, and captures `internal_reply_created`
+with `target_circle_id` after commit. The optional `internalDefault` hint says the dashboard
+composer started the reply internal because the agent answered in its thread; the override then
+adds `internal_default` (`kept` when the committed reply is internal, otherwise `switched_off`) to
+`message_board_post_comment_created`.
+
 ## Circle bookmarks
 
 `src/mutations/server/teamBookmark.ts` overrides `teamBookmark.add`, `update`, `move` and `remove`.
@@ -1384,6 +1507,12 @@ same values the worker's scheduler uses.
   captures `slack_import_circles_confirmed`. The server override (`reviewChanges`) compares the
   proposal rows the mutator returns with the confirmed arguments to count what the reviewer changed
   (see [Slack import circle events](/packages/effect#slack-import-circle-events)).
+- **Partners.** `confirmCircles` moves the wizard to `partners` when a shared channel stays alone in
+  a new circle. `confirmSlackImportPartners` (`src/slackImport/partners.ts`) then records the
+  admin's Connect choice, waits for the chosen circles to exist (`SlackImportStateError` with
+  `expected: "circlesCreated"`), runs `reconnectImportedCircles` and moves on to `people`. The
+  Announce step's `partnerChannelIds` post the Connect invite into those channels (see
+  [Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)).
 - **Proposal retry.** `retrySlackCircleProposal` (`src/slackImport/options.ts`) claims the next
   request number with a compare-and-set on `proposalRequestCount`, up to
   `SLACK_PROPOSAL_MAX_REQUESTS`, and queues `slack-import-propose-circles` for that request. A new

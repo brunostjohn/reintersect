@@ -1,34 +1,36 @@
 <script lang="ts">
   import type { ProvenanceMessageSourceKind } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
+  import type { CitationDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { textDocument } from "@reintersect/tiptap/isomorphic";
-  import { Skeleton, Timestamp, useIsPhone } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
+  import Timestamp from "@reintersect/ui/components/Timestamp";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
   import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
+  import { untrack } from "svelte";
   import { contentToPlainText } from "#svelte/contentToPlainText.ts";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
-  import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
   import AuthorFace from "#svelte/nodes/mention/cards/AuthorFace.svelte";
-  import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
   import CitationExcerpt from "./CitationExcerpt.svelte";
   import { citationNavigation } from "./citationNavigation.ts";
   import { useDecisionContext } from "./decisionContext.ts";
   import { useCitationSource } from "./useCitationSource.svelte.ts";
 
   interface Props {
+    data: CitationDataAdapter;
     kind: ProvenanceMessageSourceKind;
     onNavigate: () => void;
     quote: string | null;
     ref: string;
   }
 
-  const { kind, onNavigate, quote, ref }: Props = $props();
+  const { data, kind, onNavigate, quote, ref }: Props = $props();
 
-  const { imageResolver, toolkitLogoResolver } = useMentionAdapter();
+  const adapter = untrack(() => data);
   const isPhone = useIsPhone();
   const decisionContext = useDecisionContext();
-  const citationSource = useCitationSource(() => ({ kind, ref }));
+  const citationSource = useCitationSource(adapter, () => ({ kind, ref }));
   const citation = $derived(citationSource.current);
   const source = $derived(citation.source);
   const intent = usePrefetchIntent();
@@ -46,13 +48,9 @@
   );
 
   const authorName = $derived(
-    source
-      ? actorDisplayName(source.author, "") ||
-          (citation.complete ? m.editor_provenance_unknown_author() : undefined)
-      : undefined,
+    source?.author?.name ||
+      (source && citation.complete ? m.editor_provenance_unknown_author() : undefined),
   );
-  const authorIsApp = $derived(source?.author?.kind === "app");
-  const authorIsAgent = $derived(source?.author?.kind === "agent");
 
   const collapse = (value: string) => value.replace(/\s+/gu, " ").trim();
   const body = $derived(
@@ -78,11 +76,10 @@
   <div class="flex w-5 shrink-0 flex-col items-center">
     {#if source && authorName}
       <AuthorFace
-        id={source?.authorId ?? ref}
+        id={source.authorId ?? ref}
         name={authorName}
-        imageUrl={actorImageUrl(source?.author, { imageResolver, toolkitLogoResolver })}
-        isApp={authorIsApp}
-        isAgent={authorIsAgent}
+        imageUrl={source.author?.imageUrl}
+        kind={source.author?.kind}
         class="size-5 shrink-0"
       />
     {:else if !(citation.complete || citation.error)}

@@ -108,6 +108,23 @@ describe("snapshot manifest", () => {
     expect(order.indexOf("ConnectorResource")).toBeLessThan(order.indexOf("PostResource"));
   });
 
+  it("writes connect peers before the external actors and replicas that point at them", () => {
+    const order = SNAPSHOT_TABLES.map((entry) => entry.table);
+
+    expect(order.indexOf("TeamConnection")).toBeLessThan(order.indexOf("TeamConnectionPeer"));
+    expect(order.indexOf("TeamConnectionPeer")).toBeLessThan(order.indexOf("Actor"));
+    expect(order.indexOf("ConnectObject")).toBeLessThan(order.indexOf("ConnectReplica"));
+    expect(order.indexOf("TeamMessageBoardPostComment")).toBeLessThan(
+      order.indexOf("ConnectReplica"),
+    );
+    expect(order.indexOf("Actor")).toBeLessThan(order.indexOf("ConnectCallMirror"));
+    expect(order.indexOf("TeamMessageBoardPost")).toBeLessThan(order.indexOf("ConnectCallMirror"));
+    expect(order.indexOf("ConnectCallMirror")).toBeLessThan(order.indexOf("ConnectReplica"));
+    expect(order.indexOf("ConnectCallMirror")).toBeLessThan(
+      order.indexOf("TeamMessageBoardPostEvent"),
+    );
+  });
+
   it("keeps the export free of write statements", async () => {
     const source = await readFile(join(snapshotDirectory, "export.ts"), "utf8");
 

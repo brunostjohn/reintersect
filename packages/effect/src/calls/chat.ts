@@ -5,7 +5,7 @@ import type {
   CallPresenceSnapshot,
 } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Match, Schema } from "effect";
+import { Array, Effect, Match, Option, pipe, Schema } from "effect";
 import {
   CallAccessDeniedError,
   CallChatClosedError,
@@ -19,6 +19,7 @@ import {
   resolveChatCustomEmoji,
 } from "./chatCustomEmoji";
 import { type CallChatReactionRow, reactionSelect, summarizeReactions } from "./chatReactions";
+import { externalDisplayName } from "./connected";
 import {
   CALL_CHAT_BODY_MAX_LENGTH,
   CALL_CHAT_PAGE_SIZE,
@@ -33,6 +34,7 @@ const authorSelect = {
   kind: true,
   guestName: true,
   memberId: true,
+  actor: { select: { externalWorkspaceName: true } },
   member: {
     select: {
       user: {
@@ -77,10 +79,17 @@ export const callChatBody = Effect.fn("calls.callChatBody")(function* ({
 export const displayNameForParticipant = (participant: CallParticipantDisplaySource) =>
   Match.value(participant.kind).pipe(
     Match.when("member", () => userDisplayName(participant.member?.user)),
+    Match.when("external", () =>
+      externalDisplayName({
+        name: participant.guestName ?? GUEST_FALLBACK_NAME,
+        workspaceName: participant.actor?.externalWorkspaceName ?? null,
+      }),
+    ),
     Match.orElse(() => participant.guestName ?? GUEST_FALLBACK_NAME),
   );
 
 interface ChatAuthorRow extends Pick<CallParticipant, "kind" | "guestName" | "memberId"> {
+  readonly actor: { readonly externalWorkspaceName: string | null } | null;
   readonly member: {
     readonly user: {
       readonly name: string;
@@ -101,6 +110,13 @@ interface ChatMessageRow {
   readonly reactions: readonly CallChatReactionRow[];
 }
 
+const chatWorkspaceName = ({ kind, actor }: ChatAuthorRow) =>
+  pipe(
+    Option.fromNullable(actor?.externalWorkspaceName),
+    Option.filter(() => kind === "external"),
+    Option.match({ onNone: () => ({}), onSome: (workspaceName) => ({ workspaceName }) }),
+  );
+
 const toChatMessageView = (
   row: ChatMessageRow,
   legend: ChatCustomEmojiLegend,
@@ -109,7 +125,8 @@ const toChatMessageView = (
   participantId: row.participantId,
   kind: row.participant.kind,
   memberId: row.participant.memberId,
-  name: displayNameForParticipant(row.participant),
+  name: displayNameForParticipant({ ...row.participant, actor: null }),
+  ...chatWorkspaceName(row.participant),
   image: row.participant.member?.user.image ?? null,
   imageTransformedAt: row.participant.member?.user.imageTransformedAt?.getTime() ?? null,
   body: row.body,

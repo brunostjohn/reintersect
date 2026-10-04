@@ -14,7 +14,11 @@ import {
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
-import { MemoryScopeArgument, memoryPolicyFailure } from "#ai/tools/memoryLib";
+import {
+  MemoryScopeArgument,
+  memoryPolicyFailure,
+  requireMemoryWritable,
+} from "#ai/tools/memoryLib";
 import { statesPersonStanding } from "#ai/tools/memoryPromotion";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -83,6 +87,8 @@ export const PromoteMemoryLive = Effect.fn("ai.PromoteMemoryLive")(function* ({
   const searchSync = yield* SearchSyncScheduler;
   const db = yield* PrismaService;
   const { memory } = yield* AgentConversationContext;
+
+  yield* requireMemoryWritable(memory);
 
   const id = presentArgument(memoryId);
   const circle = presentArgument(circleId);

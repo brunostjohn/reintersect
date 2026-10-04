@@ -9,6 +9,7 @@
   import { analytics } from "$lib/analytics";
   import CallActionButton from "$lib/components/calls/CallActionButton.svelte";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import ExecuteActionButton from "$lib/components/teams/postView/ExecuteActionButton.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -34,6 +35,7 @@
   };
 
   const z = useZero();
+  const circleWritable = useCircleWritable();
   const decisions = usePostDecisionState();
   const decisionLabel = $derived(
     decisions.decided
@@ -88,7 +90,7 @@
 </script>
 
 <div class={cn("flex items-center", variant === "default" && "mr-1")}>
-  {#if variant === "default"}
+  {#if variant === "default" && circleWritable.current}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
         {#snippet child({ props: tooltipProps })}
@@ -154,7 +156,7 @@
   {#if inCircle && executeIntent.enabled}
     <ExecuteActionButton intent={executeIntent} {variant} />
   {/if}
-  {#if post.team?.slug}
+  {#if post.team?.slug && circleWritable.current}
     <CallActionButton intent={callIntent} {variant} />
   {/if}
 </div>

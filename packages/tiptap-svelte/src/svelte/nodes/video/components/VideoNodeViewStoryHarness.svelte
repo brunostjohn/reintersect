@@ -6,8 +6,8 @@
   import { getAllContexts, onDestroy } from "svelte";
   import { setVideoAdapter } from "#svelte/nodes/video/adapter.ts";
   import { provideVideoPlayerRegistry } from "#svelte/nodes/video/playerRegistry.svelte.ts";
-  import { COMPLETE, setStoryZero, UNKNOWN } from "#svelte/nodes/video/storyZero.ts";
   import { Video } from "#svelte/nodes/video/videoNode.ts";
+  import { storyVideoSlots } from "./VideoAssetPlayerStoryHarness.svelte";
 
   interface Props {
     fixture: VideoPlayerStoryFixture;
@@ -20,31 +20,10 @@
 
   setQueryClientContext(client);
 
-  setStoryZero((queryName) => {
-    if (queryName === "videoMomentReactions.byFileUploadId") {
-      return { current: [], details: COMPLETE };
-    }
-
-    if (fixture.asset === "loading") return { current: undefined, details: UNKNOWN };
-
-    return { current: fixture.asset ?? undefined, details: COMPLETE };
-  });
-
   setVideoAdapter({
-    playbackQueryOptions: (id) => ({
-      queryKey: ["story-video-node-view-playback", id],
-      queryFn: () =>
-        fixture.playback === "notFound"
-          ? Promise.reject(new Error("NotFoundError"))
-          : Promise.resolve(fixture.playback),
-    }),
-    transcriptQueryOptions: (id) => ({
-      queryKey: ["story-video-node-view-transcript", id],
-      queryFn: () =>
-        Promise.resolve(fixture.transcript ?? { transcriptStatus: "None" as const, cues: [] }),
-    }),
-    imageResolver: (image) => image ?? undefined,
-    openMoment: () => Promise.resolve("unavailable" as const),
+    ...storyVideoSlots(() => fixture),
+    posterSources: () => [],
+    openMoment: () => Promise.resolve("unavailable"),
     onOutcome: () => {},
   });
 

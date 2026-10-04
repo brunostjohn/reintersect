@@ -3,6 +3,7 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import type { AppConversation } from "./types";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import AppChip from "@reintersect/connect-svelte/components/AppChip";
   import { m } from "@reintersect/copy/messages";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
@@ -14,11 +15,13 @@
     setRichContentInteractive,
     takeBlocksWithinHeight,
   } from "@reintersect/tiptap-svelte";
+  import { FEED_CARD_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
   import { cn, DropdownContextMenu, Separator, Timestamp, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
-  import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
-  import { ActorAvatar, AppChip, IdentityName } from "$lib/components/identity";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
+  import { ActorAvatar, IdentityName } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
@@ -59,6 +62,8 @@
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   const interactive = useRowInteractive(() => contentContainer);
+  const circleConnection = useCircleConnection(() => conversation.teamId);
+  provideCircleWritable(() => circleConnection.writable);
   setRichContentInteractive(() => interactive.ready);
 
   const isPhone = useIsPhone();
@@ -128,7 +133,7 @@
         <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
           <ActorAvatar {identity} sizes="(min-width: 640px) 40px, 36px" class="size-9 sm:size-10" />
           <div class="flex min-w-0 flex-col gap-1">
-            <p class="tracking-tigher truncate text-sm leading-none sm:text-base">
+            <p class="truncate text-sm leading-none tracking-tighter sm:text-base">
               {#if identity.kind === "app"}
                 <span class="inline-flex items-center gap-1.5">{identity.name}<AppChip /></span>
               {:else}

@@ -1,6 +1,6 @@
 export type * from "./types.ts";
 export * from "./constants.ts";
-export { shortcodeToUnicode } from "./convert";
+export { convertMessage, shortcodeToUnicode, unicodeToShortcode } from "./convert";
 export { decodeDayFile, prepareDayFile } from "./dayFiles.ts";
 export { normalizeSlackEmojiName, resolveSlackEmojiManifest } from "./emojiNames.ts";
 export * from "./errors.ts";
@@ -26,5 +26,6 @@ export {
   messageAuthorId,
   missingThreadParents,
 } from "./messages.ts";
+export { SlackExportMessageSchema } from "./schema.ts";
 export { computeWindow, dayFileMayOverlap } from "./window.ts";
 export { openZipArchive } from "./zip.ts";

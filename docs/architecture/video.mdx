@@ -256,9 +256,10 @@ JWTs (`playback`, `thumbnail`, `storyboard`) signed with `MUX_SIGNING_KEY_ID` an
 `expiresAt` in milliseconds and `Cache-Control: private, no-store`. Thumbnail requests with a time or
 width put those parameters in the JWT claims, so each distinct frame is its own token.
 
-The player (`VideoAssetPlayer` in `@reintersect/tiptap-svelte`) reads readiness from the Zero
-`videoAssets.byFileUploadId` query and fetches tokens with TanStack Query. `refetchInterval` is
-`max(expiresAt - now - 60 s, 5 s)`. New thumbnail and storyboard tokens apply immediately; a new
+The player (`VideoAssetPlayer` in `@reintersect/tiptap-svelte`) reads readiness and tokens through
+the host's video adapter (see [Player contexts](/packages/tiptap-svelte#player-contexts)). The
+dashboard's adapter reads readiness from the Zero `videoAssets.byFileUploadId` query and fetches
+tokens with TanStack Query, and its `refetchInterval` is `max(expiresAt - now - 60 s, 5 s)`. New thumbnail and storyboard tokens apply immediately; a new
 playback token is applied only before media has loaded or after a media error, and in the error case
 the player restores the current time and play state after `loadedmetadata`. The player is
 `@mux/mux-video` inside a `media-chrome` controller, both lazy-loaded by `loadMediaElements()` on

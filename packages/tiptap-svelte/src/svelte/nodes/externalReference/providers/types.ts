@@ -1,17 +1,7 @@
-import type {
-  ConnectorResourceState,
-  ExternalReferenceDetails,
-  LinearIssueSearchFilter,
-} from "@reintersect/effect/schema";
+import type { ConnectorResourceState, ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
-import type { Editor, Range } from "@tiptap/core";
-import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
 import type { Component } from "svelte";
-import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/types.ts";
-import type {
-  ExternalReferenceAdapter,
-  ExternalReferenceProvider,
-} from "#svelte/nodes/externalReference/types.ts";
+import type { ExternalReferenceProvider } from "#svelte/nodes/externalReference/types.ts";
 
 export interface ReferenceIdentity {
   readonly identifier: string;
@@ -70,32 +60,6 @@ export interface ReferenceChipIconProps {
   readonly details: ExternalReferenceDetails | undefined;
 }
 
-export interface ReferenceSearchProps {
-  readonly editor: Editor;
-  readonly range: Range;
-  readonly adapter: ExternalReferenceAdapter;
-  readonly query: string;
-  readonly dismiss: () => void;
-  filter?: LinearIssueSearchFilter;
-}
-
-export interface ReferenceSearchExports {
-  readonly onKeyDown: (props: Pick<SuggestionKeyDownProps, "event">) => boolean;
-}
-
-export interface ReferenceSearchAvailability {
-  readonly adapter: ExternalReferenceAdapter | undefined;
-  readonly zero: boolean;
-}
-
-export interface ReferenceSlashCommand {
-  readonly provider: ExternalReferenceProvider;
-  readonly item: SlashMenuItem;
-  readonly parseQuery: (query: string) => string | undefined;
-  readonly available: (availability: ReferenceSearchAvailability) => boolean;
-  readonly Search: Component<ReferenceSearchProps, ReferenceSearchExports>;
-}
-
 export interface ReferenceProvider {
   readonly label: string;
   readonly Icon: Component;
@@ -109,7 +73,6 @@ export interface ReferenceProvider {
   readonly chip: (input: ReferenceChipInput) => ReferenceChip;
   readonly settingsCopy: ReferenceSettingsCopy;
   readonly cardCopy: (attrs: ExternalReferenceAttrs) => ReferenceCardCopy;
-  readonly slashCommand?: ReferenceSlashCommand;
 }
 
 export type ReferenceProviders = Record<ExternalReferenceProvider, ReferenceProvider>;

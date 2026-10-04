@@ -88,6 +88,7 @@ const call: CallSearchResult = {
   circleSlug: "design",
   circleName: "Design",
   startedAt: Date.UTC(2026, 2, 17),
+  mirrored: false,
 };
 
 const callTurn: CallTurnSearchResult = {
@@ -324,6 +325,11 @@ describe("destinationOf", () => {
       "/base/agents/chat-1#asset-upload-1",
     ],
     ["call", call, "/base/circles/design/conversation/post-4/call/call-1/summary?source=search"],
+    [
+      "call from a connected workspace",
+      { ...call, id: "mirror-1", mirrored: true },
+      "/base/circles/design/conversation/post-4?call=mirror-1",
+    ],
     [
       "call transcript turn",
       callTurn,

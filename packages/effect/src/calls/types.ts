@@ -2,11 +2,26 @@ import type { Call, CallParticipant } from "@reintersect/database/generatedClien
 import type { Effect } from "effect";
 import type { CallChatCustomEmoji, CallChatReactionSummary } from "#schema/callChatReaction";
 
-export type CallIdentityKind = "member" | "guest" | "agent";
+export type CallIdentityKind = "member" | "guest" | "agent" | "external";
 
 export interface ParsedCallIdentity {
   readonly kind: CallIdentityKind;
   readonly id: string;
+}
+
+export type CallActor =
+  | { readonly kind: "member"; readonly memberId: string }
+  | { readonly kind: "external"; readonly actorId: string };
+
+export interface ExternalParticipantName {
+  readonly name: string;
+  readonly workspaceName: string | null;
+}
+
+export interface LiveExternalActor {
+  readonly id: string;
+  readonly displayName: string | null;
+  readonly externalWorkspaceName: string | null;
 }
 
 export type CallGuestState = "scheduled" | "lobby" | "joinable" | "ended";
@@ -41,7 +56,7 @@ export interface ScheduleCallListenSideEffectOptions {
 
 export interface NotifyCallStartedOptions {
   readonly callId: string;
-  readonly actorMemberId: string;
+  readonly starter: CallActor;
 }
 
 export interface CallSideEffectsShape {
@@ -63,6 +78,7 @@ export interface CallParticipantDisplaySource extends Pick<CallParticipant, "kin
       readonly lastName: string | null;
     };
   } | null;
+  readonly actor?: { readonly externalWorkspaceName: string | null } | null;
 }
 
 export interface CallChatMessageView {
@@ -71,6 +87,7 @@ export interface CallChatMessageView {
   readonly kind: CallParticipant["kind"];
   readonly memberId: string | null;
   readonly name: string;
+  readonly workspaceName?: string;
   readonly image: string | null;
   readonly imageTransformedAt: number | null;
   readonly body: string;

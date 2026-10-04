@@ -3,14 +3,19 @@
   import Blocks from "@lucide/svelte/icons/blocks";
   import Brain from "@lucide/svelte/icons/brain";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Link2 from "@lucide/svelte/icons/link-2";
   import Lock from "@lucide/svelte/icons/lock";
   import Settings from "@lucide/svelte/icons/settings";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import Users from "@lucide/svelte/icons/users";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
+  import { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
+  import { connectKindLabel } from "$lib/components/connect/peerLabels";
+  import { useConnectFlag } from "$lib/components/connect/useConnectFlag.svelte";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
   import { useAgentMemoryFeature, useCirclePermissions, useMemoryExtrasFeature } from "$lib/hooks";
@@ -38,6 +43,7 @@
   const memoryFeature = useAgentMemoryFeature();
   const extrasFeature = useMemoryExtrasFeature();
   const customEmoji = useOptionalCustomEmojiAdapter();
+  const connectFlag = useConnectFlag();
 
   const circle = $derived(
     !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
@@ -56,6 +62,7 @@
     !membersQuery.stale && membersQuery.complete ? membersQuery.current.length : undefined,
   );
   const teamId = $derived(circle?.id);
+  const external = $derived(circle?.external === true);
   const appStreamsQuery = useZeroQuery(() =>
     teamId === undefined ? undefined : queries.appStreams.forCircle({ teamId }),
   );
@@ -64,6 +71,27 @@
       ? undefined
       : appStreamsQuery.current?.filter((stream) => stream.revokedAt === null).length,
   );
+  const connectionQuery = useZeroQuery(() =>
+    teamId === undefined || !external ? undefined : queries.connect.forCircle({ teamId }),
+  );
+  const connection = $derived(
+    connectionQuery.current ? connectIdentity(connectionQuery.current) : undefined,
+  );
+  const counterpart = $derived(connection?.counterpart);
+  const showConnections = $derived(
+    canManage && external && (connection !== undefined || connectFlag.flagValue === true),
+  );
+  const connectionsDescription = $derived.by(() => {
+    if (counterpart) {
+      return m.connect_settings_overview_shared_with({
+        workspace: counterpart.displayName,
+        kind: connectKindLabel(counterpart.kind),
+      });
+    }
+    if (connection) return m.connect_settings_overview_waiting();
+
+    return m.connect_settings_overview_not_connected();
+  });
   const emojiCount = $derived(
     Array.filter(
       customEmoji?.all ?? [],
@@ -96,6 +124,16 @@
             title: m.common_labels_members(),
             description: m.settings_circle_overview_members_description(),
             count: memberCount,
+          },
+        ]
+      : []),
+    ...(showConnections
+      ? [
+          {
+            path: "connections",
+            icon: Link2,
+            title: m.connect_settings_overview_title(),
+            description: connectionsDescription,
           },
         ]
       : []),
@@ -144,29 +182,49 @@
 
 {#if circle}
   <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
-    <header class="mb-8">
-      <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0 space-y-1">
-          <div class="flex min-w-0 items-center gap-2.5">
-            <span class="text-[22px] leading-none" aria-hidden="true">{circle.emoji}</span>
-            <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{circle.name}</h1>
+    <header class="mb-8 flex items-center justify-between gap-4">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="flex size-10 shrink-0 items-center justify-center" aria-hidden="true">
+          {#if counterpart}
+            <ConnectPeerLogo
+              id={counterpart.id}
+              organizationId={counterpart.organizationId}
+              name={counterpart.displayName}
+              avatarUrl={counterpart.avatarUrl}
+              class="size-10"
+              fallbackClass="text-sm"
+            />
+          {:else}
+            <span class="text-[26px] leading-none">{circle.emoji}</span>
+          {/if}
+        </span>
+        <div class="min-w-0">
+          <div class="flex min-w-0 items-baseline gap-2">
+            <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">
+              {counterpart?.displayName ?? circle.name}
+            </h1>
+            {#if counterpart && counterpart.displayName !== circle.name}
+              <span class="min-w-0 shrink-[999] truncate text-[13px] text-muted-foreground">
+                {circle.name}
+              </span>
+            {/if}
             {#if circle.visibility === "private"}
               <Lock
-                class="size-3.5 shrink-0 text-muted-foreground"
+                class="size-3.5 shrink-0 self-center text-muted-foreground"
                 aria-label={m.common_labels_private_circle()}
               />
             {/if}
           </div>
           <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">{accessDescription}</p>
         </div>
-        <a
-          href={`/circles/${slug}`}
-          class="inline-flex h-8 shrink-0 items-center gap-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {m.settings_circle_overview_view_circle()}
-          <ChevronRight class="size-3.5" />
-        </a>
       </div>
+      <a
+        href={`/circles/${slug}`}
+        class="inline-flex h-8 shrink-0 items-center gap-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {m.settings_circle_overview_view_circle()}
+        <ChevronRight class="size-3.5" />
+      </a>
     </header>
 
     <nav

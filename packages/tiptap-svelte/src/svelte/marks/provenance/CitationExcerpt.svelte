@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { citationExcerpt } from "./citationExcerpt";
 
   interface Props {

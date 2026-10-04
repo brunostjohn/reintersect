@@ -3,7 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
-  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
+  import { editorDerived } from "#svelte/editorState/editorDerived.svelte.ts";
   import {
     Blockquote,
     Bold,

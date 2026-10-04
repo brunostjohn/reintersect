@@ -3,7 +3,7 @@
 import type { NodeViewProps } from "@tiptap/core";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
 import type { ReferenceBlockAction } from "./types";
-import { copyTextToClipboard } from "@reintersect/ui";
+import { copyTextToClipboard } from "@reintersect/ui/clipboard";
 import { flushSync, mount, unmount } from "svelte";
 import { toast } from "svelte-sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,10 @@ vi.mock("./ReferenceBlock.svelte", () => ({
     captured.props = props;
   },
 }));
-vi.mock("@reintersect/ui", () => ({ copyTextToClipboard: vi.fn() }));
+vi.mock("@reintersect/ui/clipboard", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  copyTextToClipboard: vi.fn(),
+}));
 vi.mock("svelte-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ATTRS = {

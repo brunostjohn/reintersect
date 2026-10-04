@@ -3,6 +3,7 @@ import { HttpApiError } from "@effect/platform";
 import { CallScheduling, invalidateSharedPublicRecap } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { loadCallForMember } from "@reintersect/effect/calls";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Array, Effect, Option } from "effect";
 import { CallProcessingNotRetryableError } from "./errors";
 
@@ -18,7 +19,13 @@ export const retryCallProcessing = Effect.fn("calls.retryCallProcessing")(functi
   const db = yield* PrismaService;
   const scheduling = yield* CallScheduling;
 
-  yield* loadCallForMember({ callId, memberId: auth.member.id, organizationId: auth.org.id });
+  const { call } = yield* loadCallForMember({
+    callId,
+    memberId: auth.member.id,
+    organizationId: auth.org.id,
+  });
+
+  yield* assertCircleWritableViaPrisma(call.teamId);
 
   const retried = yield* db.call.updateManyAndReturn({
     where: { id: callId, processingStatus: "failed" },

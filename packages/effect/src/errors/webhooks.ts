@@ -8,6 +8,7 @@ export const WebhookProvider = Schema.Literal(
   "granola",
   "livekit",
   "mux",
+  "slack",
 );
 export type WebhookProvider = Schema.Schema.Type<typeof WebhookProvider>;
 

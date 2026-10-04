@@ -297,6 +297,66 @@ describe("[zero.server] slackImport.confirmCircles", () => {
   );
 
   it.effect(
+    "keeps Connect only for a shared channel alone in a new circle and moves to partners",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const seeded = yield* seedImport;
+        const [eng = "", , , random = ""] = seeded.channelIds;
+        const args = confirmArgs(seeded);
+
+        yield* db.slackImportChannel.updateMany({
+          where: { id: { in: [eng, random] } },
+          data: { sharedWithTeamIds: ["TPARTNER"], reconnectAfterImport: true },
+        });
+
+        const result = yield* runMutator(slackImportServerMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: [
+              ...args.groups,
+              {
+                groupId: createId(),
+                name: "Partner",
+                emoji: "🤝",
+                channelIds: Array.make(random),
+                target: {
+                  _tag: "create" as const,
+                  slug: "slack-partner",
+                  visibility: "private" as const,
+                },
+              },
+            ],
+            skippedChannelIds: [],
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.succeed(undefined))).toBe(true);
+
+        const channels = yield* db.slackImportChannel.findMany({
+          where: { importId: seeded.importId },
+          orderBy: { name: "asc" },
+          select: { name: true, reconnectAfterImport: true },
+        });
+
+        expect(channels).toStrictEqual([
+          { name: "eng", reconnectAfterImport: false },
+          { name: "eng-alerts", reconnectAfterImport: false },
+          { name: "general", reconnectAfterImport: false },
+          { name: "random", reconnectAfterImport: true },
+        ]);
+        expect(
+          yield* db.slackImport.findUniqueOrThrow({ where: { id: seeded.importId } }),
+        ).toMatchObject({ wizardStep: "partners", circlesStatus: "queued" });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "rejects members who are not workspace admins without scheduling circle creation",
     Effect.fn(
       function* () {

@@ -31,20 +31,35 @@ const root = (authorKind: ActorKind, content: JSONContent) =>
 
 describe("circleAgentTrigger", () => {
   it("answers an opening post that mentions it at the top level", () => {
-    expect(circleAgentTrigger({ kind: "post", authorKind: "member", content: mention })).toEqual(
-      Option.some({ mode: "explicit", repliesToId: null }),
-    );
+    expect(
+      circleAgentTrigger({
+        kind: "post",
+        authorKind: "member",
+        content: mention,
+        sharedAcrossConnection: false,
+      }),
+    ).toEqual(Option.some({ mode: "explicit", repliesToId: null }));
   });
 
   it("ignores an opening post without a mention", () => {
-    expect(circleAgentTrigger({ kind: "post", authorKind: "member", content: plain })).toEqual(
-      Option.none(),
-    );
+    expect(
+      circleAgentTrigger({
+        kind: "post",
+        authorKind: "member",
+        content: plain,
+        sharedAcrossConnection: false,
+      }),
+    ).toEqual(Option.none());
   });
 
   it("ignores an opening post that only quotes a mention", () => {
     expect(
-      circleAgentTrigger({ kind: "post", authorKind: "member", content: quotedMention }),
+      circleAgentTrigger({
+        kind: "post",
+        authorKind: "member",
+        content: quotedMention,
+        sharedAcrossConnection: false,
+      }),
     ).toEqual(Option.none());
   });
 
@@ -56,6 +71,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: mention,
         threadRoot: Option.none(),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.some({ mode: "explicit", repliesToId: REPLY_ID }));
   });
@@ -68,6 +84,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: plain,
         threadRoot: Option.none(),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.none());
   });
@@ -80,6 +97,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: quotedMention,
         threadRoot: Option.none(),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.none());
   });
@@ -92,6 +110,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: mention,
         threadRoot: root("member", plain),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.some({ mode: "explicit", repliesToId: ROOT_ID }));
   });
@@ -104,6 +123,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: plain,
         threadRoot: root("agent", plain),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.some({ mode: "implicit", repliesToId: ROOT_ID }));
   });
@@ -116,6 +136,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: plain,
         threadRoot: root("member", mention),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.some({ mode: "implicit", repliesToId: ROOT_ID }));
   });
@@ -128,6 +149,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: plain,
         threadRoot: root("member", plain),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.none());
   });
@@ -140,6 +162,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: plain,
         threadRoot: root("member", quotedMention),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.none());
   });
@@ -152,6 +175,7 @@ describe("circleAgentTrigger", () => {
         authorKind: "member",
         content: quotedMention,
         threadRoot: root("app", plain),
+        sharedAcrossConnection: false,
       }),
     ).toEqual(Option.none());
   });
@@ -159,13 +183,19 @@ describe("circleAgentTrigger", () => {
   it("never answers content written by itself or by an app", () => {
     expect(
       [
-        circleAgentTrigger({ kind: "post", authorKind: "app", content: mention }),
+        circleAgentTrigger({
+          kind: "post",
+          authorKind: "app",
+          content: mention,
+          sharedAcrossConnection: false,
+        }),
         circleAgentTrigger({
           kind: "reply",
           id: REPLY_ID,
           authorKind: "agent",
           content: mention,
           threadRoot: root("agent", plain),
+          sharedAcrossConnection: false,
         }),
         circleAgentTrigger({
           kind: "reply",
@@ -173,6 +203,44 @@ describe("circleAgentTrigger", () => {
           authorKind: "app",
           content: plain,
           threadRoot: root("agent", plain),
+          sharedAcrossConnection: false,
+        }),
+      ].every(Option.isNone),
+    ).toBe(true);
+  });
+
+  it("never answers a post or reply shared with a connected circle", () => {
+    expect(
+      [
+        circleAgentTrigger({
+          kind: "post",
+          authorKind: "member",
+          content: mention,
+          sharedAcrossConnection: true,
+        }),
+        circleAgentTrigger({
+          kind: "reply",
+          id: REPLY_ID,
+          authorKind: "member",
+          content: mention,
+          threadRoot: Option.none(),
+          sharedAcrossConnection: true,
+        }),
+        circleAgentTrigger({
+          kind: "reply",
+          id: REPLY_ID,
+          authorKind: "member",
+          content: mention,
+          threadRoot: root("member", plain),
+          sharedAcrossConnection: true,
+        }),
+        circleAgentTrigger({
+          kind: "reply",
+          id: REPLY_ID,
+          authorKind: "member",
+          content: plain,
+          threadRoot: root("member", mention),
+          sharedAcrossConnection: true,
         }),
       ].every(Option.isNone),
     ).toBe(true);

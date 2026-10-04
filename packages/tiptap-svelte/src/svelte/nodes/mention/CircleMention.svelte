@@ -1,18 +1,18 @@
 <script lang="ts">
-  import type { MentionStatus } from "./mentionStatus";
+  import type { MentionDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { circlePath } from "@reintersect/effect/schema";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import { CircleMentionCard, MentionCardSkeleton, MentionErrorCard } from "./cards";
+  import { mentionStatusOf } from "./dataAdapter";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import { useMentionMemoryFacts } from "./memoryFacts.svelte";
 
   interface Props {
+    data: MentionDataAdapter;
     id: string;
     label: string;
     serializedType: string;
@@ -21,26 +21,32 @@
     class?: string;
   }
 
-  const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
+  const {
+    data,
+    id,
+    label,
+    serializedType,
+    emoji,
+    contextLabel,
+    class: className,
+  }: Props = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.byId({ circleId: id }));
+  const adapter = untrack(() => data);
+  const circleQuery = adapter.useCircle(() => ({ id }));
   const circle = $derived(circleQuery.current);
   let detailsActive = $state(false);
-  const memory = useMentionMemoryFacts(() =>
-    detailsActive && circle?.slug ? { kind: "circle", id } : undefined,
+  const memory = useMentionMemoryFacts(adapter, () =>
+    detailsActive && circle?.href ? { kind: "circle", id } : undefined,
   );
   const displayLabel = $derived(getMentionDisplayLabel(circle?.name, label));
   const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
-  const href = $derived(circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined);
-  const status = $derived.by<MentionStatus>(() => {
-    if (circleQuery.error) return "error";
-    if (circleQuery.notFound) return "unavailable";
-    if (circle?.slug) return "available";
-    return "loading";
-  });
+  const href = $derived(circle?.href);
+  const status = $derived(mentionStatusOf(circleQuery, (found) => found.href !== undefined));
 
   useNavigationPrefetch(() =>
-    detailsActive && circle && href ? { kind: "circle", id, slug: circle.slug, href } : undefined,
+    detailsActive && circle?.slug && href
+      ? { kind: "circle", id, slug: circle.slug, href }
+      : undefined,
   );
 
   const activate = () => {
@@ -74,13 +80,13 @@
   {#snippet details()}
     {#if status === "error"}
       <MentionErrorCard />
-    {:else if circle?.slug}
+    {:else if circle?.href}
       <CircleMentionCard
         name={circle.name ?? label}
         emoji={circle.emoji}
         description={circle.description}
         hasAccess={true}
-        {href}
+        href={circle.href}
         memoryFacts={memory.facts}
         memoryFactsLoading={memory.loading}
         memoryFactsError={memory.error}

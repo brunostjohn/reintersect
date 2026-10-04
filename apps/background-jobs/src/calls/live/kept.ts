@@ -9,7 +9,7 @@ import {
 } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { parseCallIdentity } from "@reintersect/effect/calls";
-import { Array, Clock, Effect, Option, Order, pipe } from "effect";
+import { Array, Clock, Effect, Match, Option, Order, pipe } from "effect";
 import { keepCounterpartPromise } from "#calls/counterparts/keep";
 import { openCounterpartPromises, speakerCounterpartNames } from "#calls/counterparts/promises";
 import { safeText, timelineOrigin } from "#memory/callTurns";
@@ -137,7 +137,7 @@ const memberKept = Effect.fn("calls.live.memberKept")(function* ({
   );
 });
 
-const guestKept = Effect.fn("calls.live.guestKept")(
+const counterpartKept = Effect.fn("calls.live.counterpartKept")(
   function* (event: OnLiveSegmentOptions) {
     const { callId, organizationId, segment, teamId } = event;
 
@@ -177,9 +177,12 @@ export const findKept = Effect.fn("calls.live.findKept")(function* ({
 
   const { id, kind } = speaker.value;
 
-  if (kind === "member") return yield* memberKept({ event, memberId: id, reads });
-
-  return kind === "guest" ? yield* guestKept(event) : Option.none<KeptMatch>();
+  return yield* Match.value(kind).pipe(
+    Match.when("member", () => memberKept({ event, memberId: id, reads })),
+    Match.whenOr("guest", "external", () => counterpartKept(event)),
+    Match.when("agent", () => Effect.succeed(Option.none<KeptMatch>())),
+    Match.exhaustive,
+  );
 });
 
 export interface RecordKeptOptions {

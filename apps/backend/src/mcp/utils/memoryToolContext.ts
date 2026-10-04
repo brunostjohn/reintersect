@@ -53,6 +53,7 @@ export const mcpConversationContext = Effect.fn("mcp.memoryToolContext")(functio
       record,
       sensitiveValues: [],
       codingEnabled: false,
+      connectedCircle: false,
       repositories: [],
     },
   } satisfies AgentConversationContextValue;

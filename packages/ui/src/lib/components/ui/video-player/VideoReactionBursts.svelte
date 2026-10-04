@@ -4,7 +4,7 @@
   import type { VideoMarker, VideoReactionEmoji, VideoReactionEmojiResolver } from "./types.ts";
   import { Array } from "effect";
   import { untrack } from "svelte";
-  import { CustomEmojiImage } from "#lib/components/emojiPicker/index.js";
+  import { CustomEmojiImage } from "#lib/components/emojiPicker/customEmojiImage.js";
   import { cn } from "#lib/utils.js";
   import { advanceBursts, burstDelayMs, burstVariation } from "./reactionBursts.ts";
 

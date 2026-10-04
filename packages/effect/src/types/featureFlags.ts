@@ -7,6 +7,7 @@ export type FeatureFlagsAndTypes = {
   calls: { type: boolean; payload: never };
   callsLive: { type: boolean; payload: never };
   "circle-agent": { type: boolean; payload: never };
+  connect: { type: boolean; payload: never };
   decisions: { type: boolean; payload: never };
   memoryExtras: { type: boolean; payload: never };
   "slack-import": { type: boolean; payload: never };

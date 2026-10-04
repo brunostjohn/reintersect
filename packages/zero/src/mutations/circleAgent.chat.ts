@@ -17,7 +17,7 @@ import { isActiveTeamMember } from "#helpers/index";
 import { upsertMessageAttachments } from "#mutations/ai/attachments";
 import { AGENT_MESSAGE_SCHEMA_VERSION, assistantTextMessage } from "#mutations/ai/generation";
 import { assistantMessageColumns, upsertTranscriptRows } from "#mutations/ai/transcript";
-import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
 
 interface ChatParticipantIdsOptions {
   readonly teamId: string;
@@ -102,6 +102,8 @@ export const circleAgentChatMutators = {
           () => new NoSuchElementException(),
         ),
       );
+
+      yield* assertCircleWritable(post.teamId);
 
       yield* tx
         .run(

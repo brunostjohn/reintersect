@@ -1,4 +1,4 @@
-import type { ReferenceSlashCommand } from "#svelte/nodes/externalReference/providers/types.ts";
+import type { ReferenceSlashCommand } from "./types";
 import { m } from "@reintersect/copy/messages";
 import GithubIcon from "#svelte/nodes/externalReference/GithubIcon.svelte";
 import GithubSearch from "./GithubSearch.svelte";

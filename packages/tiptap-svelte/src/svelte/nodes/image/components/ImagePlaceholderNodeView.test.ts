@@ -19,9 +19,20 @@ vi.mock("svelte-sonner", () => ({
   toast: { error: toastError },
 }));
 
-vi.mock("@reintersect/ui", () => ({
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
 
 vi.mock("./ActionButton.svelte", async () => ({
   default: (await import("./ActionButtonStub.test.svelte")).default,
@@ -44,27 +55,6 @@ type UploadMutationFn = NonNullable<UploadProviderContext["uploadMutationOptions
 
 const createUploadProvider = (mutationFn: UploadMutationFn): UploadProviderContext => ({
   uploadMutationOptions: { mutationFn },
-  downloadMutationOptions: {
-    mutationFn: async () => ({
-      url: "https://example.com/image",
-      fileName: "image.png",
-      mimeType: "image/png",
-    }),
-  },
-  downloadImageMutationOptions: {
-    mutationFn: async () => ({
-      url: "https://example.com/image.jpg",
-      fileName: "image.jpg",
-      mimeType: "image/jpeg",
-    }),
-  },
-  copyLinkMutationOptions: {
-    mutationFn: async () => ({
-      shareUrl: "https://example.com/image",
-      fileName: "image.png",
-      mimeType: "image/png",
-    }),
-  },
   videoUpload: {
     create: async () => Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
     complete: async () => Either.right({ status: "Preparing" }),

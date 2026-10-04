@@ -1,29 +1,17 @@
-import type { VideoTokens } from "@reintersect/ui/video-player";
+import type { VideoPhase, VideoTokens } from "@reintersect/ui/video-player";
+import type { ReactiveQueryStatus } from "#svelte/adapters/reactiveQuery.ts";
 import type { VideoPlayerController } from "./playerController.svelte.ts";
-import { parseAspectRatio, VIDEO_MAX_WIDTH } from "@reintersect/tiptap/isomorphic";
-import { queries } from "@reintersect/zero";
-import { useZeroQuery } from "@reintersect/zero-svelte";
-import { createQuery } from "@tanstack/svelte-query";
+import { parseAspectRatio } from "@reintersect/tiptap/isomorphic";
 import { untrack } from "svelte";
-import {
-  attachmentImageSizes,
-  buildAttachmentPictureSources,
-  PHONE_IMAGE_COLUMN,
-} from "#svelte/nodes/image/pictureSources.ts";
-import { useVideoAdapter } from "./adapter.ts";
-import { usePlayback, videoPlaybackQueryOptions } from "./usePlayback.svelte.ts";
+import { NO_VIDEO_DATA, useVideoAdapter } from "./adapter.ts";
 
-const STATUS_PHASES = {
-  Uploading: "uploading",
-  Preparing: "preparing",
-  Ready: "ready",
-  Errored: "errored",
-} as const;
-
-const POSTER_SIZES = attachmentImageSizes({
-  column: PHONE_IMAGE_COLUMN,
-  slotWidth: VIDEO_MAX_WIDTH,
-});
+const PHASE_WITHOUT_DATA = {
+  loading: "pending",
+  incomplete: "pending",
+  complete: "unavailable",
+  notFound: "unavailable",
+  error: "unavailable",
+} as const satisfies Record<ReactiveQueryStatus, VideoPhase>;
 
 const MS_PER_SECOND = 1000;
 
@@ -112,60 +100,35 @@ export const useVideoAsset = ({
   controller,
 }: VideoAssetOptions) => {
   const adapter = useVideoAdapter();
-  const asset = useZeroQuery(() =>
-    queries.videoAssets.byFileUploadId({ fileUploadId: fileUploadId() }),
-  );
-  const probe = createQuery(() => ({
-    ...videoPlaybackQueryOptions(adapter, fileUploadId()),
-    enabled: asset.notFound,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  }));
-  const row = $derived(asset.current);
+  const asset =
+    adapter?.useAsset(() => ({ fileUploadId: fileUploadId(), title: title() })) ?? NO_VIDEO_DATA;
 
-  const phase = $derived.by(() => {
-    if (row) return STATUS_PHASES[row.status];
-    if (asset.error) return "unavailable";
-    if (!asset.notFound) return "pending";
-    if (probe.data) return "preparing";
+  const phase = $derived<VideoPhase>(asset.current?.status ?? PHASE_WITHOUT_DATA[asset.status]);
 
-    return probe.isError ? "unavailable" : "pending";
-  });
-
-  const playback = usePlayback(fileUploadId, () => phase === "ready");
+  const playback =
+    adapter?.usePlayback(() => ({ fileUploadId: fileUploadId(), enabled: phase === "ready" })) ??
+    NO_VIDEO_DATA;
   const tokens = new PlaybackTokens({
-    latest: () => playback.data?.tokens ?? null,
+    latest: () => playback.current?.tokens ?? null,
     controller,
-    onMediaError: () => void playback.refetch(),
+    onMediaError: () => playback.refresh(),
   });
 
-  const posterUrl = $derived.by(() => {
-    const upload = row?.fileUpload;
-    if (upload?.transformStatus !== "Completed") return null;
-
-    return buildAttachmentPictureSources({
-      fileUploadId: fileUploadId(),
-      title: title(),
-      width: upload.width,
-      animated: false,
-      sizes: POSTER_SIZES,
-    }).src;
-  });
-
-  const ratio = $derived(parseAspectRatio(aspectRatio() ?? row?.aspectRatio ?? null));
-  const duration = $derived(durationMs() ?? row?.durationMs ?? null);
+  const ratio = $derived(parseAspectRatio(aspectRatio() ?? asset.current?.aspectRatio ?? null));
+  const duration = $derived(durationMs() ?? asset.current?.durationMs ?? null);
+  const transcriptReady = $derived(
+    adapter?.useTranscript !== undefined && asset.current?.transcriptStatus === "Ready",
+  );
 
   return {
     get phase() {
       return phase;
     },
     get posterUrl() {
-      return posterUrl;
+      return asset.current?.posterUrl ?? null;
     },
     get blurhash() {
-      return row?.fileUpload?.blurhash ?? null;
+      return asset.current?.blurhash ?? null;
     },
     get aspectRatio() {
       return ratio;
@@ -174,13 +137,13 @@ export const useVideoAsset = ({
       return duration;
     },
     get playbackId() {
-      return playback.data?.playbackId ?? row?.playbackId ?? null;
+      return playback.current?.playbackId ?? asset.current?.playbackId ?? null;
     },
     get tokens() {
       return tokens.current;
     },
     get transcriptReady() {
-      return row?.transcriptStatus === "Ready";
+      return transcriptReady;
     },
   };
 };

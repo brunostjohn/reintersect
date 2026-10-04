@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import StaticCustomEmoji from "./StaticCustomEmoji.svelte";
 

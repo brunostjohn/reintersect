@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { vi } from "vitest";
+import { Audience, ToolAudience } from "#ai/tools/audience";
+import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { memberActorRow } from "#testFixtures/actors";
 import { type IndexedSearchHit, makeSearchResultHydrator } from "./results";
 
@@ -115,4 +118,55 @@ describe("hydrateSearchResults", () => {
       Effect.tap((results) => Effect.sync(() => expect(results).toEqual([]))),
     );
   });
+});
+
+describe("hydrateSearchResults in a connected circle", () => {
+  const replyHit: IndexedSearchHit = {
+    id: "reply-1",
+    contentWithoutMarkdown: "Thursday works for us.",
+    _federation: { indexUid: "comments", queriesPosition: 0, weightedRankingScore: 0.9 },
+  };
+  const circleTurn = Audience.Circle({
+    circleId: "circle-1",
+    allowedCircleIds: ["circle-1"],
+    sourcePostId: "conversation-1",
+    sourceReplyId: Option.none(),
+  });
+
+  const hydrateReplies = (audience: Audience) => {
+    const replyFindMany = vi.fn((_args: unknown) => Effect.succeed([]));
+
+    return makeSearchResultHydrator({
+      teamMessageBoardPost: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostDecision: { findMany: () => Effect.succeed([]) },
+      member: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostComment: { findMany: replyFindMany },
+    } as never)({ circles: [circle], hits: [replyHit], subject: SUBJECT }).pipe(
+      Effect.provideService(ToolAudience, audience),
+      Effect.provideService(AgentConversationContext, {
+        memory: { connectedCircle: true },
+      } as never),
+      Effect.as(replyFindMany),
+    );
+  };
+
+  it.effect("re-authorizes reply hits against the shared reply rule for a circle agent turn", () =>
+    Effect.gen(function* () {
+      const replyFindMany = yield* hydrateReplies(circleTurn);
+
+      expect(replyFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining(CONNECT_SHARED_REPLY_WHERE) }),
+      );
+    }),
+  );
+
+  it.effect("keeps every reply hit for a member's own chat", () =>
+    Effect.gen(function* () {
+      const replyFindMany = yield* hydrateReplies(Audience.Caller());
+
+      expect(replyFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.not.objectContaining({ internal: false }) }),
+      );
+    }),
+  );
 });

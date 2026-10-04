@@ -14,6 +14,7 @@
   import { useCallRelationships } from "$lib/components/calls/relationships/callRelationships.svelte";
   import GuestPersonCard from "$lib/components/calls/relationships/GuestPersonCard.svelte";
   import TileAvatar from "$lib/components/calls/stage/TileAvatar.svelte";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import PeoplePersonCard from "./PeoplePersonCard.svelte";
 
   interface Props {
@@ -28,11 +29,14 @@
 
   const postCalls = usePostCallsState();
   const relationships = useCallRelationships();
+  const circleWritable = useCircleWritable();
 
   let inviteOpen = $state(false);
   let inviteSession = $state(0);
 
-  const inviteCall = $derived(viewer === "member" ? postCalls?.liveCall : undefined);
+  const inviteCall = $derived(
+    viewer === "member" && circleWritable.current ? postCalls?.liveCall : undefined,
+  );
 
   const openInvite = () => {
     inviteSession += 1;

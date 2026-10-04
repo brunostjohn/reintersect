@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  GOOGLE_CONNECT_INVITE_STORAGE_KEY,
   GOOGLE_CONTINUE_TO_STORAGE_KEY,
   GOOGLE_INVITE_ID_STORAGE_KEY,
   resolveGoogleCallbackOutcome,
@@ -47,6 +48,22 @@ describe("Google sign-in context", () => {
     expect(takeGoogleSignInContext()).toEqual({
       inviteId: "invite-1",
       continueTo: "https://example.com/next",
+      connectInvite: null,
+    });
+    expect(storage.entries.size).toBe(0);
+  });
+
+  it("round trips a connect invite through the Google redirect", () => {
+    const storage = createStorage();
+    vi.stubGlobal("sessionStorage", storage);
+
+    stashGoogleSignInContext({ connectInvite: "connect-token" });
+
+    expect(storage.entries.get(GOOGLE_CONNECT_INVITE_STORAGE_KEY)).toBe("connect-token");
+    expect(takeGoogleSignInContext()).toEqual({
+      inviteId: null,
+      continueTo: null,
+      connectInvite: "connect-token",
     });
     expect(storage.entries.size).toBe(0);
   });
@@ -56,9 +73,14 @@ describe("Google sign-in context", () => {
     vi.stubGlobal("sessionStorage", storage);
     storage.setItem(GOOGLE_INVITE_ID_STORAGE_KEY, "stale-invite");
     storage.setItem(GOOGLE_CONTINUE_TO_STORAGE_KEY, "https://example.com/stale");
+    storage.setItem(GOOGLE_CONNECT_INVITE_STORAGE_KEY, "stale-connect");
 
     stashGoogleSignInContext({});
 
-    expect(takeGoogleSignInContext()).toEqual({ inviteId: null, continueTo: null });
+    expect(takeGoogleSignInContext()).toEqual({
+      inviteId: null,
+      continueTo: null,
+      connectInvite: null,
+    });
   });
 });

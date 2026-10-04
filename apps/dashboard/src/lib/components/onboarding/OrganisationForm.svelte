@@ -23,6 +23,7 @@
     class?: string;
     renderInCard?: boolean;
     hideHeader?: boolean;
+    connectInvite?: string;
     onCreated?: (org: { id: string; name: string }) => void | Promise<void>;
   }
 
@@ -30,6 +31,7 @@
     class: className,
     renderInCard = true,
     hideHeader = false,
+    connectInvite,
     onCreated,
     ...props
   }: Props = $props();
@@ -43,6 +45,19 @@
       mutationKey: ["createOrg"],
       mutationFn: Effect.fnUntraced(function* ({ name, logo }: OrganisationForm) {
         const client = yield* APIClient;
+
+        if (connectInvite) {
+          yield* client.ConnectInviteClaim.claimConnectInvite({
+            path: { token: connectInvite },
+          }).pipe(
+            Effect.catchTags({
+              ConnectInviteInvalidError: () => Effect.void,
+              DbError: () => Effect.void,
+              RateLimitError: () => Effect.void,
+              ServiceUnavailable: () => Effect.void,
+            }),
+          );
+        }
 
         const payload = new FormData();
         if (name) payload.append("name", name);

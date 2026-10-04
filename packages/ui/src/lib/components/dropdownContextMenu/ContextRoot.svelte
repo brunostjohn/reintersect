@@ -4,7 +4,7 @@
   import ContextMenuContext from "#lib/components/dropdownContextMenu/utils/ContextMenuContext.svelte";
   import { contextMenuInvocationContextKey } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
   import { createContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocationState.svelte.js";
-  import { ContextMenu } from "#lib/components/ui/index.js";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import { setMenuOpenState } from "./actionSheet";
 
   interface Props {

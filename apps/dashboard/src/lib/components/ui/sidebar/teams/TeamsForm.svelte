@@ -13,54 +13,62 @@
   import { effect, effectClient } from "sveltekit-superforms/adapters";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { EmojiPicker } from "$lib/components/ui";
+  import { withConnectDialog } from "$lib/components/connect/connectDialogLanding";
+  import EmojiPicker from "$lib/components/ui/EmojiPicker.svelte";
   import { teamsFormSchema } from "$lib/components/ui/sidebar/teams/teamsForm";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 
   interface Props {
     onCancel?: () => void;
     hideCancel?: boolean;
+    external?: boolean;
   }
 
-  const { onCancel, hideCancel = false }: Props = $props();
+  const { onCancel, hideCancel = false, external = false }: Props = $props();
 
-  const z = useZero();
-  let isPending = $state(false);
+  let createdId = $state<string>();
+
+  const land = async (path: string) => {
+    onCancel?.();
+    await tick();
+    await goto(path);
+  };
+
+  const createCircle = useZeroMutation(() => ({
+    mutator: mutators.team.create,
+    errorMessage: m.sidebar_circles_create_failed(),
+    onSuccess: ({ slug }) => land(resolve(`/circles/${slug}`)),
+  }));
+  const createExternalCircle = useZeroMutation(() => ({
+    mutator: mutators.team.create,
+    settlement: "authoritative",
+    errorMessage: m.sidebar_circles_create_failed(),
+    onSuccess: ({ slug }) =>
+      land(withConnectDialog(resolve(`/settings/circle/${slug}/connections`))),
+  }));
+  const isPending = $derived(createCircle.isPending || createExternalCircle.isPending);
 
   const form = superForm(defaults(effect(teamsFormSchema)), {
     SPA: true,
     validators: effectClient(teamsFormSchema),
     validationMethod: "oninput",
-    onUpdate: async ({ form }) => {
-      if (!form.valid) return;
+    onUpdate: async ({ form: submitted }) => {
+      if (!submitted.valid) return;
 
-      isPending = true;
+      const id = createId();
+      const mutation = external ? createExternalCircle : createCircle;
 
-      const { client, server } = z.mutate(
-        mutators.team.create({
-          name: form.data.name,
-          slug: form.data.slug,
-          emoji: form.data.emoji,
-          id: createId(),
-          teamMemberId: createId(),
-          visibility: form.data.visibility,
-          createdAt: Date.now(),
-        }),
-      );
-
-      try {
-        await client;
-      } catch (e) {
-        standardErrorHandler(m.sidebar_circles_create_failed(), e);
-        isPending = false;
-      }
-
-      server.catch(standardErrorHandlerFactory(m.sidebar_circles_create_failed()));
-
-      onCancel?.();
-      await tick();
-      await goto(resolve(`/circles/${form.data.slug}`));
+      createdId = id;
+      await mutation.mutate({
+        name: submitted.data.name,
+        slug: submitted.data.slug,
+        emoji: submitted.data.emoji,
+        id,
+        teamMemberId: createId(),
+        visibility: submitted.data.visibility,
+        external,
+        createdAt: Date.now(),
+      });
     },
   });
 
@@ -76,6 +84,19 @@
     queries.circles.findBySlug({
       teamSlug: $formData.slug as string,
     }),
+  );
+  const slugTaken = $derived(
+    findTeamBySlugQuery.current !== undefined && findTeamBySlugQuery.current.id !== createdId,
+  );
+  const namePlaceholder = $derived(
+    external
+      ? m.connect_sidebar_create_external_name_placeholder()
+      : m.sidebar_circles_form_name_placeholder(),
+  );
+  const slugPlaceholder = $derived(
+    external
+      ? m.connect_sidebar_create_external_slug_placeholder()
+      : m.sidebar_circles_form_slug_placeholder(),
   );
 
   const handleEnterName = (e: KeyboardEvent) => {
@@ -102,7 +123,7 @@
             <Input
               {...props}
               id="name"
-              placeholder={m.sidebar_circles_form_name_placeholder()}
+              placeholder={namePlaceholder}
               class="w-full"
               oninput={handleNameInput}
               onkeydown={handleEnterName}
@@ -128,12 +149,12 @@
             <p>/</p>
             <input
               {...props}
-              placeholder={m.sidebar_circles_form_slug_placeholder()}
+              placeholder={slugPlaceholder}
               class="w-full bg-transparent focus:outline-none focus:ring-0"
               bind:value={$formData.slug}
             >
 
-            {#if findTeamBySlugQuery.current && $formData.slug?.trim()?.length !== 0 && !isPending}
+            {#if slugTaken}
               <p class="col-span-3 text-sm font-semibold text-destructive">
                 {m.sidebar_circles_form_slug_taken()}
               </p>
@@ -208,36 +229,6 @@
                 </div>
               {/snippet}
             </RadioGroup.Item>
-            <!-- <RadioGroup.Item value="Connect" id="connect-r2h">
-              {#snippet child({ checked })}
-                <div
-                  class="relative text-left border p-3 rounded-b-md transition-all duration-300"
-                  class:border-primary={checked}
-                  class:border-opacity-30={checked}
-                >
-                  <p
-                    class="text-sm font-semibold flex items-center gap-1 mb-1"
-                    class:text-primary={checked}
-                    class:text-muted-foreground={!checked}
-                  >
-                    <HeartHandshake class="size-4" />
-                    Connect
-                  </p>
-                  <p class="text-xs text-muted-foreground max-w-[75%]">
-                    Connect with other teams across workspaces and apps to create new conversations
-                    and responses.
-                  </p>
-
-                  <div
-                    class="absolute top-3 right-3 border h-4 w-4 items-center justify-center flex rounded-full"
-                  >
-                    {#if checked}
-                      <Circle class="size-2.5 fill-current text-current" />
-                    {/if}
-                  </div>
-                </div>
-              {/snippet}
-            </RadioGroup.Item> -->
           </RadioGroup.Root>
         {/snippet}
       </Form.Control>
@@ -254,7 +245,7 @@
   <Button
     class="bg-brand-600 text-white hover:bg-brand-700"
     onclick={submit}
-    disabled={isPending || $allErrors.length > 0 || Boolean(findTeamBySlugQuery.current)}
+    disabled={isPending || $allErrors.length > 0 || slugTaken}
   >
     {#if isPending}
       <LoaderCircle class="mr-2 h-4 w-4 animate-spin" />

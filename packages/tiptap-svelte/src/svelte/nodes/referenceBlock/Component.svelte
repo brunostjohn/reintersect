@@ -3,7 +3,7 @@
   import type { NodeViewProps } from "@tiptap/core";
   import type { ReferenceBlockAction } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { copyTextToClipboard } from "@reintersect/ui";
+  import { copyTextToClipboard } from "@reintersect/ui/clipboard";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import { useExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";

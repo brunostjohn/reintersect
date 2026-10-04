@@ -1,22 +1,25 @@
 <script lang="ts">
   import type { ProvenanceResourceSource } from "@reintersect/tiptap/isomorphic";
+  import type { CitationDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { actorDisplayName } from "@reintersect/effect/clientUtils";
-  import { Skeleton } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
   import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
+  import { untrack } from "svelte";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import { citationNavigation } from "./citationNavigation.ts";
   import { sharedInLabel } from "./resourceCitation.ts";
   import { useCitationSource } from "./useCitationSource.svelte.ts";
 
   interface Props {
+    data: CitationDataAdapter;
     via: NonNullable<ProvenanceResourceSource["via"]>;
     onNavigate: () => void;
   }
 
-  const { via, onNavigate }: Props = $props();
+  const { data, via, onNavigate }: Props = $props();
 
-  const citationSource = useCitationSource(() => via);
+  const adapter = untrack(() => data);
+  const citationSource = useCitationSource(adapter, () => via);
   const citation = $derived(citationSource.current);
   const intent = usePrefetchIntent();
   useNavigationPrefetch(() =>
@@ -31,7 +34,7 @@
       : undefined,
   );
   const authorName = $derived(
-    actorDisplayName(citation.source?.author, "") ||
+    citation.source?.author?.name ||
       (citation.complete ? m.editor_provenance_unknown_author() : undefined),
   );
   const navigate = $derived(citationNavigation(citation.href, onNavigate));

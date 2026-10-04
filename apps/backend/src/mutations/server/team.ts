@@ -43,15 +43,21 @@ export const teamServerMutators = {
       slug: Schema.String,
       name: Schema.String,
       emoji: Schema.String,
-      visibility: Schema.Union(
-        Schema.Literal("public"),
-        Schema.Literal("private"),
-        Schema.Literal("connect"),
-      ),
+      visibility: Schema.Literal("public", "private"),
+      external: Schema.optional(Schema.Boolean),
       createdAt: Schema.Int,
     }),
     Effect.fn("team.create.server")(function* ({
-      args: { id, teamMemberId, slug: rawSlug, name, emoji, visibility, createdAt: rawCreatedAt },
+      args: {
+        id,
+        teamMemberId,
+        slug: rawSlug,
+        name,
+        emoji,
+        visibility,
+        external = false,
+        createdAt: rawCreatedAt,
+      },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -73,7 +79,7 @@ export const teamServerMutators = {
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
 
       yield* teamClientMutators.create.effect({
-        args: { id, teamMemberId, slug, name, emoji, visibility, createdAt },
+        args: { id, teamMemberId, slug, name, emoji, visibility, external, createdAt },
         ctx,
       });
 
@@ -96,6 +102,7 @@ export const teamServerMutators = {
         session.capture("circle_created", {
           target_circle_id: createdTeam.id,
           circle_visibility: visibility,
+          circle_external: external,
           $set_once: { first_circle_created_at: new Date() },
         }),
       );

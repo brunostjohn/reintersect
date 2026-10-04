@@ -10,7 +10,8 @@
   import Milestone from "@lucide/svelte/icons/milestone";
   import Users from "@lucide/svelte/icons/users";
   import { m } from "@reintersect/copy/messages";
-  import { cn, useTimestamp } from "@reintersect/ui";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
+  import { cn } from "@reintersect/ui/utils";
   import { String as EffectString } from "effect";
   import { on } from "svelte/events";
   import { formatFileSize } from "#svelte/nodes/file/utils.ts";

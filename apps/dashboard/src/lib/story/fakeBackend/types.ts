@@ -8,7 +8,10 @@ export type FlowSpeed = "instant" | "realistic";
 
 export type SlackSkipReason = NonNullable<SlackImportChannelRow["skipReason"]>;
 
-export type SlackImportFields = Omit<SlackImportRow, "groups" | "channels" | "exportParts">;
+export type SlackImportFields = Omit<
+  SlackImportRow,
+  "groups" | "channels" | "exportParts" | "sharedTeams"
+>;
 
 export type SlackGroupFields = Omit<SlackImportGroupRow, "channels">;
 
@@ -23,6 +26,13 @@ export interface WorkspaceChannelSeed {
   readonly isGeneral: boolean;
   readonly isArchived: boolean;
   readonly skipReason: Exclude<SlackSkipReason, "user" | "private"> | null;
+  readonly sharedWith: ReadonlyArray<string>;
+}
+
+export interface SharedTeamSeed {
+  readonly teamId: string;
+  readonly name: string | null;
+  readonly iconUrl: string | null;
 }
 
 export interface WorkspaceGroupSeed {
@@ -60,6 +70,7 @@ export interface SlackWorkspaceSeed {
   readonly emailDomain: string;
   readonly iconUrl: string;
   readonly channels: ReadonlyArray<WorkspaceChannelSeed>;
+  readonly sharedTeams: ReadonlyArray<SharedTeamSeed>;
   readonly groups: ReadonlyArray<WorkspaceGroupSeed>;
   readonly people: ReadonlyArray<WorkspacePersonSeed>;
   readonly customEmojiCount: number;
@@ -91,6 +102,7 @@ export interface StoryCircle {
 export type SlackStage =
   | "connect"
   | "circles"
+  | "partners"
   | "people"
   | "announce"
   | "extras"

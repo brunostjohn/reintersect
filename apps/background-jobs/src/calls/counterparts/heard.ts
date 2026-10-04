@@ -20,15 +20,17 @@ export const keepPromisesHeardOnCall = Effect.fn("calls.counterparts.keepHeard")
   segments,
   transcriptVersion,
 }: KeepPromisesHeardOnCallOptions) {
-  const guests = Array.filter(
+  const theirSide = Array.filter(
     call.participants,
-    ({ id, kind }) => kind === "guest" && !HashSet.has(counterparts.internalParticipantIds, id),
+    ({ id, kind }) =>
+      (kind === "guest" || kind === "external") &&
+      !HashSet.has(counterparts.internalParticipantIds, id),
   );
-  const guestIds = HashSet.fromIterable(Array.map(guests, ({ id }) => id));
+  const theirSideIds = HashSet.fromIterable(Array.map(theirSide, ({ id }) => id));
   const spoken = Array.filter(
     segments,
     ({ participantId, text }) =>
-      HashSet.has(guestIds, participantId) && hasCounterpartKeptPhrase(text),
+      HashSet.has(theirSideIds, participantId) && hasCounterpartKeptPhrase(text),
   );
 
   if (spoken.length === 0) return 0;
@@ -37,7 +39,7 @@ export const keepPromisesHeardOnCall = Effect.fn("calls.counterparts.keepHeard")
     excludeCallId: call.id,
     names: Array.dedupe([
       ...Array.map(counterparts.all, ({ normalizedName }) => normalizedName),
-      ...Array.filterMap(guests, ({ guestName }) => guestEntityName(guestName)),
+      ...Array.filterMap(theirSide, ({ guestName }) => guestEntityName(guestName)),
     ]),
     organizationId: call.organizationId,
     teamId: call.teamId,

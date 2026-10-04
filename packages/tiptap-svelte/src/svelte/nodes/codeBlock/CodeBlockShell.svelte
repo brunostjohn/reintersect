@@ -11,18 +11,17 @@
     CODE_BLOCK_COLLAPSE_LINES,
     formatLanguageLabel,
   } from "@reintersect/tiptap/isomorphic/codeBlock";
-  import {
-    AsyncActionButton,
-    Button,
-    cn,
-    copyTextToClipboard,
-    ProgressiveBlur,
-    Tooltip,
-    useActionFeedback,
-    useIsPhone,
-  } from "@reintersect/ui";
+  import { copyTextToClipboard } from "@reintersect/ui/clipboard";
+  import AsyncActionButton from "@reintersect/ui/components/AsyncActionButton";
+  import Button from "@reintersect/ui/components/Button";
+  import ProgressiveBlur from "@reintersect/ui/components/ProgressiveBlur";
+  import * as Tooltip from "@reintersect/ui/components/Tooltip";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
+  import { useActionFeedback } from "@reintersect/ui/useActionFeedback";
+  import { cn } from "@reintersect/ui/utils";
   import { captureException } from "@sentry/svelte";
   import { untrack } from "svelte";
+  import { useContentHydration } from "#svelte/adapters/contentHydration.svelte.ts";
   import { useRichContentActions } from "#svelte/richContentActions.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import LanguageSelect from "./LanguageSelect.svelte";
@@ -76,9 +75,10 @@
   }: Props = $props();
 
   const interactive = useRichContentInteractive();
+  const hydration = useContentHydration();
 
   let isHovering = $state(false);
-  let wrapped = $state(readStoredWrapped());
+  let wrapped = $state(hydration.current && readStoredWrapped());
   let localExpanded = $state(false);
   const isPhone = useIsPhone();
 
@@ -98,6 +98,10 @@
     if (forceExpand) {
       untrack(() => setExpanded(true));
     }
+  });
+
+  $effect(() => {
+    if (hydration.current) wrapped = readStoredWrapped();
   });
 
   const copyFeedback = useActionFeedback(() => ({

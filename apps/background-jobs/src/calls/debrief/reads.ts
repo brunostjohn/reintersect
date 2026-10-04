@@ -2,10 +2,11 @@ import type { CallDebriefParticipant, CallSummary } from "@reintersect/calls";
 import type { DebriefContext } from "./types";
 import { normalizeEntityName } from "@reintersect/agent-memory";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
-import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import { externalSpeakerName, summaryHandlesByParticipant } from "@reintersect/effect/calls";
 import { actorDisplayName, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Clock, Effect, Option, Order, pipe } from "effect";
+import { Array, Clock, Effect, HashMap, Match, Option, Order, pipe } from "effect";
+import { EXTERNAL_EMAIL_ACTOR_SELECT, externalActorEmails } from "#calls/externalEmails";
 import {
   debriefCallEntities,
   loadConsistencyMemories,
@@ -52,6 +53,7 @@ export const DEBRIEF_CALL_SELECT = {
       guestEmail: true,
       firstJoinedAt: true,
       createdAt: true,
+      actor: { select: { externalWorkspaceName: true, ...EXTERNAL_EMAIL_ACTOR_SELECT } },
       member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
     },
   },
@@ -63,9 +65,17 @@ export type DebriefCallRow = Prisma.CallGetPayload<{ select: typeof DEBRIEF_CALL
 type DebriefCallParticipant = DebriefCallRow["participants"][number];
 
 const participantName = (participant: DebriefCallParticipant) =>
-  participant.member === null
-    ? participant.guestName?.trim() || GUEST_FALLBACK_NAME
-    : userDisplayName(participant.member.user);
+  Match.value(participant).pipe(
+    Match.when({ kind: "external" }, ({ guestName, actor }) =>
+      externalSpeakerName({
+        name: guestName?.trim() || GUEST_FALLBACK_NAME,
+        workspaceName: actor?.externalWorkspaceName ?? null,
+      }),
+    ),
+    Match.orElse(({ guestName, member }) =>
+      member === null ? guestName?.trim() || GUEST_FALLBACK_NAME : userDisplayName(member.user),
+    ),
+  );
 
 const MEMBERS_THEN_HANDLE = Order.combine(
   Order.mapInput(Order.boolean, ({ kind }: CallDebriefParticipant) => kind === "guest"),
@@ -84,7 +94,7 @@ const handledParticipants = (call: DebriefCallRow, speakerIds: ReadonlySet<strin
         Option.map((handle) => ({
           handle,
           name: participantName(participant),
-          kind: participant.kind === "guest" ? ("guest" as const) : ("member" as const),
+          kind: participant.kind === "member" ? ("member" as const) : ("guest" as const),
         })),
       ),
     ),
@@ -124,24 +134,31 @@ const loadDebriefConversation = Effect.fn("call.debrief.conversation")(function*
   return { title, body, replies: replyTexts };
 });
 
-const guestContacts = (call: DebriefCallRow) => {
-  const guests = Array.filter(call.participants, ({ kind }) => kind === "guest");
+const theirSideContacts = Effect.fn("call.debrief.theirSide")(function* (call: DebriefCallRow) {
+  const theirSide = Array.filter(
+    call.participants,
+    ({ kind }) => kind === "guest" || kind === "external",
+  );
+  const externals = yield* externalActorEmails(
+    Array.filterMap(theirSide, ({ actor }) => Option.fromNullable(actor)),
+  );
 
   return {
     emails: pipe(
       [
-        ...Array.filterMap(guests, ({ guestEmail }) => Option.fromNullable(guestEmail)),
+        ...Array.filterMap(theirSide, ({ guestEmail }) => Option.fromNullable(guestEmail)),
         ...Array.map(call.invites, ({ email }) => email),
+        ...HashMap.values(externals),
       ],
       Array.map((email) => email.trim().toLowerCase()),
       Array.filter((email) => email.length > 0),
       Array.dedupe,
     ),
-    names: Array.filterMap(guests, ({ guestName }) =>
+    names: Array.filterMap(theirSide, ({ guestName }) =>
       Option.filter(Option.fromNullable(guestName?.trim()), (name) => name.length > 0),
     ),
   };
-};
+});
 
 export interface LoadCallDebriefContextOptions {
   readonly call: DebriefCallRow;
@@ -169,23 +186,23 @@ export const loadCallDebriefContext = Effect.fn("call.debrief.context")(function
   const speakerNames = new Map(
     Array.map(call.participants, (participant) => [participant.id, participantName(participant)]),
   );
-  const guests = guestContacts(call);
+  const theirSide = yield* theirSideContacts(call);
   const summaryCounterpart = summary.counterpart?.name ?? null;
   const counterpartRows = yield* loadDebriefCounterparts({
     teamId: call.teamId,
-    guestEmails: guests.emails,
+    guestEmails: theirSide.emails,
     summaryCounterpart,
   });
   const counterpartNames = counterpartEntityNames({
     counterparts: counterpartRows,
     summaryCounterpart,
-    guestNames: guests.names,
+    guestNames: theirSide.names,
   });
   const earlierCallIds = yield* loadEarlierCounterpartCalls({
     teamId: call.teamId,
     callId: call.id,
     emails: Array.dedupe([
-      ...guests.emails,
+      ...theirSide.emails,
       ...Array.flatMap(counterpartRows, ({ contacts }) =>
         Array.map(contacts, ({ email }) => email),
       ),
@@ -235,7 +252,7 @@ export const loadCallDebriefContext = Effect.fn("call.debrief.context")(function
       onEmpty: () =>
         Option.match(Option.fromNullable(summaryCounterpart), {
           onNone: () => [],
-          onSome: (name) => [{ name, contacts: guests.names }],
+          onSome: (name) => [{ name, contacts: theirSide.names }],
         }),
       onNonEmpty: Array.map(({ name, contacts }) => ({
         name,

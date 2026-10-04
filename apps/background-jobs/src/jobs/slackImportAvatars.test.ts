@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { SlackApiError, SlackPlatformCause } from "@reintersect/effect/errors";
 import { Slack } from "@reintersect/effect/services";
-import { S3Test, S3TestLayer } from "@reintersect/effect/test";
+import { makeSlackStub, S3Test, S3TestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer, Logger, Option, Stream } from "effect";
 import { SlackImportAvatars } from "#jobs/slackImportAvatars";
@@ -26,6 +26,7 @@ const unexpected = () => Effect.dieMessage("Unexpected Slack call");
 const slackLayer = Layer.succeed(
   Slack,
   Slack.make({
+    ...makeSlackStub(),
     authorizeUrl: () => "",
     exchangeCode: unexpected,
     revokeToken: unexpected,

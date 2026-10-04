@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { ProvenanceMessageSourceKind } from "@reintersect/tiptap/isomorphic";
-  import { queries } from "@reintersect/zero";
-  import { usePrefetch } from "@reintersect/zero-svelte";
+  import type { CitationDataAdapter } from "./types";
+  import { untrack } from "svelte";
 
   interface Props {
+    prefetch: NonNullable<CitationDataAdapter["useCitationSourcePrefetch"]>;
     kind: ProvenanceMessageSourceKind;
     ref: string;
   }
 
-  const { kind, ref }: Props = $props();
+  const { prefetch, kind, ref }: Props = $props();
 
-  usePrefetch(() => ({ queries: queries.citations.citedSource({ kind, ref }), ttl: "30s" }));
+  untrack(() => prefetch)(() => ({ kind, ref }));
 </script>

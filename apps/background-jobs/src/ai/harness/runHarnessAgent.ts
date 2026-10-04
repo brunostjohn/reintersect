@@ -125,6 +125,7 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     record: options.memoryRecord,
     sensitiveValues: turnContext.sensitiveValues,
     codingEnabled: true,
+    connectedCircle: turnContext.memory.connectedCircle,
     repositories: turnContext.memory.repositories,
   };
 

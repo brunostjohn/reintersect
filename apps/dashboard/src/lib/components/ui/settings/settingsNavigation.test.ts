@@ -152,4 +152,54 @@ describe("settings navigation", () => {
 
     expect(workspace?.subsections.some(({ id }) => id === "workspace-calls")).toBe(false);
   });
+
+  it("shows a connected circle by the other party's logo and name instead of an emoji", () => {
+    const peer = {
+      id: "peer-acme",
+      kind: "slack" as const,
+      role: "peer" as const,
+      status: "active",
+      displayName: "Acme",
+      avatarUrl: null,
+      organizationId: null,
+    };
+    const connection = { state: "connected" as const, kind: "slack" as const };
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: false,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+      memberCircles: [
+        { emoji: "🎨", name: "Design", slug: "design", visibility: "public" },
+        { emoji: "🤝", name: "Acme", slug: "ext-acme", visibility: "private", peer, connection },
+      ],
+    });
+    const circles = navigation.find(({ id }) => id === "circles")?.subsections ?? [];
+
+    expect(circles).toEqual([
+      expect.objectContaining({ id: "circle-design", name: "Design", emoji: "🎨" }),
+      expect.objectContaining({ id: "circle-ext-acme", name: "Acme", peer, connection }),
+    ]);
+    expect(circles[0]?.connection).toBeUndefined();
+    expect(circles[1]).not.toHaveProperty("emoji");
+  });
+
+  it("keeps the emoji and the external mark on an external circle with no live connection", () => {
+    const connection = { state: "external" as const };
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: false,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+      memberCircles: [
+        { emoji: "🚀", name: "Launch partners", slug: "launch", visibility: "public", connection },
+      ],
+    });
+    const circles = navigation.find(({ id }) => id === "circles")?.subsections ?? [];
+
+    expect(circles).toEqual([
+      expect.objectContaining({ id: "circle-launch", emoji: "🚀", connection }),
+    ]);
+    expect(circles[0]).not.toHaveProperty("peer");
+  });
 });

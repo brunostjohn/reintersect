@@ -1,9 +1,11 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { m } from "@reintersect/copy/messages";
   import { Badge } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
+  import CircleListMarks from "$lib/components/connect/CircleListMarks.svelte";
   import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import {
     getSettingsNavigation,
@@ -73,12 +75,29 @@
               >
                 {#if subsection.icon}
                   <subsection.icon class="size-4 text-muted-foreground" />
+                {:else if subsection.peer}
+                  <ConnectPeerLogo
+                    id={subsection.peer.id}
+                    organizationId={subsection.peer.organizationId}
+                    name={subsection.peer.displayName}
+                    avatarUrl={subsection.peer.avatarUrl}
+                    class="size-4"
+                    fallbackClass="text-[7px]"
+                  />
                 {:else}
                   <span class="flex size-4 items-center justify-center text-sm" aria-hidden="true">
                     {subsection.emoji}
                   </span>
                 {/if}
-                <span>{subsection.name}</span>
+                <span class="flex min-w-0 items-center gap-2">
+                  <span class="min-w-0 break-words">{subsection.name}</span>
+                  {#if subsection.visibility}
+                    <CircleListMarks
+                      visibility={subsection.visibility}
+                      connection={subsection.connection}
+                    />
+                  {/if}
+                </span>
                 {#if subsection.badge}
                   <Badge variant="secondary" class="ml-auto">{subsection.badge}</Badge>
                 {:else}

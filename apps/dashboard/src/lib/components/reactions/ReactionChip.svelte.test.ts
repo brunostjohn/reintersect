@@ -1,6 +1,34 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import ReactionChipStoryHarness from "./ReactionChipStoryHarness.svelte";
+import { teamReactionActor } from "./reactionActors";
+
+const SLACK_REACTOR = teamReactionActor({
+  id: "reaction-jordan",
+  emoji: "🎉",
+  actorId: "actor-jordan",
+  actor: {
+    id: "actor-jordan",
+    kind: "external",
+    displayName: "Jordan Lee",
+    avatarUrl: "https://avatars.slack-edge.test/jordan.png",
+    externalWorkspaceName: "Acme",
+    sourcePeer: { kind: "slack", displayName: "Acme", avatarUrl: null },
+  },
+});
+
+const PEER_REACTOR = teamReactionActor({
+  id: "reaction-dana",
+  emoji: "🎉",
+  actorId: "actor-dana",
+  actor: {
+    id: "actor-dana",
+    kind: "external",
+    displayName: "Dana Kim",
+    externalWorkspaceName: "Rocicorp",
+    sourcePeer: { kind: "reintersect", displayName: "Rocicorp", avatarUrl: null },
+  },
+});
 
 afterEach(() => {
   cleanup();
@@ -181,4 +209,67 @@ it("opens the held reaction and switches the people list from the reaction rail"
     "Alex Morgan",
   );
   expect(dialog.textContent).not.toContain("Priya Shah");
+});
+
+it("adds your reaction to an emoji only connected people used", async () => {
+  render(ReactionChipStoryHarness, {
+    groups: [{ emoji: "🎉", actors: [SLACK_REACTOR, PEER_REACTOR] }],
+  });
+
+  const chip = screen.getByRole("button", { name: "Add 🎉 reaction. 2 people have reacted." });
+  expect(chip.getAttribute("aria-pressed")).toBe("false");
+
+  await fireEvent.click(chip);
+
+  expect(
+    screen
+      .getByRole("button", { name: "Remove 🎉 reaction. 3 people have reacted." })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
+it("names connected people with their workspace and face in the phone drawer", async () => {
+  vi.mocked(window.matchMedia).mockImplementation((query) => ({
+    matches: query.includes("max-width: 767px"),
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+
+  render(ReactionChipStoryHarness, {
+    groups: [
+      {
+        emoji: "👍",
+        actors: [
+          {
+            id: "reaction-alex",
+            userId: "user-alex",
+            memberId: "member-alex",
+            firstName: "Alex",
+            lastName: "Morgan",
+            user: null,
+            anchorKeys: [],
+            hasWholeReaction: true,
+          },
+          SLACK_REACTOR,
+          PEER_REACTOR,
+        ],
+      },
+    ],
+  });
+
+  await fireEvent.contextMenu(screen.getByRole("button", { name: /👍 reaction/ }));
+
+  const dialog = screen.getByRole("dialog", { name: ":+1: reactions" });
+  expect(dialog.textContent).toMatch(/Alex Morgan/);
+  expect(dialog.textContent).toMatch(/Jordan Lee\s*· Acme · Slack/);
+  expect(dialog.textContent).toMatch(/Dana Kim\s*· Rocicorp/);
+  expect(dialog.textContent).not.toMatch(/Alex Morgan\s*·/);
+  expect(
+    dialog.querySelector('img[src="https://avatars.slack-edge.test/jordan.png"]'),
+  ).not.toBeNull();
 });

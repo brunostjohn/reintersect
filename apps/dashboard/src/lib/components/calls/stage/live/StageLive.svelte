@@ -11,6 +11,7 @@
   import { cn } from "@reintersect/ui";
   import { watch } from "runed";
   import { rewindLines } from "$lib/components/calls/room/transcriptBuffer";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import CallCaptions from "./CallCaptions.svelte";
   import CallEchoLine from "./CallEchoLine.svelte";
   import CatchUpNotice from "./CatchUpNotice.svelte";
@@ -50,6 +51,8 @@
     pager = false,
     captions = false,
   }: Props = $props();
+
+  const circleWritable = useCircleWritable();
 
   const presenter = new EchoPresenter({
     echoes: () => (enabled ? room.echoes : []),
@@ -106,7 +109,7 @@
       onopen={onEchoOpened}
       onhold={presenter.hold}
       onrelease={presenter.release}
-      onnudge={(memberId) => room.nudge(memberId)}
+      onnudge={circleWritable.current ? room.nudge : undefined}
       onnudgerequested={onNudgeRequested}
       doIts={room.doIts}
       {ondoit}

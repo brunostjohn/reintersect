@@ -1,16 +1,18 @@
 <script lang="ts">
-  import type { UpcomingCall } from "./types";
+  import type { UpcomingEntry } from "./types";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import { withoutReadOnlyCopies } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { Collapsible, useInterval } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Duration } from "effect";
   import { goto } from "$app/navigation";
+  import { withoutDetachedMirrors } from "$lib/components/calls/callMirror";
   import { callPath } from "$lib/components/calls/callPaths";
   import { useZeroQuery } from "$lib/components/zero";
   import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
   import UpcomingCallRow from "./UpcomingCallRow.svelte";
-  import { orderUpcomingCalls, upcomingWindow } from "./upcomingCalls";
+  import { orderUpcoming, upcomingWindow } from "./upcomingCalls";
 
   const NOW_TICK = Duration.seconds(15);
 
@@ -37,9 +39,22 @@
       ? queries.calls.upcomingForMember({ nowMs: range.nowMs, untilMs: range.untilMs })
       : undefined,
   );
-  const calls = $derived(orderUpcomingCalls(query.current ?? [], nowMs));
-  const leading = $derived(calls.slice(0, PHONE_LIMIT));
-  const rest = $derived(calls.slice(PHONE_LIMIT));
+  const mirrorQuery = useZeroQuery(() =>
+    flag.flagValue
+      ? queries.calls.upcomingMirrorsForMember({ nowMs: range.nowMs, untilMs: range.untilMs })
+      : undefined,
+  );
+  const connectedQuery = useZeroQuery(() => (flag.flagValue ? queries.connect.mine() : undefined));
+  const connected = $derived(connectedQuery.current ?? []);
+  const entries = $derived(
+    orderUpcoming({
+      calls: withoutReadOnlyCopies(query.current ?? [], connected),
+      mirrors: withoutDetachedMirrors(mirrorQuery.current ?? [], connected),
+      nowMs,
+    }),
+  );
+  const leading = $derived(entries.slice(0, PHONE_LIMIT));
+  const rest = $derived(entries.slice(PHONE_LIMIT));
 
   let expanded = $state(false);
   const moreLabel = $derived(
@@ -48,20 +63,20 @@
       : m.calls_recap_upcoming_see_more({ count: rest.length }),
   );
 
-  const join = (call: UpcomingCall) => {
+  const join = ({ call }: UpcomingEntry) => {
     void goto(callPath({ teamSlug: call.team?.slug ?? "", postId: call.postId, callId: call.id }), {
       state: { callEntry: { skipPreview: false, source: "home" } },
     });
   };
 </script>
 
-{#snippet rows(list: readonly UpcomingCall[])}
-  {#each list as call (call.id)}
-    <UpcomingCallRow {call} {nowMs} onJoin={() => join(call)} />
+{#snippet rows(list: readonly UpcomingEntry[])}
+  {#each list as entry (entry.call.id)}
+    <UpcomingCallRow {entry} {nowMs} onJoin={() => join(entry)} />
   {/each}
 {/snippet}
 
-{#if calls.length > 0}
+{#if entries.length > 0}
   <section class="@container/upcoming flex flex-col gap-2" aria-labelledby="upcoming-calls-heading">
     <h2
       id="upcoming-calls-heading"

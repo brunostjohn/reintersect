@@ -85,15 +85,17 @@ lifecycle controls, not alternative ways to begin routine work.
 | Preview or destroy stale stacks, state litter, and orphan projects | `pnpm stack gc --dry-run`, then `pnpm stack gc` |
 | Preview or destroy every registered stack | `pnpm stack destroy --all --dry-run`, then `pnpm stack destroy --all` |
 
-Profiles are `connect`, `landing`, `memo`, `previews`, `desktop`, `mobile`, and `observability`. Pass every
+Profiles are `landing`, `memo`, `previews`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
 service to an active stack.
 
 The public share app (`apps/shared`) is part of the default set, not a profile. Every stack serves
 it at `https://shared.<slug>.reintersect.local:1355` (`browser.shared` in `urls --json`), on the
-leased port in `STACK_SHARED_PORT`, and publishes that origin as `STACK_SHARED_URL`. The worker's
-`shareUrl` reads it and the dashboard derives the same host from its Portless origin, so recap links
-built locally open the local share app at `/call/<token>`. The share app reaches the backend through
+leased port in `STACK_SHARED_PORT`, and publishes that origin as `STACK_SHARED_URL`. `shareUrl`
+(`@reintersect/effect/utils`) reads it in both the backend and the worker, which build Connect
+viewer and invite links and call recap links on it, and the dashboard derives the same host from
+its Portless origin. Links built locally therefore open the local share app at `/call/<token>`,
+`/connect/<connectionId>/<key>` or `/connect/join/<token>`. The share app reaches the backend through
 its own Vite proxy at `/__api` (server loads use `http://127.0.0.1:$STACK_BACKEND_PORT`). A stack that was already `developing` before the share app existed is
 reconciled by the next `start`: the checkout drift or the missing share listener replaces only the
 watcher, and the alias is registered on the same call. No `restart`, reset, or reseed is needed.

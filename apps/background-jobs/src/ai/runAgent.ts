@@ -80,10 +80,9 @@ import {
   ExecuteToolkitLive,
   FullReintersectToolkit,
   FullReintersectToolkitLive,
-  MEMORY_EXTRAS_TOOL_NAMES,
-  MEMORY_TOOL_NAMES,
   PrivateConversationToolkit,
   PrivateConversationToolkitLive,
+  withheldAgentToolNames,
 } from "#ai/tools/reintersectToolkit";
 import { AssetViewContext } from "#ai/tools/viewAsset";
 import { makeTranscriptWriter, stampStreamCursors } from "#ai/transcript/index";
@@ -257,6 +256,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     record: memoryRecord,
     sensitiveValues,
     codingEnabled,
+    connectedCircle: memory.connectedCircle,
     repositories: memory.repositories,
   };
   const memorySubject = { memberId, orgId, userId };
@@ -326,10 +326,14 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       ),
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));
-  const memoryTools = memoryAvailable ? tools : Struct.omit(tools, ...MEMORY_TOOL_NAMES);
-  const scopedTools = memoryExtrasAvailable
-    ? memoryTools
-    : Struct.omit(memoryTools, ...MEMORY_EXTRAS_TOOL_NAMES);
+  const scopedTools = Struct.omit(
+    tools,
+    ...withheldAgentToolNames({
+      memoryAvailable,
+      memoryExtrasAvailable,
+      connectedCircle: memory.connectedCircle,
+    }),
+  );
   const turnTools = {
     ...scopedTools,
     ViewAsset: {

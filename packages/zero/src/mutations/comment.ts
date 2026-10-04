@@ -17,7 +17,11 @@ import {
   insertReplyEventRows,
 } from "#mutations/comment.utils";
 import { deletePollRecords, syncDocumentPolls } from "#mutations/documentPolls";
-import { findLockedAccessiblePostWithTeam, findLockedCommentPost } from "#mutations/lockedEntities";
+import {
+  assertCircleWritable,
+  findLockedAccessiblePostWithTeam,
+  findLockedCommentPost,
+} from "#mutations/lockedEntities";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
 
 export const commentCoreClientMutators = {
@@ -31,6 +35,8 @@ export const commentCoreClientMutators = {
       eventId: UlidSchema,
       threadSubscriberId: Cuid2Schema,
       postSubscriberId: Cuid2Schema,
+      internal: Schema.optional(Schema.Boolean),
+      internalDefault: Schema.optional(Schema.Boolean),
     }),
     Effect.fn("comment.create.client")(function* ({
       args: {
@@ -42,12 +48,29 @@ export const commentCoreClientMutators = {
         eventId,
         threadSubscriberId,
         postSubscriberId,
+        internal,
       },
       ctx,
     }) {
       const tx = yield* TransactionService;
 
       const { post, team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
+
+      yield* assertCircleWritable(team.id);
+
+      const repliesToInternal = yield* Option.match(Option.fromNullable(repliesToId), {
+        onNone: () => Effect.succeed(false),
+        onSome: (parentId) =>
+          tx
+            .run(
+              builder.teamMessageBoardPostComment
+                .where("id", "=", parentId)
+                .where("postId", "=", postId)
+                .where("internal", "=", true)
+                .one(),
+            )
+            .pipe(Effect.map((parent) => parent !== undefined)),
+      });
 
       const placement = yield* insertReplyEventRows({
         id,
@@ -59,6 +82,7 @@ export const commentCoreClientMutators = {
         eventId,
         authorId: ctx.memberId,
         triggeredByMemberId: null,
+        internal: internal === true || repliesToInternal,
       });
 
       const publishedContent = yield* syncDocumentPolls({
@@ -129,6 +153,7 @@ export const commentCoreClientMutators = {
       );
 
       yield* assertCommentDeletable({ comment, post, ctx });
+      yield* assertCircleWritable(post.teamId);
 
       yield* Effect.annotateCurrentSpan({
         commentFound: true,
@@ -205,8 +230,10 @@ export const commentCoreClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      yield* findLockedCommentPost({ commentId: id, ctx });
+      const { post } = yield* findLockedCommentPost({ commentId: id, ctx });
       const comment = yield* assertCommentOwnership(id, ctx);
+
+      yield* assertCircleWritable(post.teamId);
 
       const publishedContent = yield* syncDocumentPolls({
         content,

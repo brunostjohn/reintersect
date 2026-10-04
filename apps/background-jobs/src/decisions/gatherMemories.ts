@@ -12,6 +12,7 @@ import { externalReferenceText } from "@reintersect/tiptap/isomorphic";
 import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
 import { logMemoryExtrasOff, memoryExtrasEnabled } from "#memory/extrasFlag";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
+import { CONNECT_CROSSABLE_MEMORY_PROVENANCE_WHERE } from "#services/connectedCircles";
 
 const DECISION_MEMORY_JOB = "gather-post-decision";
 
@@ -42,12 +43,20 @@ const normalizeSegments = (segments: readonly ProjectedSegment[]) =>
 
 const bounded = (text: string, maxLength: number) => text.slice(0, maxLength).trimEnd();
 
-const eligibleProvenanceWhere = (
-  teamId: string,
-  referenceTime: Date,
-): Prisma.AgentMemoryProvenanceWhereInput => ({
+interface EligibleProvenanceOptions {
+  readonly connectedCircle: boolean;
+  readonly referenceTime: Date;
+  readonly teamId: string;
+}
+
+const eligibleProvenanceWhere = ({
+  connectedCircle,
+  referenceTime,
+  teamId,
+}: EligibleProvenanceOptions): Prisma.AgentMemoryProvenanceWhereInput => ({
   conversationId: null,
   observedAt: { lte: referenceTime },
+  ...(connectedCircle ? CONNECT_CROSSABLE_MEMORY_PROVENANCE_WHERE : {}),
   AND: [
     { OR: [{ postId: null }, { post: { teamId } }] },
     { OR: [{ callId: null }, { call: { teamId } }] },
@@ -79,6 +88,7 @@ const withinBudget = (facts: ReadonlyArray<MemoryLine>) =>
   ).kept;
 
 export interface GatherRelatedMemoriesOptions {
+  readonly connectedCircle: boolean;
   readonly organizationId: string;
   readonly postId: string;
   readonly requestedBy: string;
@@ -92,6 +102,7 @@ export interface GatherRelatedMemoriesOptions {
 export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")(function* ({
   body,
   closeout,
+  connectedCircle,
   organizationId,
   postId,
   referenceTime,
@@ -126,10 +137,10 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
 
     if (resolver === null) return Option.none<string>();
 
-    const scopes: ReadonlyArray<MemoryScope> = [
-      { kind: "circle", organizationId, teamId },
-      { kind: "workspace", organizationId },
-    ];
+    const circleScope: MemoryScope = { kind: "circle", organizationId, teamId };
+    const scopes: ReadonlyArray<MemoryScope> = connectedCircle
+      ? [circleScope]
+      : [circleScope, { kind: "workspace", organizationId }];
     const subject = { memberId: resolver.id, orgId: organizationId, userId: resolver.userId };
     const query = [
       `Title: ${bounded(normalizeSegments(title), TITLE_QUERY_LIMIT)}`,
@@ -148,7 +159,11 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
     if (retrieved.length === 0) return Option.none<string>();
 
     const now = new Date(yield* Clock.currentTimeMillis);
-    const eligibleProvenance = eligibleProvenanceWhere(teamId, new Date(referenceTime));
+    const eligibleProvenance = eligibleProvenanceWhere({
+      connectedCircle,
+      referenceTime: new Date(referenceTime),
+      teamId,
+    });
     const rows = yield* db.agentMemory.findMany({
       where: {
         id: { in: retrieved.map(({ id }) => id) },
@@ -199,7 +214,10 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
 
     if (!Array.isNonEmptyReadonlyArray(lines)) return Option.none<string>();
 
-    yield* Effect.annotateCurrentSpan({ "decision.memory.lines": lines.length });
+    yield* Effect.annotateCurrentSpan({
+      "decision.memory.circle_only": connectedCircle,
+      "decision.memory.lines": lines.length,
+    });
 
     return Option.some(`${BACKGROUND_HEADING}\n${lines.join("\n")}`);
   }).pipe(

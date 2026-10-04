@@ -1,4 +1,4 @@
-import type { MarkerBox } from "./textReactionMarkers.ts";
+import type { MarkerBox } from "@reintersect/tiptap-svelte/textReactionMarkers";
 import { Array, Number, Option, Order, pipe } from "effect";
 
 export interface OpenPoint {

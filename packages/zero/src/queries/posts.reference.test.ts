@@ -33,6 +33,7 @@ describe("posts.reference", () => {
     expect(ast.related?.[0]?.subquery.related?.map(({ subquery }) => subquery.alias)).toEqual([
       "member",
       "appStream",
+      "sourcePeer",
     ]);
     expect(
       ast.related?.[0]?.subquery.related?.[0]?.subquery.related?.map(

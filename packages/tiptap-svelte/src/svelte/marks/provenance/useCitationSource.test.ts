@@ -1,33 +1,41 @@
 // @vitest-environment jsdom
 
-import { replyPath } from "@reintersect/effect/schema";
-import { queries } from "@reintersect/zero";
+import type { ReactiveQuery, ReactiveQueryStatus } from "#svelte/adapters/reactiveQuery.ts";
+import type { CitationSourceArgs, CitationSourceData } from "./types";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Harness from "./CitationQueryHarness.test.svelte";
 
-const { readQuery, query } = vi.hoisted(() => ({
-  readQuery: vi.fn(),
-  query: {
-    current: undefined as unknown,
-    complete: false,
-    error: undefined as unknown,
-    stale: false,
-  },
-}));
+const REPLY_HREF = "/circles/engineering/conversation/post-1/reply/parent-1/reply-1";
 
-vi.mock("@reintersect/zero-svelte", () => ({ useZeroQuery: readQuery }));
+const query = {
+  current: undefined as CitationSourceData | undefined,
+  status: "loading" as ReactiveQueryStatus,
+  stale: false,
+  error: undefined as unknown,
+  details: { source: "static" } as const,
+};
+const readSource = vi.fn<(args: () => CitationSourceArgs) => ReactiveQuery<CitationSourceData>>();
 
 const mounted: Array<ReturnType<typeof mount>> = [];
-const row = {
-  id: "post-1",
+const source: CitationSourceData = {
+  message: {
+    authorId: "member-1",
+    author: { id: "member-1", kind: "member", name: "Ada", imageUrl: undefined },
+    content: null,
+    createdAt: 1,
+    editedAt: null,
+  },
+  href: REPLY_HREF,
+  postId: "post-1",
   teamId: "circle-1",
-  team: { slug: "engineering" },
-  comments: { id: "reply-1", repliesToId: "parent-1", content: null },
 };
 
 const render = () => {
-  const component = mount(Harness, { target: document.body });
+  const component = mount(Harness, {
+    target: document.body,
+    props: { data: { useCitationSource: readSource } },
+  });
   mounted.push(component);
   flushSync();
   return component.current();
@@ -35,11 +43,10 @@ const render = () => {
 
 beforeEach(() => {
   query.current = undefined;
-  query.complete = false;
+  query.status = "loading";
   query.error = undefined;
-  query.stale = false;
-  readQuery.mockReset();
-  readQuery.mockReturnValue(query);
+  readSource.mockReset();
+  readSource.mockReturnValue(query);
 });
 
 afterEach(async () => {
@@ -48,56 +55,36 @@ afterEach(async () => {
 });
 
 describe("citation source readiness", () => {
-  it("builds a subreply destination from one access-checked source read", () => {
-    query.current = row;
-    query.complete = true;
+  it("passes the adapter's destination and navigation identity through one read", () => {
+    query.current = source;
+    query.status = "complete";
     const citation = render();
-    expect(readQuery).toHaveBeenCalledTimes(1);
-    expect(readQuery.mock.calls[0]?.[0]()).toEqual(
-      queries.citations.citedSource({ kind: "reply", ref: "reply-1" }),
-    );
-    expect(citation.href).toBe(
-      replyPath({
-        postId: "post-1",
-        teamSlug: "engineering",
-        replyId: "reply-1",
-        parentReplyId: "parent-1",
-      }),
-    );
+    expect(readSource).toHaveBeenCalledTimes(1);
+    expect(readSource.mock.calls[0]?.[0]()).toEqual({ kind: "reply", ref: "reply-1" });
     expect(citation).toMatchObject({
+      href: REPLY_HREF,
       loading: false,
       postId: "post-1",
       teamId: "circle-1",
       replyId: "reply-1",
+      source: source.message,
     });
   });
 
   it("preserves pending separately from complete-empty", () => {
     expect(render()).toMatchObject({ source: null, loading: true, complete: false });
-    query.complete = true;
+    query.status = "notFound";
     expect(render()).toMatchObject({ source: null, loading: false, complete: true });
   });
 
   it("exposes a source failure without declaring it missing or loading", () => {
+    query.status = "error";
     query.error = new Error("Query failed");
     expect(render()).toMatchObject({
       source: null,
       loading: false,
       complete: false,
       error: query.error,
-    });
-  });
-
-  it("hides the prior source and destination while the target query swaps", () => {
-    query.current = row;
-    query.complete = true;
-    query.stale = true;
-    expect(render()).toMatchObject({
-      source: null,
-      href: undefined,
-      postId: undefined,
-      loading: true,
-      complete: false,
     });
   });
 });

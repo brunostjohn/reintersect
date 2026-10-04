@@ -5,9 +5,10 @@
 
   interface Props {
     menu: "dropdown" | "contextMenu";
+    onConnectRequest?: (connectionId: string | undefined) => void;
   }
 
-  const { menu }: Props = $props();
+  const { menu, onConnectRequest }: Props = $props();
 
   const circleMute: CircleNotificationMute = {
     isReady: true,
@@ -32,6 +33,7 @@
       {circleMute}
       notificationMode="relevant"
       onLeaveRequest={() => {}}
+      {onConnectRequest}
     />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

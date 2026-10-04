@@ -31,6 +31,7 @@ export interface SlackConversation {
   readonly topic: string;
   readonly purpose: string;
   readonly createdAt: Option.Option<Date>;
+  readonly sharedTeamIds: ReadonlyArray<string>;
 }
 
 export interface SlackUser {
@@ -127,3 +128,122 @@ export interface SlackImage {
   readonly contentType: string;
   readonly bytes: Uint8Array;
 }
+
+export interface SlackBotGrant {
+  readonly accessToken: SlackToken;
+  readonly botUserId: string;
+  readonly appId: string;
+  readonly teamId: string;
+  readonly teamName: string;
+  readonly enterpriseId: Option.Option<string>;
+  readonly scopes: ReadonlyArray<string>;
+  readonly installedBySlackUserId: string;
+}
+
+export interface SlackBlock {
+  readonly type: string;
+  readonly [field: string]: unknown;
+}
+
+export interface SlackBotMessageOptions extends SlackChannelOptions {
+  readonly text: string;
+  readonly blocks?: ReadonlyArray<SlackBlock>;
+  readonly threadTs?: string;
+  readonly replyBroadcast?: boolean;
+  readonly username?: string;
+  readonly iconUrl?: string;
+  readonly unfurl?: boolean;
+}
+
+export interface SlackPostedMessage {
+  readonly ts: string;
+  readonly channel: string;
+}
+
+export interface SlackMessageRefOptions extends SlackChannelOptions {
+  readonly ts: string;
+}
+
+export interface SlackUpdateMessageOptions extends SlackMessageRefOptions {
+  readonly text: string;
+  readonly blocks?: ReadonlyArray<SlackBlock>;
+}
+
+export interface SlackReactionOptions extends SlackMessageRefOptions {
+  readonly name: string;
+}
+
+export interface SlackMessageReaction {
+  readonly name: string;
+  readonly users: ReadonlyArray<string>;
+  readonly count: number;
+}
+
+export interface SlackJoinedConversation {
+  readonly channelId: string;
+  readonly name: string;
+  readonly isPrivate: boolean;
+}
+
+export interface SlackConversationInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly isPrivate: boolean;
+  readonly isArchived: boolean;
+  readonly isExtShared: boolean;
+  readonly isMember: boolean;
+  readonly teamId: Option.Option<string>;
+}
+
+export interface SlackUserInfoOptions {
+  readonly token: SlackToken;
+  readonly userId: string;
+}
+
+export interface SlackBotUser {
+  readonly id: string;
+  readonly teamId: string;
+  readonly name: string;
+  readonly realName: string;
+  readonly displayName: string;
+  readonly avatarUrl: Option.Option<string>;
+  readonly email: Option.Option<string>;
+  readonly isBot: boolean;
+  readonly isDeleted: boolean;
+  readonly isStranger: boolean;
+  readonly isAdmin: boolean;
+  readonly isOwner: boolean;
+  readonly isPrimaryOwner: boolean;
+}
+
+export interface SlackResponseMessage {
+  readonly text: string;
+  readonly blocks: ReadonlyArray<SlackBlock>;
+  readonly replaceOriginal: boolean;
+}
+
+export interface SlackRespondOptions {
+  readonly responseUrl: string;
+  readonly message: SlackResponseMessage;
+}
+
+export interface SlackFileInfoOptions {
+  readonly token: SlackToken;
+  readonly fileId: string;
+}
+
+export interface SlackFileInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly mimetype: string;
+  readonly size: number;
+  readonly urlPrivateDownload: Option.Option<string>;
+  readonly isExternal: boolean;
+  readonly mode: Option.Option<string>;
+}
+
+export type SlackDeliveryFailure =
+  | { readonly kind: "rateLimited"; readonly retryAfterMs: number }
+  | { readonly kind: "peerTerminal"; readonly code: string }
+  | { readonly kind: "rowTerminal"; readonly code: string }
+  | { readonly kind: "retryable"; readonly code: string };

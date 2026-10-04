@@ -9,6 +9,7 @@ import {
   SlackTokenInvalidError,
 } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
+import { makeSlackStub } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {
   Array,
@@ -72,6 +73,7 @@ const slackLayer = (search: (query: string) => SearchResult) =>
       const queries = yield* SearchQueries;
 
       return Slack.make({
+        ...makeSlackStub(),
         authorizeUrl: () => "",
         exchangeCode: unexpected,
         revokeToken: unexpected,

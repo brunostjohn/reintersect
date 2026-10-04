@@ -18,7 +18,7 @@ import {
 import { activityWindow } from "#slackImport/activityEvidence";
 import { importGrantsSearch } from "#slackImport/activityProbe";
 import { recordActivitySweep, sweepActivity } from "#slackImport/activitySweep";
-import { channelMembers, upsertSnapshotChannels } from "#slackImport/channels";
+import { channelMembers, mergeChannelSharing, upsertSnapshotChannels } from "#slackImport/channels";
 import {
   SLACK_ACTIVITY_SWEEP_GRACE,
   SLACK_CHANNEL_MEMBERS_CONCURRENCY,
@@ -28,6 +28,7 @@ import { recordDetectedIntegrations } from "#slackImport/integrations";
 import { upsertSnapshotPeople } from "#slackImport/people";
 import { failImport, importToken, loadActiveImport, transitionTrack } from "#slackImport/runState";
 import { SlackImportScheduling } from "#slackImport/scheduling";
+import { recordSharedTeams } from "#slackImport/sharedTeams";
 import {
   botUserIdsOf,
   conversationToSnapshotChannel,
@@ -160,6 +161,16 @@ const snapshotWorkspace = Effect.fn("slackImport.snapshotWorkspace")(function* (
     { concurrency: "unbounded" },
   );
 
+  const sharing = Array.map(conversations, ({ id, sharedTeamIds }) => ({
+    slackChannelId: id,
+    sharedWithTeamIds: Array.filter(sharedTeamIds, (teamId) => teamId !== team.id),
+  }));
+
+  yield* mergeChannelSharing({ importId, channels: sharing });
+  yield* recordSharedTeams({
+    importId,
+    teamIds: Array.flatMap(sharing, ({ sharedWithTeamIds }) => sharedWithTeamIds),
+  });
   yield* recordActivitySweep({
     importId,
     window,

@@ -15,6 +15,8 @@ type CardProps = ComponentProps<typeof CallCard>;
 
 const MINUTE = 60_000;
 
+const READ_ONLY = { onJoin: undefined, onCopyLink: undefined };
+
 const renderCard = (call: CardProps["call"], overrides: Partial<CardProps> = {}) => {
   const cardState = deriveCallCardState(call, CALL_FIXTURE_NOW);
 
@@ -441,5 +443,81 @@ describe("CallCard", () => {
     const onRetry = vi.fn();
     renderCard(failed, { onRetry });
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("shows a live call without Join but keeps End for everyone without write actions", async () => {
+    const onEnd = vi.fn();
+
+    renderCard(callFixture({ title: "Pricing review" }), { ...READ_ONLY, onEnd });
+
+    expect(screen.getByText(/Live ·/)).toBeTruthy();
+    expect(screen.getByText("Pricing review")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Pricing review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+
+    await openMenu();
+    await fireEvent.click(await screen.findByText("End for everyone"));
+
+    expect(screen.queryByText("Copy join link")).toBeNull();
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a scheduled call's answers and Cancel but drops Copy link and the choices without write actions", async () => {
+    renderCard(
+      callFixture({
+        status: "scheduled",
+        startedAt: null,
+        presentCount: 0,
+        scheduledFor: CALL_FIXTURE_NOW + 12 * MINUTE,
+        participants: [
+          callParticipantFixture({ firstName: "Ada", invitedAt: 1, firstJoinedAt: null }),
+          callParticipantFixture({
+            firstName: "Sam",
+            invitedAt: 1,
+            firstJoinedAt: null,
+            rsvp: "going",
+          }),
+        ],
+      }),
+      { ...READ_ONLY, viewerMemberId: "member-ada", canCancel: true },
+    );
+
+    expect(screen.getByText("Starts in 12 min")).toBeTruthy();
+    expect(screen.getByText("Going 1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Your answer" })).toBeNull();
+
+    await openMenu();
+
+    expect(await screen.findByText("Cancel the call")).toBeTruthy();
+    expect(screen.queryByText("Copy join link")).toBeNull();
+  });
+
+  it("keeps the summary and transcript links on an ended call without write actions", async () => {
+    renderCard(
+      callFixture({
+        status: "ended",
+        presentCount: 0,
+        durationSeconds: 1452,
+        processingStatus: "ready",
+        summary: CALL_SUMMARY_FIXTURE,
+      }),
+      {
+        ...READ_ONLY,
+        summaryHref: "/call/summary?source=card",
+        transcriptHref: "/call/summary?source=card&tab=transcript",
+      },
+    );
+
+    expect(screen.getByRole("link", { name: "Call" }).getAttribute("href")).toBe(
+      "/call/summary?source=card",
+    );
+    expect(screen.getByRole("link", { name: "Transcript" })).toBeTruthy();
+
+    await openMenu();
+
+    expect(await screen.findByText("View transcript")).toBeTruthy();
+    expect(screen.queryByText("Name this call…")).toBeNull();
   });
 });

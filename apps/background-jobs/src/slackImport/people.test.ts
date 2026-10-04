@@ -236,6 +236,7 @@ describe("upsertSnapshotPeople", () => {
             realName: "Ghost",
             avatarUrl: null,
             isBot: false,
+            teamId: null,
           },
         ],
       });
@@ -280,12 +281,15 @@ describe("ensurePlaceholderPeople", () => {
       yield* upsertSnapshotPeople({
         importId: IMPORT_ID,
         organizationId: REINTERSECT_ORG_ID,
-        people: [person({ slackUserId: "UKNOWN", email: "known@slack-import.test" })],
+        people: [
+          person({ slackUserId: "UKNOWN", teamId: "THOME", email: "known@slack-import.test" }),
+        ],
       });
 
       const authors = [
         {
           slackUserId: "UKNOWN",
+          teamId: null,
           displayName: "Known",
           realName: "",
           avatarUrl: null,
@@ -293,6 +297,7 @@ describe("ensurePlaceholderPeople", () => {
         },
         {
           slackUserId: "UGHOST",
+          teamId: "TPARTNER",
           displayName: "",
           realName: "Ghost Writer",
           avatarUrl: null,
@@ -300,6 +305,7 @@ describe("ensurePlaceholderPeople", () => {
         },
         {
           slackUserId: "BPAGER",
+          teamId: null,
           displayName: "PagerDuty",
           realName: "",
           avatarUrl: "https://avatars.slack-edge.com/pagerduty.png",
@@ -314,9 +320,10 @@ describe("ensurePlaceholderPeople", () => {
       expect([...first.keys()].sort()).toEqual(["BPAGER", "UGHOST", "UKNOWN"]);
       expect(second).toEqual(first);
       expect(empty.size).toBe(0);
-      expect(people.get("UKNOWN")?.isPlaceholder).toBe(false);
+      expect(people.get("UKNOWN")).toMatchObject({ isPlaceholder: false, slackTeamId: "THOME" });
       expect(people.get("UGHOST")).toMatchObject({
         isPlaceholder: true,
+        slackTeamId: "TPARTNER",
         displayName: "Ghost Writer",
         inviteDecision: "skip",
         isBot: false,

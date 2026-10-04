@@ -34,10 +34,12 @@ import {
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
-import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
+import { EditorMention } from "#svelte/nodes/mention/editorExtension.ts";
+import { getMentionAdapter } from "#svelte/nodes/mention/index.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
-import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
+import { richTextStarterKit } from "#svelte/readOnlyPresets/starterKits.ts";
+import { richTextLink, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface MessagesPresetConfig {
   placeholder?: PlaceholderOption;
@@ -89,7 +91,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     Image.configure({ contexts }),
     VideoPlaceholder.configure({ contexts }),
     Video.configure({ contexts }),
-    Mention.configure({ contexts }),
+    EditorMention.configure({ contexts }),
     VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),
     PasteCallClip.configure({ adapter: getExternalReferenceAdapter(contexts) }),

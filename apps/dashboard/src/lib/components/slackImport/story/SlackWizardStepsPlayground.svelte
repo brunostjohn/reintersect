@@ -7,6 +7,7 @@
   import { Array, Option } from "effect";
   import { watch } from "runed";
   import { onMount, untrack } from "svelte";
+  import { useConnectFlag } from "$lib/components/connect/useConnectFlag.svelte";
   import OnboardingShell from "$lib/components/onboarding/OnboardingShell.svelte";
   import StepActions from "$lib/components/onboarding/StepActions.svelte";
   import { useOnboardingFlow } from "$lib/components/onboarding/useOnboardingFlow.svelte";
@@ -26,6 +27,8 @@
   } from "$lib/components/slackImport/copy";
   import ExtrasPanel from "$lib/components/slackImport/extras/ExtrasPanel.svelte";
   import HandoffPanel from "$lib/components/slackImport/handoff/HandoffPanel.svelte";
+  import PartnersPanel from "$lib/components/slackImport/partners/PartnersPanel.svelte";
+  import { offersPartners } from "$lib/components/slackImport/partners/partnerChannels";
   import PeoplePanel from "$lib/components/slackImport/people/PeoplePanel.svelte";
   import { personStatus } from "$lib/components/slackImport/people/personStatus";
   import { useSlackImportActions } from "$lib/components/slackImport/slackImportActions.svelte";
@@ -35,9 +38,9 @@
   import {
     clampStep,
     connectView,
+    nextStep,
     previousStep,
     resumeStep,
-    SLACK_WIZARD_STEPS,
     stepIndex,
   } from "$lib/components/slackImport/wizardSteps";
 
@@ -55,6 +58,7 @@
   const flow = useOnboardingFlow();
   const importState = useSlackImport(() => flow.includeSlack);
   const actions = useSlackImportActions();
+  const connectFlag = useConnectFlag();
 
   const row = $derived(importState.current);
   const rowStep = $derived(resumeStep(row));
@@ -72,6 +76,10 @@
     activeStep === "connect" || view.kind === "working" || view.kind === "failed",
   );
   const screen = $derived(onConnect ? "connect" : activeStep);
+  const connect = $derived(connectFlag.flagResolved ? connectFlag.flagValue === true : undefined);
+  const partners = $derived(
+    connect === true ? offersPartners(row) : row?.wizardStep === "partners",
+  );
   const everyoneHere = $derived(
     importState.peopleLoaded &&
       Array.every(importState.people, (person) => personStatus(person) === "alreadyHere"),
@@ -87,8 +95,10 @@
   const heading = $derived(
     stepHeading({ step: screen, row: row ?? null, everyoneHere, reviewing }),
   );
-  const canGoBack = $derived(Option.isSome(previousStep(screen)) || flow.canGoBack);
+  const canGoBack = $derived(Option.isSome(previousStep(screen, partners)) || flow.canGoBack);
   const ready = $derived(flow.includeSlack && !importState.loading);
+  const passingThrough = $derived(screen === "partners" && connect !== true && !reviewing);
+  const headed = $derived(ready && !passingThrough);
   const loadFailed = $derived(flow.includeSlack && importState.error !== undefined);
   const onCircles = $derived(ready && !loadFailed && screen === "circles");
   const connectLabel = $derived.by(() => {
@@ -103,13 +113,12 @@
   };
 
   const onBack = () =>
-    Option.match(previousStep(screen), {
+    Option.match(previousStep(screen, partners), {
       onNone: () => flow.back(),
       onSome: goToStep,
     });
 
-  const onContinue = () =>
-    goToStep(clampStep(Array.get(SLACK_WIZARD_STEPS, stepIndex(screen) + 1), rowStep));
+  const onContinue = () => goToStep(clampStep(nextStep(screen, partners), rowStep));
 
   const startOAuth = () => actions.begin({ method: "oauth", returnTo: "/onboarding/slack" });
 
@@ -155,7 +164,14 @@
 
 {#snippet circlesCanvas()}
   <div class={["mx-auto w-full", CHROME_WIDTH, workbench && "lg:max-w-screen-xl"]}>
-    <CirclesPanel {importState} {actions} {reviewing} {onBack} {onContinue} />
+    <CirclesPanel
+      {importState}
+      {actions}
+      {reviewing}
+      {onBack}
+      {onContinue}
+      connectNotes={connect === true}
+    />
   </div>
 {/snippet}
 
@@ -163,8 +179,8 @@
   class={CHROME_WIDTH}
   showProgress={!flow.fromSettings}
   back={{ available: canGoBack, go: onBack }}
-  title={ready ? heading.title : undefined}
-  description={ready ? heading.description : undefined}
+  title={headed ? heading.title : undefined}
+  description={headed ? heading.description : undefined}
   canvas={onCircles ? circlesCanvas : undefined}
 >
   {#if loadFailed}
@@ -192,6 +208,8 @@
         skippable
         onSkip={() => void flow.skip()}
       />
+    {:else if screen === "partners"}
+      <PartnersPanel {importState} {actions} {reviewing} {onBack} {onContinue} {connect} />
     {:else if screen === "people"}
       <PeoplePanel {importState} {actions} {reviewing} {onBack} {onContinue} />
     {:else if screen === "announce"}

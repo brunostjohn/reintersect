@@ -1,7 +1,9 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 
   interface Props {
@@ -16,6 +18,8 @@
   const circleQuery = useZeroQuery(() =>
     circleSlug ? queries.circles.findBySlug({ teamSlug: circleSlug }) : undefined,
   );
+  const circleConnection = useCircleConnection(() => circleQuery.current?.id);
+  const counterpart = $derived(circleConnection.identity?.counterpart);
 </script>
 
 <button
@@ -26,7 +30,19 @@
 >
   <ChevronLeft class="size-4 shrink-0" />
   {#if circleSlug}
-    {#if circleQuery.current}
+    {#if circleQuery.current && counterpart}
+      <span class="shrink-0" aria-hidden="true">
+        <ConnectPeerLogo
+          id={counterpart.id}
+          organizationId={counterpart.organizationId}
+          name={counterpart.displayName}
+          avatarUrl={counterpart.avatarUrl}
+          class="size-4"
+          fallbackClass="text-[7px]"
+        />
+      </span>
+      <span class="truncate">{counterpart.displayName}</span>
+    {:else if circleQuery.current}
       <span class="shrink-0 leading-none" aria-hidden="true">{circleQuery.current.emoji}</span>
       <span class="truncate">{circleQuery.current.name}</span>
     {:else if circleQuery.loading}

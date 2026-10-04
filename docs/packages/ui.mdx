@@ -39,25 +39,66 @@ cap that changes the draft height again while the keyboard is opening.
 - `@reintersect/ui/components/Button`, `@reintersect/ui/components/Shimmer`,
   `@reintersect/ui/components/ReintersectWordmark`, `@reintersect/ui/components/ReintersectMark`,
   `@reintersect/ui/components/FacehashAvatar`, `@reintersect/ui/components/Skeleton`,
-  `@reintersect/ui/components/TooltipProvider`, and `@reintersect/ui/components/WorkspaceAvatar`
-- `@reintersect/ui/components/DropdownMenu`
-- `@reintersect/ui/isMobile`, `@reintersect/ui/overflowFade`, and `@reintersect/ui/usePrefetchIntent`
+  `@reintersect/ui/components/TooltipProvider`, `@reintersect/ui/components/WorkspaceAvatar`,
+  `@reintersect/ui/components/Badge`, `@reintersect/ui/components/Separator`,
+  `@reintersect/ui/components/Timestamp`, `@reintersect/ui/components/AsyncActionButton`,
+  `@reintersect/ui/components/BlobatarAvatar`, `@reintersect/ui/components/BlurhashCanvas`,
+  `@reintersect/ui/components/Checkbox`, `@reintersect/ui/components/DateTimePicker`,
+  `@reintersect/ui/components/ProgressiveBlur`, `@reintersect/ui/components/ReintersectMarkAvatar`,
+  `@reintersect/ui/components/OrgAvatarWrapper`, `@reintersect/ui/components/StaggeredShow`, and
+  `@reintersect/ui/components/PostPreviewSkeleton`
+- `@reintersect/ui/components/DropdownMenu`, `@reintersect/ui/components/Avatar`,
+  `@reintersect/ui/components/Breadcrumb`, `@reintersect/ui/components/HoverCard`,
+  `@reintersect/ui/components/Popover`, `@reintersect/ui/components/Tooltip`,
+  `@reintersect/ui/components/Collapsible`, `@reintersect/ui/components/Drawer`,
+  `@reintersect/ui/components/DropdownContextMenu`, `@reintersect/ui/components/ScrollArea`, and
+  `@reintersect/ui/components/Select`
+- `@reintersect/ui/isMobile`, `@reintersect/ui/useTimestamp`, `@reintersect/ui/useActionFeedback`,
+  `@reintersect/ui/useEmojiColour`, `@reintersect/ui/useClipboard`, `@reintersect/ui/clipboard`,
+  `@reintersect/ui/attachments`, `@reintersect/ui/relativeAge`, `@reintersect/ui/overflowFade`, and
+  `@reintersect/ui/usePrefetchIntent`
 
 Each `components/<Name>` subpath points at a one-line module in `src/lib/components/leaves/` that
 re-exports one component as its default (`import Button from "@reintersect/ui/components/Button"`).
-`components/DropdownMenu` is the exception: it re-exports the whole `ui/dropdown-menu` namespace,
-the same parts the root barrel exposes as `Dropdown`
-(`import * as Dropdown from "@reintersect/ui/components/DropdownMenu"`, then `Dropdown.Root`,
-`Dropdown.Trigger`, `Dropdown.Content`, `Dropdown.Item`).
+`components/Button` also exports the `ButtonProps` type. The multi-part primitives are the
+exception: `components/DropdownMenu`, `components/Avatar`, `components/Breadcrumb`,
+`components/HoverCard`, `components/Popover`, `components/Tooltip`, `components/Collapsible`,
+`components/Drawer`, `components/DropdownContextMenu`, `components/ScrollArea` and
+`components/Select` re-export the whole namespace, the same parts the root barrel exposes under the same name (`Dropdown`
+for the menu), so `import * as Dropdown from "@reintersect/ui/components/DropdownMenu"` gives
+`Dropdown.Root`, `Dropdown.Trigger`, `Dropdown.Content` and `Dropdown.Item`, and
+`import * as Tooltip from "@reintersect/ui/components/Tooltip"` gives `Tooltip.Root`,
+`Tooltip.Trigger`, `Tooltip.Content` and `Tooltip.Provider`.
 The export names that `.ts` module, never the `.svelte` file: TypeScript can't resolve a `.svelte`
 file named by an export's `types` condition, so svelte-check reports the import as missing, while
 the module's `#lib/...svelte` re-export resolves like the barrels do. They exist for surfaces that
 must stay small, such as the share app's guest recap and error pages: importing the root or
 `./components` barrel evaluates every component it re-exports and their dependencies, which for a
 page like that is far more script than it renders. `./isMobile` (`setIsPhoneContext`,
-`useIsPhone`, `IsMobile`) and `./overflowFade` are the same kind of leaf for a hook and an
-attachment. Add a PascalCase leaf the same way when another small surface needs one; the barrels
-stay for everything else.
+`useIsPhone`, `IsPhone`, `IsMobile`), `./useTimestamp` (`useTimestamp`, the store behind
+`Timestamp`), `./useActionFeedback`, `./useEmojiColour` (`useEmojiColour`,
+`colourMapBackgroundStyle`, `colourMapEdgeColour`: the reaction chip tint for a unicode emoji from
+`src/lib/emojiColourMaps.json`, which loads as its own chunk the first time a tint mounts in the
+browser, so a server render and its hydration frame are both untinted; the dashboard regenerates
+the map with `apps/dashboard/scripts/generateEmojiColourMaps.ts`), `./useClipboard` (`UseClipboard`), `./clipboard`
+(`copyTextToClipboard`), `./attachments` (`syncShimmerPhase`, `startShimmerSweep`),
+`./relativeAge`, `./overflowFade` and `./serverFaces` (`provideServerFaces`, `useServerFaces`) are the
+same kind of leaf for hooks, helpers, attachments and contexts;
+`cn` and `mergeProps` come from `./utils`. A leaf's module graph must not reach the root,
+`./components`, `components/ui/index.ts` or `hooks/index.ts` barrels: `Timestamp` imports
+`useTimestamp` and `BlurhashCanvas` imports `useBlurhash` from their own files for that reason,
+since the hooks barrel evaluates every hook, and the context menu's parts under
+`components/dropdownContextMenu` import `ContextMenu`, `Dropdown`, `Button` and `IsPhone` from
+`components/ui/context-menu`, `components/ui/dropdown-menu`, `components/ui/button` and
+`hooks/is-mobile.svelte.ts` rather than from the component or hooks index. The video
+player keeps the emoji picker's edge off its static graph: `VideoPauseOverlay` loads
+`EmojiPicker.svelte` (which imports `components/ui/index.ts`) with a dynamic `import()` only when
+its built-in picker first opens. In `@reintersect/tiptap-svelte` only the read-only renderer is
+leaf-only: the node views, marks and static renderer that `MaybeStaticContent` reaches import this
+package through leaves, so it never evaluates the root barrel, while the editor itself
+(`Tiptap.svelte`, the bubble, link and slash menus, the mention and emoji suggestion lists and the
+reference paste menu) still imports the root barrel. Add a PascalCase leaf the same way when
+another small surface needs one; the barrels stay for everything else.
 
 ### Root exports
 
@@ -85,7 +126,24 @@ The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) 
 `Skeleton` defaults to a `div`. Use `tag="span"` for inline loading placeholders inside
 paragraphs or labels; both variants share shimmer timing and skeleton-group visibility.
 
-`FacehashAvatar` is the presentational avatar shared by feature packages and the dashboard. Pass `id`, `name`, and an optional browser-loadable `imageUrl`; it renders the image when available and otherwise falls back to a deterministic Facehash. It tracks image load status internally (a failed image falls back to the Facehash), shows a skeleton while `loading` is true, and only applies its ring once the image has loaded or the Facehash is shown. Data fetching and storage-key URL resolution stay in the consuming application (see the dashboard's `AvatarWrapper`, which wraps it with a Zero query by `memberId`).
+`FacehashAvatar` is the presentational avatar shared by feature packages and the dashboard. Pass `id`, `name`, and an optional browser-loadable `imageUrl`; it renders the image when available and otherwise falls back to a deterministic Facehash. It tracks image load status internally (a failed image falls back to the Facehash), shows a skeleton while `loading` is true, and only applies its ring once the image has loaded or the Facehash is shown. Caller classes merge after that default ring, so a stack's `ring-2 ring-background` replaces it in both themes. Data fetching and storage-key URL resolution stay in the consuming application (see the dashboard's `AvatarWrapper`, which wraps it with a Zero query by `memberId`).
+
+`FacehashAvatar` has an opt-in server-final mode for server-rendered pages. Bits UI's avatar keeps
+its `<img>` at `display: none` until a client-side probe loads it, so a server render shows no face
+and the image pops in after hydration. A host that calls `provideServerFaces()` (the Connect
+viewer's `ViewerShell` and the share app's join layout) makes every `FacehashAvatar` below it
+render, from the first render, the Facehash as a base layer with a plain `<img alt="">` on top,
+names the root `role="img"` after the person, and makes the root `isolate` so the Facehash's layered
+spans never paint over a neighbouring face. The server HTML paints the face and the image over it,
+so a missing image never shows a broken-image glyph. The image's `load` drops the face underneath;
+its `error` marks the URL failed and leaves the Facehash. Svelte replays either event when it fires
+before hydration. Without the context nothing changes, so the dashboard keeps its probe, skeleton
+and load-status ring.
+
+`FacehashAvatar` renders the Bits UI `Avatar` root through its `child` snippet as a `<span>`, with a
+`tag="span"` skeleton and the span-only `Facehash` inside, so it can sit in a paragraph or a
+heading (a person mention, the Connect join headline) without breaking hydration; see
+[Facehash rendering constraints](/packages/facehash#rendering-constraints).
 
 `FacehashAvatar` also takes optional `srcset` and `sizes` for avatar variant ladders. The Bits UI avatar probe only loads `src`, so while a `srcset` applies the probe `src` is its first candidate, the smallest rung. The probe loads only that smallest candidate; the rendered `<img>` picks by `sizes` and may fetch a larger rung. Once an image loads, the applied `srcset` is frozen for that `imageUrl` so a later prop change cannot swap it mid-view. The first error with a `srcset` drops it and retries the bare `imageUrl`; only a failure of that bare URL falls back to the Facehash.
 
@@ -93,11 +151,37 @@ paragraphs or labels; both variants share shimmer timing and skeleton-group visi
 
 `BlobatarAvatar` is its counterpart for AI agents. It renders a deterministic blobatar creature on a transparent ground, with no disc and no ring, so an agent stays tellable apart from a person at a glance. It takes `id`, an optional `name` used as the accessible label, and `loading`. Its body colour comes from facehash's `DEFAULT_COLORS` via `stringHash`, so the same id produces the same colour whichever mark renders it, and the eyes use facehash's black ink. Agents have no stored avatar image today, so unlike `FacehashAvatar` it has no `imageUrl` branch. Passing `animate` (`"hover"` or `"always"`) switches it from the default `<img>` to inline SVG with a seeded idle loop; motion cannot reach inside an image document, so the mode is the element rather than a flag. Every idle channel multiplies by `--mo-amp`, which is `0` at rest. On hover-capable fine pointers the wrapper (`.blobatar-avatar`) also pauses every animation of a non-`always` face until something wakes it. At zero amplitude every keyframe resolves to the neutral pose, so the pause is invisible, and it stops a page of idle faces from forcing a style recalc on every frame: before it, the agents page idled at about 35fps on a 120Hz display. A paused animation keeps its phase, so waking still never restarts the loop. `.mo-root:hover` wakes the creature itself, raising `--mo-amp` to `1` and resuming play. Waking it from an ancestor needs two declarations on the group hover. The first raises the amplitude and has to target `.mo-root`: `--mo-amp` is a registered property with `inherits: true`, but `.mo-root` declares `--mo-amp: 0` **on itself**, and a direct declaration always beats an inherited value, so setting it on an ancestor does nothing at all. The override has to match the `.mo-root` element from the group, as in `[@media(hover:hover)]:group-hover/agent:[&_.mo-root]:[--mo-amp:1]`, which resolves to three classes against `.mo-root`'s one. The second resumes play with `--blobatar-play: running`, an unregistered property that inherits, so setting it on the wrapper is enough, as in `[@media(hover:hover)]:group-hover/agent:[--blobatar-play:running]`. `AgentAvatar` and `MentionVisual` both set the pair. `always` faces, the generating state, are outside the pause and keep running. None of it applies to a static blobatar: that is an `<img>`, and nothing outside it can reach in.
 
+Like `FacehashAvatar`, `BlobatarAvatar` renders only phrasing elements: a `<span>` root (the
+`flex` class keeps its box), a `tag="span"` skeleton while loading, and an `<img>` or `<svg>`
+inside, so an agent conversation mention can place it inside a paragraph without a `<div>` that
+the HTML parser would split out of the `<p>` on hydration.
+
 `blobatarHue(id)` returns the hue of that body colour in degrees, for surfaces that want to tint themselves to match the face beside them — the post view's run card feeds it to `BorderBeam`'s `anchorHue`.
 
 `blobatarPalette(id)` is exported alongside it for call sites that render `Blobatar` directly, such as an animated profile header. Use it rather than deriving the colour by hand: blobatar spreads `palette` over its ramp *after* contrast enforcement and takes eye polarity from the seeded body, so passing a head colour without an explicit `eye` leaves roughly 7% of ids with near-invisible eyes.
 
 `ReintersectMark` is the product mark on its own, without the wordmark, drawn from `docs/logo/dark.svg`. Every dot fills with `currentColor` at full opacity, dropping the artwork's three shading tones so all ten dots read as one colour. It follows the surrounding text colour in both themes and never carries violet. It takes only `class`, keeps the artwork's aspect ratio through its `viewBox`, has no intrinsic size, and is always `aria-hidden`.
+
+`OrgAvatarWrapper` draws a workspace, organisation or Slack team logo. It takes `orgId`, an
+optional `name` for the alt text and initials, and an optional `src` with `srcset` and `sizes`. A
+workspace is always a rounded square, never a circle: the wrapper applies `rounded-[20%]` after any
+caller class (and `rounded-[inherit]` on the fallback, initials and skeleton layers), so the corner
+scales with the tile (4px at 20px, 8px at 40px) and callers never pass a radius. Like
+`FacehashAvatar`, the probe loads the first `srcset` candidate, the first error with a `srcset`
+drops it and retries the bare `src`, and only a failure of that falls back to two initials on a
+colour from facehash's `DEFAULT_COLORS` seeded by `orgId`. The fallback waits 100 ms inside
+`StaggeredShow` before showing a skeleton or the initials, so a cached logo never flashes a
+placeholder. The ring applies once the image loads or the initials show. Its stories are
+`UI/Workspace avatar`. The dashboard's workspace switcher, sign-in, onboarding and settings screens
+render it; `@reintersect/connect-svelte`'s `ConnectPeerLogo` draws the same tile and initials with a
+plain `<img>`, so the share app's server HTML shows the logo before hydration.
+
+`StaggeredShow` renders its children only after `delay` milliseconds (800 by default), for
+placeholders that should not flash on a fast load.
+
+`PostPreviewSkeleton` is the loading shape of a circle feed card (author row, title, three preview
+lines and the action row). The dashboard's circle page and the Connect viewer's index both render it
+while their first page loads.
 
 `ReintersectMarkAvatar` puts that mark on a full-round `bg-muted` disc in `text-foreground`, at 62% of the disc's height. Size it with a class such as `size-6`. Pass `label` (from the message catalog) when the avatar is the only thing naming Reintersect: the disc then has `role="img"` and that `aria-label`. Without `label` it is `aria-hidden`, for places where a visible name sits beside it. It is how Reintersect appears as a participant, for example on its replies and in mention suggestions, and `packages/tiptap-svelte` can use it because it lives here rather than in the dashboard.
 
@@ -641,7 +725,7 @@ or the backend; `VideoAssetPlayer` in `@reintersect/tiptap-svelte` binds it to d
 | `VideoSurface` | The aspect-ratio box. `phase` is `pending`, `uploading`, `preparing`, `ready`, `errored`, or `unavailable`. `ready` with a playback id and tokens renders `<media-controller>` with `<mux-video>` and `VideoControls`; `ready` with a `src` plays that plain file in a `<video>` (`preload="metadata"`, `startAtMs` as a `#t=` fragment) under the same controls, and wins over a playback id (the Screen Studio embed uses it); every other phase renders `VideoStatusPoster`. Snippets `overlay`, `markers`, `frame`, and `below`. `frame` renders inside `<media-controller>` as a `pointer-events-none absolute inset-0 z-[15]` layer, only in the ready branch. The box always reserves its size, so nothing shifts when the phase changes. |
 | `VideoControls` | The control bar. Desktop and phone layouts; `timeRangeOverlay` hosts the reaction markers over the time range. |
 | `VideoStatusPoster` | Non-ready phases: poster or blurhash, shimmer text while working, one line plus Remove when errored and `canRemove` is set. |
-| `VideoPauseOverlay` | "Reply at m:ss" plus quick reactions and a `picker` snippet, as an in-player `overlay` or a `bar` below the player on phones. Reacting does not resume playback. |
+| `VideoPauseOverlay` | "Reply at m:ss" plus quick reactions and an optional `picker` snippet, as an in-player `overlay` or a `bar` below the player on phones. Without `picker` it renders the built-in `EmojiPicker` in its popover (a drawer on phones), imported lazily the first time the picker opens. Reacting does not resume playback. |
 | `VideoReactionMarkers`, `clusterMarkers` | Emoji markers over the time range. `clusterMarkers` splits the track into periods of whole seconds, at least one second long and wide enough for one pill of `slotPx` (60 px by default) at the current track width, and returns one `VideoMarkerCluster` per period that has reactions. Each period renders one pill; hovering or tapping it opens a panel with one `VideoMarkerRow` per emoji (most reactions first) listing who reacted. A row's chip calls `onToggle({ emoji, timeMs, ownReactionId })`: a non-null `ownReactionId` means remove that reaction, `null` means add the emoji at `timeMs` (the member's own reaction time, else the period's average time). Without `onToggle` the chips are disabled. |
 | `VideoReactionBursts` | Floats reaction emoji up from the frame's bottom-right corner while the video plays, mounted through `VideoSurface`'s `frame` slot. Takes `markers`, `currentTimeMs`, `playing`, `resolveEmoji`, and `maxInFlight` (10). `advanceBursts` fires each marker once as the playhead crosses it; rewinding before a marker re-arms it, and a forward jump over `SEEK_JUMP_MS` (2 seconds) or crossing while paused marks markers as passed without firing. Each particle gets a deterministic duration, start offset, sway amplitude and phase, tilt, and size from `burstVariation(seed)` (seeded by the running burst count), so rise, sway, and pop run on separate curves and no two particles move in unison. The instance method `fire(emoji)`, reached through `bind:this`, spawns one burst immediately, even while paused. Under `prefers-reduced-motion` the emoji fade in place instead of rising. Renders nothing when there are no markers and no bursts in flight. |
 | `VideoTranscriptPanel`, `findActiveCue` | The transcript list in `loading`, `error`, or `ready` state, with click-to-seek, the active cue highlighted (binary search), and optional Quote and Reply here actions per row. |

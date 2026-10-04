@@ -1,12 +1,16 @@
 import type {
   SlackBookmark,
+  SlackBotUser,
   SlackConversation,
+  SlackConversationInfo,
+  SlackFileInfo,
+  SlackMessageReaction,
   SlackMessageSearch,
   SlackSearchMatch,
   SlackTeamInfo,
   SlackUser,
 } from "./types";
-import { Array, Option, pipe, Schema } from "effect";
+import { Array, Option, Order, pipe, Schema } from "effect";
 
 const OptionalString = Schema.optional(Schema.NullOr(Schema.String));
 
@@ -88,6 +92,8 @@ export const toTeamInfo = ({ team }: Schema.Schema.Type<typeof TeamInfoResponse>
 
 const TextValue = Schema.optional(Schema.NullOr(Schema.Struct({ value: OptionalString })));
 
+const TeamIds = Schema.optional(Schema.NullOr(Schema.Array(Schema.String)));
+
 const Conversation = Schema.Struct({
   id: Schema.String,
   name: OptionalString,
@@ -99,30 +105,53 @@ const Conversation = Schema.Struct({
   topic: TextValue,
   purpose: TextValue,
   created: Schema.optional(Schema.NullOr(Schema.Number)),
+  is_ext_shared: OptionalFlag,
+  context_team_id: OptionalString,
+  shared_team_ids: TeamIds,
+  connected_team_ids: TeamIds,
+  internal_team_ids: TeamIds,
 });
+
+type ConversationFields = Schema.Schema.Type<typeof Conversation>;
+
+const externalTeamIds = (channel: ConversationFields) => {
+  const own = [
+    ...Option.toArray(nonEmpty(channel.context_team_id)),
+    ...(channel.internal_team_ids ?? []),
+  ];
+
+  return flag(channel.is_ext_shared)
+    ? pipe(
+        [...(channel.shared_team_ids ?? []), ...(channel.connected_team_ids ?? [])],
+        Array.filter((teamId) => teamId.length > 0 && !Array.contains(own, teamId)),
+        Array.dedupe,
+        Array.sort(Order.string),
+      )
+    : [];
+};
 
 export const ConversationsListResponse = Schema.Struct({
   ...CursorPage.fields,
   channels: Schema.Array(Conversation),
 });
 
-export const toConversation = (channel: Schema.Schema.Type<typeof Conversation>) =>
-  ({
-    id: channel.id,
-    name: channel.name ?? channel.id,
-    isPrivate: flag(channel.is_private),
-    isArchived: flag(channel.is_archived),
-    isGeneral: flag(channel.is_general),
-    isMember: flag(channel.is_member),
-    memberCount: Option.fromNullable(channel.num_members),
-    topic: channel.topic?.value ?? "",
-    purpose: channel.purpose?.value ?? "",
-    createdAt: pipe(
-      Option.fromNullable(channel.created),
-      Option.filter((seconds) => seconds > 0),
-      Option.map((seconds) => new Date(seconds * 1000)),
-    ),
-  }) satisfies SlackConversation;
+export const toConversation = (channel: ConversationFields): SlackConversation => ({
+  id: channel.id,
+  name: channel.name ?? channel.id,
+  isPrivate: flag(channel.is_private),
+  isArchived: flag(channel.is_archived),
+  isGeneral: flag(channel.is_general),
+  isMember: flag(channel.is_member),
+  memberCount: Option.fromNullable(channel.num_members),
+  topic: channel.topic?.value ?? "",
+  purpose: channel.purpose?.value ?? "",
+  createdAt: pipe(
+    Option.fromNullable(channel.created),
+    Option.filter((seconds) => seconds > 0),
+    Option.map((seconds) => new Date(seconds * 1000)),
+  ),
+  sharedTeamIds: externalTeamIds(channel),
+});
 
 export const ConversationsMembersResponse = Schema.Struct({
   ...CursorPage.fields,
@@ -268,3 +297,116 @@ export const toMessageSearch = (
     ]),
   };
 };
+
+export const ChatMessageResponse = Schema.Struct({ ts: Schema.String, channel: Schema.String });
+
+export const EmptyResponse = Schema.Struct({});
+
+export const OAuthBotAccessResponse = Schema.Struct({
+  access_token: Schema.Redacted(Schema.String),
+  bot_user_id: Schema.String,
+  app_id: Schema.String,
+  scope: OptionalString,
+  team: NamedTeam,
+  enterprise: Schema.optional(Schema.NullOr(NamedTeam)),
+  authed_user: Schema.Struct({ id: Schema.String }),
+});
+
+export const ConversationsJoinResponse = Schema.Struct({
+  channel: Schema.Struct({ id: Schema.String, name: OptionalString, is_private: OptionalFlag }),
+});
+
+export const ConversationsInfoResponse = Schema.Struct({ channel: Conversation });
+
+export const toConversationInfo = ({
+  channel,
+}: Schema.Schema.Type<typeof ConversationsInfoResponse>) =>
+  ({
+    id: channel.id,
+    name: channel.name ?? channel.id,
+    isPrivate: flag(channel.is_private),
+    isArchived: flag(channel.is_archived),
+    isExtShared: flag(channel.is_ext_shared),
+    isMember: flag(channel.is_member),
+    teamId: nonEmpty(channel.context_team_id),
+  }) satisfies SlackConversationInfo;
+
+export const UsersInfoResponse = Schema.Struct({
+  user: Schema.Struct({
+    ...User.fields,
+    team_id: Schema.String,
+    is_stranger: OptionalFlag,
+    is_owner: OptionalFlag,
+    is_primary_owner: OptionalFlag,
+  }),
+});
+
+export const toBotUser = ({ user }: Schema.Schema.Type<typeof UsersInfoResponse>) =>
+  ({
+    id: user.id,
+    teamId: user.team_id,
+    name: user.name ?? user.id,
+    realName: user.real_name ?? user.profile?.real_name ?? "",
+    displayName: user.profile?.display_name ?? "",
+    avatarUrl: Option.firstSomeOf([
+      nonEmpty(user.profile?.image_192),
+      nonEmpty(user.profile?.image_72),
+    ]),
+    email: nonEmpty(user.profile?.email),
+    isBot: flag(user.is_bot),
+    isDeleted: flag(user.deleted),
+    isStranger: flag(user.is_stranger),
+    isAdmin: flag(user.is_admin),
+    isOwner: flag(user.is_owner),
+    isPrimaryOwner: flag(user.is_primary_owner),
+  }) satisfies SlackBotUser;
+
+export const ReactionsGetResponse = Schema.Struct({
+  message: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        reactions: Schema.optional(
+          Schema.NullOr(
+            Schema.Array(
+              Schema.Struct({
+                name: Schema.String,
+                users: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+                count: Schema.optional(Schema.NullOr(Schema.Number)),
+              }),
+            ),
+          ),
+        ),
+      }),
+    ),
+  ),
+});
+
+export const toMessageReactions = ({ message }: Schema.Schema.Type<typeof ReactionsGetResponse>) =>
+  Array.map(message?.reactions ?? [], ({ name, users, count }) => {
+    const reacted = users ?? [];
+
+    return { name, users: reacted, count: count ?? reacted.length } satisfies SlackMessageReaction;
+  });
+
+export const FilesInfoResponse = Schema.Struct({
+  file: Schema.Struct({
+    id: Schema.String,
+    name: OptionalString,
+    mimetype: OptionalString,
+    size: Schema.optional(Schema.NullOr(Schema.Number)),
+    url_private_download: OptionalString,
+    is_external: OptionalFlag,
+    mode: OptionalString,
+  }),
+});
+
+export const toFileInfo = ({ file }: Schema.Schema.Type<typeof FilesInfoResponse>) =>
+  ({
+    id: file.id,
+    name: file.name ?? "",
+    mimetype: file.mimetype ?? "",
+    size: file.size ?? 0,
+    urlPrivateDownload: nonEmpty(file.url_private_download),
+    isExternal: flag(file.is_external),
+    mode: nonEmpty(file.mode),
+  }) satisfies SlackFileInfo;

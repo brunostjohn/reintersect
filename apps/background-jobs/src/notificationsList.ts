@@ -6,6 +6,9 @@ import { NodeInspectSymbol } from "effect/Inspectable";
 import { CallMovedNotification } from "#notifications/callMoved";
 import { CallNudgeNotification } from "#notifications/callNudge";
 import { CallRecapSendNotification } from "#notifications/callRecapSend";
+import { ConnectCallStartedNotification } from "#notifications/connectCallStarted";
+import { ConnectCallSummaryReadyNotification } from "#notifications/connectCallSummaryReady";
+import { ConnectConversionReminderNotification } from "#notifications/connectConversionReminder";
 import {
   AddedToCircleNotification,
   AgentConversationInitiatedNotification,
@@ -42,6 +45,9 @@ export const notifications = [
   CallScheduledNotification,
   CallStartedNotification,
   CallSummaryReadyNotification,
+  ConnectCallStartedNotification,
+  ConnectCallSummaryReadyNotification,
+  ConnectConversionReminderNotification,
   CounterpartPromiseOverdueNotification,
   AppStreamActivityNotification,
   NewDirectMessageNotification,

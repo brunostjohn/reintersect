@@ -10,7 +10,7 @@
 
   setIsPhoneContext();
   setSendKeyPreferencesContext("user-test");
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
   setStoryZero(() => ({ current: undefined, details: COMPLETE }));
 </script>
 

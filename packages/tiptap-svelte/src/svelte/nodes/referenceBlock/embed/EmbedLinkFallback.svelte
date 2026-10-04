@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
   import { m } from "@reintersect/copy/messages";
+  import { EMBED_PROVIDER_NAMES } from "@reintersect/effect/schema/embeds";
   import EmbedProviderMark from "./EmbedProviderMark.svelte";
-  import { EMBED_PROVIDER_NAMES } from "./providers";
 
   interface Props {
     provider: EmbedProvider;

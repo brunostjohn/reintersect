@@ -181,6 +181,12 @@ catalogs:
     '@emoji-mart/data':
       specifier: ^1.2.1
       version: 1.2.1
+    '@emulators/core':
+      specifier: 0.12.0
+      version: 0.12.0
+    '@emulators/slack':
+      specifier: 0.12.0
+      version: 0.12.0
     '@exodus/schemasafe':
       specifier: 1.3.0
       version: 1.3.0
@@ -664,9 +670,6 @@ catalogs:
     commitizen:
       specifier: ^4.3.1
       version: 4.3.1
-    cross-env:
-      specifier: ^10.0.0
-      version: 10.1.0
     cross-os:
       specifier: ^1.5.0
       version: 1.5.0
@@ -1581,6 +1584,9 @@ importers:
       '@reintersect/api':
         specifier: workspace:*
         version: link:../../packages/api
+      '@reintersect/copy':
+        specifier: workspace:*
+        version: link:../../packages/copy
       '@reintersect/zero':
         specifier: workspace:*
         version: link:../../packages/zero
@@ -2256,79 +2262,6 @@ importers:
         specifier: 'catalog:'
         version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@10.2.2))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
 
-  apps/connect:
-    dependencies:
-      ioredis:
-        specifier: 'catalog:'
-        version: 5.8.2(supports-color@10.2.2)
-    devDependencies:
-      '@axiomhq/js':
-        specifier: 'catalog:'
-        version: 1.6.0
-      '@axiomhq/logging':
-        specifier: 'catalog:'
-        version: 0.2.0(@axiomhq/js@1.6.0)
-      '@chat-adapter/slack':
-        specifier: ^4.24.0
-        version: 4.24.0(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2)
-      '@chat-adapter/state-redis':
-        specifier: ^4.24.0
-        version: 4.24.0(supports-color@10.2.2)
-      '@effect/experimental':
-        specifier: 0.61.1
-        version: 0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2))
-      '@effect/platform':
-        specifier: 0.97.1
-        version: 0.97.1(effect@3.22.1)
-      '@effect/platform-bun':
-        specifier: catalog:effect
-        version: 0.91.2(05c2b77db715ebba7a3f52d56ec2e56b)
-      '@effect/vitest':
-        specifier: catalog:effect
-        version: 0.30.0(effect@3.22.1)(vitest@4.1.0)
-      '@paralleldrive/cuid2':
-        specifier: 'catalog:'
-        version: 2.2.2
-      '@reintersect/database':
-        specifier: workspace:*
-        version: link:../../packages/database
-      '@reintersect/effect':
-        specifier: workspace:*
-        version: link:../../packages/effect
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
-      '@reintersect/typescript-config':
-        specifier: workspace:*
-        version: link:../../config/typescript-config
-      '@sentry/bun':
-        specifier: 'catalog:'
-        version: 10.46.0(supports-color@10.2.2)
-      '@sentry/effect':
-        specifier: 'catalog:'
-        version: 10.46.0(@opentelemetry/api@1.9.1)(@opentelemetry/context-async-hooks@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/instrumentation@0.218.0(@opentelemetry/api@1.9.1)(supports-color@10.2.2))(@opentelemetry/resources@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@3.22.1)
-      '@types/bun':
-        specifier: 1.3.12
-        version: 1.3.12
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 4.1.0(@vitest/browser@4.1.0(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0))(vitest@4.1.0)
-      chat:
-        specifier: ^4.24.0
-        version: 4.26.0(supports-color@10.2.2)
-      effect:
-        specifier: 3.22.1
-        version: 3.22.1
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.22.12(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(publint@0.3.15)(tsx@4.21.0)(unrun@0.2.26(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2))
-      typescript:
-        specifier: 'catalog:'
-        version: '@typescript/typescript6@6.0.2'
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@10.2.2))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
-
   apps/dashboard:
     dependencies:
       '@better-auth/api-key':
@@ -2482,6 +2415,9 @@ importers:
       '@reintersect/calls':
         specifier: workspace:*
         version: link:../../packages/calls
+      '@reintersect/connect-svelte':
+        specifier: workspace:*
+        version: link:../../packages/connect-svelte
       '@reintersect/copy':
         specifier: workspace:*
         version: link:../../packages/copy
@@ -2533,6 +2469,9 @@ importers:
       '@reintersect/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@reintersect/virtual-svelte':
+        specifier: workspace:*
+        version: link:../../packages/virtual-svelte
       '@reintersect/zero':
         specifier: workspace:*
         version: link:../../packages/zero
@@ -3854,6 +3793,9 @@ importers:
       '@reintersect/calls':
         specifier: workspace:*
         version: link:../../packages/calls
+      '@reintersect/connect-svelte':
+        specifier: workspace:*
+        version: link:../../packages/connect-svelte
       '@reintersect/copy':
         specifier: workspace:*
         version: link:../../packages/copy
@@ -4090,6 +4032,115 @@ importers:
         specifier: 'catalog:'
         version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@8.1.1))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
 
+  packages/connect-svelte:
+    dependencies:
+      '@effect/platform':
+        specifier: 0.97.1
+        version: 0.97.1(effect@3.22.1)
+      '@lucide/svelte':
+        specifier: 'catalog:'
+        version: 0.482.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+      '@reintersect/copy':
+        specifier: workspace:*
+        version: link:../copy
+      '@reintersect/effect':
+        specifier: workspace:*
+        version: link:../effect
+      '@reintersect/facehash':
+        specifier: workspace:*
+        version: link:../facehash
+      '@reintersect/recap-svelte':
+        specifier: workspace:*
+        version: link:../recap-svelte
+      '@reintersect/tiptap':
+        specifier: workspace:*
+        version: link:../tiptap
+      '@reintersect/tiptap-svelte':
+        specifier: workspace:*
+        version: link:../tiptap-svelte
+      '@reintersect/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@reintersect/virtual-svelte':
+        specifier: workspace:*
+        version: link:../virtual-svelte
+      '@tanstack/svelte-query':
+        specifier: 'catalog:'
+        version: 6.1.48(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+      runed:
+        specifier: 'catalog:'
+        version: 0.37.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.56.8(@typescript-eslint/types@8.64.0))(zod@4.4.3)
+    devDependencies:
+      '@reintersect/tailwind-config':
+        specifier: workspace:*
+        version: link:../../config/tailwind-config
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      '@storybook/addon-docs':
+        specifier: catalog:react-native
+        version: 10.3.6(@types/react@19.2.14)(esbuild@0.27.3)(rollup@4.59.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(webpack@5.105.0(@swc/core@1.15.3(@swc/helpers@0.5.17))(esbuild@0.27.3)(uglify-js@3.19.3))
+      '@storybook/addon-svelte-csf':
+        specifier: 'catalog:'
+        version: 5.1.2(@storybook/svelte@10.3.6(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(svelte@5.56.8(@typescript-eslint/types@8.64.0)))(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@storybook/sveltekit':
+        specifier: 'catalog:'
+        version: 10.3.6(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(esbuild@0.27.3)(rollup@4.59.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(webpack@5.105.0(@swc/core@1.15.3(@swc/helpers@0.5.17))(esbuild@0.27.3)(uglify-js@3.19.3))
+      '@sveltejs/adapter-static':
+        specifier: 'catalog:'
+        version: 3.0.10(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))
+      '@sveltejs/kit':
+        specifier: 'catalog:'
+        version: 2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@sveltejs/package':
+        specifier: 'catalog:'
+        version: 2.5.8(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 'catalog:'
+        version: 7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@testing-library/svelte':
+        specifier: 'catalog:'
+        version: 5.3.1(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0)
+      '@tiptap/core':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/pm@3.23.1)
+      '@types/node':
+        specifier: ^20.19.43
+        version: 20.19.43
+      autoprefixer:
+        specifier: 'catalog:'
+        version: 10.4.22(postcss@8.5.13)
+      effect:
+        specifier: 3.22.1
+        version: 3.22.1
+      jsdom:
+        specifier: 'catalog:'
+        version: 27.3.0(supports-color@10.2.2)
+      storybook:
+        specifier: 'catalog:'
+        version: 10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
+      storybook-dark-mode:
+        specifier: 'catalog:'
+        version: 5.0.0(react-dom@19.2.3(react@19.2.7))(react@19.2.7)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))
+      svelte:
+        specifier: 'catalog:'
+        version: 5.56.8(@typescript-eslint/types@8.64.0)
+      svelte-check:
+        specifier: 'catalog:'
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+
   packages/copy:
     dependencies:
       '@inlang/paraglide-js':
@@ -4172,6 +4223,9 @@ importers:
         specifier: 'catalog:'
         version: 19.2.0
     devDependencies:
+      '@effect/platform-bun':
+        specifier: catalog:effect
+        version: 0.91.2(05c2b77db715ebba7a3f52d56ec2e56b)
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.3.14
@@ -4193,9 +4247,6 @@ importers:
       basti:
         specifier: ^1.7.1
         version: 1.7.2(@types/node@25.7.0)
-      cross-env:
-        specifier: 'catalog:'
-        version: 10.1.0
       effect-prisma-generator:
         specifier: 0.7.1
         version: 0.7.1(patch_hash=61f096d876b6959fec9aae5d6f9a5037736468200b2dc338c74b686db3547b4f)
@@ -4211,9 +4262,6 @@ importers:
       prisma-zero:
         specifier: 'catalog:'
         version: 0.1.3(patch_hash=fc579ecaf25555978995b8c66692ca749a9fd794b3bb5b08e1dc9359f563a83c)
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.22.12(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(publint@0.3.15)(tsx@4.21.0)(unrun@0.2.26(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2))
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4517,6 +4565,12 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@4.1.0)
+      '@emulators/core':
+        specifier: 'catalog:'
+        version: 0.12.0
+      '@emulators/slack':
+        specifier: 'catalog:'
+        version: 0.12.0
       '@opentelemetry/api':
         specifier: 'catalog:'
         version: 1.9.1
@@ -5133,9 +5187,6 @@ importers:
       remove-markdown:
         specifier: 'catalog:'
         version: 0.6.2
-      yjs:
-        specifier: 'catalog:'
-        version: 13.6.27
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
@@ -5353,9 +5404,6 @@ importers:
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/pm@3.23.1)
-      '@tiptap/extension-collaboration':
-        specifier: 'catalog:'
-        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))(yjs@13.6.27)
       '@tiptap/extension-emoji':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/suggestion@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1))(emojibase@17.0.0)
@@ -5641,6 +5689,9 @@ importers:
       hast-util-to-html:
         specifier: ^9.0.1
         version: 9.0.5
+      is-emoji-supported:
+        specifier: ^0.0.5
+        version: 0.0.5
       marked:
         specifier: 'catalog:'
         version: 18.0.5
@@ -8594,15 +8645,6 @@ packages:
   '@cfworker/json-schema@4.1.1':
     resolution: {integrity: sha512-gAmrUZSGtKc3AiBL71iNWxDsyUC5uMaKKGdvzYsBoTW/xi42JQHl7eKV2OYzCUqvc+D2RCcf7EXY2iCyFIk6og==}
 
-  '@chat-adapter/shared@4.24.0':
-    resolution: {integrity: sha512-TINx2tGIb7R76LWRII7LUclRFGUAB4ytosEaL054bYm0T1t52suQAHSqCZrLjlc060TNhBNUFJY3Fd9YpTantw==}
-
-  '@chat-adapter/slack@4.24.0':
-    resolution: {integrity: sha512-K8QOYfYMVV8yQixspLAilhh2nou2sybW/M5+8WunegZZlpLqLfQHl78fAJsp+CRveo24bR4UlCcT92/EpGkwOA==}
-
-  '@chat-adapter/state-redis@4.24.0':
-    resolution: {integrity: sha512-ne0jSUXSOuJUre0XP58F+JVwvMQXUdxoK0NVkKNKyKDSPfpyDkgnLUVnt1TVTihLrIFp+wPb1mpz/UZEv7NMJw==}
-
   '@chevrotain/types@11.1.2':
     resolution: {integrity: sha512-U+HFai5+zmJCkK86QsaJtoITlboZHBqrVketcO2ROv865xfCMSFpELQoz1GkX5GzME8pTa+3kbKrZHQtI0gdbw==}
 
@@ -9498,8 +9540,11 @@ packages:
   '@emoji-mart/data@1.2.1':
     resolution: {integrity: sha512-no2pQMWiBy6gpBEiqGeU77/bFejDqUTRY7KX+0+iur13op3bqUsXdnwoZs6Xb1zbv0gAj5VvS1PWoUUckSr5Dw==}
 
-  '@epic-web/invariant@1.0.0':
-    resolution: {integrity: sha512-lrTPqgvfFQtR/eY/qkIzp98OGdNJu0m5ji3q/nJI8v3SXkRKEnWiOxMmbvcSoAIzv/cGiuvRy57k4suKQSAdwA==}
+  '@emulators/core@0.12.0':
+    resolution: {integrity: sha512-SrgghsBIU0wdipUdG/J4dy+q3oJeVPLTBSperK5jvOgYGmpg3ywjMzkqAml2dvG6SsM0pV9+bc785unm7fNfDw==}
+
+  '@emulators/slack@0.12.0':
+    resolution: {integrity: sha512-W+v3NLydLy1xFUr3V1zN9V50JiWKd3PvxhXz+/dU4zLQhFrJ6s2XRHxKFS+GEfN4ocstv3AbAQZEFbNJp98XPQ==}
 
   '@esbuild/aix-ppc64@0.25.0':
     resolution: {integrity: sha512-O7vun9Sf8DFjH2UtqK8Ku3LkquL9SZL8OLY1T5NZkA34+wG3OQF7cl4Ql8vdNzM6fzBbYfLaiRLIOZ+2FOCgBQ==}
@@ -11919,6 +11964,7 @@ packages:
 
   '@mux/mux-node@15.2.0':
     resolution: {integrity: sha512-KQPkKXhHZ/01aW5Sfbonfmg0r16jYkZC0p8lPzs0MEuRRolSsbFfJEqPJdVFSY9U2Nnpm09WpSN3wHS11WQTvg==}
+    deprecated: '@mux/mux-node was renamed to @mux/ts. 15.5.0 is the final release under this name; install @mux/ts for all future releases. Migration guide: https://github.com/muxinc/mux-ts/blob/main/MIGRATION.md'
     hasBin: true
 
   '@mux/mux-video@0.31.4':
@@ -15414,39 +15460,6 @@ packages:
       react-native:
         optional: true
 
-  '@redis/bloom@5.11.0':
-    resolution: {integrity: sha512-KYiVilAhAFN3057afUb/tfYJpsEyTkQB+tQcn5gVVA7DgcNOAj8lLxe4j8ov8BF6I9C1Fe/kwlbuAICcTMX8Lw==}
-    engines: {node: '>= 18'}
-    peerDependencies:
-      '@redis/client': ^5.11.0
-
-  '@redis/client@5.11.0':
-    resolution: {integrity: sha512-GHoprlNQD51Xq2Ztd94HHV94MdFZQ3CVrpA04Fz8MVoHM0B7SlbmPEVIjwTbcv58z8QyjnrOuikS0rWF03k5dQ==}
-    engines: {node: '>= 18'}
-    peerDependencies:
-      '@node-rs/xxhash': ^1.1.0
-    peerDependenciesMeta:
-      '@node-rs/xxhash':
-        optional: true
-
-  '@redis/json@5.11.0':
-    resolution: {integrity: sha512-1iAy9kAtcD0quB21RbPTbUqqy+T2Uu2JxucwE+B4A+VaDbIRvpZR6DMqV8Iqaws2YxJYB3GC5JVNzPYio2ErUg==}
-    engines: {node: '>= 18'}
-    peerDependencies:
-      '@redis/client': ^5.11.0
-
-  '@redis/search@5.11.0':
-    resolution: {integrity: sha512-g1l7f3Rnyk/xI99oGHIgWHSKFl45Re5YTIcO8j/JE8olz389yUFyz2+A6nqVy/Zi031VgPDWscbbgOk8hlhZ3g==}
-    engines: {node: '>= 18'}
-    peerDependencies:
-      '@redis/client': ^5.11.0
-
-  '@redis/time-series@5.11.0':
-    resolution: {integrity: sha512-TWFeOcU4xkj0DkndnOyhtxvX1KWD+78UHT3XX3x3XRBUGWeQrKo3jqzDsZwxbggUgf9yLJr/akFHXru66X5UQA==}
-    engines: {node: '>= 18'}
-    peerDependencies:
-      '@redis/client': ^5.11.0
-
   '@reintersect/effect-tsgo-darwin-arm64@0.27.3':
     resolution: {integrity: sha512-8RYqwXEpfxDqLmqfZY1emmOtBiFWSxaO6ojbLba1rba0YiIOwq7UmifaZBybgfyaQm/URyhrzIgIQSGi9WFUoQ==}
     cpu: [arm64]
@@ -17471,25 +17484,13 @@ packages:
   '@sinonjs/fake-timers@10.3.0':
     resolution: {integrity: sha512-V4BG07kuYSUkTCSBHG8G8TNhM+F19jXFWnQtzj+we8DrkpSBCee9Z3Ms8yiGer/dlmhe35/Xdgyo3/0rQKg7YA==}
 
-  '@slack/logger@4.0.1':
-    resolution: {integrity: sha512-6cmdPrV/RYfd2U0mDGiMK8S7OJqpCTm7enMLRR3edccsPX8j7zXTLnaEF4fhxxJJTAIOil6+qZrnUPTuaLvwrQ==}
-    engines: {node: '>= 18', npm: '>= 8.6.0'}
-
   '@slack/logger@5.0.0':
     resolution: {integrity: sha512-VGXhmmgsAo9shdQYh4tFDndd+7nsgp0Y5h0UPDaUp8K359pBasI6YdkMqFW3mCOxLQkq09qj7o7cq6f3DuXcJQ==}
     engines: {node: '>= 20', npm: '>=9.6.4'}
 
-  '@slack/types@2.20.1':
-    resolution: {integrity: sha512-eWX2mdt1ktpn8+40iiMc404uGrih+2fxiky3zBcPjtXKj6HLRdYlmhrPkJi7JTJm8dpXR6BWVWEDBXtaWMKD6A==}
-    engines: {node: '>= 12.13.0', npm: '>= 6.12.0'}
-
   '@slack/types@3.1.0':
     resolution: {integrity: sha512-bTzqrO3lxJ5iWedo1eJKNAs1koyEhaTwKLJUkD3KETnPeQvD978AAE4jvWstUws8Gbbc4JR6iYE6F7XjE8UGmw==}
     engines: {node: '>= 20', npm: '>=9.6.4'}
-
-  '@slack/web-api@7.15.0':
-    resolution: {integrity: sha512-va7zYIt3QHG1x9M/jqXXRPFMoOVlVSSRHC5YH+DzKYsrz5xUKOA3lR4THsu/Zxha9N1jOndbKFKLtr0WOPW1Vw==}
-    engines: {node: '>= 18', npm: '>= 8.6.0'}
 
   '@slack/web-api@8.1.1':
     resolution: {integrity: sha512-am/z/LLbEC7gNQp6FpaGT0l4XnWqcXetpwdgZHzS7Nbb96q9R9QwWA3lo0ZXGuAHDkct0MvFnouzuc2Y4XNmow==}
@@ -20998,12 +20999,6 @@ packages:
   charenc@0.0.2:
     resolution: {integrity: sha512-yrLQ/yVUFXkzg7EDQsPieE/53+0RlaWTs+wBrvW36cyilJ2SaDWfl4Yj7MtLTXleV9uEKefbAGUPv2/iWSooRA==}
 
-  chat@4.24.0:
-    resolution: {integrity: sha512-0TxglwtGRMGlqERuHVZZ27Z4YBeZH3oRXCqHZYuI41L7xcSHF5C3wEHTMdVqHp3p8ZKQcKYQPOwYWvaeFVa4+g==}
-
-  chat@4.26.0:
-    resolution: {integrity: sha512-QToDnIEGpyb8yQA6YLMHOSRK30YVk4RtsyFyuWFYyB2c4jQlyIrSWtwVK7qyvmvqzQp9uDwCdJRAhS8GtCHAGQ==}
-
   check-error@2.1.1:
     resolution: {integrity: sha512-OAlb+T7V4Op9OwdkjmguYRqncdlx5JiofwOAUkmTF+jNdHwzTaTs4sRAGpzLF3oOz5xAyDGrPgeIDFQmDOTiJw==}
     engines: {node: '>= 16'}
@@ -21520,11 +21515,6 @@ packages:
 
   cross-dirname@0.1.0:
     resolution: {integrity: sha512-+R08/oI0nl3vfPcqftZRpytksBXDzOUveBq/NBVx0sUp1axwzPQrKinNx5yd5sxPu8j1wIy8AfnVQ+5eFdha6Q==}
-
-  cross-env@10.1.0:
-    resolution: {integrity: sha512-GsYosgnACZTADcmEyJctkJIoqAhHjttw7RsFrVoJNXbsWWqaq6Ym+7kZjq6mS45O0jij6vtiReppKQEtqWy6Dw==}
-    engines: {node: '>=20'}
-    hasBin: true
 
   cross-fetch@3.2.0:
     resolution: {integrity: sha512-Q+xVJLoGOeIMXZmbUK4HYk+69cQH6LudR0Vu/pRm2YlU/hDV9CiS0gKUMaWY5f2NeUH9C1nV3bsTlCo0FsTV1Q==}
@@ -24405,9 +24395,6 @@ packages:
     resolution: {integrity: sha512-eljcgEDlEns/7AXFosB5K/2nCM4P7FQPkGc/DWLy5rmFEWvZayGrik1d9/QIY5nJ4f9YsVvBkA6kJpHn9rISdQ==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
     hasBin: true
-
-  is-electron@2.2.2:
-    resolution: {integrity: sha512-FO/Rhvz5tuw4MCWkpMzHFKWD2LsfHzIb7i6MdPYZ/KW7AlxawyLkqdy+jPZP1WubqEADE3O4FUENlJHDfQASRg==}
 
   is-emoji-supported@0.0.5:
     resolution: {integrity: sha512-WOlXUhDDHxYqcSmFZis+xWhhqXiK2SU0iYiqmth5Ip0FHLZQAt9rKL5ahnilE8/86WH8tZ3bmNNNC+bTzamqlw==}
@@ -28333,10 +28320,6 @@ packages:
     resolution: {integrity: sha512-DJnGAeenTdpMEH6uAJRK/uiyEIH9WVsUmoLwzudwGJUwZPp80PDBWPHXSAGNPwNvIXAbe7MSUB1zQFugFml66A==}
     engines: {node: '>=4'}
 
-  redis@5.11.0:
-    resolution: {integrity: sha512-YwXjATVDT+AuxcyfOwZn046aml9jMlQPvU1VXIlLDVAExe0u93aTfPYSeRgG4p9Q/Jlkj+LXJ1XEoFV+j2JKcQ==}
-    engines: {node: '>= 18'}
-
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
 
@@ -28438,9 +28421,6 @@ packages:
 
   remeda@2.33.4:
     resolution: {integrity: sha512-ygHswjlc/opg2VrtiYvUOPLjxjtdKvjGz1/plDhkG66hjNjFr1xmfrs2ClNFo/E6TyUFiwYNh53bKV26oBoMGQ==}
-
-  remend@1.3.0:
-    resolution: {integrity: sha512-iIhggPkhW3hFImKtB10w0dz4EZbs28mV/dmbcYVonWEJ6UGHHpP+bFZnTh6GNWJONg5m+U56JrL+8IxZRdgWjw==}
 
   remotion@4.0.460:
     resolution: {integrity: sha512-rpCLLW9tPSiRsBIgEeh29INRagWir+v7OAY4UabDGqXSE+C1D3o4HzOmxM3BgtmHTi4+viI9QaHtMQR/w20y5Q==}
@@ -35465,29 +35445,6 @@ snapshots:
 
   '@cfworker/json-schema@4.1.1': {}
 
-  '@chat-adapter/shared@4.24.0(supports-color@10.2.2)':
-    dependencies:
-      chat: 4.24.0(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - supports-color
-
-  '@chat-adapter/slack@4.24.0(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2)':
-    dependencies:
-      '@chat-adapter/shared': 4.24.0(supports-color@10.2.2)
-      '@slack/web-api': 7.15.0(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2)
-      chat: 4.24.0(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - debug
-      - supports-color
-
-  '@chat-adapter/state-redis@4.24.0(supports-color@10.2.2)':
-    dependencies:
-      chat: 4.24.0(supports-color@10.2.2)
-      redis: 5.11.0
-    transitivePeerDependencies:
-      - '@node-rs/xxhash'
-      - supports-color
-
   '@chevrotain/types@11.1.2': {}
 
   '@chromatic-com/storybook@4.1.3(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))':
@@ -36768,7 +36725,13 @@ snapshots:
 
   '@emoji-mart/data@1.2.1': {}
 
-  '@epic-web/invariant@1.0.0': {}
+  '@emulators/core@0.12.0':
+    dependencies:
+      jose: 6.2.3
+
+  '@emulators/slack@0.12.0':
+    dependencies:
+      '@emulators/core': 0.12.0
 
   '@esbuild/aix-ppc64@0.25.0':
     optional: true
@@ -46112,26 +46075,6 @@ snapshots:
       - '@types/react'
       - immer
 
-  '@redis/bloom@5.11.0(@redis/client@5.11.0)':
-    dependencies:
-      '@redis/client': 5.11.0
-
-  '@redis/client@5.11.0':
-    dependencies:
-      cluster-key-slot: 1.1.2
-
-  '@redis/json@5.11.0(@redis/client@5.11.0)':
-    dependencies:
-      '@redis/client': 5.11.0
-
-  '@redis/search@5.11.0(@redis/client@5.11.0)':
-    dependencies:
-      '@redis/client': 5.11.0
-
-  '@redis/time-series@5.11.0(@redis/client@5.11.0)':
-    dependencies:
-      '@redis/client': 5.11.0
-
   '@reintersect/effect-tsgo-darwin-arm64@0.27.3':
     optional: true
 
@@ -48866,35 +48809,11 @@ snapshots:
     dependencies:
       '@sinonjs/commons': 3.0.1
 
-  '@slack/logger@4.0.1':
-    dependencies:
-      '@types/node': 20.19.43
-
   '@slack/logger@5.0.0':
     dependencies:
       '@types/node': 20.19.43
 
-  '@slack/types@2.20.1': {}
-
   '@slack/types@3.1.0': {}
-
-  '@slack/web-api@7.15.0(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2)':
-    dependencies:
-      '@slack/logger': 4.0.1
-      '@slack/types': 2.20.1
-      '@types/node': 20.19.43
-      '@types/retry': 0.12.0
-      axios: 1.18.1(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2)
-      eventemitter3: 5.0.4
-      form-data: 4.0.5
-      is-electron: 2.2.2
-      is-stream: 2.0.1
-      p-queue: 6.6.2
-      p-retry: 4.6.2
-      retry: 0.13.1
-    transitivePeerDependencies:
-      - debug
-      - supports-color
 
   '@slack/web-api@8.1.1':
     dependencies:
@@ -52829,16 +52748,6 @@ snapshots:
       - debug
       - supports-color
 
-  axios@1.18.1(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2):
-    dependencies:
-      follow-redirects: 1.16.0(debug@4.4.3(supports-color@8.1.1))
-      form-data: 4.0.5
-      https-proxy-agent: 5.0.1(supports-color@10.2.2)
-      proxy-from-env: 2.1.0
-    transitivePeerDependencies:
-      - debug
-      - supports-color
-
   axios@1.18.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       follow-redirects: 1.16.0(debug@4.4.3(supports-color@8.1.1))
@@ -53919,30 +53828,6 @@ snapshots:
 
   charenc@0.0.2: {}
 
-  chat@4.24.0(supports-color@10.2.2):
-    dependencies:
-      '@workflow/serde': 4.1.0-beta.2
-      mdast-util-to-string: 4.0.0
-      remark-gfm: 4.0.1(supports-color@10.2.2)
-      remark-parse: 11.0.0(supports-color@10.2.2)
-      remark-stringify: 11.0.0
-      remend: 1.3.0
-      unified: 11.0.5
-    transitivePeerDependencies:
-      - supports-color
-
-  chat@4.26.0(supports-color@10.2.2):
-    dependencies:
-      '@workflow/serde': 4.1.0-beta.2
-      mdast-util-to-string: 4.0.0
-      remark-gfm: 4.0.1(supports-color@10.2.2)
-      remark-parse: 11.0.0(supports-color@10.2.2)
-      remark-stringify: 11.0.0
-      remend: 1.3.0
-      unified: 11.0.5
-    transitivePeerDependencies:
-      - supports-color
-
   check-error@2.1.1: {}
 
   checkly@7.15.0(@types/node@20.19.43)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.3(@swc/helpers@0.5.17))(@types/node@20.19.43)(@typescript/typescript6@6.0.2)):
@@ -54609,11 +54494,6 @@ snapshots:
       luxon: 3.7.2
 
   cross-dirname@0.1.0: {}
-
-  cross-env@10.1.0:
-    dependencies:
-      '@epic-web/invariant': 1.0.0
-      cross-spawn: 7.0.6
 
   cross-fetch@3.2.0(encoding@0.1.13):
     dependencies:
@@ -58955,8 +58835,6 @@ snapshots:
   is-docker@2.2.1: {}
 
   is-docker@3.0.0: {}
-
-  is-electron@2.2.2: {}
 
   is-emoji-supported@0.0.5: {}
 
@@ -64933,16 +64811,6 @@ snapshots:
     dependencies:
       redis-errors: 1.2.0
 
-  redis@5.11.0:
-    dependencies:
-      '@redis/bloom': 5.11.0(@redis/client@5.11.0)
-      '@redis/client': 5.11.0
-      '@redis/json': 5.11.0(@redis/client@5.11.0)
-      '@redis/search': 5.11.0(@redis/client@5.11.0)
-      '@redis/time-series': 5.11.0(@redis/client@5.11.0)
-    transitivePeerDependencies:
-      - '@node-rs/xxhash'
-
   reflect-metadata@0.2.2: {}
 
   reflect.getprototypeof@1.0.10:
@@ -65104,8 +64972,6 @@ snapshots:
       unified: 11.0.5
 
   remeda@2.33.4: {}
-
-  remend@1.3.0: {}
 
   remotion@4.0.460(react-dom@19.2.0(react@19.2.0))(react@19.2.0):
     dependencies:

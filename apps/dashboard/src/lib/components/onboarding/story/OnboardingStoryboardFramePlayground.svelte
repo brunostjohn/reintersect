@@ -20,9 +20,10 @@
     scenario: OnboardingScenario;
     screen: OnboardingScreen;
     label: string;
+    connectInvite?: boolean;
   }
 
-  const { scenario, screen, label }: Props = $props();
+  const { scenario, screen, label, connectInvite = false }: Props = $props();
 
   const frame = untrack(() => ({ scenario, screen }));
   const world = new FlowWorld(scenarioWorld(frame.scenario));
@@ -50,7 +51,7 @@
   >
     <div class="h-full overflow-y-auto">
       <FlowStoryProviders {world} toaster={false}>
-        <OnboardingStepPlayground {world} screen={frame.screen} />
+        <OnboardingStepPlayground {world} screen={frame.screen} {connectInvite} />
       </FlowStoryProviders>
     </div>
   </div>

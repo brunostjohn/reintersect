@@ -1,5 +1,6 @@
 import {
   createTextAnchor,
+  emojiNodeCharacter,
   externalReferenceText,
   mentionAttrsOption,
   resolveTextAnchor,
@@ -7,7 +8,6 @@ import {
   type TextAnchor,
   type TextRange,
 } from "@reintersect/tiptap/isomorphic";
-import { emojis, shortcodeToEmoji } from "@tiptap/extension-emoji";
 import { Array, Match, Option, pipe } from "effect";
 import { isElementNode, isTextNode } from "./dom";
 import { TEXT_BLOCK_SELECTOR } from "./selectionNormalizer";
@@ -66,8 +66,7 @@ const mentionText = (element: Element) => {
 
 const emojiText = (element: Element) =>
   pipe(
-    Option.fromNullable(element.getAttribute("data-name")),
-    Option.flatMapNullable((name) => shortcodeToEmoji(name, emojis)?.emoji),
+    emojiNodeCharacter(element.getAttribute("data-name")),
     Option.getOrElse(() => ""),
   );
 

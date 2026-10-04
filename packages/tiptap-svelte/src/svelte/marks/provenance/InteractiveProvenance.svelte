@@ -1,10 +1,15 @@
 <script lang="ts">
   import type { ProvenanceSource } from "@reintersect/tiptap/isomorphic";
   import type { Snippet } from "svelte";
+  import type { CitationDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { provenanceAttrsToHtml } from "@reintersect/tiptap/isomorphic";
-  import { Drawer, mergeProps, Popover, ScrollArea, useIsPhone } from "@reintersect/ui";
+  import * as Drawer from "@reintersect/ui/components/Drawer";
+  import * as Popover from "@reintersect/ui/components/Popover";
+  import * as ScrollArea from "@reintersect/ui/components/ScrollArea";
   import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
+  import { mergeProps } from "@reintersect/ui/utils";
+  import { useHydratedIsPhone } from "#svelte/hydratedIsPhone.svelte.ts";
   import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
   import CitationPrefetch from "./CitationPrefetch.svelte";
   import CitationSource from "./CitationSource.svelte";
@@ -14,18 +19,20 @@
 
   interface Props {
     children: Snippet;
+    data: CitationDataAdapter;
     sources: readonly ProvenanceSource[];
   }
 
-  const { children, sources }: Props = $props();
+  const { children, data, sources }: Props = $props();
 
-  const isPhone = useIsPhone();
+  const isPhone = useHydratedIsPhone();
   const decisionContext = useDecisionContext();
   const postTitle = $derived(getPostMentionDisplayLabel(decisionContext?.().post.title, "").trim());
 
   let open = $state(false);
   let anchor = $state.raw<ReturnType<typeof citationAnchor>>();
   const intent = usePrefetchIntent();
+  const prefetch = $derived(data.useCitationSourcePrefetch);
   const messageSources = $derived(
     sources
       .map((source) => (source.kind === "resource" ? source.via : source))
@@ -39,9 +46,9 @@
   );
 </script>
 
-{#if intent.active || open}
+{#if prefetch && (intent.active || open)}
   {#each messageSources as source (`${source.kind}:${source.ref}`)}
-    <CitationPrefetch kind={source.kind} ref={source.ref} />
+    <CitationPrefetch {prefetch} kind={source.kind} ref={source.ref} />
   {/each}
 {/if}
 
@@ -113,9 +120,10 @@
     <div class="flex flex-col gap-0.5 px-1.5 pb-2.5 pt-2">
       {#each sources as source, index (`${source.ref}:${index}`)}
         {#if source.kind === "resource"}
-          <ResourceCitationSource {source} onNavigate={() => (open = false)} />
+          <ResourceCitationSource {data} {source} onNavigate={() => (open = false)} />
         {:else}
           <CitationSource
+            {data}
             kind={source.kind}
             ref={source.ref}
             quote={source.quote}

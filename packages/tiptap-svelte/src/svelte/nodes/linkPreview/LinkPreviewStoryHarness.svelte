@@ -1,14 +1,18 @@
 <script lang="ts">
   import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+  import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
+  import type { ConnectorResourceRow } from "#svelte/nodes/externalReference/connectorRow.ts";
   import { ExternalReferenceNotFound } from "@reintersect/effect/schema";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { Predicate } from "effect";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
+  import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
   import { setExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
   import {
     connectorRecordOf,
+    FIXTURE_IMAGE_URLS,
     WEB_DETAILS_HERO,
   } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { setReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import { GITHUB_STORY_PR } from "#svelte/nodes/externalReference/GithubStoryFixtures.ts";
   import LinkPreviewHost from "./LinkPreviewHost.svelte";
 
@@ -38,17 +42,19 @@
     accountSettingsHref: () => "/settings/agents/connectors",
     scopeKey: () => `link-preview-story-${storyMode}`,
   });
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "link-preview-story",
-    context: { memberId: "member-fixture", orgId: `story-${storyMode}`, userId: "user-fixture" },
-    current: { preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }) },
-    destroyView: () => undefined,
-    materialize: (_query: unknown, _refetch: unknown, _options: unknown, args: unknown) => ({
-      current: recordFor(args),
-      details: { type: storyMode === "loading" ? "unknown" : "complete" },
-      destroy: () => undefined,
-      updateTTL: () => undefined,
-    }),
+  const LOADING: ReactiveQuery<ConnectorResourceRow> = {
+    current: undefined,
+    status: "loading",
+    stale: false,
+    error: undefined,
+    details: { source: "static" },
+  };
+
+  setReferenceDataAdapter({
+    scope: `story-${storyMode}`,
+    useConnectorResource: (args) =>
+      storyMode === "loading" ? LOADING : settledQuery(recordFor(args())),
+    imageUrls: FIXTURE_IMAGE_URLS,
   });
 </script>
 

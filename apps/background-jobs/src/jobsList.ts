@@ -1,4 +1,14 @@
 import { Array, HashSet, pipe } from "effect";
+import { ConnectAdoptImportedActors } from "#jobs/connectAdoptImportedActors";
+import { ConnectCallMirrorNotify } from "#jobs/connectCallMirrorNotify";
+import { ConnectConversionSlackNotice } from "#jobs/connectConversionSlackNotice";
+import { ConnectConversionTransitions } from "#jobs/connectConversionTransitions";
+import { ConnectGoneSweep } from "#jobs/connectGoneSweep";
+import { ConnectLapseRevoke } from "#jobs/connectLapseRevoke";
+import { ConnectPauseOrganization } from "#jobs/connectPauseOrganization";
+import { ConnectPrune } from "#jobs/connectPrune";
+import { ConnectResumeOrganization } from "#jobs/connectResumeOrganization";
+import { ConnectSlackTitle } from "#jobs/connectSlackTitle";
 import {
   AddWaitlistContactToAttioAndLoops,
   AnswerReplyQuestion,
@@ -137,6 +147,7 @@ import {
   SweepStaleQueuedMessages,
   SyncAgentConversationMessagesToMeilisearch,
   SyncAssetToMeilisearch,
+  SyncCallMirrorToMeilisearch,
   SyncCallTranscriptToMeilisearch,
   SyncCircleToMeilisearch,
   SyncCommentToMeilisearch,
@@ -249,6 +260,16 @@ export const jobs = [
   CircleAgentCheckBack,
   CircleAgentTurn,
   CompactConversation,
+  ConnectAdoptImportedActors,
+  ConnectCallMirrorNotify,
+  ConnectConversionSlackNotice,
+  ConnectConversionTransitions,
+  ConnectGoneSweep,
+  ConnectLapseRevoke,
+  ConnectPauseOrganization,
+  ConnectPrune,
+  ConnectResumeOrganization,
+  ConnectSlackTitle,
   CreateAISummaryAndNotify,
   CreateCommentNotifications,
   ComposePostDecision,
@@ -319,6 +340,7 @@ export const jobs = [
   RemoveCommentSubtreeArtifacts,
   SyncAgentConversationMessagesToMeilisearch,
   SyncAssetToMeilisearch,
+  SyncCallMirrorToMeilisearch,
   SyncCallTranscriptToMeilisearch,
   SyncCircleToMeilisearch,
   SyncCommentToMeilisearch,

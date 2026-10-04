@@ -1,20 +1,11 @@
 <script lang="ts">
-  import type { ReintersectReferenceDetails } from "@reintersect/effect/schema";
+  import type { ReintersectReferenceDetails } from "@reintersect/effect/schema/externalReferences";
   import Video from "@lucide/svelte/icons/video";
   import { m } from "@reintersect/copy/messages";
-  import { actorDisplayName, userDisplayName } from "@reintersect/effect/clientUtils";
-  import {
-    agentConversationPath,
-    circlePath,
-    conversationPath,
-    formatDecisionPermalinkHash,
-    personPath,
-    REINTERSECT_REFERENCE_LABELS,
-  } from "@reintersect/effect/schema";
+  import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
   import { captureException } from "@sentry/svelte";
   import { Array } from "effect";
   import { goto } from "$app/navigation";
-  import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
   import {
     AgentConversationMentionCard,
     DecisionMentionCard,
@@ -23,13 +14,7 @@
     PostMentionCard,
   } from "#svelte/nodes/mention/cards/index.ts";
   import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
-  import { useOptionalMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
-  import {
-    callAnchorOfLink,
-    callReferenceHeadline,
-    callReferenceHref,
-    callReferenceWhen,
-  } from "./callReference.ts";
+  import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
   import { useCallReferenceAnchor } from "./useCallReferenceAnchor.svelte.ts";
   import { useReintersectReference } from "./useReintersectReference.svelte.ts";
 
@@ -39,7 +24,6 @@
 
   const { reintersect }: Props = $props();
 
-  const mentions = useOptionalMentionAdapter();
   const reference = useReintersectReference(() => reintersect);
   const id = $derived(reference.id);
   const status = $derived(reference.status);
@@ -47,36 +31,21 @@
   const decision = $derived(reference.decision);
   const conversation = $derived(reference.conversation);
   const call = $derived(reference.call);
-  const callTeam = $derived(call?.team);
+  const callCircle = $derived(call?.circle);
   const callWhen = $derived(call ? callReferenceWhen(call) : undefined);
   const callHeadline = $derived(call ? callReferenceHeadline(call) : undefined);
-  const callAnchor = $derived(callAnchorOfLink(reintersect.url));
-  const anchorLine = useCallReferenceAnchor(() => ({ call, anchor: callAnchor }));
-  const callHref = $derived(
-    call && callTeam
-      ? callReferenceHref({
-          callId: id,
-          postId: call.postId,
-          status: call.status,
-          teamSlug: callTeam.slug,
-          anchor: callAnchor,
-        })
-      : undefined,
-  );
-  const postSlug = $derived(post?.team?.slug);
+  const anchorLine = useCallReferenceAnchor(() => ({
+    call,
+    anchor: callAnchorOfLink(reintersect.url),
+  }));
   const decisionPost = $derived(decision?.post);
-  const decisionSlug = $derived(decisionPost?.team?.slug);
-  const decisionHref = $derived(
-    decision && decisionSlug
-      ? `${conversationPath({ postId: decision.postId, teamSlug: decisionSlug })}${formatDecisionPermalinkHash(decision.id)}`
-      : undefined,
-  );
+  const decisionHref = $derived(decision?.href);
   const contributors = $derived(
-    Array.map(decision?.participants ?? [], (participant) => ({
-      id: participant.memberId,
-      name: userDisplayName(participant.member?.user, "") || undefined,
-      loading: !participant.member?.user,
-      imageUrl: mentions?.imageResolver(participant.member?.user?.image),
+    Array.map(decision?.participants ?? [], ({ memberId, member }) => ({
+      id: memberId,
+      name: member?.name,
+      loading: member?.name === undefined,
+      imageUrl: member?.imageUrl,
     })),
   );
 
@@ -92,36 +61,28 @@
   <p class="px-4 py-3.5 text-[13px] leading-[1.4] text-muted-foreground">
     {m.editor_references_reintersect_private({ noun: reference.noun })}
   </p>
-{:else if post && postSlug}
+{:else if post?.href}
   <PostMentionCard
     authorId={post.author?.id}
-    authorName={actorDisplayName(post.author, "") || undefined}
-    authorImageUrl={mentions
-      ? actorImageUrl(post.author, {
-          imageResolver: mentions.imageResolver,
-          toolkitLogoResolver: mentions.toolkitLogoResolver,
-        })
-      : undefined}
-    authorImageSrcset={post.author?.member?.user
-      ? mentions?.imageSrcsetResolver?.(post.author.member.user)
-      : undefined}
-    authorIsApp={post.author?.kind === "app"}
-    authorIsAgent={post.author?.kind === "agent"}
-    circleName={post.team?.name}
-    circleEmoji={post.team?.emoji}
+    authorName={post.author?.name}
+    authorImageUrl={post.author?.imageUrl}
+    authorImageSrcset={post.author?.imageSrcset}
+    authorKind={post.author?.kind}
+    circleName={post.circle?.name}
+    circleEmoji={post.circle?.emoji}
     createdAt={post.createdAt}
     postTitle={getPostMentionDisplayLabel(post.title, REINTERSECT_REFERENCE_LABELS.post)}
     content={post.content}
-    replyCount={post.commentCount}
-    href={conversationPath({ postId: id, teamSlug: postSlug })}
-    circleHref={circlePath({ teamSlug: postSlug })}
-    authorHref={post.author?.kind === "member" ? personPath({ personId: post.author.id }) : undefined}
+    replyCount={post.replyCount}
+    href={post.href}
+    circleHref={post.circle?.href}
+    authorHref={post.author?.href}
   />
 {:else if decision}
   <DecisionMentionCard
-    circleName={decisionPost?.team?.name}
-    circleEmoji={decisionPost?.team?.emoji}
-    circleHref={decisionSlug ? circlePath({ teamSlug: decisionSlug }) : undefined}
+    circleName={decisionPost?.circle?.name}
+    circleEmoji={decisionPost?.circle?.emoji}
+    circleHref={decisionPost?.circle?.href}
     parentTitle={getPostMentionDisplayLabel(decisionPost?.title, REINTERSECT_REFERENCE_LABELS.post)}
     title={decision.titleText}
     content={decision.document}
@@ -134,26 +95,26 @@
   <AgentConversationMentionCard
     {id}
     title={conversation.title ?? REINTERSECT_REFERENCE_LABELS.agent}
-    ownerName={userDisplayName(conversation.member?.user, "someone")}
+    ownerName={conversation.ownerName || "someone"}
     messageCount={conversation.messageCount}
     lastMessageAt={conversation.lastMessageAt}
-    href={agentConversationPath({ conversationId: id })}
+    href={conversation.href}
   />
 {:else if call && callWhen}
   <div class="flex min-w-0 flex-col gap-2 px-4 pb-3.5 pt-3.5" data-reintersect-call={call.status}>
     <p class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <Video class="size-3.5 shrink-0" aria-hidden="true" />
       <span class="shrink-0 font-medium">{m.editor_references_call_kind()}</span>
-      {#if callTeam}
+      {#if callCircle}
         <span class="shrink-0 select-none" aria-hidden="true">·</span>
         <span class="select-none text-[11px] leading-none" aria-hidden="true"
-          >{callTeam.emoji ?? "#"}</span
+          >{callCircle.emoji ?? "#"}</span
         >
-        <span class="min-w-0 truncate">{callTeam.name}</span>
+        <span class="min-w-0 truncate">{callCircle.name}</span>
       {/if}
     </p>
     <a
-      href={callHref}
+      href={call.href}
       class="-mx-1.5 -my-1 block rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
     >
       <p class="line-clamp-2 text-[15px] font-medium leading-[1.3] text-foreground">

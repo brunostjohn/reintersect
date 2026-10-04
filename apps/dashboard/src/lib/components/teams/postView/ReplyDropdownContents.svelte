@@ -12,6 +12,7 @@
   import { getReplyPermalink } from "@reintersect/effect/schema";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
@@ -39,6 +40,7 @@
   const circlePermissions = useCirclePermissions(() => ({ slug: teamSlug }));
   const decisions = usePostDecisionState();
   const execute = usePostExecuteState();
+  const circleConnection = useCircleConnection(() => execute.teamId);
 
   const executeIntent = useExecuteIntent(() => ({
     postId: execute.postId,
@@ -52,6 +54,7 @@
     altHeld = event.altKey;
   };
 
+  const writable = $derived(circleConnection.writable);
   const permissions = $derived(
     replyPermissions({
       reply,
@@ -59,6 +62,8 @@
       isCircleAdmin: circlePermissions.hasRole(["owner", "admin"]),
     }),
   );
+  const canEdit = $derived(writable && permissions.canEdit);
+  const canDelete = $derived(writable && permissions.canDelete);
 
   const rootReplyId = $derived(isSubReply && reply.repliesToId ? reply.repliesToId : reply.id);
 
@@ -90,14 +95,14 @@
   <RichContentContextMenuItems />
   <TextAnchorMenuItems />
 
-  {#if permissions.canEdit}
+  {#if canEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} contextMenuClass="lg:hidden">
       <Pencil class="mr-2 size-4" />
       {m.circles_reply_edit()}
     </DropdownContextMenu.Item>
   {/if}
 
-  {#if onReplySelect}
+  {#if onReplySelect && writable}
     <DropdownContextMenu.Item onlyContextMenu closeOnSelect onSelect={onReplySelect}>
       <ReplyIcon class="mr-2 size-4" />
       {isSubReply ? m.circles_reply_to_this_thread() : m.common_actions_reply()}
@@ -175,7 +180,7 @@
     {/if}
   </DropdownContextMenu.Item>
 
-  {#if permissions.canDelete}
+  {#if canDelete}
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />

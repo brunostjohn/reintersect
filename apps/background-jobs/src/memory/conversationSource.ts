@@ -5,11 +5,12 @@ import type {
 } from "#memory/types";
 import type { ConversationPrivacySource } from "#services/conversationPrivacy";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { memoryRepositoryCandidates } from "#memory/repositoryScopes";
 import { buildMemoryScopeInputs } from "#memory/scopes";
 import { assembleMemorySource } from "#memory/sourceMessages";
 import { collectRepositoryToolEvidence } from "#memory/toolEvidence";
+import { connectedCircleIds } from "#services/connectedCircles";
 import { isPrivateConversation } from "#services/conversationPrivacy";
 
 export interface ConversationMemorySourceOptions {
@@ -17,6 +18,7 @@ export interface ConversationMemorySourceOptions {
     readonly id: string;
     readonly purpose: "chat" | "execute";
     readonly sharedWithCircles: ReadonlyArray<{ readonly teamId: string }>;
+    readonly initiatedFromPost: { readonly teamId: string } | null;
   };
   readonly currentDate: string;
   readonly entries: ReadonlyArray<RenderedMemoryEntry>;
@@ -62,25 +64,33 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
 }: ConversationMemorySourceOptions) {
   const agentMemory = yield* AgentMemory;
 
-  const personalExtraction = memoryPersonalExtraction({
-    conversation,
-    entries,
-    ownerMemberId: owner.memberId,
-  });
-  const repositoryCandidates = yield* memoryRepositoryCandidates({
-    conversationId: conversation.id,
-    organizationId: owner.orgId,
-    text: pipe(
-      entries,
-      Array.map(({ text }) => text),
-      Array.join("\n"),
-    ),
-  });
-  const allowed = yield* agentMemory.access.allowedScopesForConversation({
+  const connected = yield* connectedCircleIds([
+    ...Option.toArray(Option.fromNullable(conversation.initiatedFromPost?.teamId)),
+    ...conversation.sharedWithCircles.map(({ teamId }) => teamId),
+  ]);
+  const connectedCircle = HashSet.size(connected) > 0;
+  const personalExtraction =
+    !connectedCircle &&
+    memoryPersonalExtraction({ conversation, entries, ownerMemberId: owner.memberId });
+  const repositoryCandidates = connectedCircle
+    ? []
+    : yield* memoryRepositoryCandidates({
+        conversationId: conversation.id,
+        organizationId: owner.orgId,
+        text: pipe(
+          entries,
+          Array.map(({ text }) => text),
+          Array.join("\n"),
+        ),
+      });
+  const granted = yield* agentMemory.access.allowedScopesForConversation({
     conversationId: conversation.id,
     extraRepositoryIds: repositoryCandidates.map(({ repositoryId }) => repositoryId),
     subject: owner,
   });
+  const allowed = connectedCircle
+    ? Array.filter(granted, (scope) => scope.kind === "workspace")
+    : granted;
   const scopeInputs = yield* buildMemoryScopeInputs({
     allowed,
     authorMemberIds: pipe(

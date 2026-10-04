@@ -1,11 +1,13 @@
 <script lang="ts" module>
-  import type { VideoPlayback } from "#svelte/nodes/video/types.ts";
+  import type { VideoMarker } from "@reintersect/ui/video-player";
   import type {
-    StoryVideoReaction,
-    VideoPlayerStoryFixture,
-  } from "./VideoAssetPlayerStoryHarness.svelte";
+    VideoAssetData,
+    VideoPlayback,
+    VideoPlaybackStatus,
+    VideoTranscriptStatus,
+  } from "#svelte/nodes/video/types.ts";
+  import type { VideoPlayerStoryFixture } from "./VideoAssetPlayerStoryHarness.svelte";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { STORY_MEMBER_ID } from "#svelte/nodes/video/storyZero.ts";
   import VideoAssetPlayerStoryHarness from "./VideoAssetPlayerStoryHarness.svelte";
 
   const { Story } = defineMeta({
@@ -18,23 +20,17 @@
   const BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
   const DURATION_MS = 65_000;
 
-  const fileUpload = {
-    fileName: "Onboarding walkthrough.mp4",
-    blurhash: BLURHASH,
-    width: 1920,
-    height: 1080,
-    transformStatus: "Pending",
-    transformRevision: 0,
-  };
-
-  const assetRow = (status: string, transcriptStatus = "Pending") => ({
-    fileUploadId: "upload-story",
+  const assetData = (
+    status: VideoPlaybackStatus,
+    transcriptStatus: VideoTranscriptStatus = "Pending",
+  ): VideoAssetData => ({
     status,
-    playbackId: status === "Ready" ? MUX_DEMO_PLAYBACK_ID : null,
-    durationMs: status === "Ready" ? DURATION_MS : null,
+    playbackId: status === "ready" ? MUX_DEMO_PLAYBACK_ID : null,
+    durationMs: status === "ready" ? DURATION_MS : null,
     aspectRatio: "16:9",
     transcriptStatus,
-    fileUpload,
+    posterUrl: null,
+    blurhash: BLURHASH,
   });
 
   const READY_PLAYBACK: VideoPlayback = {
@@ -58,7 +54,7 @@
     emoji: string;
     timeMs: number;
     name: string;
-    memberId?: string;
+    own?: boolean;
   }
 
   const reaction = ({
@@ -66,25 +62,20 @@
     emoji,
     timeMs,
     name,
-    memberId = `member-${id}`,
-  }: StoryReactionOptions): StoryVideoReaction => ({
+    own = false,
+  }: StoryReactionOptions): VideoMarker => ({
     id,
-    memberId,
     emoji,
     timeMs,
-    member: { user: { name, image: null } },
+    actorName: name,
+    actorImage: null,
+    own,
   });
 
   const REACTIONS = [
     reaction({ id: "r1", emoji: "❤️", timeMs: 4000, name: "Ada Lovelace" }),
     reaction({ id: "r2", emoji: "👍", timeMs: 4400, name: "Grace Hopper" }),
-    reaction({
-      id: "r3",
-      emoji: "🎉",
-      timeMs: 21_000,
-      name: "Bruno St John",
-      memberId: STORY_MEMBER_ID,
-    }),
+    reaction({ id: "r3", emoji: "🎉", timeMs: 21_000, name: "Bruno St John", own: true }),
     reaction({ id: "r4", emoji: "👀", timeMs: 38_000, name: "Alan Turing" }),
     reaction({ id: "r5", emoji: "😂", timeMs: 38_300, name: "Ada Lovelace" }),
     reaction({ id: "r6", emoji: "❤️", timeMs: 38_500, name: "Grace Hopper" }),
@@ -117,32 +108,51 @@
   };
 
   const fixtures = {
-    loading: { asset: "loading", playback: "notFound", momentActions: true },
-    uploading: { asset: assetRow("Uploading"), playback: PREPARING_PLAYBACK, momentActions: true },
-    preparing: { asset: assetRow("Preparing"), playback: PREPARING_PLAYBACK, momentActions: true },
-    preparingWithoutRow: { asset: null, playback: PREPARING_PLAYBACK, momentActions: true },
-    ready: { asset: assetRow("Ready"), playback: READY_PLAYBACK, momentActions: true },
-    errored: { asset: assetRow("Errored"), playback: PREPARING_PLAYBACK, momentActions: true },
-    unavailable: { asset: null, playback: "notFound", momentActions: true },
+    loading: { asset: null, assetStatus: "loading", playback: null, momentActions: true },
+    uploading: { asset: assetData("uploading"), playback: PREPARING_PLAYBACK, momentActions: true },
+    preparing: { asset: assetData("preparing"), playback: PREPARING_PLAYBACK, momentActions: true },
+    preparingWithoutRow: {
+      asset: { ...assetData("preparing"), blurhash: null },
+      playback: PREPARING_PLAYBACK,
+      momentActions: true,
+    },
+    incomplete: {
+      asset: assetData("ready"),
+      assetStatus: "incomplete",
+      playback: READY_PLAYBACK,
+      momentActions: true,
+    },
+    ready: { asset: assetData("ready"), playback: READY_PLAYBACK, momentActions: true },
+    errored: { asset: assetData("errored"), playback: PREPARING_PLAYBACK, momentActions: true },
+    unavailable: { asset: null, playback: null, momentActions: true },
+    lookupFailed: { asset: null, assetStatus: "error", playback: null, momentActions: true },
     withReactions: {
-      asset: assetRow("Ready"),
+      asset: assetData("ready"),
       playback: READY_PLAYBACK,
       reactions: REACTIONS,
       momentActions: true,
     },
     transcriptReady: {
-      asset: assetRow("Ready", "Ready"),
+      asset: assetData("ready", "Ready"),
       playback: READY_PLAYBACK,
       reactions: REACTIONS,
       transcript: TRANSCRIPT,
       momentActions: true,
     },
     direct: {
-      asset: assetRow("Ready", "Ready"),
+      asset: assetData("ready", "Ready"),
       playback: READY_PLAYBACK,
       reactions: REACTIONS,
       transcript: TRANSCRIPT,
       momentActions: false,
+    },
+    readOnly: {
+      asset: assetData("ready", "Ready"),
+      playback: READY_PLAYBACK,
+      reactions: REACTIONS,
+      transcript: TRANSCRIPT,
+      momentActions: true,
+      readOnly: true,
     },
   } satisfies Record<string, VideoPlayerStoryFixture>;
 </script>
@@ -165,6 +175,12 @@
 <Story name="Errored" args={{ fixture: fixtures.errored }} />
 
 <Story name="Unavailable" args={{ fixture: fixtures.unavailable }} />
+
+<Story name="Lookup failed" args={{ fixture: fixtures.lookupFailed }} />
+
+<Story name="Incomplete (row while syncing)" args={{ fixture: fixtures.incomplete }} />
+
+<Story name="Read-only viewer" args={{ fixture: fixtures.readOnly }} />
 
 <Story name="With reactions" args={{ fixture: fixtures.withReactions }} />
 

@@ -42,8 +42,8 @@ describe("resolveLandingCircle", () => {
     expect(resolveLandingCircle(circles)?.slug).toBe("design");
   });
 
-  it("ignores private and connect circles when falling back", () => {
-    const circles = [circle("secrets", "private"), circle("partners", "connect")];
+  it("ignores private circles when falling back", () => {
+    const circles = [circle("secrets", "private")];
 
     expect(resolveLandingCircle(circles)).toBeUndefined();
   });

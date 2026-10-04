@@ -2,7 +2,7 @@
   import type { AppConversation } from "./types";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { UNKNOWN } from "$lib/components/agents/storyZero";
+  import { COMPLETE, UNKNOWN } from "$lib/components/agents/storyZero";
   import AppConversationPreview from "./AppConversationPreview.svelte";
   import AppConversationPreviewSkeleton from "./AppConversationPreviewSkeleton.svelte";
   import { setAppStreamsStoryZero } from "./appStreamsStoryFixtures";
@@ -18,7 +18,10 @@
 
   setIsPhoneContext();
 
-  setAppStreamsStoryZero(() => ({ current: undefined, details: UNKNOWN }));
+  setAppStreamsStoryZero((queryName) => ({
+    current: undefined,
+    details: queryName === "connect.forCircle" ? COMPLETE : UNKNOWN,
+  }));
 </script>
 
 <QueryClientProvider client={queryClient}>

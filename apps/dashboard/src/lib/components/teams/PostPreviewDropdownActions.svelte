@@ -24,6 +24,7 @@
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -77,6 +78,7 @@
   const auth = useAuthContext();
   const orgPermissions = useOrgPermissions();
   const circlePermissions = useCirclePermissions(() => ({ slug: teamSlug }));
+  const circleConnection = useCircleConnection(() => post.teamId);
   const startDecision = useStartPostDecision();
   const decisionsFeatureFlag = useFeatureFlag(
     () => "decisions",
@@ -84,8 +86,11 @@
   );
 
   const isAuthor = $derived(isOwnedBy(post.authorId, auth.memberId));
-  const canEdit = $derived(isAuthor && onEdit !== undefined);
-  const canDelete = $derived(isAuthor || circlePermissions.hasRole(["owner", "admin"]));
+  const writable = $derived(circleConnection.writable);
+  const canEdit = $derived(writable && isAuthor && onEdit !== undefined);
+  const canDelete = $derived(
+    writable && (isAuthor || circlePermissions.hasRole(["owner", "admin"])),
+  );
 
   const canInviteHere = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const invitePath = $derived(
@@ -159,7 +164,6 @@
     source: "dropdown",
     onOpenDialog: () => onExecute?.(),
   }));
-  const inCircle = $derived(!isUnpromotedAppConversation(post));
   const callIntent = useCallIntent(() => ({
     postId: post.id,
     teamId: post.teamId,
@@ -167,9 +171,14 @@
     source: "dropdown",
   }));
   const scheduleCall = $derived(onScheduleCall ?? callIntent.schedule);
-  const canDecide = $derived(inCircle && (decisionsFeatureFlag.flagValue || decisionState.decided));
-  const canExecute = $derived(inCircle && executeIntent.enabled && onExecute !== undefined);
-  const canCall = $derived(inCircle && callIntent.enabled);
+  const canActOnConversation = $derived(writable && !isUnpromotedAppConversation(post));
+  const canDecide = $derived(
+    canActOnConversation && (decisionsFeatureFlag.flagValue || decisionState.decided),
+  );
+  const canExecute = $derived(
+    canActOnConversation && executeIntent.enabled && onExecute !== undefined,
+  );
+  const canCall = $derived(canActOnConversation && callIntent.enabled);
   const hasConversationActions = $derived(canDecide || canExecute || canCall);
 
   const EXECUTE_REASON_ID = $derived(`execute-blocked-${post.id}`);
@@ -268,7 +277,7 @@
         {/if}
       </DropdownContextMenu.Item>
     {/if}
-    {#if callIntent.enabled}
+    {#if canCall}
       <DropdownContextMenu.Item
         closeOnSelect
         disabled={!callIntent.ready || callIntent.pending}

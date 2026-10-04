@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
   import ReplyActions from "./ReplyActions.svelte";
 
   const { Story } = defineMeta({
@@ -11,6 +12,7 @@
 
 <script lang="ts">
   import { DropdownContextMenu, setIsPhoneContext, Tooltip } from "@reintersect/ui";
+  import CircleWritableStoryFrame from "$lib/components/connect/CircleWritableStoryFrame.svelte";
   import WorkspaceEmojiPickerPlayground from "$lib/components/ui/WorkspaceEmojiPickerPlayground.svelte";
 
   setIsPhoneContext();
@@ -47,7 +49,7 @@
   </Tooltip.Provider>
 {/snippet}
 
-<Story name="Focused draft">
+<Story name="Focused draft" asChild>
   <WorkspaceEmojiPickerPlayground>
     <div class="flex w-80 flex-col gap-4">
       {@render row(REPLY)}
@@ -65,12 +67,13 @@
   </WorkspaceEmojiPickerPlayground>
 </Story>
 
-<Story name="Loading row">
+<Story name="Loading row" asChild>
   <WorkspaceEmojiPickerPlayground> {@render row(REPLY, false)} </WorkspaceEmojiPickerPlayground>
 </Story>
 
 <Story
   name="Unavailable reply"
+  asChild
   parameters={{ docs: { description: { story: "A missing reply renders no row actions." } } }}
 >
   <WorkspaceEmojiPickerPlayground> {@render row(null)} </WorkspaceEmojiPickerPlayground>
@@ -78,7 +81,29 @@
 
 <Story
   name="No replies"
+  asChild
   parameters={{ docs: { description: { story: "An empty reply list renders no row actions." } } }}
 >
   <WorkspaceEmojiPickerPlayground> {@render row(null)} </WorkspaceEmojiPickerPlayground>
+</Story>
+
+<Story
+  name="Read-only connected copy"
+  asChild
+  parameters={{
+    docs: {
+      description: {
+        story: "A disconnected copy keeps only the more options menu: no edit, reply or reaction.",
+      },
+    },
+  }}
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Reply" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Add reaction" })).toBeNull();
+  }}
+>
+  <WorkspaceEmojiPickerPlayground>
+    <CircleWritableStoryFrame writable={false}>{@render row(REPLY)}</CircleWritableStoryFrame>
+  </WorkspaceEmojiPickerPlayground>
 </Story>

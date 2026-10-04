@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { ALL_HANDS_TEAM_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { BetterAuth } from "#services/index";
@@ -73,6 +73,38 @@ describe("loadCallLinkInfo", () => {
           }),
         ]),
       );
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(CallRoutesTestLayer)),
+  );
+
+  it.effect("reports a link into a read-only connected copy as ended", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+
+      yield* seedCall({ callId, status: "live", startedAt: new Date(0), presentMemberCount: 1 });
+
+      const connection = yield* db.teamConnection.create({
+        data: { status: "active", secret: { create: { linkNonce: createId() } } },
+      });
+
+      yield* db.teamConnectionPeer.create({
+        data: {
+          connectionId: connection.id,
+          kind: "reintersect",
+          role: "peer",
+          status: "disconnected",
+          teamId: ALL_HANDS_TEAM_ID,
+          displayName: "Acme",
+        },
+      });
+
+      const error = yield* loadCallLinkInfo(`${callId}-share`).pipe(
+        Effect.provide(SignedOut),
+        Effect.flip,
+      );
+
+      expect(error).toMatchObject({ _tag: "CallLinkInvalidError", reason: "ended" });
     }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(CallRoutesTestLayer)),
   );
 });

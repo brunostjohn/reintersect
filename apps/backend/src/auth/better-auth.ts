@@ -26,7 +26,13 @@ import {
 import { cdnPrefixesForStage, stripKnownCdnPrefixes } from "@reintersect/effect/imageVariants";
 import { normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
-import { appUrl, backendUrl, dev, userDisplayName } from "@reintersect/effect/utils";
+import {
+  appUrl,
+  backendUrl,
+  dev,
+  runAndIgnoreFailure,
+  userDisplayName,
+} from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -54,6 +60,7 @@ import { secondaryStorage } from "#auth/redisStorage";
 import { resolveSignInMethod } from "#auth/signInMethod";
 import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
 import { invalidateWorkspacePublicRecaps } from "#auth/workspaceRecaps";
+import { scheduleConnectSubscriptionLifecycle } from "#billing/connectLapse";
 import { drizzle, prisma, redis } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
@@ -119,6 +126,17 @@ const invalidateSubsCache = (referenceId: string) =>
     Effect.catchAll((e) =>
       Effect.logError("Failed to delete subscription cache keys", { error: e, referenceId }),
     ),
+    ReintersectRuntime.runPromise,
+  );
+
+const scheduleConnectLifecycle = (organizationId: string) =>
+  runAndIgnoreFailure(
+    scheduleConnectSubscriptionLifecycle(organizationId),
+    {
+      label: "Failed to schedule connect subscription lifecycle job",
+      context: { organizationId },
+      onFailure: (cause) => Effect.sync(() => captureException(Cause.squash(cause))),
+    },
     ReintersectRuntime.runPromise,
   );
 
@@ -705,6 +723,7 @@ export const auth = betterAuth({
           await invalidateSubsCache(subscription.referenceId);
           await captureSubscriptionCreated(subscription);
           await scheduleSubscriptionMarketing(subscription);
+          await scheduleConnectLifecycle(subscription.referenceId);
           return { data: subscription };
         },
       },
@@ -713,6 +732,7 @@ export const auth = betterAuth({
           await invalidateSubsCache(subscription.referenceId);
           await captureSubscriptionUpdated(subscription);
           await scheduleSubscriptionMarketing(subscription);
+          await scheduleConnectLifecycle(subscription.referenceId);
           return { data: subscription };
         },
       },

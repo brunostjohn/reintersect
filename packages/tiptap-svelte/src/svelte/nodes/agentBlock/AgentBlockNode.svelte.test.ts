@@ -10,8 +10,18 @@ import { buildClipboardPayload } from "#svelte/staticRenderer/copyCanonicalizer.
 import AgentBlockBodyStub from "./AgentBlockBodyStub.test.svelte";
 import AgentBlockNode from "./AgentBlockNode.svelte";
 
-vi.mock("@reintersect/ui", async () => ({
-  ReintersectMark: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
+const uiStubs = vi.hoisted(() => {
+  const create = async () => ({
+    ReintersectMark: (await import("#svelte/nodes/externalReference/Primitive.test.svelte"))
+      .default,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/components/ReintersectMark", async () => ({
+  default: (await uiStubs()).ReintersectMark,
 }));
 
 const AGENT_BLOCK_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/agent-block-adapter");

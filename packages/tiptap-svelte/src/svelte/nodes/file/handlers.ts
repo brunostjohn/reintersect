@@ -7,8 +7,8 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { Option } from "effect";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
-import { scrollSelectionAfterLayout } from "#svelte/editor/scrollCaretIntoView.ts";
-import { selectAfterBlock } from "#svelte/editor/selectAfterBlock.ts";
+import { scrollSelectionAfterLayout } from "#svelte/editorState/scrollCaretIntoView.ts";
+import { selectAfterBlock } from "#svelte/editorState/selectAfterBlock.ts";
 import { invariant } from "#svelte/utils.ts";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {

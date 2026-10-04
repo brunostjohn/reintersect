@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/types.ts";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import CircleMentionCard from "./CircleMentionCard.svelte";
   import PersonMentionCard from "./PersonMentionCard.svelte";

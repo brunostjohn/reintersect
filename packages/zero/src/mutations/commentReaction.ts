@@ -9,7 +9,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
-import { findLockedCommentPost } from "#mutations/lockedEntities";
+import { assertCircleWritable, findLockedCommentPost } from "#mutations/lockedEntities";
 import { assertReactionRemovable } from "#mutations/reactionRemoval";
 
 interface SessionTeamMemberOptions {
@@ -42,7 +42,11 @@ export const commentReactionClientMutators = {
       ctx,
     }) {
       const tx = yield* TransactionService;
+
       const { post } = yield* findLockedCommentPost({ commentId, ctx });
+
+      yield* assertCircleWritable(post.teamId);
+
       const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
 
       const reactions = yield* tx.run(
@@ -89,6 +93,9 @@ export const commentReactionClientMutators = {
       const tx = yield* TransactionService;
 
       const { post } = yield* findLockedCommentPost({ commentId, ctx });
+
+      yield* assertCircleWritable(post.teamId);
+
       const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
 
       const reactions = yield* tx
@@ -126,6 +133,9 @@ export const commentReactionClientMutators = {
       const tx = yield* TransactionService;
 
       const { post } = yield* findLockedCommentPost({ commentId, ctx });
+
+      yield* assertCircleWritable(post.teamId);
+
       const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
 
       const reaction = yield* tx

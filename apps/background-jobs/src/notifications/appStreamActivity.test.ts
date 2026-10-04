@@ -115,7 +115,9 @@ const seedStream = Effect.gen(function* () {
   yield* db.appStream.create({
     data: { id: STREAM_ID, name: "Deploys", teamId: ALL_HANDS_TEAM_ID },
   });
-  yield* db.actor.create({ data: { appStreamId: STREAM_ID, id: ACTOR_ID, kind: "app" } });
+  yield* db.actor.create({
+    data: { appStreamId: STREAM_ID, id: ACTOR_ID, kind: "app", personaKey: "" },
+  });
 });
 
 interface InsertPostOptions {

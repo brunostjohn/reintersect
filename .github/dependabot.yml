@@ -124,15 +124,3 @@ updates:
     labels:
       - "dependencies"
       - "docker"
-
-  # Docker — connect
-  - package-ecosystem: "docker"
-    directory: "/apps/connect"
-    schedule:
-      interval: "monthly"
-    target-branch: "dev"
-    cooldown:
-      default-days: 7
-    labels:
-      - "dependencies"
-      - "docker"

@@ -1,7 +1,11 @@
-import type { MentionPinnedItem } from "@reintersect/tiptap-svelte";
+import type { MentionPinnedItem, TiptapController } from "@reintersect/tiptap-svelte";
 import { m } from "@reintersect/copy/messages";
 import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
-import { REINTERSECT_MENTION_ID, REINTERSECT_MENTION_TEXT } from "@reintersect/tiptap/isomorphic";
+import {
+  mentionsReintersect,
+  REINTERSECT_MENTION_ID,
+  REINTERSECT_MENTION_TEXT,
+} from "@reintersect/tiptap/isomorphic";
 import { setMentionPinnedItems } from "@reintersect/tiptap-svelte";
 import { Effect } from "effect";
 import { analytics } from "$lib/analytics";
@@ -13,6 +17,7 @@ export type ReintersectMentionSurface = "conversation" | "reply";
 
 export interface ReintersectMentionOptions {
   readonly surface: ReintersectMentionSurface;
+  readonly hidden?: () => boolean;
 }
 
 export class ReintersectMentionItems {
@@ -23,7 +28,7 @@ export class ReintersectMentionItems {
   readonly #keywords;
   readonly #items;
 
-  constructor({ surface }: ReintersectMentionOptions) {
+  constructor({ surface, hidden = () => false }: ReintersectMentionOptions) {
     const noun = useAgentNoun();
 
     this.#surface = surface;
@@ -39,7 +44,7 @@ export class ReintersectMentionItems {
     });
     this.#keywords = $derived([noun.lower, noun.lowerPlural]);
     this.#items = $derived.by((): readonly MentionPinnedItem[] => {
-      if (!this.enabled) return [];
+      if (!this.enabled || hidden()) return [];
 
       return [
         {
@@ -99,3 +104,6 @@ export const provideReintersectMention = (options: ReintersectMentionOptions) =>
 export const sealMentionPinnedItems = () => {
   setMentionPinnedItems({ items: [] });
 };
+
+export const useReintersectMentioned = (controller: Pick<TiptapController, "derived">) =>
+  controller.derived((editor) => mentionsReintersect(editor.state.doc.toJSON()));

@@ -22,3 +22,12 @@
 <Story name="Other Static" args={{ mode: "static", fixture: "bin" }} />
 <Story name="Other Interactive" args={{ mode: "interactive", fixture: "bin" }} />
 <Story name="Other Editable" args={{ mode: "editable", fixture: "bin" }} />
+<Story
+  name="Uploaded Pdf Interactive"
+  args={{ mode: "interactive", fixture: "pdf", uploaded: true }}
+/>
+<Story name="Uploaded Text Static" args={{ mode: "static", fixture: "ts", uploaded: true }} />
+<Story
+  name="Uploaded Pdf Read-only Without Downloads"
+  args={{ mode: "interactive", fixture: "pdf", uploaded: true, downloads: false }}
+/>

@@ -6,6 +6,7 @@
   } from "$lib/components/reactions/reactionActors";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import ReactionChipStoryHarness from "./ReactionChipStoryHarness.svelte";
+  import { teamReactionActor } from "./reactionActors";
 
   const storyUser = (key: string, firstName: string, lastName: string): ReactionActorUser => ({
     id: `user-${key}`,
@@ -84,6 +85,55 @@
 
   const MISSING_USER_GROUPS: ReactionGroup[] = [{ emoji: "👀", actors: [MISSING_USER_ACTOR] }];
 
+  const SLACK_REACTOR = teamReactionActor({
+    id: "reaction-jordan",
+    emoji: "👍",
+    actorId: "actor-jordan",
+    actor: {
+      id: "actor-jordan",
+      kind: "external",
+      displayName: "Jordan Lee",
+      avatarUrl: null,
+      externalWorkspaceName: "Acme",
+      sourcePeer: { kind: "slack", displayName: "Acme", avatarUrl: null },
+    },
+  });
+
+  const SLACK_REACTOR_TWO = teamReactionActor({
+    id: "reaction-kofi",
+    emoji: "🎉",
+    actorId: "actor-kofi",
+    actor: {
+      id: "actor-kofi",
+      kind: "external",
+      displayName: "Kofi Mensah",
+      avatarUrl: null,
+      externalWorkspaceName: "Acme",
+      sourcePeer: { kind: "slack", displayName: "Acme", avatarUrl: null },
+    },
+  });
+
+  const PEER_REACTOR = teamReactionActor({
+    id: "reaction-dana",
+    emoji: "👍",
+    actorId: "actor-dana",
+    actor: {
+      id: "actor-dana",
+      kind: "external",
+      displayName: "Dana Kim",
+      avatarUrl: null,
+      externalWorkspaceName: "Rocicorp",
+      sourcePeer: { kind: "reintersect", displayName: "Rocicorp", avatarUrl: null },
+    },
+  });
+
+  const CONNECTED_GROUPS: ReactionGroup[] = [
+    { emoji: "👍", actors: [VIEWER, SLACK_REACTOR, PEER_REACTOR] },
+    { emoji: "🎉", actors: [SLACK_REACTOR_TWO] },
+    { emoji: "🔥", actors: [ALEX, PEER_REACTOR, PRIYA] },
+    { emoji: "👀", actors: [SLACK_REACTOR, SLACK_REACTOR_TWO] },
+  ];
+
   const HIGHLIGHTED_TEXT_GROUPS: ReactionGroup[] = [
     { emoji: "👍", actors: [VIEWER, textActor(ALEX, [HIGHLIGHT_KEY]), PRIYA] },
   ];
@@ -138,3 +188,13 @@
 />
 
 <Story name="Missing joined user" args={{ groups: MISSING_USER_GROUPS }} />
+
+<Story name="Connected people" args={{ groups: CONNECTED_GROUPS }} />
+
+<Story name="Connected people read-only" args={{ groups: CONNECTED_GROUPS, readOnly: true }} />
+
+<Story
+  name="Connected people light mode"
+  parameters={{ darkMode: { current: "light" } }}
+  args={{ groups: CONNECTED_GROUPS }}
+/>

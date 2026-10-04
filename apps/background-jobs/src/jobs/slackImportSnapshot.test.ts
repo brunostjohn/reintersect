@@ -2,6 +2,7 @@ import type {
   SlackConversation,
   SlackMessageSearch,
   SlackSearchMatch,
+  SlackTeamInfo,
   SlackUser,
 } from "@reintersect/effect/services";
 import type { TransformTarget } from "#exports/transformImage";
@@ -14,7 +15,7 @@ import {
   SlackTokenInvalidError,
 } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
-import { PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
+import { makeSlackStub, PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {
   Array,
@@ -54,6 +55,7 @@ const conversation = (
   topic: "",
   purpose: "",
   createdAt: Option.none(),
+  sharedTeamIds: [],
   ...fields,
 });
 
@@ -125,6 +127,7 @@ const transformsLayer = Layer.effect(
 
 const slackService = (overrides: Partial<SlackService>) =>
   Slack.make({
+    ...makeSlackStub(),
     authorizeUrl: () => "",
     exchangeCode: unexpected,
     revokeToken: unexpected,
@@ -157,17 +160,25 @@ const WORKSPACE_USERS = [
   user({ id: "USLACKBOT" }),
 ];
 
+const ACME_TEAM: SlackTeamInfo = {
+  id: "T1",
+  name: "Acme",
+  domain: "acme",
+  emailDomain: Option.some("Acme.test,acme.dev"),
+  iconUrl: Option.some("https://avatars.slack-edge.com/acme.png"),
+};
+
+const PARTNER_TEAM: SlackTeamInfo = {
+  id: "TPARTNER",
+  name: "Partner Co",
+  domain: "partner",
+  emailDomain: Option.none(),
+  iconUrl: Option.some("https://avatars.slack-edge.com/partner.png"),
+};
+
 const workspaceOverrides: Partial<SlackService> = {
   teamInfo: (token) =>
-    Redacted.value(token) === TOKEN
-      ? Effect.succeed({
-          id: "T1",
-          name: "Acme",
-          domain: "acme",
-          emailDomain: Option.some("Acme.test,acme.dev"),
-          iconUrl: Option.some("https://avatars.slack-edge.com/acme.png"),
-        })
-      : Effect.dieMessage("Wrong token"),
+    Redacted.value(token) === TOKEN ? Effect.succeed(ACME_TEAM) : Effect.dieMessage("Wrong token"),
   listConversations: () =>
     Stream.fromIterable([
       conversation({ id: "C1", name: "general", isGeneral: true }),
@@ -498,6 +509,54 @@ describe("SlackImportSnapshot", () => {
 
       expect(yield* Ref.get(recorder)).toHaveLength(2);
     }).pipe(Effect.provide(testLayer(workspaceSlack))),
+  );
+
+  it.effect("marks Slack Connect channels shared, turns Connect on and names the partners", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedImport;
+      yield* runSnapshot;
+
+      const channels = yield* db.slackImportChannel.findMany({
+        where: { importId: IMPORT_ID },
+        orderBy: { slackChannelId: "asc" },
+        select: { slackChannelId: true, sharedWithTeamIds: true, reconnectAfterImport: true },
+      });
+      const partners = yield* db.slackImportSharedTeam.findMany({
+        where: { importId: IMPORT_ID },
+        select: { slackTeamId: true, name: true, iconUrl: true },
+      });
+
+      expect(channels).toEqual([
+        { slackChannelId: "C1", sharedWithTeamIds: [], reconnectAfterImport: false },
+        { slackChannelId: "C2", sharedWithTeamIds: [], reconnectAfterImport: false },
+        { slackChannelId: "C5", sharedWithTeamIds: ["TPARTNER"], reconnectAfterImport: true },
+      ]);
+      expect(partners).toEqual([
+        {
+          slackTeamId: "TPARTNER",
+          name: "Partner Co",
+          iconUrl: "https://avatars.slack-edge.com/partner.png",
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        testLayer(
+          slackLayer({
+            ...workspaceOverrides,
+            teamInfo: (_, teamId) =>
+              Effect.succeed(teamId === "TPARTNER" ? PARTNER_TEAM : ACME_TEAM),
+            listConversations: () =>
+              Stream.fromIterable([
+                conversation({ id: "C1", name: "general", isGeneral: true }),
+                conversation({ id: "C2", name: "incident-db", topic: "Database incidents" }),
+                conversation({ id: "C5", name: "ext-partner", sharedTeamIds: ["T1", "TPARTNER"] }),
+              ]),
+          }),
+        ),
+      ),
+    ),
   );
 
   it.effect("reads people while channel members are still loading", () =>

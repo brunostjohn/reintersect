@@ -1,9 +1,7 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
-  import { useOptionalCustomEmojiAdapter } from "./adapter.ts";
+  import { cn } from "@reintersect/ui/utils";
+  import { useCustomEmojiDataAdapter, useOptionalCustomEmojiAdapter } from "./adapter.ts";
   import CustomEmojiCard from "./CustomEmojiCard.svelte";
   import CustomEmojiHoverShell from "./CustomEmojiHoverShell.svelte";
   import StaticCustomEmoji from "./StaticCustomEmoji.svelte";
@@ -17,35 +15,19 @@
   const { id, name, class: className }: Props = $props();
 
   const adapter = useOptionalCustomEmojiAdapter();
+  const data = useCustomEmojiDataAdapter();
   const record = $derived(id ? adapter?.byId(id) : undefined);
 
   let detailsActive = $state(false);
-  const adderQuery = useZeroQuery(
-    () =>
-      detailsActive && record?.addedByMemberId
-        ? queries.people.person({ memberId: record.addedByMemberId })
-        : undefined,
-    { ttl: "30s" },
+  const adderQuery = data?.useAdder(() =>
+    detailsActive && record?.addedByMemberId ? { memberId: record.addedByMemberId } : undefined,
   );
-  const circleQuery = useZeroQuery(
-    () =>
-      detailsActive && record?.teamId
-        ? queries.circles.byId({ circleId: record.teamId })
-        : undefined,
-    { ttl: "30s" },
+  const circleQuery = data?.useCircle(() =>
+    detailsActive && record?.teamId ? { circleId: record.teamId } : undefined,
   );
-  const adder = $derived(adderQuery.current);
-  const circle = $derived(circleQuery.current);
-  const addedBy = $derived(
-    adder?.user
-      ? {
-          id: adder.id,
-          name: adder.user.name,
-          imageUrl: adapter?.imageResolver(adder.user.image),
-          imageSrcset: adapter?.imageSrcsetResolver?.(adder.user),
-        }
-      : null,
-  );
+  const adder = $derived(adderQuery?.current);
+  const circle = $derived(circleQuery?.current);
+  const addedBy = $derived(adder?.user ? { id: adder.id, ...adder.user } : null);
   const source = $derived.by(() => {
     if (!(record && adapter)) return;
 

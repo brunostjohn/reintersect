@@ -16,13 +16,26 @@ const statuses = await vi.hoisted(async () => {
   return new SvelteMap<string, ConnectorReferenceStatus>();
 });
 
-vi.mock("@reintersect/ui", async () => {
-  const { referenceUiStub } = await import(
-    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { referenceUiStub } = await import(
+      "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+    );
 
-  return referenceUiStub(() => false);
+    return referenceUiStub(() => false);
+  };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/components/Drawer", async () => (await uiStubs()).Drawer);
+vi.mock("@reintersect/ui/components/Popover", async () => (await uiStubs()).Popover);
 
 vi.mock("#svelte/nodes/externalReference/Preview.svelte", async () => ({
   default: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,

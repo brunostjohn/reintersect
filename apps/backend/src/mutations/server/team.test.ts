@@ -11,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
+import { PosthogTest } from "@reintersect/effect/test";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit, ParseResult } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
@@ -246,6 +247,78 @@ describe("[zero.server] team.create", () => {
           milestone: "createdCircle",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-createdCircle-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should persist an external circle and report it on circle_created",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const externalId = createId();
+        const internalId = createId();
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: externalId,
+            teamMemberId: createId(),
+            slug: "partners-external",
+            name: "Partners",
+            emoji: "🤝",
+            visibility: "public",
+            external: true,
+          },
+          ctx,
+        });
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: internalId,
+            teamMemberId: createId(),
+            slug: "partners-internal",
+            name: "Partners internal",
+            emoji: "🤝",
+            visibility: "private",
+          },
+          ctx,
+        });
+
+        const circles = yield* db.team.findMany({
+          where: { id: { in: [externalId, internalId] } },
+          select: { id: true, external: true },
+          orderBy: { external: "desc" },
+        });
+        const created = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "circle_created",
+        );
+
+        expect(circles).toStrictEqual([
+          { id: externalId, external: true },
+          { id: internalId, external: false },
+        ]);
+        expect(created).toMatchObject([
+          {
+            properties: {
+              target_circle_id: externalId,
+              circle_visibility: "public",
+              circle_external: true,
+            },
+          },
+          {
+            properties: {
+              target_circle_id: internalId,
+              circle_visibility: "private",
+              circle_external: false,
+            },
+          },
+        ]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { OnboardingStepSlug } from "./steps";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { m } from "@reintersect/copy/messages";
   import { cn, Skeleton } from "@reintersect/ui";
@@ -21,6 +22,8 @@
     description?: string;
     class?: string;
     showProgress?: boolean;
+    finalNextLabel?: string;
+    finalStep?: OnboardingStepSlug;
     back?: BackControl;
     children: Snippet;
     canvas?: Snippet;
@@ -31,6 +34,8 @@
     description,
     class: className,
     showProgress = true,
+    finalNextLabel,
+    finalStep,
     back,
     children,
     canvas,
@@ -93,7 +98,7 @@
           </div>
         {:else}
           {#key flow.flow}
-            <OnboardingProgress />
+            <OnboardingProgress {finalNextLabel} {finalStep} />
           {/key}
         {/if}
       </div>

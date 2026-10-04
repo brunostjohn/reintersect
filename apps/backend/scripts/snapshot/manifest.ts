@@ -71,6 +71,7 @@ const TEAMS = 'SELECT id FROM "Team" WHERE "orgId" = $1';
 const APP_STREAMS = `SELECT id FROM "AppStream" WHERE "teamId" IN (${TEAMS})`;
 const POSTS = `SELECT id FROM "TeamMessageBoardPost" WHERE "teamId" IN (${TEAMS})`;
 const CALLS = `SELECT id FROM "Call" WHERE "teamId" IN (${TEAMS})`;
+const CALL_MIRRORS = `SELECT id FROM "ConnectCallMirror" WHERE "teamId" IN (${TEAMS})`;
 const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE "postId" IN (${POSTS})`;
 const DECISIONS = `SELECT id FROM "TeamMessageBoardPostDecision" WHERE "postId" IN (${POSTS})`;
 const POLLS = `SELECT id FROM "Poll" WHERE "postId" IN (${POSTS})`;
@@ -86,6 +87,8 @@ const MEMORIES = 'SELECT id FROM "AgentMemory" WHERE "organizationId" = $1';
 const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organizationId" = $1';
 const SLACK_IMPORTS = 'SELECT id FROM "SlackImport" WHERE "organizationId" = $1';
 const SLACK_IMPORTED_ACTORS = `SELECT "actorId" FROM "SlackImportPerson" WHERE "importId" IN (${SLACK_IMPORTS}) AND "actorId" IS NOT NULL`;
+const CONNECTIONS = `SELECT "connectionId" FROM "TeamConnectionPeer" WHERE "teamId" IN (${TEAMS}) OR "organizationId" = $1`;
+const CONNECT_PEERS = `SELECT id FROM "TeamConnectionPeer" WHERE "connectionId" IN (${CONNECTIONS})`;
 
 export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   MIGRATIONS_TABLE,
@@ -135,6 +138,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "WebFavicon",
   "VideoAssetTranscriptCue",
   "SlackImportPrivate",
+  "ActorPrivate",
   "SlackImportPersonContact",
   "CallCounterpartContact",
   "SlackImportExportPart",
@@ -144,6 +148,13 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "CircleAgentTurn",
   "CircleAgentAction",
   "CircleAgentCheckBack",
+  "TeamConnectionSecret",
+  "ConnectInvite",
+  "ConnectDelivery",
+  "SlackInstallation",
+  "SlackInstallationSecret",
+  "ConnectSlackEvent",
+  "ConnectLaneLease",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -182,8 +193,28 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "Team", where: '"orgId" = $1' },
   { table: "AppStream", where: `"teamId" IN (${TEAMS})` },
   {
+    table: "TeamConnection",
+    where: `id IN (${CONNECTIONS})`,
+    overrides: {
+      status: `(CASE WHEN "status"::text = 'active' THEN 'paused' ELSE "status"::text END)${ENUM_CAST_TOKEN}`,
+      createdByMemberId: `(CASE WHEN "createdByMemberId" IN (${MEMBERS}) THEN "createdByMemberId" END)`,
+    },
+  },
+  {
+    table: "TeamConnectionPeer",
+    where: `"connectionId" IN (${CONNECTIONS})`,
+    overrides: {
+      teamId: `(CASE WHEN "teamId" IN (${TEAMS}) THEN "teamId" END)`,
+      organizationId: `(CASE WHEN "organizationId" = $1 THEN "organizationId" END)`,
+      slackInstallationId: "NULL",
+    },
+  },
+  {
     table: "Actor",
-    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR id IN (${SLACK_IMPORTED_ACTORS}) OR "kind" = 'agent'`,
+    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR id IN (${SLACK_IMPORTED_ACTORS}) OR "kind" = 'agent' OR "sourcePeerId" IN (${CONNECT_PEERS})`,
+    overrides: {
+      claimedByMemberId: `(CASE WHEN "claimedByMemberId" IN (${MEMBERS}) THEN "claimedByMemberId" END)`,
+    },
   },
   { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
   { table: "AppStreamSubscription", where: `"appStreamId" IN (${APP_STREAMS})` },
@@ -194,6 +225,17 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "TeamMessageBoardEvent", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardActivity", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardPostComment", where: `"postId" IN (${POSTS})` },
+  { table: "ConnectCallMirror", where: `"teamId" IN (${TEAMS})` },
+  { table: "ConnectObject", where: `"connectionId" IN (${CONNECTIONS})` },
+  {
+    table: "ConnectReplica",
+    where: `"peerId" IN (${CONNECT_PEERS})`,
+    overrides: {
+      postId: `(CASE WHEN "postId" IN (${POSTS}) THEN "postId" END)`,
+      commentId: `(CASE WHEN "commentId" IN (${COMMENTS}) THEN "commentId" END)`,
+      callMirrorId: `(CASE WHEN "callMirrorId" IN (${CALL_MIRRORS}) THEN "callMirrorId" END)`,
+    },
+  },
   { table: "TeamMessageBoardPostEvent", where: `"rootPostId" IN (${POSTS})` },
   { table: "TeamMessageBoardPostReaction", where: `"postId" IN (${POSTS})` },
   { table: "TeamMessageBoardPostSubscriber", where: `"postId" IN (${POSTS})` },
@@ -392,6 +434,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "SlackImportGroup", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "SlackImportChannel", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "SlackImportPerson", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "SlackImportSharedTeam", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "SlackArchiveMessage", where: ORGANIZATION_OWNED },
   { table: "SlackArchiveMessageFile", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "AgentCodingSession", where: ORGANIZATION_OWNED },

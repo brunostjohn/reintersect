@@ -9,7 +9,7 @@ import { actions, config, load } from "./+page.server";
 
 const env = vi.hoisted(() => ({
   static: {
-    APP_DEPLOYMENT_ENV: "",
+    APP_DEPLOYMENT_ENV: "dev",
     CI: "",
     VERCEL: "",
     SHARED_ISR_BYPASS_TOKEN: "b7c1d4e9f2a8b3c6d0e5f1a7b2c8d4e9",

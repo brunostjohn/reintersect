@@ -28,7 +28,7 @@
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import { useRowSync } from "$lib/components/zero";
   import { useRowInteractive } from "$lib/hooks";
-  import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
+  import { actorAvatarUrl, actorIdentity } from "$lib/identity/actorIdentity";
   import { useAgentNoun } from "$lib/preferences";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
@@ -150,9 +150,12 @@
       authorName: author.name,
       authorImageUrl: Match.value(author).pipe(
         Match.when({ kind: "member" }, (member) => wrapApollo(member.user?.image)),
-        Match.when({ kind: "app" }, (app) => appAvatarUrl(app.avatar, toolkitLogoUrl)),
+        Match.when({ kind: "app" }, (app) => actorAvatarUrl(app.avatar, toolkitLogoUrl)),
         Match.when({ kind: "imported" }, (imported) =>
-          appAvatarUrl(imported.avatar, toolkitLogoUrl),
+          actorAvatarUrl(imported.avatar, toolkitLogoUrl),
+        ),
+        Match.when({ kind: "external" }, (external) =>
+          actorAvatarUrl(external.avatar, toolkitLogoUrl),
         ),
         Match.when({ kind: "agent" }, () => undefined),
         Match.exhaustive,
@@ -164,8 +167,7 @@
               imageTransformedAt: author.user?.imageTransformedAt,
             })
           : undefined,
-      authorIsApp: author.kind === "app",
-      authorIsAgent: author.kind === "agent",
+      authorKind: author.kind,
     };
   });
   const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>

@@ -1,0 +1,8 @@
+{
+  "connect_call_notify_someone": "Someone",
+  "connect_call_notify_started": "{starter} started a call in {circle}.",
+  "connect_call_notify_started_titled": "{starter} started “{title}” in {circle}.",
+  "connect_call_notify_summary_ready": "The summary of the call in {conversation} is ready",
+  "connect_call_notify_summary_ready_titled": "The summary of “{title}” is ready",
+  "connect_call_notify_summary_ready_headline": "Summary ready"
+}

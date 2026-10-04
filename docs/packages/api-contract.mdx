@@ -37,12 +37,15 @@ the SDK instead of depending on this package directly.
   resolved responses never contain the temporary slug reference. Person and conversation mentions
   remain ID-only.
 - Conversation and reply `author` objects carry `kind` (`"member"`, `"app"`, `"imported"` for a
-  person brought in from a Slack import who has not joined yet, or `"agent"`) and `appStream`
-  (`{ id, name }` for app authors, `null` otherwise). `author.id` is the actor ID, which equals
-  the workspace member ID for people. App authors show the stream name, or the sender's name
-  override, as `displayName`. An `"agent"` author is Reintersect replying in a conversation: its
-  `displayName` is `"Reintersect"` and its `avatarUrl` and `appStream` are `null`. The `agent` kind
-  shipped in SDK 0.3.1; earlier SDKs reject it as an unknown closed literal.
+  person brought in from a Slack import who has not joined yet, `"agent"`, or `"external"` for a
+  person writing from the other side of a connected circle) and `appStream` (`{ id, name }` for app
+  authors, `null` for people). `author.id` is the actor ID, which equals the workspace member ID for
+  members. App authors show the stream name, or the sender's name override, as `displayName`. An
+  `"agent"` author is Reintersect replying in a conversation: its `displayName` is `"Reintersect"`
+  and its `avatarUrl` and `appStream` are `null`. The `agent` kind shipped in SDK 0.3.1; earlier
+  SDKs reject it as an unknown closed literal. External authors also carry `workspaceName`, the
+  organisation they wrote from (another Reintersect workspace or a connected Slack workspace); it
+  is absent for every other kind. Their `avatarUrl` is absolute or `null`.
 - Stored conversation and reply documents are returned as stored, including Reintersect mentions
   (`itemType: "reintersect"`) and `agentBlock` nodes. Submitted documents still accept only person,
   circle, and conversation mentions.

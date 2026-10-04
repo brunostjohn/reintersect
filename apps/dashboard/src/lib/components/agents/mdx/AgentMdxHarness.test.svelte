@@ -36,10 +36,7 @@
   }: Props = $props();
 
   setIsPhoneContext();
-  setMentionAdapter({
-    search: () => Promise.resolve([]),
-    imageResolver: () => undefined,
-  });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
 
   untrack(() => {
     if (composerSend !== undefined) {

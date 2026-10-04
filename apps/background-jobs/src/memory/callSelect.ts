@@ -23,6 +23,7 @@ export const CALL_SELECT = {
       memberId: true,
       guestName: true,
       firstJoinedAt: true,
+      actor: { select: { externalWorkspaceName: true } },
       member: {
         select: {
           id: true,

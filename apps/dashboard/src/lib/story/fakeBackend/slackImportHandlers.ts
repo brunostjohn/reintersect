@@ -15,6 +15,7 @@ import {
   reserveExportPart,
   stateError,
 } from "./slackExportParts";
+import { confirmPartnersInto, partnerCirclesReady } from "./slackPartners";
 import { newImportFields } from "./slackRows";
 import {
   announceInto,
@@ -99,9 +100,23 @@ export const slackImportRoute = (world: FlowWorld) =>
       activeImport(world, importId).pipe(
         Effect.map(() => invitePeopleInto(world.slack, personIds)),
       ),
-    AnnounceSlackImport: ({ importId, channelIds }) =>
+    ConfirmSlackImportPartners: ({ importId, connectChannelIds }) =>
+      Effect.gen(function* () {
+        const fields = yield* activeImport(world, importId);
+
+        if (fields.status !== "active") return yield* stateError("active");
+        if (fields.circlesConfirmedAt === null) return yield* stateError("partners");
+        if (!partnerCirclesReady(world.slack, connectChannelIds)) {
+          return yield* stateError("circlesCreated");
+        }
+
+        return confirmPartnersInto(world.slack, connectChannelIds);
+      }),
+    AnnounceSlackImport: ({ importId, channelIds, partnerChannelIds }) =>
       activeImport(world, importId).pipe(
-        Effect.map(() => ({ results: announceInto(world.slack, channelIds) })),
+        Effect.map(() => ({
+          results: announceInto(world.slack, { channelIds, partnerChannelIds }),
+        })),
       ),
     ConfirmSlackImportOptions: ({ importId, ...options }) =>
       activeImport(world, importId).pipe(

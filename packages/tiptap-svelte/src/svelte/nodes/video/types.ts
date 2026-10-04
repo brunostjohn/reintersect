@@ -1,4 +1,5 @@
 import type { VideoCue, VideoTokens } from "@reintersect/ui/video-player";
+import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
 import type { VideoPlayStartSource } from "./analytics.ts";
 import type { VideoPlayerController } from "./playerController.svelte.ts";
 
@@ -21,6 +22,41 @@ export interface VideoTranscript {
   transcriptStatus: VideoTranscriptStatus;
   cues: ReadonlyArray<VideoCue>;
 }
+
+export interface VideoAssetData {
+  readonly status: VideoPlaybackStatus;
+  readonly playbackId: string | null;
+  readonly aspectRatio: string | null;
+  readonly durationMs: number | null;
+  readonly transcriptStatus: VideoTranscriptStatus;
+  readonly posterUrl: string | null;
+  readonly blurhash: string | null;
+}
+
+export interface VideoAssetArgs {
+  readonly fileUploadId: string;
+  readonly title: string;
+}
+
+export interface VideoPlaybackArgs {
+  readonly fileUploadId: string;
+  readonly enabled: boolean;
+}
+
+export interface VideoTranscriptArgs {
+  readonly fileUploadId: string;
+  readonly enabled: boolean;
+}
+
+export interface VideoMomentReactionsArgs {
+  readonly fileUploadId: string;
+}
+
+export interface RefreshableQuery<T> extends ReactiveQuery<T> {
+  readonly refresh: () => void;
+}
+
+export type FromRefreshableAdapter<T, Args> = (args: () => Args) => RefreshableQuery<T>;
 
 export interface VideoMomentQuote {
   assetId: string;

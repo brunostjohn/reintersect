@@ -8,7 +8,7 @@ import type {
   CallParticipantView,
 } from "$lib/components/calls/types";
 import { m } from "@reintersect/copy/messages";
-import { Array } from "effect";
+import { Array, Match } from "effect";
 import { parseCallIdentity } from "./participantView";
 
 export const CALL_CHAT_CAP = 500;
@@ -45,10 +45,14 @@ const settle = (messages: readonly CallChatMessage[]) => {
     .slice(-CALL_CHAT_CAP);
 };
 
+const authorKey = (author: CallChatAuthor) =>
+  Match.value(author.kind).pipe(
+    Match.when("member", () => `member:${author.memberId}`),
+    Match.orElse(() => `participant:${author.participantId}`),
+  );
+
 export const sameAuthor = (left: CallChatAuthor, right: CallChatAuthor) =>
-  left.kind === "member" && right.kind === "member"
-    ? left.memberId === right.memberId
-    : left.participantId === right.participantId;
+  authorKey(left) === authorKey(right);
 
 const isEcho = (candidate: CallChatMessage, message: CallChatMessage) =>
   candidate.pending === true &&
@@ -123,17 +127,24 @@ const withLegend = (
         ),
       };
 
-export const chatAuthorOf = (
-  identity: string,
-  self:
+interface ChatAuthorOfOptions {
+  readonly identity: string;
+  readonly participantId: string | undefined;
+  readonly self:
     | (Pick<CallParticipantView, "name" | "image"> &
         Partial<Pick<CallParticipantView, "imageTransformedAt">>)
-    | undefined,
-): CallChatAuthor => {
+    | undefined;
+}
+
+export const chatAuthorOf = ({
+  identity,
+  participantId,
+  self,
+}: ChatAuthorOfOptions): CallChatAuthor => {
   const parsed = parseCallIdentity(identity);
 
   return {
-    participantId: parsed.kind === "guest" ? parsed.id : identity,
+    participantId: participantId ?? (parsed.kind === "guest" ? parsed.id : identity),
     kind: parsed.kind,
     memberId: parsed.kind === "member" ? parsed.id : null,
     name: self?.name ?? m.common_labels_you(),

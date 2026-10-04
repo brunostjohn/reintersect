@@ -1,7 +1,14 @@
 import type { Call, CallParticipant } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
-import { ensureCallRoom, mintGuestJoin } from "@reintersect/effect/calls";
+import {
+  ensureCallRoom,
+  type GuestEntryTokens,
+  mintGuestJoin,
+  resolveGuestEntry,
+} from "@reintersect/effect/calls";
+import { CallLinkInvalidError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Clock, Effect, Option } from "effect";
 
 export interface JoinCallAsGuestOptions {
@@ -27,6 +34,22 @@ const creatorSubject = Effect.fn("calls.guestAnalyticsSubject")(function* (
     memberId: call.createdById,
     circleId: call.teamId,
   }));
+});
+
+export const assertGuestCircleWritable = (teamId: string) =>
+  assertCircleWritableViaPrisma(teamId).pipe(
+    Effect.catchTag(
+      "ConnectCircleReadOnlyError",
+      () => new CallLinkInvalidError({ reason: "ended" }),
+    ),
+  );
+
+export const assertGuestEntryWritable = Effect.fn("calls.assertGuestEntryWritable")(function* (
+  tokens: GuestEntryTokens,
+) {
+  const { teamId } = yield* resolveGuestEntry(tokens);
+
+  yield* assertGuestCircleWritable(teamId);
 });
 
 export const joinCallAsGuest = Effect.fn("calls.joinCallAsGuest")(function* ({

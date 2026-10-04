@@ -755,9 +755,11 @@ continuing to validate every known field.
 | Reply page | `ReintersectReplyPage` | `ReintersectReplyPageSchema` |
 | Structured document | `ReintersectDocument` | `ReintersectDocumentSchema` |
 
-`ReintersectPublicAuthor.kind` is `"member"`, `"app"`, or `"agent"`; `appStream` is `{ id, name }` for app authors and `null` otherwise, and `id` is the actor ID (the member ID for people). An `"agent"` author is Reintersect itself replying in a conversation: its `displayName` is `"Reintersect"`, and its `avatarUrl` and `appStream` are `null`.
+`ReintersectPublicAuthor.kind` is `"member"`, `"app"`, `"imported"`, `"agent"`, or `"external"`; `appStream` is `{ id, name }` for app authors and `null` otherwise, and `id` is the actor ID (the member ID for people). An `"agent"` author is Reintersect itself replying in a conversation: its `displayName` is `"Reintersect"`, and its `avatarUrl` and `appStream` are `null`.
 
 Since 0.3.1, author kinds include `"agent"`. Code that matches exhaustively on `ReintersectPublicAuthor.kind` needs to handle it. Earlier SDK versions report a reply written by Reintersect, and any reply page that contains one, as an invalid response, so upgrade before reading conversations where Reintersect has replied.
+
+Since 0.3.2, author kinds include `"external"`: someone who wrote from a connected Reintersect workspace or a connected Slack channel. An external author also carries `workspaceName`, the organisation they wrote from. Earlier SDK versions report a connected circle's conversations and replies as an invalid response, so upgrade before reading circles that are connected.
 
 Branded identifier types and their schemas are also exported for users, members, workspaces,
 circles, conversations, replies, files, circle slugs, and cursors. `ReintersectApiAccess` is

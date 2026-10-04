@@ -4,6 +4,7 @@
   import Telescope from "@lucide/svelte/icons/telescope";
   import { m } from "@reintersect/copy/messages";
   import { Button, Card, Tabs } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { platform } from "@todesktop/client-core";
@@ -12,7 +13,7 @@
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
+  import { LogoOnly } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useIsDesktop } from "$lib/hooks";

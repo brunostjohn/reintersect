@@ -10,7 +10,7 @@
   import { m } from "@reintersect/copy/messages";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { Array, Match, Option, Order, pipe } from "effect";
-  import { CustomEmojiImage } from "#lib/components/emojiPicker/index.js";
+  import { CustomEmojiImage } from "#lib/components/emojiPicker/customEmojiImage.js";
   import * as Avatar from "#lib/components/ui/avatar/index.js";
   import * as HoverCard from "#lib/components/ui/hover-card/index.js";
   import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";

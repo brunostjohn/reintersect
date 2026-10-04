@@ -25,6 +25,8 @@
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import ConnectDialog from "$lib/components/connect/ConnectDialog.svelte";
+  import { useConnectRequest } from "$lib/components/connect/connectRequest.svelte";
   import {
     STORY_BOOKMARK_FOLDER,
     STORY_BOOKMARK_FOLDER_CHILDREN,
@@ -40,6 +42,7 @@
     unread?: boolean;
     muted?: boolean;
     showBookmarkActions?: boolean;
+    external?: "none" | "unconnected" | "host" | "mirror";
   }
 
   const {
@@ -48,7 +51,12 @@
     unread = false,
     muted = false,
     showBookmarkActions = false,
+    external = "none",
   }: Props = $props();
+
+  const OWN_PEER_ROLES = { host: "host", mirror: "peer" } as const;
+
+  const connectRequest = useConnectRequest();
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -57,12 +65,22 @@
       return {
         current: {
           ...STORY_CIRCLE,
+          external: external !== "none",
           bookmarks: [
             ...STORY_BOOKMARK_LINKS,
             STORY_BOOKMARK_FOLDER,
             ...STORY_BOOKMARK_FOLDER_CHILDREN,
           ],
         },
+        details: COMPLETE,
+      };
+    }
+    if (queryName === "connect.forCircle") {
+      return {
+        current:
+          external === "host" || external === "mirror"
+            ? { connectionId: "connection-story", role: OWN_PEER_ROLES[external] }
+            : undefined,
         details: COMPLETE,
       };
     }
@@ -134,9 +152,13 @@
             notificationMode="relevant"
             {showBookmarkActions}
             onLeaveRequest={() => undefined}
+            onConnectRequest={connectRequest.request}
           />
         </DropdownContextMenu.Content>
       </DropdownContextMenu.Root>
     </div>
   </main>
+  {#if connectRequest.dialogProps}
+    <ConnectDialog {...connectRequest.dialogProps} teamId={STORY_CIRCLE.id} />
+  {/if}
 </QueryClientProvider>

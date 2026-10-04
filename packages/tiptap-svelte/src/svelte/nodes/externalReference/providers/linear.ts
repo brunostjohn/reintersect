@@ -6,7 +6,6 @@ import {
   parseLinearCycleReferenceUrl,
   parseLinearTargetUrl,
 } from "@reintersect/effect/schema/externalReferences";
-import { linearSlashCommand } from "#svelte/editor/suggestions/slashMenu/linear.ts";
 import LinearIcon from "#svelte/nodes/externalReference/LinearIcon.svelte";
 import { LinearBlockBody } from "#svelte/nodes/referenceBlock/bodies/index.ts";
 import LinearCard from "./LinearCard.svelte";
@@ -106,5 +105,4 @@ export const linearReferenceProvider: ReferenceProvider = {
       removedSettings: false,
     };
   },
-  slashCommand: linearSlashCommand,
 };

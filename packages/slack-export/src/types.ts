@@ -51,6 +51,11 @@ export interface SnapshotChannel {
   readonly createdAt: Date | null;
 }
 
+export interface ManifestChannel extends SnapshotChannel {
+  readonly sharedWithTeamIds: ReadonlyArray<string>;
+  readonly looksShared: boolean;
+}
+
 export interface SnapshotPerson {
   readonly slackUserId: string;
   readonly teamId: string | null;
@@ -98,7 +103,7 @@ export interface SlackDetectedIntegration extends SlackAppToolkit {
 }
 
 export interface ExportManifest {
-  readonly channels: ReadonlyArray<SnapshotChannel>;
+  readonly channels: ReadonlyArray<ManifestChannel>;
   readonly people: ReadonlyArray<SnapshotPerson>;
   readonly slackTeamIds: ReadonlyArray<string>;
   readonly newestDate: Option.Option<string>;
@@ -203,6 +208,7 @@ export interface ArchiveMessageDraft {
 
 export interface UnknownAuthor {
   readonly slackUserId: string;
+  readonly teamId: string | null;
   readonly displayName: string;
   readonly realName: string;
   readonly avatarUrl: string | null;

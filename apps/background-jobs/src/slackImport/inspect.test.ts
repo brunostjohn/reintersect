@@ -2,12 +2,12 @@ import type { ExportZipContents } from "@reintersect/slack-export/testing";
 import { BunFileSystem } from "@effect/platform-bun";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { S3Service } from "@reintersect/effect/services";
-import { S3TestLayer } from "@reintersect/effect/test";
+import { AgentEnvironmentEncryption, S3Service, Slack } from "@reintersect/effect/services";
+import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import { buildFeatures } from "@reintersect/slack-export/grouping";
 import { buildExportZip } from "@reintersect/slack-export/testing";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Option, Stream } from "effect";
+import { Array, ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { runExportInspect } from "#slackImport/inspect";
 import { SlackImportSchedulingTest } from "#slackImport/scheduling";
 
@@ -53,12 +53,24 @@ const objectStore = (contents: ExportZipContents) =>
     }),
   ).pipe(Layer.provide(S3TestLayer));
 
+const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
+  Layer.provide(
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(
+        new Map([["AGENT_ENV_VARIABLE_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64")]]),
+      ),
+    ),
+  ),
+);
+
 const layerFor = (contents: ExportZipContents) =>
   Layer.mergeAll(
     createAllDbsLayer({ seed: true }),
     SlackImportSchedulingTest,
     objectStore(contents),
     BunFileSystem.layer,
+    EncryptionLayer,
+    Layer.succeed(Slack, Slack.make(makeSlackStub())),
   );
 
 const testLayer = layerFor(exportContents);

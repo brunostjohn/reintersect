@@ -44,12 +44,23 @@ beforeEach(() => {
 
 const SCHEDULED_FOR = new Date("2026-09-24T22:00:00.000Z");
 
-const reminderTestLayer = (call: Record<string, unknown>, invitee: unknown = null) =>
+interface ReminderTestLayerOptions {
+  readonly invitee?: unknown;
+  readonly readOnly?: boolean;
+}
+
+const reminderTestLayer = (
+  call: Record<string, unknown>,
+  { invitee = null, readOnly = false }: ReminderTestLayerOptions = {},
+) =>
   Layer.mergeAll(
     Layer.succeed(PrismaService, {
       call: { findUnique: () => Effect.succeed(call) },
       callParticipant: { findFirst: () => Effect.succeed(invitee) },
       member: { findFirst: () => Effect.succeed(null) },
+      teamConnectionPeer: {
+        findFirst: () => Effect.succeed(readOnly ? { id: "peer-disconnected" } : null),
+      },
     } as never),
     Layer.succeed(AgentMemory, {} as never),
     AnalyticsTestLayer,
@@ -195,7 +206,7 @@ describe("SendCallReminder", () => {
             ...scheduledCall,
             createdBy: { ...scheduledCall.createdBy, deactivated: true },
           },
-          { member: { id: "member-2", userId: "user-2" } },
+          { invitee: { member: { id: "member-2", userId: "user-2" } } },
         ),
       ),
     ),
@@ -252,5 +263,19 @@ describe("SendCallReminder", () => {
       expect(yield* notifications.getScheduledNotifications).toStrictEqual([]);
       expect(yield* resend.getSentEmails).toStrictEqual([]);
     }).pipe(Effect.provide(reminderTestLayer(scheduledCall))),
+  );
+
+  it.effect("does nothing when the call's circle is a read-only connected copy", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+      const resend = yield* ResendTest;
+      const posthog = yield* PosthogTest;
+
+      yield* runReminder;
+
+      expect(yield* notifications.getScheduledNotifications).toStrictEqual([]);
+      expect(yield* resend.getSentEmails).toStrictEqual([]);
+      expect(yield* posthog.getCapturedEvents).toStrictEqual([]);
+    }).pipe(Effect.provide(reminderTestLayer(scheduledCall, { readOnly: true }))),
   );
 });

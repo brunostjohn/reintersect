@@ -1,26 +1,23 @@
 <script lang="ts">
-  import type { MentionStatus } from "./mentionStatus";
+  import type { MentionDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { actorDisplayName } from "@reintersect/effect/clientUtils";
-  import { circlePath, conversationPath, personPath } from "@reintersect/effect/schema";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
-  import { actorImageUrl } from "./actorImage";
   import {
     MentionCardSkeleton,
     MentionErrorCard,
     MentionUnavailableCard,
     PostMentionCard,
   } from "./cards";
+  import { mentionStatusOf } from "./dataAdapter";
   import { getMentionDisplayLabel, getPostMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import PostMentionChip from "./PostMentionChip.svelte";
-  import { useMentionAdapter } from "./searchContext";
 
   interface Props {
+    data: MentionDataAdapter;
     id: string;
     label: string;
     serializedType: string;
@@ -29,44 +26,33 @@
     class?: string;
   }
 
-  const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
+  const {
+    data,
+    id,
+    label,
+    serializedType,
+    emoji,
+    contextLabel,
+    class: className,
+  }: Props = $props();
 
-  const { imageResolver, imageSrcsetResolver, toolkitLogoResolver } = useMentionAdapter();
-  const postQuery = useZeroQuery(() => queries.posts.reference({ postId: id }));
+  const adapter = untrack(() => data);
+  const postQuery = adapter.usePost(() => ({ id }));
   const post = $derived(postQuery.current);
   let detailsActive = $state(false);
-  const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
+  const circleEmoji = $derived(post?.circle?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
-  const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
-  const authorName = $derived(actorDisplayName(post?.author, "") || undefined);
-  const authorIsApp = $derived(post?.author?.kind === "app");
-  const authorIsAgent = $derived(post?.author?.kind === "agent");
-  const authorImageUrl = $derived(
-    actorImageUrl(post?.author, { imageResolver, toolkitLogoResolver }),
-  );
-  const authorImageSrcset = $derived(
-    post?.author?.member?.user ? imageSrcsetResolver?.(post.author.member.user) : undefined,
-  );
-  const status = $derived.by<MentionStatus>(() => {
-    if (postQuery.error) return "error";
-    if (postQuery.notFound) return "unavailable";
-    if (post?.team?.slug) return "available";
-    return "loading";
-  });
+  const circleLabel = $derived(getMentionDisplayLabel(post?.circle?.name, contextLabel ?? ""));
+  const authorName = $derived(post?.author?.name);
+  const status = $derived(mentionStatusOf(postQuery, (found) => found.href !== undefined));
   const accessibleLabel = $derived(circleLabel ? `${circleLabel}, ${displayLabel}` : displayLabel);
-  const href = $derived(
-    post?.team?.slug ? conversationPath({ postId: id, teamSlug: post.team.slug }) : undefined,
-  );
-  const circleHref = $derived(
-    post?.team?.slug ? circlePath({ teamSlug: post.team.slug }) : undefined,
-  );
-  const authorHref = $derived(
-    post?.author?.kind === "member" ? personPath({ personId: post.author.id }) : undefined,
-  );
+  const href = $derived(post?.href);
 
   useNavigationPrefetch(() =>
-    detailsActive && post && href ? { kind: "post", id, teamId: post.teamId, href } : undefined,
+    detailsActive && post?.circle && href
+      ? { kind: "post", id, teamId: post.circle.id, href }
+      : undefined,
   );
 
   const activate = () => {
@@ -97,23 +83,22 @@
   {#snippet details()}
     {#if status === "error"}
       <MentionErrorCard />
-    {:else if post?.team?.slug}
+    {:else if post?.href}
       <PostMentionCard
         authorId={post.author?.id}
         {authorName}
-        {authorImageUrl}
-        {authorImageSrcset}
-        {authorIsApp}
-        {authorIsAgent}
+        authorImageUrl={post.author?.imageUrl}
+        authorImageSrcset={post.author?.imageSrcset}
+        authorKind={post.author?.kind}
         circleName={circleLabel}
-        circleEmoji={post.team.emoji}
+        circleEmoji={post.circle?.emoji}
         createdAt={post.createdAt}
         postTitle={displayLabel}
         content={post.content}
-        replyCount={post.commentCount}
-        {href}
-        {circleHref}
-        {authorHref}
+        replyCount={post.replyCount}
+        href={post.href}
+        circleHref={post.circle?.href}
+        authorHref={post.author?.href}
       />
     {:else if status === "loading"}
       <MentionCardSkeleton />

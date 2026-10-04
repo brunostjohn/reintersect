@@ -27,6 +27,7 @@ export const slackImportQueries = {
       )
       .related("channels", (channel) => channel.orderBy("name", "asc"))
       .related("exportParts", (part) => part.orderBy("createdAt", "asc"))
+      .related("sharedTeams", (team) => team.orderBy("slackTeamId", "asc"))
       .orderBy("createdAt", "desc")
       .one(),
   ),

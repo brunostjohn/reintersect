@@ -1,5 +1,7 @@
 import { Headers, HttpServerRequest } from "@effect/platform";
 import { authenticateGuest } from "@reintersect/effect/calls";
+import { CallGuestUnauthorizedError } from "@reintersect/effect/errors";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Effect, Option, pipe } from "effect";
 import { type CallRateLimitRule, consumeCallRateLimit } from "./rateLimits";
 
@@ -24,6 +26,12 @@ export const authenticateGuestRequest = Effect.fn("calls.authenticateGuestReques
   const guest = yield* authenticateGuest(credential);
 
   yield* consumeCallRateLimit({ rule, subject: guest.participant.id });
+  yield* assertCircleWritableViaPrisma(guest.call.teamId).pipe(
+    Effect.catchTag(
+      "ConnectCircleReadOnlyError",
+      () => new CallGuestUnauthorizedError({ reason: "ended" }),
+    ),
+  );
 
   return guest;
 });

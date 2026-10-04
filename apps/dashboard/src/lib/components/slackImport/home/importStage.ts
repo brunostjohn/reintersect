@@ -4,6 +4,8 @@ import { Array } from "effect";
 import { HOME_CARD_TITLES, importedHistory } from "$lib/components/slackImport/copy";
 import { sameExportPart } from "$lib/components/slackImport/upload/validateExportFile";
 
+type StageRow = Omit<SlackImportRow, "sharedTeams">;
+
 type TrackStatus = SlackImportRow["messagesStatus"];
 
 type ExportPartRow = SlackImportRow["exportParts"][number];
@@ -97,7 +99,7 @@ const isOpenReservation = (part: ExportPartRow, parts: ReadonlyArray<ExportPartR
   part.status === "reserved" &&
   !Array.some(parts, (other) => other.status !== "reserved" && sameExportPart(other, part));
 
-const doneView = (row: SlackImportRow): HomeCardView => ({
+const doneView = (row: StageRow): HomeCardView => ({
   kind: "done",
   messages: row.messagesImported,
   conversations: row.conversationsPromoted,
@@ -111,7 +113,7 @@ const doneView = (row: SlackImportRow): HomeCardView => ({
   windowDays: row.windowDays,
 });
 
-const afterMessagesStage = (row: SlackImportRow): HomeCardView => {
+const afterMessagesStage = (row: StageRow): HomeCardView => {
   if (Array.contains(WORKING_TRACK_STATUSES, row.filesStatus)) {
     return {
       kind: "downloadingFiles",
@@ -132,7 +134,7 @@ const afterMessagesStage = (row: SlackImportRow): HomeCardView => {
     : { kind: "promoting", messages: row.messagesImported, threads: row.threadsImported };
 };
 
-export const importStage = (row: SlackImportRow): HomeCardView => {
+export const importStage = (row: StageRow): HomeCardView => {
   const parts = Array.filter(row.exportParts, (part) => part.status !== "failed");
   const promotionPending = Array.some(
     row.groups,

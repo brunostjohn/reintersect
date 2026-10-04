@@ -66,6 +66,7 @@ declare global {
       email?: string;
       inviteId?: string;
       continueTo?: string;
+      connectInvite?: string;
       domainWorkspace?: {
         id: string;
         name: string;

@@ -44,7 +44,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. |
+| `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. `queries` is typed as `QueryRegistry<QueryDefinitionTree, DefaultSchema>`, where `QueryDefinitionTree` names each group as `typeof <group>Queries`, so the declaration build emits it by reference instead of hitting TS7056; a new group goes in both. |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `navigate`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`, `browser`), whose backend overrides check a `subagent`, `commandTerminal` or `browser` tab's `targetId` on `add` and `navigate` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -56,7 +56,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 - `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
 - `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
 - `apps/background-jobs` declares `@reintersect/zero` as a dev dependency. Its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture. Reintersect's circle turns import `ServerZero` from `@reintersect/zero/server` and run `circleAgentMutators` and `aiExecuteClientMutators.executePost` from `@reintersect/zero/mutations` in the worker (see [Circle agent mutators](#circle-agent-mutators)). The Slack import's circle grouping reads `SLACK_IMPORT_GROUPS_MAX` and `SLACK_IMPORT_FOLDS_MAX` from the root for its proposal caps (see [Slack import circles](#slack-import-circles)).
-- `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
+- `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` only for editor-owned interactive UI, today the `/granola` slash search. Its node views read through [data adapters](/packages/tiptap-svelte#data-adapters), which the dashboard backs with these queries in `apps/dashboard/src/lib/components/editor/adapters/`. `@reintersect/tiptap` itself never imports Zero.
 
 ### Selected thread navigation
 
@@ -171,7 +171,8 @@ and [member lifecycle policy](/architecture/zero#member-lifecycle-semantics).
 ### Calls
 
 `queries.calls.forPost({ postId, teamId })` lists a conversation's non-cancelled calls, newest
-first, with participants (member and user), invites, and the creator. `queries.calls.byId({ callId })`
+first, with participants (member and user, and `actor` through `withActorIdentity`, which names an
+`external` participant from a connected workspace), invites, and the creator. `queries.calls.byId({ callId })`
 returns one call with the same legs plus its `offRecordPeriods` (oldest first, for the recap's gap
 markers), and `queries.calls.forTeam({ teamId })` lists the circle's
 non-cancelled calls for the circle page's live pill and calls count. `forPost` and `forTeam` pin
@@ -179,14 +180,16 @@ the circle with `hasAccessToTeam`, so their `team` scalar resolves to one row; `
 literal and keeps a plain `hasAccess` exists.
 `queries.calls.upcomingForMember({ nowMs, untilMs })` feeds the home "Upcoming" section: every
 `live` call plus `scheduled` calls whose `scheduledFor` falls in `[nowMs, untilMs]`, across the
-caller's workspace circles (plain `hasAccess`), with the post, the team, participants (member and
-user) and invites. Participant and invite rows carry `rsvp`, `rsvpAt` and `rsvpSource`. Callers
+caller's workspace circles (plain `hasAccess`), with the post, the team, participants (member,
+user and actor) and invites. Participant and invite rows carry `rsvp`, `rsvpAt` and `rsvpSource`. Callers
 quantize the window (the dashboard floors `nowMs` to the hour and looks back one hour) so the query
 key changes hourly rather than on every clock tick.
 `posts.thisPost` carries a `calls` leg filtered to `scheduled` and `live` with participants, and the
 conversation timeline shows `callStarted`, `callEnded` and `callMoved` events with a `call` leg (creator and
-participants). `CallParticipantSession`, `CallGuestCredential` and `CallListenSession` are
-excluded from Zero; the live transcript reaches the room over LiveKit data, not Zero.
+participants). `events.conversationEvents` and `conversationEventByRowKey` also relate
+`callMirror` and `actor` (`withActorIdentity`), for the events a connected peer replays onto a
+mirror and for an event an external actor caused. `CallParticipantSession`, `CallGuestCredential`
+and `CallListenSession` are excluded from Zero; the live transcript reaches the room over LiveKit data, not Zero.
 `CallTranscriptSegment`, `CallChatMessage` and `CallChatReaction` sync for the member recap through
 `queries.callRecap` (`src/queries/callRecap.ts`). Every query takes `callId` and `teamId`, requires
 the call to be `ended`, and scopes it with `hasAccessToTeam(ctx, teamId)` under a scalar `call`
@@ -203,6 +206,20 @@ pages with `getCallRecapTranscriptPageQuery` and `getCallRecapChatPageQuery`;
 `queries.calls.reference({ callId })` backs the call reference card: one call in the caller's
 organization whose circle the caller can read (`hasAccess`), with its `post` and `team`. An empty
 result renders "Private call".
+The `ConnectCallMirror` queries read a call held in another workspace of a connection (see
+[Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles)); a mirror
+is visible only to active members of the mirror's own circle:
+`calls.mirrorsForPost({ postId, teamId })` lists a conversation's non-cancelled mirrors, newest
+first, with `createdByActor` (`withActorIdentity`), pinned by `hasAccessToTeam` with a scalar
+`team`; `calls.mirrorsForTeam({ teamId })` lists the circle's non-cancelled mirrors across every
+conversation under the same scalar `team` filter, so a circle list reads one query instead of one per
+row; `calls.mirrorById({ mirrorId })` returns one mirror in the caller's organization with
+`createdByActor`, `post` and `team`; `calls.mirrorReference({ mirrorId })` returns it with `post`
+and `team` for call quotes and references; and `calls.upcomingMirrorsForMember({ nowMs, untilMs })`
+mirrors `upcomingForMember` (live mirrors and scheduled ones in the window, across the caller's
+circles, with `post` and `team`). Their result types are `CallMirrorsForPostResult`,
+`CallMirrorByIdResult`, `CallMirrorReferenceResult` and `UpcomingCallMirrorsResult`. The dashboard
+decodes a mirror's `people` and `summary` with schemas before use (`calls/callMirror.ts`).
 `queries.calls.debrief({ callId })` (`src/queries/callDebrief.ts`, spread into the `calls` group)
 returns the call's `CallDebrief` row, the member-only layer memory adds to the recap, or nothing.
 It pins `callId` and the session's `organizationId` and requires the call's circle through a plain
@@ -225,8 +242,9 @@ memories are not written from coding sessions), so pass `codingSession: null` to
 `mutators.calls.create` takes client-generated ids: `callId` and one `participantId` per entry in
 `invitees: { participantId, memberId }[]`. An instant call (`mode: "instant"`, `scheduledFor: null`,
 no invitations) is inserted as `scheduled` with no start time and becomes live on first join; a
-repeat start returns without inserting while the conversation has a live call or an unstarted
-instant call. A scheduled call needs a future `scheduledFor`, and each invitee must be an active
+repeat start returns without inserting while the conversation has a live call, an unstarted
+instant call or a live `ConnectCallMirror` (a call another workspace started, which the dashboard
+joins instead). A scheduled call needs a future `scheduledFor`, and each invitee must be an active
 member of the circle. The client inserts `shareToken` as the call id and `roomName` as
 `call_<id>`; the server override owns the real share token and the `inviteEmails` rows.
 `mutators.calls.cancel({ callId })` flips a `scheduled` call to `cancelled` for its creator or a
@@ -1183,6 +1201,12 @@ Circles step and nothing more. `ConfirmSlackCirclesArgsSchema` takes `groups` (a
 `{ _tag: "existing", teamId }` for a circle the workspace already has, or
 `{ _tag: "create", slug, visibility }` for a new one, where `slug` is trimmed, non-empty and only
 letters, digits, `-` and `_`, and `visibility` is `public` or `private`.
+The arguments carry no Connect choice. A shared channel (non-empty `sharedWithTeamIds`) keeps the
+`reconnectAfterImport` value the snapshot gave it only while it is alone in a new circle: its group
+has a `create` target, holds no other channel, and no fold points at it. Every other channel,
+including a shared one merged, folded into, moved to an existing circle or skipped, is written with
+`reconnectAfterImport: false` (see
+[Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)).
 
 The mutator requires a workspace admin and an active import whose circles are not confirmed yet,
 checks that every channel lands in exactly one place, that folds point at a confirmed group and
@@ -1191,7 +1215,8 @@ the groups (an existing target sets `teamId`, a create target sets `createSlug` 
 `createVisibility`), inserts the confirmed groups the proposal did not have (circles the reviewer
 made from a selection), writes the channel decisions, deletes the groups that were not confirmed,
 and sets `circlesConfirmedAt`, `circlesConfirmedByMemberId`, `circlesStatus: "queued"`, and
-`wizardStep: "people"`. It returns the proposal's channel and group rows and the skipped channels
+`wizardStep`: `"partners"` when at least one shared channel is alone in a new circle, `"people"`
+otherwise. It returns the proposal's channel and group rows and the skipped channels
 with their reasons, which the backend override reads for analytics.
 
 The arguments carry no skip reason. The mutator derives one for every channel in
@@ -1227,6 +1252,91 @@ bulk (see [Creating confirmed circles](/apps/background-jobs#creating-confirmed-
 caps are 200 groups, General included, and 200 folds; both constants are exported from the root and
 `@reintersect/zero/mutations`, so the worker keeps every proposal within them and the dashboard can
 explain a draft that goes over.
+
+### Connected circles
+
+Reintersect Connect shares a circle with another workspace or a Slack channel. Each side of a
+connection is a `teamConnectionPeer` row (`role` `host` or `peer`, `kind` `reintersect` or
+`slack`). A Reintersect peer's `teamId` is `@unique`. The link secret lives in
+`TeamConnectionSecret`, which Zero does not replicate, so no query here can sync it.
+
+Only an external circle (`team.external`) can be connected. `team.create` accepts an optional
+`external` flag (default `false`) and persists it on the new circle; no mutator changes it after
+creation. Team rows sync every column, so `external` reaches the dashboard with the circle.
+
+| Query | Returns |
+| --- | --- |
+| `connect.forCircle({ teamId })` | The circle's own peer row, its `convertedFromPeer` and `connection.peers` (every peer, the caller's own included, ordered by `createdAt`). It is gated by `hasAccessToTeam`. A copy created by converting Slack people carries `transitionEndsAt` (the conversion deadline, cleared once a path is chosen or the transition is dropped) on its own row, and `convertedFromPeer` is the Slack peer it came from (`displayName`, `slackChannelName`, `status`); both are null everywhere else. `convertedFromPeer` is always a peer of the same connection, which `connection.peers` already exposes, so the relation widens nothing. |
+| `connect.externalPerson({ actorId })` | One `external` actor (a Slack person or a person from the other workspace) with its `sourcePeer`, when its source peer's connection has a peer circle the caller can access; nothing for a member actor or a person from a connection the caller cannot see. The dashboard's person mention falls back to it when `people.person` finds no member, so a connected person renders as a person chip, not a locked mention. |
+| `connect.mine()` | Circles the caller can access whose own peer row exists with a status other than `invited`, ordered by circle `createdAt`, with `connectPeer.connection.peers`. A `host` row counts only while the connection has a live (`active` or `paused`) `peer`-role row. A `peer` copy counts even after it becomes `disconnected`, `revoked` or `gone`, so the sidebar can show read-only copies with their status. |
+
+There are no per-replica queries. A copy's replica row (`state`, `slackTs`) comes as the
+`connectReplica` relation of the rows the conversation already reads:
+`posts.thisPost` relates it on the post, and the reply relation of `events.conversationEvents`,
+`conversationEventById`, `conversationEventByReplyId` and `conversationEventByRowKey` relates it
+on each reply. `ConnectReplica.postId` and `commentId` are `@unique`, so each relation is at most
+one row.
+
+`withActorIdentity` also loads `sourcePeer`, so an external author's workspace name and peer kind
+come with every author read. The `postReactions` and `commentReactions` helpers relate each
+reaction's `actor` through `withActorIdentity` as well: a mirrored reaction is a row authored by an
+external actor with no team member, and the chips name it from that relation.
+
+Helpers in `src/helpers/connect.ts` (exported from `#helpers/index` and `@reintersect/zero/helpers`):
+
+- `peerForTeam(teamId)` filters peers to one circle's own row.
+- `isConnectedTeam` holds the `connect.mine()` membership rule; its internal `isLivePeer` matches
+  `CONNECT_RECEIVING_PEER_STATUSES` (`active`, `paused`).
+- `isDisconnectedPeerTeam(teamId)` matches the circle's `peer`-role row when it is ended
+  (`CONNECT_ENDED_PEER_STATUSES`: `disconnected`, `revoked`, `gone`) or when the connection's host
+  peer is ended. A host that ended the connection therefore leaves every peer's copy read-only.
+
+`connectCounterpart({ ownPeerId, peers })` lives in `@reintersect/effect/schema/connect`, beside the
+peer status sets, and `connectIdentity` in `@reintersect/connect-svelte` calls it. It returns the
+other party to show as an `Option`: the host when the caller's circle is a peer, otherwise the
+first peer that is not the caller's own row.
+
+`comment.create` accepts an optional `internal` flag (default `false`). It is persisted on
+`TeamMessageBoardPostComment.internal` and marks a reply that is never shared with the other side.
+A reply whose `repliesToId` points at an internal reply of the same post is forced internal
+whatever the flag says, so a thread under an internal reply never crosses.
+
+`assertCircleWritable(teamId)` in `src/mutations/lockedEntities.ts` fails with
+`ConnectCircleReadOnlyError` from `@reintersect/effect/errors` when `isDisconnectedPeerTeam`
+matches. These mutators call it after their access checks and before any write:
+
+| Group | Mutators |
+| --- | --- |
+| `post` | `create`, `edit`, `delete` |
+| `comment` | `create`, `edit`, `delete` |
+| `postReaction`, `commentReaction` | `create`, `delete`, `deleteById`, which include text-anchored reactions |
+| `decision` | `decide`, `remove` |
+| `ai` | `executePost` (running a conversation with the agent) |
+| `circleAgent` | `postReply` (the circle agent's reply, so a read-only copy never gains one), `react` (its reaction on a post or reply), `startChat` (the chat handoff, which shares a new chat with the circle `readWrite`) |
+| `poll` | `setResponse`, `setDeadline`, `close`, `reopen` |
+| `call` | `create`, `invite`, `reschedule`, `rename`, `rsvp`, `shareRecap` |
+
+Server overrides inherit it by replaying the client effect. The `circleAgent` mutators have no
+override; the worker runs them through `ServerZero`, so their client guard is the authoritative one,
+and the worker maps the refusal to the turn's `access_lost` outcome. `call.cancel` and
+`call.unshareRecap` stay open in a read-only copy, because cancelling a scheduled call and
+withdrawing a public recap link only reduce what the copy exposes or will do. A host circle stays
+writable whatever its own row's status. The guard is not on
+`findLockedAccessibleTeamById`/`BySlug`, because leaving, deleting or managing a read-only copy
+must keep working. The dashboard mirrors the guard with its `circleWritable` context, so a
+read-only copy hides the controls these mutators back.
+
+`assertCircleWritableViaPrisma(teamId)` (`src/server/circleWritable.ts`, exported from
+`@reintersect/zero/server`) is the same rule for code that runs on `PrismaService` outside a Zero
+transaction: it looks for the circle's `peer`-role `teamConnectionPeer` row whose own status, or
+whose connection's host row status, is in `CONNECT_ENDED_PEER_STATUSES`, and fails with
+`ConnectCircleReadOnlyError`. The backend call routes use it for member joins, member call chat
+messages and reactions, nudges, summary retries, kept promises and recap sends to guests; guest
+entry (`assertGuestEntryWritable`) and every credentialed guest request (`authenticateGuestRequest`)
+use it too but answer guests with the ended-link errors their client already handles, and the
+worker's `send-call-reminder` job uses it to skip reminders for a read-only copy. The architecture
+page lists what stays open in
+[Calls in a read-only copy](/architecture/connect#calls-in-a-read-only-copy).
 
 ## Server transactions
 

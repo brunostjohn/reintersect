@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Resend } from "@reintersect/effect/services";
 import { dev, shareUrl } from "@reintersect/effect/utils";
 import { createCallReminderEmail } from "@reintersect/emails";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { CALL_EMAIL_SENDER, callJoinUrl } from "#calls/display";
 import { callLastTimeLine } from "#calls/lastTimeLine";
@@ -95,6 +96,18 @@ export const SendCallReminder = createJob({
         status: call?.status ?? "missing",
       });
     }
+
+    const readOnly = yield* assertCircleWritableViaPrisma(call.teamId).pipe(
+      Effect.as(false),
+      Effect.catchTag("ConnectCircleReadOnlyError", () =>
+        Effect.logInfo("Skipping call reminder for a call in a read-only copy", {
+          callId,
+          teamId: call.teamId,
+        }).pipe(Effect.as(true)),
+      ),
+    );
+
+    if (readOnly) return;
 
     const declinedMemberIds = Array.filterMap(call.participants, ({ memberId }) =>
       Option.fromNullable(memberId),

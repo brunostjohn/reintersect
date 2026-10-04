@@ -17,6 +17,7 @@
   import { setContext } from "svelte";
   import { availableModelsQueryKey } from "$lib/components/agents/composer/modelQueries";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { STORY_DISCONNECTED_CIRCLE } from "$lib/components/connect/connectStoryFixtures";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import {
     STORY_COMPLETE,
@@ -33,6 +34,7 @@
     isSubReply?: boolean;
     menu?: "dropdown" | "contextMenu";
     circleRole?: "owner" | "admin" | "member";
+    readOnlyCopy?: boolean;
     state?: "populated" | "loading" | "error" | "empty";
   }
 
@@ -42,6 +44,7 @@
     isSubReply = false,
     menu = "dropdown",
     circleRole = "member",
+    readOnlyCopy = false,
     state: fixtureState = "populated",
   }: Props = $props();
 
@@ -92,6 +95,9 @@
       get current() {
         if (fixtureState !== "populated") return undefined;
         if (queryName === "circles.meMember") return membership;
+        if (queryName === "connect.forCircle" && readOnlyCopy) {
+          return STORY_DISCONNECTED_CIRCLE.connectPeer;
+        }
         return undefined;
       },
       get details() {

@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { ReferenceHover } from "./useReferenceHover.svelte.ts";
-  import { Drawer, Popover, useIsPhone } from "@reintersect/ui";
+  import * as Drawer from "@reintersect/ui/components/Drawer";
+  import * as Popover from "@reintersect/ui/components/Popover";
+  import { useHydratedIsPhone } from "#svelte/hydratedIsPhone.svelte.ts";
 
   interface Props {
     hover: ReferenceHover;
@@ -14,7 +16,7 @@
 
   const { hover, label, anchor = null, phoneDrawer = false, trigger, children }: Props = $props();
 
-  const isPhone = useIsPhone();
+  const isPhone = useHydratedIsPhone();
 </script>
 
 {#snippet body()}

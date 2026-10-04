@@ -10,25 +10,27 @@
 
   interface Props {
     row: RecapDecisionRowModel;
-    ondecide: (mode: RecapDecisionMode) => void;
+    ondecide?: (mode: RecapDecisionMode) => void;
   }
 
   const { row, ondecide }: Props = $props();
 </script>
 
 {#snippet action(mode: RecapDecisionMode, pending: boolean)}
-  <div class="flex min-h-6 items-center">
-    {#if pending}
-      <span class={STYLES.status} role="status">
-        <span class={STYLES.icon}><CallSpinner class="text-muted-foreground" /></span>
-        <span class={STYLES.label}>{m.calls_recap_decision_working()}</span>
-      </span>
-    {:else}
-      <button type="button" class={STYLES.button} onclick={() => ondecide(mode)}>
-        {mode === "make" ? m.calls_recap_decision_make() : m.calls_recap_decision_update()}
-      </button>
-    {/if}
-  </div>
+  {#if pending || ondecide}
+    <div class="flex min-h-6 items-center">
+      {#if pending}
+        <span class={STYLES.status} role="status">
+          <span class={STYLES.icon}><CallSpinner class="text-muted-foreground" /></span>
+          <span class={STYLES.label}>{m.calls_recap_decision_working()}</span>
+        </span>
+      {:else}
+        <button type="button" class={STYLES.button} onclick={() => ondecide?.(mode)}>
+          {mode === "make" ? m.calls_recap_decision_make() : m.calls_recap_decision_update()}
+        </button>
+      {/if}
+    </div>
+  {/if}
 {/snippet}
 
 <li class="mt-1 flex gap-2 text-[13px] leading-6 text-muted-foreground">

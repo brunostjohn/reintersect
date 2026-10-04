@@ -36,6 +36,15 @@ const noResources = {
   call: { findMany: () => Effect.succeed([]) },
 };
 
+const connectedHost = {
+  teamConnectionPeer: {
+    findMany: () =>
+      Effect.succeed([
+        { id: "peer-host", teamId: "team-1", connection: { peers: [{ id: "peer-slack" }] } },
+      ]),
+  },
+};
+
 describe("decision conversation gathering", () => {
   it.effect("adds unique plain-text names and retains ambiguity beside a known participant", () => {
     const author = memberActorRow({ id: "mira", user: { name: "Mira Holt" } });
@@ -125,6 +134,7 @@ describe("decision conversation gathering", () => {
               },
             ]),
         },
+        teamConnectionPeer: { findMany: () => Effect.succeed([]) },
         ...noResources,
       } as never),
     );
@@ -560,10 +570,208 @@ describe("decision conversation gathering", () => {
           id: true,
           title: true,
           aiGeneratedSummary: true,
-          currentDecision: { select: { titleText: true, summaryText: true } },
+          currentDecision: { select: { titleText: true, summaryText: true, crossable: true } },
           team: { select: { name: true, emoji: true } },
         },
       });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("resolves a mentioned post only when the connection carries it", () => {
+    const postRows = [
+      {
+        id: "post-carried",
+        title: document([{ type: "text", text: "Carried rollout plan" }]),
+        aiGeneratedSummary: null,
+        currentDecision: {
+          titleText: "Old pricing call",
+          summaryText: "Composed before the connection with workspace memory.",
+          crossable: false,
+        },
+        team: { name: "Launch", emoji: "🚀" },
+      },
+      {
+        id: "post-before",
+        title: document([{ type: "text", text: "Pre-connection margin talk" }]),
+        aiGeneratedSummary: null,
+        currentDecision: null,
+        team: { name: "Launch", emoji: "🚀" },
+      },
+    ];
+    const posts = vi.fn((query: { readonly where: { readonly connectReplica?: unknown } }) =>
+      Effect.succeed(
+        query.where.connectReplica === undefined ? postRows : [{ id: "post-carried" }],
+      ),
+    );
+    const layer = Layer.merge(
+      Layer.succeed(PrismaService, {
+        member: {
+          findMany: vi.fn(() => Effect.succeed([])),
+          findFirst: () => Effect.succeed(null),
+        },
+        team: { findMany: () => Effect.succeed([]), findFirst: () => Effect.succeed(null) },
+        ...noResources,
+        ...connectedHost,
+        teamMessageBoardPost: { findMany: posts },
+      } as never),
+      memoryLayer,
+    );
+    const post = {
+      id: "post-1",
+      teamId: "team-1",
+      team: { orgId: "organization-1" },
+      author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
+      createdAt: new Date("2026-08-14T17:00:00.000Z"),
+      reactions: [],
+      title: document([{ type: "text", text: "Plan" }]),
+      content: document([
+        { type: "mention", attrs: { id: "post-carried", itemType: "post", text: "Rollout" } },
+        { type: "text", text: " and " },
+        { type: "mention", attrs: { id: "post-before", itemType: "post", text: "Margins" } },
+      ]),
+    } as never;
+
+    return Effect.gen(function* () {
+      const conversation = yield* gatherDecisionConversation({
+        post,
+        comments: [],
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "author-1",
+        referenceTime: "2026-08-14T18:00:00.000Z",
+        timezone: "UTC",
+        connectedCircle: true,
+      });
+      const encoded = JSON.stringify(conversation);
+
+      expect(conversation.references).toEqual([
+        {
+          referenceId: "post-carried",
+          kind: "post",
+          label: "Carried rollout plan",
+          emoji: "🚀",
+          contextLabel: "Launch",
+          context: null,
+        },
+      ]);
+      expect(encoded).not.toContain("Pre-connection margin talk");
+      expect(encoded).not.toContain("workspace memory");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("resolves only this connected circle's shared posts, without summaries", () => {
+    const circles = vi.fn(() =>
+      Effect.succeed([
+        { id: "team-1", name: "Launch", emoji: "🚀", description: "Private notes on the circle" },
+      ]),
+    );
+    const posts = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "post-same",
+          title: document([{ type: "text", text: "Shared rollout plan" }]),
+          aiGeneratedSummary: "Summary that also read internal replies",
+          currentDecision: {
+            titleText: "Ship on Thursday",
+            summaryText: "Thursday it is.",
+            crossable: true,
+          },
+          team: { name: "Launch", emoji: "🚀" },
+        },
+      ]),
+    );
+    const layer = Layer.merge(
+      Layer.succeed(PrismaService, {
+        member: {
+          findMany: vi.fn(() => Effect.succeed([])),
+          findFirst: () => Effect.succeed(null),
+        },
+        team: { findMany: circles, findFirst: () => Effect.succeed(null) },
+        ...noResources,
+        ...connectedHost,
+        teamMessageBoardPost: { findMany: posts },
+      } as never),
+      memoryLayer,
+    );
+    const post = {
+      id: "post-1",
+      teamId: "team-1",
+      team: { orgId: "organization-1" },
+      author: memberActorRow({ id: "author-1", user: { name: "Post Author" } }),
+      createdAt: new Date("2026-08-14T17:00:00.000Z"),
+      reactions: [],
+      title: document([
+        { type: "text", text: "Plan in " },
+        { type: "mention", attrs: { id: "team-1", itemType: "circle", text: "Launch" } },
+        { type: "text", text: " and " },
+        { type: "mention", attrs: { id: "circle-other", itemType: "circle", text: "Pricing" } },
+      ]),
+      content: document([
+        { type: "text", text: "Read " },
+        { type: "mention", attrs: { id: "post-same", itemType: "post", text: "Rollout" } },
+        { type: "text", text: " and " },
+        {
+          type: "mention",
+          attrs: { id: "post-other", itemType: "post", text: "Q3 pricing strategy" },
+        },
+      ]),
+    } as never;
+
+    return Effect.gen(function* () {
+      const conversation = yield* gatherDecisionConversation({
+        post,
+        comments: [],
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "author-1",
+        referenceTime: "2026-08-14T18:00:00.000Z",
+        timezone: "UTC",
+        connectedCircle: true,
+      });
+
+      expect(conversation.references).toEqual([
+        {
+          referenceId: "team-1",
+          kind: "circle",
+          label: "Launch",
+          emoji: "🚀",
+          contextLabel: null,
+          description: null,
+        },
+        {
+          referenceId: "post-same",
+          kind: "post",
+          label: "Shared rollout plan",
+          emoji: "🚀",
+          contextLabel: "Launch",
+          context: { type: "decision", title: "Ship on Thursday", summary: "Thursday it is." },
+        },
+      ]);
+      expect(conversation.title).toEqual([
+        { type: "text", text: "Plan in " },
+        { type: "reference", kind: "circle", referenceId: "team-1" },
+        { type: "text", text: " and a circle\n" },
+      ]);
+      expect(conversation.messages[0]?.content).toEqual([
+        { type: "text", text: "Read " },
+        { type: "reference", kind: "post", referenceId: "post-same" },
+        { type: "text", text: " and a conversation\n" },
+      ]);
+      expect(JSON.stringify(conversation)).not.toContain("Q3 pricing strategy");
+      expect(JSON.stringify(conversation)).not.toContain("Pricing");
+      expect(JSON.stringify(conversation)).not.toContain("internal replies");
+      expect(circles).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ id: { in: ["team-1"] } }) }),
+      );
+      expect(posts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            teamId: "team-1",
+            appStreamId: null,
+            author: { kind: { notIn: ["app", "imported", "agent"] } },
+          }),
+        }),
+      );
     }).pipe(Effect.provide(layer));
   });
 
@@ -1033,6 +1241,7 @@ describe("decision resource gathering", () => {
     readonly connectorRows?: readonly unknown[];
     readonly callRows?: readonly unknown[];
     readonly callSegments?: readonly unknown[];
+    readonly connectedCircle?: boolean;
     readonly material: Layer.Layer<DecisionSourceMaterial>;
   }) => {
     const postResource = vi.fn(() => Effect.succeed(options.postRows ?? []));
@@ -1046,6 +1255,7 @@ describe("decision resource gathering", () => {
       requestedByMemberId: "author-1",
       referenceTime: "2026-08-14T18:00:00.000Z",
       timezone: "UTC",
+      connectedCircle: options.connectedCircle ?? false,
     }).pipe(
       Effect.map((conversation) => ({ conversation, postResource, connectorResource })),
       Effect.provide(
@@ -1060,6 +1270,7 @@ describe("decision resource gathering", () => {
             team: { findFirst: () => Effect.succeed(null) },
             postResource: { findMany: postResource },
             connectorResource: { findMany: connectorResource },
+            teamConnectionPeer: { findMany: () => Effect.succeed([]) },
           } as never),
           Layer.succeed(AgentMemory, {
             retrieve: () => Effect.succeed([]),
@@ -1423,6 +1634,46 @@ describe("decision resource gathering", () => {
       expect(identities.mock.invocationCallOrder[0]).toBeLessThan(
         resources.mock.invocationCallOrder[0] ?? 0,
       );
+    }),
+  );
+
+  it.effect("reads no connector material or live title for a connected circle's decision", () =>
+    Effect.gen(function* () {
+      const url = "https://example.com/plan";
+      const { conversation } = yield* gatherWithResources({
+        content: document([
+          { type: "text", text: "See " },
+          chip(),
+          { type: "text", text: " and " },
+          { type: "text", text: "the plan", marks: [{ type: "link", attrs: { href: url } }] },
+        ]),
+        connectorRows: [row()],
+        connectedCircle: true,
+        material: materialFor({
+          linear: new Error("Read Linear through this workspace's connector"),
+          web: {
+            parts: [{ ...part("body", "The page supports this decision."), kind: "body", url }],
+            omittedKinds: [],
+          },
+        }),
+      });
+
+      const referenceFor = (referenceId: string) =>
+        conversation.references?.find((reference) => reference.referenceId === referenceId);
+
+      expect(referenceFor(issueRef)).toMatchObject({
+        label: "Retry the sync",
+        url: issueUrl,
+        state: null,
+        parts: [],
+        unavailableReason: "unsupported",
+      });
+      expect(referenceFor(`web:${url}`)).toMatchObject({
+        parts: [{ partId: "body", text: "The page supports this decision." }],
+        unavailableReason: null,
+      });
+      expect(JSON.stringify(conversation)).not.toContain("REI-482 live title");
+      expect(JSON.stringify(conversation)).not.toContain("In Progress");
     }),
   );
 

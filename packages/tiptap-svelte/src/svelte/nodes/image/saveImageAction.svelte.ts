@@ -1,12 +1,8 @@
 import Download from "@lucide/svelte/icons/download";
 import { m } from "@reintersect/copy/messages";
 import { createMutation } from "@tanstack/svelte-query";
-import { getContext } from "svelte";
 import { toast } from "svelte-sonner";
-import {
-  UPLOAD_PROVIDER_CONTEXT_KEY,
-  type UploadProviderContext,
-} from "#svelte/nodes/file/uploadProviderContext.ts";
+import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
 import { useRichContentActions } from "#svelte/richContentActions.ts";
 
 export const SAVE_IMAGE_LABEL = m.common_actions_save_image();
@@ -24,11 +20,11 @@ export const downloadSavedImage = ({ url, fileName }: SavedImage) => {
 };
 
 export const useSaveImageAction = (getFileUploadId: () => string | undefined) => {
-  const provider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
-  if (!provider) return undefined;
+  const downloads = useMediaAdapter()?.downloads;
+  if (!downloads) return undefined;
 
   const save = createMutation(() => ({
-    ...provider.downloadImageMutationOptions,
+    ...downloads.image,
     onSuccess: downloadSavedImage,
     onError: () => {
       toast.error(m.editor_image_save_failed());

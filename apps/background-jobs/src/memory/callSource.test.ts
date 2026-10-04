@@ -1,6 +1,7 @@
 import type { CallSummary, CallSummaryTopic } from "@reintersect/calls";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
@@ -211,6 +212,31 @@ const seedCall = Effect.fn("test.seedCall")(function* ({
   });
 
   return yield* db.call.findUniqueOrThrow({ where: { id: callId }, select: CALL_SELECT });
+});
+
+const connectAllHandsAsPeer = Effect.fn("test.connectAllHandsAsPeer")(function* (
+  status: "active" | "disconnected",
+) {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      secret: { create: { linkNonce: createId() } },
+      peers: {
+        create: [
+          {
+            kind: "reintersect",
+            role: "peer",
+            status,
+            teamId: ALL_HANDS_TEAM_ID,
+            displayName: "Acme",
+          },
+          { kind: "slack", role: "peer", status: "active", displayName: "Northwind" },
+        ],
+      },
+    },
+  });
 });
 
 describe("buildCallMemorySource", () => {
@@ -608,6 +634,64 @@ describe("buildCallMemorySource", () => {
         });
 
         expect(built).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads and writes only the circle when the call's circle has a live connection",
+    () =>
+      Effect.gen(function* () {
+        const call = yield* seedCall({
+          callId: "memory-call-source-connected",
+          segments: CONVERSATION_SEGMENTS,
+          summary: summaryWith({}),
+        });
+
+        yield* connectAllHandsAsPeer("active");
+
+        const built = yield* buildCallMemorySource({
+          call,
+          currentDate: CURRENT_DATE,
+          transcriptVersion: TRANSCRIPT_VERSION,
+        }).pipe(Effect.map(Option.getOrThrow));
+
+        expect(built.scopes).toEqual([
+          { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID },
+        ]);
+        expect(built.source.workspace.profile).toBeNull();
+        expect(built.source.circles).toEqual([
+          expect.objectContaining({ handle: "c1", name: "All Hands", isPrimary: true }),
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the workspace and member scopes once the connection has ended",
+    () =>
+      Effect.gen(function* () {
+        const call = yield* seedCall({
+          callId: "memory-call-source-disconnected",
+          segments: CONVERSATION_SEGMENTS,
+          summary: summaryWith({}),
+        });
+
+        yield* connectAllHandsAsPeer("disconnected");
+
+        const built = yield* buildCallMemorySource({
+          call,
+          currentDate: CURRENT_DATE,
+          transcriptVersion: TRANSCRIPT_VERSION,
+        }).pipe(Effect.map(Option.getOrThrow));
+
+        expect(built.scopes).toEqual([
+          { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID },
+          { kind: "workspace", organizationId: REINTERSECT_ORG_ID },
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: BRUNO_MEMBER_ID },
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: FABIA_MEMBER_ID },
+        ]);
+        expect(built.source.workspace.profile).toContain("Reintersect builds a workspace");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

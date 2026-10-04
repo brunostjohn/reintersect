@@ -4,7 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Play from "@lucide/svelte/icons/play";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { FLOATING_SURFACE_CLASS } from "@reintersect/ui/video-player";
   import { Option } from "effect";
   import EmbedPosterPicture from "./EmbedPosterPicture.svelte";

@@ -10,6 +10,7 @@
   import { createQuery } from "@tanstack/svelte-query";
   import { Array } from "effect";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { formatConnectionDate } from "$lib/components/connections";
   import {
     GranolaFolderList,
@@ -66,6 +67,8 @@
   const circle = $derived(
     !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
   );
+  const circleConnection = useCircleConnection(() => circle?.id);
+  const counterpart = $derived(circleConnection.identity?.counterpart);
   const teamId = $derived(circle?.id ?? "");
   const integrationsQuery = useZeroQuery(() => queries.integrations.workspaceIntegrations({}));
   const linksQuery = useZeroQuery(() =>
@@ -100,9 +103,12 @@
         : m.settings_circle_integration_lost_access_on({ failedOn });
     }
 
-    return circle === undefined
-      ? m.settings_circle_integration_in_this_circle()
-      : m.settings_circle_integration_in_circle({ emoji: circle.emoji, name: circle.name });
+    if (circle === undefined) return m.settings_circle_integration_in_this_circle();
+    if (counterpart !== undefined) {
+      return m.settings_circle_integration_in_connected_circle({ name: counterpart.displayName });
+    }
+
+    return m.settings_circle_integration_in_circle({ emoji: circle.emoji, name: circle.name });
   });
 
   const teamsQuery = createQuery(() =>
@@ -140,7 +146,11 @@
     workspaceLinks.some((link) => link.externalId === GRANOLA_WORKSPACE_FOLDER_ID),
   );
   const circleOptions = $derived(
-    Array.fromNullable(circle).map(({ id, name, emoji }) => ({ id, name, emoji })),
+    Array.fromNullable(circle).map(({ id, name, emoji }) =>
+      counterpart === undefined
+        ? { id, name, emoji }
+        : { id, name: counterpart.displayName, emoji: "" },
+    ),
   );
 
   const linkedHistoryDays = $derived(agreedHistoryDays(circleLinks));

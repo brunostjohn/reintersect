@@ -1,12 +1,15 @@
 import type { Track } from "livekit-client";
 import type { CallProfile } from "$lib/components/calls/types";
+import { m } from "@reintersect/copy/messages";
 import { describe, expect, it } from "vitest";
 import { APOLLO_IMAGE_ORIGIN } from "$lib/pwa/runtimeImageCache";
 import {
+  externalWorkspaceOf,
   isPersonParticipant,
   type ParticipantLike,
   type PublicationLike,
   parseCallIdentity,
+  perspectiveName,
   toParticipantView,
 } from "./participantView";
 
@@ -42,6 +45,7 @@ describe("parseCallIdentity", () => {
     ["member:abc", { kind: "member", id: "abc" }],
     ["guest:p1", { kind: "guest", id: "p1" }],
     ["agent:notes", { kind: "agent", id: "notes" }],
+    ["external:actor-1", { kind: "external", id: "actor-1" }],
     ["member:with:colon", { kind: "member", id: "with:colon" }],
     ["stranger", { kind: "guest", id: "stranger" }],
   ])("parses %s", (identity, expected) => {
@@ -95,7 +99,7 @@ describe("toParticipantView", () => {
 
   it("falls back from profile to participant name to Member", () => {
     expect(view(participant({ name: "Ada" })).name).toBe("Ada");
-    expect(view(participant({ name: "  " })).name).toBe("Member");
+    expect(view(participant({ name: "  " })).name).toBe(m.calls_stage_member_fallback_name());
   });
 
   it("names guests from attributes, then participant name, then Guest", () => {
@@ -105,15 +109,15 @@ describe("toParticipantView", () => {
       "Priya",
     );
     expect(view(participant({ ...guest, name: "Sam" })).name).toBe("Sam");
-    expect(view(participant(guest)).name).toBe("Guest");
+    expect(view(participant(guest)).name).toBe(m.calls_recap_guest_fallback_name());
     expect(view(participant(guest)).memberId).toBeNull();
   });
 
-  it("names agents from attributes or Agent", () => {
+  it("names agents from attributes or Reintersect, never a hard-coded agent noun", () => {
     expect(view(participant({ identity: "agent:a", attributes: { name: "Notetaker" } })).name).toBe(
       "Notetaker",
     );
-    expect(view(participant({ identity: "agent:a", name: "ignored" })).name).toBe("Agent");
+    expect(view(participant({ identity: "agent:a", name: "ignored" })).name).toBe("Reintersect");
   });
 
   it("reads tracks by source and treats muted publications as off", () => {
@@ -160,5 +164,65 @@ describe("isPersonParticipant", () => {
     expect(isPersonParticipant({})).toBe(true);
     expect(isPersonParticipant({ kind: 0 })).toBe(true);
     expect(isPersonParticipant({ kind: 4 })).toBe(false);
+  });
+});
+
+describe("connected workspace names", () => {
+  const dana = participant({
+    identity: "external:actor-dana",
+    name: "Dana Okafor · Rocicorp",
+    attributes: { name: "Dana Okafor", workspace: "Rocicorp", kind: "external" },
+  });
+
+  it("labels someone from a connected workspace with their workspace at the host", () => {
+    expect(view(dana)).toMatchObject({
+      kind: "external",
+      memberId: null,
+      name: "Dana Okafor · Rocicorp",
+    });
+  });
+
+  it("keeps the LiveKit name when the attributes are missing", () => {
+    expect(
+      view(participant({ identity: "external:actor-dana", name: "Dana Okafor · Rocicorp" })).name,
+    ).toBe("Dana Okafor · Rocicorp");
+  });
+
+  it("names the host's members by workspace and colleagues plainly for a connected viewer", () => {
+    const perspective = { memberWorkspace: "Northwind", homeWorkspace: "Rocicorp" };
+    const roster = (value: ParticipantLike) =>
+      toParticipantView({
+        participant: value,
+        localIdentity: "external:actor-dana",
+        profiles: new Map(),
+        speakingIdentities: new Set(),
+        perspective,
+      }).name;
+
+    expect(roster(dana)).toBe("Dana Okafor");
+    expect(roster(participant({ identity: "member:m1", name: "Grace Hopper" }))).toBe(
+      "Grace Hopper · Northwind",
+    );
+    expect(roster(participant({ identity: "guest:p1", attributes: { name: "Priya" } }))).toBe(
+      "Priya",
+    );
+  });
+
+  it("reads the home workspace only from an external identity", () => {
+    expect(externalWorkspaceOf(dana)).toBe("Rocicorp");
+    expect(
+      externalWorkspaceOf(participant({ identity: "member:m1", attributes: { workspace: "X" } })),
+    ).toBeNull();
+  });
+
+  it("composes names only for kinds that carry a workspace", () => {
+    const perspective = { memberWorkspace: null, homeWorkspace: null };
+
+    expect(
+      perspectiveName({ kind: "guest", name: "Priya", workspaceName: "Acme", perspective }),
+    ).toBe("Priya");
+    expect(
+      perspectiveName({ kind: "external", name: "Dana", workspaceName: " ", perspective }),
+    ).toBe("Dana");
   });
 });

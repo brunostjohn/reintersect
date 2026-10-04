@@ -13,8 +13,10 @@ import { referenceContextRevision, WebPages } from "@reintersect/effect/services
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import { referenceContextHostKey } from "#exports/memorySync";
 import { referenceContextDailyCap } from "#referenceContext/config";
+import { connectedLinkedRecord, referenceNodeTitle } from "#referenceContext/connected";
 import { gatherContextMemory } from "#referenceContext/memoryContext";
 import { renderContextTranscript } from "#referenceContext/transcript";
+import { connectedCirclePeerId, hostCrossesConnection } from "#services/connectedCircles";
 
 const WORKSPACE_CAP_WINDOW = Duration.hours(24);
 
@@ -180,13 +182,20 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
   if (Option.isNone(hostAuthor)) return Option.none<ReferenceContextDecisionInput>();
 
   const { memberId: authorId, userId: authorUserId } = hostAuthor.value;
+  const circlePeerId = yield* connectedCirclePeerId(team.id);
+  const hostCrosses = yield* Effect.if(Option.isSome(circlePeerId), {
+    onTrue: () => hostCrossesConnection({ postId, commentId }),
+    onFalse: () => Effect.succeed(false),
+  });
+  const connectedPeerId = Option.filter(circlePeerId, () => hostCrosses);
+  const connected = Option.isSome(connectedPeerId);
   const record = yield* db.connectorResource
     .findUnique({
       where: { organizationId_externalRef: { organizationId: team.orgId, externalRef } },
       select: REFERENCE_RECORD_SELECT,
     })
     .pipe(Effect.map(Option.fromNullable));
-  const rendered = yield* renderContextTranscript({ hostKey, postId });
+  const rendered = yield* renderContextTranscript({ hostKey, postId, sharedOnly: connected });
 
   if (Option.isNone(record) || Option.isNone(rendered)) {
     return Option.none<ReferenceContextDecisionInput>();
@@ -206,9 +215,14 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
     },
   });
   const body = yield* recordBody(record.value.webPageId);
-  const linked = yield* linkedRecord(externalRef);
+  const linked = yield* Option.match(connectedPeerId, {
+    onNone: () => linkedRecord(externalRef),
+    onSome: (hostPeerId) =>
+      Effect.asSome(connectedLinkedRecord({ externalRef, hostPeerId, teamId: team.id })),
+  });
   const memory = yield* gatherContextMemory({
     authorMemberId: authorId,
+    connectedPeerId,
     organizationId: team.orgId,
     record: { externalRef, title: record.value.title, url: record.value.url },
     teamId: team.id,
@@ -228,6 +242,7 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
       authorUserId,
       circleName: team.name,
       commentId,
+      connected,
       hostKey,
       organizationId: team.orgId,
       postId,
@@ -235,6 +250,9 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
     },
     linked: Option.getOrUndefined(linked),
     memory,
+    nodeTitle: connected
+      ? referenceNodeTitle({ content: rendered.value.hostContent, externalRef })
+      : null,
     prior,
     prose: rendered.value.prose,
     record: record.value,

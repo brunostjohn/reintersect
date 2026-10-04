@@ -2,17 +2,15 @@ import type { CallLiveItemWire } from "@reintersect/effect/schema";
 import type { BackendAnalyticsEventProperties } from "@reintersect/effect/services";
 import type { ListenerCall } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { loadMemberSubject } from "@reintersect/effect/calls";
+import { loadMemberSubject, parseCallIdentity } from "@reintersect/effect/calls";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
+import { Effect, Match, Option } from "effect";
 
 const MS_PER_TENTH_MINUTE = 6000;
 
 type ListenerDropReason = BackendAnalyticsEventProperties["call_listener_dropped"]["reason"];
 
 type CallNoteScope = BackendAnalyticsEventProperties["call_note_recorded"]["scope"];
-
-type LiveItemOwnerKind = BackendAnalyticsEventProperties["call_live_item_confirmed"]["owner_kind"];
 
 const listenerSession = Effect.fn("calls.live.analyticsSession")(function* (call: ListenerCall) {
   const analytics = yield* AnalyticsService;
@@ -133,14 +131,17 @@ export const captureNoteRecorded = Effect.fn("calls.live.captureNoteRecorded")(f
   });
 });
 
-const ownerKind = ({
-  ownerMemberId,
-  ownerParticipantId,
-}: Pick<CallLiveItemWire, "ownerMemberId" | "ownerParticipantId">): LiveItemOwnerKind => {
-  if (ownerMemberId !== null) return "member";
-
-  return ownerParticipantId === null ? "none" : "guest";
-};
+const ownerKind = ({ ownerIdentity }: Pick<CallLiveItemWire, "ownerIdentity">) =>
+  Option.match(Option.flatMap(Option.fromNullable(ownerIdentity), parseCallIdentity), {
+    onNone: () => "none" as const,
+    onSome: ({ kind }) =>
+      Match.value(kind).pipe(
+        Match.when("member", () => "member" as const),
+        Match.when("external", () => "external" as const),
+        Match.whenOr("guest", "agent", () => "guest" as const),
+        Match.exhaustive,
+      ),
+  });
 
 export interface CaptureLiveItemConfirmedOptions {
   readonly call: ListenerCall;

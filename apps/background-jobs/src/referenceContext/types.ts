@@ -74,14 +74,17 @@ export interface ReferenceContextBody {
   readonly text: string;
 }
 
+export interface ReferenceContextLinkedRecord {
+  readonly sharedWithTeamIds: ReadonlyArray<string>;
+  readonly teamId: string | null;
+}
+
 export interface ReferenceContextRecordInput {
   readonly body: Option.Option<ReferenceContextBody>;
   readonly details: ExternalReferenceDetails | undefined;
-  readonly host: { readonly teamId: string };
-  readonly linked?: {
-    readonly sharedWithTeamIds: ReadonlyArray<string>;
-    readonly teamId: string | null;
-  };
+  readonly host: { readonly connected: boolean; readonly teamId: string };
+  readonly linked?: ReferenceContextLinkedRecord;
+  readonly nodeTitle: string | null;
   readonly record: ConnectorResourceRecord;
 }
 

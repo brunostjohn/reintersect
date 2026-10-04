@@ -9,6 +9,7 @@ import {
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe } from "effect";
+import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 export const REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS = 16_000;
 
@@ -109,14 +110,21 @@ const firstName = (author: ActorIdentitySource) =>
     Option.getOrElse(() => UNNAMED_AUTHOR),
   );
 
+const sharedThreadReplyWhere = (hostKey: string) =>
+  ({
+    OR: [{ id: hostKey }, CONNECT_SHARED_REPLY_WHERE],
+  }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
+
 interface ThreadRepliesOptions {
   readonly hostKey: string;
   readonly postId: string;
+  readonly sharedOnly: boolean;
 }
 
 const threadReplies = Effect.fn("referenceContext.transcript.replies")(function* ({
   hostKey,
   postId,
+  sharedOnly,
 }: ThreadRepliesOptions) {
   const db = yield* PrismaService;
 
@@ -132,7 +140,12 @@ const threadReplies = Effect.fn("referenceContext.transcript.replies")(function*
   if (Option.isNone(host)) return Option.none();
 
   const events = yield* db.teamMessageBoardPostEvent.findMany({
-    where: { rootPostId: postId, kind: "reply", sortPath: { lte: host.value.sortPath } },
+    where: {
+      rootPostId: postId,
+      kind: "reply",
+      sortPath: { lte: host.value.sortPath },
+      ...(sharedOnly ? { reply: { is: sharedThreadReplyWhere(hostKey) } } : {}),
+    },
     orderBy: [{ sortPath: "asc" }, { id: "asc" }],
     select: CONTEXT_REPLY_EVENT_SELECT,
   });
@@ -143,18 +156,20 @@ const threadReplies = Effect.fn("referenceContext.transcript.replies")(function*
 export interface RenderContextTranscriptOptions {
   readonly hostKey: string;
   readonly postId: string;
+  readonly sharedOnly: boolean;
 }
 
 export const renderContextTranscript = Effect.fn("referenceContext.transcript.render")(function* ({
   hostKey,
   postId,
+  sharedOnly,
 }: RenderContextTranscriptOptions) {
   const db = yield* PrismaService;
 
   const post = yield* db.teamMessageBoardPost
     .findUnique({ where: { id: postId }, select: CONTEXT_POST_SELECT })
     .pipe(Effect.map(Option.fromNullable));
-  const replies = yield* threadReplies({ hostKey, postId });
+  const replies = yield* threadReplies({ hostKey, postId, sharedOnly });
 
   if (Option.isNone(post) || Option.isNone(replies)) return Option.none();
 
@@ -187,6 +202,7 @@ export const renderContextTranscript = Effect.fn("referenceContext.transcript.re
   );
 
   return Option.some({
+    hostContent: hostContent ?? post.value.content,
     prose: replyQuestionParts(proseText(hostContent, post.value.content)).body,
     transcript,
   });

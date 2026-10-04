@@ -6,4 +6,5 @@ export const withActorIdentity = <TReturn>(q: Query<"actor", BuilderSchema, TRet
   q
     .related("member", (member) => member.related("user").one())
     .related("appStream", (stream) => stream.one())
+    .related("sourcePeer", (peer) => peer.one())
     .one();

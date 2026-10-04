@@ -3,6 +3,12 @@ export type AppAvatar =
   | { readonly kind: "image"; readonly url: string }
   | { readonly kind: "glyph" };
 
+export type ExternalAvatar =
+  | { readonly kind: "image"; readonly url: string }
+  | { readonly kind: "initials" };
+
+export type ExternalPeerKind = "reintersect" | "slack";
+
 export interface ActorUser {
   readonly id?: string | null;
   readonly name?: string | null;
@@ -14,9 +20,10 @@ export interface ActorUser {
 
 export interface ActorSource {
   readonly id: string;
-  readonly kind: "member" | "app" | "imported" | "agent";
+  readonly kind: "member" | "app" | "imported" | "agent" | "external";
   readonly displayName?: string | null;
   readonly avatarUrl?: string | null;
+  readonly externalWorkspaceName?: string | null;
   readonly member?: {
     readonly id: string;
     readonly userId?: string | null;
@@ -30,6 +37,11 @@ export interface ActorSource {
     readonly avatarUrl?: string | null;
     readonly avatarToolkitSlug?: string | null;
     readonly revokedAt?: number | null;
+  } | null;
+  readonly sourcePeer?: {
+    readonly kind: ExternalPeerKind;
+    readonly displayName: string;
+    readonly avatarUrl?: string | null;
   } | null;
 }
 
@@ -75,7 +87,24 @@ export interface AgentIdentity {
   readonly href: undefined;
 }
 
-export type ActorIdentity = MemberIdentity | AppIdentity | ImportedIdentity | AgentIdentity;
+export interface ExternalIdentity {
+  readonly kind: "external";
+  readonly id: string;
+  readonly name: string;
+  readonly subtitle: string | null;
+  readonly avatarId: string;
+  readonly avatar: ExternalAvatar;
+  readonly workspaceName: string | null;
+  readonly peerKind: ExternalPeerKind | null;
+  readonly href: undefined;
+}
+
+export type ActorIdentity =
+  | MemberIdentity
+  | AppIdentity
+  | ImportedIdentity
+  | AgentIdentity
+  | ExternalIdentity;
 
 export interface ActorIdentityOptions {
   readonly fallbackId: string;

@@ -241,6 +241,31 @@ export const slackImportClientMutators = {
         ),
       );
 
+      const foldTargetGroupIds = HashSet.fromIterable(Array.map(folds, ({ groupId }) => groupId));
+      const partnerChannelIds = pipe(
+        groups,
+        Array.filter(
+          ({ groupId, channelIds, target }) =>
+            channelIds.length === 1 &&
+            target._tag === "create" &&
+            !HashSet.has(foldTargetGroupIds, groupId),
+        ),
+        Array.flatMap(({ channelIds }) => channelIds),
+        Array.filter((id) =>
+          Option.exists(
+            HashMap.get(channelsById, id),
+            ({ sharedWithTeamIds }) => sharedWithTeamIds.length > 0,
+          ),
+        ),
+        HashSet.fromIterable,
+      );
+      const keepsReconnect = (id: string) =>
+        HashSet.has(partnerChannelIds, id) &&
+        Option.exists(
+          HashMap.get(channelsById, id),
+          ({ reconnectAfterImport }) => reconnectAfterImport,
+        );
+
       const confirmedGroups = Array.map(groups, ({ groupId, name, emoji, target }, position) => ({
         id: groupId,
         importId,
@@ -306,6 +331,7 @@ export const slackImportClientMutators = {
             groupId,
             decision: channelIds.length > 1 ? ("merge" as const) : ("keep" as const),
             skipReason: null,
+            reconnectAfterImport: keepsReconnect(id),
             updatedAt: createdAt,
           })),
         ),
@@ -314,6 +340,7 @@ export const slackImportClientMutators = {
           groupId,
           decision: "fold" as const,
           skipReason: null,
+          reconnectAfterImport: false,
           updatedAt: createdAt,
         })),
         ...Array.map(skippedChannels, ({ id, skipReason }) => ({
@@ -321,6 +348,7 @@ export const slackImportClientMutators = {
           groupId: null,
           decision: "skip" as const,
           skipReason,
+          reconnectAfterImport: false,
           updatedAt: createdAt,
         })),
       ]);
@@ -338,7 +366,7 @@ export const slackImportClientMutators = {
         circlesConfirmedAt: createdAt,
         circlesConfirmedByMemberId: ctx.memberId,
         circlesStatus: "queued",
-        wizardStep: "people",
+        wizardStep: HashSet.size(partnerChannelIds) > 0 ? "partners" : "people",
         updatedAt: createdAt,
       });
 

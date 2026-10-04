@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { WebReferenceDetails } from "@reintersect/effect/schema";
-  import { faviconSrc } from "#svelte/nodes/externalReference/webImages.ts";
+  import { useReferenceImageUrls } from "#svelte/nodes/externalReference/dataAdapter.ts";
 
   interface Props {
     web: WebReferenceDetails;
@@ -8,9 +8,10 @@
 
   const { web }: Props = $props();
 
+  const faviconUrl = useReferenceImageUrls()?.favicon;
   const icon = $derived(
-    web.favicon
-      ? faviconSrc({ faviconId: web.favicon.id, iconKey: web.favicon.key, size: 32 })
+    web.favicon && faviconUrl
+      ? faviconUrl({ faviconId: web.favicon.id, iconKey: web.favicon.key, size: 32 })
       : undefined,
   );
 

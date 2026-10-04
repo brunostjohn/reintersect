@@ -83,15 +83,15 @@ export class RecapDebrief {
   }
 
   keep = async (memoryId: string) => {
+    const { markKept } = this.#inputs();
     const state = this.#states.get(memoryId) ?? "idle";
 
+    if (markKept === undefined) return;
     if (state !== "idle" && state !== "failed") return;
 
     this.#states.set(memoryId, "sending");
 
-    const outcome = await this.#inputs()
-      .markKept(memoryId)
-      .catch((): CallPromiseKeepOutcome => "failed");
+    const outcome = await markKept(memoryId).catch((): CallPromiseKeepOutcome => "failed");
 
     this.#states.set(memoryId, settledState(outcome));
   };

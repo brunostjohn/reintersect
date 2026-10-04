@@ -14,21 +14,56 @@ import {
 import InteractiveContent from "./InteractiveContent.svelte";
 import { renderStaticHTML } from "./staticRenderCache";
 
-vi.mock("@reintersect/ui", () => {
-  const Inert = () => undefined;
+const uiStubs = vi.hoisted(() => {
+  const create = () => {
+    const Inert = () => undefined;
 
-  return {
-    AsyncActionButton: Inert,
-    Button: Inert,
-    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-    copyTextToClipboard: Inert,
-    ProgressiveBlur: Inert,
-    Select: { Root: Inert, Trigger: Inert, Content: Inert, Item: Inert },
-    Tooltip: { Root: Inert, Trigger: Inert, Content: Inert },
-    useActionFeedback: () => ({ current: null, trigger: Inert }),
-    useIsPhone: () => ({ current: false }),
+    return {
+      AsyncActionButton: Inert,
+      Button: Inert,
+      cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+      copyTextToClipboard: Inert,
+      ProgressiveBlur: Inert,
+      Select: { Root: Inert, Trigger: Inert, Content: Inert, Item: Inert },
+      Tooltip: { Root: Inert, Trigger: Inert, Content: Inert },
+      useActionFeedback: () => ({ current: null, trigger: Inert }),
+      useIsPhone: () => ({ current: false }),
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/clipboard", async (importOriginal) => {
+  const { copyTextToClipboard } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), copyTextToClipboard };
+});
+vi.mock("@reintersect/ui/useActionFeedback", async (importOriginal) => {
+  const { useActionFeedback } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useActionFeedback };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/components/AsyncActionButton", async () => ({
+  default: (await uiStubs()).AsyncActionButton,
+}));
+vi.mock("@reintersect/ui/components/Button", async () => ({ default: (await uiStubs()).Button }));
+vi.mock("@reintersect/ui/components/ProgressiveBlur", async () => ({
+  default: (await uiStubs()).ProgressiveBlur,
+}));
+vi.mock("@reintersect/ui/components/Select", async () => (await uiStubs()).Select);
+vi.mock("@reintersect/ui/components/Tooltip", async () => (await uiStubs()).Tooltip);
 
 const RICH_CONTENT_INTERACTIVE_KEY = Symbol.for("@reintersect/tiptap/rich-content-interactive");
 
@@ -100,7 +135,6 @@ const staticContainer = (content: JSONContent = fixture) => {
     content,
     type: "comments",
     config: { editable: false },
-    contexts: new Map(),
     memoKey: `anchor-${JSON.stringify(content).length}`,
   });
   document.body.append(container);

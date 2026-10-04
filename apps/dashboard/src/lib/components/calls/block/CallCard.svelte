@@ -43,9 +43,9 @@
     summaryHref?: string;
     transcriptHref?: string;
     onOpen?: () => void;
-    onJoin: () => void;
-    onCopyLink: () => void;
-    onCancel: () => void;
+    onJoin?: () => void;
+    onCopyLink?: () => void;
+    onCancel?: () => void;
     onEnd?: () => void;
     onRetry?: () => void;
     onRename?: () => void;
@@ -84,6 +84,11 @@
   const ongoing = $derived(cardState === "live" || cardState === "live_empty");
   const summary = $derived(Option.getOrUndefined(decodeSummary(call.summary)));
   const joined = $derived(joinedParticipants(call.participants));
+  const present = $derived(
+    cardState === "live"
+      ? call.participants.filter((participant) => participant.present).map(toCallPerson)
+      : [],
+  );
   const facts = $derived(callFacts(call));
   const rsvpGroups = $derived(upcoming ? groupCallRsvps(call) : []);
   const invitation = $derived(
@@ -150,6 +155,7 @@
           {cardState}
           {nowMs}
           {facts}
+          {present}
           {recapDeleted}
           {joinPending}
           {href}

@@ -115,25 +115,26 @@ const chatDoc = (text: string): JSONContent => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-const createApi = (): CallRoomApi => ({
-  sendChat: vi.fn(async (body: JSONContent) => ({
-    id: "server-1",
-    participantId: "participant-self",
-    kind: "member" as const,
-    memberId: "self",
-    name: "Ada",
-    image: null,
-    imageTransformedAt: null,
-    body,
-    createdAt: 10,
-    reactions: [],
-  })),
-  reactChat: vi.fn(async () => []),
-  loadChatHistory: vi.fn(async () => []),
-  connected: vi.fn(async () => undefined),
-  loadLive: vi.fn(async (): Promise<CallLiveState | null> => null),
-  nudge: vi.fn(async () => "sent" as const),
-});
+const createApi = () =>
+  ({
+    sendChat: vi.fn(async (body: JSONContent) => ({
+      id: "server-1",
+      participantId: "participant-self",
+      kind: "member" as const,
+      memberId: "self",
+      name: "Ada",
+      image: null,
+      imageTransformedAt: null,
+      body,
+      createdAt: 10,
+      reactions: [],
+    })),
+    reactChat: vi.fn(async () => []),
+    loadChatHistory: vi.fn(async () => []),
+    connected: vi.fn(async () => undefined),
+    loadLive: vi.fn(async (): Promise<CallLiveState | null> => null),
+    nudge: vi.fn(async () => "sent" as const),
+  }) satisfies CallRoomApi;
 
 const MEDIA = {
   url: "wss://call",
@@ -693,8 +694,24 @@ describe("CallRoom", () => {
   it("asks the api to nudge a member", async () => {
     const { call, api } = setup();
 
-    await expect(call.nudge("m7")).resolves.toBe("sent");
+    await expect(call.nudge?.("m7")).resolves.toBe("sent");
     expect(api.nudge).toHaveBeenCalledWith("m7");
+  });
+
+  it("offers no nudge and loads no live state when the api has neither", async () => {
+    const { sendChat, reactChat, loadChatHistory, connected } = createApi();
+    const call = new CallRoom({
+      factory: () => Promise.resolve(new FakeRoom() as unknown as Room),
+      profiles: () => new Map(),
+      api: { sendChat, reactChat, loadChatHistory, connected },
+      selfKind: "external",
+      noiseFilter: () => Promise.resolve(null),
+    });
+
+    await call.connect(MEDIA);
+
+    expect(call.nudge).toBeUndefined();
+    expect(call.phase).toBe("connected");
   });
 
   it("keeps the transcript and echoes across a rejoin and forgets the listener", async () => {
@@ -776,6 +793,16 @@ describe("CallRoom", () => {
     await sending;
     expect(api.sendChat).toHaveBeenCalledWith(chatDoc("Hello everyone"));
     expect(call.chat.map(({ id }) => id)).toEqual(["server-1"]);
+  });
+
+  it("stamps its own chat with the participant the join grant named", async () => {
+    const { call } = setup();
+
+    await call.connect({ ...MEDIA, participantId: "participant-row-7" });
+    const sending = call.sendChat(chatDoc("Hello from Rocicorp"));
+
+    expect(call.chat[0]).toMatchObject({ participantId: "participant-row-7", pending: true });
+    await sending;
   });
 
   it("tracks reconnection and audio playback", async () => {

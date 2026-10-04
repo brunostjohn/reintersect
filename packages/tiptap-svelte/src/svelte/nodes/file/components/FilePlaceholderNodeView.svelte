@@ -2,7 +2,6 @@
   import type { NodeViewProps } from "@tiptap/core";
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
   import {
     countPdfPages,
     filePreviewKind,
@@ -10,6 +9,7 @@
     textPreviewPrefix,
   } from "@reintersect/ui/file-preview";
   import { FileTypeIcon } from "@reintersect/ui/file-type-icon";
+  import { cn } from "@reintersect/ui/utils";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect, Exit, Option } from "effect";
   import { DEV } from "esm-env";

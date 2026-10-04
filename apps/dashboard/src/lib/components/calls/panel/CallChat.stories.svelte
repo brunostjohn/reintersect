@@ -1,8 +1,11 @@
 <script module lang="ts">
   import type { CallChatMessage } from "$lib/components/calls/types";
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
   import { STORY_CHAT, STORY_NOW, storyChatBody } from "$lib/components/calls/stories/fixtures";
   import { STORY_DO_ITS } from "$lib/components/calls/stories/liveFixtures";
+  import CircleWritableStoryFrame from "$lib/components/connect/CircleWritableStoryFrame.svelte";
   import CallChat from "./CallChat.svelte";
   import CallChatPlayground from "./CallChatPlayground.svelte";
 
@@ -213,6 +216,30 @@
 </Story>
 
 <Story asChild name="Disconnected"><CallChatPlayground messages={THREAD} disabled /></Story>
+
+<Story
+  asChild
+  name="Read-only connected copy"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findAllByRole("article")).not.toHaveLength(0);
+    await expect(
+      canvas.queryByRole("button", { name: m.common_actions_insert_emoji() }),
+    ).toBeNull();
+    await expect(canvasElement.querySelector("[contenteditable=true]")).toBeNull();
+  }}
+>
+  <CircleWritableStoryFrame writable={false}>
+    <CallChatPlayground messages={THREAD} />
+  </CircleWritableStoryFrame>
+</Story>
+
+<Story asChild name="Read-only connected copy, empty">
+  <CircleWritableStoryFrame writable={false}>
+    <CallChatPlayground messages={[]} />
+  </CircleWritableStoryFrame>
+</Story>
 
 <Story asChild name="Quote no longer matches">
   <CallChatPlayground

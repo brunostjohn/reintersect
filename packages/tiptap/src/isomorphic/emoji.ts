@@ -1,54 +1,79 @@
-import type { EmojiItem, EmojiStorage } from "@tiptap/extension-emoji";
-import { Emoji as BaseEmoji, emojis } from "@tiptap/extension-emoji";
-import { Array, HashMap, Option, pipe } from "effect";
+import { Array, HashMap, Option, Predicate, pipe } from "effect";
+import {
+  STANDARD_EMOJI_FALLBACK_IMAGE_BASE,
+  StandardEmojiCatalog,
+} from "#isomorphic/standardEmojis.generated.ts";
 
-const storageByEmojiSet = new WeakMap<readonly EmojiItem[], EmojiStorage>();
-const namesByEmojiSet = new WeakMap<readonly EmojiItem[], HashMap.HashMap<string, string>>();
-const charactersByEmojiSet = new WeakMap<readonly EmojiItem[], HashMap.HashMap<string, string>>();
+export interface EmojiNodePresentation {
+  readonly name: string;
+  readonly character: string;
+  readonly version: number;
+  readonly fallbackImage: string | undefined;
+}
 
-export const Emoji = BaseEmoji.extend({
-  addStorage() {
-    const emojiSet = this.options.emojis as readonly EmojiItem[];
-    const cached = storageByEmojiSet.get(emojiSet);
-    if (cached) return cached;
+interface LazyValue<A> {
+  value?: A;
+}
 
-    const storage = this.parent?.() as EmojiStorage;
-    storageByEmojiSet.set(emojiSet, storage);
-    return storage;
-  },
-});
+const lazily = <A>(build: () => A) => {
+  const cache: LazyValue<A> = {};
 
-const standardEmojiNames = () => {
-  const cached = namesByEmojiSet.get(emojis);
-  if (cached) return cached;
-
-  const shortcodeEntries = Array.flatMap(emojis, ({ name, shortcodes }) =>
-    Array.map(shortcodes, (shortcode) => [shortcode.toLowerCase(), name] as const),
-  );
-  const nameEntries = Array.map(emojis, ({ name }) => [name.toLowerCase(), name] as const);
-  const built = HashMap.fromIterable([...shortcodeEntries, ...nameEntries]);
-  namesByEmojiSet.set(emojis, built);
-  return built;
+  return () => (cache.value ??= build());
 };
 
-const standardEmojiCharacters = () => {
-  const cached = charactersByEmojiSet.get(emojis);
-  if (cached) return cached;
-
-  const withCharacter = Array.filterMap(emojis, ({ emoji, name, shortcodes }) =>
-    Option.map(Option.fromNullable(emoji), (character) => ({ character, name, shortcodes })),
+const standardEmojiNames = lazily(() => {
+  const shortcodeEntries = Array.flatMap(StandardEmojiCatalog, ([name, , shortcodes]) =>
+    Array.map(shortcodes, (shortcode) => [shortcode.toLowerCase(), name] as const),
   );
-  const shortcodeEntries = Array.flatMap(withCharacter, ({ character, shortcodes }) =>
+  const nameEntries = Array.map(
+    StandardEmojiCatalog,
+    ([name]) => [name.toLowerCase(), name] as const,
+  );
+
+  return HashMap.fromIterable([...shortcodeEntries, ...nameEntries]);
+});
+
+const standardEmojiCharacters = lazily(() => {
+  const shortcodeEntries = Array.flatMap(StandardEmojiCatalog, ([, character, shortcodes]) =>
     Array.map(shortcodes, (shortcode) => [shortcode.toLowerCase(), character] as const),
   );
   const nameEntries = Array.map(
-    withCharacter,
-    ({ character, name }) => [name.toLowerCase(), character] as const,
+    StandardEmojiCatalog,
+    ([name, character]) => [name.toLowerCase(), character] as const,
   );
-  const built = HashMap.fromIterable([...shortcodeEntries, ...nameEntries]);
-  charactersByEmojiSet.set(emojis, built);
-  return built;
-};
+
+  return HashMap.fromIterable([...shortcodeEntries, ...nameEntries]);
+});
+
+const emojiNodePresentations = lazily(() =>
+  pipe(
+    StandardEmojiCatalog,
+    Array.flatMap(([name, character, shortcodes, version, fallbackImage]) => {
+      const presentation: EmojiNodePresentation = {
+        name,
+        character,
+        version,
+        fallbackImage:
+          fallbackImage === null
+            ? undefined
+            : `${STANDARD_EMOJI_FALLBACK_IMAGE_BASE}${fallbackImage}.png`,
+      };
+
+      return Array.map([name, ...shortcodes], (key) => [key, presentation] as const);
+    }),
+    Array.reverse,
+    HashMap.fromIterable,
+  ),
+);
+
+const emojiVersionSamples = lazily(() =>
+  pipe(
+    StandardEmojiCatalog,
+    Array.map(([, character, , version]) => [version, character] as const),
+    Array.reverse,
+    HashMap.fromIterable,
+  ),
+);
 
 const shortcodeCandidates = (name: string) => {
   const lowered = name.toLowerCase();
@@ -75,3 +100,14 @@ export const standardEmojiCharacter = (name: string) => {
     Array.findFirst((candidate) => HashMap.get(characters, candidate)),
   );
 };
+
+export const emojiNodePresentation = (name: unknown) =>
+  pipe(
+    Option.liftPredicate(name, Predicate.isString),
+    Option.flatMap((key) => HashMap.get(emojiNodePresentations(), key)),
+  );
+
+export const emojiNodeCharacter = (name: unknown) =>
+  Option.map(emojiNodePresentation(name), ({ character }) => character);
+
+export const emojiVersionSample = (version: number) => HashMap.get(emojiVersionSamples(), version);

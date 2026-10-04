@@ -12,6 +12,7 @@
   import ModelSelector from "$lib/components/agents/composer/ModelSelector.svelte";
   import NoModelProvider from "$lib/components/agents/composer/NoModelProvider.svelte";
   import { useModelProviderGate } from "$lib/components/agents/hooks";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { useAgentHarnessesFlag } from "$lib/hooks/useAgentHarnessesFlag.svelte";
   import { useExecutePost } from "$lib/hooks/useExecutePost.svelte";
   import { useAgentNoun } from "$lib/preferences";
@@ -31,6 +32,7 @@
   const agentNoun = useAgentNoun();
   const executePost = useExecutePost();
   const agentHarnessesFlag = useAgentHarnessesFlag();
+  const circleWritable = useCircleWritable();
 
   let submitting = $state(false);
   let chosenAgent = $state<ConversationType>("reintersect");
@@ -63,7 +65,7 @@
   };
 
   const handleExecute = async () => {
-    if (submitting || model === undefined || gate.blocked) return;
+    if (submitting || model === undefined || gate.blocked || !circleWritable.current) return;
 
     submitting = true;
     const note = getDocStatus(tiptap.editor.state.doc).ready
@@ -95,7 +97,7 @@
   };
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open={() => open && circleWritable.current, (next) => (open = next)}>
   <Dialog.Content
     hideClose
     class="w-[min(calc(100vw-2rem),40rem)] max-w-none gap-4 p-5 sm:rounded-xl"

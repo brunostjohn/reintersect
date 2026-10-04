@@ -1,7 +1,7 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
+import type { ExtensionConfig, JSONContent } from "@tiptap/core";
 import { htmlToPlainText } from "@reintersect/tiptap/isomorphic";
-import { type ExtensionConfig, generateHTML, type JSONContent } from "@tiptap/core";
-import { getSvelteExtensions } from "#svelte/editor/extensions.ts";
+import { renderContentHTML } from "#svelte/staticRenderer/staticRenderCache.ts";
 
 /**
  * `htmlToPlainText` strips tags without substituting anything, which joins adjacent blocks —
@@ -15,17 +15,7 @@ export const contentToPlainText = (
   type: TiptapContentType,
   options?: ExtensionConfig,
 ) => {
-  const html = generateHTML(
-    content,
-    getSvelteExtensions({
-      type,
-      contexts: new Map(),
-      config: {
-        editable: false,
-        ...options,
-      },
-    }),
-  );
+  const html = renderContentHTML({ content, type, config: { editable: false, ...options } });
 
   return htmlToPlainText(html.replace(BLOCK_BOUNDARY, "$& "))
     .replace(/\s{2,}/gu, " ")

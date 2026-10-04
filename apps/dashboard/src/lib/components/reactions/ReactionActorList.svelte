@@ -47,10 +47,14 @@
         actorId={actor.actorId}
         memberId={actor.memberId}
         user={actor.user ?? null}
+        external={actor.external}
         class={isPhone.current ? "size-9" : "size-4"}
       />
       <p class={isPhone.current ? "text-base" : "text-sm"}>
         {profileName(actor)}
+        {#if actor.external?.subtitle}
+          <span class="text-muted-foreground">· {actor.external.subtitle}</span>
+        {/if}
         {#if note}
           <span class="text-muted-foreground">{note}</span>
         {/if}

@@ -97,6 +97,7 @@ const baseChannel = (id: string, overrides: Partial<CircleDraftChannel>): Circle
   recentMessageCount: null,
   activeDaysInWindow: null,
   activityProbedAt: LARGE_WORKSPACE_NOW,
+  sharedWithTeamIds: [],
   ...overrides,
 });
 

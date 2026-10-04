@@ -4,6 +4,7 @@ import { ACTOR_IDENTITY_SELECT, PrismaService, teamAccessibleBy } from "@reinter
 import { Array, Effect, Option, Schema } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { promptContextValue } from "#ai/prompts/index";
+import { connectSharedReplyWhere } from "#services/connectedCircles";
 import { EXECUTE_BRIEF_MAX_REPLIES } from "./budget";
 import { actorLabel, briefText, composeBrief, personLabel } from "./text";
 
@@ -22,6 +23,7 @@ export interface LoadPostBriefOptions {
   readonly focusReplyId?: ExecuteSystemEventData["focusReplyId"];
   readonly note?: ExecuteSystemEventData["note"];
   readonly requesterMemberId: string | null;
+  readonly sharedRepliesOnly?: boolean;
 }
 
 const userName = { select: { user: { select: { firstName: true, lastName: true } } } } as const;
@@ -41,6 +43,7 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
   focusReplyId,
   note,
   requesterMemberId,
+  sharedRepliesOnly = false,
 }: LoadPostBriefOptions) {
   const db = yield* PrismaService;
 
@@ -88,9 +91,13 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
   });
 
   const asOfReplies = { postId: post.id, createdAt: { lte: asOf } };
+  const listedReplies = {
+    ...asOfReplies,
+    ...(sharedRepliesOnly ? connectSharedReplyWhere(Option.fromNullable(focusReplyId)) : {}),
+  };
   const [replyRows, focusRow, total, decision, requester] = yield* Effect.all([
     db.teamMessageBoardPostComment.findMany({
-      where: asOfReplies,
+      where: listedReplies,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: EXECUTE_BRIEF_MAX_REPLIES + 1,
       select: replySelect,
@@ -100,7 +107,7 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
         .findFirst({ where: { ...asOfReplies, id: replyId }, select: replySelect })
         .pipe(Effect.map(Option.fromNullable)),
     ).pipe(Effect.map(Option.flatten)),
-    db.teamMessageBoardPostComment.count({ where: asOfReplies }),
+    db.teamMessageBoardPostComment.count({ where: listedReplies }),
     Effect.transposeMapOption(Option.fromNullable(post.currentDecisionId), () =>
       db.teamMessageBoardPostDecision
         .findFirst({

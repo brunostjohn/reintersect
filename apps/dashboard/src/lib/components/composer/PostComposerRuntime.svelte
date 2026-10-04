@@ -15,11 +15,15 @@
   import SimilarConversations from "$lib/components/composer/SimilarConversations.svelte";
   import { createSimilarConversationsSearch } from "$lib/components/composer/similarConversationsSearch.svelte";
   import { usePostComposerSession } from "$lib/components/composer/usePostComposerSession.svelte";
+  import ConnectPostMentionNotice from "$lib/components/connect/ConnectPostMentionNotice.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { connectComposerLive } from "$lib/components/connect/connectComposer";
   import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import {
     provideReintersectMention,
     sealMentionPinnedItems,
+    useReintersectMentioned,
   } from "$lib/mentions/reintersectMention.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -46,7 +50,15 @@
     onEscapeStart: () => frameRef?.focusCircleSelector(),
     onEscapeEnd: () => contentEditor.focus("start"),
   });
-  provideReintersectMention({ surface: "conversation" });
+  provideReintersectMention({
+    surface: "conversation",
+    hidden: () =>
+      connectComposerLive({
+        external: selectedCircle?.external === true,
+        complete: selectedConnection.complete,
+        live: selectedConnection.identity?.live,
+      }),
+  });
   const contentEditor = createTiptap({
     type: "posts",
     placeholder: "/ for commands",
@@ -54,6 +66,7 @@
     onEscapeStart: () => titleEditor.focus("end"),
   });
   sealMentionPinnedItems();
+  const agentMentioned = useReintersectMentioned(contentEditor);
   // svelte-ignore state_referenced_locally
   const persistence = createComposerPersistence({
     source,
@@ -66,6 +79,7 @@
   const selectedCircle = $derived(
     circles.find(({ team }) => team?.id === persistence.teamId)?.team,
   );
+  const selectedConnection = useCircleConnection(() => selectedCircle?.id);
   const similarConversations = createSimilarConversationsSearch({
     title: titleEditor,
     content: contentEditor,
@@ -137,6 +151,8 @@
       {...testIdProps("composerHints")}
       class="flex max-h-[calc((100dvh-3.5rem)/3)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [&:not(:has(>*))]:hidden"
     >
+      <ConnectPostMentionNotice teamId={selectedCircle?.id} mentioned={agentMentioned.current} />
+
       <BeforePostStrip
         targetCircleId={selectedCircle?.id}
         settled={beforePost.settled}

@@ -13,6 +13,11 @@ export interface CallIntentInputs {
 
 export interface CallRequest {
   skipPreview: boolean;
+  source?: CallEntrySource;
+}
+
+interface CallEnterOptions extends CallRequest {
+  callId: string;
 }
 
 export class CallIntentState {
@@ -29,7 +34,9 @@ export class CallIntentState {
     });
   }
 
-  readonly #joinTarget = $derived.by(() => this.#calls.liveCall ?? this.#calls.joinableScheduled);
+  readonly #joinTarget = $derived.by(
+    () => this.#calls.liveCall ?? this.#calls.liveMirror ?? this.#calls.joinableScheduled,
+  );
 
   readonly #label = $derived.by(() => {
     if (this.#joinTarget === undefined) return m.calls_action_start();
@@ -54,7 +61,7 @@ export class CallIntentState {
   }
 
   get live() {
-    return this.#calls.liveCall !== undefined;
+    return this.#calls.liveCall !== undefined || this.#calls.liveMirror !== undefined;
   }
 
   get label() {
@@ -81,29 +88,29 @@ export class CallIntentState {
     try {
       const callId = this.#joinTarget?.id ?? (await this.#calls.startInstant());
 
-      if (callId !== undefined) await this.#enter(callId, skipPreview);
+      if (callId !== undefined) await this.#enter({ callId, skipPreview });
     } finally {
       this.#pending = false;
     }
   };
 
-  join = async (callId: string, { skipPreview }: CallRequest) => {
+  join = async (callId: string, { skipPreview, source }: CallRequest) => {
     if (this.#pending) return;
 
     this.#pending = true;
 
     try {
-      await this.#enter(callId, skipPreview);
+      await this.#enter({ callId, skipPreview, source });
     } finally {
       this.#pending = false;
     }
   };
 
-  #enter = (callId: string, skipPreview: boolean) => {
-    const { teamSlug, postId, source } = this.#inputs();
+  #enter = ({ callId, skipPreview, source }: CallEnterOptions) => {
+    const { teamSlug, postId, source: inputSource } = this.#inputs();
 
     return goto(callPath({ teamSlug, postId, callId }), {
-      state: { callEntry: { skipPreview, source } },
+      state: { callEntry: { skipPreview, source: source ?? inputSource } },
     });
   };
 }

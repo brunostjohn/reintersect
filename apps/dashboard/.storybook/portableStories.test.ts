@@ -1,7 +1,6 @@
-import { composeStories, type composeStory } from "@storybook/sveltekit";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as agentLabel from "$lib/components/agents/composer/AgentLabel.stories.svelte";
 import * as agentMenu from "$lib/components/agents/composer/AgentMenu.stories.svelte";
 import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
@@ -34,7 +33,6 @@ import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalK
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
 import * as agentErrorCard from "$lib/components/agents/parts/AgentErrorCard.stories.svelte";
 import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.stories.svelte";
-import * as queueRunning from "$lib/components/agents/queue/QueueRunning.stories.svelte";
 import * as agentKindChip from "$lib/components/agents/rows/AgentKindChip.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
@@ -75,6 +73,21 @@ import * as participantTile from "$lib/components/calls/stage/ParticipantTile.st
 import * as callPipView from "$lib/components/calls/stage/pip/CallPipView.stories.svelte";
 import * as statusStrip from "$lib/components/calls/stage/StatusStrip.stories.svelte";
 import * as stepOutPicker from "$lib/components/calls/stage/StepOutPicker.stories.svelte";
+import * as agentMemoryScopeNote from "$lib/components/connect/AgentMemoryScopeNote.stories.svelte";
+import * as connectDialog from "$lib/components/connect/ConnectDialog.stories.svelte";
+import * as connectedChip from "$lib/components/connect/ConnectedChip.stories.svelte";
+import * as connectedReadOnlyBanner from "$lib/components/connect/ConnectedReadOnlyBanner.stories.svelte";
+import * as connectedWelcomeBanner from "$lib/components/connect/ConnectedWelcomeBanner.stories.svelte";
+import * as connectionsPage from "$lib/components/connect/ConnectionsPage.stories.svelte";
+import * as connectReconnectBanner from "$lib/components/connect/ConnectReconnectBanner.stories.svelte";
+import * as disconnectDialog from "$lib/components/connect/DisconnectDialog.stories.svelte";
+import * as internalReplyMarker from "$lib/components/connect/InternalReplyMarker.stories.svelte";
+import * as channelPicker from "$lib/components/connect/join/ChannelPicker.stories.svelte";
+import * as channelPickerDone from "$lib/components/connect/join/ChannelPickerDone.stories.svelte";
+import * as reintersectJoin from "$lib/components/connect/join/ReintersectJoin.stories.svelte";
+import * as peerRow from "$lib/components/connect/PeerRow.stories.svelte";
+import * as readOnlyLinkSection from "$lib/components/connect/ReadOnlyLinkSection.stories.svelte";
+import * as conversionStart from "$lib/components/connect/viewer/ConversionStart.stories.svelte";
 import * as identity from "$lib/components/identity/Identity.stories.svelte";
 import * as notificationItem from "$lib/components/notifications/NotificationItem.stories.svelte";
 import * as onboardingFlows from "$lib/components/onboarding/story/OnboardingFlow.stories.svelte";
@@ -95,6 +108,8 @@ import * as slackArchiveEntry from "$lib/components/slackArchive/SlackArchiveEnt
 import * as slackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.stories.svelte";
 import * as slackOriginLine from "$lib/components/slackArchive/SlackOriginLine.stories.svelte";
 import * as announcePanel from "$lib/components/slackImport/announce/AnnouncePanel.stories.svelte";
+import * as partnerInvites from "$lib/components/slackImport/announce/PartnerInvites.stories.svelte";
+import * as circlesCreationFailed from "$lib/components/slackImport/circles/CirclesCreationFailed.stories.svelte";
 import * as circlesPanel from "$lib/components/slackImport/circles/CirclesPanel.stories.svelte";
 import * as circlesWorkbench from "$lib/components/slackImport/circles/CirclesWorkbench.stories.svelte";
 import * as connectPanel from "$lib/components/slackImport/connect/ConnectPanel.stories.svelte";
@@ -108,6 +123,9 @@ import * as homeCardDone from "$lib/components/slackImport/home/HomeCardDone.sto
 import * as homeCardFailed from "$lib/components/slackImport/home/HomeCardFailed.stories.svelte";
 import * as homeCardProgress from "$lib/components/slackImport/home/HomeCardProgress.stories.svelte";
 import * as slackImportHomeCard from "$lib/components/slackImport/home/SlackImportHomeCard.stories.svelte";
+import * as partnerChannelRow from "$lib/components/slackImport/partners/PartnerChannelRow.stories.svelte";
+import * as partnerLogo from "$lib/components/slackImport/partners/PartnerLogo.stories.svelte";
+import * as partnersPanel from "$lib/components/slackImport/partners/PartnersPanel.stories.svelte";
 import * as peoplePanel from "$lib/components/slackImport/people/PeoplePanel.stories.svelte";
 import * as peopleToolbar from "$lib/components/slackImport/people/PeopleToolbar.stories.svelte";
 import * as personRow from "$lib/components/slackImport/people/PersonRow.stories.svelte";
@@ -142,13 +160,15 @@ import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.s
 import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
 import * as appConversationNotice from "$lib/components/teams/postView/AppConversationNotice.stories.svelte";
 import * as agentRunCard from "$lib/components/teams/postView/agentRuns/AgentRunCard.stories.svelte";
+import * as createNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.stories.svelte";
 import * as deleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.stories.svelte";
 import * as executeConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.stories.svelte";
+import * as newReplyChip from "$lib/components/teams/postView/NewReplyChip.stories.svelte";
 import * as postVideoMoments from "$lib/components/teams/postView/PostVideoMomentsPlayground.stories.svelte";
 import * as replyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.stories.svelte";
+import * as replyMeta from "$lib/components/teams/postView/ReplyMeta.stories.svelte";
 import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
 import * as avatarWrapper from "$lib/components/ui/AvatarWrapper.stories.svelte";
-import * as orgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.stories.svelte";
 import * as rowAvatar from "$lib/components/ui/RowAvatar.stories.svelte";
 import * as appStreamLogoGrid from "$lib/components/ui/settings/parts/circle/apps/AppStreamLogoGrid.stories.svelte";
 import * as appStreamLogoPicker from "$lib/components/ui/settings/parts/circle/apps/AppStreamLogoPicker.stories.svelte";
@@ -158,52 +178,8 @@ import * as createAppStreamDialog from "$lib/components/ui/settings/parts/circle
 import * as editAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/EditAppStreamDialog.stories.svelte";
 import * as userRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.stories.svelte";
 import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
-
-vi.mock("$app/navigation", () => ({
-  afterNavigate: vi.fn(),
-  beforeNavigate: vi.fn(),
-  goto: vi.fn(),
-  invalidateAll: vi.fn(),
-  preloadCode: vi.fn(),
-}));
-vi.mock("$app/paths", () => ({ base: "", resolve: (path: string) => path }));
-vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
-vi.mock("$lib/components/Head.svelte", () => ({ default: () => undefined }));
-vi.mock("$lib/components/UpdatePlease.svelte", () => ({ default: () => undefined }));
-vi.mock("$lib/posthog", () => ({
-  posthog: {
-    _isIdentified: () => false,
-    getFeatureFlagResult: () => undefined,
-    onFeatureFlags: () => () => undefined,
-    capture: () => undefined,
-  },
-}));
-
-const { networkRequest, storyFetch } = vi.hoisted(() => {
-  const fetchRequest = vi.fn((url: string) =>
-    Promise.reject(new Error(`Unexpected story network request to ${url}`)),
-  );
-  const fileRequest = (input: RequestInfo | URL) => {
-    const url = input instanceof Request ? input.url : String(input);
-
-    return /\/file-preview\/fixtures\/|\/asset\/(file|image)\//.test(url)
-      ? Promise.reject(new Error("Story file preview request"))
-      : fetchRequest(url);
-  };
-  vi.stubGlobal("fetch", fileRequest);
-  Element.prototype.scrollTo = () => undefined;
-  Element.prototype.animate = () => ({ cancel: () => undefined }) as never;
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-
-  return { networkRequest: fetchRequest, storyFetch: fileRequest };
-});
+import * as externalCollapsible from "$lib/components/ui/sidebar/teams/ExternalCollapsible.stories.svelte";
+import { composeModules } from "./portableStoriesHelpers";
 
 const modules = {
   conversationTopbar,
@@ -228,7 +204,6 @@ const modules = {
   subagentStep,
   subagentGroupActivity,
   backgroundCommandStep,
-  queueRunning,
   mdxVideo,
   mdxVideoMoment,
   agentCallLinks,
@@ -325,7 +300,6 @@ const modules = {
   callStage,
   callPipView,
   avatarWrapper,
-  orgAvatarWrapper,
   rowAvatar,
   archiveDaySeparator,
   archiveFeed,
@@ -338,6 +312,11 @@ const modules = {
   jumpToDate,
   slackOriginLine,
   announcePanel,
+  partnerInvites,
+  partnersPanel,
+  partnerChannelRow,
+  partnerLogo,
+  circlesCreationFailed,
   circlesPanel,
   circlesWorkbench,
   connectPanel,
@@ -362,23 +341,31 @@ const modules = {
   slackArchiveHeaderEntry,
   slackImportFlows,
   onboardingFlows,
-} as unknown as Record<string, Parameters<typeof composeStories>[0]>;
+  connectionsPage,
+  connectDialog,
+  disconnectDialog,
+  peerRow,
+  readOnlyLinkSection,
+  connectedChip,
+  connectedReadOnlyBanner,
+  connectedWelcomeBanner,
+  connectReconnectBanner,
+  agentMemoryScopeNote,
+  internalReplyMarker,
+  createNewPostReplyActions,
+  replyMeta,
+  newReplyChip,
+  externalCollapsible,
+  reintersectJoin,
+  channelPicker,
+  channelPickerDone,
+  conversionStart,
+};
 
-const composed = Object.fromEntries(
-  Object.entries(modules).map(([name, stories]) => [name, composeStories(stories)]),
-) as Record<string, Record<string, ReturnType<typeof composeStory>>>;
+const composed = composeModules(modules);
 const cases = Object.entries(composed).flatMap(([group, stories]) =>
   Object.entries(stories).map(([name, story]) => ({ name: `${group}/${name}`, story })),
 );
-
-beforeEach(() => {
-  vi.stubGlobal("fetch", storyFetch);
-});
-
-afterEach(() => {
-  cleanup();
-  expect(networkRequest).not.toHaveBeenCalled();
-});
 
 describe("portable Svelte CSF stories", () => {
   it("extracts at least one story from every fixture module", () => {
@@ -497,46 +484,6 @@ describe("portable Svelte CSF stories", () => {
     if (row) await fireEvent.click(row);
 
     expect(await screen.findByRole("button", { name: "Open subagent: Subagent" })).not.toBeNull();
-  });
-
-  it("lists twelve running subagents oldest first and drops the section when nothing runs", async () => {
-    const twelve = composed.queueRunning.TwelveRunning;
-    const { container } = render(twelve.Component, { props: twelve.props });
-    await tick();
-
-    const rows = container.querySelectorAll("[data-running-task]");
-
-    expect(screen.getByRole("button", { name: "12 Running" })).not.toBeNull();
-    expect(rows).toHaveLength(12);
-    expect(rows[0]?.textContent).toContain("Map the command rows");
-    cleanup();
-
-    const idle = composed.queueRunning.NothingRunning;
-    const view = render(idle.Component, { props: idle.props });
-    await tick();
-
-    expect(view.container.querySelector("[data-running-task]")).toBeNull();
-    expect(view.container.textContent).not.toContain("Running");
-  });
-
-  it("makes a running row clickable only when navigation offers its action", async () => {
-    const withNavigation = composed.queueRunning.WithNavigation;
-    render(withNavigation.Component, { props: withNavigation.props });
-    await tick();
-
-    expect(
-      screen.getByRole("button", { name: "Open subagent: Map the command rows" }),
-    ).not.toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Show output: Start the dev server" }),
-    ).not.toBeNull();
-    cleanup();
-
-    const withoutNavigation = composed.queueRunning.WithoutNavigation;
-    render(withoutNavigation.Component, { props: withoutNavigation.props });
-    await tick();
-
-    expect(screen.queryByRole("button", { name: /^Open subagent: / })).toBeNull();
   });
 
   it("offers a fresh session only to a member who can write", async () => {

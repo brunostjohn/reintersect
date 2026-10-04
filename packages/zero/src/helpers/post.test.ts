@@ -40,6 +40,64 @@ describe("postReactions", () => {
     ),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "relates an external reactor's actor with the workspace it came from",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const connection = yield* db.teamConnection.create({ data: { status: "active" } });
+        const slackPeer = yield* db.teamConnectionPeer.create({
+          data: {
+            connectionId: connection.id,
+            kind: "slack",
+            role: "peer",
+            status: "active",
+            displayName: "Acme",
+          },
+        });
+        const reactor = yield* db.actor.create({
+          data: {
+            kind: "external",
+            sourcePeerId: slackPeer.id,
+            externalUserId: "U0ACME01",
+            displayName: "Jordan Lee",
+            externalWorkspaceName: "Acme",
+            avatarUrl: "https://avatars.example.com/jordan.png",
+          },
+        });
+        const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+          where: { teamId: ALL_HANDS_TEAM_ID },
+          select: { id: true },
+        });
+        const reaction = yield* db.teamMessageBoardPostReaction.create({
+          data: { id: createId(), postId: post.id, actorId: reactor.id, emoji: "🎉" },
+        });
+
+        const result = yield* runZQL(
+          builder.teamMessageBoardPost
+            .where("id", "=", post.id)
+            .related("reactions", postReactions)
+            .one(),
+        );
+
+        expect(result?.reactions.find(({ id }) => id === reaction.id)).toMatchObject({
+          createdByTeamMemberId: null,
+          actor: {
+            id: reactor.id,
+            kind: "external",
+            displayName: "Jordan Lee",
+            externalWorkspaceName: "Acme",
+            avatarUrl: "https://avatars.example.com/jordan.png",
+            sourcePeer: { kind: "slack", displayName: "Acme" },
+          },
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
 });
 
 describe("topCommenters", () => {

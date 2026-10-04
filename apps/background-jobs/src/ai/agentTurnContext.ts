@@ -329,8 +329,6 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
       { concurrency: "unbounded" },
     );
 
-  const memoryExtrasAvailable = memoryAvailable && extrasEnabled;
-
   const [
     environmentPolicy,
     executionBrief,
@@ -366,6 +364,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     ],
     { concurrency: "unbounded" },
   );
+  const memoryExtrasAvailable = memoryAvailable && extrasEnabled && !memory.connectedCircle;
   const recentActivityContext = privateConversation ? `\n\n${RECENT_ACTIVITY_SECTION}` : "";
   const memoryContext = memoryAvailable
     ? memorySuffix({

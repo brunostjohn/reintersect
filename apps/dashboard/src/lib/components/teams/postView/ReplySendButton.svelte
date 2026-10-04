@@ -37,8 +37,10 @@
       </Button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content class="flex gap-2">
-    <p>{resolveOnSend ? m.circles_reply_send_and_resolve() : m.common_actions_send()}</p>
-    <Shortcut meta={!sendsOnEnter} enter />
-  </Tooltip.Content>
+  <Tooltip.Portal>
+    <Tooltip.Content class="flex gap-2" collisionPadding={8}>
+      <p>{resolveOnSend ? m.circles_reply_send_and_resolve() : m.common_actions_send()}</p>
+      <Shortcut meta={!sendsOnEnter} enter />
+    </Tooltip.Content>
+  </Tooltip.Portal>
 </Tooltip.Root>

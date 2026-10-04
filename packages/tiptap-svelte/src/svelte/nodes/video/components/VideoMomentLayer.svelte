@@ -11,7 +11,6 @@
 
 <script lang="ts">
   import type {
-    VideoMarker,
     VideoReactionEmoji,
     VideoReactionSource,
     VideoReactionToggle,
@@ -19,8 +18,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { VideoMomentActions } from "#svelte/nodes/video/momentActions.ts";
   import type { VideoPlayerController } from "#svelte/nodes/video/playerController.svelte.ts";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { ReactionKeyFromString } from "@reintersect/effect/schema";
+  import { ReactionKeyFromString } from "@reintersect/effect/schema/reactionKey";
   import { videoMomentBucketMs } from "@reintersect/effect/schema/videoMoments";
   import { videoMomentLabel } from "@reintersect/tiptap/isomorphic";
   import {
@@ -28,17 +26,15 @@
     VideoReactionBursts,
     VideoReactionMarkers,
   } from "@reintersect/ui/video-player";
-  import { queries } from "@reintersect/zero";
-  import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
   import { Match, Option, Schema } from "effect";
   import { useOptionalCustomEmojiAdapter } from "#svelte/nodes/customEmoji/adapter.ts";
-  import { useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
+  import { NO_VIDEO_DATA, useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
 
   interface Props {
     fileUploadId: string;
     title: string;
     controller: VideoPlayerController;
-    actions: VideoMomentActions;
+    actions?: VideoMomentActions;
     phone: boolean;
     children: Snippet<[VideoMomentSlots]>;
   }
@@ -49,30 +45,15 @@
   const PREVIEW_TIME_ATTRIBUTE = "mediapreviewtime";
   const UNAVAILABLE_EMOJI: VideoReactionEmoji = { kind: "unicode", value: ":?:" };
 
-  const z = useZero();
   const adapter = useVideoAdapter();
   const customEmoji = useOptionalCustomEmojiAdapter();
-  const reactions = useZeroQuery(() =>
-    queries.videoMomentReactions.byFileUploadId({ fileUploadId }),
-  );
+  const reactions = adapter?.useMomentReactions?.(() => ({ fileUploadId })) ?? NO_VIDEO_DATA;
 
   let previewTimeMs = $state<number | null>(null);
   let scrubberElement = $state.raw<HTMLElement | null>(null);
   let bursts = $state<VideoReactionBursts | undefined>();
 
-  const memberId = $derived(z.context?.memberId);
-  const markers = $derived(
-    reactions.current.map(
-      (row): VideoMarker => ({
-        id: row.id,
-        emoji: row.emoji,
-        timeMs: row.timeMs,
-        actorName: userDisplayName(row.member?.user, "") || undefined,
-        actorImage: adapter?.imageResolver(row.member?.user?.image) ?? null,
-        own: row.memberId === memberId,
-      }),
-    ),
-  );
+  const markers = $derived(reactions.current ?? []);
   const playheadBucketMs = $derived(videoMomentBucketMs(controller.currentTimeMs));
   const ownAtPlayhead = $derived(
     markers.filter((marker) => marker.own && marker.timeMs === playheadBucketMs),
@@ -125,7 +106,7 @@
   };
 
   const replyAt = () => {
-    actions.replyAt(
+    actions?.replyAt(
       {
         assetId: fileUploadId,
         timeMs: Math.round(controller.currentTimeMs),
@@ -139,21 +120,21 @@
     const existing = ownAtPlayhead.find((marker) => marker.emoji === emoji);
 
     if (existing) {
-      actions.unreact({ id: existing.id, fileUploadId, emoji: existing.emoji, source });
+      actions?.unreact({ id: existing.id, fileUploadId, emoji: existing.emoji, source });
       return;
     }
 
-    actions.react({ fileUploadId, emoji, timeMs: Math.round(controller.currentTimeMs), source });
+    actions?.react({ fileUploadId, emoji, timeMs: Math.round(controller.currentTimeMs), source });
     bursts?.fire(resolveEmoji(emoji));
   };
 
   const toggle = ({ emoji, timeMs, ownReactionId }: VideoReactionToggle) => {
     if (ownReactionId) {
-      actions.unreact({ id: ownReactionId, fileUploadId, emoji, source: "marker_panel" });
+      actions?.unreact({ id: ownReactionId, fileUploadId, emoji, source: "marker_panel" });
       return;
     }
 
-    actions.react({ fileUploadId, emoji, timeMs, source: "marker_panel" });
+    actions?.react({ fileUploadId, emoji, timeMs, source: "marker_panel" });
     bursts?.fire(resolveEmoji(emoji));
   };
 </script>
@@ -166,7 +147,7 @@
       {previewTimeMs}
       {phone}
       {resolveEmoji}
-      onToggle={toggle}
+      onToggle={actions ? toggle : undefined}
     />
   </div>
 {/snippet}
@@ -189,7 +170,7 @@
     timeMs={controller.currentTimeMs}
     onReplyAt={replyAt}
     onReact={react}
-    picker={actions.reactionPicker}
+    picker={actions?.reactionPicker}
     {scrubber}
   />
 {/snippet}
@@ -205,6 +186,6 @@
 {@render children({
   markers: markersSlot,
   frame: frameSlot,
-  overlay: paused && !phone ? overlaySlot : undefined,
-  below: paused && phone ? belowSlot : undefined,
+  overlay: actions && paused && !phone ? overlaySlot : undefined,
+  below: actions && paused && phone ? belowSlot : undefined,
 })}

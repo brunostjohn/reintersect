@@ -3,6 +3,7 @@ import { flushSync } from "svelte";
 import { toast } from "svelte-sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GUEST_POLL_MS } from "$lib/components/calls/guest/guestSession.svelte";
+import { CallApiError } from "$lib/components/calls/room/callApiCodec";
 import { GUEST_LINK_REFRESH_MS, GuestRouteController } from "./guestRoute.svelte";
 
 const { mocks, FakeRoom, FakePreview } = vi.hoisted(() => {
@@ -215,6 +216,21 @@ describe("GuestRouteController", () => {
     await controller.load();
 
     expect(controller.view).toEqual({ kind: "doorway", status: "ended" });
+    expect(controller.guest).toBeNull();
+    expect(mocks.previews[0]?.start).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("shows the dead link page when the server refuses the link as ended", async () => {
+    mocks.linkInfo.mockRejectedValue(
+      new CallApiError({ failure: { kind: "linkInvalid", reason: "ended" } }),
+    );
+
+    const { controller, cleanup } = createController();
+
+    await controller.load();
+
+    expect(controller.view).toEqual({ kind: "invalid", reason: "ended" });
     expect(controller.guest).toBeNull();
     expect(mocks.previews[0]?.start).not.toHaveBeenCalled();
     cleanup();

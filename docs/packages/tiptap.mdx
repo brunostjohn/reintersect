@@ -10,7 +10,10 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, sha
 - `@reintersect/tiptap`
 - `@reintersect/tiptap/utils`
 - `@reintersect/tiptap/isomorphic`
+- `@reintersect/tiptap/isomorphic/contentBuilders`
 - `@reintersect/tiptap/isomorphic/contentHelpers`
+- `@reintersect/tiptap/isomorphic/emoji`
+- `@reintersect/tiptap/isomorphic/emojiExtension`
 - `@reintersect/tiptap/isomorphic/validators`
 - `@reintersect/tiptap/isomorphic/projection`
 - `@reintersect/tiptap/isomorphic/codeBlock`
@@ -24,6 +27,7 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, sha
 | Entrypoint | Use for | Must not import |
 | --- | --- | --- |
 | `isomorphic` | Shared types, schemas, validators, content helpers, extension metadata. | Svelte, browser-only modules, UI packages, server-only APIs. |
+| `isomorphic/contentBuilders` | The JSON document builders (`documentNode`, `paragraphNode`, `textDocument` and the rest) without the barrel, for callers that only build documents, such as the Connect viewer. | Anything beyond `effect` and `@tiptap/core` types. |
 | `isomorphic/codeBlock` | The shared lowlight instance and code-block language metadata. | Anything UI. |
 | `lib` | `createMarkBase`/`createNodeBase` factories that platform node-view adapters build on. | Platform runtimes. |
 | `server` | Server rendering, conversion, backend helpers. | Svelte components. |
@@ -34,8 +38,10 @@ No entrypoint in this package may import Svelte, `@reintersect/ui`, `@reintersec
 
 `validateTiptapDocument` and the schemas built on it build each content type's ProseMirror schema
 on first use and keep it, so importing `isomorphic` or `isomorphic/validators` builds none. That
-keeps module evaluation cheap for pages that only decode JSON, and keeps the emoji extension's
-canvas support probe out of import time.
+keeps module evaluation cheap for pages that only decode JSON. The `isomorphic` barrel never loads
+`@tiptap/extension-emoji` or its canvas support probe: the base schemas use `ReadOnlyEmoji`, and
+the editable `Emoji` lives in the `isomorphic/emojiExtension` leaf (see
+[Standard emoji](#standard-emoji)).
 
 ## JSON content helpers
 
@@ -339,8 +345,8 @@ identifier is `post:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>` and its
 title, else "Conversation", "Decision", "Agent chat", or "Call". A call url and its recap url
 (`…/call/<callId>` and `…/call/<callId>/summary`) both parse to `call:<callId>`, and the stored url
 drops the query string, so a `?segment=` deep link is not kept in the node. The attrs round-trip through `classifyReferenceUrl`, so
-a node can never claim to be a web page while pointing at a provider item. `parseReferenceUrl(url,
-{ appOrigins })` is the paste path's one parser: a provider url first, then a conversation,
+a node can never claim to be a web page while pointing at a provider item.
+`parseReferenceUrl(url, { appOrigins })` is the paste path's one parser: a provider url first, then a conversation,
 decision, or agent chat on one of the app origins, then any other web url, and `undefined` for
 anything the classifier skips. `parseExternalReferenceUrl` stays provider-only.
 
@@ -412,6 +418,39 @@ text projections and `projectAnchorText` add nothing for it, `hasInteractiveNode
 `estimateBlockHeight` reserves `AGENT_BLOCK_BODY_HEIGHT` (72 for a run, 168 for a decision, 136 for
 a chat, and the run height when attrs do not decode) plus `AGENT_BLOCK_GAP` (12) unless the block comes first.
 
+## Standard emoji
+
+A standard emoji is an inline `emoji` node whose only attr is the upstream emoji `name`. Two
+extensions define it with the same schema:
+
+- `ReadOnlyEmoji` (`isomorphic/readOnlyEmoji.ts`, exported from `isomorphic`) is a plain Tiptap
+  node that `getBaseExtensions` uses for every content type. It parses and renders
+  `<span data-type="emoji" data-name>` whose text is the character from `emojiNodeCharacter`, or
+  `:name:` for an unknown name; `renderText` writes the same text and `renderMarkdown` writes
+  `:name:`. It imports nothing from `@tiptap/extension-emoji`.
+- `Emoji` (`@reintersect/tiptap/isomorphic/emojiExtension`) is the upstream
+  `@tiptap/extension-emoji` node with its storage cached per `emojis` array, so every editor
+  configured with the same emoji list shares one storage. The server extensions and the Svelte
+  editor's `sharedEmoji()` import it from this leaf.
+
+`StandardEmojiCatalog` (`isomorphic/standardEmojis.generated.ts`) holds every standard emoji in
+upstream order as `[name, character, shortcodes, version, fallbackImage]`, where `version` is the
+Unicode emoji version and `fallbackImage` is a file under `STANDARD_EMOJI_FALLBACK_IMAGE_BASE` (the
+64 px Apple set on jsDelivr) or `null`. Do not edit it:
+`packages/tiptap/scripts/generateReintersectDocumentValues.mjs`
+(`pnpm --filter @reintersect/tiptap generate:reintersect-document-values`) writes it from
+`@tiptap/extension-emoji`'s `emojis`, alongside the document value catalogs for `@reintersect/jsx`
+and `@reintersect/api`, and fails when a fallback image sits outside that base.
+
+`@reintersect/tiptap/isomorphic/emoji` reads the catalog through lookup maps built on first use:
+
+| Export | Returns |
+| --- | --- |
+| `emojiNodePresentation(name)` | `Option<EmojiNodePresentation>`, `{ name, character, version, fallbackImage }` for a stored node name or any shortcode (exact match; the first catalog entry wins a shared key), with `fallbackImage` as a full URL or `undefined` |
+| `emojiNodeCharacter(name)` | The presentation's `character` as an `Option` |
+| `emojiVersionSample(version)` | The first catalog character of that Unicode emoji version as an `Option`, the sample the Svelte renderers' [emoji fallbacks](/packages/tiptap-svelte#emoji-fallbacks) probe |
+| `standardEmojiName`, `standardEmojiCharacter`, `isStandardEmojiShortcode` | Case-insensitive name and shortcode lookups, described under [Custom emoji](#custom-emoji) |
+
 ## Custom emoji
 
 Custom emoji are images a workspace or circle uploads. Documents reference one with the inline
@@ -419,7 +458,7 @@ atom `customEmoji`, built by `makeCustomEmojiNode({ id, name })`, whose attrs ar
 `{ id: string; name: string }`. `CustomEmojiAttrsSchema` decodes them: `id` is non-empty and `name`
 goes through `CustomEmojiNameSchema` from `@reintersect/effect/schema/customEmoji` (trimmed,
 lowercased, 2 to 32 characters of `a-z`, `0-9`, `_`, `-`, `+`, or `.`). Document validation reports a bad
-node at its `attrs` path. Standard emoji keep the upstream `emoji` node.
+node at its `attrs` path. Standard emoji keep the `emoji` node (see [Standard emoji](#standard-emoji)).
 
 The node carries no image. `renderHTML` writes a
 `<span data-type="customEmoji" data-id data-name>` whose text is the `:name:` shortcode
@@ -431,7 +470,7 @@ comes from the emoji id at render time: the cached static HTML path can only sho
 the node, including `title` and `agentPrompt`. The public API rejects it (see the API contract),
 and the worker's `agentDocToMarkdown` writes it as `:name:`.
 
-`isStandardEmojiShortcode(name)` reports whether a name is taken by the upstream emoji set. It
+`isStandardEmojiShortcode(name)` reports whether a name is taken by `StandardEmojiCatalog`. It
 compares case-insensitively against every emoji `name` and shortcode and treats `-` and `_` as
 the same, so `star-struck` is reserved. The lookup set is built once, on the first call.
 `standardEmojiCharacter(name)` returns the Unicode character for a standard name or shortcode as an
@@ -632,6 +671,69 @@ text. The backend's `rejectInvalidTables` refuses member content that breaks a l
 [Backend](/apps/backend)), and `message_board_post_created` and
 `message_board_post_comment_created` carry `table_count`. The editor lives in
 [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte#tables).
+
+## Slack rendering
+
+`@reintersect/tiptap/server` exports `tiptapToSlack({ type, content, title?, viewUrl, mentionLabel?, resources?, glyphBaseUrl?, safeBlocks? })`, a pure synchronous renderer (in `src/server/slack/`) that turns a post or reply into a Slack `chat.postMessage` payload for Reintersect Connect. It returns `{ text, blocks, truncated, unsupportedNodes }`. Data comes in, Block Kit goes out: everything the cards show beyond the node attributes arrives in `resources` (`SlackRenderResources`), keyed like the read-only viewer's resources: `references` by `connectViewReferenceKey` (crawled `title`, `description`, `siteName`, `imageUrl`, a conversation's `settledAt`, and the optional `why`, `{ line, quote }`), `decisions` by decision id, `calls` by call id (`title`, the call card's mrkdwn `statusLine`, `url`, `summaryUrl`), `quotes` by `connectViewQuoteKey` (`authorName`, `url`, `conversationTitle`, `editedSince`) and `files` by file id (`kind`, `name`, `mimeType`, `size`, `url`, `posterUrl`, `durationMs`, `viewerUrl`). The caller is responsible for putting only what the reader may see in it; Connect builds it from the read-only viewer's rules.
+
+**Text.** A paragraph maps to `rich_text_section`, bold/italic/strike/code marks to `text.style`, link marks to `link` elements (only for an `http`, `https` or `mailto` address; any other href, which Slack would refuse in both renderings, stays plain text), bullet and ordered lists to `rich_text_list` elements with `indent` (at most three levels, deeper items flatten onto the third, and `offset` keeps ordered numbering across nested items), blockquotes and uncarded quotes to `rich_text_quote` (a quote keeps its caption, "Quoting a reply:"), code blocks to `rich_text_preformatted`, and headings to bold sections. Consecutive text between cards merges into one `rich_text` block, with neighbouring sections joined by a blank line, so prose costs blocks only where a card interrupts it. Standard emoji become `emoji` elements, custom emoji their `:name:` text, and mentions plain text from `mentionLabel` (default: `@Name` for people and `@Reintersect`, the bare title or name otherwise), never Slack `user` elements. A title renders first as a bold section; an empty document renders `(empty)`.
+
+**Cards** (`pieces.ts` classifies top-level nodes, `referenceCards.ts`, `quoteCards.ts`, `mediaCards.ts`, `pollCard.ts`, `nativeTable.ts` build them). Every card shares one anatomy: a `context` eyebrow with a glyph image (`glyphBaseUrl` plus `<name>.png`, names in `SLACK_GLYPH_NAMES`, alt text naming the source) and muted text, a `section` whose bold title is the link, and an optional `context` why-line with the `why` glyph ("Why it matters"), from `resources.references[*].why.line`. Reference blocks: Linear, GitHub and Granola show kind and identifier ("Linear issue · PLT-482") and never state; a web page shows site name and host, the crawled title, its description clipped to 200 characters (or `> quote` once the why carries a page quote) and the preview image as a `section` accessory; a live embed shows its provider and the crawled image or the YouTube or Loom thumbnail; a Reintersect conversation shows "Conversation" and "Settled \<date>"; a `decision:` reference shows "Decision · Current" with the first outcome line and an owners and date line, or "Decision · Superseded" with the title only; a `call:` reference shows "Call" and the call's status line. Call quotes and conversation quotes put the caption in the eyebrow ("Quoting *Acme weekly sync* at 12:34 · Open the summary", "Quoting *Tomás Ruiz* in \<conversation> · Edited since") over a `rich_text_quote`; the "not shared here" notice becomes one muted glyph line. A poll is static: "Poll · Choose one answer", the bold question with bulleted options, and "Voting happens in Reintersect. Reply in this thread to share your pick." The first table becomes a native `table` block (bold header cells from a header row, numeric columns right-aligned, others wrapped, cells clipped to 200 characters, an empty cell sent as one space; at most 100 rows, 20 columns and 10,000 characters, otherwise text); later tables stay `rich_text_preformatted` as below. An image with a file resource (or an `https` source and no id) is an `image` block; a file is one glyph line with its download link, type and size; a video is a "Video · 2:31" eyebrow over its linked title with the poster as accessory; a `videoMoment` is an inline timestamp link to the viewer moment. Dates are Slack `<!date^…>` tokens; free text goes through `escapeMrkdwn`.
+
+**Budget** (`plan.ts`). The planner walks the pieces in order with three budgets: `SLACK_MAX_BLOCKS - 1` blocks (one for the footer), `SLACK_MAX_TEXT_CHARS` characters across every block, and `SLACK_MAX_CARDS` (4) expanded cards. A card expands when it fits with one block to spare for later text; otherwise it first drops its why-line, then collapses to its line form (a bold link and a short source suffix, "· GitHub pull request reintersect/app#1874") inside the text run. A second card for the same reference, decision or call in one message is always a line form, inline `externalReference` chips are always line forms, and a divider or native table that does not fit becomes text. The last text run is clipped with `…` at the character limit, which sets `truncated`. Unfinished upload placeholders and agent blocks are dropped; unknown nodes collapse to one `· <Node name>` line (inline nodes to `[Node name]`) and are listed in `unsupportedNodes`.
+
+**Plain tables.** A table that is not native becomes one `rich_text_preformatted` block of aligned columns joined by ` | ` with a `-+-` rule under a header row (`tableElements` in `slack/table.ts`, over `tableRows`): each cell is clipped to `SLACK_TABLE_CELL_MAX_CHARS` (40), at most `SLACK_TABLE_MAX_ROWS` (50) rows show, then "… N more rows", and a clipped or capped table is listed in `unsupportedNodes` as `table`; a table with no text renders nothing.
+
+**Safe blocks.** `safeBlocks: true` renders the same message with no images, glyphs, accessories or native tables (images fall back to an "image: \<title>" link). Connect sends it when Slack rejects the full rendering with `invalid_blocks`, which Slack answers when it cannot fetch an image.
+
+The last block is a `context` footer, `<viewUrl|View in full on Reintersect>`, which becomes `Some of this only renders in Reintersect · <viewUrl|View in full>` when anything was truncated, a why-line was dropped, or a node was listed in `unsupportedNodes`. The plain-text `text` fallback has one line per card ("Linear issue PLT-482: Lease renewal drops under load") and the plain text of every text run, escaped and capped at `SLACK_FALLBACK_TEXT_CHARS`. Slack's `&`, `<`, `>` escaping applies to mrkdwn text objects (eyebrows, sections, footer, fallback), not to `rich_text` element text, which Slack does not parse as mrkdwn. `packages/slack-export/src/convert/richText.ts` is the reverse direction.
+
+The same entrypoint exports that escaping from `src/server/slack/mrkdwn.ts` for any mrkdwn written outside the renderer: `escapeMrkdwn(text)` escapes `&`, `<` and `>`, `mrkdwnLink(url, label)` builds `<url|label>` with both parts escaped and `|` in the URL percent-encoded, and `clipMrkdwn(text, max)` (`limits.ts`) escapes first and then clips to `max` characters with `…`, never splitting an entity; the plain-text fallback uses it. The renderer's footer uses `mrkdwnLink`, and Connect uses both for its channel notices and decision cards.
+
+## Shared documents
+
+`@reintersect/tiptap/server` exports `sanitizeSharedDocument(scope, document)`, `sanitizeViewerDocument(scope, document)`, `referencedConversationIds(documents)`, `quotedVideoIds(documents)`, `referencedCallIds(documents)`, `referencedDecisionIds(documents)` and the `SharedDocumentScope`, `ViewerDocumentScope`, `SharedCallTarget`, `ViewerCallTarget` and `ViewerDecisionTarget` types (`src/server/sharedDocument.ts`, `src/server/types.ts`). The walk lives in `sharedDocument.ts`; the neutral labels and node helpers are in `sharedNodes.ts`, the quote rules in `sharedQuotes.ts` and the reference rules in `sharedReferences.ts`. `ViewerDocumentScope` adds `conversationUrl(postId)`, which `sanitizeViewerDocument` uses to point every kept Reintersect post reference (chip or block) at its viewer URL. They rewrite a post, reply or title for a reader in another workspace or Slack channel, so the document names nothing that reader cannot open. `SharedDocumentScope` is `{ teamId, sharedIds, calls }`: the one circle whose name may appear, a `HashSet` of the post, reply and video ids the reader can open, and a `HashMap` of the calls the reader holds, keyed by the id as the document wrote it, each a `SharedCallTarget` (`{ callId, postId, teamSlug, title }`: the call, conversation and circle slug the reader knows it by). `referencedConversationIds` returns the deduplicated ids a set of documents points at (conversation mentions, post and reply quotes, and `reintersect` conversation references; never a call or call chat id), `quotedVideoIds` returns the file ids of video quotes, and `referencedCallIds` returns the call ids of `call`, `callMessage` and `callSummary` quotes and of `call:` references, so a caller only looks those up before building the scope (a video counts as shared when a visible post or reply carries it). Connect fills `calls` for each reader; see [Connect: Shared documents](/architecture/connect#shared-documents).
+
+`sanitizeSharedDocument` is pure and returns a new document:
+
+| Node | Becomes |
+| --- | --- |
+| Person or Reintersect mention | `@Name` text; dropped when it has no name |
+| Conversation mention | Its title text when its id is in `sharedIds`, otherwise "a conversation" |
+| Circle mention | Its name when its id is `teamId`, otherwise "a circle" |
+| Agent chat mention | "a chat" |
+| Quote of a post, reply or video | A `blockquote` of the sanitized quoted content when it quotes a post or reply whose id is in `sharedIds`, otherwise a `blockquote` reading "A quote from a conversation that is not shared here" (always for video quotes) |
+| `call`, `callMessage` or `callSummary` quote | Kept as the `quote` node, without `provenance` marks and with its children sanitized, when its call is in `calls`: the source's `id` or `callId`, `postId` and `teamSlug` (`callMessage` and `callSummary`) are rewritten to the reader's `SharedCallTarget`. Otherwise a `blockquote` reading "A quote from a call that is not shared here" |
+| `externalReference` or `referenceBlock` with provider `reintersect` | Text only: the title of a shared conversation; for a `call:` reference whose call is in `calls`, the reference's own title, else the call's title; otherwise "a conversation", "a decision", "a chat" or "a call" |
+| Any other `externalReference` or `referenceBlock` | A link to its URL labelled with its title, or the URL; a reference block becomes a paragraph |
+| `poll` | A paragraph holding its question and a bullet list of its non-empty option labels: no poll id, votes, deadline or settings; a poll whose attributes do not decode is dropped |
+| `table`, `tableRow` | Kept, without attributes, with every cell sanitized |
+| `tableHeader`, `tableCell` | Kept with only `colspan`, `rowspan`, `colwidth` and `align`, and its paragraphs sanitized |
+| `referenceBlock` live embed (provider `web` and a URL `parseEmbedUrl` accepts) | Kept as the block with only `provider`, `identifier`, `url` and `title`, so a peer plays it and Slack names its provider |
+| `provenance` mark | Removed |
+
+Every other node keeps its type and attributes and has its children sanitized. A call crosses only through `calls`: a call quote or reference whose call is missing there reads as neutral text even when the call's conversation is in `sharedIds`. A poll crosses to a Reintersect peer as its static definition, so the peer never holds a `pollId` it has no poll rows for; Connect's Slack delivery sanitizes with `sanitizeViewerDocument` instead and renders a static poll card. The worker's Connect delivery builds the scope; see [Connect: Shared documents](/architecture/connect#shared-documents).
+
+The labels and the "not shared here" lines are plain English constants (`NEUTRAL_LABELS` in `sharedNodes.ts`, `UNSHARED_QUOTE_TEXT` and `UNSHARED_CALL_QUOTE_TEXT` in `sharedQuotes.ts`), not `@reintersect/copy` messages. They become text inside the rewritten document, which a peer workspace stores and Slack shows as sent, the same way Connect's Slack channel notices (`apps/backend/src/connect/slackCopy.ts`) and the renderer's footer are plain English.
+
+`sanitizeViewerDocument` serves the read-only viewer, which renders through the real node views, and Connect's Slack delivery. It applies the same scope, whose `calls` hold `ViewerCallTarget`s (a `SharedCallTarget` plus the call's viewer `url`) and whose `decisions` hold `ViewerDecisionTarget`s (`{ title, url }`), but keeps a node wherever the reader may see it, so its view can resolve it from the page's resources:
+
+| Node | Viewer form |
+| --- | --- |
+| Person mention with a name, conversation mention in `sharedIds`, or mention of `teamId` | Kept as a `mention` node |
+| Any other mention | The same text as `sanitizeSharedDocument` |
+| Post, reply or video quote whose source id is in `sharedIds` | Kept as a `quote` node with its children sanitized |
+| `call`, `callMessage` or `callSummary` quote whose call is in `calls` | Kept as a `quote` node with its source rewritten to the `ViewerCallTarget` (the origin call id) |
+| Any other quote | The "not shared here" `blockquote` for its kind |
+| `externalReference` or `referenceBlock` for another provider, or a `reintersect` conversation in `sharedIds` | Kept |
+| `call:` reference whose call is in `calls` | Kept, with `identifier` `call:<originCallId>` and `url` set to the `ViewerCallTarget`'s viewer URL |
+| `decision:` reference whose decision is in `decisions` | Kept, with `url` set to the `ViewerDecisionTarget`'s URL (the decision's conversation with `#decision`) and the decision's title when the node has none; every other decision stays "a decision" |
+| Any other reference | The same text as `sanitizeSharedDocument` |
+| `poll` | Kept; the viewer sets no poll data adapter, so the poll node view renders the question and options without results or voting |
+| Tables and live embeds | Kept exactly as `sanitizeSharedDocument` keeps them |
+| `provenance` mark | Removed from kept nodes too |
+
+Images, files, videos, video moments and custom emoji keep their nodes; the viewer resolves them by id from the page's `resources` (see the effect package's `connectView.ts`).
 
 ## Workflows
 

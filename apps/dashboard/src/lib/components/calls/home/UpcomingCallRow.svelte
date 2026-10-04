@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { UpcomingCall } from "./types";
+  import type { UpcomingEntry } from "./types";
+  import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { m } from "@reintersect/copy/messages";
   import { conversationPath } from "@reintersect/effect/schema";
   import { Button, cn } from "@reintersect/ui";
@@ -16,13 +17,15 @@
     "[@media(hover:hover){&:hover:not(:has([data-card-control]:hover))}]:bg-muted/40";
 
   interface Props {
-    call: UpcomingCall;
+    entry: UpcomingEntry;
     nowMs: number;
     onJoin: () => void;
   }
 
-  const { call, nowMs, onJoin }: Props = $props();
+  const { entry, nowMs, onJoin }: Props = $props();
 
+  const call = $derived(entry.call);
+  const host = $derived(entry.kind === "mirror" ? entry.call.originWorkspaceName : null);
   const live = $derived(call.status === "live");
   const conversationTitle = $derived(plainPostTitle(call.post?.title));
   const title = $derived(callTitle(call, conversationTitle));
@@ -43,15 +46,25 @@
 <li
   class={cn("relative flex items-center gap-3 px-3 py-2 transition-colors", HOVER_UNLESS_CONTROL)}
   data-call-state={call.status}
+  data-call-kind={entry.kind}
   {...testIdProps("upcomingCall")}
 >
   <div class="flex min-w-0 flex-1 flex-col">
-    <a
-      {href}
-      class="line-clamp-2 break-words rounded-[11px] text-[13px] font-medium leading-5 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-    >
-      {title}
-    </a>
+    <p class="flex min-w-0 items-start gap-1.5">
+      <a
+        {href}
+        class="line-clamp-2 min-w-0 break-words rounded-[11px] text-[13px] font-medium leading-5 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+      >
+        {title}
+      </a>
+      {#if host}
+        <ExternalAuthorSubtitle
+          workspaceName={host}
+          peerKind="reintersect"
+          class="mt-0.5 max-w-[45%] shrink-0"
+        />
+      {/if}
+    </p>
 
     <p class="flex min-w-0 flex-wrap gap-x-1 text-xs leading-4 text-muted-foreground">
       <span class={cn("tabular-nums", live && "text-foreground")}>

@@ -1,9 +1,14 @@
 import { PrismaService } from "@reintersect/database";
 import { CALL_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
-import { callChatMessageId } from "@reintersect/effect/types";
+import {
+  callChatMessageId,
+  callMirrorDocumentId,
+  callMirrorIdOfDocument,
+} from "@reintersect/effect/types";
 import { Array, Effect, HashSet, Option, pipe, String } from "effect";
 import { callsEnabled } from "#calls/flag";
 import { buildCallDocuments } from "./callDocuments";
+import { buildCallMirrorDocument, CALL_MIRROR_DOCUMENT_SELECT } from "./callMirrorDocuments";
 import { CALL_TRANSCRIPT_SELECT, INDEXABLE_CALL_WHERE } from "./callTranscriptDocuments";
 import { getReindexWhere } from "./reindexPage";
 
@@ -11,11 +16,27 @@ export const REINDEX_CALLS_JOB_ID = "reindex-calls-in-meilisearch";
 
 export const CALL_REINDEX_PAGE_SIZE = 20;
 
+const MIRROR_CURSOR_PREFIX = "mirror:";
+
 const CALL_SCOPED_PREFIXES = [
   CALL_DOCUMENT_ID_PREFIX.call,
   CALL_DOCUMENT_ID_PREFIX.summary,
   CALL_DOCUMENT_ID_PREFIX.turn,
 ];
+
+const fullPageCursor = (rows: ReadonlyArray<{ readonly id: string }>) =>
+  pipe(
+    Array.last(rows),
+    Option.filter(() => rows.length === CALL_REINDEX_PAGE_SIZE),
+    Option.map(({ id }) => id),
+  );
+
+const mirrorCursorOf = (cursor: Option.Option<string>) =>
+  pipe(
+    cursor,
+    Option.filter(String.startsWith(MIRROR_CURSOR_PREFIX)),
+    Option.map(String.slice(MIRROR_CURSOR_PREFIX.length)),
+  );
 
 export const makeCallDocumentsPageLoader = Effect.fn("meilisearch.callDocumentsPageLoader")(
   function* () {
@@ -23,7 +44,7 @@ export const makeCallDocumentsPageLoader = Effect.fn("meilisearch.callDocumentsP
       callsEnabled({ organizationId }),
     );
 
-    return Effect.fn("meilisearch.loadCallDocumentsPage")(function* (
+    const loadCallsPage = Effect.fn("meilisearch.loadCallDocumentsPage")(function* (
       cursor: Option.Option<string>,
     ) {
       const db = yield* PrismaService;
@@ -41,13 +62,40 @@ export const makeCallDocumentsPageLoader = Effect.fn("meilisearch.callDocumentsP
 
       return {
         documents: Array.flatMap(built, ({ documents }) => documents),
-        nextCursor: pipe(
-          Array.last(calls),
-          Option.filter(() => calls.length === CALL_REINDEX_PAGE_SIZE),
-          Option.map(({ id }) => id),
-        ),
+        nextCursor: Option.orElse(fullPageCursor(calls), () => Option.some(MIRROR_CURSOR_PREFIX)),
         skipped: [],
       };
+    });
+    const loadMirrorsPage = Effect.fn("meilisearch.loadCallMirrorDocumentsPage")(function* (
+      after: string,
+    ) {
+      const db = yield* PrismaService;
+
+      const mirrors = yield* db.connectCallMirror.findMany({
+        orderBy: { id: "asc" },
+        select: CALL_MIRROR_DOCUMENT_SELECT,
+        take: CALL_REINDEX_PAGE_SIZE,
+        where: {
+          ...getReindexWhere(Option.liftPredicate(after, String.isNonEmpty)),
+          ...INDEXABLE_CALL_WHERE,
+        },
+      });
+      const enabled = yield* Effect.filter(mirrors, ({ organizationId }) =>
+        indexingEnabled(organizationId),
+      );
+
+      return {
+        documents: yield* Effect.forEach(enabled, buildCallMirrorDocument),
+        nextCursor: Option.map(fullPageCursor(mirrors), (id) => `${MIRROR_CURSOR_PREFIX}${id}`),
+        skipped: [],
+      };
+    });
+
+    return Effect.fn("meilisearch.loadCallsReindexPage")(function* (cursor: Option.Option<string>) {
+      return yield* Option.match(mirrorCursorOf(cursor), {
+        onNone: () => loadCallsPage(cursor),
+        onSome: loadMirrorsPage,
+      });
     });
   },
 );
@@ -71,17 +119,26 @@ export const loadLiveCallDocumentIds = Effect.fn("meilisearch.loadLiveCallDocume
     ...Array.filterMap(documentIds, callIdOfDocument),
     ...Array.map(chatMessages, ({ callId }) => callId),
   ]);
-
-  if (callIds.length === 0) return Array.empty<string>();
-
-  const calls = yield* db.call.findMany({
-    select: CALL_TRANSCRIPT_SELECT,
-    where: { ...INDEXABLE_CALL_WHERE, id: { in: callIds } },
-  });
+  const mirrorIds = Array.dedupe(Array.filterMap(documentIds, callMirrorIdOfDocument));
+  const calls =
+    callIds.length === 0
+      ? []
+      : yield* db.call.findMany({
+          select: CALL_TRANSCRIPT_SELECT,
+          where: { ...INDEXABLE_CALL_WHERE, id: { in: callIds } },
+        });
+  const mirrors =
+    mirrorIds.length === 0
+      ? []
+      : yield* db.connectCallMirror.findMany({
+          select: { id: true },
+          where: { ...INDEXABLE_CALL_WHERE, id: { in: mirrorIds } },
+        });
   const built = yield* Effect.forEach(calls, buildCallDocuments);
-  const live = HashSet.fromIterable(
-    Array.flatMap(built, ({ documents }) => Array.map(documents, ({ id }) => id)),
-  );
+  const live = HashSet.fromIterable([
+    ...Array.flatMap(built, ({ documents }) => Array.map(documents, ({ id }) => id)),
+    ...Array.map(mirrors, ({ id }) => callMirrorDocumentId(id)),
+  ]);
 
   return Array.filter(documentIds, (id) => HashSet.has(live, id));
 });

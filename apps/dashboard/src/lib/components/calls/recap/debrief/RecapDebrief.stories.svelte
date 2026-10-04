@@ -1,5 +1,8 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
+  import CircleWritableStoryFrame from "$lib/components/connect/CircleWritableStoryFrame.svelte";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import DebriefKeepStatesPlayground from "./DebriefKeepStatesPlayground.svelte";
   import RecapDebriefPlayground from "./RecapDebriefPlayground.svelte";
@@ -55,6 +58,27 @@
 <Story name="Stale debrief is hidden" asChild>
   <AvatarDataStoryProvider>
     <RecapDebriefPlayground fixture="vendor" stale />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Read-only connected copy"
+  asChild
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText(m.calls_recap_debrief_carried_heading()),
+    ).toBeTruthy();
+    await expect(
+      canvas.queryByRole("button", { name: m.calls_recap_debrief_they_sent_it() }),
+    ).toBeNull();
+  }}
+>
+  <AvatarDataStoryProvider>
+    <CircleWritableStoryFrame writable={false}>
+      <RecapDebriefPlayground fixture="vendor" readOnly />
+    </CircleWritableStoryFrame>
   </AvatarDataStoryProvider>
 </Story>
 

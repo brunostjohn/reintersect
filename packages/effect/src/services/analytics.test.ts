@@ -94,7 +94,11 @@ describe("AnalyticsService", () => {
           },
           { circleId: "circle_2" },
         )
-        .capture("circle_created", { target_circle_id: "circle_2", circle_visibility: "private" });
+        .capture("circle_created", {
+          target_circle_id: "circle_2",
+          circle_visibility: "private",
+          circle_external: false,
+        });
 
       const [event] = yield* posthog.getCapturedEvents;
 

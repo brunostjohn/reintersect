@@ -12,3 +12,4 @@
 <Story name="Error" args={{ mode: "error", renderer: "interactive" }} />
 <Story name="Empty" args={{ mode: "empty", renderer: "interactive" }} />
 <Story name="Populated" args={{ mode: "populated", renderer: "interactive" }} />
+<Story name="Uploaded via media adapter" args={{ mode: "uploaded", renderer: "interactive" }} />

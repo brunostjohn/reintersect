@@ -57,8 +57,14 @@ const REFERENCE_TIME = "2026-09-30T10:00:00.000Z";
 
 const SUBJECT = { memberId: REQUESTED_BY, orgId: ORGANIZATION_ID, userId: REQUESTED_USER_ID };
 
+const CIRCLE_SCOPE: MemoryScope = {
+  kind: "circle",
+  organizationId: ORGANIZATION_ID,
+  teamId: TEAM_ID,
+};
+
 const SCOPES: ReadonlyArray<MemoryScope> = [
-  { kind: "circle", organizationId: ORGANIZATION_ID, teamId: TEAM_ID },
+  CIRCLE_SCOPE,
   { kind: "workspace", organizationId: ORGANIZATION_ID },
 ];
 
@@ -111,6 +117,7 @@ const CLOSEOUT_SEGMENTS = projectDocumentSegments({
 });
 
 const OPTIONS: GatherRelatedMemoriesOptions = {
+  connectedCircle: false,
   organizationId: ORGANIZATION_ID,
   postId: POST_ID,
   requestedBy: REQUESTED_BY,
@@ -169,6 +176,14 @@ const memoryRow = ({
   provenance: [{ observedAt: new Date(observedAt), sourceKind }],
 });
 
+const SCOPED_ROWS = [
+  memoryRow({ id: "memory-circle", text: "circle fact" }),
+  memoryRow({ id: "memory-workspace", text: "workspace fact" }),
+];
+
+const scopedRetrieve = ({ scopes }: RetrieveOptions) =>
+  Effect.succeed(scopes.map((scope) => ({ id: `memory-${scope.kind}` })));
+
 const makeHarness = ({
   hits = [{ id: "memory-1" }],
   rows = [memoryRow({ id: "memory-1" })],
@@ -191,8 +206,10 @@ const makeHarness = ({
   return { findMember, findMemories, layer, retrieveMemory };
 };
 
-const gather = (layer: Layer.Layer<AgentMemory | PrismaService | PosthogService>) =>
-  gatherRelatedMemories(OPTIONS).pipe(Effect.provide(layer));
+const gather = (
+  layer: Layer.Layer<AgentMemory | PrismaService | PosthogService>,
+  connectedCircle = false,
+) => gatherRelatedMemories({ ...OPTIONS, connectedCircle }).pipe(Effect.provide(layer));
 
 describe("gatherRelatedMemories", () => {
   it.effect("queries title, body, and closeout labels with bounded projected text", () =>
@@ -337,6 +354,55 @@ describe("gatherRelatedMemories", () => {
       expect(missingResolver.retrieveMemory).not.toHaveBeenCalled();
       expect(yield* gather(emptyRetrieval.layer)).toEqual(Option.none());
       expect(emptyRetrieval.findMemories).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("reads only the circle's own memory for a connected circle", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ retrieve: scopedRetrieve, rows: SCOPED_ROWS });
+
+      const context = Option.getOrThrow(yield* gather(harness.layer, true));
+
+      expect(harness.retrieveMemory.mock.calls[0]?.[0]?.scopes).toStrictEqual([CIRCLE_SCOPE]);
+      expect(harness.findMemories.mock.calls[0]?.[0]).toMatchObject({
+        where: { scopeKey: { in: [scopeKey(CIRCLE_SCOPE)] } },
+      });
+      expect(context).toContain("circle fact");
+      expect(context).not.toContain("workspace fact");
+    }),
+  );
+
+  it.effect("never backs a connected decision with memory only a connector sync supports", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness();
+
+      yield* gather(harness.layer, true);
+
+      const crossable = { sourceKind: { not: "connector" } };
+
+      expect(harness.findMemories.mock.calls[0]?.[0]).toMatchObject({
+        where: { AND: [{}, {}, { provenance: { some: crossable } }] },
+        select: { provenance: { where: crossable } },
+      });
+
+      const open = makeHarness();
+
+      yield* gather(open.layer);
+
+      expect(JSON.stringify(open.findMemories.mock.calls[0]?.[0]?.where)).not.toContain(
+        "connector",
+      );
+    }),
+  );
+
+  it.effect("keeps workspace memory for a circle without a connection", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ retrieve: scopedRetrieve, rows: SCOPED_ROWS });
+
+      const context = Option.getOrThrow(yield* gather(harness.layer));
+
+      expect(harness.retrieveMemory.mock.calls[0]?.[0]?.scopes).toStrictEqual(SCOPES);
+      expect(context).toContain("workspace fact");
     }),
   );
 

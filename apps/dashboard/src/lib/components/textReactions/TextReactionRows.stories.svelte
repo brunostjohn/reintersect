@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { TeamReactionRow } from "./types.ts";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { Array } from "effect";
   import TextReactionRowsStoryHarness from "./TextReactionRowsStoryHarness.svelte";
@@ -21,6 +22,60 @@
       storyReaction({ id: `many-${index}`, person, emoji: "🚀", anchor: SHIP_ANCHOR }),
   );
 
+  interface ConnectedReactionOptions {
+    id: string;
+    emoji: string;
+    name: string;
+    workspace: string;
+    peerKind: "slack" | "reintersect";
+  }
+
+  const connectedReaction = ({
+    id,
+    emoji,
+    name,
+    workspace,
+    peerKind,
+  }: ConnectedReactionOptions): TeamReactionRow => ({
+    id,
+    emoji,
+    anchor: SHIP_ANCHOR,
+    actorId: `actor-${id}`,
+    actor: {
+      id: `actor-${id}`,
+      kind: "external",
+      displayName: name,
+      avatarUrl: null,
+      externalWorkspaceName: workspace,
+      sourcePeer: { kind: peerKind, displayName: workspace, avatarUrl: null },
+    },
+  });
+
+  const CONNECTED_REACTIONS: readonly TeamReactionRow[] = [
+    connectedReaction({
+      id: "jordan",
+      emoji: "🚀",
+      name: "Jordan Lee",
+      workspace: "Acme",
+      peerKind: "slack",
+    }),
+    storyReaction({ id: "connected-r1", person: "alex", emoji: "🚀", anchor: SHIP_ANCHOR }),
+    connectedReaction({
+      id: "dana",
+      emoji: "🚀",
+      name: "Dana Kim",
+      workspace: "Rocicorp",
+      peerKind: "reintersect",
+    }),
+    connectedReaction({
+      id: "kofi",
+      emoji: "👀",
+      name: "Kofi Mensah",
+      workspace: "Acme",
+      peerKind: "slack",
+    }),
+  ];
+
   const { Story } = defineMeta({
     title: "Dashboard/Reactions/Text reaction rows",
     component: TextReactionRowsStoryHarness,
@@ -35,6 +90,8 @@
 <Story name="Many reactors" args={{ reactions: MANY_REACTORS }} />
 
 <Story name="With a Reintersect reaction" args={{ reactions: REINTERSECT_REACTIONS }} />
+
+<Story name="With connected people" args={{ reactions: CONNECTED_REACTIONS }} />
 
 <Story name="Static rows" args={{ reactions: POPULATED_REACTIONS, live: false }} />
 

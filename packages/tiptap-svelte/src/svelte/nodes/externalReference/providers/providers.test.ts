@@ -16,15 +16,41 @@ import {
   LINEAR_PROJECT_DETAILS as project,
 } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
 import { referencePresentation } from "#svelte/nodes/externalReference/presentation.ts";
-import { referenceProviders, referenceSearchFor, referenceSlashCommands } from "./index";
+import { referenceProviders } from "./index";
 
-vi.mock("@reintersect/ui", () => ({
-  COMPACT_MENU_CONTENT_CLASS: "compact-menu",
-  cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
-  syncShimmerPhase: () => undefined,
-  useIsPhone: () => ({ current: false }),
-  useTimestamp: () => ({ time: "2h ago" }),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+    cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
+    syncShimmerPhase: () => undefined,
+    useIsPhone: () => ({ current: false }),
+    useTimestamp: () => ({ time: "2h ago" }),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
 
 const issue: typeof GithubIssueReferenceDetails.Type = {
   provider: "github",
@@ -96,19 +122,6 @@ describe("reference provider registry", () => {
     expect(provider.settingsCopy.rateLimited).toContain(provider.label);
     expect(copy.objectName).toBeTruthy();
     expect(copy.inaccessible).not.toMatch(/[\u2013\u2014]/u);
-  });
-
-  it("collects one slash command per searchable provider", () => {
-    expect(referenceSlashCommands.map(({ provider }) => provider).sort()).toEqual([
-      "github",
-      "granola",
-      "linear",
-    ]);
-    expect(referenceSearchFor("granola weekly")).toMatchObject({ query: "weekly" });
-    expect(referenceSearchFor("linear REI-1")).toMatchObject({ query: "REI-1" });
-    expect(referenceSearchFor("github issues login")).toMatchObject({ query: "issues login" });
-    expect(referenceSearchFor("granola")).toMatchObject({ query: "" });
-    expect(referenceSearchFor("table")).toBeUndefined();
   });
 });
 
@@ -370,7 +383,6 @@ describe("web references", () => {
     expect(referenceProviders.web.cardCopy(attrs)).toMatchObject({
       removedSettings: false,
     });
-    expect(referenceProviders.web.slashCommand).toBeUndefined();
   });
 });
 

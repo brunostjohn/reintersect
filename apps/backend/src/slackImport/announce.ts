@@ -1,46 +1,32 @@
-import type { SlackApiError } from "@reintersect/effect/errors";
 import { PrismaService } from "@reintersect/database";
 import { SlackAnnouncementTooLongError, SlackImportStateError } from "@reintersect/effect/errors";
 import { AgentEnvironmentDecryptionError } from "@reintersect/effect/schema";
-import { AgentEnvironmentEncryption, AnalyticsService, Slack } from "@reintersect/effect/services";
+import { AgentEnvironmentEncryption, AnalyticsService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Array, Clock, Effect, HashMap, Match, Option } from "effect";
+import { Array, Clock, Effect, HashMap, Option } from "effect";
 import { DbError } from "#errors/index";
 import { loadImportForAdmin } from "./access";
+import { postPartnerInvites } from "./partnerInvites";
+import { postToSlackChannel } from "./slackPost";
 
 export const SLACK_ANNOUNCEMENT_MAX_LENGTH = 4000;
 
 const dbFailure = (message: string) => () => new DbError({ message });
 
-const outcomeFor = (error: SlackApiError) =>
-  Match.value(error.cause).pipe(
-    Match.tag("SlackPlatformCause", ({ code }) =>
-      Match.value(code).pipe(
-        Match.when("not_in_channel", () => "not_in_channel" as const),
-        Match.when("is_archived", () => "is_archived" as const),
-        Match.when(
-          (platformCode) => platformCode.startsWith("restricted_action"),
-          () => "restricted" as const,
-        ),
-        Match.orElse(() => "failed" as const),
-      ),
-    ),
-    Match.orElse(() => "failed" as const),
-  );
-
 export interface AnnounceSlackImportOptions {
   readonly importId: string;
   readonly channelIds: ReadonlyArray<string>;
+  readonly partnerChannelIds: ReadonlyArray<string>;
   readonly text: string;
 }
 
 export const announceSlackImport = Effect.fn("slackImport.announce")(function* ({
   importId,
   channelIds,
+  partnerChannelIds,
   text,
 }: AnnounceSlackImportOptions) {
   const db = yield* PrismaService;
-  const slack = yield* Slack;
   const encryption = yield* AgentEnvironmentEncryption;
   const analytics = yield* AnalyticsService;
 
@@ -57,6 +43,7 @@ export const announceSlackImport = Effect.fn("slackImport.announce")(function* (
   yield* Effect.annotateCurrentSpan({
     "slack_import.id": importId,
     "slack_import.announcement_channels": channelIds.length,
+    "slack_import.partner_invite_channels": partnerChannelIds.length,
   });
 
   if (slackImport.announcedAt !== null) return { results: [] };
@@ -66,7 +53,7 @@ export const announceSlackImport = Effect.fn("slackImport.announce")(function* (
     data: { wizardStep: "extras" },
   });
 
-  if (channelIds.length === 0) {
+  if (channelIds.length === 0 && partnerChannelIds.length === 0) {
     yield* advanceStep.pipe(Effect.mapError(dbFailure("Failed to skip the Slack announcement")));
 
     return { results: [] };
@@ -115,23 +102,24 @@ export const announceSlackImport = Effect.fn("slackImport.announce")(function* (
     .update({ where: { id: importId }, data: { announcedAt: null } })
     .pipe(Effect.mapError(dbFailure("Failed to release the Slack announcement")));
 
-  const results = yield* Effect.forEach(Array.dedupe(channelIds), (channelId) =>
-    Option.match(HashMap.get(slackChannelIdById, channelId), {
-      onNone: () => Effect.succeed({ channelId, outcome: "failed" as const }),
-      onSome: (slackChannelId) =>
-        slack.postMessage({ token, channelId: slackChannelId, text: message }).pipe(
-          Effect.as({ channelId, outcome: "posted" as const }),
-          Effect.catchTags({
-            SlackApiError: (error) => Effect.succeed({ channelId, outcome: outcomeFor(error) }),
-            SlackRateLimitedError: () => Effect.succeed({ channelId, outcome: "failed" as const }),
-          }),
-        ),
-    }),
-  ).pipe(Effect.onError(() => Effect.ignore(releaseClaim)));
+  const [announced, invited] = yield* Effect.all([
+    Effect.forEach(Array.dedupe(channelIds), (channelId) =>
+      Option.match(HashMap.get(slackChannelIdById, channelId), {
+        onNone: () => Effect.succeed({ channelId, outcome: "failed" as const }),
+        onSome: (slackChannelId) =>
+          postToSlackChannel({ token, slackChannelId, text: message }).pipe(
+            Effect.map((outcome) => ({ channelId, outcome })),
+          ),
+      }),
+    ),
+    postPartnerInvites({ paid, importId, token, channelIds: partnerChannelIds }),
+  ]).pipe(Effect.onError(() => Effect.ignore(releaseClaim)));
 
-  const posted = Array.filter(results, ({ outcome }) => outcome === "posted").length;
+  const results = Array.appendAll(announced, invited);
+  const posted = Array.filter(announced, ({ outcome }) => outcome === "posted").length;
+  const invitesPosted = Array.filter(invited, ({ outcome }) => outcome === "posted").length;
 
-  if (posted === 0) {
+  if (posted + invitesPosted === 0) {
     yield* releaseClaim;
 
     return { results };
@@ -139,11 +127,22 @@ export const announceSlackImport = Effect.fn("slackImport.announce")(function* (
 
   yield* advanceStep.pipe(Effect.mapError(dbFailure("Failed to record the Slack announcement")));
 
-  yield* analytics.sessionFromAuth(paid).capture("slack_import_announced", {
-    import_id: importId,
-    channels: posted,
-    failed_channels: results.length - posted,
-  });
+  const session = analytics.sessionFromAuth(paid);
+
+  yield* session
+    .capture("slack_import_announced", {
+      import_id: importId,
+      channels: posted,
+      failed_channels: announced.length - posted,
+    })
+    .pipe(Effect.when(() => posted > 0));
+  yield* session
+    .capture("slack_import_partner_invites_posted", {
+      import_id: importId,
+      posted: invitesPosted,
+      failed: invited.length - invitesPosted,
+    })
+    .pipe(Effect.when(() => invitesPosted > 0));
 
   return { results };
 });

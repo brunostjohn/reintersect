@@ -1,11 +1,11 @@
-import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+import type { ExternalReferenceDetails } from "@reintersect/effect/schema/externalReferences";
 import type { ReferenceProvider } from "./types";
 import MessageSquare from "@lucide/svelte/icons/message-square";
 import { m } from "@reintersect/copy/messages";
 import {
   REINTERSECT_REFERENCE_LABELS,
   ReintersectReferenceKindSchema,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/connectorResources";
 import { Schema } from "effect";
 import {
   ReintersectBlockBody,

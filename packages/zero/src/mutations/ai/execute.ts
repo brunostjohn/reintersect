@@ -5,7 +5,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
 import { guardAgentModel } from "./agentLock.ts";
 import { executeConversationTitle } from "./executeTitle.ts";
 import { AGENT_MESSAGE_SCHEMA_VERSION, pendingAssistantTurn } from "./generation.ts";
@@ -58,6 +58,8 @@ export const aiExecuteClientMutators = {
       const post = yield* findLockedAccessiblePost({ postId, ctx }).pipe(
         Effect.catchTag("NoSuchElementException", () => new ExecutePostNotFoundError({ postId })),
       );
+
+      yield* assertCircleWritable(post.teamId);
 
       yield* Option.fromNullable(focusReplyId).pipe(
         Option.match({

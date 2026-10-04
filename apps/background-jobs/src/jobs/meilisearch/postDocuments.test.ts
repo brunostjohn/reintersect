@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
-import { appActorRow, memberActorRow } from "#testFixtures/actors";
+import { appActorRow, externalActorRow, memberActorRow } from "#testFixtures/actors";
 import { buildPostDocument } from "./postDocuments";
 
 const POST = {
@@ -117,5 +117,26 @@ describe("buildPostDocument", () => {
           promoted: true,
         });
       }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("indexes an external author with its absolute avatar and workspace", () =>
+    Effect.gen(function* () {
+      const document = yield* buildPostDocument({
+        ...POST,
+        author: externalActorRow({
+          id: "actor-external-1",
+          avatarUrl: "https://avatars.slack-edge.com/aaron.png",
+        }),
+        authorId: "actor-external-1",
+      });
+
+      expect(document).not.toHaveProperty("author");
+      expect(document).toMatchObject({
+        authorName: "Aaron Boodman",
+        authorKind: "external",
+        authorAvatarUrl: "https://avatars.slack-edge.com/aaron.png",
+        authorWorkspaceName: "Rocicorp",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
   );
 });

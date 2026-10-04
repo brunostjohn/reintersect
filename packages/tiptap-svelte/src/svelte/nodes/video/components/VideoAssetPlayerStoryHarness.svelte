@@ -1,39 +1,78 @@
 <script lang="ts" module>
+  import type { VideoMarker } from "@reintersect/ui/video-player";
+  import type { ReactiveQueryStatus } from "#svelte/adapters/reactiveQuery.ts";
+  import type { VideoAdapter } from "#svelte/nodes/video/adapter.ts";
   import type {
+    RefreshableQuery,
+    VideoAssetData,
     VideoPlayback,
     VideoSurfaceKind,
     VideoTranscript,
   } from "#svelte/nodes/video/types.ts";
-
-  export interface StoryVideoReaction {
-    id: string;
-    memberId: string;
-    emoji: string;
-    timeMs: number;
-    member: { user: { name: string; image: string | null } };
-  }
+  import { refreshableQuery } from "#svelte/nodes/video/adapter.ts";
 
   export interface VideoPlayerStoryFixture {
-    asset: Record<string, unknown> | "loading" | null;
-    playback: VideoPlayback | "notFound";
-    reactions?: ReadonlyArray<StoryVideoReaction>;
+    asset: VideoAssetData | null;
+    assetStatus?: ReactiveQueryStatus;
+    playback: VideoPlayback | null;
+    reactions?: ReadonlyArray<VideoMarker>;
     transcript?: VideoTranscript;
     momentActions: boolean;
+    readOnly?: boolean;
   }
+
+  interface StoryQueryOptions<T> {
+    current: T | undefined;
+    status: ReactiveQueryStatus;
+  }
+
+  function storyQuery<T>(read: () => StoryQueryOptions<T>): RefreshableQuery<T> {
+    return refreshableQuery(
+      {
+        get current() {
+          return read().current;
+        },
+        get status() {
+          return read().status;
+        },
+        stale: false,
+        error: undefined,
+        details: { source: "static" },
+      },
+      () => undefined,
+    );
+  }
+
+  const settledStatus = (value: unknown): ReactiveQueryStatus =>
+    value === null || value === undefined ? "notFound" : "complete";
+
+  export const storyVideoSlots = (fixture: () => VideoPlayerStoryFixture) =>
+    ({
+      useAsset: () =>
+        storyQuery(() => ({
+          current: fixture().asset ?? undefined,
+          status: fixture().assetStatus ?? settledStatus(fixture().asset),
+        })),
+      usePlayback: (args) =>
+        storyQuery(() => ({
+          current: args().enabled ? (fixture().playback ?? undefined) : undefined,
+          status: args().enabled ? settledStatus(fixture().playback) : "loading",
+        })),
+      useTranscript: () =>
+        storyQuery(() => ({
+          current: fixture().transcript ?? { transcriptStatus: "None" as const, cues: [] },
+          status: "complete",
+        })),
+    }) satisfies Pick<VideoAdapter, "useAsset" | "usePlayback" | "useTranscript">;
 </script>
 
 <script lang="ts">
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { onDestroy, untrack } from "svelte";
+  import { provideContentMutations } from "#svelte/adapters/contentMutations.ts";
   import { setVideoAdapter } from "#svelte/nodes/video/adapter.ts";
   import { setVideoMomentActions } from "#svelte/nodes/video/momentActions.ts";
   import { provideVideoPlayerRegistry } from "#svelte/nodes/video/playerRegistry.svelte.ts";
-  import {
-    COMPLETE,
-    STORY_MEMBER_ID,
-    setStoryZero,
-    UNKNOWN,
-  } from "#svelte/nodes/video/storyZero.ts";
   import VideoAssetPlayer from "./VideoAssetPlayer.svelte";
 
   interface Props {
@@ -47,34 +86,24 @@
   const FILE_UPLOAD_ID = "upload-story";
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 
-  let reactions = $state<StoryVideoReaction[]>(untrack(() => [...(fixture.reactions ?? [])]));
+  let reactions = $state<VideoMarker[]>(untrack(() => [...(fixture.reactions ?? [])]));
   let log = $state("Nothing yet");
 
-  setStoryZero((queryName) => {
-    if (queryName === "videoMomentReactions.byFileUploadId") {
-      return { current: reactions, details: COMPLETE };
-    }
-
-    if (fixture.asset === "loading") return { current: undefined, details: UNKNOWN };
-
-    return { current: fixture.asset ?? undefined, details: COMPLETE };
-  });
+  provideContentMutations(() => !fixture.readOnly);
 
   setVideoAdapter({
-    playbackQueryOptions: (id) => ({
-      queryKey: ["story-video-playback", id],
-      queryFn: () =>
-        fixture.playback === "notFound"
-          ? Promise.reject(new Error("NotFoundError"))
-          : Promise.resolve(fixture.playback),
+    ...storyVideoSlots(() => fixture),
+    useMomentReactions: () => ({
+      get current() {
+        return reactions;
+      },
+      status: "complete",
+      stale: false,
+      error: undefined,
+      details: { source: "static" },
     }),
-    transcriptQueryOptions: (id) => ({
-      queryKey: ["story-video-transcript", id],
-      queryFn: () =>
-        Promise.resolve(fixture.transcript ?? { transcriptStatus: "None" as const, cues: [] }),
-    }),
-    imageResolver: (image) => image ?? undefined,
-    openMoment: () => Promise.resolve("unavailable" as const),
+    posterSources: () => [],
+    openMoment: () => Promise.resolve("unavailable"),
     onOutcome: (outcome) => {
       log = `Captured ${outcome.event}`;
     },
@@ -94,10 +123,11 @@
       react: ({ emoji, timeMs }) => {
         reactions.push({
           id: `reaction-${reactions.length + 1}`,
-          memberId: STORY_MEMBER_ID,
           emoji,
           timeMs,
-          member: { user: { name: "Bruno St John", image: null } },
+          actorName: "Bruno St John",
+          actorImage: null,
+          own: true,
         });
       },
       unreact: ({ id }) => {

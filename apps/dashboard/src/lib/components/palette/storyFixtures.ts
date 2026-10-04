@@ -99,6 +99,36 @@ export const STORY_APP_REPLY: ReplySearchResult = {
   snippet: undefined,
 };
 
+export const STORY_EXTERNAL_POST: PostSearchResult = {
+  ...STORY_POST,
+  key: resultKey("post", "post-sync-rollout"),
+  id: "post-sync-rollout",
+  title: "Sync engine rollout for the palette",
+  author: {
+    kind: "external",
+    name: "Aaron Boodman",
+    avatarUrl: `data:image/svg+xml,${encodeURIComponent(STORY_APP_AVATAR_SVG)}`,
+    workspaceName: "Rocicorp",
+    peerKind: "slack",
+  },
+  snippet: undefined,
+};
+
+export const STORY_EXTERNAL_REPLY: ReplySearchResult = {
+  ...STORY_REPLY,
+  key: resultKey("reply", "reply-acme"),
+  id: "reply-acme",
+  title: "Acme can take the palette beta next week.",
+  author: {
+    kind: "external",
+    name: "Wile Coyote",
+    avatarUrl: null,
+    workspaceName: "Acme",
+    peerKind: "reintersect",
+  },
+  snippet: undefined,
+};
+
 export const STORY_DECIDED_POST: PostSearchResult = {
   ...STORY_POST,
   key: resultKey("post", "post-pricing"),
@@ -286,6 +316,7 @@ export const STORY_CALL: CallSearchResult = {
   circleSlug: PRODUCT_CIRCLE.slug,
   circleName: PRODUCT_CIRCLE.name,
   startedAt: STORY_NOW - 26 * HOUR_MS,
+  mirrored: false,
   snippet: [
     { text: "…the ", highlighted: false },
     { text: "checklist", highlighted: true },

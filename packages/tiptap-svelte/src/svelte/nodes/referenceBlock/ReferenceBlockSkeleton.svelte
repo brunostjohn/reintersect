@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Skeleton } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
 </script>
 
 <div class="space-y-3 px-4 py-3.5" aria-busy="true" data-reference-block-state="loading">

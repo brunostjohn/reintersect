@@ -39,27 +39,6 @@
 
   const uploadProvider: UploadProviderContext = {
     uploadMutationOptions: { mutationFn: uploadMutation },
-    downloadMutationOptions: {
-      mutationFn: async () => ({
-        url: "https://example.com/image",
-        fileName: "image.png",
-        mimeType: "image/png",
-      }),
-    },
-    downloadImageMutationOptions: {
-      mutationFn: async () => ({
-        url: "https://example.com/image.jpg",
-        fileName: "image.jpg",
-        mimeType: "image/jpeg",
-      }),
-    },
-    copyLinkMutationOptions: {
-      mutationFn: async () => ({
-        shareUrl: "https://example.com/image",
-        fileName: "image.png",
-        mimeType: "image/png",
-      }),
-    },
     videoUpload: {
       create: async () =>
         Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),

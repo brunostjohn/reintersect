@@ -14,6 +14,7 @@ import { Array, Clock, Effect, Option, Schema } from "effect";
 import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
 import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { decisionSummaryText } from "#decisions/decisionText";
+import { gatheredUnderFirewall } from "#decisions/firewall";
 import { captureDecisionRunEvent, withDecisionRunTraceContext } from "#decisions/observability";
 import { deliverPublishedDecision, publishCurrentDecisionRun } from "#decisions/publication";
 import {
@@ -158,6 +159,7 @@ export const ComposePostDecision = createJob({
                 document,
                 summaryText,
                 resolvedById: run.requestedByMemberId,
+                crossable: gatheredUnderFirewall(run.privateData?.gatherVersion ?? null),
                 createdAt: new Date(publicationTime),
                 participants: { create: participants },
               },

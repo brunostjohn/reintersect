@@ -52,7 +52,19 @@
       "./messages/{locale}/ui.json",
       "./messages/{locale}/video.json",
       "./messages/{locale}/slack-import.json",
-      "./messages/{locale}/slack-archive.json"
+      "./messages/{locale}/slack-archive.json",
+      "./messages/{locale}/connect-sidebar.json",
+      "./messages/{locale}/connect-authors.json",
+      "./messages/{locale}/connect-settings.json",
+      "./messages/{locale}/connect-composer.json",
+      "./messages/{locale}/connect-viewer.json",
+      "./messages/{locale}/connect-join.json",
+      "./messages/{locale}/connect-import.json",
+      "./messages/{locale}/connect-conversion.json",
+      "./messages/{locale}/connect-og.json",
+      "./messages/{locale}/connect-call-notify.json",
+      "./messages/{locale}/connect-calls.json",
+      "./messages/{locale}/connect-slack.json"
     ]
   }
 }

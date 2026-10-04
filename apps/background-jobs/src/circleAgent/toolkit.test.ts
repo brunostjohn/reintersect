@@ -197,6 +197,7 @@ const withSeededDatabase = Layer.merge(toolServices({}), createAllDbsLayer({ see
 
 const memoryPermissions = Effect.fn("test.memoryPermissions")(function* (
   scopes: ReadonlyArray<MemoryScope>,
+  connectedCircle = false,
 ) {
   return {
     allowedScopes: yield* Ref.make(scopes),
@@ -207,6 +208,7 @@ const memoryPermissions = Effect.fn("test.memoryPermissions")(function* (
     record: yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD),
     sensitiveValues: [],
     codingEnabled: false,
+    connectedCircle,
     repositories: [],
   };
 });
@@ -230,6 +232,7 @@ interface BuildToolsOptions {
   readonly connections: Option.Option<Record<string, Tool>>;
   readonly audience?: CircleAudience;
   readonly scopes?: ReadonlyArray<MemoryScope>;
+  readonly connectedCircle?: boolean;
 }
 
 const buildTools = Effect.fn("test.buildTools")(function* ({
@@ -238,13 +241,14 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
   connections,
   audience = ALL_HANDS_AUDIENCE,
   scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
+  connectedCircle = false,
 }: BuildToolsOptions) {
   return yield* buildCircleAgentTools({
     turnId: "turn-1",
     mode,
     capabilities,
     audience,
-    memoryPermissions: yield* memoryPermissions(scopes),
+    memoryPermissions: yield* memoryPermissions(scopes, connectedCircle),
     currentUser: BRUNO,
     connections,
     outcomeTools: outcomeToolsFor(mode, capabilities.decisions),
@@ -315,6 +319,22 @@ const buildCombination = ({ mode, capabilities, withConnections }: Combination) 
   });
 
 describe("buildCircleAgentTools tool names", () => {
+  it.effect("offers memory reads but no memory writes in a connected circle", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildTools({
+        mode: "explicit",
+        capabilities: ALL_CAPABILITIES,
+        connections: Option.none(),
+        scopes: [CIRCLE_SCOPE],
+        connectedCircle: true,
+      });
+      const names = sortedNames(tools);
+
+      expect(names).toEqual(expect.arrayContaining([...MEMORY_READ_TOOLS, ...MEMORY_EXTRAS_TOOLS]));
+      expect(Array.intersection(names, MEMORY_WRITE_TOOLS)).toStrictEqual([]);
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
   it.effect("offers only reads and the two main outcomes with every capability off", () =>
     Effect.gen(function* () {
       const tools = yield* buildTools({

@@ -25,10 +25,16 @@
   interface Props {
     decision?: RecapDecisionRowModel | null;
     guest?: boolean;
+    readOnly?: boolean;
     ondecide?: (mode: RecapDecisionMode) => void;
   }
 
-  const { decision = null, guest = false, ondecide = () => undefined }: Props = $props();
+  const {
+    decision = null,
+    guest = false,
+    readOnly = false,
+    ondecide = () => undefined,
+  }: Props = $props();
 
   const SUMMARY = RECAP_SUMMARY_FIXTURES.decide;
 
@@ -79,12 +85,12 @@
       summaryAt={null}
       transcriptVersion={0}
       circle={`${call.circle.emoji} ${call.circle.name}`}
-      {markKept}
+      markKept={readOnly ? undefined : markKept}
       decision={shown}
-      ondecide={decide}
+      ondecide={readOnly ? undefined : decide}
       {citeTimes}
       pageScroller={page}
-      onRetrySummary={() => undefined}
+      onRetrySummary={readOnly ? undefined : () => undefined}
     >
       {#snippet breadcrumbs()}
         <RecapBreadcrumbs

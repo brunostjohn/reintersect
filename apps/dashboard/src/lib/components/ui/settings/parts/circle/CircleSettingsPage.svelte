@@ -1,10 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
 
@@ -26,6 +28,8 @@
   const circle = $derived(
     !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
   );
+  const circleConnection = useCircleConnection(() => circle?.id);
+  const counterpart = $derived(circleConnection.identity?.counterpart);
 
   const returnToOverview = () => {
     void goto(`/settings/circle/${slug}`, { state: { ...page.state } });
@@ -51,8 +55,27 @@
         class={BACK_CLASS}
       >
         <ChevronLeft class="size-3.5 shrink-0" />
-        <span class="text-sm leading-none" aria-hidden="true">{circle.emoji}</span>
-        <span class="truncate">{circle.name}</span>
+        {#if counterpart}
+          <span class="shrink-0" aria-hidden="true">
+            <ConnectPeerLogo
+              id={counterpart.id}
+              organizationId={counterpart.organizationId}
+              name={counterpart.displayName}
+              avatarUrl={counterpart.avatarUrl}
+              class="size-4"
+              fallbackClass="text-[7px]"
+            />
+          </span>
+          <span class="min-w-0 truncate">{counterpart.displayName}</span>
+          {#if counterpart.displayName !== circle.name}
+            <span class="min-w-0 shrink-[999] truncate font-normal text-muted-foreground/70">
+              {circle.name}
+            </span>
+          {/if}
+        {:else}
+          <span class="text-sm leading-none" aria-hidden="true">{circle.emoji}</span>
+          <span class="truncate">{circle.name}</span>
+        {/if}
       </button>
     {/if}
 

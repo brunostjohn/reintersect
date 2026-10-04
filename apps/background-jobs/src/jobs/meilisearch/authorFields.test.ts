@@ -14,8 +14,10 @@ describe("searchAuthorFields", () => {
           kind: "agent",
           displayName: null,
           avatarUrl: null,
+          externalWorkspaceName: null,
           member: null,
           appStream: null,
+          sourcePeer: null,
         },
         appStream: null,
       });

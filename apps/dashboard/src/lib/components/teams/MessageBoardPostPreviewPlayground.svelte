@@ -8,10 +8,13 @@
 
   interface Props {
     post?: CirclePost;
+    comparison?: CirclePost;
     lastLookActivityId: string | null | undefined;
   }
 
-  const { post = POST, lastLookActivityId }: Props = $props();
+  const { post = POST, comparison, lastLookActivityId }: Props = $props();
+
+  const posts = $derived(comparison === undefined ? [post] : [post, comparison]);
 
   setIsPhoneContext();
   provideCircleNotificationState(() => "relevant");
@@ -20,13 +23,15 @@
 <NotificationItemPlayground>
   <Tooltip.Provider>
     <div class="mx-auto max-w-2xl p-6">
-      <MessageBoardPostPreview
-        {post}
-        {lastLookActivityId}
-        currentActivityId={REPLY_EVENT_ID}
-        feedEventId={POST_EVENT_ID}
-        teamSlug="product"
-      />
+      {#each posts as entry (entry.id)}
+        <MessageBoardPostPreview
+          post={entry}
+          {lastLookActivityId}
+          currentActivityId={REPLY_EVENT_ID}
+          feedEventId={POST_EVENT_ID}
+          teamSlug="product"
+        />
+      {/each}
     </div>
   </Tooltip.Provider>
 </NotificationItemPlayground>

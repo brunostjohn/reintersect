@@ -3,14 +3,36 @@
 import type { WebReferenceDetails } from "@reintersect/effect/schema";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { referenceDataContext, referenceFixtureData } from "./connectorRecordFixtures";
 import WebCard from "./WebCard.svelte";
 
-vi.mock("@reintersect/ui", async () => {
-  const { referenceUiStub } = await import(
-    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { referenceUiStub } = await import(
+      "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+    );
 
-  return { ...(await referenceUiStub(() => false)), syncShimmerPhase: () => undefined };
+    return { ...(await referenceUiStub(() => false)), syncShimmerPhase: () => undefined };
+  };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
 });
 
 const mounted: Array<ReturnType<typeof mount>> = [];
@@ -44,10 +66,13 @@ const page: WebReferenceDetails = {
   fetchedAt: "2026-09-24T09:00:00.000Z",
 };
 
-const render = (web: WebReferenceDetails) => {
+const withImages = () =>
+  referenceDataContext(referenceFixtureData(() => ({ orgId: "workspace-1" })));
+
+const render = (web: WebReferenceDetails, context: Map<unknown, unknown> = withImages()) => {
   const target = document.createElement("div");
   document.body.append(target);
-  mounted.push(mount(WebCard, { target, props: { web } }));
+  mounted.push(mount(WebCard, { target, props: { web }, context }));
   flushSync();
 
   return target;
@@ -89,6 +114,14 @@ describe("WebCard", () => {
 
     expect(target.querySelector("[data-layout]")).toBeNull();
     expect(target.querySelector(".shimmer")?.textContent).toContain("We launched the composer");
+  });
+
+  it("shows no image without an image URL resolver", () => {
+    const target = render(page, new Map());
+
+    expect(target.querySelector("[data-layout]")).toBeNull();
+    expect(target.querySelector("img")).toBeNull();
+    expect(target.textContent).toContain("We launched the composer");
   });
 
   it("collapses the image box when the image fails", () => {

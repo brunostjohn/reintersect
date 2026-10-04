@@ -20,6 +20,7 @@ import {
 } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer, Option, Redacted, TestClock } from "effect";
 import { vi } from "vitest";
+import { referenceContextHostKey } from "#exports/memorySync";
 import {
   ReferenceContextGenerationFailedError,
   WriteReferenceContext,
@@ -29,6 +30,7 @@ import {
   ReferenceContextGeneration,
   ReferenceContextGenerationError,
 } from "#referenceContext/generate";
+import { mirrorToSlack, seedConnectedCircle } from "#testFixtures/connectedCircles";
 
 vi.mock("#memory/flag", async (importOriginal) => {
   const original = await importOriginal<typeof import("#memory/flag")>();
@@ -202,6 +204,21 @@ const capturedContextEvents = Effect.map(PosthogTest, (posthog) => posthog.getCa
 );
 
 const run = WriteReferenceContext.run(PAYLOAD, Option.none());
+
+const deliveries = Effect.flatMap(PrismaService, (db) =>
+  db.connectDelivery.findMany({
+    orderBy: { id: "asc" },
+    select: { objectKind: true, op: true, sourceRowId: true, state: true, targetPeerId: true },
+  }),
+);
+
+const connectToSlack = Effect.gen(function* () {
+  const circle = yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+
+  yield* mirrorToSlack({ circle, postId: POST_ID, postedAt: new Date(NOW - 3_600_000) });
+
+  return circle;
+});
 
 describe("WriteReferenceContext", () => {
   it.effect(
@@ -441,6 +458,183 @@ describe("WriteReferenceContext", () => {
             event: "reference_context_failed",
             properties: expect.objectContaining({ provider: "web", failure: "generation" }),
           },
+        ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "marks a connected circle's line as crossable and edits its Slack message once",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seed(THREAD);
+
+        const circle = yield* connectToSlack;
+
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({
+          status: "ready",
+          line: LINE,
+          promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
+          crossable: true,
+        });
+        expect(yield* deliveries).toStrictEqual([
+          {
+            objectKind: "post",
+            op: "update",
+            sourceRowId: POST_ID,
+            state: "pending",
+            targetPeerId: circle.slackPeerId,
+          },
+        ]);
+
+        yield* db.connectDelivery.updateMany({ data: { state: "delivered" } });
+        yield* run;
+
+        expect(stub.calls).toBe(1);
+        expect(yield* deliveries).toHaveLength(1);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a line on an internal reply in a connected circle off the viewer and Slack",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+      const commentId = "write-context-internal-reply";
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seed(THREAD);
+        yield* connectToSlack;
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: commentId,
+            postId: POST_ID,
+            authorId: BRUNO_MEMBER_ID,
+            content: doc(`Internal: our margin depends on this. ${PAGE_URL}`),
+            internal: true,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: `${commentId}-event`,
+            replyId: commentId,
+            rootPostId: POST_ID,
+            sortPath: "a",
+          },
+        });
+
+        const queuedBefore = yield* deliveries;
+
+        yield* WriteReferenceContext.run(
+          { postId: POST_ID, commentId, externalRef: PAGE_REF },
+          Option.none(),
+        );
+
+        expect(
+          yield* db.referenceContext.findUniqueOrThrow({
+            where: {
+              postId_hostKey_externalRef: {
+                postId: POST_ID,
+                hostKey: referenceContextHostKey(commentId),
+                externalRef: PAGE_REF,
+              },
+            },
+          }),
+        ).toMatchObject({ status: "ready", line: LINE, crossable: false });
+        expect(yield* deliveries).toStrictEqual(queuedBefore);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "queues no Slack edit outside a connected circle",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({
+          status: "ready",
+          promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
+          crossable: false,
+        });
+        expect(yield* deliveries).toStrictEqual([]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "refreshes a web card when its page lands without a line",
+    () => {
+      const stub: ModelStub = {
+        calls: 0,
+        answer: Effect.succeed(
+          written({ decision: "skip", reason: "nothing_to_add", line: null, quote: null }),
+        ),
+      };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+
+        const circle = yield* connectToSlack;
+
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({ status: "skipped", line: null });
+        expect(yield* deliveries).toMatchObject([
+          { op: "update", sourceRowId: POST_ID, targetPeerId: circle.slackPeerId },
+        ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the line and its Slack edit together so a retry still queues the edit",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seed(THREAD);
+
+        const circle = yield* connectToSlack;
+
+        yield* db.$executeRawUnsafe(
+          `CREATE FUNCTION test_refuse_delivery() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'delivery refused'; END; $$`,
+        );
+        yield* db.$executeRawUnsafe(
+          `CREATE TRIGGER test_refuse_delivery BEFORE INSERT ON "ConnectDelivery" FOR EACH ROW EXECUTE FUNCTION test_refuse_delivery()`,
+        );
+
+        const refused = yield* Effect.exit(run);
+
+        expect(Exit.isFailure(refused)).toBe(true);
+        expect(yield* storedRow).toMatchObject({ status: "pending", line: null, crossable: false });
+        expect(yield* deliveries).toStrictEqual([]);
+
+        yield* db.$executeRawUnsafe(`DROP TRIGGER test_refuse_delivery ON "ConnectDelivery"`);
+        yield* run;
+
+        expect(stub.calls).toBe(2);
+        expect(yield* storedRow).toMatchObject({ status: "ready", line: LINE, crossable: true });
+        expect(yield* deliveries).toMatchObject([
+          { op: "update", sourceRowId: POST_ID, targetPeerId: circle.slackPeerId },
         ]);
       }).pipe(Effect.provide(testLayer(stub)));
     },

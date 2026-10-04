@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FacehashAvatar from "./FacehashAvatar.svelte";
+import FacehashAvatarServerFaces from "./FacehashAvatarServerFaces.test.svelte";
 
 interface MountOptions {
   readonly imageUrl: string;
@@ -194,5 +195,47 @@ describe("FacehashAvatar", () => {
     expect(retried?.hasAttribute("srcset")).toBe(false);
     expect(retried?.getAttribute("src")).toBe(imageUrl);
     expect(facehashOf(container)).toBeNull();
+  });
+
+  it("draws a server-final host's image at once over its face, then drops the face once it loads", async () => {
+    const imageUrl = "https://cdn.test/server-final.png";
+    const { container } = render(FacehashAvatarServerFaces, { imageUrl });
+    await settle();
+
+    const image = imageOf(container);
+
+    expect(avatarImageOf(container)).toBeNull();
+    expect(image?.getAttribute("src")).toBe(imageUrl);
+    expect(image?.getAttribute("alt")).toBe("");
+    expect(image?.style.display).toBe("");
+    expect(facehashOf(container)).not.toBeNull();
+    expect(container.querySelector("[role='img']")?.getAttribute("aria-label")).toBe(
+      "Ada Lovelace",
+    );
+
+    image?.dispatchEvent(new Event("load"));
+    await settle();
+
+    expect(imageOf(container)).toBe(image);
+    expect(facehashOf(container)).toBeNull();
+  });
+
+  it("removes a server-final host's failed image and leaves the face", async () => {
+    const { container } = render(FacehashAvatarServerFaces, {
+      imageUrl: "https://cdn.test/server-final-miss.png",
+    });
+    await settle();
+    await failImage(container);
+
+    expect(imageOf(container)).toBeNull();
+    expect(avatarImageOf(container)).toBeNull();
+    expect(facehashOf(container)).not.toBeNull();
+  });
+
+  it("keeps the bits-ui probe without a server-final host", async () => {
+    const { container } = mount({ imageUrl: "https://cdn.test/client-only.png" });
+    await settle();
+
+    expect(avatarImageOf(container)).not.toBeNull();
   });
 });

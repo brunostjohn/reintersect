@@ -5,11 +5,64 @@ import { getCommentsPreset } from "./comments";
 import { getDecisionsPreset } from "./decisions";
 import { getPostsPreset } from "./posts";
 
-vi.mock("@reintersect/ui", async () => {
-  const { blockUiStub } = await import("#svelte/nodes/referenceBlock/__test__/blockUiStub.ts");
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { blockUiStub } = await import("#svelte/nodes/referenceBlock/__test__/blockUiStub.ts");
 
-  return blockUiStub();
+    return blockUiStub();
+  };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/clipboard", async (importOriginal) => {
+  const { copyTextToClipboard } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), copyTextToClipboard };
+});
+vi.mock("@reintersect/ui/relativeAge", async (importOriginal) => {
+  const { relativeAge } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), relativeAge };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/BlobatarAvatar", async () => ({
+  default: (await uiStubs()).BlobatarAvatar,
+}));
+vi.mock("@reintersect/ui/components/Button", async () => ({ default: (await uiStubs()).Button }));
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
+vi.mock("@reintersect/ui/components/Drawer", async () => (await uiStubs()).Drawer);
+vi.mock(
+  "@reintersect/ui/components/DropdownContextMenu",
+  async () => (await uiStubs()).DropdownContextMenu,
+);
+vi.mock("@reintersect/ui/components/Popover", async () => (await uiStubs()).Popover);
 
 const POSTS_ONLY_EXTENSIONS = new Set([
   "referenceBlock",

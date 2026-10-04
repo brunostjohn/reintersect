@@ -1,8 +1,27 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { m } from "@reintersect/copy/messages";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CircleActionsTest from "./CircleActions.test.svelte";
 
-const circle = vi.hoisted(() => ({ id: "team-1", visibility: "private" as "private" | "public" }));
+interface StoryQuery {
+  readonly name: string;
+}
+
+interface Fixture {
+  circle: { id: string; visibility: "private" | "public"; external: boolean };
+  connection: { connectionId: string; role: "host" | "peer" } | undefined;
+  admin: boolean;
+  connectFlag: boolean;
+}
+
+const fixture = vi.hoisted(
+  (): Fixture => ({
+    circle: { id: "team-1", visibility: "private", external: false },
+    connection: undefined,
+    admin: true,
+    connectFlag: true,
+  }),
+);
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
@@ -14,18 +33,32 @@ vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
 }));
 
 vi.mock("@reintersect/zero", () => ({
-  queries: { circles: { thisCircle: (args: unknown) => ({ name: "circles.thisCircle", args }) } },
+  queries: {
+    circles: { thisCircle: (args: unknown) => ({ name: "circles.thisCircle", args }) },
+    connect: { forCircle: (args: unknown) => ({ name: "connect.forCircle", args }) },
+  },
   mutators: { teamMember: { setNotificationMode: (args: unknown) => ({ args }) } },
 }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZeroQuery: () => ({ current: circle }),
+  useZeroQuery: (query: () => StoryQuery | undefined) => ({
+    get current() {
+      return query()?.name === "connect.forCircle" ? fixture.connection : fixture.circle;
+    },
+    get notFound() {
+      return query()?.name === "connect.forCircle" && fixture.connection === undefined;
+    },
+  }),
   useZeroMutation: () => ({ isPending: false, mutate: vi.fn() }),
 }));
 
 vi.mock("$lib/hooks", () => ({
   useAgentMemoryFeature: () => ({ current: true }),
-  useCirclePermissions: () => ({ hasRole: () => true }),
+  useCirclePermissions: () => ({ hasRole: () => fixture.admin }),
+}));
+
+vi.mock("$lib/components/connect/useConnectFlag.svelte", () => ({
+  useConnectFlag: () => ({ flagValue: fixture.connectFlag }),
 }));
 
 vi.mock("$lib/prefetches/useOrgMembersPrefetchIntent.svelte", () => ({
@@ -44,10 +77,15 @@ vi.mock("$lib/components/favourites/useFavourites.svelte", () => ({
 
 const menuItem = (name: string) => screen.queryByRole("menuitem", { name });
 
+const addConnection = () => menuItem(m.circles_actions_add_connection());
+
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
-  circle.visibility = "private";
+  fixture.circle = { id: "team-1", visibility: "private", external: false };
+  fixture.connection = undefined;
+  fixture.admin = true;
+  fixture.connectFlag = true;
 });
 
 describe("CircleActions", () => {
@@ -57,11 +95,84 @@ describe("CircleActions", () => {
       render(CircleActionsTest, { props: { menu } });
 
       expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
-      expect(menuItem("Edit circle")).toBeTruthy();
+      expect(menuItem("Circle settings")).toBeTruthy();
+      expect(menuItem("Edit circle")).toBeNull();
       expect(menuItem("Add members")).toBeTruthy();
       expect(menuItem("Leave circle")).toBeTruthy();
       expect(menuItem("Circle memory")).toBeNull();
       expect(screen.queryByText("Circle memory")).toBeNull();
     },
   );
+
+  it.each<"dropdown" | "contextMenu">(["dropdown", "contextMenu"])(
+    "opens a new connection from the %s of an unconnected external circle",
+    async (menu) => {
+      const onConnectRequest = vi.fn();
+      fixture.circle = { ...fixture.circle, external: true };
+
+      render(CircleActionsTest, { props: { menu, onConnectRequest } });
+      await fireEvent.click(
+        await screen.findByRole("menuitem", { name: m.circles_actions_add_connection() }),
+      );
+
+      expect(onConnectRequest).toHaveBeenCalledExactlyOnceWith(undefined);
+    },
+  );
+
+  it("invites another peer into the connection this workspace hosts", async () => {
+    const onConnectRequest = vi.fn();
+    fixture.circle = { ...fixture.circle, external: true };
+    fixture.connection = { connectionId: "connection-1", role: "host" };
+
+    render(CircleActionsTest, { props: { menu: "dropdown", onConnectRequest } });
+    await fireEvent.click(
+      await screen.findByRole("menuitem", { name: m.circles_actions_add_connection() }),
+    );
+
+    expect(onConnectRequest).toHaveBeenCalledExactlyOnceWith("connection-1");
+  });
+
+  it.each([
+    {
+      reason: "a circle that is not external",
+      setup: () => undefined,
+    },
+    {
+      reason: "a mirrored copy of another workspace's circle",
+      setup: () => {
+        fixture.circle = { ...fixture.circle, external: true };
+        fixture.connection = { connectionId: "connection-1", role: "peer" };
+      },
+    },
+    {
+      reason: "a member who cannot manage the circle",
+      setup: () => {
+        fixture.circle = { ...fixture.circle, external: true };
+        fixture.admin = false;
+      },
+    },
+    {
+      reason: "a workspace without Connect",
+      setup: () => {
+        fixture.circle = { ...fixture.circle, external: true };
+        fixture.connectFlag = false;
+      },
+    },
+  ])("hides Add connection for $reason", async ({ setup }) => {
+    setup();
+
+    render(CircleActionsTest, { props: { menu: "dropdown", onConnectRequest: vi.fn() } });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(addConnection()).toBeNull();
+  });
+
+  it("hides Add connection when the host offers no way to open the dialog", async () => {
+    fixture.circle = { ...fixture.circle, external: true };
+
+    render(CircleActionsTest, { props: { menu: "dropdown" } });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(addConnection()).toBeNull();
+  });
 });

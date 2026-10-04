@@ -62,6 +62,14 @@
       "types": "./generatedEffect/index.ts",
       "default": "./generatedEffect/index.ts"
     },
+    "./dbObjects": {
+      "types": "./src/dbObjects/index.ts",
+      "default": "./src/dbObjects/index.ts"
+    },
+    "./dbObjects/scratch": {
+      "types": "./src/dbObjects/scratch.ts",
+      "default": "./src/dbObjects/scratch.ts"
+    },
     "./browser": {
       "types": "./src/browser.ts",
       "default": "./src/browser.ts"
@@ -108,12 +116,6 @@
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
-    "build": "pnpm run build:node && pnpm run build:drizzle && pnpm run build:zero && pnpm run build:zero-internals && pnpm run build:browser",
-    "build:node": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown --filter database/node",
-    "build:drizzle": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown --filter database/drizzle",
-    "build:zero": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown --filter database/zero",
-    "build:zero-internals": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown --filter database/zero-internals",
-    "build:browser": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown --filter database/browser",
     "db:connect:dev": "basti connect database-dev",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:backfill:events": "bun scripts/backfill-post-events.ts && bun scripts/backfill-team-feed-events.ts && bun scripts/backfill-conversation-counts.ts",
@@ -122,6 +124,10 @@
     "db:format": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma format",
     "db:generate": "rm -rf generatedClient generatedZero generatedDrizzle generatedEffect && DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma generate",
     "db:migrate": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate dev",
+    "db:objects:apply": "DATABASE_URL=\"${STACK_DATABASE_URL:-${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}}\" bun scripts/dbObjects.ts apply",
+    "db:objects:check": "DATABASE_URL=\"${STACK_DATABASE_URL:-${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}}\" bun scripts/dbObjects.ts check",
+    "db:objects:migration": "bun scripts/dbObjects.ts migration",
+    "db:objects:reference": "bun scripts/dbObjects.ts reference",
     "db:migrate:check": "prisma migrate diff --exit-code --from-config-datasource --to-schema ./prisma",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:migrate:reset": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate reset",
@@ -131,6 +137,7 @@
     "db:seed": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db seed",
     "db:seed:model-auth": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/modelAuthCli.ts",
     "db:seed:polls": "bun ./seed/pollsCli.ts",
+    "db:seed:connect": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/connectStatesCli.ts",
     "db:studio": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma studio",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
@@ -140,6 +147,7 @@
     "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests"
   },
   "devDependencies": {
+    "@effect/platform-bun": "catalog:effect",
     "@electric-sql/pglite": "catalog:",
     "@prisma/client": "catalog:",
     "@reintersect/drizzle-prisma-generator": "workspace:*",
@@ -147,12 +155,10 @@
     "@rocicorp/zero": "catalog:",
     "@types/bun": "catalog:",
     "basti": "^1.7.1",
-    "cross-env": "catalog:",
     "effect-prisma-generator": "0.7.1",
     "ioredis": "catalog:",
     "prisma": "catalog:",
     "prisma-zero": "catalog:",
-    "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "wait-on": "^9.0.1",

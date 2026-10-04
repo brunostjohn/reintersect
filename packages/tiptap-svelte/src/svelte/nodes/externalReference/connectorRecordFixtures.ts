@@ -5,8 +5,18 @@ import type {
   ReintersectReferenceDetails,
   WebReferenceDetails,
 } from "@reintersect/effect/schema";
+import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
 import type { ConnectorResourceRow } from "./connectorRow";
 import type { ReferenceContextRowFixture } from "./referenceContextFixtures";
+import type {
+  ReferenceDataAdapter,
+  ReintersectCallData,
+  ReintersectCallMomentData,
+  ReintersectConversationData,
+  ReintersectDecisionData,
+  ReintersectPostData,
+} from "./types";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
 import {
   connectorResourceLabel,
   connectorResourceProviderOfTarget,
@@ -14,7 +24,9 @@ import {
   externalRefOfTarget,
   snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
+import { screenStudioMediaUrl } from "#svelte/nodes/referenceBlock/embed/poster.ts";
 import { referenceTargetOfAttrs } from "./targets";
+import { faviconSrc, linkImageUrl } from "./webImages";
 
 export const LINEAR_PROJECT_DETAILS: LinearProjectDetails = {
   provider: "linear",
@@ -189,31 +201,24 @@ export const REINTERSECT_CALL_MESSAGE_DETAILS: ReintersectReferenceDetails = {
   url: `${REINTERSECT_CALL_RECAP}?pane=chat&message=msg_1`,
 };
 
-export const REINTERSECT_CALL_ROW = {
+export const REINTERSECT_CALL_DATA: ReintersectCallData = {
   id: "call_1",
   postId: "post_1",
   teamId: "circle_1",
   status: "ended",
   title: "Pricing review",
+  postTitle: null,
   startedAt: Date.parse("2026-09-24T09:00:00.000Z"),
   scheduledFor: null,
   durationSeconds: 1860,
-  transcriptVersion: 1,
-  summaryTranscriptVersion: 1,
   summary: { headline: "Northwind holds $18 a seat if the pilot starts in October" },
   liveHeadline: null,
-  post: { id: "post_1", title: null },
-  team: { emoji: "✨", name: "Product", slug: "product" },
+  recapTranscriptVersion: 1,
+  href: "/circles/product/conversation/post_1/call/call_1/summary",
+  circle: { emoji: "✨", name: "Product", href: "/circles/product" },
 };
 
-export const REINTERSECT_CALL_SEGMENT_ROW = {
-  id: "segment_12",
-  seq: 12,
-  participantId: "participant_ada",
-  startMs: 872_000,
-  endMs: 876_500,
-  text: "We hold eighteen dollars a seat if the pilot starts in October.",
-};
+export const REINTERSECT_CALL_MOMENT_DATA: ReintersectCallMomentData = { startMs: 872_000 };
 
 export interface ConnectorRecordFixture extends ConnectorResourceRow {
   readonly id: string;
@@ -296,35 +301,25 @@ export interface ReferenceMemberFixture {
   };
 }
 
+export interface ReintersectFixtureData {
+  readonly post?: ReintersectPostData;
+  readonly decision?: ReintersectDecisionData;
+  readonly conversation?: ReintersectConversationData;
+  readonly call?: ReintersectCallData;
+  readonly callMoment?: ReintersectCallMomentData;
+}
+
 export interface ReferenceZeroState {
   readonly orgId: string;
   readonly row?: ConnectorRecordFixture | undefined;
   readonly rows?: readonly ConnectorRecordFixture[];
   readonly members?: readonly ReferenceMemberFixture[];
   readonly contexts?: readonly ReferenceContextRowFixture[];
-  readonly reintersectRows?: Readonly<Partial<Record<ReintersectQueryName, unknown>>>;
+  readonly reintersect?: ReintersectFixtureData;
   readonly complete?: boolean;
 }
 
-export type ReintersectQueryName =
-  | "posts.reference"
-  | "decisions.byId"
-  | "ai.conversation"
-  | "calls.reference"
-  | "callRecap.transcriptSegment";
-
 const REFERENCE_CONTEXTS_QUERY = "referenceContexts.forPost";
-
-const REINTERSECT_QUERIES: ReadonlySet<string> = new Set<ReintersectQueryName>([
-  "posts.reference",
-  "decisions.byId",
-  "ai.conversation",
-  "calls.reference",
-  "callRecap.transcriptSegment",
-]);
-
-const isReintersectQuery = (queryName: string | undefined): queryName is ReintersectQueryName =>
-  queryName !== undefined && REINTERSECT_QUERIES.has(queryName);
 
 const queryKind = (args: unknown, queryName: string | undefined) => {
   if (queryName === REFERENCE_CONTEXTS_QUERY) return "contexts";
@@ -360,7 +355,6 @@ export const referenceZeroContext = (
         const state = read();
         if (kind === "record") return state.row;
         if (kind === "contexts") return state.contexts ?? [];
-        if (isReintersectQuery(queryName)) return state.reintersectRows?.[queryName];
 
         return kind === "search" ? (state.rows ?? []) : (state.members ?? []);
       },
@@ -372,3 +366,56 @@ export const referenceZeroContext = (
     };
   },
 });
+
+export const REFERENCE_DATA_CONTEXT_KEY = Symbol.for("@reintersect/tiptap/reference-data-adapter");
+
+export const FIXTURE_IMAGE_URLS = { linkImage: linkImageUrl, favicon: faviconSrc };
+
+const fixtureQuery = <T>(read: () => T | undefined, settled: () => boolean): ReactiveQuery<T> => ({
+  get current() {
+    return read();
+  },
+  get status() {
+    const value = read();
+
+    if (!settled()) return value === undefined ? "loading" : "incomplete";
+
+    return value === undefined ? "notFound" : "complete";
+  },
+  stale: false,
+  error: undefined,
+  details: { source: "static" },
+});
+
+const fixtureMember = ({ id, user }: ReferenceMemberFixture) => ({
+  id,
+  email: user.email,
+  name: userDisplayName(user, ""),
+  imageUrl: user.image ? `https://cdn.test/${user.image}` : undefined,
+});
+
+export const referenceFixtureData = (read: () => ReferenceZeroState): ReferenceDataAdapter => {
+  const gated = <Args, T>(args: () => Args | undefined, value: () => T | undefined) =>
+    fixtureQuery(
+      () => (args() === undefined ? undefined : value()),
+      () => args() !== undefined && read().complete !== false,
+    );
+
+  return {
+    get scope() {
+      return read().orgId;
+    },
+    useConnectorResource: (args) => gated(args, () => read().row),
+    useReintersectPost: (args) => gated(args, () => read().reintersect?.post),
+    useReintersectDecision: (args) => gated(args, () => read().reintersect?.decision),
+    useReintersectConversation: (args) => gated(args, () => read().reintersect?.conversation),
+    useReintersectCall: (args) => gated(args, () => read().reintersect?.call),
+    useReintersectCallMoment: (args) => gated(args, () => read().reintersect?.callMoment),
+    useGranolaMembers: (args) => gated(args, () => (read().members ?? []).map(fixtureMember)),
+    imageUrls: FIXTURE_IMAGE_URLS,
+    embedMedia: { screenStudio: screenStudioMediaUrl },
+  };
+};
+
+export const referenceDataContext = (adapter: ReferenceDataAdapter) =>
+  new Map<unknown, unknown>([[REFERENCE_DATA_CONTEXT_KEY, adapter]]);

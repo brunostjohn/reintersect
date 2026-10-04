@@ -34,6 +34,7 @@
     keep?: StoryKeep;
     followUp?: StoryFollowUp | null;
     onFollowUp?: () => void;
+    readOnly?: boolean;
   }
 
   const {
@@ -42,6 +43,7 @@
     keep = "kept",
     followUp = null,
     onFollowUp = () => undefined,
+    readOnly = false,
   }: Props = $props();
 
   const SUMMARY_AT = Date.UTC(2026, 8, 29, 16, 0);
@@ -113,10 +115,10 @@
     summaryAt={SUMMARY_AT}
     transcriptVersion={0}
     circle={`${call.circle.emoji} ${call.circle.name}`}
-    {markKept}
+    markKept={readOnly ? undefined : markKept}
     {citeTimes}
     pageScroller={page}
-    onRetrySummary={() => undefined}
+    onRetrySummary={readOnly ? undefined : () => undefined}
   >
     {#snippet breadcrumbs()}
       <RecapBreadcrumbs

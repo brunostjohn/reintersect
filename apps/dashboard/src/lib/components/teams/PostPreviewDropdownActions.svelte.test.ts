@@ -9,8 +9,10 @@ const OTHER = "member-other";
 
 const state = vi.hoisted(() => ({
   circleRole: undefined as string | undefined,
+  connectionLoading: false,
   conversationActions: false,
   nativeShare: false,
+  readOnlyCopy: false,
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -24,6 +26,17 @@ vi.mock("@reintersect/zero", () => ({ mutators: { appConversation: { engage: "en
 vi.mock("$lib/components/zero", () => ({
   useZeroMutation: () => ({ mutate: mocks.engage }),
   useZeroQuery: () => ({ current: [], complete: true, error: undefined }),
+}));
+
+vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
+  useCircleConnection: () => ({
+    get readOnly() {
+      return state.readOnlyCopy;
+    },
+    get writable() {
+      return !(state.connectionLoading || state.readOnlyCopy);
+    },
+  }),
 }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
@@ -101,8 +114,10 @@ beforeEach(() => {
     value: { writeText: mocks.writeText },
   });
   state.circleRole = undefined;
+  state.connectionLoading = false;
   state.conversationActions = false;
   state.nativeShare = false;
+  state.readOnlyCopy = false;
   mocks.share.mockClear();
 });
 
@@ -137,6 +152,33 @@ describe("PostPreviewDropdownActions", () => {
       expect(menuItem("Edit")).toBeNull();
     },
   );
+
+  it("withholds every write on a disconnected read-only copy of a connected circle", async () => {
+    state.circleRole = "owner";
+    state.conversationActions = true;
+    state.readOnlyCopy = true;
+
+    renderMenu(VIEWER);
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Delete conversation")).toBeNull();
+    expect(menuItem("Edit")).toBeNull();
+    expect(menuItem("Resolve conversation")).toBeNull();
+    expect(menuItem("Execute with Claude")).toBeNull();
+  });
+
+  it("withholds every write while the circle's connection is still loading", async () => {
+    state.circleRole = "owner";
+    state.conversationActions = true;
+    state.connectionLoading = true;
+
+    renderMenu(VIEWER);
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Delete conversation")).toBeNull();
+    expect(menuItem("Edit")).toBeNull();
+    expect(menuItem("Resolve conversation")).toBeNull();
+  });
 
   it("withholds Resolve and Execute from an app conversation that has not moved into the circle", async () => {
     state.conversationActions = true;

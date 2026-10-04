@@ -41,6 +41,7 @@ import {
   scheduleBindPostResources,
   scheduleResourceWriteBack,
 } from "#agentMemorySync";
+import { isConnectedCircle } from "#circleAgent/connection";
 import { circleAgentEnabled } from "#circleAgent/flag";
 import { scheduleCircleAgentTurn } from "#circleAgent/schedule";
 import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
@@ -263,7 +264,13 @@ export const postServerMutators = {
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
       const mentionedMemberIds = getMentionNotificationRecipientIds(content);
       const firstPostAt = yield* Clock.currentTimeMillis;
-      const trigger = circleAgentTrigger({ kind: "post", authorKind: "member", content });
+      const sharedAcrossConnection = yield* isConnectedCircle(team.id);
+      const trigger = circleAgentTrigger({
+        kind: "post",
+        authorKind: "member",
+        content,
+        sharedAcrossConnection,
+      });
 
       yield* defer(
         session.capture("message_board_post_created", {

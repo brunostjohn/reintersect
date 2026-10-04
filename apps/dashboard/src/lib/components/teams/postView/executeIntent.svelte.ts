@@ -4,6 +4,7 @@ import { DefaultAgentModelStore } from "$lib/components/agents/composer";
 import { agentAvailability, agentKindName } from "$lib/components/agents/composer/agentKind";
 import { useModelProviderGate } from "$lib/components/agents/hooks";
 import { useAuthContext } from "$lib/components/authGuard/context";
+import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
 import { useAgentHarnessesFlag } from "$lib/hooks/useAgentHarnessesFlag.svelte";
 import { useExecutePost } from "$lib/hooks/useExecutePost.svelte";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
@@ -27,6 +28,7 @@ export class ExecuteIntentState {
   readonly #inputs: () => ExecuteIntentInputs;
   readonly #flag;
   readonly #harnessFlag;
+  readonly #circleWritable;
   readonly #gate;
   readonly #agentNoun;
   readonly #lastAgentKind;
@@ -46,6 +48,7 @@ export class ExecuteIntentState {
       () => ({ inDevValue: true, fallbackValue: false }),
     );
     this.#harnessFlag = useAgentHarnessesFlag();
+    this.#circleWritable = useCircleWritable();
     this.#gate = useModelProviderGate();
     this.#agentNoun = useAgentNoun();
     this.#lastAgentKind = new LastAgentKindStore(userId);
@@ -73,7 +76,7 @@ export class ExecuteIntentState {
   }
 
   get enabled() {
-    return this.#flag.flagValue;
+    return this.#circleWritable.current && this.#flag.flagValue;
   }
 
   get label() {

@@ -4,6 +4,7 @@ import type { SlackWorld } from "./slackWorld.svelte";
 import type { SlackStage } from "./types";
 import { Array, Option } from "effect";
 import { acceptProposal } from "./slackCircles";
+import { confirmPartnersInto, offeredPartners } from "./slackPartners";
 import { exportPartRow, newImportFields } from "./slackRows";
 import {
   announceInto,
@@ -20,6 +21,7 @@ import {
 export const SLACK_STAGES: ReadonlyArray<SlackStage> = [
   "connect",
   "circles",
+  "partners",
   "people",
   "announce",
   "extras",
@@ -65,7 +67,13 @@ export const seedSlackStage = (slack: SlackWorld, stage: SlackStage) => {
   proposeInto(slack);
   slack.patch({ wizardStep: "circles" });
 
-  if (reached("people", stage)) acceptProposal(slack);
+  if (reached("partners", stage)) acceptProposal(slack);
+  if (reached("people", stage)) {
+    confirmPartnersInto(
+      slack,
+      Array.map(offeredPartners(slack), ({ id }) => id),
+    );
+  }
   if (reached("announce", stage)) {
     invitePeopleInto(
       slack,
@@ -75,10 +83,12 @@ export const seedSlackStage = (slack: SlackWorld, stage: SlackStage) => {
   if (reached("extras", stage)) {
     const general = Array.findFirst(slack.channels, (channel) => channel.isGeneral);
 
-    announceInto(
-      slack,
-      Option.match(general, { onNone: () => [], onSome: (channel) => [channel.id] }),
-    );
+    announceInto(slack, {
+      channelIds: Option.match(general, { onNone: () => [], onSome: (channel) => [channel.id] }),
+      partnerChannelIds: Array.filterMap(slack.channels, ({ id, reconnectAfterImport }) =>
+        reconnectAfterImport ? Option.some(id) : Option.none(),
+      ),
+    });
   }
   if (reached("export", stage)) {
     confirmOptionsInto(slack, {

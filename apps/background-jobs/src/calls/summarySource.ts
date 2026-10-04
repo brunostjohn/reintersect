@@ -1,7 +1,8 @@
 import type { CallSummarySource } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { externalSpeakerName } from "@reintersect/effect/calls";
 import { userDisplayName } from "@reintersect/effect/utils";
-import { Array, DateTime, Effect, Option, pipe, String } from "effect";
+import { Array, DateTime, Effect, Match, Option, pipe, String } from "effect";
 import { circleFirstName } from "#calls/live/circleMembers";
 import { readableCallChat } from "./chatText";
 
@@ -63,6 +64,7 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
           firstJoinedAt: true,
           createdAt: true,
           member: { select: { user: USER_NAME_SELECT } },
+          actor: { select: { externalWorkspaceName: true } },
         },
       },
       chatMessages: {
@@ -115,12 +117,19 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
     creatorMemberId: call.createdById,
     participants: Array.map(call.participants, (participant) => ({
       id: participant.id,
-      kind: participant.kind,
+      kind: participant.kind === "external" ? "guest" : participant.kind,
       memberId: participant.memberId,
-      name:
-        participant.member === null
-          ? (participant.guestName ?? GUEST_FALLBACK_NAME)
-          : userDisplayName(participant.member.user),
+      name: Match.value(participant).pipe(
+        Match.when({ kind: "external" }, ({ guestName, actor }) =>
+          externalSpeakerName({
+            name: guestName ?? GUEST_FALLBACK_NAME,
+            workspaceName: actor?.externalWorkspaceName ?? null,
+          }),
+        ),
+        Match.orElse(({ guestName, member }) =>
+          member === null ? (guestName ?? GUEST_FALLBACK_NAME) : userDisplayName(member.user),
+        ),
+      ),
       email: participant.invite?.email ?? participant.guestEmail,
       joinedAtMs: participant.firstJoinedAt?.getTime() ?? null,
       createdAtMs: participant.createdAt.getTime(),

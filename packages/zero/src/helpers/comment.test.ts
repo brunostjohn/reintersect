@@ -34,6 +34,73 @@ describe("commentReactions", () => {
     ),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "relates an external reactor's actor with the workspace it came from",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const connection = yield* db.teamConnection.create({ data: { status: "active" } });
+        const peer = yield* db.teamConnectionPeer.create({
+          data: {
+            connectionId: connection.id,
+            kind: "reintersect",
+            role: "host",
+            status: "active",
+            displayName: "Rocicorp",
+          },
+        });
+        const reactor = yield* db.actor.create({
+          data: {
+            kind: "external",
+            sourcePeerId: peer.id,
+            externalUserId: createId(),
+            displayName: "Dana Kim",
+            externalWorkspaceName: "Rocicorp",
+          },
+        });
+        const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+          where: { teamId: ALL_HANDS_TEAM_ID },
+          select: { id: true },
+        });
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            postId: post.id,
+            authorId: BRUNO_MEMBER_ID,
+            content: validParagraphContent,
+          },
+        });
+        const reaction = yield* db.teamMessageBoardPostCommentReaction.create({
+          data: { id: createId(), commentId: comment.id, actorId: reactor.id, emoji: "👍" },
+        });
+
+        const result = yield* runZQL(
+          builder.teamMessageBoardPostComment
+            .where("id", "=", comment.id)
+            .related("reactions", commentReactions)
+            .one(),
+        );
+
+        expect(result?.reactions).toEqual([
+          expect.objectContaining({
+            id: reaction.id,
+            createdByTeamMemberId: null,
+            actor: expect.objectContaining({
+              id: reactor.id,
+              kind: "external",
+              displayName: "Dana Kim",
+              externalWorkspaceName: "Rocicorp",
+              sourcePeer: expect.objectContaining({ kind: "reintersect", displayName: "Rocicorp" }),
+            }),
+          }),
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
 });
 
 describe("myCommentSub", () => {

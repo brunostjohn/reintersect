@@ -1,6 +1,6 @@
 import type { GuestCredential } from "./types";
 import { Buffer } from "node:buffer";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Effect, Option, pipe } from "effect";
 
 const SECRET_BYTES = 32;
@@ -15,7 +15,7 @@ export const generateGuestSecret = Effect.sync(() =>
   randomBytes(SECRET_BYTES).toString("base64url"),
 );
 
-export const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
+export { hashSecret } from "#utils/hashSecret";
 
 export const encodeGuestCredential = ({ participantId, secret }: GuestCredential) =>
   `${participantId}.${secret}`;

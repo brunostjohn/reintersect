@@ -13,9 +13,10 @@ import {
   FRENS_TEAM_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Order, Redacted } from "effect";
+import { Array, Effect, Layer, Option, Order, Redacted } from "effect";
 import { vi } from "vitest";
 import { gatherContextMemory } from "#referenceContext/memoryContext";
+import { mirrorToSlack, seedConnectedCircle } from "#testFixtures/connectedCircles";
 
 const flag = vi.hoisted(() => ({ on: true }));
 
@@ -49,6 +50,7 @@ const LONG_TEXT = `The queue fix ${"keeps retrying ".repeat(30)}`;
 
 const OPTIONS = {
   authorMemberId: BRUNO_MEMBER_ID,
+  connectedPeerId: Option.none<string>(),
   organizationId: REINTERSECT_ORG_ID,
   record: { externalRef: EXTERNAL_REF, title: "Fix the queue stall", url: RECORD_URL },
   teamId: ALL_HANDS_TEAM_ID,
@@ -66,6 +68,7 @@ interface SeedMemoryOptions {
   readonly provenance: Record<string, string>;
   readonly teamId: string;
   readonly text: string;
+  readonly workspace?: boolean;
 }
 
 const seedMemory = Effect.fn("test.seedContextMemory")(function* ({
@@ -73,16 +76,19 @@ const seedMemory = Effect.fn("test.seedContextMemory")(function* ({
   provenance,
   teamId,
   text,
+  workspace = false,
 }: SeedMemoryOptions) {
   const db = yield* PrismaService;
+
+  const scope = workspace
+    ? { scopeKind: "workspace" as const, scopeKey: `workspace:${REINTERSECT_ORG_ID}`, teamId: null }
+    : { scopeKind: "circle" as const, scopeKey: `circle:${teamId}`, teamId };
 
   yield* db.agentMemory.create({
     data: {
       id,
       organizationId: REINTERSECT_ORG_ID,
-      scopeKind: "circle",
-      scopeKey: `circle:${teamId}`,
-      teamId,
+      ...scope,
       kind: "knowledge",
       text,
       contentHash: `${id}-hash`,
@@ -124,6 +130,7 @@ const seedDecision = Effect.fn("test.seedContextDecision")(function* (memoryId: 
       titleText: "Ship the queue fix",
       summaryText: SETTLED_TEXT,
       document: doc(SETTLED_TEXT),
+      crossable: true,
       createdAt: RECORDED_AT,
     },
   });
@@ -244,6 +251,87 @@ describe("gatherContextMemory", () => {
 
         expect(context).toEqual({ decisions: [], memories: [] });
         expect(yield* meilisearch.getSearchRequests).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads only circle memory and decisions the connection carries in a connected circle",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        flag.on = true;
+        yield* seedMemory({
+          id: "mem0contextbyref0000001",
+          provenance: { externalRef: EXTERNAL_REF },
+          teamId: ALL_HANDS_TEAM_ID,
+          text: SETTLED_TEXT,
+        });
+        yield* seedMemory({
+          id: "mem0contextworkspace001",
+          provenance: { externalRef: EXTERNAL_REF },
+          teamId: ALL_HANDS_TEAM_ID,
+          text: "Workspace only: the acquisition shortlist.",
+          workspace: true,
+        });
+        yield* seedDecision("mem0contextbyref0000001");
+
+        const circle = yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+        const connected = { ...OPTIONS, connectedPeerId: Option.some(circle.hostPeerId) };
+
+        const unshared = yield* gatherContextMemory(connected);
+
+        yield* mirrorToSlack({ circle, postId: POST_ID, postedAt: RECORDED_AT });
+
+        const shared = yield* gatherContextMemory(connected);
+        const connectedFilters = (yield* meilisearch.getSearchRequests).map(({ filter }) =>
+          String(filter),
+        );
+        const open = yield* gatherContextMemory(OPTIONS);
+
+        yield* Effect.flatMap(PrismaService, (db) =>
+          db.teamMessageBoardPostDecision.update({
+            where: { id: DECISION_ID },
+            data: { crossable: false },
+          }),
+        );
+
+        const composedOpen = yield* gatherContextMemory(connected);
+
+        expect(unshared.memories.map(({ id }) => id)).toEqual(["mem0contextbyref0000001"]);
+        expect(unshared.decisions).toEqual([]);
+        expect(shared.memories.map(({ id }) => id)).toEqual(["mem0contextbyref0000001"]);
+        expect(shared.decisions.map(({ decisionId }) => decisionId)).toEqual([DECISION_ID]);
+        expect(connectedFilters.length).toBeGreaterThan(0);
+        expect(connectedFilters.some((filter) => filter.includes("workspace:"))).toBe(false);
+        expect(open.memories.map(({ id }) => id)).toContain("mem0contextworkspace001");
+        expect(composedOpen.decisions).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves out circle memory that only a connector sync supports in a connected circle",
+    () =>
+      Effect.gen(function* () {
+        flag.on = true;
+        yield* seedMemory({
+          id: "mem0contextconnector001",
+          provenance: { externalRef: EXTERNAL_REF },
+          teamId: ALL_HANDS_TEAM_ID,
+          text: "Acme renewal at risk, the CFO is asking for 30%.",
+        });
+
+        const circle = yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+        const connected = yield* gatherContextMemory({
+          ...OPTIONS,
+          connectedPeerId: Option.some(circle.hostPeerId),
+        });
+        const open = yield* gatherContextMemory(OPTIONS);
+
+        expect(connected.memories).toEqual([]);
+        expect(open.memories.map(({ id }) => id)).toEqual(["mem0contextconnector001"]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

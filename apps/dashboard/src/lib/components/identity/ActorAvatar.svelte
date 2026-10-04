@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ActorIdentity } from "$lib/identity/actorIdentity";
+  import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { ReintersectMarkAvatar } from "@reintersect/ui";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import AppStreamAvatar from "./AppStreamAvatar.svelte";
@@ -15,6 +16,14 @@
 
 {#if identity.kind === "member"}
   <RowAvatar memberId={identity.avatarId} user={identity.user} {sizes} class={className} />
+{:else if identity.kind === "external"}
+  <ExternalPersonAvatar
+    id={identity.avatarId}
+    name={identity.name}
+    imageUrl={identity.avatar.kind === "image" ? identity.avatar.url : null}
+    {sizes}
+    class={className}
+  />
 {:else if identity.kind === "imported" && identity.avatar.kind !== "image"}
   <RowAvatar
     memberId={identity.avatarId}

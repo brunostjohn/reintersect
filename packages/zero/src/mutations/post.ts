@@ -21,6 +21,7 @@ import { promoteLockedAppConversation } from "#mutations/appConversation";
 import { ensurePostFollow } from "#mutations/comment.utils";
 import { deletePollRecords, syncDocumentPolls } from "#mutations/documentPolls";
 import {
+  assertCircleWritable,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamBySlug,
@@ -314,6 +315,8 @@ export const postClientMutators = {
         access: "member",
       });
 
+      yield* assertCircleWritable(team.id);
+
       yield* tx.mutate.teamMessageBoardPost.insert({
         id,
         title,
@@ -375,6 +378,9 @@ export const postClientMutators = {
       const tx = yield* TransactionService;
 
       const { post, team } = yield* findLockedDeletablePostByTeamSlug({ postId, teamSlug, ctx });
+
+      yield* assertCircleWritable(team.id);
+
       const countedInTeam = post.appStreamId === null || post.promotedAt !== null;
 
       const feedEventMaybe = yield* tx
@@ -416,6 +422,8 @@ export const postClientMutators = {
 
       yield* findLockedAccessiblePost({ postId: id, ctx });
       const post = yield* assertPostOwnership(id, ctx);
+
+      yield* assertCircleWritable(post.teamId);
 
       const publishedContent = yield* syncDocumentPolls({
         content,

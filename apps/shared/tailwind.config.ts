@@ -11,6 +11,7 @@ export default {
   content: [
     "./src/**/*.{html,js,svelte,ts}",
     "../../packages/recap-svelte/src/**/*.{html,js,svelte,ts}",
+    "../../packages/connect-svelte/src/**/*.{html,js,svelte,ts}",
     "../../packages/ui/src/**/*.{html,js,svelte,ts}",
     "../../packages/tiptap-svelte/src/**/*.{html,js,svelte,ts}",
     "../../packages/virtual-svelte/src/**/*.{html,js,svelte,ts}",

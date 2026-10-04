@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
-  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
+  import * as Dropdown from "#lib/components/ui/dropdown-menu/index.js";
   import { COMPACT_MENU_DESTRUCTIVE_ITEM_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
   import { useActionSheet } from "./actionSheet";

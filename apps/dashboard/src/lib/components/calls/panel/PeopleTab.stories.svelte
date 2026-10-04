@@ -8,6 +8,7 @@
   } from "$lib/components/calls/relationships/relationshipFixtures";
   import {
     AGENT_PARTICIPANT,
+    EXTERNAL_PARTICIPANT,
     GUEST_PARTICIPANT,
     makeParticipant,
     makeParticipants,
@@ -25,6 +26,15 @@
   });
 
   const withAlex = [...makeParticipants(3), ALEX, GUEST_PARTICIPANT, AGENT_PARTICIPANT];
+
+  const withConnected = [...makeParticipants(2), EXTERNAL_PARTICIPANT, GUEST_PARTICIPANT];
+
+  const fromConnected = [
+    { ...EXTERNAL_PARTICIPANT, name: "Dana Okafor", isLocal: true },
+    makeParticipant({ identity: "member:story-1", name: "Grace Hopper · Northwind" }),
+    makeParticipant({ identity: "member:story-2", name: "Alan Turing · Northwind" }),
+    GUEST_PARTICIPANT,
+  ];
 
   const openAlex = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     await userEvent.click(
@@ -98,4 +108,12 @@
     relationships={STORY_CALL_RELATIONSHIPS}
     viewer="guest"
   />
+</Story>
+
+<Story asChild name="With someone from a connected workspace">
+  <PeopleTabPlayground participants={withConnected} memory="noFacts" />
+</Story>
+
+<Story asChild name="Viewed from the connected workspace">
+  <PeopleTabPlayground participants={fromConnected} viewer="external" memory="noFacts" />
 </Story>

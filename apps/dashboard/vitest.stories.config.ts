@@ -16,8 +16,8 @@ export default defineConfig({
   test: {
     ...dashboardConfig.test,
     projects: undefined,
-    include: [".storybook/portableStories.test.ts"],
-    setupFiles: ["./vitest-setup-client.ts"],
+    include: [".storybook/portableStories.test.ts", ".storybook/portableStories.connect.test.ts"],
+    setupFiles: ["./vitest-setup-client.ts", "./.storybook/portableStoriesSetup.ts"],
     server: { deps: { inline: true } },
   },
 });

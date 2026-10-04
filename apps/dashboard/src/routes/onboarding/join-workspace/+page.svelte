@@ -2,6 +2,7 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect, Option } from "effect";
@@ -12,7 +13,7 @@
   import { page } from "$app/state";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
   import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";

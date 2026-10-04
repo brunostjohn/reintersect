@@ -149,7 +149,7 @@ export const deleteCircle = async ({ page, name, slug }: DeleteCircleOptions) =>
     timeout: 30_000,
   });
   await page.getByRole("button", { name: "More circle actions" }).click();
-  await page.getByRole("menuitem", { name: "Edit circle" }).click();
+  await page.getByRole("menuitem", { name: "Circle settings" }).click();
   await expect(page).toHaveURL(`/settings/circle/${slug}`);
   await expect(page.getByRole("navigation", { name: `${name} settings` })).toBeVisible({
     timeout: 30_000,

@@ -21,7 +21,16 @@ const commitHash = process.env.VERCEL
   ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
   : "";
 
-const EMOJI_COLOUR_MAPS_PATH = join(__dirname, "scripts", "emojiMaps.json");
+const EMOJI_COLOUR_MAPS_PATH = join(
+  __dirname,
+  "..",
+  "..",
+  "packages",
+  "ui",
+  "src",
+  "lib",
+  "emojiColourMaps.json",
+);
 
 if (!existsSync(EMOJI_COLOUR_MAPS_PATH)) {
   execSync(
@@ -261,6 +270,7 @@ export default defineConfig({
     exclude: [
       "@reintersect/copy",
       "@reintersect/recap-svelte",
+      "@reintersect/connect-svelte",
       "@reintersect/ui",
       "@reintersect/tiptap",
       "@reintersect/tiptap-svelte",

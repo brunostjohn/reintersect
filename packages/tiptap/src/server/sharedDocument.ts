@@ -1,0 +1,219 @@
+import type { JSONContent } from "@tiptap/core";
+import type { MentionAttrs } from "#isomorphic/index.ts";
+import type { SharedDocumentScope, ViewerDocumentScope } from "./types.ts";
+import { Array, HashSet, Match, Option, pipe, Record, Schema } from "effect";
+import {
+  bulletListNode,
+  documentNode,
+  mentionAttrsOption,
+  PollAttrsSchema,
+  paragraphNode,
+  QuoteConversationSourceSchema,
+  textNode,
+  textParagraphNode,
+} from "#isomorphic/index.ts";
+import { keptNode, labelText, NEUTRAL_LABELS, nonEmptyLabel } from "./sharedNodes.ts";
+import { quotedCallId, quoteSource, sanitizeQuote } from "./sharedQuotes.ts";
+import {
+  embedReferenceBlock,
+  referenceInline,
+  reintersectReferenceId,
+  viewerReference,
+} from "./sharedReferences.ts";
+
+const TABLE_CELL_ATTRS: ReadonlyArray<string> = ["colspan", "rowspan", "colwidth", "align"];
+
+interface DeliveryOptions {
+  readonly keepNodes: false;
+  readonly scope: SharedDocumentScope;
+}
+
+interface ViewerOptions {
+  readonly keepNodes: true;
+  readonly scope: ViewerDocumentScope;
+}
+
+type SanitizeOptions = DeliveryOptions | ViewerOptions;
+
+const referencedId = (node: JSONContent) =>
+  Match.value(node.type).pipe(
+    Match.withReturnType<Option.Option<string>>(),
+    Match.when("mention", () =>
+      pipe(
+        mentionAttrsOption(node.attrs),
+        Option.filter((attrs) => attrs.itemType === "post"),
+        Option.map(({ id }) => id),
+      ),
+    ),
+    Match.when("quote", () =>
+      pipe(
+        quoteSource(node),
+        Option.filter(Schema.is(QuoteConversationSourceSchema)),
+        Option.map(({ id }) => id),
+      ),
+    ),
+    Match.orElse(() => reintersectReferenceId(node, "post")),
+  );
+
+const quotedVideoId = (node: JSONContent) =>
+  pipe(
+    quoteSource(node),
+    Option.filter(({ kind }) => kind === "video"),
+    Option.map(({ id }) => id),
+  );
+
+const referencedCallId = (node: JSONContent) =>
+  pipe(
+    quoteSource(node),
+    Option.flatMap(quotedCallId),
+    Option.orElse(() => reintersectReferenceId(node, "call")),
+  );
+
+const documentNodes = (node: JSONContent): ReadonlyArray<JSONContent> => [
+  node,
+  ...Array.flatMap(node.content ?? [], documentNodes),
+];
+
+export const referencedConversationIds = (documents: ReadonlyArray<JSONContent>) =>
+  Array.dedupe(Array.filterMap(Array.flatMap(documents, documentNodes), referencedId));
+
+export const quotedVideoIds = (documents: ReadonlyArray<JSONContent>) =>
+  Array.dedupe(Array.filterMap(Array.flatMap(documents, documentNodes), quotedVideoId));
+
+export const referencedCallIds = (documents: ReadonlyArray<JSONContent>) =>
+  Array.dedupe(Array.filterMap(Array.flatMap(documents, documentNodes), referencedCallId));
+
+export const referencedDecisionIds = (documents: ReadonlyArray<JSONContent>) =>
+  Array.dedupe(
+    Array.filterMap(Array.flatMap(documents, documentNodes), (node) =>
+      reintersectReferenceId(node, "decision"),
+    ),
+  );
+
+interface ScopedMentionOptions {
+  readonly attrs: MentionAttrs;
+  readonly scope: SharedDocumentScope;
+}
+
+const mentionLabel = ({ attrs, scope }: ScopedMentionOptions) =>
+  Match.value(attrs.itemType).pipe(
+    Match.withReturnType<Option.Option<string>>(),
+    Match.when("person", () => Option.map(nonEmptyLabel(attrs.text), (name) => `@${name}`)),
+    Match.when("reintersect", () => Option.map(nonEmptyLabel(attrs.text), (name) => `@${name}`)),
+    Match.when("post", () =>
+      pipe(
+        nonEmptyLabel(attrs.text),
+        Option.filter(() => HashSet.has(scope.sharedIds, attrs.id)),
+        Option.orElseSome(() => NEUTRAL_LABELS.post),
+      ),
+    ),
+    Match.when("circle", () =>
+      pipe(
+        nonEmptyLabel(attrs.text),
+        Option.filter(() => attrs.id === scope.teamId),
+        Option.orElseSome(() => NEUTRAL_LABELS.circle),
+      ),
+    ),
+    Match.when("agentConversation", () => Option.some(NEUTRAL_LABELS.agent)),
+    Match.exhaustive,
+  );
+
+const keepsMention = ({ attrs, scope }: ScopedMentionOptions) =>
+  Match.value(attrs.itemType).pipe(
+    Match.when("person", () => Option.isSome(nonEmptyLabel(attrs.text))),
+    Match.when("post", () => HashSet.has(scope.sharedIds, attrs.id)),
+    Match.when("circle", () => attrs.id === scope.teamId),
+    Match.orElse(() => false),
+  );
+
+const keptReference = (options: SanitizeOptions, node: JSONContent) =>
+  options.keepNodes ? viewerReference({ node, scope: options.scope }) : Option.none();
+
+const pollSummary = (node: JSONContent) =>
+  Option.match(Schema.decodeUnknownOption(PollAttrsSchema)(node.attrs), {
+    onNone: () => [],
+    onSome: ({ question, options }) => [
+      ...Option.toArray(Option.map(nonEmptyLabel(question), textParagraphNode)),
+      ...Array.match(
+        Array.filterMap(options, ({ label }) => nonEmptyLabel(label)),
+        {
+          onEmpty: () => [],
+          onNonEmpty: (labels) => [bulletListNode(Array.map(labels, (label) => [textNode(label)]))],
+        },
+      ),
+    ],
+  });
+
+const tableCellAttrs = (attrs: JSONContent["attrs"]) =>
+  pipe(
+    Option.fromNullable(attrs),
+    Option.map((present) => ({
+      attrs: Record.filter(present, (_, key) => Array.contains(TABLE_CELL_ATTRS, key)),
+    })),
+    Option.getOrElse(() => ({})),
+  );
+
+const sanitizeNode =
+  (options: SanitizeOptions) =>
+  (node: JSONContent): ReadonlyArray<JSONContent> => {
+    const { scope, keepNodes } = options;
+    const children = () => Array.flatMap(node.content ?? [], sanitizeNode(options));
+    const kept = (candidate: JSONContent) => (keepNodes ? keptNode(candidate) : candidate);
+
+    return Match.value(node.type).pipe(
+      Match.withReturnType<ReadonlyArray<JSONContent>>(),
+      Match.when("mention", () =>
+        Option.match(mentionAttrsOption(node.attrs), {
+          onNone: () => [],
+          onSome: (attrs) =>
+            keepNodes && keepsMention({ attrs, scope })
+              ? [keptNode(node)]
+              : Option.match(mentionLabel({ attrs, scope }), {
+                  onNone: () => [],
+                  onSome: (label) => labelText(label, node.marks),
+                }),
+        }),
+      ),
+      Match.when("quote", () => [sanitizeQuote({ node, scope, keepNodes, children })]),
+      Match.when("externalReference", () =>
+        Option.match(keptReference(options, node), {
+          onNone: () => referenceInline({ node, scope }),
+          onSome: (reference) => [reference],
+        }),
+      ),
+      Match.when("referenceBlock", () =>
+        pipe(
+          embedReferenceBlock(node),
+          Option.map(keptNode),
+          Option.orElse(() => keptReference(options, node)),
+          Option.match({
+            onNone: () => [paragraphNode(referenceInline({ node, scope }))],
+            onSome: (reference) => [reference],
+          }),
+        ),
+      ),
+      Match.whenOr("table", "tableRow", (type) => [kept({ type, content: [...children()] })]),
+      Match.whenOr("tableHeader", "tableCell", (type) => [
+        kept({ type, ...tableCellAttrs(node.attrs), content: [...children()] }),
+      ]),
+      Match.when("poll", () => (keepNodes ? [keptNode(node)] : pollSummary(node))),
+      Match.when("text", () => [keptNode(node)]),
+      Match.orElse(() => [
+        kept(
+          Option.match(Option.fromNullable(node.content), {
+            onNone: () => node,
+            onSome: () => ({ ...node, content: [...children()] }),
+          }),
+        ),
+      ]),
+    );
+  };
+
+const sanitizeDocument = (options: SanitizeOptions, document: JSONContent) =>
+  Option.getOrElse(Array.head(sanitizeNode(options)(document)), () => documentNode());
+
+export const sanitizeSharedDocument = (scope: SharedDocumentScope, document: JSONContent) =>
+  sanitizeDocument({ scope, keepNodes: false }, document);
+
+export const sanitizeViewerDocument = (scope: ViewerDocumentScope, document: JSONContent) =>
+  sanitizeDocument({ scope, keepNodes: true }, document);

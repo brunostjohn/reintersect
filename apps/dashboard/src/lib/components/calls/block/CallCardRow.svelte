@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import type { CallCardState } from "$lib/components/calls/callCardState";
   import type { CallRecord } from "$lib/components/calls/callRecord";
+  import type { CallPerson } from "./types";
   import Link from "@lucide/svelte/icons/link";
   import { formatCallTimestamp } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
@@ -15,28 +16,42 @@
   } from "$lib/components/calls/callFormat";
   import { testIdProps } from "$lib/utils";
   import CallCardPresence from "./CallCardPresence.svelte";
-  import { toCallPerson } from "./callPeople";
   import { liveTopic } from "./liveTopic";
 
   const LIVE_TICK = Duration.seconds(1);
 
   const CONTROL_CLASS = "relative z-10";
 
+  type CallRowSource = Pick<
+    CallRecord,
+    | "title"
+    | "startedAt"
+    | "scheduledFor"
+    | "durationMinutes"
+    | "presentCount"
+    | "processingStatus"
+    | "endedAt"
+  > &
+    Partial<Pick<CallRecord, "note" | "liveHeadline" | "liveHeadlineAt">>;
+
   interface Props {
-    call: CallRecord;
+    call: CallRowSource;
     cardState: Exclude<CallCardState, "hidden">;
     nowMs: number;
     facts: string;
+    present: readonly CallPerson[];
     recapDeleted?: string;
+    notice?: string;
     icon: typeof Phone;
     joinPending: boolean;
     href?: string;
     linkTestId?: string;
     onOpen?: () => void;
-    onJoin: () => void;
-    onCopyLink: () => void;
+    onJoin?: () => void;
+    onCopyLink?: () => void;
     onRetry?: () => void;
-    menu: Snippet;
+    qualifier?: Snippet;
+    menu?: Snippet;
   }
 
   const {
@@ -44,7 +59,9 @@
     cardState,
     nowMs,
     facts,
+    present,
     recapDeleted,
+    notice,
     icon: Icon,
     joinPending,
     href,
@@ -53,6 +70,7 @@
     onJoin,
     onCopyLink,
     onRetry,
+    qualifier,
     menu,
   }: Props = $props();
 
@@ -76,12 +94,14 @@
   );
   const topic = $derived(
     cardState === "live"
-      ? liveTopic({ headline: call.liveHeadline, headlineAt: call.liveHeadlineAt, nowMs: liveMs })
+      ? liveTopic({
+          headline: call.liveHeadline ?? null,
+          headlineAt: call.liveHeadlineAt ?? null,
+          nowMs: liveMs,
+        })
       : null,
   );
-  const people = $derived(
-    cardState === "live" ? call.participants.filter(({ present }) => present) : [],
-  );
+  const people = $derived(cardState === "live" ? present : []);
   const presenceLabel = $derived(
     cardState === "live"
       ? m.calls_recap_card_present_count({ count: call.presentCount })
@@ -137,6 +157,8 @@
         </span>
       {/if}
 
+      {@render qualifier?.()}
+
       {#if live}
         <span
           class="flex min-w-0 shrink-0 items-center gap-1.5 text-muted-foreground"
@@ -181,7 +203,9 @@
       {/if}
     </p>
 
-    {#if upcoming && call.note}
+    {#if notice}
+      <p class="truncate text-xs leading-4 text-muted-foreground">{notice}</p>
+    {:else if upcoming && call.note}
       <p class="hidden truncate text-xs leading-4 text-muted-foreground @sm:block">{call.note}</p>
     {:else if cardState === "live_empty"}
       <p class="truncate text-xs leading-4 text-muted-foreground">
@@ -206,7 +230,7 @@
 
   {#if people.length > 0 || presenceLabel}
     <div class="hidden shrink-0 @sm:flex">
-      <CallCardPresence people={people.map(toCallPerson)} label={presenceLabel} />
+      <CallCardPresence {people} label={presenceLabel} />
     </div>
   {/if}
 
@@ -215,7 +239,7 @@
   {/if}
 
   <div class="flex shrink-0 items-center gap-1">
-    {#if joinable}
+    {#if joinable && onJoin}
       <Button
         variant="outline"
         size="sm"
@@ -226,7 +250,7 @@
       >
         {m.calls_recap_join()}
       </Button>
-    {:else if cardState === "scheduled"}
+    {:else if cardState === "scheduled" && onCopyLink}
       <Button
         variant="ghost"
         size="sm"
@@ -250,6 +274,6 @@
       </Button>
     {/if}
 
-    {@render menu()}
+    {@render menu?.()}
   </div>
 </div>

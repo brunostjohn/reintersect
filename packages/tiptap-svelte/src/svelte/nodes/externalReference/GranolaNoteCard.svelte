@@ -10,7 +10,8 @@
   import Clock from "@lucide/svelte/icons/clock";
   import Folder from "@lucide/svelte/icons/folder";
   import { m } from "@reintersect/copy/messages";
-  import { cn, useIsPhone } from "@reintersect/ui";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
+  import { cn } from "@reintersect/ui/utils";
   import GranolaAttendees from "./GranolaAttendees.svelte";
   import GranolaIcon from "./GranolaIcon.svelte";
   import GranolaNoteExcerpt from "./GranolaNoteExcerpt.svelte";

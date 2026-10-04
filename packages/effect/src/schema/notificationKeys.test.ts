@@ -3,6 +3,8 @@ import { Schema } from "effect";
 import {
   AgentConversationNotificationKeySchema,
   AppStreamNotificationKeySchema,
+  CallMirrorNotificationKeySchema,
+  CallNotificationKeySchema,
   NotificationKeySchema,
   NotificationKeys,
   TeamNotificationKeySchema,
@@ -44,6 +46,15 @@ describe("notification keys", () => {
     expect(() =>
       Schema.decodeUnknownSync(AppStreamNotificationKeySchema)("post::stream-id"),
     ).toThrow();
+  });
+
+  it("round-trips call mirror keys without overlapping call keys", () => {
+    const key = NotificationKeys.callMirror("mirror-id");
+
+    expect(key).toBe("callMirror::mirror-id");
+    expect(Schema.decodeUnknownSync(CallMirrorNotificationKeySchema)(key)).toBe(key);
+    expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
+    expect(() => Schema.decodeUnknownSync(CallNotificationKeySchema)(key)).toThrow();
   });
 
   it("accepts app stream keys in the notification key union", () => {

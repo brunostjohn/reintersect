@@ -1,7 +1,7 @@
 <script lang="ts">
   import Clock from "@lucide/svelte/icons/clock";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import { formatLocalTime } from "./localTime";
   import { ensureMinuteClock, minuteClock } from "./minuteClock.svelte";

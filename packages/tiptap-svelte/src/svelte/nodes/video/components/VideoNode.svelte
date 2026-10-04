@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { VideoSurfaceKind } from "#svelte/nodes/video/types.ts";
+  import { useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
   import { useVideoPresentation } from "#svelte/nodes/video/presentation.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import StaticVideo from "./StaticVideo.svelte";
@@ -27,9 +28,10 @@
 
   const interactive = useRichContentInteractive();
   const presentation = useVideoPresentation();
+  const adapter = useVideoAdapter();
 </script>
 
-{#if interactive.current && presentation.current === "player"}
+{#if adapter && interactive.current && presentation.current === "player"}
   <VideoAssetPlayer fileUploadId={id} {title} {size} {type} {durationMs} {aspectRatio} {surface} />
 {:else}
   <StaticVideo

@@ -58,6 +58,25 @@ const schedulingStub = ({ calls, failing = [] }: SchedulingStubOptions) => {
   });
 };
 
+const disconnectAllHandsCopy = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      peers: {
+        create: {
+          kind: "reintersect",
+          role: "peer",
+          status: "disconnected",
+          teamId: ALL_HANDS_TEAM_ID,
+          displayName: "Acme",
+        },
+      },
+    },
+  });
+});
+
 const turnFor = (overrides?: Partial<AgentWriteTurn>): AgentWriteTurn => ({
   agentReplyId: createId(),
   decisionRunId: createId(),
@@ -293,6 +312,40 @@ describe("postAgentReply", () => {
       }).pipe(Effect.provide(TestLayer)),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "fails with access lost in a read-only connected copy",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const turn = turnFor();
+
+        yield* disconnectAllHandsCopy;
+
+        const result = yield* postAgentReply({
+          turn,
+          member: fabia,
+          content: validParagraphContent,
+        }).pipe(Effect.provide(schedulingStub({ calls })), Effect.exit);
+        const reply = yield* db.teamMessageBoardPostComment.findUnique({
+          where: { id: turn.agentReplyId },
+        });
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentWriteAccessLostError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              memberId: FABIA_MEMBER_ID,
+            }),
+          ),
+        );
+        expect(reply).toBeNull();
+        expect(yield* Ref.get(calls)).toStrictEqual([]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
 });
 
 describe("startCircleDecision", () => {
@@ -442,6 +495,76 @@ describe("startCircleDecision", () => {
         expect(Array.map(yield* Ref.get(calls), ({ method }) => method)).toStrictEqual([
           "scheduleDecisionGathering",
         ]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "fails with access lost when the member can no longer see the conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const turn = turnFor();
+
+        yield* db.teamMember.updateMany({
+          where: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
+          data: { disabled: true },
+        });
+
+        const result = yield* startCircleDecision({ turn, member: fabia }).pipe(
+          Effect.provide(schedulingStub({ calls })),
+          Effect.exit,
+        );
+        const run = yield* db.teamMessageBoardPostDecisionRun.findUnique({
+          where: { id: turn.decisionRunId },
+        });
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentWriteAccessLostError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              memberId: FABIA_MEMBER_ID,
+            }),
+          ),
+        );
+        expect(run).toBeNull();
+        expect(yield* Ref.get(calls)).toStrictEqual([]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "fails with access lost in a read-only connected copy",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const turn = turnFor();
+
+        yield* disconnectAllHandsCopy;
+
+        const result = yield* startCircleDecision({ turn, member: fabia }).pipe(
+          Effect.provide(schedulingStub({ calls })),
+          Effect.exit,
+        );
+        const run = yield* db.teamMessageBoardPostDecisionRun.findUnique({
+          where: { id: turn.decisionRunId },
+        });
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentWriteAccessLostError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              memberId: FABIA_MEMBER_ID,
+            }),
+          ),
+        );
+        expect(run).toBeNull();
+        expect(yield* Ref.get(calls)).toStrictEqual([]);
+        expect(yield* capturedNamed("decision_requested")).toStrictEqual([]);
       }).pipe(Effect.provide(TestLayer)),
     { timeout: 30_000 },
   );

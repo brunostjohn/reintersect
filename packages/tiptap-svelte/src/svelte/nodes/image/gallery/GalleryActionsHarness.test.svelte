@@ -1,26 +1,26 @@
 <script lang="ts">
   import type { FilePreviewAnalytics } from "@reintersect/ui/file-preview";
-  import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import type { GalleryItem } from "./types.ts";
   import { setFilePreviewAnalytics } from "@reintersect/ui/file-preview";
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
-  import { onDestroy, setContext } from "svelte";
-  import { UPLOAD_PROVIDER_CONTEXT_KEY } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { onDestroy } from "svelte";
+  import { setMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import GalleryActions from "./GalleryActions.svelte";
 
   interface Props {
-    uploadProvider: UploadProviderContext;
+    media: MediaAdapter;
     image: GalleryItem;
     analytics?: FilePreviewAnalytics;
   }
 
-  const { uploadProvider, image, analytics }: Props = $props();
+  const { media, image, analytics }: Props = $props();
 
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   setQueryClientContext(queryClient);
   queryClient.mount();
   // svelte-ignore state_referenced_locally
-  setContext(UPLOAD_PROVIDER_CONTEXT_KEY, uploadProvider);
+  setMediaAdapter(media);
   // svelte-ignore state_referenced_locally
   if (analytics) setFilePreviewAnalytics(analytics);
 

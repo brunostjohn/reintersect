@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
-import { DECISION_GATHER_VERSION } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
+import { decisionGatherVersion, decisionUnderFirewall } from "#decisions/firewall";
 import { gatherDecisionConversation } from "#decisions/gather";
 import { DECISION_REACTION_QUERY } from "#decisions/gatherReactions";
 import {
@@ -11,11 +11,13 @@ import {
   loadActiveDecisionRun,
 } from "#decisions/runState";
 import { createJob } from "#lib/jobs/index";
+import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { DecisionPipelineScheduler } from "#services/decisionPipeline";
 
 interface DecisionGatheringRun {
   id: string;
   postId: string;
+  post: { teamId: string };
   createdAt: Date;
   requestedByMemberId: string;
   resultDecisionId: string | null;
@@ -37,10 +39,15 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
     "decision.run_id": run.id,
   });
 
+  const shared = yield* decisionUnderFirewall({ postId: run.postId, teamId: run.post.teamId });
+  const gatherVersion = decisionGatherVersion(shared);
+
+  yield* Effect.annotateCurrentSpan({ "decision.connected_circle": shared });
+
   if (
     isCurrentDecisionCheckpoint({
       checkpoint: run.privateData.conversation,
-      currentVersion: DECISION_GATHER_VERSION,
+      currentVersion: gatherVersion,
       storedVersion: run.privateData.gatherVersion,
     })
   ) {
@@ -70,7 +77,11 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
     },
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId: run.postId, author: { kind: { not: "agent" } } },
+    where: {
+      postId: run.postId,
+      author: { kind: { not: "agent" } },
+      ...(shared ? CONNECT_SHARED_REPLY_WHERE : {}),
+    },
     include: { author: { select: ACTOR_IDENTITY_SELECT }, reactions: DECISION_REACTION_QUERY },
     orderBy: { createdAt: "asc" },
   });
@@ -96,6 +107,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
     requestedByMemberId: run.requestedByMemberId,
     referenceTime: new Date(now).toISOString(),
     timezone: "UTC",
+    connectedCircle: shared,
   }).pipe(
     Effect.annotateSpans({
       "decision.post_id": run.postId,
@@ -112,7 +124,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
     where: { runId: run.id },
     data: {
       conversation,
-      gatherVersion: DECISION_GATHER_VERSION,
+      gatherVersion,
       extraction: null,
       extractionModel: null,
       extractionPromptVersion: null,

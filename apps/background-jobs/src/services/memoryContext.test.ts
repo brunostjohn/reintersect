@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { PosthogTestLayer } from "@reintersect/effect/test";
-import { Effect, Layer } from "effect";
+import { Effect, Fiber, Layer, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
 import { loadMemoryContext } from "./memoryContext";
 
@@ -74,7 +74,10 @@ interface StubOptions {
   readonly conversation?: unknown;
   readonly circles?: ReadonlyArray<CircleRow>;
   readonly scopesFail?: boolean;
+  readonly scopesHang?: boolean;
+  readonly peersFail?: boolean;
   readonly timeZone?: string | null;
+  readonly connectedTeamIds?: ReadonlyArray<string>;
   readonly upcoming?: {
     readonly due: ReadonlyArray<unknown>;
     readonly expiring: ReadonlyArray<unknown>;
@@ -87,17 +90,33 @@ const makeStubs = ({
   conversation = null,
   circles = [],
   scopesFail = false,
+  scopesHang = false,
+  peersFail = false,
   timeZone = null,
+  connectedTeamIds = [],
   upcoming = EMPTY_UPCOMING,
 }: StubOptions) => {
-  const allowedScopesForConversation = vi.fn(() =>
-    scopesFail ? Effect.die(new Error("access down")) : Effect.succeed(scopes),
-  );
+  const allowedScopesForConversation = vi.fn(() => {
+    if (scopesHang) return Effect.never;
+
+    return scopesFail ? Effect.die(new Error("access down")) : Effect.succeed(scopes);
+  });
   const get = vi.fn(() => Effect.succeed(profiles));
   const findUnique = vi.fn(() => Effect.succeed(conversation));
   const findMany = vi.fn(() => Effect.succeed(circles));
   const memberFindUnique = vi.fn(() => Effect.succeed({ timeZone }));
   const upcomingMemories = vi.fn(() => Effect.succeed(upcoming));
+  const peerFindMany = vi.fn(() =>
+    peersFail
+      ? Effect.die(new Error("peers down"))
+      : Effect.succeed(
+          connectedTeamIds.map((teamId) => ({
+            id: `peer-${teamId}`,
+            teamId,
+            connection: { peers: [{ id: `peer-${teamId}` }, { id: "peer-slack" }] },
+          })),
+        ),
+  );
   const layer = Layer.mergeAll(
     Layer.succeed(AgentMemory, {
       access: { allowedScopesForConversation },
@@ -109,12 +128,13 @@ const makeStubs = ({
       member: { findUnique: memberFindUnique },
       memberAgentConversation: { findUnique },
       team: { findMany },
+      teamConnectionPeer: { findMany: peerFindMany },
     } as never),
     MemoryRepositoryAccessAllowAll,
     PosthogTestLayer,
   );
 
-  return { allowedScopesForConversation, findMany, get, layer, upcomingMemories };
+  return { allowedScopesForConversation, findMany, get, layer, peerFindMany, upcomingMemories };
 };
 
 describe("loadMemoryContext", () => {
@@ -374,6 +394,159 @@ describe("loadMemoryContext", () => {
       expect(context.repositories).toStrictEqual([]);
       expect(context.profiles.circles).toStrictEqual([]);
       expect(context.circleLabels.size).toBe(0);
+      expect(context.connectedCircle).toBe(false);
+    }),
+  );
+});
+
+describe("loadMemoryContext in a connected circle", () => {
+  const conversationFromPost = {
+    memberId: USER.memberId,
+    participants: [],
+    sharedWithMembers: [],
+    sharedWithCircles: [],
+    initiatedFromPost: { teamId: "circle-1" },
+    codingSandbox: null,
+  };
+  const grantedScopes = [
+    MEMBER_SCOPE,
+    WORKSPACE_SCOPE,
+    circleScope("circle-1"),
+    circleScope("circle-2"),
+    repositoryScope("904812", "reintersect/reintersect"),
+  ];
+  const due = [
+    {
+      id: "memory-1",
+      text: "Bruno St John ships the memory rewrite on 18 September 2026.",
+      kind: "commitment",
+      date: "2026-09-18",
+    },
+  ];
+
+  it.effect("keeps only the connected circle's scope and skips know-how and today", () =>
+    Effect.gen(function* () {
+      const stubs = makeStubs({
+        scopes: grantedScopes,
+        conversation: conversationFromPost,
+        connectedTeamIds: ["circle-1"],
+        upcoming: { due, expiring: [] },
+      });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(stubs.layer));
+
+      expect(stubs.peerFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { teamId: { in: ["circle-1"] }, status: { in: ["active", "paused"] } },
+        }),
+      );
+      expect(context.connectedCircle).toBe(true);
+      expect(context.allowedScopes).toStrictEqual([circleScope("circle-1")]);
+      expect(stubs.get).toHaveBeenCalledWith({ scopes: [circleScope("circle-1")] });
+      expect(context.profiles.knowHow).toBeUndefined();
+      expect(context.today).toBeUndefined();
+      expect(context.answerStyle).toBeUndefined();
+      expect(context.repositories).toStrictEqual([]);
+      expect(stubs.upcomingMemories).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("keeps the full scope when the conversation's circle has no live connection", () =>
+    Effect.gen(function* () {
+      const stubs = makeStubs({
+        scopes: grantedScopes,
+        conversation: conversationFromPost,
+        upcoming: { due, expiring: [] },
+      });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(stubs.layer));
+
+      expect(context.connectedCircle).toBe(false);
+      expect(context.allowedScopes).toStrictEqual(grantedScopes);
+      expect(context.today?.due).toStrictEqual(due);
+    }),
+  );
+
+  it.effect("stays held to the circle when the memory read times out", () =>
+    Effect.gen(function* () {
+      const stubs = makeStubs({
+        scopes: grantedScopes,
+        scopesHang: true,
+        conversation: conversationFromPost,
+        connectedTeamIds: ["circle-1"],
+      });
+
+      const fiber = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(stubs.layer), Effect.fork);
+
+      yield* TestClock.adjust("3 seconds");
+
+      const context = yield* Fiber.join(fiber);
+
+      expect(context.connectedCircle).toBe(true);
+      expect(context.allowedScopes).toStrictEqual([]);
+      expect(context.repositories).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("stays held to the circle when the memory read fails", () =>
+    Effect.gen(function* () {
+      const stubs = makeStubs({
+        scopes: grantedScopes,
+        scopesFail: true,
+        conversation: conversationFromPost,
+        connectedTeamIds: ["circle-1"],
+      });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(stubs.layer));
+
+      expect(context.connectedCircle).toBe(true);
+      expect(context.allowedScopes).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("treats the turn as connected when the connection check fails", () =>
+    Effect.gen(function* () {
+      const stubs = makeStubs({
+        scopes: grantedScopes,
+        peersFail: true,
+        conversation: conversationFromPost,
+      });
+
+      const context = yield* loadMemoryContext({
+        conversationId: CONVERSATION_ID,
+        privateConversation: true,
+        codingEnabled: true,
+        continuationRepositoryIds: [],
+        user: USER,
+      }).pipe(Effect.provide(stubs.layer));
+
+      expect(context.connectedCircle).toBe(true);
+      expect(context.allowedScopes).toStrictEqual([]);
+      expect(stubs.allowedScopesForConversation).not.toHaveBeenCalled();
     }),
   );
 });

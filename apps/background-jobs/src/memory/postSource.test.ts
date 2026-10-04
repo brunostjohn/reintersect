@@ -1,3 +1,5 @@
+import type { MemoryExtractionSource } from "@reintersect/agent-memory";
+import type { ConnectPeerStatus } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, SUBJECT_ROLE_MEMORY_KINDS } from "@reintersect/agent-memory";
@@ -9,7 +11,11 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { normalizeLinkUrl } from "@reintersect/effect/links";
-import { CIRCLE_AGENT_ACTOR_ID, webRef } from "@reintersect/effect/schema";
+import {
+  CIRCLE_AGENT_ACTOR_ID,
+  parseConnectorResourceUrl,
+  webRef,
+} from "@reintersect/effect/schema";
 import { WebPages } from "@reintersect/effect/services";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import {
@@ -20,7 +26,7 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
 import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { MEMORY_LINK_BLOCK_HEADER } from "#memory/sourceLinks";
@@ -45,6 +51,15 @@ const OTHER_ORG_USER_ID = "memory-post-source-other-org-user";
 const OTHER_ORG_MEMBER_ID = "memory-post-source-other-org-member";
 const APP_POST_ID = "memory-post-source-app";
 const AGENT_REPLY_POST_ID = "memory-post-source-agent-reply";
+const EXTERNAL_POST_ID = "memory-post-source-external";
+const EXTERNAL_ACTOR_ID = "memory-post-source-external-actor";
+const CONNECTED_POST_ID = "memory-post-source-connected";
+const CONNECTION_ENDED_POST_ID = "memory-post-source-connection-ended";
+const CONNECTED_LINK_POST_ID = "memory-post-source-connected-link";
+const DIGEST_ISSUE_URL = "https://linear.app/reintersect/issue/REI-123";
+const INTERNAL_NOTE = "Our margin on the Rocicorp deal is thin.";
+const UNDER_INTERNAL_NOTE = "Keep the discount off the table.";
+const UNDER_AGENT_NOTE = "Noted, I will brief the sales team.";
 const CURRENT_DATE = "2026-09-14";
 const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
@@ -62,6 +77,8 @@ const doc = (text: string) => ({
 interface SeedReply {
   readonly authorId: string;
   readonly content?: JSONContent;
+  readonly internal?: boolean;
+  readonly parentSortPath?: string;
   readonly sortPath: string;
   readonly text: string;
 }
@@ -100,8 +117,12 @@ const seedPost = Effect.fn("test.seedPost")(function* (options: SeedPost) {
             authorId: reply.authorId,
             content: reply.content ?? doc(reply.text),
             createdAt: WRITTEN_AT,
+            internal: reply.internal ?? false,
             postId: options.postId,
             updatedAt: WRITTEN_AT,
+            ...(reply.parentSortPath === undefined
+              ? {}
+              : { repliesToId: `${options.postId}-comment-${reply.parentSortPath}` }),
           },
         });
         yield* db.teamMessageBoardPostEvent.create({
@@ -367,7 +388,12 @@ describe("buildPostMemorySource", () => {
           data: { id: "memory-app-stream", teamId: ALL_HANDS_TEAM_ID, name: "GitHub" },
         });
         yield* db.actor.create({
-          data: { id: "memory-app-actor", kind: "app", appStreamId: "memory-app-stream" },
+          data: {
+            id: "memory-app-actor",
+            kind: "app",
+            appStreamId: "memory-app-stream",
+            personaKey: "",
+          },
         });
         yield* db.teamMessageBoardPost.create({
           data: {
@@ -438,6 +464,76 @@ describe("buildPostMemorySource", () => {
         ]);
         expect(built.source.people.map(({ handle, isOwner }) => ({ handle, isOwner }))).toEqual([
           { handle: "m1", isOwner: true },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "attributes an external reply to its organisation and gives it no member scope",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamConnection.create({
+          data: { id: "memory-post-source-connection", status: "active" },
+        });
+        yield* db.teamConnectionPeer.create({
+          data: {
+            id: "memory-post-source-slack-peer",
+            connectionId: "memory-post-source-connection",
+            kind: "slack",
+            role: "peer",
+            status: "active",
+            displayName: "Rocicorp",
+          },
+        });
+        yield* db.actor.create({
+          data: {
+            id: EXTERNAL_ACTOR_ID,
+            kind: "external",
+            displayName: "Aaron Boodman",
+            sourcePeerId: "memory-post-source-slack-peer",
+            externalUserId: "U0AARON",
+            externalWorkspaceName: "Rocicorp",
+          },
+        });
+
+        const post = yield* seedPost({
+          postId: EXTERNAL_POST_ID,
+          replies: [
+            {
+              authorId: EXTERNAL_ACTOR_ID,
+              sortPath: "a1",
+              text: "We ship the sync fix on Friday.",
+            },
+          ],
+        });
+        const window = yield* loadPostMemoryWindow(EXTERNAL_POST_ID);
+        const built = yield* buildPostMemorySource({
+          currentDate: CURRENT_DATE,
+          events: window.events,
+          includePost: window.includePost,
+          post,
+        });
+
+        expect(built.source.newMessages.map(({ from, role }) => ({ from, role }))).toEqual([
+          { from: "m1", role: "person" },
+          { from: null, role: "person" },
+        ]);
+        expect(built.source.newMessages[1]?.text).toBe(
+          "Author: Aaron Boodman (Rocicorp, via Slack)\n\nWe ship the sync fix on Friday.",
+        );
+        expect(built.source.identities.messageIds[1]).toEqual({
+          handle: "s2",
+          kind: "reply",
+          postId: EXTERNAL_POST_ID,
+          replyId: `${EXTERNAL_POST_ID}-comment-a1`,
+          authorMemberId: null,
+        });
+        expect(built.source.people.map(({ handle }) => handle)).toEqual(["m1"]);
+        expect(built.scopes.filter(({ kind }) => kind === "member")).toEqual([
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: BRUNO_MEMBER_ID },
         ]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
@@ -1167,6 +1263,239 @@ describe("buildPostMemorySource links", () => {
 
         expect(built.source.newMessages[0]?.text).not.toContain(MEMORY_LINK_BLOCK_HEADER);
         expect(identity).not.toHaveProperty("linkedRecords");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+const connectAllHands = Effect.fn("test.connectAllHands")(function* (
+  slackStatus: ConnectPeerStatus,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      peers: {
+        create: [
+          {
+            kind: "reintersect",
+            role: "host",
+            status: "active",
+            teamId: ALL_HANDS_TEAM_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            displayName: "Reintersect",
+          },
+          { kind: "slack", role: "peer", status: slackStatus, displayName: "Rocicorp" },
+        ],
+      },
+    },
+  });
+});
+
+const moveCursor = Effect.fn("test.moveCursor")(function* (
+  postId: string,
+  advanceTo: { readonly eventId: string; readonly sortPath: string },
+) {
+  const db = yield* PrismaService;
+
+  const cursor = {
+    lastExtractedEventId: advanceTo.eventId,
+    lastExtractedSortPath: advanceTo.sortPath,
+    lastWindowHash: "stale-hash",
+  };
+
+  yield* db.agentMemoryPostCursor.upsert({
+    where: { postId },
+    create: { postId, ...cursor },
+    update: cursor,
+  });
+});
+
+const CONNECTED_THREAD: ReadonlyArray<SeedReply> = [
+  { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+  { authorId: BRUNO_MEMBER_ID, internal: true, sortPath: "a2", text: INTERNAL_NOTE },
+  { authorId: FABIA_MEMBER_ID, parentSortPath: "a2", sortPath: "a2a1", text: UNDER_INTERNAL_NOTE },
+  { authorId: BRUNO_MEMBER_ID, sortPath: "a3", text: "Then we cut the branch on Monday." },
+  {
+    authorId: CIRCLE_AGENT_ACTOR_ID,
+    sortPath: "a4",
+    text: "The search rewrite ships on the first Friday of October.",
+  },
+  { authorId: FABIA_MEMBER_ID, parentSortPath: "a4", sortPath: "a4a1", text: UNDER_AGENT_NOTE },
+];
+
+const nonMemberScopes = (scopes: ReadonlyArray<{ readonly kind: string }>) =>
+  scopes.filter(({ kind }) => kind !== "member");
+
+const messageText = ({ source }: { readonly source: MemoryExtractionSource }) =>
+  source.newMessages.map(({ text }) => text).join("\n");
+
+describe("buildPostMemorySource in a connected circle", () => {
+  const circleScope = {
+    kind: "circle",
+    organizationId: REINTERSECT_ORG_ID,
+    teamId: ALL_HANDS_TEAM_ID,
+  };
+  const workspaceScope = { kind: "workspace", organizationId: REINTERSECT_ORG_ID };
+
+  it.effect(
+    "keeps everything that stays in this workspace out of the circle's memory",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.actor.upsert({
+          where: { id: CIRCLE_AGENT_ACTOR_ID },
+          create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+          update: {},
+        });
+        yield* connectAllHands("active");
+        yield* seedPost({ postId: CONNECTED_POST_ID, replies: CONNECTED_THREAD });
+
+        const shared = yield* buildFirstWindow(CONNECTED_POST_ID);
+
+        expect(nonMemberScopes(shared.scopes)).toEqual([circleScope]);
+        expect(shared.source.circles.map(({ handle }) => handle)).toEqual(["c1"]);
+        expect(shared.source.circles[0]).not.toHaveProperty("bookmarks");
+        expect(shared.source.workspace.profile).toBeNull();
+        expect(
+          shared.source.existingMemories.every(({ scope }) => scope.kind !== "workspace"),
+        ).toBe(true);
+        expect(messageText(shared)).toContain("QA needs two days");
+        expect(messageText(shared)).not.toContain(INTERNAL_NOTE);
+        expect(messageText(shared)).not.toContain(UNDER_INTERNAL_NOTE);
+        expect(shared.advanceTo).toEqual({
+          eventId: `${CONNECTED_POST_ID}-event-a1`,
+          sortPath: "a1",
+        });
+
+        yield* moveCursor(CONNECTED_POST_ID, shared.advanceTo);
+
+        const local = yield* buildFirstWindow(CONNECTED_POST_ID);
+
+        expect(nonMemberScopes(local.scopes)).toEqual([workspaceScope]);
+        expect(local.source.circles).toEqual([]);
+        expect(local.source.identities.circleIds).toEqual([]);
+        expect(local.source.workspace.profile).toContain("Reintersect builds a workspace");
+        expect(local.source.existingMemories.every(({ scope }) => scope.kind !== "circle")).toBe(
+          true,
+        );
+        expect(messageText(local)).toContain(INTERNAL_NOTE);
+        expect(messageText(local)).toContain(UNDER_INTERNAL_NOTE);
+        expect(messageText(local)).not.toContain("cut the branch");
+        expect(local.advanceTo).toEqual({
+          eventId: `${CONNECTED_POST_ID}-event-a2a1`,
+          sortPath: "a2a1",
+        });
+
+        yield* moveCursor(CONNECTED_POST_ID, local.advanceTo);
+
+        const sharedAgain = yield* buildFirstWindow(CONNECTED_POST_ID);
+
+        expect(nonMemberScopes(sharedAgain.scopes)).toEqual([circleScope]);
+        expect(sharedAgain.source.newMessages).toHaveLength(1);
+        expect(messageText(sharedAgain)).toContain("cut the branch on Monday");
+        expect(sharedAgain.advanceTo).toEqual({
+          eventId: `${CONNECTED_POST_ID}-event-a4`,
+          sortPath: "a4",
+        });
+
+        yield* moveCursor(CONNECTED_POST_ID, sharedAgain.advanceTo);
+
+        const underAgent = yield* buildFirstWindow(CONNECTED_POST_ID);
+
+        expect(nonMemberScopes(underAgent.scopes)).toEqual([workspaceScope]);
+        expect(underAgent.source.circles).toEqual([]);
+        expect(messageText(underAgent)).toContain(UNDER_AGENT_NOTE);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts every reply into the circle again once no other peer is live",
+    () =>
+      Effect.gen(function* () {
+        yield* connectAllHands("revoked");
+        yield* seedPost({
+          postId: CONNECTION_ENDED_POST_ID,
+          replies: CONNECTED_THREAD.slice(0, 4),
+        });
+
+        const built = yield* buildFirstWindow(CONNECTION_ENDED_POST_ID);
+
+        expect(nonMemberScopes(built.scopes)).toEqual([circleScope, workspaceScope]);
+        expect(built.source.circles.map(({ handle }) => handle)).toEqual(["c1"]);
+        expect(built.source.workspace.profile).toContain("Reintersect builds a workspace");
+        expect(messageText(built)).toContain(INTERNAL_NOTE);
+        expect(messageText(built)).toContain(UNDER_INTERNAL_NOTE);
+        expect(messageText(built)).toContain("cut the branch on Monday");
+        expect(built.advanceTo).toEqual({
+          eventId: `${CONNECTION_ENDED_POST_ID}-event-a3`,
+          sortPath: "a3",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a connector's title and description out of a shared run but keeps the link",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const issueRef = Option.getOrThrow(parseConnectorResourceUrl(DIGEST_ISSUE_URL)).externalRef;
+
+        yield* connectAllHands("active");
+        yield* seedPost({
+          content: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "The digest moves, see " },
+                  {
+                    type: "text",
+                    text: "the issue",
+                    marks: [{ type: "link", attrs: { href: DIGEST_ISSUE_URL } }],
+                  },
+                ],
+              },
+            ],
+          },
+          postId: CONNECTED_LINK_POST_ID,
+          replies: [],
+        });
+        yield* db.connectorResource.create({
+          data: {
+            id: "memory-post-source-digest-issue",
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Linear",
+            externalRef: issueRef,
+            url: DIGEST_ISSUE_URL,
+            title: "Move the digest window to Friday",
+            description: "Finance signed off the Friday window.",
+            details: { _tag: "linear", identifier: "REI-123" },
+            syncedAt: WRITTEN_AT,
+          },
+        });
+        yield* db.postResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            postId: CONNECTED_LINK_POST_ID,
+            provider: "Linear",
+            externalRef: issueRef,
+            boundBy: "post",
+          },
+        });
+
+        const built = yield* buildFirstWindow(CONNECTED_LINK_POST_ID);
+        const text = messageText(built);
+
+        expect(text).toContain(MEMORY_LINK_BLOCK_HEADER);
+        expect(text).toContain(`(${DIGEST_ISSUE_URL})`);
+        expect(text).not.toContain("Move the digest window to Friday");
+        expect(text).not.toContain("Finance signed off");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

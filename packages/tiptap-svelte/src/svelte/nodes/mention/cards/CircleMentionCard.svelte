@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/types.ts";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
   import { m } from "@reintersect/copy/messages";
-  import { useIsPhone } from "@reintersect/ui";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
   import MentionMemoryFacts from "./MentionMemoryFacts.svelte";
 
   interface Props {

@@ -19,13 +19,13 @@
   import { setContext } from "svelte";
   import { beforeNavigate } from "$app/navigation";
   import { analytics } from "$lib/analytics";
-  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
+  import { provideMediaAdapter } from "$lib/components/editor/adapters/mediaAdapters";
   import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
   import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
   import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { DASHBOARD_URL } from "$lib/constants";
   import { CustomEmojiStore } from "$lib/customEmoji";
   import { APIClient, eq, ReintersectClientRuntime } from "$lib/effect";
   import { useExternalReferences } from "$lib/externalReferences/useExternalReferences";
@@ -38,7 +38,7 @@
   import { sanitizeFileName } from "$lib/sanitizeFileName";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { useImageLinkPaste } from "$lib/useImageLinkPaste";
-  import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
+  import { wrapApollo } from "$lib/utils";
   import { provideVideoAdapter } from "$lib/video/useVideoAdapter";
   import { makeVideoUploadProvider } from "$lib/video/videoUploadProvider";
 
@@ -56,6 +56,7 @@
   useExternalReferences();
   useImageLinkPaste();
   provideVideoAdapter();
+  provideMediaAdapter();
 
   beforeNavigate(({ type, from, to, cancel }) => {
     if (type === "leave" || to?.url.pathname === from?.url.pathname) return;
@@ -110,42 +111,8 @@
     }),
   });
 
-  const downloadMutationOptions = eq.mutationOptions({
-    mutationKey: ["downloadFile"],
-    mutationFn: Effect.fnUntraced(function* (key: string) {
-      const client = yield* APIClient;
-      return yield* client.Files.download({ path: { id: key }, urlParams: {} });
-    }),
-  });
-
-  const downloadImageMutationOptions = eq.mutationOptions({
-    mutationKey: ["downloadImage"],
-    mutationFn: Effect.fnUntraced(function* (key: string) {
-      const client = yield* APIClient;
-      return yield* client.Files.download({ path: { id: key }, urlParams: { variant: "jpeg" } });
-    }),
-  });
-
-  const copyLinkMutationOptions = eq.mutationOptions({
-    mutationKey: ["copyFileLink"],
-    mutationFn: Effect.fnUntraced(function* (key: string) {
-      const client = yield* APIClient;
-      const { shareId, fileName, mimeType } = yield* client.Files.createDownloadLink({
-        path: { id: key },
-      });
-      return {
-        shareUrl: `${DASHBOARD_URL}/download/${shareId}/${encodeURIComponent(fileName)}`,
-        fileName,
-        mimeType,
-      };
-    }),
-  });
-
   setContext<UploadProviderContext>(UPLOAD_PROVIDER_CONTEXT_KEY, {
     uploadMutationOptions,
-    downloadMutationOptions,
-    downloadImageMutationOptions,
-    copyLinkMutationOptions,
     videoUpload: makeVideoUploadProvider({ runtime: ReintersectClientRuntime }),
   });
 
@@ -239,9 +206,6 @@
     resolveLink,
     search: createMentionSearch(mentionSearchOptions),
     instant: createMentionInstant(mentionSearchOptions),
-    imageResolver: wrapApollo,
-    imageSrcsetResolver: buildAvatarSrcset,
-    toolkitLogoResolver: toolkitLogoUrl,
     onSelect: (item, query) => {
       if (item.type === "reintersect") return;
 
@@ -265,6 +229,8 @@
       );
     },
   });
+
+  provideZeroEditorData();
 </script>
 
 {@render children()}

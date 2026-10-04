@@ -15,6 +15,16 @@ export type EmbedProvider = (typeof EMBED_PROVIDERS)[number];
 
 export const EmbedProviderSchema = Schema.Literal(...EMBED_PROVIDERS);
 
+export const EMBED_PROVIDER_NAMES: Readonly<Record<EmbedProvider, string>> = {
+  youtube: "YouTube",
+  loom: "Loom",
+  screenStudio: "Screen Studio",
+  spotify: "Spotify",
+  appleMusic: "Apple Music",
+  x: "X",
+  instagram: "Instagram",
+};
+
 const YOUTUBE_VIDEO_ID_PATTERN = /^[\w-]{11}$/u;
 const LOOM_VIDEO_ID_PATTERN = /^[a-f0-9]{32}$/u;
 const SCREEN_STUDIO_SHARE_ID_PATTERN = /^[A-Za-z0-9]{4,32}$/u;

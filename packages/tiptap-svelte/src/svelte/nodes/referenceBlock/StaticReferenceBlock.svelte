@@ -44,13 +44,7 @@
       <ReferenceBlockLinkFallback web={details} />
     {:else if reference.status === "ready" && details}
       <div class="px-4 pb-4 pt-3.5">
-        <ReferenceBlockContent
-          {reference}
-          {details}
-          editable={false}
-          excerpt={undefined}
-          now={Date.now()}
-        />
+        <ReferenceBlockContent {reference} {details} excerpt={undefined} now={Date.now()} />
       </div>
     {:else}
       <ReferenceBlockPlaceholder {attrs} />

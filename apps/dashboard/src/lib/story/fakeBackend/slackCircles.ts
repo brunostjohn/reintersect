@@ -48,6 +48,14 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
 
   const confirmedIds = HashSet.fromIterable(Array.map(args.groups, ({ groupId }) => groupId));
   const activityWindow = { nowMs: args.createdAt, windowDays: fields.windowDays };
+  const foldTargets = HashSet.fromIterable(Array.map(args.folds, ({ groupId }) => groupId));
+  const aloneIds = HashSet.fromIterable(
+    Array.flatMap(args.groups, ({ groupId, channelIds, target }) =>
+      channelIds.length === 1 && target._tag === "create" && !HashSet.has(foldTargets, groupId)
+        ? channelIds
+        : [],
+    ),
+  );
 
   slack.groups = Array.map(args.groups, ({ groupId, name, emoji, target }, position) => {
     const existing = Array.findFirst(slack.groups, (candidate) => candidate.id === groupId);
@@ -79,13 +87,19 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
 
     Option.match(fold, {
       onSome: ({ groupId }) =>
-        Object.assign(channel, { groupId, decision: "fold", skipReason: null }),
+        Object.assign(channel, {
+          groupId,
+          decision: "fold",
+          skipReason: null,
+          reconnectAfterImport: false,
+        }),
       onNone: () =>
         Option.match(placement, {
           onNone: () =>
             Object.assign(channel, {
               groupId: null,
               decision: "skip",
+              reconnectAfterImport: false,
               skipReason: Match.value(channel.skipReason).pipe(
                 Match.when(Match.is("archived", "empty"), (proposed) => proposed),
                 Match.when(
@@ -101,16 +115,23 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
               groupId: HashSet.has(confirmedIds, group.groupId) ? group.groupId : null,
               decision: group.channelIds.length > 1 ? "merge" : "keep",
               skipReason: null,
+              reconnectAfterImport:
+                channel.reconnectAfterImport && HashSet.has(aloneIds, channel.id),
             }),
         }),
     });
   }
 
+  const offersPartners = Array.some(
+    slack.channels,
+    ({ id, sharedWithTeamIds }) => sharedWithTeamIds.length > 0 && HashSet.has(aloneIds, id),
+  );
+
   slack.patch({
     circlesConfirmedAt: args.createdAt,
     circlesConfirmedByMemberId: STORY_MEMBER_ID,
     circlesStatus: "queued",
-    wizardStep: "people",
+    wizardStep: offersPartners ? "partners" : "people",
   });
 };
 

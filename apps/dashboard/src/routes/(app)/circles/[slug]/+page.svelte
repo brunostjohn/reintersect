@@ -4,17 +4,15 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { NotificationKeys } from "@reintersect/effect/schema";
+  import PostPreviewSkeleton from "@reintersect/ui/components/PostPreviewSkeleton";
   import { getCircleFeedPageQuery, queries } from "@reintersect/zero";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
   import { provideCircleCalls } from "$lib/components/calls/circleCalls.svelte";
-  import {
-    MessageBoardEmptyState,
-    MessageBoardPostPreview,
-    NewPost,
-    PostPreviewSkeleton,
-  } from "$lib/components/teams";
+  import ConnectReconnectBanner from "$lib/components/connect/ConnectReconnectBanner.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { MessageBoardEmptyState, MessageBoardPostPreview, NewPost } from "$lib/components/teams";
   import AppStreamsRow from "$lib/components/teams/apps/AppStreamsRow.svelte";
   import { CircleCatchUpStrip } from "$lib/components/teams/catchUp";
   import ActivityPill from "$lib/components/ui/ActivityPill.svelte";
@@ -62,6 +60,7 @@
   const teamId = $derived(circle?.id ?? null);
   const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: data.slug }));
   const visit = useCircleActivityVisit(() => thisCircle);
+  const circleConnection = useCircleConnection(() => circle?.id);
   const memoryExtras = useMemoryExtrasFeature();
   provideCircleCalls(() => teamId);
 
@@ -138,13 +137,21 @@
   useNotificationRead(() => (thisCircle?.id ? NotificationKeys.team(thisCircle.id) : undefined));
 
   useTitle((titleStore) => {
-    if (circle?.emoji && circle.name) {
+    const counterpart = circleConnection.identity?.counterpart;
+
+    if (counterpart) {
+      titleStore.title = m.circles_page_title({ emoji: "", name: counterpart.displayName });
+    } else if (circle?.emoji && circle.name) {
       titleStore.title = m.circles_page_title({ emoji: circle.emoji, name: circle.name });
     }
   });
 </script>
 
-<NewPost circleName={circle?.name} circleId={circle?.id} />
+{#if !circleConnection.readOnly}
+  <NewPost circleName={circle?.name} circleId={circle?.id} />
+{/if}
+
+<ConnectReconnectBanner teamId={circle?.id} class="mt-4" />
 
 {#if memoryExtras.current}
   <CircleCatchUpStrip

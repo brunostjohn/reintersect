@@ -28,6 +28,7 @@
     image: null,
     imageTransformedAt: null,
     visibility: "public",
+    external: false,
     postCount: 12,
     eventCount: 3,
     orgId: ORGANIZATION_ID,

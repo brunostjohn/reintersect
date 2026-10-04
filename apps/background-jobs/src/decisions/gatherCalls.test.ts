@@ -26,6 +26,7 @@ const SUMMARY: CallSummary = {
 };
 
 const OPTIONS = {
+  connectedCircle: false,
   organizationId: "organization-1",
   postId: "post-1",
   teamId: "team-1",
@@ -63,6 +64,7 @@ const segment = (seq: number): DecisionCallSegment => ({
   participant: {
     kind: "member",
     guestName: null,
+    actor: null,
     member: { user: { name: "Mira Holt", firstName: "Mira", lastName: "Holt" } },
   },
 });
@@ -178,6 +180,27 @@ describe("loadDecisionCallReferences", () => {
       }).pipe(Effect.provide(test.layer));
     },
   );
+
+  it.effect("reads only the summary, never the transcript, for a connected circle", () => {
+    const test = fixture();
+
+    return Effect.gen(function* () {
+      const { references } = yield* loadDecisionCallReferences({
+        ...OPTIONS,
+        connectedCircle: true,
+      });
+
+      expect(test.findSegments).not.toHaveBeenCalled();
+      expect(references[0]).toMatchObject({
+        summaryContext: expect.stringContaining("Friday was proposed."),
+        parts: [],
+        coverage: "partial",
+        omittedKinds: ["transcript"],
+        unavailableReason: null,
+      });
+      expect(JSON.stringify(references)).not.toContain(segment(0).text);
+    }).pipe(Effect.provide(test.layer));
+  });
 
   it.effect("reads nothing when the resolver is absent or inactive", () => {
     const test = fixture({ resolver: null });

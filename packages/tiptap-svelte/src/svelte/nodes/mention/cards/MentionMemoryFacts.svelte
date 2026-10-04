@@ -3,9 +3,11 @@
 </script>
 
 <script lang="ts">
-  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/types.ts";
   import { m } from "@reintersect/copy/messages";
-  import { cn, relativeAge, Skeleton } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
+  import { relativeAge } from "@reintersect/ui/relativeAge";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     noun?: string;

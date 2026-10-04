@@ -216,9 +216,10 @@ for a page that is simply unreachable.
 A Reintersect record holds ids only: its title is the neutral label ("Conversation", "Decision",
 "Agent chat", or "Call"), its description is empty, and its details name the post, decision,
 conversation, or call and the circle. Nothing a member wrote is copied into a row the whole
-workspace can read. Every reader renders the real content from the access-checked Zero queries
+workspace can read. Every reader renders the real content through the reference data adapter's
+Reintersect reads, which the dashboard backs with the access-checked Zero queries
 `queries.posts.reference`, `queries.decisions.byId`, `queries.ai.conversation`, and
-`queries.calls.reference`, and a query that settles empty renders "Private conversation" (or
+`queries.calls.reference`, and a read that settles `notFound` renders "Private conversation" (or
 decision, agent chat, or call) with no link through. `ReintersectReferences` answers the RPC path
 the same way: full details when the caller can read the circle or the agent chat, and
 `access: "restricted"` with the ids and the label otherwise.
@@ -243,8 +244,10 @@ stores the canonical page (`canonicalCallReferenceUrl`) whatever anchor the node
 
 - **Anchors.** `referenceNavigationDetails` opens an anchored node at its own recap path and query,
   and the card and block body (`useCallReferenceAnchor.svelte.ts`) add one line under the call: "At
-  14:32 in the transcript" once `queries.callRecap.transcriptSegment` answers the segment's start,
-  "A message in the call chat", or "In the call summary". The chip itself reads as before and links to the anchored recap.
+  14:32 in the transcript" once the reference data adapter's call anchor read answers the segment's
+  start, "A message in the call chat", or "In the call summary". The dashboard backs that read
+  with `queries.callRecap.transcriptSegment`. The chip itself reads as before and links to the
+  anchored recap.
 - **Share links.** `https://shared.reintersect.com/call/<token>` and every stage's
   `<stage>.shared-internal.corp.reintersect.com` (`parsePublicRecapUrl`, which also takes the local
   share origin) name a call only through its token. `ResolveCallShareLink { url }` on the
@@ -266,14 +269,15 @@ stores the canonical page (`canonicalCallReferenceUrl`) whatever anchor the node
   otherwise. A call that is gone, or whose link names a different conversation than the call's own
   (the `postId` in the URL does not match), is `ExternalReferenceNotFound` ("This call is gone"), so
   a hand-edited link cannot borrow another conversation's title.
-- **Reading.** `useReintersectReference` runs `queries.calls.reference({ callId })` (the call in the
-  caller's organization, its team accessible, with `post` and `team`) for a `call` node. The card
+- **Reading.** `useReintersectReference` reads a `call` node through the reference data adapter's
+  call read, which the dashboard backs with `queries.calls.reference({ callId })` (the call in the
+  caller's organization, its team accessible, with `post` and `team`). The card
   and the block body (`ReintersectCard.svelte`, `ReintersectBlockBody.svelte`, helpers in
   `callReference.ts`) show a video glyph, "Call" and the circle, the title, "Live" for a live call or
   the date and duration otherwise, and the summary headline (the living row's `liveHeadline` while
   the call is live and has no summary). The title links to the recap once the call has `ended` and
-  to the call route before that (`callReferenceHref`). A query that settles empty renders "Private
-  call". A call has no state line.
+  to the call route before that (`callReferenceHref`). A read that settles `notFound` renders
+  "Private call". A call has no state line.
 - **Why it matters.** `write-reference-context` treats a call like a conversation: it is a private
   kind, `linkedRecord` in `referenceContext/load.ts` reads the call's circle to decide whether the
   host can see it, and even then the projection gives a call no record content

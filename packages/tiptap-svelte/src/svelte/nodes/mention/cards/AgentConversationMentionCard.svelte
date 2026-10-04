@@ -1,7 +1,8 @@
 <script lang="ts">
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import { m } from "@reintersect/copy/messages";
-  import { BlobatarAvatar, useTimestamp } from "@reintersect/ui";
+  import BlobatarAvatar from "@reintersect/ui/components/BlobatarAvatar";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
 
   interface Props {
     id: string;

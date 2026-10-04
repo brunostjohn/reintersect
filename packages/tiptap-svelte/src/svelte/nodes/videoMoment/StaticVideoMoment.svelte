@@ -1,7 +1,7 @@
 <script lang="ts">
   import Play from "@lucide/svelte/icons/play";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { mentionChipClass } from "#svelte/nodes/mention/chipClass.ts";
 
   interface Props {

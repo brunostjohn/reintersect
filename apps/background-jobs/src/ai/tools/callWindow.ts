@@ -7,6 +7,7 @@ import type {
 } from "#jobs/meilisearch/callTranscriptDocuments";
 import { groupTranscriptSegments } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
+import { externalDisplayName } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import {
   CurrentUser,
@@ -40,6 +41,13 @@ const participantAuthor = (participant: CallParticipantRow) =>
     Match.when("guest", () => ({
       role: "person" as const,
       authorName: participant.guestName?.trim() || GUEST_NAME,
+    })),
+    Match.when("external", () => ({
+      role: "person" as const,
+      authorName: externalDisplayName({
+        name: participant.guestName?.trim() || GUEST_NAME,
+        workspaceName: participant.actor?.externalWorkspaceName ?? null,
+      }),
     })),
     Match.when("member", () => ({
       role: "person" as const,

@@ -4,10 +4,12 @@
   import Scaling from "@lucide/svelte/icons/scaling";
   import Trash from "@lucide/svelte/icons/trash";
   import { m } from "@reintersect/copy/messages";
-  import { BlurhashCanvas, cn } from "@reintersect/ui";
+  import BlurhashCanvas from "@reintersect/ui/components/BlurhashCanvas";
+  import { cn } from "@reintersect/ui/utils";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import { useImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
-  import { getAssetUrl } from "#svelte/nodes/utils.ts";
+  import { resolveGalleryImage } from "#svelte/nodes/image/gallery/image.ts";
+  import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import { ActionButton, ActionWrapper } from "./components";
   import {
     getPreferredImageDimensions,
@@ -28,6 +30,7 @@
   const { node, selected, getPos, deleteNode, editor }: NodeViewProps = $props();
 
   const gallery = useImageGallery();
+  const media = useMediaAdapter();
 
   const {
     src: initialSrc,
@@ -39,9 +42,7 @@
 
   const fileUploadId = $derived(isFileUploadSrc(initialSrc) ? initialSrc : undefined);
   const originalSrc = $derived(
-    fileUploadId === undefined
-      ? initialSrc || undefined
-      : getAssetUrl("image", `${fileUploadId}/${title}`),
+    fileUploadId === undefined ? initialSrc || undefined : media?.imageUrl({ fileUploadId, title }),
   );
   const hasStoredDimensions = $derived(Boolean(initialWidth && initialHeight));
   const imageColumn = useImageColumn();
@@ -53,8 +54,13 @@
     fileUploadId !== undefined && paintedOriginalFor === fileUploadId,
   );
   const picture = $derived(
-    fileUploadId !== undefined && hasStoredDimensions && !variantsFailed && !originalPainted
+    fileUploadId !== undefined &&
+      media &&
+      hasStoredDimensions &&
+      !variantsFailed &&
+      !originalPainted
       ? buildAttachmentPictureSources({
+          variantUrl: media.variantUrl,
           fileUploadId,
           title,
           width: Math.round(initialWidth ?? 0) || undefined,
@@ -133,7 +139,9 @@
     } else scrollAfterImageLoad({ editor, getPos });
   };
 
-  const galleryAttachment = gallery?.attach(() => node.attrs, { openOnClick: false });
+  const galleryAttachment = gallery?.attach(() => resolveGalleryImage(node.attrs, media), {
+    openOnClick: false,
+  });
 
   const attachGalleryGesture = (element: HTMLImageElement) =>
     attachImageGesture(element, {

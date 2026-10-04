@@ -2,6 +2,7 @@
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
   import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import {
@@ -25,6 +26,7 @@
   const { post, live = true }: Props = $props();
 
   const z = useZero();
+  const circleWritable = useCircleWritable();
 
   const reactMutate = (emoji: string) => {
     analytics.capture("post_reaction_selected", {
@@ -60,6 +62,12 @@
 
 <ReactionGroupScope groups={reactionGroups}>
   {#each reactionGroups as { emoji, actors } (emoji)}
-    <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
+    <ReactionChip
+      {emoji}
+      {actors}
+      {live}
+      onReact={circleWritable.current ? reactMutate : undefined}
+      onUnreact={circleWritable.current ? unreactMutate : undefined}
+    />
   {/each}
 </ReactionGroupScope>

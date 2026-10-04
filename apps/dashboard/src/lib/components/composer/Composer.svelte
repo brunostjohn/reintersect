@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ComposerCloseReason } from "./types";
+  import { withoutReadOnlyCopies } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -21,6 +22,10 @@
   const isPhone = new IsPhone();
   const activeCircle = useActiveCircle();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
+  const connectedQuery = useZeroQuery(() => queries.connect.mine());
+  const circles = $derived(
+    withoutReadOnlyCopies(circlesQuery.current ?? [], connectedQuery.current ?? []),
+  );
   const sessionKey = $derived(
     composerState.source.type === "working" ? "working" : `draft:${composerState.source.draftId}`,
   );
@@ -113,7 +118,7 @@
         <PostComposerSession
           bind:this={sessionRef}
           source={composerState.source}
-          circles={circlesQuery.current ?? []}
+          {circles}
           {finalizeClose}
         />
       {/key}
@@ -135,7 +140,7 @@
         <PostComposerSession
           bind:this={sessionRef}
           source={composerState.source}
-          circles={circlesQuery.current ?? []}
+          {circles}
           {finalizeClose}
         />
       {/key}

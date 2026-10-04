@@ -1,7 +1,13 @@
 import type { DecisionResourceUnavailableReason } from "@reintersect/decisions";
 import type { ConnectorResourceLink } from "@reintersect/effect/schema";
 import type { ProjectedSegment } from "@reintersect/tiptap/isomorphic/projection";
-import type { DecisionResourceRead, DecisionResourceTarget, MaterialOutcome } from "./types";
+import type {
+  DecisionResourceRead,
+  DecisionResourceTarget,
+  MaterialOutcome,
+  ResourceCandidate,
+  ResourceRow,
+} from "./types";
 import { targetOfConnectorResource } from "@reintersect/effect/schema";
 import { DecisionSourceMaterial } from "@reintersect/effect/services";
 import {
@@ -22,6 +28,7 @@ const DECISION_RESOURCE_READ_CONCURRENCY = 2;
 const DECISION_RESOURCE_READ_DEADLINE = Duration.seconds(90);
 
 export interface LoadDecisionResourceReferencesOptions {
+  readonly connectedCircle: boolean;
   readonly organizationId: string;
   readonly postId: string;
   readonly projectedSegments: readonly ProjectedSegment[];
@@ -90,13 +97,39 @@ const readMaterial = Effect.fn("decision.gatherResources.read")(function* ({
   );
 });
 
+const CONNECTED_CIRCLE_UNREAD: MaterialOutcome = { kind: "unavailable", reason: "unsupported" };
+
+interface ResourceReadOptions {
+  readonly candidate: ResourceCandidate;
+  readonly row: Option.Option<ResourceRow>;
+  readonly target: Option.Option<DecisionResourceTarget>;
+  readonly outcome: MaterialOutcome;
+}
+
+const resourceRead = ({ candidate, row, target, outcome }: ResourceReadOptions) => {
+  const canonical = outcome.kind === "material" ? outcome.material.canonicalLink : undefined;
+
+  return {
+    originalRef: candidate.link.externalRef,
+    candidate: canonical === undefined ? candidate : { ...candidate, link: canonical },
+    row:
+      canonical === undefined
+        ? row
+        : Option.map(row, (stored) => ({ ...stored, url: canonical.url })),
+    target: canonical === undefined ? target : decisionTarget(canonical),
+    outcome,
+  } satisfies DecisionResourceRead;
+};
+
 export const loadDecisionResourceReferences = Effect.fn("decision.gatherResources")(function* ({
+  connectedCircle,
   organizationId,
   postId,
   projectedSegments,
 }: LoadDecisionResourceReferencesOptions) {
   const { candidates, dismissed, inlineCount, linkedCount, refByUrl } =
     yield* loadDecisionResourceCandidates({
+      connectedCircle,
       organizationId,
       postId,
       projectedSegments,
@@ -114,28 +147,24 @@ export const loadDecisionResourceReferences = Effect.fn("decision.gatherResource
         ),
       });
 
-      return readMaterial({
-        deadlineAt,
-        organizationId,
-        target,
-        gone: Option.exists(row, (item) => item.goneAt !== null),
-      }).pipe(
-        Effect.map((outcome) => {
-          const canonical =
-            outcome.kind === "material" ? outcome.material.canonicalLink : undefined;
-
-          return {
-            originalRef: candidate.link.externalRef,
-            candidate: canonical === undefined ? candidate : { ...candidate, link: canonical },
-            row:
-              canonical === undefined
-                ? row
-                : Option.map(row, (stored) => ({ ...stored, url: canonical.url })),
-            target: canonical === undefined ? target : decisionTarget(canonical),
-            outcome,
-          } satisfies DecisionResourceRead;
-        }),
-      );
+      return Effect.if(connectedCircle && candidate.provider !== "web", {
+        onTrue: () =>
+          Effect.succeed(
+            resourceRead({
+              candidate,
+              row: Option.map(row, (stored) => ({ ...stored, syncedAt: null })),
+              target,
+              outcome: CONNECTED_CIRCLE_UNREAD,
+            }),
+          ),
+        onFalse: () =>
+          readMaterial({
+            deadlineAt,
+            organizationId,
+            target,
+            gone: Option.exists(row, (item) => item.goneAt !== null),
+          }).pipe(Effect.map((outcome) => resourceRead({ candidate, row, target, outcome }))),
+      });
     },
     { concurrency: DECISION_RESOURCE_READ_CONCURRENCY },
   );

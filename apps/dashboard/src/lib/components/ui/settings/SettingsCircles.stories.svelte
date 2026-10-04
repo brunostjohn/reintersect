@@ -1,0 +1,47 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
+  import SettingsCirclesPlayground from "./SettingsCirclesPlayground.svelte";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Settings/Your circles",
+    component: SettingsCirclesPlayground,
+    parameters: {
+      layout: "fullscreen",
+      viewport: {
+        options: {
+          phone390: {
+            name: "Phone 390 x 844",
+            styles: { width: "390px", height: "844px" },
+            type: "mobile",
+          },
+        },
+      },
+    },
+  });
+
+  const phoneViewport = { viewport: { value: "phone390", isRotated: false } };
+</script>
+
+<Story
+  name="Connected, paused, external and private circles"
+  play={async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const marks = (name: RegExp) => canvas.getByRole("link", { name }).textContent ?? "";
+  await expect(marks(/Rocicorp/)).toContain("Connected circle");
+  await expect(marks(/Hooli/)).toContain("Paused");
+  await expect(marks(/Northwind/)).toContain("Disconnected");
+  await expect(marks(/Launch partners/)).toContain("External circle");
+  await expect(marks(/Globex pilot/)).toContain("External circle");
+  await expect(marks(/Design/)).not.toContain("External circle");
+}}
+/>
+<Story name="Loading lists no circles" args={{ state: "loading" }} />
+<Story name="Error lists no circles" args={{ state: "error" }} />
+<Story name="Empty lists no circles" args={{ state: "empty" }} />
+<Story
+  name="Phone, connected, paused, external and private circles"
+  args={{ surface: "phone" }}
+  globals={phoneViewport}
+/>
+<Story name="Phone, empty" args={{ surface: "phone", state: "empty" }} globals={phoneViewport} />

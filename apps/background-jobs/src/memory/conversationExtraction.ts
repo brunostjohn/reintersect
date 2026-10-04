@@ -63,6 +63,7 @@ const CONVERSATION_SELECT = {
   purpose: true,
   member: { select: { deactivated: true, userId: true } },
   sharedWithCircles: { select: { teamId: true } },
+  initiatedFromPost: { select: { teamId: true } },
   _count: { select: { sharedWithMembers: true, sharedWithCircles: true } },
 } satisfies Prisma.MemberAgentConversationSelect;
 

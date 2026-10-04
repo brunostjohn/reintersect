@@ -4,7 +4,7 @@
   import { m } from "@reintersect/copy/messages";
   import { cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { Option } from "effect";
-  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
+  import { editorDerived } from "#svelte/editorState/editorDerived.svelte.ts";
   import { appendTableColumn, appendTableRow, tableEdgeTarget } from "./tableEdge.ts";
   import { TableEdgeHover } from "./tableEdgeHover.svelte.ts";
   import { coverElement } from "./tableFloating.ts";

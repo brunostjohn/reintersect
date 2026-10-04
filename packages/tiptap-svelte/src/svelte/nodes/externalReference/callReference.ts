@@ -1,9 +1,9 @@
-import { callPath, callRecapPath } from "@reintersect/effect/schema";
 import {
   type CallRecapAnchor,
   callRecapAnchorParams,
   callReferenceAnchor,
 } from "@reintersect/effect/schema/externalReferences";
+import { callPath, callRecapPath } from "@reintersect/effect/schema/permalinkUrls";
 import { Option, pipe, Schema } from "effect";
 import { referenceDateLabel, referenceDurationLabel } from "./referenceFormats.ts";
 

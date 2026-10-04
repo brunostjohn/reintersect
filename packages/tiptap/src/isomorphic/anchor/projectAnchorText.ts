@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import { emojis, shortcodeToEmoji } from "@tiptap/extension-emoji";
 import { Array, HashSet, Match, Option, pipe, Schema } from "effect";
+import { emojiNodeCharacter } from "#isomorphic/emoji.ts";
 import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 
@@ -29,8 +29,7 @@ const mentionText = (node: JSONContent) =>
 
 const emojiText = (node: JSONContent) =>
   pipe(
-    decodeString(node.attrs?.name),
-    Option.flatMapNullable((name) => shortcodeToEmoji(name, emojis)?.emoji),
+    emojiNodeCharacter(node.attrs?.name),
     Option.getOrElse(() => ""),
   );
 

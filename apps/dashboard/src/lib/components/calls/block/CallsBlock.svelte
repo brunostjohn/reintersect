@@ -1,14 +1,19 @@
 <script lang="ts">
+  import type { CallRecord, CallRsvpResponse } from "$lib/components/calls/callRecord";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
   import { Collapsible, cn } from "@reintersect/ui";
-  import { deriveCallCardState } from "$lib/components/calls/callCardState";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
+  import { mirrorDetached } from "$lib/components/calls/callMirror";
   import { callPath } from "$lib/components/calls/callPaths";
   import InviteToCallDialog from "$lib/components/calls/invite/InviteToCallDialog.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { testIdProps } from "$lib/utils";
+  import { callsBlockCards, isLiveCard } from "./blockCards";
   import CallsBlockCard from "./CallsBlockCard.svelte";
+  import ConnectedCallCard from "./ConnectedCallCard.svelte";
   import { useCallSeams } from "./callSeams";
   import { useCollapsibleBlockState } from "./collapsibleBlockState.svelte";
   import MoveCallDialog from "./MoveCallDialog.svelte";
@@ -27,16 +32,14 @@
 
   const intent = useCallIntent(() => ({ postId, teamId, teamSlug, source: "calls_block" }));
   const seams = useCallSeams();
+  const circleWritable = useCircleWritable();
 
   const calls = $derived(intent.calls);
   const cards = $derived(
-    calls.calls.flatMap((call) => {
-      const state = deriveCallCardState(call, calls.nowMs);
-
-      return state === "hidden" ? [] : [{ call, state }];
-    }),
+    callsBlockCards({ calls: calls.calls, mirrors: calls.mirrors, nowMs: calls.nowMs }),
   );
-  const live = $derived(cards.some(({ state }) => state === "live" || state === "live_empty"));
+  const live = $derived(cards.some(isLiveCard));
+  const connection = useCircleConnection(() => (calls.mirrors.length > 0 ? teamId : undefined));
   const openState = useCollapsibleBlockState(() => ({
     key: postId,
     autoOpen: cards.length <= OPEN_UP_TO,
@@ -90,6 +93,32 @@
     moveSession += 1;
     moveOpen = true;
   };
+
+  const detached = (originPeerId: string) =>
+    connection.complete && mirrorDetached({ originPeerId, connection: connection.identity });
+
+  const joinMirror = (mirrorId: string) =>
+    circleWritable.current
+      ? () => void intent.join(mirrorId, { skipPreview: false, source: "connected_card" })
+      : undefined;
+
+  const closeActions = (call: CallRecord) => ({
+    canCancel: calls.canCancel(call),
+    onCancel: () => calls.cancel(call.id),
+    onEnd: seams.onEnd && calls.canEnd(call) ? () => seams.onEnd?.(call.id) : undefined,
+  });
+
+  const writeActions = (call: CallRecord) => ({
+    callHref: callPath({ teamSlug, postId, callId: call.id }),
+    onOpen: () => void intent.join(call.id, { skipPreview: false }),
+    onJoin: () => void intent.join(call.id, { skipPreview: false }),
+    onCopyLink: () => void calls.copyLink(call, "card"),
+    onRetry: seams.onRetry ? () => seams.onRetry?.(call.id) : undefined,
+    onRename: calls.canRename(call) ? () => openRename(call.id) : undefined,
+    onMove: calls.canMove(call) ? () => openMove(call.id) : undefined,
+    onInvite: calls.canInvite(call) ? () => openInvite(call.id) : undefined,
+    onRsvp: (response: CallRsvpResponse) => calls.rsvp(call.id, response),
+  });
 </script>
 
 {#if cards.length > 0}
@@ -126,28 +155,31 @@
     >
       {#if openState.mounted}
         <div class="flex flex-col gap-1.5 pt-1">
-          {#each cards as { call, state } (call.id)}
-            <CallsBlockCard
-              {call}
-              cardState={state}
-              nowMs={calls.nowMs}
-              canCancel={calls.canCancel(call)}
-              joinPending={intent.pending}
-              callHref={callPath({ teamSlug, postId, callId: call.id })}
-              onOpen={() => void intent.join(call.id, { skipPreview: false })}
-              onJoin={() => void intent.join(call.id, { skipPreview: false })}
-              onCopyLink={() => void calls.copyLink(call, "card")}
-              onCancel={() => calls.cancel(call.id)}
-              onEnd={seams.onEnd && calls.canEnd(call) ? () => seams.onEnd?.(call.id) : undefined}
-              onRetry={seams.onRetry ? () => seams.onRetry?.(call.id) : undefined}
-              onRename={calls.canRename(call) ? () => openRename(call.id) : undefined}
-              onMove={calls.canMove(call) ? () => openMove(call.id) : undefined}
-              onInvite={calls.canInvite(call) ? () => openInvite(call.id) : undefined}
-              onRsvp={(response) => calls.rsvp(call.id, response)}
-              viewerMemberId={calls.memberId}
-              summaryHref="{summaryPath(call.id)}?source=card"
-              transcriptHref="{summaryPath(call.id)}?source=card&tab=transcript"
-            />
+          {#each cards as card (card.id)}
+            {#if card.kind === "call"}
+              <CallsBlockCard
+                call={card.call}
+                cardState={card.state}
+                nowMs={calls.nowMs}
+                joinPending={intent.pending}
+                viewerMemberId={calls.memberId}
+                summaryHref="{summaryPath(card.id)}?source=card"
+                transcriptHref="{summaryPath(card.id)}?source=card&tab=transcript"
+                {...closeActions(card.call)}
+                {...circleWritable.current ? writeActions(card.call) : {}}
+              />
+            {:else}
+              <ConnectedCallCard
+                mirror={card.mirror}
+                cardState={card.state}
+                nowMs={calls.nowMs}
+                detached={detached(card.mirror.originPeerId)}
+                joinPending={intent.pending}
+                callHref={callPath({ teamSlug, postId, callId: card.id })}
+                summaryHref="{summaryPath(card.id)}?source=card"
+                onJoin={joinMirror(card.id)}
+              />
+            {/if}
           {/each}
         </div>
       {/if}

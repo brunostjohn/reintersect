@@ -257,9 +257,11 @@
           {@render chipButton(childProps.props)}
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content>
-        <ReactionActorList {actors} {emoji} {label} {tooltipTestId} />
-      </Tooltip.Content>
+      <Tooltip.Portal>
+        <Tooltip.Content collisionPadding={8}>
+          <ReactionActorList {actors} {emoji} {label} {tooltipTestId} />
+        </Tooltip.Content>
+      </Tooltip.Portal>
     </Tooltip.Root>
   {:else}
     {@render chipButton({})}

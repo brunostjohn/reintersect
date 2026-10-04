@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AgentBlockKind } from "@reintersect/tiptap/isomorphic";
   import { m } from "@reintersect/copy/messages";
-  import { ReintersectMark } from "@reintersect/ui";
+  import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
 
   interface Props {
     kind: AgentBlockKind;

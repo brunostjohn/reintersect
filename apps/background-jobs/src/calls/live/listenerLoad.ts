@@ -13,6 +13,7 @@ const TRACK_PARTICIPANT_SELECT = {
   identity: true,
   kind: true,
   guestName: true,
+  actor: { select: { externalWorkspaceName: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } satisfies Prisma.CallParticipantSelect;
 

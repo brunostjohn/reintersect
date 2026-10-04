@@ -1,4 +1,5 @@
 import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
+import type { CallMirror } from "$lib/components/calls/callMirror";
 import type { CallRecord } from "$lib/components/calls/callRecord";
 import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
 import { setContext } from "svelte";
@@ -10,8 +11,10 @@ export type CallsStoryQueryState = "loading" | "error" | "ready";
 export interface CallsStoryZeroOptions {
   state?: () => CallsStoryQueryState;
   calls?: () => readonly CallRecord[];
+  mirrors?: () => readonly CallMirror[];
   views?: (queryName: string | undefined) => unknown;
   mutations?: () => "succeed" | "hang";
+  onMaterialize?: (queryName: string | undefined) => void;
 }
 
 const STORY_SESSION = {
@@ -25,12 +28,23 @@ const noOp = () => undefined;
 export const setCallsStoryZero = ({
   state = () => "ready",
   calls = () => [],
+  mirrors = () => [],
   views = () => undefined,
   mutations = () => "succeed",
+  onMaterialize = noOp,
 }: CallsStoryZeroOptions) => {
+  const rowsFor = (queryName: string | undefined) => {
+    if (queryName === "calls.mirrorsForPost" || queryName === "calls.mirrorsForTeam")
+      return mirrors();
+    if (queryName === "calls.forPost" || queryName === "calls.forTeam") return calls();
+
+    return undefined;
+  };
+
   const viewFor = (queryName: string | undefined) => {
-    if (queryName !== "calls.forPost" && queryName !== "calls.forTeam")
-      return { current: views(queryName), details: COMPLETE };
+    const rows = rowsFor(queryName);
+
+    if (rows === undefined) return { current: views(queryName), details: COMPLETE };
 
     switch (state()) {
       case "loading":
@@ -38,7 +52,7 @@ export const setCallsStoryZero = ({
       case "error":
         return { current: [], details: ERRORED };
       case "ready":
-        return { current: calls(), details: COMPLETE };
+        return { current: rows, details: COMPLETE };
     }
   };
 
@@ -62,15 +76,19 @@ export const setCallsStoryZero = ({
       _options: unknown,
       _args: unknown,
       queryName: string | undefined,
-    ) => ({
-      get current() {
-        return viewFor(queryName).current;
-      },
-      get details() {
-        return viewFor(queryName).details;
-      },
-      destroy: noOp,
-      updateTTL: noOp,
-    }),
+    ) => {
+      onMaterialize(queryName);
+
+      return {
+        get current() {
+          return viewFor(queryName).current;
+        },
+        get details() {
+          return viewFor(queryName).details;
+        },
+        destroy: noOp,
+        updateTTL: noOp,
+      };
+    },
   });
 };

@@ -1,59 +1,32 @@
-// @vitest-environment jsdom
-import { generateHTML } from "@tiptap/html";
+import { emojis, shortcodeToEmoji } from "@tiptap/extension-emoji";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
-  Emoji,
+  emojiNodeCharacter,
+  emojiNodePresentation,
+  emojiVersionSample,
   isStandardEmojiShortcode,
   standardEmojiCharacter,
   standardEmojiName,
 } from "./emoji";
-import { getBaseExtensions } from "./extensions";
+import {
+  STANDARD_EMOJI_FALLBACK_IMAGE_BASE,
+  StandardEmojiCatalog,
+} from "./standardEmojis.generated";
 
-const emojiDoc = {
-  type: "doc",
-  content: [
-    {
-      type: "paragraph",
-      content: [
-        { type: "text", text: "hey " },
-        { type: "emoji", attrs: { name: "smile" } },
-      ],
-    },
-  ],
-};
-
-describe("Emoji storage memoization", () => {
-  it("reuses one computed storage across reads of the same emoji set", () => {
-    const first = Emoji.configure();
-    const second = Emoji.configure();
-
-    expect(first.storage.isSupported).toBe(second.storage.isSupported);
-    expect(first.storage.isSupported).toBe(first.storage.isSupported);
-  });
-
-  it("still exposes the full emoji set", () => {
-    const { storage } = Emoji.configure();
-
-    expect(Array.isArray(storage.emojis)).toBe(true);
-    expect(storage.emojis.length).toBeGreaterThan(1000);
-    expect(typeof storage.isSupported).toBe("function");
-  });
-
-  it("computes separate storage for a custom emoji set", () => {
-    const custom = [
-      { name: "custom", shortcodes: ["custom"], tags: [], group: "", emoticons: [], version: 1 },
-    ];
-    const configured = Emoji.configure({ emojis: custom });
-
-    expect(configured.storage.emojis).toBe(custom);
-    expect(configured.storage.isSupported).not.toBe(Emoji.configure().storage.isSupported);
-  });
-
-  it("renders an emoji node through the base extensions", () => {
-    const html = generateHTML(emojiDoc, getBaseExtensions({ type: "posts" }));
-
-    expect(html).toContain('data-type="emoji"');
+describe("StandardEmojiCatalog", () => {
+  it("matches the configured Tiptap emoji set in order", () => {
+    expect(StandardEmojiCatalog).toEqual(
+      emojis.map(({ name, emoji, shortcodes, version, fallbackImage }) => [
+        name,
+        emoji,
+        shortcodes,
+        version,
+        fallbackImage === undefined
+          ? null
+          : fallbackImage.slice(STANDARD_EMOJI_FALLBACK_IMAGE_BASE.length, -".png".length),
+      ]),
+    );
   });
 });
 
@@ -104,4 +77,57 @@ describe("standardEmojiCharacter", () => {
       expect(Option.isSome(standardEmojiCharacter(name))).toBe(isStandardEmojiShortcode(name));
     },
   );
+});
+
+describe("emojiNodeCharacter", () => {
+  it("resolves every catalog name and shortcode like the Tiptap emoji node", () => {
+    const keys = emojis.flatMap(({ name, shortcodes }) => [name, ...shortcodes]);
+
+    expect(keys.map((key) => Option.getOrUndefined(emojiNodeCharacter(key)))).toEqual(
+      keys.map((key) => shortcodeToEmoji(key, emojis)?.emoji),
+    );
+  });
+
+  it("presents every catalog name and shortcode like the Tiptap emoji node", () => {
+    const keys = emojis.flatMap(({ name, shortcodes }) => [name, ...shortcodes]);
+    const expected = keys.map((key) => {
+      const item = shortcodeToEmoji(key, emojis);
+
+      return (
+        item && {
+          name: item.name,
+          character: item.emoji,
+          version: item.version,
+          fallbackImage: item.fallbackImage,
+        }
+      );
+    });
+
+    expect(keys.map((key) => Option.getOrUndefined(emojiNodePresentation(key)))).toEqual(expected);
+  });
+
+  it.each([["SMILE"], ["star-struck"], ["partyparrot"], [null], [42]])(
+    "has no character for %s",
+    (name) => {
+      expect(emojiNodeCharacter(name)).toEqual(Option.none());
+    },
+  );
+});
+
+describe("emojiVersionSample", () => {
+  it("probes each version with the first emoji the Tiptap extension would", () => {
+    const versions = [
+      ...new Set(emojis.flatMap(({ version }) => Option.toArray(Option.fromNullable(version)))),
+    ];
+
+    expect(versions.map((version) => Option.getOrUndefined(emojiVersionSample(version)))).toEqual(
+      versions.map(
+        (version) => emojis.find((item) => item.version === version && item.emoji)?.emoji,
+      ),
+    );
+  });
+
+  it("has no sample for a version outside the catalog", () => {
+    expect(emojiVersionSample(99)).toEqual(Option.none());
+  });
 });

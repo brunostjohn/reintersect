@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PENDING_CONNECT_INVITE_STORAGE_KEY } from "$lib/components/auth/connectInvite";
 import {
   createSignInCompletion,
   PENDING_INVITE_ID_STORAGE_KEY,
@@ -31,7 +32,13 @@ vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError } }));
 
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 
-vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("$app/paths", () => ({
+  resolve: (path: string, params: Record<string, string> = {}) =>
+    Object.entries(params).reduce(
+      (resolved, [key, value]) => resolved.replace(`[${key}]`, value),
+      path,
+    ),
+}));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 
@@ -164,5 +171,39 @@ describe("createSignInCompletion", () => {
     await createSignInCompletion().complete({ method: "google", inviteId: "invite-1" });
 
     expect(sessionStorage.getItem(ONBOARDING_FINISH_PATH_STORAGE_KEY)).toBeNull();
+  });
+
+  it("sends a member with a connect invite to the Reintersect join form", async () => {
+    sessionStorage.setItem(PENDING_CONNECT_INVITE_STORAGE_KEY, "stale-token");
+
+    await createSignInCompletion().complete({ method: "google", connectInvite: "connect-token" });
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/connect/join/connect-token/reintersect");
+    expect(sessionStorage.getItem(PENDING_CONNECT_INVITE_STORAGE_KEY)).toBeNull();
+  });
+
+  it("sends a new person with a connect invite to onboarding and keeps the invite", async () => {
+    mocks.refetch.mockResolvedValue({
+      data: { _tag: "Partial", user: { id: "user-1", firstName: null, lastName: null } },
+    });
+
+    await createSignInCompletion().complete({
+      method: "email_otp",
+      connectInvite: "connect-token",
+    });
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/you");
+    expect(sessionStorage.getItem(PENDING_CONNECT_INVITE_STORAGE_KEY)).toBe("connect-token");
+  });
+
+  it("sends a named person without a workspace straight to workspace creation", async () => {
+    mocks.refetch.mockResolvedValue({
+      data: { _tag: "Partial", user: { id: "user-1", firstName: "Alex", lastName: "Doe" } },
+    });
+
+    await createSignInCompletion().complete({ method: "google", connectInvite: "connect-token" });
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/workspace");
+    expect(sessionStorage.getItem(PENDING_CONNECT_INVITE_STORAGE_KEY)).toBe("connect-token");
   });
 });

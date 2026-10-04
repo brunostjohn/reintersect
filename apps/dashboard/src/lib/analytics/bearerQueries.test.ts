@@ -1,0 +1,43 @@
+import { Option } from "effect";
+import { describe, expect, it } from "vitest";
+import { bearerKeyRoot, isBearerKey, isExpectedBearerFailure } from "./bearerQueries";
+
+const queryFailure = (tag: string) =>
+  Object.assign(new Error("failed"), { _tag: "EffectQueryFailure", failure: { _tag: tag } });
+
+describe("bearerKeyRoot", () => {
+  it("names the root of keys that carry a token, key or invite id", () => {
+    expect(bearerKeyRoot(["connect-view", "conn_1", "secret-key", "circle"])).toEqual(
+      Option.some("connect-view"),
+    );
+    expect(bearerKeyRoot(["connectInvite", "token-1"])).toEqual(Option.some("connectInvite"));
+    expect(bearerKeyRoot(["connect", "claimInvite"])).toEqual(Option.some("connect"));
+    expect(bearerKeyRoot(["invite", "invite-1"])).toEqual(Option.some("invite"));
+  });
+
+  it("ignores ordinary and missing keys", () => {
+    expect(bearerKeyRoot(["authContext"])).toEqual(Option.none());
+    expect(bearerKeyRoot([])).toEqual(Option.none());
+    expect(bearerKeyRoot(undefined)).toEqual(Option.none());
+    expect(isBearerKey([{ connect: true }])).toBe(false);
+  });
+});
+
+describe("isExpectedBearerFailure", () => {
+  it.each([
+    "ConnectLinkInvalidError",
+    "ConnectInviteInvalidError",
+    "ConnectConversionUnavailableError",
+    "ConnectAlreadyConnectedError",
+    "RateLimitError",
+    "NotFoundError",
+  ])("treats %s as expected", (tag) => {
+    expect(isExpectedBearerFailure(queryFailure(tag))).toBe(true);
+  });
+
+  it("keeps outages and defects reportable", () => {
+    expect(isExpectedBearerFailure(queryFailure("ServiceUnavailable"))).toBe(false);
+    expect(isExpectedBearerFailure(queryFailure("DbError"))).toBe(false);
+    expect(isExpectedBearerFailure(new Error("boom"))).toBe(false);
+  });
+});

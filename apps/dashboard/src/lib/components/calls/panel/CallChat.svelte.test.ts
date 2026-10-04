@@ -78,10 +78,11 @@ const setup = (
   viewer: "member" | "guest",
   messages = MESSAGES,
   systemLines: readonly CallDoIt[] = [],
+  writable = true,
 ) => {
   const onSend = vi.fn();
   const onReact = vi.fn();
-  const target = mountHost({ messages, viewer, onSend, onReact, systemLines });
+  const target = mountHost({ messages, viewer, onSend, onReact, systemLines, writable });
 
   const editable = target.querySelector<HTMLElement>("[contenteditable=true]");
   const editor = (editable as unknown as { editor: Editor } | null)?.editor;
@@ -133,6 +134,18 @@ test("guests get the same composer without mentions", async () => {
   sendButton?.click();
 
   expect(onSend).toHaveBeenCalledWith(body("Hi all"));
+});
+
+test("drops the composer but keeps the messages in a read-only connected copy", async () => {
+  const { target, editor, sendButton } = setup("member", MESSAGES, [], false);
+
+  await tick();
+  flushSync();
+
+  expect(target.querySelectorAll("article")).toHaveLength(4);
+  expect(editor).toBeUndefined();
+  expect(sendButton).toBeNull();
+  expect(target.querySelector('button[aria-label="Insert emoji"]')).toBeNull();
 });
 
 test("members can mention people", () => {

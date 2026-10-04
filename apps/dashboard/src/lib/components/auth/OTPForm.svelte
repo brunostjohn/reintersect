@@ -139,6 +139,7 @@
       method: "email_otp",
       inviteId: page.state.inviteId,
       continueTo: page.state.continueTo,
+      connectInvite: page.state.connectInvite,
     });
   };
 
@@ -233,7 +234,11 @@
 
         <div class="-mt-3 flex flex-col items-center gap-3">
           {#if page.state.email}
-            <OTPResendAction email={page.state.email} onResent={handleResentOTP} />
+            <OTPResendAction
+              email={page.state.email}
+              connectInvite={page.state.connectInvite}
+              onResent={handleResentOTP}
+            />
           {/if}
 
           <a

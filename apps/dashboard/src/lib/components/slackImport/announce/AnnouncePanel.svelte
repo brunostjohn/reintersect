@@ -5,6 +5,11 @@
 
   type AnnounceOutcome = "not_in_channel" | "is_archived" | "restricted" | "failed";
 
+  interface AnnounceResultLine {
+    readonly channelId: string;
+    readonly outcome: AnnounceOutcome | "posted";
+  }
+
   const OUTCOME_LINES: Record<AnnounceOutcome, (channel: string) => string> = {
     not_in_channel: (channel) => m.slack_import_announce_not_in_channel({ channel }),
     is_archived: (channel) => m.slack_import_announce_is_archived({ channel }),
@@ -24,11 +29,14 @@
   import type { SlackReviewableStepPanelProps } from "$lib/components/slackImport/types";
   import { Label, Select, Switch } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { SvelteSet } from "svelte/reactivity";
   import StepActions from "$lib/components/onboarding/StepActions.svelte";
   import { ANNOUNCE_CTA, defaultAnnouncement } from "$lib/components/slackImport/copy";
   import { channelLabel } from "$lib/components/slackImport/format";
   import StatusLine from "$lib/components/slackImport/StatusLine.svelte";
   import { useZeroQuery } from "$lib/components/zero";
+  import PartnerInvites from "./PartnerInvites.svelte";
+  import { inviteChannelIds, partnerInvites } from "./partnerInvites";
 
   interface Props extends SlackReviewableStepPanelProps {}
 
@@ -36,10 +44,17 @@
 
   const org = useZeroQuery(() => queries.orgs.current());
 
+  const skippedInvites = new SvelteSet<string>();
+
   const row = $derived(importState.current);
   const publicChannels = $derived(
     Array.flatMap(importState.groups, (group) =>
-      group.confirmed ? Array.filter(group.channels, (channel) => !channel.isPrivate) : [],
+      group.confirmed
+        ? Array.filter(
+            group.channels,
+            (channel) => !channel.isPrivate && channel.sharedWithTeamIds.length === 0,
+          )
+        : [],
     ),
   );
   const connected = $derived(Boolean(row?.connectedAt));
@@ -47,11 +62,20 @@
   const blockedLine = $derived(
     connected ? m.slack_import_announce_no_channel() : m.slack_import_announce_not_connected(),
   );
+  const invites = $derived(row && connected ? partnerInvites(row) : []);
+  const partnerChannelIds = $derived(inviteChannelIds(invites, skippedInvites));
+  const partnerLabels = $derived(
+    new Map(Array.map(invites, ({ id, name }) => [id, channelLabel(name)] as const)),
+  );
+  const workspace = $derived(
+    org.current?.name || row?.slackTeamName || m.slack_import_people_team_fallback(),
+  );
 
   let enabledChoice = $state<boolean | undefined>(undefined);
   let pickedChannelId = $state<string | undefined>(undefined);
 
   const enabled = $derived(canSend && (enabledChoice ?? true));
+  const sending = $derived(enabled || partnerChannelIds.length > 0);
   const channelId = $derived(pickedChannelId ?? defaultChannelId(publicChannels));
   const announcement = $derived(
     defaultAnnouncement({
@@ -64,29 +88,43 @@
   );
   const valid = $derived(!enabled || Option.isSome(selectedChannel));
   const pending = $derived(actions.isPending("announce"));
-  const failedOutcome = $derived(
-    actions.announceResult.pipe(
-      Option.flatMap(({ results }) => Array.head(results)),
-      Option.flatMap(({ channelId: failedId, outcome }) =>
-        outcome === "posted" ? Option.none() : Option.some({ failedId, outcome }),
-      ),
-      Option.map(({ failedId, outcome }) =>
-        OUTCOME_LINES[outcome](
-          Array.findFirst(importState.channels, (channel) => channel.id === failedId).pipe(
-            Option.match({
-              onNone: () => m.slack_import_announce_fallback_channel(),
-              onSome: (channel) => channelLabel(channel.name),
-            }),
-          ),
-        ),
-      ),
-    ),
+
+  const failureLine = ({ channelId: failedId, outcome }: AnnounceResultLine) => {
+    if (outcome === "posted") return Option.none();
+
+    const channel = Array.findFirst(importState.channels, ({ id }) => id === failedId).pipe(
+      Option.match({
+        onNone: () => m.slack_import_announce_fallback_channel(),
+        onSome: ({ name }) => channelLabel(name),
+      }),
+    );
+
+    return Option.some(
+      partnerLabels.has(failedId)
+        ? m.slack_import_announce_partner_failed({ channel })
+        : OUTCOME_LINES[outcome](channel),
+    );
+  };
+
+  const failureLines = $derived(
+    Option.match(actions.announceResult, {
+      onNone: () => [],
+      onSome: ({ results }) =>
+        Array.some(results, ({ outcome }) => outcome === "posted")
+          ? []
+          : Array.filterMap(results, failureLine),
+    }),
   );
 
-  const submit = (channelIds: ReadonlyArray<string>) => {
+  const submit = (channelIds: ReadonlyArray<string>, partnerIds: ReadonlyArray<string>) => {
     if (!row) return;
 
-    actions.announce(row.id, { channelIds, text: announcement });
+    actions.announce(row.id, {
+      channelIds,
+      partnerChannelIds: partnerIds,
+      partnerLabels,
+      text: announcement,
+    });
   };
 
   const send = () =>
@@ -94,18 +132,37 @@
       enabled
         ? Option.match(selectedChannel, { onNone: () => [], onSome: (channel) => [channel.id] })
         : [],
+      partnerChannelIds,
     );
+
+  const toggleInvite = (id: string, checked: boolean) => {
+    if (checked) skippedInvites.delete(id);
+    else skippedInvites.add(id);
+  };
 </script>
 
 {#if row && reviewing}
   <ul
-    class="flex flex-col rounded-xl border border-border/70 px-4 py-4 text-[13px] leading-5 sm:px-5"
+    class="flex flex-col gap-1 rounded-xl border border-border/70 px-4 py-4 text-[13px] leading-5 sm:px-5"
   >
     {#if row.announcedAt}
       <StatusLine status="done">{m.slack_import_handoff_announced()}</StatusLine>
     {:else}
       <StatusLine status="skipped">{m.slack_import_handoff_no_announcement()}</StatusLine>
     {/if}
+
+    {#each invites as invite (invite.id)}
+      {@const channel = channelLabel(invite.name)}
+      {#if invite.invitePostedAt === null}
+        <StatusLine status="skipped">
+          {m.slack_import_announce_review_partner_skipped({ channel })}
+        </StatusLine>
+      {:else}
+        <StatusLine status="done">
+          {m.slack_import_announce_review_partner_posted({ channel })}
+        </StatusLine>
+      {/if}
+    {/each}
   </ul>
 
   <StepActions
@@ -178,20 +235,28 @@
       <p class="text-pretty text-[13px] leading-5 text-muted-foreground">{blockedLine}</p>
     {/if}
 
-    {#if Option.isSome(failedOutcome)}
-      <p class="text-pretty text-[13px] leading-5 text-foreground" role="alert">
-        {failedOutcome.value}
-      </p>
+    {#if invites.length > 0}
+      <PartnerInvites
+        {invites}
+        {workspace}
+        skipped={skippedInvites}
+        locked={pending}
+        onToggle={toggleInvite}
+      />
     {/if}
+
+    {#each failureLines as line, index (index)}
+      <p class="text-pretty text-[13px] leading-5 text-foreground" role="alert">{line}</p>
+    {/each}
   </div>
 
   <StepActions
-    primaryLabel={enabled ? ANNOUNCE_CTA : m.common_actions_continue()}
+    primaryLabel={sending ? ANNOUNCE_CTA : m.common_actions_continue()}
     onPrimary={send}
     primaryDisabled={!valid}
     primaryLoading={pending}
-    skippable={enabled}
+    skippable={sending}
     skipLabel={m.slack_import_announce_skip()}
-    onSkip={() => submit([])}
+    onSkip={() => submit([], [])}
   />
 {/if}

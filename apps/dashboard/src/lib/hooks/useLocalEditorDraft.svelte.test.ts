@@ -58,7 +58,12 @@ const storedDraft = (key: string) => {
   const raw = localStorage.getItem(`drafts::${key}`);
   return raw === null
     ? undefined
-    : (JSON.parse(raw) as { content?: unknown; updatedAt?: number; targetReplyId?: string | null });
+    : (JSON.parse(raw) as {
+        content?: unknown;
+        updatedAt?: number;
+        targetReplyId?: string | null;
+        internal?: boolean;
+      });
 };
 
 const storedText = (key: string) => {
@@ -132,6 +137,47 @@ describe("useLocalEditorDraft", () => {
 
     expect(second.editorText()).toBe("now for the post");
     expect(second.replyTarget()).toBeNull();
+  });
+
+  it.each([false, true])(
+    "restores the Internal choice (%s) made after the last edit",
+    async (choice) => {
+      const first = mountHarness({ scope: "reply", initialId: "post1" });
+      first.insertText("keep this choice");
+      flushSync(() => first.selectTarget("thread1"));
+      flushSync(() => first.chooseInternal(choice));
+      await unmountHarness(first);
+
+      expect(storedDraft("org1::member1::reply::post1")?.internal).toBe(choice);
+
+      const second = mountHarness({ scope: "reply", initialId: "post1" });
+
+      expect(second.replyTarget()).toBe("thread1");
+      expect(second.internal()).toBe(choice);
+    },
+  );
+
+  it("leaves an untouched Internal choice to the composer", async () => {
+    const first = mountHarness({ scope: "reply", initialId: "post1" });
+    first.insertText("no choice made");
+    await unmountHarness(first);
+
+    const second = mountHarness({ scope: "reply", initialId: "post1" });
+
+    expect(storedDraft("org1::member1::reply::post1")?.internal).toBeUndefined();
+    expect(second.internal()).toBeUndefined();
+  });
+
+  it("drops the Internal choice with an emptied draft", async () => {
+    const first = mountHarness({ scope: "reply", initialId: "post1" });
+    first.insertText("about to clear");
+    flushSync(() => first.chooseInternal(true));
+    flushSync(() => first.clear());
+    await unmountHarness(first);
+
+    const second = mountHarness({ scope: "reply", initialId: "post1" });
+
+    expect(second.internal()).toBeUndefined();
   });
 
   it.each([false, true])(

@@ -68,6 +68,7 @@ interface GatherDecisionConversationOptions {
   requestedByMemberId: string;
   referenceTime: string;
   timezone: string;
+  connectedCircle?: boolean;
 }
 
 const segmentTexts = (segments: readonly ProjectedSegment[]) =>
@@ -83,6 +84,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   requestedByMemberId,
   referenceTime,
   timezone,
+  connectedCircle = false,
 }: GatherDecisionConversationOptions) {
   const pollResults = yield* loadPollResults({
     postId: post.id,
@@ -99,6 +101,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     comment,
     segments: projectDocumentSegments(comment.content),
   }));
+  const gatheredReplyIds = HashSet.fromIterable(Array.map(comments, ({ id }) => id));
   const projectedResolutionNote = Option.map(
     resolutionNote,
     ({ messageId, createdAt, document }) => ({
@@ -136,9 +139,11 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   }
 
   const objectReferences = yield* loadDecisionObjectReferences({
+    connectedCircle,
     organizationId: post.team.orgId,
     projectedSegments,
     requestedByMemberId,
+    teamId: post.teamId,
   });
   const customEmoji = yield* resolveCustomEmojiLegend({
     orgId: post.team.orgId,
@@ -154,11 +159,13 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     ],
   });
   const resourceRead = yield* loadDecisionResourceReferences({
+    connectedCircle,
     organizationId: post.team.orgId,
     postId: post.id,
     projectedSegments,
   });
   const callRead = yield* loadDecisionCallReferences({
+    connectedCircle,
     organizationId: post.team.orgId,
     postId: post.id,
     teamId: post.teamId,
@@ -180,11 +187,13 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     Array.map(references, (reference) => [decisionObjectReferenceKey(reference), reference]),
   );
   const segmentContext = {
+    connectedCircle,
     memberIds,
     references: referencesByKey,
     resourceRefByUrl: resourceRead.refByUrl,
   };
   const memoryContext = yield* gatherRelatedMemories({
+    connectedCircle,
     organizationId: post.team.orgId,
     postId: post.id,
     requestedBy: requestedByMemberId,
@@ -250,7 +259,11 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       messageId: comment.id,
       kind: "reply" as const,
       authorMemberId: comment.author.id,
-      parentMessageId: comment.repliesToId ?? post.id,
+      parentMessageId: pipe(
+        Option.fromNullable(comment.repliesToId),
+        Option.filter((parentId) => HashSet.has(gatheredReplyIds, parentId)),
+        Option.getOrElse(() => post.id),
+      ),
       createdAt: comment.createdAt.toISOString(),
       content: [
         ...decisionSegments({ ...segmentContext, segments }),

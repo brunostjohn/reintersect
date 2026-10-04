@@ -9,7 +9,6 @@ import {
 } from "#types";
 
 const SUPPORTED_PROFILES: ReadonlyArray<StackProfile> = [
-  "connect",
   "desktop",
   "landing",
   "memo",
@@ -19,7 +18,6 @@ const SUPPORTED_PROFILES: ReadonlyArray<StackProfile> = [
 ];
 
 const profileFilters: Record<Exclude<StackProfile, "observability">, string> = {
-  connect: "@reintersect/connect",
   desktop: "@reintersect/desktop",
   landing: "@reintersect/landing",
   memo: "@reintersect/memo",
@@ -58,7 +56,6 @@ export const waitForHostServices = Effect.fn("devStack.waitForHostServices")(
       `http-get://127.0.0.1:${lease.ports.dev.backend}/healthz`,
       `http-get://127.0.0.1:${lease.ports.dev.worker}/healthz`,
       `tcp:127.0.0.1:${sharedPort(lease.ports.dev)}`,
-      ...(profiles.includes("connect") ? [`tcp:127.0.0.1:${lease.ports.dev.connect}`] : []),
       ...(profiles.includes("landing") ? [`tcp:127.0.0.1:${lease.ports.dev.landing}`] : []),
       ...(profiles.includes("memo") ? [`tcp:127.0.0.1:${memoPort(lease.ports.dev)}`] : []),
       ...(profiles.includes("mobile") ? [`tcp:127.0.0.1:${lease.ports.dev.mobile}`] : []),

@@ -30,7 +30,7 @@ describe("stack lifecycle registry", () => {
           _tag: "TmuxClaimed",
           ownerPid: process.pid,
           ownershipToken: "owner-a",
-          profiles: ["connect"],
+          profiles: ["landing"],
           sessionName: "rei-test",
           windowName: "dev",
         },

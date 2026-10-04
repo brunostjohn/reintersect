@@ -6,12 +6,12 @@ import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { createEditorEventScheduler } from "#svelte/editor/editorEventScheduler.ts";
+import { createEditorEventScheduler } from "#svelte/editorState/editorEventScheduler.ts";
 import {
   continuePasteScroll,
   scrollSelectionAfterLayout,
-} from "#svelte/editor/scrollCaretIntoView.ts";
-import { selectAfterBlock } from "#svelte/editor/selectAfterBlock.ts";
+} from "#svelte/editorState/scrollCaretIntoView.ts";
+import { selectAfterBlock } from "#svelte/editorState/selectAfterBlock.ts";
 import { loadImageLink, parseImageLink } from "#svelte/nodes/image/pasteLinks.ts";
 
 interface PasteImageLinksOptions {

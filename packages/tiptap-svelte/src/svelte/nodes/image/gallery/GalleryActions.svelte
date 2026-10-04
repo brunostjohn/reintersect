@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { GalleryDocumentMeta, ImageGallerySource } from "@reintersect/ui/image-gallery";
-  import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
   import type { GalleryItem } from "./types.ts";
   import Download from "@lucide/svelte/icons/download";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import { m } from "@reintersect/copy/messages";
-  import { Button } from "@reintersect/ui";
+  import Button from "@reintersect/ui/components/Button";
   import { getFilePreviewAnalytics, reportFilePreviewOutcome } from "@reintersect/ui/file-preview";
   import {
     GalleryOpenOriginal,
@@ -13,9 +12,8 @@
     reportImageGalleryOutcome,
   } from "@reintersect/ui/image-gallery";
   import { createMutation } from "@tanstack/svelte-query";
-  import { getContext } from "svelte";
   import { toast } from "svelte-sonner";
-  import { UPLOAD_PROVIDER_CONTEXT_KEY } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import {
     downloadSavedImage,
     SAVE_IMAGE_LABEL,
@@ -28,11 +26,11 @@
 
   const { image, source }: Props = $props();
 
-  const provider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
+  const downloads = useMediaAdapter()?.downloads;
   const analytics = getImageGalleryAnalytics();
   const previewAnalytics = getFilePreviewAnalytics();
   const save = createMutation(() => ({
-    ...provider?.downloadImageMutationOptions,
+    ...downloads?.image,
     onSuccess: downloadSavedImage,
     onError: () => {
       toast.error(m.editor_image_save_failed());
@@ -43,7 +41,7 @@
     },
   }));
   const download = createMutation(() => ({
-    ...provider?.downloadMutationOptions,
+    ...downloads?.file,
     onSuccess: downloadSavedImage,
   }));
 
@@ -76,7 +74,7 @@
 {#if documentMeta?.openUrl}
   <GalleryOpenOriginal href={documentMeta.openUrl} />
 {/if}
-{#if fileId && provider}
+{#if fileId && downloads}
   <Button
     variant="ghost"
     size="icon"

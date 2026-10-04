@@ -1,26 +1,34 @@
+import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
 import type {
-  ConnectorResourceProviderValue,
   ConnectorResourceRecord,
   ConnectorResourceState,
+} from "@reintersect/effect/schema/connectorResourceProjection";
+import type {
   ExternalReferenceDetails,
   ExternalReferenceTarget,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/externalReferences";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { ConnectorResourceRow } from "./connectorRow";
-import type { ExternalReferenceAdapter, ReferenceFallback } from "./types";
+import type {
+  ConnectorResourceLookup,
+  ExternalReferenceAdapter,
+  ReferenceDataAdapter,
+  ReferenceFallback,
+} from "./types";
+import type { ReferenceImageUrls } from "./webImages";
+import { externalRefOfTarget } from "@reintersect/effect/schema/connectorReferences";
 import {
   connectorResourceStateOf,
-  externalRefOfTarget,
   referenceDetailsOfRecord,
   snapshotOfReferenceDetails,
-} from "@reintersect/effect/schema";
-import { queries } from "@reintersect/zero";
-import { useZero, useZeroQuery, ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
+} from "@reintersect/effect/schema/connectorResourceProjection";
 import { Option } from "effect";
-import { hasContext } from "svelte";
+import { BROWSER } from "esm-env";
 import { SvelteMap } from "svelte/reactivity";
+import { useContentMutations } from "#svelte/adapters/contentMutations.ts";
 import { useExternalReferenceAdapter } from "./adapter";
 import { connectorRecordOfRow } from "./connectorRow";
+import { useReferenceDataAdapter } from "./dataAdapter";
 import { referenceDetailLabel, referenceNavigationDetails } from "./presentation";
 import { referenceTargetOfAttrs } from "./targets";
 import { referenceImageLayout, referenceImageSources } from "./webImages";
@@ -33,12 +41,6 @@ export type ConnectorReferenceStatus =
   | "missing"
   | "error";
 
-interface ConnectorReferenceLookup {
-  readonly provider: ConnectorResourceProviderValue;
-  readonly externalRef: string;
-  readonly url: string;
-}
-
 interface UseConnectorReferenceOptions {
   preview?: () => boolean;
   interactive?: () => boolean;
@@ -49,9 +51,8 @@ const CHIP_REFRESH_MS = 60_000;
 const PREVIEW_REFRESH_MS = 30_000;
 const RESOLVE_GRACE_MS = 700;
 const WEB_STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
-const REFERENCE_QUERY_TTL = "1m";
 
-const attempts = new SvelteMap<string, unknown>();
+const attempts = BROWSER ? new SvelteMap<string, unknown>() : undefined;
 
 const documentVisibility = $state({ current: true });
 
@@ -91,24 +92,29 @@ const isStaleWebPage = (details: ExternalReferenceDetails | undefined) =>
   details.fetchedAt !== null &&
   Date.now() - Date.parse(details.fetchedAt) > WEB_STALE_AFTER_MS;
 
-const imageSourcesOf = (details: ExternalReferenceDetails | undefined) => {
-  if (details?.provider !== "web" || details.image === null) return undefined;
+const imageSourcesOf = (
+  details: ExternalReferenceDetails | undefined,
+  imageUrls: ReferenceImageUrls | undefined,
+) => {
+  if (details?.provider !== "web" || details.image === null || !imageUrls) return undefined;
 
   return referenceImageSources({
     webPageId: details.webPageId,
     image: details.image,
     layout: referenceImageLayout(details.image),
+    linkImage: imageUrls.linkImage,
   });
 };
 
 class ConnectorReferenceStore {
   readonly #adapter: ExternalReferenceAdapter | undefined = useExternalReferenceAdapter();
-  readonly #zero = hasContext(ZERO_CONTEXT_KEY) ? useZero() : undefined;
+  readonly #data: ReferenceDataAdapter | undefined = useReferenceDataAdapter();
+  readonly #mutations = useContentMutations();
   readonly #preview: () => boolean;
   readonly #interactive: () => boolean;
   #attrs: ExternalReferenceAttrs;
   #target: ExternalReferenceTarget | undefined;
-  #lookup: ConnectorReferenceLookup | undefined;
+  #lookup: ConnectorResourceLookup | undefined;
   #key: string | undefined;
   #query;
   #complete: boolean;
@@ -130,7 +136,7 @@ class ConnectorReferenceStore {
 
   constructor(attrs: () => ExternalReferenceAttrs, options: UseConnectorReferenceOptions = {}) {
     this.#preview = options.preview ?? (() => false);
-    this.#interactive = options.interactive ?? (() => true);
+    this.#interactive = () => (options.interactive?.() ?? true) && this.#mutations.enabled;
     this.#attrs = $derived(attrs());
     this.#target = $derived(referenceTargetOfAttrs(this.#attrs));
     this.#lookup = $derived.by(() => {
@@ -145,18 +151,17 @@ class ConnectorReferenceStore {
     });
     this.#key = $derived.by(() => {
       const lookup = this.#lookup;
-      const orgId = this.#zero?.context?.orgId;
+      const scope = this.#data?.scope;
 
-      return lookup && orgId ? `${orgId}:${lookup.externalRef}` : undefined;
+      return lookup && scope ? `${scope}:${lookup.externalRef}` : undefined;
     });
-    this.#query = this.#zero
-      ? useZeroQuery(
-          () => (this.#lookup ? queries.connectorResources.byRef(this.#lookup) : undefined),
-          { ttl: REFERENCE_QUERY_TTL },
-        )
-      : undefined;
-    this.#complete = $derived(this.#query?.complete ?? true);
-    this.#row = $derived(this.#query?.current as ConnectorResourceRow | undefined);
+    this.#query = this.#data?.useConnectorResource(() => this.#lookup);
+    this.#complete = $derived(
+      this.#query === undefined ||
+        this.#query.status === "complete" ||
+        this.#query.status === "notFound",
+    );
+    this.#row = $derived(this.#query?.current);
     this.#record = $derived(this.#row ? connectorRecordOfRow(this.#row) : undefined);
     this.#resolvedDetails = $derived.by(() => {
       const resolved = this.#resolved;
@@ -179,7 +184,7 @@ class ConnectorReferenceStore {
         : undefined;
     });
     this.#graced = $derived(this.#gracedKey !== undefined && this.#gracedKey === this.#key);
-    this.#failure = $derived(this.#key === undefined ? undefined : attempts.get(this.#key));
+    this.#failure = $derived(this.#key === undefined ? undefined : attempts?.get(this.#key));
     this.#status = $derived.by(() => {
       if (!this.#target) return "missing";
       if (this.#row?.goneAt != null) return "removed";
@@ -195,10 +200,10 @@ class ConnectorReferenceStore {
       if (this.#status === "removed" || this.#failure !== undefined) return false;
       if (!(this.#adapter && this.#interactive())) return false;
 
-      return attempts.has(key) || (this.#status === "loading" && this.#graced);
+      return attempts?.has(key) === true || (this.#status === "loading" && this.#graced);
     });
     this.#fallback = $derived(options.fallback?.());
-    this.#imageSources = $derived(imageSourcesOf(this.#details));
+    this.#imageSources = $derived(imageSourcesOf(this.#details, this.#data?.imageUrls));
 
     $effect(() => {
       const key = this.#key;
@@ -221,7 +226,7 @@ class ConnectorReferenceStore {
       const wanted =
         status === "missing" || status === "placeholder" || (status === "loading" && this.#graced);
 
-      if (!(key && target && adapter && wanted && this.#interactive())) return;
+      if (!(attempts && key && target && adapter && wanted && this.#interactive())) return;
       if (attempts.has(key)) return;
 
       attempts.set(key, undefined);
@@ -326,7 +331,7 @@ class ConnectorReferenceStore {
     const key = this.#key;
     if (key === undefined) return;
 
-    attempts.delete(key);
+    attempts?.delete(key);
   };
 }
 

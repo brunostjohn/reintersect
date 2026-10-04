@@ -27,16 +27,18 @@
     draft: CirclesDraft;
     editable: boolean;
     windowDays: number;
+    connectNotes?: boolean;
     initial?: WorkbenchStateOptions;
   }
 
-  const { draft, editable, windowDays, initial }: Props = $props();
+  const { draft, editable, windowDays, connectNotes = false, initial }: Props = $props();
 
   const workbench = provideWorkbench(
     new Workbench({
       draft: untrack(() => draft),
       editable: () => editable,
       windowDays: () => windowDays,
+      connectNotes: () => connectNotes,
       initial: untrack(() => initial),
     }),
   );

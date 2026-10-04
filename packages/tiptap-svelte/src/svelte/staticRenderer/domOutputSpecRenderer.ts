@@ -1,7 +1,6 @@
 import type { DOMOutputSpec } from "@tiptap/pm/model";
-import { type ComponentRenderConfig, createRender } from "@humanspeak/svelte-render";
-import { createRawSnippet, mount, unmount } from "svelte";
-import { ComponentRenderer, ElementRenderer, SnippetRenderer } from "./components";
+import { createRender } from "@humanspeak/svelte-render";
+import { ElementRenderer } from "./components";
 import { escapeHtml, normalizeHTMLAttributes, serializeAttributes } from "./htmlSerialization";
 import {
   planRenderSegments,
@@ -44,39 +43,6 @@ const renderChildSpecs = (
     return [renderDOMOutputSpec(spec, containsContentHole(spec) ? children : [])];
   });
 
-const createAppendOnlyMixedElement = ({
-  componentChildren,
-  html,
-}: {
-  componentChildren: ComponentRenderConfig[];
-  html: string;
-}) => {
-  const snippet = createRawSnippet(() => ({
-    render: () => html,
-    setup: (target) => {
-      const mountedChildren: {}[] = [];
-      for (const child of componentChildren) {
-        const mounted = mount(ComponentRenderer, {
-          target,
-          props: {
-            component: child,
-          },
-        });
-        mountedChildren.push(mounted);
-      }
-      return () => {
-        for (const child of mountedChildren) {
-          unmount(child);
-        }
-      };
-    },
-  }));
-
-  return createRender(SnippetRenderer, {
-    snippet,
-  });
-};
-
 const renderDOMOutputSpec = (
   content: DOMOutputSpec,
   children: SvelteRenderConfig[],
@@ -94,13 +60,7 @@ const renderDOMOutputSpec = (
   const htmlAttrs = hasAttrs ? normalizeHTMLAttributes(maybeAttrs) : {};
   const htmlAttrsString = serializeAttributes(htmlAttrs);
 
-  const {
-    appendOnlyComponentChildren,
-    collapsedChildren,
-    fullHtml,
-    hasComponent,
-    requiresOrderedComponentChildren,
-  } = planRenderSegments(childrenArray);
+  const { collapsedChildren, fullHtml, hasComponent } = planRenderSegments(childrenArray);
   const serializedAttrs = htmlAttrsString ? ` ${htmlAttrsString}` : "";
   if (!hasComponent) {
     if (VOID_ELEMENTS.has(tag) && !fullHtml) {
@@ -108,17 +68,6 @@ const renderDOMOutputSpec = (
     }
 
     return `<${tag}${serializedAttrs}>${fullHtml}</${tag}>`;
-  }
-
-  // Current interactive nodes are block-level siblings, so the old snippet/mount path is
-  // safe and faster when all static HTML comes before the Svelte components. Future inline
-  // nodes like mentions can interleave static text after a component, which needs the
-  // ElementRenderer fallback below to preserve child order inside the wrapping element.
-  if (!requiresOrderedComponentChildren) {
-    return createAppendOnlyMixedElement({
-      componentChildren: appendOnlyComponentChildren,
-      html: `<${tag}${serializedAttrs}>${fullHtml}</${tag}>`,
-    });
   }
 
   return createRender(ElementRenderer, {

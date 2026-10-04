@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
   import type { EmbedSkeletonLayout } from "./types";
-  import { Skeleton } from "@reintersect/ui";
+  import { EMBED_PROVIDER_NAMES } from "@reintersect/effect/schema/embeds";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
   import EmbedProviderMark from "./EmbedProviderMark.svelte";
-  import { EMBED_PROVIDER_NAMES } from "./providers";
 
   interface Props {
     provider: EmbedProvider;

@@ -21,6 +21,7 @@ import { CircleAgentScheduling } from "#circleAgent/scheduling";
 import {
   AgentRunAgentUnavailableError,
   AgentRunModelUnavailableError,
+  AgentWriteAccessLostError,
   type AgentWriteTurn,
 } from "#circleAgent/writeTypes";
 import { AddJobError } from "#exports/errors/index";
@@ -174,6 +175,34 @@ const executeStartedEvents = Effect.gen(function* () {
     yield* posthog.getCapturedEvents,
     ({ event }) => event === "agent_execute_started",
   );
+});
+
+const disconnectAllHandsCopy = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      peers: {
+        create: {
+          kind: "reintersect",
+          role: "peer",
+          status: "disconnected",
+          teamId: ALL_HANDS_TEAM_ID,
+          displayName: "Acme",
+        },
+      },
+    },
+  });
+});
+
+const hideAllHandsFromFabia = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamMember.updateMany({
+    where: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
+    data: { disabled: true },
+  });
 });
 
 const TestDbLayer = createAllDbsLayer({ seed: true });
@@ -396,6 +425,51 @@ describe("startCircleRun", () => {
 
         expect(conversation?.hasError).toBe(false);
         expect(yield* Ref.get(refs.generations)).toHaveLength(1);
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect.each([
+    { case: "the member can no longer see the conversation", loseAccess: hideAllHandsFromFabia },
+    { case: "the circle is a read-only connected copy", loseAccess: disconnectAllHandsCopy },
+  ])(
+    "fails with access lost and releases the lock when $case",
+    ({ loseAccess }) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+
+        yield* seedFixtureModel;
+        yield* loseAccess;
+
+        const result = yield* startCircleRun({
+          turn,
+          member: fabia,
+          brief: BRIEF,
+          agent: "reintersect",
+        }).pipe(Effect.provide(runTestLayer({ refs })), Effect.exit);
+        const conversation = yield* db.memberAgentConversation.findUnique({
+          where: { id: turn.runConversationId },
+        });
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentWriteAccessLostError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              memberId: FABIA_MEMBER_ID,
+            }),
+          ),
+        );
+        expect(conversation).toBeNull();
+        expect(Array.map(yield* Ref.get(refs.mutex), ({ operation }) => operation)).toStrictEqual([
+          "lock",
+          "passLock",
+          "unlock",
+        ]);
+        expect(yield* Ref.get(refs.generations)).toStrictEqual([]);
+        expect(yield* executeStartedEvents).toStrictEqual([]);
       }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
     { timeout: 30_000 },
   );

@@ -7,6 +7,7 @@
   import { Button, cn } from "@reintersect/ui";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import TileAvatar from "$lib/components/calls/stage/TileAvatar.svelte";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { reactionKeyForPick } from "$lib/customEmoji";
   import CallChatReactions from "./CallChatReactions.svelte";
   import CallEmojiPicker from "./CallEmojiPicker.svelte";
@@ -35,6 +36,8 @@
     onReact,
   }: Props = $props();
 
+  const circleWritable = useCircleWritable();
+
   let pickerOpen = $state(false);
   let holding = $state(false);
   let article = $state<HTMLElement>();
@@ -55,8 +58,9 @@
       imageTransformedAt: message.imageTransformedAt,
     }),
   });
-  const canReact = $derived(message.pending !== true && message.failed !== true);
-  const anchored = $derived(quotable && canReact);
+  const persisted = $derived(message.pending !== true && message.failed !== true);
+  const canReact = $derived(circleWritable.current && persisted);
+  const anchored = $derived(quotable && persisted);
 
   const react = (emoji: string) => onReact(message.id, emoji);
 

@@ -3,8 +3,7 @@
   import type { VideoReactionPickerArgs } from "@reintersect/ui/video-player";
   import type { JSONContent } from "@tiptap/core";
   import type { ExecuteSource } from "$lib/analytics/types";
-  import type { ConversationEvent } from "$lib/components/teams/postView/types";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import type { ConversationListController } from "$lib/components/teams/postView/types";
   import { m } from "@reintersect/copy/messages";
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { getQuoteSources } from "@reintersect/tiptap/isomorphic";
@@ -14,18 +13,16 @@
     READ_ONLY_RICH_TEXT_CONFIG,
     READ_ONLY_TITLE_CONFIG,
   } from "@reintersect/tiptap-svelte";
+  import { POST_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
   import { DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import {
-    CONVERSATION_EVENTS_PAGE_SIZE,
-    getConversationEventPageQuery,
-    queries,
-  } from "@reintersect/zero";
+  import { queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
-  import { POST_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { CallsBlock } from "$lib/components/calls/block";
   import { providePostCallsState } from "$lib/components/calls/postCallsState.svelte";
   import ScheduleCallDialog from "$lib/components/calls/ScheduleCallDialog.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import SlackOriginLine from "$lib/components/slackArchive/SlackOriginLine.svelte";
   import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
@@ -40,8 +37,6 @@
   import AppConversationNotice from "$lib/components/teams/postView/AppConversationNotice.svelte";
   import Author from "$lib/components/teams/postView/Author.svelte";
   import { AgentRunsBlock } from "$lib/components/teams/postView/agentRuns";
-  import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
-  import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import { provideCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
   import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
   import { useDecisionPermalink } from "$lib/components/teams/postView/decisionPermalink.svelte";
@@ -52,6 +47,8 @@
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ConversationNudge from "$lib/components/teams/postView/nudges/ConversationNudge.svelte";
   import { useConversationNudges } from "$lib/components/teams/postView/nudges/useConversationNudges.svelte";
+  import PostReplyDock from "$lib/components/teams/postView/PostReplyDock.svelte";
+  import PostReplyList from "$lib/components/teams/postView/PostReplyList.svelte";
   import { pinnedPostHeader } from "$lib/components/teams/postView/pinnedPostHeader.svelte";
   import { providePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import {
@@ -64,26 +61,18 @@
   import { providePostVideo } from "$lib/components/teams/postView/providePostVideo.svelte";
   import { provideQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
-  import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import { provideReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import { PostResources } from "$lib/components/teams/postView/resources";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
-  import { threadFollow } from "$lib/components/teams/postView/threadFollow.svelte";
-  import UnreadReplies from "$lib/components/teams/postView/UnreadReplies.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import PostTextReactionSurfaces from "$lib/components/textReactions/PostTextReactionSurfaces.svelte";
   import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
   import { usePostTextReactions } from "$lib/components/textReactions/usePostTextReactions.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
-  import {
-    useZero,
-    useZeroQuery,
-    ZeroVirtualList,
-    type ZeroVirtualListController,
-  } from "$lib/components/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
   import { reactionKeyForPick } from "$lib/customEmoji";
   import { useNotificationRead, usePermalinkHash, usePostPresence } from "$lib/hooks";
   import { useAssetDeepLink } from "$lib/hooks/useAssetDeepLink.svelte";
@@ -91,12 +80,7 @@
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
-  import {
-    commentEditKey,
-    editDrafts,
-    postContentEditKey,
-    postTitleEditKey,
-  } from "$lib/stores/editDrafts.svelte";
+  import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -118,21 +102,22 @@
     slackImportFlag.flagValue ? queries.slackArchive.originForPost({ postId: post.id }) : undefined,
   );
 
+  const circleConnection = useCircleConnection(() => post.teamId);
+  const connection = $derived(circleConnection.identity);
+  const circleWritable = () => circleConnection.writable;
+  provideCircleWritable(circleWritable);
+
   const threadComposer = provideThreadComposerState();
   provideQuoteComposer(threadComposer, () => post.id);
   const textReactions = usePostTextReactions(() => post);
-  const decisions = providePostDecisionState(() => post);
+  const decisions = providePostDecisionState(() => post, circleWritable);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
   providePostReferenceHost(() => post.id);
   const decisionPermalink = useDecisionPermalink(() => decisions.decision !== null);
 
   providePostVideo(() => post, videoReactionPicker);
 
-  let controller =
-    $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
-  const latestOwnReply = useZeroQuery(() =>
-    queries.replies.latestOwnInPost({ postId: post.id, teamId: post.teamId }),
-  );
+  let controller = $state.raw<ConversationListController>();
 
   const quoteSources = $derived(
     getQuoteSources(
@@ -152,16 +137,8 @@
     );
   });
 
-  let composerHeight = $state(0);
   let composerViewportInsetHeight = $state(0);
-  let composerRef = $state<HTMLDivElement>();
-  const follow = threadFollow(() => ({
-    postId: post.id,
-    teamId: post.teamId,
-    composer: threadComposer,
-    controller,
-  }));
-  const unread = providePostUnread(() => ({
+  providePostUnread(() => ({
     postId: post.id,
     teamId: post.teamId,
     viewport: controller?.viewportRows ?? null,
@@ -197,23 +174,10 @@
     analytics.capture("post_navigation_requested", { post_id: post.id, destination: "top" });
   };
 
-  const editLastOwnReply = () => {
-    const reply = latestOwnReply.current;
-    if (!(reply?.event && controller)) return false;
-
-    const editKey = commentEditKey(reply.id);
-    controller.navigateToKey(reply.id, { id: reply.event.id, sortPath: reply.event.sortPath });
-    if (!editDrafts.has(editKey)) editDrafts.start(editKey, reply.content as JSONContent);
-    analytics.capture("post_reply_edit_requested", {
-      post_id: post.id,
-    });
-    return true;
-  };
-
   const isOwnPost = $derived(isOwnedBy(post.authorId, auth.memberId));
-  const authorName = $derived(
-    actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }).name,
-  );
+  const canEditPost = $derived(isOwnPost && circleConnection.writable);
+  const postAuthor = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
+  const authorName = $derived(postAuthor.name);
   const presence = usePostPresence(() => post.id, { viewing: true });
   let resolveDialogOpen = $state(false);
   const openResolveDialog = () => {
@@ -256,11 +220,6 @@
     editDrafts.start(contentEditKey, post.content as JSONContent);
   };
 
-  const compareEvents = (a: ConversationEvent, b: ConversationEvent) => {
-    if (a.sortPath === b.sortPath) return 0;
-    return a.sortPath < b.sortPath ? -1 : 1;
-  };
-
   const hasRows = $derived((controller?.total ?? 0) > 0);
   useAppStartupReady(
     () =>
@@ -270,18 +229,6 @@
         (!(controller.openingPending || controller.navigationPending) &&
           (hasRows || controller.complete))),
   );
-
-  let painted = $state(false);
-  $effect(() => {
-    if (painted || !hasRows) return;
-
-    const frames = { id: 0 };
-    frames.id = requestAnimationFrame(() => {
-      frames.id = requestAnimationFrame(() => (painted = true));
-    });
-    return () => cancelAnimationFrame(frames.id);
-  });
-  const replyOverscan = $derived(painted ? 10 : 1);
   const startCovered = $derived(
     (permalink.id !== null && controller?.provenStart !== true) ||
       (hasRows && controller?.provenStart === false),
@@ -297,7 +244,7 @@
   />
 {/snippet}
 
-<Header {post} {teamSlug} />
+<Header {post} {teamSlug} counterpart={connection?.counterpart} />
 <PostTextReactionSurfaces anchors={textReactions.anchors} target={textReactions.target} />
 
 <ResolveConversationDialog
@@ -311,6 +258,7 @@
   <FloatingPostHeader
     {post}
     {teamSlug}
+    counterpart={connection?.counterpart}
     viewerCount={presence.viewerCount}
     visible={pinnedHeader.visible}
     bounds={pane.bounds}
@@ -320,7 +268,7 @@
     onDelete={() => (deleteDialogOpen = true)}
     onUpdateDecision={openResolveDialog}
     onExecute={() => openExecuteDialog({ source: "actions_bar" })}
-    onEdit={isOwnPost ? handleEdit : undefined}
+    onEdit={canEditPost ? handleEdit : undefined}
   />
 {/if}
 
@@ -452,7 +400,7 @@
       onDelete={() => (deleteDialogOpen = true)}
       onUpdateDecision={openResolveDialog}
       onExecute={() => openExecuteDialog({ source: "dropdown" })}
-      onEdit={isOwnPost ? handleEdit : undefined}
+      onEdit={canEditPost ? handleEdit : undefined}
     />
   </DropdownContextMenu.Root>
 
@@ -475,85 +423,20 @@
   {/if}
 </article>
 
-<ZeroVirtualList
+<PostReplyList
   bind:controller
-  getScrollElement={() => appShell.mainContent}
-  historyKey={`post-${post.id}`}
+  {post}
+  {teamSlug}
   permalinkID={permalink.id}
-  listDir="forward"
-  listContextParams={{ postId: post.id }}
-  getSingleQuery={({ id }) => ({
-    query: queries.events.conversationEventByRowKey({
-      postId: post.id,
-      teamId: post.teamId,
-      rowKey: id,
-    }),
-    options: { ttl: "1m" },
-  })}
-  toStartRow={(row) => ({ id: row.id, sortPath: row.sortPath })}
-  getPageQuery={({ limit, start, dir, inclusive }) => ({
-    query: getConversationEventPageQuery({
-      limit,
-      start,
-      dir,
-      inclusive,
-      postId: post.id,
-      teamId: post.teamId,
-    }),
-    options: { ttl: "1m" },
-  })}
-  getRowKey={(row) => row.replyId ?? row.id}
-  compareRows={compareEvents}
-  pageSize={CONVERSATION_EVENTS_PAGE_SIZE}
-  itemSize={200}
-  overscan={replyOverscan}
+  selectedThreadId={threadComposer.floatingTargetId}
   viewportInsetTop={Math.max(pane.viewportInsets.top, pinnedHeader.viewportInset)}
   viewportInsetBottom={composerViewportInsetHeight}
-  class="mx-auto max-w-screen-xl"
->
-  {#snippet children(event, _index, previousEvent, nextEvent)}
-    <ConversationEventRow
-      {event}
-      {previousEvent}
-      {nextEvent}
-      teamId={post.teamId}
-      {teamSlug}
-      selectedThreadId={threadComposer.floatingTargetId}
-    />
-  {/snippet}
-  {#snippet permalinkNotFound()}
-    <p class="p-8 text-center text-muted-foreground">{m.circles_post_reply_not_found()}</p>
-  {/snippet}
+/>
 
-  {#snippet listSkeleton()}
-    {#if post.eventCount > 0}
-      <ReplySkeleton />
-      <ReplySkeleton />
-      <ReplySkeleton />
-    {/if}
-  {/snippet}
-
-  {#snippet edgeIndicator()}
-    <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
-  {/snippet}
-</ZeroVirtualList>
-
-<CreateNewPostReply
-  loadedTarget={controller?.loadedRows.find((row) => row.replyId === threadComposer.floatingTargetId)}
+<PostReplyDock
   {post}
   {pane}
-  bind:ref={composerRef}
-  bind:height={composerHeight}
+  {controller}
+  {connection}
   bind:viewportInsetHeight={composerViewportInsetHeight}
-  onCreated={(id, targetId) => {
-    composerHeight = composerRef?.offsetHeight ?? composerHeight;
-    follow.created(id, targetId);
-  }}
-  onNavigateTarget={follow.resume}
-  onEditLastReply={editLastOwnReply}
->
-  {#snippet navigation()}
-    <UnreadReplies {unread} postId={post.id} teamId={post.teamId} {controller} />
-  {/snippet}
-</CreateNewPostReply>
-<div aria-hidden="true" style:height="{composerHeight}px"></div>
+/>

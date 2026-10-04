@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { VideoPlayback } from "@reintersect/tiptap-svelte";
+  import type { VideoAssetData, VideoPlayback } from "@reintersect/tiptap-svelte";
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import { FILE_PREVIEW_FIXTURES } from "@reintersect/ui/file-preview/fixtures";
   import { defineMeta } from "@storybook/addon-svelte-csf";
@@ -113,24 +113,28 @@
     durationMs: null,
     aspectRatio: "16:9",
   };
+
+  const PREPARING_ASSET: VideoAssetData = {
+    status: "preparing",
+    playbackId: null,
+    aspectRatio: "16:9",
+    durationMs: null,
+    transcriptStatus: "None",
+    posterUrl: null,
+    blurhash: null,
+  };
 </script>
 
 <script lang="ts">
-  import { setVideoAdapter } from "@reintersect/tiptap-svelte";
+  import { refreshableQuery, settledQuery, setVideoAdapter } from "@reintersect/tiptap-svelte";
   import { provideStoryZero, STORY_COMPLETE } from "$lib/components/zero/storyZero";
 
   provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }));
 
   setVideoAdapter({
-    playbackQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-message-attachments-playback", fileUploadId],
-      queryFn: () => Promise.resolve(PREPARING_PLAYBACK),
-    }),
-    transcriptQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-message-attachments-transcript", fileUploadId],
-      queryFn: () => Promise.resolve({ transcriptStatus: "None" as const, cues: [] }),
-    }),
-    imageResolver: (image) => image ?? undefined,
+    useAsset: () => settledQuery(PREPARING_ASSET),
+    usePlayback: () => refreshableQuery(settledQuery(PREPARING_PLAYBACK), () => undefined),
+    posterSources: () => [],
     openMoment: () => Promise.resolve("unavailable" as const),
     onOutcome: () => undefined,
   });

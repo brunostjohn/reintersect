@@ -12,18 +12,33 @@ import { connectorRecordOf } from "#svelte/nodes/externalReference/connectorReco
 import Harness from "./GranolaSearchHarness.test.svelte";
 import { granolaSearchQuery } from "./searchQueries";
 
-vi.mock("@reintersect/ui", async () => {
-  const { default: FacehashAvatar } = await import(
-    "#svelte/nodes/externalReference/FacehashAvatarStub.test.svelte"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { default: FacehashAvatar } = await import(
+      "#svelte/nodes/externalReference/FacehashAvatarStub.test.svelte"
+    );
 
-  return {
-    COMPACT_MENU_CONTENT_CLASS: "compact-menu",
-    buttonVariants: () => "button",
-    FacehashAvatar,
-    cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
+    return {
+      COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+      buttonVariants: () => "button",
+      FacehashAvatar,
+      cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
 
 const noteOf = (
   id: string,

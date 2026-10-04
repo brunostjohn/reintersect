@@ -30,7 +30,7 @@ const loadGroupingInput = Effect.fn("slackImport.loadGroupingInput")(function* (
 }: LoadGroupingInputOptions) {
   const db = yield* PrismaService;
 
-  const [channels, people] = yield* Effect.all(
+  const [channels, people, shared] = yield* Effect.all(
     [
       db.slackImportChannel.findMany({
         where: { importId },
@@ -62,12 +62,18 @@ const loadGroupingInput = Effect.fn("slackImport.loadGroupingInput")(function* (
         select: { slackUserId: true, isBot: true, isDeleted: true },
         orderBy: { slackUserId: "asc" },
       }),
+      db.slackImportChannel.findMany({
+        where: { importId, sharedWithTeamIds: { isEmpty: false } },
+        select: { slackChannelId: true },
+        orderBy: { slackChannelId: "asc" },
+      }),
     ],
-    { concurrency: 2 },
+    { concurrency: 3 },
   );
   const nowMs = yield* Clock.currentTimeMillis;
 
   return {
+    sharedChannelIds: Array.map(shared, ({ slackChannelId }) => slackChannelId),
     channels: Array.map(
       channels,
       ({ slackCreatedAt, newestMessageAt, activityCoveredSince, ...channel }) => ({
@@ -193,7 +199,10 @@ export const runCircleProposal = Effect.fn("slackImport.runCircleProposal")(func
   if (!evidenceReady) return;
 
   const config = yield* Effect.orDie(slackGroupingConfig);
-  const input = yield* loadGroupingInput({ importId, windowDays: imported.windowDays });
+  const { sharedChannelIds, ...input } = yield* loadGroupingInput({
+    importId,
+    windowDays: imported.windowDays,
+  });
   const draft = yield* loadProposalDraft({ importId, request });
   const { result, costUsd, models, timingsMs } = yield* runGroupingPipeline({
     importId,
@@ -204,6 +213,7 @@ export const runCircleProposal = Effect.fn("slackImport.runCircleProposal")(func
     saveDraft: (staged) => saveProposalDraft({ importId, draft: staged }),
     config,
     caps: SLACK_GROUPING_CAPS,
+    sharedChannelIds,
   });
   const source = Array.some(result.groups, (group) => !group.isGeneral) ? "pipeline" : "empty";
   const analytics = yield* importAnalyticsSession(imported);

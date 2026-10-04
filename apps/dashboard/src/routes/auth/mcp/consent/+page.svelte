@@ -4,6 +4,7 @@
   import XIcon from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Separator } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { Effect, Schema } from "effect";
@@ -13,7 +14,7 @@
   import { page } from "$app/state";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
   import { eq, McpRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { dev, leaveAppForUrl, wrapApollo } from "$lib/utils";

@@ -43,15 +43,17 @@ watcher clears only its supervisor state and leaves the prepared infrastructure 
 `pnpm stack exec -- <command>` for diagnostics and other non-schema commands that must inherit the
 current stack environment. Use `pnpm stack sync` for schema changes so the controller stops Zero
 first; it automatically supplies Prisma's local-data acceptance flag. Add `--dry-run` to preview.
-The optional profiles are `connect`, `landing`, `memo`, `previews`,
-`desktop`, `mobile`, and `observability`.
+The optional profiles are `landing`, `memo`, `previews`, `desktop`,
+`mobile`, and `observability`.
 
 The public share app (`apps/shared`, `shared.reintersect.com` in production) is not a profile: every
 stack runs it. It listens on the leased `STACK_SHARED_PORT` and is served at
 `https://shared.<slug>.reintersect.local:1355`, which the controller publishes as `STACK_SHARED_URL`.
-Nothing else is configured: the worker's `shareUrl` reads `STACK_SHARED_URL`, and the dashboard
-derives `shared.<slug>` from its own Portless host, so a recap link copied from a local stack opens
-the local share app at `/call/<token>`. The share app calls the backend through its Vite proxy at
+Nothing else is configured: `shareUrl` (`@reintersect/effect/utils`) reads `STACK_SHARED_URL` in
+the backend and the worker, which build Connect viewer and invite links and call recap links on it,
+and the dashboard derives `shared.<slug>` from its own Portless host, so a recap or Connect link
+copied from a local stack opens the local share app at `/call/<token>`,
+`/connect/<connectionId>/<key>` or `/connect/join/<token>`. The share app calls the backend through its Vite proxy at
 `/__api`. See [Share app](/apps/shared#local-development).
 
 `pnpm stack reset --snapshot <name|path>` recreates the stack from an exported production workspace
@@ -175,7 +177,6 @@ summary has this shape:
     },
     "local": {
       "backend": "http://127.0.0.1:20200",
-      "connect": null,
       "dashboard": "http://127.0.0.1:20202",
       "jaeger": null,
       "landing": null,
@@ -194,7 +195,6 @@ summary has this shape:
       "backend": 20200,
       "worker": 20201,
       "dashboard": 20202,
-      "connect": 20204,
       "landing": 20205,
       "mobile": 20206,
       "postgres": 20210,
@@ -210,7 +210,6 @@ summary has this shape:
       "backend": 20250,
       "worker": 20251,
       "dashboard": 20252,
-      "connect": 20254,
       "landing": 20255,
       "mobile": 20256,
       "postgres": 20260,
@@ -362,6 +361,54 @@ The fixture seed separately gives the seeded fixture users a Claude row whose `p
 and `accountEmail` are both `fixture@reintersect.dev`. The e2e helper `connectFixtureModelAuth`
 upserts on `userId_provider_providerAccountId` with that same value, so a test reconnects the
 seeded row instead of linking a second account.
+
+## Connect states
+
+`db:seed:connect` adds one circle per Reintersect Connect state to an already seeded database, so
+every connection state can be opened with realistic content. Run it after the default seed:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/database db:seed:connect
+```
+
+It is opt-in: `db:seed` and the E2E stack never run it, because connected circles change the
+sidebars and counts that existing specs assert. It prints each circle's dashboard path, its
+connections settings path, and the Sandbox copy's circle and connections paths where one exists;
+prefix those with the stack's dashboard URL. For a circle with a connection it also prints the
+read-only viewer link and every invite's join link, with its state (open, expired or consumed), as
+full URLs on the share app's origin (`STACK_SHARED_URL`, falling back to `http://localhost:5178`),
+because the share app serves both pages.
+
+| Circle | State |
+| --- | --- |
+| Rocicorp | Slack peer active: a three-message Slack burst the bot acknowledged with an eyes reaction, replies mirrored both ways, an internal reply, Slack reactions, an edited Slack reply, a decision card, and one `dead` delivery (`msg_too_long`) for Retry deliveries |
+| Acme partners | Reintersect peer active: a mirrored copy in the Sandbox workspace, backfilled and live content in both directions, a nested mirrored thread and an internal reply |
+| Stark Industries | External circle that was never connected: no connection, peer or invite rows |
+| Northwind | Pending: host peer only and one open invite |
+| Globex | Slack peer paused by `app_uninstalled`, installation revoked, two `pending` deliveries queued behind the pause and one expired invite |
+| Umbrella | Subscription lapse: host peer paused with `subscription_lapsed`, Sandbox peer paused with `host_subscription_lapsed` |
+| Initech | Sandbox peer disconnected by the host three days ago; its copy is read-only, and a host post written since then never crossed |
+| Hooli | Connection and both peers revoked |
+| Pied Piper | Sandbox peer `gone` after its circle was deleted; the host keeps the mirrored history |
+| Vandelay imports | Pending connection created for a completed Slack import's shared channel that was switched on in the partners step, which shows the reconnect banner |
+
+Every circle the script creates, the Sandbox copies included, is external (`Team.external`). The
+Sandbox copies are owned by Bruno's Sandbox member, so switch workspaces to see the peer side.
+Rerunning resets the states: every row the script owns has an id starting with `seedcx-` or hangs
+off one, and each run deletes those rows before recreating them in one transaction. The writes run
+with `reintersect.connect_capture = off`, so the capture triggers enqueue nothing and every
+`ConnectDelivery` is written explicitly. The only `pending` rows target the paused Globex peer, so
+the worker leaves them alone. The Slack installations carry a fake token envelope that does not
+decrypt, so anything that would reach Slack for them (Retry deliveries on Rocicorp, a new post in
+Rocicorp) never calls Slack: the drain's peer-terminal path pauses the Rocicorp Slack peer for 30
+days with `statusReason: "slack_token_invalid"` and leaves the row pending. Rerun the seed to make
+it active again. Accepting the Northwind or
+Vandelay invite from another workspace works like a real join; the circle it creates is not
+prefixed, so a rerun removes its peer row and mirrored copies but leaves the circle behind as an
+ordinary one. The script queues no search indexing, so these conversations appear in search only
+after the next index rebuild. The Slack import it creates is completed and dismissed, so it becomes
+the latest import without reopening the setup checklist; a newer import of your own takes
+precedence and hides the Vandelay banner.
 
 ## Formatting and linting
 

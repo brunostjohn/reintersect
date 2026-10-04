@@ -35,6 +35,7 @@ const row = (overrides: Partial<CircleDraftChannel> = {}): CircleDraftChannel =>
   recentMessageCount: null,
   activeDaysInWindow: null,
   activityProbedAt: null,
+  sharedWithTeamIds: [],
   ...overrides,
 });
 

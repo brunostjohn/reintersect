@@ -3,18 +3,26 @@
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Sticker from "@lucide/svelte/icons/sticker";
+  import MobileCircleDescription from "@reintersect/connect-svelte/components/MobileCircleDescription";
   import { m } from "@reintersect/copy/messages";
-  import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
+  import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
+  import ConnectedReadOnlyBanner from "$lib/components/connect/ConnectedReadOnlyBanner.svelte";
+  import ConnectedWelcomeBanner from "$lib/components/connect/ConnectedWelcomeBanner.svelte";
+  import ConversionTransitionBanner from "$lib/components/connect/ConversionTransitionBanner.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import {
+    hasConnectedWelcome,
+    withoutConnectedWelcome,
+  } from "$lib/components/connect/connectedLanding";
   import SlackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte";
   import BookmarkChipsStrip from "$lib/components/teams/bookmarks/BookmarkChipsStrip.svelte";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
+  import CircleHeaderIdentity from "$lib/components/teams/CircleHeaderIdentity.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
-  import MobileCircleDescription from "$lib/components/teams/MobileCircleDescription.svelte";
   import TeamNotificationSettings from "$lib/components/teams/TeamNotificationSettings.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
@@ -36,7 +44,16 @@
   const { thisCircleQuery } = circleState;
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
   provideCircleNotificationState(() => teamMemberQuery.current?.notificationMode);
-  registerActiveCircle(() => circle?.id);
+
+  const circleConnection = useCircleConnection(() => circle?.id);
+  const connection = $derived(circleConnection.identity);
+  const counterpart = $derived(connection?.counterpart);
+  registerActiveCircle(() => (connection?.readOnly ? undefined : circle?.id));
+
+  let dismissedWelcomeHref = $state<string>();
+  const welcomed = $derived(
+    hasConnectedWelcome(page.url) && page.url.href !== dismissedWelcomeHref,
+  );
 
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const circleMute = useCircleNotificationMute(() => ({
@@ -53,6 +70,11 @@
   const collapsedDescriptionInteractionClass = $derived(
     hasDescriptionOverflow ? "cursor-pointer hover:text-foreground/80" : "cursor-default",
   );
+
+  const dismissWelcome = () => {
+    dismissedWelcomeHref = page.url.href;
+    replaceState(withoutConnectedWelcome(page.url), page.state);
+  };
 
   const toggleDescription = () => {
     if (hasDescriptionOverflow) descriptionExpanded = !descriptionExpanded;
@@ -81,11 +103,27 @@
 </script>
 
 {#if circle}
-  {@const { description, emoji, name, visibility } = circle}
+  {@const { description, emoji, external, name, visibility } = circle}
   <div
     class="relative mx-auto w-full max-w-screen-xl bg-background p-4 pb-4 sm:p-6 lg:p-8 lg:pb-4 desktop:pt-4"
     id="team-wrapper"
   >
+    {#if counterpart && connection?.readOnly}
+      <ConnectedReadOnlyBanner
+        workspace={counterpart.displayName}
+        since={connection.readOnlySince}
+        ownPeerId={connection.ownPeerId}
+        peers={connection.peers}
+        class="mb-4"
+      />
+    {:else if counterpart && connection?.live && welcomed}
+      <ConnectedWelcomeBanner
+        workspace={counterpart.displayName}
+        ondismiss={dismissWelcome}
+        class="mb-4"
+      />
+    {/if}
+    <ConversionTransitionBanner teamId={circle.id} class="mb-4" />
     <div
       class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-t-lg [mask-image:linear-gradient(to_bottom,black_45%,transparent_95%)] sm:aspect-[44_/_9]"
     >
@@ -95,43 +133,19 @@
     <div class="relative z-10 -mt-[1.6667%] pt-0.5 sm:-mt-[1.0227%]">
       <div class="flex min-h-11 items-start justify-between gap-3 sm:min-h-8 sm:gap-8">
         <div
-          class="flex min-w-0 flex-1 items-baseline gap-x-2.5 pl-2 sm:min-h-8 sm:flex-wrap sm:gap-x-3 sm:gap-y-1 sm:pl-3"
+          class="flex min-w-0 flex-1 items-center gap-x-3 gap-y-1 pl-2 sm:min-h-8 sm:flex-wrap sm:pl-3"
         >
-          <span
-            class="shrink-0 text-[26px] leading-none sm:order-1 sm:text-[28px]"
-            aria-hidden="true"
-          >
+          <CircleHeaderIdentity
+            {slug}
             {emoji}
-          </span>
-          {#if sectionLabel}
-            <div class="flex min-w-0 items-center gap-2 sm:order-1">
-              <h1
-                class="min-w-0 flex-none break-words text-[21px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:shrink-0 sm:whitespace-nowrap sm:text-[22px] sm:leading-none"
-              >
-                <a
-                  href={circlePath({ teamSlug: slug })}
-                  class="rounded-sm transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {name}
-                </a>
-              </h1>
-              <ChevronRight
-                class="size-4 shrink-0 translate-y-px text-muted-foreground"
-                aria-hidden="true"
-              />
-              <span
-                class="shrink-0 translate-y-px text-[15px] font-normal leading-none text-muted-foreground"
-              >
-                {sectionLabel}
-              </span>
-            </div>
-          {:else}
-            <h1
-              class="min-w-0 flex-1 break-words text-[21px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:order-1 sm:flex-none sm:shrink-0 sm:whitespace-nowrap sm:text-[22px] sm:leading-none"
-            >
-              {name}
-            </h1>
-          {/if}
+            {name}
+            {external}
+            {connection}
+            connectionSettled={circleConnection.complete}
+            canManage={canEdit}
+            {sectionLabel}
+            class="min-w-0 flex-1 sm:order-1 sm:flex-initial"
+          />
           {#if description}
             <span
               class={descriptionExpanded
@@ -153,7 +167,7 @@
             {#if hasDescriptionOverflow}
               <button
                 type="button"
-                class={`hidden size-[22px] shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex ${descriptionExpanded ? "order-3 self-center" : "order-4 self-end"}`}
+                class={`hidden size-[22px] shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex ${descriptionExpanded ? "order-3" : "order-4"}`}
                 aria-expanded={descriptionExpanded}
                 aria-label={descriptionExpanded
                   ? m.circles_description_collapse()

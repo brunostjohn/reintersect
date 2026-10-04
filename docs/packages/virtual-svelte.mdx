@@ -9,7 +9,9 @@ leaves to its host: who currently owns `scrollTop`, how compensating writes are 
 prepend keeps visible pixels stationary.
 
 It knows nothing about Zero. Row loading, paging, and query wiring live one layer up in
-[`@reintersect/zero-virtual-list`](/packages/zero-virtual-list).
+[`@reintersect/zero-virtual-list`](/packages/zero-virtual-list), or, for the session-free Connect
+viewer, in `ViewerVirtualList` from [`@reintersect/connect-svelte`](/packages/connect-svelte) over
+TanStack Query.
 
 ## Export surface
 
@@ -188,4 +190,5 @@ adapter through realistic gesture/write sequences.
 
 ## Consumers
 
-- `@reintersect/zero-virtual-list` — the only consumer. Apps import the list, not this package.
+- `@reintersect/zero-virtual-list`, the consumer for every Zero-backed list. Apps import that list, not this package, for Zero data.
+- The Connect read-only viewer's `ViewerVirtualList` (`packages/connect-svelte/src/ViewerVirtualList.svelte`), which the share app renders and which has no Zero. It uses `RunesVirtualizer`, `measureRow`, `withPrependAnchor`, and `recordedScrollTo` directly over TanStack infinite queries that page in both directions. It renders the first rows in normal flow, so the server render and the hydration frame match, then after mount hands them to a `RunesVirtualizer` seeded through `initialMeasurementsCache` and `initialOffset`; this package needed no change for that. See [Lists](/packages/connect-svelte#lists).

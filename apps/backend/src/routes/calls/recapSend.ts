@@ -4,6 +4,7 @@ import { CallScheduling, RECAP_GUEST_INVITE_WHERE } from "@reintersect/backgroun
 import { PrismaService } from "@reintersect/database";
 import { loadCallForMember } from "@reintersect/effect/calls";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Array, Clock, Effect } from "effect";
 import { CallRecapGuestNotFoundError, CallRecapNotReadyError } from "./errors";
 
@@ -24,6 +25,8 @@ export const sendCallRecapToGuests = Effect.fn("calls.sendRecapToGuests")(
       memberId: auth.member.id,
       organizationId: auth.org.id,
     });
+
+    yield* assertCircleWritableViaPrisma(call.teamId);
 
     if (
       call.processingStatus !== "ready" ||

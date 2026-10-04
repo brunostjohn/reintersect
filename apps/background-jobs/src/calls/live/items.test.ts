@@ -22,6 +22,7 @@ const CALL_ID = "call_live_items";
 const BRUNO_PARTICIPANT = `${CALL_ID}-member`;
 const FABIA_PARTICIPANT = `${CALL_ID}-fabia`;
 const GUEST_PARTICIPANT = `${CALL_ID}-guest`;
+const EXTERNAL_PARTICIPANT = `${CALL_ID}-external`;
 const NOW_MS = Date.parse("2026-09-30T14:00:00.000Z");
 
 const CALL: ListenerCall = {
@@ -70,6 +71,17 @@ const GUEST_ACTION: GroundedMinuteItem = {
   seq: 6,
   atMs: 60_000,
   ownerParticipantId: Option.some(GUEST_PARTICIPANT),
+};
+
+const EXTERNAL_ACTION: GroundedMinuteItem = {
+  ...GUEST_ACTION,
+  id: `${CALL_ID}_action_9_${EXTERNAL_PARTICIPANT}`,
+  text: "Send the integration spec.",
+  quote: "We'll send the integration spec over.",
+  seq: 9,
+  atMs: 85_000,
+  speakerParticipantId: EXTERNAL_PARTICIPANT,
+  ownerParticipantId: Option.some(EXTERNAL_PARTICIPANT),
 };
 
 const NOTE: GroundedMinuteItem = {
@@ -501,12 +513,23 @@ describe("confirmMinuteItems", () => {
     const log = itemsLog();
 
     return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
       yield* seed;
+      yield* db.callParticipant.create({
+        data: {
+          id: EXTERNAL_PARTICIPANT,
+          callId: CALL_ID,
+          kind: "external",
+          identity: `external:${EXTERNAL_PARTICIPANT}`,
+          guestName: "Dana Lee",
+        },
+      });
 
       const minute = confirmMinuteItems({
         call: CALL,
         nowMs: 90_000,
-        items: [ACTION, ASK, GUEST_ACTION],
+        items: [ACTION, ASK, GUEST_ACTION, EXTERNAL_ACTION],
         remembering: false,
       });
 
@@ -528,6 +551,12 @@ describe("confirmMinuteItems", () => {
           call_id: CALL_ID,
           kind: "action",
           owner_kind: "guest",
+        },
+        {
+          $insert_id: `live-item-${EXTERNAL_ACTION.id}`,
+          call_id: CALL_ID,
+          kind: "action",
+          owner_kind: "external",
         },
       ]);
     }).pipe(Effect.provide(testLayer(log)));

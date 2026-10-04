@@ -11,18 +11,18 @@ const currentBillableSubscriptionWhere = (orgId: string, now = new Date()) => ({
   ],
 });
 
-const findCurrentBillableSubscriptionRow = Effect.fn("billing.findCurrentBillableSubscriptionRow")(
-  function* (orgId: string) {
-    const db = yield* PrismaService;
+export const findCurrentBillableSubscriptionRow = Effect.fn(
+  "billing.findCurrentBillableSubscriptionRow",
+)(function* (orgId: string) {
+  const db = yield* PrismaService;
 
-    return yield* db.subscription
-      .findFirst({
-        where: currentBillableSubscriptionWhere(orgId),
-        orderBy: { createdAt: "desc" },
-      })
-      .pipe(Effect.mapError(() => new DbError({ message: "Failed to get subscription" })));
-  },
-);
+  return yield* db.subscription
+    .findFirst({
+      where: currentBillableSubscriptionWhere(orgId),
+      orderBy: { createdAt: "desc" },
+    })
+    .pipe(Effect.mapError(() => new DbError({ message: "Failed to get subscription" })));
+});
 
 export const assertCurrentBillableSubscriptionRow = Effect.fn(
   "billing.assertCurrentBillableSubscriptionRow",

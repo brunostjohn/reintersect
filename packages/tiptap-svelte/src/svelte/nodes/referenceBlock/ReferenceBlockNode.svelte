@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
-  import ReferenceBlock from "./ReferenceBlock.svelte";
+  import InteractiveReferenceBlock from "./InteractiveReferenceBlock.svelte";
   import StaticReferenceBlock from "./StaticReferenceBlock.svelte";
 
   interface Props extends ExternalReferenceAttrs {
@@ -20,7 +20,7 @@
 </script>
 
 {#if interactive.current}
-  <ReferenceBlock {attrs} class={props.class} />
+  <InteractiveReferenceBlock {attrs} class={props.class} />
 {:else}
   <StaticReferenceBlock {attrs} class={props.class} />
 {/if}

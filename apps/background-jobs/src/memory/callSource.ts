@@ -48,6 +48,7 @@ import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 import { observedOnFor } from "#memory/observedOn";
 import { profileFor, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
+import { connectedCircleIds, connectedCircleScopes } from "#services/connectedCircles";
 
 const CALL_SUMMARY_PRIOR_MAX_CHARS = 2400;
 const CALL_CHAT_PRIOR_MAX_CHARS = 1200;
@@ -222,14 +223,17 @@ export const buildCallMemorySource = Effect.fn("memory.callSource")(function* ({
     new Date(timelineOrigin(call)),
     call.createdBy.timeZone ?? undefined,
   );
+  const connected = yield* connectedCircleIds([call.teamId]);
   const circleScope: MemoryScope = { kind: "circle", organizationId, teamId: call.teamId };
-  const memberScopes = members.map(
-    ({ memberId }): MemoryScope => ({ kind: "member", organizationId, memberId }),
-  );
-  const readScopes: ReadonlyArray<MemoryScope> = [
+  const granted: ReadonlyArray<MemoryScope> = [
     circleScope,
     { kind: "workspace", organizationId },
+    ...members.map(({ memberId }): MemoryScope => ({ kind: "member", organizationId, memberId })),
   ];
+  const writeScopes = HashSet.has(connected, call.teamId)
+    ? connectedCircleScopes(granted, connected)
+    : granted;
+  const readScopes = Array.filter(writeScopes, (scope) => scope.kind !== "member");
   const scopeProfiles = yield* agentMemory.profile.get({ scopes: readScopes });
   const profiles = HashMap.fromIterable(
     scopeProfiles.map((profile) => [scopeKey(profile.scope), profile.summary] as const),
@@ -365,7 +369,7 @@ export const buildCallMemorySource = Effect.fn("memory.callSource")(function* ({
 
   return Option.some<CallMemorySource>({
     citedTurns: window.entries.filter(({ prioritised }) => prioritised).length,
-    scopes: [...readScopes, ...memberScopes],
+    scopes: writeScopes,
     source,
     truncated: window.truncated,
     windowChars: window.chars,

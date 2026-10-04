@@ -3,11 +3,11 @@
   import type { SlackImportLatestRow } from "$lib/components/slackImport/types";
   import type { LatestImportView } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { Array, Option } from "effect";
+  import { Option } from "effect";
   import HomeCardFailed from "$lib/components/slackImport/home/HomeCardFailed.svelte";
   import HomeCardProgress from "$lib/components/slackImport/home/HomeCardProgress.svelte";
   import { homeCardTitle } from "$lib/components/slackImport/home/importStage";
-  import { SLACK_WIZARD_SEGMENTS } from "$lib/components/slackImport/wizardSteps";
+  import { wizardSegment } from "$lib/components/slackImport/wizardSteps";
 
   interface Props {
     row: SlackImportLatestRow;
@@ -21,7 +21,7 @@
   const stage = $derived(view.kind === "stage" ? view.view : null);
   const nextStep = $derived(
     view.kind === "setup"
-      ? Array.findFirst(SLACK_WIZARD_SEGMENTS, ({ step }) => step === view.step).pipe(
+      ? wizardSegment(view.step).pipe(
           Option.map(({ label }) => m.settings_imports_setup_next_step({ step: label })),
           Option.getOrNull,
         )

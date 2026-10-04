@@ -44,6 +44,7 @@ export class CallRoom implements CallRoomView {
   #canPlaybackAudio = $state(true);
   #disconnectReason = $state<CallDisconnectReason | null>(null);
   #joinedAtMs = $state<number | null>(null);
+  #participantId = $state<string>();
   #systemNotice = $state.raw<CallSystemNotice | null>(null);
   #unbind: (() => void) | null = null;
 
@@ -57,13 +58,20 @@ export class CallRoom implements CallRoomView {
     this.#roster = new CallRoster({
       profiles: options.profiles,
       noiseFilter: () => this.#noiseFilter.state,
+      memberWorkspace: options.memberWorkspace,
     });
     this.#media = new CallLocalMedia({ room: () => this.#room, onChange: () => this.#refresh() });
     this.#chat = new CallChatStore({
       api: options.api,
       now: this.#now,
-      author: () => chatAuthorOf(this.#roster.local.identity, this.#roster.self),
+      author: () =>
+        chatAuthorOf({
+          identity: this.#roster.local.identity,
+          participantId: this.#participantId,
+          self: this.#roster.self,
+        }),
       identity: () => this.#roster.local.identity,
+      perspective: () => this.#roster.perspective,
     });
     this.#away = new CallAway({
       room: () => this.#room,
@@ -198,6 +206,7 @@ export class CallRoom implements CallRoomView {
   async connect(options: CallConnectOptions) {
     this.#phase = "connecting";
     this.#disconnectReason = null;
+    this.#participantId = options.participantId;
 
     const room = await this.#ensureRoom();
     this.#listen(room);
@@ -296,7 +305,9 @@ export class CallRoom implements CallRoomView {
 
   dismissCatchUp = () => this.#away.dismissCatchUp();
 
-  nudge = (memberId: string) => this.#options.api.nudge(memberId);
+  get nudge() {
+    return this.#options.api.nudge;
+  }
 
   setOffRecord = async (offRecord: boolean) => this.#options.api.setOffRecord?.(offRecord);
 

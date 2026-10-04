@@ -20,6 +20,7 @@
   import type { VideoRegistrySeekOptions } from "#svelte/nodes/video/types.ts";
   import { type Snippet, setContext } from "svelte";
   import { Toaster } from "svelte-sonner";
+  import { NO_VIDEO_DATA } from "#svelte/nodes/video/adapter.ts";
   import { setVideoAdapter } from "#svelte/nodes/video/index.ts";
 
   let log = $state<ReadonlyArray<string>>([]);
@@ -37,15 +38,9 @@
   } satisfies Pick<VideoPlayerRegistry, "has" | "seekTo">;
 
   const adapter: VideoAdapter = {
-    playbackQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-video-playback", fileUploadId],
-      enabled: false,
-    }),
-    transcriptQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-video-transcript", fileUploadId],
-      enabled: false,
-    }),
-    imageResolver: () => undefined,
+    useAsset: () => NO_VIDEO_DATA,
+    usePlayback: () => NO_VIDEO_DATA,
+    posterSources: () => [],
     openMoment: ({ assetId, timeMs }) => {
       record(`openMoment ${assetId} ${timeMs}ms`);
       return Promise.resolve(assetId === UNAVAILABLE_ASSET_ID ? "unavailable" : "navigated");

@@ -101,10 +101,20 @@ const loadSegments = Effect.fn("decision.gatherCalls.segments")(function* (
   };
 });
 
-const readCallReference = Effect.fn("decision.gatherCalls.reference")(function* (
-  call: DecisionCallRow,
-  referenceTime: string,
-) {
+const summaryOnlyReason = (summary: Option.Option<unknown>) =>
+  Option.isSome(summary) ? null : ("unsupported" as const);
+
+interface ReadCallReferenceOptions {
+  readonly call: DecisionCallRow;
+  readonly referenceTime: string;
+  readonly summaryOnly: boolean;
+}
+
+const readCallReference = Effect.fn("decision.gatherCalls.reference")(function* ({
+  call,
+  referenceTime,
+  summaryOnly,
+}: ReadCallReferenceOptions) {
   if (call.endedAt === null)
     return yield* Effect.dieMessage("An ended decision call has no end time");
 
@@ -121,13 +131,16 @@ const readCallReference = Effect.fn("decision.gatherCalls.reference")(function* 
   };
   const unavailable = unavailableBeforeRead(call);
   const read =
-    unavailable === null ? yield* loadSegments(call, cited) : { segments: [], partial: false };
+    unavailable === null && !summaryOnly
+      ? yield* loadSegments(call, cited)
+      : { segments: [], partial: false };
   const selected = selectDecisionCallParts({
     source,
     segments: read.segments,
     cited: HashSet.fromIterable(cited),
   });
   const partial =
+    summaryOnly ||
     read.partial ||
     selected.partial ||
     call.degraded ||
@@ -144,7 +157,8 @@ const readCallReference = Effect.fn("decision.gatherCalls.reference")(function* 
       DECISION_OBJECT_REFERENCE_SUMMARY_MAX_LENGTH,
     ),
   );
-  const unavailableReason = unavailable ?? selected.unavailableReason;
+  const readReason = summaryOnly ? summaryOnlyReason(summary) : selected.unavailableReason;
+  const unavailableReason = unavailable ?? readReason;
   const reference: DecisionCallReference = {
     referenceId: reintersectCallRef(call.id),
     kind: "resource",
@@ -176,6 +190,7 @@ const readCallReference = Effect.fn("decision.gatherCalls.reference")(function* 
 });
 
 export interface LoadDecisionCallReferencesOptions {
+  readonly connectedCircle: boolean;
   readonly organizationId: string;
   readonly postId: string;
   readonly teamId: string;
@@ -184,6 +199,7 @@ export interface LoadDecisionCallReferencesOptions {
 }
 
 export const loadDecisionCallReferences = Effect.fn("decision.gatherCalls")(function* ({
+  connectedCircle,
   organizationId,
   postId,
   teamId,
@@ -220,11 +236,12 @@ export const loadDecisionCallReferences = Effect.fn("decision.gatherCalls")(func
   });
   const references = yield* Effect.forEach(
     Array.take(calls, DECISION_CALLS_MAX),
-    (call) => readCallReference(call, referenceTime),
+    (call) => readCallReference({ call, referenceTime, summaryOnly: connectedCircle }),
     { concurrency: 2 },
   );
 
   yield* Effect.annotateCurrentSpan({
+    "decision.gather.call_summary_only": connectedCircle,
     "decision.gather.call_count": references.length,
     "decision.gather.calls_omitted": calls.length > DECISION_CALLS_MAX,
   });

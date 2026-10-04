@@ -4,13 +4,13 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { AgentBlock } from "./agentBlock";
 import { CustomEmoji } from "./customEmoji";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
-import { Emoji } from "./emoji";
 import { ExternalReference, ReferenceBlock } from "./externalReference";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
 import { Poll } from "./poll";
 import { Provenance } from "./provenance";
 import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
+import { ReadOnlyEmoji } from "./readOnlyEmoji";
 import { getTableExtensions } from "./table";
 import { Video, VideoMoment, VideoPlaceholder } from "./video";
 
@@ -74,7 +74,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
   const starterKit = getStarterKit(options);
 
   if (options.type === "title") {
-    return [starterKit, Emoji.configure(), CustomEmoji().baseNodeCreate()];
+    return [starterKit, ReadOnlyEmoji, CustomEmoji().baseNodeCreate()];
   }
 
   if (options.type === "agentPrompt") {
@@ -82,7 +82,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
       starterKit,
       Mention().baseNodeCreate(),
       ExternalReference().baseNodeCreate(),
-      Emoji.configure(),
+      ReadOnlyEmoji,
       CustomEmoji().baseNodeCreate(),
     ];
   }
@@ -98,7 +98,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     ExternalReference().baseNodeCreate(),
     ...referenceBlockExtensions,
     ...agentBlockExtensions,
-    Emoji.configure(),
+    ReadOnlyEmoji,
     CustomEmoji().baseNodeCreate(),
   ];
   if (options.type === "resolutionNote") return textExtensions;

@@ -7,12 +7,6 @@ import {
   createAnchorHighlightController,
   type ResolvedAnchorHighlight,
 } from "@reintersect/tiptap-svelte";
-import { useIsPhone } from "@reintersect/ui";
-import { Array, Option, pipe } from "effect";
-import { untrack } from "svelte";
-import { provideTextReactionResolution } from "$lib/components/reactions/textReactionResolution";
-import { useSelectionAnchor } from "./selectionAnchor.svelte.ts";
-import { orphanedTextAnchorKeys } from "./textReactionGroups.ts";
 import {
   estimateMarkerWidth,
   type MarkerBox,
@@ -22,7 +16,13 @@ import {
   TEXT_REACTION_MARKER_GAP_PX,
   TEXT_REACTION_MARKER_GUTTER_PX,
   type TextReactionMarkerPosition,
-} from "./textReactionMarkers.ts";
+} from "@reintersect/tiptap-svelte/textReactionMarkers";
+import { useIsPhone } from "@reintersect/ui";
+import { Array, Option, pipe } from "effect";
+import { untrack } from "svelte";
+import { provideTextReactionResolution } from "$lib/components/reactions/textReactionResolution";
+import { useSelectionAnchor } from "./selectionAnchor.svelte.ts";
+import { orphanedTextAnchorKeys } from "./textReactionGroups.ts";
 import { markerObstacles, type OpenPoint, rectNearest } from "./textReactionObstacles.ts";
 
 const INTERACTIVE_TAP_TARGETS = "a, button, [role='button'], input, textarea, select, summary"; // i18n-ignore: CSS selector

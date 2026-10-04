@@ -5,10 +5,8 @@ export type SvelteRenderConfig = ComponentRenderConfig | string;
 
 export interface RenderSegmentPlan {
   fullHtml: string;
-  appendOnlyComponentChildren: ComponentRenderConfig[];
   collapsedChildren: ComponentRenderConfig[];
   hasComponent: boolean;
-  requiresOrderedComponentChildren: boolean;
 }
 
 export const createHtmlComponent = (html: string): ComponentRenderConfig =>
@@ -35,18 +33,13 @@ export const sanitizeRenderConfigs = (
 // the copy interceptor uses selection.toString(), which is layout-aware.
 export const planRenderSegments = (configs: SvelteRenderConfig[]): RenderSegmentPlan => {
   const collapsedChildren: ComponentRenderConfig[] = [];
-  const appendOnlyComponentChildren: ComponentRenderConfig[] = [];
   let fullHtml = "";
   let hasComponent = false;
-  let requiresOrderedComponentChildren = false;
   let html = "";
 
   for (const config of configs) {
     if (typeof config === "string") {
       fullHtml += config;
-      if (hasComponent) {
-        requiresOrderedComponentChildren = true;
-      }
       html += config;
       continue;
     }
@@ -57,7 +50,6 @@ export const planRenderSegments = (configs: SvelteRenderConfig[]): RenderSegment
     }
 
     hasComponent = true;
-    appendOnlyComponentChildren.push(config);
     collapsedChildren.push(config);
   }
 
@@ -65,11 +57,5 @@ export const planRenderSegments = (configs: SvelteRenderConfig[]): RenderSegment
     collapsedChildren.push(createHtmlComponent(html));
   }
 
-  return {
-    fullHtml,
-    appendOnlyComponentChildren,
-    collapsedChildren,
-    hasComponent,
-    requiresOrderedComponentChildren,
-  };
+  return { fullHtml, collapsedChildren, hasComponent };
 };

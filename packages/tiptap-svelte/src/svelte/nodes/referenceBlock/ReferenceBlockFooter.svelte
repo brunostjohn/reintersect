@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ReferenceBlockAuthor } from "./types";
-  import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
 
   interface Props {
     author: ReferenceBlockAuthor | undefined;

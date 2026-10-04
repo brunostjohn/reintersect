@@ -24,7 +24,13 @@ export interface AgentNounForms {
   readonly indefinite: string;
 }
 
-export const SIDEBAR_SECTION_KEYS = ["favourites", "circles", "agents", "people"] as const;
+export const SIDEBAR_SECTION_KEYS = [
+  "favourites",
+  "circles",
+  "external",
+  "agents",
+  "people",
+] as const;
 
 export type SidebarSectionKey = (typeof SIDEBAR_SECTION_KEYS)[number];
 
@@ -32,6 +38,7 @@ export const SidebarSectionsSchema = Schema.partial(
   Schema.Struct({
     favourites: Schema.Boolean,
     circles: Schema.Boolean,
+    external: Schema.Boolean,
     agents: Schema.Boolean,
     people: Schema.Boolean,
   }),

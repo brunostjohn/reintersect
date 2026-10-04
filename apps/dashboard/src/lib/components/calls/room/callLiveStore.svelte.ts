@@ -170,7 +170,7 @@ export class CallLiveStore {
   }
 
   async load() {
-    const live = await this.#options.api.loadLive();
+    const live = (await this.#options.api.loadLive?.()) ?? null;
 
     if (live === null) return;
 

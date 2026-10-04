@@ -18,8 +18,16 @@ const channel = (
   isGeneral: false,
   isArchived: false,
   skipReason: null,
+  sharedWith: [],
   ...overrides,
 });
+
+const GLOBEX_TEAM_ID = "TGLOBEX01";
+
+const INITECH_TEAM_ID = "TINITECH1";
+
+const GLOBEX_ICON =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='8' fill='%230f766e'/><text x='18' y='24' font-family='sans-serif' font-size='16' font-weight='700' text-anchor='middle' fill='white'>G</text></svg>";
 
 const ACME_CHANNELS: ReadonlyArray<WorkspaceChannelSeed> = [
   channel("general", "general", 136, {
@@ -52,6 +60,11 @@ const ACME_CHANNELS: ReadonlyArray<WorkspaceChannelSeed> = [
   channel("support", "customers", 40),
   channel("support-escalations", "customers", 24),
   channel("customer-success", "customers", 18),
+  channel("ext-initech-support", "customers", 16, { sharedWith: [INITECH_TEAM_ID] }),
+  channel("ext-globex-launch", "globex", 32, {
+    purpose: "Launch planning with the Globex team.",
+    sharedWith: [GLOBEX_TEAM_ID],
+  }),
   channel("marketing", "marketing", 20),
   channel("launches", "marketing", 14),
   channel("content", "marketing", 10),
@@ -114,6 +127,13 @@ const ACME_GROUPS = [
     name: "Customers",
     emoji: "🤝",
     reason: "Support and success hand the same accounts back and forth.",
+    isGeneral: false,
+  },
+  {
+    key: "globex",
+    name: "Globex launch",
+    emoji: "🚀",
+    reason: "Shared with another company, so it keeps a circle of its own.",
     isGeneral: false,
   },
   {
@@ -216,6 +236,10 @@ export const ACME_WORKSPACE: SlackWorkspaceSeed = {
   emailDomain: "acme.com",
   iconUrl: STORY_SLACK_TEAM_ICON,
   channels: ACME_CHANNELS,
+  sharedTeams: [
+    { teamId: GLOBEX_TEAM_ID, name: "Globex", iconUrl: GLOBEX_ICON },
+    { teamId: INITECH_TEAM_ID, name: "Initech", iconUrl: null },
+  ],
   groups: ACME_GROUPS,
   people: ACME_PEOPLE,
   customEmojiCount: 38,

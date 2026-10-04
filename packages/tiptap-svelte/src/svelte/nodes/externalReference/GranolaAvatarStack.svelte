@@ -5,7 +5,8 @@
 <script lang="ts">
   import type { GranolaAttendeePerson } from "./granolaAttendees";
   import type { GranolaMemberDirectory } from "./granolaMembers.svelte";
-  import { cn, FacehashAvatar } from "@reintersect/ui";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     people: readonly GranolaAttendeePerson[];

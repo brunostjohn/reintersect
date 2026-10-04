@@ -126,15 +126,21 @@ export const teamClientMutators = {
       emoji: Schema.Trim.pipe(Schema.nonEmptyString()),
       id: Cuid2Schema,
       teamMemberId: Cuid2Schema,
-      visibility: Schema.Union(
-        Schema.Literal("public"),
-        Schema.Literal("private"),
-        Schema.Literal("connect"),
-      ),
+      visibility: Schema.Literal("public", "private"),
+      external: Schema.optional(Schema.Boolean),
       createdAt: Schema.Int,
     }),
     Effect.fn("team.create.client")(function* ({
-      args: { name, slug, emoji, id: teamId, teamMemberId, visibility, createdAt },
+      args: {
+        name,
+        slug,
+        emoji,
+        id: teamId,
+        teamMemberId,
+        visibility,
+        external = false,
+        createdAt,
+      },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -157,6 +163,7 @@ export const teamClientMutators = {
         emoji,
         orgId,
         visibility,
+        external,
         postCount: 0,
         eventCount: 0,
       });

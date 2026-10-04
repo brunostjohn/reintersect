@@ -6,6 +6,7 @@ import type {
   ReferenceBlockBodyProps,
   ReferenceExcerpt,
 } from "#svelte/nodes/externalReference/providers/types.ts";
+import type { ReintersectPostData } from "#svelte/nodes/externalReference/types.ts";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,6 +15,9 @@ import {
   REINTERSECT_AGENT_CHAT_DETAILS,
   REINTERSECT_CONVERSATION_DETAILS,
   REINTERSECT_DECISION_DETAILS,
+  type ReintersectFixtureData,
+  referenceDataContext,
+  referenceFixtureData,
 } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
 import {
   GITHUB_STORY_FILE,
@@ -34,30 +38,55 @@ import {
   ReintersectBlockTitle,
 } from "./index";
 
-const { readQuery } = vi.hoisted(() => ({
-  readQuery:
-    vi.fn<
-      (getQuery: () => unknown) => {
-        current: unknown;
-        error: undefined;
-        notFound: boolean;
-      }
-    >(),
-}));
-
-vi.mock("#svelte/editor/extensions.ts", async () => {
+vi.mock("#svelte/readOnlyPresets/presets.ts", async () => {
   const { StarterKit } = await import("@tiptap/starter-kit");
 
-  return { getSvelteExtensions: () => [StarterKit] };
+  return { getReadOnlyPresetExtensions: () => [StarterKit] };
 });
-vi.mock("@reintersect/ui", async () => {
-  const { blockUiStub } = await import("#svelte/nodes/referenceBlock/__test__/blockUiStub.ts");
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { blockUiStub } = await import("#svelte/nodes/referenceBlock/__test__/blockUiStub.ts");
 
-  return blockUiStub();
+    return blockUiStub();
+  };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
-vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@reintersect/zero-svelte")>()),
-  useZeroQuery: readQuery,
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/relativeAge", async (importOriginal) => {
+  const { relativeAge } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), relativeAge };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/BlobatarAvatar", async () => ({
+  default: (await uiStubs()).BlobatarAvatar,
+}));
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
 }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("@sentry/svelte", () => ({ captureException: vi.fn() }));
@@ -72,29 +101,36 @@ const mounted: Array<ReturnType<typeof mount>> = [];
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  readQuery.mockImplementation(() => ({ current: undefined, error: undefined, notFound: false }));
 });
 
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
-  readQuery.mockReset();
   vi.unstubAllGlobals();
 });
 
 interface RenderOptions {
   readonly excerpt?: ReferenceExcerpt;
   readonly now?: number;
+  readonly reintersect?: ReintersectFixtureData;
 }
 
 const render = (
   Body: Component<ReferenceBlockBodyProps>,
   details: ExternalReferenceDetails,
-  { excerpt, now = Date.now() }: RenderOptions = {},
+  { excerpt, now = Date.now(), reintersect }: RenderOptions = {},
 ) => {
   const target = document.createElement("div");
   document.body.append(target);
-  mounted.push(mount(Body, { target, props: { details, excerpt, now } }));
+  mounted.push(
+    mount(Body, {
+      target,
+      props: { details, excerpt, now },
+      context: referenceDataContext(
+        referenceFixtureData(() => ({ orgId: "workspace-1", reintersect })),
+      ),
+    }),
+  );
   flushSync();
 
   return target;
@@ -108,12 +144,27 @@ const expectNoFrameChrome = (target: HTMLElement, details: ExternalReferenceDeta
   expect(target.querySelector(`a[href="${details.url}"]`)).toBeNull();
 };
 
-const settle = (current: unknown) =>
-  readQuery.mockImplementation((getQuery) => {
-    const query = getQuery();
-
-    return { current: query ? current : undefined, error: undefined, notFound: !current };
-  });
+const RETRY_BUDGET_POST: ReintersectPostData = {
+  id: "post_1",
+  title: {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Retry budget" }] }],
+  },
+  content: null,
+  createdAt: 0,
+  replyCount: 2,
+  currentDecisionId: null,
+  href: "/circles/eng/conversation/post_1",
+  circle: { emoji: "🧭", name: "Engineering", href: "/circles/eng" },
+  author: {
+    id: "member-ada",
+    kind: "member",
+    name: "Ada Lovelace",
+    imageUrl: undefined,
+    imageSrcset: undefined,
+    href: "/people/member-ada",
+  },
+};
 
 describe("provider registration", () => {
   it("gives every provider its block body", () => {
@@ -254,33 +305,17 @@ describe("ReintersectBlockBody", () => {
     { details: REINTERSECT_CONVERSATION_DETAILS, label: "Private conversation" },
     { details: REINTERSECT_DECISION_DETAILS, label: "Private decision" },
     { details: REINTERSECT_AGENT_CHAT_DETAILS, label: "Private agent chat" },
-  ])("says $label when the query settles empty", ({ details, label }) => {
-    settle(undefined);
-
+  ])("says $label when the adapter settles empty", ({ details, label }) => {
     const target = render(ReintersectBlockBody, details);
 
     expect(target.textContent?.trim()).toBe(label);
     expect(target.querySelector("a")).toBeNull();
   });
 
-  it("shows a conversation's circle, author and replies from the access-checked query", () => {
-    settle({
-      id: "post_1",
-      author: {
-        id: "member-ada",
-        kind: "member",
-        member: {
-          id: "member-ada",
-          userId: "user-ada",
-          user: { name: "Ada Lovelace", image: null },
-        },
-      },
-      commentCount: 2,
-      currentDecisionId: null,
-      team: { emoji: "🧭", name: "Engineering", slug: "eng" },
+  it("shows a conversation's circle, author and replies from the adapter", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_CONVERSATION_DETAILS, {
+      reintersect: { post: RETRY_BUDGET_POST },
     });
-
-    const target = render(ReintersectBlockBody, REINTERSECT_CONVERSATION_DETAILS);
 
     expect(target.textContent).toContain("Engineering");
     expect(target.textContent).toContain("Ada Lovelace");
@@ -290,13 +325,16 @@ describe("ReintersectBlockBody", () => {
 });
 
 describe("ReintersectBlockTitle", () => {
-  const renderTitle = (details: ExternalReferenceDetails) => {
+  const renderTitle = (details: ExternalReferenceDetails, reintersect?: ReintersectFixtureData) => {
     const target = document.createElement("div");
     document.body.append(target);
     mounted.push(
       mount(ReintersectBlockTitle, {
         target,
         props: { details, href: details.url ?? "", fallback: "Conversation" },
+        context: referenceDataContext(
+          referenceFixtureData(() => ({ orgId: "workspace-1", reintersect })),
+        ),
       }),
     );
     flushSync();
@@ -305,36 +343,14 @@ describe("ReintersectBlockTitle", () => {
   };
 
   it("names a private conversation without linking through", () => {
-    settle(undefined);
-
     const target = renderTitle(REINTERSECT_CONVERSATION_DETAILS);
 
     expect(target.textContent?.trim()).toBe("Private conversation");
     expect(target.querySelector("a")).toBeNull();
   });
 
-  it("titles the block with the conversation's own title from the access-checked query", () => {
-    settle({
-      id: "post_1",
-      title: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Retry budget" }] }],
-      },
-      author: {
-        id: "member-ada",
-        kind: "member",
-        member: {
-          id: "member-ada",
-          userId: "user-ada",
-          user: { name: "Ada Lovelace", image: null },
-        },
-      },
-      commentCount: 2,
-      currentDecisionId: null,
-      team: { emoji: "🧭", name: "Engineering", slug: "eng" },
-    });
-
-    const target = renderTitle(REINTERSECT_CONVERSATION_DETAILS);
+  it("titles the block with the conversation's own title from the adapter", () => {
+    const target = renderTitle(REINTERSECT_CONVERSATION_DETAILS, { post: RETRY_BUDGET_POST });
 
     expect(target.querySelector("a")?.textContent?.trim()).toBe("Retry budget");
     expect(target.querySelector("a")?.getAttribute("href")).toBe(

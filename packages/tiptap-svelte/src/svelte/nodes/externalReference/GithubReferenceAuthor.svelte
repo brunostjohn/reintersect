@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FacehashAvatar } from "@reintersect/ui";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
 
   interface Props {
     login: string | null;

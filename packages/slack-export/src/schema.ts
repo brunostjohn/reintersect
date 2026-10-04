@@ -187,6 +187,14 @@ export const SlackExportMessageSchema = Schema.Struct({
   reactions: lenient(Schema.Array(SlackExportReactionSchema)),
   blocks: lenient(Schema.Array(SlackMessageBlockSchema)),
   pinned_to: lenient(Schema.Array(Schema.String)),
+  user_team: lenient(Schema.String),
+  source_team: lenient(Schema.String),
+});
+
+export const SlackMessageTeamsSchema = Schema.Struct({
+  user_team: lenient(Schema.String),
+  source_team: lenient(Schema.String),
+  user_profile: lenient(Schema.Struct({ team: lenient(Schema.String) })),
 });
 
 export type SlackExportChannel = typeof SlackExportChannelSchema.Type;

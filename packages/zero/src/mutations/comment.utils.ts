@@ -100,6 +100,7 @@ interface InsertReplyEventRowsOptions {
   eventId: string;
   authorId: string;
   triggeredByMemberId: string | null;
+  internal?: boolean;
 }
 
 export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.client")(function* ({
@@ -112,6 +113,7 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
   eventId,
   authorId,
   triggeredByMemberId,
+  internal,
 }: InsertReplyEventRowsOptions) {
   const tx = yield* TransactionService;
 
@@ -124,6 +126,7 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
     authorId,
     repliesToId,
     triggeredByMemberId,
+    internal: internal ?? false,
   });
 
   const placement = yield* computeEventPlacement({ eventId, rootPostId: postId, repliesToId });

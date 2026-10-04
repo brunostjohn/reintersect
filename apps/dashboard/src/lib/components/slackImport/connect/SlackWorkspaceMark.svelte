@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Skeleton } from "@reintersect/ui";
-  import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
 
   interface Props {
     organizationId: string | null;
@@ -20,5 +20,5 @@
     fallbackClass="text-xs"
   />
 {:else}
-  <Skeleton class="size-6 shrink-0 rounded-md" />
+  <Skeleton class="size-6 shrink-0 rounded-[20%]" />
 {/if}

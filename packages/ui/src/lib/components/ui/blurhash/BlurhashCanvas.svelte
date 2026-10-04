@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useBlurhash } from "#lib/hooks/index.js";
+  import { useBlurhash } from "#lib/hooks/useBlurhash.svelte.js";
 
   interface Props {
     hash?: string;

@@ -1,5 +1,10 @@
-import type { UpcomingCall } from "./types";
+import type { ConnectPeerStatus } from "@reintersect/effect/schema";
+import type { UpcomingCall, UpcomingMirror } from "./types";
 import { callStateFixtures } from "$lib/components/calls/block/callFixtures";
+import {
+  mirrorConnectionFixture,
+  mirrorStateFixtures,
+} from "$lib/components/calls/block/mirrorFixtures";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -104,3 +109,37 @@ export const manyUpcomingCalls = (nowMs: number) => {
 
   return [fixtures.later, fixtures.tomorrow, fixtures.live, fixtures.soon, ...more];
 };
+
+const SHARED_CIRCLE = ["🤝", "Sync partnership", "sync-partnership"] as const;
+
+const UPCOMING_SHARED_CIRCLE_ID = `team-${SHARED_CIRCLE[2]}`;
+
+export const upcomingMirrorFixtures = (nowMs: number) => {
+  const mirrors = mirrorStateFixtures(nowMs);
+
+  return {
+    live: {
+      ...mirrors.live,
+      teamId: UPCOMING_SHARED_CIRCLE_ID,
+      ...place({ conversation: "Pricing for the sync tier", circle: SHARED_CIRCLE }),
+    },
+    soon: {
+      ...mirrors.scheduled_joinable,
+      teamId: UPCOMING_SHARED_CIRCLE_ID,
+      title: "Replication lag walkthrough",
+      scheduledFor: nowMs + 12 * MINUTE,
+      ...place({ conversation: "Replication lag on large tables", circle: SHARED_CIRCLE }),
+    },
+    later: {
+      ...mirrors.scheduled,
+      teamId: UPCOMING_SHARED_CIRCLE_ID,
+      scheduledFor: nowMs + 2 * 24 * HOUR,
+      ...place({ conversation: "Q4 roadmap with Rocicorp", circle: SHARED_CIRCLE }),
+    },
+  } as unknown as Record<"live" | "soon" | "later", UpcomingMirror>;
+};
+
+export const upcomingSharedCircle = (hostStatus: ConnectPeerStatus) => ({
+  id: UPCOMING_SHARED_CIRCLE_ID,
+  connectPeer: mirrorConnectionFixture(hostStatus),
+});

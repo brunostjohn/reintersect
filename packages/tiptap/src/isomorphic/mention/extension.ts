@@ -1,6 +1,5 @@
 import type { MentionNodeAttrs, MentionOptions } from "./types";
 import { createInlineMarkdownSpec, mergeAttributes } from "@tiptap/core";
-import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { NodeSelection, PluginKey } from "@tiptap/pm/state";
 import { Suggestion } from "@tiptap/suggestion";
 import { createNodeBase } from "#lib/node.ts";
@@ -208,11 +207,7 @@ export const Mention = createNodeBase<MentionOptions>({
 
         return allow;
       },
-      // Show on local user input; suppress only when the change came from a
-      // remote collaboration (Yjs) sync, so a collaborator's edit near the
-      // cursor doesn't pop the menu. `isChangeOrigin` is true ONLY for remote
-      // sync transactions, so it must be negated here.
-      shouldShow: ({ editor, transaction }) => editor.isFocused && !isChangeOrigin(transaction),
+      shouldShow: ({ editor }) => editor.isFocused,
     });
 
     return [suggestionPlugin];

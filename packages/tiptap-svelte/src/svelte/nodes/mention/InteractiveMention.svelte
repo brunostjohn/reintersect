@@ -1,11 +1,11 @@
 <script lang="ts">
   import AgentConversationMention from "./AgentConversationMention.svelte";
   import CircleMention from "./CircleMention.svelte";
+  import { useMentionDataAdapter } from "./dataAdapter";
   import { normalizeMentionType } from "./mentionType";
   import PersonMention from "./PersonMention.svelte";
   import PostMention from "./PostMention.svelte";
   import StaticMention from "./StaticMention.svelte";
-  import { useMentionAdapter } from "./searchContext";
   import UnknownMention from "./UnknownMention.svelte";
 
   interface Props {
@@ -19,18 +19,17 @@
 
   const { id, text, itemType, emoji, contextLabel, class: className }: Props = $props();
 
+  const data = useMentionDataAdapter();
   const type = $derived(normalizeMentionType(itemType));
   const resolvedId = $derived(id ?? "");
   const label = $derived(text ?? id ?? "");
-
-  // Interactive mentions depend on the host for search and image URL policy.
-  // Reading the required context here gives every mention type the same clear
-  // integration failure instead of silently degrading its behavior.
-  useMentionAdapter();
 </script>
 
-{#if type === "person"}
+{#if !data}
+  <StaticMention {id} {text} {itemType} {emoji} {contextLabel} class={className} />
+{:else if type === "person"}
   <PersonMention
+    {data}
     id={resolvedId}
     {label}
     serializedType={itemType ?? "unknown"}
@@ -40,6 +39,7 @@
   />
 {:else if type === "circle"}
   <CircleMention
+    {data}
     id={resolvedId}
     {label}
     serializedType={itemType ?? "unknown"}
@@ -49,6 +49,7 @@
   />
 {:else if type === "post"}
   <PostMention
+    {data}
     id={resolvedId}
     {label}
     serializedType={itemType ?? "unknown"}
@@ -58,6 +59,7 @@
   />
 {:else if type === "agentConversation"}
   <AgentConversationMention
+    {data}
     id={resolvedId}
     {label}
     serializedType={itemType ?? "unknown"}

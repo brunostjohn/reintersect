@@ -1,4 +1,5 @@
 import {
+  Actor,
   and,
   asc,
   Call,
@@ -120,8 +121,10 @@ export class PublicRecapQueries extends Effect.Service<PublicRecapQueries>()(
           userLastName: User.lastName,
           userImage: User.image,
           userImageTransformedAt: User.imageTransformedAt,
+          externalWorkspaceName: Actor.externalWorkspaceName,
         })
         .from(CallParticipant)
+        .leftJoin(Actor, eq(Actor.id, CallParticipant.actorId))
         .leftJoin(Member, eq(Member.id, CallParticipant.memberId))
         .leftJoin(User, eq(User.id, Member.userId))
         .where(eq(CallParticipant.callId, callId))

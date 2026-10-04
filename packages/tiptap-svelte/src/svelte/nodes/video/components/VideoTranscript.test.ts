@@ -1,23 +1,55 @@
 // @vitest-environment jsdom
 
+import type { VideoAdapter } from "#svelte/nodes/video/adapter.ts";
 import type { VideoPlayerController } from "#svelte/nodes/video/playerController.svelte.ts";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NO_VIDEO_DATA, refreshableQuery } from "#svelte/nodes/video/adapter.ts";
 import VideoTranscript from "./VideoTranscript.svelte";
 
-vi.mock("@reintersect/ui", async () => ({
-  Collapsible: (await import("bits-ui")).Collapsible,
-  cn: (...classes: ReadonlyArray<unknown>) => classes.filter(Boolean).join(" "),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = async () => ({
+    Collapsible: (await import("bits-ui")).Collapsible,
+    cn: (...classes: ReadonlyArray<unknown>) => classes.filter(Boolean).join(" "),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/components/Collapsible", async () => (await uiStubs()).Collapsible);
 vi.mock("@reintersect/ui/video-player", async () => ({
   findActiveCue: (await import("effect")).Option.none,
   VideoTranscriptPanel: (await import("#svelte/nodes/externalReference/Primitive.test.svelte"))
     .default,
 }));
-vi.mock("@tanstack/svelte-query", () => ({
-  createQuery: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
-  skipToken: Symbol("skipToken"),
-}));
+
+const VIDEO_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/video-adapter");
+
+const LOADING_TRANSCRIPT = refreshableQuery<never>(
+  {
+    current: undefined,
+    status: "loading",
+    stale: false,
+    error: undefined,
+    details: { source: "static" },
+  },
+  () => undefined,
+);
+
+const adapter: VideoAdapter = {
+  useAsset: () => NO_VIDEO_DATA,
+  usePlayback: () => NO_VIDEO_DATA,
+  useTranscript: () => LOADING_TRANSCRIPT,
+  posterSources: () => [],
+  openMoment: () => Promise.resolve("unavailable"),
+  onOutcome: () => undefined,
+};
 
 const VIEWPORT_HEIGHT = 850;
 const SCROLL_MARGIN_PX = 160;
@@ -45,6 +77,7 @@ const render = () => {
         controller: PAUSED_AT_START,
         phone: false,
       },
+      context: new Map([[VIDEO_ADAPTER_KEY, adapter]]),
     }),
   );
   flushSync();

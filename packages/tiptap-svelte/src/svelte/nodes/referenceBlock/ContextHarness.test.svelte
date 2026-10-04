@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ReferenceContextRow } from "@reintersect/zero";
+  import type { ReferenceContextData } from "./types";
   import { untrack } from "svelte";
   import { referenceContextsByKey, setReferenceHost } from "./referenceHost";
   import { useReferenceContext } from "./useReferenceContext.svelte.ts";
@@ -7,7 +7,7 @@
   interface Props {
     hosted: boolean;
     hostKey?: string;
-    rows?: ReadonlyArray<ReferenceContextRow>;
+    rows?: ReadonlyArray<ReferenceContextData>;
     externalRef: string | undefined;
   }
 
@@ -25,9 +25,9 @@
 
   const context = useReferenceContext(() => externalRef);
 
-  export const deliver = (next: ReadonlyArray<ReferenceContextRow>) => {
+  export const deliver = (next: ReadonlyArray<ReferenceContextData>) => {
     current = next;
   };
 </script>
 
-<output data-row={context.row?.id ?? ""}>{context.row?.line ?? ""}</output>
+<output data-row={context.row?.externalRef ?? ""}>{context.row?.line ?? ""}</output>

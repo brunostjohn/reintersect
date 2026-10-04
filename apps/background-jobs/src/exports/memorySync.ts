@@ -1,3 +1,4 @@
+import type { Prisma } from "@reintersect/database";
 import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
 import { Duration, Match } from "effect";
 
@@ -92,6 +93,12 @@ export const REFERENCE_CONTEXT_POST_HOST_KEY = "post";
 
 export const referenceContextHostKey = (commentId: string | null) =>
   commentId ?? REFERENCE_CONTEXT_POST_HOST_KEY;
+
+export const SHAREABLE_REFERENCE_CONTEXT_WHERE = {
+  status: "ready",
+  line: { not: null },
+  crossable: true,
+} satisfies Prisma.ReferenceContextWhereInput;
 
 export const REFERENCE_CONTEXT_DELAY_MS = 10_000;
 

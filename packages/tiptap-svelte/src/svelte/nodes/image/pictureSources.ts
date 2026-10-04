@@ -8,7 +8,7 @@ import { API_URL } from "#svelte/nodes/utils.ts";
 import { isUrl } from "./utils";
 
 export const ATTACHMENT_THUMB_WIDTH = 320;
-const ATTACHMENT_THUMB_SRCSET_WIDTHS = [ATTACHMENT_THUMB_WIDTH, 768, 1536] as const;
+export const ATTACHMENT_THUMB_SRCSET_WIDTHS = [ATTACHMENT_THUMB_WIDTH, 768, 1536] as const;
 
 type PictureSourceFormat = Exclude<ImageVariantFormat, "jpeg">;
 
@@ -45,8 +45,20 @@ export interface AttachmentPageUrlOptions extends AttachmentVariantUrlOptions {
   readonly page: number;
 }
 
-export interface AttachmentPictureSourcesOptions extends AttachmentImageOptions {
+export type AttachmentVariantResolver = (options: AttachmentVariantUrlOptions) => string;
+
+export interface VariantSrcSetOptions extends AttachmentImageOptions {
+  readonly variantUrl: AttachmentVariantResolver;
+  readonly widths: readonly number[];
+  readonly format: ImageVariantFormat;
+}
+
+export interface LargestVariantOptions extends AttachmentImageOptions {
+  readonly variantUrl: AttachmentVariantResolver;
   readonly width?: number | null;
+}
+
+export interface AttachmentPictureSourcesOptions extends LargestVariantOptions {
   readonly animated?: boolean | null;
   readonly sizes: string;
 }
@@ -111,7 +123,28 @@ export const attachmentImageSizes = ({ column, slotWidth }: AttachmentImageSizes
   return Array.join([...conditions, `${width}px`], ", ");
 };
 
+export const largestVariantUrl = ({ variantUrl, width, ...image }: LargestVariantOptions) =>
+  variantUrl({
+    ...image,
+    width: pipe(
+      Array.last(attachmentWidths(width || undefined)),
+      Option.getOrElse(() => ATTACHMENT_MAX_WIDTH),
+    ),
+    format: "webp",
+  });
+
+export const variantSrcSet = ({ variantUrl, widths, format, ...image }: VariantSrcSetOptions) =>
+  pipe(
+    widths,
+    Array.map(
+      // i18n-ignore: srcset descriptor
+      (width) => `${variantUrl({ ...image, width, format })} ${width}w`,
+    ),
+    Array.join(", "),
+  );
+
 export const buildAttachmentPictureSources = ({
+  variantUrl,
   fileUploadId,
   title,
   width,
@@ -121,14 +154,7 @@ export const buildAttachmentPictureSources = ({
   const widths = attachmentWidths(width || undefined);
 
   const srcsetFor = (format: PictureSourceFormat) =>
-    pipe(
-      widths,
-      Array.map(
-        // i18n-ignore: srcset descriptor
-        (rung) => `${attachmentVariantUrl({ fileUploadId, title, width: rung, format })} ${rung}w`,
-      ),
-      Array.join(", "),
-    );
+    variantSrcSet({ variantUrl, fileUploadId, title, widths, format });
 
   const formats: readonly PictureSourceFormat[] = animated === true ? ["webp"] : ["avif", "webp"];
 
@@ -137,14 +163,9 @@ export const buildAttachmentPictureSources = ({
     srcset: srcsetFor(format),
   }));
 
-  const largest = pipe(
-    Array.last(widths),
-    Option.getOrElse(() => ATTACHMENT_MAX_WIDTH),
-  );
-
   return {
     sources,
-    src: attachmentVariantUrl({ fileUploadId, title, width: largest, format: "webp" }),
+    src: largestVariantUrl({ variantUrl, fileUploadId, title, width }),
     srcset: srcsetFor("webp"),
     sizes,
   } satisfies AttachmentPictureSources;
@@ -154,14 +175,12 @@ export const attachmentThumbUrl = (options: AttachmentImageOptions) =>
   attachmentVariantUrl({ ...options, width: ATTACHMENT_THUMB_WIDTH, format: "webp" });
 
 export const attachmentThumbSrcSet = (options: AttachmentImageOptions) =>
-  pipe(
-    ATTACHMENT_THUMB_SRCSET_WIDTHS,
-    Array.map(
-      // i18n-ignore: srcset descriptor
-      (width) => `${attachmentVariantUrl({ ...options, width, format: "webp" })} ${width}w`,
-    ),
-    Array.join(", "),
-  );
+  variantSrcSet({
+    ...options,
+    variantUrl: attachmentVariantUrl,
+    widths: ATTACHMENT_THUMB_SRCSET_WIDTHS,
+    format: "webp",
+  });
 
 export const attachmentViewerUrl = (options: AttachmentImageOptions) =>
   attachmentVariantUrl({ ...options, width: ATTACHMENT_MAX_WIDTH, format: "webp" });

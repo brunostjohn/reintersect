@@ -13,6 +13,7 @@
   import { Array, Option, Order } from "effect";
   import { tick } from "svelte";
   import { sameAuthor } from "$lib/components/calls/room/callChat";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import CallChatComposer from "./CallChatComposer.svelte";
   import CallChatMessage from "./CallChatMessage.svelte";
   import CallChatSystemLine from "./CallChatSystemLine.svelte";
@@ -44,6 +45,8 @@
     disabled = false,
     class: className,
   }: Props = $props();
+
+  const circleWritable = useCircleWritable();
 
   const GROUP_WINDOW_MS = 3 * 60_000;
   const ESTIMATED_ROW_PX = 44;
@@ -182,5 +185,7 @@
     {/if}
   </div>
 
-  <CallChatComposer {viewer} {teamId} onSend={send} {disabled} class="shrink-0 pt-2" />
+  {#if circleWritable.current}
+    <CallChatComposer {viewer} {teamId} onSend={send} {disabled} class="shrink-0 pt-2" />
+  {/if}
 </div>

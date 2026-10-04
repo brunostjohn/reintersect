@@ -46,26 +46,6 @@ interface BannerPictureSourcesOptions {
 export const BANNER_SIZES =
   "(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), (max-width: 1567px) calc(100vw - 352px), 1216px";
 
-export const FEED_CARD_IMAGE_COLUMN: ImageColumn = [
-  { maxViewport: 639, inset: 66 },
-  { maxViewport: 1023, inset: 98 },
-];
-
-export const POST_IMAGE_COLUMN: ImageColumn = [
-  { maxViewport: 639, inset: 32 },
-  { maxViewport: 1023, inset: 48 },
-];
-
-export const REPLY_IMAGE_COLUMN: ImageColumn = [
-  { maxViewport: 639, inset: 42 },
-  { maxViewport: 1023, inset: 82 },
-];
-
-export const SUBREPLY_IMAGE_COLUMN: ImageColumn = [
-  { maxViewport: 639, inset: 74 },
-  { maxViewport: 1023, inset: 114 },
-];
-
 export const DM_IMAGE_COLUMN: ImageColumn = [{ maxViewport: 1023, inset: 88 }];
 
 export const DM_CONTINUATION_IMAGE_COLUMN: ImageColumn = [{ maxViewport: 1023, inset: 80 }];

@@ -11,6 +11,7 @@ import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
 import { Audience, ToolAudience } from "./audience";
 import {
+  grantResolvedScope,
   MEMORY_POLICY_GUIDANCE,
   requireConfidentialityRule,
   requireNoSensitiveValues,
@@ -60,6 +61,7 @@ const makeContext = (overrides: Partial<AgentMemoryToolContextValue> = {}) =>
       attributionMemberId,
       record,
       sensitiveValues: [],
+      connectedCircle: false,
       codingEnabled: true,
       repositories: [],
       ...overrides,
@@ -154,6 +156,48 @@ describe("resolveScope", () => {
       }).pipe(Effect.flip, Effect.provide(stubLayer()));
 
       expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.workspaceDenied);
+    }),
+  );
+
+  it.effect("holds a connected circle's conversation to that circle's memory", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({ connectedCircle: true });
+
+      yield* Ref.set(context.allowedScopes, [CIRCLE_SCOPE]);
+
+      const refused = yield* Effect.forEach(
+        ["personal", "workspace", "repository"] as const,
+        (scope) =>
+          resolveScope({ scope, repositoryId: "904812", context, verify: "cached" }).pipe(
+            Effect.flip,
+            Effect.provide(stubLayer({ accessible: ["904812"] })),
+          ),
+      );
+      const circle = yield* resolveScope({
+        scope: "circle",
+        circleId: "circle-1",
+        context,
+        verify: "cached",
+      }).pipe(Effect.provide(stubLayer()));
+
+      expect(refused.map(({ guidance }) => guidance)).toStrictEqual([
+        MEMORY_POLICY_GUIDANCE.connectedCircleOnly,
+        MEMORY_POLICY_GUIDANCE.connectedCircleOnly,
+        MEMORY_POLICY_GUIDANCE.connectedCircleOnly,
+      ]);
+      expect(circle).toStrictEqual(CIRCLE_SCOPE);
+    }),
+  );
+
+  it.effect("never widens a connected circle's grant beyond circles", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({ connectedCircle: true });
+
+      yield* Ref.set(context.allowedScopes, [CIRCLE_SCOPE]);
+      yield* grantResolvedScope(context, MEMBER_SCOPE);
+      yield* grantResolvedScope(context, WORKSPACE_SCOPE);
+
+      expect(yield* Ref.get(context.allowedScopes)).toStrictEqual([CIRCLE_SCOPE]);
     }),
   );
 

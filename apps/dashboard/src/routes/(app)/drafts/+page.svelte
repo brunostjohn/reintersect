@@ -2,6 +2,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { AlertDialog } from "@reintersect/ui";
+  import StaggeredShow from "@reintersect/ui/components/StaggeredShow";
   import { mutators, queries } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
   import { composerState } from "$lib/components/composer/composerState.svelte";
@@ -9,7 +10,6 @@
   import DraftErrorState from "$lib/components/drafts/DraftErrorState.svelte";
   import DraftsEmptyState from "$lib/components/drafts/DraftsEmptyState.svelte";
   import DraftsGridSkeleton from "$lib/components/drafts/DraftsGridSkeleton.svelte";
-  import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useTitle } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";

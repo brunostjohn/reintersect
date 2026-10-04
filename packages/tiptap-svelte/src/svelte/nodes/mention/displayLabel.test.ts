@@ -4,10 +4,10 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import { getMentionDisplayLabel, getPostMentionDisplayLabel } from "./displayLabel";
 
-vi.mock("#svelte/editor/extensions.ts", async () => {
+vi.mock("#svelte/readOnlyPresets/presets.ts", async () => {
   const { StarterKit } = await import("@tiptap/starter-kit");
 
-  return { getSvelteExtensions: () => [StarterKit] };
+  return { getReadOnlyPresetExtensions: () => [StarterKit] };
 });
 
 describe("mention display labels", () => {

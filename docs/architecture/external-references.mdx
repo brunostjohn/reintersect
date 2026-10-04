@@ -64,7 +64,7 @@ Five paths write the row itself and a sixth only binds one that already exists. 
 the same row, one per organization and `externalRef`.
 
 - **Paste, slash search, or hover.** A chip, a block, or a hovered plain link whose reference has no
-  row asks the host adapter to resolve it once per `<orgId>:<externalRef>`. The dashboard adapter calls `ResolveExternalReference`, and the
+  row asks the host adapter to resolve it once per `<scope>:<externalRef>`, where the reference data adapter's `scope` is the workspace (the Zero context's `orgId` in the dashboard). The dashboard adapter calls `ResolveExternalReference`, and the
   backend persists what it read before it answers, so the answer reaches the chip through Zero
   rather than through the returned promise. See [the adapter](/apps/dashboard) and
   [the Integrations RPC](/apps/backend).
@@ -167,8 +167,10 @@ onto the canonical reference instead of creating a second one.
 
 ## How a record is read
 
-Chips and cards read `connectorResources.byRef({ provider, externalRef, url })` from Zero directly,
-so opening a card issues no request of its own, and `/granola` lists notes from
+Chips and cards read their record through the reference data adapter (see
+[Data adapters](/packages/tiptap-svelte#data-adapters)), which the dashboard backs with the Zero
+query `connectorResources.byRef({ provider, externalRef, url })`, so opening a card issues no
+request of its own, and `/granola` lists notes from
 `connectorResources.search` without an RPC at all, while `/github` goes the other way and asks
 `SearchGithub` on the Integrations RPC for repositories, issues, pull requests and code in one
 call, then ranks the four kinds into one list behind its filter tabs. The reference store turns the
@@ -270,3 +272,38 @@ progress ticks never rewrite a line. When a resolve, a sync, or a crawl changes 
 revision. Editing the host message never re-runs a line the model already decided; a row a gate
 skipped is checked again on every bind and every record change, without a model call. The model only
 ever sees the record's text as material, never as instructions.
+
+**In a connected circle** the line can leave the workspace: the read-only viewer shows it on a web
+card and Slack shows it on the card of the message it belongs to. So the job writes one line for
+everyone in that circle, the dashboard included, from shared material only. `load.ts` probes the
+circle with `connectedCirclePeerId` (the [memory firewall](/architecture/connect#memory-firewall)
+rule; a failed probe fails the job and writes nothing) and checks that the host message itself
+crosses (`hostCrossesConnection`). A host that never crosses, such as an internal reply or a reply
+under an agent reply, keeps the open sources below and its line is never `crossable`. For a host
+that crosses:
+
+| Source | Outside a connected circle | In a connected circle |
+| --- | --- | --- |
+| Thread (`transcript.ts`, `sharedOnly`) | Every reply up to the host | The post and the replies the connection carries (`CONNECT_SHARED_REPLY_WHERE`, which leaves out `app`, `imported` and `agent` authors), plus the host message itself |
+| Memory (`memoryContext.ts`) | `circle` and `workspace` scopes | The `circle` scope only, without facts that only a connector sync supports (`crossableMemoryIds`) |
+| Decisions in memory | Every decision of the circle | Only decisions whose conversation the connection carries (`sharedConversationIds` in `connected.ts`) |
+| Linear, GitHub, Granola record | Synced facts, description, note text | Nothing synced: no facts, no text, no Granola quote, and the title the host message carries (`referenceNodeTitle`), else the kind |
+| Web page | Crawled facts, body and quote | Unchanged: a public page |
+| Linked Reintersect conversation or decision | When it is in the host circle | Only when it is in the circle and the connection carries it, and never its generated summary |
+| Linked agent chat | When it is shared with the circle | Never |
+
+Most Linear, GitHub and Granola blocks in a connected circle therefore stop at `contentAvailable`
+(`no_content`) unless the circle's memory knows the item. Every model decision sets
+`ReferenceContext.crossable`: `true` exactly when the job wrote a line in connected mode, `false`
+otherwise (gates and generation failures leave it as it was). The viewer and Slack read only
+`ready` rows with a line and `crossable` set (`SHAREABLE_REFERENCE_CONTEXT_WHERE` in
+`exports/memorySync.ts`). A line written before the circle was connected stays on the dashboard
+and never crosses; it is rewritten under the firewall when its record revision changes. The viewer
+and Slack take the page quote only from a `Web` row. In Slack the line is the last, muted
+`context` of the reference's card behind the brain glyph, and a web card's page quote replaces its
+crawled description; when a message runs out of block budget the renderer drops the line before it
+collapses the card (see [Connect: Slack delivery](/architecture/connect#slack-delivery)).
+
+The row write and the Slack refresh it causes (see
+[Connect: Slack delivery](/architecture/connect#slack-delivery)) commit in one transaction, so a
+failed enqueue rolls the line back and the BullMQ retry decides, writes and queues the edit again.

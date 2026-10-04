@@ -49,6 +49,18 @@ Slack sets it on a person who authorized an app, so it marks a human. The `Slack
 the same rule to `users.list` (see [Slack](/packages/effect#slack)), so both import sources agree on
 who is a bot.
 
+Each manifest channel also carries `sharedWithTeamIds` and `looksShared`. `scanSharedTeams`
+(`src/sharedChannels.ts`, internal to the manifest reader and not exported) reads
+the newest seven day files of every channel folder (16 MB each, eight folders at a time) and
+collects the `user_team`, `source_team` and `user_profile.team` ids that differ from the export's
+own team: the head of `slackTeamIds`, or the most common message team when `users.json` carries no
+team ids. Unreadable or oversized day files are skipped by the scan. `looksShared` is true when a
+foreign team was seen or the channel name starts with `ext-`, the Slack Connect naming convention.
+Unknown authors from day files carry `teamId` from `user_team` or `user_profile.team`.
+The worker persists the list as `SlackImportChannel.sharedWithTeamIds`, which puts each shared
+channel in a circle of its own and drives the import's partners step
+([Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)).
+
 Large exports arrive as several zip parts that repeat the top-level JSON. The worker inspects each
 part separately, so the package reads one archive at a time and never merges manifests.
 
@@ -146,7 +158,9 @@ a message never renders as a partial document. The result is validated with
 - `&amp;`, `&lt;`, and `&gt;` are unescaped exactly once.
 - Emoji: `shortcodeToUnicode` resolves Slack short names, aliases, and `::skin-tone-N` suffixes
   through `@emoji-mart/data`, which shares Slack's iamcal source, and standard emoji stay unicode
-  text. Any other short name drops its skin tone suffix, goes through `normalizeSlackEmojiName`, and
+  text. `unicodeToShortcode` goes the other way for Connect's outbound reactions: a unicode emoji,
+  with or without its variation selector, becomes Slack's canonical name with any skin tone suffix
+  (`👍🏻` is `+1::skin-tone-2`), and anything else is `None`. Any other short name drops its skin tone suffix, goes through `normalizeSlackEmojiName`, and
   is looked up in `ctx.customEmoji`, a map from the normalised name to the imported workspace emoji
   (`{ id, name }`). A hit becomes an inline `customEmoji` node from `makeCustomEmojiNode`, which
   carries no marks and reads as `:name:` in the plain text and inside code blocks. A miss stays
@@ -487,7 +501,9 @@ and keeps the ties for the next:
 
 A last tie goes to the lowest circle key, so the result is deterministic. With no circle at all the
 channel joins General, and with no General either it becomes a circle of its own (`ownCircle`),
-named after the channel. Cap merges use the same criteria between circles (`mostSimilarCircle`).
+named after the channel. `ownCircle` is exported so the worker's shared-channel post-pass names
+the circles it creates the same way. Cap merges use the same criteria between circles
+(`mostSimilarCircle`).
 
 ### Review flags
 

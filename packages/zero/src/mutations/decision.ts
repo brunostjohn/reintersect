@@ -6,7 +6,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
 
 export const DecideArgsSchema = Schema.Struct({
   postId: Schema.String,
@@ -55,6 +55,9 @@ export const decisionClientMutators = {
       const post = yield* findLockedAccessiblePost({ postId, ctx }).pipe(
         Effect.catchTag("NoSuchElementException", () => new DecisionPostNotFoundError({ postId })),
       );
+
+      yield* assertCircleWritable(post.teamId);
+
       const activeRun = yield* Option.fromNullable(post.latestDecisionRunId).pipe(
         Option.map((latestRunId) =>
           tx
@@ -129,9 +132,12 @@ export const decisionClientMutators = {
       ctx,
     }) {
       const tx = yield* TransactionService;
+
       const post = yield* findLockedAccessiblePost({ postId, ctx }).pipe(
         Effect.catchTag("NoSuchElementException", () => new DecisionPostNotFoundError({ postId })),
       );
+
+      yield* assertCircleWritable(post.teamId);
 
       if (post.currentDecisionId === null && post.latestDecisionRunId === null) {
         return {

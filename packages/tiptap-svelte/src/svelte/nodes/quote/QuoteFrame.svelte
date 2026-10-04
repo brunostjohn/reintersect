@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import type { QuoteChromeProps } from "./types";
+  import type { QuoteChromeProps, QuoteTime } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CornerUpRight from "@lucide/svelte/icons/corner-up-right";
   import { m } from "@reintersect/copy/messages";
-  import { Skeleton, Timestamp } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
+  import Timestamp from "@reintersect/ui/components/Timestamp";
 
   interface Props extends QuoteChromeProps {
     author?: string;
@@ -18,6 +19,7 @@
     onSourceClick?: (event: MouseEvent) => void;
     sourceAttachment?: Attachment<HTMLAnchorElement>;
     sourceLabel?: string;
+    time?: QuoteTime;
   }
 
   const {
@@ -35,6 +37,7 @@
     onSourceClick,
     sourceAttachment,
     sourceLabel,
+    time,
   }: Props = $props();
 </script>
 
@@ -48,6 +51,10 @@
   </span>
   {#if author}
     <span class="rei-quote-author">{author}</span>
+    {#if time}
+      {@render dot()}
+      <time datetime={time.datetime} class="rei-quote-time">{time.label}</time>
+    {/if}
     {#if createdAt != null}
       {@render dot()}
       <Timestamp time={createdAt} size="xs" live={false} class="rei-quote-time" />

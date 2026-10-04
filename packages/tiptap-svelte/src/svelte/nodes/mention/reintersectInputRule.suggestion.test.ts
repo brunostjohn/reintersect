@@ -9,34 +9,81 @@ import { flushSync } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getCommentsPreset } from "#svelte/editor/presets/comments.ts";
 
-vi.mock("@reintersect/ui", async () => {
-  const { referenceUiStub } = await import(
-    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
-  );
-  const { default: ReintersectMarkAvatar } = await import(
-    "#svelte/nodes/mention/cards/ReintersectMarkAvatarStub.test.svelte"
-  );
-  const { default: BlobatarAvatar } = await import(
-    "#svelte/nodes/mention/BlobatarAvatarStub.test.svelte"
-  );
-  const { default: Primitive } = await import(
-    "#svelte/nodes/externalReference/Primitive.test.svelte"
-  );
-  const { default: CommandPart } = await import(
-    "#svelte/nodes/mention/CommandPartStub.test.svelte"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { referenceUiStub } = await import(
+      "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+    );
+    const { default: ReintersectMarkAvatar } = await import(
+      "#svelte/nodes/mention/cards/ReintersectMarkAvatarStub.test.svelte"
+    );
+    const { default: BlobatarAvatar } = await import(
+      "#svelte/nodes/mention/BlobatarAvatarStub.test.svelte"
+    );
+    const { default: Primitive } = await import(
+      "#svelte/nodes/externalReference/Primitive.test.svelte"
+    );
+    const { default: CommandPart } = await import(
+      "#svelte/nodes/mention/CommandPartStub.test.svelte"
+    );
 
-  return {
-    ...(await referenceUiStub(() => false)),
-    BlobatarAvatar,
-    COMPACT_MENU_CONTENT_CLASS: "",
-    Command: { Root: CommandPart, List: CommandPart, Item: CommandPart, Empty: CommandPart },
-    ReintersectMark: ReintersectMarkAvatar,
-    ReintersectMarkAvatar,
-    syncShimmerPhase: () => undefined,
-    Timestamp: Primitive,
+    return {
+      ...(await referenceUiStub(() => false)),
+      BlobatarAvatar,
+      COMPACT_MENU_CONTENT_CLASS: "",
+      Command: { Root: CommandPart, List: CommandPart, Item: CommandPart, Empty: CommandPart },
+      ReintersectMark: ReintersectMarkAvatar,
+      ReintersectMarkAvatar,
+      syncShimmerPhase: () => undefined,
+      Timestamp: Primitive,
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/BlobatarAvatar", async () => ({
+  default: (await uiStubs()).BlobatarAvatar,
+}));
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/ReintersectMark", async () => ({
+  default: (await uiStubs()).ReintersectMark,
+}));
+vi.mock("@reintersect/ui/components/ReintersectMarkAvatar", async () => ({
+  default: (await uiStubs()).ReintersectMarkAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
+vi.mock("@reintersect/ui/components/Timestamp", async () => ({
+  default: (await uiStubs()).Timestamp,
+}));
+vi.mock("@reintersect/ui/components/Drawer", async () => (await uiStubs()).Drawer);
+vi.mock("@reintersect/ui/components/Popover", async () => (await uiStubs()).Popover);
 vi.mock("#svelte/editor/suggestions/SuggestionScrollArea.svelte", async () => ({
   default: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
 }));
@@ -55,7 +102,6 @@ const REINTERSECT: MentionPinnedItem = {
 const adapter: MentionAdapter = {
   getDefaultItems: () => ({ items: [], loading: false }),
   search: () => Promise.resolve([]),
-  imageResolver: () => undefined,
 };
 
 const editors: Editor[] = [];

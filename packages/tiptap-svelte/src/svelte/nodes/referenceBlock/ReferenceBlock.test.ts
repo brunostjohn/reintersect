@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 
 import type { ExternalReferenceDetails, ReferenceContextStatus } from "@reintersect/effect/schema";
-import type { ReferenceContextRow } from "@reintersect/zero";
 import type { ConnectorRecordFixture } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
-import type { ReferenceBlockAction } from "./types";
+import type { ReferenceBlockAction, ReferenceContextData } from "./types";
 import {
   ExternalReferenceRateLimited,
   ExternalReferenceUnavailable,
@@ -24,16 +23,61 @@ import { LINEAR_STORY_ISSUE } from "#svelte/nodes/externalReference/storyFixture
 import { EMBED_YOUTUBE } from "#svelte/nodes/referenceBlock/embed/embedStoryFixtures.ts";
 import BlockHarness from "./BlockHarness.test.svelte";
 
-vi.mock("#svelte/editor/extensions.ts", async () => {
+vi.mock("#svelte/readOnlyPresets/presets.ts", async () => {
   const { StarterKit } = await import("@tiptap/starter-kit");
 
-  return { getSvelteExtensions: () => [StarterKit] };
+  return { getReadOnlyPresetExtensions: () => [StarterKit] };
 });
-vi.mock("@reintersect/ui", async () => {
-  const { blockUiStub } = await import("#svelte/nodes/referenceBlock/__test__/blockUiStub.ts");
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { blockUiStub } = await import("#svelte/nodes/referenceBlock/__test__/blockUiStub.ts");
 
-  return blockUiStub();
+    return blockUiStub();
+  };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/relativeAge", async (importOriginal) => {
+  const { relativeAge } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), relativeAge };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/BlobatarAvatar", async () => ({
+  default: (await uiStubs()).BlobatarAvatar,
+}));
+vi.mock("@reintersect/ui/components/Button", async () => ({ default: (await uiStubs()).Button }));
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
+vi.mock(
+  "@reintersect/ui/components/DropdownContextMenu",
+  async () => (await uiStubs()).DropdownContextMenu,
+);
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("@sentry/svelte", () => ({ captureException: vi.fn() }));
 
@@ -76,7 +120,7 @@ interface RenderOptions {
   readonly row?: ConnectorRecordFixture;
   readonly complete?: boolean;
   readonly adapter?: ExternalReferenceAdapter;
-  readonly contexts?: ReadonlyArray<ReferenceContextRow>;
+  readonly contexts?: ReadonlyArray<ReferenceContextData>;
   readonly editable?: boolean;
   readonly selected?: boolean;
   readonly variant?: "interactive" | "static";

@@ -1,28 +1,28 @@
 <script lang="ts">
-  import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import type { RichContentActionRegistry } from "#svelte/richContentActions.ts";
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
-  import { onDestroy, setContext } from "svelte";
-  import { UPLOAD_PROVIDER_CONTEXT_KEY } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { onDestroy } from "svelte";
+  import { setMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import { setRichContentActionRegistry } from "#svelte/richContentActions.ts";
   import InteractiveImage from "./InteractiveImage.svelte";
   import StaticImage from "./StaticImage.svelte";
 
   interface Props {
-    uploadProvider: UploadProviderContext;
+    media: MediaAdapter;
     registry: RichContentActionRegistry;
     src: string;
     title: string;
     interactive?: boolean;
   }
 
-  const { uploadProvider, registry, src, title, interactive = false }: Props = $props();
+  const { media, registry, src, title, interactive = false }: Props = $props();
 
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   setQueryClientContext(queryClient);
   queryClient.mount();
   // svelte-ignore state_referenced_locally
-  setContext(UPLOAD_PROVIDER_CONTEXT_KEY, uploadProvider);
+  setMediaAdapter(media);
   // svelte-ignore state_referenced_locally
   setRichContentActionRegistry(registry);
 

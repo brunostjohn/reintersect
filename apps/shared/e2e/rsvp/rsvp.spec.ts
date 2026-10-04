@@ -38,7 +38,10 @@ test.describe("guest RSVP", () => {
 
   test("adds the invite to a calendar", async ({ page }) => {
     await page.goto(rsvpPath(RSVP_CALENDAR_TOKEN));
-    await page.getByRole("button", { name: rsvpCopy.calls_rsvp_calendar_add }).click();
+    await expect(async () => {
+      await page.getByRole("button", { name: rsvpCopy.calls_rsvp_calendar_add }).click();
+      await expect(page.getByRole("menu")).toBeVisible({ timeout: 1000 });
+    }).toPass();
 
     const ics = page.getByRole("menuitem", { name: rsvpCopy.calls_rsvp_calendar_ics });
     const google = page.getByRole("menuitem", { name: rsvpCopy.calls_rsvp_calendar_google });
@@ -67,10 +70,11 @@ test.describe("guest RSVP", () => {
     const trigger = page.getByRole("button", { name: rsvpCopy.calls_rsvp_calendar_add });
 
     await page.goto(rsvpPath(RSVP_CALENDAR_TOKEN));
-    await trigger.focus();
-    await page.keyboard.press("Enter");
-
-    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(async () => {
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menu")).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(
       page.getByRole("menuitem", { name: rsvpCopy.calls_rsvp_calendar_ics }),
     ).toBeFocused();

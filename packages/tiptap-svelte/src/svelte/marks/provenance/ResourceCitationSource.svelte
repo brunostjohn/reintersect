@@ -1,22 +1,21 @@
 <script lang="ts">
   import type { ProvenanceResourceSource } from "@reintersect/tiptap/isomorphic";
-  import type { ConnectorResourceRow } from "#svelte/nodes/externalReference/connectorRow.ts";
+  import type { CitationDataAdapter } from "./types";
   import Bot from "@lucide/svelte/icons/bot";
   import Video from "@lucide/svelte/icons/video";
   import { m } from "@reintersect/copy/messages";
   import {
     connectorResourceProviderOfTarget,
-    connectorResourceStateOf,
     targetOfConnectorResource,
-    withoutTypographicDashes,
-  } from "@reintersect/effect/schema";
+  } from "@reintersect/effect/schema/connectorReferences";
+  import { connectorResourceStateOf } from "@reintersect/effect/schema/connectorResourceProjection";
+  import { withoutTypographicDashes } from "@reintersect/effect/schema/singleLineText";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { quoteRange, textDocument } from "@reintersect/tiptap/isomorphic";
-  import { useIsPhone } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
   import { Option } from "effect";
   import { connectorRecordOfRow } from "#svelte/nodes/externalReference/connectorRow.ts";
+  import { useReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import { linearDescriptionDocument } from "#svelte/nodes/externalReference/linearDescription.ts";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
   import { REFERENCE_PILL_CLASS } from "#svelte/nodes/externalReference/visual.ts";
@@ -27,26 +26,25 @@
   import { resourcePartLabel } from "./resourceCitation.ts";
 
   interface Props {
+    data: CitationDataAdapter;
     source: ProvenanceResourceSource;
     onNavigate: () => void;
   }
 
-  const { source, onNavigate }: Props = $props();
+  const { data, source, onNavigate }: Props = $props();
 
   const isPhone = useIsPhone();
   const decisionContext = useDecisionContext();
-  const rowQuery = useZeroQuery(
-    () =>
-      source.provider === "reintersect"
-        ? undefined
-        : queries.connectorResources.byRef({
-            provider: connectorResourceProviderOfTarget(source.provider),
-            externalRef: source.ref,
-            url: "",
-          }),
-    { ttl: "1m" },
+  const rowQuery = useReferenceDataAdapter()?.useConnectorResource(() =>
+    source.provider === "reintersect"
+      ? undefined
+      : {
+          provider: connectorResourceProviderOfTarget(source.provider),
+          externalRef: source.ref,
+          url: "",
+        },
   );
-  const row = $derived(rowQuery.current as ConnectorResourceRow | undefined);
+  const row = $derived(rowQuery?.current);
   const record = $derived(row ? connectorRecordOfRow(row) : undefined);
   const call = $derived(source.provider === "reintersect" ? source.part.call : undefined);
   const Icon = $derived(
@@ -192,7 +190,7 @@
     {/if}
 
     {#if source.via !== null}
-      <ResourceCitationVia via={source.via} {onNavigate} />
+      <ResourceCitationVia {data} via={source.via} {onNavigate} />
     {/if}
   </div>
 

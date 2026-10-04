@@ -20,7 +20,7 @@ import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Match, Option } from "effect";
 import { Debounced } from "runed";
 import { useZeroQuery } from "$lib/components/zero";
-import { actorIdentity, appAvatarUrl } from "$lib/identity/actorIdentity";
+import { actorAvatarUrl, actorIdentity } from "$lib/identity/actorIdentity";
 import { toolkitLogoUrl } from "$lib/utils";
 import { categoryIncludesKind } from "./categories";
 import { compareMatches, createMatchIndex, type MatchIndex } from "./fuzzyMatch";
@@ -122,7 +122,7 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
           (app): SearchAuthor => ({
             kind: "app",
             name: app.name,
-            avatarUrl: appAvatarUrl(app.avatar, toolkitLogoUrl) ?? null,
+            avatarUrl: actorAvatarUrl(app.avatar, toolkitLogoUrl) ?? null,
           }),
         ),
         Match.when({ kind: "imported" }, (person): SearchAuthor | null => {
@@ -131,9 +131,19 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
           return {
             kind: "imported",
             name: person.name,
-            avatarUrl: appAvatarUrl(person.avatar, toolkitLogoUrl) ?? null,
+            avatarUrl: actorAvatarUrl(person.avatar, toolkitLogoUrl) ?? null,
           };
         }),
+        Match.when(
+          { kind: "external" },
+          (person): SearchAuthor => ({
+            kind: "external",
+            name: person.name,
+            avatarUrl: person.avatar.kind === "image" ? person.avatar.url : null,
+            workspaceName: person.workspaceName,
+            peerKind: person.peerKind,
+          }),
+        ),
         Match.when(
           { kind: "agent" },
           (agent): SearchAuthor => ({ kind: "agent", name: agent.name, avatarUrl: null }),

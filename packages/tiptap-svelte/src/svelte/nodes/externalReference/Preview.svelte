@@ -3,7 +3,7 @@
   import type { ConnectorReference } from "./useConnectorReference.svelte.ts";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { withoutTypographicDashes } from "@reintersect/effect/schema";
+  import { withoutTypographicDashes } from "@reintersect/effect/schema/singleLineText";
   import { Predicate } from "effect";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
   import MentionErrorCard from "#svelte/nodes/mention/cards/MentionErrorCard.svelte";

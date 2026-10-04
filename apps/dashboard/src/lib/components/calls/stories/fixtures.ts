@@ -118,6 +118,13 @@ export const GUEST_PARTICIPANT = makeParticipant({
   memberId: null,
 });
 
+export const EXTERNAL_PARTICIPANT = makeParticipant({
+  identity: "external:actor-dana",
+  name: "Dana Okafor · Rocicorp",
+  kind: "external",
+  memberId: null,
+});
+
 export const AGENT_PARTICIPANT = makeParticipant({
   identity: "agent:notetaker",
   name: "Notetaker",

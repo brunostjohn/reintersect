@@ -101,8 +101,21 @@ const longPress = (element: Element | null, whileHeld: () => void = () => undefi
   flushSync();
 };
 
+const firstTextNode = (element: Element | null | undefined) => {
+  if (!element) return null;
+
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      (node.textContent ?? "").trim().length > 0
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_SKIP,
+  });
+
+  return walker.nextNode();
+};
+
 const selectWords = (element: Element | null) => {
-  const text = element?.querySelector("p")?.firstChild;
+  const text = firstTextNode(element?.querySelector("p"));
   const range = document.createRange();
 
   if (!text) return;

@@ -30,6 +30,10 @@ export const CHANNEL_NAME_ORDER = Order.mapInput(
   (channel: Pick<CircleDraftChannel, "name">) => channel.name,
 );
 
+export const isSharedChannel = ({
+  sharedWithTeamIds,
+}: Pick<CircleDraftChannel, "sharedWithTeamIds">) => sharedWithTeamIds.length > 0;
+
 export const circleDisplayName = (group: Pick<CircleDraftGroup, "name">) =>
   group.name.trim() || m.slack_import_untitled_circle();
 

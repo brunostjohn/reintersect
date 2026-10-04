@@ -2,7 +2,7 @@ import type { ScheduleSlackImportMemoryOptions } from "#memory/scheduling";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AgentEnvironmentEncryption, S3Service, Slack } from "@reintersect/effect/services";
-import { S3TestLayer } from "@reintersect/effect/test";
+import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
@@ -43,6 +43,7 @@ const unexpected = () => Effect.dieMessage("Unexpected Slack call");
 const SlackLayer = Layer.succeed(
   Slack,
   Slack.make({
+    ...makeSlackStub(),
     authorizeUrl: () => "",
     exchangeCode: unexpected,
     revokeToken: () => Effect.void,

@@ -19,6 +19,7 @@ header is a route rather than a `headers` entry because Vercel refuses `headers`
 | `src/routes/+layout.svelte` | Global providers and shared CSS. |
 | `src/routes/(app)/+layout.svelte` | Authenticated app shell. |
 | `src/lib/components/zero` | Zero initialization, provider, query, mutation, and virtualizer bindings. |
+| `src/lib/components/TipTapContextProvider.svelte`, `src/lib/components/editor/adapters` | Installs every Tiptap adapter once for the app; `provideZeroEditorData` and `provideMediaAdapter` back the node views' [data adapters](/packages/tiptap-svelte#data-adapters) with Zero and the API. |
 | `src/lib/hooks` | Frontend hooks like prefetch, typing, unread comments, subscriptions, Tippy, desktop detection, virtualizer helpers. |
 | `src/lib/realtimeActivity` | Dashboard realtime activity connection and desired-state store. |
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
@@ -74,6 +75,10 @@ without replacing text, attachments, or selection. Sending retains the target; s
 blur do not clear it. Escape returns an empty composer to the post after editor menus have
 handled the key. The explicit clear button preserves a nonempty draft and the editor's existing
 focus state. Mobile sends dismiss the keyboard; desktop sends keep the editor focused.
+`useReplyTargetRow` (`replyTargetRow.svelte.ts`) reads the selected thread's row, its label and
+whether it is pending, failed or gone, and `restoreUnsentReply` (`unsentReply.ts`) puts a reply
+the server refused back into an empty editor, or offers a persistent toast while a new draft holds
+the editor.
 Reply actions prevent pointer-down focus transfer before opening the selected thread. This keeps
 the focused editor and mobile header layout stable until the click completes; keyboard activation
 still focuses the composer through the same reply action.
@@ -201,7 +206,9 @@ stories simulate pending and invalid-code responses without contacting the app's
 
 ## Emoji colour maps
 
-Reaction chips tint themselves from `scripts/emojiMaps.json`, which `useEmojiColour` loads lazily.
+Reaction chips tint themselves from `packages/ui/src/lib/emojiColourMaps.json`, which
+`useEmojiColour` (`@reintersect/ui/useEmojiColour`, wrapped here by `useReactionColour`) loads
+lazily, so the Connect viewer in the share app tints its chips from the same map.
 `vite.config.ts` runs `scripts/generateEmojiColourMaps.ts` when the file is missing: it draws each
 standard emoji with the bundled Apple Color Emoji font, quantizes a palette with colorthief, and
 derives the map with `emojiColourMapFromPalette` from `@reintersect/effect/emojiColours`, the same
@@ -226,6 +233,14 @@ derivation the worker runs for custom emoji. See [Effect package](/packages/effe
   `colourMap`. Each live reaction list wraps its chips in `ReactionGroupScope`, which owns one phone
   drawer for that target. Chips request the drawer on long press through context; the scope supplies
   every reaction group to its rail.
+- `teamReactionActor` (`reactions/reactionActors.ts`) maps a post or reply reaction row to the
+  person the chip counts. A row whose `actor` is an external actor (a mirrored reaction from a
+  connected workspace or a Slack channel) resolves through `actorIdentity` and carries the
+  `ExternalIdentity` as `external`: the tooltip and phone drawer (`ReactionActorList`) read
+  "Name · Workspace" (with "· Slack" for a Slack person) and `ReactionActorAvatar` draws their
+  `ActorAvatar` face, as does the text-reaction `AvatarStack`. External rows have no `userId`, so
+  they never mark a chip as yours; reacting on an emoji only external people used adds your own row
+  as usual. Several rows of one external person merge by actor id, like a member's.
 - `WorkspaceEmojiPicker` (`src/lib/components/ui/`) wraps the shared picker with the custom
   sections from `buildCustomEmojiSections`: the current circle first, then the workspace, then the
   viewer's other circles by name. Circles without emoji are left out; the workspace section always
@@ -1058,6 +1073,295 @@ App conversations live in `src/lib/components/teams/apps/`; the backend model is
   circle actions menu links to it as "Add an app stream" (`?new=1` opens the create dialog) and
   lists per-stream notification toggles in `CircleAppStreamNotificationItems`.
 
+## Connect
+
+Connected circles are described end to end in [Connect](/architecture/connect). The dashboard
+pieces live in `src/lib/components/connect/`, with copy split across
+`packages/copy/messages/en/connect-*.json` (`connect-settings`, `connect-sidebar`,
+`connect-authors`, `connect-composer`, `connect-viewer`, `connect-join`, `connect-conversion`,
+`connect-import`, `connect-calls`).
+
+- **Public route group.** `src/routes/connect/` resets the layout with `+layout@.svelte` (logo
+  header, `max-w-3xl` column) and sets `ssr = false`. It runs outside `AuthGuard`, with no Zero and
+  no sidebar, and talks to the backend's session-free groups through `APIClient` and TanStack
+  Query: `/connect/join/[token]/reintersect` (the package's `JoinPage` with `ReintersectJoin` in
+  place of the actions: the session check, "Sign in" to `/auth?connectInvite=<token>`, and the
+  circle name form that calls `AcceptConnectInvite`; it captures `connect_join_path_chosen` with
+  `path: "reintersect"` once the invite loads, and its Back link returns to the landing on the
+  share app), `/connect/join/[token]/slack` (`ChannelPicker`, `ChannelPickerDone`; its "Open the
+  invite" link also goes to the share app) and `/connect/[connectionId]/[key]/start`
+  (`ConversionStart`: it reads the circle with the package's `viewerCircleQuery` against
+  `API_URL`, and both buttons call `client.ConnectView.start` and capture
+  `connect_conversion_started` once it succeeds; "Continue with Google" then starts Google sign-in
+  directly through `startGoogleSignIn`, "Continue with email" goes to
+  `/auth?connectInvite=<token>`, see `continueConversion` in `viewer/conversionStart.ts`;
+  `viewerStartFailure` in `viewer/conversionFailure.ts` maps the start failure to `invalid`,
+  `ended`, `rate_limited` or `failed`). Its back link opens the read-only viewer in the share app
+  (`SHARE_URL`). These pages must work in a plain mobile browser opened from the Slack app. The
+  invite landing itself (`/connect/join/<token>`, and `/connect/join` for a timed-out Slack
+  install) is served by the share app, so it unfurls; see
+  [Share app: Connect invite landing](/apps/shared#connect-invite-landing). The join components
+  the dashboard renders (`JoinPage`, `JoinInvalid`, and `joinInvalidCopy`,
+  `JOIN_SLACK_TIMED_OUT_COPY` and `joinFailureCopy` from `@reintersect/connect-svelte/join`) come
+  from the package; `joinErrors.ts` only unwraps the dashboard's `EffectQueryFailure` envelope
+  (`inviteInvalidReason`, `isSlackSessionExpired`, `joinFailureLine`).
+- **Read-only viewer.** The viewer itself (circle index and conversation behind the read-only
+  link) lives in `@reintersect/connect-svelte` and is served by the share app at
+  `/connect/<connectionId>/<key>` and `.../c/<postId>`; see
+  [connect-svelte](/packages/connect-svelte). The dashboard no longer has viewer routes. It imports
+  the Connect pieces the viewer shares with it from the package's leaves: `ConnectPeerLogo`,
+  `ConnectedChip`, `CircleHeaderIdentity` (wrapped by `teams/CircleHeaderIdentity.svelte`, which
+  adds the manage link for `canManage`), `MobileCircleDescription`, `AppChip`,
+  `ExternalAuthorSubtitle`, `ExternalPersonAvatar`, `SlackGlyph`, and the `connectIdentity`,
+  `connectChip`, `metaChip` and `externalAuthor` modules. The generic pieces both render come
+  from their own packages: `OrgAvatarWrapper`, `StaggeredShow` and `PostPreviewSkeleton` from
+  `@reintersect/ui/components/*`, and `TextReactionMarker`, `textReactionMarkers` and the circle
+  `imageColumns` from `@reintersect/tiptap-svelte`.
+  `ConversionStart.stories.svelte` renders inside the package's `ViewerStoryFrame` with its
+  fixtures.
+- **Bearer secrets in telemetry.** The join and invite tokens, the read-only and avatar keys, the
+  Slack install nonce and the `install` and `connectInvite` parameters are bearer secrets.
+  `src/lib/analytics/bearerUrls.ts` owns the rule: `redactBearerText` rewrites paths to
+  `/connect/join/:token`, `/connect/invite/:token`, `/connect/view/:connectionId/:key`,
+  `/connect/avatar/:actorId/:key`, `/connect/slack/install/:nonce`, `/connect/:connectionId/:key`
+  and `.../c/:postId` (a secret segment ends at `/`, `?`, `#`, whitespace, a quote, `<`, `>` or
+  any of `()[]{},;`, so a URL embedded in a message or JSON is cut cleanly) and drops the two
+  parameters; `redactBearerValues` applies it to every string inside plain objects and arrays,
+  twelve levels deep; and `carriesBearerSecret` tells whether a URL holds one. The conversion
+  landing `/(app)/connected` carries no token, so it needs no rule. Every exit uses it:
+  - PostHog (`src/lib/posthog.ts`): `before_send` is `redactBearerSecrets`
+    (`redactBearerUrls.ts`), which redacts every property deeply plus `$set` and `$set_once`,
+    leaving only `$snapshot_data` alone. Session recording is disabled at init on a secret page and
+    stopped by `before_send` when an event fires on one. Elements that display a secret (the
+    invite URL in `ConnectDialog`, `ReadOnlyLinkSection`, `ConnectReconnectBanner`,
+    `ChannelPickerDone`) carry `ph-no-capture`.
+  - Sentry (`src/lib/sentry.ts`): `beforeSend` and `beforeSendTransaction` run
+    `redactBearerValues`, `beforeBreadcrumb` redacts the message and string data and stops Replay
+    when a navigation enters a secret page, and the `BearerRedaction` integration's `processEvent`
+    redacts again. Replay is never created for a session that starts on a secret page, and its
+    `beforeAddRecordingEvent` redacts otherwise.
+  - Vercel Analytics and Speed Insights (`src/routes/+layout.ts`) redact the URL in `beforeSend`.
+  - TanStack Query (`bearerQueries.ts`, `src/lib/backendClient.ts`): queries and mutations whose key
+    starts with `connect`, `connect-view`, `connectInvite`, `connectJoinViewer`,
+    `connectSlackChannels`, `invite`, `workspaceInvite` or `authenticatedInvite` are never written
+    to the persisted `reintersect::queryCache`. Their failures reach Sentry with only a
+    `bearerKeyRoot` tag, never the key or variables, and expected ones (`ConnectLinkInvalidError`,
+    `ConnectInviteInvalidError`, `ConnectConversionUnavailableError`,
+    `ConnectAlreadyConnectedError`, `RateLimitError`, `NotFoundError`) are not reported at all.
+- **Conversion landing.** When the workspace step creates a workspace with a pending invite, it
+  captures `onboarding_step_completed { step: "workspace" }` and `onboarding_completed` and moves
+  to `/(app)/connected`. That route has no token in its URL: it reads the pending invite from
+  sessionStorage (`pendingConnectInvite`), waits for the new workspace's peer circle through Zero
+  `connect.mine()` (`connectedLanding.ts`), clears the pending invite and replaces itself with
+  `/circles/<slug>?connected=1`, where `TeamWrapper` shows `ConnectedWelcomeBanner` once. Dismissing
+  it strips the parameter with `replaceState` and records the dismissed href, because SvelteKit's
+  `replaceState` leaves `page.url` unchanged. After 8 seconds without a circle the landing falls
+  back to `/connect/join/<token>/reintersect`, or to `/` without a pending invite. The sign-in side
+  (`src/lib/components/auth/connectInvite.ts`, `connectInviteDestination`,
+  `refreshConnectInviteClaim` before every OTP request and Google start, the Google sign-in stash)
+  is covered in [Connect: Conversion](/architecture/connect#conversion).
+- **Settings.** `/settings/circle/[slug]/connections` renders `ConnectionsPage` (peer rows, the
+  read-only link section, `ConnectDialog` with the history picker, `DisconnectDialog`, retry for
+  dead deliveries) over Zero `connect.forCircle` and `ConnectRPC` (`connectRpc.ts`). The
+  read-only link is for the Slack side only (see
+  [Connect: Read-only links](/architecture/connect#read-only-links)), so the host sees the
+  read-only link section only while the connection has a Slack peer in any status, and only the
+  Slack peer's row menu offers "Copy read-only link"; Reintersect peer rows never do, and a
+  Reintersect-only connection shows no link at all. Both load the current link through
+  `GetReadOnlyLink` (`readOnlyLinkQueryOptions` in `readOnlyLink.ts`), and rotating refreshes that
+  query. `ConnectDialog` gets only the invite from `CreateConnection`. The circle settings overview
+  shows the Connections row only while `useConnectFlag` is on.
+- **Sidebar.** `ExternalCollapsible` (`src/lib/components/ui/sidebar/teams/`) is a collapsible
+  section with the key `external`, rendered after Circles, listing the circles from
+  `connect.mine()`; `Teams.svelte` filters those circles out of Circles. Each row reuses
+  `TeamsCollapsible` with `connectPeer`: `connectIdentity`
+  (`@reintersect/connect-svelte/connectIdentity`) picks the counterpart through
+  `connectCounterpart` (`@reintersect/effect/schema/connect`), `ConnectPeerLogo` shows its workspace logo or Slack team
+  icon in the emoji slot, and the label is the counterpart's name with the local circle name after
+  it when they differ. After the name, `CircleListMarks` (`src/lib/components/connect/`) draws the
+  one set of small muted marks every circle list uses (this sidebar, Settings › Your circles and the
+  phone settings index): the connection mark from `circleConnectionMark` (the Slack glyph or
+  Reintersect mark the Connected chip shows for a live connection, `CirclePause` when paused,
+  `Unplug` for a read-only copy or an ended connection, `CircleDashed` before the first
+  connection), then the Lock on a private circle, each with its label as `title` and screen-reader
+  text. The settings lists read the connection from `connect.mine()` through `useMemberCircles`, so
+  they mark live, paused and read-only circles; any other external circle (never connected, or its
+  connection ended) carries the generic external mark (`Link2`, "External circle") from the
+  circle's `external` flag, since telling those two apart needs the sidebar row's
+  `connect.forCircle` lookup.
+- **Circle menu.** `CircleActions` (the sidebar row's right-click and ellipsis menu, and the circle
+  header's ellipsis) offers "Circle settings" to every member who can open them, and "Add
+  connection" on an external circle to a circle admin or owner while `useConnectFlag` is on and the
+  circle either has no connection yet or hosts it (`AddConnectionMenuItem`, over
+  `connect.forCircle`); a mirrored copy never offers it, and the item is hidden, never disabled.
+  The host (`TeamsCollapsible`, `CircleActionsTrigger`) mounts the same `ConnectDialog` the
+  Connections page uses on the first request, passing the hosted `connectionId` so the dialog
+  invites into it instead of creating a second connection.
+- **Square workspace logos.** `ConnectPeerLogo` (`@reintersect/connect-svelte`) draws every
+  workspace logo or Slack team icon as the workspace switcher's rounded square: the sidebar row, the
+  circle and conversation headers, `ConnectedChip`, `PeerRow`, the circle settings pages, the join
+  page, the channel picker and the viewer. It draws the same initials on the same workspace colour
+  as `OrgAvatarWrapper` (`@reintersect/ui`) as a base layer with the logo as a plain `<img alt="">`
+  on top (the tile carries the workspace name), so the share app's server HTML already shows the
+  logo and a missing one leaves the initials, never a broken-image glyph. It owns the radius: it applies `rounded-[20%]` after any caller class, and the
+  image and initials use `rounded-[inherit]`, so the corner scales with the tile (4px at 20px, 8px
+  at 40px) and callers never pass a radius of their own. People avatars stay round.
+- **Circle page.** `TeamWrapper` shows `ConnectedChip` in the header (hover card with the peers and
+  the sharing rule), `ConnectedReadOnlyBanner` on a read-only copy, and `ConnectedWelcomeBanner`
+  after conversion. The banner's line follows the ended row, the circle's own one first, then the
+  host's: `You disconnected from {workspace} on {date}.` for `disconnected_by_peer`,
+  `You chose to stay in Slack on {date}.` for `stayed_in_slack`,
+  `Nobody chose by {date}, so the conversation stayed in Slack.` for `transition_expired`,
+  `Disconnected by {workspace} on {date}.` for any other `disconnected` reason,
+  `{workspace} removed the shared circle on {date}.` when the host peer is `gone`, and
+  `Your connection with {workspace} ended on {date}.` otherwise, each followed by "This copy is
+  read-only." The circle page mounts
+  `ConnectReconnectBanner` for imported Slack Connect channels (`reconnectInvite.svelte.ts`): circle
+  owners and admins see it while the import flagged a channel of the circle, the circle hosts the
+  connection and no peer is live. Nothing stores an invite URL; the copy button mints one through `CreateInvite` on its first
+  click and keeps showing it. Dismissing hides it for that circle in local storage.
+- **Conversion transition.** After a Slack peer's people convert, their new workspace's copy of the
+  circle keeps syncing alongside the Slack channel until its peer row's `transitionEndsAt` (see
+  [Connect: Conversion](/architecture/connect#conversion)). `TeamWrapper` mounts
+  `ConversionTransitionBanner` in the banner slot above the circle banner image. It reads the
+  circle's own peer through Zero `connect.forCircle` (`transitionEndsAt` and
+  `convertedFromPeer { displayName, slackChannelName }`) and the viewer's workspace role through
+  `useOrgPermissions`, and renders only for workspace owners and admins while the copy is live and
+  the deadline is ahead (`conversionTransition.svelte.ts`, pure rules in `conversionTransition.ts`).
+  Members, the host workspace, a read-only copy and a copy with no transition see nothing. The
+  line names the channel (`#name`, or the Slack workspace when the channel name is missing) and the
+  deadline as an absolute date in the reader's locale; the deadline sentence turns foreground with
+  an amber hourglass in the last 7 days and adds the time of day in the last 24 hours, and a timer
+  moves the banner between those phases and hides it at the deadline without a reload. "Switch to
+  Reintersect" and "Stay in Slack" both open `ConversionChoiceDialog` (a `ResponsiveDialog`, so a
+  drawer on phones) with that option preselected in a two-row radio group that explains each
+  outcome and the default. Confirm calls `ConnectRPC.ChooseConversionPath({ peerId, choice })`:
+  while it runs the confirm button shows a spinner and the dialog cannot be dismissed on desktop;
+  success toasts and closes, and the banner leaves when Zero clears `transitionEndsAt`. Failures
+  stay inline in the dialog (`conversionChoiceFailureLine`: closed, not an admin, connection gone,
+  or a retry line). The RPC owns the analytics (`connect_conversion_path_chosen`); the dashboard
+  captures nothing of its own.
+- **Read-only copies.** `connectIdentity` (`@reintersect/connect-svelte/connectIdentity`) marks a `peer`-role circle
+  read-only when its own row or the host peer's row is ended (`CONNECT_ENDED_PEER_STATUSES`), the
+  same rule as the Zero guard's `isDisconnectedPeerTeam`, so a host that ended the connection
+  leaves the copy read-only too. `useCircleConnection` exposes `readOnly` and `writable`;
+  `writable` is true only once the connection query is complete and the circle is not a read-only
+  copy, so nothing flashes writable while the query loads. `circleWritable.svelte.ts` is a context:
+  `PostView`, `MessageBoardPostPreview`, `AppConversationPreview` and `MemberRecap` call
+  `provideCircleWritable(() => circleConnection.writable)` (the feed cards read the connection
+  whether or not the row is interactive; the query is the one `TeamWrapper` already holds, so the
+  view is shared), and `useCircleWritable` (true when no provider exists) hides or disables what
+  the Zero guard would refuse on a read-only copy: post and reply reactions, text reactions and the
+  selection toolbar's react and quote actions, post and reply actions, and the execute and resolve
+  dialogs. `PostPreviewDropdownActions` and `ReplyDropdownContents` gate their write items on
+  `circleConnection.writable` too. `PostReplyDock` shows `ConnectedReadOnlyBanner` in place of the
+  composer, mounts the composer only once the circle is writable, and the global post composer
+  leaves read-only copies out of its circle list (`withoutReadOnlyCopies`).
+- **Conversations.** External authors resolve through the `external` arm of
+  `src/lib/identity/actorIdentity.ts`: `externalAuthorSubtitle`
+  (`@reintersect/connect-svelte/externalAuthor`) renders `{workspace} · Slack` (or
+  the workspace alone for a Reintersect peer) under the name in `Author`, `Reply` and `Subreply`
+  through `ExternalAuthorSubtitle`. The feed card (`MessageBoardPostPreview`) shows the same
+  subtitle under the author's name and no separate origin label. A missing avatar renders
+  initials. `actorAvatarUrl(avatar, toolkitLogoUrl)` resolves app and external avatars alike, and
+  the mention cards (`PostReference`, `ConversationEventRow`) take `authorKind` instead of a boolean.
+- **Composer.** `useReplyComposerChoices` (`replyComposerChoices.svelte.ts`) owns the Connect side
+  of `CreateNewPostReply`: it reads `useCircleConnection`, asks `connectComposerReach`
+  (`connectComposer.ts`) what a reply reaches, and keeps the Internal and Reply & resolve choices.
+  The reaches:
+  - `local`: the circle is not a live connection, or the conversation was started by an app, an
+    agent or an import (the delivery policy keeps those local, matching
+    `CONNECT_LOCAL_AUTHOR_KINDS`). No toggle and no audience description. Every other
+    conversation counts as shared even before it crosses, including conversations older than the
+    connection and ones whose root author has not loaded yet, because the read-only link shows the
+    whole circle; the toggle is how a member keeps a reply out of it. While an external circle's
+    connection is still loading, `connectComposerLive` treats it as live, so the composer fails
+    closed: the toggle shows and an `@Reintersect` mention locks the reply internal until the
+    connection says otherwise.
+  - `internal`: the target is an internal reply. The toggle is locked on and the reply is sent
+    internal, matching the Zero rule that forces such replies internal.
+  - `agent`: the target is an agent reply. The toggle is locked and the reply is sent as an
+    ordinary reply, because a reply under an agent reply never crosses.
+  - `shared`: otherwise. `InternalReplyToggle` (checkbox semantics) passes `internal` to
+    `comment.create`.
+
+  `@Reintersect` only works in internal replies there. `CreateNewPostReply` reads whether the
+  draft mentions it outside a quote (`useReintersectMentioned`, the same `mentionsReintersect`
+  rule the backend trigger uses), and `connectComposerLock` turns a `shared` reach with that
+  mention into a third lock, `mention`: the toggle is locked on, the reply is sent internal, the
+  shortcut is off and the default is not reported as `internalDefault`. The lock sits on top of
+  the person's choice and never writes it, so removing the mention gives back whatever they had
+  chosen, and the local draft only ever stores that choice. Under an internal note or an agent
+  reply the mention changes nothing; those locks already keep the reply local. The global post
+  composer hides the mention instead (`ReintersectMentionItems` with `hidden` from the selected
+  circle's connection through `connectComposerLive`, so an external circle hides it while its
+  connection loads), since an opening post in a connected circle
+  always crosses; the backend refuses the trigger for both anyway (see
+  [Circle agent: Privacy](/architecture/circle-agent#privacy)). A draft that already holds the
+  mention, opened in or switched to a connected circle, keeps it: `ConnectPostMentionNotice` shows
+  a quiet line at the top of the composer hints ("Reintersect won't answer this conversation. In
+  a connected circle, it only works in internal replies.") for as long as the mention is there,
+  and never blocks posting or strips the mention. When a reply the `mention` lock held internal
+  fails on the server, `restoreUnsentReply` (`unsentReply.ts`) restores the choice behind the lock
+  (`internalBehindMention`, captured when the send starts), not the forced `internal: true`.
+
+  A `shared` thread the agent already answered starts internal: a follow-up there would cross
+  without the agent's answers, which never do. The hook reads the target thread through
+  `replies.replyById` (only for a `shared` reach) and `connectThreadAnswer` reports whether any
+  reply in it is agent-authored. That answer is decided once per target, when the thread first
+  loads (a cached agent answer counts before the query completes), and again when the target
+  changes or a send clears the draft; an agent answer arriving mid-draft does not flip the
+  toggle. `connectComposerInternal` combines it with the person's choice: switching Internal off
+  holds for that thread, switching it on carries to the next thread as before, and a Reply &
+  resolve picked first wins over the default. The default never locks the toggle; only the
+  locks above do. `useLocalEditorDraft` stores the person's choice (never the default)
+  as the draft's `internal` field and hands it back on restore, so a restored draft keeps a
+  switch-off and an untouched draft decides again.
+
+  At rest the Internal toggle shows the counterpart's square workspace tile (`ConnectPeerLogo`);
+  pressed or locked, it shows the lock icon. Its tooltip names the audience
+  (`Replies here are shared with {workspace}.`, or "Only your workspace sees this reply." while it
+  is on; in a thread the agent answered it says the agent's answers aren't shared, and why the
+  reply starts internal) next to the `Mod+Shift+L` shortcut (`INTERNAL_REPLY_HOTKEY`), which the
+  hook attaches to the editor and enables only for an unlocked `shared` reach. A locked toggle's
+  tooltip gives the reason instead and drops the shortcut ("Reintersect only works in internal
+  replies, so this one stays internal." for the `mention` lock). Internal and Reply & resolve are mutually
+  exclusive: turning one on turns the other off. Both are `composer-choice` buttons that open their
+  label with the same grid transition in `CreateNewPostReplyActions`, so one closes as the other
+  opens.
+  `useReplyResolution` (`replyResolution.svelte.ts`) runs what happens after a Reply & resolve send:
+  it starts the resolution once the server accepts the reply and owns the `UpdateDecisionDialog`
+  state. Every lock disables Reply & resolve (`aria-disabled`) with the tooltip "This reply
+  stays in your workspace, so it can't resolve the conversation."; a resolve choice made before the
+  lock comes back when it lifts. The audience sentence is not shown on screen:
+  `ConnectComposerNotice` renders it as a screen-reader-only status and points the editor's
+  `aria-describedby` at it. It reads `Replies here are shared with {workspace}.`, "Only your
+  workspace sees this reply." while Internal is on or under an internal note, "Replies to
+  Reintersect aren't shared." under an agent reply, and "This reply mentions Reintersect, so only
+  your workspace sees it." under the `mention` lock. In a thread the agent answered it carries the
+  same agent-thread sentences as the tooltip, with the agent noun from `useAgentNoun`.
+
+  Internal replies are cut out of the shared thread: the row drops the thread card's `bg-muted/50`
+  fill and sits on `bg-background` inside the card's frame (`INTERNAL_REPLY_SURFACE_CLASS`). It
+  takes the card's top corners, and its bottom corners only while it is the card's last element, so
+  the typing footer under a thread's last reply meets it square. Its author row carries the
+  `InternalReplyMarker` chip ("Internal"). `ReplyMeta` orders every reply's
+  metadata row the same way: name, qualifier chips (APP or agent, external workspace, Internal) in one
+  shared chip style, timestamp, edited, then the unread `NewReplyChip`. Reactions from a connected
+  workspace or a Slack channel are ordinary reaction rows authored by external actors, so they show
+  in the normal reaction chips (see the `ReactionChip` notes above); there is no separate Slack
+  reactions line. `AgentMemoryScopeNote` in `AgentRunsBlock` says the agent answered
+  with the circle's memory only.
+- **Stories.** Every Connect component ships a story; `.storybook/portableStories.connect.test.ts`
+  renders the connections page, sidebar section, channel picker, composer actions and welcome
+  banner as portable stories. The join page and invalid-invite stories live in the package
+  (`Connect/Join/*`).
+- **Analytics.** `connect_invite_link_copied`, `connect_join_opened` (the channel picker),
+  `connect_join_path_chosen` (the Reintersect path; the backend captures the Slack path),
+  `connect_conversion_started` and `empty_state_shown { kind: "connections" }` are registered in
+  `src/lib/analytics/types.ts`. The invite path through onboarding completes the funnel with the
+  existing `onboarding_step_completed` and `onboarding_completed` events.
+
 ## Search palette
 
 `CommandPalette` (`$lib/components/palette`) is mounted once in the `(app)` layout next to the
@@ -1271,7 +1575,7 @@ confirmed:
 | `proposalFailed` | The proposal track is `failed` | Try again, or Start over once the retries are used up |
 | `reviewing` | The proposal settled and the import has channels | The workbench, editable |
 | `empty` | The import has no channels | A note, with Create |
-| `creating`, `creationFailed` | Past the step, with the circles track queued or running, or failed | A status line, or Try again |
+| `creating`, `creationFailed` | Past the step, with the circles track queued or running, or failed | A status line, or `CirclesCreationFailed.svelte` with Try again |
 | `created` | Past the step, with the circles created | The workbench, read only |
 
 `snapshotLines(progress)` lists the progress lines: channels, people, activity, and circles. The
@@ -1418,7 +1722,12 @@ runs a draft edit, announces it in a polite live region, and shows the undo toas
   place.
 - **Rows.** `VirtualRows.svelte` renders every channel list through `RunesVirtualizer` from
   `@reintersect/zero-virtual-list`, with fixed row heights from `workbenchView.ts`. A row shows its
-  evidence when it is flagged or left in Slack, and on hover or focus otherwise.
+  evidence when it is flagged or left in Slack, and on hover or focus otherwise. While the
+  `connect` flag is on (`SlackStep` reads it and passes `connectNotes` down through `CirclesPanel`),
+  a shared channel (non-empty `sharedWithTeamIds`) that will not connect shows a pinned note in
+  place of its evidence: it shares a circle with other channels or folds, sits in an existing
+  circle such as General, is folded, or stays in Slack (`connectNote.ts`, copy from
+  `partners/partnerCopy.ts`). The draft carries no Connect choice; the Partners step owns it.
 - **Moving.** `CircleCommand.svelte` is the one searchable circle list behind "Move to…", "Into…",
   and "Merge into…": a combobox named after the request ("Move #design to…") over the targets
   `pickerModel.ts` allows. When the request has fits, `suggestedTargets` puts up to three circles
@@ -1527,6 +1836,57 @@ error. The direct buttons still go through `pickCircle`, which expects the popov
 phone test runs the same fixture at 390 by 844 through its `reviewViewport` option and checks, with
 `scrollToEndWithPage`, that the nearest scroller above the channel list is the page's own.
 
+## Slack import partners and invites
+
+The Partners step (`$lib/components/slackImport/partners/`) sits between Circles and People. The
+server side is described in
+[Reconnecting imported Slack Connect channels](/architecture/connect#reconnecting-imported-slack-connect-channels).
+
+- **Routing.** `SLACK_WIZARD_STEPS` includes `partners`. `nextStep(step, partners)` and
+  `previousStep(step, partners)` (`wizardSteps.ts`) skip it unless `partners` is true. `SlackStep`
+  sets it from `offersPartners(row)` while the `connect` flag is on, and otherwise only while
+  `wizardStep` is `partners`. The step shares the Circles segment of the progress bar
+  (`wizardSegment`, `segmentPosition`), so the bar keeps six segments for every import.
+- **The list.** `partnerChannels(row)` (`partnerChannels.ts`) turns every shared channel into a
+  `PartnerChannel`: the partner from `sharedTeams` (the first shared team, a count of the others,
+  "Another company" when Slack gave no name), the circle it lands in, and an availability.
+  `offered` means alone in a confirmed new circle (no other channel, no fold, a `createSlug`);
+  `shares`, `folded`, and `left` explain why it will not connect. Offered channels come first.
+  `PartnerChannelRow.svelte` shows the square `PartnerLogo.svelte` (`ConnectPeerLogo`, or a muted
+  building tile for an unknown company), the partner, `#channel → circle`, and one switch, on by
+  default; the other rows show the switch off and disabled with the one-line note.
+- **Continue.** `PartnersPanel.svelte` calls `ConfirmSlackImportPartners` with the switched-on
+  offered channels (`connectChannelIds`) through an inline mutation. While a chosen channel's
+  circle has no `teamId` (`circlesReady`), the panel shows "Creating your circles…"; Continue then
+  queues the call and sends it once the ids land, and the mutation also retries
+  `SlackImportStateError { expected: "circlesCreated" }` on a bounded, jittered schedule. When the
+  `connect` flag is off, the panel confirms with no channels as soon as it mounts, shows only a
+  quiet "Saving…" line, and `SlackStep` hides the step's title, so nothing about Connect flashes.
+  The backend moves `wizardStep` on, and the usual `wizardStep` watch navigates.
+- **Creation failed.** `partnersView` (`partnersView.ts`) picks what the panel shows: loading, the
+  creation failure, the quiet pass-through, the empty note, the switches, or the saved choices.
+  When circle creation fails while the import is on this step, `resumeStep` keeps the wizard on
+  Partners instead of sending it back to Circles, and the panel shows the list locked above
+  `CirclesCreationFailed.svelte`, the same failure line, hint, and Try again (or Start over when
+  Slack must be reconnected) that the Circles step shows. A queued Continue survives the retry and
+  is sent once the circles exist.
+- **Announce.** `AnnouncePanel.svelte` lists the offered channels that stayed connected in
+  `PartnerInvites.svelte` (`partnerInvites.ts`): a tick per channel (ticked by default), "Invite
+  posted" for a channel with `connectInvitePostedAt`, and one preview of
+  `connect_import_partner_invite_message` with the workspace name and an "invite link" placeholder
+  drawn as a link (`previewParts`). Shared channels are left out of the announcement's channel
+  picker. The panel sends the ticked ids as `partnerChannelIds`. The backend moves the step on once
+  anything posts, so `SlackImportActions` toasts each failed partner invite
+  (`strandedInviteFailures`) where the toast outlives the step; when nothing posted, the panel
+  lists every failure inline instead.
+
+The step views capture `slack_import_step_viewed` with `step: "partners"`. The backend owns the
+Connect outcomes, so the dashboard adds no event of its own. Stories:
+`PartnersPanel.stories.svelte`, `PartnerChannelRow.stories.svelte`, `PartnerLogo.stories.svelte`,
+`PartnerInvites.stories.svelte`, the partner states in `AnnouncePanel.stories.svelte`, and the
+shared-channel notes in `CirclesWorkbench.stories.svelte`. The fake backend's Acme workspace has
+two shared channels, so the Slack import playthrough passes through the step.
+
 ## Conversation nudges
 
 `$lib/components/teams/postView/nudges` holds two quiet one-line prompts inside the post view, each
@@ -1616,9 +1976,10 @@ own copy file.
 [External references](/architecture/external-references) holds the whole path this adapter sits in.
 `$lib/externalReferences/useExternalReferences.ts` provides the editor's one
 `ExternalReferenceAdapter` from `TipTapContextProvider`. The chips and cards read their
-`ConnectorResource` rows from Zero themselves, so the adapter owns only the miss path, the viewer
-refresh, the Linear issue search, the GitHub search, the settings destinations and the insertion
-event.
+`ConnectorResource` rows through the reference data adapter, which `provideZeroReferenceData`
+(`src/lib/components/editor/adapters/referenceData.ts`) backs with Zero, so this adapter owns only
+the miss path, the viewer refresh, the Linear issue search, the GitHub search, the settings
+destinations and the insertion event.
 
 `resolve(target)` calls `ResolveExternalReference` through `IntegrationsRPCClient`, which persists
 the record before answering; the answer reaches the editor through Zero. It runs through
@@ -2368,7 +2729,7 @@ Current event groups:
 | Billing warnings | `past_due_banner_shown` | Past-due banner renders in the sidebar. |
 | Errors | `error_boundary_shown` | The app `ErrorBoundary` mounts; it also reports the error to Sentry with `errorBoundary` context. |
 
-Use `$set_once` to set first-seen person properties without overwriting them on later events. See [Observability](/operations/observability) for PostHog proxy and Sentry tunnel details.
+Use `$set_once` to set first-seen person properties without overwriting them on later events. See [Observability](/operations/observability) for PostHog proxy and Sentry tunnel details. `src/lib/posthog.ts` passes `redactBearerSecrets` as `before_send`, which strips the Connect bearer tokens from every captured URL (see [Connect](#connect)).
 
 ## Calls
 
@@ -2376,7 +2737,7 @@ Video calls hang off a conversation. The UI lives in `src/lib/components/calls`;
 
 | Route | Who | Shell |
 | --- | --- | --- |
-| `/circles/[slug]/conversation/[id]/call/[callId]` | Members | Inside `(app)`: sidebar and `AuthGuard`, main padding and the mobile topbar hidden through `appShell.setShouldPadMainForTopbar(false)` and `appShell.setHideMobileTopbar(true)` |
+| `/circles/[slug]/conversation/[id]/call/[callId]` | Members, and members of a connected workspace joining a mirror (see [Calls in connected circles](#calls-in-connected-circles)) | Inside `(app)`: sidebar and `AuthGuard`, main padding and the mobile topbar hidden through `appShell.setShouldPadMainForTopbar(false)` and `appShell.setHideMobileTopbar(true)` |
 | `/call/[token]?invite=` | Guests (share link or email invite) | `+layout@.svelte` resets to the root layout: no `AuthGuard`, no Zero, dark chassis |
 | `/circles/[slug]/conversation/[id]/call/[callId]/summary?source=&segment=&item=&pane=` | Members | Inside `(app)` with the normal shell; `MemberRecap` reads the summary, transcript and chat through Zero |
 
@@ -2421,7 +2782,8 @@ opens straight into the panel at its line, and `?item=<target>` (a summary quote
 when `?source=` is one of `card`, `timeline`, `notification`, `citation` or `search`. The timeline's "Call
 ended" row links there with `source=timeline`.
 
-`room/callApi.ts` is the HTTP client. `createMemberCallApi({ callId })` runs the `Calls` group through `APIClient`; `createGuestCallApi({ shareToken, inviteToken })` runs the `CallGuest` group over its own fetch client and sends the guest credential as `Authorization: Bearer <participantId>.<secret>`. Both reject with `CallApiError`, whose `failure` is a closed union (`notJoinable` with the backend reason, `anotherCallLive` with the live call id, `transcriptNotReady`, `notRetryable`, `linkInvalid`, `nameInvalid`, `unauthorized`, `unavailable`). The conversation page provides the Calls block seams (`provideCallSeams`) from the member client: processing retry and ending a call.
+`room/callApi.ts` is the HTTP client; `room/callApiCodec.ts` holds `CallApiError`, the chat
+codecs and the `withMember` runner that it shares with `room/connectedCallApi.ts`. `createMemberCallApi({ callId })` runs the `Calls` group through `APIClient`; `createGuestCallApi({ shareToken, inviteToken })` runs the `CallGuest` group over its own fetch client and sends the guest credential as `Authorization: Bearer <participantId>.<secret>`. Both reject with `CallApiError`, whose `failure` is a closed union (`notJoinable` with the backend reason, `anotherCallLive` with the live call id, `transcriptNotReady`, `notRetryable`, `linkInvalid`, `nameInvalid`, `unauthorized`, `unavailable`). The conversation page provides the Calls block seams (`provideCallSeams`) from the member client: processing retry and ending a call.
 
 The Calls block card on the conversation is a preview, not the summary itself. Once the summary is
 ready the card shows the headline, up to three lines of the overview, the counts line ("2 agreed ·
@@ -2460,8 +2822,11 @@ a call is named, `callTitle(call, conversationTitle)` puts the call's own title 
 `callSubtitle` returns the conversation title as a subtitle only when the call has its own title.
 
 Home (`/`) mounts `calls/home/UpcomingCalls.svelte` above the setup checklist and notifications. It
-reads `queries.calls.upcomingForMember` behind the `calls` flag and renders nothing when there is no
-call: live calls first ("Live now · 3 in it" and an outline Join), then scheduled calls in the next
+reads `queries.calls.upcomingForMember` and `queries.calls.upcomingMirrorsForMember` behind the
+`calls` flag, leaves out calls in read-only copies (`withoutReadOnlyCopies`) and detached mirrors
+(`withoutDetachedMirrors` over `connect.mine()`), merges both with `orderUpcoming`
+(`home/upcomingCalls.ts`), and gives a mirror's row (`UpcomingCallRow`) the hosting workspace as an
+`ExternalAuthorSubtitle` chip. It renders nothing when there is no call: live calls first ("Live now · 3 in it" and an outline Join), then scheduled calls in the next
 seven days by start time, with Join from 15 minutes before. The calls sit in one bordered list with
 a hairline between rows, two short lines each: the title, then the when, the circle and the
 conversation. The when never clips; only the circle and conversation part truncates. Each row is one
@@ -2475,7 +2840,12 @@ transition, invisible while closed); from 32rem every call shows and the toggle 
 The circle page calls `provideCircleCalls` (`calls/circleCalls.svelte.ts`), one
 `queries.calls.forTeam` read behind the `calls` flag. Each conversation preview shows
 `LiveCallPill` ("Live call · 3" while people are in) and `CallsCountChip`, a phone icon with the
-number of calls the Calls block would list (`deriveCallCardState` is not `hidden`).
+number of calls the Calls block would list (`deriveCallCardState` is not `hidden`). Both read
+`useCircleCalls()`. When the circle's connection has another Reintersect peer (`mirrorTeamId`),
+`CircleCalls` also reads `calls.mirrorsForTeam` and groups those mirrors by conversation with the
+native calls, so a call held in another workspace lights the pill and counts too. The circle list
+reads one `forTeam` and one `mirrorsForTeam` query, never one per row, and a conversation's own
+live call wins over a mirrored one.
 
 `callSession.svelte.ts` owns one visit to a call for either kind of participant: the `PreviewMedia` camera preview (initial devices come from the last join, saved in `localStorage` under `reintersect.call.media`), the `CallRoom` built with `createLiveKitRoom`, panel state, device-error and token-disconnect toasts, and the room-level analytics. Its phase machine:
 
@@ -2497,7 +2867,7 @@ The doorway (`preview/Doorway.svelte`) is a three-row grid: the header, the room
 
 | Event | Fires |
 | --- | --- |
-| `call_join_requested` | A member presses Join, or arrives with the preview skipped (`preview_skipped`, `mic_enabled`, `camera_enabled`, `mode`, `source`); a guest's join carries `call_id` but no `post_id` or `target_circle_id`, since the join link never tells a guest the conversation or the circle |
+| `call_join_requested` | A member presses Join, or arrives with the preview skipped (`preview_skipped`, `mic_enabled`, `camera_enabled`, `mode`, `source`, which is `connected_card` with `participant_kind: "external"` for a mirror's card); a guest's join carries `call_id` but no `post_id` or `target_circle_id`, since the join link never tells a guest the conversation or the circle |
 | `call_join_failed` | The join request fails in transport (`network`) or LiveKit refuses the connect (`token`, `connect`) |
 | `call_left` | A joined participant leaves or is dropped (`duration_seconds`, `left_via`) |
 | `call_screen_share_toggled`, `call_panel_opened` | Screen share or the side panel changes, with `via` distinguishing the control bar from shortcuts; `call_panel_opened.tab` is `chat`, `context` or `people` |
@@ -2523,6 +2893,65 @@ The doorway (`preview/Doorway.svelte`) is a three-row grid: the header, the room
 | `call_record_opened` | The On the record card opens, from `callSession.trackRecordOpened` (`via`: `key` for `Q`, `menu` for the phone More sheet); the post itself is the server's `call_quote_posted` |
 | `post_execute_submitted` | A member taps Do it and the server accepts the Execute run (`source` `call_request` on an echo or `call_item` on a This call row, `call_id`, `skipped_dialog: true`); a refused tap captures nothing, and the run start is the server's `agent_execute_started` |
 
+### Calls in connected circles
+
+A call another workspace started in a connected circle reaches this workspace as a
+`ConnectCallMirror` (see
+[Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles)). The
+dashboard reads mirrors through Zero and joins them through the connected endpoints; it never reads
+the origin call, its participants, chat or transcript. Mirror copy is in
+`packages/copy/messages/en/connect-calls.json` (`connect_calls_*`).
+
+- **Calls block.** `PostCallsState` reads `calls.mirrorsForPost` beside `calls.forPost`, and
+  `callsBlockCards` (`block/blockCards.ts`) merges calls and mirrors newest first, each with its
+  `deriveCallCardState`. A mirror renders `block/ConnectedCallCard.svelte` through the shared
+  `CallCardRow`: the hosting workspace as an `ExternalAuthorSubtitle` qualifier (labelled
+  `Call hosted by {workspace}`), present faces and answer groups from the mirror's `people`
+  (`callMirror.ts` decodes them, and `mirrorPersonName` gives `Name · Workspace` for an external
+  person), the summary preview once ready, and "No longer shared" without Join while
+  `mirrorDetached` holds (the copy is read-only, or the origin peer is no longer `active` or
+  `paused`, read from `connect.forCircle`). Its Join goes through `CallIntentState` with
+  `source: "connected_card"`. `CallIntentState` joins the live call, else a live mirror, else a
+  joinable scheduled call, and "Start a call" on a conversation with a live mirror joins the
+  mirror.
+- **Call route.** `/circles/[slug]/conversation/[id]/call/[callId]` falls back to
+  `calls.mirrorById` when `calls.byId` finds nothing and renders `route/ConnectedCallView.svelte`:
+  the same `CallRouteController`, doorway, `JoinTransition` and `CallStage`, with
+  `createConnectedCallApi({ mirrorId })` (`room/connectedCallApi.ts`: join, connected, end, chat
+  send, reactions and history over the connected endpoints; it has no `loadLive` or `nudge`, so
+  the room loads no live state and offers no nudge), `participantKind: "external"`,
+  `viewer="external"` and the host's call id (`originCallId`) as `callId` for analytics. Both route
+  views wrap the stage in `route/CallRouteShell.svelte`, which owns the leave guard
+  (`beforeNavigate` → `LeaveCallDialog`, `beforeunload`, `pagehide`) and destroys the controller on
+  unmount; `ConnectedCallView.stories.svelte` covers the detached doorway, a read-only circle and an
+  ended call. That viewer kind gets no step out,
+  Context tab or Do it lines, and a chat composer without mentions; `provideGuestRichContent`
+  supplies custom emoji from the messages' legends, as for guests. A join refused with
+  `ConnectCircleReadOnlyError` fails as `readOnly`, and a detached mirror's doorway says "This call
+  isn't shared with this circle anymore." without Join. Doorway faces come from the mirror's people
+  (`toMirrorDoorwayPerson` in `calls/callMirror.ts`), keyed by the origin participant's LiveKit
+  `identity`, so they fly to the matching stage tiles; a person with a `null` identity falls back
+  to the participant key. The `people` decoder is checked against the writer's
+  `ConnectCallMirrorPerson` (`@reintersect/database/browser`) at compile time, and a mirrored
+  recap reads each person's side of the host's call from that identity (`member:` is the host's
+  member), never from the summary handle's letter. A palette hit for a mirror (`mirrored` on `CallSearchResult`, from the
+  `callmirror_` document id) opens the conversation at `?call=<mirrorId>` instead of the recap.
+- **Names.** People in the room are named from the viewer's side (`perspectiveName` in
+  `room/participantView.ts`): on the origin, a person from another workspace reads
+  `Name · Workspace` from their LiveKit `workspace` attribute; in a mirror, the origin's members
+  read `Name · Workspace` with the origin's name (`memberWorkspace`), and people from the viewer's
+  own workspace (`homeWorkspace`) read plainly. Timeline call events on a mirrored conversation read
+  their `callMirror` and `actor` legs (`timeline/CallEvent.svelte`).
+- **Summary route.** `/circles/[slug]/conversation/[id]/call/[callId]/summary` renders
+  `recap/ConnectedRecap.svelte` for a mirror: the package's `RecapDocument`, summary only, built by
+  `recapFromMirror` (`recap/recapFromMirror.ts`: people on the origin's side as members, everyone
+  else as guests, the viewer's own row marked), no transcript or chat panel, and a footer line,
+  `{workspace} hosted this call. The transcript and chat stay with them.` A call, call chat or call
+  summary quote whose source names a mirror resolves through `calls.mirrorReference`
+  (`useCallOrMirrorReference` in `editor/adapters/callReference.ts`) and links to this route.
+- **Notifications.** `connect-call-started` and `connect-call-summary-ready` take the call and
+  summary glyphs in `NotificationItem` and open the conversation at `?call=<mirrorId>`.
+
 ### The room hears
 
 While a call is live the worker's listener joins the room and transcribes it
@@ -2535,9 +2964,9 @@ While a call is live the worker's listener joins the room and transcribes it
   final under the same id, ordered by `startMs` then `seq`, two minutes and at most 200 lines), the
   echoes (newest first, deduplicated by id) and the listener state (`listening`, `paused`, `down`,
   or `null` before any signal). `CallRoom` exposes them as `transcript`, `echoes` and `listener`,
-  and `connect()` calls `loadLive()`, which for members reads `GET /calls/:callId/live` through
+  and `connect()` calls the optional `loadLive()`, which for members reads `GET /calls/:callId/live` through
   `createMemberCallApi(...).live()` and merges it without overwriting a state the room already sent;
-  the guest client resolves `null`. Transcript and echoes survive a reconnect. LiveKit participants
+  the guest and connected clients have none. Transcript and echoes survive a reconnect. LiveKit participants
   of the agent kind (the listener) are dropped from tiles and People by `isPersonParticipant`
   (`room/participantView.ts`).
 - **Flag.** `hooks/useCallsLiveFeature.svelte.ts` reads the PostHog flag `callsLive` (true in
@@ -2891,7 +3320,11 @@ The architecture is on
   `recapCopy` to its scroller with `callChatCopyOptions` (`panel/callChatCopy.ts`, settled messages
   only), and each settled message carries `data-recap-message` and an anchored body, so copying
   words from one message writes a `callMessage` quote root that pastes as a quote in the
-  conversation. Guests copy plain text. `room/callChat.ts` keys each reaction by emoji alone. Pending and failed messages take
+  conversation. Guests copy plain text. `room/callChat.ts` keys each reaction by emoji alone, and
+  each author by member id for members and by call participant id for everyone else
+  (`sameAuthor`), which drives message grouping and optimistic echo removal. A sender's optimistic
+  author carries the participant id the join grant named (`CallConnectOptions.participantId`), so
+  two people from connected workspaces with the same name stay apart. Pending and failed messages take
   no reactions. On phones the whole-message picker opens when a 450 ms press is released with no
   text selected inside the message.
 - **Recap chat quotes.** The member recap renders chat through the package's `RecapChatRow` with

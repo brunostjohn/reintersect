@@ -50,7 +50,7 @@ export interface ListenerState {
   readonly deepgramDropReported: boolean;
 }
 
-export type RoomParticipantKind = "member" | "guest";
+export type RoomParticipantKind = "member" | "guest" | "external";
 
 export interface RoomIdentity {
   readonly identity: string;

@@ -1,7 +1,0 @@
-*.js.map
-src
-.infisical.json
-build.ts
-turbo.json
-Dockerfile
-.turbo

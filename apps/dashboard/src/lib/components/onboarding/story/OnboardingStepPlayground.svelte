@@ -17,21 +17,28 @@
   interface Props {
     world: FlowWorld;
     screen: OnboardingScreen;
+    connectInvite?: boolean;
   }
 
-  const { world, screen }: Props = $props();
+  const { world, screen, connectInvite = false }: Props = $props();
 
   const flow = useOnboardingFlow();
 </script>
 
 {#if screen === "you"}
-  <OnboardingShell title={m.onboarding_you_title()} description={m.onboarding_you_description()}>
+  <OnboardingShell
+    title={m.onboarding_you_title()}
+    description={m.onboarding_you_description()}
+    finalStep={connectInvite ? "workspace" : undefined}
+    finalNextLabel={connectInvite ? m.onboarding_step_label_connected_circle() : undefined}
+  >
     <YouForm class="w-full bg-background" />
   </OnboardingShell>
 {:else if screen === "workspace"}
   <OnboardingShell
     title={m.onboarding_workspace_title()}
     description={m.onboarding_workspace_description()}
+    finalNextLabel={connectInvite ? m.onboarding_step_label_connected_circle() : undefined}
   >
     <OrganisationForm hideHeader onCreated={() => flow.continue()} />
   </OnboardingShell>

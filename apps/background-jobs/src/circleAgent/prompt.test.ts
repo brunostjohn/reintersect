@@ -30,6 +30,7 @@ const toolConversation = {
     record: Effect.runSync(Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD)),
     sensitiveValues: [],
     codingEnabled: false,
+    connectedCircle: false,
     repositories: [],
   },
 };

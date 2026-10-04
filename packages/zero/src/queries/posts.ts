@@ -91,6 +91,7 @@ export const postQueries = {
             )
             .one(),
         )
+        .related("connectReplica")
         .one(),
   ),
   replyHint: defineQuery(

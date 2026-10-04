@@ -168,6 +168,20 @@ const GUEST_SEGMENT: LiveTranscriptSegment = {
   text: "We sent the SOC 2 Type II report on Friday.",
 };
 
+const EXTERNAL_SEGMENT: LiveTranscriptSegment = {
+  ...GUEST_SEGMENT,
+  participantIdentity: "external:actor_dana",
+  participantId: "participant_dana",
+  name: "Dana Lee",
+};
+
+const AGENT_SEGMENT: LiveTranscriptSegment = {
+  ...GUEST_SEGMENT,
+  participantIdentity: "agent:agent_circle",
+  participantId: "participant_agent",
+  name: "Reintersect",
+};
+
 const eventFor = (segment: LiveTranscriptSegment) =>
   ({
     callId: "call_live_1",
@@ -196,23 +210,55 @@ const readsFor = (asked: Array<OpenCommitmentsForOptions>): EchoGateReads => ({
   pastCallMinutes: () => Effect.dieMessage("unused"),
 });
 
-interface GuestReadsLog {
+interface CounterpartReadsLog {
   readonly promiseReads: Array<unknown>;
+  readonly registryReads?: Array<unknown>;
 }
 
-const guestPrisma = (log: GuestReadsLog) =>
+const GUEST_SPEAKER = {
+  kind: "guest",
+  guestName: "Alex Chen",
+  guestEmail: null,
+  invite: { email: "alex@northwind.com" },
+  actor: null,
+};
+
+const EXTERNAL_SPEAKER = {
+  kind: "external",
+  guestName: "Dana Lee",
+  guestEmail: null,
+  invite: null,
+  actor: {
+    id: "actor_dana",
+    displayName: "Dana Lee",
+    externalWorkspaceName: "Rocicorp",
+    externalUserId: "mem_dana",
+    private: null,
+    sourcePeer: { kind: "reintersect" },
+  },
+};
+
+const DANA_MEMBER = { id: "mem_dana", user: { email: "Dana@Rocicorp.com" } };
+
+const counterpartPrisma = (
+  log: CounterpartReadsLog,
+  speaker: object = GUEST_SPEAKER,
+  members: ReadonlyArray<typeof DANA_MEMBER> = [],
+) =>
   Layer.succeed(PrismaService, {
     callParticipant: {
-      findUnique: () =>
-        Effect.succeed({
-          kind: "guest",
-          guestName: "Alex Chen",
-          guestEmail: null,
-          invite: { email: "alex@northwind.com" },
-        }),
+      findUnique: () => Effect.succeed(speaker),
+    },
+    member: {
+      findMany: () => Effect.succeed(members),
     },
     callCounterpart: {
-      findMany: () => Effect.succeed([{ normalizedName: "northwind" }]),
+      findMany: (args: unknown) =>
+        Effect.sync(() => {
+          log.registryReads?.push(args);
+
+          return [{ normalizedName: "northwind" }];
+        }),
     },
     agentMemory: {
       findMany: (args: unknown) =>
@@ -229,7 +275,7 @@ describe("findKept", () => {
     Effect.gen(function* () {
       const asked: Array<OpenCommitmentsForOptions> = [];
       const heard = yield* findKept({ event: eventFor(SEGMENT), reads: readsFor(asked) }).pipe(
-        Effect.provide(guestPrisma({ promiseReads: [] })),
+        Effect.provide(counterpartPrisma({ promiseReads: [] })),
       );
 
       expect(heard).toStrictEqual(
@@ -248,14 +294,29 @@ describe("findKept", () => {
       const promised = yield* findKept({
         event: eventFor({ ...SEGMENT, text: "I'll send the vendor contract to legal." }),
         reads: readsFor(asked),
-      }).pipe(Effect.provide(guestPrisma(log)));
+      }).pipe(Effect.provide(counterpartPrisma(log)));
       const guestPromised = yield* findKept({
         event: eventFor({ ...GUEST_SEGMENT, text: "We'll send the SOC 2 report." }),
         reads: readsFor(asked),
-      }).pipe(Effect.provide(guestPrisma(log)));
+      }).pipe(Effect.provide(counterpartPrisma(log)));
 
       expect(promised).toStrictEqual(Option.none());
       expect(guestPromised).toStrictEqual(Option.none());
+      expect(asked).toStrictEqual([]);
+      expect(log.promiseReads).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("never reads promises for the circle agent speaking", () =>
+    Effect.gen(function* () {
+      const asked: Array<OpenCommitmentsForOptions> = [];
+      const log = { promiseReads: [] };
+      const heard = yield* findKept({
+        event: eventFor(AGENT_SEGMENT),
+        reads: readsFor(asked),
+      }).pipe(Effect.provide(counterpartPrisma(log)));
+
+      expect(heard).toStrictEqual(Option.none());
       expect(asked).toStrictEqual([]);
       expect(log.promiseReads).toStrictEqual([]);
     }),
@@ -268,7 +329,7 @@ describe("findKept", () => {
       const heard = yield* findKept({
         event: eventFor(GUEST_SEGMENT),
         reads: readsFor(asked),
-      }).pipe(Effect.provide(guestPrisma(log)));
+      }).pipe(Effect.provide(counterpartPrisma(log)));
 
       expect(heard).toStrictEqual(
         Option.some({ commitment: THEIR_PROMISE, speakerMemberId: null }),
@@ -282,6 +343,71 @@ describe("findKept", () => {
             keptAt: null,
             entities: { some: { normalizedName: { in: ["northwind", "alex chen"] } } },
             provenance: { none: { callId: "call_live_1" } },
+          }),
+        }),
+      ]);
+    }),
+  );
+
+  it.effect("hears a connected workspace's person keep their open promise in this circle", () =>
+    Effect.gen(function* () {
+      const asked: Array<OpenCommitmentsForOptions> = [];
+      const log = { promiseReads: [] as Array<unknown>, registryReads: [] as Array<unknown> };
+      const heard = yield* findKept({
+        event: eventFor(EXTERNAL_SEGMENT),
+        reads: readsFor(asked),
+      }).pipe(Effect.provide(counterpartPrisma(log, EXTERNAL_SPEAKER)));
+
+      expect(heard).toStrictEqual(
+        Option.some({ commitment: THEIR_PROMISE, speakerMemberId: null }),
+      );
+      expect(asked).toStrictEqual([]);
+      expect(log.registryReads).toStrictEqual([]);
+      expect(log.promiseReads).toStrictEqual([
+        expect.objectContaining({
+          where: expect.objectContaining({
+            organizationId: "org_1",
+            scopeKind: "circle",
+            teamId: "team_1",
+            tag: "counterpart_promise",
+            keptAt: null,
+            entities: { some: { normalizedName: { in: ["rocicorp", "dana lee"] } } },
+            provenance: { none: { callId: "call_live_1" } },
+          }),
+        }),
+      ]);
+    }),
+  );
+
+  it.effect("finds a connected workspace's person's company by their own email", () =>
+    Effect.gen(function* () {
+      const log = { promiseReads: [] as Array<unknown>, registryReads: [] as Array<unknown> };
+      const heard = yield* findKept({
+        event: eventFor(EXTERNAL_SEGMENT),
+        reads: readsFor([]),
+      }).pipe(Effect.provide(counterpartPrisma(log, EXTERNAL_SPEAKER, [DANA_MEMBER])));
+
+      expect(heard).toStrictEqual(
+        Option.some({ commitment: THEIR_PROMISE, speakerMemberId: null }),
+      );
+      expect(log.registryReads).toStrictEqual([
+        {
+          where: {
+            teamId: "team_1",
+            OR: [
+              { contacts: { some: { email: "dana@rocicorp.com" } } },
+              { domain: "rocicorp.com" },
+            ],
+          },
+          select: { normalizedName: true },
+        },
+      ]);
+      expect(log.promiseReads).toStrictEqual([
+        expect.objectContaining({
+          where: expect.objectContaining({
+            entities: {
+              some: { normalizedName: { in: ["northwind", "rocicorp", "dana lee"] } },
+            },
           }),
         }),
       ]);

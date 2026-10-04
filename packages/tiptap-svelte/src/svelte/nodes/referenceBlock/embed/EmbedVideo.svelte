@@ -4,19 +4,23 @@
   import type { Snippet } from "svelte";
   import type { EmbedMenu, EmbedVideoPhase, VideoEmbedTarget } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { embedPlayerUrl, isIframeEmbed } from "@reintersect/effect/schema/embeds";
-  import { cn } from "@reintersect/ui";
+  import {
+    EMBED_PROVIDER_NAMES,
+    embedPlayerUrl,
+    isIframeEmbed,
+  } from "@reintersect/effect/schema/embeds";
+  import { cn } from "@reintersect/ui/utils";
   import { FLOATING_SURFACE_CLASS } from "@reintersect/ui/video-player";
   import { Option } from "effect";
   import { useExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
+  import { useReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import ReferenceBlockFrame from "#svelte/nodes/referenceBlock/ReferenceBlockFrame.svelte";
   import EmbedFallback from "./EmbedFallback.svelte";
   import EmbedIframe from "./EmbedIframe.svelte";
   import EmbedScreenStudioPlayer from "./EmbedScreenStudioPlayer.svelte";
   import EmbedVideoPoster from "./EmbedVideoPoster.svelte";
   import { EMBED_PORTRAIT_MAX_HEIGHT, embedVideoAspect } from "./frame";
-  import { embedPosterImages, firstLivePoster, screenStudioMediaUrl } from "./poster";
-  import { EMBED_PROVIDER_NAMES } from "./providers";
+  import { embedPosterImages, firstLivePoster } from "./poster";
 
   interface Props {
     target: VideoEmbedTarget;
@@ -50,6 +54,7 @@
   );
 
   const adapter = useExternalReferenceAdapter();
+  const data = useReferenceDataAdapter();
 
   let phase = $state<EmbedVideoPhase>("poster");
 
@@ -59,7 +64,22 @@
   const width = $derived(
     aspect < 1 ? `width: min(100%, ${EMBED_PORTRAIT_MAX_HEIGHT * aspect}px)` : undefined,
   );
-  const images = $derived(embedPosterImages({ target, details, aspect }));
+  const screenStudioMedia = $derived(data?.embedMedia?.screenStudio);
+  const images = $derived(
+    embedPosterImages({
+      target,
+      details,
+      aspect,
+      linkImage: data?.imageUrls?.linkImage,
+      screenStudioMedia,
+    }),
+  );
+  const screenStudioSrc = $derived(
+    target._tag === "screenStudio"
+      ? screenStudioMedia?.({ id: target.id, media: "video" })
+      : undefined,
+  );
+  const playable = $derived(isIframeEmbed(target) || screenStudioSrc !== undefined);
   const posterUrl = $derived(
     Option.getOrNull(Option.map(firstLivePoster(images), (image) => image.src)),
   );
@@ -104,9 +124,9 @@
           class="absolute inset-0 size-full bg-black"
           onload={settle("playing")}
         />
-      {:else if started && target._tag === "screenStudio"}
+      {:else if started && screenStudioSrc}
         <EmbedScreenStudioPlayer
-          src={screenStudioMediaUrl(target.id, "video")}
+          src={screenStudioSrc}
           {posterUrl}
           title={label}
           aspectRatio={aspect}
@@ -124,7 +144,7 @@
         <EmbedVideoPoster
           provider={target._tag}
           {images}
-          {interactive}
+          interactive={interactive && playable}
           {editable}
           title={label}
           href={attrs.url}

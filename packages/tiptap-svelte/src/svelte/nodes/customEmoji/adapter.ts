@@ -1,4 +1,5 @@
 import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
+import type { FromAdapter } from "#svelte/adapters/reactiveQuery.ts";
 import { getContext, setContext } from "svelte";
 
 export interface CustomEmojiRecord {
@@ -51,6 +52,35 @@ export interface CustomEmojiAdapter {
   readonly imageSrcsetResolver?: (source: CustomEmojiImageSource) => string | undefined;
   onPicked?(record: CustomEmojiRecord, surface: CustomEmojiPickSurface): void;
 }
+
+export interface CustomEmojiAdderData {
+  readonly id: string;
+  readonly user: {
+    readonly name: string;
+    readonly imageUrl: string | undefined;
+    readonly imageSrcset: string | undefined;
+  } | null;
+}
+
+export interface CustomEmojiCircleData {
+  readonly name: string;
+  readonly emoji: string | null;
+}
+
+export interface CustomEmojiDataAdapter {
+  readonly useAdder: FromAdapter<CustomEmojiAdderData, { readonly memberId: string } | undefined>;
+  readonly useCircle: FromAdapter<CustomEmojiCircleData, { readonly circleId: string } | undefined>;
+}
+
+const CUSTOM_EMOJI_DATA_ADAPTER_KEY: unique symbol = Symbol.for(
+  "@reintersect/tiptap/custom-emoji-data-adapter",
+);
+
+export const setCustomEmojiDataAdapter = (adapter: CustomEmojiDataAdapter) =>
+  setContext(CUSTOM_EMOJI_DATA_ADAPTER_KEY, adapter);
+
+export const useCustomEmojiDataAdapter = () =>
+  getContext<CustomEmojiDataAdapter | undefined>(CUSTOM_EMOJI_DATA_ADAPTER_KEY);
 
 const CUSTOM_EMOJI_ADAPTER_KEY: unique symbol = Symbol.for(
   "@reintersect/tiptap/custom-emoji-adapter",

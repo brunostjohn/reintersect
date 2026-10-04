@@ -19,6 +19,17 @@ export type EmbedMenu = Snippet<[triggerClass: string | undefined]>;
 
 export type EmbedVideoPhase = "poster" | "loading" | "playing" | "failed";
 
+export type ScreenStudioMedia = "video" | "poster";
+
+export interface ScreenStudioMediaOptions {
+  readonly id: string;
+  readonly media: ScreenStudioMedia;
+}
+
+export interface EmbedMediaUrls {
+  readonly screenStudio: (options: ScreenStudioMediaOptions) => string | undefined;
+}
+
 export interface EmbedMessage {
   readonly origin: string;
   readonly source: unknown;

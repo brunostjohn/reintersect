@@ -83,6 +83,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
   connections,
 }: RunCircleAgentModelOptions) {
   const { member, capabilities } = context;
+  const { connectedCircle } = context.toolConversation.memory;
   const limitReached = yield* Ref.make(false);
   const outcomeOptions = {
     mode,
@@ -101,6 +102,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     timeZone: usableTimeZone(Option.fromNullable(member.timeZone)),
     writtenTexts: requestTexts(context),
     relationships: capabilities.memoryExtras,
+    connectedCircle,
   });
   const tools = yield* buildCircleAgentTools({
     turnId,
@@ -124,7 +126,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
       mode,
       memberName: member.name,
       circleName: context.conversation.circle.name,
-      capabilities,
+      capabilities: { ...capabilities, memory: capabilities.memory && !connectedCircle },
       connectionsAvailable: Option.isSome(connections),
       emojiCap: context.emoji.cap,
       outcomeToolNames: offeredOutcomes,

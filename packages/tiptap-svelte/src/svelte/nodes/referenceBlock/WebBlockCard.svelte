@@ -1,26 +1,26 @@
 <script lang="ts">
   import type { WebReferenceDetails } from "@reintersect/effect/schema";
-  import type { ReferenceContextRow } from "@reintersect/zero";
   import type { ConnectorReference } from "#svelte/nodes/externalReference/useConnectorReference.svelte.ts";
-  import type { ReferenceBlockAction } from "./types";
+  import type { EmbedMenu } from "#svelte/nodes/referenceBlock/embed/types.ts";
+  import type { ReferenceContextData } from "./types";
+  import { useReferenceImageUrls } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import ReferenceGlyph from "#svelte/nodes/externalReference/ReferenceGlyph.svelte";
   import WebImage from "#svelte/nodes/externalReference/WebImage.svelte";
   import { webBlockPicture } from "#svelte/nodes/externalReference/webImages.ts";
-  import ReferenceBlockMenu from "./ReferenceBlockMenu.svelte";
   import ReferenceBlockTitle from "./ReferenceBlockTitle.svelte";
   import ReferenceWhy from "./ReferenceWhy.svelte";
 
   interface Props {
     reference: ConnectorReference;
     details: WebReferenceDetails;
-    context: ReferenceContextRow | undefined;
-    editable: boolean;
-    onAction?: (action: ReferenceBlockAction) => void;
+    context: ReferenceContextData | undefined;
+    menu?: EmbedMenu;
   }
 
-  const { reference, details, context, editable, onAction }: Props = $props();
+  const { reference, details, context, menu }: Props = $props();
 
-  const picture = $derived(webBlockPicture(details));
+  const imageUrls = useReferenceImageUrls();
+  const picture = $derived(imageUrls ? webBlockPicture(details, imageUrls.linkImage) : undefined);
   const title = $derived(
     reference.recordTitle || reference.attrs.title || details.title || details.host,
   );
@@ -46,9 +46,7 @@
           <span class="min-w-0 truncate">{details.host}</span>
         </div>
       </div>
-      {#if editable}
-        <ReferenceBlockMenu {reference} {onAction} />
-      {/if}
+      {@render menu?.(undefined)}
     </div>
     {#if line}
       <div class="mt-3">

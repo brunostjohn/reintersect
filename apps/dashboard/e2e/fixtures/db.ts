@@ -326,6 +326,7 @@ const CIRCLE_SETTINGS_SECTION_NAMES = {
 
 interface CreateCircleOptions {
   emoji?: string;
+  external?: boolean;
   members?: readonly CreateCircleMemberOptions[];
   name?: string;
   organizationId: string;
@@ -341,6 +342,7 @@ interface CreateCircleMemberOptions {
 
 export const createCircle = async ({
   emoji = "🧪",
+  external = false,
   members = [],
   name = `E2E Circle ${shortId()}`,
   organizationId,
@@ -353,6 +355,7 @@ export const createCircle = async ({
     const circle = yield* db.team.create({
       data: {
         emoji,
+        external,
         id: createId(),
         name,
         orgId: organizationId,

@@ -16,6 +16,8 @@ interface LocalEditorDraftOptions {
   controller: TiptapController;
   targetReplyId?: () => string | null;
   onRestoreTarget?: (targetReplyId: string | null) => void;
+  internal?: () => boolean | undefined;
+  onRestoreInternal?: (internal: boolean | undefined) => void;
 }
 
 interface DraftKeyParts {
@@ -33,6 +35,7 @@ const PersistedEditorDraftSchema = Schema.Struct({
   content: JsonContentSchema,
   updatedAt: Schema.Number,
   targetReplyId: Schema.optional(Schema.NullOr(Schema.String)),
+  internal: Schema.optional(Schema.Boolean),
 });
 
 type PersistedEditorDraft = typeof PersistedEditorDraftSchema.Type;
@@ -76,7 +79,9 @@ const draftSerializer = {
   serialize: JSON.stringify,
   deserialize: (raw: string) => {
     const draft = parseDraft(raw);
-    return draft && isEmptyContent(draft.content) ? { ...draft, targetReplyId: null } : draft;
+    return draft && isEmptyContent(draft.content)
+      ? { ...draft, targetReplyId: null, internal: undefined }
+      : draft;
   },
 };
 
@@ -172,32 +177,50 @@ class LocalEditorDraft {
   #key: string;
   #pendingDocument: PendingDocument | null = null;
   #pendingTargetReplyId: string | null | undefined;
+  #pendingInternal: boolean | undefined;
   #debouncer = new DraftDebouncer(() => {
     if (this.#pendingDocument === null) return;
 
     const content = this.#pendingDocument.toJSON();
+    const empty = isEmptyContent(content);
     this.#persisted.current = {
       content,
       updatedAt: Date.now(),
-      targetReplyId: isEmptyContent(content) ? null : this.#pendingTargetReplyId,
+      targetReplyId: empty ? null : this.#pendingTargetReplyId,
+      internal: empty ? undefined : this.#pendingInternal,
     };
   });
 
-  constructor({ scope, id, controller, targetReplyId, onRestoreTarget }: LocalEditorDraftOptions) {
+  constructor({
+    scope,
+    id,
+    controller,
+    targetReplyId,
+    onRestoreTarget,
+    internal,
+    onRestoreInternal,
+  }: LocalEditorDraftOptions) {
     const auth = useAuthContext();
     const keyParts = () => ({ orgId: auth.orgId, memberId: auth.memberId, id: id() });
+    const restoreChoices = () => {
+      const restored = this.#persisted.current;
+      onRestoreTarget?.(restored?.targetReplyId ?? null);
+      onRestoreInternal?.(restored?.internal);
+      this.#pendingTargetReplyId = targetReplyId?.();
+      this.#pendingInternal = internal?.();
+    };
 
     this.#key = draftKey(scope, keyParts());
     this.#persisted = openDraft(scope, keyParts());
     if (this.#persisted.current) {
       controller.restoreContent(this.#persisted.current.content);
     }
-    onRestoreTarget?.(this.#persisted.current?.targetReplyId ?? null);
-    this.#pendingTargetReplyId = targetReplyId?.();
+    restoreChoices();
 
     const capture = () => {
       this.#pendingDocument = controller.editor.state.doc;
       this.#pendingTargetReplyId = targetReplyId?.();
+      this.#pendingInternal = internal?.();
       this.#debouncer.markChanged();
     };
     controller.editor.on("update", capture);
@@ -207,10 +230,11 @@ class LocalEditorDraft {
     });
 
     watch(
-      [() => draftKey(scope, keyParts()), () => targetReplyId?.()],
-      ([nextKey, nextTarget]) => {
+      [() => draftKey(scope, keyParts()), () => targetReplyId?.(), () => internal?.()],
+      ([nextKey, nextTarget, nextInternal]) => {
         if (nextKey === this.#key) {
-          if (nextTarget !== this.#pendingTargetReplyId) capture();
+          const moved = nextTarget !== this.#pendingTargetReplyId;
+          if (moved || nextInternal !== this.#pendingInternal) capture();
           return;
         }
 
@@ -218,9 +242,8 @@ class LocalEditorDraft {
         this.#key = nextKey;
         this.#persisted = openDraft(scope, keyParts());
         controller.restoreContent(this.#persisted.current?.content ?? null);
-        onRestoreTarget?.(this.#persisted.current?.targetReplyId ?? null);
         this.#pendingDocument = null;
-        this.#pendingTargetReplyId = targetReplyId?.();
+        restoreChoices();
       },
       { lazy: true },
     );

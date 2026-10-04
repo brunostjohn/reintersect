@@ -7,6 +7,8 @@ export * from "./arrayIf";
 export * from "./assert";
 export * from "./assetThumbnailToken";
 export * from "./axiomEffectLogger";
+export * from "./connectGuc";
+export * from "./connectLink";
 export * from "./defer";
 export * from "./dev";
 export * from "./effectSentry";

@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { ReferenceStoryMode } from "./referenceStoryFixtures";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { setExternalReferenceAdapter } from "./adapter";
-  import { referenceZeroContext } from "./connectorRecordFixtures";
+  import { referenceFixtureData } from "./connectorRecordFixtures";
+  import { setReferenceDataAdapter } from "./dataAdapter";
   import ExternalReferenceNode from "./ExternalReferenceNode.svelte";
   import { GITHUB_STORY_RUN } from "./GithubStoryFixtures";
   import ReferenceCard from "./ReferenceCard.svelte";
@@ -30,10 +30,7 @@
       GITHUB_STORY_RUN,
     ),
   );
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => referenceStoryZero(mode, GITHUB_STORY_RUN)),
-  );
+  setReferenceDataAdapter(referenceFixtureData(() => referenceStoryZero(mode, GITHUB_STORY_RUN)));
 </script>
 
 <div class="flex max-w-full flex-col gap-8 p-4 text-foreground">

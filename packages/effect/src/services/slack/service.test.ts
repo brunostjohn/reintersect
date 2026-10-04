@@ -146,6 +146,7 @@ describe("Slack Web API", () => {
           topic: "Hello",
           purpose: "Everything",
           createdAt: Option.some(new Date(1_700_000_000_000)),
+          sharedTeamIds: [],
         },
         expect.objectContaining({ id: "C2", isPrivate: true, memberCount: Option.none() }),
         expect.objectContaining({ id: "C3", isArchived: true, createdAt: Option.none() }),
@@ -158,6 +159,50 @@ describe("Slack Web API", () => {
       expect(sent[0]?.params.get("exclude_archived")).toBe("false");
       expect(sent[0]?.params.get("cursor")).toBeNull();
       expect(sent[1]?.params.get("cursor")).toBe("page-2");
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("reads the outside workspaces a Slack Connect channel is shared with", () => {
+    stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          channels: [
+            {
+              id: "C1",
+              name: "ext-partner",
+              is_ext_shared: true,
+              context_team_id: "T1",
+              shared_team_ids: ["TPARTNER", "T1", "TGRID"],
+              connected_team_ids: ["TAGENCY", "TPARTNER"],
+              internal_team_ids: ["TGRID"],
+            },
+            {
+              id: "C2",
+              name: "org-wide",
+              is_ext_shared: false,
+              context_team_id: "T1",
+              shared_team_ids: ["T1", "TGRID"],
+            },
+            { id: "C3", name: "engineering" },
+          ],
+        }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const conversations = yield* Stream.runCollect(slack.listConversations(TOKEN));
+
+      expect(
+        Chunk.toReadonlyArray(
+          Chunk.map(conversations, ({ id, sharedTeamIds }) => [id, sharedTeamIds]),
+        ),
+      ).toEqual([
+        ["C1", ["TAGENCY", "TPARTNER"]],
+        ["C2", []],
+        ["C3", []],
+      ]);
     }).pipe(Effect.provide(slackLayer()));
   });
 
@@ -311,6 +356,37 @@ describe("Slack Web API", () => {
         iconUrl: Option.none(),
       });
       expect(sent).toHaveLength(3);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("looks up another workspace by its team id and the caller's own without one", () => {
+    const sent = stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          team: {
+            id: "TPARTNER",
+            name: "Partner Co",
+            domain: "partner",
+            icon: { image_230: "https://avatars.slack-edge.com/partner-230.png" },
+          },
+        }),
+      () => json({ ok: true, team: { id: "T1", name: "Acme", domain: "acme" } }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const partner = yield* slack.teamInfo(TOKEN, "TPARTNER");
+      const own = yield* slack.teamInfo(TOKEN);
+
+      expect(partner).toMatchObject({
+        id: "TPARTNER",
+        name: "Partner Co",
+        iconUrl: Option.some("https://avatars.slack-edge.com/partner-230.png"),
+      });
+      expect(own).toMatchObject({ id: "T1", name: "Acme" });
+      expect(sent.map(({ params }) => params.get("team"))).toEqual(["TPARTNER", null]);
     }).pipe(Effect.provide(slackLayer()));
   });
 

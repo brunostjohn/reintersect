@@ -8,7 +8,7 @@ export interface LandingCircle {
   emoji: string;
   name: string;
   slug: string;
-  visibility: "public" | "private" | "connect";
+  visibility: "public" | "private";
 }
 
 export const resolveLandingCircle = (circles: readonly LandingCircle[]) =>

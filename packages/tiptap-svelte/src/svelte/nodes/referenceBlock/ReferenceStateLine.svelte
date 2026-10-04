@@ -2,7 +2,8 @@
   import type { StateLine, StateLineTone } from "@reintersect/effect/referenceLines";
   import { m } from "@reintersect/copy/messages";
   import { durationLabel } from "@reintersect/effect/referenceLines";
-  import { cn, syncShimmerPhase } from "@reintersect/ui";
+  import { syncShimmerPhase } from "@reintersect/ui/attachments";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     line: StateLine;

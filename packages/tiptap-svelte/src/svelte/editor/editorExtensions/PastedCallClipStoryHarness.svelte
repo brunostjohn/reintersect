@@ -6,18 +6,18 @@
     callClipRichContent,
     documentNode,
   } from "@reintersect/tiptap/isomorphic";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { Option } from "effect";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { createTiptap } from "#svelte/editor/createTiptap.svelte.ts";
   import Tiptap from "#svelte/editor/Tiptap.svelte";
   import { setExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
   import {
+    REINTERSECT_CALL_DATA,
+    REINTERSECT_CALL_MOMENT_DATA,
     REINTERSECT_CALL_MOMENT_DETAILS,
-    REINTERSECT_CALL_ROW,
-    REINTERSECT_CALL_SEGMENT_ROW,
-    referenceZeroContext,
+    referenceFixtureData,
   } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { setReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import {
     createReferenceStoryAdapter,
     referenceStoryZero,
@@ -52,14 +52,10 @@
   setExternalReferenceAdapter(
     createReferenceStoryAdapter("ready", REINTERSECT_CALL_MOMENT_DETAILS),
   );
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => ({
+  setReferenceDataAdapter(
+    referenceFixtureData(() => ({
       ...referenceStoryZero("ready", REINTERSECT_CALL_MOMENT_DETAILS),
-      reintersectRows: {
-        "calls.reference": REINTERSECT_CALL_ROW,
-        "callRecap.transcriptSegment": REINTERSECT_CALL_SEGMENT_ROW,
-      },
+      reintersect: { call: REINTERSECT_CALL_DATA, callMoment: REINTERSECT_CALL_MOMENT_DATA },
     })),
   );
 

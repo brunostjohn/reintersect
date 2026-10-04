@@ -17,11 +17,7 @@ export const teamsFormSchema = Schema.Struct({
   emoji: Schema.String.pipe(
     Schema.pattern(emojiRegex, { message: () => m.sidebar_circles_form_emoji_required() }),
   ),
-  visibility: Schema.Union(
-    Schema.Literal("public"),
-    Schema.Literal("private"),
-    Schema.Literal("connect"),
-  ).pipe(
+  visibility: Schema.Literal("public", "private").pipe(
     Schema.propertySignature,
     Schema.withConstructorDefault(() => "public"),
   ),

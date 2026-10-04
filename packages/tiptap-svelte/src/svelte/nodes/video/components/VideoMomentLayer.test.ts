@@ -2,11 +2,14 @@
 
 import type { VideoMarker, VideoReactionToggle } from "@reintersect/ui/video-player";
 import type { Snippet } from "svelte";
+import type { VideoAdapter } from "#svelte/nodes/video/adapter.ts";
 import type { VideoMomentActions } from "#svelte/nodes/video/momentActions.ts";
 import type { VideoPlayerController } from "#svelte/nodes/video/playerController.svelte.ts";
 import type { VideoMomentSlots } from "./VideoMomentLayer.svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
+import { NO_VIDEO_DATA } from "#svelte/nodes/video/adapter.ts";
 import VideoMomentLayer from "./VideoMomentLayer.svelte";
 import VideoMomentLayerHarness from "./VideoMomentLayerHarness.test.svelte";
 
@@ -15,30 +18,37 @@ interface MarkersStubProps {
   onToggle?: (toggle: VideoReactionToggle) => void;
 }
 
-const { reactions, markersPanel, bursts } = vi.hoisted(() => ({
-  reactions: { current: [] as ReadonlyArray<Record<string, unknown>> },
+const { markersPanel, bursts } = vi.hoisted(() => ({
   markersPanel: {
-    markers: [] as ReadonlyArray<VideoMarker>,
     onToggle: undefined as MarkersStubProps["onToggle"],
+    markers: undefined as MarkersStubProps["markers"],
   },
   bursts: { fire: vi.fn() },
 }));
 
-vi.mock("@reintersect/zero-svelte", () => ({
-  useZero: () => ({ context: { memberId: "member-me" } }),
-  useZeroQuery: () => reactions,
-}));
-vi.mock("@reintersect/zero", () => ({
-  queries: { videoMomentReactions: { byFileUploadId: vi.fn() } },
-}));
 vi.mock("@reintersect/ui/video-player", async () => ({
   VideoPauseOverlay: (await import("./VideoPauseOverlayStub.test.svelte")).default,
   VideoReactionBursts: () => ({ fire: bursts.fire }),
   VideoReactionMarkers: (_anchor: Node, props: MarkersStubProps) => {
-    markersPanel.markers = props.markers ?? [];
     markersPanel.onToggle = props.onToggle;
+    markersPanel.markers = props.markers;
   },
 }));
+
+const VIDEO_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/video-adapter");
+
+const videoAdapter = (markers: ReadonlyArray<VideoMarker>): VideoAdapter => ({
+  useAsset: () => NO_VIDEO_DATA,
+  usePlayback: () => NO_VIDEO_DATA,
+  useMomentReactions: () => settledQuery(markers),
+  posterSources: () => [],
+  openMoment: () => Promise.resolve("unavailable"),
+  onOutcome: () => undefined,
+});
+
+const reactions = { current: [] as ReadonlyArray<VideoMarker> };
+
+const adapterContext = () => new Map([[VIDEO_ADAPTER_KEY, videoAdapter(reactions.current)]]);
 
 const PAUSED_AT_42_7_SECONDS = {
   currentTimeMs: 42_700,
@@ -48,12 +58,13 @@ const PAUSED_AT_42_7_SECONDS = {
   seeking: false,
 } as unknown as VideoPlayerController;
 
-const ownReaction = (timeMs: number) => ({
+const ownReaction = (timeMs: number): VideoMarker => ({
   id: "reaction-1",
-  memberId: "member-me",
   emoji: "❤️",
   timeMs,
-  member: { user: { name: "Me", image: null } },
+  actorName: "Me",
+  actorImage: null,
+  own: true,
 });
 
 const createActions = () =>
@@ -72,6 +83,7 @@ const render = (actions: VideoMomentActions) => {
     mount(VideoMomentLayerHarness, {
       target: document.body,
       props: { controller: PAUSED_AT_42_7_SECONDS, actions },
+      context: adapterContext(),
     }),
   );
   flushSync();
@@ -100,6 +112,7 @@ const renderWithBursts = (actions: VideoMomentActions) => {
         phone: false,
         children: renderFrameAndOverlay as unknown as Snippet<[VideoMomentSlots]>,
       },
+      context: adapterContext(),
     }),
   );
   flushSync();
@@ -107,7 +120,7 @@ const renderWithBursts = (actions: VideoMomentActions) => {
   return document.querySelector<HTMLButtonElement>("button");
 };
 
-const renderMarkerPanel = (actions: VideoMomentActions) => {
+const renderMarkerPanel = (actions?: VideoMomentActions) => {
   mounted.push(
     mount(VideoMomentLayer, {
       target: document.body,
@@ -119,6 +132,7 @@ const renderMarkerPanel = (actions: VideoMomentActions) => {
         phone: false,
         children: renderMarkers as unknown as Snippet<[VideoMomentSlots]>,
       },
+      context: adapterContext(),
     }),
   );
   flushSync();
@@ -127,8 +141,8 @@ const renderMarkerPanel = (actions: VideoMomentActions) => {
 };
 
 afterEach(() => {
-  markersPanel.markers = [];
   markersPanel.onToggle = undefined;
+  markersPanel.markers = undefined;
   bursts.fire.mockClear();
   mounted.splice(0).forEach((component) => {
     void unmount(component);
@@ -205,14 +219,15 @@ describe("VideoMomentLayer", () => {
     expect(actions.react).not.toHaveBeenCalled();
   });
 
-  it("leaves unloaded actor names undefined for the marker loading state", () => {
+  it("passes unloaded actor names through undefined for the marker loading state", () => {
     reactions.current = [
       {
         id: "reaction-unknown",
-        memberId: "member-other",
         emoji: "🔥",
         timeMs: 12_000,
-        member: null,
+        actorName: undefined,
+        actorImage: null,
+        own: false,
       },
       ownReaction(13_000),
     ];
@@ -246,5 +261,35 @@ describe("VideoMomentLayer", () => {
 
     expect(removing.unreact).toHaveBeenCalledOnce();
     expect(bursts.fire).not.toHaveBeenCalled();
+  });
+
+  it("renders the adapter's markers read-only when no moment actions are provided", () => {
+    reactions.current = [ownReaction(12_000)];
+
+    const onToggle = renderMarkerPanel();
+
+    expect(markersPanel.markers).toStrictEqual([ownReaction(12_000)]);
+    expect(onToggle).toBeUndefined();
+  });
+
+  it("renders no markers when the adapter has no moment reactions", () => {
+    mounted.push(
+      mount(VideoMomentLayer, {
+        target: document.body,
+        props: {
+          fileUploadId: "upload-1",
+          title: "demo.mp4",
+          controller: PAUSED_AT_42_7_SECONDS,
+          phone: false,
+          children: renderMarkers as unknown as Snippet<[VideoMomentSlots]>,
+        },
+        context: new Map([
+          [VIDEO_ADAPTER_KEY, { ...videoAdapter([]), useMomentReactions: undefined }],
+        ]),
+      }),
+    );
+    flushSync();
+
+    expect(markersPanel.markers).toStrictEqual([]);
   });
 });

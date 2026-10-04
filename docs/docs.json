@@ -50,6 +50,7 @@
               "architecture/search",
               "architecture/notifications",
               "architecture/app-streams",
+              "architecture/connect",
               "architecture/marketing",
               "architecture/ai",
               "architecture/agent-collaboration",
@@ -77,7 +78,6 @@
               "apps/landing",
               "apps/memo",
               "apps/shared",
-              "apps/connect",
               "apps/motion-videos"
             ]
           },
@@ -106,6 +106,7 @@
               "packages/tiptap",
               "packages/tiptap-svelte",
               "packages/recap-svelte",
+              "packages/connect-svelte",
               "packages/effect-atom-svelte",
               "packages/emails",
               "packages/rivetkit",

@@ -1,11 +1,11 @@
 import { decodeReactionKey } from "@reintersect/effect/schema";
 import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
-import { Match } from "effect";
 import {
   colourMapBackgroundStyle,
   colourMapEdgeColour,
   useEmojiColour,
-} from "./useEmojiColour.svelte";
+} from "@reintersect/ui/useEmojiColour";
+import { Match } from "effect";
 
 interface ReactionColourOptions {
   key: string;

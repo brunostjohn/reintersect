@@ -15,12 +15,14 @@ import {
   Effect,
   Array as EffectArray,
   HashMap,
+  HashSet,
   Option,
   Order,
   pipe,
 } from "effect";
 import { MEMORY_CIRCLE_PROFILE_LIMIT, MEMORY_REPOSITORY_PROFILE_LIMIT } from "#ai/prompts/index";
 import { memoryExtrasEnabled } from "#memory/extrasFlag";
+import { connectedCircleIds, connectedCircleScopes } from "#services/connectedCircles";
 
 type TurnUser = Context.Tag.Service<typeof CurrentUser>;
 
@@ -45,10 +47,12 @@ export interface MemoryContext {
   readonly circleLabels: ReadonlyMap<string, string>;
   readonly today?: MemoryTodayOptions;
   readonly answerStyle?: MemoryAnswerStyleOptions;
+  readonly connectedCircle: boolean;
 }
 
 export const EMPTY_MEMORY_CONTEXT: MemoryContext = {
   allowedScopes: [],
+  connectedCircle: false,
   profiles: { circles: [], repositories: [] },
   participantMemberIds: [],
   repositories: [],
@@ -147,6 +151,27 @@ const buildProfiles = ({
   repositories: repositoryEntries(profiles, repositoryIds),
 });
 
+interface TurnScopesOptions {
+  readonly codingEnabled: boolean;
+  readonly connected: HashSet.HashSet<string>;
+  readonly granted: ReadonlyArray<MemoryScope>;
+  readonly privateConversation: boolean;
+}
+
+const turnScopes = ({
+  codingEnabled,
+  connected,
+  granted,
+  privateConversation,
+}: TurnScopesOptions) =>
+  HashSet.size(connected) > 0
+    ? connectedCircleScopes(granted, connected)
+    : pipe(
+        granted,
+        EffectArray.filter((scope) => (scope.kind === "member" ? privateConversation : true)),
+        EffectArray.filter((scope) => (scope.kind === "repository" ? codingEnabled : true)),
+      );
+
 export interface LoadMemoryContextOptions {
   readonly conversationId: string;
   readonly privateConversation: boolean;
@@ -155,13 +180,37 @@ export interface LoadMemoryContextOptions {
   readonly user: TurnUser;
 }
 
+const conversationConnectedCircles = Effect.fn("memoryContext.connectedCircles")(function* (
+  conversationId: string,
+) {
+  const db = yield* PrismaService;
+
+  const conversation = yield* db.memberAgentConversation.findUnique({
+    where: { id: conversationId },
+    select: {
+      initiatedFromPost: { select: { teamId: true } },
+      sharedWithCircles: { select: { teamId: true } },
+    },
+  });
+
+  return yield* connectedCircleIds([
+    ...Option.toArray(Option.fromNullable(conversation?.initiatedFromPost?.teamId)),
+    ...(conversation?.sharedWithCircles ?? []).map(({ teamId }) => teamId),
+  ]);
+});
+
+interface LoadContextOptions extends LoadMemoryContextOptions {
+  readonly connected: HashSet.HashSet<string>;
+}
+
 const loadContext = Effect.fn("memoryContext.load")(function* ({
   conversationId,
   privateConversation,
   codingEnabled,
+  connected,
   continuationRepositoryIds,
   user,
-}: LoadMemoryContextOptions) {
+}: LoadContextOptions) {
   const agentMemory = yield* AgentMemory;
   const db = yield* PrismaService;
 
@@ -183,11 +232,8 @@ const loadContext = Effect.fn("memoryContext.load")(function* ({
     { concurrency: "unbounded" },
   );
 
-  const allowedScopes = pipe(
-    granted,
-    EffectArray.filter((scope) => (scope.kind === "member" ? privateConversation : true)),
-    EffectArray.filter((scope) => (scope.kind === "repository" ? codingEnabled : true)),
-  );
+  const connectedCircle = HashSet.size(connected) > 0;
+  const allowedScopes = turnScopes({ codingEnabled, connected, granted, privateConversation });
   const repositoryIds = pipe(
     allowedScopes,
     EffectArray.filterMap((scope) =>
@@ -206,7 +252,7 @@ const loadContext = Effect.fn("memoryContext.load")(function* ({
     sandboxRows.map((row) => [row.githubRepositoryId, row] as const),
   );
 
-  const [profiles, circles, extrasEnabled, member] = yield* Effect.all(
+  const [profiles, circles, extrasFlagOn, member] = yield* Effect.all(
     [
       agentMemory.profile.get({ scopes: allowedScopes }),
       db.team.findMany({
@@ -222,6 +268,7 @@ const loadContext = Effect.fn("memoryContext.load")(function* ({
     { concurrency: "unbounded" },
   );
 
+  const extrasEnabled = extrasFlagOn && !connectedCircle;
   const now = new Date(yield* Clock.currentTimeMillis);
   const timeZone = member?.timeZone ?? undefined;
   const upcoming = extrasEnabled
@@ -271,16 +318,37 @@ const loadContext = Effect.fn("memoryContext.load")(function* ({
     circleLabels: new Map(circles.map(({ id, name }) => [id, name] as const)),
     today,
     answerStyle,
+    connectedCircle,
   } satisfies MemoryContext;
 });
 
-export const loadMemoryContext = (options: LoadMemoryContextOptions) =>
-  loadContext(options).pipe(
+export const loadMemoryContext = Effect.fn("memoryContext.loadWithinBudget")(function* (
+  options: LoadMemoryContextOptions,
+) {
+  const connected = yield* conversationConnectedCircles(options.conversationId).pipe(
     Effect.timeout(MEMORY_CONTEXT_TIMEOUT),
+    Effect.map(Option.some),
     Effect.catchAllCause((cause) =>
-      Effect.logWarning("Could not load agent memory for this turn", {
+      Effect.logWarning("Could not check whether this turn is in a connected circle", {
         cause,
         conversationId: options.conversationId,
-      }).pipe(Effect.as(EMPTY_MEMORY_CONTEXT)),
+      }).pipe(Effect.as(Option.none<HashSet.HashSet<string>>())),
     ),
   );
+
+  return yield* Option.match(connected, {
+    onNone: () => Effect.succeed({ ...EMPTY_MEMORY_CONTEXT, connectedCircle: true }),
+    onSome: (circles) =>
+      loadContext({ ...options, connected: circles }).pipe(
+        Effect.timeout(MEMORY_CONTEXT_TIMEOUT),
+        Effect.catchAllCause((cause) =>
+          Effect.logWarning("Could not load agent memory for this turn", {
+            cause,
+            conversationId: options.conversationId,
+          }).pipe(
+            Effect.as({ ...EMPTY_MEMORY_CONTEXT, connectedCircle: HashSet.size(circles) > 0 }),
+          ),
+        ),
+      ),
+  });
+});

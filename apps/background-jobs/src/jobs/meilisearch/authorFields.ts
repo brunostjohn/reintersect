@@ -39,6 +39,10 @@ export const searchAuthorFields = Effect.fn("meilisearch.searchAuthorFields")(fu
       onNone: () => ({}),
       onSome: (url) => ({ authorAvatarUrl: url }),
     }),
+    ...Option.match(identity.external, {
+      onNone: () => ({}),
+      onSome: ({ workspaceName }) => ({ authorWorkspaceName: workspaceName }),
+    }),
     authorName: identity.name,
     authorKind: identity.kind,
   };

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
+  import { setMentionDataAdapter } from "./dataAdapter";
+  import { mentionDataStub } from "./mentionDataFixtures";
   import StaticMention from "./StaticMention.svelte";
 
   interface Props {
@@ -21,7 +22,7 @@
     contextLabel,
   }: Props = $props();
 
-  setContext(ZERO_CONTEXT_KEY, { context: { memberId: untrack(() => memberId) } });
+  setMentionDataAdapter(mentionDataStub({ selfMemberId: untrack(() => memberId) }));
 </script>
 
 <StaticMention id={mentionId} {text} {itemType} {emoji} {contextLabel} />

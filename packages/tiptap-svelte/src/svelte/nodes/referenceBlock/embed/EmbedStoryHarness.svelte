@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { WebReferenceDetails } from "@reintersect/effect/schema";
   import type { ReferenceBlockAction } from "#svelte/nodes/referenceBlock/types.ts";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
-  import { referenceZeroContext } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { referenceFixtureData } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { setReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import {
     createReferenceStoryAdapter,
     referenceStoryZero,
@@ -47,10 +47,7 @@
       untrack(() => details),
     ),
   );
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => referenceStoryZero(mode, details)),
-  );
+  setReferenceDataAdapter(referenceFixtureData(() => referenceStoryZero(mode, details)));
   setReferenceHost(() => ({ postId: "post_1", hostKey: "post", contexts: () => new Map() }));
 </script>
 

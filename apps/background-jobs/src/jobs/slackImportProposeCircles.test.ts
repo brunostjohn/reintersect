@@ -431,6 +431,28 @@ describe("SlackImportProposeCircles", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("gives a channel shared with another Slack workspace its own circle", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* reset("success");
+      yield* seed;
+      yield* db.slackImportChannel.update({
+        where: { importId_slackChannelId: { importId: IMPORT_ID, slackChannelId: "C12" } },
+        data: { sharedWithTeamIds: ["TPARTNER"] },
+      });
+      yield* run(0);
+
+      const { groups, decisions } = yield* loadProposal;
+
+      expect(groups).toMatchObject({
+        "Team eng": { confirmed: false, channels: ["C11", "C13", "C14", "C33"] },
+        "eng-frontend": { confirmed: false, teamId: null, channels: ["C12"] },
+      });
+      expect(decisions).toMatchObject({ C12: ["keep", "Built around #eng-frontend"] });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("reuses the saved draft when a database write fails after naming", () =>
     Effect.gen(function* () {
       yield* reset("success");

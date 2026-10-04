@@ -9,6 +9,7 @@ import {
   reintersectMentionNode,
   textNode,
 } from "@reintersect/tiptap/isomorphic";
+import { detectPlatform } from "@tanstack/svelte-hotkeys";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
@@ -29,11 +30,13 @@ interface MutationContext {
 interface MutationArgs {
   id: string;
   repliesToId?: string;
+  internal?: boolean;
 }
 
 interface TargetReply {
   author: { kind?: "member" | "agent"; user: { firstName: string; name: string } };
   content?: JSONContent;
+  internal?: boolean;
 }
 
 interface TargetRow {
@@ -47,6 +50,16 @@ interface TargetQueryState {
   complete: boolean;
   current: TargetRow | undefined;
   error: Error | undefined;
+  stale: boolean;
+}
+
+interface ThreadReply {
+  author: { kind: "member" | "agent" };
+}
+
+interface ThreadQueryState {
+  complete: boolean;
+  current: { id: string; replies: ThreadReply[] } | undefined;
   stale: boolean;
 }
 
@@ -69,6 +82,12 @@ interface MutationOptions {
 const mocks = vi.hoisted(() => ({
   analytics: { capture: vi.fn() },
   editLastReply: vi.fn(() => true),
+  connection: {
+    identity: undefined as
+      | { live: boolean; counterpart: { displayName: string } | undefined }
+      | undefined,
+    complete: true,
+  },
   mobile: {
     isPhone: false,
     keyboardInset: 0,
@@ -77,7 +96,7 @@ const mocks = vi.hoisted(() => ({
     | {
         clearFloatingTarget: ReturnType<typeof vi.fn>;
         open: Mock<(id: string) => void>;
-        replyToPost: ReturnType<typeof vi.fn>;
+        replyToPost: Mock<() => void>;
         restoreTarget: ReturnType<typeof vi.fn>;
         floatingTargetId: string | null;
       }
@@ -95,10 +114,16 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   placeholder: undefined as string | (() => string) | undefined,
   reintersect: { enabled: false, modelReady: false },
+  mentioned: { current: false } as { current: boolean },
   shareGate: { guard: vi.fn<(content: JSONContent, send: () => void) => void>() },
   restoredTargetId: undefined as string | null | undefined,
+  restoredInternal: undefined as boolean | undefined,
+  draftInternal: undefined as (() => boolean | undefined) | undefined,
   targetQuery: undefined as TargetQueryState | undefined,
   threadChatQuery: { query: "threadChat" },
+  threadQuery: undefined as ThreadQueryState | undefined,
+  threadQueryToken: { query: "replyById" },
+  replyById: vi.fn(),
   tiptap: undefined as ReturnType<typeof createFakeTiptap> | undefined,
   toast: {
     dismiss: vi.fn(),
@@ -133,6 +158,7 @@ const createFakeTiptap = (initiallyFocused = true) => {
     onContentChangeSync: () => {},
   };
   const blur = vi.fn(() => (state.focused = false));
+  const editorDom = document.createElement("div");
   const controller = {
     clear: vi.fn(() => {
       state.document = makeDocument("empty", "");
@@ -153,6 +179,7 @@ const createFakeTiptap = (initiallyFocused = true) => {
         commands: { blur },
         isEmpty: state.document.kind === "empty",
         state: { doc: state.document },
+        view: { dom: editorDom },
       };
     },
     get isAttached() {
@@ -160,7 +187,10 @@ const createFakeTiptap = (initiallyFocused = true) => {
     },
     getJSON: vi.fn(() => state.document.json),
     refreshDecorations: vi.fn(),
-    scrollTarget: () => {},
+    scrollTarget: (element: HTMLElement) => {
+      element.append(editorDom);
+      return () => editorDom.remove();
+    },
     setContent: vi.fn((content: JSONContent) => {
       state.document = makeDocument("draft", content.content?.[0]?.content?.[0]?.text ?? "");
     }),
@@ -174,7 +204,7 @@ const createFakeTiptap = (initiallyFocused = true) => {
       state.onContentChangeSync = callback ?? (() => {});
     },
   };
-  return { controller, getCurrentDocument: () => state.document };
+  return { controller, editorDom, getCurrentDocument: () => state.document };
 };
 
 vi.mock("@reintersect/tiptap-svelte", () => ({
@@ -212,9 +242,13 @@ vi.mock("@reintersect/zero", () => ({
     ai: { threadChat: () => mocks.threadChatQuery },
     events: { conversationEventByRowKey: vi.fn() },
     posts: { thisPost: vi.fn() },
+    replies: { replyById: mocks.replyById },
   },
 }));
 vi.mock("$lib/analytics", () => ({ analytics: mocks.analytics }));
+vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
+  useCircleConnection: () => mocks.connection,
+}));
 vi.mock("$lib/components/mentionShareGate", () => ({
   MentionShareGate: () => undefined,
   useMentionShareGate: () => mocks.shareGate,
@@ -241,22 +275,35 @@ vi.mock("$lib/components/zero", () => ({
     new Proxy(
       {},
       {
-        get: (_query, key) =>
-          query() === mocks.threadChatQuery ? undefined : Reflect.get(mocks.targetQuery ?? {}, key),
+        get: (_query, key) => {
+          const active = query();
+          if (active === mocks.threadChatQuery) return undefined;
+          if (active === mocks.threadQueryToken) return Reflect.get(mocks.threadQuery ?? {}, key);
+
+          return Reflect.get(mocks.targetQuery ?? {}, key);
+        },
       },
     ),
 }));
 vi.mock("$lib/hooks", () => ({
-  useLocalEditorDraft: (options: { onRestoreTarget?: (targetId: string | null) => void }) => {
+  useLocalEditorDraft: (options: {
+    onRestoreTarget?: (targetId: string | null) => void;
+    internal?: () => boolean | undefined;
+    onRestoreInternal?: (internal: boolean | undefined) => void;
+  }) => {
     if (mocks.restoredTargetId !== undefined) options.onRestoreTarget?.(mocks.restoredTargetId);
+    options.onRestoreInternal?.(mocks.restoredInternal);
+    mocks.draftInternal = options.internal;
   },
   useTyping: () => mocks.typing,
 }));
 vi.mock("$lib/mentions/reintersectMention.svelte", () => ({
   provideReintersectMention: () => mocks.reintersect,
   sealMentionPinnedItems: () => undefined,
+  useReintersectMentioned: () => mocks.mentioned,
 }));
 vi.mock("$lib/preferences", () => ({
+  useAgentNoun: () => ({ lower: "agent" }),
   useSendKeyPreferences: () => ({ repliesSendOnEnter: false }),
 }));
 vi.mock("$lib/components/teams/postView/postDecisionState.svelte", () => ({
@@ -264,7 +311,12 @@ vi.mock("$lib/components/teams/postView/postDecisionState.svelte", () => ({
 }));
 vi.mock("svelte-sonner", () => ({ toast: mocks.toast }));
 
-const POST = { id: "post-1", teamId: "team-1" } as never;
+const SHARED_POST = {
+  id: "post-1",
+  teamId: "team-1",
+  author: { kind: "member" },
+  connectReplica: { state: "live" },
+};
 const BOUNDS = { left: 0, top: 0, bottom: 640, width: 720 };
 const PANE = { bounds: BOUNDS, viewportInsets: { top: 0, bottom: 0 } };
 
@@ -282,6 +334,7 @@ interface RenderComposerOptions {
   restoredTargetId?: string | null;
   targetQuery?: Partial<TargetQueryState>;
   loadedTarget?: TargetRow;
+  post?: Record<string, unknown>;
 }
 
 const MAYA = { firstName: "Maya", name: "Maya Example" };
@@ -305,6 +358,7 @@ const renderComposer = ({
   restoredTargetId,
   targetQuery,
   loadedTarget,
+  post = SHARED_POST,
 }: RenderComposerOptions = {}) => {
   const composerState = $state({ targetId });
   mocks.composer = {
@@ -315,7 +369,9 @@ const renderComposer = ({
     open: vi.fn((id: string) => {
       composerState.targetId = id;
     }),
-    replyToPost: vi.fn(() => (composerState.targetId = null)),
+    replyToPost: vi.fn(() => {
+      composerState.targetId = null;
+    }),
     restoreTarget: vi.fn((id: string | null) => (composerState.targetId = id)),
   };
   const activeTargetId = restoredTargetId === undefined ? targetId : restoredTargetId;
@@ -336,6 +392,8 @@ const renderComposer = ({
     resolve: vi.fn(() => Promise.resolve(true)),
   });
   mocks.decisions = decisionState;
+  const mentionState = $state({ current: false });
+  mocks.mentioned = mentionState;
   mocks.tiptap = createFakeTiptap(initiallyFocused);
 
   return render(CreateNewPostReply, {
@@ -344,7 +402,7 @@ const renderComposer = ({
       onNavigateTarget: vi.fn(),
       onEditLastReply: mocks.editLastReply,
       pane: PANE,
-      post: POST,
+      post: post as never,
       loadedTarget: loadedTarget as never,
     },
   });
@@ -365,12 +423,45 @@ beforeEach(() => {
   mocks.mutate.mockClear();
   mocks.shareGate.guard.mockReset().mockImplementation((_content, send) => send());
   mocks.restoredTargetId = undefined;
+  mocks.restoredInternal = undefined;
+  mocks.draftInternal = undefined;
   mocks.targetQuery = undefined;
+  mocks.threadQuery = undefined;
+  mocks.replyById.mockReset().mockReturnValue(mocks.threadQueryToken);
   mocks.placeholder = undefined;
   mocks.reintersect = { enabled: false, modelReady: false };
+  mocks.connection.identity = undefined;
+  mocks.connection.complete = true;
 });
 
 afterEach(() => cleanup());
+
+const connect = () => {
+  mocks.connection.identity = { live: true, counterpart: { displayName: "Rocicorp" } };
+};
+
+const editorDom = () => {
+  if (!mocks.tiptap) throw new Error("The editor was not created");
+  return mocks.tiptap.editorDom;
+};
+
+const pressInternalShortcut = () =>
+  fireEvent.keyDown(editorDom(), {
+    key: "L",
+    code: "KeyL",
+    shiftKey: true,
+    ...(detectPlatform() === "mac" ? { metaKey: true } : { ctrlKey: true }),
+  });
+
+const audienceDescription = () => {
+  const id = editorDom().getAttribute("aria-describedby");
+  return id === null ? null : document.getElementById(id)?.textContent;
+};
+
+const mentionReintersect = (mentioned: boolean) =>
+  flushSync(() => {
+    mocks.mentioned.current = mentioned;
+  });
 
 describe("CreateNewPostReply edit shortcut", () => {
   it("opens the latest reply only when the floating draft is blank", () => {
@@ -916,5 +1007,603 @@ describe("CreateNewPostReply agent thread hint", () => {
     expect(mocks.tiptap?.getCurrentDocument()).toBe(draftBefore);
     expect(mocks.tiptap?.controller.setContent).not.toHaveBeenCalled();
     expect(mocks.tiptap?.controller.clear).not.toHaveBeenCalled();
+  });
+});
+
+describe("CreateNewPostReply internal replies", () => {
+  it("hides the Internal toggle and sends a shared reply on an unconnected circle", async () => {
+    renderComposer();
+
+    expect(screen.queryByTestId("test-toggle-internal")).toBeNull();
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: false }));
+  });
+
+  it("sends an internal reply on a connected circle and resets the toggle after send", async () => {
+    connect();
+    renderComposer();
+    await fireEvent.click(screen.getByTestId("test-toggle-internal"));
+
+    const options = mutationOptions();
+    const context = options.onMutate?.();
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: true }));
+
+    flushSync(() => options.onSuccess?.({ id: "reply-1", internal: true }, context));
+
+    expect(screen.getByTestId("test-toggle-internal").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("restores the Internal toggle with an unsent internal reply", () => {
+    connect();
+    renderComposer();
+    const options = mutationOptions();
+    const context = options.onMutate?.();
+
+    flushSync(() => {
+      options.onSuccess?.({ id: "reply-1", internal: true }, context);
+      options.onServerFailure?.(
+        { error: new Error("server rejected reply"), phase: "server" },
+        { id: "reply-1", internal: true },
+        context,
+      );
+    });
+
+    expect(screen.getByTestId("test-toggle-internal").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps a reply under an internal note internal without touching the toggle", async () => {
+    connect();
+    const target = threadRow("reply-9");
+    renderComposer({
+      targetId: "reply-9",
+      targetQuery: { current: { ...target, reply: { ...target.reply, internal: true } } },
+    });
+
+    expect(screen.getByTestId("test-toggle-internal").getAttribute("aria-pressed")).toBe("false");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: true, repliesToId: "reply-9" }),
+    );
+    expect(screen.getByTestId("test-toggle-internal").dataset.lock).toBe("internal");
+  });
+
+  it("fails closed in an external circle while its connection is still loading", async () => {
+    mocks.connection.complete = false;
+    renderComposer({ post: { ...SHARED_POST, team: { id: "team-1", external: true } } });
+
+    expect(screen.getByTestId("test-toggle-internal")).toBeTruthy();
+
+    mentionReintersect(true);
+
+    expect(screen.getByTestId("test-toggle-internal").dataset.lock).toBe("mention");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: true }));
+  });
+
+  it("keeps a circle that is not external local while its connection loads", () => {
+    mocks.connection.complete = false;
+    renderComposer({ post: { ...SHARED_POST, team: { id: "team-1", external: false } } });
+
+    expect(screen.queryByTestId("test-toggle-internal")).toBeNull();
+  });
+
+  it("offers the Internal toggle in a conversation that has not crossed yet", async () => {
+    connect();
+    renderComposer({ post: { ...SHARED_POST, connectReplica: undefined } });
+
+    expect(screen.getByTestId("test-toggle-internal").dataset.counterpart).toBe("Rocicorp");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: false }));
+  });
+
+  it.each(["agent", "app", "imported"])(
+    "hides the Internal toggle in a conversation a %s author started",
+    (kind) => {
+      connect();
+      renderComposer({ post: { ...SHARED_POST, author: { kind } } });
+
+      expect(screen.queryByTestId("test-toggle-internal")).toBeNull();
+    },
+  );
+
+  it("locks the composer under an agent reply and sends an ordinary reply", async () => {
+    connect();
+    const target = threadRow("reply-7", {
+      author: { kind: "agent", user: { firstName: "", name: "Reintersect" } },
+    });
+    renderComposer({ targetId: "reply-7", targetQuery: { current: target } });
+
+    expect(screen.getByTestId("test-toggle-internal").dataset.lock).toBe("agent");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: false, repliesToId: "reply-7" }),
+    );
+  });
+
+  it("leaves the toggle unlocked in a shared thread", () => {
+    connect();
+    renderComposer({
+      targetId: "reply-5",
+      targetQuery: {
+        current: threadRow("reply-5", { author: { kind: "member", user: MAYA } }),
+      },
+    });
+
+    expect(screen.getByTestId("test-toggle-internal").dataset.lock).toBeUndefined();
+  });
+});
+
+describe("CreateNewPostReply Internal and reply-and-resolve", () => {
+  const internalNote = () => {
+    const target = threadRow("reply-9");
+    return { ...target, reply: { ...target.reply, internal: true } };
+  };
+  const agentReply = () =>
+    threadRow("reply-7", {
+      author: { kind: "agent", user: { firstName: "", name: "Reintersect" } },
+    });
+
+  const pressed = (testId: string) => screen.getByTestId(testId).getAttribute("aria-pressed");
+
+  it("turns reply-and-resolve off when Internal turns on, and Internal off when resolve turns on", async () => {
+    connect();
+    renderComposer({ decisionsEnabled: true });
+
+    await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+    await fireEvent.click(screen.getByTestId("test-toggle-internal"));
+
+    expect(pressed("test-toggle-internal")).toBe("true");
+    expect(pressed("test-toggle-resolve")).toBe("false");
+
+    await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+
+    expect(pressed("test-toggle-resolve")).toBe("true");
+    expect(pressed("test-toggle-internal")).toBe("false");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: false }));
+    expect(mutationOptions().onMutate?.().resolve).toBe(true);
+  });
+
+  it("toggles Internal with the keyboard shortcut from the editor and turns resolve off", async () => {
+    connect();
+    renderComposer({ decisionsEnabled: true });
+    await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+
+    await pressInternalShortcut();
+
+    expect(pressed("test-toggle-internal")).toBe("true");
+    expect(pressed("test-toggle-resolve")).toBe("false");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: true }));
+    expect(mutationOptions().onMutate?.().resolve).toBe(false);
+
+    await pressInternalShortcut();
+
+    expect(pressed("test-toggle-internal")).toBe("false");
+  });
+
+  it("ignores the Internal shortcut on a circle that is not connected", async () => {
+    renderComposer();
+
+    await pressInternalShortcut();
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: false }));
+  });
+
+  it.each([
+    ["an internal note", "internal", internalNote, true],
+    ["an agent reply", "agent", agentReply, false],
+  ] as const)(
+    "suspends reply-and-resolve and the shortcut under %s",
+    async (_label, lock, makeTarget, sentInternal) => {
+      connect();
+      renderComposer({ decisionsEnabled: true });
+      await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+
+      const row = makeTarget();
+      flushSync(() => {
+        mocks.composer?.open(row.replyId);
+        if (mocks.targetQuery) mocks.targetQuery.current = row;
+      });
+
+      expect(screen.getByTestId("test-toggle-internal").dataset.lock).toBe(lock);
+      expect(screen.getByTestId("test-toggle-resolve").dataset.locked).toBe("true");
+      expect(pressed("test-toggle-resolve")).toBe("false");
+
+      await pressInternalShortcut();
+
+      expect(pressed("test-toggle-internal")).toBe("false");
+
+      await fireEvent.click(screen.getByTestId("test-send"));
+
+      expect(mocks.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ internal: sentInternal, repliesToId: row.replyId }),
+      );
+      expect(mutationOptions().onMutate?.().resolve).toBe(false);
+
+      flushSync(() => mocks.composer?.replyToPost());
+
+      expect(screen.getByTestId("test-toggle-resolve").dataset.locked).toBe("false");
+      expect(pressed("test-toggle-resolve")).toBe("true");
+    },
+  );
+
+  it("describes the editor with who sees the reply", async () => {
+    connect();
+    renderComposer();
+
+    expect(audienceDescription()).toBe(m.connect_composer_notice({ workspace: "Rocicorp" }));
+
+    await fireEvent.click(screen.getByTestId("test-toggle-internal"));
+
+    expect(audienceDescription()).toBe(m.connect_composer_internal_description());
+  });
+
+  it("describes a reply under an agent reply as not shared", () => {
+    connect();
+    renderComposer({ targetId: "reply-7", targetQuery: { current: agentReply() } });
+
+    expect(audienceDescription()).toBe(m.connect_composer_agent_description());
+  });
+
+  it("leaves the editor without an audience description on a circle that is not connected", () => {
+    renderComposer();
+
+    expect(audienceDescription()).toBeNull();
+  });
+});
+
+describe("CreateNewPostReply @Reintersect mention in a connected circle", () => {
+  const toggle = () => screen.getByTestId("test-toggle-internal");
+  const agentReply = () =>
+    threadRow("reply-7", {
+      author: { kind: "agent", user: { firstName: "", name: "Reintersect" } },
+    });
+
+  it("locks a reply that mentions Reintersect internal and sends it internal", async () => {
+    connect();
+    renderComposer();
+
+    expect(toggle().dataset.lock).toBeUndefined();
+
+    mentionReintersect(true);
+
+    expect(toggle().dataset.lock).toBe("mention");
+    expect(audienceDescription()).toBe(m.connect_composer_mention_description());
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: true, internalDefault: false }),
+    );
+  });
+
+  it.each([
+    ["shared", false],
+    ["internal", true],
+  ] as const)(
+    "gives the person back their %s choice once the mention is removed",
+    async (_label, chosen) => {
+      connect();
+      renderComposer();
+      if (chosen) await fireEvent.click(toggle());
+
+      mentionReintersect(true);
+      mentionReintersect(false);
+
+      expect(toggle().dataset.lock).toBeUndefined();
+      expect(toggle().getAttribute("aria-pressed")).toBe(String(chosen));
+
+      await fireEvent.click(screen.getByTestId("test-send"));
+
+      expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: chosen }));
+    },
+  );
+
+  it("ignores the Internal shortcut while the mention holds the reply", async () => {
+    connect();
+    renderComposer();
+    mentionReintersect(true);
+
+    await pressInternalShortcut();
+    mentionReintersect(false);
+
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("suspends reply-and-resolve while the mention holds the reply, and restores it after", async () => {
+    connect();
+    renderComposer({ decisionsEnabled: true });
+    await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+
+    mentionReintersect(true);
+
+    expect(screen.getByTestId("test-toggle-resolve").dataset.locked).toBe("true");
+    expect(screen.getByTestId("test-toggle-resolve").getAttribute("aria-pressed")).toBe("false");
+
+    mentionReintersect(false);
+
+    expect(screen.getByTestId("test-toggle-resolve").dataset.locked).toBe("false");
+    expect(screen.getByTestId("test-toggle-resolve").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the agent lock for a mention under an agent reply", async () => {
+    connect();
+    renderComposer({ targetId: "reply-7", targetQuery: { current: agentReply() } });
+    mentionReintersect(true);
+
+    expect(toggle().dataset.lock).toBe("agent");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: false, repliesToId: "reply-7" }),
+    );
+  });
+
+  it("changes nothing for a mention on a circle that is not connected", async () => {
+    renderComposer();
+    mentionReintersect(true);
+
+    expect(screen.queryByTestId("test-toggle-internal")).toBeNull();
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: false }));
+  });
+
+  it.each([false, true])(
+    "gives back the person's own choice (internal: %s) when a reply the mention held fails",
+    async (chosen) => {
+      connect();
+      renderComposer();
+      if (chosen) await fireEvent.click(toggle());
+      mentionReintersect(true);
+
+      const options = mutationOptions();
+      const context = options.onMutate?.();
+
+      flushSync(() => {
+        options.onSuccess?.({ id: "reply-1", internal: true }, context);
+        options.onServerFailure?.(
+          { error: new Error("server rejected reply"), phase: "server" },
+          { id: "reply-1", internal: true },
+          context,
+        );
+      });
+      mentionReintersect(false);
+
+      expect(mocks.tiptap?.controller.setContent).toHaveBeenCalled();
+      expect(toggle().getAttribute("aria-pressed")).toBe(String(chosen));
+    },
+  );
+
+  it("never saves the mention's lock into the local draft as the person's choice", () => {
+    connect();
+    renderComposer();
+    mentionReintersect(true);
+
+    expect(mocks.draftInternal?.()).toBeUndefined();
+  });
+});
+
+describe("CreateNewPostReply internal default in a thread the agent answered", () => {
+  const AGENT: ThreadReply = { author: { kind: "agent" } };
+  const PERSON: ThreadReply = { author: { kind: "member" } };
+  const MEMBER_ROOT: TargetReply = { author: { kind: "member", user: MAYA } };
+
+  const toggle = () => screen.getByTestId("test-toggle-internal");
+  const pressed = () => toggle().getAttribute("aria-pressed");
+  const renderThread = (replies: ThreadReply[], query: Partial<ThreadQueryState> = {}) => {
+    const thread = $state<ThreadQueryState>({
+      complete: true,
+      current: { id: "reply-5", replies },
+      stale: false,
+      ...query,
+    });
+    mocks.threadQuery = thread;
+    renderComposer({
+      targetId: "reply-5",
+      targetQuery: { current: threadRow("reply-5", MEMBER_ROOT) },
+    });
+    return thread;
+  };
+
+  beforeEach(connect);
+
+  it("starts the reply internal and sends it internal", async () => {
+    renderThread([PERSON, AGENT]);
+
+    expect(pressed()).toBe("true");
+    expect(toggle().dataset.agentAnswered).toBe("true");
+    expect(mocks.replyById).toHaveBeenCalledWith({ id: "reply-5" });
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: true, internalDefault: true, repliesToId: "reply-5" }),
+    );
+  });
+
+  it("leaves a thread only people answered shared", async () => {
+    renderThread([PERSON]);
+
+    expect(pressed()).toBe("false");
+    expect(toggle().dataset.agentAnswered).toBe("false");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: false, internalDefault: false }),
+    );
+  });
+
+  it("keeps the person's switch-off for the draft as the thread grows", async () => {
+    const thread = renderThread([AGENT]);
+
+    await fireEvent.click(toggle());
+    flushSync(() => {
+      thread.current = { id: "reply-5", replies: [AGENT, PERSON, AGENT] };
+    });
+
+    expect(pressed()).toBe("false");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: false, internalDefault: true }),
+    );
+  });
+
+  it("keeps the toggle steady when the agent answers while someone is composing", () => {
+    const thread = renderThread([PERSON]);
+
+    flushSync(() => {
+      thread.current = { id: "reply-5", replies: [PERSON, AGENT] };
+    });
+
+    expect(pressed()).toBe("false");
+  });
+
+  it("waits for the thread before deciding", () => {
+    const thread = renderThread([], { complete: false, current: undefined });
+
+    expect(pressed()).toBe("false");
+
+    flushSync(() => {
+      thread.current = { id: "reply-5", replies: [AGENT] };
+    });
+
+    expect(pressed()).toBe("true");
+  });
+
+  it("starts the next draft internal again after a send", async () => {
+    renderThread([AGENT]);
+    await fireEvent.click(toggle());
+
+    const options = mutationOptions();
+    const context = options.onMutate?.();
+    flushSync(() =>
+      options.onSuccess?.({ id: "reply-1", repliesToId: "reply-5", internal: false }, context),
+    );
+
+    expect(pressed()).toBe("true");
+  });
+
+  it("decides again when the composer moves to another thread", async () => {
+    const thread = renderThread([AGENT]);
+    await fireEvent.click(toggle());
+
+    flushSync(() => {
+      mocks.composer?.open("reply-6");
+      if (mocks.targetQuery) mocks.targetQuery.current = threadRow("reply-6", MEMBER_ROOT);
+      thread.current = { id: "reply-6", replies: [AGENT] };
+    });
+
+    expect(pressed()).toBe("true");
+  });
+
+  it("tells the editor why the reply starts internal, and what stays out when shared", async () => {
+    renderThread([AGENT]);
+
+    expect(audienceDescription()).toBe(m.connect_composer_agent_thread_internal({ noun: "agent" }));
+
+    await fireEvent.click(toggle());
+
+    expect(audienceDescription()).toBe(
+      m.connect_composer_agent_thread_shared({ workspace: "Rocicorp", noun: "agent" }),
+    );
+  });
+
+  it("leaves a reply directly under an agent reply locked and unasked", () => {
+    mocks.threadQuery = { complete: true, current: { id: "reply-7", replies: [] }, stale: false };
+    renderComposer({
+      targetId: "reply-7",
+      targetQuery: {
+        current: threadRow("reply-7", {
+          author: { kind: "agent", user: { firstName: "", name: "Reintersect" } },
+        }),
+      },
+    });
+
+    expect(toggle().dataset.lock).toBe("agent");
+    expect(toggle().dataset.agentAnswered).toBe("false");
+    expect(mocks.replyById).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing on a circle that is not connected", async () => {
+    mocks.connection.identity = undefined;
+    renderThread([AGENT]);
+
+    expect(screen.queryByTestId("test-toggle-internal")).toBeNull();
+    expect(mocks.replyById).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ internal: false }));
+  });
+
+  it.each([
+    [false, "false"],
+    [true, "true"],
+    [undefined, "true"],
+  ] as const)(
+    "restores a local draft's Internal choice (%s) in a thread the agent answered",
+    (restored, expected) => {
+      mocks.restoredInternal = restored;
+      mocks.threadQuery = {
+        complete: true,
+        current: { id: "reply-5", replies: [AGENT] },
+        stale: false,
+      };
+      renderComposer({
+        restoredTargetId: "reply-5",
+        targetQuery: { current: threadRow("reply-5", MEMBER_ROOT) },
+      });
+
+      expect(pressed()).toBe(expected);
+    },
+  );
+
+  it("sends a reply the mention holds internal without claiming the default", async () => {
+    renderThread([AGENT]);
+    await fireEvent.click(toggle());
+
+    mentionReintersect(true);
+
+    expect(toggle().dataset.lock).toBe("mention");
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ internal: true, internalDefault: false, repliesToId: "reply-5" }),
+    );
+  });
+
+  it("hands the local draft the person's choice and nothing for the default", async () => {
+    renderThread([AGENT]);
+
+    expect(mocks.draftInternal?.()).toBeUndefined();
+
+    await fireEvent.click(toggle());
+
+    expect(mocks.draftInternal?.()).toBe(false);
   });
 });

@@ -125,6 +125,7 @@ describe("calls index hits", () => {
       circleSlug: "launch",
       circleName: "Launch",
       startedAt: SAID_AT,
+      mirrored: false,
       meiliScore: 0.7,
       snippet: [
         { text: "The ", highlighted: false },
@@ -136,6 +137,19 @@ describe("calls index hits", () => {
       title: "Call",
       context: "",
       circleName: null,
+    });
+  });
+
+  it("marks a call mirrored from a connected workspace so it opens in its conversation", () => {
+    expect(
+      adapt({ ...callHit, id: "callmirror_mirror-1", callId: "mirror-1" }, CIRCLES),
+    ).toMatchObject({
+      key: "call:mirror-1",
+      kind: "call",
+      id: "mirror-1",
+      postId: "post-1",
+      circleSlug: "launch",
+      mirrored: true,
     });
   });
 

@@ -1,5 +1,7 @@
+import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
 import type { TeamVisibility } from "@reintersect/database/zero";
 import type { Component } from "svelte";
+import type { CircleConnectionMark } from "$lib/components/connect/types";
 import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
 import Bot from "@lucide/svelte/icons/bot";
@@ -26,10 +28,15 @@ interface SettingsNavigationItemBase {
   mustExactMatch?: boolean;
   badge?: number;
   visibility?: TeamVisibility;
+  connection?: CircleConnectionMark;
 }
 
 type SettingsNavigationItem = SettingsNavigationItemBase &
-  ({ icon: Component; emoji?: never } | { emoji: string; icon?: never });
+  (
+    | { icon: Component; emoji?: never; peer?: never }
+    | { emoji: string; icon?: never; peer?: never }
+    | { peer: ConnectPeerIdentity; icon?: never; emoji?: never }
+  );
 
 export interface SettingsNavigationGroup {
   id: string;
@@ -53,6 +60,8 @@ export interface MemberCircleNavigationItem {
   name: string;
   slug: string;
   visibility: TeamVisibility;
+  peer?: ConnectPeerIdentity;
+  connection?: CircleConnectionMark;
 }
 
 export const navigateWithinSettings = (event: MouseEvent, href: string) => {
@@ -215,12 +224,13 @@ export const getSettingsNavigation = ({
         {
           id: "circles",
           name: m.settings_user_nav_your_circles(),
-          subsections: memberCircles.map(({ emoji, name, slug, visibility }) => ({
+          subsections: memberCircles.map(({ emoji, name, slug, visibility, peer, connection }) => ({
             id: `circle-${slug}`,
             name,
-            emoji,
+            ...(peer === undefined ? { emoji } : { peer }),
             href: `/settings/circle/${slug}`,
             visibility,
+            connection,
           })),
         },
       ]

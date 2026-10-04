@@ -1,45 +1,68 @@
 // @vitest-environment jsdom
 
 import type { ComponentProps } from "svelte";
-import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
-import { Either } from "effect";
+import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attachmentVariantUrl } from "#svelte/nodes/image/pictureSources.ts";
-import { getAssetUrl } from "#svelte/nodes/utils.ts";
 import { RichContentActionRegistry } from "#svelte/richContentActions.ts";
 import { reactiveProps } from "./reactiveProps.test.svelte";
 import SaveImageHarness from "./SaveImageHarness.test.svelte";
 import StaticImage from "./StaticImage.svelte";
 
-vi.mock("@reintersect/ui", async () => {
-  const { default: BlurhashCanvas } = await import("./BlurhashCanvasStub.test.svelte");
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { default: BlurhashCanvas } = await import("./BlurhashCanvasStub.test.svelte");
 
-  return {
-    cn: (...classes: Array<string | false | null | undefined | Record<string, boolean>>) =>
-      classes
-        .flatMap((entry) =>
-          typeof entry === "object" && entry !== null
-            ? Object.entries(entry)
-                .filter(([, enabled]) => enabled)
-                .map(([className]) => className)
-            : [entry],
-        )
-        .filter(Boolean)
-        .join(" "),
-    BlurhashCanvas,
+    return {
+      cn: (...classes: Array<string | false | null | undefined | Record<string, boolean>>) =>
+        classes
+          .flatMap((entry) =>
+            typeof entry === "object" && entry !== null
+              ? Object.entries(entry)
+                  .filter(([, enabled]) => enabled)
+                  .map(([className]) => className)
+              : [entry],
+          )
+          .filter(Boolean)
+          .join(" "),
+      BlurhashCanvas,
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/components/BlurhashCanvas", async () => ({
+  default: (await uiStubs()).BlurhashCanvas,
+}));
 
 const IMAGE_TITLE = "photo.jpg";
 
 const FULL_WIDTH_SIZES = "(max-width: 631px) calc(100vw - 32px), 600px";
 
+const MEDIA_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/media-adapter");
+
+const ASSETS = "https://assets.example.test";
+
+const MEDIA: MediaAdapter = {
+  variantUrl: ({ fileUploadId, title, width, format }) =>
+    `${ASSETS}/${fileUploadId}/${title}?w=${width}&f=${format}`,
+  imageUrl: ({ fileUploadId, title }) => `${ASSETS}/${fileUploadId}/${title}`,
+  fileUrl: ({ fileUploadId }) => `${ASSETS}/files/${fileUploadId}`,
+  fileContent: "direct",
+};
+
 const originalSrcFor = (fileUploadId: string) =>
-  getAssetUrl("image", `${fileUploadId}/${IMAGE_TITLE}`);
+  MEDIA.imageUrl({ fileUploadId, title: IMAGE_TITLE });
 
 const variantUrl = (fileUploadId: string, width: number, format: "avif" | "webp") =>
-  attachmentVariantUrl({ fileUploadId, title: IMAGE_TITLE, width, format });
+  MEDIA.variantUrl({ fileUploadId, title: IMAGE_TITLE, width, format });
 
 const ladderFor = (fileUploadId: string, widths: readonly number[], format: "avif" | "webp") =>
   widths.map((width) => `${variantUrl(fileUploadId, width, format)} ${width}w`).join(", ");
@@ -52,8 +75,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const mountStatic = (props: ComponentProps<typeof StaticImage>) => {
-  const component = mount(StaticImage, { target: document.body, props });
+const mountStatic = (
+  props: ComponentProps<typeof StaticImage>,
+  media: MediaAdapter | null = MEDIA,
+) => {
+  const component = mount(StaticImage, {
+    target: document.body,
+    props,
+    context: new Map(media ? [[MEDIA_ADAPTER_KEY, media]] : []),
+  });
   mounted.push(component);
   flushSync();
   return component;
@@ -156,6 +186,28 @@ describe("StaticImage with a file upload source", () => {
   });
 });
 
+describe("StaticImage without a media adapter", () => {
+  it("keeps an upload in its placeholder instead of building a route", () => {
+    mountStatic({ src: "uploadnoadapter", title: IMAGE_TITLE, alt: null, blurhash: null }, null);
+
+    const img = readImage();
+
+    expect(readSources()).toHaveLength(0);
+    expect(img.hasAttribute("src")).toBe(false);
+    expect(img.hasAttribute("srcset")).toBe(false);
+    expect(document.body.textContent).not.toContain("Failed to load image");
+  });
+
+  it("still renders an external source", () => {
+    mountStatic(
+      { src: "https://images.example.com/original.jpg", title: IMAGE_TITLE, alt: null },
+      null,
+    );
+
+    expect(readImage().getAttribute("src")).toBe("https://images.example.com/original.jpg");
+  });
+});
+
 describe("StaticImage with a non-upload source", () => {
   it.each(["https://images.example.com/original.jpg", "blob:https://app.example.com/1b2c"])(
     "renders %s as a plain image",
@@ -181,7 +233,7 @@ describe("StaticImage with a non-upload source", () => {
   });
 });
 
-const createUploadProvider = () => {
+const createMedia = () => {
   const download = vi.fn(async () => ({
     url: "https://files.example.com/original.png",
     fileName: "photo.png",
@@ -192,27 +244,20 @@ const createUploadProvider = () => {
     fileName: "photo.jpg",
     mimeType: "image/jpeg",
   }));
-  const uploadProvider: UploadProviderContext = {
-    uploadMutationOptions: { mutationFn: async () => ({ id: "upload" }) },
-    downloadMutationOptions: { mutationFn: download },
-    downloadImageMutationOptions: { mutationFn: downloadImage },
-    copyLinkMutationOptions: {
-      mutationFn: async () => ({ shareUrl: "", fileName: "", mimeType: "" }),
-    },
-    videoUpload: {
-      create: async () =>
-        Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
-      complete: async () => Either.right({ status: "Preparing" }),
-      onFailed: () => {},
+  const media: MediaAdapter = {
+    ...MEDIA,
+    downloads: {
+      file: { mutationFn: download },
+      image: { mutationFn: downloadImage },
     },
   };
 
-  return { uploadProvider, download, downloadImage };
+  return { media, download, downloadImage };
 };
 
 const mountWithActions = (props: { src: string; interactive?: boolean }) => {
   const registry = new RichContentActionRegistry();
-  const provider = createUploadProvider();
+  const provider = createMedia();
   const component = mount(SaveImageHarness, {
     target: document.body,
     props: { ...provider, registry, title: IMAGE_TITLE, ...props },
@@ -248,6 +293,26 @@ describe.each([
       href: "https://files.example.com/photo.jpg",
       download: "photo.jpg",
     });
+  });
+
+  it("registers no action without the media adapter's download capability", () => {
+    const registry = new RichContentActionRegistry();
+    const { media } = createMedia();
+    mounted.push(
+      mount(SaveImageHarness, {
+        target: document.body,
+        props: {
+          media: { ...media, downloads: undefined },
+          registry,
+          title: IMAGE_TITLE,
+          src: "uploadnosave",
+          interactive,
+        },
+      }),
+    );
+    flushSync();
+
+    expect(registry.resolve(readImage(), document.body)).toStrictEqual([]);
   });
 
   it("registers no action for an image that is not a file upload", () => {

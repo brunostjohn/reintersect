@@ -1,5 +1,6 @@
 import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { SessionCtx, WithMemberId } from "./types";
+import { withActorIdentity } from "./actor";
 import { hasAccess, hasAccessFull, hasActiveTeamMemberBySession } from "./team";
 
 type BuilderSchema = LiveSchema;
@@ -19,7 +20,8 @@ export const postReactions = <T extends Query<"teamMessageBoardPostReaction", Bu
 ) =>
   q
     .orderBy("createdAt", "asc")
-    .related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")));
+    .related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")))
+    .related("actor", withActorIdentity);
 
 export const topCommenters = <T extends Query<"teamMessageBoardPostTopCommenter", BuilderSchema>>(
   q: T,

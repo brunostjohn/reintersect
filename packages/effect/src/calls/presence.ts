@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { isStandardParticipant, type LiveKitParticipant } from "#services/livekit/index";
 import { displayNameForParticipant } from "./chat";
+import { isCircleSideKind, isLiveExternalForCall } from "./connected";
 import { CALL_PRESENT_PEOPLE_LIMIT } from "./constants";
 import { parseCallIdentity } from "./identity";
 import {
@@ -52,7 +53,7 @@ export const applySessionJoined = Effect.fn("calls.applySessionJoined")(function
 
       yield* Effect.when(
         db.call.update({ where: { id: options.callId }, data: { lastMemberLeftAt: null } }),
-        () => Option.exists(participant, ({ kind }) => kind === "member"),
+        () => Option.exists(participant, ({ kind }) => isCircleSideKind(kind)),
       );
 
       return { call, participant, counts };
@@ -121,7 +122,7 @@ export const applySessionLeft = Effect.fn("calls.applySessionLeft")(function* ({
       const lastMemberLeft =
         call.status === "live" &&
         counts.presentMemberCount === 0 &&
-        Option.exists(left, ({ participant }) => participant.kind === "member");
+        Option.exists(left, ({ participant }) => isCircleSideKind(participant.kind));
 
       if (!lastMemberLeft) return { call, counts, guestIdentities: [] };
 
@@ -162,7 +163,24 @@ export const reconcileSessions = Effect.fn("calls.reconcileSessions")(function* 
   yield* Effect.annotateCurrentSpan("call.id", callId);
 
   const standard = Array.filter(liveParticipants, isStandardParticipant);
-  const liveSids = Array.map(standard, (participant) => participant.sid);
+  const externals = Array.filterMap(standard, ({ identity }) =>
+    parseCallIdentity(identity).pipe(
+      Option.filter(({ kind }) => kind === "external"),
+      Option.map(({ id }) => ({ identity, actorId: id })),
+    ),
+  );
+  const stale = yield* Effect.filter(externals, ({ actorId }) =>
+    Effect.map(isLiveExternalForCall({ callId, actorId }), (live) => !live),
+  );
+  const staleIdentities = Array.map(stale, ({ identity }) => identity);
+  const seated = Array.filter(
+    standard,
+    (participant) => !Array.contains(staleIdentities, participant.identity),
+  );
+  const liveSids = Array.map(seated, (participant) => participant.sid);
+
+  yield* Effect.annotateCurrentSpan("call.stale_external_count", stale.length);
+
   const result = yield* db.$transaction(
     Effect.gen(function* () {
       const call = yield* lockCallForUpdate(callId);
@@ -177,7 +195,7 @@ export const reconcileSessions = Effect.fn("calls.reconcileSessions")(function* 
       const knownSids = Array.map(known, (session) => session.participantSid);
       const unknown = isClosed(call)
         ? []
-        : Array.filter(standard, (participant) => !Array.contains(knownSids, participant.sid));
+        : Array.filter(seated, (participant) => !Array.contains(knownSids, participant.sid));
 
       const opened = yield* Effect.forEach(unknown, (participant) =>
         ensureParticipant({
@@ -209,14 +227,17 @@ export const reconcileSessions = Effect.fn("calls.reconcileSessions")(function* 
       };
     }),
   );
-  const strayGuests = Array.filterMap(standard, (participant) =>
+  const strayGuests = Array.filterMap(seated, (participant) =>
     parseCallIdentity(participant.identity).pipe(
       Option.filter(({ kind }) => kind === "guest" && result.counts.presentMemberCount === 0),
       Option.as(participant.identity),
     ),
   );
 
-  yield* removeFromRoom({ room: result.call.roomName, identities: strayGuests });
+  yield* removeFromRoom({
+    room: result.call.roomName,
+    identities: [...strayGuests, ...staleIdentities],
+  });
   yield* Effect.when(deleteRoomBestEffort(result.call.roomName), () => isClosed(result.call));
 
   return {
@@ -224,6 +245,7 @@ export const reconcileSessions = Effect.fn("calls.reconcileSessions")(function* 
     openedCount: result.openedCount,
     presentCount: result.counts.presentCount,
     presentMemberCount: result.counts.presentMemberCount,
+    removedExternalIdentities: staleIdentities,
   };
 });
 
@@ -238,6 +260,7 @@ export const loadPresentPeople = Effect.fn("calls.loadPresentPeople")(function* 
       identity: true,
       kind: true,
       guestName: true,
+      actor: { select: { externalWorkspaceName: true } },
       member: {
         select: {
           user: {

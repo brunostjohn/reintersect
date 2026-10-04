@@ -185,6 +185,14 @@ describe("recap transcript quotes", () => {
     expect(text).toContain("transcriptVersion=2");
   });
 
+  it("keeps Copy as quote but offers no Reply in a read-only connected copy", async () => {
+    render(RecapTranscriptQuotesPlayground, { select: "segment", readOnly: true });
+
+    await waitFor(() => expect(toolbar()).not.toBeNull());
+    expect(screen.getByRole("button", { name: "Copy as quote" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reply with this" })).toBeNull();
+  });
+
   it("replies with a selection across the lines of a turn", async () => {
     const onReply = vi.fn();
 

@@ -4,8 +4,11 @@
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
   import { m } from "@reintersect/copy/messages";
-  import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
+  import * as Drawer from "@reintersect/ui/components/Drawer";
+  import * as HoverCard from "@reintersect/ui/components/HoverCard";
+  import { cn, mergeProps } from "@reintersect/ui/utils";
   import { onDestroy, type Snippet } from "svelte";
+  import { useHydratedIsPhone } from "#svelte/hydratedIsPhone.svelte.ts";
   import { mentionChipClass } from "./chipClass.ts";
 
   interface Props {
@@ -48,7 +51,7 @@
     details,
   }: Props = $props();
 
-  const isPhone = useIsPhone();
+  const isPhone = useHydratedIsPhone();
 
   const clipboardAttrs = $derived({
     "data-type": "mention",

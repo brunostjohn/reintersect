@@ -2,8 +2,10 @@
   import type { ReferenceBlockBodyProps } from "#svelte/nodes/externalReference/providers/types.ts";
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import { m } from "@reintersect/copy/messages";
-  import { actorDisplayName, userDisplayName } from "@reintersect/effect/clientUtils";
-  import { BlobatarAvatar, FacehashAvatar, Skeleton, useTimestamp } from "@reintersect/ui";
+  import BlobatarAvatar from "@reintersect/ui/components/BlobatarAvatar";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
   import { Array, Option, pipe } from "effect";
   import {
     callAnchorOfLink,
@@ -13,8 +15,6 @@
   import { useCallReferenceAnchor } from "#svelte/nodes/externalReference/useCallReferenceAnchor.svelte.ts";
   import { useReintersectReference } from "#svelte/nodes/externalReference/useReintersectReference.svelte.ts";
   import { REFERENCE_PILL_CLASS } from "#svelte/nodes/externalReference/visual.ts";
-  import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
-  import { useOptionalMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
 
   const { details }: ReferenceBlockBodyProps = $props();
 
@@ -22,7 +22,6 @@
   const LINE_CLASS = "text-[13px] leading-[1.4] text-muted-foreground";
   const META_CLASS = `flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${LINE_CLASS}`;
 
-  const mentions = useOptionalMentionAdapter();
   const reintersect = $derived(details.provider === "reintersect" ? details : undefined);
   const reference = useReintersectReference(() => reintersect);
   const post = $derived(reference.post);
@@ -36,20 +35,10 @@
     anchor: callAnchorOfLink(reintersect?.url),
   }));
 
-  const settled = $derived(post?.currentDecision?.titleText.trim() || undefined);
+  const settled = $derived(post?.currentDecisionTitle?.trim() || undefined);
 
-  const authorName = $derived(actorDisplayName(post?.author, "") || undefined);
-  const authorImageUrl = $derived(
-    post && mentions
-      ? actorImageUrl(post.author, {
-          imageResolver: mentions.imageResolver,
-          toolkitLogoResolver: mentions.toolkitLogoResolver,
-        })
-      : undefined,
-  );
-  const replies = $derived(
-    post ? `${post.commentCount} ${post.commentCount === 1 ? "reply" : "replies"}` : "",
-  );
+  const authorName = $derived(post?.author?.name);
+  const replies = $derived(post ? m.common_counts_replies({ count: post.replyCount }) : "");
 
   const decisionCurrent = $derived(decision?.post?.currentDecisionId === decision?.id);
   const owners = $derived(
@@ -59,8 +48,8 @@
       Array.filterMap(({ member }) =>
         Option.map(Option.fromNullable(member), (known) => ({
           id: known.id,
-          name: userDisplayName(known.user, "Someone"),
-          imageUrl: mentions?.imageResolver(known.user?.image),
+          name: known.name || m.circles_reference_unknown_participant(),
+          imageUrl: known.imageUrl,
         })),
       ),
     ),
@@ -88,20 +77,20 @@
   {:else if post}
     <div class="flex min-w-0 flex-col gap-2">
       <p class={META_CLASS}>
-        {#if post.team}
+        {#if post.circle}
           <span class="inline-flex min-w-0 items-center gap-1.5">
             <span class="select-none text-[12px] leading-none" aria-hidden="true"
-              >{post.team.emoji ?? "#"}</span
+              >{post.circle.emoji ?? "#"}</span
             >
-            <span class="max-w-[20ch] truncate text-foreground/85">{post.team.name}</span>
+            <span class="max-w-[20ch] truncate text-foreground/85">{post.circle.name}</span>
           </span>
         {/if}
         <span class="inline-flex min-w-0 items-center gap-1.5">
           <FacehashAvatar
-            id={post.authorId}
+            id={post.author?.id ?? post.id}
             name={authorName ?? ""}
             loading={authorName === undefined}
-            imageUrl={authorImageUrl}
+            imageUrl={post.author?.imageUrl}
             class="size-5 shrink-0 rounded-full text-[9px]"
           />
           {#if authorName}

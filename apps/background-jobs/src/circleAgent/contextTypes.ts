@@ -41,7 +41,7 @@ export interface CircleAgentSourceMessage {
   readonly text: string;
 }
 
-export type CircleAgentAuthorKind = "member" | "app" | "imported" | "agent";
+export type CircleAgentAuthorKind = "member" | "app" | "imported" | "agent" | "external";
 
 export interface CircleAgentReaction {
   readonly emoji: string;

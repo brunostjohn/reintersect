@@ -31,6 +31,7 @@ export const MINUTE_PARTICIPANT_SELECT = {
   guestName: true,
   firstJoinedAt: true,
   createdAt: true,
+  actor: { select: { externalWorkspaceName: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } satisfies Prisma.CallParticipantSelect;
 
@@ -112,7 +113,7 @@ export const minutePeople = ({
         handle,
         name: displayNameForParticipant(row),
         status: statusOf(row.identity),
-        guest: row.kind === "guest",
+        guest: row.kind !== "member",
         participantId: Option.some(row.id),
         memberId: Option.fromNullable(row.memberId),
       }),

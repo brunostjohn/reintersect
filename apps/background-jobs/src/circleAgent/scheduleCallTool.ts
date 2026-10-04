@@ -172,6 +172,7 @@ export const makeScheduleCallTool = Effect.fn("circleAgent.makeScheduleCallTool"
   timeZone,
   writtenTexts,
   relationships,
+  connectedCircle,
 }: ScheduleCallToolOptions) {
   const runtime = yield* Effect.runtime<PrismaService>();
 
@@ -203,7 +204,7 @@ export const makeScheduleCallTool = Effect.fn("circleAgent.makeScheduleCallTool"
     );
     const call: StagedCall = {
       callId: createId(),
-      title: title ?? null,
+      title: connectedCircle ? null : (title ?? null),
       scheduledFor: plan.scheduledFor,
       durationMinutes: durationMinutes ?? SCHEDULED_CALL_DEFAULT_MINUTES,
       timeZone,

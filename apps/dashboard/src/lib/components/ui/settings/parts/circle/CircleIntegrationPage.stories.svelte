@@ -122,3 +122,16 @@
     <CircleIntegrationPage slug="design-systems" provider="Granola" />
   </CircleIntegrationsPlayground>
 </Story>
+
+<Story name="Granola in a connected circle">
+  <CircleIntegrationsPlayground
+    integrations={GRANOLA_CONNECTED}
+    circleLinks={GRANOLA_CIRCLE_LINKS}
+    workspaceLinks={GRANOLA_WORKSPACE_LINKS}
+    folders={FOLDERS}
+    connectedTo="Rocicorp"
+    paid
+  >
+    <CircleIntegrationPage slug="design-systems" provider="Granola" />
+  </CircleIntegrationsPlayground>
+</Story>

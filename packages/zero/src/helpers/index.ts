@@ -42,6 +42,7 @@ export {
   inAccessiblePostFull,
   myCommentSub,
 } from "./comment";
+export { isConnectedTeam, isDisconnectedPeerTeam, peerForTeam } from "./connect";
 export { type ConversationTaskTarget, readableConversationTaskById } from "./conversationTask";
 export {
   activeCustomEmojiByName,

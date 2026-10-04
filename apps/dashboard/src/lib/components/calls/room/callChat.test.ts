@@ -1,6 +1,6 @@
 import type { CallChatMessage } from "$lib/components/calls/types";
 import { describe, expect, it } from "vitest";
-import { CALL_CHAT_CAP, chatAuthorOf, hasReacted, reduceCallChat } from "./callChat";
+import { CALL_CHAT_CAP, chatAuthorOf, hasReacted, reduceCallChat, sameAuthor } from "./callChat";
 
 const doc = (text: string) => ({
   type: "doc",
@@ -73,6 +73,43 @@ describe("reduceCallChat", () => {
     expect(confirmed.map(({ id }) => id)).toEqual(["real"]);
   });
 
+  const external = (id: string, participantId: string): CallChatMessage => ({
+    ...message(id, 5, "hello"),
+    kind: "external",
+    memberId: null,
+    participantId,
+    name: "Dana",
+  });
+
+  it("drops the optimistic echo of a message sent from a connected workspace", () => {
+    const pending = reduceCallChat([], {
+      type: "sent_optimistic",
+      message: external("pending:1", "participant-row-7"),
+    });
+    const received = reduceCallChat(pending, {
+      type: "received",
+      message: { ...external("real", "participant-row-7"), workspaceName: "Rocicorp" },
+    });
+
+    expect(received.map(({ id }) => id)).toEqual(["real"]);
+  });
+
+  it("keeps two people from connected workspaces apart when they share a name", () => {
+    const pending = reduceCallChat([], {
+      type: "sent_optimistic",
+      message: external("pending:1", "participant-row-7"),
+    });
+    const received = reduceCallChat(pending, {
+      type: "received",
+      message: { ...external("other", "participant-row-9"), workspaceName: "Acme" },
+    });
+
+    expect(received.map(({ id }) => id)).toEqual(["pending:1", "other"]);
+    expect(sameAuthor(external("a", "participant-row-7"), external("b", "participant-row-9"))).toBe(
+      false,
+    );
+  });
+
   it("keeps the optimistic message when someone else sends the same body", () => {
     const pending = reduceCallChat([], {
       type: "sent_optimistic",
@@ -105,10 +142,10 @@ describe("reduceCallChat", () => {
 
   it("derives the sending author from the room identity", () => {
     expect(
-      chatAuthorOf("member:member-a", {
-        name: "Ada",
-        image: "https://img/ada.png",
-        imageTransformedAt: 1000,
+      chatAuthorOf({
+        identity: "member:member-a",
+        participantId: undefined,
+        self: { name: "Ada", image: "https://img/ada.png", imageTransformedAt: 1000 },
       }),
     ).toEqual({
       participantId: "member:member-a",
@@ -118,7 +155,9 @@ describe("reduceCallChat", () => {
       image: "https://img/ada.png",
       imageTransformedAt: 1000,
     });
-    expect(chatAuthorOf("guest:participant-g", undefined)).toEqual({
+    expect(
+      chatAuthorOf({ identity: "guest:participant-g", participantId: undefined, self: undefined }),
+    ).toEqual({
       participantId: "participant-g",
       kind: "guest",
       memberId: null,
@@ -126,6 +165,16 @@ describe("reduceCallChat", () => {
       image: null,
       imageTransformedAt: null,
     });
+  });
+
+  it("stamps the sending author with the participant the join grant named", () => {
+    expect(
+      chatAuthorOf({
+        identity: "external:actor-dana",
+        participantId: "participant-row-7",
+        self: { name: "Dana", image: null },
+      }),
+    ).toMatchObject({ participantId: "participant-row-7", kind: "external", memberId: null });
   });
 
   it("marks failures and retries", () => {

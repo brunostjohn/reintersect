@@ -1,7 +1,9 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { STORY_HOST_POPULATED } from "$lib/components/connect/connectSettingsStoryFixtures";
   import CircleIntegrationsPlayground from "./CircleIntegrationsPlayground.svelte";
   import CircleNotificationsPlayground from "./CircleNotificationsPlayground.svelte";
+  import CircleOverviewPlayground from "./CircleOverviewPlayground.svelte";
   import CircleSettingsNotifications from "./CircleSettingsNotifications.svelte";
   import CircleSettingsOverview from "./CircleSettingsOverview.svelte";
   import CircleSettingsSkeleton from "./CircleSettingsSkeleton.svelte";
@@ -47,6 +49,40 @@
   <CircleIntegrationsPlayground>
     <CircleSettingsOverview slug={SLUG} />
   </CircleIntegrationsPlayground>
+</Story>
+
+<Story name="Normal circle has no Connections row">
+  <CircleOverviewPlayground>
+    <CircleSettingsOverview slug={SLUG} />
+  </CircleOverviewPlayground>
+</Story>
+
+<Story name="External circle, connected">
+  <CircleOverviewPlayground
+    external
+    name="Slack QA"
+    visibility="private"
+    connection={STORY_HOST_POPULATED}
+  >
+    <CircleSettingsOverview slug={SLUG} />
+  </CircleOverviewPlayground>
+</Story>
+
+<Story name="External circle, not connected yet">
+  <CircleOverviewPlayground external name="Launch partners" emoji="🚀">
+    <CircleSettingsOverview slug={SLUG} />
+  </CircleOverviewPlayground>
+</Story>
+
+<Story name="External circle as a member">
+  <CircleOverviewPlayground
+    external
+    name="Slack QA"
+    connection={STORY_HOST_POPULATED}
+    admin={false}
+  >
+    <CircleSettingsOverview slug={SLUG} />
+  </CircleOverviewPlayground>
 </Story>
 
 <Story name="Member view">

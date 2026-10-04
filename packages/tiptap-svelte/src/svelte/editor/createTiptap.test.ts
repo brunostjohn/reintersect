@@ -5,22 +5,52 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TiptapPlaceholder from "./TiptapPlaceholder.test.svelte";
 
-vi.mock("@reintersect/ui", async () => {
-  const { referenceUiStub } = await import(
-    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { referenceUiStub } = await import(
+      "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+    );
 
-  return {
-    ...(await referenceUiStub(() => false)),
-    IsPhone: class MockIsPhone {
-      current = false;
-    },
-    KeyboardInset: class MockKeyboardInset {
-      scrollPadding = 0;
-    },
-    VIEWPORT_FRAME_TRANSITION_MS: 250,
+    return {
+      ...(await referenceUiStub(() => false)),
+      IsPhone: class MockIsPhone {
+        current = false;
+      },
+      KeyboardInset: class MockKeyboardInset {
+        scrollPadding = 0;
+      },
+      VIEWPORT_FRAME_TRANSITION_MS: 250,
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { IsPhone, useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), IsPhone, useIsPhone };
+});
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
+vi.mock("@reintersect/ui/components/Drawer", async () => (await uiStubs()).Drawer);
+vi.mock("@reintersect/ui/components/Popover", async () => (await uiStubs()).Popover);
 vi.mock("@reintersect/ui/video-player", () => ({
   findActiveCue: vi.fn(),
   loadMediaElements: vi.fn(async () => undefined),

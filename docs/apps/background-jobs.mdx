@@ -38,6 +38,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/ai/harness/activity` | The activity recorder that turns Claude Code's task events into task rows, subagent transcripts, and background command output. |
 | `src/services/harnessSessions.ts`, `harnessSessionBackup.ts`, `harnessBackupScheduling.ts`, `harnessCredentialRules.ts` | The session row store, native session backup and restore, the backup scheduling tag, and the stuck-sweep credential cleanup. |
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
+| `src/jobs/videoCleanup.ts` | `deleteVideoResources` for the file cleanup jobs. It is reference-aware: when another `Uploaded` video row plays the same playback id (a Connect copy in another workspace), the asset passes to that row instead of being deleted from Mux. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Waitlist RPCs and the seven generic Backfill Central RPCs. |
 | `src/exports/index.ts` | Package export surface. |
@@ -150,6 +151,32 @@ The old per-backfill Retool RPCs are removed. The page-render and image-transfor
 create Central runs and log run IDs. Scheduled image and video reconciliation retain their existing
 jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt) for the generic UI.
 
+## Connect drain
+
+`ConnectLive` (`src/connect/live.ts`) is a long-running scoped layer merged into the worker beside
+`NotificationsLive`. It delivers pending `ConnectDelivery` rows lane by lane, one lane per target
+peer, through the Reintersect and Slack appliers. It runs in poll-only mode (`ConnectWakePollOnly`,
+a jittered 5-second pass): the capture triggers send no `NOTIFY`, so the poll is the only wake-up.
+`DbObjectsGateLive` gates the drain at boot: when the live database objects drift from the registry
+reference, the drain never starts, the drift is logged and sent to Sentry, and the rest of the
+worker still boots. The `connect` PostHog flag gates product surfaces only, never the drain.
+
+| Module | Role |
+| --- | --- |
+| `connect/drain.ts`, `lane.ts`, `lease.ts`, `outcomes.ts`, `types.ts` | Lane selection, the 5-minute per-peer lease row in `ConnectLaneLease` (renewed before every row), strict id order per lane, retry, rate-limit, echo and peer-terminal outcomes (a peer-terminal pause lasts `CONNECT_PEER_PAUSE`) |
+| `connect/apply.ts` | The plumbing the appliers share: `loadApplyConnection` (row-terminal `connection_missing` or `connection_secret_missing`), `inApplyTransaction` (`markConnectApply`, the `FOR UPDATE SKIP LOCKED` delivery lock, `not_pending`) and the single `prismaApplyFailures` map |
+| `connect/applyReintersect.ts`, `policy.ts`, `sharedScope.ts`, `transform.ts`, `actors.ts`, `replicas.ts`, `reintersect/*` | Applying a delivery to a Reintersect peer: policy skips, the shared-document scope and content transform, external actors, objects and replicas (parent mapping, `parent_not_shared` skips, `parent_pending` and `parent_unavailable`), follow-up jobs |
+| `connect/copies/*`, `fileOwner.ts` | File copies for Reintersect peers: staging outside the apply transaction (`stageCopies`, deterministic `connectCopyId`, server-side object copies, video rows that reuse the origin's Mux asset, moment linking by playback id), attaching and releasing copies inside it (`syncMirrorCopies`, `releaseCopies`), and the post-commit asset sync and transform jobs. `targetFileOwner` picks the member that owns copies and Slack files. |
+| `connect/slack/*` | The Slack bridge: inbound apply (burst rule, the `eyes` reaction on a new conversation's anchor and the title job scheduling in `burstFollowUp.ts`, files, reactions), generated titles for Slack conversations (`title.ts`, `titleSource.ts`), outbound delivery and rendering with the block-marker echo adoption in `reconcile.ts`, Slack card data for the renderer (`outgoingRendering.ts`: full and safe renderings and the `invalid_blocks` fallback; `renderScope.ts`, `renderResources.ts`, `renderReferences.ts`, `renderQuotes.ts`, `renderFiles.ts`; Slack permalinks in `permalinks.ts`), the bot token in `token.ts`, the resolution reply and `white_check_mark` on a resolved conversation (`resolution.ts`, `resolutionMessage.ts`), imported actor adoption |
+| `connect/decisionCard.ts`, `systemActor.ts` | Decision card deliveries and the connection's system actor |
+| `connect/calls/*` | Calls in connected circles: `applyCallDelivery` (`reintersect.ts`) re-reads the call (`source.ts`), builds the `ConnectCallMirror` snapshot (`snapshot.ts`), upserts the mirror under its deterministic id (`ids.ts`) and replays the call events; `applyCallToSlack` (`slackCard.ts`) and `applyCallSummaryToSlack` (`slackSummary.ts`) post and update the Slack call card and summary message through `upsertBotMessage` (`connect/slack/botMessage.ts`, which the resolution reply and reaction reconcile share); `links.ts` builds their viewer links; `retireOpenCallCards` (`retireCards.ts`, exported for the backend) drops the join link from open cards; `followUps.ts` captures the mirror analytics and schedules `connect-call-mirror-notify`. See [Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles). |
+| `connect/lapse.ts` | Pause, resume and cancel helpers for the lifecycle jobs |
+| `connect/conversion.ts`, `converter.ts`, `slack/conversionNotice.ts` | The conversion transition: `settleConversionTransitions` (behind the `connect-conversion-transitions` cron) drops transitions whose converted or Slack peer is no longer live, resolves expired ones as "stay in Slack" and schedules the 7-day and 1-day reminders; `loadConverter` finds the converted workspace's first owner; `postConversionNotice` (behind `connect-conversion-slack-notice`) posts and pins the final Slack notice, then releases the installation like a host disconnect. See [Conversion transition](/architecture/connect#conversion-transition). |
+| `circleTimeline/writer.ts`, `records.ts`, `callEvent.ts` | `CircleTimelineWriter`: creates, edits, renames (`renameConversation`: title only, no `editedAt`, `updatedAt` kept) and deletes conversations and replies with actor authorship, events, activity, counters and `latestActivityId`, without Zero server mutators, and `appendCallEvent` replays a call event onto a mirrored conversation (idempotent by event id, counters and activity only for a new event). Only Connect uses it; app-stream ingest and Slack import promotion still write through their own code. |
+| `dbObjectsCheck.ts` | `DbObjectsGateLive`, the boot comparison with the registry reference |
+
+[Connect](/architecture/connect) documents capture, delivery, both appliers and the lifecycle.
+
 ## Registered jobs
 
 `src/jobsList.ts` is the source of truth; this list mirrors its `jobs` array.
@@ -164,6 +191,27 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `CircleAgentTurn`
 - `BindAgentMessageReferences`
 - `CompactConversation`
+- `ConnectAdoptImportedActors`
+- `ConnectCallMirrorNotify` (`connect-call-mirror-notify`, payload `{ mirrorId, notification }`
+  with `notification` `started` or `summaryReady`): scheduled by the Reintersect call applier's
+  follow-up. It re-reads the `ConnectCallMirror` and creates `connect-call-started` (deduplicated
+  by `<mirrorId>:<startedAt>`) or `connect-call-summary-ready` (by `<mirrorId>:<summaryAt>`), or
+  nothing when the mirror is gone or has no such time.
+- `ConnectConversionSlackNotice`
+- `ConnectConversionTransitions`
+- `ConnectGoneSweep`
+- `ConnectLapseRevoke`
+- `ConnectPauseOrganization`
+- `ConnectPrune`
+- `ConnectResumeOrganization`
+- `ConnectSlackTitle` (`connect-slack-title`, payload `{ objectId }`, the anchor `ConnectObject`
+  of a conversation opened from Slack): scheduled after the Slack inbound applier opens a
+  conversation or adds a burst member, delayed 2 minutes (`SLACK_TITLE_SETTLE`) and debounced per
+  object, 2 attempts with jittered exponential backoff. `retitleSlackConversation`
+  (`connect/slack/title.ts`) generates a title with the Slack import's `generateVoiceTitle` once
+  the burst is quiet and renames, under the apply GUC, every copy whose title the system set; it
+  stops once a Reintersect reply exists and keeps the current title when the model fails. See
+  [Connect: Slack inbound](/architecture/connect#slack-inbound).
 - `ComposePostDecision`
 - `ConsolidateAgentMemory`
 - `CrawlWebPage`
@@ -1376,19 +1424,22 @@ The jobs behind [web and Reintersect references](/architecture/references) and t
 | `transform-image` (`link`, `favicon`) | `{ target: { _tag: "link", webPageId } }` or `{ _tag: "favicon", faviconId }` | Renders the page image and favicon ladders; see [Image transforms](#image-transforms). |
 | `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set, schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone, and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` stays behind `memoryExtras`. |
 | `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/runAgent.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
-| `write-reference-context` | `{ postId, commentId, externalRef }` | Concurrency 4, three attempts, a ten second delay, deduplicated per post, host, and ref for 30 seconds. Upserts the `ReferenceContext` row, runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. Captures `reference_context_written` or `reference_context_failed`. |
+| `write-reference-context` | `{ postId, commentId, externalRef }` | Concurrency 4, three attempts, a ten second delay, deduplicated per post, host, and ref for 30 seconds. Upserts the `ReferenceContext` row, runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. In a connected circle it reads only shared material and sets `crossable` on the line it writes, and when the line a host message shows changes (or a web page's row is first decided) it queues a coalesced Slack edit through `refreshSlackReferenceCards` in the same transaction as the row write; see [the why-line firewall](/architecture/external-references#the-block). Captures `reference_context_written` or `reference_context_failed`. |
 | `refresh-reference-contexts` | `{ organizationId, externalRef }` | Delayed and deduplicated per ref. Re-queues up to 50 context rows of the ref that are pending or at an older record revision. Scheduled from `memory/connectorResourceResolve.ts`, `connectorResourceFetch.ts`, the backend's `resolveAndPersist`, and the crawl's fan-out. |
 | `sync-link-to-meilisearch` | `{ organizationId, externalRef }` | Concurrency 2. Builds the record's `links` document from `jobs/meilisearch/linkDocuments.ts`, retries once without the thumbnail after an embedding failure, and deletes the document when nothing readable shares the link, the crawl failed, or the record is gone. |
 | `summarize-web-page` | `{ webPageId }` | Three attempts with exponential backoff, removed on final failure, deduplicated as `web-summary:<webPageId>:<version>` by `WebPageSummarySchedulerLive` (`src/services/webPageSummaryScheduler.ts`, tag in `webPageSummaryScheduling.ts`, wired in `src/index.ts`). `webPages/summarizeWebPage.ts` re-derives the sections when they are missing or stale, summarises them through the `summarizeDocument` generator (locally at 1 KiB or less), persists `summaryText`, `summaryShort`, `summaryModel`, and `summarizedVersion` only while the version still matches, and schedules the `links` sync for every workspace record of the page. Does nothing under `IN_PLAYWRIGHT` beyond deriving sections. |
 | `reindex-links-in-meilisearch` | `{}` | Rebuilds the `links` index and deletes orphans, then queues `summarize-web-page` for every `Ready` page with text whose `summarizedVersion` is behind its `version` or whose `partCount` is 0 (`webPages/scheduleDueWebPageSummaries.ts`, 500 pages per query). Nightly at `22:50` in `America/Los_Angeles`, and part of `scripts/rebuildSearchIndexes.ts`. |
 
 `src/referenceContext/` holds the pieces `write-reference-context` composes: `config.ts` (model,
-reasoning, caps), `gates.ts`, `transcript.ts`, `projection.ts`, `memoryContext.ts`,
-`contextualisePrompt.ts`, `generate.ts`, `invariants.ts`, `quote.ts`, `load.ts`, and `pipeline.ts`,
+reasoning, caps), `gates.ts`, `transcript.ts`, `projection.ts`, `memoryContext.ts`, `connected.ts`
+(the connected-circle reads: `sharedConversationIds`, `connectedLinkedRecord`,
+`referenceNodeTitle`), `contextualisePrompt.ts`, `generate.ts`, `invariants.ts`, `quote.ts`,
+`load.ts`, and `pipeline.ts`,
 whose `decideReferenceContext` is pure over its inputs so the eval replays it unchanged. `load.ts`
 resolves the host message's author through its `Actor` (the comment's author when the host is a
 reply, else the post's) and loads nothing when that actor has no member, so an app-authored host
-never gets a line and memory retrieval always has a person to scope by. The `links`
+never gets a line and memory retrieval always has a person to scope by. `sharedWhy.ts`
+(`loadSharedReferenceWhy`) reads a host message's shareable lines for the Slack renderer. The `links`
 eval domain in `src/evals/links` (see its `README.md` and the `ai-evals` skill) replays the crawl
 mapping and the state lines without a model and grades the context lines against a fixture corpus.
 
@@ -3424,7 +3475,7 @@ candidate set, the backoff and the gone, lost-access and terminal-state rules.
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
 `sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
 `sweep-pending-task-continuations-frequent` and `force-release-stuck-generations-frequent` every
-minute, `reconcile-video-assets-frequent` every two minutes, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. Both per-minute entries are user visible when they miss a tick: a conversation whose task
+minute, `reconcile-video-assets-frequent` every two minutes, `connect-conversion-transitions-hourly` at five to every hour, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. Both per-minute entries are user visible when they miss a tick: a conversation whose task
 finished stays silent until the first runs, and a conversation whose worker died keeps spinning
 until the second does.
 
@@ -3457,6 +3508,33 @@ per call, and the job logs counts only:
 
 The call reconciler is not in `localDevelopmentCrons`, so a local worker never runs it on a schedule.
 
+Three frequent entries keep Connect tidy, each with concurrency 1 and idempotent under repeat
+runs. `connect-prune-hourly` (`src/jobs/connectPrune.ts`) deletes at most 5,000 `ConnectDelivery`
+rows per run, oldest id first: `delivered`, `skipped` and `cancelled` rows finished more than 14
+days ago and `dead` rows finished more than 90 days ago; it also deletes `ConnectSlackEvent` dedupe
+rows older than 7 days. `connect-gone-sweep-frequent` (`src/jobs/connectGoneSweep.ts`, every ten
+minutes) marks a joined Reintersect peer `gone` once its `teamId` was nulled by a circle or
+workspace deletion (`statusReason` `circle_deleted` or `workspace_deleted`), revokes a Slack peer
+whose installation has been `revoked` for more than 30 days, and cancels every pending delivery
+targeting those peers. `connect-lapse-revoke-hourly` (`src/jobs/connectLapseRevoke.ts`) revokes a
+non-host peer whose 30-day pause (`CONNECT_PEER_PAUSE`: `status = paused` with a `statusReason`,
+written by the drain's peer-terminal path, by the backend's `revokeInstallation` on a Slack
+uninstall, or by `pauseConnectionsForOrganization` in `src/connect/lapse.ts` on a subscription
+lapse) has run out, cancels its pending deliveries and captures
+`circle_connection_disconnected { by: "host", reason: "lapse" }` once per peer. Transient lane
+pauses keep the peer `active` and only set `pausedUntil`, so the drain picks them up again without
+these crons.
+
+The backend's Better Auth subscription hook schedules
+`connect-pause-organization { organizationId }` when a workspace's subscription lapses and
+`connect-resume-organization { organizationId }` when it becomes active again (from
+`scheduleConnectSubscriptionLifecycle` in `apps/backend/src/billing/connectLapse.ts`, on every
+subscription create and update, without deduplication; both jobs are idempotent). Pause sets the workspace's own `active` peers to `paused` with `statusReason: "subscription_lapsed"` and,
+for connections that workspace hosts, every other `active` peer to `paused` with
+`host_subscription_lapsed`, all with `pausedUntil` 30 days out, so `connect-lapse-revoke` ends them
+if the workspace never returns. Resume flips exactly those two reasons back to `active` and clears
+`pausedUntil` and `statusReason`; the host peer is never auto-revoked.
+
 Three nightly entries belong to file storage: `pending-file-cleanup` at 20:35 prunes uploads that
 never finished, `reconcile-image-transforms` at 23:00 schedules missing image ladders, and both
 cleanup jobs delete each file's variant prefix along with its original and search thumbnail.
@@ -3487,12 +3565,16 @@ The first attempt of an actual scheduled run sends an in-progress Sentry check-i
 ## Registered notifications
 
 - `AddedToCircleNotification`
+- `CallMovedNotification`
 - `CallNudgeNotification`
 - `CallRecapSendNotification`
 - `CallReminderNotification`
 - `CallScheduledNotification`
 - `CallStartedNotification`
 - `CallSummaryReadyNotification`
+- `ConnectCallStartedNotification`
+- `ConnectCallSummaryReadyNotification`
+- `ConnectConversionReminderNotification`
 - `CounterpartPromiseOverdueNotification`
 - `NewPostNotification`
 - `PostActivityNotification`

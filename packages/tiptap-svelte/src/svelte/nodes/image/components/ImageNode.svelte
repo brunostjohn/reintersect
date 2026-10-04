@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import { useImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
+  import { resolveGalleryImage } from "#svelte/nodes/image/gallery/image.ts";
+  import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import InteractiveImage from "./InteractiveImage.svelte";
   import StaticImage from "./StaticImage.svelte";
@@ -12,6 +14,7 @@
 
   const interactive = useRichContentInteractive();
   const gallery = useImageGallery();
+  const media = useMediaAdapter();
 
   let naturalWidth = $state<number | undefined>(undefined);
   let naturalHeight = $state<number | undefined>(undefined);
@@ -21,7 +24,7 @@
     naturalHeight = height;
   };
 
-  const galleryAttachment = gallery?.attach(() => props, {
+  const galleryAttachment = gallery?.attach(() => resolveGalleryImage(props, media), {
     openOnClick: () => interactive.current,
   });
 </script>

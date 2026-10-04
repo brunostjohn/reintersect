@@ -277,6 +277,15 @@ preparation. It runs `prisma migrate deploy` and reconciles Meilisearch without 
 application. Dashboard, landing, memo, shared, backend, and worker activation jobs all depend on that job and
 start independently after it succeeds.
 
+Right after `migrate deploy`, the job runs `pnpm --filter @reintersect/database db:objects:check`
+against the same database. It compares the live functions, triggers, CHECK constraints and partial
+indexes with the database objects registry (see the database package docs). Any drift (a missing,
+stale, disabled or unregistered object) fails the job and blocks the deploy. The PR
+`check-migrations` job runs the same check against a fresh database after applying every migration.
+The worker repeats the comparison at boot (`DbObjectsGateLive`, against the committed
+`reference.json`): drift is logged and reported to Sentry and keeps the Connect drain off, while the
+rest of the worker starts normally.
+
 The root `deploy:dev` and `deploy:prod` Turbo tasks are not deployment entrypoints. Their executable
 graph rebuilds application packages and ends in a backend `exit 0`; the push workflow deliberately
 does not call them after migration. Treat migrations as deployment-critical changes and verify both

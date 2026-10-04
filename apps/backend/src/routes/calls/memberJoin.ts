@@ -11,6 +11,7 @@ import {
 import { CallAccessDeniedError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { userDisplayName } from "@reintersect/effect/utils";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Clock, Effect, Option } from "effect";
 
 export interface JoinCallAsMemberOptions {
@@ -32,12 +33,14 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
     organizationId: auth.org.id,
   });
 
+  yield* assertCircleWritableViaPrisma(call.teamId);
+
   const name = userDisplayName(auth.user);
   const grant = yield* mintMemberJoin({ call, member: { id: auth.member.id, name }, nowMs });
 
   yield* ensureCallRoom(call);
   yield* Effect.when(
-    markCallLive({ callId, actorMemberId: auth.member.id, nowMs }),
+    markCallLive({ callId, starter: { kind: "member", memberId: auth.member.id }, nowMs }),
     () => call.status === "scheduled",
   );
 

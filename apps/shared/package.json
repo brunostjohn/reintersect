@@ -1,6 +1,7 @@
 {
   "name": "@reintersect/shared",
   "imports": {
+    "#apollo-origin": "./src/lib/apolloOrigin.js",
     "#svelte-config": "./svelte.config.js"
   },
   "private": true,
@@ -60,6 +61,7 @@
     "@lucide/svelte": "catalog:",
     "@reintersect/backend": "workspace:*",
     "@reintersect/calls": "workspace:*",
+    "@reintersect/connect-svelte": "workspace:*",
     "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/facehash": "workspace:*",

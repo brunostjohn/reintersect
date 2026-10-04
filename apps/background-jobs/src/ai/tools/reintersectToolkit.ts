@@ -82,11 +82,29 @@ export const MEMORY_TOOL_NAMES = [
   "PromoteMemory",
 ] as const;
 
+export const CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES = ["Remember", "PromoteMemory"] as const;
+
 export const MEMORY_EXTRAS_TOOL_NAMES = [
   "SearchConversations",
   "ReadConversation",
   "FindPeople",
 ] as const;
+
+interface WithheldAgentToolNamesOptions {
+  readonly memoryAvailable: boolean;
+  readonly memoryExtrasAvailable: boolean;
+  readonly connectedCircle: boolean;
+}
+
+export const withheldAgentToolNames = ({
+  memoryAvailable,
+  memoryExtrasAvailable,
+  connectedCircle,
+}: WithheldAgentToolNamesOptions) => [
+  ...(memoryAvailable ? [] : MEMORY_TOOL_NAMES),
+  ...(memoryExtrasAvailable ? [] : MEMORY_EXTRAS_TOOL_NAMES),
+  ...(connectedCircle ? CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES : []),
+];
 
 export const ExecuteToolkit = Toolkit.make(TaskComplete, TaskFailed);
 

@@ -7,9 +7,11 @@
   import { onMount } from "svelte";
   import { fly } from "svelte/transition";
   import { auth } from "$lib/authClient";
+  import { refreshConnectInviteClaim } from "$lib/components/auth/connectInviteClaim";
 
   interface Props {
     email: string;
+    connectInvite?: string;
     initialCooldownSeconds?: number;
     resendCooldownSeconds?: number;
     onResent: () => Promise<void> | void;
@@ -17,6 +19,7 @@
 
   const {
     email,
+    connectInvite,
     initialCooldownSeconds = 5,
     resendCooldownSeconds = 30,
     onResent,
@@ -71,6 +74,8 @@
 
     await resendOTPFeedback
       .run(async () => {
+        if (connectInvite) await refreshConnectInviteClaim(connectInvite);
+
         const { error } = await auth.emailOtp.sendVerificationOtp({
           email,
           type: "sign-in",

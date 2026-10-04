@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
+  import type { ExternalIdentity } from "$lib/identity/actorIdentity";
   import { cn } from "@reintersect/ui";
   import ReactionActorAvatar from "$lib/components/reactions/ReactionActorAvatar.svelte";
 
@@ -8,6 +9,7 @@
     actorId?: string;
     memberId?: string;
     user?: ReactionActorUser | null;
+    external?: ExternalIdentity;
   }
 
   interface Props {
@@ -39,6 +41,7 @@
         actorId={entry.actorId}
         memberId={entry.memberId}
         user={entry.user}
+        external={entry.external}
         class={size === "xs" ? "size-4" : "size-5"}
       />
     </span>

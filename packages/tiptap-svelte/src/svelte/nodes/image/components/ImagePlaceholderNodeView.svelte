@@ -2,7 +2,7 @@
   import type { NodeViewProps } from "@tiptap/core";
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
   import { getContext, onDestroy, untrack } from "svelte";

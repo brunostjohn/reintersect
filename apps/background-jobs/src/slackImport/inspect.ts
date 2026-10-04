@@ -11,7 +11,7 @@ import {
 } from "@reintersect/slack-export";
 import { Array, Clock, Effect, Number, Option, pipe } from "effect";
 import { exportEvidence, writeActivityEvidence } from "#slackImport/activityEvidence";
-import { upsertSnapshotChannels } from "#slackImport/channels";
+import { mergeChannelSharing, upsertSnapshotChannels } from "#slackImport/channels";
 import { SLACK_EXPORT_DAY_FILE_MAX_BYTES } from "#slackImport/constants";
 import { openExportPart } from "#slackImport/exportArchive";
 import { recordDetectedIntegrations } from "#slackImport/integrations";
@@ -19,6 +19,7 @@ import { failExportPart, isReadyForMessages } from "#slackImport/messages";
 import { upsertSnapshotPeople } from "#slackImport/people";
 import { failureCodeFor, loadActiveImport, transitionTrack } from "#slackImport/runState";
 import { SlackImportScheduling } from "#slackImport/scheduling";
+import { recordSharedTeams } from "#slackImport/sharedTeams";
 import { refreshSnapshotCounts } from "#slackImport/snapshot";
 import { botUserIdsOf } from "#slackImport/snapshotMapping";
 
@@ -237,6 +238,11 @@ const storeManifest = Effect.fn("slackImport.storeExportManifest")(function* ({
       ...channel,
       membersUnknown: channel.memberCount === null,
     })),
+  });
+  yield* mergeChannelSharing({ importId, channels: manifest.channels });
+  yield* recordSharedTeams({
+    importId,
+    teamIds: Array.flatMap(manifest.channels, ({ sharedWithTeamIds }) => sharedWithTeamIds),
   });
   yield* storeChannelActivity({ importId, manifest, window });
   yield* writeActivityEvidence({ importId, evidence });

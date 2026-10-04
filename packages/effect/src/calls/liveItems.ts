@@ -1,3 +1,4 @@
+import type { CallParticipantKind } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Match, Option, Schema } from "effect";
 import { CALL_ITEM_TOPIC, CallLiveItemWire } from "#schema/callLive";
@@ -5,13 +6,15 @@ import { LiveKit } from "#services/livekit/index";
 import { userDisplayName } from "#utils/userDisplayName";
 import { displayNameForParticipant } from "./chat";
 import { presentMemberIdentities } from "./doIt";
-import { guestIdentity, memberIdentity } from "./identity";
+import { externalIdentity, guestIdentity, memberIdentity } from "./identity";
 
 const LIVE_ITEM_PARTICIPANT_SELECT = {
   id: true,
   kind: true,
   guestName: true,
   memberId: true,
+  actorId: true,
+  actor: { select: { externalWorkspaceName: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } as const;
 
@@ -32,9 +35,11 @@ export const CALL_LIVE_ITEM_SELECT = {
 
 interface LiveItemParticipant {
   readonly id: string;
-  readonly kind: "member" | "guest" | "agent";
+  readonly kind: CallParticipantKind;
   readonly guestName: string | null;
   readonly memberId: string | null;
+  readonly actorId: string | null;
+  readonly actor: { readonly externalWorkspaceName: string | null } | null;
   readonly member: {
     readonly user: {
       readonly name: string;
@@ -62,6 +67,7 @@ export interface CallLiveItemRow {
 const participantIdentity = (participant: LiveItemParticipant) =>
   Match.value(participant.kind).pipe(
     Match.when("member", () => memberIdentity(participant.memberId ?? participant.id)),
+    Match.when("external", () => externalIdentity(participant.actorId ?? participant.id)),
     Match.orElse(() => guestIdentity(participant.id)),
   );
 

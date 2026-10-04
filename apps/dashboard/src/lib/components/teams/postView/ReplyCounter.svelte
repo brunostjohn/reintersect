@@ -21,7 +21,7 @@
         sizes="16px"
         memberId={commenter.memberId}
         user={commenter.member?.user ?? null}
-        class="size-4"
+        class="size-4 ring-2 ring-background"
       />
     {/each}
   </div>

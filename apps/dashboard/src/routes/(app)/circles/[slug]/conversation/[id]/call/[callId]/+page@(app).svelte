@@ -9,8 +9,12 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { mirrorDetached } from "$lib/components/calls/callMirror";
   import { callPath } from "$lib/components/calls/callPaths";
+  import ConnectedCallView from "$lib/components/calls/route/ConnectedCallView.svelte";
   import MemberCallView from "$lib/components/calls/route/MemberCallView.svelte";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useTitle } from "$lib/hooks";
   import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
@@ -30,11 +34,18 @@
   const callQuery = useZeroQuery(() =>
     callsFlag.flagValue ? queries.calls.byId({ callId }) : undefined,
   );
+  const mirrorQuery = useZeroQuery(() =>
+    callsFlag.flagValue ? queries.calls.mirrorById({ mirrorId: callId }) : undefined,
+  );
 
   const post = $derived(postQuery.current ?? null);
   const call = $derived(callsFlag.flagValue ? (callQuery.current ?? null) : null);
+  const mirror = $derived(
+    callsFlag.flagValue && mirrorQuery.current?.postId === postId ? mirrorQuery.current : null,
+  );
   const ongoingCall = $derived.by(() => {
-    if (!callQuery.complete || call !== null) return undefined;
+    if (!(callQuery.complete && mirrorQuery.complete) || call !== null || mirror !== null)
+      return undefined;
 
     const calls = post?.calls ?? [];
 
@@ -46,7 +57,11 @@
   const missing = $derived(
     (callsFlag.flagResolved && !callsFlag.flagValue) ||
       (postQuery.complete && post === null) ||
-      (callQuery.complete && call === null && ongoingCall === undefined),
+      (callQuery.complete &&
+        call === null &&
+        mirrorQuery.complete &&
+        mirror === null &&
+        ongoingCall === undefined),
   );
   const title = $derived.by(() => {
     if (post === null) return null;
@@ -57,6 +72,15 @@
       return null;
     }
   });
+
+  const circleConnection = useCircleConnection(() => post?.teamId);
+  provideCircleWritable(() => circleConnection.writable);
+
+  const detached = $derived(
+    mirror !== null &&
+      circleConnection.complete &&
+      mirrorDetached({ originPeerId: mirror.originPeerId, connection: circleConnection.identity }),
+  );
 
   onMount(() => {
     appShell.setHideMobileTopbar(true);
@@ -86,6 +110,10 @@
   {#if post && call}
     {#key call.id}
       <MemberCallView {post} {call} {teamSlug} entry={page.state.callEntry} />
+    {/key}
+  {:else if post && mirror}
+    {#key mirror.id}
+      <ConnectedCallView {post} {mirror} {teamSlug} {detached} entry={page.state.callEntry} />
     {/key}
   {:else if missing}
     <div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">

@@ -1,5 +1,7 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
   import RecapTranscriptQuotesPlayground from "./RecapTranscriptQuotesPlayground.svelte";
 
   const { Story } = defineMeta({
@@ -41,4 +43,19 @@
   name="Light mode"
   parameters={{ darkMode: { current: "light" } }}
   args={{ select: "segment" }}
+/>
+
+<Story
+  name="Read-only connected copy"
+  args={{ select: "segment", readOnly: true }}
+  play={async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+
+    await expect(
+      await page.findByRole("button", { name: m.calls_recap_selection_copy() }),
+    ).toBeTruthy();
+    await expect(
+      page.queryByRole("button", { name: m.calls_recap_selection_reply() }),
+    ).toBeNull();
+  }}
 />

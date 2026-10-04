@@ -8,6 +8,7 @@ import {
   DECISION_RESOURCE_PARTS_MAX,
   truncateText,
 } from "@reintersect/decisions";
+import { externalSpeakerName } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { ProvenanceCallMetadataSchema } from "@reintersect/tiptap/isomorphic";
@@ -20,17 +21,25 @@ const segmentOrder = Order.combine(
   Order.mapInput(Order.number, (segment: DecisionCallSegment) => segment.seq),
 );
 
+const guestNameOf = ({ participant }: DecisionCallSegment) =>
+  participant.guestName?.trim() || m.calls_recap_guest_fallback_name();
+
 const authorForSegment = (segment: DecisionCallSegment) =>
   Match.value(segment.participant.kind).pipe(
     Match.when("member", () => userDisplayName(segment.participant.member?.user, "") || null),
-    Match.when("guest", () => {
-      const guestName = segment.participant.guestName?.trim();
-
-      return guestName || m.calls_recap_guest_fallback_name();
-    }),
+    Match.when("guest", () => guestNameOf(segment)),
+    Match.when("external", () =>
+      externalSpeakerName({
+        name: guestNameOf(segment),
+        workspaceName: segment.participant.actor?.externalWorkspaceName ?? null,
+      }),
+    ),
     Match.when("agent", () => null),
     Match.exhaustive,
   );
+
+const provenanceSpeakerKind = ({ participant }: DecisionCallSegment) =>
+  participant.kind === "external" ? ("guest" as const) : participant.kind;
 
 const metadataForSegment = (source: DecisionCallPartsSource, segment: DecisionCallSegment) => ({
   callId: source.callId,
@@ -38,7 +47,7 @@ const metadataForSegment = (source: DecisionCallPartsSource, segment: DecisionCa
   segmentId: segment.id,
   seq: segment.seq,
   participantId: segment.participantId,
-  speakerKind: segment.participant.kind,
+  speakerKind: provenanceSpeakerKind(segment),
   startMs: segment.startMs,
   endMs: segment.endMs,
 });
@@ -47,7 +56,7 @@ const partForSegment = (
   source: DecisionCallPartsSource,
   segment: DecisionCallSegment,
 ): DecisionCallResourcePart => {
-  const speakerKind = segment.participant.kind;
+  const speakerKind = provenanceSpeakerKind(segment);
   const originMs = source.timelineOriginMs + segment.startMs;
   const createdAtDate = new Date(originMs);
   const createdAt = Number.isNaN(createdAtDate.getTime()) ? null : createdAtDate.toISOString();

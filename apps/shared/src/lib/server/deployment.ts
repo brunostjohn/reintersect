@@ -1,17 +1,13 @@
 import { rootSubdomainFor } from "@reintersect/effect/clientUtils";
 import { Config } from "effect";
 import { building, dev } from "$app/environment";
+import { resolveDashboardOrigin } from "$lib/serviceOrigins";
+import { apolloOriginFor } from "#apollo-origin";
 import { APP_DEPLOYMENT_ENV, CI, VERCEL } from "$env/static/private";
 
 const LOCAL_BACKEND_PORT = "3000";
 
 const LOCAL_SHARED_ORIGIN = "http://localhost:5178";
-
-const LOCAL_DASHBOARD_ORIGIN = "http://localhost:5173";
-
-const PRODUCTION_APOLLO_ORIGIN = "https://apollo.cdn.reintersect.com";
-
-const LOCAL_APOLLO_STAGE = "local-dev";
 
 const deploymentBuild = building && (CI !== "" || VERCEL !== "");
 
@@ -23,16 +19,11 @@ if (deploymentBuild && APP_DEPLOYMENT_ENV === "") {
 
 const loopbackBackendUrl = (port: string) => `http://127.0.0.1:${port}`;
 
-const deployedOrigin = (resource: "api" | "dashboard" | "shared") =>
+const deployedOrigin = (resource: "api" | "shared") =>
   Config.map(Config.string("APP_DEPLOYMENT_ENV"), (stage) => rootSubdomainFor(resource, stage));
 
 const withLocalDefault = (config: Config.Config<string>, fallback: string) =>
   dev ? Config.withDefault(config, fallback) : config;
-
-const apolloOriginFor = (stage: string) =>
-  stage === "production"
-    ? PRODUCTION_APOLLO_ORIGIN
-    : `https://${stage}.apollo.cdn-internal.corp.reintersect.com`;
 
 export const sharedBackendUrl = withLocalDefault(
   Config.string("STACK_BACKEND_PORT").pipe(
@@ -48,13 +39,15 @@ export const sharedOrigin = withLocalDefault(
 );
 
 export const sharedApolloOrigin = withLocalDefault(
-  Config.string("APOLLO_ORIGIN").pipe(
+  Config.nonEmptyString("APOLLO_ORIGIN").pipe(
     Config.orElse(() => Config.map(Config.string("APP_DEPLOYMENT_ENV"), apolloOriginFor)),
   ),
-  apolloOriginFor(LOCAL_APOLLO_STAGE),
+  apolloOriginFor(""),
 );
 
-export const sharedDashboardOrigin = withLocalDefault(
-  Config.string("STACK_DASHBOARD_URL").pipe(Config.orElse(() => deployedOrigin("dashboard"))),
-  LOCAL_DASHBOARD_ORIGIN,
+export const sharedDashboardOrigin = Config.string("STACK_DASHBOARD_URL").pipe(
+  Config.withDefault(""),
+  Config.map((stackDashboardUrl) =>
+    resolveDashboardOrigin({ deploymentEnvironment: APP_DEPLOYMENT_ENV, stackDashboardUrl }),
+  ),
 );

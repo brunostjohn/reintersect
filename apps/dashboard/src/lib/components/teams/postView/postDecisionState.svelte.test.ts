@@ -32,7 +32,10 @@ const createDecisionState = (status = "queued") => {
   } as DecisionPost;
   const holder: { state?: ReturnType<typeof providePostDecisionState> } = {};
   const cleanup = $effect.root(() => {
-    holder.state = providePostDecisionState(() => post);
+    holder.state = providePostDecisionState(
+      () => post,
+      () => true,
+    );
   });
   onTestFinished(cleanup);
   flushSync();
@@ -117,7 +120,10 @@ describe("decision action availability", () => {
       } as DecisionPost);
       const holder: { state?: ReturnType<typeof providePostDecisionState> } = {};
       const cleanup = $effect.root(() => {
-        holder.state = providePostDecisionState(() => post);
+        holder.state = providePostDecisionState(
+          () => post,
+          () => true,
+        );
       });
       onTestFinished(cleanup);
       flushSync();
@@ -148,7 +154,10 @@ describe("decision action availability", () => {
         teamId: "circle",
         currentDecision: { id: "decision" },
       } as DecisionPost);
-      const decisions = providePostDecisionState(() => post);
+      const decisions = providePostDecisionState(
+        () => post,
+        () => true,
+      );
       expect(decisions.enabled).toBe(true);
       expect(decisions.decided).toBe(true);
 
@@ -159,6 +168,24 @@ describe("decision action availability", () => {
       flushSync();
       expect(decisions.enabled).toBe(enabled);
       expect(decisions.decided).toBe(false);
+    });
+    cleanup();
+  });
+
+  it("offers no decision actions on a read-only connected copy", () => {
+    const cleanup = $effect.root(() => {
+      const circle = $state({ writable: true });
+      const decisions = providePostDecisionState(
+        () =>
+          ({ id: "post", teamId: "circle", currentDecision: { id: "decision" } }) as DecisionPost,
+        () => circle.writable,
+      );
+      expect(decisions.enabled).toBe(true);
+
+      circle.writable = false;
+      flushSync();
+      expect(decisions.enabled).toBe(false);
+      expect(decisions.decided).toBe(true);
     });
     cleanup();
   });

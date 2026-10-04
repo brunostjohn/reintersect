@@ -56,6 +56,7 @@
     imageTransformedAt: null,
     createdAt: CONNECTED_AT,
     visibility: "public",
+    external: false,
     postCount: 4,
     eventCount: 0,
     orgId: ORGANIZATION_ID,

@@ -17,7 +17,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { GranolaExcerptSpan } from "./granolaExcerpt";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useResizeObserver } from "runed";
   import { granolaExcerptLines } from "./granolaExcerpt";
 

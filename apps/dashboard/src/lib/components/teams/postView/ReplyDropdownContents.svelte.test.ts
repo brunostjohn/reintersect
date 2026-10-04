@@ -8,7 +8,11 @@ const VIEWER = "member-me";
 const OTHER = "member-other";
 const AGENT = "reintersect";
 
-const state = vi.hoisted(() => ({ circleRole: undefined as string | undefined }));
+const state = vi.hoisted(() => ({
+  circleRole: undefined as string | undefined,
+  connectionLoading: false,
+  readOnlyCopy: false,
+}));
 
 vi.mock("$lib/hooks", () => ({
   useCirclePermissions: () => ({
@@ -20,6 +24,17 @@ vi.mock("$lib/hooks", () => ({
     isMuted: false,
     isPending: false,
     toggle: vi.fn(),
+  }),
+}));
+
+vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
+  useCircleConnection: () => ({
+    get readOnly() {
+      return state.readOnlyCopy;
+    },
+    get writable() {
+      return !(state.connectionLoading || state.readOnlyCopy);
+    },
   }),
 }));
 
@@ -105,6 +120,8 @@ beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
   state.circleRole = "member";
+  state.connectionLoading = false;
+  state.readOnlyCopy = false;
 });
 
 describe("ReplyDropdownContents", () => {
@@ -174,6 +191,30 @@ describe("ReplyDropdownContents", () => {
     expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
     expect(menuItem("Delete reply")).toBeNull();
     expect(menuItem("Edit reply")).toBeNull();
+  });
+
+  it("withholds Edit, Delete and Reply on a disconnected read-only copy", async () => {
+    state.circleRole = "owner";
+    state.readOnlyCopy = true;
+
+    renderMenu({ menu: "contextMenu" });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Edit reply")).toBeNull();
+    expect(menuItem("Delete reply")).toBeNull();
+    expect(menuItem("Reply")).toBeNull();
+  });
+
+  it("withholds Edit, Delete and Reply while the circle's connection is still loading", async () => {
+    state.circleRole = "owner";
+    state.connectionLoading = true;
+
+    renderMenu({ menu: "contextMenu" });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Edit reply")).toBeNull();
+    expect(menuItem("Delete reply")).toBeNull();
+    expect(menuItem("Reply")).toBeNull();
   });
 
   it.each(["owner", "admin"])(

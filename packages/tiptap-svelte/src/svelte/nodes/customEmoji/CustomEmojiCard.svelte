@@ -2,8 +2,10 @@
   import type { CustomEmojiRecord, CustomEmojiSource } from "./adapter.ts";
   import { m } from "@reintersect/copy/messages";
   import { customEmojiShortcode } from "@reintersect/tiptap/isomorphic";
-  import { FacehashAvatar, UseClipboard, useTimestamp } from "@reintersect/ui";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
+  import { UseClipboard } from "@reintersect/ui/useClipboard";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
   import { WorkspaceAvatar } from "@reintersect/ui/workspaceAvatar";
 
   interface CustomEmojiAdder {

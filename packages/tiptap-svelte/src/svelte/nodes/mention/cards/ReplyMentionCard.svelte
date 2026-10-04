@@ -1,6 +1,9 @@
 <script lang="ts">
+  import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
   import { m } from "@reintersect/copy/messages";
-  import { Skeleton, useIsPhone, useTimestamp } from "@reintersect/ui";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import AuthorFace from "./AuthorFace.svelte";
 
@@ -14,8 +17,7 @@
     authorName?: string;
     authorImageUrl?: string;
     authorImageSrcset?: string;
-    authorIsApp?: boolean;
-    authorIsAgent?: boolean;
+    authorKind?: ActorIdentityKind;
     href?: string;
     circleHref?: string;
     authorHref?: string;
@@ -31,8 +33,7 @@
     authorName,
     authorImageUrl,
     authorImageSrcset,
-    authorIsApp = false,
-    authorIsAgent = false,
+    authorKind,
     href,
     circleHref,
     authorHref,
@@ -77,8 +78,7 @@
           imageUrl={authorImageUrl}
           srcset={authorImageSrcset}
           sizes="16px"
-          isApp={authorIsApp}
-          isAgent={authorIsAgent}
+          kind={authorKind}
           class="size-4 shrink-0"
         />
       {/if}

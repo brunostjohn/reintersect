@@ -326,7 +326,7 @@ the call's creator:
 | `call_rewind_opened` | The dashboard, once per Rewind hold, with `call_id` and `viewer` (`member` or `guest`). |
 | `call_captions_toggled` | The dashboard, when someone turns captions on or off for themselves, with `call_id`, `on` and `viewer` (`member` or `guest`). |
 | `call_echo_opened` | The dashboard, when the stage Echo line or a Related echo row is opened, with `call_id` and `kind`. |
-| `call_live_item_confirmed` | The minute pass's item step after it stores a new live item, with `call_id`, `kind` (`note`, `action`, `ask` or `agreement`) and `owner_kind` (`member`, `guest` or `none`). `$insert_id` is `live-item-<itemId>`. |
+| `call_live_item_confirmed` | The minute pass's item step after it stores a new live item, with `call_id`, `kind` (`note`, `action`, `ask` or `agreement`) and `owner_kind` (`member`, `guest`, `external` or `none`). `$insert_id` is `live-item-<itemId>`. |
 | `call_live_item_dismissed`, `call_live_item_reassigned` | The item routes after commit, for the calling member, with `call_id` and `kind`. |
 | `call_note_recorded` | The worker once a confirmed note's memory is written, attributed to the speaker, with `call_id`, `queued_initiation` and `scope` (`circle` or `member`). `$insert_id` is `note-<itemId>`. |
 | `call_related_opened` | The dashboard, when a member opens a Related row in the Context tab, with `call_id` and `kind` (`decision`, `commitment`, `conversation`, `reply` or `call`). |

@@ -211,11 +211,12 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
   };
 
   const settled = mode === "checkBack";
+  const writesMemory = capabilities.memory && !settled && !memoryPermissions.connectedCircle;
   const allowed = Array.flatten([
     READ_TOOL_NAMES,
     capabilities.memory ? MEMORY_READ_TOOL_NAMES : [],
     capabilities.memory && capabilities.memoryExtras ? MEMORY_EXTRAS_TOOL_NAMES : [],
-    capabilities.memory && !settled ? MEMORY_WRITE_TOOL_NAMES : [],
+    writesMemory ? MEMORY_WRITE_TOOL_NAMES : [],
     Option.isSome(connections) && !settled ? CIRCLE_AGENT_CONNECTION_TOOL_NAMES : [],
     pinToCircleOffered({ mode, pin: capabilities.pin }) ? [PinToCircle.name] : [],
     checkBackOffered(mode) ? [ScheduleCheckBack.name] : [],

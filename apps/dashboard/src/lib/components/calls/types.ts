@@ -23,7 +23,7 @@ export type {
   CallLiveItemStatus,
 };
 
-export type CallParticipantKind = "member" | "guest" | "agent";
+export type CallParticipantKind = "member" | "guest" | "agent" | "external";
 
 export type CallConnectionQuality = "excellent" | "good" | "poor" | "lost";
 
@@ -44,7 +44,7 @@ export type CallDisconnectReason =
   | "token"
   | "unknown";
 
-export type CallViewerKind = "member" | "guest";
+export type CallViewerKind = "member" | "guest" | "external";
 
 export type GuestLobbyStatus = "scheduled" | "lobby" | "joinable" | "ended" | "removed";
 
@@ -99,6 +99,7 @@ export interface CallChatReactionChange {
 
 export interface CallChatMessage extends CallChatAuthor {
   readonly id: string;
+  readonly workspaceName?: string;
   readonly body: JSONContent;
   readonly reactions: readonly CallChatReaction[];
   readonly customEmoji?: readonly CallChatCustomEmoji[];
@@ -367,7 +368,7 @@ export interface CallRoomView {
   dismissCatchUp(): void;
   stepOut(untilMs: number): void;
   comeBack(): void;
-  nudge(memberId: string): Promise<CallNudgeOutcome>;
+  readonly nudge: ((memberId: string) => Promise<CallNudgeOutcome>) | undefined;
   setOffRecord(offRecord: boolean): Promise<void>;
 }
 
@@ -394,6 +395,7 @@ export interface CallProfile {
 export interface CallCredentials {
   readonly url: string;
   readonly token: string;
+  readonly participantId?: string;
 }
 
 export interface CallConnectOptions extends CallCredentials {
@@ -407,8 +409,8 @@ export interface CallRoomApi {
   reactChat(messageId: string, emoji: string): Promise<readonly CallChatReaction[]>;
   loadChatHistory(): Promise<CallChatMessage[]>;
   connected(participantSid: string): Promise<void>;
-  loadLive(): Promise<CallLiveState | null>;
-  nudge(memberId: string): Promise<CallNudgeOutcome>;
+  loadLive?(): Promise<CallLiveState | null>;
+  nudge?(memberId: string): Promise<CallNudgeOutcome>;
   setOffRecord?(offRecord: boolean): Promise<void>;
   dismissItem?(itemId: string): Promise<void>;
   reassignItem?(itemId: string, identity: string): Promise<void>;

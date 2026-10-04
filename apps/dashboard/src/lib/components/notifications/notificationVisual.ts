@@ -12,7 +12,7 @@ const APP_STREAM_WORKFLOW = "app-stream-activity";
 
 const ReplyAuthorSchema = Schema.Struct({
   id: TrimmedNonEmpty,
-  kind: Schema.optional(Schema.Literal("member", "app", "imported", "agent")),
+  kind: Schema.optional(Schema.Literal("member", "app", "imported", "agent", "external")),
   firstName: Schema.optional(Schema.NullOr(Schema.String)),
   lastName: Schema.optional(Schema.NullOr(Schema.String)),
   avatar: Schema.optional(Schema.NullOr(Schema.String)),

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
   import { COMPACT_MENU_CONTENT_CLASS, cn, Popover, Tooltip } from "@reintersect/ui";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import TextReactionRows from "./TextReactionRows.svelte";
 
   interface Props {
@@ -8,6 +9,9 @@
   }
 
   const { anchors }: Props = $props();
+
+  const circleWritable = useCircleWritable();
+  const readOnly = $derived(anchors.readOnly || !circleWritable.current);
 
   const CARD_CLASS = cn(
     COMPACT_MENU_CONTENT_CLASS,
@@ -53,8 +57,8 @@
             viewerKey={anchors.viewerKey}
             presentation={anchors.presentation}
             live={false}
-            onReact={anchors.readOnly ? undefined : (emoji) => anchors.react(group, emoji)}
-            onUnreact={anchors.readOnly ? undefined : (emoji) => anchors.unreact(group, emoji)}
+            onReact={readOnly ? undefined : (emoji) => anchors.react(group, emoji)}
+            onUnreact={readOnly ? undefined : (emoji) => anchors.unreact(group, emoji)}
           />
         </Tooltip.Provider>
       {/key}

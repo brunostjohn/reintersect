@@ -34,6 +34,7 @@ export type CircleDraftChannel = Pick<
   | "recentMessageCount"
   | "activeDaysInWindow"
   | "activityProbedAt"
+  | "sharedWithTeamIds"
 >;
 
 export type CircleDraftGroupSource = Pick<

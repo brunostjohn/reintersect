@@ -65,6 +65,10 @@ Package exports include:
   (`execFile`, `readFile`) are injectable so tests never touch the real sources. It lives here
   rather than in `@reintersect/effect` because the seed consumes it and that package depends on
   this one
+- `@reintersect/database/dbObjects`: the database object registry (see below), free of PGlite so
+  the compiled worker can import it
+- `@reintersect/database/dbObjects/scratch`: the PGlite-backed `expectedShapes`, `checkDbObjects`,
+  and `pgliteExecutor`, for scripts and tests only
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
@@ -630,6 +634,7 @@ Important domains:
 - `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
 - `circleAgent.prisma`: Reintersect's turns in circle conversations and their action ledger.
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
+- `connect.prisma`: Connect links between circles and Slack channels, their delivery outbox, replicas, and Slack installations.
 
 ## Agent memory models
 
@@ -702,7 +707,8 @@ derived binders only ever replace rows whose `dismissedAt` is null.
 `prisma/calls.prisma` holds video calls on a conversation (see [Calls](/architecture/calls) for
 the lifecycle). Eight enums: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
 `CallEndReason` (`roomFinished`, `endedByMember`, `maxDuration`, `neverJoined`),
-`CallParticipantKind` (`member`, `guest`, `agent`), `CallRsvp` and `CallRsvpSource` (the invite
+`CallParticipantKind` (`member`, `guest`, `agent`, and `external` for a person from a connected
+workspace), `CallRsvp` and `CallRsvpSource` (the invite
 answer and where it came from), `CallProcessingStatus` (`pending`, `transcribing`,
 `summarizing`, `ready`, `skipped`, `failed`), and for live items `CallLiveItemKind` (`note`,
 `action`, `ask`, `agreement`) and `CallLiveItemStatus` (`open`, `dismissed`).
@@ -710,7 +716,7 @@ answer and where it came from), `CallProcessingStatus` (`pending`, `transcribing
 | Model | Holds | Zero |
 | --- | --- | --- |
 | `Call` | One call on a post (`postId`, `teamId`, `organizationId`, `createdById`): status, `scheduledFor`, `durationMinutes`, `timeZone`, `note`, unique `shareToken` and `roomName`, `roomSid`, start and end times with `endReason`, `endedById` and `durationSeconds`, `lastMemberLeftAt`, the `presentCount` and `presentMemberCount` counters, `timelineOriginMs` (set once by the first listener from `startedAt`), `transcriptVersion` (0 until a listener opens a session, then 1), `processingStatus` with `processingFailure` and `processingAttempt` (bumped by each retry or cron resume and part of the processing job ids), `degraded` with `degradedGapMinutes` (the untranscribed minutes, null when no listener ever joined), `liveHeadline` and `liveHeadlineAt` (the living row: the listener's latest headline and when it was written, cleared when the listener leaves the call), and the summary (`summary` typed `CallSummary` through `prisma-json-types-generator`, plus prompt version, transcript version, model and time). | Synced |
-| `CallParticipant` | One identity per call, `@@unique([callId, identity])`: `kind`, optional `memberId`, guest name and email, optional `inviteId`, `invitedAt`, `present`, first and last join, last leave, and `joinCount`. | Synced |
+| `CallParticipant` | One identity per call, `@@unique([callId, identity])`: `kind`, optional `memberId`, optional `actorId` (`CallParticipantActor`, `SetNull`, indexed: an `external` participant's actor), guest name and email, optional `inviteId`, `invitedAt`, `present`, first and last join, last leave, and `joinCount`. | Synced |
 | `CallInvite` | One email invite per address per call, `@@unique([callId, email])`: inviter, unique `tokenHash`, `sentAt`, `cancelledAt`, and the guest participant it produced. | Synced |
 | `CallParticipantSession` | One LiveKit connection, unique by `participantSid`, with join and leave times and the leave reason. | Excluded |
 | `CallGuestCredential` | A guest's bearer secret hash and expiry, keyed by `participantId`. | Excluded |
@@ -766,8 +772,8 @@ back-relations. `CallLiveItem` is in the generator's `excludeTables`: members re
 
 Every post, reply, and activity row is authored by an `Actor` from `prisma/appStreams.prisma`:
 `TeamMessageBoardPost.authorId`, `TeamMessageBoardPostComment.authorId`, and
-`TeamMessageBoardActivity.actorId` all reference `Actor`. `ActorKind` is `member`, `app`, or
-`agent`.
+`TeamMessageBoardActivity.actorId` all reference `Actor`. `ActorKind` is `imported`, `member`,
+`app`, `agent`, or `external` (see [Connect models](#connect-models)).
 
 A member actor shares its member's id (`Actor.id = Actor.memberId = Member.id`), so ownership
 checks that compare `authorId` with a member id stay valid, and an app actor's id never matches
@@ -781,8 +787,12 @@ one the reader falls back to the stream's name and avatar.
 
 The migration appends `Actor_shape_check`, which Prisma cannot express: a `member` actor has
 `memberId = id` and no stream or persona key, and an `app` actor has no `memberId` and both
-`appStreamId` and `personaKey`. `20261009120100_circle_agent` re-creates the check with a third
-case: an `agent` actor has no `memberId`, `appStreamId`, or `personaKey`. The only agent actor is
+`appStreamId` and `personaKey`. `20261009000001_slack_import` adds the `imported` case (no member,
+stream or persona key, and a `displayName`), and `20261009120100_circle_agent` the `agent` case: no
+`memberId`, `appStreamId`, or `personaKey`. `20261023120000_connect_objects` moves the check into
+the [database objects registry](#database-objects-registry) (group `actor_shape`,
+`src/dbObjects/actorShape.ts`) with its fifth arm: an `external` actor has no member, stream or
+persona key and needs `sourcePeerId`, `externalUserId`, and `displayName`. The only agent actor is
 Reintersect (`CIRCLE_AGENT_ACTOR_ID`, `"reintersect"`); no migration inserts it, and the worker
 upserts it before each reply it writes. Adding `agent` to `ActorKind` is its own migration
 (`20261009120000_actor_kind_agent`), because Postgres cannot use a new enum value in the
@@ -916,6 +926,76 @@ warm-up columns, and creates `ModelLimitSchedule` with its `nextRunAt` index and
 `user`. The SQL is Prisma's own output, so `weekdays` and `providers` carry no `NOT NULL`, matching
 the PGlite, dev, and e2e databases that are built from the schema; Prisma writes always set them.
 
+## Connect models
+
+`prisma/connect.prisma` holds Connect. `TeamConnection` is one link between circles; each side is a
+`TeamConnectionPeer` (`kind` `reintersect` or `slack`, `role` `host` or `peer`), and a circle joins
+at most one connection (`teamId` is unique). The nonce the join link is derived from lives only
+in `TeamConnectionSecret` (`linkNonce`, `rotatedAt`). `ConnectInvite` rows are single-use join
+tokens (the id is the token). `ConnectDelivery` is the trigger-populated outbox (`BigInt`
+autoincrement id, no `updatedAt`), one row per event per target peer. `ConnectObject` identifies an origin post, reply,
+decision, call, call summary or reaction once per connection (`ConnectObjectKind` `post`,
+`reply`, `decision`, `call`, `callSummary`, `reaction`), and `ConnectReplica` maps it to the
+mirrored row on each peer (`postId`, `commentId`, `callMirrorId`, or `slackTs`), with
+`burstState` (`/// [ConnectBurstState]`) typed from `src/connect.ts`. Reactions cross as ordinary
+reaction rows with deterministic ids and have no replica. `SlackInstallation` records a
+Slack workspace that installed the app for a host workspace; its bot token lives only in
+`SlackInstallationSecret.tokenEnvelope`. `ConnectSlackEvent` dedupes Slack event retries. The
+drain lease is a per-peer lease row in `ConnectLaneLease` (`owner`, `leaseUntil`; not synced).
+
+`Actor` gains the `external` kind for people on the other side of a connection: `sourcePeerId` plus
+`externalUserId` is unique, and `claimedByMemberId` links an external actor a member has claimed.
+`TeamMessageBoardPostComment.internal` marks replies that stay on their own side.
+
+`ConnectCallMirror` is a Reintersect peer's copy of a call held in another workspace, on its copy
+of the conversation: `originPeerId` (`ConnectCallMirrorOrigin`, `Restrict`), `originCallId` (a
+plain column, because the call lives in another organisation), the peer's `organizationId`,
+`teamId` and `postId` (`PostCallMirrors`, all `Cascade`), `createdByActorId` (`SetNull`),
+`originWorkspaceName`, the call's facts (`status` as `CallStatus`, `title`, `scheduledFor`,
+`durationMinutes`, `timeZone`, `startedAt`, `endedAt`, `endReason`, `durationSeconds`,
+`presentCount`, `processingStatus`, `degraded`, `degradedGapMinutes`), `people`
+(`/// [ConnectCallMirrorPeople]`, default `[]`), `summary` (`/// [CallSummary]`), `summaryAt` and
+`recapDeletedAt`. Its id is deterministic per origin call and target peer, `(originCallId, teamId)`
+is unique, and it is indexed by `(postId, createdAt desc)`, `(teamId, status)`,
+`(organizationId, status, scheduledFor)`, `originPeerId` and `createdByActorId`.
+`ConnectReplica.callMirrorId` (`@unique`, `SetNull`) is a call's replica on a peer, and
+`TeamMessageBoardPostEvent` gains `actorId` (`PostEventActor`) and `callMirrorId`, both `SetNull`
+and indexed, for call events written for an external actor or replayed onto a mirror.
+`ConnectCallMirrorPerson` and `ConnectCallMirrorPeoplePayload` (`src/connect.ts`, registered in
+`browser.ts`) type `people`: `key`, `kind` (`local`, `external` or `guest`), `actorId`, `name`,
+`workspaceName`, `avatarUrl`, `present`, `joined`, `invited`, `rsvp` and `handle`. See
+[Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles).
+
+`TeamConnectionPeer` keeps an ordinary `(slackInstallationId, slackChannelId)` index; the unique
+rule lives in the registry's partial index `TeamConnectionPeer_live_slack_channel_key`, which
+covers only live (`invited`, `active`, `paused`) peers with a channel, so a revoked or disconnected
+peer frees its Slack channel. `ConnectSlackEvent` carries the receiving `installationId` and a
+nullable `payload` (`/// [SlackEventPayload]`), kept only for events in a connected channel.
+
+`TeamConnectionSecret`, `ConnectInvite`, `ConnectDelivery`, `ConnectObject`, `SlackInstallation`,
+`SlackInstallationSecret`, `ConnectSlackEvent`, and `ConnectLaneLease` are in `excludeTables`;
+`TeamConnection`, `TeamConnectionPeer`, `ConnectReplica` and `ConnectCallMirror` sync through
+Zero. The production snapshot exports the connections a workspace's circles belong to with active
+links paused, foreign team and workspace ids nulled, and `TeamConnectionSecret`, the Slack
+installation tables and `ConnectLaneLease` excluded. It exports the call mirrors in the
+workspace's circles, and a replica keeps its `callMirrorId` only when that mirror is exported.
+
+The capture functions and triggers that fill `ConnectDelivery`, the live Slack channel index and
+the coalescing index, are registry objects in `src/dbObjects/connectCapture.ts` (see below); the delivery, apply and
+lifecycle rules are in [Connect](/architecture/connect). Migrations:
+
+| Migration | Holds |
+| --- | --- |
+| `20261022120000_connect` | The Connect tables and enums (`ConnectLaneLease` included), `ActorKind.external`, the external actor columns, `TeamMessageBoardPostComment.internal`, and the ordinary `(slackInstallationId, slackChannelId)` index |
+| `20261023120000_connect_objects` | The first registry markers: `connect_capture_skipped`, `connect_enqueue` (captures from `active` or `paused` sources, sends no `NOTIFY`), the post and reply capture functions and triggers, the five-arm `Actor_shape_check`, `AgentMemory_current_scope_content_key` and `TeamConnectionPeer_live_slack_channel_key` |
+| `20261024120000_connect_conversion` | The conversion transition: `TeamConnectionPeer.convertedFromPeerId` (self relation, set null) and `transitionEndsAt` (indexed), and `ConnectInvite.conversionSourcePeerId` |
+| `20261025120000_connect_calls` | Calls across a connection: `ConnectCallMirror`, `ConnectObjectKind` `call` and `callSummary`, `ConnectReplica.callMirrorId`, `CallParticipantKind.external` with `CallParticipant.actorId`, and `TeamMessageBoardPostEvent.actorId` and `callMirrorId` |
+| `20261026120000_connect_calls_capture` | The call registry markers: `connect_enqueue_coalesced`, `connect_capture_call` and `connect_capture_call_participant` with their five triggers, and `ConnectDelivery_pending_coalesce_idx` |
+| `20261027120000_connect_reactions_and_notices` | `ConnectObjectKind.reaction`; `ActorPrivate` (Zero-excluded, `externalEmail` for Slack people when the `users:read.email` scope is granted); `TeamConnectionPeer.slackNoticeTs` (the channel notice a Slack peer keeps) |
+| `20261028120000_connect_reaction_capture` | The reaction registry markers: `connect_capture_post_reaction` and `connect_capture_reply_reaction` with their four AFTER INSERT/DELETE triggers on the two reaction tables |
+| `20261029120000_connect_resolution_capture` | The resolution registry markers: `connect_capture_post_resolution` and its `AFTER UPDATE OF "currentDecisionId"` trigger on `TeamMessageBoardPost` |
+| `20261101120000_slack_import_partners` | The Slack import's Partners step: `SlackImportWizardStep.partners` (between `circles` and `people`), `SlackImportChannel.connectInvitePostedAt`, and `SlackImportSharedTeam` (`importId`, `slackTeamId`, nullable `name` and `iconUrl`; keyed by both ids, cascading with the import, synced through Zero as `sharedTeams`) |
+
 ## Web pages and reference models
 
 References to web pages and to Reintersect's own conversations, decisions, and agent chats share
@@ -942,7 +1022,7 @@ The table is created by one Prisma-generated migration, `20261009130000_decision
 | `WebPageContentPart` | One section of a page's body (table `webPageContentParts`), `Cascade` from `WebPage`: `version`, `index`, `label`, `text`, `charCount`, nullable `meta`, and `createdAt`, unique on `(webPageId, index)`. `WebPageContentPart` is exported as a type from the browser entry. |
 | `WebFavicon` | One icon per `host`: source url, stored key, size, `transformedAt`, failure, and attempts. |
 | `ReferenceOccurrence` (`integrations.prisma`) | Where a ref appears: `sourceKind` (`ReferenceOccurrenceSource`: `post`, `reply`, `agent_message`, `bookmark`) and `sourceId`, the optional post, reply, agent conversation, and circle bookmark (all `Cascade`), the author (`SetNull`), `form` (`ReferenceForm`: `link`, `chip`, `block`, `cite`, `search_source`, `bookmark`), and `position`, unique on `(sourceKind, sourceId, externalRef)` and pointing at its record through `(organizationId, externalRef)`. |
-| `ReferenceContext` | The "Why it matters" line of one block: post, optional comment, `hostKey` (`post` or the comment id), the ref, `status` (`ReferenceContextStatus`: `pending`, `ready`, `skipped`, `failed`), `reason` (`ReferenceContextReason`: the four model skips, `record_gone`, `no_content`, `post_cap`, `workspace_cap`, `generation`, `timeout`, and the five `invariant_*` codes), `line`, `quote`, `model`, `promptVersion`, `recordRevision`, `attempts`, and `generatedAt`, unique on `(postId, hostKey, externalRef)`. |
+| `ReferenceContext` | The "Why it matters" line of one block: post, optional comment, `hostKey` (`post` or the comment id), the ref, `status` (`ReferenceContextStatus`: `pending`, `ready`, `skipped`, `failed`), `reason` (`ReferenceContextReason`: the four model skips, `record_gone`, `no_content`, `post_cap`, `workspace_cap`, `generation`, `timeout`, and the five `invariant_*` codes), `line`, `quote`, `crossable` (the line was written under the connected-circle firewall and may reach the read-only viewer and Slack), `model`, `promptVersion`, `recordRevision`, `attempts`, and `generatedAt`, unique on `(postId, hostKey, externalRef)`. |
 
 `WebPage`, `WebPageContent`, `WebPageContentPart`, `WebFavicon`, and `ReferenceOccurrence` are in `excludeTables`; a
 workspace reads a page only through its own `ConnectorResource` row. `ReferenceContext` syncs to
@@ -983,13 +1063,102 @@ channel, so a transaction body has to match on `PrismaTransactionConflictError` 
 `PrismaRecordNotFoundError` to map a missing target to a domain error. `@reintersect/agent-memory` is
 the first such consumer.
 
+## Database objects registry
+
+Prisma cannot model functions, triggers, CHECK constraints, or partial indexes, and the PGlite test
+databases are built from `prisma migrate diff --from-empty --to-schema`, so SQL that lives only in a
+migration never reaches tests. `src/dbObjects/` is the TypeScript source of truth for those objects.
+Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `partialIndexes`) in its
+own module and appends it to the static `DB_OBJECT_GROUPS` array in `src/dbObjects/index.ts`. The
+groups are `actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `connect_capture` (the
+Connect capture functions and triggers for posts, replies, calls and call participants,
+`TeamConnectionPeer_live_slack_channel_key` and `ConnectDelivery_pending_coalesce_idx`),
+`connect_reactions` (`connectReactions.ts`: the reaction capture functions and their insert and
+delete triggers on both reaction tables) and `connect_resolution` (`connectResolution.ts`: the
+trigger that queues a host conversation's resolved state for its Slack peers when
+`currentDecisionId` changes).
+
+The four kinds render as idempotent DDL so the same text is safe in migrations, dev stacks, and
+tests:
+
+| Kind | Rendered DDL |
+| --- | --- |
+| `DbFunction` | `CREATE OR REPLACE FUNCTION` with a collision-free `$fn$` dollar tag |
+| `DbTrigger` | `DROP TRIGGER IF EXISTS` then `CREATE TRIGGER` (never `CREATE OR REPLACE TRIGGER`, which PGlite lacks) |
+| `DbCheck` | `ALTER TABLE ... DROP CONSTRAINT IF EXISTS` then `ADD CONSTRAINT ... CHECK` |
+| `DbPartialIndex` | `DROP INDEX IF EXISTS` then `CREATE [UNIQUE] INDEX ... WHERE` |
+
+Identifiers are quoted exactly as declared, because the tables are PascalCase. `renderAll` orders
+objects across every group as functions, checks, partial indexes, then triggers. Object names are
+unique across the whole registry because markers key on the name alone.
+
+### Markers
+
+Every rendered object is preceded by `-- db-object <name> sha256:<fingerprint>`. The fingerprint is
+the sha256 of the object's canonical JSON with whitespace collapsed in every SQL fragment, so
+reformatting a body does not demand a migration. `readMigrationMarkers` scans
+`prisma/migrations/*/migration.sql` in folder order and keeps the last marker per name;
+`missingOrStaleMarkers` lists registered objects whose latest marker is absent or differs. A unit
+test in `dbObjects.test.ts` fails `pnpm test` when a registry change has no matching migration.
+
+### Scripts
+
+- `pnpm --filter @reintersect/database db:objects:migration <name> [--append <folder>]` writes the
+  DDL of every object with a missing or stale marker into a new
+  `prisma/migrations/<timestamp>_<name>/migration.sql`, dated the calendar day after the newest
+  migration at `120000`, or appends it to an existing folder's `migration.sql`, then refreshes
+  `reference.json`.
+- `db:objects:reference` rewrites `src/dbObjects/reference.json`, the scratch-PGlite introspection
+  of the registry. A unit test fails when the committed file differs from a fresh computation.
+- `db:objects:apply` runs every registered statement against `DATABASE_URL` in one Prisma
+  transaction.
+- `db:objects:check` renders the Prisma schema plus the registry into a scratch PGlite, introspects
+  both it and `DATABASE_URL` (`pg_trigger`, `pg_proc`, `pg_constraint`, `pg_indexes` in the current
+  schema), and exits 1 on any finding: `missing`, `stale` (whitespace-normalised
+  `pg_get_triggerdef`, `pg_get_functiondef`, `pg_get_constraintdef`, or `indexdef` differs from the
+  scratch copy), `disabled` (`tgenabled <> 'O'`), or `unregistered` (a non-internal trigger or a
+  non-extension function nobody declares). CHECK constraints and partial indexes are compared only
+  when registered, because Prisma owns the rest.
+
+The worker boot check never loads PGlite: it compares a live introspection with the committed
+`reference.json` through `loadReferenceShapes` and `checkAgainstReference`.
+
+`db:objects:apply` and `db:objects:check` use `STACK_DATABASE_URL`, then `DATABASE_URL`, then the local default.
+
+### Where it is applied and checked
+
+Databases built without migrations apply the registry right after the schema:
+
+- The PGlite global setup (`packages/zero/src/__test__/dbSetup.ts`), shared by the zero, backend and
+  worker Vitest suites, runs `renderAll(DB_OBJECT_GROUPS)` after `getSchemaSql()` and before seeding
+  and the snapshot. Unseeded per-test PGlite instances in `packages/zero/src/__test__/db.ts` do the
+  same.
+- The dev stack (`prepareData` in `packages/dev-stack/src/stack.ts`), `pnpm stack sync`
+  (`packages/dev-stack/src/database.ts`) and the E2E stack (`packages/dev-stack/src/e2e.ts`) run
+  `pnpm --filter @reintersect/database db:objects:apply` immediately after every `prisma db push`,
+  with the same Prisma environment, so `STACK_DATABASE_URL` selects the stack database.
+
+Deployed databases receive the objects only through migrations, and drift is checked in three places:
+
+- The `check-migrations` job in `pr.yml` runs `db:objects:check` against its throwaway Postgres
+  after `prisma migrate deploy`. The job also runs when only `src/dbObjects/` changes.
+- The `migrate-monorepo` job in `push.yml` runs `db:objects:check` against the staging or production
+  database after `migrate deploy`. A finding fails the job, so no application is activated.
+- The worker exports `DbObjectsGateLive` from `apps/background-jobs/src/dbObjectsCheck.ts`. It
+  compares a live introspection with the committed `reference.json`, logs each finding, reports to
+  Sentry with the `worker.boot_gate=db_objects` tag, and fails with `DbObjectsDriftError`. Only the
+  Connect drain is gated by it; the rest of the worker still boots. The gate imports
+  `@reintersect/database/dbObjects` only, never the PGlite-backed `scratch` entry.
+
+Both check jobs run `db:generate` first because the check script loads the generated Prisma client.
+
 ## Generators
 
 The schema generates:
 
 - Prisma client in `generatedClient`
 - Zero schema in `generatedZero`
-- Effect Prisma in `generatedEffect` (the generator is patched in `patches/effect-prisma-generator@0.7.1.patch` to emit one delegate factory and a named type per model plus an explicit `PrismaServiceShape`, so the `PrismaService` declaration stays under TypeScript's serialization limit in the dts build)
+- Effect Prisma in `generatedEffect` (the generator is patched in `patches/effect-prisma-generator@0.7.1.patch` to emit one delegate factory and a named type per model plus an explicit `PrismaServiceShape`, so the `PrismaService` declaration stays under TypeScript's serialization limit when a consuming package emits declarations; the database package itself ships source and has no build step)
 - Drizzle schema in `generatedDrizzle`
 
 `prisma-zero` builds a back-relation's `sourceField` from the model's primary key instead of the
@@ -1030,6 +1199,14 @@ Codex credentials to every existing `User` row and nothing else. The full seed c
 copies after a `claude login` or `codex login` without resetting the database. It skips silently
 under `SEED_LOCAL_MODEL_AUTH=0`, `CI`, or `IN_PLAYWRIGHT`, and when neither source exists. See
 [local model subscriptions](/development#local-model-subscriptions).
+
+`db:seed:connect` runs `seed/connectStatesCli.ts`, which adds one circle per Reintersect Connect
+state on top of the fixture seed: Slack and Reintersect peers, an external circle that was never
+connected, pending, paused, lapsed, disconnected, revoked and gone connections, and the Slack import
+reconnect banner. Every circle it creates is external. It is never part
+of `db:seed`, so the E2E stack does not see it. It owns every row whose id starts with `seedcx-`,
+deletes and recreates them on each run, and writes with Connect capture off, so every delivery row
+is explicit. See [Connect states](/development#connect-states).
 
 Event backfills and their verification live in `packages/database/scripts` and are wired as
 `db:backfill:events` (derive post/feed events, materialize `eventCount`/`postCount`/

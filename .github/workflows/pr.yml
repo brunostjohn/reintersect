@@ -164,6 +164,7 @@ jobs:
             prisma:
               - 'packages/database/prisma/**/*.prisma'
               - 'packages/database/prisma/migrations/**'
+              - 'packages/database/src/dbObjects/**'
 
   meilisearch-impact:
     name: Warn about Meilisearch impact 🔎
@@ -269,6 +270,12 @@ jobs:
         run: until docker exec postgres-migrations pg_isready -U postgres; do sleep 1; done
       - name: Run existing migrations 📝
         run: cd packages/database && pnpm prisma migrate deploy
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5437/postgres
+      - name: Generate database clients 🧬
+        run: pnpm --filter @reintersect/database db:generate
+      - name: Check database objects against the registry 🧷
+        run: pnpm --filter @reintersect/database db:objects:check
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5437/postgres
       - name: Check if migrations are up to date 📝

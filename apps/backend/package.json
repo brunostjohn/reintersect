@@ -35,7 +35,9 @@
   "dependencies": {
     "@better-auth/core": "catalog:",
     "@better-fetch/fetch": "catalog:",
+    "@octokit/webhooks-methods": "catalog:",
     "@reintersect/api": "workspace:*",
+    "@reintersect/copy": "workspace:*",
     "@reintersect/zero": "workspace:*",
     "better-auth": "catalog:",
     "better-call": "catalog:",
@@ -43,8 +45,7 @@
     "ioredis": "catalog:",
     "meilisearch": "catalog:",
     "postgres": "^3.4.7",
-    "stable-hash": "^0.0.6",
-    "@octokit/webhooks-methods": "catalog:"
+    "stable-hash": "^0.0.6"
   },
   "peerDependencies": {
     "@better-auth/api-key": "catalog:",

@@ -1,4 +1,5 @@
 import type { RetrieveOptions } from "@reintersect/agent-memory";
+import type { ConnectPeerStatus } from "@reintersect/effect/schema";
 import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services";
 import type { CircleAgentContextTurn } from "./contextTypes";
 import { describe, expect, it } from "@effect/vitest";
@@ -110,6 +111,7 @@ interface ReplyOptions {
   readonly minute: number;
   readonly repliesToId?: string | null;
   readonly authorId?: string;
+  readonly internal?: boolean;
 }
 
 const createReply = ({
@@ -119,6 +121,7 @@ const createReply = ({
   minute,
   repliesToId = null,
   authorId = BRUNO_MEMBER_ID,
+  internal = false,
 }: ReplyOptions) =>
   Effect.flatMap(PrismaService, (db) =>
     db.teamMessageBoardPostComment.create({
@@ -127,6 +130,7 @@ const createReply = ({
         postId: POST_ID,
         content: (content ?? doc(text)) as object,
         authorId,
+        internal,
         repliesToId,
         createdAt: new Date(Date.UTC(2026, 8, 1, 9, minute)),
       },
@@ -469,6 +473,228 @@ describe("loadCircleAgentContext", () => {
         expect(yield* Ref.get(toolConversation.memory.attributionMemberId)).toBeUndefined();
         expect(toolConversation.memory.participantMemberIds).toContain(BRUNO_MEMBER_ID);
         expect(toolConversation.memory.sensitiveValues).toEqual([SECRET]);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+});
+
+const INTERNAL_NOTE = "Our margin on this deal is thin.";
+
+const UNDER_INTERNAL_NOTE = "Keep the discount off the table.";
+
+const UNDER_AGENT_NOTE = "Thanks, noted the Friday launch.";
+
+const connectFrens = (slackStatus: ConnectPeerStatus) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamConnection.create({
+      data: {
+        status: "active",
+        peers: {
+          create: [
+            {
+              kind: "reintersect",
+              role: "host",
+              status: "active",
+              teamId: FRENS_TEAM_ID,
+              organizationId: REINTERSECT_ORG_ID,
+              displayName: "Reintersect",
+            },
+            { kind: "slack", role: "peer", status: slackStatus, displayName: "Rocicorp" },
+          ],
+        },
+      },
+    }),
+  );
+
+const seedConnectedThread = Effect.gen(function* () {
+  yield* ensureAgentActor;
+  yield* createReply({ id: THREAD_ROOT_ID, text: "Who owns the rollback?", minute: 0 });
+  yield* createReply({
+    id: "thread-internal",
+    text: INTERNAL_NOTE,
+    minute: 1,
+    repliesToId: THREAD_ROOT_ID,
+    internal: true,
+  });
+  yield* createReply({
+    id: "thread-shared",
+    text: "Austin can take it.",
+    minute: 2,
+    repliesToId: THREAD_ROOT_ID,
+    authorId: AUSTIN_MEMBER_ID,
+  });
+  yield* createReply({
+    id: "thread-source",
+    text: "@Reintersect can you set up a call about it?",
+    minute: 3,
+    repliesToId: THREAD_ROOT_ID,
+    internal: true,
+  });
+  yield* createReply({ id: "internal-top", text: "Pricing aside.", minute: 4, internal: true });
+  yield* createReply({
+    id: "internal-child",
+    text: UNDER_INTERNAL_NOTE,
+    minute: 5,
+    repliesToId: "internal-top",
+  });
+  yield* createReply({
+    id: "agent-top",
+    text: "The launch moved to Friday.",
+    minute: 6,
+    authorId: CIRCLE_AGENT_ACTOR_ID,
+  });
+  yield* createReply({
+    id: "agent-child",
+    text: UNDER_AGENT_NOTE,
+    minute: 7,
+    repliesToId: "agent-top",
+  });
+});
+
+const connectedTurn = turnFor({ sourceReplyId: "thread-source", threadRootId: THREAD_ROOT_ID });
+
+const INTERNAL_REQUEST = "@Reintersect what margin did we land on?";
+
+const AGENT_ANSWER = "The margin settled at 22%.";
+
+const FOLLOW_UP = "And for the renewal?";
+
+const seedInternalRequestThread = Effect.gen(function* () {
+  yield* createReply({
+    id: "internal-request",
+    text: INTERNAL_REQUEST,
+    minute: 8,
+    internal: true,
+  });
+  yield* createReply({
+    id: "internal-answer",
+    text: AGENT_ANSWER,
+    minute: 9,
+    repliesToId: "internal-request",
+    authorId: CIRCLE_AGENT_ACTOR_ID,
+    internal: true,
+  });
+  yield* createReply({
+    id: "internal-follow-up",
+    text: FOLLOW_UP,
+    minute: 10,
+    repliesToId: "internal-request",
+    internal: true,
+  });
+});
+
+const sharedOnlyHidden = ["Pricing aside.", UNDER_INTERNAL_NOTE, UNDER_AGENT_NOTE];
+
+describe("loadCircleAgentContext in a connected circle", () => {
+  it.live(
+    "reads its own internal thread under a shared root but nothing else that stays local",
+    () =>
+      Effect.gen(function* () {
+        yield* connectFrens("active");
+        yield* seedConnectedThread;
+
+        const context = yield* loadCircleAgentContext({ turn: connectedTurn });
+        const thread = Option.getOrThrow(context.thread);
+
+        expect(context.audience).toMatchObject({
+          _tag: "Circle",
+          allowedCircleIds: [FRENS_TEAM_ID],
+        });
+        expect(context.toolConversation.memory.connectedCircle).toBe(true);
+        expect(Array.map(thread.replies, ({ text }) => text)).toEqual([
+          "Who owns the rollback?",
+          INTERNAL_NOTE,
+          "Austin can take it.",
+          "@Reintersect can you set up a call about it?",
+        ]);
+        expect(context.brief).toContain("Who owns the rollback?");
+        expect(context.brief).toContain("@Reintersect can you set up a call about it?");
+        expect(context.brief).not.toContain("The launch moved to Friday.");
+        expect(context.brief).not.toContain(INTERNAL_NOTE);
+        expect(Array.filter(sharedOnlyHidden, (hidden) => context.brief.includes(hidden))).toEqual(
+          [],
+        );
+        expect(
+          Array.filter(sharedOnlyHidden, (hidden) => context.threadBrief.includes(hidden)),
+        ).toEqual([]);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "keeps the question and its own answer on a follow-up in an internal thread",
+    () =>
+      Effect.gen(function* () {
+        yield* connectFrens("active");
+        yield* seedConnectedThread;
+        yield* seedInternalRequestThread;
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ sourceReplyId: "internal-follow-up", threadRootId: "internal-request" }),
+        });
+        const thread = Option.getOrThrow(context.thread);
+
+        expect(Array.map(thread.replies, ({ text }) => text)).toEqual([
+          INTERNAL_REQUEST,
+          AGENT_ANSWER,
+          FOLLOW_UP,
+        ]);
+        expect(context.threadBrief).toContain(AGENT_ANSWER);
+        expect(context.brief).toContain(FOLLOW_UP);
+        expect(
+          Array.filter([...sharedOnlyHidden, INTERNAL_NOTE], (hidden) =>
+            context.brief.includes(hidden),
+          ),
+        ).toEqual([]);
+        expect(
+          Array.filter([...sharedOnlyHidden, INTERNAL_NOTE], (hidden) =>
+            context.threadBrief.includes(hidden),
+          ),
+        ).toEqual([]);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "reads the opening internal request as its own thread",
+    () =>
+      Effect.gen(function* () {
+        yield* connectFrens("active");
+        yield* seedConnectedThread;
+        yield* createReply({
+          id: "internal-request",
+          text: INTERNAL_REQUEST,
+          minute: 8,
+          internal: true,
+        });
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ sourceReplyId: "internal-request", threadRootId: "internal-request" }),
+        });
+
+        expect(
+          Array.map(Option.getOrThrow(context.thread).replies, ({ text }) => text),
+        ).toStrictEqual([INTERNAL_REQUEST]);
+        expect(context.brief).toContain(INTERNAL_REQUEST);
+        expect(context.brief).not.toContain(INTERNAL_NOTE);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "keeps the whole conversation once no other peer is live",
+    () =>
+      Effect.gen(function* () {
+        yield* connectFrens("revoked");
+        yield* seedConnectedThread;
+
+        const context = yield* loadCircleAgentContext({ turn: connectedTurn });
+        const thread = Option.getOrThrow(context.thread);
+
+        expect(context.toolConversation.memory.connectedCircle).toBe(false);
+        expect(Array.map(thread.replies, ({ text }) => text)).toContain(INTERNAL_NOTE);
+        expect(context.brief).toContain(UNDER_INTERNAL_NOTE);
+        expect(context.brief).toContain(UNDER_AGENT_NOTE);
       }).pipe(Effect.provide(stubLayer(returningMemories))),
     TEST_TIMEOUT,
   );

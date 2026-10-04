@@ -102,6 +102,7 @@ vi.mock("#services/memoryContext", async () => {
   return {
     EMPTY_MEMORY_CONTEXT: {
       allowedScopes: [],
+      connectedCircle: false,
       circleLabels: new Map(),
       participantMemberIds: [],
       profiles: { circles: [], repositories: [] },
@@ -109,8 +110,9 @@ vi.mock("#services/memoryContext", async () => {
     },
     loadMemoryContext: (options: unknown) =>
       EffectRuntime.sync(() => memoryContext.load(options)).pipe(
-        EffectRuntime.as({
+        EffectRuntime.map((overrides) => ({
           allowedScopes: [],
+          connectedCircle: false,
           circleLabels: new Map(),
           participantMemberIds: [],
           profiles: {
@@ -130,7 +132,8 @@ vi.mock("#services/memoryContext", async () => {
             ],
             expiring: [],
           },
-        }),
+          ...overrides,
+        })),
       ),
   };
 });
@@ -339,6 +342,28 @@ describe("loadAgentTurnContext", () => {
       expect(context.promptSuffix).toContain(
         `${MEMORY_CONVERSATION_SEARCH_LINES}\n\n${MEMORY_EXTRAS_SECTION}`,
       );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("turns the extras off for a conversation in a connected circle", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      memoryContext.load.mockReturnValueOnce({ connectedCircle: true });
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.memoryExtrasAvailable).toBe(false);
+      expect(context.promptSuffix).toContain(MEMORY_SECTION);
+      expect(context.promptSuffix).not.toContain(MEMORY_CONVERSATION_SEARCH_LINES);
+      expect(context.promptSuffix).not.toContain(MEMORY_EXTRAS_SECTION);
     }).pipe(Effect.provide(testLayer)),
   );
 

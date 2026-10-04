@@ -1,13 +1,18 @@
 <script module lang="ts">
+  import type {
+    ReintersectConversationData,
+    ReintersectDecisionData,
+    ReintersectPostData,
+  } from "#svelte/nodes/externalReference/types.ts";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import {
     LINEAR_CYCLE_DETAILS,
     LINEAR_PROJECT_DETAILS,
     REINTERSECT_AGENT_CHAT_DETAILS,
+    REINTERSECT_CALL_DATA,
     REINTERSECT_CALL_MESSAGE_DETAILS,
+    REINTERSECT_CALL_MOMENT_DATA,
     REINTERSECT_CALL_MOMENT_DETAILS,
-    REINTERSECT_CALL_ROW,
-    REINTERSECT_CALL_SEGMENT_ROW,
     REINTERSECT_CONVERSATION_DETAILS,
     REINTERSECT_DECISION_DETAILS,
     WEB_DETAILS_FAILED,
@@ -60,32 +65,47 @@
     jobs: GITHUB_STORY_RUN.jobs.map(inProgressJob),
   } as const;
 
-  const ada = { name: "Ada Lovelace", image: null, email: "ada@reintersect.com" };
-  const team = { emoji: "✨", name: "Product", slug: "product" };
-  const conversationRow = {
+  const circle = { emoji: "✨", name: "Product", href: "/circles/product" };
+  const conversation: ReintersectPostData = {
     id: "post_1",
-    commentCount: 4,
+    title: null,
+    content: null,
+    createdAt: Date.now() - 86_400_000,
+    replyCount: 4,
     currentDecisionId: null,
+    href: "/circles/product/conversation/post_1",
+    circle,
     author: {
       id: "member-ada",
       kind: "member",
-      member: { id: "member-ada", userId: "user-ada", user: ada },
+      name: "Ada Lovelace",
+      imageUrl: undefined,
+      imageSrcset: undefined,
+      href: "/people/member-ada",
     },
-    team,
   };
-  const decisionRow = {
+  const decision: ReintersectDecisionData = {
     id: "decision_1",
     postId: "post_1",
     titleText: "Ship chips first, blocks behind the paste menu.",
-    participants: [{ role: "action_owner", member: { id: "member-ada", user: ada } }],
-    post: { currentDecisionId: "decision_1", team },
+    document: null,
+    createdAt: Date.now() - 3_600_000,
+    href: "/circles/product/conversation/post_1#decision-decision_1",
+    post: { title: null, currentDecisionId: "decision_1", circle },
+    participants: [
+      {
+        role: "action_owner",
+        memberId: "member-ada",
+        member: { id: "member-ada", name: "Ada Lovelace", imageUrl: undefined },
+      },
+    ],
   };
-  const agentRow = {
-    id: "conversation_1",
+  const agentChat: ReintersectConversationData = {
     title: "Plan the link cards",
-    member: { user: ada },
+    ownerName: "Ada Lovelace",
     messageCount: 12,
     lastMessageAt: Date.now() - 3_600_000,
+    href: "/agents/conversation_1",
   };
 </script>
 
@@ -131,7 +151,7 @@
   args={{
     mode: "ready",
     details: REINTERSECT_CONVERSATION_DETAILS,
-    reintersectRows: { "posts.reference": conversationRow },
+    reintersect: { post: conversation },
   }}
 />
 <Story
@@ -139,7 +159,7 @@
   args={{
     mode: "ready",
     details: REINTERSECT_DECISION_DETAILS,
-    reintersectRows: { "decisions.byId": decisionRow },
+    reintersect: { decision },
   }}
 />
 <Story
@@ -147,7 +167,7 @@
   args={{
     mode: "ready",
     details: REINTERSECT_AGENT_CHAT_DETAILS,
-    reintersectRows: { "ai.conversation": agentRow },
+    reintersect: { conversation: agentChat },
   }}
 />
 <Story
@@ -155,10 +175,7 @@
   args={{
     mode: "ready",
     details: REINTERSECT_CALL_MOMENT_DETAILS,
-    reintersectRows: {
-      "calls.reference": REINTERSECT_CALL_ROW,
-      "callRecap.transcriptSegment": REINTERSECT_CALL_SEGMENT_ROW,
-    },
+    reintersect: { call: REINTERSECT_CALL_DATA, callMoment: REINTERSECT_CALL_MOMENT_DATA },
   }}
 />
 <Story
@@ -166,7 +183,7 @@
   args={{
     mode: "ready",
     details: REINTERSECT_CALL_MESSAGE_DETAILS,
-    reintersectRows: { "calls.reference": REINTERSECT_CALL_ROW },
+    reintersect: { call: REINTERSECT_CALL_DATA },
   }}
 />
 <Story

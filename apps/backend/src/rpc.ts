@@ -60,6 +60,7 @@ import {
 import { RecentActivityEntry } from "@reintersect/effect/services/recentActivity";
 import { CodingRepositorySummarySchema } from "@reintersect/effect/types";
 import { Layer, Schema } from "effect";
+import { ConnectRPC } from "#connect/rpc";
 import {
   BetterAuthError,
   ConnectionError,
@@ -95,6 +96,8 @@ import {
   DomainNotClaimable,
   NotWorkspaceOwner,
 } from "#workspaceDomains/errors";
+
+export * from "#connect/rpc";
 
 export class McpRPC extends RpcGroup.make(
   Rpc.make("SetMcpWorkspaceSelection", {
@@ -875,9 +878,23 @@ export const InviteSlackPeopleSuccess = Schema.Struct({
   failures: Schema.Array(Schema.Struct({ personId: Schema.String, reason: Schema.String })),
 });
 
+const SLACK_IMPORT_PARTNER_CHANNELS_MAX = 200;
+
+const SlackImportPartnerChannelIdsSchema = Schema.Array(Schema.String).pipe(
+  Schema.maxItems(SLACK_IMPORT_PARTNER_CHANNELS_MAX),
+);
+
+export const ConfirmSlackImportPartnersPayload = Schema.Struct({
+  importId: SlackImportIdSchema,
+  connectChannelIds: SlackImportPartnerChannelIdsSchema,
+});
+
+export const ConfirmSlackImportPartnersSuccess = Schema.Struct({ connected: Schema.Number });
+
 export const AnnounceSlackImportPayload = Schema.Struct({
   importId: SlackImportIdSchema,
   channelIds: Schema.Array(Schema.String).pipe(Schema.maxItems(20)),
+  partnerChannelIds: SlackImportPartnerChannelIdsSchema,
   text: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(4000)),
 });
 
@@ -960,6 +977,11 @@ export class SlackImportRPC extends RpcGroup.make(
       BetterAuthError,
       GenericError,
     ),
+  }),
+  Rpc.make("ConfirmSlackImportPartners", {
+    payload: ConfirmSlackImportPartnersPayload,
+    success: ConfirmSlackImportPartnersSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError),
   }),
   Rpc.make("AnnounceSlackImport", {
     payload: AnnounceSlackImportPayload,
@@ -1096,6 +1118,12 @@ const McpHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const ConnectHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/connect",
+  group: ConnectRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 const SlackImportHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/slack-import",
   group: SlackImportRPC,
@@ -1119,4 +1147,5 @@ export const AllRPCs = Layer.mergeAll(
   DomainJoinHttpProtocol,
   McpHttpProtocol,
   SlackImportHttpProtocol,
+  ConnectHttpProtocol,
 );

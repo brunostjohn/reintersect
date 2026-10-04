@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, expect, it } from "vitest";
 import { CALL_FIXTURE_NOW, callFixture } from "$lib/components/calls/block/callFixtures";
+import { callMirrorFixture, mirrorStateFixtures } from "$lib/components/calls/block/mirrorFixtures";
 import CallsCountChip from "./CallsCountChip.svelte";
 import LiveCallPill from "./LiveCallPill.svelte";
 import LiveCallPillPlayground from "./LiveCallPillPlayground.svelte";
@@ -61,4 +62,74 @@ it("shows the live pill beside the count of visible calls", () => {
 
   expect(screen.getByText("Live call · 2")).toBeTruthy();
   expect(screen.getByText("3 calls")).toBeTruthy();
+});
+
+it("shows the live pill while a call hosted by a connected workspace is live", () => {
+  render(LiveCallPillPlayground, { mirrors: [callMirrorFixture({ presentCount: 2 })] });
+
+  expect(screen.getByText("Live call · 2")).toBeTruthy();
+  expect(screen.getByText("1 call")).toBeTruthy();
+});
+
+it("prefers the conversation's own live call over a hosted one", () => {
+  render(LiveCallPillPlayground, {
+    calls: [callFixture({ presentCount: 4 })],
+    mirrors: [callMirrorFixture({ presentCount: 2 })],
+  });
+
+  expect(screen.getByText("Live call · 4")).toBeTruthy();
+  expect(screen.getByText("2 calls")).toBeTruthy();
+});
+
+it("hides the pill once nobody is left in the hosted call", () => {
+  render(LiveCallPillPlayground, { mirrors: [callMirrorFixture({ presentCount: 0 })] });
+
+  expect(screen.queryByText(/Live call/)).toBeNull();
+  expect(screen.getByText("1 call")).toBeTruthy();
+});
+
+it("ignores hosted calls in a circle without a Reintersect connection", () => {
+  render(LiveCallPillPlayground, {
+    mirrors: [callMirrorFixture({ presentCount: 2 })],
+    connection: "none",
+  });
+
+  expect(screen.queryByText(/Live call/)).toBeNull();
+  expect(screen.queryByText(/calls?$/)).toBeNull();
+});
+
+it("shows neither badge while the calls load or fail", () => {
+  const calls = [callFixture({ presentCount: 2 })];
+  const mirrors = [callMirrorFixture({ presentCount: 2 })];
+
+  render(LiveCallPillPlayground, { calls, mirrors, state: "loading" });
+  render(LiveCallPillPlayground, { calls, mirrors, state: "error" });
+
+  expect(screen.queryByText(/Live call/)).toBeNull();
+  expect(screen.queryByText(/calls?$/)).toBeNull();
+});
+
+it("reads the circle's hosted calls once however many conversations are listed", () => {
+  const materialized: (string | undefined)[] = [];
+
+  render(LiveCallPillPlayground, {
+    mirrors: [callMirrorFixture({ presentCount: 2 })],
+    postIds: ["post-1", "post-2", "post-3"],
+    onMaterialize: (queryName) => materialized.push(queryName),
+  });
+
+  expect(materialized.filter((name) => name === "calls.mirrorsForTeam")).toHaveLength(1);
+  expect(materialized).not.toContain("calls.mirrorsForPost");
+  expect(screen.getAllByText("Live call · 2")).toHaveLength(1);
+});
+
+it("counts a hosted call only on its own conversation", () => {
+  render(LiveCallPillPlayground, {
+    mirrors: [
+      callMirrorFixture({ ...mirrorStateFixtures(Date.now()).ended_summary, postId: "post-2" }),
+    ],
+    postIds: ["post-1", "post-2"],
+  });
+
+  expect(screen.getAllByText("1 call")).toHaveLength(1);
 });

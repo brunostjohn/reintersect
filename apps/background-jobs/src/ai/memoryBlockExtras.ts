@@ -155,6 +155,8 @@ export const loadMemoryBlockExtras = Effect.fn("ai.memoryBlockExtras.load")(func
     return { ...NO_MEMORY_BLOCK_EXTRAS, people };
   }
 
+  if (Option.isNone(memberScopeOf(scopes, subject.memberId))) return NO_MEMORY_BLOCK_EXTRAS;
+
   const [contradiction, lastTime] = yield* Effect.all(
     [
       surfaceContradiction({ conversationId, subject }),

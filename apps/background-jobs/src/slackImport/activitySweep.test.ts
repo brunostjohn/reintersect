@@ -8,6 +8,7 @@ import {
   SlackRateLimitedError,
 } from "@reintersect/effect/errors";
 import { Slack } from "@reintersect/effect/services";
+import { makeSlackStub } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {
   Array,
@@ -103,6 +104,7 @@ const slackLayer = (search: (request: SearchRequest) => SearchResult) =>
       const calls = yield* SearchCalls;
 
       return Slack.make({
+        ...makeSlackStub(),
         authorizeUrl: () => "",
         exchangeCode: unexpected,
         revokeToken: unexpected,

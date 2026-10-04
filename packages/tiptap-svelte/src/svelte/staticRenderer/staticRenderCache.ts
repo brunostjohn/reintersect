@@ -1,6 +1,6 @@
 import type { Extensions, JSONContent } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
-import type { Contexts } from "#lib/svelte/index.ts";
+import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
 import { getSchema } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import {
@@ -8,11 +8,8 @@ import {
   type NodeProps,
   renderToHTMLString,
 } from "@tiptap/static-renderer";
-import {
-  getPresetExtensions,
-  type PresetConfig,
-  type PresetType,
-} from "#svelte/editor/presets/index.ts";
+import { BROWSER } from "esm-env";
+import { getReadOnlyPresetExtensions } from "#svelte/readOnlyPresets/presets.ts";
 import { paragraphOutputSpec, pmInlineChildren } from "./jumboParagraph";
 
 const HTML_CACHE_LIMIT = 1024;
@@ -20,6 +17,16 @@ const HTML_CACHE_LIMIT = 1024;
 interface CachedRenderer {
   extensions: Extensions;
   schema: Schema;
+}
+
+interface RendererOptions {
+  type: PresetType;
+  config: PresetConfig;
+  configKey: string;
+}
+
+interface RenderHTMLOptions extends RendererOptions {
+  content: JSONContent;
 }
 
 const htmlRenderOptions = {
@@ -32,41 +39,51 @@ const htmlRenderOptions = {
 const renderers = new Map<string, CachedRenderer>();
 const htmlCache = new Map<string, string>();
 
-const rendererFor = (options: {
-  type: PresetType;
-  config: PresetConfig;
-  configKey: string;
-  contexts: Contexts;
-}) => {
-  const key = `${options.type}|${options.configKey}`;
+const rendererFor = ({ type, config, configKey }: RendererOptions) => {
+  const key = `${type}|${configKey}`;
   const existing = renderers.get(key);
   if (existing) return existing;
 
-  const extensions = getPresetExtensions(options.type, options.contexts, options.config);
+  const extensions = getReadOnlyPresetExtensions(type, config);
   const renderer: CachedRenderer = { extensions, schema: getSchema(extensions) };
   renderers.set(key, renderer);
 
   return renderer;
 };
 
-export interface RenderStaticHTMLOptions {
+const renderHTML = ({ content, ...options }: RenderHTMLOptions) => {
+  const { extensions, schema } = rendererFor(options);
+
+  return renderToHTMLString({
+    content: Node.fromJSON(schema, content),
+    extensions,
+    options: htmlRenderOptions,
+  });
+};
+
+export interface RenderContentHTMLOptions {
   content: JSONContent;
   type: PresetType;
   config: PresetConfig;
-  contexts: Contexts;
+}
+
+export interface RenderStaticHTMLOptions extends RenderContentHTMLOptions {
   memoKey: string;
 }
+
+export const renderContentHTML = ({ content, type, config }: RenderContentHTMLOptions) =>
+  renderHTML({ content, type, config, configKey: JSON.stringify(config) });
 
 export const renderStaticHTML = ({
   content,
   type,
   config,
-  contexts,
   memoKey,
 }: RenderStaticHTMLOptions): string => {
   const configKey = JSON.stringify(config);
-  const htmlKey = `${type}|${memoKey}|${configKey}`;
+  if (!BROWSER) return renderHTML({ content, type, config, configKey });
 
+  const htmlKey = `${type}|${memoKey}|${configKey}`;
   const cached = htmlCache.get(htmlKey);
   if (cached !== undefined) {
     htmlCache.delete(htmlKey);
@@ -74,13 +91,7 @@ export const renderStaticHTML = ({
     return cached;
   }
 
-  const { extensions, schema } = rendererFor({ type, config, configKey, contexts });
-  const html = renderToHTMLString({
-    content: Node.fromJSON(schema, content),
-    extensions,
-    options: htmlRenderOptions,
-  });
-
+  const html = renderHTML({ content, type, config, configKey });
   htmlCache.set(htmlKey, html);
   if (htmlCache.size > HTML_CACHE_LIMIT) {
     const oldest = htmlCache.keys().next().value;

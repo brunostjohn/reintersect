@@ -156,17 +156,19 @@ interface PersonUpsertSqlOptions extends PeopleChunkOptions {
 
 const personUpsertSql = ({ importId, people, reclassify }: PersonUpsertSqlOptions) => Prisma.sql`
   INSERT INTO "SlackImportPerson" AS p (
-    "id", "importId", "slackUserId", "displayName", "realName", "title", "avatarUrl", "isBot",
-    "isDeleted", "isGuest", "isAdmin", "isPlaceholder", "tz", "inviteDecision", "inviteStatus",
-    "matchedUserId", "matchedMemberId", "invitationId", "createdAt", "updatedAt"
+    "id", "importId", "slackUserId", "slackTeamId", "displayName", "realName", "title",
+    "avatarUrl", "isBot", "isDeleted", "isGuest", "isAdmin", "isPlaceholder", "tz",
+    "inviteDecision", "inviteStatus", "matchedUserId", "matchedMemberId", "invitationId",
+    "createdAt", "updatedAt"
   )
-  SELECT v.id, ${importId}::text, v.slack_user_id, v.display_name, v.real_name, v.title,
-    v.avatar_url, v.is_bot, v.is_deleted, v.is_guest, v.is_admin, false, v.tz,
+  SELECT v.id, ${importId}::text, v.slack_user_id, v.slack_team_id, v.display_name, v.real_name,
+    v.title, v.avatar_url, v.is_bot, v.is_deleted, v.is_guest, v.is_admin, false, v.tz,
     v.invite_decision::"SlackImportInviteDecision", v.invite_status::"SlackImportInviteStatus",
     v.matched_user_id, v.matched_member_id, v.invitation_id, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
   FROM unnest(
     ${Array.map(people, () => createId())}::text[],
     ${Array.map(people, ({ person }) => person.slackUserId)}::text[],
+    ${Array.map(people, ({ person }) => person.teamId)}::text[],
     ${Array.map(people, ({ person }) => person.displayName)}::text[],
     ${Array.map(people, ({ person }) => person.realName)}::text[],
     ${Array.map(people, ({ person }) => person.title)}::text[],
@@ -182,10 +184,12 @@ const personUpsertSql = ({ importId, people, reclassify }: PersonUpsertSqlOption
     ${Array.map(people, ({ classification }) => classification.matchedMemberId)}::text[],
     ${Array.map(people, ({ classification }) => classification.invitationId)}::text[]
   ) AS v(
-    id, slack_user_id, display_name, real_name, title, avatar_url, is_bot, is_deleted, is_guest,
-    is_admin, tz, invite_decision, invite_status, matched_user_id, matched_member_id, invitation_id
+    id, slack_user_id, slack_team_id, display_name, real_name, title, avatar_url, is_bot,
+    is_deleted, is_guest, is_admin, tz, invite_decision, invite_status, matched_user_id,
+    matched_member_id, invitation_id
   )
   ON CONFLICT ("importId", "slackUserId") DO UPDATE SET
+    "slackTeamId" = COALESCE(EXCLUDED."slackTeamId", p."slackTeamId"),
     "displayName" = EXCLUDED."displayName",
     "realName" = EXCLUDED."realName",
     "title" = EXCLUDED."title",
@@ -312,6 +316,7 @@ export const ensurePlaceholderPeople = Effect.fn("slackImport.ensurePlaceholderP
     data: Array.map(unique, (person) => ({
       importId,
       slackUserId: person.slackUserId,
+      slackTeamId: person.teamId,
       displayName: person.displayName || person.realName || person.slackUserId,
       realName: person.realName,
       avatarUrl: person.avatarUrl,

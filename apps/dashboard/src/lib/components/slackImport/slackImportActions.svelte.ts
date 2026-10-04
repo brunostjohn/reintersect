@@ -1,5 +1,5 @@
 import type {
-  AnnounceOptions,
+  AnnounceRequest,
   BeginSlackImportOptions,
   CirclesConfirmation,
   ImportOptions,
@@ -18,6 +18,7 @@ import { createMutation } from "@tanstack/svelte-query";
 import { Effect, Match, Option, pipe } from "effect";
 import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
+import { strandedInviteFailures } from "$lib/components/slackImport/announce/partnerInvites";
 import { useZeroMutation } from "$lib/components/zero";
 import { API_URL } from "$lib/constants";
 import { eq } from "$lib/effect";
@@ -143,7 +144,10 @@ export class SlackImportActions {
   readonly #announce = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["slackImport", "announce"],
-      mutationFn: (payload: AnnounceOptions & { readonly importId: string }) =>
+      mutationFn: ({
+        partnerLabels: _labels,
+        ...payload
+      }: AnnounceRequest & { readonly importId: string }) =>
         Effect.gen(function* () {
           const client = yield* SlackImportRPCClient;
 
@@ -152,8 +156,11 @@ export class SlackImportActions {
       onMutate: () => {
         this.#announceResult = undefined;
       },
-      onSuccess: (result) => {
+      onSuccess: (result, { partnerLabels }) => {
         this.#announceResult = result;
+        for (const channel of strandedInviteFailures(result.results, partnerLabels)) {
+          toast.error(m.slack_import_announce_partner_failed({ channel }));
+        }
       },
       onError: reportFailure("announce"),
     }),
@@ -334,8 +341,8 @@ export class SlackImportActions {
   invitePeople = (importId: string, { personIds }: InvitePeopleOptions) =>
     this.#invitePeople.mutate({ importId, personIds });
 
-  announce = (importId: string, { channelIds, text }: AnnounceOptions) =>
-    this.#announce.mutate({ importId, channelIds, text });
+  announce = (importId: string, request: AnnounceRequest) =>
+    this.#announce.mutate({ importId, ...request });
 
   confirmOptions = (importId: string, options: ImportOptions) =>
     this.#confirmOptions.mutate({ importId, ...options });

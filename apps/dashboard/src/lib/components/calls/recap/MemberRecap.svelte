@@ -28,6 +28,8 @@
   import { plainPostTitle } from "$lib/components/calls/callRecord";
   import { provideCallChatConversation } from "$lib/components/calls/panel/callChatSurface.svelte";
   import { createMemberCallApi } from "$lib/components/calls/room/callApi";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { handOverQuoteNode } from "$lib/components/teams/postView/quoteHandoff";
   import { useZero, useZeroQuery, type ZeroVirtualListController } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -201,6 +203,10 @@
     conversationHref,
   }));
 
+  const circleConnection = useCircleConnection(() => record?.teamId);
+  const writable = $derived(circleConnection.writable);
+  provideCircleWritable(() => writable);
+
   provideCallChatConversation(() =>
     record
       ? {
@@ -209,7 +215,7 @@
           teamId: record.teamId,
           teamSlug,
           title: recap?.title ?? m.calls_recap_call_title_fallback(),
-          onQuoted: () => void goto(conversationHref),
+          onQuoted: writable ? () => void goto(conversationHref) : undefined,
         }
       : undefined,
   );
@@ -338,9 +344,11 @@
       summaryAt={record.summaryAt}
       {transcriptVersion}
       circle={`${recap.circle.emoji} ${recap.circle.name}`.trim()}
-      markKept={(memoryId) => createMemberCallApi({ callId }).markPromiseKept(memoryId)}
+      markKept={writable
+        ? (memoryId) => createMemberCallApi({ callId }).markPromiseKept(memoryId)
+        : undefined}
       decision={ended ? recapDecision.row : null}
-      ondecide={(mode) => void recapDecision.decide(mode)}
+      ondecide={writable ? (mode) => void recapDecision.decide(mode) : undefined}
       {initialPane}
       {focusSeq}
       {focusMessageId}
@@ -349,7 +357,7 @@
       {citeTimes}
       pageScroller={appShell.mainContent}
       {retrying}
-      onRetrySummary={() => void retry()}
+      onRetrySummary={writable ? () => void retry() : undefined}
       onCite={citeSummarySegment}
       onPaneChange={changePane}
       onPanelOpen={panelOpened}
@@ -366,7 +374,7 @@
       {/snippet}
 
       {#snippet actions(panel: RecapPanelControls)}
-        {#if ended && recap.summary !== null}
+        {#if ended && recap.summary !== null && (writable || record.recapShareToken !== null)}
           <RecapShare
             {callId}
             shareToken={record.recapShareToken ?? null}
@@ -385,7 +393,7 @@
             })}
           onCopyLink={() => void copy(shareableRecapUrl(), m.common_status_link_copied())}
           onPanel={deleted ? undefined : panel.open}
-          followUp={counterpart !== null && followUp.enabled
+          followUp={writable && counterpart !== null && followUp.enabled
             ? { pending: followUp.pending, onSelect: () => draftFollowUp(recap, counterpart) }
             : undefined}
           onDelete={recapDelete.canDelete ? () => (recapDelete.open = true) : undefined}
@@ -405,7 +413,7 @@
       root={copyRoot}
       {clipOptions}
       {historicalTranscript}
-      onReply={replyWithQuote}
+      onReply={writable ? replyWithQuote : undefined}
     />
   {/if}
 {:else if missing}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ReferenceBlockBodyProps } from "#svelte/nodes/externalReference/providers/types.ts";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import LinearPriorityIcon from "#svelte/nodes/externalReference/LinearPriorityIcon.svelte";
   import { linearDescriptionDocument } from "#svelte/nodes/externalReference/linearDescription.ts";
   import { referenceDateRangeLabel } from "#svelte/nodes/externalReference/referenceFormats.ts";

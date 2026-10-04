@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ReferenceImageLayout, ReferenceImageSources } from "./webImages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     sources: ReferenceImageSources;

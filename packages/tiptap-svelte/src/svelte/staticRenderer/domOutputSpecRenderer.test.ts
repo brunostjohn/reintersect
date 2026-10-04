@@ -1,6 +1,6 @@
 import { ComponentRenderConfig, createRender } from "@humanspeak/svelte-render";
 import { describe, expect, it } from "vitest";
-import { ElementRenderer, RawHtml, SnippetRenderer } from "./components";
+import { ElementRenderer, RawHtml } from "./components";
 import { domOutputSpecToComponent } from "./domOutputSpecRenderer";
 
 describe("domOutputSpecToComponent", () => {
@@ -80,21 +80,14 @@ describe("domOutputSpecToComponent", () => {
     });
   });
 
-  it("uses the append-only mixed path when static HTML does not follow a component", () => {
+  it("renders a trailing component through the element renderer", () => {
     const component = createRender(RawHtml, { html: "<strong>Component</strong>" });
     const rendered = domOutputSpecToComponent(["p", {}, "before", 0])([component]);
 
     expect(rendered).toBeInstanceOf(ComponentRenderConfig);
-    expect((rendered as ComponentRenderConfig).component).toBe(SnippetRenderer);
-    expect((rendered as ComponentRenderConfig).children).toHaveLength(0);
-  });
-
-  it("uses the ordered mixed path when static HTML follows a component", () => {
-    const component = createRender(RawHtml, { html: "<strong>Component</strong>" });
-    const rendered = domOutputSpecToComponent(["p", {}, "before", 0, "after"])([component]);
-
-    expect(rendered).toBeInstanceOf(ComponentRenderConfig);
     expect((rendered as ComponentRenderConfig).component).toBe(ElementRenderer);
+    expect((rendered as ComponentRenderConfig).children).toHaveLength(2);
+    expect((rendered as ComponentRenderConfig).children[1]).toBe(component);
   });
 
   it("passes normalized attrs to mixed component rendering", () => {

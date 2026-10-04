@@ -2,7 +2,7 @@ import type { Hit } from "meilisearch";
 import type { CirclesById } from "./hitAdapters";
 import type { CallMomentMatch, SearchResult } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { CallSummaryDocumentKindSchema } from "@reintersect/effect/types";
+import { CallSummaryDocumentKindSchema, callMirrorIdOfDocument } from "@reintersect/effect/types";
 import { Array, Match, Option, Schema } from "effect";
 import { matchTokens, pickMatchedField } from "./snippet";
 import { resultKey } from "./types";
@@ -72,6 +72,7 @@ export const toCallHit = (hit: Hit, circles: CirclesById | undefined) =>
               title: document.title || m.palette_call_label(),
               context: placed.circleName ?? "",
               startedAt: document.createdAt,
+              mirrored: Option.isSome(callMirrorIdOfDocument(document.id)),
               snippet: snippet.length > 0 ? snippet : undefined,
             }),
         ),

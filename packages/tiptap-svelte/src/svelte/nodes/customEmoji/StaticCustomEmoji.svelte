@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
+  import { cn } from "@reintersect/ui/utils";
   import { useOptionalCustomEmojiAdapter } from "./adapter.ts";
 
   interface Props {

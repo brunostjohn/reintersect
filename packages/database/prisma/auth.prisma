@@ -134,6 +134,9 @@ model Organization {
   circleAgentCheckBacks     CircleAgentCheckBack[]
   circleAgentModels         CircleAgentWorkspaceModel[]
   circleAgentProvider       ModelProvider?
+  connectPeers              TeamConnectionPeer[]                   @relation("TeamConnectionPeerOrganization")
+  slackInstallations        SlackInstallation[]                    @relation("SlackInstallationOrganization")
+  callMirrors               ConnectCallMirror[]                    @relation("ConnectCallMirrorOrganization")
 
   @@unique([slug])
   @@map("organization")
@@ -254,6 +257,9 @@ model Member {
   triggeredCircleAgentTurns                     CircleAgentTurn[]
   requestedCircleAgentCheckBacks                CircleAgentCheckBack[]
   circleAgentModel                              CircleAgentMemberModel?
+  createdTeamConnections                        TeamConnection[]                          @relation("TeamConnectionCreatedBy")
+  createdConnectInvites                         ConnectInvite[]                           @relation("ConnectInviteCreatedBy")
+  claimedActors                                 Actor[]                                   @relation("ActorClaimedBy")
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

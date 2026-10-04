@@ -7,13 +7,20 @@ import ReferencePasteMenu from "./ReferencePasteMenu.svelte";
 
 const reference = vi.hoisted(() => ({ status: "loading", title: undefined as string | undefined }));
 
-vi.mock("@reintersect/ui", async () => {
-  const { referenceUiStub } = await import(
-    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { referenceUiStub } = await import(
+      "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+    );
 
-  return { ...(await referenceUiStub(() => false)), COMPACT_MENU_CONTENT_CLASS: "compact-menu" };
+    return { ...(await referenceUiStub(() => false)), COMPACT_MENU_CONTENT_CLASS: "compact-menu" };
+  };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui", () => uiStubs());
 
 vi.mock("#svelte/nodes/externalReference/ReferenceGlyph.svelte", async () => ({
   default: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,

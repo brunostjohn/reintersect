@@ -1,4 +1,6 @@
+import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
 import type {
+  ConnectorResourceProviderValue,
   ExternalReferenceDetails,
   ExternalReferenceTarget,
   GithubSearchFilter,
@@ -8,8 +10,13 @@ import type {
   ReintersectCallReferenceDetails,
 } from "@reintersect/effect/schema";
 import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
+import type { CallRecapAnchor } from "@reintersect/effect/schema/externalReferences";
 import type { ExternalReferenceAttrs, ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
 import type { CreateQueryOptions } from "@tanstack/svelte-query";
+import type { FromAdapter } from "#svelte/adapters/reactiveQuery.ts";
+import type { EmbedMediaUrls } from "#svelte/nodes/referenceBlock/embed/types.ts";
+import type { ConnectorResourceRow } from "./connectorRow";
+import type { ReferenceImageUrls } from "./webImages";
 
 export type ExternalReferenceProvider = ExternalReferenceTarget["provider"];
 
@@ -76,4 +83,148 @@ export interface ExternalReferenceProps extends ExternalReferenceAttrs {
   class?: string;
   editable?: boolean;
   onAction?: (action: ReferenceEditAction) => void;
+}
+
+export interface ConnectorResourceLookup {
+  readonly provider: ConnectorResourceProviderValue;
+  readonly externalRef: string;
+  readonly url: string;
+}
+
+export interface ReintersectCircleData {
+  readonly name: string;
+  readonly emoji: string | null;
+  readonly href: string | undefined;
+}
+
+export interface ReintersectAuthorData {
+  readonly id: string;
+  readonly kind: ActorIdentityKind;
+  readonly name: string | undefined;
+  readonly imageUrl: string | undefined;
+  readonly imageSrcset: string | undefined;
+  readonly href: string | undefined;
+}
+
+export interface ReintersectPostData {
+  readonly id: string;
+  readonly teamId?: string;
+  readonly title: unknown;
+  readonly content: unknown;
+  readonly createdAt: number;
+  readonly replyCount: number;
+  readonly currentDecisionId: string | null;
+  readonly currentDecisionTitle?: string;
+  readonly href: string | undefined;
+  readonly circle: ReintersectCircleData | undefined;
+  readonly author: ReintersectAuthorData | undefined;
+}
+
+export interface ReintersectDecisionMemberData {
+  readonly id: string;
+  readonly name: string | undefined;
+  readonly imageUrl: string | undefined;
+}
+
+export interface ReintersectDecisionParticipantData {
+  readonly role: string;
+  readonly memberId: string;
+  readonly member: ReintersectDecisionMemberData | null;
+}
+
+export interface ReintersectDecisionPostData {
+  readonly teamId?: string;
+  readonly title: unknown;
+  readonly currentDecisionId: string | null;
+  readonly circle: ReintersectCircleData | undefined;
+}
+
+export interface ReintersectDecisionData {
+  readonly id: string;
+  readonly postId: string;
+  readonly titleText: string;
+  readonly document: unknown;
+  readonly createdAt: number;
+  readonly href: string | undefined;
+  readonly post: ReintersectDecisionPostData | undefined;
+  readonly participants: readonly ReintersectDecisionParticipantData[];
+}
+
+export interface ReintersectConversationData {
+  readonly title: string | null;
+  readonly ownerName: string;
+  readonly messageCount: number;
+  readonly lastMessageAt: number | null;
+  readonly href: string;
+}
+
+export interface ReintersectCallData {
+  readonly id: string;
+  readonly postId: string;
+  readonly teamId: string;
+  readonly status: string;
+  readonly title: string | null;
+  readonly postTitle: unknown;
+  readonly startedAt: number | null;
+  readonly scheduledFor: number | null;
+  readonly durationSeconds: number | null;
+  readonly summary: unknown;
+  readonly liveHeadline: string | null;
+  readonly recapTranscriptVersion: number;
+  readonly href: string | undefined;
+  readonly circle: ReintersectCircleData | undefined;
+}
+
+export interface ReintersectCallArgs {
+  readonly callId: string;
+  readonly anchor: CallRecapAnchor | undefined;
+}
+
+export interface ReintersectCallMomentArgs {
+  readonly callId: string;
+  readonly teamId: string;
+  readonly transcriptVersion: number;
+  readonly seq: number;
+}
+
+export interface ReintersectCallMomentData {
+  readonly startMs: number;
+}
+
+export interface GranolaMemberData {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly imageUrl: string | undefined;
+}
+
+export interface ReferenceDataAdapter {
+  readonly scope: string | undefined;
+  readonly useConnectorResource: FromAdapter<
+    ConnectorResourceRow,
+    ConnectorResourceLookup | undefined
+  >;
+  readonly useReintersectPost?: FromAdapter<
+    ReintersectPostData,
+    { readonly postId: string } | undefined
+  >;
+  readonly useReintersectDecision?: FromAdapter<
+    ReintersectDecisionData,
+    { readonly decisionId: string; readonly postId: string } | undefined
+  >;
+  readonly useReintersectConversation?: FromAdapter<
+    ReintersectConversationData,
+    { readonly conversationId: string } | undefined
+  >;
+  readonly useReintersectCall?: FromAdapter<ReintersectCallData, ReintersectCallArgs | undefined>;
+  readonly useReintersectCallMoment?: FromAdapter<
+    ReintersectCallMomentData,
+    ReintersectCallMomentArgs | undefined
+  >;
+  readonly useGranolaMembers?: FromAdapter<
+    readonly GranolaMemberData[],
+    { readonly emails: readonly string[] } | undefined
+  >;
+  readonly imageUrls?: ReferenceImageUrls;
+  readonly embedMedia?: EmbedMediaUrls;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { SlackApiError, SlackHttpStatusCause } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
+import { makeSlackStub } from "@reintersect/effect/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
@@ -40,6 +41,7 @@ const slackLayer = (revokeFails: boolean) =>
       const revoked = yield* RevokedTokens;
 
       return Slack.make({
+        ...makeSlackStub(),
         authorizeUrl: () => "",
         exchangeCode: unexpected,
         revokeToken: (token) =>

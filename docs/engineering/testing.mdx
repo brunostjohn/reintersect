@@ -22,6 +22,16 @@ Backend tests use PGlite for in-memory PostgreSQL. The Effect, backend, and back
 
 Redis integration assertions use the real server through `runRedisCommand`. Publication assertions use `observeRedisPublications`, which records the operation's complete, worker-database-filtered `PUBLISH` command list without writing a sentinel to a domain channel. Logical databases do not isolate Pub/Sub delivery, so subscriber tests use unique channels. TTL refresh tests shorten a real key with `PEXPIRE`, invoke the refresh path, and assert the restored `PTTL` with a small elapsed-time tolerance. Keep narrow client stubs only for explicit connection and command-failure paths.
 
+Slack integration tests run the real Slack service and handlers against an in-process Slack
+Web API emulator (`@emulators/slack`) instead of stubbing the `Slack` service. Provide
+`SlackEmulatorTestLayer` from `@reintersect/effect/test`, act as Slack people through
+`SlackEmulator` (`post`, `edit`, `react`, `upload`), and assert on the emulator's state
+(`history`, `thread`, `pins`, `members`, `tokenActive`) or on the signed event callbacks it sent
+(`events`, `lastEvent`). These suites use `it.live` because the emulator signs callbacks with the
+wall clock. They live in `emulated/` directories next to the code they cover; see
+[Connect: Testing against the Slack emulator](/architecture/connect#testing-against-the-slack-emulator)
+for the seed, the receiver and the known gaps.
+
 Effect tests should use generator style and layers:
 
 ```ts

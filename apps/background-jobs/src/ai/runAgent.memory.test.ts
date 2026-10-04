@@ -100,6 +100,7 @@ describe("runAgent memory injection", () => {
           attributionMemberId,
           record,
           sensitiveValues: [],
+          connectedCircle: false,
           codingEnabled: false,
           repositories: [],
         };

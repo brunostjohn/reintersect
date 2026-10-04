@@ -1,6 +1,8 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
+  import CircleWritableStoryFrame from "$lib/components/connect/CircleWritableStoryFrame.svelte";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import InviteToCallDialogPlayground from "./InviteToCallDialogPlayground.svelte";
 
@@ -97,4 +99,25 @@
   <AvatarDataStoryProvider
     ><InviteToCallDialogPlayground surface="people" /></AvatarDataStoryProvider
   >
+</Story>
+
+<Story
+  name="People tab in a read-only connected copy"
+  asChild
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByRole("list", { name: m.calls_panel_people_label() }),
+    ).toBeTruthy();
+    await expect(
+      canvas.queryByRole("button", { name: m.calls_panel_people_invite() }),
+    ).toBeNull();
+  }}
+>
+  <AvatarDataStoryProvider>
+    <CircleWritableStoryFrame writable={false}>
+      <InviteToCallDialogPlayground surface="people" />
+    </CircleWritableStoryFrame>
+  </AvatarDataStoryProvider>
 </Story>

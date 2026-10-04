@@ -2,11 +2,11 @@ import type { ExportZipContents } from "@reintersect/slack-export/testing";
 import { BunFileSystem } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { S3Service } from "@reintersect/effect/services";
-import { S3TestLayer } from "@reintersect/effect/test";
+import { AgentEnvironmentEncryption, S3Service, Slack } from "@reintersect/effect/services";
+import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import { buildExportZip } from "@reintersect/slack-export/testing";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Cause, Effect, Layer, Option, Ref, Stream } from "effect";
+import { Array, Cause, ConfigProvider, Effect, Layer, Option, Ref, Stream } from "effect";
 import { SlackImportExportInspect } from "#jobs/slackImportExportInspect";
 import { SlackImportSchedulingRecorder, SlackImportSchedulingTest } from "#slackImport/scheduling";
 
@@ -41,6 +41,32 @@ const exportContents = (teamId: string): ExportZipContents => ({
   ],
 });
 
+const sharedExportContents: ExportZipContents = {
+  channels: [
+    { id: "C1", name: "general", is_general: true, members: ["U1"] },
+    { id: "C3", name: "partner-launch", members: ["U1"] },
+    { id: "C4", name: "ext-agency", members: ["U1"] },
+  ],
+  users: [user("U1", "T1", "ada@acme.test"), user("U9", "TPARTNER", "lin@partner.test")],
+  dayFiles: [
+    {
+      folder: "partner-launch",
+      date: "2026-09-10",
+      messages: [
+        { type: "message", user: "U1", user_team: "T1", text: "hi", ts: "1757462400.000100" },
+        {
+          type: "message",
+          user: "U9",
+          user_team: "TPARTNER",
+          source_team: "TPARTNER",
+          text: "hello",
+          ts: "1757462400.000200",
+        },
+      ],
+    },
+  ],
+};
+
 const objectStore = Layer.effect(
   S3Service,
   Effect.gen(function* () {
@@ -49,6 +75,7 @@ const objectStore = Layer.effect(
     const zips = new Map([
       ["parts/t1.zip", yield* buildExportZip(exportContents("T1"))],
       ["parts/t2.zip", yield* buildExportZip(exportContents("T2"))],
+      ["parts/shared.zip", yield* buildExportZip(sharedExportContents)],
     ]);
 
     return S3Service.make({
@@ -62,11 +89,25 @@ const objectStore = Layer.effect(
   }),
 ).pipe(Layer.provide(S3TestLayer));
 
+const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
+  Layer.provide(
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(
+        new Map([["AGENT_ENV_VARIABLE_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64")]]),
+      ),
+    ),
+  ),
+);
+
+const SlackStub = Layer.succeed(Slack, Slack.make(makeSlackStub()));
+
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   SlackImportSchedulingTest,
   objectStore,
   BunFileSystem.layer,
+  EncryptionLayer,
+  SlackStub,
 );
 
 const CONFIRMING_KEY = "parts/confirming.zip";
@@ -94,7 +135,13 @@ const confirmingStore = Layer.effect(
 
 const confirmingLayer = Layer.provideMerge(
   confirmingStore,
-  Layer.mergeAll(createAllDbsLayer({ seed: true }), SlackImportSchedulingTest, BunFileSystem.layer),
+  Layer.mergeAll(
+    createAllDbsLayer({ seed: true }),
+    SlackImportSchedulingTest,
+    BunFileSystem.layer,
+    EncryptionLayer,
+    SlackStub,
+  ),
 );
 
 interface SeedOptions {
@@ -188,6 +235,47 @@ describe("SlackImportExportInspect", () => {
 
         expect(yield* Ref.get(recorder)).toHaveLength(1);
       }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stores the Slack workspaces each channel is shared with and each person's team", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed({
+        source: "export",
+        slackTeamId: null,
+        confirmed: false,
+        objectKey: "parts/shared.zip",
+      });
+      yield* inspect;
+
+      const channels = yield* db.slackImportChannel.findMany({
+        where: { importId: IMPORT_ID },
+        orderBy: { slackChannelId: "asc" },
+        select: { name: true, sharedWithTeamIds: true, reconnectAfterImport: true },
+      });
+      const people = yield* db.slackImportPerson.findMany({
+        where: { importId: IMPORT_ID },
+        orderBy: { slackUserId: "asc" },
+        select: { slackUserId: true, slackTeamId: true },
+      });
+
+      expect(channels).toEqual([
+        { name: "general", sharedWithTeamIds: [], reconnectAfterImport: false },
+        { name: "partner-launch", sharedWithTeamIds: ["TPARTNER"], reconnectAfterImport: true },
+        { name: "ext-agency", sharedWithTeamIds: [], reconnectAfterImport: false },
+      ]);
+      expect(people).toEqual([
+        { slackUserId: "U1", slackTeamId: "T1" },
+        { slackUserId: "U9", slackTeamId: "TPARTNER" },
+      ]);
+      expect(
+        yield* db.slackImportSharedTeam.findMany({
+          where: { importId: IMPORT_ID },
+          select: { slackTeamId: true, name: true, iconUrl: true },
+        }),
+      ).toEqual([{ slackTeamId: "TPARTNER", name: null, iconUrl: null }]);
+    }).pipe(Effect.provide(testLayer)),
   );
 
   it.effect("fails the part when the export belongs to another Slack workspace", () =>

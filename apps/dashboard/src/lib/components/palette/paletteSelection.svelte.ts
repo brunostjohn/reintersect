@@ -84,14 +84,16 @@ export const destinationOf = (result: SearchResult) =>
       circle: ({ slug }) => resolve(`/circles/${slug}`),
       file: fileDestination,
       agentConversation: ({ id }) => resolve(`/agents/${id}`),
-      call: ({ id, postId, circleSlug }) =>
-        callRecapSegmentHref({
-          callId: id,
-          postId,
-          seq: null,
-          source: "search",
-          teamSlug: circleSlug,
-        }),
+      call: ({ id, postId, circleSlug, mirrored }) =>
+        mirrored
+          ? `${conversationPath(circleSlug, postId)}?call=${id}`
+          : callRecapSegmentHref({
+              callId: id,
+              postId,
+              seq: null,
+              source: "search",
+              teamSlug: circleSlug,
+            }),
       callTurn: ({ callId, postId, moment, circleSlug }) =>
         Match.value(moment).pipe(
           Match.discriminator("part")("chat", ({ messageId }) =>

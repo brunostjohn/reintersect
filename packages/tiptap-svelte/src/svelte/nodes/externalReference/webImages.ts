@@ -37,10 +37,16 @@ export interface ReferenceImage {
   readonly height: number;
 }
 
+export interface ReferenceImageUrls {
+  readonly linkImage: (options: LinkImageUrlOptions) => string;
+  readonly favicon?: (options: FaviconSrcOptions) => string;
+}
+
 export interface ReferenceImageSourcesOptions {
   readonly webPageId: string;
   readonly image: ReferenceImage;
   readonly layout: ReferenceImageLayout;
+  readonly linkImage: ReferenceImageUrls["linkImage"];
 }
 
 export interface ReferenceImagePictureSource {
@@ -84,9 +90,12 @@ export const linkImageUrl = ({ webPageId, imageKey, width, format }: LinkImageUr
 export const faviconSrc = ({ faviconId, iconKey, size }: FaviconSrcOptions) =>
   `${API_URL}/link/favicon/${encodeURIComponent(faviconId)}/${encodeURIComponent(iconKey)}?w=${size}&f=webp`;
 
-export const faviconSrcset = (options: Omit<FaviconSrcOptions, "size">) =>
+export const faviconSrcset = (
+  options: Omit<FaviconSrcOptions, "size">,
+  favicon: NonNullable<ReferenceImageUrls["favicon"]> = faviconSrc,
+) =>
   // i18n-ignore: srcset descriptor
-  `${faviconSrc({ ...options, size: 32 })} 1x, ${faviconSrc({ ...options, size: 64 })} 2x`;
+  `${favicon({ ...options, size: 32 })} 1x, ${favicon({ ...options, size: 64 })} 2x`;
 
 export const referenceImageLayout = ({ width, height }: ReferenceImageDimensions) =>
   width !== null && height !== null && width >= HERO_MIN_WIDTH && width / height > HERO_MIN_ASPECT
@@ -105,6 +114,7 @@ export const referenceImageSources = ({
   webPageId,
   image,
   layout,
+  linkImage,
 }: ReferenceImageSourcesOptions) => {
   const widths = linkImageWidths(image.width);
 
@@ -113,7 +123,7 @@ export const referenceImageSources = ({
       widths,
       Array.map(
         // i18n-ignore: srcset descriptor
-        (width) => `${linkImageUrl({ webPageId, imageKey: image.key, width, format })} ${width}w`,
+        (width) => `${linkImage({ webPageId, imageKey: image.key, width, format })} ${width}w`,
       ),
       Array.join(", "),
     );
@@ -123,7 +133,7 @@ export const referenceImageSources = ({
       type: PICTURE_SOURCE_TYPES[format],
       srcset: srcsetFor(format),
     })),
-    src: linkImageUrl({
+    src: linkImage({
       webPageId,
       imageKey: image.key,
       width: LINK_IMAGE_SRC_WIDTH,
@@ -136,7 +146,10 @@ export const referenceImageSources = ({
   } satisfies ReferenceImageSources;
 };
 
-export const webBlockPicture = (details: ExternalReferenceDetails) => {
+export const webBlockPicture = (
+  details: ExternalReferenceDetails,
+  linkImage: ReferenceImageUrls["linkImage"],
+) => {
   if (details.provider !== "web" || details.crawlStatus !== "ready" || !details.image) {
     return undefined;
   }
@@ -147,6 +160,7 @@ export const webBlockPicture = (details: ExternalReferenceDetails) => {
       webPageId: details.webPageId,
       image: details.image,
       layout: "cover",
+      linkImage,
     }),
   };
 };

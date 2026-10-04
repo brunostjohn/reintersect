@@ -8,7 +8,9 @@
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn, DropdownContextMenu } from "@reintersect/ui";
+  import Button from "@reintersect/ui/components/Button";
+  import * as DropdownContextMenu from "@reintersect/ui/components/DropdownContextMenu";
+  import { cn } from "@reintersect/ui/utils";
   import { useReferenceCooldown } from "#svelte/nodes/externalReference/useReferenceCooldown.svelte.ts";
 
   interface Props {

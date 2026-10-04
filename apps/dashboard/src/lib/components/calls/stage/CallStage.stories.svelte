@@ -9,7 +9,9 @@
     type FakeCallRoomInit,
   } from "$lib/components/calls/stories/fakeCallRoom.svelte";
   import {
+    EXTERNAL_PARTICIPANT,
     GUEST_PARTICIPANT,
+    makeParticipant,
     makeParticipants,
     STORY_CHAT,
     STORY_HEADLINE,
@@ -40,6 +42,36 @@
     });
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
+
+  const withConnected = () =>
+    room({
+      participants: withCameras([
+        ...makeParticipants(2),
+        { ...EXTERNAL_PARTICIPANT, isSpeaking: true },
+        GUEST_PARTICIPANT,
+      ]),
+    });
+
+  const CONNECTED_SELF = {
+    ...EXTERNAL_PARTICIPANT,
+    identity: "external:actor-self",
+    name: "Dana Okafor",
+    isLocal: true,
+  };
+
+  const fromConnected = (others = true) =>
+    room({
+      participants: withCameras([
+        CONNECTED_SELF,
+        ...(others
+          ? [
+              makeParticipant({ identity: "member:story-1", name: "Grace Hopper · Northwind" }),
+              makeParticipant({ identity: "member:story-2", name: "Alan Turing · Northwind" }),
+            ]
+          : []),
+        GUEST_PARTICIPANT,
+      ]),
+    });
 
   const listening = (init: FakeCallRoomInit = {}) =>
     room({ transcript: STORY_LINES.five, listener: "listening", ...init });
@@ -436,4 +468,26 @@
 
 <Story asChild name="Phone go off the record" globals={PHONE} play={() => press("More")}>
   <CallStagePlayground room={hearing()} liveEnabled={true} />
+</Story>
+
+<Story asChild name="Someone from a connected workspace in the room">
+  <CallStagePlayground room={withConnected()} initialOpen panelTab="people" />
+</Story>
+
+<Story asChild name="Joined from the connected workspace">
+  <CallStagePlayground
+    room={fromConnected()}
+    viewer="external"
+    canEnd={false}
+    initialOpen
+    panelTab="people"
+  />
+</Story>
+
+<Story asChild name="Last one in from the connected workspace, with a guest">
+  <CallStagePlayground room={fromConnected(false)} viewer="external" canEnd={false} />
+</Story>
+
+<Story asChild name="Joined from the connected workspace, phone" globals={PHONE}>
+  <CallStagePlayground room={fromConnected()} viewer="external" canEnd={false} />
 </Story>

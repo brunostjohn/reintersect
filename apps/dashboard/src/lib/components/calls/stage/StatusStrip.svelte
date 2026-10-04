@@ -38,6 +38,7 @@
   });
 
   const elapsed = $derived(joinedAtMs === null ? null : formatElapsed(nowMs - joinedAtMs));
+  const titleCentred = $derived(Boolean(leading) === Boolean(trailing));
 </script>
 
 <div class={cn("@container/strip w-full min-w-0", className)}>
@@ -50,6 +51,7 @@
       <div
         class={cn(
           "flex min-w-0 max-w-full items-center gap-2 @xl/strip:py-1",
+          titleCentred && "@xl/strip:text-center",
           holdAttachment &&
             "relative select-none [-webkit-touch-callout:none] after:absolute after:-inset-2",
           titleClass,
@@ -57,7 +59,9 @@
         data-join-key="status"
         {@attach holdAttachment}
       >
-        <span aria-hidden="true">{meta.circleEmoji}</span>
+        {#if meta.circleEmoji}
+          <span aria-hidden="true">{meta.circleEmoji}</span>
+        {/if}
 
         <span class="flex min-w-0 flex-col">
           <span class="line-clamp-2 font-medium [text-wrap:balance] @xl/strip:line-clamp-1">

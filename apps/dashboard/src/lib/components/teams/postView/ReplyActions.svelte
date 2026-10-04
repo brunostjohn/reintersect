@@ -9,6 +9,7 @@
   import { cn, DropdownContextMenu, mergeProps, Popover } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyActionButtonWithTooltip from "$lib/components/teams/postView/ReplyActionButtonWithTooltip.svelte";
   import { useZero } from "$lib/components/zero";
@@ -42,6 +43,7 @@
 
   const open = $derived(hovering || emojiPickerOpen || dropdownOpen);
   const z = useZero();
+  const circleWritable = useCircleWritable();
 
   const isSubReply = $derived(reply.repliesToId !== null);
   const replyButtonProps = {
@@ -76,57 +78,59 @@
     !open && "lg:pointer-events-none lg:opacity-0 lg:focus-within:pointer-events-auto lg:focus-within:opacity-100",
   )}
 >
-  <div class="hidden items-center gap-1 lg:flex lg:[@container_reply_(max-width:479px)]:gap-0.5">
-    {#if canEdit && onEdit}
+  {#if circleWritable.current}
+    <div class="hidden items-center gap-1 lg:flex lg:[@container_reply_(max-width:479px)]:gap-0.5">
+      {#if canEdit && onEdit}
+        <ReplyActionButtonWithTooltip
+          icon={Pencil}
+          tooltip={m.common_actions_edit()}
+          onClick={onEdit}
+          {live}
+        />
+      {/if}
       <ReplyActionButtonWithTooltip
-        icon={Pencil}
-        tooltip={m.common_actions_edit()}
-        onClick={onEdit}
+        icon={ReplyIcon}
+        tooltip={isSubReply ? m.circles_reply_to_thread() : m.common_actions_reply()}
+        onClick={onReplyClick}
+        buttonProps={replyButtonProps}
         {live}
       />
-    {/if}
-    <ReplyActionButtonWithTooltip
-      icon={ReplyIcon}
-      tooltip={isSubReply ? m.circles_reply_to_thread() : m.common_actions_reply()}
-      onClick={onReplyClick}
-      buttonProps={replyButtonProps}
-      {live}
-    />
-    {#if live}
-      <ReactionPicker
-        bind:open={emojiPickerOpen}
-        {teamId}
-        onReactionSelect={handleReactionSelect}
-        onOpenChange={onEmojiPickerOpenChange}
-      >
-        <Popover.Trigger>
-          {#snippet child({ props: popoverProps })}
-            <ReplyActionButtonWithTooltip
-              icon={SmilePlus}
-              tooltip={m.common_actions_add_reaction()}
-              buttonProps={popoverProps}
-            />
-          {/snippet}
-        </Popover.Trigger>
-      </ReactionPicker>
-    {:else}
+      {#if live}
+        <ReactionPicker
+          bind:open={emojiPickerOpen}
+          {teamId}
+          onReactionSelect={handleReactionSelect}
+          onOpenChange={onEmojiPickerOpenChange}
+        >
+          <Popover.Trigger>
+            {#snippet child({ props: popoverProps })}
+              <ReplyActionButtonWithTooltip
+                icon={SmilePlus}
+                tooltip={m.common_actions_add_reaction()}
+                buttonProps={popoverProps}
+              />
+            {/snippet}
+          </Popover.Trigger>
+        </ReactionPicker>
+      {:else}
+        <ReplyActionButtonWithTooltip
+          icon={SmilePlus}
+          tooltip={m.common_actions_add_reaction()}
+          live={false}
+        />
+      {/if}
+    </div>
+    <div class="flex items-center gap-0 lg:hidden">
       <ReplyActionButtonWithTooltip
-        icon={SmilePlus}
-        tooltip={m.common_actions_add_reaction()}
-        live={false}
+        icon={ReplyIcon}
+        tooltip={isSubReply ? m.circles_reply_to_thread() : m.common_actions_reply()}
+        onClick={onReplyClick}
+        buttonProps={replyButtonProps}
+        mobile
+        {live}
       />
-    {/if}
-  </div>
-  <div class="flex items-center gap-0 lg:hidden">
-    <ReplyActionButtonWithTooltip
-      icon={ReplyIcon}
-      tooltip={isSubReply ? m.circles_reply_to_thread() : m.common_actions_reply()}
-      onClick={onReplyClick}
-      buttonProps={replyButtonProps}
-      mobile
-      {live}
-    />
-  </div>
+    </div>
+  {/if}
   {#if live}
     <DropdownContextMenu.Button>
       {#snippet child({ props: dropdownProps })}

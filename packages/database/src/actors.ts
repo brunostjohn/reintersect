@@ -5,6 +5,7 @@ export const ACTOR_IDENTITY_SELECT = {
   kind: true,
   displayName: true,
   avatarUrl: true,
+  externalWorkspaceName: true,
   member: {
     select: {
       id: true,
@@ -23,6 +24,9 @@ export const ACTOR_IDENTITY_SELECT = {
   },
   appStream: {
     select: { id: true, name: true, avatarKey: true, avatarUrl: true, avatarToolkitSlug: true },
+  },
+  sourcePeer: {
+    select: { id: true, kind: true, displayName: true, avatarUrl: true },
   },
 } satisfies Prisma.ActorSelect;
 

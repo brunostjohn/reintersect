@@ -27,8 +27,8 @@
     conversationPath: string;
     now?: () => number;
     onMediaChange: (choice: CallMediaChoice) => void;
-    onJoin: (choice: CallMediaChoice) => void;
-    onCopyLink: () => void;
+    onJoin?: (choice: CallMediaChoice) => void;
+    onCopyLink?: () => void;
     aside?: Snippet;
   }
 
@@ -53,6 +53,13 @@
   let nowMs = $state(untrack(() => now()));
 
   const tooEarly = $derived(!isInJoinWindow(scheduledFor, nowMs));
+  const enterable = $derived(!closed && onJoin !== undefined);
+  const doorAction = $derived.by(() => {
+    if (closed) return "back";
+    if (tooEarly) return onCopyLink ? "copyLink" : "back";
+
+    return onJoin ? "join" : "back";
+  });
 
   $effect(() => {
     if (!tooEarly) return;
@@ -71,12 +78,12 @@
 </script>
 
 {#snippet action()}
-  {#if closed}
+  {#if doorAction === "back"}
     <DoorwayPill tone="neutral" href={conversationPath}>
       <ArrowLeft />
       {m.calls_doorway_back_to_conversation()}
     </DoorwayPill>
-  {:else if tooEarly}
+  {:else if doorAction === "copyLink"}
     <DoorwayPill tone="neutral" onclick={onCopyLink}>
       <Link />
       {m.common_actions_copy_link()}
@@ -86,7 +93,7 @@
       tone="join"
       disabled={joining}
       class="w-full @3xl/doorway:w-auto"
-      onclick={() => onJoin(media.choice)}
+      onclick={() => onJoin?.(media.choice)}
     >
       {#if joining}
         <span class="flex size-5 shrink-0 items-center justify-center">
@@ -114,7 +121,7 @@
   {callTitle}
   people={closed ? [] : people}
   {line}
-  media={closed ? null : media}
+  media={enterable ? media : null}
   {onMediaChange}
   {action}
   overlay={closed ? undefined : overlay}

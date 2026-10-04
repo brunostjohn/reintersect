@@ -58,7 +58,6 @@
       Promise.resolve(
         PEOPLE.filter((person) => person.text.toLowerCase().startsWith(query.toLowerCase())),
       ),
-    imageResolver: () => undefined,
   });
 
   provideReintersectMention({ surface: "reply" });

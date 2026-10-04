@@ -10,6 +10,7 @@ export const NotificationAnalyticsTypeSchema = Schema.Literal(
   "agent-needs-attention-shared",
   "agent-task-outcome",
   "app-stream-activity",
+  "connect-conversion-reminder",
   "new-direct-message",
   "new-circle-post",
   "person-mentioned-in-post",

@@ -2,7 +2,6 @@ import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { ReferenceIdentity, ReferenceProvider } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { parseGithubReferenceUrl } from "@reintersect/effect/schema/externalReferences";
-import { githubSlashCommand } from "#svelte/editor/suggestions/slashMenu/github.ts";
 import GithubIcon from "#svelte/nodes/externalReference/GithubIcon.svelte";
 import { GithubBlockBody } from "#svelte/nodes/referenceBlock/bodies/index.ts";
 import GithubCard from "./GithubCard.svelte";
@@ -75,5 +74,4 @@ export const githubReferenceProvider: ReferenceProvider = {
     removed: m.editor_references_github_removed(),
     removedSettings: false,
   }),
-  slashCommand: githubSlashCommand,
 };

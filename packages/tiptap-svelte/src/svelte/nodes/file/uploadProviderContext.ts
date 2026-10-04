@@ -82,9 +82,6 @@ export interface VideoUploadProvider {
 
 export interface UploadProviderContext {
   uploadMutationOptions: UploadMutationOptions;
-  downloadMutationOptions: DownloadMutationOptions;
-  downloadImageMutationOptions: DownloadImageMutationOptions;
-  copyLinkMutationOptions: CopyLinkMutationOptions;
   videoUpload: VideoUploadProvider;
 }
 

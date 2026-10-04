@@ -1,6 +1,45 @@
+import type { MemoryScope } from "@reintersect/agent-memory";
 import type { RenderedMemoryEntry } from "#memory/types";
-import { describe, expect, it } from "vitest";
-import { memoryPersonalExtraction } from "#memory/conversationSource";
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { Effect, HashMap, Layer } from "effect";
+import { beforeEach, vi } from "vitest";
+import {
+  buildConversationMemorySource,
+  memoryPersonalExtraction,
+} from "#memory/conversationSource";
+import { GithubCoding } from "#services/githubCoding";
+
+const stubs = vi.hoisted(() => ({
+  buildMemoryScopeInputs: vi.fn(),
+  memoryRepositoryCandidates: vi.fn(),
+}));
+
+vi.mock("#memory/scopes", () => ({ buildMemoryScopeInputs: stubs.buildMemoryScopeInputs }));
+
+vi.mock("#memory/repositoryScopes", () => ({
+  memoryRepositoryCandidates: stubs.memoryRepositoryCandidates,
+}));
+
+vi.mock("#memory/sourceMessages", async () => {
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return { assembleMemorySource: () => EffectRuntime.succeed({}) };
+});
+
+vi.mock("#memory/toolEvidence", () => ({ collectRepositoryToolEvidence: () => [] }));
+
+beforeEach(() => {
+  stubs.buildMemoryScopeInputs.mockReset();
+  stubs.buildMemoryScopeInputs.mockReturnValue(
+    Effect.succeed({ handleByRepositoryId: HashMap.empty(), repositories: [], scopes: [] }),
+  );
+  stubs.memoryRepositoryCandidates.mockReset();
+  stubs.memoryRepositoryCandidates.mockReturnValue(
+    Effect.succeed([{ repositoryId: "904812", label: "reintersect/reintersect" }]),
+  );
+});
 
 const OWNER_MEMBER_ID = "member-owner";
 const CONVERSATION_ID = "conversation-1";
@@ -12,6 +51,7 @@ const conversation = (overrides: Record<string, unknown> = {}) =>
     hasMultipleParticipants: false,
     purpose: "chat",
     sharedWithCircles: [],
+    initiatedFromPost: null,
     _count: { sharedWithMembers: 0, sharedWithCircles: 0 },
     ...overrides,
   }) as Parameters<typeof memoryPersonalExtraction>[0]["conversation"];
@@ -88,4 +128,81 @@ describe("memoryPersonalExtraction", () => {
       }),
     ).toBe(false);
   });
+});
+
+describe("buildConversationMemorySource", () => {
+  const OWNER = { memberId: OWNER_MEMBER_ID, orgId: "org-1", userId: "user-1" };
+  const WORKSPACE_SCOPE: MemoryScope = { kind: "workspace", organizationId: OWNER.orgId };
+  const MEMBER_SCOPE: MemoryScope = {
+    kind: "member",
+    organizationId: OWNER.orgId,
+    memberId: OWNER_MEMBER_ID,
+  };
+  const circleScope = (teamId: string): MemoryScope => ({
+    kind: "circle",
+    organizationId: OWNER.orgId,
+    teamId,
+  });
+  const GRANTED = [MEMBER_SCOPE, WORKSPACE_SCOPE, circleScope("circle-1"), circleScope("circle-2")];
+
+  const layer = (connectedTeamIds: ReadonlyArray<string>) =>
+    Layer.mergeAll(
+      Layer.succeed(AgentMemory, {
+        access: { allowedScopesForConversation: () => Effect.succeed(GRANTED) },
+      } as never),
+      Layer.succeed(PrismaService, {
+        teamConnectionPeer: {
+          findMany: () =>
+            Effect.succeed(
+              connectedTeamIds.map((teamId) => ({
+                id: `peer-${teamId}`,
+                teamId,
+                connection: { peers: [{ id: `peer-${teamId}` }, { id: "peer-slack" }] },
+              })),
+            ),
+        },
+      } as never),
+      Layer.succeed(MemoryRepositoryAccess, {} as never),
+      Layer.succeed(GithubCoding, {} as never),
+    );
+
+  const build = (connectedTeamIds: ReadonlyArray<string>) =>
+    buildConversationMemorySource({
+      conversation: conversation({ initiatedFromPost: { teamId: "circle-1" } }),
+      currentDate: "2026-09-14",
+      entries: [entry(OWNER_MEMBER_ID)],
+      events: [],
+      owner: OWNER,
+      priorEntries: [],
+      sensitiveValues: [],
+    }).pipe(Effect.provide(layer(connectedTeamIds)));
+
+  it.effect("writes a connected circle's chat to the workspace, never to any circle", () =>
+    Effect.gen(function* () {
+      yield* build(["circle-1"]);
+
+      expect(stubs.memoryRepositoryCandidates).not.toHaveBeenCalled();
+      expect(stubs.buildMemoryScopeInputs).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowed: [WORKSPACE_SCOPE],
+          personalExtraction: false,
+          repositoryCandidates: [],
+        }),
+      );
+    }),
+  );
+
+  it.effect("keeps the full grant when the conversation's circle is not connected", () =>
+    Effect.gen(function* () {
+      yield* build([]);
+
+      expect(stubs.buildMemoryScopeInputs).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowed: GRANTED,
+          personalExtraction: true,
+          repositoryCandidates: [{ repositoryId: "904812", label: "reintersect/reintersect" }],
+        }),
+      );
+    }),
+  );
 });

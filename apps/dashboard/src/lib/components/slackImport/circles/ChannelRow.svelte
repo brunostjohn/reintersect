@@ -4,7 +4,10 @@
   import Lock from "@lucide/svelte/icons/lock";
   import { m } from "@reintersect/copy/messages";
   import { Checkbox, cn } from "@reintersect/ui";
+  import { Option } from "effect";
   import { channelLabel } from "$lib/components/slackImport/format";
+  import { connectNoteLine } from "$lib/components/slackImport/partners/partnerCopy";
+  import { connectNote } from "./connectNote";
   import { shortDate } from "./evidenceCopy";
   import { useWorkbench } from "./workbench.svelte";
 
@@ -46,7 +49,13 @@
       : m.slack_import_channel_last_message({ date: shortDate(channel.newestMessageAt) }),
   );
   const meta = $derived([people, lastMessage].filter((part) => part !== null).join(" · "));
-  const evidenceShown = $derived(pinned ?? flagged);
+  const note = $derived(
+    workbench.connectNotes
+      ? Option.map(connectNote(draft.overview, channel.id), connectNoteLine)
+      : Option.none(),
+  );
+  const shownEvidence = $derived(Option.getOrElse(note, () => evidence));
+  const evidenceShown = $derived(Option.isSome(note) || (pinned ?? flagged));
   const held = $derived(workbench.editable && ui.holdsChannel(channel.id));
   const reveal = $derived(
     evidenceShown
@@ -99,8 +108,9 @@
         "hidden min-w-0 flex-1 truncate text-xs text-muted-foreground transition-opacity @xl/rows:block",
         reveal,
       )}
+      data-connect-note={Option.isSome(note) || undefined}
     >
-      {evidence}
+      {shownEvidence}
     </span>
     {#if people}
       <span class="hidden shrink-0 text-xs text-muted-foreground tabular-nums @xl/rows:block">
@@ -126,10 +136,10 @@
       selectable ? "col-start-2" : "col-start-1",
     )}
   >
-    {#if evidence.length === 0}
+    {#if shownEvidence.length === 0}
       <span class="truncate">{meta}</span>
     {:else if evidenceShown || meta.length === 0}
-      <span class="line-clamp-2 text-pretty">{evidence}</span>
+      <span class="line-clamp-2 text-pretty">{shownEvidence}</span>
     {:else}
       <span
         class="col-start-1 row-start-1 truncate transition-opacity group-hover/row:opacity-0 group-focus-within/row:opacity-0 group-data-[menu-open]/row:opacity-0"
@@ -137,7 +147,7 @@
         {meta}
       </span>
       <span class={cn("col-start-1 row-start-1 truncate transition-opacity", reveal)}>
-        {evidence}
+        {shownEvidence}
       </span>
     {/if}
   </div>

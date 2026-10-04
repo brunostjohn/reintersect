@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
+  import type { ConnectComposerLock } from "$lib/components/connect/types";
   import type { EmojiPick } from "$lib/customEmoji";
   import Gavel from "@lucide/svelte/icons/gavel";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -6,6 +8,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import ComposerEmojiPicker from "$lib/components/composer/ComposerEmojiPicker.svelte";
+  import InternalReplyToggle from "$lib/components/connect/InternalReplyToggle.svelte";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -19,6 +22,12 @@
     resolveOnSend?: boolean;
     canResolve?: boolean;
     resolveDisabled?: boolean;
+    resolveLocked?: boolean;
+    canMarkInternal?: boolean;
+    internal?: boolean;
+    internalLock?: ConnectComposerLock;
+    agentAnswered?: boolean;
+    counterpart?: ConnectPeerIdentity;
     expanded?: boolean;
     active?: boolean;
     class?: string;
@@ -34,6 +43,12 @@
     resolveOnSend = $bindable(false),
     canResolve = false,
     resolveDisabled = false,
+    resolveLocked = false,
+    canMarkInternal = false,
+    internal = $bindable(false),
+    internalLock,
+    agentAnswered = false,
+    counterpart,
     expanded = true,
     active = $bindable(false),
     class: className,
@@ -46,12 +61,19 @@
     active = emojiPickerOpen || secondaryActionsActive;
   });
 
-  const resolveTooltip = $derived(
-    resolveOnSend ? m.circles_reply_send_and_resolve() : m.circles_reply_resolve_with_this_reply(),
-  );
+  const resolveTooltip = $derived.by(() => {
+    if (resolveLocked) return m.connect_composer_resolve_unavailable();
+    if (resolveOnSend) return m.circles_reply_send_and_resolve();
+
+    return m.circles_reply_resolve_with_this_reply();
+  });
 
   const preserveEditorFocus = (event: MouseEvent) => {
     event.preventDefault();
+  };
+
+  const toggleResolve = () => {
+    if (!resolveLocked) resolveOnSend = !resolveOnSend;
   };
 </script>
 
@@ -102,7 +124,7 @@
             {#snippet child({ props })}
               <Button
                 {...mergeProps(props, {
-                  onclick: () => (resolveOnSend = !resolveOnSend),
+                  onclick: toggleResolve,
                   onpointerdown: preserveEditorFocus,
                   onmousedown: preserveEditorFocus,
                 })}
@@ -111,16 +133,19 @@
                 size="icon"
                 disabled={resolveDisabled}
                 aria-pressed={resolveOnSend}
+                aria-disabled={resolveLocked}
                 aria-label={m.circles_reply_resolve_with_reply()}
                 class={cn(
-                  "composer-action resolve-toggle relative h-6 w-auto gap-0 rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "composer-action composer-choice relative h-6 w-auto gap-0 rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   resolveOnSend
                     ? "bg-muted text-brand-400 hover:bg-muted/70 hover:text-brand-400"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  resolveLocked &&
+                    "cursor-default opacity-50 hover:bg-transparent hover:text-muted-foreground",
                 )}
               >
                 <span class="grid h-full place-items-center"><Gavel /></span>
-                <span class="resolve-label min-w-0 overflow-hidden" aria-hidden="true">
+                <span class="composer-choice-label min-w-0 overflow-hidden" aria-hidden="true">
                   <span
                     class="block whitespace-nowrap pr-2 text-xs font-normal text-muted-foreground"
                   >
@@ -131,10 +156,15 @@
               </Button>
             {/snippet}
           </Tooltip.Trigger>
-          <Tooltip.Content>
-            <p>{resolveTooltip}</p>
-          </Tooltip.Content>
+          <Tooltip.Portal>
+            <Tooltip.Content collisionPadding={8}>
+              <p>{resolveTooltip}</p>
+            </Tooltip.Content>
+          </Tooltip.Portal>
         </Tooltip.Root>
+      {/if}
+      {#if canMarkInternal}
+        <InternalReplyToggle bind:internal lock={internalLock} {agentAnswered} {counterpart} />
       {/if}
     </div>
   </div>
@@ -183,7 +213,7 @@
     height: var(--composer-icon-size);
   }
 
-  .reply-actions :global(.resolve-toggle) {
+  .reply-actions :global(.composer-choice) {
     display: inline-grid;
     justify-content: start;
     width: auto;
@@ -191,20 +221,26 @@
     transition:
       grid-template-columns 180ms cubic-bezier(0.23, 1, 0.32, 1) 100ms,
       background-color 150ms,
-      color 150ms;
+      color 150ms,
+      opacity 150ms;
   }
 
-  .reply-actions :global(.resolve-toggle[aria-pressed="true"]) {
-    grid-template-columns: var(--composer-control-size) minmax(0, 1fr);
+  .reply-actions :global(.composer-choice[aria-pressed="true"]),
+  .secondary-actions:has(:global(.composer-choice[aria-pressed="true"]))
+    :global(.composer-choice[aria-pressed="false"]) {
     transition-delay: 0ms;
   }
 
-  .resolve-label {
+  .reply-actions :global(.composer-choice[aria-pressed="true"]) {
+    grid-template-columns: var(--composer-control-size) minmax(0, 1fr);
+  }
+
+  .reply-actions :global(.composer-choice-label) {
     opacity: 0;
     transition: opacity 100ms;
   }
 
-  :global(.resolve-toggle[aria-pressed="true"]) .resolve-label {
+  .reply-actions :global(.composer-choice[aria-pressed="true"] .composer-choice-label) {
     opacity: 1;
     transition-delay: 80ms;
   }
@@ -261,12 +297,12 @@
     .secondary-actions {
       transition: none;
     }
-    .reply-actions :global(.resolve-toggle) {
-      transition-property: background-color, color;
+    .reply-actions :global(.composer-choice) {
+      transition-property: background-color, color, opacity;
       transition-delay: 0ms;
     }
 
-    :global(.resolve-toggle[aria-pressed="true"]) .resolve-label {
+    .reply-actions :global(.composer-choice[aria-pressed="true"] .composer-choice-label) {
       transition-delay: 0ms;
     }
   }

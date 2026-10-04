@@ -16,9 +16,15 @@ export interface CallRoomOptions {
   readonly noiseFilter?: NoiseFilterLoader;
   readonly now?: () => number;
   readonly timelineOriginMs?: () => number | null;
+  readonly memberWorkspace?: () => string | null;
 }
 
 export interface CallLiveStoreOptions {
   readonly api: Pick<CallRoomApi, "loadLive" | "dismissItem" | "reassignItem">;
   readonly participants: () => readonly CallParticipantView[];
+}
+
+export interface CallNamePerspective {
+  readonly memberWorkspace: string | null;
+  readonly homeWorkspace: string | null;
 }

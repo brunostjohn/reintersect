@@ -108,5 +108,5 @@ export interface RecapDebriefInputs {
   readonly teamId: string;
   readonly summaryAt: number | null;
   readonly transcriptVersion: number;
-  readonly markKept: (memoryId: string) => Promise<CallPromiseKeepOutcome>;
+  readonly markKept?: (memoryId: string) => Promise<CallPromiseKeepOutcome>;
 }

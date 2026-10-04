@@ -4,6 +4,7 @@
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { useAnchoredReactionSurface } from "$lib/components/textReactions/anchoredReactionSurface.svelte";
   import { useSelectionAnchor } from "$lib/components/textReactions/selectionAnchor.svelte";
 
@@ -18,6 +19,7 @@
   const { message, content, memoKey, anchors, class: className }: Props = $props();
 
   const selectionAnchor = useSelectionAnchor();
+  const circleWritable = useCircleWritable();
 
   const target = $derived(anchors?.targetFor(message) ?? null);
   const active = $derived(target !== null);
@@ -26,6 +28,7 @@
 
     return current !== null && target !== null && current.target.id === target.id ? current : null;
   });
+  const quote = $derived(circleWritable.current ? selected?.target.actions.quote : undefined);
 
   const surface = useAnchoredReactionSurface(() => ({
     id: `chat-${message.id}`,
@@ -37,7 +40,7 @@
   const replyWithSelection = () => {
     if (selected === null || selectionAnchor === undefined) return;
 
-    selected.target.actions.quote?.(selectionAnchor.resolve(selected));
+    quote?.(selectionAnchor.resolve(selected));
     selectionAnchor.clear();
     document.getSelection()?.removeAllRanges();
   };
@@ -54,7 +57,7 @@
   class={className}
 />
 
-{#if selected !== null}
+{#if selected !== null && quote}
   <div
     role="toolbar"
     tabindex="-1"
@@ -62,15 +65,13 @@
     class="-ml-2.5 flex items-center gap-0.5 pt-1"
     onmousedown={(event) => event.preventDefault()}
   >
-    {#if selected.target.actions.quote}
-      <button
-        type="button"
-        class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
-        onclick={replyWithSelection}
-      >
-        <ReplyIcon class="size-4 text-muted-foreground" aria-hidden="true" />
-        {m.calls_panel_chat_selection_reply()}
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
+      onclick={replyWithSelection}
+    >
+      <ReplyIcon class="size-4 text-muted-foreground" aria-hidden="true" />
+      {m.calls_panel_chat_selection_reply()}
+    </button>
   </div>
 {/if}

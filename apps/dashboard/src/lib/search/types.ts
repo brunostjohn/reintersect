@@ -5,6 +5,7 @@ import type {
   MeiliIndexName,
 } from "@reintersect/effect/types";
 import type { Component } from "svelte";
+import type { ExternalPeerKind } from "$lib/identity/actorIdentity";
 
 export type SearchKind =
   | "post"
@@ -53,11 +54,21 @@ export interface SearchResultBase<Kind extends SearchKind> {
   snippet?: SnippetToken[];
 }
 
-export interface SearchAuthor {
+export interface InternalSearchAuthor {
   kind: "member" | "app" | "imported" | "agent";
   name: string;
   avatarUrl: string | null;
 }
+
+export interface ExternalSearchAuthor {
+  kind: "external";
+  name: string;
+  avatarUrl: string | null;
+  workspaceName: string | null;
+  peerKind: ExternalPeerKind | null;
+}
+
+export type SearchAuthor = InternalSearchAuthor | ExternalSearchAuthor;
 
 export interface PostSearchResult extends SearchResultBase<"post"> {
   teamId: string;
@@ -127,6 +138,7 @@ export interface CallSearchResult extends SearchResultBase<"call"> {
   circleSlug: string;
   circleName: string | null;
   startedAt: number | null;
+  mirrored: boolean;
 }
 
 export type CallMomentMatch =

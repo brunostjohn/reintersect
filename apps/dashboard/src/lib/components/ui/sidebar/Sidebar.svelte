@@ -8,6 +8,7 @@
   import People from "$lib/components/ui/sidebar/people/People.svelte";
   import StaticItems from "$lib/components/ui/sidebar/StaticItems.svelte";
   import { SetupChecklist } from "$lib/components/ui/sidebar/setup";
+  import ExternalCollapsible from "$lib/components/ui/sidebar/teams/ExternalCollapsible.svelte";
   import Teams from "$lib/components/ui/sidebar/teams/Teams.svelte";
   import UserFooter from "$lib/components/ui/sidebar/UserFooter.svelte";
   import { useFeatureFlag } from "$lib/hooks";
@@ -31,6 +32,7 @@
       <!-- <Lists /> -->
       <Favourites />
       <Teams />
+      <ExternalCollapsible />
       {#if agentsFlag.flagValue}
         <Agents />
       {/if}

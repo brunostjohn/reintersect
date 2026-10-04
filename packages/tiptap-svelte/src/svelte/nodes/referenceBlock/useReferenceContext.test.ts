@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { ReferenceContextRow } from "@reintersect/zero";
+import type { ReferenceContextData } from "./types";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { referenceContextRow } from "#svelte/nodes/externalReference/referenceContextFixtures.ts";
@@ -16,7 +16,7 @@ afterEach(async () => {
 interface RenderOptions {
   readonly hosted: boolean;
   readonly hostKey?: string;
-  readonly rows?: ReadonlyArray<ReferenceContextRow>;
+  readonly rows?: ReadonlyArray<ReferenceContextData>;
   readonly externalRef: string | undefined;
 }
 
@@ -42,7 +42,7 @@ describe("useReferenceContext", () => {
   it("reads the row for this host and reference", () => {
     const { row } = render({ hosted: true, rows: [ready], externalRef: ready.externalRef });
 
-    expect(row()).toBe(ready.id);
+    expect(row()).toBe(ready.externalRef);
   });
 
   it("ignores rows that belong to another host", () => {
@@ -70,6 +70,6 @@ describe("useReferenceContext", () => {
     component.deliver([ready]);
     flushSync();
 
-    expect(row()).toBe(ready.id);
+    expect(row()).toBe(ready.externalRef);
   });
 });

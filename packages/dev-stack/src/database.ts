@@ -85,6 +85,12 @@ export const syncDatabase = Effect.fn("devStack.syncDatabase")(function* (
           cwd: ownedRuntime.cwd,
           environment,
         });
+        yield* runCommand({
+          command: "pnpm",
+          args: ["--filter", "@reintersect/database", "db:objects:apply"],
+          cwd: ownedRuntime.cwd,
+          environment,
+        });
         yield* compose(ownedRuntime, currentLease, ["up", "-d", "--no-deps", "zero-cache"]);
         yield* waitFor(ownedRuntime, currentLease, [
           `http-get://127.0.0.1:${currentLease.ports.dev.zero}/keepalive`,

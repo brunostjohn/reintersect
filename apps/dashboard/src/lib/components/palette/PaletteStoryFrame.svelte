@@ -75,7 +75,7 @@
   });
   setActiveCircleContext();
   providePendingSendContext();
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
 
   const rowsFor = (queryName: string | undefined) => {
     if (queryName === "searches") return recents ? STORY_RECENT_SEARCHES : [];

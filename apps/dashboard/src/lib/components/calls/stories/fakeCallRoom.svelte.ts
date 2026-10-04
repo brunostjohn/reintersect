@@ -289,7 +289,11 @@ export class FakeCallRoom implements CallRoomView {
       ...this.chat,
       {
         id: `story-${this.chat.length}`,
-        ...chatAuthorOf(this.local.identity, { name: "Ada Lovelace", image: null }),
+        ...chatAuthorOf({
+          identity: this.local.identity,
+          participantId: undefined,
+          self: { name: "Ada Lovelace", image: null },
+        }),
         body,
         createdAt: STORY_NOW,
         reactions: [],

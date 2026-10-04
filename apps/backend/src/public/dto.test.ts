@@ -15,6 +15,7 @@ describe("public document responses", () => {
           kind: "member",
           displayName: null,
           avatarUrl: null,
+          externalWorkspaceName: null,
           member: {
             id: "member-id",
             userId: "user-id",
@@ -28,6 +29,7 @@ describe("public document responses", () => {
             },
           },
           appStream: null,
+          sourcePeer: null,
         },
         authorId: "member-id",
         content: {
@@ -75,6 +77,7 @@ describe("public document responses", () => {
         kind: "app",
         displayName: "Deploy bot",
         avatarUrl: "https://example.com/bot.png",
+        externalWorkspaceName: null,
         member: null,
         appStream: {
           id: "stream-id",
@@ -83,6 +86,7 @@ describe("public document responses", () => {
           avatarUrl: null,
           avatarToolkitSlug: "github",
         },
+        sourcePeer: null,
       });
 
       expect(author).toEqual({
@@ -126,8 +130,10 @@ describe("public document responses", () => {
           kind: "agent",
           displayName: null,
           avatarUrl: null,
+          externalWorkspaceName: null,
           member: null,
           appStream: null,
+          sourcePeer: null,
         },
         authorId: CIRCLE_AGENT_ACTOR_ID,
         content,
@@ -162,8 +168,10 @@ describe("public document responses", () => {
           kind: "agent",
           displayName: null,
           avatarUrl: null,
+          externalWorkspaceName: null,
           member: null,
           appStream: null,
+          sourcePeer: null,
         },
         authorId: CIRCLE_AGENT_ACTOR_ID,
         content,
@@ -175,6 +183,35 @@ describe("public document responses", () => {
       });
 
       expect(reply.content).toEqual(content);
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("names the workspace an external author wrote from", () =>
+    Effect.gen(function* () {
+      const author = yield* toReintersectAuthor({
+        id: "actor-id",
+        kind: "external",
+        displayName: "Aaron Boodman",
+        avatarUrl: null,
+        externalWorkspaceName: "Rocicorp",
+        member: null,
+        appStream: null,
+        sourcePeer: {
+          id: "peer-id",
+          kind: "slack",
+          displayName: "Rocicorp Slack",
+          avatarUrl: null,
+        },
+      });
+
+      expect(author).toEqual({
+        id: "actor-id",
+        kind: "external",
+        displayName: "Aaron Boodman",
+        avatarUrl: null,
+        appStream: null,
+        workspaceName: "Rocicorp",
+      });
     }).pipe(Effect.provide(S3TestLayer)),
   );
 });

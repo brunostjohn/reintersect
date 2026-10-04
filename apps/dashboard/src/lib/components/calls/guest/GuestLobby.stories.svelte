@@ -1,11 +1,14 @@
 <script module lang="ts">
   import type { GuestDoorStatus } from "$lib/components/calls/guestRoute.svelte";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { STORY_PEOPLE } from "$lib/components/calls/preview/storyStream";
+  import { STORY_EXTERNAL_PERSON, STORY_PEOPLE } from "$lib/components/calls/preview/storyStream";
   import { STORY_NOW } from "$lib/components/calls/stories/fixtures";
   import GuestDoorway from "./GuestDoorway.svelte";
   import GuestDoorwayPlayground from "./GuestDoorwayPlayground.svelte";
   import { PHONE_GLOBALS, PRIYA } from "./guestStoryFrame";
+
+  const LONG_CALL_TITLE =
+    "Northwind onboarding, pricing walkthrough and the security questionnaire";
 
   const { Story } = defineMeta({
     title: "Dashboard/Calls/Guest lobby",
@@ -62,5 +65,32 @@
     people={STORY_PEOPLE.slice(0, 2)}
     details={PRIYA}
     joinFailed
+  />
+</Story>
+
+<Story asChild name="Ready, someone from a connected workspace is in">
+  <GuestDoorwayPlayground
+    status="ready"
+    callTitle="Northwind onboarding"
+    people={[STORY_EXTERNAL_PERSON, ...STORY_PEOPLE.slice(0, 1)]}
+    details={PRIYA}
+  />
+</Story>
+
+<Story asChild name="Ready with a long call title">
+  <GuestDoorwayPlayground
+    status="ready"
+    callTitle={LONG_CALL_TITLE}
+    people={STORY_PEOPLE.slice(0, 2)}
+    details={PRIYA}
+  />
+</Story>
+
+<Story asChild name="Phone ready with a long call title" globals={PHONE_GLOBALS}>
+  <GuestDoorwayPlayground
+    status="ready"
+    callTitle={LONG_CALL_TITLE}
+    people={STORY_PEOPLE.slice(0, 2)}
+    details={PRIYA}
   />
 </Story>

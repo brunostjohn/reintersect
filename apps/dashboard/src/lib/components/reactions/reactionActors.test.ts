@@ -34,6 +34,44 @@ const teamReaction = ({
   },
 });
 
+const EXTERNAL_ACTORS = {
+  slack: {
+    id: "actor-slack",
+    kind: "external",
+    displayName: "Jordan Lee",
+    avatarUrl: "https://avatars.slack-edge.test/jordan.png",
+    externalWorkspaceName: "Acme",
+    sourcePeer: { kind: "slack", displayName: "Acme HQ", avatarUrl: null },
+  },
+  reintersect: {
+    id: "actor-reintersect",
+    kind: "external",
+    displayName: "Dana Kim",
+    externalWorkspaceName: null,
+    sourcePeer: { kind: "reintersect", displayName: "Rocicorp", avatarUrl: null },
+  },
+} as const;
+
+interface ExternalReactionOptions {
+  id: string;
+  emoji: string;
+  peerKind: keyof typeof EXTERNAL_ACTORS;
+  anchor?: unknown;
+}
+
+const externalReaction = ({
+  id,
+  emoji,
+  peerKind,
+  anchor = null,
+}: ExternalReactionOptions): TeamReactionActorSource => ({
+  id,
+  emoji,
+  anchor,
+  actorId: EXTERNAL_ACTORS[peerKind].id,
+  actor: EXTERNAL_ACTORS[peerKind],
+});
+
 interface AgentReactionOptions {
   id: string;
   emoji: string;
@@ -227,5 +265,83 @@ describe("groupReactionActors", () => {
     );
 
     expect(group?.actors.map((actor) => actor.memberId)).toEqual(["ada", "grace"]);
+  });
+});
+
+describe("external reaction actors", () => {
+  it("names a Slack reactor with their workspace and keeps their Slack picture", () => {
+    const actor = teamReactionActor(
+      externalReaction({ id: "reaction-slack", emoji: "🎉", peerKind: "slack" }),
+    );
+
+    expect(profileName(actor)).toBe("Jordan Lee");
+    expect(actor).toMatchObject({
+      id: "reaction-slack",
+      actorId: "actor-slack",
+      user: null,
+      anchorKeys: [],
+      hasWholeReaction: true,
+      external: {
+        kind: "external",
+        name: "Jordan Lee",
+        subtitle: "Acme · Slack",
+        avatarId: "actor-slack",
+        avatar: { kind: "image", url: "https://avatars.slack-edge.test/jordan.png" },
+      },
+    });
+    expect(actor.userId).toBeUndefined();
+    expect(actor.memberId).toBeUndefined();
+  });
+
+  it("names a connected Reintersect reactor with the peer workspace and initials", () => {
+    const actor = teamReactionActor(
+      externalReaction({ id: "reaction-peer", emoji: "🎉", peerKind: "reintersect" }),
+    );
+
+    expect(profileName(actor)).toBe("Dana Kim");
+    expect(actor.external).toMatchObject({
+      name: "Dana Kim",
+      subtitle: "Rocicorp",
+      avatar: { kind: "initials" },
+    });
+  });
+
+  it("keeps the circle agent as Reintersect when its actor row is loaded", () => {
+    const actor = teamReactionActor({
+      ...agentReaction({ id: "reaction-agent", emoji: "👍" }),
+      actor: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+    });
+
+    expect(actor.external).toBeUndefined();
+    expect(isCircleAgentReactionActor(actor)).toBe(true);
+    expect(profileName(actor)).toBe("Reintersect");
+  });
+
+  it("counts external reactors beside members and merges one person's anchored rows", () => {
+    const [group] = groupReactionActors(
+      [
+        externalReaction({ id: "reaction-slack-1", emoji: "👍", peerKind: "slack" }),
+        teamReaction({ id: "reaction-1", memberId: "ada", emoji: "👍" }),
+        externalReaction({ id: "reaction-peer", emoji: "👍", peerKind: "reintersect" }),
+        externalReaction({
+          id: "reaction-slack-2",
+          emoji: "👍",
+          peerKind: "slack",
+          anchor: HELLO_ANCHOR,
+        }),
+      ],
+      teamReactionActor,
+    );
+
+    expect(group?.actors.map((actor) => profileName(actor))).toEqual([
+      "Jordan Lee",
+      "ada",
+      "Dana Kim",
+    ]);
+    expect(group?.actors[0]).toMatchObject({
+      id: "reaction-slack-1",
+      anchorKeys: ["0:hello"],
+      hasWholeReaction: true,
+    });
   });
 });

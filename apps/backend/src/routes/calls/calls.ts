@@ -4,20 +4,22 @@ import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
 import { SearchSyncSchedulerLive } from "@reintersect/background-jobs/services";
 import {
   canEndCall,
-  ensureParticipant,
   listChatMessages,
   loadCallForMember,
-  memberIdentity,
   rotateShareToken,
 } from "@reintersect/effect/calls";
 import { CallAccessDeniedError } from "@reintersect/effect/errors";
-import { userDisplayName } from "@reintersect/effect/utils";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer } from "effect";
 import { Api } from "#api";
 import { CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
 import { decodeCallChatBody } from "./chatBody";
 import { sendAsMember } from "./chatMessages";
+import { loadMemberChatParticipant } from "./chatParticipant";
 import { reactAsMember } from "./chatReactions";
+import { listChatAsPeer, reactAsPeer, sendAsPeer } from "./connectedChat";
+import { confirmPeerConnection } from "./connectedConnection";
+import { endCallAsPeer } from "./connectedEnd";
+import { joinCallAsPeer } from "./connectedJoin";
 import { callContextFor } from "./context";
 import { withCallInfrastructureErrors } from "./errors";
 import { dismissCallItem, reassignCallItem } from "./items";
@@ -40,26 +42,6 @@ const loadCallForCurrentMember = Effect.fn("calls.loadCallForCurrentMember")(fun
   const { member, org } = yield* CurrentPaid;
 
   return yield* loadCallForMember({ callId, memberId: member.id, organizationId: org.id });
-});
-
-const loadChatParticipant = Effect.fn("calls.loadChatParticipant")(function* (callId: string) {
-  const { member, user } = yield* CurrentPaid;
-
-  const { call } = yield* loadCallForCurrentMember(callId);
-  const participant = yield* ensureParticipant({
-    callId,
-    identity: memberIdentity(member.id),
-    displayName: userDisplayName(user),
-  }).pipe(
-    Effect.flatMap((found) =>
-      Option.match(found, {
-        onNone: () => Effect.fail(new CallAccessDeniedError({ callId, reason: "notAllowed" })),
-        onSome: (row) => Effect.succeed(row),
-      }),
-    ),
-  );
-
-  return { call, participant };
 });
 
 const requireCallManager = Effect.fn("calls.requireCallManager")(function* (callId: string) {
@@ -105,7 +87,7 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
       Effect.fn("calls.chat.post")(function* ({ path: { callId }, payload: { body } }) {
         const auth = yield* CurrentPaid;
 
-        const { call, participant } = yield* loadChatParticipant(callId);
+        const { call, participant } = yield* loadMemberChatParticipant({ callId, auth });
         const chatBody = yield* decodeCallChatBody(body);
 
         return yield* sendAsMember({ call, participant, auth, body: chatBody });
@@ -119,7 +101,7 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
       }) {
         const auth = yield* CurrentPaid;
 
-        const { call, participant } = yield* loadChatParticipant(callId);
+        const { call, participant } = yield* loadMemberChatParticipant({ callId, auth });
 
         return yield* reactAsMember({ call, participant, auth, messageId, emoji });
       }, withCallInfrastructureErrors),
@@ -261,6 +243,63 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
         yield* consumeCallRateLimit({ rule: "recapSend", subject: auth.member.id });
 
         return yield* sendCallRecapToGuests({ auth, callId, inviteIds });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "joinConnectedCall",
+      Effect.fn("calls.connected.join")(function* ({ path: { mirrorId } }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* joinCallAsPeer({ mirrorId, auth });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "connectedToConnectedCall",
+      Effect.fn("calls.connected.connected")(function* ({
+        path: { mirrorId },
+        payload: { participantSid },
+      }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* confirmPeerConnection({ mirrorId, participantSid, auth });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "endConnectedCall",
+      Effect.fn("calls.connected.end")(function* ({ path: { mirrorId } }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* endCallAsPeer({ mirrorId, auth });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "listConnectedCallChat",
+      Effect.fn("calls.connected.chat.list")(function* ({
+        path: { mirrorId },
+        urlParams: { after },
+      }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* listChatAsPeer({ mirrorId, auth, after });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "postConnectedCallChat",
+      Effect.fn("calls.connected.chat.post")(function* ({ path: { mirrorId }, payload: { body } }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* sendAsPeer({ mirrorId, auth, body });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "toggleConnectedCallChatReaction",
+      Effect.fn("calls.connected.chat.react")(function* ({
+        path: { mirrorId, messageId },
+        payload: { emoji },
+      }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* reactAsPeer({ mirrorId, auth, messageId, emoji });
       }, withCallInfrastructureErrors),
     ),
 ).pipe(

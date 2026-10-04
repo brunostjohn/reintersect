@@ -50,28 +50,31 @@ export interface GuestEntryTokens {
   readonly inviteToken?: string;
 }
 
-const resolveGuestEntry = Effect.fn("calls.resolveGuestEntry")(function* ({
+export const resolveGuestEntry = Effect.fn("calls.resolveGuestEntry")(function* ({
   shareToken,
   inviteToken,
 }: GuestEntryTokens) {
   const db = yield* PrismaService;
 
   if (inviteToken !== undefined) {
-    const invite = yield* db.callInvite
-      .findUnique({ where: { tokenHash: hashSecret(inviteToken) } })
+    const { call, ...invite } = yield* db.callInvite
+      .findUnique({
+        where: { tokenHash: hashSecret(inviteToken) },
+        include: { call: { select: { teamId: true } } },
+      })
       .pipe(requireRow(() => linkInvalid("unknown")));
 
     if (invite.cancelledAt !== null) return yield* linkInvalid("inviteRevoked");
 
-    return { callId: invite.callId, invite: Option.some(invite) };
+    return { callId: invite.callId, teamId: call.teamId, invite: Option.some(invite) };
   }
   if (shareToken === undefined) return yield* linkInvalid("unknown");
 
   const call = yield* db.call
-    .findUnique({ where: { shareToken }, select: { id: true } })
+    .findUnique({ where: { shareToken }, select: { id: true, teamId: true } })
     .pipe(requireRow(() => linkInvalid("unknown")));
 
-  return { callId: call.id, invite: Option.none() };
+  return { callId: call.id, teamId: call.teamId, invite: Option.none() };
 });
 
 export interface EnterCallAsGuestOptions extends GuestEntryTokens {

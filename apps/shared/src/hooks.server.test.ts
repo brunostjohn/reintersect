@@ -31,11 +31,11 @@ type HandleFetchInput = Parameters<HandleFetch>[0];
 
 const SHARE_ORIGIN = "https://shared.stack.reintersect.local:1355";
 
-const fetchThrough = async (url: string) => {
+const fetchThrough = async (url: string, pageOrigin = SHARE_ORIGIN) => {
   const fetch = vi.fn((request: Request) => Promise.resolve(new Response(request.url)));
 
   await handleFetch({
-    event: { url: new URL(`${SHARE_ORIGIN}/call/rcp4k2m9x7shared`) },
+    event: { url: new URL(`${pageOrigin}/call/rcp4k2m9x7shared`) },
     request: new Request(url),
     fetch,
   } as unknown as HandleFetchInput);
@@ -43,12 +43,12 @@ const fetchThrough = async (url: string) => {
   return fetch.mock.calls[0]?.[0].url;
 };
 
-const handleWith = (response: Response, init?: RequestInit) => {
-  const url = new URL("https://shared.reintersect.com/call/rcp4k2m9x7shared");
+const handleWith = (response: Response, path = "/call/rcp4k2m9x7shared") => {
+  const url = new URL(path, "https://shared.reintersect.com");
   const resolve = vi.fn(() => response);
 
   return handle({
-    event: { url, request: new Request(url, init), locals: {} },
+    event: { url, request: new Request(url), locals: {} },
     resolve,
   } as unknown as HandleInput);
 };
@@ -81,6 +81,18 @@ describe("shared response headers", () => {
       "camera=(), microphone=(), geolocation=()",
     );
     expect(response.headers.get("content-type")).toBe("text/html");
+  });
+
+  it.each([
+    "/call/rcp4k2m9x7shared",
+    "/call/rcp4k2m9x7shared/og.png",
+    "/rsvp/rsvp_token_1",
+    "/rsvp/rsvp_token_1/invite.ics",
+    "/connect/conn_1/key_1/c/post_1/call/call_1",
+  ])("keeps %s out of search engines", async (path) => {
+    const response = await handleWith(new Response("<!doctype html>"), path);
+
+    expect(response.headers.get("x-robots-tag")).toMatch(/^noindex, nofollow\b/u);
   });
 
   it("leaves caching of ISR pages and 404s to Vercel", async () => {
@@ -143,6 +155,15 @@ describe("server-side fetches from universal loads", () => {
     await expect(
       fetchThrough(`${SHARE_ORIGIN}/__api/call-recap/rcp4k2m9x7shared/events?retry=1`),
     ).resolves.toBe("http://127.0.0.1:4123/call-recap/rcp4k2m9x7shared/events?retry=1");
+  });
+
+  it("routes the https proxy path when the Portless proxy hands the page plain http", async () => {
+    await expect(
+      fetchThrough(
+        `${SHARE_ORIGIN}/__api/connect/view/conn/key/circle`,
+        SHARE_ORIGIN.replace("https:", "http:"),
+      ),
+    ).resolves.toBe("http://127.0.0.1:4123/connect/view/conn/key/circle");
   });
 
   it("leaves every other request as it is", async () => {

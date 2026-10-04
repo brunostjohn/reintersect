@@ -114,6 +114,7 @@
                   image: null,
                   imageTransformedAt: null,
                   visibility: "public",
+                  external: false,
                   postCount: 1,
                   eventCount: 1,
                   orgId: SESSION.orgId,

@@ -1,6 +1,7 @@
 import type { SlackWorld } from "./slackWorld.svelte";
 import { Array, HashSet, Option } from "effect";
-import { channelIdFor, channelRows, groupRow, personRows } from "./slackRows";
+import { postPartnerInvites } from "./slackPartners";
+import { channelIdFor, channelRows, groupRow, personRows, sharedTeamRows } from "./slackRows";
 
 export const connectTeam = (slack: SlackWorld) =>
   slack.patch({
@@ -25,6 +26,7 @@ export const snapshotInto = (slack: SlackWorld) => {
 
   slack.channels = channelRows(importId, slack.seed);
   slack.people = personRows(importId, slack.seed);
+  slack.sharedTeams = sharedTeamRows(importId, slack.seed);
   teamInfoInto(slack);
   slack.patch({
     channelCount: slack.seed.channels.length,
@@ -118,15 +120,24 @@ export const invitePeopleInto = (slack: SlackWorld, personIds: ReadonlyArray<str
   return { invited: invited.length, alreadyMembers: alreadyMembers.length, failures: [] };
 };
 
-export const announceInto = (slack: SlackWorld, channelIds: ReadonlyArray<string>) => {
-  const advance = slack.fields?.wizardStep === "announce" ? { wizardStep: "extras" as const } : {};
+interface AnnounceChoice {
+  readonly channelIds: ReadonlyArray<string>;
+  readonly partnerChannelIds: ReadonlyArray<string>;
+}
 
-  if (slack.fields?.announcedAt !== null) return [];
+export const announceInto = (
+  slack: SlackWorld,
+  { channelIds, partnerChannelIds }: AnnounceChoice,
+) => {
+  const advance = slack.fields?.wizardStep === "announce" ? { wizardStep: "extras" as const } : {};
+  const invites = postPartnerInvites(slack, partnerChannelIds);
+
+  if (slack.fields?.announcedAt !== null) return invites;
 
   if (channelIds.length === 0) {
     slack.patch(advance);
 
-    return [];
+    return invites;
   }
 
   const results = Array.map(Array.dedupe(channelIds), (channelId) => ({
@@ -140,7 +151,7 @@ export const announceInto = (slack: SlackWorld, channelIds: ReadonlyArray<string
     slack.patch({ announcedAt: Date.now(), ...advance });
   }
 
-  return results;
+  return [...results, ...invites];
 };
 
 interface ImportOptionsChoice {

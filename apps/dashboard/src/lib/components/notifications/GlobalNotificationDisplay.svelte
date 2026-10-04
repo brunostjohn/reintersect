@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import Bell from "@lucide/svelte/icons/bell";
   import Blocks from "@lucide/svelte/icons/blocks";
+  import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
   import { setContext, untrack } from "svelte";
@@ -68,6 +69,14 @@
         <AppStreamAvatar
           avatar={toAppAvatar(notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar)}
           class="size-12"
+        />
+      {:else if primaryReplyAuthor?.kind === "external"}
+        <ExternalPersonAvatar
+          id={primaryReplyAuthor.id}
+          name={primaryReplyAuthor.name}
+          imageUrl={notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar}
+          sizes="48px"
+          class="size-12 min-h-12 min-w-12"
         />
       {:else if primaryReplyAuthor}
         <FacehashAvatar

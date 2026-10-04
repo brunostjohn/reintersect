@@ -1,14 +1,17 @@
 <script lang="ts">
+  import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import AppChip from "@reintersect/connect-svelte/components/AppChip";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { m } from "@reintersect/copy/messages";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { cn, DropdownContextMenu } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
-  import { AppChip, IdentityName } from "$lib/components/identity";
+  import { IdentityName } from "$lib/components/identity";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
@@ -18,6 +21,7 @@
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     teamSlug: string;
+    counterpart?: ConnectPeerIdentity;
     viewerCount: number;
     visible: boolean;
     bounds: {
@@ -37,6 +41,7 @@
   let {
     post,
     teamSlug,
+    counterpart,
     viewerCount,
     visible,
     bounds,
@@ -82,7 +87,20 @@
         onclick={onBackToTop}
         transition:fly={{ y: -8, duration: prefersReducedMotion.current ? 0 : REVEAL_DURATION_MS }}
       >
-        <span class="shrink-0 text-base leading-none">{post.team?.emoji}</span>
+        {#if counterpart}
+          <span class="flex shrink-0" aria-hidden="true">
+            <ConnectPeerLogo
+              id={counterpart.id}
+              organizationId={counterpart.organizationId}
+              name={counterpart.displayName}
+              avatarUrl={counterpart.avatarUrl}
+              class="size-4"
+              fallbackClass="text-[7px]"
+            />
+          </span>
+        {:else}
+          <span class="shrink-0 text-base leading-none">{post.team?.emoji}</span>
+        {/if}
         <span class="min-w-0 flex-1">
           <span class="block truncate text-sm font-semibold leading-tight"
             >{conversationTitle}</span
@@ -90,7 +108,9 @@
           <span
             class="mt-0.5 flex min-w-0 items-center gap-1 text-xs leading-tight text-muted-foreground"
           >
-            <span class="truncate">{post.team?.name ?? m.common_labels_circle()}</span>
+            <span class="truncate">
+              {counterpart?.displayName ?? post.team?.name ?? m.common_labels_circle()}
+            </span>
             <span aria-hidden="true">·</span>
             <span class="truncate"><IdentityName name={author.name} /></span>
             {#if author.kind === "app"}

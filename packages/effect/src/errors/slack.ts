@@ -15,6 +15,20 @@ export const SlackOperation = Schema.Literal(
   "searchMessages",
   "fileDownload",
   "imageDownload",
+  "connectAuthorize",
+  "connectOauthAccess",
+  "chatUpdate",
+  "chatDelete",
+  "conversationsJoin",
+  "conversationsInfo",
+  "usersInfo",
+  "pinsAdd",
+  "pinsRemove",
+  "reactionsAdd",
+  "reactionsRemove",
+  "reactionsGet",
+  "filesInfo",
+  "responseUrl",
 );
 
 export type SlackOperation = Schema.Schema.Type<typeof SlackOperation>;

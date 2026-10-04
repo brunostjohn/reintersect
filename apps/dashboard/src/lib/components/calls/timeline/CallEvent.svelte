@@ -5,9 +5,11 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { useTimestamp } from "@reintersect/ui";
   import { callFacts } from "$lib/components/calls/block/callPeople";
+  import { mirrorFacts } from "$lib/components/calls/callMirror";
   import { callPath } from "$lib/components/calls/callPaths";
   import PersonReference from "$lib/components/teams/postView/PersonReference.svelte";
   import { useZero } from "$lib/components/zero";
+  import { actorIdentity } from "$lib/identity/actorIdentity";
 
   interface Props {
     event: ConversationEvent;
@@ -20,18 +22,39 @@
   const z = useZero();
 
   const call = $derived(event.call ?? null);
-  const facts = $derived(call === null ? null : callFacts(call));
+  const mirror = $derived(event.callMirror ?? null);
+  const facts = $derived.by(() => {
+    if (call !== null) return callFacts(call);
+
+    return mirror === null ? null : mirrorFacts(mirror);
+  });
+  const summaryCallId = $derived.by(() => {
+    if (call?.processingStatus === "ready") return call.id;
+
+    return mirror?.processingStatus === "ready" && mirror.summary !== null ? mirror.id : null;
+  });
   const summaryHref = $derived(
-    call?.processingStatus === "ready"
-      ? `${callPath({ teamSlug, postId: event.rootPostId, callId: call.id })}/summary?source=timeline`
-      : undefined,
+    summaryCallId === null
+      ? undefined
+      : `${callPath({ teamSlug, postId: event.rootPostId, callId: summaryCallId })}/summary?source=timeline`,
   );
-  const actorName = $derived(
-    event.actorMemberId !== null && event.actorMemberId === z.context?.memberId
-      ? m.common_labels_you()
-      : (event.actorMember?.user?.firstName ??
-          userDisplayName(event.actorMember?.user, m.calls_recap_event_former_member())),
+  const actor = $derived(
+    event.actor ? actorIdentity(event.actor, { fallbackId: event.actor.id }) : null,
   );
+  const memberActor = $derived(actor?.kind === "member" ? actor : null);
+  const actorMemberId = $derived(event.actorMemberId ?? memberActor?.avatarId ?? null);
+  const actorUser = $derived(event.actorMember?.user ?? memberActor?.user ?? null);
+  const actorName = $derived.by(() => {
+    if (actorMemberId !== null && actorMemberId === z.context?.memberId)
+      return m.common_labels_you();
+    if (actorUser)
+      return actorUser.firstName ?? userDisplayName(actorUser, m.calls_recap_event_former_member());
+    if (actor?.kind !== "external") return m.calls_recap_event_former_member();
+
+    return actor.workspaceName
+      ? m.connect_calls_person_workspace({ name: actor.name, workspace: actor.workspaceName })
+      : actor.name;
+  });
   const eventDate = $derived(new Date(decodeUlidTime(event.id)));
   const compactTime = useTimestamp(() => ({ time: eventDate, live, format: "compact" }));
   const dateTime = useTimestamp(() => ({ time: eventDate, live: false, format: "date" }));
@@ -60,12 +83,12 @@
     "relative inline-flex shrink-0 border-0 bg-transparent p-0 text-inherit transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2";
 </script>
 
-{#snippet actor()}
-  {#if event.actorMemberId !== null}
+{#snippet actorReference()}
+  {#if actorMemberId !== null}
     <PersonReference
-      memberId={event.actorMemberId}
+      memberId={actorMemberId}
       name={actorName}
-      user={event.actorMember?.user ?? null}
+      user={actorUser}
       class="min-w-0 [&>span:last-child]:-my-1 [&>span:last-child]:truncate [&>span:last-child]:py-1"
     />
   {:else}
@@ -75,10 +98,10 @@
 
 <p class="flex min-w-0 items-center gap-1">
   {#if event.kind === "callStarted"}
-    {@render actor()}
+    {@render actorReference()}
     <span class="shrink-0">{m.calls_recap_event_started_call()}</span>
   {:else if event.kind === "callMoved"}
-    {@render actor()}
+    {@render actorReference()}
     {#if movedTo}
       <span class="min-w-0 truncate tabular-nums">
         {m.calls_recap_event_moved_call({ time: movedTo })}

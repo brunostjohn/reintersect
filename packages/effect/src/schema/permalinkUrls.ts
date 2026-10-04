@@ -162,6 +162,84 @@ export const getPublicCallRecapPermalink = ({ origin, token }: PublicCallRecapPe
 export const getPublicCallRsvpPermalink = ({ origin, token }: PublicCallRecapPermalinkOptions) =>
   new URL(`/rsvp/${encodeURIComponent(token)}`, origin).toString();
 
+export interface ConnectViewPathOptions {
+  readonly connectionId: string;
+  readonly key: string;
+}
+
+export const connectViewPath = ({ connectionId, key }: ConnectViewPathOptions) =>
+  `/connect/${encodeURIComponent(connectionId)}/${encodeURIComponent(key)}`;
+
+export interface ConnectViewUrlOptions extends ConnectViewPathOptions {
+  readonly shareUrl: string;
+}
+
+export const connectViewUrl = ({ shareUrl, ...path }: ConnectViewUrlOptions) =>
+  new URL(connectViewPath(path), shareUrl).toString();
+
+export interface ConnectConversationPathOptions extends ConnectViewPathOptions {
+  readonly postId: string;
+}
+
+export const connectConversationPath = ({ postId, ...view }: ConnectConversationPathOptions) =>
+  `${connectViewPath(view)}/c/${encodeURIComponent(postId)}`;
+
+export interface ConnectConversationUrlOptions extends ConnectConversationPathOptions {
+  readonly shareUrl: string;
+}
+
+export const connectConversationUrl = ({ shareUrl, ...path }: ConnectConversationUrlOptions) =>
+  new URL(connectConversationPath(path), shareUrl).toString();
+
+export const connectCallAnchorId = (callId: string) => `call-${callId}`;
+
+export interface ConnectCallRecapPathOptions extends ConnectConversationPathOptions {
+  readonly callId: string;
+}
+
+export const connectCallRecapPath = ({ callId, ...conversation }: ConnectCallRecapPathOptions) =>
+  `${connectConversationPath(conversation)}/call/${encodeURIComponent(callId)}`;
+
+export interface ConnectCallRecapUrlOptions extends ConnectCallRecapPathOptions {
+  readonly shareUrl: string;
+}
+
+export const connectCallRecapUrl = ({ shareUrl, ...path }: ConnectCallRecapUrlOptions) =>
+  new URL(connectCallRecapPath(path), shareUrl).toString();
+
+export const CONNECT_REPLY_PARAM = "reply";
+
+export interface ConnectReplyPathOptions extends ConnectConversationPathOptions {
+  readonly replyId: string;
+  readonly search?: string;
+}
+
+export const connectReplyPath = ({
+  replyId,
+  search = "",
+  ...conversation
+}: ConnectReplyPathOptions) => {
+  const params = new URLSearchParams({
+    ...Object.fromEntries(new URLSearchParams(search).entries()),
+    [CONNECT_REPLY_PARAM]: replyId,
+  });
+
+  return `${connectConversationPath(conversation)}?${params}${formatReplyPermalinkHash({ replyId })}`;
+};
+
+export const CONNECT_JOIN_PATH = "/connect/join";
+
+export const connectJoinPath = (token: string) =>
+  `${CONNECT_JOIN_PATH}/${encodeURIComponent(token)}`;
+
+export interface ConnectJoinUrlOptions {
+  readonly shareUrl: string;
+  readonly token: string;
+}
+
+export const connectJoinUrl = ({ shareUrl, token }: ConnectJoinUrlOptions) =>
+  new URL(connectJoinPath(token), shareUrl).toString();
+
 export interface OpenInWorkspacePathOptions {
   workspaceId: string;
   path: string;

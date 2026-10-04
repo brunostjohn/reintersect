@@ -1,3 +1,5 @@
+import type { CallGuestUnauthorizedReason, CallRsvpResponse } from "@reintersect/effect/errors";
+import type { CallLive } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type {
   CallCredentials,
@@ -11,51 +13,21 @@ import type {
 } from "$lib/components/calls/types";
 import { FetchHttpClient, HttpApiClient, HttpClient, HttpClientRequest } from "@effect/platform";
 import { Api } from "@reintersect/backend/client";
-import {
-  CallChatMessageInvalidReason,
-  CallGuestNameInvalidReason,
-  CallGuestUnauthorizedReason,
-  CallLinkInvalidReason,
-  CallNotJoinableReason,
-  CallRsvpClosedReason,
-  type CallRsvpResponse,
-} from "@reintersect/effect/errors";
-import { CallChatReactionEmoji, type CallLive } from "@reintersect/effect/schema";
-import { Effect, Either, identity, Layer, Schedule, Schema } from "effect";
+import { Effect, Layer, Schedule } from "effect";
 import { API_URL } from "$lib/constants";
-import { APIClient, ReintersectClientRuntime } from "$lib/effect";
 import { productHeaders } from "$lib/product";
 import {
-  CallChatWireMessage,
-  toCallAgenda,
-  toCallDoIt,
-  toCallEcho,
-  toCallLiveItem,
-  toCallTopics,
-  toChatMessage,
-} from "./roomSignals";
-
-const CallApiFailure = Schema.Union(
-  Schema.Struct({ kind: Schema.Literal("notJoinable"), reason: CallNotJoinableReason }),
-  Schema.Struct({
-    kind: Schema.Literal("anotherCallLive"),
-    callId: Schema.String,
-    postId: Schema.String,
-  }),
-  Schema.Struct({ kind: Schema.Literal("notRetryable") }),
-  Schema.Struct({ kind: Schema.Literal("linkInvalid"), reason: CallLinkInvalidReason }),
-  Schema.Struct({ kind: Schema.Literal("nameInvalid"), reason: CallGuestNameInvalidReason }),
-  Schema.Struct({ kind: Schema.Literal("unauthorized"), reason: CallGuestUnauthorizedReason }),
-  Schema.Struct({ kind: Schema.Literal("rsvpClosed"), reason: CallRsvpClosedReason }),
-  Schema.Struct({ kind: Schema.Literal("chatRefused"), reason: CallChatMessageInvalidReason }),
-  Schema.Struct({ kind: Schema.Literal("unavailable") }),
-);
-
-export type CallApiFailure = Schema.Schema.Type<typeof CallApiFailure>;
-
-export class CallApiError extends Schema.TaggedError<CallApiError>()("CallApiError", {
-  failure: CallApiFailure,
-}) {}
+  callApiEither,
+  chatRefused,
+  decodeChatMessage,
+  decodeChatPage,
+  decodeEmoji,
+  fail,
+  notJoinable,
+  settleCallApi,
+  withMember,
+} from "./callApiCodec";
+import { toCallAgenda, toCallDoIt, toCallEcho, toCallLiveItem, toCallTopics } from "./roomSignals";
 
 export interface MemberJoinCredentials extends CallCredentials {
   readonly identity: string;
@@ -87,22 +59,6 @@ const JOIN_UNCOMMITTED_CALL_SCHEDULE = Schedule.exponential("250 millis").pipe(
   Schedule.upTo("5 seconds"),
 );
 
-const fail = (failure: CallApiFailure) => Effect.fail(new CallApiError({ failure }));
-
-const toCallApiError = (error: unknown) =>
-  error instanceof CallApiError ? error : new CallApiError({ failure: { kind: "unavailable" } });
-
-const decodeChatMessage = (message: unknown) =>
-  Schema.decodeUnknown(CallChatWireMessage)(message).pipe(Effect.map(toChatMessage));
-
-const decodeEmoji = Schema.decodeUnknown(CallChatReactionEmoji);
-
-const chatRefused = ({ reason }: { readonly reason: CallChatMessageInvalidReason }) =>
-  fail({ kind: "chatRefused", reason });
-
-const decodeChatPage = ({ messages }: { readonly messages: readonly unknown[] }) =>
-  Effect.forEach(messages, decodeChatMessage);
-
 const toCallLive = ({
   listener,
   offRecordSince,
@@ -125,8 +81,10 @@ const toCallLive = ({
   topics: topics === null ? null : toCallTopics(topics),
 });
 
-const notJoinable = ({ reason }: { readonly reason: CallNotJoinableReason }) =>
-  fail({ kind: "notJoinable", reason });
+const guestRefused = ({ reason }: { readonly reason: CallGuestUnauthorizedReason }) =>
+  reason === "ended"
+    ? fail({ kind: "linkInvalid", reason })
+    : fail({ kind: "unauthorized", reason });
 
 const guestHttp = FetchHttpClient.layer.pipe(
   Layer.provide(
@@ -137,21 +95,8 @@ const guestHttp = FetchHttpClient.layer.pipe(
   ),
 );
 
-const settle = <A>(result: Either.Either<A, CallApiError>) =>
-  Either.getOrThrowWith(result, identity);
-
-const runMember = <A, E>(effect: Effect.Effect<A, E, APIClient>) =>
-  ReintersectClientRuntime.runPromise(
-    effect.pipe(Effect.mapError(toCallApiError), Effect.either),
-  ).then(settle);
-
 const runGuest = <A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) =>
-  Effect.runPromise(
-    effect.pipe(Effect.mapError(toCallApiError), Effect.either, Effect.provide(guestHttp)),
-  ).then(settle);
-
-const withMember = <A, E>(use: (client: APIClient["Calls"]) => Effect.Effect<A, E>) =>
-  runMember(Effect.flatMap(APIClient, (client) => use(client.Calls)));
+  Effect.runPromise(callApiEither(effect).pipe(Effect.provide(guestHttp))).then(settleCallApi);
 
 const guestClient = (credential: string | null) =>
   Effect.flatMap(HttpClient.HttpClient, (http) =>
@@ -275,12 +220,13 @@ const ENDED_STATE: GuestCallState = {
 const guestRoomApi = (credential: string): CallRoomApi => ({
   sendChat: (body) =>
     withGuest(credential, (client) =>
-      client
-        .postCallGuestChat({ payload: { body: JSON.stringify(body) } })
-        .pipe(
-          Effect.flatMap(decodeChatMessage),
-          Effect.catchTags({ CallChatMessageInvalidError: chatRefused }),
-        ),
+      client.postCallGuestChat({ payload: { body: JSON.stringify(body) } }).pipe(
+        Effect.flatMap(decodeChatMessage),
+        Effect.catchTags({
+          CallChatMessageInvalidError: chatRefused,
+          CallGuestUnauthorizedError: guestRefused,
+        }),
+      ),
     ),
   reactChat: (messageId, emoji) =>
     withGuest(credential, (client) =>
@@ -288,15 +234,19 @@ const guestRoomApi = (credential: string): CallRoomApi => ({
         Effect.flatMap((valid) =>
           client.toggleCallGuestChatReaction({ path: { messageId }, payload: { emoji: valid } }),
         ),
+        Effect.catchTags({ CallGuestUnauthorizedError: guestRefused }),
       ),
     ),
   loadChatHistory: () =>
     withGuest(credential, (client) =>
-      client.listCallGuestChat({ urlParams: {} }).pipe(Effect.flatMap(decodeChatPage)),
+      client
+        .listCallGuestChat({ urlParams: {} })
+        .pipe(
+          Effect.flatMap(decodeChatPage),
+          Effect.catchTags({ CallGuestUnauthorizedError: guestRefused }),
+        ),
     ),
   connected: () => Promise.resolve(),
-  loadLive: () => Promise.resolve(null),
-  nudge: () => Promise.resolve("failed"),
 });
 
 export const createGuestCallApi = ({ shareToken, inviteToken }: GuestCallApiOptions) => ({
@@ -342,7 +292,7 @@ export const createGuestCallApi = ({ shareToken, inviteToken }: GuestCallApiOpti
             error.reason === "lobby"
               ? Effect.succeed({ lobby: true as const })
               : notJoinable(error),
-          CallGuestUnauthorizedError: ({ reason }) => fail({ kind: "unauthorized", reason }),
+          CallGuestUnauthorizedError: guestRefused,
         }),
       ),
     ),

@@ -23,6 +23,7 @@ export const reactToSource = Effect.fn("circleAgent.reactToSource")(function* ({
   });
   yield* ensureAgentActor;
 
+  const lost = new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId });
   const createdAt = yield* Clock.currentTimeMillis;
 
   yield* zero
@@ -31,9 +32,9 @@ export const reactToSource = Effect.fn("circleAgent.reactToSource")(function* ({
       ctx: member,
     })
     .pipe(
-      Effect.catchTag(
-        "NoSuchElementException",
-        () => new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId }),
-      ),
+      Effect.catchTags({
+        NoSuchElementException: () => lost,
+        ConnectCircleReadOnlyError: () => lost,
+      }),
     );
 });

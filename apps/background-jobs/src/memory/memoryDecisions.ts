@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 
 export interface MemoryDecision {
+  readonly crossable: boolean;
   readonly decisionId: string;
   readonly outcome: string;
   readonly postId: string;
@@ -29,7 +30,9 @@ export const memoryDecisionsInCircle = Effect.fn("memory.decisions.inCircle")(fu
       memoryId: true,
       decisionId: true,
       postId: true,
-      decision: { select: { titleText: true, summaryText: true, createdAt: true } },
+      decision: {
+        select: { titleText: true, summaryText: true, createdAt: true, crossable: true },
+      },
       post: { select: { team: { select: { slug: true } } } },
     },
   });
@@ -48,6 +51,7 @@ export const memoryDecisionsInCircle = Effect.fn("memory.decisions.inCircle")(fu
             [
               row.memoryId,
               {
+                crossable: decision.crossable,
                 decisionId,
                 outcome: decision.summaryText,
                 postId,

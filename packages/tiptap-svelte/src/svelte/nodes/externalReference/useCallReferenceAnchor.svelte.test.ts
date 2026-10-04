@@ -1,33 +1,56 @@
 // @vitest-environment jsdom
 
 import type { CallRecapAnchor } from "@reintersect/effect/schema/externalReferences";
-import type { AnchoredCall } from "./useCallReferenceAnchor.svelte.ts";
+import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
+import type {
+  ReintersectCallData,
+  ReintersectCallMomentArgs,
+  ReintersectCallMomentData,
+} from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
 import { useCallReferenceAnchor } from "./useCallReferenceAnchor.svelte.ts";
 
-const { readQuery } = vi.hoisted(() => ({
-  readQuery: vi.fn<(getQuery: () => unknown) => { current: unknown }>(),
+const { readMoment } = vi.hoisted(() => ({
+  readMoment:
+    vi.fn<
+      (
+        args: () => ReintersectCallMomentArgs | undefined,
+      ) => ReactiveQuery<ReintersectCallMomentData>
+    >(),
 }));
 
-vi.mock("@reintersect/zero-svelte", () => ({ useZeroQuery: readQuery }));
+vi.mock("./dataAdapter", () => ({
+  useReferenceDataAdapter: () => ({ useReintersectCallMoment: readMoment }),
+}));
 
-const ENDED: AnchoredCall = {
+const ENDED: ReintersectCallData = {
   id: "call_1",
+  postId: "post_1",
   teamId: "team_1",
   status: "ended",
-  transcriptVersion: 1,
+  title: "Pricing review",
+  postTitle: null,
+  startedAt: 1_790_000_000_000,
+  scheduledFor: null,
+  durationSeconds: 1800,
+  summary: null,
+  liveHeadline: null,
+  recapTranscriptVersion: 1,
+  href: undefined,
+  circle: undefined,
 };
 
-const lineFor = (call: AnchoredCall, anchor: CallRecapAnchor | undefined) => {
-  readQuery.mockImplementation((getQuery) => ({
-    current: getQuery() === undefined ? undefined : { startMs: 872_000 },
-  }));
+const lineFor = (call: ReintersectCallData, anchor: CallRecapAnchor | undefined) => {
+  readMoment.mockImplementation((args) =>
+    settledQuery(args() === undefined ? undefined : { startMs: 872_000 }),
+  );
 
   return useCallReferenceAnchor(() => ({ call, anchor })).line;
 };
 
 afterEach(() => {
-  readQuery.mockReset();
+  readMoment.mockReset();
 });
 
 describe("useCallReferenceAnchor", () => {
@@ -37,6 +60,14 @@ describe("useCallReferenceAnchor", () => {
     expect(lineFor(ENDED, { kind: "summary", target: { _tag: "item", topic: 0, item: 1 } })).toBe(
       "In the call summary",
     );
+  });
+
+  it("reads the moment at the recap's transcript version", () => {
+    lineFor({ ...ENDED, recapTranscriptVersion: 3 }, { kind: "segment", seq: 12 });
+
+    const [args] = readMoment.mock.calls[0] ?? [];
+
+    expect(args?.()).toEqual({ callId: "call_1", teamId: "team_1", transcriptVersion: 3, seq: 12 });
   });
 
   it("draws no line for the whole recap or a call that has not ended", () => {

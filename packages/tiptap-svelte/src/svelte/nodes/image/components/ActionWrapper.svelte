@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   const { children, class: className, ...props }: HTMLAttributes<HTMLDivElement> = $props();
 </script>

@@ -1,6 +1,6 @@
 import type { Extensions, JSONContent, MarkType, Node, NodeType } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { NodeProps, TiptapStaticRendererOptions } from "@tiptap/static-renderer";
+import type { MarkProps, NodeProps, TiptapStaticRendererOptions } from "@tiptap/static-renderer";
 import type { PresetConfig } from "#svelte/editor/presets/index.ts";
 import { createRender } from "@humanspeak/svelte-render";
 import { renderToElement, TiptapStaticRenderer } from "@tiptap/static-renderer";
@@ -17,6 +17,11 @@ import {
   sanitizeRenderConfigs,
 } from "./renderSegments";
 
+const LINK_FREE_NODES = new Set(["mention", "externalReference"]);
+
+const nodeTypeName = ({ type }: { type: string | { name: string } }) =>
+  typeof type === "string" ? type : type.name;
+
 export function renderJSONContentToSvelteComponent<
   TMarkType extends { type: any } = MarkType,
   TNodeType extends {
@@ -25,10 +30,28 @@ export function renderJSONContentToSvelteComponent<
     type: string | { name: string };
   } = NodeType,
 >(options: TiptapStaticRendererOptions<SvelteRenderConfig, TMarkType, TNodeType>) {
+  const { link } = options.markMapping;
+
   return TiptapStaticRenderer<SvelteRenderConfig, TMarkType, TNodeType>(
     // @ts-expect-error - this renderer accepts Svelte render configs at runtime.
     ({ component, props }) => component(props),
-    options,
+    {
+      ...options,
+      markMapping: {
+        ...options.markMapping,
+        ...(link && {
+          link: (
+            props: MarkProps<TMarkType, SvelteRenderConfig | SvelteRenderConfig[], TNodeType>,
+          ) => {
+            if (!LINK_FREE_NODES.has(nodeTypeName(props.node))) return link(props);
+
+            const [chip, ...rest] = sanitizeRenderConfigs(props.children);
+
+            return chip && rest.length === 0 ? chip : link(props);
+          },
+        }),
+      },
+    },
   );
 }
 

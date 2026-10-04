@@ -1,4 +1,4 @@
-import type { ReferenceSlashCommand } from "#svelte/nodes/externalReference/providers/types.ts";
+import type { ReferenceSlashCommand } from "./types";
 import { m } from "@reintersect/copy/messages";
 import LinearIcon from "#svelte/nodes/externalReference/LinearIcon.svelte";
 import LinearSearch from "./LinearSearch.svelte";

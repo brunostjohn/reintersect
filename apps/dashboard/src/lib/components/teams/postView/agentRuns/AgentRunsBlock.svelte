@@ -6,6 +6,7 @@
   import { untrack } from "svelte";
   import { isConversationGenerating } from "$lib/components/agents/model";
   import DeleteConversationDialog from "$lib/components/agents/rows/DeleteConversationDialog.svelte";
+  import AgentMemoryScopeNote from "$lib/components/connect/AgentMemoryScopeNote.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useAgentNoun } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
@@ -105,6 +106,7 @@
     >
       {#if mounted}
         <div class="flex flex-col gap-1.5 pt-1">
+          <AgentMemoryScopeNote {teamId} />
           {#each runs as run (run.id)}
             <AgentRunCard {run} {postId} {teamId} onDelete={requestDelete} />
           {/each}

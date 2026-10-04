@@ -157,20 +157,174 @@
       "svelte": "./src/lib/components/leaves/DropdownMenu.ts",
       "default": "./src/lib/components/leaves/DropdownMenu.ts"
     },
+    "./components/Avatar": {
+      "types": "./src/lib/components/leaves/Avatar.ts",
+      "svelte": "./src/lib/components/leaves/Avatar.ts",
+      "default": "./src/lib/components/leaves/Avatar.ts"
+    },
+    "./components/Badge": {
+      "types": "./src/lib/components/leaves/Badge.ts",
+      "svelte": "./src/lib/components/leaves/Badge.ts",
+      "default": "./src/lib/components/leaves/Badge.ts"
+    },
+    "./components/Breadcrumb": {
+      "types": "./src/lib/components/leaves/Breadcrumb.ts",
+      "svelte": "./src/lib/components/leaves/Breadcrumb.ts",
+      "default": "./src/lib/components/leaves/Breadcrumb.ts"
+    },
+    "./components/HoverCard": {
+      "types": "./src/lib/components/leaves/HoverCard.ts",
+      "svelte": "./src/lib/components/leaves/HoverCard.ts",
+      "default": "./src/lib/components/leaves/HoverCard.ts"
+    },
+    "./components/Popover": {
+      "types": "./src/lib/components/leaves/Popover.ts",
+      "svelte": "./src/lib/components/leaves/Popover.ts",
+      "default": "./src/lib/components/leaves/Popover.ts"
+    },
+    "./components/Separator": {
+      "types": "./src/lib/components/leaves/Separator.ts",
+      "svelte": "./src/lib/components/leaves/Separator.ts",
+      "default": "./src/lib/components/leaves/Separator.ts"
+    },
+    "./components/Timestamp": {
+      "types": "./src/lib/components/leaves/Timestamp.ts",
+      "svelte": "./src/lib/components/leaves/Timestamp.ts",
+      "default": "./src/lib/components/leaves/Timestamp.ts"
+    },
+    "./components/Tooltip": {
+      "types": "./src/lib/components/leaves/Tooltip.ts",
+      "svelte": "./src/lib/components/leaves/Tooltip.ts",
+      "default": "./src/lib/components/leaves/Tooltip.ts"
+    },
+    "./components/AsyncActionButton": {
+      "types": "./src/lib/components/leaves/AsyncActionButton.ts",
+      "svelte": "./src/lib/components/leaves/AsyncActionButton.ts",
+      "default": "./src/lib/components/leaves/AsyncActionButton.ts"
+    },
+    "./components/BlobatarAvatar": {
+      "types": "./src/lib/components/leaves/BlobatarAvatar.ts",
+      "svelte": "./src/lib/components/leaves/BlobatarAvatar.ts",
+      "default": "./src/lib/components/leaves/BlobatarAvatar.ts"
+    },
+    "./components/BlurhashCanvas": {
+      "types": "./src/lib/components/leaves/BlurhashCanvas.ts",
+      "svelte": "./src/lib/components/leaves/BlurhashCanvas.ts",
+      "default": "./src/lib/components/leaves/BlurhashCanvas.ts"
+    },
+    "./components/Checkbox": {
+      "types": "./src/lib/components/leaves/Checkbox.ts",
+      "svelte": "./src/lib/components/leaves/Checkbox.ts",
+      "default": "./src/lib/components/leaves/Checkbox.ts"
+    },
+    "./components/Collapsible": {
+      "types": "./src/lib/components/leaves/Collapsible.ts",
+      "svelte": "./src/lib/components/leaves/Collapsible.ts",
+      "default": "./src/lib/components/leaves/Collapsible.ts"
+    },
+    "./components/DateTimePicker": {
+      "types": "./src/lib/components/leaves/DateTimePicker.ts",
+      "svelte": "./src/lib/components/leaves/DateTimePicker.ts",
+      "default": "./src/lib/components/leaves/DateTimePicker.ts"
+    },
+    "./components/Drawer": {
+      "types": "./src/lib/components/leaves/Drawer.ts",
+      "svelte": "./src/lib/components/leaves/Drawer.ts",
+      "default": "./src/lib/components/leaves/Drawer.ts"
+    },
+    "./components/DropdownContextMenu": {
+      "types": "./src/lib/components/leaves/DropdownContextMenu.ts",
+      "svelte": "./src/lib/components/leaves/DropdownContextMenu.ts",
+      "default": "./src/lib/components/leaves/DropdownContextMenu.ts"
+    },
+    "./components/ProgressiveBlur": {
+      "types": "./src/lib/components/leaves/ProgressiveBlur.ts",
+      "svelte": "./src/lib/components/leaves/ProgressiveBlur.ts",
+      "default": "./src/lib/components/leaves/ProgressiveBlur.ts"
+    },
+    "./components/ReintersectMarkAvatar": {
+      "types": "./src/lib/components/leaves/ReintersectMarkAvatar.ts",
+      "svelte": "./src/lib/components/leaves/ReintersectMarkAvatar.ts",
+      "default": "./src/lib/components/leaves/ReintersectMarkAvatar.ts"
+    },
+    "./components/ScrollArea": {
+      "types": "./src/lib/components/leaves/ScrollArea.ts",
+      "svelte": "./src/lib/components/leaves/ScrollArea.ts",
+      "default": "./src/lib/components/leaves/ScrollArea.ts"
+    },
+    "./components/Select": {
+      "types": "./src/lib/components/leaves/Select.ts",
+      "svelte": "./src/lib/components/leaves/Select.ts",
+      "default": "./src/lib/components/leaves/Select.ts"
+    },
     "./isMobile": {
       "types": "./src/lib/hooks/is-mobile.svelte.ts",
       "svelte": "./src/lib/hooks/is-mobile.svelte.ts",
       "default": "./src/lib/hooks/is-mobile.svelte.ts"
+    },
+    "./useTimestamp": {
+      "types": "./src/lib/hooks/useTimestamp.svelte.ts",
+      "svelte": "./src/lib/hooks/useTimestamp.svelte.ts",
+      "default": "./src/lib/hooks/useTimestamp.svelte.ts"
+    },
+    "./useEmojiColour": {
+      "types": "./src/lib/hooks/useEmojiColour.svelte.ts",
+      "svelte": "./src/lib/hooks/useEmojiColour.svelte.ts",
+      "default": "./src/lib/hooks/useEmojiColour.svelte.ts"
+    },
+    "./useActionFeedback": {
+      "types": "./src/lib/hooks/useActionFeedback.svelte.ts",
+      "svelte": "./src/lib/hooks/useActionFeedback.svelte.ts",
+      "default": "./src/lib/hooks/useActionFeedback.svelte.ts"
+    },
+    "./useClipboard": {
+      "types": "./src/lib/hooks/use-clipboard.svelte.ts",
+      "svelte": "./src/lib/hooks/use-clipboard.svelte.ts",
+      "default": "./src/lib/hooks/use-clipboard.svelte.ts"
+    },
+    "./clipboard": {
+      "types": "./src/lib/clipboard.ts",
+      "svelte": "./src/lib/clipboard.ts",
+      "default": "./src/lib/clipboard.ts"
+    },
+    "./attachments": {
+      "types": "./src/lib/attachments.ts",
+      "svelte": "./src/lib/attachments.ts",
+      "default": "./src/lib/attachments.ts"
     },
     "./overflowFade": {
       "types": "./src/lib/overflowFade.ts",
       "svelte": "./src/lib/overflowFade.ts",
       "default": "./src/lib/overflowFade.ts"
     },
+    "./serverFaces": {
+      "types": "./src/lib/serverFaces.ts",
+      "svelte": "./src/lib/serverFaces.ts",
+      "default": "./src/lib/serverFaces.ts"
+    },
+    "./emojiColourMaps.json": {
+      "types": "./src/lib/emojiColourMaps.json",
+      "default": "./src/lib/emojiColourMaps.json"
+    },
     "./usePrefetchIntent": {
       "types": "./src/lib/hooks/usePrefetchIntent.svelte.ts",
       "svelte": "./src/lib/hooks/usePrefetchIntent.svelte.ts",
       "default": "./src/lib/hooks/usePrefetchIntent.svelte.ts"
+    },
+    "./components/OrgAvatarWrapper": {
+      "types": "./src/lib/components/leaves/OrgAvatarWrapper.ts",
+      "svelte": "./src/lib/components/leaves/OrgAvatarWrapper.ts",
+      "default": "./src/lib/components/leaves/OrgAvatarWrapper.ts"
+    },
+    "./components/PostPreviewSkeleton": {
+      "types": "./src/lib/components/leaves/PostPreviewSkeleton.ts",
+      "svelte": "./src/lib/components/leaves/PostPreviewSkeleton.ts",
+      "default": "./src/lib/components/leaves/PostPreviewSkeleton.ts"
+    },
+    "./components/StaggeredShow": {
+      "types": "./src/lib/components/leaves/StaggeredShow.ts",
+      "svelte": "./src/lib/components/leaves/StaggeredShow.ts",
+      "default": "./src/lib/components/leaves/StaggeredShow.ts"
     }
   },
   "peerDependencies": {

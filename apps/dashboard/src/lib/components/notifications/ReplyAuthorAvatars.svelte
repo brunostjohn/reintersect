@@ -1,5 +1,6 @@
 <script lang="ts">
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
+  import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { m } from "@reintersect/copy/messages";
   import { cn, FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
   import { AppStreamAvatar } from "$lib/components/identity";
@@ -7,7 +8,7 @@
   interface ReplyAuthor {
     avatar?: string;
     id: string;
-    kind: "member" | "app" | "imported" | "agent";
+    kind: "member" | "app" | "imported" | "agent" | "external";
     name: string;
   }
 
@@ -34,6 +35,13 @@
       <ReintersectMarkAvatar class={cn(cornerClass, "ring-1 ring-black/10 dark:ring-white/15")} />
     {:else if author.kind === "app" && author.avatar === undefined}
       <AppStreamAvatar avatar={{ kind: "glyph" }} class={cn(cornerClass, "ring-0 dark:ring-0")} />
+    {:else if author.kind === "external"}
+      <ExternalPersonAvatar
+        id={author.id}
+        name={author.name}
+        imageUrl={author.avatar}
+        class={cornerClass}
+      />
     {:else}
       <FacehashAvatar
         id={author.id}

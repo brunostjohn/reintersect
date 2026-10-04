@@ -20,7 +20,7 @@ const belongsToAgent = (root: CircleAgentThreadRoot) =>
 export const circleAgentTrigger = (source: CircleAgentSource) => {
   const mentioned = mentionsReintersect(source.content);
 
-  if (source.authorKind !== "member") return NO_TRIGGER;
+  if (source.authorKind !== "member" || source.sharedAcrossConnection) return NO_TRIGGER;
   if (source.kind === "post") return mentioned ? triggered("explicit", null) : NO_TRIGGER;
 
   const { threadRoot } = source;

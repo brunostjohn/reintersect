@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { WebReferenceDetails } from "@reintersect/effect/schema";
   import Globe from "@lucide/svelte/icons/globe";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
+  import { useReferenceImageUrls } from "./dataAdapter";
   import { referenceDateLabel } from "./referenceFormats";
-  import { faviconSrc, faviconSrcset } from "./webImages";
+  import { faviconSrcset } from "./webImages";
 
   interface Props {
     details: WebReferenceDetails;
@@ -11,6 +12,8 @@
   }
 
   const { details, class: className }: Props = $props();
+
+  const faviconUrl = useReferenceImageUrls()?.favicon;
 
   let faviconFailed = $state(false);
 
@@ -29,10 +32,10 @@
     className,
   )}
 >
-  {#if favicon}
+  {#if favicon && faviconUrl}
     <img
-      src={faviconSrc({ ...favicon, size: 32 })}
-      srcset={faviconSrcset(favicon)}
+      src={faviconUrl({ ...favicon, size: 32 })}
+      srcset={faviconSrcset(favicon, faviconUrl)}
       alt=""
       width="14"
       height="14"

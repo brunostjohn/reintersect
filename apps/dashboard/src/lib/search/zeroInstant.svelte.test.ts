@@ -198,6 +198,32 @@ describe("createZeroInstantSource", () => {
     ).toBeNull();
   });
 
+  it("keeps an external author's picture and origin for an instant post result", () => {
+    expect(
+      postResultOf({
+        id: "p4",
+        teamId: team.id,
+        aiGeneratedTitle: "Sync engine rollout",
+        team,
+        author: {
+          id: "actor-aaron",
+          kind: "external",
+          displayName: "Aaron Boodman",
+          avatarUrl: "https://avatars.slack-edge.com/aaron.png",
+          sourcePeer: { kind: "slack", displayName: "Rocicorp", avatarUrl: null },
+        },
+      }),
+    ).toMatchObject({
+      author: {
+        kind: "external",
+        name: "Aaron Boodman",
+        avatarUrl: "https://avatars.slack-edge.com/aaron.png",
+        workspaceName: "Rocicorp",
+        peerKind: "slack",
+      },
+    });
+  });
+
   it("narrows to the category and hides agent chats when agents are off", () => {
     const { source, state, dispose } = mount();
 

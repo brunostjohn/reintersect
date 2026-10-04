@@ -1,21 +1,23 @@
 <script lang="ts">
+  import {
+    META_CHIP_LABEL_CLASS,
+    META_CHIP_SIZE_CLASS,
+    type MetaChipSize,
+    QUALIFIER_CHIP_CLASS,
+  } from "@reintersect/connect-svelte/metaChip";
   import { cn } from "@reintersect/ui";
   import { useAgentNoun } from "$lib/preferences";
 
   interface Props {
+    size?: MetaChipSize;
     class?: string;
   }
 
-  const { class: className }: Props = $props();
+  const { size = "inline", class: className }: Props = $props();
 
   const agentNoun = useAgentNoun();
 </script>
 
-<span
-  class={cn(
-    "inline-flex h-4 items-center rounded-full border border-border px-1.5 pb-px text-[11px] font-medium leading-none text-muted-foreground",
-    className,
-  )}
->
-  {agentNoun.title}
+<span class={cn(QUALIFIER_CHIP_CLASS, META_CHIP_SIZE_CLASS[size], className)}>
+  <span class={META_CHIP_LABEL_CLASS}>{agentNoun.title}</span>
 </span>

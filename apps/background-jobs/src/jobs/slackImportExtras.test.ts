@@ -10,7 +10,7 @@ import {
   SlackTokenInvalidError,
 } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
-import { PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
+import { makeSlackStub, PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
@@ -87,6 +87,7 @@ const slackLayer = (overrides: Partial<SlackService>) =>
   Layer.succeed(
     Slack,
     Slack.make({
+      ...makeSlackStub(),
       authorizeUrl: () => "",
       exchangeCode: unexpected,
       revokeToken: unexpected,

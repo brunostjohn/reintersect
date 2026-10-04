@@ -1,6 +1,7 @@
 <script lang="ts">
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
-  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
+  import * as Dropdown from "#lib/components/ui/dropdown-menu/index.js";
   import { cn } from "#lib/utils.js";
   import { useActionSheet } from "./actionSheet";
 

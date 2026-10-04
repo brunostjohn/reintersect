@@ -11,7 +11,7 @@ import {
   SlackTokenInvalidError,
 } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
-import { PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
+import { makeSlackStub, PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
 import {
   documentNode,
   paragraphNode,
@@ -94,6 +94,7 @@ const slackLayer = (download: (url: string) => ReturnType<Slack["downloadPrivate
       const calls = yield* DownloadCalls;
 
       return Slack.make({
+        ...makeSlackStub(),
         authorizeUrl: () => "",
         exchangeCode: unexpected,
         revokeToken: unexpected,

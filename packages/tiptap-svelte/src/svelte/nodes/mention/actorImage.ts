@@ -1,4 +1,4 @@
-import type { MentionAdapter } from "./searchContext";
+import type { MentionImageResolver, MentionToolkitLogoResolver } from "./searchContext";
 import {
   ActorAvatar,
   type ActorIdentitySource,
@@ -6,7 +6,10 @@ import {
 } from "@reintersect/effect/clientUtils";
 import { Option, pipe } from "effect";
 
-export type ActorImageOptions = Pick<MentionAdapter, "imageResolver" | "toolkitLogoResolver">;
+export interface ActorImageOptions {
+  readonly imageResolver: MentionImageResolver;
+  readonly toolkitLogoResolver?: MentionToolkitLogoResolver;
+}
 
 export const actorImageUrl = (
   actor: ActorIdentitySource | null | undefined,

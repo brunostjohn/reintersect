@@ -4,7 +4,7 @@
   import List from "@lucide/svelte/icons/list";
   import User from "@lucide/svelte/icons/user";
   import { m } from "@reintersect/copy/messages";
-  import { useIsPhone } from "@reintersect/ui";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
   import { String as EffectString } from "effect";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import LinearIcon from "./LinearIcon.svelte";

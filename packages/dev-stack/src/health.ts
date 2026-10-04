@@ -23,7 +23,6 @@ const requiredHostPorts = (lease: StackLease, profiles: ReadonlyArray<StackProfi
     ["worker", lease.ports.dev.worker],
     ["dashboard", lease.ports.dev.dashboard],
     ["shared", sharedPort(lease.ports.dev)],
-    ...(profiles.includes("connect") ? [["connect", lease.ports.dev.connect] as const] : []),
     ...(profiles.includes("landing") ? [["landing", lease.ports.dev.landing] as const] : []),
     ...(profiles.includes("memo") ? [["memo", memoPort(lease.ports.dev)] as const] : []),
     ...(profiles.includes("mobile") ? [["mobile", lease.ports.dev.mobile] as const] : []),

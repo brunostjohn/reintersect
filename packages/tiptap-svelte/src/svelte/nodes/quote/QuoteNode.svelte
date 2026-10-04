@@ -1,11 +1,18 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { Snippet } from "svelte";
-  import { callSummaryQuoteLines, decodeQuoteAttrs } from "@reintersect/tiptap/isomorphic";
+  import {
+    callSummaryQuoteLines,
+    decodeQuoteAttrs,
+    quoteSourceHash,
+    quoteSourceLabel,
+  } from "@reintersect/tiptap/isomorphic";
   import { Either, Option, pipe } from "effect";
+  import { useCitationDataAdapter } from "#svelte/marks/provenance/citationAdapter.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import QuoteCall from "./QuoteCall.svelte";
   import QuoteCallMessage from "./QuoteCallMessage.svelte";
+  import QuoteCallMessageLinked from "./QuoteCallMessageLinked.svelte";
   import QuoteCallSummary from "./QuoteCallSummary.svelte";
   import QuoteInteractive from "./QuoteInteractive.svelte";
   import QuoteStatic from "./QuoteStatic.svelte";
@@ -20,6 +27,7 @@
   const { attrs, node, children }: Props = $props();
 
   const interactive = useRichContentInteractive();
+  const data = useCitationDataAdapter();
 
   const quote = $derived(Either.getOrNull(decodeQuoteAttrs(attrs)));
   const source = $derived(quote?.source);
@@ -37,28 +45,43 @@
       Option.getOrElse(() => []),
     ),
   );
+  const callQuotesLinked = $derived(interactive.current && data?.useCallQuoteSource !== undefined);
+  const useCallMessageSource = $derived(
+    interactive.current ? data?.useCallMessageSource : undefined,
+  );
 </script>
 
 {#if videoSource}
   <QuoteVideo source={videoSource} interactive={interactive.current} {children} />
 {:else if callSource}
-  <QuoteCall source={callSource} linked={interactive.current} {children} />
+  <QuoteCall source={callSource} data={interactive.current ? data : undefined} {children} />
+{:else if callMessageSource && useCallMessageSource}
+  <QuoteCallMessageLinked source={callMessageSource} {useCallMessageSource} {children} />
 {:else if callMessageSource}
-  <QuoteCallMessage source={callMessageSource} linked={interactive.current} {children} />
+  <QuoteCallMessage
+    source={callMessageSource}
+    href={callQuotesLinked ? quoteSourceHash(callMessageSource) : undefined}
+    {children}
+  />
 {:else if callSummarySource}
   <QuoteCallSummary
     source={callSummarySource}
-    linked={interactive.current}
+    useCallSummarySource={interactive.current ? data?.useCallSummarySource : undefined}
     lines={callSummaryLines}
     {children}
   />
-{:else if quote && conversationSource}
+{:else if data && quote && conversationSource}
   <QuoteInteractive
+    {data}
     source={conversationSource}
     anchor={quote.anchor}
     interactive={interactive.current}
     {children}
   />
 {:else}
-  <QuoteStatic {children} />
+  <QuoteStatic
+    {children}
+    href={quote ? quoteSourceHash(quote.source) : undefined}
+    sourceLabel={quote ? quoteSourceLabel(quote.source) : undefined}
+  />
 {/if}

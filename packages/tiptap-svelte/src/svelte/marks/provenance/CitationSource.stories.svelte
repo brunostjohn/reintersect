@@ -1,5 +1,9 @@
 <script module lang="ts">
+  import type { ReactiveQuery, ReactiveQueryStatus } from "#svelte/adapters/reactiveQuery.ts";
+  import type { CitationAuthorData, CitationDataAdapter, CitationSourceData } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
   import CitationSource from "./CitationSource.svelte";
 
   const QUOTE = "Ship the reply composer on Friday";
@@ -8,49 +12,70 @@
   const AUTHORS = {
     "reply-member": {
       id: "member-ada",
-      kind: "member" as const,
-      member: { id: "member-ada", user: { name: "Ada Lovelace", image: null } },
+      kind: "member",
+      name: "Ada Lovelace",
+      imageUrl: undefined,
     },
     "reply-app": {
       id: "app-linear",
-      kind: "app" as const,
-      appStream: { id: "stream-linear", name: "Linear sync" },
+      kind: "app",
+      name: "Linear sync",
+      imageUrl: undefined,
     },
-    "reply-agent": { id: "reintersect", kind: "agent" as const, member: null },
+    "reply-agent": {
+      id: "reintersect",
+      kind: "agent",
+      name: m.common_labels_reintersect(),
+      imageUrl: undefined,
+    },
+  } satisfies Record<string, CitationAuthorData>;
+
+  const QUOTE_CONTENT = {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: `${QUOTE} once QA signs off.` }] },
+    ],
   };
 
-  const replyRow = (ref: keyof typeof AUTHORS) => ({
-    id: "post-1",
+  const citedReply = (
+    ref: keyof typeof AUTHORS,
+    content: unknown = QUOTE_CONTENT,
+  ): CitationSourceData => ({
+    href: "/circles/design/conversation/post-1",
+    postId: "post-1",
     teamId: "circle-1",
-    team: { slug: "design" },
-    comments: {
-      id: ref,
+    message: {
       authorId: AUTHORS[ref].id,
       author: AUTHORS[ref],
-      content: {
-        type: "doc",
-        content: [
-          { type: "paragraph", content: [{ type: "text", text: `${QUOTE} once QA signs off.` }] },
-        ],
-      },
+      content,
       createdAt: CREATED_AT,
       editedAt: null,
-      repliesToId: null,
     },
   });
 
-  const viewFor = (args: unknown) => {
-    const ref = (args as { ref?: string } | undefined)?.ref;
+  const pendingQuery = (
+    status: ReactiveQueryStatus,
+    error?: unknown,
+  ): ReactiveQuery<CitationSourceData> => ({
+    current: undefined,
+    status,
+    stale: false,
+    error,
+    details: { source: "static" },
+  });
 
-    if (ref === "reply-empty")
-      return {
-        ...replyRow("reply-member"),
-        comments: { ...replyRow("reply-member").comments, content: null },
-      };
-    if (ref !== undefined && ref in AUTHORS) return replyRow(ref as keyof typeof AUTHORS);
+  const queryFor = (ref: string) => {
+    if (ref === "reply-loading") return pendingQuery("loading");
+    if (ref === "reply-error") return pendingQuery("error", new Error("Source unavailable"));
+    if (ref === "reply-empty") return settledQuery(citedReply("reply-member", null));
+    if (ref in AUTHORS) return settledQuery(citedReply(ref as keyof typeof AUTHORS));
 
-    return undefined;
+    return settledQuery<CitationSourceData>(undefined);
   };
+
+  const citationData = (ref: string): CitationDataAdapter => ({
+    useCitationSource: () => queryFor(ref),
+  });
 
   const { Story } = defineMeta({
     title: "Tiptap/Marks/Citation Source",
@@ -58,41 +83,17 @@
   });
 </script>
 
-<script lang="ts">
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext } from "svelte";
-  import { setMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
-
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "storybook",
-    context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
-    current: {},
-    destroyView: () => undefined,
-    materialize: (_query: unknown, _refetch: unknown, _options: unknown, args: unknown) => ({
-      get current() {
-        return viewFor(args);
-      },
-      get details() {
-        const ref = (args as { ref?: string } | undefined)?.ref;
-        if (ref === "reply-loading") return { type: "unknown" };
-        if (ref === "reply-error") return { type: "error", error: new Error("Source unavailable") };
-        return { type: "complete" };
-      },
-      destroy: () => undefined,
-      updateTTL: () => undefined,
-    }),
-  });
-  setMentionAdapter({
-    search: () => Promise.resolve([]),
-    imageResolver: (image) => image ?? undefined,
-  });
-</script>
-
 {#snippet source(ref: string, quote: string | null = QUOTE)}
   <div
     class="w-[min(calc(100vw-2rem),470px)] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground p-1.5 text-primary"
   >
-    <CitationSource kind="reply" {ref} {quote} onNavigate={() => undefined} />
+    <CitationSource
+      data={citationData(ref)}
+      kind="reply"
+      {ref}
+      {quote}
+      onNavigate={() => undefined}
+    />
   </div>
 {/snippet}
 

@@ -12,7 +12,7 @@
   const queryClient = new QueryClient();
 
   setIsPhoneContext();
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
 </script>
 
 <QueryClientProvider client={queryClient}>

@@ -7,11 +7,12 @@ import {
   TOLD_COUNTERPART_TAG,
 } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { normalizedEmail } from "#calls/counterparts/plan";
 import { counterpartEntityNames } from "#calls/debrief/counterpartReads";
 import { debriefMemorySelect, debriefMemoryWhere } from "#calls/debrief/memoryRows";
 import { companyEmailDomain } from "#calls/emailDomain";
+import { EXTERNAL_EMAIL_ACTOR_SELECT, externalActorEmails } from "#calls/externalEmails";
 import { STATED_RELATION, WAS_TOLD_RELATION } from "#memory/callMirrorProvenance";
 
 const ROOM_FIGURE_LIMIT = 20;
@@ -90,24 +91,37 @@ const ROOM_CALL_SELECT = {
   organization: { select: { callConsistencyChecks: true } },
   invites: { where: { cancelledAt: null }, select: { email: true } },
   participants: {
-    where: { kind: "guest", present: true },
-    select: { guestEmail: true, invite: { select: { email: true } } },
+    where: { kind: { in: ["guest", "external"] }, present: true },
+    select: {
+      guestEmail: true,
+      invite: { select: { email: true } },
+      actor: { select: EXTERNAL_EMAIL_ACTOR_SELECT },
+    },
   },
 } satisfies Prisma.CallSelect;
 
 type RoomCallRow = Prisma.CallGetPayload<{ select: typeof ROOM_CALL_SELECT }>;
 
-const roomEmails = ({ invites, participants }: RoomCallRow) =>
-  pipe(
+const roomEmails = Effect.fn("calls.live.roomRelationship.emails")(function* ({
+  invites,
+  participants,
+}: RoomCallRow) {
+  const externals = yield* externalActorEmails(
+    Array.filterMap(participants, ({ actor }) => Option.fromNullable(actor)),
+  );
+
+  return pipe(
     [
       ...Array.map(invites, ({ email }) => email),
       ...Array.filterMap(participants, ({ guestEmail, invite }) =>
         Option.fromNullable(invite?.email ?? guestEmail),
       ),
+      ...HashMap.values(externals),
     ],
     Array.map(normalizedEmail),
     Array.dedupe,
   );
+});
 
 interface RoomCounterpartsOptions {
   readonly teamId: string;
@@ -156,10 +170,8 @@ export const loadRoomRelationship = Effect.fn("calls.live.roomRelationship")(fun
   if (Option.isNone(found)) return QUIET_ROOM;
 
   const consistency = found.value.organization.callConsistencyChecks;
-  const counterparts = yield* roomCounterparts({
-    teamId: key.teamId,
-    emails: roomEmails(found.value),
-  });
+  const emails = yield* roomEmails(found.value);
+  const counterparts = yield* roomCounterparts({ teamId: key.teamId, emails });
   const names = counterpartEntityNames({ counterparts, summaryCounterpart: null, guestNames: [] });
   const circleWhere = { ...debriefMemoryWhere(key), ...AGENT_MEMORY_CURRENT_WHERE };
   const figures =

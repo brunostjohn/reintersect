@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
-import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
-import { Either } from "effect";
+import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GalleryActionsHarness from "./GalleryActionsHarness.test.svelte";
@@ -12,9 +11,16 @@ vi.mock("svelte-sonner", () => ({
   toast: { error: toastError },
 }));
 
-vi.mock("@reintersect/ui", async () => ({
-  Button: (await import("./ButtonStub.test.svelte")).default,
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = async () => ({
+    Button: (await import("./ButtonStub.test.svelte")).default,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/components/Button", async () => ({ default: (await uiStubs()).Button }));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
@@ -25,7 +31,7 @@ afterEach(async () => {
   toastError.mockReset();
 });
 
-const createUploadProvider = () => {
+const createMedia = () => {
   const download = vi.fn(async () => ({
     url: "https://files.example.com/original.png",
     fileName: "photo.png",
@@ -36,22 +42,18 @@ const createUploadProvider = () => {
     fileName: "photo.jpg",
     mimeType: "image/jpeg",
   }));
-  const uploadProvider: UploadProviderContext = {
-    uploadMutationOptions: { mutationFn: async () => ({ id: "upload" }) },
-    downloadMutationOptions: { mutationFn: download },
-    downloadImageMutationOptions: { mutationFn: downloadImage },
-    copyLinkMutationOptions: {
-      mutationFn: async () => ({ shareUrl: "", fileName: "", mimeType: "" }),
-    },
-    videoUpload: {
-      create: async () =>
-        Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
-      complete: async () => Either.right({ status: "Preparing" }),
-      onFailed: () => {},
+  const media: MediaAdapter = {
+    variantUrl: ({ fileUploadId, width }) => `https://assets.example.test/${fileUploadId}/${width}`,
+    imageUrl: ({ fileUploadId }) => `https://assets.example.test/${fileUploadId}`,
+    fileUrl: ({ fileUploadId }) => `https://assets.example.test/${fileUploadId}/file`,
+    fileContent: "direct",
+    downloads: {
+      file: { mutationFn: download },
+      image: { mutationFn: downloadImage },
     },
   };
 
-  return { uploadProvider, download, downloadImage };
+  return { media, download, downloadImage };
 };
 
 const image = {
@@ -85,11 +87,11 @@ const documentPage = {
 describe("GalleryActions", () => {
   it("offers one Save image button that saves the jpeg rendition", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const { uploadProvider, download, downloadImage } = createUploadProvider();
+    const { media, download, downloadImage } = createMedia();
     mounted.push(
       mount(GalleryActionsHarness, {
         target: document.body,
-        props: { uploadProvider, image: { ...image, fileId: "uploadgallery" } },
+        props: { media, image: { ...image, fileId: "uploadgallery" } },
       }),
     );
     flushSync();
@@ -111,10 +113,8 @@ describe("GalleryActions", () => {
   });
 
   it("links to the original for an image without a file upload", () => {
-    const { uploadProvider } = createUploadProvider();
-    mounted.push(
-      mount(GalleryActionsHarness, { target: document.body, props: { uploadProvider, image } }),
-    );
+    const { media } = createMedia();
+    mounted.push(mount(GalleryActionsHarness, { target: document.body, props: { media, image } }));
     flushSync();
 
     expect(document.querySelector("[aria-label='Save image']")).toBeNull();
@@ -123,11 +123,11 @@ describe("GalleryActions", () => {
 
   it("downloads the original document and offers it in a new tab", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const { uploadProvider, download, downloadImage } = createUploadProvider();
+    const { media, download, downloadImage } = createMedia();
     mounted.push(
       mount(GalleryActionsHarness, {
         target: document.body,
-        props: { uploadProvider, image: documentPage },
+        props: { media, image: documentPage },
       }),
     );
     flushSync();
@@ -142,14 +142,28 @@ describe("GalleryActions", () => {
     expect(downloadImage).not.toHaveBeenCalled();
   });
 
+  it("offers no save or download without the media adapter's download capability", () => {
+    const { media } = createMedia();
+    mounted.push(
+      mount(GalleryActionsHarness, {
+        target: document.body,
+        props: { media: { ...media, downloads: undefined }, image: documentPage },
+      }),
+    );
+    flushSync();
+
+    expect(document.querySelector("[aria-label='Download file']")).toBeNull();
+    expect(document.querySelector("[aria-label='Open in new tab']")).not.toBeNull();
+  });
+
   it("reports a failed document download as a file preview failure", async () => {
     const analytics = vi.fn();
-    const { uploadProvider, download } = createUploadProvider();
+    const { media, download } = createMedia();
     download.mockRejectedValueOnce(new Error("offline"));
     mounted.push(
       mount(GalleryActionsHarness, {
         target: document.body,
-        props: { uploadProvider, image: documentPage, analytics },
+        props: { media, image: documentPage, analytics },
       }),
     );
     flushSync();

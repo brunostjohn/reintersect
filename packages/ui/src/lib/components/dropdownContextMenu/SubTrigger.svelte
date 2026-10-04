@@ -2,8 +2,9 @@
   import type { Snippet } from "svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
-  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import * as Dropdown from "#lib/components/ui/dropdown-menu/index.js";
   import { cn } from "#lib/utils.js";
   import { useActionSheet } from "./actionSheet";
 

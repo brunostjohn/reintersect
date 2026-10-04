@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
-  import type { ReferenceContextRow } from "@reintersect/zero";
-  import type { ReintersectQueryName } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import type { ReintersectFixtureData } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
   import type { ReferenceStoryMode } from "#svelte/nodes/externalReference/referenceStoryFixtures.ts";
-  import type { ReferenceBlockAction } from "./types";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import type { ReferenceBlockAction, ReferenceContextData } from "./types";
+  import { untrack } from "svelte";
   import { setExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
-  import { referenceZeroContext } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { referenceFixtureData } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { setReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
   import {
     createReferenceStoryAdapter,
@@ -20,8 +19,8 @@
   interface Props {
     mode: ReferenceStoryMode;
     details: ExternalReferenceDetails;
-    contexts?: ReadonlyArray<ReferenceContextRow>;
-    reintersectRows?: Readonly<Partial<Record<ReintersectQueryName, unknown>>>;
+    contexts?: ReadonlyArray<ReferenceContextData>;
+    reintersect?: ReintersectFixtureData;
     editable?: boolean;
     selected?: boolean;
     onAction?: (action: ReferenceBlockAction) => void;
@@ -31,7 +30,7 @@
     mode,
     details,
     contexts = [],
-    reintersectRows,
+    reintersect,
     editable = false,
     selected = false,
     onAction,
@@ -56,9 +55,8 @@
       ),
     );
   }
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => ({ ...referenceStoryZero(mode, details), reintersectRows })),
+  setReferenceDataAdapter(
+    referenceFixtureData(() => ({ ...referenceStoryZero(mode, details), reintersect })),
   );
   setReferenceHost(() => ({ postId: "post_1", hostKey: "post", contexts: () => contextMap }));
 </script>

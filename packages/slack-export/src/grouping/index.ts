@@ -1,5 +1,6 @@
 export type * from "./types.ts";
 export { assembleProposal } from "./assemble.ts";
+export { ownCircle } from "./bestFit.ts";
 export { looksLikeFeed } from "./botFeeds.ts";
 export {
   applyReview,

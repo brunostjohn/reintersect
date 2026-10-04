@@ -29,6 +29,7 @@ export interface PostDecisionModel {
 
 class PostDecisionState implements PostDecisionModel {
   #post: DecisionPost;
+  readonly #writable;
   readonly #decisionState;
   readonly #decisionsFeatureFlag;
   readonly #startDecision;
@@ -36,8 +37,9 @@ class PostDecisionState implements PostDecisionModel {
   #starting;
   #removing;
 
-  constructor(post: () => DecisionPost) {
+  constructor(post: () => DecisionPost, writable: () => boolean) {
     this.#post = $derived(post());
+    this.#writable = writable;
     this.#decisionState = useDecisionState(() => this.#post);
     this.#decisionsFeatureFlag = useFeatureFlag(
       () => "decisions",
@@ -50,7 +52,7 @@ class PostDecisionState implements PostDecisionModel {
   }
 
   get enabled() {
-    return this.#decisionsFeatureFlag.flagValue || this.decided;
+    return this.#writable() && (this.#decisionsFeatureFlag.flagValue || this.decided);
   }
 
   get decision() {
@@ -129,8 +131,8 @@ class PostDecisionState implements PostDecisionModel {
   }
 }
 
-export const providePostDecisionState = (post: () => DecisionPost) =>
-  setContext(POST_DECISION_STATE_CTX_KEY, new PostDecisionState(post));
+export const providePostDecisionState = (post: () => DecisionPost, writable: () => boolean) =>
+  setContext(POST_DECISION_STATE_CTX_KEY, new PostDecisionState(post, writable));
 
 export const usePostDecisionState = () => {
   const decisionState = getContext<PostDecisionState | undefined>(POST_DECISION_STATE_CTX_KEY);

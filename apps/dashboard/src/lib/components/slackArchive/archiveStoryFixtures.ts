@@ -16,6 +16,7 @@ const person = (id: string, displayName: string) => ({
   id: `person-${id}`,
   importId: "import-story",
   slackUserId: `U${id.toUpperCase()}`,
+  slackTeamId: null,
   displayName,
   realName: displayName,
   title: "",

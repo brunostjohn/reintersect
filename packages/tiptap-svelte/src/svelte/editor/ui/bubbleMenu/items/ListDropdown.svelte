@@ -7,7 +7,7 @@
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import { m } from "@reintersect/copy/messages";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
-  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
+  import { editorDerived } from "#svelte/editorState/editorDerived.svelte.ts";
 
   interface ListDropdownProps {
     editor: Editor | null;

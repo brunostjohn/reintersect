@@ -5,7 +5,7 @@ import type { CreateCallAsMemberOptions } from "./callTypes";
 import { defineEffectMutator } from "@reintersect/zero/effect/client";
 import { CreateCallArgsSchema } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";
-import { Cause, Effect, Layer } from "effect";
+import { Cause, Effect, Layer, Predicate } from "effect";
 import { createCallOnServer } from "#calls/createCall";
 import { AgentCallNotScheduledError, CircleAgentCallCreation } from "./callTypes";
 import { AgentWriteAccessLostError } from "./writeTypes";
@@ -22,6 +22,7 @@ export const CircleAgentCallCreatorLive = Layer.effect(
         member,
       }: CreateCallAsMemberOptions) {
         const { postId, callId } = args;
+        const lost = new AgentWriteAccessLostError({ postId, memberId: member.memberId });
 
         yield* zero
           .runMutator(
@@ -33,20 +34,23 @@ export const CircleAgentCallCreatorLive = Layer.effect(
           .pipe(
             Effect.provide(services),
             Effect.catchAll((error) =>
-              Effect.if(Cause.isNoSuchElementException(error), {
-                onTrue: () =>
-                  Effect.fail(new AgentWriteAccessLostError({ postId, memberId: member.memberId })),
-                onFalse: () =>
-                  Effect.logWarning("The circle agent could not schedule a call", {
-                    cause: error,
-                    postId,
-                    callId,
-                  }).pipe(
-                    Effect.zipRight(
-                      Effect.fail(new AgentCallNotScheduledError({ postId, callId })),
+              Effect.if(
+                Cause.isNoSuchElementException(error) ||
+                  Predicate.isTagged(error, "ConnectCircleReadOnlyError"),
+                {
+                  onTrue: () => Effect.fail(lost),
+                  onFalse: () =>
+                    Effect.logWarning("The circle agent could not schedule a call", {
+                      cause: error,
+                      postId,
+                      callId,
+                    }).pipe(
+                      Effect.zipRight(
+                        Effect.fail(new AgentCallNotScheduledError({ postId, callId })),
+                      ),
                     ),
-                  ),
-              }),
+                },
+              ),
             ),
           );
       }),

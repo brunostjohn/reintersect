@@ -12,11 +12,8 @@ import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { analytics } from "$lib/analytics";
 import { GuestSession } from "$lib/components/calls/guest/guestSession.svelte";
-import {
-  CallApiError,
-  type CallLinkInfo,
-  createGuestCallApi,
-} from "$lib/components/calls/room/callApi";
+import { type CallLinkInfo, createGuestCallApi } from "$lib/components/calls/room/callApi";
+import { CallApiError } from "$lib/components/calls/room/callApiCodec";
 import { type CallLeaveVia, CallSession } from "./callSession.svelte";
 
 export type GuestDoorStatus =

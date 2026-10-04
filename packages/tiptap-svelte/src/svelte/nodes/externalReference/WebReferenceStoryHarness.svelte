@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { WebReferenceDetails } from "@reintersect/effect/schema";
   import type { ReferenceStoryMode } from "./referenceStoryFixtures";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { setExternalReferenceAdapter } from "./adapter";
-  import { referenceZeroContext } from "./connectorRecordFixtures";
+  import { referenceFixtureData } from "./connectorRecordFixtures";
+  import { setReferenceDataAdapter } from "./dataAdapter";
   import ReferenceCard from "./ReferenceCard.svelte";
   import { createReferenceStoryAdapter, referenceStoryZero } from "./referenceStoryFixtures";
 
@@ -30,10 +30,7 @@
       untrack(() => details),
     ),
   );
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => referenceStoryZero(mode, details)),
-  );
+  setReferenceDataAdapter(referenceFixtureData(() => referenceStoryZero(mode, details)));
 </script>
 
 <div class="w-[440px] max-w-full rounded-xl border bg-primary-foreground text-foreground shadow-lg">

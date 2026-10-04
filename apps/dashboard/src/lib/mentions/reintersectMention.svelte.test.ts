@@ -1,12 +1,26 @@
 import type { MentionPinnedItems } from "@reintersect/tiptap-svelte";
+import type { JSONContent } from "@tiptap/core";
 import type { ReintersectMentionOptions } from "./reintersectMention.svelte";
 import { m } from "@reintersect/copy/messages";
-import { REINTERSECT_MENTION_ID, REINTERSECT_MENTION_TEXT } from "@reintersect/tiptap/isomorphic";
+import {
+  documentNode,
+  paragraphNode,
+  quoteNode,
+  REINTERSECT_MENTION_ID,
+  REINTERSECT_MENTION_TEXT,
+  reintersectMentionNode,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
 import { getMentionPinnedItems } from "@reintersect/tiptap-svelte";
 import { flushSync, mount, setContext, unmount } from "svelte";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import ReintersectMentionSealHarness from "./ReintersectMentionSealHarness.test.svelte";
-import { provideReintersectMention, ReintersectMentionItems } from "./reintersectMention.svelte";
+import {
+  provideReintersectMention,
+  ReintersectMentionItems,
+  useReintersectMentioned,
+} from "./reintersectMention.svelte";
 
 const mocks = vi.hoisted(() => ({
   pinnedKey: Symbol.for("@reintersect/tiptap/mention-pinned-items"),
@@ -66,6 +80,27 @@ describe("ReintersectMentionItems", () => {
         keywords: ["agent", "agents"],
       },
     ]);
+  });
+
+  it("hides Reintersect from a composer that cannot use it and offers it again after", () => {
+    const composer = $state({ connected: true });
+    const reintersect = createItems({
+      surface: "conversation",
+      hidden: () => composer.connected,
+    });
+
+    expect(reintersect.enabled).toBe(true);
+    expect(reintersect.items).toEqual([]);
+
+    composer.connected = false;
+
+    expect(reintersect.items.map((item) => item.id)).toEqual([REINTERSECT_MENTION_ID]);
+  });
+
+  it("keeps offering Reintersect to a composer that does not hide it", () => {
+    const reintersect = createItems({ surface: "conversation", hidden: () => false });
+
+    expect(reintersect.items.map((item) => item.id)).toEqual([REINTERSECT_MENTION_ID]);
   });
 
   it("offers nothing when the flag is off", () => {
@@ -185,5 +220,43 @@ describe("sealMentionPinnedItems", () => {
     ]);
     expect(getMentionPinnedItems(sealed)?.items).toEqual([]);
     expect(getMentionPinnedItems(sealed)?.onInserted).toBeUndefined();
+  });
+});
+
+describe("useReintersectMentioned", () => {
+  const mentionedIn = (content: JSONContent) =>
+    useReintersectMentioned({
+      derived: (selector) => {
+        const editor = { state: { doc: { toJSON: () => content } } };
+
+        return { current: selector(editor as never) };
+      },
+    }).current;
+
+  it("finds a mention the person wrote", () => {
+    expect(
+      mentionedIn(
+        documentNode([paragraphNode([reintersectMentionNode(), textNode(" summarise")])]),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores a draft without a mention", () => {
+    expect(mentionedIn(documentNode([textParagraphNode("Sounds good")]))).toBe(false);
+  });
+
+  it("ignores a mention that only sits inside a quote", () => {
+    expect(
+      mentionedIn(
+        documentNode([
+          quoteNode({
+            source: { kind: "post", id: "post-1" },
+            anchor: { exact: "summarise", prefix: "", suffix: "", start: 0 },
+            content: [paragraphNode([reintersectMentionNode(), textNode(" summarise")])],
+          }),
+          textParagraphNode("Agreed"),
+        ]),
+      ),
+    ).toBe(false);
   });
 });

@@ -25,7 +25,7 @@ export interface CallStateInput {
 
 export interface CallParticipantInput {
   id: string;
-  kind: "member" | "guest" | "agent";
+  kind: "member" | "guest" | "agent" | "external";
   firstJoinedAt: number | null;
   createdAt: number;
 }
@@ -98,7 +98,7 @@ export const summaryHandles = (participants: readonly CallParticipantInput[]) =>
           "m",
         ),
         ...handlesFor(
-          Array.filter(joined, ({ kind }) => kind === "guest"),
+          Array.filter(joined, ({ kind }) => kind === "guest" || kind === "external"),
           "g",
         ),
       ],

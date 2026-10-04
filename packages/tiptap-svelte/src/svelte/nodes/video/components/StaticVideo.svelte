@@ -6,8 +6,7 @@
     VIDEO_MAX_HEIGHT,
     VIDEO_MAX_WIDTH,
   } from "@reintersect/tiptap/isomorphic";
-  import { attachmentThumbUrl } from "#svelte/nodes/image/pictureSources.ts";
-  import { getVideoThumbnailUrl } from "#svelte/nodes/utils.ts";
+  import { useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
 
   interface Props {
     id: string;
@@ -34,11 +33,11 @@
   const POSTER_SPACING_CLASS =
     "my-[var(--tiptap-paragraph-gap)] [[data-node-view-wrapper]:first-child>&]:mt-0";
 
+  const adapter = useVideoAdapter();
+
   const ratio = $derived(parseAspectRatio(aspectRatio));
   const duration = $derived(durationMs === null ? null : formatVideoTimestamp(durationMs));
-  const posters = $derived(
-    posterSources ?? [attachmentThumbUrl({ fileUploadId: id }), getVideoThumbnailUrl(id)],
-  );
+  const posters = $derived(posterSources ?? adapter?.posterSources(id) ?? []);
 
   let failed = $state<{ id: string; count: number }>();
 

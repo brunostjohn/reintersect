@@ -1,0 +1,110 @@
+import type { ComponentProps } from "svelte";
+import { m } from "@reintersect/copy/messages";
+import { cleanup, render } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import ExternalCollapsiblePlayground from "./ExternalCollapsiblePlayground.svelte";
+
+const connectFlag = vi.hoisted(() => ({ flagValue: true }));
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
+vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+vi.mock("$lib/components/connect/useConnectFlag.svelte", () => ({
+  useConnectFlag: () => connectFlag,
+}));
+
+const renderSection = async (props: ComponentProps<typeof ExternalCollapsiblePlayground>) => {
+  const view = render(ExternalCollapsiblePlayground, props);
+  await tick();
+
+  return view;
+};
+
+const createRow = () => ({ name: m.connect_sidebar_create_external_title() });
+
+beforeEach(() => {
+  connectFlag.flagValue = true;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class IntersectionObserverStub {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test("lists every external circle with a quiet marker for its connection state", async () => {
+  const view = await renderSection({ state: "mixed", admin: true });
+
+  expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain("Vendor: Rocicorp");
+  expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain(
+    m.connect_sidebar_connected_circle(),
+  );
+  expect(view.getByRole("link", { name: /Hooli/ }).textContent).toContain(
+    m.connect_sidebar_paused(),
+  );
+  expect(view.getByRole("link", { name: /Northwind/ }).textContent).toContain(
+    m.connect_sidebar_disconnected(),
+  );
+  expect(view.getByRole("link", { name: /Launch partners/ }).textContent).toContain(
+    m.connect_sidebar_not_connected(),
+  );
+  expect(view.getByRole("link", { name: /Initech audit/ }).textContent).toContain(
+    m.connect_sidebar_not_connected(),
+  );
+  expect(view.getByRole("link", { name: /Globex pilot/ }).textContent).toContain(
+    m.connect_sidebar_ended(),
+  );
+  expect(view.getByRole("button", createRow())).toBeTruthy();
+});
+
+test("keeps the section with only the create row before the first external circle", async () => {
+  const view = await renderSection({ state: "empty", admin: true });
+
+  expect(view.getByRole("button", { name: m.connect_sidebar_section_external() })).toBeTruthy();
+  expect(view.queryAllByRole("link")).toHaveLength(0);
+  expect(view.getByRole("button", createRow())).toBeTruthy();
+});
+
+test("hides the create row while the connect flag is off", async () => {
+  connectFlag.flagValue = false;
+  const view = await renderSection({ state: "populated", admin: true });
+
+  expect(view.getByRole("link", { name: /Acme/ })).toBeTruthy();
+  expect(view.queryByRole("button", createRow())).toBeNull();
+});
+
+test("hides the create row from members who cannot create circles", async () => {
+  const view = await renderSection({ state: "populated", admin: false });
+
+  expect(view.getByRole("link", { name: /Acme/ })).toBeTruthy();
+  expect(view.queryByRole("button", createRow())).toBeNull();
+});
+
+test.each([
+  { state: "empty", admin: false, flag: true },
+  { state: "loading", admin: false, flag: true },
+  { state: "empty", admin: true, flag: false },
+] as const)(
+  "renders no section for $state (admin=$admin, flag=$flag)",
+  async ({ flag, ...props }) => {
+    connectFlag.flagValue = flag;
+    const view = await renderSection(props);
+
+    expect(view.queryByRole("button", { name: m.connect_sidebar_section_external() })).toBeNull();
+  },
+);

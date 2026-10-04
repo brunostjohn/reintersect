@@ -7,7 +7,7 @@ import {
   SlackRateLimitedError,
 } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
-import { S3TestLayer } from "@reintersect/effect/test";
+import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
@@ -89,6 +89,7 @@ const slackLayer = ({
         );
 
       return Slack.make({
+        ...makeSlackStub(),
         authorizeUrl: () => "",
         exchangeCode: unexpected,
         revokeToken: unexpected,

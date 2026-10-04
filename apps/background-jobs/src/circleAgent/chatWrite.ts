@@ -160,7 +160,12 @@ const createChat = Effect.fn("circleAgent.createChat")(function* ({
       },
       ctx: member,
     })
-    .pipe(Effect.catchTag("NoSuchElementException", () => Effect.fail(lost)));
+    .pipe(
+      Effect.catchTags({
+        NoSuchElementException: () => Effect.fail(lost),
+        ConnectCircleReadOnlyError: () => Effect.fail(lost),
+      }),
+    );
   yield* skipSeededConversationEvents({
     conversationId: turn.chatConversationId,
     throughEventId: answerEventId,

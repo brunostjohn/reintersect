@@ -58,15 +58,15 @@
     aria-label={m.settings_circle_skeleton_overview_label()}
     aria-busy="true"
   >
-    <header class="mb-8 flex items-start justify-between gap-4">
-      <div class="min-w-0 space-y-1">
-        <div class="flex min-w-0 items-center gap-2.5">
-          {@render textLine("shrink-0 text-[22px] leading-none", "size-5 rounded-md")}
-          {@render textLine("min-w-0 text-xl", "h-5 w-36 max-w-[45vw]")}
+    <header class="mb-8 flex items-center justify-between gap-4">
+      <div class="flex min-w-0 items-center gap-3">
+        <Skeleton class="size-10 shrink-0 rounded-lg" />
+        <div class="min-w-0">
+          {@render textLine("text-xl", "h-5 w-36 max-w-[45vw]")}
+          {@render textLine("text-[13px] sm:text-[13.5px]", "h-3 w-48 max-w-[60vw]")}
         </div>
-        {@render textLine("text-[13px] sm:text-[13.5px]", "h-3 w-48 max-w-[60vw]")}
       </div>
-      <Skeleton class="mt-1 h-4 w-20 shrink-0" />
+      <Skeleton class="h-4 w-20 shrink-0" />
     </header>
 
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">

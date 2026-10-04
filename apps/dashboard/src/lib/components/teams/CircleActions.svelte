@@ -16,6 +16,7 @@
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { goto, preloadCode } from "$app/navigation";
   import { page } from "$app/state";
+  import AddConnectionMenuItem from "$lib/components/connect/AddConnectionMenuItem.svelte";
   import { FavouriteMenuItems } from "$lib/components/favourites";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import { openAddBookmarkDialog, openNewFolderDialog } from "$lib/components/teams/bookmarks";
@@ -39,6 +40,7 @@
     slug: string;
     showBookmarkActions?: boolean;
     onLeaveRequest: () => void;
+    onConnectRequest?: (connectionId: string | undefined) => void;
   }
 
   const {
@@ -48,6 +50,7 @@
     slug,
     showBookmarkActions = false,
     onLeaveRequest,
+    onConnectRequest,
   }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
@@ -107,6 +110,10 @@
   </div>
 {/if}
 
+{#if onConnectRequest && canEdit && thisCircleQuery.current?.external}
+  <AddConnectionMenuItem teamId={thisCircleQuery.current.id} onSelect={onConnectRequest} />
+{/if}
+
 {#if showBookmarkActions && canEdit && thisCircleQuery.current}
   {@const teamId = thisCircleQuery.current.id}
   <DropdownContextMenu.Item
@@ -132,7 +139,7 @@
     }}
     >
       <Settings class="mr-2 size-4" />
-      <span>{canEdit ? m.circles_actions_edit_circle() : m.circles_actions_circle_settings()}</span>
+      <span>{m.circles_actions_circle_settings()}</span>
     </DropdownContextMenu.Item>
 
     <DropdownContextMenu.Item

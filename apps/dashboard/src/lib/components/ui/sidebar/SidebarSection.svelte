@@ -5,8 +5,8 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { Collapsible, cn, mergeProps, Sidebar } from "@reintersect/ui";
+  import StaggeredShow from "@reintersect/ui/components/StaggeredShow";
   import { analytics } from "$lib/analytics";
-  import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import { useSidebarSections } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
 

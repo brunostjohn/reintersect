@@ -4,8 +4,8 @@
   import type { Snippet } from "svelte";
   import type { EmbedMenu, SocialEmbedTarget } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { embedPlayerUrl } from "@reintersect/effect/schema/embeds";
-  import { cn } from "@reintersect/ui";
+  import { EMBED_PROVIDER_NAMES, embedPlayerUrl } from "@reintersect/effect/schema/embeds";
+  import { cn } from "@reintersect/ui/utils";
   import ReferenceBlockFrame from "#svelte/nodes/referenceBlock/ReferenceBlockFrame.svelte";
   import EmbedEditorHeader from "./EmbedEditorHeader.svelte";
   import EmbedFallback from "./EmbedFallback.svelte";
@@ -14,7 +14,6 @@
   import { embedStartHeight, rememberEmbedHeight } from "./embedHeights";
   import { embedFollowsAppTheme, SOCIAL_MEASURE_TIMEOUT_MS } from "./frame";
   import { documentTheme, nearViewport } from "./observers";
-  import { EMBED_PROVIDER_NAMES } from "./providers";
 
   interface Props {
     target: SocialEmbedTarget;

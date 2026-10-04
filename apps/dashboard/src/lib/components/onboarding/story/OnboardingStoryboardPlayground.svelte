@@ -6,11 +6,19 @@
     readonly scenario: OnboardingScenario;
     readonly screen: OnboardingScreen;
     readonly label: string;
+    readonly connectInvite?: boolean;
   }
 
   const FRAMES: ReadonlyArray<Frame> = [
     { scenario: "founder", screen: "you", label: "1. You" },
     { scenario: "founder", screen: "workspace", label: "2. Workspace" },
+    { scenario: "founder", screen: "you", label: "Connect invite: you", connectInvite: true },
+    {
+      scenario: "founder",
+      screen: "workspace",
+      label: "Connect invite: workspace",
+      connectInvite: true,
+    },
     { scenario: "founder", screen: "domain", label: "3. Domain" },
     { scenario: "founder", screen: "slack", label: "4. Slack" },
     { scenario: "founder", screen: "team", label: "5. People" },
@@ -27,6 +35,7 @@
       scenario={frame.scenario}
       screen={frame.screen}
       label={frame.label}
+      connectInvite={frame.connectInvite}
     />
   {/each}
 </div>

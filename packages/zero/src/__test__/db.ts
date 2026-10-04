@@ -1,6 +1,7 @@
 import type { AnalyticsService, PosthogService } from "@reintersect/effect/services";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
+import { DB_OBJECT_GROUPS, renderAll } from "@reintersect/database/dbObjects";
 import { drizzlePglite } from "@reintersect/database/drizzle/pglite";
 import { schema } from "@reintersect/database/zero";
 import { AnalyticsTestLayer, type PosthogTest } from "@reintersect/effect/test";
@@ -49,7 +50,8 @@ export const createTestPgliteLayer = (seed: boolean) =>
 
       yield* Effect.if(seed, {
         onTrue: () => Effect.promise(() => pglite.waitReady),
-        onFalse: () => Effect.promise(() => pglite.exec(getSchemaSql())),
+        onFalse: () =>
+          Effect.promise(() => pglite.exec(`${getSchemaSql()}\n\n${renderAll(DB_OBJECT_GROUPS)}`)),
       });
 
       yield* Effect.addFinalizer(() => Effect.promise(() => pglite.close()));

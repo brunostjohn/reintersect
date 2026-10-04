@@ -1,0 +1,10 @@
+{
+  "connect_import_banner_title": "Reconnect with the other Slack workspace",
+  "connect_import_banner_body": "Send an invite link to the other Slack workspace to reconnect. Their replies land in this circle.",
+  "connect_import_banner_copy": "Copy invite link",
+  "connect_import_banner_creating": "Creating link…",
+  "connect_import_banner_copied": "Link copied",
+  "connect_import_banner_copy_failed": "Couldn't copy an invite link. Try again.",
+  "connect_import_banner_dismiss": "Dismiss",
+  "connect_import_partner_invite_message": "Hi everyone, {workspace} is moving from Slack to Reintersect. To keep talking in this channel, add Reintersect Connect. You can stay in Slack, and your messages still reach us. Set it up here: {link}"
+}

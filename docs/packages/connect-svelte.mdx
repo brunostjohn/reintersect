@@ -1,0 +1,613 @@
+---
+title: "connect-svelte package"
+description: "Reintersect Connect's read-only viewer (circle index and conversation behind a bearer link), its HTTP query option factories, and the presentational Connect pieces the dashboard and the share app both render."
+---
+
+`packages/connect-svelte` (`@reintersect/connect-svelte`) owns the Connect read-only viewer: the
+circle index and the conversation page a read-only link opens, the TanStack query option factories
+that read the session-free `ConnectView` API, and the content adapters that feed the viewer's
+Tiptap node views from the `resources` the backend sends. It also owns the presentational Connect
+and identity pieces the viewer shares with the dashboard (the peer logo, the connection chip, the
+circle header identity, the author chips and avatars, the text reaction marker), and the invite
+join page both apps render (see [Join](#join)).
+
+- `apps/shared` serves the viewer at `/connect/<connectionId>/<key>` and
+  `/connect/<connectionId>/<key>/c/<postId>` (see [Share app](/apps/shared)).
+- The dashboard keeps only the conversion start page (`/connect/<connectionId>/<key>/start`,
+  `ConversionStart`), which hands off to Better Auth sign-in, and imports the shared pieces below
+  from their leaves.
+- `apps/shared` serves the invite landing at `/connect/join/<token>`; the dashboard's
+  `/connect/join/<token>/reintersect` and channel picker render the same join components.
+
+The package is consumed as source and never imports `$lib`, `$app`, Sentry, Zero or anything
+else app-specific. What the viewer needs from its host arrives as props: `ViewerShell` takes
+`backendUrl` (the browser-facing backend URL the page's queries call, which every backend-relative
+URL in a response resolves against), `navigate` (client navigation, `goto` in a SvelteKit app) and
+`onError` (error reporting for the
+render boundaries), and provides the contexts the node views need (`setIsPhoneContext` and a
+`Tooltip.Provider`) itself; `ViewerConversation` takes
+`videoMoment` and `onVideoMomentSeek` for `?video=&t=` links; every CTA href is a prop. Internal
+imports use the `#*` subpath (`"#*": "./src/*"`, extension written in the specifier) in the leaves
+and one-segment `./` imports between siblings. One subpath resolves by condition:
+`#ViewerReactionTint.svelte` is `ViewerReactionTint.svelte` under the `browser` condition and
+`ViewerReactionTintStatic.svelte` everywhere else, so the server render paints reaction tints from
+the full emoji colour map while the browser bundle never contains it (see Viewer).
+
+## Leaf entry points
+
+There is no root barrel. Every entry point is a leaf, so a page evaluates only what it renders:
+
+| Export | Source | Contents |
+| --- | --- | --- |
+| `./components/<Name>` | `src/leaves/<Name>.ts` | One component as its default export: `ViewerShell`, `ViewerIndex`, `ViewerConversation`, `ViewerInvalid`, `ViewerError`, `ViewerStoryFrame`, `AppChip`, `ExternalAuthorSubtitle`, `ExternalPersonAvatar`, `SlackGlyph`, `MobileCircleDescription`, `CircleHeaderIdentity`, `ConnectPeerLogo`, `JoinPage`, `JoinActions`, `JoinInvalid` |
+| `./queries` | `src/viewerQueries.ts` | `viewerCircleQuery`, `viewerConversationsQuery`, `viewerConversationQuery`, `viewerRepliesQuery`, `viewerCallRecapQuery`, `viewerIndexPaging`, `viewerReplyPaging` |
+| `./opened` | `src/viewerOpened.ts` | `recordViewerOpen` and `RecordViewerOpenOptions` (see [Page views](#page-views)) |
+| `./failure` | `src/viewerFailure.ts` | `ViewerRequestError`, `ViewerTimeoutError` and `viewerQueryFailure` |
+| `./content` | `src/viewerContentStore.svelte.ts` | `provideViewerContent`, `useViewerContent`, `queryResources`, `ViewerContentStore` |
+| `./history` | `src/viewerHistory.ts` | `readViewerAnchor`, `writeViewerAnchor` |
+| `./identity` | `src/viewerIdentity.ts` | `isArchived`, `hasSlackPeer`, `viewerConnection`, `viewerIndexTitle` |
+| `./types` | `src/types.ts` | The `View*` wire types, `ViewerLink`, `ViewerEndpoint`, page params, `ViewerQueryFailure`, `ViewerResourceSource` |
+| `./fixtures` | `src/viewerStoryFixtures.ts` | Story and test fixtures (circles, conversations, replies, events), `storyReaction` (a reaction with its first names) and `storyNavigate` |
+| `./connectIdentity` | `src/connectIdentity.ts` | `connectIdentity`, `withoutReadOnlyCopies`, `ConnectPeerIdentity`, `ConnectPeerState`, `OwnConnectPeer` |
+| `./metaChip` | `src/metaChip.ts` | `META_CHIP_CLASS`, `QUALIFIER_CHIP_CLASS`, `META_CHIP_SIZE_CLASS` (`inline`, `row`), `MetaChipSize`, `META_CHIP_ICON_CLASS`, `META_CHIP_LABEL_CLASS` |
+| `./externalAuthor` | `src/externalAuthor.ts` | `externalAuthorSubtitle` (`{workspace} · Slack`, or the workspace alone for a Reintersect peer) |
+| `./join` | `src/join/index.ts` | The join module: `joinInviteQuery`, `JoinInviteState`, `beginJoinSlackInstall`, `JoinRequestError`, `joinRequestFailure`; `joinInvalidCopy`, `JOIN_SLACK_TIMED_OUT_COPY`, `JOIN_SLACK_OUTCOME_COPY`, `parseSlackOutcome`, `joinFailureCopy`, `joinRequestFailureLine`; `joinHeadline`, `joinCircleLabel`, `inviteSentenceParts`, `splitLeadWord` and the slot characters; `resolveInviterAvatar`; `JOIN_FROM_PARAM`, `JOIN_FROM_LANDING`, `arrivedFromJoinLanding`, `withoutJoinLandingArrival`; the `Join*` types |
+
+Inside the package, files reach other workspace packages only through leaves:
+`@reintersect/ui/components/*` (including `PostPreviewSkeleton`), `@reintersect/facehash`,
+`@reintersect/ui/utils`, `./isMobile`, `./useTimestamp`, `./useEmojiColour` and `./customEmojiImage`
+(and `./emojiColourMaps.json`, only from the server-side tint);
+`@reintersect/tiptap-svelte/components/MaybeStaticContent`, `/components/DecisionMentionCard`,
+`/components/TextReactionMarker`, `/adapters`, `/readOnlyConfigs`, `/anchorHighlights`,
+`/textReactionMarkers`, `/imageColumns` and `/customEmojiAdapter`;
+`@reintersect/effect/schema/connectView`, `/schema/connect`, `/schema/permalinkUrls`,
+`/schema/reactionKey`, `/schema/videoMoments`, `/schema/connectorResourceProjection`,
+`/schema/externalReferences` (types), `/links`, `/imageVariants` and `/clientUtils`;
+`@reintersect/virtual-svelte`; `@reintersect/copy/messages`;
+and `@lucide/svelte/icons/*`. `textDocument` comes from the `@reintersect/tiptap/isomorphic/contentBuilders`
+leaf; `@reintersect/tiptap/isomorphic` is imported for `AGENT_BLOCK` and its types, which loads
+that barrel and the Tiptap starter kit. No leaf's graph
+reaches Zero, the database, the editor or the `@reintersect/ui`, `@reintersect/tiptap-svelte` and
+`@reintersect/effect/schema` barrels; the node views behind `MaybeStaticContent` still import
+`@sentry/svelte` and `$app/navigation` (see [tiptap-svelte](/packages/tiptap-svelte)).
+
+## Data layer
+
+Each factory takes the backend origin and a `fetch` and returns TanStack options, so the same
+options serve a SvelteKit universal load (`queryClient.prefetchQuery` or `prefetchInfiniteQuery`
+with the load's `fetch`, so the response replays on hydration) and a component (`createQuery` or
+`createInfiniteQuery` with the global `fetch`):
+
+```ts
+viewerCircleQuery({ backendUrl, fetch, connectionId, key });
+viewerConversationsQuery({ backendUrl, fetch, connectionId, key, around }); // around: string | null
+viewerConversationQuery({ backendUrl, fetch, connectionId, key, postId });
+viewerRepliesQuery({ backendUrl, fetch, connectionId, key, postId, around });
+viewerCallRecapQuery({ backendUrl, fetch, connectionId, key, postId, callId });
+```
+
+- The single-query factories (and `joinInviteQuery`) return plain option objects checked with
+  `satisfies CreateQueryOptions<T>` rather than TanStack's `queryOptions`: the workspace pins
+  `@tanstack/query-core` below the version `@tanstack/svelte-query` 6 types against, so
+  `queryOptions` resolves to `any` and `createQuery` would infer `unknown` data. Their query keys
+  carry no data tag, so `queryClient.getQueryData` needs the data type as a type argument.
+- Requests go through Effect `HttpClient` (`FetchHttpClient.layer` with `FetchHttpClient.Fetch`
+  set to the given `fetch`) in `viewerRequest.ts`. The URL is
+  `<backendUrl>/connect/view/<connectionId>/<key>/<path>` with every segment encoded, joined by
+  `resolveBackendUrl`. The client records no span and sends no trace headers, because the URL
+  carries the bearer key.
+- Responses carry URLs on the backend's own routes (the keyed asset and avatar routes, toolkit
+  logos) as backend-relative paths, and third-party URLs (the signed banner, Apollo CDN emoji and
+  workspace logos, Slack avatars, reference links) as absolute ones. `resolveBackendUrl(backendUrl,
+  url)` (`backendUrl.ts`) passes an absolute URL through and joins a relative one onto
+  `backendUrl`, keeping its path prefix (the share app's `/__api` proxy in a stack) and the query,
+  with exactly one slash between; `resolveNullableBackendUrl` keeps a missing URL missing. Every
+  place the viewer turns a response URL into an `src`, `href` or fetch URL goes through it: the
+  media adapter's variant, inline (and so file text preview) and download URLs, video posters,
+  person, post-author and quote avatars (`viewerNodeData.ts`), `ViewerAvatar`, decision owners in
+  `ViewerEventRow`, and the circle banner.
+- A 200 body is decoded with the matching `ConnectView*Schema` and encoded back, so the cache holds
+  the wire shape (`Schema.Schema.Encoded`) the components read. A body that does not match the
+  schema is a defect.
+- Any other status fails with `ViewerRequestError { status, reason }`, where `reason` is the
+  tagged error body's `_tag` or `null`. `viewerQueryFailure` maps a 404 `ConnectLinkInvalidError`
+  to `invalid`, a 404 `NotFoundError` to `missing` and everything else (other statuses, network
+  errors, timeouts, defects) to `failed`. Queries retry `failed` twice, except a timeout.
+- `runViewerRequest` gives each query function 8 seconds (the recap chrome's budget), including the
+  head-window fallback below, then fails with `ViewerTimeoutError { timeoutMs }`, so a backend that
+  hangs cannot hold a server render until the platform kills it.
+- Query keys are unchanged from the dashboard era: `["connect-view", connectionId, key, "circle"]`,
+  `[..., "conversations"]` (no `around`, so a restored index reuses cached pages),
+  `[..., "conversation", postId]`, `[..., "conversation", postId, "replies", around]` and, for a
+  call's summary page, `[..., "conversation", postId, "call", callId]`.
+- The index asks for 25 conversations a page, newest activity first: `viewerIndexPaging` follows
+  `olderCursor` for the next page and `newerCursor` for the previous one. Replies come 50 rows a
+  page in `sortPath` order: `viewerReplyPaging` follows `nextCursor` and `previousCursor`. A 404
+  `ConnectViewItemNotFoundError` for an `around` request falls back to the first window.
+- Every query is fresh for a minute (`staleTime`), so a hydrated page never refetches on mount,
+  and none refetches when the window regains focus (`refetchOnWindowFocus: false`): the per-link
+  rate limit is shared by every reader of the link. The only polling is an 11-hour
+  `refetchInterval` on a list or conversation whose loaded response carries signed video tokens;
+  TanStack never runs it on the server.
+
+### Page views
+
+The read endpoints never record a view, because server renders, Open Graph images, link unfurlers
+and bots all read them. The page records one instead: `recordViewerOpen({ backendUrl, fetch, link,
+kind, postId, callId })` sends `POST /connect/view/<connectionId>/<key>/opened` with
+`{ kind: "circle" }`, `{ kind: "conversation", postId }` or `{ kind: "call", postId, callId }`
+(`ViewOpened`, the encoded `ConnectViewOpenedSchema`), and
+the backend answers 204 and captures
+`connect_view_opened`. It goes through the same `HttpClient` path as the reads (`viewerUrl`, no
+span, no trace headers) and is fire and forget: it is never retried, and a failed request or a
+refused status is logged at debug and swallowed, so the promise always resolves. The share app's
+viewer routes call it from an `$effect`, which only runs in the browser after hydration, once per
+page view (a client navigation to another conversation is another view). The share app's
+`ConnectViewerFrame` sets `data-sveltekit-preload-data="tap"`, so hovering a card no longer runs
+the next page's load and its reads.
+
+## Viewer
+
+The viewer mirrors the real circle and conversation pages, because it is the first Reintersect
+screen most of its readers see. `ViewerShell` lays out both surfaces and calls
+`provideViewerContent`. Every page opens with a masthead (`data-testid="connect-viewer-masthead"`):
+one status strip and then the page header, siblings in the same full-width column 16px apart, so
+the strip's edges always match the cover on the circle page and the breadcrumb on a conversation.
+While the connection is live the strip is `ViewerConversionBanner`, and once the connection is
+disconnected or revoked it is `ViewerDisconnectedBanner` instead (no conversion offer on an
+archive). Neither renders before the circle has loaded. On the circle page the strip is followed by
+`ViewerCircleHeader` (the cover through `ViewerBanner`, with the same seeded fallback as the
+dashboard's `CircleBanner`; `CircleHeaderIdentity` with the connection chip that
+`viewerConnection` builds; the description; `ViewerMembers` and the conversation and decision
+counts). On a conversation it is followed by `ViewerBreadcrumb` (the host workspace tile and name
+and the conversation title); when the circle fails to load (`circleFailed`) the workspace becomes
+an "All conversations" link home instead of a skeleton that never resolves.
+`ViewerHeaderSkeleton` covers loading.
+
+`ViewerConversionBanner` is the viewer's only conversion surface and its one violet action. Its job
+is to bring the reader's team to Reintersect, with the host workspace as the proof, so it never
+mentions the reader's current chat tool. It is a quiet `rounded-lg` zinc strip
+(`border-border bg-muted/30`, the radius of the cover under it) with no icon, and its copy echoes
+the landing page: the headline is the landing hero line, "Get back to building." (14px semibold),
+and one 13px muted sentence carries the story,
+`Like {workspace}, your team can turn conversations into decisions {nounPlural} act on.` The reader
+has no agent noun preference, so the default plural is passed in. "Free for 30 days" (12px muted)
+sits beside the violet "Bring your team" link to `startHref` (the dashboard's conversion start
+page). The link is the house banner button (`size="sm"`, 36px, with a 4px overlay that makes a
+44px tap target), its accessible name is "Bring your team to Reintersect" and the free line is its
+`aria-describedby`. The strip is its own container (`@container`), so the layout follows its
+width, not the viewport: below a 36rem container the headline and the sentence stack, and the
+link sits under them on the same left edge with "Free for 30 days" right beside it, the way the
+dashboard's Connect banners place their actions (120px on a 375px phone, where the sentence takes
+two lines); from 36rem the free line and the link move to the right of the text, centred on it
+(about 64px on desktop when the sentence fits one line, as it does for short workspace names).
+The strip is in flow, not sticky, and not dismissible: it scrolls away with the page instead of
+covering the reading column, and it renders identically on the server and the client. On a
+conversation the "Reply in Slack" line lives in `ViewerComposerSlot` where the composer would be.
+
+`ViewerIndex` is a virtual list of `ViewerPostCard`s, the feed card with the author row, title, a
+preview clipped at 150 px (or the decision), the top participants, the reply count and
+`ViewerReactions`, with `@reintersect/ui`'s `PostPreviewSkeleton` cards while the first page loads
+and an empty state for a circle with no shared conversations. The card is not wrapped in a link: the title's `<a>`
+stretches over the card with an `::after` overlay, so the whole card stays clickable while the
+preview's own links, mentions and reference chips sit outside any anchor (an anchor inside an
+anchor makes the HTML parser split the card, and hydration then fails). The preview is `inert`,
+so the title is the card's one tab stop, and the card's focus ring follows the title link. The
+preview's static HTML is memoised under the conversation id and its `editedAt ?? createdAt` (the
+summary carries `editedAt`), so an edited post never shows a stale preview. `ViewerConversation` renders the post
+(`ViewerPostAuthor`, the title, `ViewerDecision`, the body through `ViewerContent`,
+`ViewerSlackLines`, `ViewerReactions`) and then the activity section: the reply list, followed by
+`ViewerComposerSlot` where the composer would be, which tells a Slack reader to reply in Slack and
+anyone else that their workspace's replies show up there. The slot appears once the reply list has
+reached its last row (or the conversation has no replies) and never on an archived circle.
+`ViewerAvatar` draws people round (`FacehashAvatar`, or `ExternalPersonAvatar` for an external
+author; see [Faces](#faces)). `ViewerReactions` lists a post's or reply's whole-item reactions
+and `ViewerReactionChip` draws each one the way the dashboard's `ReactionChip` draws a reaction you
+made: the glass chip with the emoji's tint and its coloured outline. Read-only, it never toggles;
+on a conversation it is a button whose hover and focus tooltip lists `names` (people from another
+workspace read "Name · Workspace"), then "and N more" for the people past the 20 names the API
+sends, or "N people" when it sends none. On an index card (`interactive={false}`) it is a plain
+`role="img"` chip under the card's link, so the title stays the card's one tab stop. The tint comes
+from `ViewerReactionTint`, which the `#ViewerReactionTint.svelte` condition swaps per bundle:
+`ViewerReactionTintStatic` (server) reads the full colour map from
+`@reintersect/ui/emojiColourMaps.json` (`reactionColourMaps.ts`) and writes `--emoji-edge` and the
+tint's `background` into the HTML; `ViewerReactionTint` (browser) has no style in its template, so
+hydration adopts the server's styles untouched, and its attachments write the same values once
+`useEmojiColour` has lazily loaded the map after mount (a chip mounted later, on a new page, gets
+them as soon as the map is in). Hydration never waits on the map and the markup never changes. A
+custom emoji uses its record's `colourMap` on both sides, which the viewer's records do not carry,
+so it keeps the neutral outline. `ViewerError`,
+`ViewerInvalid` and `ViewerConversationSkeleton` cover a failed load, a bad link and a loading
+conversation. The package does not own `<title>`: routes build it, for the index with
+`viewerIndexTitle(circle)` and for a conversation from its title.
+
+### Lists
+
+The circle index and a conversation's replies are both bidirectional virtual lists in
+`ViewerVirtualList.svelte`, generic over its row type. It drives `RunesVirtualizer` from
+`@reintersect/virtual-svelte` directly over a TanStack infinite query that pages both ways.
+`conversationRun` and `replyRun` flatten the pages, drop repeated ids, and mark an edge proven when
+the first page has no newer (or previous) cursor or the last page has no older (or next) one. The
+list measures rows with `measureRow`, fetches an unproven edge once it is within 1.5 viewports,
+reserves 64 px there for a spinner (after 150 ms) or a Try again button when that page failed,
+keeps visible rows still when a page lands above them through `withPrependAnchor`, and turns the
+scroller's native `overflow-anchor` off while mounted. The host must render the viewer inside an
+overflow scroller (`overflow-y: auto` or `scroll`); without one the list stays in normal flow and
+never pages.
+
+The list starts every mount in normal flow and hands over to the virtualizer after mount, so a
+server render and the hydration frame print the same markup and virtual-svelte stays unmodified:
+
+1. One keyed `{#each}` renders the loaded rows as ordinary block wrappers (`flow-root`, so a row's
+   margins never collapse through its wrapper), with the 64 px edge regions in flow at an unproven
+   edge. No virtualizer instance exists yet. `flowWindow` caps the flow run at 100 rows around the
+   entry target (a page is at most 100 rows, so the server always renders the whole prefetched
+   page); a long cached run on a client mount keeps the rows outside that window as spacers of
+   `estimateSize` each.
+2. In the first animation frame after mount, once the scroll element exists, `handOver` flushes
+   pending updates (the hydration flag has already switched dates to local time), measures each
+   wrapper's `getBoundingClientRect()` against the list (`flowMeasurements`) and the list's offset
+   in the scroller (`scrollMarginOf`), then in one `flushSync` seeds `RunesVirtualizer` with
+   `initialMeasurementsCache` (real key, index, start, size, end and lane per row) and
+   `initialOffset` set to the scroller's `scrollTop`.
+3. As soon as the new instance has its scroll element, the same keyed `{#each}` switches from the
+   flow run to `virtualizer.items`: the wrappers that stay in range keep their DOM nodes (images and
+   video posters never reload), gain `absolute inset-x-0` and a `top` equal to their measured flow
+   position, and the list takes `height: totalSize`. Rows outside the range unmount. All of it
+   commits before the next paint, so nothing moves.
+4. The virtualizer measures with `measureBorderBox` (unrounded `borderBoxSize`, falling back to the
+   seeded size), so the seeded fractional heights stay exact and the first ResizeObserver pass
+   moves nothing.
+
+Paging, edge regions, prepend anchoring, history capture and landing run only after the handover;
+none of them touch the flow layout.
+
+### Reply rows
+
+Every reply and subreply is its own row (`depth` 0 or 1 with its `rootReplyId`), and the
+conversation events the viewer may show (`postResolved`, `postDecisionUpdated`, `postMentioned`)
+are rows in the same order. `ViewerReplyRow` draws one thread card across rows: `replyBlockEdges`
+rounds the top on a top-level reply or a change of thread and the bottom where the next row belongs
+to another thread or the list has proven its end, with a separator between replies of one thread. A
+neighbour on a page that has not loaded keeps the card open, so a thread split across pages grows no
+false corners. `ViewerReply` renders the author, body, Slack lines and reactions under the same
+`reply-<id>` and `reply-<parent>-subreply-<id>` ids the conversation page uses. `ViewerEventRow`
+renders the actor (or the former-member wording), "resolved the conversation", "updated the
+decision", "mentioned in" with a link to the mentioning conversation's viewer path, or a call event
+through `ViewerCallEvent` (see [Calls](#calls)), then the
+same "· 3d ago" label the conversation page uses, and `eventLinks` joins consecutive events with a
+connector line. A decision event whose decision is in `resources.decisions` previews it on hover in
+a `DecisionMentionCard` (on a phone it is a plain button), and either one scrolls to the
+conversation's decision. Every row renders inside a `<svelte:boundary>` that passes the error to the
+shell's `onError` and leaves "Couldn't show this reply." in its place; an index card falls back to a
+link with the title, and the conversation body to "Couldn't show this conversation." with a retry.
+
+### Permalinks and restore
+
+Every row wrapper carries a stable `id`: `post-<id>` on the circle index (`conversationRowId`),
+`reply-<id>` for a reply or subreply and `event-<id>` for a conversation event (`replyRowId`), and
+`scroll-margin-top: var(--connect-viewer-scroll-margin, 1.5rem)`, so a host with sticky chrome sets
+that variable and a `#reply-<id>` fragment lands natively before any script runs. Reply permalinks
+are `?reply=<id>#reply-<id>` (`connectReplyPath`): the route reads the server-visible `reply`
+parameter, prefetches `viewerRepliesQuery` `around` it, and passes `{ kind: "reply", replyId }` as
+`target`, so the server HTML already holds the row the fragment names. The only hash the route
+reads is `#decision` (`viewerConversationTarget` in the share app); a bare `#reply-<id>` without
+the `reply` parameter opens the first window like no hash at all. The decision target only drives
+a scroll after mount, so it never changes the hydration frame.
+
+A centred permalink's row is highlighted from the first byte: the list seeds `ViewerLanding` with
+the target's key (`initialLandedKey`), so the server HTML and the hydration frame already carry
+`data-permalink-target` on that row wrapper, and `viewerPermalinkRing.css` (imported by
+`ViewerVirtualList`) draws the dashboard's treatment on the row's `data-permalink-ring` card: the
+brand-purple inset ring that pulses for five seconds, held steady under reduced motion. After the
+handover the list arrives at the target once (`ViewerLanding.arrive`): when the row already
+overlaps the viewport, because the browser landed the fragment or the reader is already there, it
+stays marked with no scroll and no veil; otherwise the mark drops while the landing below runs
+behind its veil and returns when the row lands, so the pulse plays where the reader can see it. When no loaded page names the reply as its `anchorId`
+the page says the reply was not found. On the circle index, `viewerHistory.ts` keeps the top
+visible conversation and its pixel offset (`{ id, offset }`) in the current history entry through
+the Navigation API (`navigation.updateCurrentEntry`, under `connect-viewer:<connectionId>`),
+captured 150 ms after scrolling stops, on pointer or key input in the list, and on `pagehide`.
+Coming back, `readViewerAnchor` gives the route the `around` id and `restore` target, and the list
+lands the row at the saved offset. Without the Navigation API nothing is stored and the index opens
+at the top. `ViewerLanding` (`viewerLanding.svelte.ts`) performs both landings: it hides the list
+behind a veil (a skeleton after 120 ms), re-scrolls each frame through `recordedScrollTo` until the
+target holds still for three frames or 90 frames pass, and gives up on wheel, touch, pointer or key
+input. A page with no target and no URL hash scrolls its scroller to the top on arrival
+(`scrollPageToTop`), so a client navigation from a scrolled index starts at the top while a
+`#decision` the browser already landed stays put.
+
+### Documents and adapters
+
+Bodies, index previews, replies and decision documents render through the real
+`MaybeStaticContent` and node views. The backend sanitizes each document with
+`sanitizeViewerDocument` (see [Tiptap: Shared documents](/packages/tiptap#shared-documents)).
+`viewerDocument` keeps only crash safety on the client: content that is not an object renders as an
+empty document, agent blocks are dropped, and an image, file or video whose id is not among the
+row's `fileIds` (or, for an index preview, the loaded `resources.files`) is dropped rather than
+drawn broken.
+
+`provideViewerContent({ backendUrl, circle, homeHref, sources, navigate, onError? })` builds the
+`ViewerContentStore`, which exposes `backendUrl` and `resolveUrl(url | null)` for components. Each source wraps one TanStack query through `queryResources`: the
+conversation header, the reply pages and the index pages each contribute their `resources`. The
+store merges every loaded page into one reactive table (`mergeViewerResources`: later pages win,
+for a video the entry whose playback tokens expire last, and `referenceWhy` per message), aggregates the sources' `status` and
+`fetchStatus`, and hands each adapter a TanStack-shaped `lookup` over the merged table, so every
+slot is `fromTanstackQuery(store.lookup(read), { transformData })` typed to the node's own data. A
+key the loaded pages do not carry settles `notFound`. The provider also sets
+`provideContentMutations(() => false)`, `setRichContentInteractive(() => true)` (an index card,
+whose whole surface is a link, sets it back to `false` and renders video posters) and a video
+player registry:
+
+| Adapter | Viewer source (`viewerMediaAdapters.ts`, `viewerDataAdapters.ts`, transforms in `viewerNodeData.ts`) |
+| --- | --- |
+| Media | URL builders over `resources.files[id].url`, resolved against `backendUrl`: variants add `?w=&f=`, downloads `?download=1` through the file and image download mutations; `fileContent` is `"direct"`. No copy-link. |
+| Video | `useAsset` and `usePlayback` from `resources.videos` (no transcript, no moment reactions); a playback refresh refetches the query whose page carries the video; posters from the video's `posterUrl` and the file's `thumbnailUrl`; a moment opens the video quote's or the video's `viewerPath` through the shell's `navigate`, and `ViewerConversation`'s `videoMoment` seeks the player. |
+| Mentions | `person` (name and avatar, no profile link), `post` (title and `viewerPath`, the circle linking home), `circle` (links home); a `hidden` or missing mention settles unavailable; agent chats always settle `notFound`. |
+| Custom emoji | The record store over `resources.customEmoji`, credited to the host workspace; no picker, adder or circle reads. |
+| Citations | `useCitationSource` from `resources.quotes` for posts and replies: author, `viewerPath`, the quoted text as the viewer shows it (`content`) and its `createdAt` and `editedAt`, so a quote shows its real text and notes edits since it was quoted; a hidden quote settles "Source unavailable". `useCallQuoteSource`, `useCallMessageSource` and `useCallSummarySource` read `resources.calls` by the origin call id the backend writes into the quote source, and link transcript, chat and summary quotes to the call's viewer summary (`recapPath`); a call without a shared summary leaves them unlinked. |
+| References | `useConnectorResource` reads a web link's crawled page from `resources.references[externalRef].preview` (a web reference's view key equals its connector `externalRef`, `web:<normalized URL>`) and projects it through `snapshotOfReferenceDetails` into a ready row (`webPageRow` in `viewerReferenceData.ts`), so chips, web cards and embeds show the crawled title, host, description and image exactly as the dashboard does; the image `key` is its keyed backend path and `imageUrls.linkImage` appends `?w=&f=` per rung, resolved against `backendUrl`. There is no favicon builder (the API sends none), so the glyph stays the globe. Every other provider, and a link without a ready crawl, settles `notFound` and shows only what the node's attrs carry. `embedMedia.screenStudio` resolves a share's video and poster from `resources.screenStudio[shareId]`, or `undefined` when the page does not carry it, which leaves the embed on its poster and link. The "Why it matters" line is per message: each `ViewerContent` calls `setReferenceHost` with its own item id as the host key, and the store derives `referenceContexts` from `resources.referenceWhy` (`viewerReferenceContexts` in `viewerReferenceWhy.ts`, ready rows keyed by `referenceContextKey(itemId, externalRef)` for web references), so the same link in a post and a reply shows each message's own line and page quote in place of the description, on the server and after hydration alike. No `ExternalReferenceAdapter` is set: its members resolve, refresh, search and report insertions and plays, which a read-only page without browser analytics never does. |
+
+`ViewerContent` renders a post or reply body and its read-only text reaction markers:
+`useViewerTextReactions` resolves `resources.textReactions[id]` anchors with
+`createAnchorHighlightController`, places markers with
+`@reintersect/tiptap-svelte/textReactionMarkers` and draws its `TextReactionMarker`. A marker's
+click highlights the anchored text and opens `ViewerTextReactionPopover` over it, the dashboard's
+text reaction card read-only: one row per emoji with its `ViewerReactionChip` and who reacted
+("Mara Quinn, Aaron Boodman · Rocicorp and 3 more", `reactionNamesSummary`). A click outside or
+Escape closes it; a click on another marker moves it. `ViewerSlackLines` shows the Slack origin
+line from `resources.slack` ("From #launch in Slack", `connect_viewer_slack_origin`; the item came
+from the live connected channel, so it never borrows the archive's "Imported from" line); reactions from Slack arrive as ordinary reactions with their
+reactors' names. `ViewerReactionChip` draws `custom:<id>` reactions with the custom emoji adapter.
+`ViewerDecision` renders the
+decision's `document` from `resources.decisions` with the `decisions` preset and its owners,
+falling back to the summary text.
+
+Tables and live embeds need no adapter. A table renders through the read-only presets as the
+dashboard renders it. A live embed's node attributes carry its provider page, so the block shows the
+provider's poster (YouTube and Loom thumbnails from their CDNs, the node's title or
+a `YouTube video`-style fallback as its label) and loads the provider's player on play or near the viewport;
+the share app's CSP frames exactly those players (see [Shared app](/apps/shared)). A crawled
+embed shows the crawled title and poster first, like the dashboard. A Screen Studio embed plays
+through the reference adapter's `embedMedia` slot: its poster and video come from the keyed
+`resources.screenStudio[shareId]` routes, and without that record it keeps its poster-less frame
+and the link to the share.
+
+### Calls
+
+Calls in a shared conversation come from `resources.calls`, keyed by the origin call id, and the
+conversation header's `callIds` (see
+[Connect: Calls in the viewer](/architecture/connect#calls-in-the-viewer)). `ViewerConversation`
+renders `ViewerCallsBlock` under the post: a "Calls" heading (`Calls (3)` with more than one) and
+one `ViewerCallCard` per id (`viewerCallsOf` in `viewerCalls.ts`), and nothing when there are none.
+The card is the dashboard's call card in the read-only world:
+
+- Its `id` is `call-<originCallId>` (`connectCallAnchorId`), the anchor the Slack card's "View in
+  full" link lands on.
+- `viewerCallCardState` picks `scheduled`, `live`, `live_empty`, `ended`, `ended_summary`,
+  `cancelled` or `detached` ("No longer shared"). A scheduled card shows its time through
+  `callScheduleLabel` (`viewerCallFormat.ts`): `stableViewerDate`, in UTC, on the server and the
+  hydration frame, then today, tomorrow, a weekday or a date in the reader's clock once
+  `useConnectHydration` flips, on the same node. An ended card shows its length, the people who
+  joined (`callFactsLabel`) and when it ended.
+- `ViewerCallFaces` draws the people present while the call is live and the people who joined
+  under a summary; `ViewerCallRsvp` groups a scheduled call's invite answers as Going, Maybe, Can't
+  and No answer (`callRsvpGroups`).
+- Join links to `joinUrl`, the guest flow, only while the call is scheduled or live and the backend
+  sent one. A ready summary shows `ViewerCallSummary` (headline, overview and recap-svelte's
+  `recapSummaryCounts` line) and "Read the summary", linked to `recapPath`.
+
+`ViewerEventRow` renders `callStarted`, `callEnded` and `callMoved` rows through `ViewerCallEvent`:
+"started a call", "Call ended" (linked to `recapPath` when the summary is shared, followed by the
+call's facts) and `moved the call to {time}` (`callMovedLabel`, UTC until hydration). The citation
+adapter's call slots read the same record (see the table above). `viewerCallFixtures.ts` holds the
+fixtures the stories (`Connect/Viewer/Calls`, `ViewerCallsBlock.stories.svelte`),
+`viewerCalls.test.ts` and the conversation's server and hydration tests share; the server test
+renders every shared call under its anchor.
+
+## Join
+
+The invite join page lives in `src/join/`, because the share app renders the landing and the
+dashboard renders the Reintersect path around the same pieces.
+
+- `JoinPage` draws the invite: the sentence (`joinHeadline` through `InviteSentence`, with the
+  inviter's face round and the host workspace's logo as a rounded square, inline, and the circle
+  named with its emoji first by `joinCircleLabel`), the intro, an
+  optional `notice` line, the Slack and Reintersect columns, then the `actions` snippet it is given
+  with the loaded invite. Without an invite it renders the loading skeleton, or the failed state
+  with Try again (`loadFailed`, `onretry`).
+- `JoinActions` is the landing's action row: "Add to Slack" (a button, `onaddtoslack`,
+  `slackPending` for "Opening Slack…") and "Connect a Reintersect workspace" (a link to
+  `reintersectHref`), each only when the invite's `paths` offer it, and the Slack footnotes. The
+  dashboard passes `ReintersectJoin` as the actions instead.
+- `JoinInvalid` is a closed, unknown or timed-out invite: a title, a body that names the inviter
+  and the workspace inline when `parties` are given, and an optional `action` snippet. The body is
+  a `div`, not a `p`: the inline faces render `div`s, which a browser would push out of a `p`,
+  breaking hydration.
+  `joinInvalidCopy` builds its props for a closed or unknown invite (the invite lifetime from
+  `CONNECT_INVITE_TTL`), and `JOIN_SLACK_TIMED_OUT_COPY` for an expired Slack install.
+- `joinInviteQuery({ backendUrl, fetch, token })` reads `GET /connect/invite/:token` through Effect
+  `HttpClient` with the given `fetch`, no span and no trace headers (the token is a bearer
+  secret), an 8 second timeout, and a one-minute `staleTime` with no retry. It resolves the
+  inviter's `avatarUrl` against `backendUrl` with `resolveInviterAvatar` (on an open invite and on a
+  closed invite's `parties`); the dashboard's join routes call the same helper in their query
+  `select`. It never throws for an expected answer: it resolves to a `JoinInviteState`
+  (`Data.taggedEnum`): `Open { invite }`, `Closed { reason, parties }`, `Unknown` for the 404,
+  and `Unavailable { reason }` for a 429
+  (`rateLimited`), another status (`upstream`), no connection (`unreachable`) or the timeout. A
+  body that doesn't match `ConnectInviteInfoSchema` is a defect.
+- `beginJoinSlackInstall` posts `{ token }` to `POST /connect/slack/install/begin` the same way and
+  resolves `{ authorizeUrl }`, or rejects with `JoinRequestError { status, failure }`, where
+  `failure` is the decoded tagged error body or `null`. `joinRequestFailureLine` turns any
+  rejection into the line to show, through `joinFailureCopy`, the shared map from the backend's
+  tagged failures (invite invalid, channel unavailable, already connected, Slack handoff expired,
+  installation revoked, name taken, rate limited) to copy. The dashboard's `joinFailureLine` unwraps
+  its own query envelope and calls `joinFailureCopy` too.
+- The landing marks its hand-off to the dashboard's Reintersect path with the `from=landing` query
+  parameter (`JOIN_FROM_PARAM` and `JOIN_FROM_LANDING`). The dashboard route reads it with
+  `arrivedFromJoinLanding(url)`, records the path choice once, and drops it from the address bar
+  with `withoutJoinLandingArrival(url)`, so a reload does not count the choice again.
+
+Everything here is server safe. `src/join/JoinPage.server.test.ts` renders the landing through
+`JoinLandingHost.test.svelte` with `svelte/server` and checks the sentence, both paths (the
+Reintersect link in the HTML), the rounded workspace tile, and the Slack-only and failed states;
+`JoinLanding.test.ts` covers the buttons in jsdom, `joinRequests.test.ts` and `joinCopy.test.ts`
+the HTTP states and the copy, `inviteSentence.test.ts` the sentence parts, `inviterAvatar.test.ts`
+the avatar resolution, and `landingArrival.test.ts` the landing marker.
+
+## Shared presentational pieces
+
+These moved out of the dashboard with the viewer; the dashboard imports them from their leaves.
+Generic pieces the viewer shares with non-Connect dashboard surfaces live with their concept
+instead: `PostPreviewSkeleton` in
+[`@reintersect/ui`](/packages/ui), and the text reaction marker and the circle image columns in
+[`@reintersect/tiptap-svelte`](/packages/tiptap-svelte).
+
+- `ConnectPeerLogo` draws every workspace logo or Slack team icon as the workspace switcher's
+  rounded square (radius 20% of the tile, whatever the caller passes) through `FaceImage`, falling
+  back to the same two-letter initials on the same workspace colour as `@reintersect/ui`'s
+  `OrgAvatarWrapper`. It takes an
+  already absolute `avatarUrl`: peer rows carry signed S3 URLs or Slack team icons.
+- `CircleHeaderIdentity` is the circle header's icon, title and connection line: `ConnectedChip`
+  (the hover card, or a popover on a phone, with the peers and the sharing rule) when a counterpart
+  exists, or the "Not connected" chip on an external circle without one. It links that chip only
+  when the host passes `manageHref` (and `onmanage` for client navigation); the dashboard's
+  `teams/CircleHeaderIdentity.svelte` wraps it and derives both from `canManage`. The root sets
+  `--circle-title-size` (21px, 22px from `sm`), and every smaller item on the title's row (the
+  section label, and from `sm` the circle name and the chip) moves down by
+  `(title size - its own size) * 0.09`: Geist and SF both put the x-height centre 0.09em below the
+  line-box centre, so the smaller text shares the title's x-height centre instead of its line box.
+- `connectIdentity(ownPeer)` picks the counterpart through `connectCounterpart`
+  (`@reintersect/effect/schema/connect`) and derives `live`, `paused`, `readOnly` and
+  `readOnlySince`; `withoutReadOnlyCopies` drops read-only copies from a circle list.
+- `AppChip`, `ExternalAuthorSubtitle` (chip or subtitle variant, with `SlackGlyph` for Slack peers)
+  and `ExternalPersonAvatar` (initials on a Facehash colour) are the identity chips and avatar used
+  by author rows everywhere. Every qualifier chip (these, the dashboard's agent, Internal and New
+  chips) is built from `metaChip`: a fixed `size-3` icon box, a `leading-normal` label centred in
+  the chip with no padding nudge, and one of two sizes. `row` (20px, `px-2`) sits beside an author
+  name and timestamp; `inline` (16px, the default) sits inside a line of text such as a palette
+  result or a post preview, where a taller chip would grow the line.
+- `MobileCircleDescription` is the circle page's phone description.
+
+### Faces
+
+Every face in the server HTML is a visible `<img>` (or its final fallback), so nothing pops in after
+hydration. Two mechanisms get there:
+
+- `ViewerShell` calls `provideServerFaces()` from `@reintersect/ui/serverFaces` beside
+  `provideContentHydration()`, which puts `@reintersect/ui`'s `FacehashAvatar` in its server-final
+  mode for everything inside the viewer: member and app authors (`ViewerAvatar`), participant
+  stacks, decision owners, call faces, and the tiptap-svelte node views in bodies (person mention
+  chips, quote and citation authors). The share app's join layout provides the same context for the
+  invite sentence's inviter face. Outside those hosts, the dashboard included, `FacehashAvatar` keeps
+  its client-side probe.
+- `FaceImage` (this package) is a round `span` (callers recolour its ring, resize it, or make it a
+  tile). Its `fallback` snippet is the base layer and the image, a plain `<img alt="" decoding="async">`,
+  sits on top of it, so the server HTML paints the placeholder first and the image over it, and a
+  missing or slow image (a workspace whose stored logo key no longer resolves answers 404) shows the
+  placeholder, never a broken-image glyph. The image's `load` drops the base layer, so transparent
+  logos stop showing initials through; its `error` removes the image. With a `label` the wrapper is
+  `role="img"` with that name; without one it is `aria-hidden`. `ExternalPersonAvatar` falls back
+  to initials on a Facehash colour, and `ConnectPeerLogo` to the workspace tile's initials, labelled
+  with the workspace name. They render this way everywhere, the dashboard included.
+
+In both, Svelte replays an image `load` or `error` that fires before hydration, so the swap happens
+on the same nodes. Every face root clips (`overflow-hidden`, rounded) and is `isolate`, so nothing
+inside a face (the Facehash's layered spans, initials) paints outside its circle or over a
+neighbour, and once its image settles a face shows exactly one layer: the image, the Facehash, or
+the initials.
+
+`ViewerFaceStack` is the one overlapping face stack: the conversation's activity participants, the
+index card's participants, the circle header's members, the decision owners and the call faces
+(`ViewerCallFaces`). It takes the `faces`, a `keyOf`, a `size` (`xs` 16 px, `sm` 18 px, `md` 22 px
+faces), an optional `limit`, `showOverflow` for a `+N` chip, and a `face` snippet that receives the
+size's face class and `sizes`. Each face sits in an `isolate` slot, and every slot but the last
+(or every slot, before a `+N` chip) is masked with a circular cut-out where the next face overlaps
+(`face-cut-xs|sm|md`), so the gap between faces is transparent: it needs no ring in the surface
+colour and looks the same on the page, a card or a muted panel. Its stories are
+`Connect/Viewer/Face stack`.
+
+## Server rendering
+
+Every module is safe to import and render on the server: browser work (observers, Navigation API,
+`matchMedia`, `requestAnimationFrame`, scroll and `pagehide` listeners, token refresh intervals)
+runs in effects, attachments or event handlers, never at module scope or during render. A route
+prefetches the circle and the entry page with the same option factories the components use (see
+Data layer), so on the server every query the viewer creates already holds its data: the rows
+render in normal flow (see Lists), and every adapter slot resolves `complete` from the prefetched
+`resources` (a key the page does not carry settles `notFound`), never `loading`. The server HTML
+therefore holds the header, the post with its decision, reactions and Slack lines, and every row of
+the prefetched page with full content: images with their real `src` and `srcset` from the keyed
+asset route, resolved mentions and quotes, and video posters. The route passes `ViewerShell` the
+same browser-facing `backendUrl` on the server and in the browser, so those URLs are identical in
+the server HTML and after hydration.
+
+Anything that depends on the browser renders the server's variant on the hydration frame and
+switches after mount. `provideViewerContent` provides a hydration flag
+(`provideConnectHydration`, read with `useConnectHydration`, which reports `true` outside a viewer
+so the dashboard is unaffected) that flips in the shell's first effect:
+
+- Dates and times. `ViewerTimestamp` and the event rows print a fixed `en-US` UTC date
+  (`Sep 26, 2026`) inside `<time datetime>` until the flag flips, then the dashboard's relative
+  label in the reader's zone with the full local date as the title; the disconnected banner prints
+  its UTC day, then the local one (`viewerTime.ts`). The switch lands before the list's handover,
+  so the handover measures the final text.
+- Phone layouts. `ConnectedChip` and the decision event trigger render the desktop hover card until
+  the flag flips, then read `IsPhone`, so a phone never hydrates a different branch.
+- Text reaction markers are measured by attachments after mount; they overlay existing content and
+  never change a row's height.
+
+Four things look final in the server HTML without any measurement:
+
+- Faces. Every avatar and workspace tile, the ones inside bodies included, is a visible `<img>` in
+  the server HTML over its placeholder (see [Faces](#faces)).
+- The index card's fade. `ViewerPostCard` clips its preview at 150 px (`.preview-clip`) and draws
+  the fade as the clip's `::after`, whose opacity reads `--preview-fade`. Where the browser supports
+  scroll-driven animations, a `scroll(self)` timeline on the clip sets it to 1, and that timeline
+  only exists while the preview overflows, so the fade is right on the first paint. Elsewhere a
+  ResizeObserver measures after mount and sets `data-overflowing`, which sets the same property.
+- The permalink highlight (see [Permalinks and restore](#permalinks-and-restore)).
+- Reaction tints and outlines. The server bundle paints them from the full colour map and the
+  browser writes the same values after its lazy load, on the same nodes (see Viewer).
+
+## Storybook and tests
+
+`pnpm --filter @reintersect/connect-svelte storybook` (port 6009) serves `Connect/Viewer/*` (shell,
+index, conversation, content types, reactions, post card, reply row, author row, breadcrumb, circle header,
+composer slot, decision, Slack lines, disconnected banner, rotated link), `Connect/Join/*` (join
+page, invalid link, invite sentence), `Connect/Identity/*` and `Connect/Peer logo`; the workspace
+avatar's stories moved to `UI/Workspace avatar` in `@reintersect/ui`. Story hosts
+(`ViewerIndexStoryHost`, `ViewerRepliesStoryHost`, `ViewerStoryFrame`) seed a fake query client from `viewerStoryPaging.ts`,
+so paging, pending and failed modes run without a backend.
+
+- `pnpm --filter @reintersect/connect-svelte test` runs the `client` (jsdom), `server` and
+  `hydration` projects, the recap-svelte layout. `ViewerIndex.server.test.ts` and
+  `ViewerConversation.server.test.ts` render `ViewerIndexHost.test.svelte` and
+  `ViewerConversationHost.test.svelte` (a query client seeded with `setQueryData` under the real
+  factories' keys, like a route after its load) with `svelte/server` and check the rows, permalink
+  ids, rich content, tables and a live embed's poster (with no `<iframe>`), reaction chips with
+  their tint and outline painted, a crawled link's title, host, description and keyed `srcset`, a
+  Screen Studio embed's keyed poster and play control (and its link fallback without the share),
+  decision and UTC dates in the HTML with no loading markup, faces as visible `<img>` tags or their fallbacks, the
+  permalink row's `data-permalink-target` (and no other row's), and each index card's preview clip
+  with no measured state. Both spy on
+  `console.error` and fail on any `node_invalid_placement_ssr` report, so markup the browser's
+  parser would repair (an anchor inside an anchor, a block inside a paragraph) fails on the server.
+  `ViewerConversation.hydration.test.ts` and `ViewerIndex.hydration.test.ts` render the host
+  through a Vite SSR server, hydrate the HTML with `recover: false`, and check for no hydration
+  warnings and no request. The conversation also checks the same row nodes at their measured
+  positions after the handover, author face images kept on the same nodes, person mention and
+  quote author faces visible in the server HTML, a permalink the browser
+  already landed marked in the server HTML and still marked after the handover without a scroll, and
+  a phone-width hydration (`matchMedia` matching for that test only) that adopts the desktop mention
+  chips and swaps them to their phone `<button>` once the content hydration gate flips, and a reply
+  page with a table and a live embed (`BLOCK_REPLIES`) hydrates without a mismatch, as do calls
+  under the post with call events in the thread, whose UTC times swap to the reader's clock on the
+  same node. Reaction chips keep the server's tint and outline on the same nodes after the lazy
+  colour map has loaded, and a crawled web card's image, a Screen Studio poster and its play
+  control stay the server's nodes. The index
+  hydrates cards whose previews carry a link, a mention and a reference chip.
+- `pnpm --filter @reintersect/connect-svelte test:stories` runs `.storybook/portableStories.test.ts`,
+  which renders the viewer, join, peer logo and author subtitle stories and checks the
+  populated conversation (external author subtitle, reactions, decision, file node) and the
+  no-replies state.

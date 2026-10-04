@@ -5,6 +5,8 @@ import { PrismaService } from "@reintersect/database";
 import {
   applySessionJoined,
   applySessionLeft,
+  type CallActor,
+  isLiveExternalForCall,
   markCallEnded,
   markCallLive,
   parseCallIdentity,
@@ -29,17 +31,40 @@ interface DispatchContext {
 const standardParticipant = (event: LiveKitWebhookEvent) =>
   Option.filter(Option.fromNullable(event.participant), isStandardParticipant);
 
-const markLiveForMember = (
+const starterOf = (identity: string) =>
+  pipe(
+    parseCallIdentity(identity),
+    Option.flatMap(({ kind, id }) =>
+      Match.value(kind).pipe(
+        Match.when("member", () => Option.some<CallActor>({ kind: "member", memberId: id })),
+        Match.when("external", () => Option.some<CallActor>({ kind: "external", actorId: id })),
+        Match.orElse(() => Option.none<CallActor>()),
+      ),
+    ),
+  );
+
+const mayStart = (call: Call, starter: CallActor) =>
+  Match.value(starter).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      member: () => Effect.succeed(true),
+      external: ({ actorId }) => isLiveExternalForCall({ callId: call.id, actorId }),
+    }),
+  );
+
+const markLiveForParticipant = (
   { call, nowMs }: DispatchContext,
   participant: LiveKitWebhookParticipant,
 ) =>
   pipe(
-    parseCallIdentity(participant.identity),
-    Option.filter(({ kind }) => kind === "member" && call.status === "scheduled"),
+    starterOf(participant.identity),
+    Option.filter(() => call.status === "scheduled"),
     Option.match({
       onNone: () => Effect.void,
-      onSome: ({ id }) =>
-        markCallLive({ callId: call.id, actorMemberId: id, nowMs }).pipe(Effect.asVoid),
+      onSome: (starter) =>
+        Effect.whenEffect(
+          markCallLive({ callId: call.id, starter, nowMs }),
+          mayStart(call, starter),
+        ).pipe(Effect.asVoid),
     }),
   );
 
@@ -47,7 +72,7 @@ const onParticipantJoined = (context: DispatchContext) =>
   Option.match(standardParticipant(context.event), {
     onNone: () => Effect.void,
     onSome: (participant) =>
-      markLiveForMember(context, participant).pipe(
+      markLiveForParticipant(context, participant).pipe(
         Effect.zipRight(
           applySessionJoined({
             callId: context.call.id,
@@ -78,7 +103,11 @@ const onParticipantLeft = ({ event, call, nowMs }: DispatchContext) =>
 
 const onRoomStarted = ({ call, nowMs }: DispatchContext) =>
   Effect.when(
-    markCallLive({ callId: call.id, actorMemberId: call.createdById, nowMs }),
+    markCallLive({
+      callId: call.id,
+      starter: { kind: "member", memberId: call.createdById },
+      nowMs,
+    }),
     () => call.status === "scheduled",
   ).pipe(Effect.asVoid);
 

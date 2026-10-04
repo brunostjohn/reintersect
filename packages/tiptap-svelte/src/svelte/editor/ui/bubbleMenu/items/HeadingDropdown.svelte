@@ -4,7 +4,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
-  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
+  import { editorDerived } from "#svelte/editorState/editorDerived.svelte.ts";
 
   interface HeadingDropdownProps {
     editor: Editor | null;

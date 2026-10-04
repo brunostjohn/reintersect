@@ -141,3 +141,49 @@ describe("CallChatStore sending", () => {
     expect(store.messages.map(({ id }) => id)).toEqual(["m1"]);
   });
 });
+
+describe("CallChatStore names", () => {
+  it("labels authors from other workspaces and keeps colleagues plain", async () => {
+    const history: CallChatMessage[] = [
+      { ...MESSAGE, id: "h1", kind: "member", memberId: "grace", name: "Grace Hopper" },
+      { ...MESSAGE, id: "h2", kind: "external", name: "Dana Okafor", workspaceName: "Rocicorp" },
+      { ...MESSAGE, id: "h3", kind: "external", name: "Kofi Mensah", workspaceName: "Acme" },
+      { ...MESSAGE, id: "h4" },
+    ];
+    const api: CallRoomApi = {
+      sendChat: vi.fn(async () => MESSAGE),
+      reactChat: vi.fn(async () => []),
+      loadChatHistory: vi.fn(async () => history),
+      connected: vi.fn(async () => undefined),
+      loadLive: vi.fn(async () => null),
+      nudge: vi.fn(async () => "failed" as const),
+    };
+    const store = new CallChatStore({
+      api,
+      author: () => AUTHOR,
+      identity: () => "external:actor-dana",
+      now: () => 2,
+      perspective: () => ({ memberWorkspace: "Northwind", homeWorkspace: "Rocicorp" }),
+    });
+
+    await store.loadHistory();
+
+    expect(store.messages.map(({ name }) => name)).toEqual([
+      "Grace Hopper · Northwind",
+      "Dana Okafor",
+      "Kofi Mensah · Acme",
+      "Priya",
+    ]);
+  });
+
+  it("labels people from a connected workspace at the host", async () => {
+    const { api, store } = setup();
+
+    vi.mocked(api.loadChatHistory).mockResolvedValueOnce([
+      { ...MESSAGE, kind: "external", name: "Dana Okafor", workspaceName: "Rocicorp" },
+    ]);
+    await store.loadHistory();
+
+    expect(store.messages[0]?.name).toBe("Dana Okafor · Rocicorp");
+  });
+});

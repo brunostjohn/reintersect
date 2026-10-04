@@ -1,12 +1,9 @@
 <script lang="ts">
-  import type { MentionStatus } from "./mentionStatus";
+  import type { MentionDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { agentConversationPath } from "@reintersect/effect/schema";
-  import { BlobatarAvatar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
+  import BlobatarAvatar from "@reintersect/ui/components/BlobatarAvatar";
   import { captureException } from "@sentry/svelte";
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import {
@@ -15,9 +12,11 @@
     MentionErrorCard,
     MentionUnavailableCard,
   } from "./cards";
+  import { mentionStatusOf } from "./dataAdapter";
   import MentionShell from "./MentionShell.svelte";
 
   interface Props {
+    data: MentionDataAdapter;
     id: string;
     label: string;
     serializedType: string;
@@ -25,31 +24,25 @@
     class?: string;
   }
 
-  const { id, label, serializedType, contextLabel, class: className }: Props = $props();
+  const { data, id, label, serializedType, contextLabel, class: className }: Props = $props();
 
-  const conversationQuery = useZeroQuery(() => queries.ai.conversation({ id }));
+  const adapter = untrack(() => data);
+  const conversationQuery = adapter.useAgentConversation(() => ({ id }));
   const conversation = $derived(conversationQuery.current);
   let detailsActive = $state(false);
   const displayLabel = $derived(conversation?.title ?? label);
   const ownerName = $derived(
-    userDisplayName(conversation?.member?.user, m.mentions_agent_conversation_owner_fallback()),
+    conversation?.ownerName || m.mentions_agent_conversation_owner_fallback(),
   );
-  const sharedCount = $derived(
-    (conversation?.sharedWithMembers?.length ?? 0) + (conversation?.sharedWithCircles?.length ?? 0),
-  );
+  const sharedCount = $derived(conversation?.sharedCount ?? 0);
   const sharedLabel = $derived.by(() => {
     if (sharedCount === 0) return null;
     if (sharedCount === 1) return m.mentions_agent_conversation_shared_once();
 
     return m.mentions_agent_conversation_shared_ways({ count: sharedCount });
   });
-  const status = $derived.by<MentionStatus>(() => {
-    if (conversationQuery.error) return "error";
-    if (conversationQuery.notFound) return "unavailable";
-    if (conversation) return "available";
-    return "loading";
-  });
-  const href = $derived(conversation ? agentConversationPath({ conversationId: id }) : undefined);
+  const status = $derived(mentionStatusOf(conversationQuery));
+  const href = $derived(conversation?.href);
   const accessibleLabel = $derived(
     m.mentions_agent_conversation_accessible_label({ label: displayLabel }),
   );

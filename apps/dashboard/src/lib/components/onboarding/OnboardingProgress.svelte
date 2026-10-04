@@ -1,18 +1,38 @@
 <script lang="ts">
+  import type { OnboardingStepSlug } from "./steps";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
-  import { Option } from "effect";
+  import { Array, Option, pipe } from "effect";
   import { useOnboardingFlow } from "./useOnboardingFlow.svelte";
+
+  interface Props {
+    finalNextLabel?: string;
+    finalStep?: OnboardingStepSlug;
+  }
+
+  const { finalNextLabel, finalStep }: Props = $props();
 
   const flow = useOnboardingFlow();
 
-  const total = $derived(flow.steps.length);
+  const finalIndex = $derived(
+    pipe(
+      Option.fromNullable(finalStep),
+      Option.flatMap((slug) => Array.findFirstIndex(flow.steps, (step) => step.slug === slug)),
+      Option.getOrElse(() => flow.index),
+    ),
+  );
+  const steps = $derived(
+    finalNextLabel === undefined ? flow.steps : Array.take(flow.steps, finalIndex + 1),
+  );
+  const total = $derived(steps.length);
   const position = $derived(flow.index + 1);
   const upcoming = $derived(
-    Option.match(flow.current, {
-      onNone: () => undefined,
-      onSome: (step) => flow.steps[step.index + 1]?.label,
-    }),
+    finalNextLabel !== undefined && flow.index === finalIndex
+      ? finalNextLabel
+      : Option.match(flow.current, {
+          onNone: () => undefined,
+          onSome: (step) => flow.steps[step.index + 1]?.label,
+        }),
   );
 </script>
 
@@ -25,7 +45,7 @@
     aria-valuemax={total}
     aria-valuenow={position}
   >
-    {#each flow.steps as step (step.slug)}
+    {#each steps as step (step.slug)}
       <div
         class={cn(
           "h-1 flex-1 rounded-full transition-colors duration-200 ease-out motion-reduce:transition-none",

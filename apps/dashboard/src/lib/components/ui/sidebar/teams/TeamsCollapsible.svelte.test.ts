@@ -1,5 +1,6 @@
 import type { ComponentProps } from "svelte";
 import type TeamsCollapsible from "./TeamsCollapsible.svelte";
+import { m } from "@reintersect/copy/messages";
 import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
@@ -27,6 +28,7 @@ const TEAM = {
   image: null,
   imageTransformedAt: null,
   visibility: "public",
+  external: false,
   postCount: 1,
   eventCount: 1,
   orgId: SESSION.orgId,
@@ -314,3 +316,86 @@ test.each(["populated", "loading", "error", "empty"] as const)(
     expect(view.getByText("Circles")).toBeTruthy();
   },
 );
+
+const HOST_PEER = {
+  id: "peer-host",
+  kind: "reintersect",
+  role: "host",
+  status: "active",
+  statusReason: null,
+  displayName: "Reintersect",
+  avatarUrl: null,
+  organizationId: null,
+  joinedAt: null,
+  disconnectedAt: null,
+  updatedAt: 1,
+};
+
+const renderExternalRow = async (peers: ReadonlyArray<object> | undefined) => {
+  const sidebar = { open: true, openMobile: false, isMobile: false, setOpenMobile: vi.fn() };
+  const ownPeer = peers === undefined ? undefined : { ...HOST_PEER, connection: { peers } };
+  const context = new Map<unknown, unknown>([
+    [AUTH_CTX_KEY, SESSION],
+    [Symbol.for("scn-sidebar"), sidebar],
+    [
+      ZERO_CONTEXT_KEY,
+      {
+        clientID: "test",
+        context: SESSION,
+        current: { preload: vi.fn(() => ({ cleanup: vi.fn(), complete: Promise.resolve() })) },
+        destroyView: vi.fn(),
+        materialize: (
+          _query: unknown,
+          _refetch: unknown,
+          _options: unknown,
+          _args: unknown,
+          queryName: string | undefined,
+        ) => ({
+          current:
+            queryName === "connect.forCircle"
+              ? ownPeer
+              : { teamId: TEAM.id, lastSeenActivityId: null },
+          details: { type: "complete" },
+          destroy: vi.fn(),
+          updateTTL: vi.fn(),
+        }),
+      },
+    ],
+  ]);
+  const rowProps = { ...ROW_PROPS, team: { ...TEAM, external: true } };
+  const view = render(TeamsCollapsibleHarness, { props: { rowProps }, context });
+  await tick();
+
+  return view.getByTestId("circleButton").textContent ?? "";
+};
+
+test("an external row without a passed peer takes the counterpart from its own connection", async () => {
+  const slack = { ...HOST_PEER, id: "peer-slack", kind: "slack", role: "peer", joinedAt: 1 };
+  const text = await renderExternalRow([HOST_PEER, { ...slack, displayName: "Rocicorp" }]);
+
+  expect(text).toContain("Rocicorp");
+  expect(text).not.toContain(m.connect_sidebar_ended());
+  expect(text).not.toContain(m.connect_sidebar_not_connected());
+});
+
+test.each([
+  { name: "never connected", peers: undefined, marker: m.connect_sidebar_not_connected() },
+  {
+    name: "invited only",
+    peers: [HOST_PEER, { ...HOST_PEER, id: "peer-invite", role: "peer", status: "invited" }],
+    marker: m.connect_sidebar_not_connected(),
+  },
+  {
+    name: "ended",
+    peers: [
+      HOST_PEER,
+      { ...HOST_PEER, id: "peer-gone", role: "peer", status: "disconnected", joinedAt: 1 },
+    ],
+    marker: m.connect_sidebar_ended(),
+  },
+])("marks a $name external circle quietly", async ({ peers, marker }) => {
+  const text = await renderExternalRow(peers);
+
+  expect(text).toContain(TEAM.name);
+  expect(text).toContain(marker);
+});

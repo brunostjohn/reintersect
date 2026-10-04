@@ -12,6 +12,8 @@ import {
 } from "@reintersect/decisions";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { sharedConversationIds } from "#referenceContext/connected";
+import { CONNECT_SHARED_POST_WHERE, connectedCirclePeerId } from "#services/connectedCircles";
 
 type ProjectedMention = Extract<ProjectedSegment, { readonly type: "mention" }>;
 type ProjectedObjectMention = ProjectedMention & {
@@ -19,9 +21,11 @@ type ProjectedObjectMention = ProjectedMention & {
 };
 
 interface LoadDecisionObjectReferencesOptions {
+  readonly connectedCircle: boolean;
   readonly organizationId: string;
   readonly projectedSegments: readonly ProjectedSegment[];
   readonly requestedByMemberId: string;
+  readonly teamId: string;
 }
 
 const isObjectMention = (segment: ProjectedSegment): segment is ProjectedObjectMention =>
@@ -46,10 +50,40 @@ const boundedNullableText = (value: string | null, maxLength: number) => {
   return text.length === 0 ? null : text;
 };
 
-const postReferenceContext = (post: {
+interface PostContextSource {
   readonly aiGeneratedSummary: string | null;
-  readonly currentDecision: { readonly summaryText: string; readonly titleText: string } | null;
-}): Extract<DecisionObjectReference, { readonly kind: "post" }>["context"] => {
+  readonly currentDecision: {
+    readonly crossable: boolean;
+    readonly summaryText: string;
+    readonly titleText: string;
+  } | null;
+}
+
+const crossingPostContext = (post: PostContextSource): PostContextSource => ({
+  aiGeneratedSummary: null,
+  currentDecision: post.currentDecision?.crossable === true ? post.currentDecision : null,
+});
+
+interface SharedPostIdsOptions {
+  readonly postIds: ReadonlyArray<string>;
+  readonly teamId: string;
+}
+
+const sharedPostIds = Effect.fn("decision.gatherReferences.sharedPosts")(function* ({
+  postIds,
+  teamId,
+}: SharedPostIdsOptions) {
+  const hostPeerId = yield* connectedCirclePeerId(teamId);
+
+  return yield* Option.match(hostPeerId, {
+    onNone: () => Effect.succeed(HashSet.empty<string>()),
+    onSome: (peerId) => sharedConversationIds({ hostPeerId: peerId, postIds, teamId }),
+  });
+});
+
+const postReferenceContext = (
+  post: PostContextSource,
+): Extract<DecisionObjectReference, { readonly kind: "post" }>["context"] => {
   if (post.currentDecision !== null) {
     return {
       type: "decision",
@@ -70,9 +104,11 @@ const postReferenceContext = (post: {
 };
 
 export const loadDecisionObjectReferences = Effect.fn("decision.gatherReferences")(function* ({
+  connectedCircle,
   organizationId,
   projectedSegments,
   requestedByMemberId,
+  teamId,
 }: LoadDecisionObjectReferencesOptions) {
   const db = yield* PrismaService;
   const mentions = pipe(
@@ -83,7 +119,10 @@ export const loadDecisionObjectReferences = Effect.fn("decision.gatherReferences
         left.attrs.itemType === right.attrs.itemType && left.attrs.id === right.attrs.id,
     ),
   );
-  const circleIds = idsFor(mentions, "circle");
+  const circleIds = Array.filter(
+    idsFor(mentions, "circle"),
+    (id) => !connectedCircle || id === teamId,
+  );
   const postIds = idsFor(mentions, "post");
   const { circles, posts } = yield* Effect.all(
     {
@@ -108,12 +147,15 @@ export const loadDecisionObjectReferences = Effect.fn("decision.gatherReferences
                   orgId: organizationId,
                   teamMembers: { some: { memberId: requestedByMemberId, disabled: false } },
                 },
+                ...(connectedCircle ? { teamId, ...CONNECT_SHARED_POST_WHERE } : {}),
               },
               select: {
                 id: true,
                 title: true,
                 aiGeneratedSummary: true,
-                currentDecision: { select: { titleText: true, summaryText: true } },
+                currentDecision: {
+                  select: { titleText: true, summaryText: true, crossable: true },
+                },
                 team: { select: { name: true, emoji: true } },
               },
             }),
@@ -121,7 +163,12 @@ export const loadDecisionObjectReferences = Effect.fn("decision.gatherReferences
     { concurrency: 2 },
   );
   const circlesById = HashMap.fromIterable(Array.map(circles, (circle) => [circle.id, circle]));
-  const postsWithTitles = yield* Effect.forEach(posts, (post) =>
+  const readablePostIds = yield* Effect.if(connectedCircle, {
+    onTrue: () => sharedPostIds({ postIds: Array.map(posts, ({ id }) => id), teamId }),
+    onFalse: () => Effect.succeed(HashSet.fromIterable(Array.map(posts, ({ id }) => id))),
+  });
+  const readablePosts = Array.filter(posts, ({ id }) => HashSet.has(readablePostIds, id));
+  const postsWithTitles = yield* Effect.forEach(readablePosts, (post) =>
     convertToPlainText("title", post.title as JSONContent).pipe(
       Effect.catchTag("ConvertToTextError", () =>
         Effect.logWarning("Decision reference post title could not be converted", {
@@ -144,10 +191,12 @@ export const loadDecisionObjectReferences = Effect.fn("decision.gatherReferences
               circle.name.trim().slice(0, DECISION_OBJECT_REFERENCE_LABEL_MAX_LENGTH) || "circle",
             emoji: referenceEmoji(circle.emoji),
             contextLabel: null,
-            description: boundedNullableText(
-              circle.description,
-              DECISION_OBJECT_REFERENCE_DESCRIPTION_MAX_LENGTH,
-            ),
+            description: connectedCircle
+              ? null
+              : boundedNullableText(
+                  circle.description,
+                  DECISION_OBJECT_REFERENCE_DESCRIPTION_MAX_LENGTH,
+                ),
           }),
         ),
       );
@@ -168,7 +217,7 @@ export const loadDecisionObjectReferences = Effect.fn("decision.gatherReferences
             post.team.name,
             DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH,
           ),
-          context: postReferenceContext(post),
+          context: postReferenceContext(connectedCircle ? crossingPostContext(post) : post),
         }),
       ),
     );

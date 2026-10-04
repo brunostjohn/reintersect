@@ -89,7 +89,6 @@ export const stackEndpoints = (lease: StackLease) => {
     browser: { ...lease.urls, shared: sharedOrigin(lease) },
     local: {
       backend: `http://127.0.0.1:${ports.backend}`,
-      connect: profiles.includes("connect") ? `http://127.0.0.1:${ports.connect}` : null,
       dashboard: `http://127.0.0.1:${ports.dashboard}`,
       jaeger: profiles.includes("observability") ? `http://127.0.0.1:${ports.jaeger}` : null,
       landing: profiles.includes("landing") ? `http://127.0.0.1:${ports.landing}` : null,

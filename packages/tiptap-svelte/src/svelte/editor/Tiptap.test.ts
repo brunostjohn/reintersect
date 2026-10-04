@@ -5,16 +5,33 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TiptapFocus from "./TiptapFocus.test.svelte";
 
-vi.mock("@reintersect/ui", () => ({
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-  IsPhone: class MockIsPhone {
-    current = false;
-  },
-  KeyboardInset: class MockKeyboardInset {
-    scrollPadding = 0;
-  },
-  VIEWPORT_FRAME_TRANSITION_MS: 250,
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    IsPhone: class MockIsPhone {
+      current = false;
+    },
+    KeyboardInset: class MockKeyboardInset {
+      scrollPadding = 0;
+    },
+    VIEWPORT_FRAME_TRANSITION_MS: 250,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { IsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), IsPhone };
+});
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
 vi.mock("@reintersect/ui/video-player", () => ({
   findActiveCue: vi.fn(),
   loadMediaElements: vi.fn(async () => undefined),

@@ -7,10 +7,12 @@ import {
   FABIA_MEMBER_ID,
   PrismaService,
 } from "@reintersect/database";
+import { ConnectCircleReadOnlyError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { WebPushTestLayer } from "@reintersect/effect/test";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { ProcessPollClosures } from "./processPollClosures";
 
@@ -24,6 +26,33 @@ const services = Layer.mergeAll(
 );
 
 const pollId = "closure-integration-poll";
+
+const READ_ONLY = Exit.fail(new ConnectCircleReadOnlyError());
+
+const disconnectedPeer = {
+  kind: "reintersect",
+  role: "peer",
+  status: "disconnected",
+  statusReason: "disconnected_by_host",
+  teamId: ALL_HANDS_TEAM_ID,
+  displayName: "Acme",
+} as const;
+
+const stayedInSlackCopy = {
+  ...disconnectedPeer,
+  statusReason: "stayed_in_slack",
+} as const;
+
+const copyOfGoneHost = [
+  { ...disconnectedPeer, status: "active", statusReason: null },
+  {
+    kind: "reintersect",
+    role: "host",
+    status: "gone",
+    statusReason: "circle_deleted",
+    displayName: "Rocicorp",
+  },
+] as const;
 
 describe("poll closure persistence", () => {
   it.effect(
@@ -124,5 +153,42 @@ describe("poll closure persistence", () => {
         expect(third.filter(({ memberId }) => memberId === AUSTIN_MEMBER_ID)).toHaveLength(2);
         expect(third.filter(({ memberId }) => memberId === BRUNO_MEMBER_ID)).toHaveLength(2);
       }).pipe(Effect.provide(services)),
+  );
+
+  it.effect.each([
+    { case: "a disconnected peer's copy", peers: [disconnectedPeer] },
+    { case: "a copy that stayed in Slack", peers: [stayedInSlackCopy] },
+    { case: "a copy whose host circle is gone", peers: copyOfGoneHost },
+  ])("closes a due poll in $case, which members can no longer close", ({ peers }) =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.teamConnection.create({
+        data: { status: "active", peers: { create: [...peers] } },
+      });
+      yield* db.poll.create({
+        data: {
+          id: pollId,
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          createdByMemberId: BRUNO_MEMBER_ID,
+          question: "When should we ship?",
+          closesAt: new Date(-1),
+          options: { create: [{ id: "closure-friday", label: "Friday", position: 0 }] },
+        },
+      });
+
+      expect(yield* Effect.exit(assertCircleWritableViaPrisma(ALL_HANDS_TEAM_ID))).toStrictEqual(
+        READ_ONLY,
+      );
+
+      yield* ProcessPollClosures.run({}, Option.none());
+
+      expect(yield* db.poll.findUniqueOrThrow({ where: { id: pollId } })).toMatchObject({
+        closedAt: new Date(0),
+        closedByMemberId: null,
+        closureVersion: 1,
+        notifiedClosureVersion: 1,
+      });
+    }).pipe(Effect.provide(services)),
   );
 });

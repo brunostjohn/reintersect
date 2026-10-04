@@ -13,6 +13,7 @@
   // svelte-ignore state_referenced_locally -- the harness switches this create-time seed explicitly
   let activeId = $state(initialId);
   let activeTarget = $state<string | null>(null);
+  let internalChoice = $state<boolean>();
   const tiptap = createTiptap({ type: "title", disableDefaultExtensions: true });
   // svelte-ignore state_referenced_locally -- scope is create-time only, like the editor type
   useLocalEditorDraft({
@@ -22,6 +23,10 @@
     targetReplyId: () => activeTarget,
     onRestoreTarget: (id) => {
       activeTarget = id;
+    },
+    internal: () => internalChoice,
+    onRestoreInternal: (choice) => {
+      internalChoice = choice;
     },
   });
 
@@ -37,6 +42,10 @@
   export const replyTarget = () => activeTarget;
   export const selectTarget = (id: string | null) => {
     activeTarget = id;
+  };
+  export const internal = () => internalChoice;
+  export const chooseInternal = (choice: boolean | undefined) => {
+    internalChoice = choice;
   };
 </script>
 

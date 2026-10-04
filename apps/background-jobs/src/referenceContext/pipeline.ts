@@ -35,6 +35,7 @@ export interface ReferenceContextHost {
   readonly authorUserId: string;
   readonly circleName: string;
   readonly commentId: string | null;
+  readonly connected: boolean;
   readonly hostKey: string;
   readonly organizationId: string;
   readonly postId: string;
@@ -60,6 +61,7 @@ export interface ReferenceContextDecisionInput {
   readonly host: ReferenceContextHost;
   readonly linked?: ReferenceContextRecordInput["linked"];
   readonly memory: ReferenceContextMemory;
+  readonly nodeTitle: string | null;
   readonly prior: PriorDecision | null;
   readonly prose: string;
   readonly record: ReferenceContextRecord;
@@ -189,8 +191,9 @@ export const decideReferenceContext = Effect.fn("referenceContext.decide")(funct
   const projection = recordProjectionOf({
     body: input.body,
     details: input.details,
-    host: { teamId: host.teamId },
+    host: { connected: host.connected, teamId: host.teamId },
     linked: input.linked,
+    nodeTitle: input.nodeTitle,
     record,
   });
   const stop = runGates({

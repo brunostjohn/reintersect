@@ -902,6 +902,58 @@ The top-up renders facts only and never reads relations.
 It also widens the tool context's allowed scopes, so a `Remember` at step 4 for a repository opened
 at step 3 passes without another GitHub call.
 
+#### Connected circles: the memory firewall
+
+A conversation whose circle has a live connection is held to that circle's memory, because what
+is generated there can cross to another organisation. A circle is connected while its own
+`TeamConnectionPeer` is `active` or `paused` and its connection has at least one other `active` or
+`paused` peer (`connectedCircleIds` in `services/connectedCircles.ts`), so a host whose peers have
+all left, or a copy that was disconnected, gets its full scope back. `loadMemoryContext` probes the
+circle the conversation was started from (`initiatedFromPost.teamId`) and the circles it is shared
+with before the timed memory read, and when any is connected it keeps only the granted `circle`
+scopes of the connected circles: no workspace, member, or repository scope, so no workspace or
+member profile. It fails closed: when the memory read times out or fails, the empty context keeps
+`connectedCircle` from the probe, and when the probe itself fails the turn counts as connected, so
+a slow read never widens the turn's scope. It also treats the extras as off for that turn (no
+know-how, no `today`, no answer style) and returns `connectedCircle: true`, which
+`loadAgentTurnContext` folds into
+`memoryExtrasAvailable`, so the extras prompt lines and extras-only tools are dropped too.
+`loadMemoryBlockExtras` surfaces a contradiction or a last-time line only when the turn holds the
+member's own scope, which a connected-circle turn never does. `runAgent` copies the flag onto the
+tool context (`AgentMemoryToolContextValue.connectedCircle`): `resolveScope` then refuses every
+scope but `circle` with `MEMORY_POLICY_GUIDANCE.connectedCircleOnly`, `grantResolvedScope` never
+widens the grant beyond circles, and `maybeRepositoryTopUp` opens no repository scope mid-turn.
+The turn writes no memory by hand: `withheldAgentToolNames` drops `Remember` and `PromoteMemory`,
+and both refuse with `MEMORY_POLICY_GUIDANCE.connectedCircleWrite` (`requireMemoryWritable`),
+because the chat's retrieval tools still read everything the caller can read.
+Memory written from such a conversation goes to the workspace scope only: a chat never crosses,
+so `buildConversationMemorySource` offers no circle, turns personal extraction off, and skips
+repository candidates. Circle conversation extraction (`buildPostMemorySource`) splits a connected
+circle's window into runs that all cross the connection or all stay local: a shared run reads and
+may write only the circle scope, and a local run (internal replies, replies under internal or
+agent replies) is offered no circle and reads the workspace scope instead. A shared run's links
+keep only the URL and the message's own title for connector records, and its circle carries no
+bookmarks, so the circle scope never holds anything the other side did not see. Connector
+extraction never targets an external or connected circle (`jobs/connectorTargets.ts`). Reply hints, catch-up strips, and search answers are
+not agent turns and keep their full scope.
+
+Circle agent turns (`@Reintersect` in a circle conversation, `circleAgent/context.ts`) apply the
+same filter to their own grant. A turn in a connected circle keeps only that circle's `circle`
+scope and drops the workspace scope it would otherwise have (`circleMemoryScopes` over
+`connectedCircleScopes`), for the memory prefetch and for the tool context, which also carries
+`connectedCircle: true`. Its retrieval audience is that circle alone, and its conversation brief,
+thread, `GetConversation` pages and `SearchReintersect` reply hits leave out internal replies,
+replies under them and replies under agent replies, keeping the request itself. The agent's own
+posts and replies never cross: the Connect policy skips every agent-authored post and reply as
+`local_author`, a reply under an agent reply is `parent_not_shared` on every peer, and the
+read-only viewer hides both. Two things the agent starts do cross, both built from circle-only
+memory: a decision started with `@Reintersect` crosses as a decision card, composed from the
+decision conversation (internal replies left out) and the circle-only background from
+`decisions/gatherMemories.ts`, and a call the agent schedules crosses as a call under the title
+the agent chose. Decision gathering there also reads no linked resource through this workspace's
+connectors and resolves mentions only to this circle and its shared posts (see
+[Connect: Memory firewall](/architecture/connect#memory-firewall)).
+
 #### Reinforcement: a fact ages from its last use
 
 Ranking decays a fact from the last time it was used, not from when it was written, so the turn has

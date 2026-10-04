@@ -32,11 +32,18 @@ import {
   REPLY_EVENT_SELECT,
   replyEntry,
 } from "#memory/postEntries";
+import {
+  firstPostMemoryRun,
+  loadPostFirewall,
+  postEntryLinks,
+  postRunEnd,
+  postRunReadScopes,
+} from "#memory/postFirewall";
 import { loadPostMemoryReactions, memoryReactionFields } from "#memory/postReactions";
 import { rewindForDrift } from "#memory/postWindow";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { attachmentPending, attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
-import { linksFor, loadPostLinks } from "#memory/sourceLinks";
+import { loadPostLinks } from "#memory/sourceLinks";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS, memoryWindowHash } from "#memory/watermark";
 import { loadTeamBookmarks } from "#services/circleBookmarks";
@@ -145,30 +152,38 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       })),
     ),
   ];
-  const [attachments, links] = yield* Effect.all(
+  const [attachments, links, firewall] = yield* Effect.all(
     [
       loadPostAttachments({ contents: newContents, organizationId }),
       loadPostLinks({ contents: newContents, organizationId, postId: post.id }),
+      loadPostFirewall(post, events),
     ],
-    { concurrency: 2 },
+    { concurrency: 3 },
   );
   const root = yield* postEntry({
     attachments: attachmentsFor(attachments, post.id),
-    links: linksFor(links, post.id),
+    links: postEntryLinks({ firewall, key: post.id, links }),
     post,
   });
   const replies = yield* Effect.forEach(sourceEvents, (event) =>
     replyEntry({
       attachments: attachmentsFor(attachments, event.id),
       event,
-      links: linksFor(links, event.id),
+      links: postEntryLinks({ firewall, key: event.id, links }),
       postId: post.id,
     }),
   ).pipe(Effect.map(Array.getSomes));
-  const window = capMemoryWindow({
-    budgetChars: MEMORY_WINDOW_MAX_CHARS,
-    entries: [...(includePost ? Array.getSomes([root]) : []), ...replies],
+  const run = firstPostMemoryRun(
+    [...(includePost ? Array.getSomes([root]) : []), ...replies],
+    firewall,
+  );
+  const window = capMemoryWindow({ budgetChars: MEMORY_WINDOW_MAX_CHARS, entries: run.entries });
+
+  yield* Effect.annotateCurrentSpan({
+    "memory.post.run": run.run,
+    "memory.post.run_entries": run.entries.length,
   });
+
   const ownerMemberId = Option.getOrNull(Option.map(memoryOwner(post), ({ memberId }) => memberId));
   const authorIds = pipe(
     [
@@ -220,10 +235,8 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const memberScopes = activeMembers.map(
     ({ id }): MemoryScope => ({ kind: "member", organizationId, memberId: id }),
   );
-  const readScopes: ReadonlyArray<MemoryScope> = [
-    circleScope,
-    { kind: "workspace", organizationId },
-  ];
+  const readScopes = postRunReadScopes({ organizationId, run: run.run, teamId: post.teamId });
+  const circleOffered = run.run !== "local";
   const scopes: ReadonlyArray<MemoryScope> = [...readScopes, ...memberScopes];
   const scopeProfiles = yield* agentMemory.profile.get({ scopes: readScopes });
   const profiles = HashMap.fromIterable(
@@ -261,18 +274,20 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       Option.flatMap((id) => HashMap.get(handleByMemberId, id)),
       Option.getOrNull,
     );
-  const bookmarks = yield* loadTeamBookmarks([post.teamId]);
-  const circles: ReadonlyArray<MemoryCircleSource> = [
-    withCircleBookmarks(
-      {
-        handle: "c1",
-        name: post.team.name,
-        isPrimary: true,
-        profile: profileFor(profiles, circleScope),
-      },
-      bookmarks.get(post.teamId) ?? [],
-    ),
-  ];
+  const bookmarks = yield* loadTeamBookmarks(run.run === "open" ? [post.teamId] : []);
+  const circles: ReadonlyArray<MemoryCircleSource> = circleOffered
+    ? [
+        withCircleBookmarks(
+          {
+            handle: "c1",
+            name: post.team.name,
+            isPrimary: true,
+            profile: profileFor(profiles, circleScope),
+          },
+          bookmarks.get(post.teamId) ?? [],
+        ),
+      ]
+    : [];
   const windowSource: MemoryExtractionSource = {
     mode: { personalExtraction: false, sourceKind: "circle_conversation" },
     currentDate,
@@ -344,7 +359,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
         })),
         ...directory.memberIdentities,
       ],
-      circleIds: [{ handle: "c1", teamId: post.teamId }],
+      circleIds: circleOffered ? [{ handle: "c1", teamId: post.teamId }] : [],
       repositoryIds: [],
       memoryIds,
       messageIds: entries.map(
@@ -362,7 +377,10 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
     advanceTo: pipe(
       window.truncated
         ? Option.map(Array.last(entries), ({ eventId, sortPath }) => ({ eventId, sortPath }))
-        : Option.map(Array.last(events), ({ id, sortPath }) => ({ eventId: id, sortPath })),
+        : Option.map(postRunEnd(events, run.next), ({ id, sortPath }) => ({
+            eventId: id,
+            sortPath,
+          })),
       Option.getOrElse(() => ({ eventId: post.id, sortPath: POST_ROOT_SORT_PATH })),
     ),
     attachmentsPending: Array.some(Array.fromIterable(HashMap.values(attachments)), (items) =>

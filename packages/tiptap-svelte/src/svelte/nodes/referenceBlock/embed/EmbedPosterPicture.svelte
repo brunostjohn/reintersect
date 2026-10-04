@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { EmbedPosterImage } from "./poster";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { on } from "svelte/events";
   import { isImageSrcLoaded, markImageSrcLoaded } from "#svelte/nodes/image/loadedImageSrcs.ts";

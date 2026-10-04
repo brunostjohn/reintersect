@@ -3,10 +3,10 @@
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import type { ReferenceMemberFixture } from "./connectorRecordFixtures";
   import type { ReferenceStoryMode } from "./referenceStoryFixtures";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setExternalReferenceAdapter } from "./adapter";
-  import { referenceZeroContext } from "./connectorRecordFixtures";
+  import { referenceFixtureData } from "./connectorRecordFixtures";
+  import { setReferenceDataAdapter } from "./dataAdapter";
   import ReferenceChip from "./ReferenceChip.svelte";
   import { createReferenceStoryAdapter, referenceStoryZero } from "./referenceStoryFixtures";
 
@@ -26,10 +26,7 @@
       untrack(() => details),
     ),
   );
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => referenceStoryZero(mode, details, members)),
-  );
+  setReferenceDataAdapter(referenceFixtureData(() => referenceStoryZero(mode, details, members)));
 </script>
 
 <div class="flex flex-col gap-2">

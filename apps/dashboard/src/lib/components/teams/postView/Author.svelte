@@ -2,8 +2,10 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
+  import AppChip from "@reintersect/connect-svelte/components/AppChip";
+  import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { cn, Skeleton } from "@reintersect/ui";
-  import { ActorAvatar, AppChip } from "$lib/components/identity";
+  import { ActorAvatar } from "$lib/components/identity";
   import { actorIdentity } from "$lib/identity/actorIdentity";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
@@ -16,20 +18,28 @@
   const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
 </script>
 
-<div {...props} class={cn("flex items-center gap-2", props.class)}>
+<div {...props} data-testid="postAuthor" class={cn("flex items-center gap-2", props.class)}>
   <ActorAvatar identity={author} sizes="32px" class="size-8" />
-  <div class="flex flex-col gap-1">
-    <p class="flex items-center gap-1.5 text-sm font-medium leading-none tracking-tighter">
-      {#if author.name}
-        {author.name}
-      {:else}
-        <Skeleton tag="span" class="inline-block h-[1em] w-24" aria-hidden="true" />
-      {/if}
+  <div class="flex min-w-0 flex-col gap-1">
+    <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+      <p class="text-sm font-medium leading-none tracking-tighter">
+        {#if author.name}
+          {author.name}
+        {:else}
+          <Skeleton tag="span" class="inline-block h-[1em] w-24" aria-hidden="true" />
+        {/if}
+      </p>
       {#if author.kind === "app"}
-        <AppChip />
+        <AppChip size="row" />
+      {:else if author.kind === "external" && author.workspaceName !== null}
+        <ExternalAuthorSubtitle
+          workspaceName={author.workspaceName}
+          peerKind={author.peerKind}
+          size="row"
+        />
       {/if}
-    </p>
-    {#if author.subtitle}
+    </div>
+    {#if author.kind !== "external" && author.subtitle}
       <p class="text-xs leading-none tracking-tighter text-muted-foreground">
         {author.subtitle}
       </p>

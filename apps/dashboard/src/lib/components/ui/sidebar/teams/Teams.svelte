@@ -14,6 +14,7 @@
   import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
 
   const teamsQuery = useZeroQuery(() => queries.circles.myCircles());
+  const memberships = $derived((teamsQuery.current ?? []).filter(({ team }) => !team?.external));
   const unread = useUnreadCounts();
   const counts = $derived(unread.circleCounts);
 
@@ -34,10 +35,8 @@
   <Sidebar.Menu>
     {#if teamsQuery.error}
       <TeamsError onRetry={() => teamsQuery.refetch()} />
-    {:else if teamsQuery.notFound}
-      <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
-    {:else if teamsQuery.current?.length}
-      {#each teamsQuery.current as membership (membership.id)}
+    {:else if memberships.length}
+      {#each memberships as membership (membership.id)}
         {@const {
             lastSeenActivityId,
             notificationMode,
@@ -57,14 +56,13 @@
           />
         {/if}
       {/each}
+    {:else if teamsQuery.notFound || teamsQuery.current?.length}
+      <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
     {:else}
       <TeamsSkeleton />
     {/if}
     {#if isAdmin}
-      <CreateCircle
-        bind:open={createNewOpen}
-        showMenuTrigger={Boolean(teamsQuery.current?.length)}
-      />
+      <CreateCircle bind:open={createNewOpen} showMenuTrigger={memberships.length > 0} />
     {/if}
   </Sidebar.Menu>
 </SidebarSection>

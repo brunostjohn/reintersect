@@ -20,8 +20,10 @@ import {
   SlackRequestCause,
   SlackTokenInvalidError,
 } from "#errors/slack";
+import { makeSlackBot } from "./bot";
 import { call, failOnStatus, pages, parseHeaderNumber, parseUrl, read } from "./calls";
 import { makeImageDownloader } from "./image";
+import { makeResponder } from "./respond";
 import {
   BookmarksListResponse,
   ChatPostMessageResponse,
@@ -88,6 +90,7 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
         ),
       );
     const downloadImage = yield* makeImageDownloader(fakeSlackOrigin);
+    const respond = yield* makeResponder(fakeSlackOrigin);
     const clientId = Option.getOrElse(configuredClientId, () => "");
     const clientSecret = Option.getOrElse(configuredSecret, () => Redacted.make(""));
 
@@ -109,8 +112,10 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
           cause: new SlackRequestCause({ message: "The Slack client could not be created." }),
         }),
     });
+    const bot = yield* makeSlackBot({ client, baseUrl });
 
     return {
+      ...bot,
       authorizeUrl: ({ state, redirectUri }: SlackAuthorizeUrlOptions) => {
         const url = new URL(`${baseUrl}/oauth/v2/authorize`);
 
@@ -195,11 +200,11 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
               ),
           }),
         ),
-      teamInfo: (token: SlackToken) =>
+      teamInfo: (token: SlackToken, teamId?: string) =>
         read({
           operation: "teamInfo",
           schema: TeamInfoResponse,
-          run: () => client.team.info({ token: Redacted.value(token) }),
+          run: () => client.team.info({ token: Redacted.value(token), team: teamId }),
         }).pipe(Effect.map(toTeamInfo)),
       listConversations: (token: SlackToken) =>
         pages((cursor) =>
@@ -299,6 +304,7 @@ export class Slack extends Effect.Service<Slack>()("@reintersect/effect/services
             }),
         }).pipe(Effect.map(toMessageSearch)),
       downloadImage,
+      respond,
       downloadPrivateFile: Effect.fn("slack.downloadPrivateFile")(function* ({
         token,
         url,

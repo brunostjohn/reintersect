@@ -18,10 +18,22 @@ const { capturedOptions } = vi.hoisted(() => ({
   capturedOptions: [] as SuggestionOptions<SlashMenuItem>[],
 }));
 
-vi.mock("@reintersect/ui", () => ({
-  COMPACT_MENU_CONTENT_CLASS: "compact-menu-content",
-  cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" "),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    COMPACT_MENU_CONTENT_CLASS: "compact-menu-content",
+    cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" "),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
 
 vi.mock("@tiptap/suggestion", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tiptap/suggestion")>();

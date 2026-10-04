@@ -1,7 +1,9 @@
 <script module lang="ts">
   import type { CallRsvpResponse } from "$lib/components/calls/callRecord";
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
+  import CircleWritableStoryFrame from "$lib/components/connect/CircleWritableStoryFrame.svelte";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import CallsBlockPlayground from "./CallsBlockPlayground.svelte";
   import {
@@ -99,6 +101,40 @@
     olderCall({ id: "call-older-2", title: "Pricing page review", hoursAgo: 50 }),
     fixtures.ended_failed,
   ];
+
+  const liveByViewer = { ...fixtures.live, createdById: STORY_VIEWER_MEMBER_ID };
+
+  const joinableByViewer = { ...fixtures.scheduled_joinable, createdById: STORY_VIEWER_MEMBER_ID };
+
+  interface ReadOnlyMenuOptions {
+    readonly canvasElement: HTMLElement;
+    readonly callId: string;
+    readonly kept: string;
+  }
+
+  const expectReadOnlyMenu = async ({ canvasElement, callId, kept }: ReadOnlyMenuOptions) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+
+    await expect(await canvas.findAllByRole("article")).not.toHaveLength(0);
+    await expect(canvas.queryByRole("button", { name: m.calls_recap_join() })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: m.common_actions_copy_link() })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: m.common_actions_try_again() })).toBeNull();
+    await expect(
+      canvas.queryByRole("group", { name: m.calls_recap_rsvp_your_answer() }),
+    ).toBeNull();
+
+    const card = canvasElement.querySelector<HTMLElement>(`[data-call-id="${callId}"]`);
+
+    if (card === null) throw new Error(`No card for ${callId}`);
+
+    await userEvent.click(
+      within(card).getByRole("button", { name: m.calls_recap_card_actions_label() }),
+    );
+    await expect(await body.findByText(kept)).toBeTruthy();
+    await expect(body.queryByText(m.calls_recap_menu_copy_join_link())).toBeNull();
+    await expect(body.queryByText(m.calls_recap_menu_invite_people())).toBeNull();
+  };
 
   const { Story } = defineMeta({
     title: "Dashboard/Calls/Calls block",
@@ -345,6 +381,46 @@
 <Story name="Mixed list of three" asChild>
   <AvatarDataStoryProvider>
     <CallsBlockPlayground calls={[fixtures.live, fixtures.scheduled, fixtures.ended_summary]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Read-only connected copy"
+  asChild
+  play={({ canvasElement }) =>
+    expectReadOnlyMenu({
+      canvasElement,
+      callId: liveByViewer.id,
+      kept: m.calls_recap_menu_end_for_everyone(),
+    })}
+>
+  <AvatarDataStoryProvider>
+    <CircleWritableStoryFrame writable={false}>
+      <CallsBlockPlayground
+        postId="post-read-only"
+        calls={[liveByViewer, fixtures.scheduled, fixtures.ended_summary]}
+      />
+    </CircleWritableStoryFrame>
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Read-only connected copy, joinable and failed"
+  asChild
+  play={({ canvasElement }) =>
+    expectReadOnlyMenu({
+      canvasElement,
+      callId: joinableByViewer.id,
+      kept: m.calls_recap_menu_cancel_call(),
+    })}
+>
+  <AvatarDataStoryProvider>
+    <CircleWritableStoryFrame writable={false}>
+      <CallsBlockPlayground
+        postId="post-read-only-failed"
+        calls={[joinableByViewer, fixtures.ended_failed]}
+      />
+    </CircleWritableStoryFrame>
   </AvatarDataStoryProvider>
 </Story>
 

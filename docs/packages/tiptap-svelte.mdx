@@ -3,7 +3,7 @@ title: "Tiptap Svelte package"
 description: "Reference for @reintersect/tiptap-svelte: the Svelte editor, node views, static rendering, bubble menus, and keyboard shortcuts."
 ---
 
-`packages/tiptap-svelte` is the Svelte Tiptap editor package: editor components, node views, suggestion UI, static rendering, and clipboard handling. Platform-neutral schemas, validators, content helpers, and server conversion live in [`@reintersect/tiptap`](/packages/tiptap), which this package depends on, never the reverse. It may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive surfaces; those imports must never move into the core package.
+`packages/tiptap-svelte` is the Svelte Tiptap editor package: editor components, node views, suggestion UI, static rendering, and clipboard handling. Platform-neutral schemas, validators, content helpers, and server conversion live in [`@reintersect/tiptap`](/packages/tiptap), which this package depends on, never the reverse. It may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive surfaces, today the `/granola` slash search; those imports must never move into the core package. Node views and marks never use them: they read the data they render through the [data adapters](#data-adapters) the host provides.
 
 Editor copy (placeholders, slash-menu items, bubble-menu labels, toasts, aria labels, mention and reference card text) is not written in this package: it lives in [`@reintersect/copy`](/packages/copy) under `editor.json`, `editor-references.json`, `editor-tables.json` and `mentions.json`, and components call `m.<key>()` from `@reintersect/copy/messages`.
 
@@ -13,12 +13,101 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 ## Export surface
 
-`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, the video components (`VideoAssetPlayer`, `VideoNode`, `StaticVideo`, `VideoMomentChip`, `VideoMomentNode`, `StaticVideoMoment`), the video adapter, moment-actions, and player-registry contexts, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the custom emoji adapter contract with `StaticCustomEmoji` and `CustomEmojiCard`, the upload provider contract, provenance context providers, and editor/node option types.
+`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, the video components (`VideoAssetPlayer`, `VideoNode`, `StaticVideo`, `VideoMomentChip`, `VideoMomentNode`, `StaticVideoMoment`), the video adapter, moment-actions, and player-registry contexts, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the custom emoji adapter contract with `StaticCustomEmoji` and `CustomEmojiCard`, the upload provider contract, provenance context providers, the data adapter primitives (`ReactiveQuery`, `FromAdapter`, `fromZeroQuery`, `fromTanstackQuery`, `settledQuery`, `hasQueryData`, `isQuerySettled`, `fallbackWhenNotFound`, `provideContentMutations`, `useContentMutations`, `provideContentHydration`, `useContentHydration`), each family's data adapter setter and reader (`setMentionDataAdapter`, `setCustomEmojiDataAdapter`, `setCitationDataAdapter`, `setReferenceDataAdapter`, `setMediaAdapter`, `setVideoAdapter` with `refreshableQuery`) with the node-owned data types, and editor/node option types.
 
 `@reintersect/tiptap-svelte/customEmojiAdapter` exports the custom emoji adapter contract alone
-(`setCustomEmojiAdapter`, `useCustomEmojiAdapter`, `useOptionalCustomEmojiAdapter` and the record
-types) for hosts that must not evaluate the root: the root reaches Zero through
-`InteractiveCustomEmoji`, and the share app's guest recap only needs the context.
+(`setCustomEmojiAdapter`, `useCustomEmojiAdapter`, `useOptionalCustomEmojiAdapter`,
+`setCustomEmojiDataAdapter`, `useCustomEmojiDataAdapter`, and the record and node-owned data types)
+for hosts that must not evaluate the root: the root barrel still evaluates the editor-owned
+surfaces that import Zero, and the share app's guest recap only needs the context.
+
+The other leaves serve read-only hosts outside the dashboard, such as the Connect viewer in the
+share app. A host evaluates only the entries it imports:
+
+| Export | Source | Contents |
+| --- | --- | --- |
+| `./adapters` | `src/svelte/leaves/adapters.ts` | Every context a read-only host installs: the query primitives (`ReactiveQuery`, `FromAdapter`, `fromTanstackQuery`, `fromZeroQuery`, `settledQuery`, `hasQueryData`, `isQuerySettled`, `fallbackWhenNotFound`, `TanstackQueryLike`), `provideContentMutations`, `provideContentHydration` with `useContentHydration`, `setRichContentInteractive`, each family's setter and reader (`setMentionDataAdapter`, `setCustomEmojiAdapter`, `setCustomEmojiDataAdapter`, `setCitationDataAdapter`, `setReferenceDataAdapter`, `setMediaAdapter`, `setVideoAdapter` with `refreshableQuery`, `setPollDataAdapter`), `provideVideoPlayerRegistry` and `useVideoPlayerRegistry`, `setReferenceHost` with `referenceContextKey` (the reference "why it matters" host), and the node-owned data types, including `ConnectorResourceRow`, `ImageColumn`, `AttachmentImageOptions`, `EmbedMediaUrls`, `ReferenceHost` and `ReferenceContextData` |
+| `./readOnlyConfigs` | `src/svelte/editor/presets/readOnlyConfigs.ts` | `READ_ONLY_RICH_TEXT_CONFIG`, `READ_ONLY_COMPACT_CONFIG` and `READ_ONLY_TITLE_CONFIG`, which `presets.ts` re-exports |
+| `./components/MaybeStaticContent` | `src/svelte/leaves/MaybeStaticContent.ts` | The read-only renderer, as its default export |
+| `./components/DecisionMentionCard` | `src/svelte/leaves/DecisionMentionCard.ts` | The decision card, as its default export |
+| `./anchorHighlights` | `src/svelte/staticRenderer/anchorHighlights.ts` | `createAnchorHighlightController`, the `anchorHighlights` attachment and their types |
+| `./textReactionMarkers` | `src/svelte/leaves/textReactionMarkers.ts` | Text reaction marker placement (`placeMarker`, `selectMarkerEmojis`, `markerReactionCount`, `estimateMarkerWidth`, `markerClientBox`, `bubbleOutlinePath` and the size constants) and the `TextReactionMarkerRow`, `TextReactionMarkerGroup`, `MarkerBox` and `TextReactionMarkerPosition` types |
+| `./components/TextReactionMarker` | `src/svelte/leaves/TextReactionMarker.ts` | The text reaction bubble, as its default export |
+| `./imageColumns` | `src/svelte/nodes/image/surfaceImageColumns.ts` | The circle image columns: `FEED_CARD_IMAGE_COLUMN`, `POST_IMAGE_COLUMN`, `REPLY_IMAGE_COLUMN`, `SUBREPLY_IMAGE_COLUMN` |
+
+`./adapters`, `./readOnlyConfigs` and `./customEmojiAdapter` import nothing outside this package
+but `svelte`. `DecisionMentionCard` reaches `@reintersect/ui` through its leaves and
+`@reintersect/tiptap/isomorphic/projection`, which reads emoji characters from the generated
+`StandardEmojiCatalog` rather than `@tiptap/extension-emoji`. `anchorHighlights` loads the
+`@reintersect/tiptap/isomorphic` barrel, which no longer reaches `@tiptap/extension-emoji` either.
+
+`MaybeStaticContent` builds its schema from the read-only presets (see
+[Read-only presets](#read-only-presets)), so its graph holds no Zero, Zero Svelte, database,
+slash menu, suggestion popup, paste handler or other module under `src/svelte/editor/` except
+`presets/readOnlyConfigs.ts`, and never loads `@tiptap/extension-emoji` or its canvas support
+probe. Every node view and mark it reaches imports `@reintersect/ui` and
+`@reintersect/effect/schema` through their leaves, never the root barrels. Check a leaf's graph
+with a static import scan before adding an import to anything it reaches. `ui/video-player`
+stays off the `@reintersect/ui` barrel: `VideoPauseOverlay` imports `EmojiPicker.svelte` (which
+imports `components/ui/index.ts`) dynamically when its built-in picker opens, and the reaction
+markers and bursts import `CustomEmojiImage` through `emojiPicker/customEmojiImage.ts`. The
+reference block menu stays out of the graph: the read-only presets use the view-less isomorphic
+`ReferenceBlock` and `Quote` nodes, and only the editor's `ReferenceBlock.svelte` hands
+`ReferenceBlockMenu` (and its `DropdownContextMenu` leaf) to `InteractiveReferenceBlock`. The
+`DropdownContextMenu` leaf stays off `components/ui/index.ts` and the hooks barrel anyway: the
+context menu's parts import their primitives directly. The isomorphic
+`Mention` does not import `@tiptap/extension-collaboration`, so the graph holds no Yjs; nothing in
+the app installs the Collaboration extension, and the `@` suggestion shows whenever the editor is
+focused.
+
+Read-only hosts that render on the server must install the contexts the node views read. Node
+views call `useIsPhone()` from `@reintersect/ui/isMobile`, which throws beneath no
+`setIsPhoneContext()`, so the host's root layout calls it once. See
+[Server rendering and hydration](#server-rendering-and-hydration) for the hydration gate.
+
+### Server rendering and hydration
+
+A host that server-renders content and hydrates it in the browser calls
+`provideContentHydration()` (`src/svelte/adapters/contentHydration.svelte.ts`) once above the
+content; the Connect viewer's `ViewerShell` does. Its `current` is `false` on the server and in the
+hydration frame and turns `true` in the provider's first `$effect`. Without a provider,
+`useContentHydration().current` is `true` from the first frame, so client-only hosts such as the
+dashboard behave exactly as before. Node views gate every browser-dependent render result on it,
+so the server and the hydration frame print the same markup and the browser result applies after
+mount:
+
+- Phone layout: `MentionShell`, `CustomEmojiHoverShell`, `InteractiveProvenance` and
+  `ReferenceHoverCard` read `useHydratedIsPhone()` (`src/svelte/hydratedIsPhone.svelte.ts`), which
+  is `useIsPhone()` and the gate, so both frames render the desktop branch and the phone drawer
+  takes over after mount. `VideoAssetPlayer` gates its own `IsPhone` the same way. Cards that only
+  render inside an open hover card or drawer keep `useIsPhone()`.
+- Local time: a call chat quote's send time and a poll's deadline format through
+  `hydratedTimeFormat(local, stable)` (`src/svelte/nodes/hydratedTime.ts`). Before mount they print
+  an `en-US` string in UTC with the zone name (`2:27 PM UTC`), inside a `<time datetime>` carrying
+  the ISO instant, and the viewer's locale and zone after. Module scope holds only the fixed UTC
+  formatter, never one built from the server's locale.
+- Stored preferences: `CodeBlockShell` reads the persisted wrap choice from `localStorage` at init
+  only when the gate is open, and otherwise after mount.
+
+Inline node views render phrasing markup only, because a `<div>` inside a `<p>` makes the HTML
+parser close the paragraph and hydration fails. `FacehashAvatar` from `@reintersect/ui` renders its
+bits-ui `Avatar` root through the `child` snippet as a `<span>` and its skeleton with
+`tag="span"`, `BlobatarAvatar` (an agent conversation mention's face) renders a `<span>` root the
+same way, and `Facehash` from `@reintersect/facehash` draws its root, gradient and initials
+layers as spans; every layer sets its own display, so nothing moves. For the same reason the
+interactive renderer (`staticRenderer/svelteStaticRenderer.ts`) drops a link mark on a mention or
+external reference chip: each chip is already its own anchor, and an `<a>` inside an `<a>` makes the
+parser close the outer link. The chip keeps its own target; the live editor still renders the mark.
+`ServerContent.server.test.ts` renders every inline node, including each mention type (person, post,
+circle, agent conversation, Reintersect and an unknown type), inside a paragraph with
+`svelte/server` and fails on block markup there or on a `node_invalid_placement_ssr` report; it
+also checks that linked chips print no nested anchor, the desktop mention chip, the UTC times,
+that the code block reads no storage on the server, and that a table in a post (cached HTML) and in
+a reply (`InteractiveContent`) prints its rows inside `<tbody>`, the same markup on every render,
+with no placement report, so the browser parser keeps the server DOM for hydration. Table editing
+chrome (`TableBar*`, `tableBarFocus`, `tableEdge*`) is mounted only by the editor's `Tiptap.svelte`
+and never reaches the read-only graph, which renders tables from the isomorphic `renderHTML`. `adapters/contentHydration.test.ts` covers the
+gate's flip and the ungated default.
 
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
@@ -195,6 +284,114 @@ const tiptap = createTiptap({
 });
 ```
 
+## Data adapters
+
+Node views and marks never import `@reintersect/zero` or `@reintersect/zero-svelte` and never call a session-only route for the data they render. Each node declares the data it needs as an interface beside its view and reads it from an adapter the host sets in Svelte context above `createTiptap` or `MaybeStaticContent`, so the controller's context snapshot carries it into out-of-tree node views. The dashboard backs every adapter with its Zero queries and API routes; a read-only host can back the same adapters with HTTP responses. Every adapter is optional: a view with no adapter renders its static form and never throws.
+
+### Reactive queries
+
+Render data is never a Promise. A read is a hook the view calls once during component init with a getter for its arguments, and it returns the shared handle from `src/svelte/adapters/reactiveQuery.ts`:
+
+| Field | Meaning |
+| --- | --- |
+| `current` | The node-owned data, or `undefined`. |
+| `status` | `loading`, `incomplete`, `complete`, `notFound`, or `error`. |
+| `stale` | Zero's own `stale` flag, or a TanStack query that succeeded and is refetching. |
+| `error` | The failure while `status` is `error`. |
+| `details` | Where the answer came from: `{ source: "zero", type }`, `{ source: "http", status, fetchStatus }`, or `{ source: "static" }`. |
+
+Zero and HTTP settle differently, and the status keeps the difference. A sync engine can hold partial data before it knows the result is complete, while an HTTP answer is always whole. For Zero, an `unknown` result is `loading` while empty and `incomplete` once it holds data, `complete` becomes `notFound` when the result is empty (`undefined`, `null`, or an empty array), and an `error` type is `error`. For TanStack, `pending` is `loading`, `success` is `complete` or `notFound` when the data is empty, and `error` is `notFound` only when the adapter's `isNotFoundError(error)` says so. Views keep partial data visible while `incomplete` and show an unavailable state only on `notFound`. `hasQueryData(query)` is true for `complete` and `incomplete`; `isQuerySettled(query)` is true for `complete`, `notFound`, and `error`. `settledQuery(value)` wraps a value the host already holds: `complete`, or `notFound` for `undefined`, with a `static` source. `fallbackWhenNotFound(primary, fallback)` answers from `primary` until it settles as `notFound`, then from `fallback`; the dashboard's person mention uses it to read an external person once no member matches the id.
+
+`FromAdapter<T, Args>` is the slot type a node puts on its adapter interface: `(args: () => Args) => ReactiveQuery<T>`, or `() => ReactiveQuery<T>` when `Args` is omitted. Slots whose `Args` include `undefined` receive `undefined` until the view wants the data, such as a hover card opening, and an implementation starts no read for it. Hosts build slots with `fromZeroQuery(result, { transformData })` or `fromTanstackQuery(result, { transformData, isNotFoundError })` from `src/svelte/adapters/queryAdapter.svelte.ts`. Both take anything shaped like a Zero result (`current`, `details`, `stale`) or a TanStack result (`data`, `status`, `fetchStatus`, `error`), memoize every field with `$derived`, and call `transformData` only on present data. The transform reshapes data and must return exactly the node's type, so a wrong shape is a type error rather than a cast; the status always comes from the raw result. The dashboard's custom emoji data adapter is the whole pattern:
+
+```ts
+import { fromZeroQuery, setCustomEmojiDataAdapter } from "@reintersect/tiptap-svelte";
+import { queries } from "@reintersect/zero";
+import { useZeroQuery } from "@reintersect/zero-svelte";
+import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+import { wrapApollo } from "$lib/utils";
+
+setCustomEmojiDataAdapter({
+  useAdder: (args) =>
+    fromZeroQuery(
+      useZeroQuery(
+        () => {
+          const target = args();
+
+          return target ? queries.people.person({ memberId: target.memberId }) : undefined;
+        },
+        { ttl: "30s" },
+      ),
+      {
+        transformData: (adder) => ({
+          id: adder.id,
+          user: adder.user
+            ? {
+                name: adder.user.name,
+                imageUrl: wrapApollo(adder.user.image),
+                imageSrcset: buildAvatarSrcset(adder.user),
+              }
+            : null,
+        }),
+      },
+    ),
+  useCircle: (args) =>
+    fromZeroQuery(
+      useZeroQuery(
+        () => {
+          const target = args();
+
+          return target ? queries.circles.byId({ circleId: target.circleId }) : undefined;
+        },
+        { ttl: "30s" },
+      ),
+      { transformData: (circle) => ({ name: circle.name, emoji: circle.emoji }) },
+    ),
+});
+```
+
+Pure URL builders (the media adapter's URL members, the reference data adapter's `imageUrls` and `embedMedia`, the video adapter's `posterSources`) stay synchronous; call them inside `$derived`.
+
+### Reads only
+
+Adapters never write. Writes keep their existing paths: editor transactions, host action contexts such as `setVideoMomentActions`, and the dashboard's Zero mutators behind them. A read-only host switches write affordances off with `provideContentMutations(() => false)` (`src/svelte/adapters/contentMutations.ts`); blocks read `useContentMutations().enabled`, which is `true` when no provider exists. Today `VideoAssetPlayer` honors it (moment actions ignored, reaction markers read-only, no Quote or Reply here) and so does `useConnectorReference`, which then never resolves a miss or requests a refresh. Read-only conveniences such as play, zoom, and the media adapter's downloads stay available.
+
+### Families
+
+| Family | Context | Node-owned data | Without the adapter |
+| --- | --- | --- | --- |
+| Mentions | `setMentionDataAdapter` / `useMentionDataAdapter` (`nodes/mention/dataAdapter.ts`) | `PersonMentionData`, `PostMentionData`, `CircleMentionData`, `AgentConversationMentionData`, `PersonMentionSharedCircle`, `MentionMemoryFact` (`nodes/mention/types.ts`) | `InteractiveMention` renders `StaticMention`. |
+| Custom emoji | `setCustomEmojiDataAdapter` / `useCustomEmojiDataAdapter` (`nodes/customEmoji/adapter.ts`) | `CustomEmojiAdderData`, `CustomEmojiCircleData` | The card shows no adder and the record's own source. |
+| Citations and quotes | `setCitationDataAdapter` / `useCitationDataAdapter` (`marks/provenance/citationAdapter.ts`) | `CitationSourceData`, `CitedMessageData`, `CitationAuthorData`, `CallQuoteSourceData`, `CallSummarySourceData` (`marks/provenance/types.ts`) | `StaticProvenance`, `QuoteStatic`, and unlinked call and call summary quotes. |
+| References | `setReferenceDataAdapter` / `useReferenceDataAdapter` (`nodes/externalReference/dataAdapter.ts`), plus `setReferenceHost` for block contexts | `ConnectorResourceRow`, `ReintersectPostData`, `ReintersectDecisionData`, `ReintersectConversationData`, `ReintersectCallData`, `GranolaMemberData` (`nodes/externalReference/types.ts`), `ReferenceContextData` (`nodes/referenceBlock/types.ts`), `EmbedMediaUrls` (`nodes/referenceBlock/embed/types.ts`) | The node's own title; nothing is resolved. |
+| Media | `setMediaAdapter` / `useMediaAdapter` (`nodes/image/mediaAdapter.ts`) | URL builders and download mutations | See [Media adapter](#media-adapter). |
+| Video | `setVideoAdapter` / `useVideoAdapter` (`nodes/video/adapter.ts`) | `VideoAssetData`, `VideoPlayback`, `VideoTranscript` (`nodes/video/types.ts`), and `VideoMarker` from `@reintersect/ui/video-player` | See [Player contexts](#player-contexts). |
+
+**Mentions.** `MentionDataAdapter` has `usePerson`, `usePost`, `useCircle`, and `useAgentConversation`, each keyed by `{ id }`, and `selfMemberId` for self-highlighting, which `StaticMention` reads too. The data carries resolved links (`href`) and browser-loadable image URLs (`imageUrl`, `imageSrcset`), so views never build a path or resolve an image key. The optional reads wait for hover or focus intent: `useSharedCircles` and `useMemoryFacts` (only while the mention adapter's `memoryFacts.enabled`) get `undefined` until the card or drawer opens, and destination prefetching goes through the mention adapter's `prefetchNavigation` (see [Mention adapter](#mention-adapter)). `mentionStatusOf(query, resolved?)` maps a handle to the chip's `loading`, `available`, `unavailable`, and `error` states; a post or circle counts as available only once its `href` resolves. Search, paste resolution, default items, and the memory-facts flag stay on `setMentionAdapter` (see [Mention adapter](#mention-adapter)).
+
+**Custom emoji.** The record store set with `setCustomEmojiAdapter` renders every emoji (see [Custom emoji adapter](#custom-emoji-adapter)). The data adapter adds the hover card's two reads, `useAdder({ memberId })` and `useCircle({ circleId })`, both `undefined` until the card opens. A circle emoji's source takes the circle's live name and emoji from `useCircle` once it answers.
+
+**Citations and quotes.** `useCitationSource({ kind, ref })` returns `CitationSourceData`: the cited post, reply, or resolution note as `CitedMessageData` (content, timestamps, author) or `null`, and its `href`. `createdAt` is `null` when the host does not know it (the read-only viewer), and the quote then shows no time. The optional `postId` and `teamId` let citation and quote links warm their destination through the navigation prefetch, and an author's optional `imageSrcset` sizes the quote avatar. `useCitationSource` reports `loading` until the read has a source, settles, or fails, `complete` for `complete` or `notFound`, and `error` only for an `error` status, so views tell a pending source, a missing one, a failed read, and a message without text apart. `ProvenanceMark` renders `InteractiveProvenance` only when the adapter exists and the row is interactive; while the popover is hovered or open it warms each message source through the optional `useCitationSourcePrefetch`. `QuoteNode` renders `QuoteInteractive` whenever the adapter exists, with `interactive` off in static rows so the author still shows and the source links to the in-page quote hash; without the adapter it renders `QuoteStatic` with that hash link. The editor's `QuoteView` needs only the adapter. A quote treats `complete` and `notFound` as settled, which is when it says "Source unavailable". Video quotes use no citation data. A call quote reads only its call's circle through `useCallQuoteSource(source)`, for the recap link, a call chat quote reads its link through the optional `useCallMessageSource(source)`, and a call summary quote reads its call's title and current summary through `useCallSummarySource(source)`; each slot is read only while the row is interactive, and without it the quote renders unlinked from its attributes.
+
+**References.** Two adapters split the work. `setExternalReferenceAdapter` keeps the behavior that may be Promise-based: the miss-path `resolve`, `requestRefresh`, search query options, settings links, `scopeKey`, and insertion callbacks (see [External reference adapter](#external-reference-adapter)). `ReferenceDataAdapter` holds the reads: `scope`, the workspace every resolve attempt is keyed by; `useConnectorResource({ provider, externalRef, url })`; the optional Reintersect reads `useReintersectPost({ postId })` (whose optional `currentDecisionTitle` gives the block body its settled line without a second read), `useReintersectDecision({ decisionId, postId })`, and `useReintersectConversation({ conversationId })`, plus the call reads (the call behind a `call` reference, and the transcript segment a recap anchor names); `useGranolaMembers({ emails })` for note attendees; `imageUrls` (`linkImage`, and an optional `favicon` a host leaves out when it serves no favicons, so web glyphs stay the globe) for web page images, favicons and the crawled poster of a video embed, without which none are drawn; and `embedMedia` (`screenStudio({ id, media })`, which returns `undefined` for a share the host cannot serve) for a Screen Studio embed's poster and file, without which the embed shows no play button. A Reintersect reference reads "Private conversation" (or decision, agent chat, or call) when its read settles `notFound`, and also when the adapter supplies no read for that kind, so a host without one never leaves the card loading. Reference block "Why it matters" lines come from `setReferenceHost(() => ({ postId, hostKey, contexts }))`, whose rows are the node-owned `ReferenceContextData` (`hostKey`, `externalRef`, `status`, `line`, `quote`).
+
+**Media and video.** The [media adapter](#media-adapter) supplies synchronous URL builders and the Download, Save image, and Copy link mutations; downloads never come from the upload provider. The [video adapter](#player-contexts) supplies `useAsset` through `FromAdapter`, and `usePlayback` and `useTranscript` as a `RefreshableQuery<T>`: a `ReactiveQuery<T>` plus `refresh()`, typed by `FromRefreshableAdapter<T, Args>` and built with `refreshableQuery(query, refresh)`, which the player calls on a media error and the transcript's retry. `useMomentReactions` returns `VideoMarker` rows.
+
+### Dashboard implementations
+
+`TipTapContextProvider.svelte` installs every adapter once for the app: `provideVideoAdapter()` and `provideMediaAdapter()` first, the `CustomEmojiStore` through `setCustomEmojiAdapter` and the editor behavior through `setMentionAdapter`, then `provideZeroEditorData()` (`src/lib/components/editor/adapters/editorData.ts`), which calls `provideZeroMentionData`, `provideZeroCustomEmojiData`, `provideZeroCitationData`, and `provideZeroReferenceData`. The slots read these sources:
+
+| Adapter | File in `apps/dashboard/src/lib` | Source |
+| --- | --- | --- |
+| Mentions | `components/editor/adapters/mentionData.ts` | Zero `people.person`, `posts.reference`, `circles.byId`, `ai.conversation`; `people.sharedCircles` and `memories.entityFacts` with a 30 second TTL. `selfMemberId` is the Zero context's `memberId`. |
+| Custom emoji | `components/editor/adapters/customEmojiData.ts` | Zero `people.person` and `circles.byId` with a 30 second TTL. |
+| Citations | `components/editor/adapters/citationData.ts` | Zero `citations.citedSource` with its circle relation, so `href`, `postId`, and `teamId` arrive with the source in one read, and a Zero-stale read (the query swapped targets but the view has not) reports loading rather than the previous source; `useCitationSourcePrefetch` warms the same query with a 30 second TTL; `calls.reference` for a call quote's circle and a call summary quote's title and summary, or, when the quoted id is a `ConnectCallMirror` (a call held in another workspace of a connected circle), `calls.mirrorReference`, whose quotes link to the mirror's summary route (`useCallOrMirrorReference` and `mirrorSummaryHref` in `callReference.ts`). |
+| References | `components/editor/adapters/referenceData.ts` | Zero `connectorResources.byRef` and `orgs.orgMembers` with a one-minute TTL, `posts.reference` (with its current decision, for the block's settled line), `decisions.byId`, `ai.conversation`, `calls.reference`, and `callRecap.transcriptSegment` for a recap anchor. `scope` is the Zero context's `orgId`; `imageUrls` are `linkImageUrl` and `faviconSrc`, and `embedMedia.screenStudio` is `screenStudioMediaUrl`, all session routes. |
+| Media | `components/editor/adapters/mediaAdapters.ts` | Session asset routes and the `Files.download` and `Files.createDownloadLink` mutations. |
+| Video | `video/useVideoAdapter.ts` | Zero `videoAssets.byFileUploadId` and `videoMomentReactions.byFileUploadId`, TanStack playback and transcript queries. |
+
+`actorData.ts` shapes an actor row into the `id`, `kind`, `name`, `imageUrl`, `imageSrcset`, and `href` the mention, citation, and reference types share, resolving the image through the exported `actorImageUrl` with `wrapApollo` and `toolkitLogoUrl`.
+
 ## External reference adapter
 
 [External references](/architecture/external-references) is the whole path this package's piece sits
@@ -207,38 +404,43 @@ permission-aware settings destinations, and the workspace/member scope key the s
 paths partition by. A host without an adapter still renders the local icon and issue identifier.
 No provider icon request or Open Graph fetch is needed.
 
-Reference content itself comes from Zero, not from the adapter.
+Reference content itself comes from the reference data adapter (see [Data adapters](#data-adapters)),
+not from this adapter, and no node view subscribes to Zero itself.
 `useConnectorReference(attrs, { preview, interactive })` derives the target from the node url
 (falling back to an identifier target for a Linear issue), names its `externalRef` through
-`externalRefOfTarget`, subscribes to `queries.connectorResources.byRef` with a one-minute TTL, and
-projects the row with `referenceDetailsOfRecord`. Its `status` is `loading` while the query is
-incomplete, `ready` with `details` and `navigationDetails` once the projection decodes,
-`placeholder` for a row nothing has read yet, `removed` for a row with `goneAt`, `missing` once the
-query completes with no row, and `error` carrying the tagged `ExternalReferenceError` a resolution
-failed with. `navigationDetails` restores the fragment the node url carries.
+`externalRefOfTarget`, reads the data adapter's `useConnectorResource` for that lookup, and
+projects the row with `connectorRecordOfRow` and `referenceDetailsOfRecord`. The dashboard's slot
+subscribes to `queries.connectorResources.byRef` with a one-minute TTL. The store's `status` is
+`loading` until that read settles (`complete` or `notFound`), `ready` with `details` and
+`navigationDetails` once the projection decodes, `placeholder` for a row nothing has read yet,
+`removed` for a row with `goneAt`, `missing` once the read settles with no row, and `error`
+carrying the tagged `ExternalReferenceError` a resolution failed with. `navigationDetails` restores
+the fragment the node url carries.
 
 A `missing` or `placeholder` reference calls `adapter.resolve(target)` exactly once per
-`<orgId>:<externalRef>` across the page; the answer lands as a fallback the moment the promise
-settles and is replaced by the Zero row when that arrives, and a rejection becomes that target's
-`error` state until the reader retries.
+`<scope>:<externalRef>` across the page, where `scope` is the reference data adapter's `scope` (the
+dashboard's is the Zero context's `orgId`). The answer lands as a fallback the moment the promise
+settles and is replaced by the adapter's row when that arrives, and a rejection becomes that
+target's `error` state until the reader retries.
 While a live record is mounted (`connectorResourceStateOf(record).terminal` is false) the hook
 calls the optional `adapter.requestRefresh(target)` every 60 seconds for a chip and every 30
 seconds while its preview is open. Opening a preview asks once immediately, once per open, so a
 card never waits out a cadence before it shows what the record says now. Closing and reopening
-asks again. Nothing is asked while the document is hidden, and nothing at all for a static node,
-which starts no lookups. A host without a `ZeroProvider` renders the node's own
-title and asks for nothing.
+asks again. Nothing is asked while the document is hidden, nothing while
+`useContentMutations().enabled` is false, and nothing at all for a static node, which starts no
+lookups. A host without a reference data adapter has no scope and no row, so the node renders its
+own title and asks for nothing.
 
-A query that has not completed 700 milliseconds after the target is known makes the miss path due
+A read that has not settled 700 milliseconds after the target is known makes the miss path due
 anyway, so a dropped socket or a query that never completes no longer leaves every reference on the
 page in `loading` with nothing else happening. The store issues the same once per
-`<orgId>:<externalRef>` `adapter.resolve(target)`, a rejection becomes that target's `error` exactly
+`<scope>:<externalRef>` `adapter.resolve(target)`, a rejection becomes that target's `error` exactly
 as it does for a `missing` reference, and the resolve keeps its details as a fallback `ready`
-source: the chip shows the resolved title and the card renders from those details until a Zero row
-arrives, at which point the row wins. The fallback is dropped
-when the node's target changes, the grace timer is cleared when the query completes and when the
+source: the chip shows the resolved title and the card renders from those details until the
+adapter's row arrives, at which point the row wins. The fallback is dropped
+when the node's target changes, the grace timer is cleared when the read settles and when the
 node is destroyed, and a static node still asks for nothing. The refresh cadence stays row-driven,
-because a refresh answer would have to arrive through the same query that has not answered.
+because a refresh answer would have to arrive through the same read that has not answered.
 
 Nothing speculative renders. A chip whose record is unknown shows the title the node already
 carries; a card in that state shows that title and the reference identifier rather than a
@@ -249,8 +451,9 @@ disconnected and inaccessible cards keep their existing copy and recovery links.
 `fetching` is the one busy state the store exposes, and it is never speculative: it turns true the
 moment the store issues `adapter.resolve` (a missing or placeholder row, or a query that has not
 answered within the grace window), stays true until a row or a fallback lands or the error is
-recorded, and is false for a static node and for any host with no adapter. A chip whose row is
-already in the replica therefore never spins, even on a cold page load. While it is true the chip swaps its provider glyph for a 14px `LoaderCircle` in the same
+recorded, and is false for a static node, for any host with no adapter or no data adapter scope,
+and while content mutations are off. A chip whose row is already in the replica therefore never
+spins, even on a cold page load. While it is true the chip swaps its provider glyph for a 14px `LoaderCircle` in the same
 slot, so the title, the width and the pill do not move, and carries `aria-busy`; the card shows the
 known title and identifier, one muted "Fetching from `<Provider>`" line with the same spinner, and
 the Open link. Only a completed miss, which is what a host that cannot resolve always shows, reads
@@ -276,7 +479,7 @@ bare-ID inference. Successful enrichment uses
 the returned canonical identifier and URL together, including after an issue moves teams.
 
 The chip truncates its title on one line. Desktop hover or keyboard focus opens reference details;
-mobile tap opens a drawer. The card reads the same Zero subscription the chip does, so opening it
+mobile tap opens a drawer. The card reads the same data adapter read the chip does, so opening it
 issues no request of its own. Focus can move between the chip and preview controls without closing
 the card. Hovering another reference or mention dismisses the previous reference card even when
 its trigger or controls retain focus. Desktop uses a non-trapping popover with one component-owned hover timer. Tab enters
@@ -291,7 +494,7 @@ overridden.
 Search results and paste enrichment still run through TanStack, and the adapter partitions those
 entries by workspace/member and reactive workspace/personal connection identity, status where
 available, and update timestamp. Relinking or disconnecting changes that scope; old in-flight
-results cannot populate the new one. Record access follows the Zero query's own workspace check,
+results cannot populate the new one. In the dashboard, record access follows the Zero query's own workspace check,
 so a reader who leaves the workspace stops receiving rows rather than waiting for a cache to
 expire. Copying retains canonical attributes in HTML and identifier, title, and URL in plain text.
 Agent Markdown uses the same reference view for recognized plain-label links and preserves custom
@@ -359,9 +562,9 @@ dashboard owns the `external_reference_inserted`, `reference_display_changed` an
 or a completed agent task.
 Copied existing nodes are preserved by the native clipboard path, not counted as new conversions.
 
-Zero supplies both the connection metadata the search and paste scopes are built from and the
-`ConnectorResource` rows the chips, cards, and blocks render. Issue creation remains outside this
-slice.
+In the dashboard, Zero supplies both the connection metadata the search and paste scopes are built
+from and, through the reference data adapter, the `ConnectorResource` rows the chips, cards, and
+blocks render. Issue creation remains outside this slice.
 
 GitHub URL pastes support repositories, pull requests, Actions workflows, runs, and jobs. The
 shared provider registry reconstructs their full targets from canonical node URLs; persisted
@@ -390,7 +593,7 @@ without rendering tags or loading images. Fenced and inline code remain literal.
 
 A record the projection still calls live asks the host for a refresh the moment its card opens,
 then every 30 seconds while that card stays open and every 60 seconds otherwise, and the chip icon
-follows the row Zero delivers. Open
+follows the row the data adapter delivers. Open
 cards update elapsed run/job durations locally each second from their start timestamps; completed
 durations remain provider-reported. The display clock stops on close and skips hidden-page updates,
 without extra provider requests. Merged or closed pull requests, completed Actions and removed
@@ -421,8 +624,8 @@ A `ReferenceProvider` carries:
 - the optional `Block`, the in-document body of a reference block, taking `{ details, excerpt, now }`
   and rendering below the title, and the optional `BlockTitle` (`{ details, href, fallback }`), which
   replaces the record title: Reintersect uses it to show the conversation, decision, or agent chat's
-  own title from the access-checked query, and "Private conversation" with no link when it settles
-  empty, since the record row holds ids only. Web renders `WebCard` in the hover card, and Reintersect dispatches
+  own title from the reference data adapter's Reintersect reads, and "Private conversation" with no
+  link when that read settles `notFound`, since the record row holds ids only. Web renders `WebCard` in the hover card, and Reintersect dispatches
   to the existing post, decision, and agent chat mention cards.
 - `typeLabel(attrs)`, the noun in the chip's accessible name: "pull request", "project", "note".
 - `detailLabel(details)` and `detailIdentity(details)`, which `referenceDetailLabel` and
@@ -430,8 +633,8 @@ A `ReferenceProvider` carries:
   identity, so a provider whose canonical identifier and url disagree fails the attrs decode and
   leaves the pasted text alone instead of inserting a broken node.
 - `chip({ attrs, details, state })`, returning the chip's fallback text and its optional status
-  pill. `state` is the hook's `resourceState`, which is `connectorResourceStateOf` over the Zero
-  row, so a chip never invents a status for a record that has not arrived. Linear projects and
+  pill. `state` is the hook's `resourceState`, which is `connectorResourceStateOf` over the data
+  adapter's row, so a chip never invents a status for a record that has not arrived. Linear projects and
   cycles show the pill; issues, GitHub references and Granola notes do not. A cycle with no node
   title reads `CUS cycle 1` rather than `CUS-1`, which is indistinguishable from an issue, and
   `detailLabel`/`detailIdentity` derive the same team key and number from the cycle url so the
@@ -441,14 +644,19 @@ A `ReferenceProvider` carries:
   from `typeLabel(attrs)` so it names the kind the node points at. `cardCopy.removedSettings` decides whether the
   removed card also offers the workspace settings link, which Granola does because a note usually
   disappears when folder sharing changes.
-- the optional `slashCommand`: a `SlashMenuItem`, the query parser, an availability predicate and
-  the search component. `extension.ts` collects the commands from the registry and offers each one
-  whose predicate accepts the editor's adapter and Zero context; `SlashSuggestion.svelte` renders
-  the matching command's search component inside the scope-keyed boundary.
+A searchable provider also has a `ReferenceSlashCommand` (`SlashMenuItem`, query parser,
+availability predicate and search component) under `editor/suggestions/slashMenu/`
+(`github.ts`, `granola.ts`, `linear.ts`). The slash menu owns them, not the providers:
+`referenceCommands.ts` lists them in `referenceSlashCommands` and resolves a typed query with
+`referenceSearchFor`, `extension.ts` offers each command whose predicate accepts the editor's
+adapter and Zero context, and `SlashSuggestion.svelte` renders the matching command's search
+component inside the scope-keyed boundary. Providers never import the slash menu, so read-only
+renderers that reach the registry never load the search components or Zero.
 
 Adding a provider means a module under `providers/`, its entry in `referenceProviders`, an icon
 next to `LinearIcon.svelte` (this package cannot import from the dashboard, so provider marks are
-inlined here), a card component, and a slash command if it is searchable. Nothing else changes.
+inlined here), a card component, and, if it is searchable, a slash command in
+`referenceSlashCommands`. Nothing else changes.
 
 ### Granola notes
 
@@ -479,9 +687,11 @@ Linear identifier path.
   four overlapping avatars with a ring in the card surface and a `+N` circle, then the names as
   muted text. Nothing else lands after the card paints: the guest-domain chip used to appear a beat
   late, once the member lookup settled, so it is gone. No favicons and no third-party images are
-  ever fetched. `granolaMembers.svelte.ts` matches an attendee email against `queries.orgs.orgMembers`
-  through Zero and uses that member's picture through the mention adapter's `imageResolver`;
-  anything unmatched falls back to a `FacehashAvatar` seeded by the email or the name. `by <name>`
+  ever fetched. `granolaMembers.svelte.ts` matches an attendee email against the reference data
+  adapter's `useGranolaMembers` read and uses that member's `imageUrl` (the dashboard reads
+  `queries.orgs.orgMembers` and resolves each picture with `wrapApollo`); anything unmatched, or
+  every attendee when the host has no such read, falls back to a `FacehashAvatar` seeded by the
+  email or the name. `by <name>`
   renders only when the record's `ownerName` is not already one of the attendees. Folders are chips
   with a folder icon, at most three then `+N`, and the Transcript badge keeps its captions icon.
   Every icon is distinct at 14px, and a group with nothing in it renders nothing at all.
@@ -571,8 +781,8 @@ where its "Why it matters" line comes from; this section is the package side.
 chip, `REFERENCE_CHIP_COMPACT_CLASS` for the smaller chip in agent replies and answer citations,
 `REFERENCE_TAG_CLASS` for the ledger's relationship chips, `REFERENCE_PILL_CLASS` for the status
 pill, and `REFERENCE_BLOCK_FRAME_CLASS` and `REFERENCE_BLOCK_SELECTED_CLASS` for the block.
-`ReferenceChip` (`{ attrs, label?, editable?, size: "inline" | "compact", fallback?, class?, onAction?,
-onOpen? }`) is the one chip every host renders: the editor node view, agent cite and web search
+`ReferenceChip` (`{ attrs, label?, editable?, size: "inline" | "compact", fallback?, class?, onAction?, onOpen? }`)
+is the one chip every host renders: the editor node view, agent cite and web search
 chips, and the answer card. `fallback` gives it a title, description, site, and date to show while
 the record is still being fetched, which is how an agent's search result paints before its crawl
 lands. An editable chip's popover adds `ReferenceEditActions` (only in editors whose schema has the
@@ -583,23 +793,27 @@ and a phone gets a drawer. The card's children stay mounted while bits-ui plays 
 (presence owns the unmount), so a closing card never fades on an empty shell; the test stub
 `referenceUiStub` mounts content only while open to stand in for that presence layer. `ReferenceGlyph` picks the icon in one order: the loader while fetching,
 the provider's status glyph, the stored favicon for a web page (falling back to a globe when the
-image fails), then the provider mark. No surface asks Google's favicon service. A Reintersect chip takes its label from `useReintersectReference` (the live conversation, decision, agent chat, or call title, or "Private conversation") when a Zero context is present, because its record row holds ids only. A call reads `queries.calls.reference({ callId })` and is labelled with the call's title, else its conversation's title, else "Call".
+image fails), then the provider mark. No surface asks Google's favicon service. A Reintersect chip takes its label from `useReintersectReference` (the live conversation, decision, agent chat, or call title, or "Private conversation") when the reference data adapter provides the Reintersect reads, because its record row holds ids only. A call reads through the reference data adapter's call read (the dashboard's `queries.calls.reference({ callId })`) and is labelled with the call's title, else its conversation's title, else "Call".
 
 **Web and Reintersect in the store.** `useConnectorReference` maps `web` and `reintersect` onto the
 `Web` and `Reintersect` record providers and takes the chip's `fallback`. Neither polls: a web
 record asks for one refresh when its preview opens and the page was fetched more than seven days
-ago, and a Reintersect record never asks, because its cards read the live conversation through
-`queries.posts.reference`, `queries.decisions.byId`, and `queries.ai.conversation`. `webImages.ts`
-builds the `/link/image/` and `/link/favicon/` urls (`linkImageUrl`, `faviconSrc`, `faviconSrcset`
-at 1x and 2x) and `referenceImageLayout`, which answers `hero` for an image at least 800 wide with an
-aspect over 1.6 and `thumb` otherwise. The hover card uses `hero`, which never crops:
+ago, and a Reintersect record never asks, because its cards read the live conversation, decision,
+agent chat, or call through the data adapter's `useReintersectPost`, `useReintersectDecision`,
+`useReintersectConversation`, and call read (the dashboard's `queries.posts.reference`,
+`queries.decisions.byId`, `queries.ai.conversation`, and `queries.calls.reference`).
+`webImages.ts` exports the dashboard's `/link/image/` and `/link/favicon/` url builders
+(`linkImageUrl`, `faviconSrc`), which views reach only through the data adapter's `imageUrls`;
+`faviconSrcset` builds the 1x and 2x pair from whichever `favicon` builder it is given, and
+`referenceImageLayout` answers `hero` for an image at least 800 wide with an aspect over 1.6 and
+`thumb` otherwise. The hover card uses `hero`, which never crops:
 `WebImage` renders it at its own aspect up to 240 px tall on top of the card. A block uses `cover`
 (`webBlockPicture`): `WebBlockCard` gives the image its own full-height column, 48 percent of the
 card, flush with the frame, and the image covers it; at phone width it renders on top at its own
 aspect. `WebCard`
 shows the site line, the title, and the description with the image, and a failed crawl shows the
 site and address with an Open link. `ReintersectCard` renders the existing post, decision, and agent chat mention cards, a call card,
-and "Private conversation" (or decision, agent chat, or call) when the query settles empty. The call
+and "Private conversation" (or decision, agent chat, or call) when the read settles `notFound`. The call
 card (`callReference.ts`) reads "Call" and the circle, the title linking to the recap once the call
 has ended and to the call route otherwise (`callReferenceHref`), "Live" or the date and duration
 (`callReferenceWhen`), and the summary headline, falling back to the living row's `liveHeadline`
@@ -607,7 +821,12 @@ while the call is live (`callReferenceHeadline`). `ReintersectBlockBody` shows t
 meta line in a block.
 
 **The block.** `ReferenceBlock` (`nodes/referenceBlock/extension.ts`) is the editor node view and
-`ReferenceBlockNode` the read-only one. `ReferenceBlock.svelte` reads the same store as the chip,
+`ReferenceBlockNode` the read-only one, which renders `InteractiveReferenceBlock` or
+`StaticReferenceBlock` by the row gate. `InteractiveReferenceBlock.svelte` takes the block menu as
+an optional `menu` snippet (`ReferenceBlockMenuSnippet`, called with the block's
+`ConnectorReference` and a trigger class) and draws it only while `editable`; the editor's
+`ReferenceBlock.svelte` is the one caller that passes it, filled with `ReferenceBlockMenu` and the
+node view's `onAction`, so the read-only graph never loads the menu. The block reads the same store as the chip,
 refreshes only while it is on screen, and branches to `ReferenceBlockSkeleton`,
 `ReferenceBlockPlaceholder`, `ReferenceBlockRemoved`, `ReferenceBlockError`, the plain
 `ReferenceBlockLinkFallback` for a failed web page, or the ready frame, which reads like the web
@@ -621,7 +840,8 @@ ready line behind an inline brain mark, with the page or note quote as a blockqu
 project, cycle, due and target dates to the state line and show the description, priority, labels,
 lead, progress bar and cycle counts. The line comes from the host:
 `setReferenceHost(() => ({ postId, hostKey, contexts }))` is set once by the post view with the
-`referenceContexts.forPost` rows keyed through `referenceContextsByKey`, each reply narrows
+`referenceContexts.forPost` rows (typed as the package's `ReferenceContextData`, not a Zero row)
+keyed through `referenceContextsByKey`, each reply narrows
 `hostKey` to its own id, and `useReferenceContext` reads a block's row from it. Blocks are in the
 posts and comments presets; the decisions preset passes `referenceBlocks: false`, and
 `getCommentsPreset` turns them on through the same `{ referenceBlocks }` option of
@@ -634,10 +854,15 @@ instead of the card; chips and links stay as they are.
 - **Video** (YouTube, Loom, Screen Studio): a poster in the video's aspect box (portrait capped at
   520px tall) with a play button and a source link. The poster is the crawled image, else the
   provider thumbnail (YouTube's ladder down to the letterboxed `hqdefault`, Loom's session
-  thumbnail, or the backend's Screen Studio poster). Play reports `onReferenceEmbedPlayed` and
-  swaps in the provider iframe with autoplay (`youtube-nocookie.com` for YouTube). Screen Studio
-  has no iframe: `EmbedScreenStudioPlayer` plays the file from
-  `GET /link/embed/screen-studio/:shareId/video` in `VideoSurface` with its `src` prop.
+  thumbnail, or the backend's Screen Studio poster). The crawled image comes from the reference
+  data adapter's `imageUrls.linkImage` and the Screen Studio poster and file from its
+  `embedMedia.screenStudio({ id, media })`, because both are session routes; without them (or
+  when `screenStudio` returns `undefined` for that share, as the Connect viewer does for a share
+  its page does not carry) the poster falls back to the provider thumbnail, and a Screen Studio
+  embed shows its tinted poster and source link with no play button. Play reports `onReferenceEmbedPlayed` and swaps in the
+  provider iframe with autoplay (`youtube-nocookie.com` for YouTube). Screen Studio has no iframe:
+  `EmbedScreenStudioPlayer` plays the file (`GET /link/embed/screen-studio/:shareId/video` in the
+  dashboard) in `VideoSurface` with its `src` prop.
 - **Audio** (Spotify, Apple Music): a fixed-height iframe that loads once the block is within 600px
   of the viewport, over a skeleton until it loads.
 - **Social** (X, Instagram): an iframe that sizes itself from the provider's resize `postMessage`,
@@ -650,6 +875,11 @@ floating button on a video, a header row on audio and social), and a Screen Stud
 to play falls back to the web card or a plain link. `StaticReferenceBlock` renders `EmbedBlock` with
 `interactive={false}`: the same frame and box, a poster with no play button, or the skeleton, and no
 iframe, observer, timer, or message listener, so the gate flip never changes the block's size.
+The embed views import `@reintersect/ui` through its leaves (`utils`, `isMobile`,
+`components/Skeleton`, `video-player`). On the server and in the hydration frame the poster and
+skeleton markup depends only on the node's attributes, its crawled details and the adapter's URL
+builders: the app theme only picks the iframe url, which mounts after the viewport observer fires,
+and a social embed's remembered height is written only after a browser measurement.
 
 **The paste menu.** Three paste plugins run in priority order. `PasteExternalReferenceLinks` (1110)
 turns a pasted identifier such as `REI-123` into a chip; in posts and comments it runs with
@@ -704,7 +934,7 @@ the paste path and the hover recognise the app's own conversation, decision, age
 urls; `shareOrigins` and `resolveCallShare(url)` let them turn a recap share link into the call it
 names. A call chip or block whose node url carries a recap anchor opens there
 (`referenceNavigationDetails`) and shows the moment or message under the call
-(`useCallReferenceAnchor`).
+(`useCallReferenceAnchor`, which reads the segment's start through the reference data adapter).
 
 `PostMentionCard` and `ReplyMentionCard` accept an undefined `authorName` while the author
 relation is unloaded. Their name and avatar render skeletons until that identity arrives.
@@ -715,32 +945,36 @@ a Reintersect card.
 
 ## Mention adapter
 
-Mention consumers provide one application adapter containing search, image URL resolution, and optional pasted-link resolution. The package owns the editor mechanics, suggestion UI, paste transaction, graceful fallback, visuals, responsive detail drawers, hover cards, live Zero queries, target resolution, and navigation. The dashboard owns destination prefetching, search credentials, CDN policy, accepted permalink origins, and the paste-time lookup that turns a recognized URL into a complete mention node:
+Mention consumers provide two adapters. `setMentionAdapter` carries the editor behavior: search, default items, pasted-link resolution, the memory-facts flag, and the optional navigation prefetch. `setMentionDataAdapter` carries the data the chips and cards render (see [Data adapters](#data-adapters)). The package owns the editor mechanics, suggestion UI, paste transaction, graceful fallback, visuals, responsive detail drawers, hover cards, availability states, and navigation. The dashboard owns destination prefetching, search credentials, CDN policy, accepted permalink origins, the Zero reads behind the data adapter, and the paste-time lookup that turns a recognized URL into a complete mention node:
 
 ```ts
 import { setMentionAdapter } from "@reintersect/tiptap-svelte";
-import { wrapApollo } from "$lib/utils";
 
 setMentionAdapter({
   resolveLink: resolveMentionLink,
   search: searchMentions,
-  imageResolver: wrapApollo,
 });
 ```
 
 `PersonMentionCard` takes an optional `timeZone` and renders `LocalTime` under the subtitle, hidden on the viewer's own card. `LocalTime` formats through one cached `Intl.DateTimeFormat` per zone with the short zone name, renders nothing for a missing or invalid zone, and reads one shared minute clock (`minuteClock.svelte.ts`) that starts on first use in the browser, so every visible time flips in the same frame. The package root exports `LocalTime` and `isViewerTimeZone`.
 
-The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups, mention node views, and editor presets. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. A surface with no adapter (the guest call chat) creates a `comments` editor with `mentions: false`, which leaves `Mention` and `PasteMentionLinks` out of the preset so typing `@` never reaches the missing adapter; content rendered for that audience must not contain mention nodes either. `resolveLink` is optional and receives a parsed HTTP or HTTPS URL only when the clipboard contains that URL by itself. Return `undefined` synchronously for an unrecognized URL, or resolve to `undefined` when a recognized target cannot become a mention. Successful results must be complete mention-node JSON built with `makeMentionNode`.
+The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups, mention node views, and editor presets. Missing adapter context is an integration error for the suggestion popup, which calls `useMentionAdapter()` and gets no optional fallback; mention views read it optionally, only for the memory-facts flag. A surface with no adapter (the guest call chat) creates a `comments` editor with `mentions: false`, which leaves `Mention` and `PasteMentionLinks` out of the preset so typing `@` never reaches the missing adapter; content rendered for that audience must not contain mention nodes either. `resolveLink` is optional and receives a parsed HTTP or HTTPS URL only when the clipboard contains that URL by itself. Return `undefined` synchronously for an unrecognized URL, or resolve to `undefined` when a recognized target cannot become a mention. Successful results must be complete mention-node JSON built with `makeMentionNode`.
 
 The dashboard resolver accepts current and production Reintersect origins, rejects credentials, query strings, fragments, and unsupported permalink paths, and then reads Zero cache state first. A usable cached result converts immediately. A cache miss or incomplete relationship retries with a complete query. While resolution is pending, the editor inserts an ordinary linked URL so paste never blocks; a missing, inaccessible, offline, or failed result leaves that link editable and does not surface an error toast. The pending range follows document edits, and conversion occurs only while the pasted text and link are unchanged. Conversion appends a space when the mention ends its text block and joins the original paste in one undo step.
 
-`imageResolver` converts raw image keys returned by Zero into deploy-specific URLs without duplicating CDN rules inside the package; mention search results provide browser-loadable `imageUrl` values directly. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components own their availability/error state and navigation from the already-resolved target. Person identity stays on the warm `people.person` query; its viewer-relative shared-circle query begins on hover/focus intent and stays active while the detail card or drawer is open. The query unsubscribes on close, while Zero retains its materialization for 30 seconds. Cards receive resolved data and never create queries themselves. Mounted post mentions read `posts.reference`, including author/user and circle data in one authorized query. Full `posts.thisPost` and initial conversation event-page preloads begin on hover/focus intent, before the 700 ms hover-card delay, and remain active while the card or drawer is open. Ending intent releases both preload handles with a two-minute Zero TTL. Desktop chips navigate directly and expose keyboard-accessible hover details. On phones, person, circle, and post chips open consistent detail drawers with an explicit action. Secondary person details drill into an in-place page instead of opening a nested drawer. Access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
+Mention views never resolve image keys: the data adapter returns browser-loadable `imageUrl` and `imageSrcset`, which the dashboard builds with `wrapApollo`, `buildAvatarSrcset`, and `toolkitLogoUrl` through the exported `actorImageUrl`, and mention search results provide browser-loadable `imageUrl` values directly. `MentionAdapter` carries no image resolvers; `ActorImageOptions` (`imageResolver`, optional `toolkitLogoResolver`) belongs to `actorImageUrl` alone. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components own their availability/error state and navigation from the already-resolved target. Person identity comes from `usePerson` (the dashboard keeps it on the warm `people.person` query); the viewer-relative `useSharedCircles` read begins on hover/focus intent and stays active while the detail card or drawer is open. The dashboard's query unsubscribes on close, while Zero retains its materialization for 30 seconds. Cards receive resolved data and never create queries themselves. Mounted post mentions read `usePost`, which the dashboard answers from `posts.reference`, including author/user and circle data in one authorized query. Destination prefetching begins on hover/focus intent, before the 700 ms hover-card delay, and stays active while the card or drawer is open (see the navigation prefetch above). Desktop chips navigate directly and expose keyboard-accessible hover details. On phones, person, circle, and post chips open consistent detail drawers with an explicit action. Secondary person details drill into an in-place page instead of opening a nested drawer. Access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
 
-Navigation intent for mention, citation, and quote links reaches the optional application adapter
-`prefetchNavigation(getTarget)`. The package calls it during the consumer's initialization; the
-reactive getter returns an exported `NavigationTarget` only while intent is active and the target
-is resolved. Host effects and prefetch hooks share that consumer's lifetime. Pointer hover, focus,
-and primary press establish intent; opening a card or drawer can keep it active.
+Navigation intent for mention, citation, quote, and Reintersect reference links reaches the
+optional mention adapter callback `prefetchNavigation(getTarget)` through
+`useNavigationPrefetch` (`navigation/useNavigationPrefetch.svelte.ts`). The package calls it during
+the consumer's initialization; the reactive getter returns an exported `NavigationTarget` only
+while intent is active and the target is resolved. Host effects and prefetch hooks share that
+consumer's lifetime. Pointer hover, focus, and primary press establish intent; opening a card or
+drawer can keep it active. A host without the callback, such as the read-only viewer or a server
+render, warms nothing. Targets are built from adapter data only: a post mention's `circle.id`, a
+citation's `postId` and `teamId`, and a reference's `teamId` (the optional navigation fields on
+`CitationSourceData`, `ReintersectPostData`, and `ReintersectDecisionPostData`), so a host that
+omits them never prefetches those links.
 
 The dashboard callback owns route-code preloading and composes its existing destination helpers:
 post details and subscription, the initial conversation event page and optional reply windows;
@@ -749,7 +983,7 @@ the dashboard's feed helper. Intent exit, target changes, and unmount release th
 with a two-minute TTL retaining warmed data. No destination queries or pagination settings cross
 into the editor adapter.
 
-`agentConversation` is the fourth variant, alongside person, circle, and post. `AgentConversationMention.svelte` reads `queries.ai.conversation({ id })`, shows a sparkles chip labelled with the conversation's live title (falling back to the node's stored `text`), and navigates to `/agents/<id>`. Its hover card, `AgentConversationMentionCard`, adds the owner's display name, the message count, the last message time, "Shared once" or "Shared N ways" from the conversation's member and circle shares, and an Open conversation action. The chip uses the same loading, unavailable, and error cards as the other variants, so a conversation the reader cannot open renders unavailable rather than leaking a title. `normalizeMentionType` maps the literal through; anything it does not recognize stays `unknown`. The dashboard resolver now accepts an `/agents/<id>` permalink too: `parseMentionLink` used to drop that target on purpose and no longer does, so pasting a conversation link converts it into a mention like any other permalink.
+`agentConversation` is the fourth variant, alongside person, circle, and post. `AgentConversationMention.svelte` reads the data adapter's `useAgentConversation({ id })` (the dashboard's `queries.ai.conversation`), shows a sparkles chip labelled with the conversation's live title (falling back to the node's stored `text`), and navigates to the adapter's `href` (`/agents/<id>` in the dashboard). Its hover card, `AgentConversationMentionCard`, adds the owner's display name, the message count, the last message time, "Shared once" or "Shared N ways" from `sharedCount` (the conversation's member and circle shares), and an Open conversation action. The chip uses the same loading, unavailable, and error cards as the other variants, so a conversation the reader cannot open renders unavailable rather than leaking a title. `normalizeMentionType` maps the literal through; anything it does not recognize stays `unknown`. The dashboard resolver now accepts an `/agents/<id>` permalink too: `parseMentionLink` used to drop that target on purpose and no longer does, so pasting a conversation link converts it into a mention like any other permalink.
 
 The suggestion popup gains an Agent tab after Posts, so its Tab cycle is All, People, Circles, Posts, Agent, and its empty states name agent conversations. `MentionAdapter` gains an optional `onMentionInserted(itemType)` that the popup calls immediately before inserting the node, whether the member picked with Enter or with the mouse; the dashboard uses it for one analytics event and it is safe to omit.
 
@@ -791,7 +1025,7 @@ Suggestion popups, including Linear, GitHub, and Granola search, use Floating UI
 
 Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
 
-File node views and their host share the typed `UploadProviderContext` through `UPLOAD_PROVIDER_CONTEXT_KEY`; use those exports instead of introducing string-keyed context lookups or assertion casts.
+Placeholder node views and their host share the typed `UploadProviderContext` (`uploadMutationOptions` and `videoUpload`) through `UPLOAD_PROVIDER_CONTEXT_KEY`; use those exports instead of introducing string-keyed context lookups or assertion casts. Reading, downloading, and linking to an uploaded file go through the media adapter below, not the upload provider, so read-only hosts never need an upload provider.
 
 The Svelte static renderer keeps normal text, marks, and non-interactive DOM output specs as raw HTML strings for as long as possible. It wraps static HTML in a Svelte component only at the document boundary or when a subtree contains an interactive Svelte node. This avoids mounting a Svelte component for every text node, paragraph, mark, and list item.
 
@@ -817,11 +1051,82 @@ setCustomEmojiAdapter({
 
 Each `CustomEmojiRecord` carries its canonical `name` and its `aliases`. `all` holds every row including removed emoji, because old documents must keep rendering them (muted). `offered` holds only active emoji from the workspace or from a circle the viewer belongs to; `byName` searches `offered` only and matches a canonical name or an alias, so typing or pasting a removed or foreign name leaves it as text. `manageHref` returns a link only when the viewer may manage the emoji. `useCustomEmojiAdapter()` throws beneath no provider; the renderers use `useOptionalCustomEmojiAdapter()` and fall back to a muted `:name:` span when the adapter is missing or has no record for the id.
 
-`CustomEmojiNode` follows the static/interactive gate like mentions. Both variants render the same `span.custom-emoji-node` around `CustomEmojiImage` from `@reintersect/ui/emojiPicker`, so a gate flip never changes the box. `InteractiveCustomEmoji` wraps it in a hover card (drawer on phones) that shows `CustomEmojiCard`: the preview, a copyable shortcode, the workspace or circle source, who added it, when it was removed, and a Manage link. The adder (`people.person`) and circle (`circles.byId`) queries start only on hover or focus intent and keep a 30 second Zero TTL after the card closes; the card itself is data-only. The editor node view renders `StaticCustomEmoji` without a hover card.
+`CustomEmojiNode` follows the static/interactive gate like mentions. Both variants render the same `span.custom-emoji-node` around `CustomEmojiImage` from `@reintersect/ui/emojiPicker`, so a gate flip never changes the box. `InteractiveCustomEmoji` wraps it in a hover card (drawer on phones) that shows `CustomEmojiCard`: the preview, a copyable shortcode, the workspace or circle source, who added it, when it was removed, and a Manage link. The adder and circle come from the custom emoji data adapter's `useAdder` and `useCircle` (the dashboard's `people.person` and `circles.byId`, kept for 30 seconds after the card closes), which start only on hover or focus intent; the card itself is data-only. The editor node view renders `StaticCustomEmoji` without a hover card.
 
 The `CustomEmoji` extension is installed right after `sharedEmoji()` in the `posts`, `comments`, `messages`, `title`, and `agentPrompt` presets (`decisions` inherits it from `posts`). It captures the adapter from the preset's contexts in its storage at editor init, so `editor.storage.customEmoji.adapter` is available to the shared, memoised emoji suggestion. Typing `:name:` after whitespace converts a known name through an input rule, and pasted text converts every known `:name:` through a paste rule; unknown names fall through to the standard emoji rules and stay text. The shortcode rules build their regexes from `CUSTOM_EMOJI_NAME_CHARSET` in `@reintersect/effect/schema/customEmoji`, so names with `+` and `.` convert too. A shortcode typed with an alias resolves through `byName` and inserts the canonical record. The `:` suggestion lists matching custom emoji first (exact, then prefix, then other matches, ranked by the best of the name and its aliases) with their source, followed by frecency-sorted standard emoji. A row matched only through an alias shows a "via :alias:" hint, but picking it still inserts the canonical name; picking one inserts the node plus a space and calls `onPicked(record, "composer")`.
 
 Paragraphs holding only one to six emoji (standard or custom, whitespace allowed) render as jumbo emoji in both read-only renderers: `staticRenderer/jumboParagraph.ts` adds the `emoji-jumbo` class to the `<p>`, and `tiptap.css` sizes the emoji to `3rem`. The live editor keeps the stock paragraph. Copying rendered custom emoji produces the canonical `<span data-type="customEmoji" data-id data-name>:name:</span>` markup and `:name:` plain text.
+
+## Read-only presets
+
+`getReadOnlyPresetExtensions(type, config)` (`src/svelte/readOnlyPresets/presets.ts`) returns the
+extensions that define a content type's schema, its nodes and marks with their node views, and no
+editor behaviour. Both `MaybeStaticContent` renderers and `contentToPlainText` build from it;
+`createTiptap` keeps `getPresetExtensions`. Each list names the schema extensions in the same
+relative order as the editor preset, so both build the same ProseMirror schema:
+`readOnlyPresets/presets.test.ts` compares node and mark names, order and serialisable specs for
+every content type and for the configs that change the schema, and fails when an editor-only
+extension appears in a read-only list at any depth, including one added through `addExtensions`
+(it flattens each list with `flattenExtensions` from `@tiptap/core`). The only config fields a read-only
+list reads are `mentions` (comments and resolution notes) and `allowUploads` (comments).
+
+Where the editor installs a schema extension with editor behaviour attached, the read-only list
+uses a schema-identical sibling:
+
+| Editor preset | Read-only list | Left out |
+| --- | --- | --- |
+| `sharedEmoji()`: `Emoji` from `@reintersect/tiptap/isomorphic/emojiExtension` with the `:` suggestion | `ReadOnlyEmoji` from `@reintersect/tiptap/isomorphic` | The suggestion, input and paste rules, and `addStorage`, so the canvas support probe never runs at load; it renders the catalog character, and [emoji fallbacks](#emoji-fallbacks) swap in the editor's image after mount |
+| `EditorMention` (`nodes/mention/editorExtension.ts`) | `Mention` (`nodes/mention/extension.ts`) | The `@` suggestion popup and the Reintersect input rule |
+| `richTextLink()` (`linkWithKeyboardShortcut`) | `readOnlyLink()` | The `Mod-Shift-K` command; both use `RICH_TEXT_LINK_OPTIONS` |
+| `PasteImageLinks`, which adds `mediaPlaceholder` through `addExtensions` | `MediaPlaceholder` from `@reintersect/tiptap/isomorphic` | The paste handling and the editor's loading view |
+| `createQuote(contexts)` (`nodes/quote/extension.ts`) | `Quote().baseNodeCreate({ atom: true })` from `@reintersect/tiptap/isomorphic`, built in `readOnlyPresets/presets.ts` | The editor's `QuoteView` node view (drag handle, remove button) and `QuotePaste` |
+| `ReferenceBlock` (`nodes/referenceBlock/extension.ts`) | `ReferenceBlock().baseNodeCreate()` from `@reintersect/tiptap/isomorphic`, built in `readOnlyPresets/presets.ts` | The editor node view (`Component.svelte`), its clipboard toast and `ReferenceBlockMenu` |
+
+The StarterKit configurations live in `readOnlyPresets/starterKits.ts`, shared with the editor
+presets. Read-only extensions are configured without Svelte contexts: neither renderer mounts node
+views, and every node's `renderHTML` reads only its attributes. The other nodes' editor node views
+still come along with their node extensions, so a node view must stay importable anywhere: no
+browser globals at module scope, and `@reintersect/ui` and `@reintersect/effect/schema` through
+their leaves. Quotes and reference blocks are interactive nodes, so a document holding one always
+renders through `InteractiveContent`, which draws them with `QuoteNode` and `ReferenceBlockNode`
+(`staticRenderer/interactiveNodeRenderers.ts`), never with a node view.
+
+A node or mark added to an editor preset joins the read-only list at the same position, or the
+parity test fails. Editor-only extensions (keymaps, paste handlers, placeholders, suggestion
+popups, send behaviour) never join a read-only list. Editor utilities that node views share, such
+as `editorDerived`, `createEditorEventScheduler`, `scrollCaretIntoView` and `selectAfterBlock`,
+live in `src/svelte/editorState/`, outside `src/svelte/editor/`.
+
+### Emoji fallbacks
+
+Both renderers print a standard emoji as its character, on the server and in the hydration frame.
+After mount, the `emojiFallbacks` attachment (`staticRenderer/emojiFallbacks.ts`) on each
+renderer's root finds the `span[data-type="emoji"]` nodes, and only then imports
+`is-emoji-supported`. It asks whether each Unicode emoji version renders, once per version per page,
+with the same sample emoji the Tiptap extension probes (`emojiVersionSample` in
+`@reintersect/tiptap/isomorphic/emoji`), and replaces an unsupported emoji's character with the
+fallback image the editor shows: the same `img` attributes, and alt text from
+`m.editor_emoji_fallback_alt`. A `MutationObserver` repeats the swap when the rendered content
+changes. `emojiFallbacks.test.ts` covers both renderers and the single probe per version.
+
+### Mixed elements
+
+An element whose children mix static HTML and interactive node views always renders through
+`ElementRenderer`, which Svelte renders the same way on the server and in the browser, so the
+server HTML already holds every node view and hydration adopts it. Never mount a node view into a
+raw snippet's `setup`: that runs only in the browser, so the server HTML would lack the node.
+
+### Static render caching
+
+`staticRenderer/staticRenderCache.ts` keeps two caches. `renderers` maps the content type and
+config to the read-only extension list and its schema. Its values capture no Svelte context or
+request state, so the server shares them too. `htmlCache` maps the type, `memoKey` and config to
+rendered HTML and is only read or written in the browser (`BROWSER` from `esm-env`): on the server every render
+builds its HTML, so one request's content never answers another request that happens to share a
+`memoKey`. `useConnectorReference` keeps its miss-resolution `attempts` map for the page's lifetime
+in the browser only; on the server the map does not exist and no effect runs.
+`MaybeStaticContent.server.test.ts` renders twice with different content and different custom
+emoji adapters and checks that neither render shows the other's.
 
 ## Editor extensions
 
@@ -905,7 +1210,8 @@ Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tipta
 ## Quote node views
 
 `src/svelte/nodes/quote` renders the core package's [`quote` node](/packages/tiptap#quote-node).
-The `comments` and `posts` presets install it with `createQuote(contexts)`.
+The `comments` and `posts` editor presets install it with `createQuote(contexts)`; the read-only
+presets use the view-less isomorphic node (see [Read-only presets](#read-only-presets)).
 
 - **Editor.** The editor extension is an `atom`, so the quoted snapshot is never editable in the
   composer. `QuoteView.svelte` renders the header as the drag handle, shows a **Remove quote**
@@ -917,14 +1223,14 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
   without nested quotes or media, followed by a paragraph for the cursor. Anywhere else, or when
   nothing quotable remains, the copied content pastes inline. Plain-text paste never quotes.
 - **Read-only.** `interactiveNodeRenderers.quote` mounts `QuoteNode.svelte`, which renders
-  `QuoteInteractive` when the row is interactive and the attrs decode, and `QuoteStatic`
-  otherwise. Both go through `QuoteFrame.svelte`, so the static and interactive variants share
-  one DOM structure; the static header reads "Quoted".
-- **Source data.** `QuoteInteractive` resolves the source through `useCitationSource` and
-  `citations.citedSource`, so it needs a Zero provider and a `setMentionAdapter` ancestor. It
-  shows the source author, "Source unavailable" once the query completes without a source, and
-  "Edited since quoted" when `resolveTextAnchor` no longer finds the anchor in the source's
-  current `projectAnchorText`.
+  `QuoteInteractive` when a citation data adapter is set, the row is interactive, and the attrs
+  decode, and `QuoteStatic` otherwise. Both go through `QuoteFrame.svelte`, so the static and
+  interactive variants share one DOM structure; the static header reads "Quoted".
+- **Source data.** `QuoteInteractive` resolves the source through `useCitationSource` over the
+  citation data adapter (see [Data adapters](#data-adapters); the dashboard reads
+  `citations.citedSource`). It shows the source author, "Source unavailable" once the read settles
+  (`complete` or `notFound`) without a source, and "Edited since quoted" when `resolveTextAnchor`
+  no longer finds the anchor in the source's current `projectAnchorText`.
 - **Navigation.** A plain primary click on the source link calls `goto` with the citation href,
   then `flash(source, anchor)` on the `QuoteNavigation` from `setQuoteNavigation`. Without a
   provider the link still navigates and nothing flashes. Modified clicks keep native link
@@ -938,21 +1244,31 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
   and video quotes never call `goto` or `flash`.
 - **Call quotes.** A quote with a `call` source renders `QuoteCall.svelte`: a phone glyph,
   "Call · 14:32" from the source's `startMs`, and the bold speaker turns as the body. While
-  `useRichContentInteractive()` is true it renders `QuoteCallLinked.svelte`, which reads
-  `queries.calls.reference({ callId })` for the circle and links to the recap at the first quoted
-  segment with `?source=citation&segment=<fromSeq>` (`callQuoteRecapHref` in
-  `nodes/quote/callQuoteLink.ts`), with no link until the circle is known. Otherwise, in guest trees
-  (which set it to false) and in the editor node view, it renders `QuoteCallFrame.svelte` from the
-  attrs alone, with no Zero query and no link. A `callMessage` source renders
-  `QuoteCallMessage.svelte` ("Call chat · name · time"), linked to the recap's chat pane only while
-  rich content is interactive; see [`@reintersect/tiptap`: Quote node](/packages/tiptap#quote-node).
+  `useRichContentInteractive()` is true it renders `QuoteCallLinked.svelte`, which reads the call's
+  circle through the citation data adapter (the dashboard's `queries.calls.reference({ callId })`)
+  and links to the recap at the first quoted segment with `?source=citation&segment=<fromSeq>`
+  (`callQuoteRecapHref` in `nodes/quote/callQuoteLink.ts`), with no link until the circle is known.
+  Otherwise, in guest trees (which set it to false) and in the editor node view, it renders
+  `QuoteCallFrame.svelte` from the attrs alone, with no read and no link. A `callMessage` source renders
+  `QuoteCallMessage.svelte` ("Call chat · name · time"). While rich content is interactive and the
+  citation data adapter supplies `useCallMessageSource`, `QuoteCallMessageLinked.svelte` links it
+  wherever that slot's `CallQuoteSourceData.href` points, and leaves it unlinked when the slot
+  returns no `href` (the read-only viewer links to its own call summary page this way). Otherwise it
+  links to the recap's chat pane (`quoteSourceHash`) only while rich content is interactive and the
+  adapter supplies `useCallQuoteSource`; see [`@reintersect/tiptap`: Quote node](/packages/tiptap#quote-node).
   A `callSummary` source renders `QuoteCallSummary.svelte` ("Call summary · title"). While rich
-  content is interactive, `QuoteCallSummaryLinked.svelte` reads `queries.calls.reference`, links to
-  the recap at the item (`quoteSourceHash`), and reads "Summary updated since quoted" when a quoted
-  line of an overview, item, or next step quote no longer appears in the call's current summary
-  (`callSummaryDrift.ts`). The editor and static rows render `QuoteCallSummaryFrame.svelte` with no
-  query and no link. The read-only renderer passes the node's JSON to `QuoteNode` so it can read
-  the quoted lines.
+  content is interactive and the citation data adapter supplies `useCallSummarySource`, `QuoteNode`
+  passes that slot down and `QuoteCallSummaryLinked.svelte` reads the call's `CallSummarySourceData`
+  (`title`, already trimmed, `summary`, and `href`) with the quote source as its args
+  (the dashboard's `queries.calls.reference({ callId })`). The adapter returns the final link:
+  the dashboard gives the recap at the item (`quoteSourceHash`) or a mirror's summary in this
+  workspace, and the read-only viewer its own call summary page. The quote links to `href` and
+  stays unlinked while the slot loads or when `href` is `null` (no access, or a call whose summary
+  the viewer no longer shares), and reads "Summary updated since quoted" when a quoted line of an overview, item, or next step quote
+  no longer appears in the call's current summary (`callSummaryDrift.ts`). Without the slot, in
+  static rows and in the editor node view it renders
+  `QuoteCallSummaryFrame.svelte` with no read and no link. The read-only renderer passes the node's
+  JSON to `QuoteNode` so it can read the quoted lines.
 
 `getQuoteNavigation`, `setQuoteNavigation`, and `QuoteNavigation` are exported from the package
 root.
@@ -1020,8 +1336,8 @@ cards, and mutations.
 `buildAnchorTextIndex(container)` (`staticRenderer/anchorTextWalker.ts`) walks rendered HTML and
 returns an `AnchorTextIndex`: the projected `text`, `rangeFromOffsets(start, end)`, and
 `offsetsFromRange(range)`. `anchorFromRange({ container, range })` turns a user selection into a
-`TextAnchor` (or `null` for a collapsed or foreign range), and `rangeFromAnchor({ container,
-anchor })` resolves an anchor back to a DOM `Range`. The walker text must equal
+`TextAnchor` (or `null` for a collapsed or foreign range), and `rangeFromAnchor({ container, anchor })`
+resolves an anchor back to a DOM `Range`. The walker text must equal
 `projectAnchorText` of the same document. Preserve spaces from the document around inline nodes;
 interactive mention triggers and their portalled detail components must add no whitespace to the
 inline content, on desktop or mobile. Declare the detail portal inside the mention token so template
@@ -1057,19 +1373,31 @@ under `::highlight(...)`.
 - Painting requires the CSS Custom Highlight API. `supportsAnchorHighlights()` reports it; without
   it the controller paints nothing, while resolution, `onResolvedChange`, and `hitTest` still run.
 
+Text reaction markers sit on top of those anchors (`src/svelte/textReactions/`). `placeMarker`
+takes the anchor's range rects, the obstacles already placed, the content's origin and bounds, and
+the marker width from `estimateMarkerWidth`, and tries positions above each line fragment (then
+slid clear of obstacles), beside the last fragment, at the end of its line, and below, picking the
+first that collides with nothing or else the least colliding one. `selectMarkerEmojis` keeps the
+three most reacted emoji, or two plus a `+n` overflow, and `bubbleOutlinePath` draws the bubble
+with its tail toward the anchor. `TextReactionMarker` renders one group as that bubble (a button
+whose click the host handles), with custom emoji through the custom emoji adapter; the bubble fills
+from `--thread-surface` and strokes with `--thread-edge` when a thread sets them. The dashboard's
+`TextReactionMarkers` and the Connect viewer's `ViewerContent` both place and draw markers with
+these; `textReactionMarkers.test.ts` covers the placement and the outline.
+
 ## Application integration
 
-The package uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. The core package remains free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Zero contexts and application context, including the rich-content action registry, reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
+Node views and marks get mention, custom emoji, citation, reference, media, and video data from the [data adapters](#data-adapters) and do not need a Zero provider; without an adapter each renders its static form. The package still uses `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned surfaces, today the `/granola` slash search and the slash menu's availability check. The core package remains free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application. Adapters and other application context, including the rich-content action registry, reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same contexts normally.
 
-The package also depends on browser-safe `@reintersect/effect` entrypoints. `conversationPath` and
-`replyPath` from `@reintersect/effect/schema` own the in-app conversation and reply URL shapes, and
-display-name helpers come from `@reintersect/effect/clientUtils`. Post mentions and decision
-citation sources build every link through the shared path helpers rather than interpolating
-`/circles/…` themselves, so a cited subreply lands on `reply-{parentId}-subreply-{id}`, the id
-`Subreply.svelte` actually renders, instead of a bare `#reply-<id>` that matches no row. A citation
-link needs its circle slug, which arrives with the cited source's embedded circle relation; until
-the source query resolves the control renders without an `href` rather than emitting a URL that
-would navigate somewhere wrong.
+The package also depends on browser-safe `@reintersect/effect` entrypoints; display-name helpers
+come from `@reintersect/effect/clientUtils`. Links arrive on adapter data as `href`. The dashboard
+adapters build them with `conversationPath`, `replyPath`, `circlePath`, and `personPath` from
+`@reintersect/effect/schema` rather than interpolating `/circles/…`, so a cited subreply lands on
+`reply-{parentId}-subreply-{id}`, the id `Subreply.svelte` actually renders, instead of a bare
+`#reply-<id>` that matches no row. `PersonMentionCard` still builds its shared-circle links with
+`circlePath` itself. A citation link needs its circle slug, which arrives with the cited source's
+embedded circle relation in the dashboard's citation adapter; until the source query resolves the
+control renders without an `href` rather than emitting a URL that would navigate somewhere wrong.
 
 `InteractiveProvenance` dispatches each source by kind. Message sources render `CitationSource`,
 which loads the cited message and highlights the quote inside it. Resource sources render
@@ -1168,10 +1496,31 @@ never need to know what was rendered.
 | Export | Use |
 | --- | --- |
 | `isFileUploadSrc(src)` | Type guard for a stored `src` that is a file upload id: alphanumeric, not a `blob:` or other URL. Only these get variants. |
-| `attachmentVariantUrl({ fileUploadId, title, width, format })` | One rung URL. |
-| `buildAttachmentPictureSources({ fileUploadId, title, width, animated, sizes })` | `avif` and `webp` `<source>` srcsets over `attachmentWidths(width)`, a `webp` fallback `src` at the largest width, and the caller's `sizes`. `animated: true` omits the `avif` source. |
+| `attachmentVariantUrl({ fileUploadId, title, width, format })` | One rung URL on the dashboard's session route. It is the dashboard's `variantUrl`; node views never call it directly. |
+| `buildAttachmentPictureSources({ variantUrl, fileUploadId, title, width, animated, sizes })` | `avif` and `webp` `<source>` srcsets over `attachmentWidths(width)`, a `webp` fallback `src` at the largest width, and the caller's `sizes`, every URL built by the given `variantUrl`. `animated: true` omits the `avif` source. |
+| `largestVariantUrl({ variantUrl, fileUploadId, title, width })`, `variantSrcSet({ variantUrl, fileUploadId, title, widths, format })` | The largest `webp` rung and one srcset, through the given resolver. |
 | `attachmentImageSizes({ column, slotWidth })` | The `sizes` string for one image: `calc(100vw - inset)` for each viewport band where the column is narrower than the image, then the image's own width. |
-| `attachmentThumbUrl`, `attachmentViewerUrl` | The 320 px (`ATTACHMENT_THUMB_WIDTH`) and 2560 px `webp` rungs for thumbnails and full-screen views. |
+| `attachmentThumbUrl`, `attachmentThumbSrcSet`, `attachmentViewerUrl`, `attachmentFileUrl` | The dashboard's session-route URLs for the 320 px (`ATTACHMENT_THUMB_WIDTH`) and 2560 px `webp` rungs, the thumbnail ladder (`ATTACHMENT_THUMB_SRCSET_WIDTHS`), and inline file bytes. Dashboard surfaces outside documents still use them; node views do not. |
+
+### Media adapter
+
+Image, file, and gallery node views never build asset routes themselves. They read one optional
+adapter set with `setMediaAdapter(adapter)` (`src/svelte/nodes/image/mediaAdapter.ts`):
+
+| Member | Use |
+| --- | --- |
+| `variantUrl({ fileUploadId, title, width, format })` | One image variant rung; feeds `buildAttachmentPictureSources`, the gallery's slide and thumbnail, and PDF thumbnails. |
+| `imageUrl({ fileUploadId, title })` | The original image, used after a variant fails. |
+| `fileUrl({ fileUploadId, title })` | Inline file bytes for `FilePreview`; `undefined` makes the preview unavailable. |
+| `fileContent` | How `FilePreview` reads that URL: `"api"` presigns it with `?redirect=false` and credentials (the dashboard's `/asset/file` route), `"direct"` fetches it without credentials. |
+| `downloads?: { file, image, copyLink? }` | TanStack mutation options for Download, Save image (jpeg rendition), and Copy share link. Absent means those actions are not offered. |
+
+URL members are synchronous derivations; call them inside `$derived` so an implementation backed by
+reactive state stays live. Without an adapter an uploaded image stays on its placeholder, an
+uploaded file renders as unavailable without download actions, external images keep working, and
+nothing throws. The dashboard implements the adapter with today's routes and mutations in
+`provideMediaAdapter()` (`apps/dashboard/src/lib/components/editor/adapters/mediaAdapters.ts`),
+called from `TipTapContextProvider`.
 
 `StaticImage`, `InteractiveImage`, and `ImageViewBlock` render a `<picture class="contents">` for
 file upload sources, passing the node's stored `width` to trim the ladder; a measured `naturalWidth`
@@ -1196,9 +1545,12 @@ prop, which sets a context the image renderers read; without one they use `PHONE
 (`{ maxViewport: 767, inset: 32 }`, 16 px gutters on phones). The editor's `ImageViewBlock` also uses
 that default column.
 
-The dashboard's columns live in `apps/dashboard/src/lib/attachments/imageSources.ts`. They are
-measured from the layout classes: below 1024 px the sidebar is a sheet, so the main area is
-`100vw`; from 1024 px the 18rem sidebar and `lg:p-8` gutters leave every column at 600 px or wider.
+The four circle columns live in `@reintersect/tiptap-svelte/imageColumns`
+(`src/svelte/nodes/image/surfaceImageColumns.ts`), which the dashboard and the Connect read-only
+viewer both import. The two DM columns stay in `apps/dashboard/src/lib/attachments/imageSources.ts`.
+They are measured from the dashboard's layout classes: below 1024 px the sidebar is a sheet, so the
+main area is `100vw`; from 1024 px the 18rem sidebar and `lg:p-8` gutters leave every column at
+600 px or wider.
 
 - **Circle feed cards** (`FEED_CARD_IMAGE_COLUMN`): `TeamWrapper` `p-4`/`sm:p-6`, the card's 1 px
   border, and its `px-4`/`sm:px-6` padding give insets of 66 px below 640 px and 98 px up to
@@ -1218,13 +1570,13 @@ measured from the layout classes: below 1024 px the sidebar is a sheet, so the m
 
 ## Image galleries
 
-Read-only documents and editable Tiptap controllers each own an isolated gallery registration context. The registration store and viewer are provided by `@reintersect/ui/image-gallery`; Tiptap adapts node attributes into resolved images and supplies upload-provider download actions. A post body, reply, subreply, or composer never includes images from a neighboring document. Image nodes register at their stable node boundary, outside the static/interactive gate, and unregister when their block is removed. Each mounted occurrence has a distinct key even if multiple nodes share an upload ID. Slides follow document order. Call `gallery.attach(() => node.attrs)` and use the returned Svelte attachment on the existing image block. Registration owns URL and upload-ID resolution and tracks the mounted thumbnail’s natural dimensions; callers do not merge measured dimensions into the node attributes for the gallery. Uploaded images resolve to the 2560 px rung for the slide and the 320 px rung as `thumbnailSrc` for the strip; PhotoSwipe gets no `srcset`, because it re-evaluates candidates on zoom and would download the image twice.
+Read-only documents and editable Tiptap controllers each own an isolated gallery registration context. The registration store and viewer are provided by `@reintersect/ui/image-gallery`; Tiptap adapts node attributes into resolved images and supplies the media adapter's download actions. A post body, reply, subreply, or composer never includes images from a neighboring document. Image nodes register at their stable node boundary, outside the static/interactive gate, and unregister when their block is removed. Each mounted occurrence has a distinct key even if multiple nodes share an upload ID. Slides follow document order. Call `gallery.attach(() => resolveGalleryImage(node.attrs, media))` with the media adapter and use the returned Svelte attachment on the existing image block. `resolveGalleryImage` owns URL and upload-ID resolution (an upload without a media adapter is left out of the gallery), and registration tracks the mounted thumbnail’s natural dimensions; callers do not merge measured dimensions into the node attributes for the gallery. Uploaded images resolve to the 2560 px rung for the slide and the 320 px rung as `thumbnailSrc` for the strip; PhotoSwipe gets no `srcset`, because it re-evaluates candidates on zoom and would download the image twice.
 
 Read-only images open the viewer directly. Editable images select on the first click and open the viewer when clicked while already selected. Dragging retains normal editor behavior. A separate View image action remains available for keyboard access. The controller creates its gallery before the node-view context map is copied; `Tiptap.svelte` renders the corresponding host. Never mutate the caller's `getAllContexts()` map, since a composer can create multiple editor controllers in the same component.
 
 The PhotoSwipe core loads on demand. Stored or measured natural dimensions are supplied for image slides; images without dimensions show a loading placeholder while cancellable loads resolve the selected image and its immediate wrapped neighbors. A slow neighboring image never blocks opening a loaded image. Failed measurements produce a recoverable error slide. Live image removal updates the open gallery, and removing its last image closes it. Updates to another image do not reset the active slide's zoom or pan.
 
-The host uses the shared Bits UI modal stack for focus, Escape, and scroll locking. PhotoSwipe's independent focus trap and focus restoration are disabled. Closing returns focus to the initiating image or View action without scrolling; touch and pointer restoration suppress the ring until keyboard input or blur. The viewer uses the app's light/dark theme tokens and safe-area insets. Downloads use the existing upload provider only for uploaded files; external images expose Open original instead of calling the file-ID endpoint. Uploaded images omit Open original because their authenticated asset URLs redirect to downloads. The top-right toolbar uses shared app buttons and Lucide icons, with zoom and download grouped separately from Close. Multi-image galleries show a thumbnail rail on every screen size, synchronized during swipes. Side arrows appear only on desktop pointer layouts. Navigation loops at either end; thumbnail images stay mounted throughout the visit.
+The host uses the shared Bits UI modal stack for focus, Escape, and scroll locking. PhotoSwipe's independent focus trap and focus restoration are disabled. Closing returns focus to the initiating image or View action without scrolling; touch and pointer restoration suppress the ring until keyboard input or blur. The viewer uses the app's light/dark theme tokens and safe-area insets. Downloads use the media adapter's `downloads` only for uploaded files; external images expose Open original instead of calling the file-ID endpoint. Uploaded images omit Open original because their authenticated asset URLs redirect to downloads. The top-right toolbar uses shared app buttons and Lucide icons, with zoom and download grouped separately from Close. Multi-image galleries show a thumbnail rail on every screen size, synchronized during swipes. Side arrows appear only on desktop pointer layouts. Navigation loops at either end; thumbnail images stay mounted throughout the visit.
 
 `setImageGalleryAnalytics` from `@reintersect/ui/image-gallery` connects the host application's typed analytics adapter. The dashboard captures opened, navigated, zoomed, and terminal failure outcomes without filenames, image URLs, or content. File download success remains owned by the existing backend event.
 
@@ -1278,13 +1630,21 @@ While any session is active, `FileHandler` blocks page unload with `beforeunload
 
 Video node views read three optional Svelte contexts. Set them above `createTiptap` (or above `MaybeStaticContent`) so the controller captures them for its node views.
 
-- `setVideoAdapter(adapter)` supplies `playbackQueryOptions(fileUploadId)` and `transcriptQueryOptions(fileUploadId)` (TanStack query options for signed playback tokens and transcript cues), `imageResolver`, `openMoment(moment)` resolving to `"navigated"` or `"unavailable"` when a chip points at a video that is not on the page, and `onOutcome(outcome)` for the typed `video_played` and `video_transcript_opened` analytics outcomes. Without an adapter the player cannot fetch playback and moment chips do nothing. The dashboard sets it once for the whole app through `provideVideoAdapter()` (`apps/dashboard/src/lib/video/useVideoAdapter.ts`), called from `TipTapContextProvider`; its `openMoment` resolves the post or reply that holds the video through Zero and navigates to it.
-- `setVideoMomentActions(actions)` enables the pause overlay, reaction markers, and transcript Quote and Reply here actions. It carries the `surface` (`post` or `reply`), `replyAt(moment)`, `quoteAt(quote)`, `react({ fileUploadId, emoji, timeMs, source })`, and `unreact({ id, fileUploadId, emoji, source })`. Leave it unset in DMs, editors, and agent chat; the player then renders without overlay or markers. `VideoMomentLayer` wires the marker panel's `onToggle` to `unreact` when the toggle carries the member's reaction id and to `react` at the toggle's time otherwise, both with source `marker_panel`, and mounts `VideoReactionBursts` through the surface's `frame` slot, playing while the controller is not paused, ended, or seeking. Adding a reaction from the pause overlay or the marker panel calls the bursts' `fire` with the resolved emoji, so the viewer immediately sees the same seeded, varied burst other viewers get at that moment; removing a reaction fires nothing.
+- `setVideoAdapter(adapter)` is the video node's only data source. Its reads are reactive hooks the player calls during component init, each returning the shared `ReactiveQuery` handle (`loading`, `incomplete`, `complete`, `notFound`, `error`) over a shape the node declares in `nodes/video/types.ts`:
+  - `useAsset(() => ({ fileUploadId, title }))` returns `VideoAssetData`: the data-level `status` (`uploading`, `preparing`, `ready`, `errored`), `playbackId`, `aspectRatio`, `durationMs`, `transcriptStatus`, `posterUrl`, and `blurhash`. Data wins over query status, so an `incomplete` row renders as soon as it exists; without data, `loading` shows the pending poster and `notFound` or `error` shows the unavailable poster.
+  - `usePlayback(() => ({ fileUploadId, enabled }))` returns `VideoPlayback` (signed tokens and `expiresAt`) as a `RefreshableQuery`; the player calls `refresh()` when the media element errors. `enabled` is true only while the asset is ready.
+  - Optional `useTranscript(() => ({ fileUploadId, enabled }))` returns `VideoTranscript` as a `RefreshableQuery` whose `refresh()` backs the panel's retry. Without it the transcript toggle never renders.
+  - Optional `useMomentReactions(() => ({ fileUploadId }))` returns `VideoMarker` rows with `own` already resolved.
+  - `posterSources(fileUploadId)` lists poster candidates for `StaticVideo`, tried in order.
+  - `openMoment(moment)` resolves to `"navigated"` or `"unavailable"` when a chip points at a video that is not on the page, and `onOutcome(outcome)` receives the typed `video_played` and `video_transcript_opened` analytics outcomes.
+
+  Build `RefreshableQuery` values with `refreshableQuery(query, refresh)`. Without an adapter `VideoNode` renders `StaticVideo` with no poster, a directly mounted `VideoAssetPlayer` shows the unavailable poster, and moment chips do nothing. The dashboard sets it once for the whole app through `provideVideoAdapter()` (`apps/dashboard/src/lib/video/useVideoAdapter.ts`), called from `TipTapContextProvider`. It builds `useAsset` from Zero `videoAssets.byFileUploadId` with `fromZeroQuery`, and while Zero reports the row as not found it probes `GET /video/:id/playback` once and treats an asset the API knows as `preparing`. `usePlayback` and `useTranscript` wrap the TanStack playback (with its expiry-driven refetch interval) and transcript queries with `fromTanstackQuery`, `useMomentReactions` wraps Zero `videoMomentReactions.byFileUploadId`, `posterSources` returns the 320 px image rung and then `/video/:id/thumbnail`, and `openMoment` resolves the post or reply that holds the video through Zero and navigates to it.
+- `setVideoMomentActions(actions)` enables the pause overlay, reaction markers, and transcript Quote and Reply here actions. It carries the `surface` (`post` or `reply`), `replyAt(moment)`, `quoteAt(quote)`, `react({ fileUploadId, emoji, timeMs, source })`, and `unreact({ id, fileUploadId, emoji, source })`. Leave it unset in DMs, editors, and agent chat; the player then renders without overlay or markers. When `useContentMutations().enabled` is false (read-only viewers), the player ignores these actions: the moment layer renders the adapter's reaction markers read-only (no toggles, no pause overlay) when `useMomentReactions` is present, and the transcript hides Quote and Reply here. `VideoMomentLayer` wires the marker panel's `onToggle` to `unreact` when the toggle carries the member's reaction id and to `react` at the toggle's time otherwise, both with source `marker_panel`, and mounts `VideoReactionBursts` through the surface's `frame` slot, playing while the controller is not paused, ended, or seeking. Adding a reaction from the pause overlay or the marker panel calls the bursts' `fire` with the resolved emoji, so the viewer immediately sees the same seeded, varied burst other viewers get at that moment; removing a reaction fires nothing.
 - `provideVideoPlayerRegistry()` creates a `VideoPlayerRegistry` for one page (the dashboard provides it at `PostView` and `ConversationMain`). Players register themselves; moment chips call `seekTo(assetId, ms, { play })` when the video is mounted, and `requestSeek(assetId, ms)` stores a pending seek for `PENDING_VIDEO_SEEK_TTL_MS` (30 seconds) that the next player for that asset consumes on register. `useVideoPlayerRegistry()` reads it back.
 
 ### Components
 
-- `VideoAssetPlayer` takes `{ fileUploadId, title, durationMs?, aspectRatio?, surface, startAtMs?, editable?, class? }` and owns the whole player: Zero asset status, playback token refresh, the moment layer, and the collapsible transcript. Use it anywhere outside a document, such as agent chat.
+- `VideoAssetPlayer` takes `{ fileUploadId, title, durationMs?, aspectRatio?, surface, startAtMs?, editable?, class? }` and owns the whole player: the adapter's asset status, playback token refresh, the moment layer, and the collapsible transcript. Use it anywhere outside a document, such as agent chat.
 - `VideoNode` is what the read-only renderer mounts for a `video` node; `StaticVideo` is its poster-only fallback and matches the node's `renderHTML` attributes. `StaticVideo` sizes its aspect box from the `--video-max-h` and `--video-max-w` custom properties (540 px and 720 px by default) and takes `variant`: `block` (the default) centres it, while `poster` aligns it to the start and gives it a `--tiptap-paragraph-gap` block margin (none above the document's first block). `MaybeStaticContent`'s `videoPresentation="poster"` makes every `VideoNode` below it render the `poster` variant even while the content is interactive; the circle feed card uses it with `--video-max-h: 140px`, so each video in a post is a poster block in document order, budgeted like an image.
 - `VideoMomentChip` is the clickable `▶ 0:42 label` pill; it takes `{ assetId, timeMs, label, selected?, onPlayerMissing?, class? }`. It seeks a mounted player through the registry; when that video is not mounted it calls `onPlayerMissing` if given, otherwise the adapter's `openMoment`, and toasts when the moment is unavailable. The editor node view passes `onPlayerMissing` only while editable, so a click selects the chip instead of navigating away from the draft. `VideoMomentNode` picks between it and `StaticVideoMoment`, the non-interactive pill.
 
@@ -1292,7 +1652,7 @@ In the editor, a video that is still uploading, processing, errored, or unavaila
 
 ## Reactive editor state
 
-Use `tiptap.derived(selector, equals?)` in application code and the internal `editorDerived` helper inside the package. They subscribe to the relevant editor events, coalesce bursts into one microtask, dispose subscriptions with their Svelte owner, and avoid unsafe synchronous rune writes during teardown. Submit and keyboard handlers must still read `editor.state` directly because a queued presentation snapshot may not have flushed yet.
+Use `tiptap.derived(selector, equals?)` in application code and the internal `editorDerived` helper (`src/svelte/editorState/editorDerived.svelte.ts`) inside the package. They subscribe to the relevant editor events, coalesce bursts into one microtask, dispose subscriptions with their Svelte owner, and avoid unsafe synchronous rune writes during teardown. Submit and keyboard handlers must still read `editor.state` directly because a queued presentation snapshot may not have flushed yet.
 
 ## Keyboard shortcuts
 
@@ -1305,11 +1665,11 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 
 ## Plain-text extraction
 
-`contentToPlainText(content, type, options?)` is the canonical browser pipeline that first renders Tiptap JSON with the Svelte extension set. Use it whenever client UI displays Tiptap JSON as plain text (page titles, search results, mention cards). Raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation. Server-side conversion (`convertToPlainText`, `convertToMarkdown`) lives in `@reintersect/tiptap/server`.
+`contentToPlainText(content, type, options?)` is the canonical pipeline that first renders Tiptap JSON to an HTML string with the content type's [read-only preset](#read-only-presets), through the same DOM-free `@tiptap/static-renderer` path and cached schema as the static renderer (`renderContentHTML` in `staticRenderCache.ts`), so it also runs on the server. `contentToPlainText.dom.test.ts` checks that its output matches the DOM serializer's for every content type and for each node kind that renders its own text (`NODE_PLAIN_TEXT_CASES` in `contentToPlainTextFixtures.ts`), and `contentToPlainText.server.test.ts` pins those cases' exact strings: an image or file adds nothing, a video adds `▶ title (m:ss)`, a poll its question and options, a quote its "Quoted" label and body, a reference block `identifier · title`, a video moment `▶ m:ss label`, and a provenance mark keeps its text. Use it whenever client UI displays Tiptap JSON as plain text (page titles, search results, mention cards). Raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation. Server-side conversion (`convertToPlainText`, `convertToMarkdown`) lives in `@reintersect/tiptap/server`.
 
 ## Workflows
 
-`build` packages the source through `svelte-package` into `dist` and removes generated type files. `typecheck` runs `svelte-check` over the whole package. Stories run through `pnpm --filter @reintersect/tiptap-svelte storybook`. The Vitest Storybook browser project is opt-in: run `STORYBOOK_VITEST=1 pnpm --filter @reintersect/tiptap-svelte test` with Playwright's `chromium-headless-shell` installed; plain `test`/`test:ci` skip it because CI's unit-test job has no browser. The unit project's setup file `src/testSetup/videoPlayerMock.ts` stubs `@reintersect/ui/video-player` for every test (no-op components, a `VideoController` stub, the real pure helpers), because its drawer and media-chrome imports cannot load under Node; a test's own `vi.mock` of that entry still overrides it. Storybook's Vite builder loads only `vite.config.*`, so the package keeps `vite.config.ts` with `sveltekit()` alongside `src/app.html`, `tailwind.config.ts`, and `postcss.config.js`, and `.storybook/preview.ts` wraps every story in `src/stories/StoryProviders.svelte` for the phone-breakpoint and tooltip contexts the app root normally supplies.
+`build` packages the source through `svelte-package` into `dist` and removes generated type files. `typecheck` runs `svelte-check` over the whole package. Stories run through `pnpm --filter @reintersect/tiptap-svelte storybook`. The Vitest Storybook browser project is opt-in: run `STORYBOOK_VITEST=1 pnpm --filter @reintersect/tiptap-svelte test` with Playwright's `chromium-headless-shell` installed; plain `test`/`test:ci` skip it because CI's unit-test job has no browser. The unit project's setup file `src/testSetup/videoPlayerMock.ts` stubs `@reintersect/ui/video-player` for every test (no-op components, a `VideoController` stub, the real pure helpers), because its drawer and media-chrome imports cannot load under Node; a test's own `vi.mock` of that entry still overrides it. `src/testSetup/overlayLeavesMock.ts` stubs `@reintersect/ui/components/Drawer` and `@reintersect/ui/components/DropdownContextMenu` too, because the drawer imports `svelte/motion`, whose `prefersReducedMotion` calls `window.matchMedia` at import time where jsdom has none, and every context menu reaches the drawer through its phone action sheet. Those stubs render their children: a root (`src/testSetup/OverlayRootStub.test.svelte`) takes a bindable `open` or `dropdownOpen`, content (`PresenceContent.test.svelte`) renders only while its root is open, and every other part (`Primitive.test.svelte`) passes its `children` or `child` snippet through, so a component under test keeps its trigger markup and hides closed overlay content as the real parts do. The unit project inlines `blobatar` (like `@reintersect/ui`'s own tests) so `BlobatarAvatar`'s `blobatar/motion.css` import loads. The real `@reintersect/ui` root barrel cannot load in the unit project: it reaches `vaul-svelte`, which Vitest externalizes and Node then imports `bits-ui`'s raw `.svelte` files through ("Unknown file extension .svelte"), and inlining it only moves the failure to an import-time `window.matchMedia` call jsdom lacks. A suite that fails that way has a component on its path importing the barrel instead of a leaf; fix the import rather than the wiring. A stub set's factory must not import a leaf the same file mocks from that stub set, or the two mocks wait on each other. Components import `@reintersect/ui` through its leaves, so a test stubs the leaf a component imports (`@reintersect/ui/utils`, `@reintersect/ui/isMobile`, `@reintersect/ui/components/Timestamp`, and so on); a test that also renders editor chrome, which still imports the root barrel, mocks both from one `vi.hoisted` stub set. `vi.mock` replaces the file a specifier resolves to: a mock of `@reintersect/ui/utils`, `./attachments` or `./isMobile` also reaches `#lib/...` imports inside real `@reintersect/ui` components the test renders, while a mock of a component leaf or of the root barrel applies only where that leaf or barrel is imported. Mock only what the test reaches; a mock of a module nothing imports passes silently and tests nothing. `*.server.test.ts` files run in the `server` project: Node, without the `browser` resolve condition, so `esm-env` reports `BROWSER` as false and `svelte/server` renders the components as a server would. Storybook's Vite builder loads only `vite.config.*`, so the package keeps `vite.config.ts` with `sveltekit()` alongside `src/app.html`, `tailwind.config.ts`, and `postcss.config.js`, and `.storybook/preview.ts` wraps every story in `src/stories/StoryProviders.svelte` for the phone-breakpoint and tooltip contexts the app root normally supplies.
 
 ## Gotchas
 

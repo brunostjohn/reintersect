@@ -13,6 +13,7 @@ import type { SlackImportState } from "./useSlackImport.svelte";
 export type SlackWizardStep =
   | "connect"
   | "circles"
+  | "partners"
   | "people"
   | "announce"
   | "extras"
@@ -26,6 +27,8 @@ export type SlackImportGroupRow = SlackImportRow["groups"][number];
 export type SlackImportChannelRow = SlackImportRow["channels"][number];
 
 export type SlackImportExportPartRow = SlackImportRow["exportParts"][number];
+
+export type SlackImportSharedTeamRow = SlackImportRow["sharedTeams"][number];
 
 export type SlackImportLatestRow = NonNullable<QueryResultType<typeof queries.slackImports.latest>>;
 
@@ -51,6 +54,10 @@ export type CirclesConfirmation = Omit<typeof ConfirmSlackCirclesArgsSchema.Enco
 export type InvitePeopleOptions = Omit<typeof InviteSlackPeoplePayload.Type, "importId">;
 
 export type AnnounceOptions = Omit<typeof AnnounceSlackImportPayload.Type, "importId">;
+
+export type AnnounceRequest = AnnounceOptions & {
+  readonly partnerLabels: ReadonlyMap<string, string>;
+};
 
 export type ImportOptions = Omit<typeof ConfirmSlackImportOptionsPayload.Type, "importId">;
 

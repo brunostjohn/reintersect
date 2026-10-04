@@ -1,7 +1,9 @@
+import type { ActorSource, ExternalIdentity } from "$lib/identity/actorIdentity";
 import { m } from "@reintersect/copy/messages";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { decodeTextAnchor, textAnchorKey } from "@reintersect/tiptap/isomorphic";
-import { Array, Either, Option } from "effect";
+import { Array, Either, Option, pipe } from "effect";
+import { actorIdentity } from "$lib/identity/actorIdentity";
 
 export interface ReactionActorUser {
   id: string;
@@ -19,6 +21,7 @@ export interface ReactionActor {
   firstName?: string | null;
   lastName?: string | null;
   user?: ReactionActorUser | null;
+  external?: ExternalIdentity;
   anchorKeys: readonly string[];
   hasWholeReaction: boolean;
 }
@@ -33,6 +36,7 @@ export interface TeamReactionActorSource {
   emoji: string;
   anchor?: unknown;
   actorId?: string | null;
+  actor?: ActorSource | null;
   createdByTeamMember?: {
     member?: {
       id: string;
@@ -101,6 +105,26 @@ const circleAgentReactionActor = ({ id, anchor }: TeamReactionActorSource): Reac
   ...reactionTarget(anchor),
 });
 
+const externalReactionIdentity = ({ id, actor }: TeamReactionActorSource) =>
+  pipe(
+    Option.fromNullable(actor),
+    Option.map((source) => actorIdentity(source, { fallbackId: id })),
+    Option.filter((identity): identity is ExternalIdentity => identity.kind === "external"),
+  );
+
+const externalReactionActor = (
+  { id, anchor }: TeamReactionActorSource,
+  external: ExternalIdentity,
+): ReactionActor => ({
+  id,
+  actorId: external.id,
+  firstName: external.name,
+  lastName: null,
+  user: null,
+  external,
+  ...reactionTarget(anchor),
+});
+
 const reactionActorIdentity = (actor: ReactionActor) =>
   actor.memberId ?? actor.userId ?? actor.actorId ?? actor.id;
 
@@ -137,13 +161,17 @@ export const groupReactionActors = <T extends { emoji: string }>(
   }));
 
 export const teamReactionActor = (reaction: TeamReactionActorSource): ReactionActor =>
-  isCircleAgentReactionActor(reaction)
-    ? circleAgentReactionActor(reaction)
-    : reactionActor({
-        id: reaction.id,
-        anchor: reaction.anchor,
-        member: reaction.createdByTeamMember?.member,
-      });
+  Option.match(externalReactionIdentity(reaction), {
+    onSome: (external) => externalReactionActor(reaction, external),
+    onNone: () =>
+      isCircleAgentReactionActor(reaction)
+        ? circleAgentReactionActor(reaction)
+        : reactionActor({
+            id: reaction.id,
+            anchor: reaction.anchor,
+            member: reaction.createdByTeamMember?.member,
+          }),
+  });
 
 export const memberReactionActor = (reaction: MemberReactionActorSource): ReactionActor =>
   reactionActor({ id: reaction.id, anchor: reaction.anchor, member: reaction.member });

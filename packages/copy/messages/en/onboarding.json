@@ -68,6 +68,7 @@
   "onboarding_step_label_domain": "Domain",
   "onboarding_step_label_tools": "Tools",
   "onboarding_step_label_plan": "Plan",
+  "onboarding_step_label_connected_circle": "Connected circle",
   "onboarding_tools_owner_description": "Connect the apps your people already use. {nounTitlePlural} can read from them and act in them.",
   "onboarding_tools_member_description": "Connect the apps you already use. Your {nounPlural} can then work in them with you.",
   "onboarding_tools_connectors_tagline": "Apps your {nounPlural} can act in",

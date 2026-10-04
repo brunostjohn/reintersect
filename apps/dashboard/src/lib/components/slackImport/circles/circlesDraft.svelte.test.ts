@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { circleKeyOf, DEFAULT_CIRCLE_EMOJI } from "./circleDraftGroup";
 import { CirclesDraft } from "./circlesDraft.svelte";
 import { largeWorkspace } from "./circlesLargeFixture";
+import { connectNote } from "./connectNote";
 import { pickerTargets, suggestedTargets } from "./pickerModel";
 import { SeededRandom } from "./seededRandom";
 
@@ -39,6 +40,7 @@ const channel = (id: string, overrides: Partial<CircleDraftChannel> = {}): Circl
   recentMessageCount: null,
   activeDaysInWindow: null,
   activityProbedAt: null,
+  sharedWithTeamIds: [],
   ...overrides,
 });
 
@@ -136,6 +138,78 @@ const circleNamed = (draft: CirclesDraft, key: string) =>
 
 afterEach(() => {
   for (const dispose of disposers.splice(0)) dispose();
+});
+
+describe("CirclesDraft connect notes", () => {
+  const SHARED_GROUPS: readonly CircleDraftGroupSource[] = [
+    ...GROUPS,
+    group("group-partner", { name: "Partner launch" }),
+  ];
+
+  const SHARED_CHANNELS: readonly CircleDraftChannel[] = [
+    ...CHANNELS,
+    channel("ext-partner", { groupId: "group-partner", sharedWithTeamIds: ["TPARTNER"] }),
+    channel("ext-vendor", { groupId: "group-eng", sharedWithTeamIds: ["TVENDOR"] }),
+    channel("ext-named-only", { groupId: "group-design" }),
+  ];
+
+  const sharedDraft = () => mount(source(SHARED_CHANNELS, SHARED_GROUPS)).draft;
+
+  const noteFor = (draft: CirclesDraft, id: string) => connectNote(draft.overview, id);
+
+  it("leaves a shared channel alone in its own circle without a note", () => {
+    const draft = sharedDraft();
+
+    expect(noteFor(draft, "ext-partner")).toEqual(Option.none());
+    expect(noteFor(draft, "ext-named-only")).toEqual(Option.none());
+    expect(noteFor(draft, "eng")).toEqual(Option.none());
+  });
+
+  it("notes a shared channel that shares its circle with other channels", () => {
+    const draft = sharedDraft();
+
+    expect(noteFor(draft, "ext-vendor")).toEqual(Option.some("shares"));
+
+    draft.moveChannels(["design"], "group-partner");
+
+    expect(noteFor(draft, "ext-partner")).toEqual(Option.some("shares"));
+
+    draft.undo();
+
+    expect(noteFor(draft, "ext-partner")).toEqual(Option.none());
+  });
+
+  it("notes a shared channel moved into the General circle", () => {
+    const draft = sharedDraft();
+
+    draft.moveChannels(["ext-partner"], "group-general");
+
+    expect(noteFor(draft, "ext-partner")).toEqual(Option.some("shares"));
+  });
+
+  it("notes a shared channel that is folded or left in Slack", () => {
+    const draft = sharedDraft();
+
+    draft.foldChannel("ext-vendor", "group-eng");
+    draft.leaveInSlack(["ext-partner"]);
+
+    expect(noteFor(draft, "ext-vendor")).toEqual(Option.some("folded"));
+    expect(noteFor(draft, "ext-partner")).toEqual(Option.some("left"));
+  });
+
+  it("notes a shared channel whose circle is left out", () => {
+    const draft = sharedDraft();
+
+    draft.setIncluded("group-partner", false);
+
+    expect(noteFor(draft, "ext-partner")).toEqual(Option.some("left"));
+  });
+
+  it("leaves Connect choices out of the circles confirmation", () => {
+    const draft = sharedDraft();
+
+    expect(draft.overview.confirmation).not.toHaveProperty("reconnectChannelIds");
+  });
 });
 
 describe("CirclesDraft seeding", () => {

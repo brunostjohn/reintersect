@@ -29,6 +29,7 @@ const channel = (id: string, overrides: Partial<CircleDraftChannel> = {}): Circl
   recentMessageCount: null,
   activeDaysInWindow: null,
   activityProbedAt: null,
+  sharedWithTeamIds: [],
   ...overrides,
 });
 
@@ -146,6 +147,44 @@ export const STORY_CHANNELS: readonly CircleDraftChannel[] = [
     name: "q3-offsite",
     memberSlackIds: members(12),
     skipReason: "empty",
+  }),
+];
+
+const ACME_LAUNCH_GROUP = "cgroupacmelaunch00000001";
+
+export const STORY_SHARED_GROUPS: readonly CircleDraftGroupSource[] = [
+  ...STORY_GROUPS,
+  {
+    id: ACME_LAUNCH_GROUP,
+    name: "Acme launch",
+    emoji: "🚀",
+    isGeneral: false,
+    proposedReason: "Shared with another company, so it keeps a circle of its own.",
+    teamId: null,
+  },
+];
+
+export const STORY_SHARED_CHANNELS: readonly CircleDraftChannel[] = [
+  ...STORY_CHANNELS,
+  channel("cchextacme000000000000001", {
+    name: "ext-acme-launch",
+    purpose: "Launch planning with the Acme team.",
+    memberSlackIds: members(6, 12),
+    groupId: ACME_LAUNCH_GROUP,
+    sharedWithTeamIds: ["TACME"],
+  }),
+  channel("cchextglobex0000000000001", {
+    name: "ext-globex-support",
+    purpose: "Escalations from the Globex support team.",
+    memberSlackIds: members(5, 10),
+    groupId: customers,
+    sharedWithTeamIds: ["TGLOBEX"],
+  }),
+  channel("cchextinitech00000000001", {
+    name: "ext-initech-pilot",
+    memberSlackIds: members(3, 12),
+    skipReason: "user",
+    sharedWithTeamIds: ["TINITECH"],
   }),
 ];
 

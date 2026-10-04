@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
-  import { OrgAvatarWrapper } from "$lib/components";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {

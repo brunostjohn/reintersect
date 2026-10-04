@@ -6,6 +6,8 @@
   import Search from "@lucide/svelte/icons/search";
   import { m } from "@reintersect/copy/messages";
   import { Button, Dropdown, IsTabletOrBelow, Sidebar, Skeleton, Tooltip } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
+  import StaggeredShow from "@reintersect/ui/components/StaggeredShow";
   import { queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
   import { formatForDisplay } from "@tanstack/svelte-hotkeys";
@@ -18,8 +20,6 @@
   import { composerState } from "$lib/components/composer";
   import { paletteState } from "$lib/components/palette/paletteState.svelte";
   import Shortcut from "$lib/components/Shortcut.svelte";
-  import StaggeredShow from "$lib/components/StaggeredShow.svelte";
-  import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";

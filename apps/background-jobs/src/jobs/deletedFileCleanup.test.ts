@@ -66,7 +66,7 @@ const makePrisma = (files: ReadonlyArray<ReturnType<typeof markedFile>>) => {
   const deleteVideoAssets = vi.fn(() => Effect.succeed({ count: 1 }));
   const layer = Layer.succeed(PrismaService, {
     fileUpload: { findMany, updateMany: markDeleted },
-    videoAsset: { deleteMany: deleteVideoAssets },
+    videoAsset: { deleteMany: deleteVideoAssets, findUnique: () => Effect.succeed(null) },
     fileUploadDerivative: {
       deleteMany: deleteDerivatives,
       findUnique: vi.fn(() => Effect.succeed({ thumbnailKey: "org-1/thumbs/file-1.jpg" })),

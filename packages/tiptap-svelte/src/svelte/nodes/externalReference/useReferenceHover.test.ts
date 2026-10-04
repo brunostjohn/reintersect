@@ -6,13 +6,24 @@ import HoverHarness from "./HoverHarness.test.svelte";
 
 const device = vi.hoisted(() => ({ phone: false }));
 
-vi.mock("@reintersect/ui", () => ({
-  useIsPhone: () => ({
-    get current() {
-      return device.phone;
-    },
-  }),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    useIsPhone: () => ({
+      get current() {
+        return device.phone;
+      },
+    }),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 

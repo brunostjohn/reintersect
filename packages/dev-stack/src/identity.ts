@@ -32,7 +32,6 @@ const createPortSet = (base: number): PortSet => ({
   worker: base + 1,
   dashboard: base + 2,
   mcp: base + 3,
-  connect: base + 4,
   landing: base + 5,
   mobile: base + 6,
   postgres: base + 10,

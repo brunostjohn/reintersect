@@ -4,7 +4,12 @@ import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit, Option, Schema } from "effect";
 import conversionFixtures from "#fixtures/conversion.json";
 import { SlackExportMessageSchema } from "#schema";
-import { convertMessage, convertReactions, shortcodeToUnicode } from "./index.ts";
+import {
+  convertMessage,
+  convertReactions,
+  shortcodeToUnicode,
+  unicodeToShortcode,
+} from "./index.ts";
 
 const context: ConvertContext = {
   people: new Map([
@@ -95,6 +100,25 @@ describe("emoji", () => {
     expect(Option.getOrNull(shortcodeToUnicode("tada", 3))).toBe("🎉");
     expect(Option.getOrNull(shortcodeToUnicode("simple_smile"))).toBe("🙂");
     expect(Option.isNone(shortcodeToUnicode("constructor"))).toBe(true);
+  });
+
+  it("maps unicode back to Slack's canonical short name, skin tones included", () => {
+    expect(Option.getOrNull(unicodeToShortcode("🎉"))).toBe("tada");
+    expect(Option.getOrNull(unicodeToShortcode("👍"))).toBe("+1");
+    expect(Option.getOrNull(unicodeToShortcode("👍🏻"))).toBe("+1::skin-tone-2");
+    expect(Option.getOrNull(unicodeToShortcode("👍🏿"))).toBe("+1::skin-tone-6");
+    expect(Option.getOrNull(unicodeToShortcode("❤️"))).toBe("heart");
+    expect(Option.getOrNull(unicodeToShortcode("❤"))).toBe("heart");
+    expect(Option.isNone(unicodeToShortcode("custom:emoji-1"))).toBe(true);
+  });
+
+  it("round-trips Slack aliases through unicode to one canonical name", () => {
+    const canonical = (name: string) =>
+      Option.getOrNull(Option.flatMap(shortcodeToUnicode(name), unicodeToShortcode));
+
+    expect(canonical("thumbsup")).toBe("+1");
+    expect(canonical("+1::skin-tone-3")).toBe("+1::skin-tone-3");
+    expect(canonical("simple_smile")).toBe("slightly_smiling_face");
   });
 });
 

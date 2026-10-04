@@ -22,6 +22,7 @@ export interface ScheduleCallToolOptions {
   readonly timeZone: string;
   readonly writtenTexts: ReadonlyArray<string>;
   readonly relationships: boolean;
+  readonly connectedCircle: boolean;
 }
 
 export interface BuildCircleAgentToolsOptions {

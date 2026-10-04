@@ -117,6 +117,24 @@ describe("GuestSession", () => {
     session.destroy();
   });
 
+  it("stops at ended without polling again when the join is refused as a dead link", async () => {
+    const api = createApi([joinable]);
+    api.join.mockRejectedValue({ failure: { kind: "linkInvalid", reason: "ended" } });
+    const session = new GuestSession({ api, shareToken: "share", storage: null });
+
+    await session.enter(PRIYA);
+
+    expect(session.status).toBe("ended");
+    expect(session.error).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(GUEST_SLOW_POLL_MS * 3);
+
+    expect(api.state).toHaveBeenCalledTimes(1);
+    expect(api.join).toHaveBeenCalledTimes(1);
+
+    session.destroy();
+  });
+
   it("resumes from a stored credential without asking for a name", async () => {
     const api = createApi([
       { status: "scheduled", scheduledFor: 42, presentCount: 0, present: [] },

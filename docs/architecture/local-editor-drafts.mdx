@@ -28,9 +28,12 @@ through `controller.restoreContent(content)`, which does not emit an update even
 cannot feed a capture callback its own restored value.
 
 Reply drafts capture `targetReplyId` with the document, including destination changes without
-another edit. Restoration sets both together without focusing the editor. The selected target's
-Zero query preserves the destination through incomplete, stale, and error results. Only a current
-complete missing result clears it, keeps the content, and shows the unavailable-thread notice.
+another edit. Restoration sets both together without focusing the editor. A reply draft in a
+connected circle also captures the person's explicit Internal choice as `internal`, again without
+another edit; an untouched choice is left out so the composer decides its default again on
+restore, and an emptied draft drops it with the target. The selected target's Zero query
+preserves the destination through incomplete, stale, and error results. Only a current complete
+missing result clears it, keeps the content, and shows the unavailable-thread notice.
 Server rejection still guards deletion racing Send; it never retries the reply against the post.
 
 ## Composer lifecycle
@@ -67,8 +70,8 @@ count badge cannot disagree with the page.
 ## Storage format
 
 Reply and DM drafts are stored as `drafts::<orgId>::<memberId>::<scope>::<id>` with the envelope
-`{ content, updatedAt, targetReplyId? }`. Reply drafts use a nullable target id; previously stored
-content-only drafts restore to the post. The working post aggregate is stored as
+`{ content, updatedAt, targetReplyId?, internal? }`. Reply drafts use a nullable target id;
+previously stored content-only drafts restore to the post. The working post aggregate is stored as
 `drafts::<orgId>::<memberId>::composer::post` with
 `{ id, title, content, teamId, updatedAt }`. Values are validated with Effect Schema on read;
 unparseable values are treated as absent.

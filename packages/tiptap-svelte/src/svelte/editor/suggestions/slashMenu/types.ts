@@ -1,5 +1,11 @@
+import type { LinearIssueSearchFilter } from "@reintersect/effect/schema";
 import type { Editor, Range } from "@tiptap/core";
+import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
 import type { Component } from "svelte";
+import type {
+  ExternalReferenceAdapter,
+  ExternalReferenceProvider,
+} from "#svelte/nodes/externalReference/types.ts";
 
 export interface SlashMenuItem {
   title: string;
@@ -15,4 +21,30 @@ export interface SlashCommandOptions {
   items: SlashMenuItem[];
   menuLabel: string;
   dismissWhenEmpty: boolean;
+}
+
+export interface ReferenceSearchProps {
+  readonly editor: Editor;
+  readonly range: Range;
+  readonly adapter: ExternalReferenceAdapter;
+  readonly query: string;
+  readonly dismiss: () => void;
+  filter?: LinearIssueSearchFilter;
+}
+
+export interface ReferenceSearchExports {
+  readonly onKeyDown: (props: Pick<SuggestionKeyDownProps, "event">) => boolean;
+}
+
+export interface ReferenceSearchAvailability {
+  readonly adapter: ExternalReferenceAdapter | undefined;
+  readonly zero: boolean;
+}
+
+export interface ReferenceSlashCommand {
+  readonly provider: ExternalReferenceProvider;
+  readonly item: SlashMenuItem;
+  readonly parseQuery: (query: string) => string | undefined;
+  readonly available: (availability: ReferenceSearchAvailability) => boolean;
+  readonly Search: Component<ReferenceSearchProps, ReferenceSearchExports>;
 }

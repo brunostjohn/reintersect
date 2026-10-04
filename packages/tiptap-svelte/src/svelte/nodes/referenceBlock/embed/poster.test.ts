@@ -2,6 +2,7 @@ import type { WebReferenceDetails } from "@reintersect/effect/schema";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { WEB_DETAILS_HERO } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+import { linkImageUrl } from "#svelte/nodes/externalReference/webImages.ts";
 import { API_URL } from "#svelte/nodes/utils.ts";
 import {
   embedPosterImages,
@@ -26,10 +27,10 @@ const crawled = (webPageId: string): WebReferenceDetails => ({
 
 describe("screenStudioMediaUrl", () => {
   it("points at the backend resolver", () => {
-    expect(screenStudioMediaUrl("ZwyKdN4t", "video")).toBe(
+    expect(screenStudioMediaUrl({ id: "ZwyKdN4t", media: "video" })).toBe(
       `${API_URL}/link/embed/screen-studio/ZwyKdN4t/video`,
     );
-    expect(screenStudioMediaUrl("ZwyKdN4t", "poster")).toBe(
+    expect(screenStudioMediaUrl({ id: "ZwyKdN4t", media: "poster" })).toBe(
       `${API_URL}/link/embed/screen-studio/ZwyKdN4t/poster`,
     );
   });
@@ -41,6 +42,8 @@ describe("embedPosterImages", () => {
       target: YOUTUBE,
       details: crawled("web_page_order"),
       aspect: 16 / 9,
+      linkImage: linkImageUrl,
+      screenStudioMedia: screenStudioMediaUrl,
     });
 
     expect(first?.src).toContain("/link/image/web_page_order/");
@@ -50,7 +53,13 @@ describe("embedPosterImages", () => {
   });
 
   it("walks the unletterboxed YouTube thumbnails before the letterboxed one", () => {
-    const images = embedPosterImages({ target: YOUTUBE, details: undefined, aspect: 16 / 9 });
+    const images = embedPosterImages({
+      target: YOUTUBE,
+      details: undefined,
+      aspect: 16 / 9,
+      linkImage: linkImageUrl,
+      screenStudioMedia: screenStudioMediaUrl,
+    });
 
     expect(images.map(({ src }) => src)).toEqual([
       thumbnail("maxresdefault"),
@@ -63,7 +72,13 @@ describe("embedPosterImages", () => {
   });
 
   it("starts a Short at its original aspect and crops the letterboxed fallback", () => {
-    const images = embedPosterImages({ target: YOUTUBE_SHORT, details: undefined, aspect: 9 / 16 });
+    const images = embedPosterImages({
+      target: YOUTUBE_SHORT,
+      details: undefined,
+      aspect: 9 / 16,
+      linkImage: linkImageUrl,
+      screenStudioMedia: screenStudioMediaUrl,
+    });
 
     expect(images.map(({ src }) => src)).toEqual([
       thumbnail("oardefault"),
@@ -75,11 +90,25 @@ describe("embedPosterImages", () => {
     expect(images.at(-1)?.scale).toBeCloseTo(4 / 3);
   });
 
+  it("leaves the crawled image out without an image resolver", () => {
+    const images = embedPosterImages({
+      target: YOUTUBE,
+      details: crawled("web_page_unresolved"),
+      aspect: 16 / 9,
+      linkImage: undefined,
+      screenStudioMedia: screenStudioMediaUrl,
+    });
+
+    expect(images.map(({ src }) => src)[0]).toBe(thumbnail("maxresdefault"));
+  });
+
   it("skips a crawl without an image", () => {
     const images = embedPosterImages({
       target: { _tag: "screenStudio", id: "ZwyKdN4t" },
       details: { ...crawled("web_page_plain"), image: null },
       aspect: 16 / 9,
+      linkImage: linkImageUrl,
+      screenStudioMedia: screenStudioMediaUrl,
     });
 
     expect(images.map(({ src }) => src)).toEqual([
@@ -87,11 +116,37 @@ describe("embedPosterImages", () => {
     ]);
   });
 
+  it("has no Screen Studio poster without the host's embed media", () => {
+    const images = embedPosterImages({
+      target: { _tag: "screenStudio", id: "ZwyKdN4t" },
+      details: undefined,
+      aspect: 16 / 9,
+      linkImage: linkImageUrl,
+      screenStudioMedia: undefined,
+    });
+
+    expect(images).toEqual([]);
+  });
+
+  it("has no Screen Studio poster for a share the host cannot resolve", () => {
+    const images = embedPosterImages({
+      target: { _tag: "screenStudio", id: "ZwyKdN4t" },
+      details: undefined,
+      aspect: 16 / 9,
+      linkImage: linkImageUrl,
+      screenStudioMedia: () => undefined,
+    });
+
+    expect(images).toEqual([]);
+  });
+
   it("sizes a portrait poster to its narrow frame", () => {
     const [first] = embedPosterImages({
       target: YOUTUBE_SHORT,
       details: crawled("web_page_portrait"),
       aspect: 9 / 16,
+      linkImage: linkImageUrl,
+      screenStudioMedia: screenStudioMediaUrl,
     });
 
     expect(first?.sizes).toBe("293px");
@@ -108,6 +163,8 @@ describe("firstLivePoster", () => {
       target: { _tag: "loom", id: "11111111111111111111111111111111" },
       details: crawled("web_page_failed"),
       aspect: 16 / 9,
+      linkImage: linkImageUrl,
+      screenStudioMedia: screenStudioMediaUrl,
     });
     const [crawledImage, loomThumbnail] = images;
     const liveSrc = () => Option.map(firstLivePoster(images), ({ src }) => src);

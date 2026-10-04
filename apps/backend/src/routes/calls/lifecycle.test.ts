@@ -23,7 +23,11 @@ describe("markCallLive", () => {
         });
         yield* seedCall({ callId, status: "scheduled", postId: ended.postId });
 
-        const result = yield* markCallLive({ callId, actorMemberId: FABIA_MEMBER_ID, nowMs: 1000 });
+        const result = yield* markCallLive({
+          callId,
+          starter: { kind: "member", memberId: FABIA_MEMBER_ID },
+          nowMs: 1000,
+        });
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: ended.postId },
         });
@@ -54,7 +58,7 @@ describe("markCallLive", () => {
 
         const error = yield* markCallLive({
           callId,
-          actorMemberId: FABIA_MEMBER_ID,
+          starter: { kind: "member", memberId: FABIA_MEMBER_ID },
           nowMs: 1000,
         }).pipe(Effect.flip);
 
@@ -86,8 +90,16 @@ describe("markCallLive", () => {
 
         const results = yield* Effect.all(
           [
-            markCallLive({ callId, actorMemberId: FABIA_MEMBER_ID, nowMs: 1000 }),
-            markCallLive({ callId, actorMemberId: FABIA_MEMBER_ID, nowMs: 2000 }),
+            markCallLive({
+              callId,
+              starter: { kind: "member", memberId: FABIA_MEMBER_ID },
+              nowMs: 1000,
+            }),
+            markCallLive({
+              callId,
+              starter: { kind: "member", memberId: FABIA_MEMBER_ID },
+              nowMs: 2000,
+            }),
           ],
           { concurrency: "unbounded" },
         );
@@ -113,7 +125,11 @@ describe("markCallLive", () => {
         const callId = createId();
 
         yield* seedCall({ callId, status: "scheduled" });
-        yield* markCallLive({ callId, actorMemberId: FABIA_MEMBER_ID, nowMs: 1000 });
+        yield* markCallLive({
+          callId,
+          starter: { kind: "member", memberId: FABIA_MEMBER_ID },
+          nowMs: 1000,
+        });
 
         const scheduled = yield* backgroundJobs.getScheduledJobs;
 

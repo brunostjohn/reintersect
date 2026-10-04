@@ -1,4 +1,4 @@
-import type { ReferenceSlashCommand } from "#svelte/nodes/externalReference/providers/types.ts";
+import type { ReferenceSlashCommand } from "./types";
 import { m } from "@reintersect/copy/messages";
 import GranolaIcon from "#svelte/nodes/externalReference/GranolaIcon.svelte";
 import GranolaSearch from "./GranolaSearch.svelte";

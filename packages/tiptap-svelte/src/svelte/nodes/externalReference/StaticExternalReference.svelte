@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ExternalReferenceProps } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { referencePresentation } from "./presentation";
   import ReferenceChipContent from "./ReferenceChipContent.svelte";
   import { useConnectorReference } from "./useConnectorReference.svelte.ts";

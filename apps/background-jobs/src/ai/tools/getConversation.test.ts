@@ -2,9 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
+import { Audience, ToolAudience } from "#ai/tools/audience";
+import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { MemoryScheduling } from "#memory/scheduling";
+import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { memberActorRow } from "#testFixtures/actors";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { GetConversationLive } from "./getConversation";
@@ -701,4 +704,92 @@ describe("GetConversation", () => {
       });
     });
   });
+});
+
+describe("GetConversation in a connected circle", () => {
+  const CIRCLE_TURN = Audience.Circle({
+    circleId: "circle-1",
+    allowedCircleIds: ["circle-1"],
+    sourcePostId: "conversation-1",
+    sourceReplyId: Option.none(),
+  });
+
+  interface ReadOptions {
+    readonly audience: Audience;
+    readonly connectedCircle: boolean;
+  }
+
+  const read = ({ audience, connectedCircle }: ReadOptions) => {
+    const findReplies = vi.fn((_args: unknown) =>
+      Effect.succeed([
+        {
+          id: "reply-shared",
+          repliesToId: null,
+          content: textDocument("Thursday works for us."),
+          createdAt: new Date("2026-08-20T10:00:00.000Z"),
+          author: author("Ada", "Lovelace"),
+        },
+      ]),
+    );
+    const countReplies = vi.fn((_args: unknown) => Effect.succeed(1));
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
+      Layer.succeed(PrismaService, {
+        teamMessageBoardPost: {
+          findUnique: () =>
+            Effect.succeed({
+              id: "conversation-1",
+              title: textDocument("Launch plan"),
+              content: textDocument("Conversation body"),
+              createdAt: new Date("2026-08-20T09:00:00.000Z"),
+              commentCount: 4,
+              author: author("Ada", "Lovelace"),
+              team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
+              currentDecision: null,
+            }),
+        },
+        teamMessageBoardPostComment: { findMany: findReplies, count: countReplies },
+      } as never),
+    );
+
+    return GetConversationLive({ conversationId: "conversation-1" }).pipe(
+      Effect.provideService(ToolAudience, audience),
+      Effect.provideService(AgentConversationContext, { memory: { connectedCircle } } as never),
+      Effect.provide(layer),
+      Effect.map((conversation) => ({ conversation, countReplies, findReplies })),
+    );
+  };
+
+  it.effect("returns only replies the connection shares to a circle agent turn", () =>
+    Effect.gen(function* () {
+      const { conversation, countReplies, findReplies } = yield* read({
+        audience: CIRCLE_TURN,
+        connectedCircle: true,
+      });
+
+      expect(findReplies).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining(CONNECT_SHARED_REPLY_WHERE) }),
+      );
+      expect(countReplies).toHaveBeenCalledWith({
+        where: { postId: "conversation-1", ...CONNECT_SHARED_REPLY_WHERE },
+      });
+      expect(conversation.replyCount).toBe(1);
+    }),
+  );
+
+  it.effect("keeps every reply for a member's own chat and an unconnected circle", () =>
+    Effect.gen(function* () {
+      const memberChat = yield* read({ audience: Audience.Caller(), connectedCircle: true });
+      const openCircle = yield* read({ audience: CIRCLE_TURN, connectedCircle: false });
+
+      for (const { conversation, countReplies, findReplies } of [memberChat, openCircle]) {
+        expect(findReplies).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.not.objectContaining({ internal: false }) }),
+        );
+        expect(countReplies).not.toHaveBeenCalled();
+        expect(conversation.replyCount).toBe(4);
+      }
+    }),
+  );
 });

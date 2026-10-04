@@ -25,7 +25,7 @@ infrastructure.
 Pass every required optional application to the same start call:
 
 ```sh
-pnpm stack start --profile connect --profile observability
+pnpm stack start --profile landing --profile observability
 ```
 
 An active stack with a different profile set fails rather than silently replacing its watcher.
@@ -38,8 +38,9 @@ its TCP listener, and `hostServicesHealthy` counts it as a required listener. It
 `sharedPort`, the offset after the preview proxy (block offset `9`, E2E offset `59`), exported as
 `STACK_SHARED_PORT`. The Portless alias `shared.<slug>.reintersect` is registered with the other
 stack aliases and serves `https://shared.<slug>.reintersect.local:1355`. `createStackEnvironment`
-sets that origin as `STACK_SHARED_URL`, the worker's `shareUrl` reads it in development, and the
-dashboard derives the same host from its own Portless origin, so local recap links point at it. The origin is set even when nothing listens,
+sets that origin as `STACK_SHARED_URL`, the backend's and the worker's `shareUrl` read it in
+development, and the dashboard derives the same host from its own Portless origin, so local recap
+links and Connect viewer and invite links point at it. The origin is set even when nothing listens,
 and `pnpm stack urls --json` reports it as `browser.shared` and the loopback listener as
 `local.shared`.
 

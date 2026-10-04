@@ -28,6 +28,22 @@ export const callConversationTitle = Effect.fn("calls.conversationTitle")(functi
   return text || aiGeneratedTitle?.trim() || "Untitled conversation";
 });
 
+interface CallDisplayTitleOptions {
+  readonly title: string | null;
+  readonly post: CallConversationTitleOptions;
+}
+
+export const callDisplayTitle = Effect.fn("calls.displayTitle")(function* ({
+  title,
+  post,
+}: CallDisplayTitleOptions) {
+  const own = title?.trim() ?? "";
+
+  if (own.length > 0) return own;
+
+  return yield* callConversationTitle(post);
+});
+
 interface CallPermalinkOptions {
   callId: string;
   postId: string;

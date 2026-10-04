@@ -28,19 +28,49 @@ import { sendBehavior } from "./sendBehavior";
 import { SEND_BEHAVIOR_CONTEXT_KEY } from "./sendBehaviorContext";
 import { useSuggestionState } from "./suggestionState.svelte";
 
-vi.mock("@reintersect/ui", async () => {
-  const { referenceUiStub } = await import(
-    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
-  );
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { referenceUiStub } = await import(
+      "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+    );
 
-  return {
-    ...(await referenceUiStub(() => false)),
-    COMPACT_MENU_CONTENT_CLASS: "compact-menu",
-    IsPhone: class IsPhone {
-      current = false;
-    },
+    return {
+      ...(await referenceUiStub(() => false)),
+      COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+      IsPhone: class IsPhone {
+        current = false;
+      },
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { IsPhone, useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), IsPhone, useIsPhone };
+});
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
+}));
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
+vi.mock("@reintersect/ui/components/Drawer", async () => (await uiStubs()).Drawer);
+vi.mock("@reintersect/ui/components/Popover", async () => (await uiStubs()).Popover);
 
 vi.mock("@floating-ui/dom", () => ({
   autoUpdate: () => () => undefined,

@@ -3,9 +3,10 @@
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import Globe from "@lucide/svelte/icons/globe";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
-  import { faviconSrc, faviconSrcset } from "./webImages";
+  import { useReferenceImageUrls } from "./dataAdapter";
+  import { faviconSrcset } from "./webImages";
 
   interface Props {
     attrs: ExternalReferenceAttrs;
@@ -16,12 +17,15 @@
 
   const { attrs, details, fetching = false, class: className }: Props = $props();
 
+  const faviconUrl = useReferenceImageUrls()?.favicon;
   const registered = $derived(referenceProviders[attrs.provider]);
   const ChipIcon = $derived(registered.ChipIcon);
   const Icon = $derived(registered.Icon);
   const favicon = $derived(details?.provider === "web" ? details.favicon : null);
   const faviconOptions = $derived(favicon ? { faviconId: favicon.id, iconKey: favicon.key } : null);
-  const src = $derived(faviconOptions ? faviconSrc({ ...faviconOptions, size: 32 }) : undefined);
+  const src = $derived(
+    faviconOptions && faviconUrl ? faviconUrl({ ...faviconOptions, size: 32 }) : undefined,
+  );
 
   let failedSrc = $state<string>();
 </script>
@@ -36,10 +40,10 @@
     <LoaderCircle class="motion-safe:animate-spin" aria-hidden="true" />
   {:else if ChipIcon}
     <ChipIcon {attrs} {details} />
-  {:else if attrs.provider === "web" && faviconOptions && src && failedSrc !== src}
+  {:else if attrs.provider === "web" && faviconOptions && faviconUrl && src && failedSrc !== src}
     <img
       {src}
-      srcset={faviconSrcset(faviconOptions)}
+      srcset={faviconSrcset(faviconOptions, faviconUrl)}
       alt=""
       width="14"
       height="14"

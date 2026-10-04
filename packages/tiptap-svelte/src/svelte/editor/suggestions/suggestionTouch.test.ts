@@ -12,12 +12,19 @@ import EmojiList from "#svelte/editor/suggestions/emoji/EmojiList.svelte";
 import SlashMenu from "#svelte/editor/suggestions/slashMenu/SlashMenu.svelte";
 import Suggestion from "#svelte/nodes/mention/Suggestion.svelte";
 
-vi.mock("@reintersect/ui", async () => ({
-  Command: (await import("bits-ui")).Command,
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-  COMPACT_MENU_CONTENT_CLASS: "",
-  syncShimmerPhase: () => undefined,
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = async () => ({
+    Command: (await import("bits-ui")).Command,
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    COMPACT_MENU_CONTENT_CLASS: "",
+    syncShimmerPhase: () => undefined,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui", () => uiStubs());
 
 vi.mock("#svelte/editor/suggestions/emoji/suggestion", () => ({
   emojiFrecency: {
@@ -242,7 +249,6 @@ describe("suggestion touch interaction", () => {
             {
               search: vi.fn().mockResolvedValue(items),
               getDefaultItems: () => ({ items, loading: false }),
-              imageResolver: () => undefined,
             },
           ],
         ]),

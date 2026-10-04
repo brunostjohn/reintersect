@@ -1,4 +1,6 @@
-const SHARED_PREVIEW_PATHS = ["/call/", "/og/"] as const;
+const SHARED_PREVIEW_PATHS = ["/call/", "/connect/", "/og/"] as const;
+
+const UNINDEXED_PATHS = ["/call/", "/rsvp/", "/connect/*/call/"] as const;
 
 const LINK_PREVIEW_AGENTS = [
   "Slackbot",
@@ -40,5 +42,13 @@ export const ROBOTS_TXT = `${[
     "Disallow: /",
   ]),
   group(AI_CRAWLER_AGENTS, ["Disallow: /"]),
-  group(["*"], ["Disallow: /", "Content-Signal: search=no, ai-input=no, ai-train=no"]),
+  group(
+    ["*"],
+    [
+      "Allow: /connect/",
+      ...UNINDEXED_PATHS.map((path) => `Disallow: ${path}`),
+      "Disallow: /",
+      "Content-Signal: search=no, ai-input=no, ai-train=no",
+    ],
+  ),
 ].join("\n\n")}\n`;

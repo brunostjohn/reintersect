@@ -1,12 +1,15 @@
 <script lang="ts">
-  import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
+  import type { MentionMemoryFact } from "#svelte/nodes/mention/types.ts";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { m } from "@reintersect/copy/messages";
-  import { circlePath } from "@reintersect/effect/schema";
-  import { cn, FacehashAvatar, Skeleton, useIsPhone } from "@reintersect/ui";
+  import { circlePath } from "@reintersect/effect/schema/permalinkUrls";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
+  import Skeleton from "@reintersect/ui/components/Skeleton";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
+  import { cn } from "@reintersect/ui/utils";
   import { MediaQuery } from "svelte/reactivity";
   import { fly } from "svelte/transition";
   import LocalTime from "./LocalTime.svelte";

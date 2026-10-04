@@ -7,6 +7,7 @@
   import { mergeProps } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
   import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
@@ -23,6 +24,7 @@
   const { reply, teamId, class: className, live = true }: Props = $props();
 
   const z = useZero();
+  const circleWritable = useCircleWritable();
 
   const reactMutate = (emoji: string) => {
     analytics.capture("comment_reaction_selected", {
@@ -55,7 +57,9 @@
 
   const reactionGroups = $derived(groupReactionActors(reply.reactions, teamReactionActor));
   const isPhone = useIsPhone();
-  const showReactions = $derived(reactionGroups.length > 0 || isPhone.current);
+  const showReactions = $derived(
+    reactionGroups.length > 0 || (isPhone.current && circleWritable.current),
+  );
 
   const handleReactionSelect = (selectedEmoji: string) => {
     analytics.capture("comment_reaction_selected", {
@@ -96,27 +100,35 @@
   >
     <ReactionGroupScope groups={reactionGroups}>
       {#each reactionGroups as { emoji, actors } (emoji)}
-        <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
+        <ReactionChip
+          {emoji}
+          {actors}
+          {live}
+          onReact={circleWritable.current ? reactMutate : undefined}
+          onUnreact={circleWritable.current ? unreactMutate : undefined}
+        />
       {/each}
     </ReactionGroupScope>
 
-    {#if live}
-      <Tooltip.Root delayDuration={700}>
-        <ReactionPicker {teamId} onReactionSelect={handleReactionSelect}>
-          <Popover.Trigger>
-            {#snippet child({ props: popoverProps })}
-              <Tooltip.Trigger>
-                {#snippet child({ props: tooltipProps })}
-                  {@render pickerButton(mergeProps(tooltipProps, popoverProps))}
-                {/snippet}
-              </Tooltip.Trigger>
-              <Tooltip.Content> <p>{m.common_actions_add_a_reaction()}</p> </Tooltip.Content>
-            {/snippet}
-          </Popover.Trigger>
-        </ReactionPicker>
-      </Tooltip.Root>
-    {:else}
-      {@render pickerButton({})}
+    {#if circleWritable.current}
+      {#if live}
+        <Tooltip.Root delayDuration={700}>
+          <ReactionPicker {teamId} onReactionSelect={handleReactionSelect}>
+            <Popover.Trigger>
+              {#snippet child({ props: popoverProps })}
+                <Tooltip.Trigger>
+                  {#snippet child({ props: tooltipProps })}
+                    {@render pickerButton(mergeProps(tooltipProps, popoverProps))}
+                  {/snippet}
+                </Tooltip.Trigger>
+                <Tooltip.Content> <p>{m.common_actions_add_a_reaction()}</p> </Tooltip.Content>
+              {/snippet}
+            </Popover.Trigger>
+          </ReactionPicker>
+        </Tooltip.Root>
+      {:else}
+        {@render pickerButton({})}
+      {/if}
     {/if}
   </div>
 {/if}

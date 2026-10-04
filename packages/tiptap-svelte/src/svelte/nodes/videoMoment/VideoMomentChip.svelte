@@ -2,7 +2,7 @@
   import Play from "@lucide/svelte/icons/play";
   import { m } from "@reintersect/copy/messages";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { toast } from "svelte-sonner";
   import { mentionChipClass } from "#svelte/nodes/mention/chipClass.ts";
   import { useVideoAdapter } from "#svelte/nodes/video/adapter.ts";

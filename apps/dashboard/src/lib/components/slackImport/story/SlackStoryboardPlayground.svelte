@@ -6,13 +6,14 @@
     [
       { stage: "connect", label: "1. Connect" },
       { stage: "circles", label: "2. Circles, proposal ready" },
-      { stage: "people", label: "3. People" },
-      { stage: "announce", label: "4. Announce" },
-      { stage: "extras", label: "5. Extras" },
-      { stage: "export", label: "6. History" },
-      { stage: "importing", label: "7. Home, importing" },
-      { stage: "done", label: "8. Home, done" },
-      { stage: "archive", label: "9. Circle archive" },
+      { stage: "partners", label: "3. Partners" },
+      { stage: "people", label: "4. People" },
+      { stage: "announce", label: "5. Announce" },
+      { stage: "extras", label: "6. Extras" },
+      { stage: "export", label: "7. History" },
+      { stage: "importing", label: "8. Home, importing" },
+      { stage: "done", label: "9. Home, done" },
+      { stage: "archive", label: "10. Circle archive" },
     ];
 </script>
 

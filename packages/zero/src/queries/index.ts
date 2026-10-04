@@ -1,5 +1,5 @@
 import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#helpers/index";
-import { defineQueries } from "@reintersect/database/zero";
+import { type DefaultSchema, defineQueries, type QueryRegistry } from "@reintersect/database/zero";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
 import { appStreamQueries } from "#queries/appStreams";
@@ -8,6 +8,7 @@ import { callRecapQueries } from "#queries/callRecap";
 import { callQueries } from "#queries/calls";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
+import { connectQueries } from "#queries/connect";
 import { connectorResourceQueries } from "#queries/connectorResources";
 import { conversationNudgeQueries } from "#queries/conversationNudges";
 import { customEmojiQueries } from "#queries/customEmoji";
@@ -45,7 +46,44 @@ export {
   type CallRecapSegmentRow,
 } from "#queries/callRecap";
 
-export const queries = defineQueries({
+type QueryDefinitionTree = {
+  agentEnvironmentVariables: typeof agentEnvironmentVariableQueries;
+  ai: typeof aiQueries;
+  calls: typeof callQueries & typeof callDebriefQueries;
+  callRecap: typeof callRecapQueries;
+  appStreams: typeof appStreamQueries;
+  citations: typeof citationQueries;
+  circles: typeof circleQueries;
+  connect: typeof connectQueries;
+  connectorResources: typeof connectorResourceQueries;
+  conversationNudges: typeof conversationNudgeQueries;
+  customEmoji: typeof customEmojiQueries;
+  decisions: typeof decisionQueries;
+  orgs: typeof orgQueries;
+  panelTabs: typeof panelTabQueries;
+  people: typeof personQueries;
+  postDrafts: typeof postDraftQueries;
+  posts: typeof postQueries;
+  polls: typeof pollQueries;
+  referenceContexts: typeof referenceContextQueries;
+  searches: typeof mySearches;
+  searchHistory: typeof mySearchHistory;
+  notifications: typeof notificationQueries;
+  replies: typeof repliesQueries;
+  teamBookmarks: typeof teamBookmarkQueries;
+  events: typeof eventQueries;
+  favourites: typeof favouriteQueries;
+  files: typeof fileQueries;
+  developer: typeof developerQueries;
+  integrations: typeof integrationQueries;
+  memories: typeof memoryQueries;
+  videoAssets: typeof videoAssetQueries;
+  videoMomentReactions: typeof videoMomentReactionQueries;
+  slackArchive: typeof slackArchiveQueries;
+  slackImports: typeof slackImportQueries;
+};
+
+export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = defineQueries({
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
   ai: aiQueries,
   calls: { ...callQueries, ...callDebriefQueries },
@@ -53,6 +91,7 @@ export const queries = defineQueries({
   appStreams: appStreamQueries,
   citations: citationQueries,
   circles: circleQueries,
+  connect: connectQueries,
   connectorResources: connectorResourceQueries,
   conversationNudges: conversationNudgeQueries,
   customEmoji: customEmojiQueries,

@@ -2,15 +2,18 @@
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import type { AudioEmbedTarget, EmbedMenu } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { embedFixedHeight, embedPlayerUrl } from "@reintersect/effect/schema/embeds";
-  import { cn } from "@reintersect/ui";
+  import {
+    EMBED_PROVIDER_NAMES,
+    embedFixedHeight,
+    embedPlayerUrl,
+  } from "@reintersect/effect/schema/embeds";
+  import { cn } from "@reintersect/ui/utils";
   import ReferenceBlockFrame from "#svelte/nodes/referenceBlock/ReferenceBlockFrame.svelte";
   import EmbedEditorHeader from "./EmbedEditorHeader.svelte";
   import EmbedIframe from "./EmbedIframe.svelte";
   import EmbedSkeleton from "./EmbedSkeleton.svelte";
   import { EMBED_AUDIO_MIN_HEIGHT, embedFollowsAppTheme } from "./frame";
   import { documentTheme, nearViewport } from "./observers";
-  import { EMBED_PROVIDER_NAMES } from "./providers";
 
   interface Props {
     target: AudioEmbedTarget;

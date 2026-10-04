@@ -187,7 +187,6 @@
         "REDIS_URL",
         "STACK_BACKEND_PORT",
         "STACK_BACKEND_URL",
-        "STACK_CONNECT_PORT",
         "STACK_DASHBOARD_PORT",
         "STACK_DASHBOARD_URL",
         "STACK_DATABASE_URL",

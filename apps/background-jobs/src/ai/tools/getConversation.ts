@@ -9,7 +9,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { AttachmentSummary, attachmentSummaries } from "#ai/tools/attachmentSummaries";
-import { readableCircleWhere } from "#ai/tools/audience";
+import { readableCircleWhere, sharedRepliesOnly } from "#ai/tools/audience";
 import {
   EntityId,
   formatActorName,
@@ -21,6 +21,7 @@ import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
 import { MemoryScheduling } from "#memory/scheduling";
 import { appendPollResults, loadPollResults } from "#polls/results";
+import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 const PAGE_SIZE = 20;
 
@@ -207,6 +208,8 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
   const db = yield* PrismaService;
 
   const circleWhere = yield* readableCircleWhere(currentUser);
+  const sharedOnly = yield* sharedRepliesOnly;
+  const replyScope = sharedOnly ? CONNECT_SHARED_REPLY_WHERE : {};
   const conversation = yield* withSafeToolFailure(
     db.teamMessageBoardPost.findUnique({
       where: {
@@ -295,6 +298,15 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     }),
     withSafeToolFailure,
   );
+  const replyCount = yield* Effect.if(sharedOnly, {
+    onTrue: () =>
+      withSafeToolFailure(
+        db.teamMessageBoardPostComment.count({
+          where: { postId: conversation.id, ...replyScope },
+        }),
+      ),
+    onFalse: () => Effect.succeed(conversation.commentCount),
+  });
   const result = {
     id: conversation.id,
     title,
@@ -302,7 +314,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     authorName: formatActorName(conversation.author),
     circle: conversation.team,
     createdAt: conversation.createdAt,
-    replyCount: conversation.commentCount,
+    replyCount,
     url: conversationUrl,
     decision,
   };
@@ -382,6 +394,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
               id: cursor,
               postId: conversationId,
               post: { team: circleWhere },
+              ...replyScope,
             },
             select: { id: true },
           }),
@@ -409,6 +422,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
       where: {
         postId: conversationId,
         post: { team: circleWhere },
+        ...replyScope,
       },
       select: REPLY_SELECT,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],

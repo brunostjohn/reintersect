@@ -157,6 +157,7 @@
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
   import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
   import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
   import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
@@ -241,7 +242,7 @@
   activity.stopTyping = noOp;
   activity.getTypers = () => [];
 
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: noOp });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
   setExternalReferenceAdapter({
     resolve: (target) => {
       const details = agentReplyStoryReference(target);
@@ -259,6 +260,7 @@
     Decision: AgentReplyDecisionBlock,
     Chat: AgentReplyChatBlock,
   });
+  provideZeroEditorData();
 </script>
 
 {#snippet timeline(state: DecisionStoryState, loadingMention = false)}

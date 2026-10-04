@@ -175,7 +175,8 @@ export const eventQueries = {
             q
               .related("author", withActorIdentity)
               .related("reactions", commentReactions)
-              .related("subscribers", myCommentSub(ctx)),
+              .related("subscribers", myCommentSub(ctx))
+              .related("connectReplica"),
           )
           .related("sourcePost", (q) => q.related("team"))
           .related("sourceComment", (q) => q.related("author", withActorIdentity))
@@ -183,7 +184,9 @@ export const eventQueries = {
           .related("actorMember", (q) => q.related("user"))
           .related("call", (q) =>
             q.related("createdBy", (mq) => mq.related("user").one()).related("participants"),
-          ),
+          )
+          .related("callMirror")
+          .related("actor", withActorIdentity),
         { limit, dir, start, inclusive, orderBy: "sortPath" },
       ),
   ),
@@ -317,7 +320,8 @@ export const eventQueries = {
           q
             .related("author", withActorIdentity)
             .related("reactions", commentReactions)
-            .related("subscribers", myCommentSub(ctx)),
+            .related("subscribers", myCommentSub(ctx))
+            .related("connectReplica"),
         )
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
@@ -342,7 +346,8 @@ export const eventQueries = {
           q
             .related("author", withActorIdentity)
             .related("reactions", commentReactions)
-            .related("subscribers", myCommentSub(ctx)),
+            .related("subscribers", myCommentSub(ctx))
+            .related("connectReplica"),
         )
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
@@ -369,7 +374,8 @@ export const eventQueries = {
           replyQuery
             .related("author", withActorIdentity)
             .related("reactions", commentReactions)
-            .related("subscribers", myCommentSub(ctx)),
+            .related("subscribers", myCommentSub(ctx))
+            .related("connectReplica"),
         )
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
@@ -378,6 +384,8 @@ export const eventQueries = {
         .related("call", (q) =>
           q.related("createdBy", (mq) => mq.related("user").one()).related("participants"),
         )
+        .related("callMirror")
+        .related("actor", withActorIdentity)
         .one(),
   ),
 };

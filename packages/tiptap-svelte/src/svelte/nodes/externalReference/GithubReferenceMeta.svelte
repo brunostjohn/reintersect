@@ -8,7 +8,7 @@
   import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { useTimestamp } from "@reintersect/ui";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
   import {
     githubDuration,
     githubElapsedDuration,

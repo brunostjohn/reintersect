@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_PARTICIPANT,
+  EXTERNAL_PARTICIPANT,
   GUEST_PARTICIPANT,
   makeParticipant,
 } from "$lib/components/calls/stories/fixtures";
@@ -79,5 +80,31 @@ describe("endControl", () => {
         pending: false,
       }),
     ).toEqual({ offered: false, primary: false, alone: true, pending: false });
+  });
+
+  it("keeps Leave primary for a member while someone from a connected workspace is in", () => {
+    expect(
+      endControl({
+        participants: [SELF, EXTERNAL_PARTICIPANT, GUEST_PARTICIPANT],
+        viewer: "member",
+        canEnd: false,
+        live: true,
+        pending: false,
+      }),
+    ).toEqual({ offered: false, primary: false, alone: false, pending: false });
+  });
+
+  it("makes End primary for the last person from a connected workspace with guests in", () => {
+    const self = { ...EXTERNAL_PARTICIPANT, isLocal: true };
+
+    expect(
+      endControl({
+        participants: [self, GUEST_PARTICIPANT, AGENT_PARTICIPANT],
+        viewer: "external",
+        canEnd: false,
+        live: true,
+        pending: false,
+      }),
+    ).toEqual({ offered: true, primary: true, alone: false, pending: false });
   });
 });

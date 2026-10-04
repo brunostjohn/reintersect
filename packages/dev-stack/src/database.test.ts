@@ -86,7 +86,7 @@ describe("database synchronization", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
-  it.effect("stops the watcher and Zero before applying db push", () =>
+  it.effect("stops the watcher and Zero before applying db push and the database objects", () =>
     Effect.gen(function* () {
       yield* syncDatabase(runtime, { dryRun: false, json: false });
 
@@ -99,8 +99,8 @@ describe("database synchronization", () => {
         { retainLease: true, retainResources: true },
       );
       expect(mocks.compose.mock.calls[0]?.[2]).toStrictEqual(["stop", "zero-cache"]);
-      expect(mocks.runCommand).toHaveBeenCalledTimes(2);
-      expect(mocks.runCommand).toHaveBeenLastCalledWith({
+      expect(mocks.runCommand).toHaveBeenCalledTimes(3);
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(2, {
         command: "pnpm",
         args: [
           "--filter",
@@ -115,6 +115,14 @@ describe("database synchronization", () => {
         environment: expect.objectContaining({
           PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
             "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.",
+        }),
+      });
+      expect(mocks.runCommand).toHaveBeenLastCalledWith({
+        command: "pnpm",
+        args: ["--filter", "@reintersect/database", "db:objects:apply"],
+        cwd: runtime.cwd,
+        environment: expect.objectContaining({
+          STACK_DATABASE_URL: expect.stringContaining("postgresql://"),
         }),
       });
       expect(mocks.compose.mock.calls[1]?.[2]).toStrictEqual([

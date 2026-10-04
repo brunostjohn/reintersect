@@ -2,6 +2,7 @@ import type { PresenceCounts } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Match, Option } from "effect";
 import { LiveKit } from "#services/livekit/index";
+import { isCircleSideKind, loadLiveExternal } from "./connected";
 import { parseCallIdentity } from "./identity";
 
 interface ActiveCallTeamMemberOptions {
@@ -71,6 +72,26 @@ export const ensureParticipant = Effect.fn("calls.ensureParticipant")(function* 
             })
             .pipe(Effect.map(Option.some)),
         ),
+        Match.when("external", () =>
+          loadLiveExternal({ callId, actorId: parsed.id }).pipe(
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.succeedNone,
+                onSome: (actor) => {
+                  const guestName = actor.displayName ?? displayName;
+
+                  return db.callParticipant
+                    .upsert({
+                      where,
+                      create: { callId, identity, kind: "external", actorId: actor.id, guestName },
+                      update: { guestName },
+                    })
+                    .pipe(Effect.map(Option.some));
+                },
+              }),
+            ),
+          ),
+        ),
         Match.exhaustive,
       ),
   });
@@ -122,7 +143,7 @@ export const recountPresence = Effect.fn("calls.recountPresence")(function* (cal
   const presentIds = Array.map(open, (session) => session.participantId);
   const counts: PresenceCounts = {
     presentCount: open.length,
-    presentMemberCount: Array.filter(open, (session) => session.participant.kind === "member")
+    presentMemberCount: Array.filter(open, (session) => isCircleSideKind(session.participant.kind))
       .length,
   };
 

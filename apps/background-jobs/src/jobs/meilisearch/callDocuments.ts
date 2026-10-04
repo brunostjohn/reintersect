@@ -19,15 +19,25 @@ const CallSummaryLead = Schema.Struct({
   overview: CallSummarySchema.fields.overview,
 });
 
-const callStartedAtMs = (call: CallTranscriptRow) => (call.startedAt ?? call.createdAt).getTime();
+export const callStartedAtMs = ({
+  startedAt,
+  createdAt,
+}: Pick<CallTranscriptRow, "startedAt" | "createdAt">) => (startedAt ?? createdAt).getTime();
 
-const callLeadText = (call: CallTranscriptRow, title: string) =>
+interface CallLeadOptions {
+  readonly summary: unknown;
+  readonly title: string;
+  readonly people?: ReadonlyArray<string>;
+}
+
+export const callLeadText = ({ summary, title, people = [] }: CallLeadOptions) =>
   pipe(
-    Schema.decodeUnknownOption(CallSummaryLead)(call.summary),
+    Schema.decodeUnknownOption(CallSummaryLead)(summary),
     Option.match({
       onNone: () => [title],
       onSome: ({ headline, overview }) => [title, headline, overview.text],
     }),
+    Array.append(Array.join(people, ", ")),
     Array.map(String.trim),
     Array.filter(String.isNonEmpty),
     Array.join("\n"),
@@ -43,7 +53,7 @@ export const buildCallDocument = ({ call, title }: CallDocumentOptions): CallsIn
   id: callDocumentId(call.id),
   ...callDocumentBase(call, title),
   kind: "call",
-  text: callLeadText(call, title),
+  text: callLeadText({ summary: call.summary, title }),
   createdAt: callStartedAtMs(call),
   speakerName: null,
   speakerMemberId: null,

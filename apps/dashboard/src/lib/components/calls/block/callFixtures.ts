@@ -50,8 +50,44 @@ export const callParticipantFixture = (
     rsvpSource: null,
     createdAt: CALL_FIXTURE_NOW - 40 * MINUTE,
     member: { id: `member-${firstName.toLowerCase()}`, user: user(firstName, "Lovelace") },
+    actor: null,
     ...rest,
   } as unknown as CallRecordParticipant;
+};
+
+interface ExternalParticipantFixtureOptions extends Partial<CallRecordParticipant> {
+  readonly name: string;
+  readonly workspace: string;
+}
+
+export const externalParticipantFixture = ({
+  name,
+  workspace,
+  ...overrides
+}: ExternalParticipantFixtureOptions) => {
+  const slug = name.split(" ")[0]?.toLowerCase() ?? "external";
+
+  return callParticipantFixture({
+    firstName: slug,
+    id: `participant-external-${slug}`,
+    kind: "external",
+    identity: `external:actor-${slug}`,
+    memberId: null,
+    member: null,
+    guestName: name,
+    actorId: `actor-${slug}`,
+    actor: {
+      id: `actor-${slug}`,
+      kind: "external",
+      displayName: name,
+      avatarUrl: null,
+      externalWorkspaceName: workspace,
+      member: undefined,
+      appStream: undefined,
+      sourcePeer: undefined,
+    },
+    ...overrides,
+  } as Partial<CallRecordParticipant> & { firstName: string });
 };
 
 export const callFixture = (overrides: Partial<CallRecord> = {}): CallRecord =>

@@ -1,11 +1,14 @@
 <script lang="ts">
   import type { ProvenanceResourceSource } from "@reintersect/tiptap/isomorphic";
   import type { ConnectorRecordFixture } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
+  import { setReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import { provideDecisionContext } from "./decisionContext.ts";
   import ResourceCitationSource from "./ResourceCitationSource.svelte";
-  import { resourceCitationZeroContext } from "./resourceCitationFixtures";
+  import {
+    RESOURCE_CITATION_DATA,
+    resourceCitationReferenceData,
+  } from "./resourceCitationFixtures";
 
   interface Props {
     source: ProvenanceResourceSource;
@@ -30,9 +33,8 @@
 
   let currentRow = $state(untrack(() => row));
   let currentComplete = $state(untrack(() => complete));
-  setContext(
-    ZERO_CONTEXT_KEY,
-    resourceCitationZeroContext(() => ({
+  setReferenceDataAdapter(
+    resourceCitationReferenceData(() => ({
       row: currentRow,
       complete: currentComplete,
       error: false,
@@ -45,4 +47,4 @@
   };
 </script>
 
-<ResourceCitationSource {source} {onNavigate} />
+<ResourceCitationSource data={RESOURCE_CITATION_DATA} {source} {onNavigate} />

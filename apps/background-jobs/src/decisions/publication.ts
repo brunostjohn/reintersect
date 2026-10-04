@@ -1,7 +1,9 @@
+import type { PrismaConnectionError, PrismaTransactionConflictError } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { countResourceCitations } from "@reintersect/decisions";
 import { Clock, Effect } from "effect";
+import { enqueueDecisionDeliveries } from "#connect/decisionCard";
 import {
   captureDecisionRunEvent,
   captureDecisionRunTrace,
@@ -133,6 +135,13 @@ export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDeci
   const memoryScheduling = yield* MemoryScheduling;
   const searchSync = yield* SearchSyncScheduler;
 
+  const cardsNotQueued = ({ _tag }: PrismaConnectionError | PrismaTransactionConflictError) =>
+    Effect.logWarning("Couldn't queue the connected decision cards", {
+      error: _tag,
+      decisionId,
+      postId,
+    });
+
   yield* Effect.annotateCurrentSpan({
     "decision.id": decisionId,
     "decision.post_id": postId,
@@ -155,6 +164,12 @@ export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDeci
         postId,
       }),
     ),
+  );
+  yield* enqueueDecisionDeliveries({ decisionId, postId }).pipe(
+    Effect.catchTags({
+      PrismaConnectionError: cardsNotQueued,
+      PrismaTransactionConflictError: cardsNotQueued,
+    }),
   );
   yield* publishCurrentDecisionRun({ decisionRunId, failureCode: null });
 });

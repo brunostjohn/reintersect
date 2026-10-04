@@ -6,6 +6,7 @@ import type {
   SlackImportExportPartRow,
   SlackImportPersonRow,
   SlackImportRow,
+  SlackImportSharedTeamRow,
 } from "$lib/components/slackImport/types";
 import type {
   SlackFailurePlan,
@@ -54,6 +55,7 @@ export class SlackWorld {
   groups = $state<SlackGroupFields[]>([]);
   parts = $state<SlackImportExportPartRow[]>([]);
   people = $state<SlackImportPersonRow[]>([]);
+  sharedTeams = $state<SlackImportSharedTeamRow[]>([]);
   circles = $state<StoryCircle[]>([GENERAL_CIRCLE]);
   archive = $state.raw<ReadonlyArray<ArchiveMessage>>([]);
   uploadedParts = $state<string[]>([]);
@@ -76,6 +78,7 @@ export class SlackWorld {
       })),
       channels,
       exportParts: Array.sort(this.parts, byCreatedAt),
+      sharedTeams: this.sharedTeams,
     };
   });
 
@@ -122,6 +125,7 @@ export class SlackWorld {
     this.groups = [];
     this.parts = [];
     this.people = [];
+    this.sharedTeams = [];
     this.circles = [GENERAL_CIRCLE];
     this.uploadedParts = [];
     this.proposalRequestCount = 0;

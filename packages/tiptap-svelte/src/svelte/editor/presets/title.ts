@@ -10,7 +10,8 @@ import {
 import Placeholder from "@tiptap/extension-placeholder";
 import { collapseSelectionOnEscape, ignoreEnter } from "#svelte/editor/editorExtensions/index.ts";
 import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
-import { sharedEmoji, titleStarterKit, typography } from "./sharedExtensions";
+import { titleStarterKit } from "#svelte/readOnlyPresets/starterKits.ts";
+import { sharedEmoji, typography } from "./sharedExtensions";
 
 export interface TitlePresetConfig {
   placeholder?: PlaceholderOption;

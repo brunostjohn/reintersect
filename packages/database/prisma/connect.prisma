@@ -1,0 +1,316 @@
+enum TeamConnectionStatus {
+  pending
+  active
+  paused
+  revoked
+}
+
+enum ConnectPeerKind {
+  reintersect
+  slack
+}
+
+enum ConnectPeerRole {
+  host
+  peer
+}
+
+enum ConnectPeerStatus {
+  invited
+  active
+  paused
+  disconnected
+  revoked
+  gone
+}
+
+enum ConnectBackfill {
+  none
+  days30
+  all
+}
+
+enum ConnectObjectKind {
+  post
+  reply
+  decision
+  call
+  callSummary
+  reaction
+}
+
+enum ConnectOp {
+  insert
+  update
+  delete
+  backfill
+}
+
+enum ConnectDeliveryState {
+  pending
+  delivered
+  skipped
+  dead
+  cancelled
+}
+
+enum ConnectReplicaState {
+  live
+  removedLocally
+  retracted
+}
+
+enum SlackInstallationStatus {
+  pendingChannel
+  active
+  revoked
+}
+
+model TeamConnection {
+  id                String                @id @default(cuid())
+  status            TeamConnectionStatus  @default(pending)
+  createdByMemberId String?
+  createdByMember   Member?               @relation("TeamConnectionCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  hostPeerId        String?
+  pausedAt          DateTime?
+  revokedAt         DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  secret            TeamConnectionSecret?
+  peers             TeamConnectionPeer[]
+  objects           ConnectObject[]
+  invites           ConnectInvite[]
+  deliveries        ConnectDelivery[]
+}
+
+model TeamConnectionPeer {
+  id                  String               @id @default(cuid())
+  connectionId        String
+  connection          TeamConnection       @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  kind                ConnectPeerKind
+  role                ConnectPeerRole
+  status              ConnectPeerStatus    @default(invited)
+  statusReason        String?
+  teamId              String?              @unique
+  team                Team?                @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  organizationId      String?
+  organization        Organization?        @relation("TeamConnectionPeerOrganization", fields: [organizationId], references: [id], onDelete: SetNull)
+  displayName         String
+  avatarUrl           String?
+  slackInstallationId String?
+  slackInstallation   SlackInstallation?   @relation(fields: [slackInstallationId], references: [id], onDelete: SetNull)
+  slackChannelId      String?
+  slackChannelName    String?
+  slackNoticeTs       String?
+  backfill            ConnectBackfill      @default(days30)
+  pausedUntil         DateTime?
+  joinedAt            DateTime?
+  disconnectedAt      DateTime?
+  convertedFromPeerId String?
+  convertedFromPeer   TeamConnectionPeer?  @relation("ConnectPeerConversion", fields: [convertedFromPeerId], references: [id], onDelete: SetNull)
+  convertedPeers      TeamConnectionPeer[] @relation("ConnectPeerConversion")
+  transitionEndsAt    DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  actors              Actor[]
+  outgoing            ConnectDelivery[]    @relation("ConnectDeliverySource")
+  incoming            ConnectDelivery[]    @relation("ConnectDeliveryTarget")
+  replicas            ConnectReplica[]
+  originObjects       ConnectObject[]
+
+  laneLease         ConnectLaneLease?
+  originCallMirrors ConnectCallMirror[] @relation("ConnectCallMirrorOrigin")
+
+  @@index([slackInstallationId, slackChannelId])
+  @@index([connectionId, status])
+  @@index([transitionEndsAt])
+}
+
+model ConnectInvite {
+  id                     String         @id
+  connectionId           String
+  connection             TeamConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  createdByMemberId      String?
+  createdByMember        Member?        @relation("ConnectInviteCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  expiresAt              DateTime
+  consumedAt             DateTime?
+  consumedByPeerId       String?
+  conversionSourcePeerId String?
+  createdAt              DateTime       @default(now())
+
+  @@index([connectionId])
+}
+
+model ConnectDelivery {
+  id               BigInt               @id @default(autoincrement())
+  connectionId     String
+  connection       TeamConnection       @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  sourcePeerId     String
+  sourcePeer       TeamConnectionPeer   @relation("ConnectDeliverySource", fields: [sourcePeerId], references: [id], onDelete: Cascade)
+  targetPeerId     String
+  targetPeer       TeamConnectionPeer   @relation("ConnectDeliveryTarget", fields: [targetPeerId], references: [id], onDelete: Cascade)
+  objectKind       ConnectObjectKind
+  op               ConnectOp
+  sourceRowId      String
+  sourceRootId     String
+  externalEventId  String?
+  state            ConnectDeliveryState @default(pending)
+  attempts         Int                  @default(0)
+  attemptStartedAt DateTime?
+  lastErrorCode    String?
+  createdAt        DateTime             @default(now())
+  finishedAt       DateTime?
+
+  @@unique([sourcePeerId, targetPeerId, externalEventId])
+  @@index([targetPeerId, state, id])
+  @@index([state, finishedAt])
+}
+
+model ConnectObject {
+  id             String             @id @default(cuid())
+  connectionId   String
+  connection     TeamConnection     @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  originPeerId   String
+  originPeer     TeamConnectionPeer @relation(fields: [originPeerId], references: [id], onDelete: Restrict)
+  kind           ConnectObjectKind
+  originRowId    String
+  rootObjectId   String?
+  parentObjectId String?
+  retractedAt    DateTime?
+  createdAt      DateTime           @default(now())
+  replicas       ConnectReplica[]
+
+  @@unique([originPeerId, originRowId])
+  @@index([rootObjectId])
+  @@index([parentObjectId])
+}
+
+model ConnectReplica {
+  id            String                       @id @default(cuid())
+  objectId      String
+  object        ConnectObject                @relation(fields: [objectId], references: [id], onDelete: Cascade)
+  peerId        String
+  peer          TeamConnectionPeer           @relation(fields: [peerId], references: [id], onDelete: Restrict)
+  postId        String?                      @unique
+  post          TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: SetNull)
+  commentId     String?                      @unique
+  comment       TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  callMirrorId  String?                      @unique
+  callMirror    ConnectCallMirror?           @relation(fields: [callMirrorId], references: [id], onDelete: SetNull)
+  slackTs       String?
+  slackAnchorTs String?
+  contentHash   String?
+  /// [ConnectBurstState]
+  burstState    Json?
+  state         ConnectReplicaState          @default(live)
+  createdAt     DateTime                     @default(now())
+  updatedAt     DateTime                     @updatedAt
+
+  @@unique([objectId, peerId])
+  @@unique([peerId, slackTs])
+}
+
+model SlackInstallation {
+  id                     String                   @id @default(cuid())
+  organizationId         String
+  organization           Organization             @relation("SlackInstallationOrganization", fields: [organizationId], references: [id], onDelete: Cascade)
+  slackTeamId            String
+  slackTeamName          String
+  slackTeamDomain        String?
+  slackTeamIconUrl       String?
+  slackEnterpriseId      String?
+  appId                  String
+  botId                  String
+  botUserId              String
+  scopes                 String[]                 @default([])
+  status                 SlackInstallationStatus  @default(pendingChannel)
+  installedBySlackUserId String
+  lastEventAt            DateTime?
+  revokedAt              DateTime?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  secret                 SlackInstallationSecret?
+  peers                  TeamConnectionPeer[]
+  events                 ConnectSlackEvent[]
+
+  @@unique([organizationId, slackTeamId])
+  @@index([slackTeamId])
+}
+
+model SlackInstallationSecret {
+  installationId String            @id
+  installation   SlackInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  tokenEnvelope  String            @db.Text
+  rotatedAt      DateTime          @default(now())
+}
+
+model ConnectSlackEvent {
+  id             String            @id
+  installationId String
+  installation   SlackInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  /// [SlackEventPayload]
+  payload        Json?
+  receivedAt     DateTime          @default(now())
+
+  @@index([receivedAt])
+}
+
+model TeamConnectionSecret {
+  connectionId String         @id
+  connection   TeamConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  linkNonce    String
+  rotatedAt    DateTime       @default(now())
+}
+
+model ConnectLaneLease {
+  peerId     String             @id
+  peer       TeamConnectionPeer @relation(fields: [peerId], references: [id], onDelete: Cascade)
+  owner      String
+  leaseUntil DateTime
+}
+
+model ConnectCallMirror {
+  id                  String                      @id
+  originPeerId        String
+  originPeer          TeamConnectionPeer          @relation("ConnectCallMirrorOrigin", fields: [originPeerId], references: [id], onDelete: Restrict)
+  originCallId        String
+  organizationId      String
+  organization        Organization                @relation("ConnectCallMirrorOrganization", fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId              String
+  team                Team                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId              String
+  post                TeamMessageBoardPost        @relation("PostCallMirrors", fields: [postId], references: [id], onDelete: Cascade)
+  createdByActorId    String?
+  createdByActor      Actor?                      @relation("ConnectCallMirrorCreatedBy", fields: [createdByActorId], references: [id], onDelete: SetNull)
+  originWorkspaceName String
+  status              CallStatus
+  title               String?
+  scheduledFor        DateTime?
+  durationMinutes     Int?
+  timeZone            String?
+  startedAt           DateTime?
+  endedAt             DateTime?
+  endReason           CallEndReason?
+  durationSeconds     Int?
+  presentCount        Int                         @default(0)
+  processingStatus    CallProcessingStatus        @default(pending)
+  degraded            Boolean                     @default(false)
+  degradedGapMinutes  Int?
+  /// [ConnectCallMirrorPeople]
+  people              Json                        @default("[]")
+  /// [CallSummary]
+  summary             Json?
+  summaryAt           DateTime?
+  recapDeletedAt      DateTime?
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  replica             ConnectReplica?
+  postEvents          TeamMessageBoardPostEvent[]
+
+  @@unique([originCallId, teamId])
+  @@index([postId, createdAt(sort: Desc)])
+  @@index([teamId, status])
+  @@index([organizationId, status, scheduledFor])
+  @@index([originPeerId])
+  @@index([createdByActorId])
+}

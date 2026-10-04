@@ -26,6 +26,8 @@
     "call-recap-send": Mail,
     "call-started": Phone,
     "call-summary-ready": AudioLines,
+    "connect-call-started": Phone,
+    "connect-call-summary-ready": AudioLines,
     "app-stream-activity": Blocks,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
@@ -42,6 +44,8 @@
     "call-scheduled",
     "call-started",
     "call-summary-ready",
+    "connect-call-started",
+    "connect-call-summary-ready",
   ]);
 </script>
 
@@ -50,6 +54,7 @@
   import type { NotificationFilterState } from "$lib/components/notifications/notificationFilters";
   import Briefcase from "@lucide/svelte/icons/briefcase";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { m } from "@reintersect/copy/messages";
   import {
     Button,
@@ -244,6 +249,14 @@
           <AppStreamAvatar
             avatar={toAppAvatar(notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar)}
             class="size-10 xl:size-12"
+          />
+        {:else if primaryReplyAuthor?.kind === "external"}
+          <ExternalPersonAvatar
+            id={primaryReplyAuthor.id}
+            name={primaryReplyAuthor.name}
+            imageUrl={notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar}
+            sizes="48px"
+            class="size-10 min-h-10 min-w-10 xl:size-12 xl:min-h-12 xl:min-w-12"
           />
         {:else if primaryReplyAuthor}
           <FacehashAvatar

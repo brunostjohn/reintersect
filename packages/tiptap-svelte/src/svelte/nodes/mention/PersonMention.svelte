@@ -1,12 +1,11 @@
 <script lang="ts">
-  import type { MentionStatus } from "./mentionStatus";
+  import type { MentionDataAdapter } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { personPath } from "@reintersect/effect/schema";
-  import { FacehashAvatar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
   import { captureException } from "@sentry/svelte";
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
+  import { isQuerySettled } from "#svelte/adapters/reactiveQuery.ts";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import {
     MentionCardSkeleton,
@@ -14,12 +13,14 @@
     MentionUnavailableCard,
     PersonMentionCard,
   } from "./cards";
+  import { mentionStatusOf } from "./dataAdapter";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import { useMentionMemoryFacts } from "./memoryFacts.svelte";
-  import { useMentionAdapter } from "./searchContext";
+  import { useOptionalMentionAdapter } from "./searchContext";
 
   interface Props {
+    data: MentionDataAdapter;
     id: string;
     label: string;
     serializedType: string;
@@ -28,38 +29,35 @@
     class?: string;
   }
 
-  const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
+  const {
+    data,
+    id,
+    label,
+    serializedType,
+    emoji,
+    contextLabel,
+    class: className,
+  }: Props = $props();
 
-  const z = useZero();
-  const { imageResolver, imageSrcsetResolver, memoryFacts } = useMentionAdapter();
-  const personQuery = useZeroQuery(() => queries.people.person({ memberId: id }));
+  const adapter = untrack(() => data);
+  const memoryFacts = useOptionalMentionAdapter()?.memoryFacts;
+  const personQuery = adapter.usePerson(() => ({ id }));
   const person = $derived(personQuery.current);
   let detailsActive = $state(false);
-  const sharedCirclesQuery = useZeroQuery(
-    () => (detailsActive && person ? queries.people.sharedCircles({ memberId: id }) : undefined),
-    { ttl: "30s" },
+  const sharedCirclesQuery = adapter.useSharedCircles?.(() =>
+    detailsActive && person ? { id } : undefined,
   );
-  const sharedCircles = $derived(
-    (sharedCirclesQuery.complete ? (sharedCirclesQuery.current ?? []) : []).map((team) => ({
-      emoji: team.emoji,
-      name: team.name,
-      slug: team.slug,
-    })),
+  const sharedCirclesSettled = $derived(
+    sharedCirclesQuery !== undefined && isQuerySettled(sharedCirclesQuery),
   );
-  const memory = useMentionMemoryFacts(() =>
+  const sharedCircles = $derived(sharedCirclesSettled ? (sharedCirclesQuery?.current ?? []) : []);
+  const memory = useMentionMemoryFacts(adapter, () =>
     detailsActive && person ? { kind: "member", id } : undefined,
   );
-  const displayLabel = $derived(getMentionDisplayLabel(person?.user?.name, label));
-  const imageUrl = $derived(imageResolver(person?.user?.image));
-  const imageSrcset = $derived(person?.user ? imageSrcsetResolver?.(person.user) : undefined);
-  const isSelf = $derived(id === z.context?.memberId);
-  const href = $derived(person ? personPath({ personId: id }) : undefined);
-  const status = $derived.by<MentionStatus>(() => {
-    if (personQuery.error) return "error";
-    if (personQuery.notFound) return "unavailable";
-    if (person) return "available";
-    return "loading";
-  });
+  const displayLabel = $derived(getMentionDisplayLabel(person?.name, label));
+  const isSelf = $derived(id === adapter.selfMemberId);
+  const href = $derived(person?.href);
+  const status = $derived(mentionStatusOf(personQuery));
 
   useNavigationPrefetch(() =>
     detailsActive && person && href ? { kind: "person", id, href } : undefined,
@@ -93,8 +91,8 @@
       <FacehashAvatar
         {id}
         name={displayLabel}
-        {imageUrl}
-        srcset={imageSrcset}
+        imageUrl={person?.imageUrl}
+        srcset={person?.imageSrcset}
         sizes="14px"
         loading={status === "loading"}
         class="relative size-full animate-in fade-in-0 duration-150 motion-reduce:animate-none"
@@ -112,12 +110,12 @@
         role={person.role}
         subtitle={person.subtitle}
         timeZone={memoryFacts?.enabled === true ? person.timeZone : null}
-        {imageUrl}
-        {imageSrcset}
+        imageUrl={person.imageUrl}
+        imageSrcset={person.imageSrcset}
         {isSelf}
         {sharedCircles}
-        sharedCirclesLoading={!(sharedCirclesQuery.complete || sharedCirclesQuery.error)}
-        sharedCirclesError={Boolean(sharedCirclesQuery.error)}
+        sharedCirclesLoading={sharedCirclesQuery !== undefined && !sharedCirclesSettled}
+        sharedCirclesError={sharedCirclesQuery?.status === "error"}
         {href}
         memoryFacts={memory.facts}
         memoryFactsLoading={memory.loading}

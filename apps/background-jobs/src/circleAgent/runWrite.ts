@@ -10,6 +10,7 @@ import { acquireGenerationLock, ServerZero, withScheduleRollback } from "@reinte
 import { Array, Clock, Effect, HashSet, Option, pipe, String } from "effect";
 import { circleRunModel } from "#circleAgent/runModel";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";
+import { AgentWriteAccessLostError } from "#circleAgent/writeTypes";
 
 const RUN_NOTE_LEAD = "Requested by mentioning Reintersect in this conversation.";
 
@@ -76,6 +77,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
   const analytics = yield* AnalyticsService;
 
   const { postId, runConversationId: conversationId } = turn;
+  const lost = new AgentWriteAccessLostError({ postId, memberId: member.memberId });
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.post_id": postId,
@@ -124,6 +126,10 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
       Effect.onError(() =>
         redis.synchronizedMutex(conversationId, { unlockId }).unlock.pipe(Effect.ignore),
       ),
+      Effect.catchTags({
+        ExecutePostNotFoundError: () => lost,
+        ConnectCircleReadOnlyError: () => lost,
+      }),
     );
 
   yield* withScheduleRollback(

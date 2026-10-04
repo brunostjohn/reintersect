@@ -7,6 +7,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { analytics, type SignInMethod } from "$lib/analytics";
 import { auth } from "$lib/authClient";
+import { connectInviteDestination, followConnectInvite } from "$lib/components/auth/connectInvite";
 import { getAuthRedirectDestination } from "$lib/components/authGuard/decision";
 import { createAuthQuery } from "$lib/components/authQuery";
 import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding/useOnboardingFlow.svelte";
@@ -19,6 +20,12 @@ export interface SignInCompletionInput {
   readonly method: SignInMethod;
   readonly inviteId?: string | null;
   readonly continueTo?: string | null;
+  readonly connectInvite?: string | null;
+}
+
+interface SignedInRoute {
+  readonly connectInvite: string | null | undefined;
+  readonly pendingInviteId: string | undefined;
 }
 
 const SESSION_FAILED_COPY = {
@@ -54,10 +61,24 @@ export const createSignInCompletion = () => {
     }
   };
 
+  const routeSignedIn = async ({ connectInvite, pendingInviteId }: SignedInRoute) => {
+    await queryClient.invalidateQueries({ queryKey: ["authContext"] });
+    const { data } = await authQuery.refetch();
+    const connectDestination = connectInviteDestination(data);
+
+    if (connectInvite && connectDestination !== "sign_in") {
+      await followConnectInvite({ token: connectInvite, destination: connectDestination });
+      return;
+    }
+
+    await goto(resolve(getAuthRedirectDestination(data, pendingInviteId).targetPath));
+  };
+
   const complete = async ({
     method,
     inviteId: requestedInviteId,
     continueTo,
+    connectInvite,
   }: SignInCompletionInput) => {
     const { data: session, error } = await auth.getSession({ query: { disableCookieCache: true } });
 
@@ -88,11 +109,10 @@ export const createSignInCompletion = () => {
       return;
     }
 
-    await queryClient.invalidateQueries({ queryKey: ["authContext"] });
-    const { data } = await authQuery.refetch();
-    const pendingInviteId = Option.isSome(accepted) ? undefined : (inviteId ?? undefined);
-
-    await goto(resolve(getAuthRedirectDestination(data, pendingInviteId).targetPath));
+    await routeSignedIn({
+      connectInvite,
+      pendingInviteId: Option.isSome(accepted) ? undefined : (inviteId ?? undefined),
+    });
   };
 
   return { complete };

@@ -13,6 +13,9 @@ vi.mock("$lib/components/zero", () => ({
     },
   }),
 }));
+vi.mock("$lib/components/connect/AgentMemoryScopeNote.svelte", () => ({
+  default: () => undefined,
+}));
 vi.mock("./AgentRunCard.svelte", async () => ({
   default: (await import("./AgentRunsBlockStubCard.svelte")).default,
 }));

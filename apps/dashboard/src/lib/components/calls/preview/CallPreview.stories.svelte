@@ -1,10 +1,12 @@
 <script module lang="ts">
   import type { DoorwayMedia, DoorwayPerson } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
   import JoinTransitionPlayground from "$lib/components/calls/route/JoinTransitionPlayground.svelte";
   import { STORY_DEVICES, STORY_NOW } from "$lib/components/calls/stories/fixtures";
   import CallPreview from "./CallPreview.svelte";
-  import { STORY_PEOPLE, storyMedia } from "./storyStream";
+  import { STORY_EXTERNAL_PERSON, STORY_PEOPLE, storyMedia } from "./storyStream";
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
 
@@ -17,7 +19,28 @@
     callTitle?: string | null;
     light?: boolean;
     joinFailed?: boolean;
+    readOnly?: boolean;
+    connected?: "live" | "detached";
   }
+
+  const CONNECTED_PEOPLE = [STORY_EXTERNAL_PERSON, ...STORY_PEOPLE.slice(0, 1)];
+
+  const expectDetachedDoorway = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText(m.connect_calls_doorway_detached())).toBeTruthy();
+    await expect(canvas.queryByRole("button", { name: m.calls_doorway_join_now() })).toBeNull();
+  };
+
+  const expectReadOnlyDoorway = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByRole("link", { name: m.calls_doorway_back_to_conversation() }),
+    ).toBeTruthy();
+    await expect(canvas.queryByRole("button", { name: m.calls_doorway_join_now() })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: m.common_actions_copy_link() })).toBeNull();
+  };
 
   const { Story } = defineMeta({
     title: "Dashboard/Calls/Call preview",
@@ -55,6 +78,18 @@
 </Story>
 
 <Story asChild name="Ended">{@render doorway({ closed: true })}</Story>
+
+<Story asChild name="Read-only connected copy, live" play={expectReadOnlyDoorway}>
+  {@render doorway({ readOnly: true })}
+</Story>
+
+<Story asChild name="Read-only connected copy, too early" play={expectReadOnlyDoorway}>
+  {@render doorway({ readOnly: true, people: [], scheduledFor: STORY_NOW + 3 * 60 * 60_000 })}
+</Story>
+
+<Story asChild name="Phone read-only connected copy" globals={PHONE} play={expectReadOnlyDoorway}>
+  {@render doorway({ readOnly: true })}
+</Story>
 
 <Story asChild name="Permission denied">
   {@render doorway({
@@ -112,4 +147,16 @@
       choice: { mic: false, cam: false, deviceIds: STORY_DEVICES.active },
     }),
   })}
+</Story>
+
+<Story asChild name="Connected call hosted by another workspace">
+  {@render doorway({ connected: "live", people: CONNECTED_PEOPLE })}
+</Story>
+
+<Story asChild name="Connected call, no longer shared" play={expectDetachedDoorway}>
+  {@render doorway({ connected: "detached", people: CONNECTED_PEOPLE })}
+</Story>
+
+<Story asChild name="Phone connected call, no longer shared" globals={PHONE}>
+  {@render doorway({ connected: "detached", people: CONNECTED_PEOPLE })}
 </Story>

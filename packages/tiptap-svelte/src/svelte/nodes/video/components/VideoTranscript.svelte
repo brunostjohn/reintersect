@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { VideoCue } from "@reintersect/ui/video-player";
   import type { Attachment } from "svelte/attachments";
+  import type { ReactiveQueryStatus } from "#svelte/adapters/reactiveQuery.ts";
   import type { VideoMomentActions } from "#svelte/nodes/video/momentActions.ts";
   import type { VideoPlayerController } from "#svelte/nodes/video/playerController.svelte.ts";
   import type { VideoSurfaceKind } from "#svelte/nodes/video/types.ts";
@@ -8,12 +9,12 @@
   import { m } from "@reintersect/copy/messages";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { videoMomentLabel } from "@reintersect/tiptap/isomorphic";
-  import { Collapsible, cn } from "@reintersect/ui";
+  import * as Collapsible from "@reintersect/ui/components/Collapsible";
+  import { cn } from "@reintersect/ui/utils";
   import { findActiveCue, VideoTranscriptPanel } from "@reintersect/ui/video-player";
-  import { createQuery, skipToken } from "@tanstack/svelte-query";
   import { Option } from "effect";
   import { untrack } from "svelte";
-  import { useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
+  import { NO_VIDEO_DATA, useVideoAdapter } from "#svelte/nodes/video/adapter.ts";
 
   interface Props {
     fileUploadId: string;
@@ -27,25 +28,25 @@
 
   const { fileUploadId, title, surface, durationMs, controller, actions, phone }: Props = $props();
 
+  const PANEL_STATES = {
+    loading: "loading",
+    incomplete: "ready",
+    complete: "ready",
+    notFound: "error",
+    error: "error",
+  } as const satisfies Record<ReactiveQueryStatus, "loading" | "ready" | "error">;
+
   const adapter = useVideoAdapter();
 
   let open = $state(false);
   let opened = $state(false);
   let reported = $state(false);
 
-  const transcript = createQuery(() => ({
-    ...(adapter?.transcriptQueryOptions(fileUploadId) ?? {
-      queryKey: ["video-transcript-unavailable", fileUploadId],
-      queryFn: skipToken,
-    }),
-    enabled: opened,
-  }));
+  const transcript =
+    adapter?.useTranscript?.(() => ({ fileUploadId, enabled: opened })) ?? NO_VIDEO_DATA;
 
-  const cues = $derived(transcript.data?.cues ?? []);
-  const panelState = $derived.by(() => {
-    if (transcript.isError) return "error";
-    return transcript.data ? "ready" : "loading";
-  });
+  const cues = $derived(transcript.current?.cues ?? []);
+  const panelState = $derived(PANEL_STATES[transcript.status]);
   const activeSeq = $derived(
     Option.match(findActiveCue(cues, controller.currentTimeMs), {
       onNone: () => null,
@@ -59,7 +60,7 @@
   );
 
   $effect(() => {
-    const { data } = transcript;
+    const data = transcript.current;
     if (!opened || data === undefined || untrack(() => reported)) return;
 
     reported = true;
@@ -135,7 +136,7 @@
         onSeek={seek}
         onQuote={actions ? quote : undefined}
         onReplyHere={actions ? replyHere : undefined}
-        onRetry={() => void transcript.refetch()}
+        onRetry={transcript.refresh}
       />
     </div>
   </Collapsible.Content>

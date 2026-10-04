@@ -7,6 +7,7 @@
   import { setExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext } from "@reintersect/ui";
   import { untrack } from "svelte";
+  import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
   import { provideStoryZero, STORY_COMPLETE } from "$lib/components/zero/storyZero";
   import WebSearchSources from "./WebSearchSources.svelte";
 
@@ -23,6 +24,7 @@
     if (resolve === undefined) return;
 
     provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }));
+    provideZeroEditorData();
     setExternalReferenceAdapter({
       resolve,
       settingsHref: () => undefined,

@@ -5,11 +5,13 @@ import {
   clampStep,
   connectView,
   failureFromErrorTag,
+  nextStep,
   parseConnectFailure,
   parseWizardStep,
   previousStep,
   resumeStep,
   segmentPosition,
+  wizardSegment,
 } from "./wizardSteps";
 
 const BASE_ROW: SlackImportRow = {
@@ -92,6 +94,7 @@ const BASE_ROW: SlackImportRow = {
   groups: [],
   channels: [],
   exportParts: [],
+  sharedTeams: [],
 };
 
 const IDLE_OPTIONS = {
@@ -149,6 +152,19 @@ describe("resumeStep", () => {
     expect(clampStep(Option.some("people"), resumeStep(circlesFailed))).toBe("circles");
   });
 
+  it("keeps the Partners step, which shows the failure and its retry itself", () => {
+    const circlesFailed = {
+      ...BASE_ROW,
+      status: "failed" as const,
+      failedStage: "circles" as const,
+      circlesStatus: "failed" as const,
+      wizardStep: "partners" as const,
+    };
+
+    expect(resumeStep(circlesFailed)).toBe("partners");
+    expect(clampStep(Option.some("partners"), resumeStep(circlesFailed))).toBe("partners");
+  });
+
   it("moves on again once the retry reactivates the import", () => {
     const retried = {
       ...BASE_ROW,
@@ -162,8 +178,23 @@ describe("resumeStep", () => {
 
 describe("previousStep", () => {
   it("walks back one step and stops at connect", () => {
-    expect(previousStep("people")).toEqual(Option.some("circles"));
-    expect(previousStep("connect")).toEqual(Option.none());
+    expect(previousStep("people", false)).toEqual(Option.some("circles"));
+    expect(previousStep("connect", false)).toEqual(Option.none());
+  });
+
+  it("walks back through partners only when the import offers it", () => {
+    expect(previousStep("people", true)).toEqual(Option.some("partners"));
+    expect(previousStep("partners", true)).toEqual(Option.some("circles"));
+    expect(previousStep("partners", false)).toEqual(Option.some("circles"));
+  });
+});
+
+describe("nextStep", () => {
+  it("skips partners when no shared channel kept a circle of its own", () => {
+    expect(nextStep("circles", false)).toEqual(Option.some("people"));
+    expect(nextStep("circles", true)).toEqual(Option.some("partners"));
+    expect(nextStep("partners", true)).toEqual(Option.some("people"));
+    expect(nextStep("done", true)).toEqual(Option.none());
   });
 });
 
@@ -172,6 +203,15 @@ describe("segmentPosition", () => {
     expect(segmentPosition("connect")).toBe(0);
     expect(segmentPosition("export")).toBe(5);
     expect(segmentPosition("done")).toBe(5);
+  });
+
+  it("keeps partners on the circles segment", () => {
+    expect(segmentPosition("partners")).toBe(segmentPosition("circles"));
+    expect(segmentPosition("people")).toBe(2);
+    expect(Option.map(wizardSegment("partners"), ({ step }) => step)).toEqual(
+      Option.some("circles"),
+    );
+    expect(wizardSegment("done")).toEqual(Option.none());
   });
 });
 

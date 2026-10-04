@@ -1,4 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
+import { getCurrentAuthContextAsyncLocalStorage } from "@better-auth/core/context";
 import { createId } from "@paralleldrive/cuid2";
 import {
   and,
@@ -14,9 +15,11 @@ import {
 } from "@reintersect/database/drizzle";
 import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
-import { Option } from "effect";
+import { Effect, Option } from "effect";
 import { z } from "zod";
+import { hasUsableConnectInviteClaim } from "#connect/inviteClaim";
 import { drizzle } from "#db";
+import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
 import { log } from "#log";
 import { BILLABLE_SUBSCRIPTION_STATUSES } from "#schema/index";
@@ -84,6 +87,30 @@ export const findAutoJoinWorkspaceForEmail = async (
   return { ...workspace, memberCount: members?.total ?? 0 };
 };
 
+const connectInviteClaimCheckFailed = (error: { readonly _tag: string }) =>
+  Effect.logWarning("Failed to check a connect invite claim", { causeTag: error._tag }).pipe(
+    Effect.as(false),
+  );
+
+export const hasConnectInviteClaim = (cookieHeader: string | null | undefined) =>
+  hasUsableConnectInviteClaim(cookieHeader).pipe(
+    Effect.catchTags({
+      DbError: connectInviteClaimCheckFailed,
+      RedisError: connectInviteClaimCheckFailed,
+    }),
+    ReintersectRuntime.runPromise,
+  );
+
+const currentAuthCookieHeader = async () =>
+  (await getCurrentAuthContextAsyncLocalStorage()).getStore()?.getHeader?.("cookie");
+
+const openSignupAction = async (cookieHeader: string | null | undefined) => {
+  if (env.DISABLE_WAITLIST) return Option.some("allowed_waitlist_disabled");
+  if (await hasConnectInviteClaim(cookieHeader)) return Option.some("allowed_connect_invite");
+
+  return Option.none<string>();
+};
+
 export const canCreateUserWithEmail = async (email: string) => {
   if (env.DISABLE_WAITLIST) return true;
 
@@ -99,7 +126,9 @@ export const canCreateUserWithEmail = async (email: string) => {
   });
   if (invitation) return true;
 
-  return (await findAutoJoinWorkspaceForEmail(email)) !== null;
+  if ((await findAutoJoinWorkspaceForEmail(email)) !== null) return true;
+
+  return hasConnectInviteClaim(await currentAuthCookieHeader());
 };
 
 export const addPendingWaitlistEmail = async (email: string) => {
@@ -151,8 +180,10 @@ export const waitlistPlugin = () =>
                 onSome: () => Promise.resolve(null),
               });
 
-              if (env.DISABLE_WAITLIST) {
-                span.setAttribute("action", "allowed_waitlist_disabled");
+              const openSignup = await openSignupAction(ctx.headers?.get("cookie"));
+
+              if (Option.isSome(openSignup)) {
+                span.setAttribute("action", openSignup.value);
 
                 return {
                   success: true,

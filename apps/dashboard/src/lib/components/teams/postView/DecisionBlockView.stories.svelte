@@ -172,6 +172,7 @@
       ],
     },
     summaryText: "Add a replication-lag alarm and document the manual reset.",
+    crossable: false,
     resolvedById: requester.id,
     createdAt: NOW - 2 * 60 * 60 * 1000,
     updatedAt: NOW - 2 * 60 * 60 * 1000,

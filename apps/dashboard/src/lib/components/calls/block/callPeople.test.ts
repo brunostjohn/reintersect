@@ -1,7 +1,13 @@
 import type { CallRecord } from "$lib/components/calls/callRecord";
 import { describe, expect, it } from "vitest";
-import { callFixture, callParticipantFixture } from "./callFixtures";
-import { groupCallRsvps, recapDeletedLabel, viewerInvitation } from "./callPeople";
+import { callFixture, callParticipantFixture, externalParticipantFixture } from "./callFixtures";
+import {
+  groupCallRsvps,
+  participantName,
+  recapDeletedLabel,
+  toCallPerson,
+  viewerInvitation,
+} from "./callPeople";
 
 const invite = (id: string, rsvp: "going" | "maybe" | "declined" | null, cancelledAt = null) =>
   ({
@@ -81,5 +87,20 @@ describe("recapDeletedLabel", () => {
     );
     expect(recapDeletedLabel({ call: deletedBy("member-admin") })).toBe("Recap deleted");
     expect(recapDeletedLabel({ call: deletedBy(null) })).toBe("Recap deleted");
+  });
+});
+
+describe("participantName", () => {
+  it("names someone from a connected workspace with their workspace", () => {
+    const dana = externalParticipantFixture({ name: "Dana Okafor", workspace: "Rocicorp" });
+
+    expect(participantName(dana)).toBe("Dana Okafor · Rocicorp");
+    expect(toCallPerson(dana)).toMatchObject({ memberId: null, name: "Dana Okafor · Rocicorp" });
+  });
+
+  it("falls back to the plain name when the workspace is unknown", () => {
+    const dana = externalParticipantFixture({ name: "Dana Okafor", workspace: "" });
+
+    expect(participantName(dana)).toBe("Dana Okafor");
   });
 });

@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
+import { SET_CONNECT_CAPTURE_OFF_SQL } from "@reintersect/effect/utils";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic";
 import { Effect } from "effect";
 
@@ -51,9 +52,12 @@ const processPost = async (post) => {
     return;
   }
 
-  await prisma.teamMessageBoardPost.update({
-    where: { id },
-    data: { content },
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(SET_CONNECT_CAPTURE_OFF_SQL);
+    await tx.teamMessageBoardPost.update({
+      where: { id },
+      data: { content },
+    });
   });
 
   console.log(`Updated ${updatedCount} nodes in post ${id}`);
@@ -74,9 +78,12 @@ const processComment = async (comment) => {
     return;
   }
 
-  await prisma.teamMessageBoardPostComment.update({
-    where: { id },
-    data: { content },
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(SET_CONNECT_CAPTURE_OFF_SQL);
+    await tx.teamMessageBoardPostComment.update({
+      where: { id },
+      data: { content },
+    });
   });
 
   console.log(`Updated ${updatedCount} nodes in comment ${id}`);

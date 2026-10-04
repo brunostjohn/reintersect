@@ -1,3 +1,10 @@
+export type {
+  SharedCallTarget,
+  SharedDocumentScope,
+  ViewerCallTarget,
+  ViewerDecisionTarget,
+  ViewerDocumentScope,
+} from "./types";
 export * from "./convert";
 export * from "./customEmoji";
 export { normalizeDocumentEmojis } from "./documentEmoji";
@@ -6,3 +13,5 @@ export { resolveEmojiShortcodes } from "./emojiShortcodes";
 export * from "./extensions";
 export * from "./markdownDocument";
 export * from "./mention";
+export * from "./sharedDocument";
+export * from "./slack";

@@ -75,6 +75,16 @@ describe("BlobatarAvatar", () => {
     expect(root?.className).not.toContain("size-10");
   });
 
+  it("renders only phrasing elements so it can sit inside a line of text", () => {
+    for (const loading of [false, true]) {
+      const { container } = render(BlobatarAvatar, { id: "agent-triage", loading });
+
+      expect(container.firstElementChild?.tagName).toBe("SPAN");
+      expect(container.querySelector("div")).toBeNull();
+      cleanup();
+    }
+  });
+
   it("shows a skeleton instead of the creature while loading", () => {
     const { container } = render(BlobatarAvatar, { id: "agent-triage", loading: true });
 

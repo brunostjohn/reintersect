@@ -54,6 +54,8 @@
   "calls_stage_presenting_self": "You're presenting",
   "calls_stage_presenting_other": "{name} is presenting",
   "calls_stage_presenter_fallback_name": "Someone",
+  "calls_stage_member_fallback_name": "Member",
+  "calls_stage_agent_fallback_name": "Reintersect",
   "calls_stage_filmstrip_overflow": "+{count} more",
   "calls_stage_grid_previous_page": "Previous page",
   "calls_stage_grid_next_page": "Next page",

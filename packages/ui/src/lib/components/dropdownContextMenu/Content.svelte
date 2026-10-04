@@ -7,9 +7,10 @@
   } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
   import { getContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocation.js";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
-  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
+  import * as Dropdown from "#lib/components/ui/dropdown-menu/index.js";
   import OverlayClosed from "#lib/components/ui/overlayClosed.svelte";
-  import { IsPhone } from "#lib/hooks/index.js";
+  import { IsPhone } from "#lib/hooks/is-mobile.svelte.js";
   import ActionSheet from "./ActionSheet.svelte";
 
   type Side = "top" | "bottom" | "left" | "right";

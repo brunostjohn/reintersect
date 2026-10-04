@@ -7,19 +7,16 @@
   } from "@reintersect/ui/file-preview";
   import { Download, Link2 } from "@lucide/svelte/icons";
   import { m } from "@reintersect/copy/messages";
-  import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
+  import AsyncActionButton from "@reintersect/ui/components/AsyncActionButton";
   import { FilePreview, storedTextPreview } from "@reintersect/ui/file-preview";
+  import { useActionFeedback } from "@reintersect/ui/useActionFeedback";
+  import { cn } from "@reintersect/ui/utils";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { getContext } from "svelte";
   import { toast } from "svelte-sonner";
   import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
-  import {
-    UPLOAD_PROVIDER_CONTEXT_KEY,
-    type UploadProviderContext,
-  } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { useMediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
   import { useRichContentActions } from "#svelte/richContentActions.ts";
-  import { invariant } from "#svelte/utils.ts";
   import { COPY_FILE_LINK_TOOLTIPS, DOWNLOAD_FILE_TOOLTIPS } from "./actionFeedback";
 
   interface Props {
@@ -54,11 +51,14 @@
     source = "read_only",
   }: Props = $props();
 
-  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
-  invariant(uploadProvider, "Upload provider context not found");
-  const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
-  const copyLinkMutation = createMutation(() => uploadProvider.copyLinkMutationOptions);
+  const downloads = useMediaAdapter()?.downloads;
+  const downloadMutation = createMutation(() => ({ ...downloads?.file }));
+  const copyLinkMutation = createMutation(() => ({ ...downloads?.copyLink }));
   let reusableShareUrl: string | undefined;
+
+  const canOfferDownload = $derived(Boolean(file) || downloads !== undefined);
+  const downloadable = $derived(Boolean(file) || (Boolean(id) && downloads !== undefined));
+  const canCopyLink = $derived(Boolean(id) && !editable && downloads?.copyLink !== undefined);
 
   const getShareUrl = async (fileId: string) => {
     if (reusableShareUrl) return reusableShareUrl;
@@ -105,32 +105,33 @@
     }
   };
 
-  const contextActions = useRichContentActions(() => {
-    const actions = [
-      {
-        id: "file.download",
-        label: m.editor_file_download(),
-        icon: Download,
-        enabled: Boolean(file || id) && !downloadFeedback.running,
-        execute: () => downloadFeedback.run(onDownload),
-      },
-    ];
-
-    if (id && !editable) {
-      actions.push({
-        id: "file.copy-share-link",
-        label: m.editor_file_copy_share_link(),
-        icon: Link2,
-        enabled: !copyLinkFeedback.running,
-        execute: () => copyLinkFeedback.run(onCopyLink),
-      });
-    }
-
-    return actions;
-  });
+  const contextActions = useRichContentActions(() => [
+    ...(canOfferDownload
+      ? [
+          {
+            id: "file.download",
+            label: m.editor_file_download(),
+            icon: Download,
+            enabled: downloadable && !downloadFeedback.running,
+            execute: () => downloadFeedback.run(onDownload),
+          },
+        ]
+      : []),
+    ...(canCopyLink
+      ? [
+          {
+            id: "file.copy-share-link",
+            label: m.editor_file_copy_share_link(),
+            icon: Link2,
+            enabled: !copyLinkFeedback.running,
+            execute: () => copyLinkFeedback.run(onCopyLink),
+          },
+        ]
+      : []),
+  ]);
 
   const downloadFromUrl = async () => {
-    if (!id) return;
+    if (!(id && downloads)) return;
     await downloadMutation.mutateAsync(id, {
       onSuccess: (data) => {
         downloadFile(data.url, data.fileName);
@@ -207,18 +208,20 @@
       source={editable ? "editor" : source}
       {live}
       gallery={previewGallery}
-      available={Boolean(id || file)}
+      available={urls !== undefined}
     >
       {#snippet actions()}
-        <AsyncActionButton
-          feedback={downloadFeedback}
-          run={onDownload}
-          aria-label={m.editor_file_download()}
-        >
-          <Download class="size-4" />
-        </AsyncActionButton>
+        {#if canOfferDownload}
+          <AsyncActionButton
+            feedback={downloadFeedback}
+            run={onDownload}
+            aria-label={m.editor_file_download()}
+          >
+            <Download class="size-4" />
+          </AsyncActionButton>
+        {/if}
 
-        {#if !!id && !editable}
+        {#if canCopyLink}
           <AsyncActionButton
             feedback={copyLinkFeedback}
             run={onCopyLink}

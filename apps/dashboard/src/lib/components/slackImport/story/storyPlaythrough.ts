@@ -45,6 +45,7 @@ export const scenarioOptions = (
 export const SLACK_PLAYTHROUGH_SCREENS: ReadonlyArray<PlaythroughScreen> = [
   { value: "connect", label: "Connect" },
   { value: "circles", label: "Circles" },
+  { value: "partners", label: "Partners" },
   { value: "people", label: "People" },
   { value: "announce", label: "Announce" },
   { value: "extras", label: "Extras" },

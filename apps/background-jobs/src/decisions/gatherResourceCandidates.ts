@@ -51,12 +51,14 @@ const canonicalLink = ({ link, organizationId }: CanonicalLinkOptions) =>
       );
 
 interface LoadDecisionResourceCandidatesOptions {
+  readonly connectedCircle: boolean;
   readonly organizationId: string;
   readonly postId: string;
   readonly projectedSegments: readonly ProjectedSegment[];
 }
 
 export const loadDecisionResourceCandidates = Effect.fn("decision.resourceCandidates")(function* ({
+  connectedCircle,
   organizationId,
   postId,
   projectedSegments,
@@ -130,7 +132,7 @@ export const loadDecisionResourceCandidates = Effect.fn("decision.resourceCandid
   );
   const linkedCandidates = pipe(
     linkedRows,
-    Array.filter((item) => !HashSet.has(inlineRefs, item.externalRef)),
+    Array.filter((item) => !(connectedCircle || HashSet.has(inlineRefs, item.externalRef))),
     Array.filterMap((item) =>
       Option.map(resourceProvider(item.provider), (provider) => ({
         link: { provider: item.provider, externalRef: item.externalRef, url: item.resource.url },

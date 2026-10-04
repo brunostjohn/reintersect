@@ -41,7 +41,13 @@ export const slackChannelIdFor = (name: string) =>
 export const personIdFor = (key: string) => `cperson${key.replace(/[^a-z0-9]/g, "")}`;
 
 export const newImportFields = (id: string, source: "oauth" | "export"): SlackImportFields => {
-  const { groups: _groups, channels: _channels, exportParts: _parts, ...fields } = storyImportRow();
+  const {
+    groups: _groups,
+    channels: _channels,
+    exportParts: _parts,
+    sharedTeams: _teams,
+    ...fields
+  } = storyImportRow();
 
   return {
     ...fields,
@@ -154,6 +160,9 @@ const channelRow = (options: ChannelRowOptions): SlackImportChannelRow => {
     messagesImported: 0,
     foldedPostId: null,
     foldSkipReason: null,
+    sharedWithTeamIds: [...seed.sharedWith],
+    reconnectAfterImport: seed.sharedWith.length > 0,
+    connectInvitePostedAt: null,
     createdAt: STORY_NOW,
     updatedAt: STORY_NOW,
   };
@@ -196,6 +205,15 @@ const personRow = (importId: string, seed: WorkspacePersonSeed): SlackImportPers
 
 export const personRows = (importId: string, seed: SlackWorkspaceSeed) =>
   Array.map(seed.people, (person) => personRow(importId, person));
+
+export const sharedTeamRows = (importId: string, seed: SlackWorkspaceSeed) =>
+  Array.map(seed.sharedTeams, ({ teamId, name, iconUrl }) => ({
+    importId,
+    slackTeamId: teamId,
+    name,
+    iconUrl,
+    createdAt: STORY_NOW,
+  }));
 
 interface GroupRowOptions {
   readonly id: string;

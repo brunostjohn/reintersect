@@ -17,12 +17,29 @@ import { linearReferenceId } from "./referenceFrecency";
 import SlashSuggestionHarness from "./SlashSuggestionHarness.test.svelte";
 import { linearSearchQuery } from "./searchQueries";
 
-vi.mock("@reintersect/ui", () => ({
-  COMPACT_MENU_CONTENT_CLASS: "compact-menu",
-  buttonVariants: () => "button",
-  cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
-  syncShimmerPhase: () => undefined,
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+    buttonVariants: () => "button",
+    cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
+    syncShimmerPhase: () => undefined,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui", () => uiStubs());
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
 
 const issue: ExternalReferenceDetails = {
   provider: "linear",

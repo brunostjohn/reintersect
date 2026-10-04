@@ -12,16 +12,41 @@ vi.mock("@reintersect/effect/utils", async (importOriginal) => ({
   appUrl: APP_ORIGIN,
 }));
 
+type ProjectedSegments = Parameters<typeof loadDecisionResourceCandidates>[0]["projectedSegments"];
+
+const boundResource = (externalRef: string, url: string) => ({
+  externalRef,
+  provider: "Web",
+  boundBy: "post",
+  dismissedAt: null,
+  resource: {
+    externalRef,
+    provider: "Web",
+    url,
+    title: null,
+    state: null,
+    syncedAt: null,
+    goneAt: null,
+  },
+});
+
+interface CandidatesOptions {
+  readonly connectedCircle?: boolean;
+  readonly bound?: ReadonlyArray<ReturnType<typeof boundResource>>;
+}
+
 const candidates = (
-  projectedSegments: Parameters<typeof loadDecisionResourceCandidates>[0]["projectedSegments"],
+  projectedSegments: ProjectedSegments,
+  { connectedCircle = false, bound = [] }: CandidatesOptions = {},
 ) =>
   loadDecisionResourceCandidates({
+    connectedCircle,
     organizationId: "org-1",
     postId: "post-1",
     projectedSegments,
   }).pipe(
     Effect.provideService(PrismaService, {
-      postResource: { findMany: () => Effect.succeed([]) },
+      postResource: { findMany: () => Effect.succeed(bound) },
       connectorResource: { findMany: () => Effect.succeed([]) },
     } as never),
   );
@@ -63,6 +88,27 @@ describe("loadDecisionResourceCandidates", () => {
 
       expect(result.candidates.map(({ candidate }) => candidate.link.externalRef)).toEqual([
         "web:https://example.com/included.png",
+      ]);
+    }),
+  );
+
+  it.effect("reads only links in the gathered messages in a connected circle", () =>
+    Effect.gen(function* () {
+      const bound = [
+        boundResource("web:https://example.com/internal-only", "https://example.com/internal-only"),
+      ];
+      const segments = chip("https://example.com/shared");
+      const refs = (
+        result: Effect.Effect.Success<ReturnType<typeof loadDecisionResourceCandidates>>,
+      ) => result.candidates.map(({ candidate }) => candidate.link.externalRef);
+
+      const connected = yield* candidates(segments, { connectedCircle: true, bound });
+      const open = yield* candidates(segments, { bound });
+
+      expect(refs(connected)).toEqual(["web:https://example.com/shared"]);
+      expect(refs(open)).toEqual([
+        "web:https://example.com/shared",
+        "web:https://example.com/internal-only",
       ]);
     }),
   );

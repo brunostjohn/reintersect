@@ -1,3 +1,4 @@
+import type { ReferenceContextStatus } from "@reintersect/effect/schema";
 import type { PriorDecision } from "#referenceContext/gates";
 import type { ReferenceContextHost, ReferenceContextOutcome } from "#referenceContext/pipeline";
 import { PrismaService } from "@reintersect/database";
@@ -7,7 +8,8 @@ import {
   ReferenceProviderSlugSchema,
 } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Cause, Clock, Effect, Layer, Option, Schema } from "effect";
+import { Cause, Clock, Data, Effect, Equal, Layer, Option, Schema } from "effect";
+import { refreshSlackReferenceCards } from "#connect/slack/referenceRefresh";
 import { referenceContextHostKey } from "#exports/memorySync";
 import { createJob } from "#lib/jobs/index";
 import { REFERENCE_CONTEXT_PROMPT_VERSION } from "#referenceContext/contextualisePrompt";
@@ -53,6 +55,25 @@ const generationFailureOf = ({ decidedBy, reason, status }: ReferenceContextOutc
       (failure === "generation" || failure === "timeout"),
   );
 
+interface StoredLine {
+  readonly line: string | null;
+  readonly quote: string | null;
+  readonly status: ReferenceContextStatus;
+}
+
+const shownLine = ({ line, quote, status }: StoredLine) =>
+  Option.liftPredicate(Data.struct({ line, quote }), () => status === "ready");
+
+interface SlackCardChangeOptions {
+  readonly after: StoredLine;
+  readonly before: StoredLine;
+  readonly webPage: boolean;
+}
+
+const slackCardChanged = ({ after, before, webPage }: SlackCardChangeOptions) =>
+  (webPage && before.status === "pending" && after.status !== "pending") ||
+  !Equal.equals(shownLine(before), shownLine(after));
+
 const WriteReferenceContextPayload = Schema.Struct({
   postId: Schema.String,
   commentId: Schema.NullOr(Schema.String),
@@ -76,7 +97,7 @@ const WriteReferenceContextJob = createJob({
     const where = { postId_hostKey_externalRef: { postId, hostKey: host.hostKey, externalRef } };
     const provider = REFERENCE_PROVIDER_SLUGS[record.provider];
 
-    yield* db.referenceContext.upsert({
+    const stored = yield* db.referenceContext.upsert({
       where,
       create: {
         organizationId: host.organizationId,
@@ -87,20 +108,40 @@ const WriteReferenceContextJob = createJob({
         externalRef,
       },
       update: {},
+      select: { line: true, quote: true, status: true },
     });
 
     const outcome = yield* decideReferenceContext(input);
     const attempts = prior?.recordRevision === currentRevision ? { increment: 1 } : 1;
+    const commitWithSlackRefresh = <A, E, R>(write: Effect.Effect<A, E, R>, after: StoredLine) =>
+      db.$transaction(
+        write.pipe(
+          Effect.zipRight(
+            refreshSlackReferenceCards({ commentId, postId }).pipe(
+              Effect.when(
+                () =>
+                  host.connected &&
+                  slackCardChanged({ after, before: stored, webPage: record.provider === "Web" }),
+              ),
+            ),
+          ),
+        ),
+      );
 
     yield* Effect.annotateCurrentSpan({
       "reference_context.decided_by": outcome.decidedBy,
       "reference_context.status": outcome.status,
+      "reference_context.connected_circle": host.connected,
     });
 
     if (outcome.decidedBy === "gate") {
-      yield* db.referenceContext
-        .update({ where, data: { status: outcome.status, reason: outcome.reason } })
-        .pipe(Effect.unless(() => unchangedByGate(prior, outcome)));
+      yield* commitWithSlackRefresh(
+        db.referenceContext.update({
+          where,
+          data: { status: outcome.status, reason: outcome.reason },
+        }),
+        { ...stored, status: outcome.status },
+      ).pipe(Effect.unless(() => unchangedByGate(prior, outcome)));
 
       return;
     }
@@ -129,42 +170,49 @@ const WriteReferenceContextJob = createJob({
       });
     }
 
-    yield* db.referenceContext.update({
-      where,
-      data: {
-        status: outcome.status,
-        reason: outcome.reason,
-        line: outcome.line,
-        quote: outcome.quote,
-        model: outcome.model,
-        promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
-        recordRevision: currentRevision,
-        generatedAt: new Date(yield* Clock.currentTimeMillis),
-        attempts,
-      },
-    });
+    const generatedAt = new Date(yield* Clock.currentTimeMillis);
+
+    yield* commitWithSlackRefresh(
+      db.referenceContext.update({
+        where,
+        data: {
+          status: outcome.status,
+          reason: outcome.reason,
+          line: outcome.line,
+          quote: outcome.quote,
+          crossable: host.connected && outcome.line !== null,
+          model: outcome.model,
+          promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
+          recordRevision: currentRevision,
+          generatedAt,
+          attempts,
+        },
+      }),
+      { line: outcome.line, quote: outcome.quote, status: outcome.status },
+    );
 
     const session = analytics.forSubject(analyticsSubject(host));
 
-    if (outcome.status === "failed") {
-      return yield* session.capture("reference_context_failed", {
-        provider,
-        kind: outcome.kind,
-        failure: "invariant",
-      });
-    }
-
-    yield* session.capture("reference_context_written", {
-      provider,
-      kind: outcome.kind,
-      decision: outcome.status === "ready" ? "write" : "skip",
-      reason: Option.fromNullable(outcome.reason).pipe(
-        Option.filter(Schema.is(ReferenceContextModelSkipSchema)),
-        Option.getOrElse(() => "none" as const),
-      ),
-      latency_ms: outcome.latencyMs ?? 0,
-      had_memory: outcome.memoryKey !== null,
-      had_quote: outcome.quote !== null,
+    yield* Effect.if(outcome.status === "failed", {
+      onTrue: () =>
+        session.capture("reference_context_failed", {
+          provider,
+          kind: outcome.kind,
+          failure: "invariant",
+        }),
+      onFalse: () =>
+        session.capture("reference_context_written", {
+          provider,
+          kind: outcome.kind,
+          decision: outcome.status === "ready" ? "write" : "skip",
+          reason: Option.fromNullable(outcome.reason).pipe(
+            Option.filter(Schema.is(ReferenceContextModelSkipSchema)),
+            Option.getOrElse(() => "none" as const),
+          ),
+          latency_ms: outcome.latencyMs ?? 0,
+          had_memory: outcome.memoryKey !== null,
+          had_quote: outcome.quote !== null,
+        }),
     });
   }),
   onFinalFailure: Effect.fn("jobs.writeReferenceContext.onFinalFailure")(function* (

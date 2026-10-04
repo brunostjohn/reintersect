@@ -10,7 +10,7 @@ import { wrapApollo } from "$lib/utils";
 
 const decodeSummary = Schema.decodeUnknownOption(CallSummarySchema);
 
-const recapStatus = ({
+export const recapStatus = ({
   status,
   processingStatus,
   recapDeletedAt,
@@ -41,12 +41,13 @@ export const memberRecapCall = ({
     Array.map([...summaryHandles(call.participants)], ([handle, id]) => [id, handle] as const),
   );
   const people = Array.map(call.participants, (participant) => {
-    const image = wrapApollo(participant.member?.user?.image) ?? null;
+    const image =
+      wrapApollo(participant.member?.user?.image ?? participant.actor?.avatarUrl) ?? null;
 
     return {
       id: participant.id,
       name: participantName(participant),
-      kind: participant.kind,
+      kind: participant.kind === "external" ? ("guest" as const) : participant.kind,
       memberId: participant.memberId,
       image,
       imageSrcset: buildAvatarSrcset({

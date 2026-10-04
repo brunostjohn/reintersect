@@ -45,10 +45,18 @@ vi.mock("@mux/upchunk", () => ({
   },
 }));
 
-vi.mock("@reintersect/ui", async () => ({
-  Button: (await import("#svelte/nodes/image/gallery/ButtonStub.test.svelte")).default,
-  Shimmer: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = async () => ({
+    Button: (await import("#svelte/nodes/image/gallery/ButtonStub.test.svelte")).default,
+    Shimmer: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/components/Button", async () => ({ default: (await uiStubs()).Button }));
+vi.mock("@reintersect/ui/components/Shimmer", async () => ({ default: (await uiStubs()).Shimmer }));
 
 const PLACEHOLDER_ID = "placeholder-1";
 const PLACEHOLDER_ATTRS = {
@@ -81,9 +89,6 @@ const createProvider = () => ({
 
 const uploadProviderFor = (videoUpload: VideoUploadProvider): UploadProviderContext => ({
   uploadMutationOptions: {},
-  downloadMutationOptions: {},
-  downloadImageMutationOptions: {},
-  copyLinkMutationOptions: {},
   videoUpload,
 });
 

@@ -1,4 +1,5 @@
 import {
+  type Breadcrumb,
   type BrowserOptions,
   browserSessionIntegration,
   browserTracingIntegration,
@@ -6,11 +7,46 @@ import {
   featureFlagsIntegration,
   replayIntegration,
 } from "@sentry/sveltekit";
+import { Array, Predicate, Record } from "effect";
 import hog from "posthog-js";
+import { browser } from "$app/environment";
+import {
+  carriesBearerSecret,
+  redactBearerText,
+  redactBearerValues,
+} from "$lib/analytics/bearerUrls";
 import { API_URL } from "$lib/constants";
 import { cowsay } from "$lib/logger";
 import { dev } from "$lib/utils";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
+
+const startsOnBearerPage = browser && carriesBearerSecret(window.location.href);
+
+const replay = startsOnBearerPage
+  ? undefined
+  : replayIntegration({ beforeAddRecordingEvent: redactBearerValues });
+
+const bearerRedactionIntegration = {
+  // i18n-ignore: Sentry integration identifier, never rendered
+  name: "BearerRedaction",
+  processEvent: redactBearerValues,
+};
+
+const entersBearerPage = ({ category, data }: Breadcrumb) => {
+  const to: unknown = data?.to;
+
+  return category === "navigation" && Predicate.isString(to) && carriesBearerSecret(to);
+};
+
+const redactBreadcrumb = (breadcrumb: Breadcrumb) => ({
+  ...breadcrumb,
+  message: breadcrumb.message && redactBearerText(breadcrumb.message),
+  data:
+    breadcrumb.data &&
+    Record.map(breadcrumb.data, (value) =>
+      Predicate.isString(value) ? redactBearerText(value) : value,
+    ),
+});
 
 export const sentryOptions: BrowserOptions = {
   dsn: PUBLIC_SENTRY_DSN,
@@ -35,7 +71,13 @@ export const sentryOptions: BrowserOptions = {
         "",
       );
 
-    return event;
+    return redactBearerValues(event);
+  },
+  beforeSendTransaction: redactBearerValues,
+  beforeBreadcrumb: (breadcrumb) => {
+    if (entersBearerPage(breadcrumb)) void replay?.stop();
+
+    return redactBreadcrumb(breadcrumb);
   },
 
   tracesSampleRate: 0.5,
@@ -44,11 +86,12 @@ export const sentryOptions: BrowserOptions = {
 
   integrations: [
     extraErrorDataIntegration(),
-    replayIntegration(),
+    ...Array.fromNullable(replay),
     browserSessionIntegration(),
     browserTracingIntegration(),
 
     featureFlagsIntegration(),
+    bearerRedactionIntegration,
     hog.sentryIntegration({
       organization: PUBLIC_SENTRY_ORG,
       projectId: parseInt(PUBLIC_SENTRY_PROJECT_ID, 10),

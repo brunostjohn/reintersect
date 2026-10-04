@@ -1,0 +1,16 @@
+{
+  "connect_composer_notice": "Replies here are shared with {workspace}.",
+  "connect_composer_internal_toggle": "Internal",
+  "connect_composer_internal_description": "Only your workspace sees this reply.",
+  "connect_composer_internal_locked": "Replies to an internal note stay internal. Only your workspace sees them.",
+  "connect_composer_agent_locked": "Replies to Reintersect aren't shared. Only your workspace sees them.",
+  "connect_composer_agent_description": "Replies to Reintersect aren't shared.",
+  "connect_composer_mention_locked": "Reintersect only works in internal replies, so this one stays internal.",
+  "connect_composer_mention_description": "This reply mentions Reintersect, so only your workspace sees it.",
+  "connect_composer_post_mention_notice": "Reintersect won't answer this conversation. In a connected circle, it only works in internal replies.",
+  "connect_composer_agent_thread_internal": "Answers from the {noun} in this thread aren't shared, so this reply starts internal.",
+  "connect_composer_agent_thread_shared": "Replies here are shared with {workspace}. Answers from the {noun} in this thread aren't.",
+  "connect_composer_resolve_unavailable": "This reply stays in your workspace, so it can't resolve the conversation.",
+  "connect_composer_internal_badge": "Internal",
+  "connect_composer_agent_memory_note": "Answered with this circle's memory only"
+}

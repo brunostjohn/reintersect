@@ -13,6 +13,7 @@ import {
   AgentConversationContext,
   EMPTY_AGENT_TURN_MEMORY_RECORD,
 } from "#ai/tools/conversationContext";
+import { MEMORY_POLICY_GUIDANCE } from "#ai/tools/memoryLib";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { PROMOTE_GUIDANCE, PromoteMemoryLive } from "./promoteMemory";
 
@@ -40,12 +41,14 @@ interface MemoryRowStub {
 
 interface StubOptions {
   allowed?: ReadonlyArray<MemoryScope>;
+  connectedCircle?: boolean;
   row?: MemoryRowStub | null;
   rescope?: ReturnType<typeof vi.fn>;
 }
 
 const makeStubs = ({
   allowed = [WORKSPACE_SCOPE, CIRCLE_SCOPE] as ReadonlyArray<MemoryScope>,
+  connectedCircle = false,
   row = ROLE_FACT as MemoryRowStub | null,
   rescope = vi.fn(() =>
     Effect.succeed({
@@ -85,6 +88,7 @@ const makeStubs = ({
           attributionMemberId,
           record: turnRecord,
           sensitiveValues: [],
+          connectedCircle,
           codingEnabled: false,
           repositories: [],
         },
@@ -117,6 +121,24 @@ describe("PromoteMemory", () => {
         to_scope: "workspace",
         source: "agent",
       });
+    }),
+  );
+
+  it.effect("moves nothing in a conversation shared with a connected circle", () =>
+    Effect.gen(function* () {
+      const { layer, rescope } = yield* makeStubs({
+        allowed: [CIRCLE_SCOPE],
+        connectedCircle: true,
+      });
+
+      const refused = yield* PromoteMemoryLive({
+        memoryId: "memory-1",
+        scope: "circle",
+        circleId: "circle-1",
+      }).pipe(Effect.flip, Effect.provide(layer));
+
+      expect(refused.guidance).toBe(MEMORY_POLICY_GUIDANCE.connectedCircleWrite);
+      expect(rescope).not.toHaveBeenCalled();
     }),
   );
 

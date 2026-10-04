@@ -18,6 +18,7 @@ import { COMPOSITION_PROMPT_VERSION, DECISION_PIPELINE_VERSION } from "@reinters
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option, Redacted } from "effect";
+import { decisionGatherVersion } from "#decisions/firewall";
 import { Notifications } from "#exports/services/notifications";
 import { ComposePostDecision } from "#jobs/composePostDecision";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -113,7 +114,9 @@ const fixtureLayers = Layer.mergeAll(
   AiObservabilityTestLayer,
 );
 
-const createRun = Effect.gen(function* () {
+const createGatheredRun = Effect.fn("test.createGatheredRun")(function* (
+  gatherVersion: string | null,
+) {
   const db = yield* PrismaService;
 
   const run = yield* db.teamMessageBoardPostDecisionRun.create({
@@ -125,6 +128,7 @@ const createRun = Effect.gen(function* () {
       privateData: {
         create: {
           pipelineVersion: DECISION_PIPELINE_VERSION,
+          gatherVersion,
           compositionPromptVersion: COMPOSITION_PROMPT_VERSION,
           extraction,
           composition,
@@ -140,6 +144,8 @@ const createRun = Effect.gen(function* () {
 
   return run;
 });
+
+const createRun = createGatheredRun(null);
 
 describe("decision publication activity", () => {
   it.effect(
@@ -257,6 +263,28 @@ describe("decision publication activity", () => {
           select: { status: true },
         }),
       ).toEqual({ status: "superseded" });
+    }).pipe(Effect.provide(Layer.mergeAll(createAllDbsLayer({ seed: true }), fixtureLayers))),
+  );
+
+  it.effect("marks a decision crossable only when it was gathered under the firewall", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const crossableOf = Effect.fn("test.crossableOf")(function* (gatherVersion: string) {
+        const run = yield* createGatheredRun(gatherVersion);
+
+        yield* ComposePostDecision.run({ decisionRunId: run.id }, Option.none());
+
+        const decision = yield* db.teamMessageBoardPostDecision.findUniqueOrThrow({
+          where: { sourceRunId: run.id },
+          select: { crossable: true },
+        });
+
+        return decision.crossable;
+      });
+
+      expect(yield* crossableOf(decisionGatherVersion(false))).toBe(false);
+      expect(yield* crossableOf(decisionGatherVersion(true))).toBe(true);
     }).pipe(Effect.provide(Layer.mergeAll(createAllDbsLayer({ seed: true }), fixtureLayers))),
   );
 });

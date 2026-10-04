@@ -49,6 +49,12 @@ import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { AppStreamIngest } from "#appStreams/ingest";
+import { ConnectAvatarApiLive } from "#connect/avatarApi";
+import { ConnectInviteApiLive, ConnectRPCLive } from "#connect/handlers";
+import { ConnectInviteClaimApiLive } from "#connect/inviteClaimApi";
+import { ConnectSlackEventsApiLive } from "#connect/slackEventsApi";
+import { ConnectSlackPublicApiLive } from "#connect/slackPublicApi";
+import { ConnectViewApiLive } from "#connect/viewApi";
 import { CorsMiddleware } from "#cors";
 import { drizzle } from "#db";
 import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
@@ -174,6 +180,7 @@ const RPCLayer = AllRPCs.pipe(
       DomainJoinRPCLive,
       AgentsRPCLive,
       SlackImportRPCLive,
+      ConnectRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -215,6 +222,12 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       VideosApiLive,
       MuxWebhookApiLive,
       SlackImportApiLive,
+      ConnectInviteApiLive,
+      ConnectInviteClaimApiLive,
+      ConnectAvatarApiLive,
+      ConnectViewApiLive,
+      ConnectSlackPublicApiLive,
+      ConnectSlackEventsApiLive,
     ),
   ),
 );

@@ -7,7 +7,7 @@ import {
   type ScheduleCallFinalizeSideEffectOptions,
   type ScheduleCallListenSideEffectOptions,
 } from "@reintersect/effect/calls";
-import { Clock, Effect, Layer } from "effect";
+import { Clock, Effect, Layer, Match } from "effect";
 import { CallScheduling } from "#calls/scheduling";
 import { Notifications } from "#exports/services/notifications";
 
@@ -54,12 +54,23 @@ export const CallSideEffectsLive = Layer.effect(
           Effect.flatMap((dispatchedAtMs) => scheduling.scheduleListen({ callId, dispatchedAtMs })),
           logEnqueueFailure("scheduleListen", callId),
         ),
-      notifyStarted: ({ callId, actorMemberId }: NotifyCallStartedOptions) =>
-        notify("call-started", {
-          payload: { callId, startedByMemberId: actorMemberId },
-          actorId: actorMemberId,
-          idempotencyKey: callId,
-        }).pipe(logEnqueueFailure("notifyStarted", callId)),
+      notifyStarted: ({ callId, starter }: NotifyCallStartedOptions) =>
+        Match.value(starter).pipe(
+          Match.discriminatorsExhaustive("kind")({
+            member: ({ memberId }) =>
+              notify("call-started", {
+                payload: { callId, startedByMemberId: memberId },
+                actorId: memberId,
+                idempotencyKey: callId,
+              }),
+            external: ({ actorId }) =>
+              notify("call-started", {
+                payload: { callId, startedByActorId: actorId },
+                idempotencyKey: callId,
+              }),
+          }),
+          logEnqueueFailure("notifyStarted", callId),
+        ),
       removeCallNotifications: (callId: string) =>
         scheduling
           .scheduleRemoveCallNotifications(callId)

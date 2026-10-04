@@ -2,6 +2,7 @@ import type { SlackImportTrackStatus } from "#slackImport/types";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
+import { makeSlackStub } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {
   Cause,
@@ -26,6 +27,7 @@ const unexpected = () => Effect.dieMessage("Unexpected Slack call");
 const slackLayer = Layer.succeed(
   Slack,
   Slack.make({
+    ...makeSlackStub(),
     authorizeUrl: () => "",
     exchangeCode: unexpected,
     revokeToken: unexpected,

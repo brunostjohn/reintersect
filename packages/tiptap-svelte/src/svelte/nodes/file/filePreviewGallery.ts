@@ -10,7 +10,7 @@ export class FilePreviewGalleryAdapter implements FilePreviewGallery {
   }
 
   attach(image: () => GalleryImage | undefined, options?: GalleryAttachmentOptions) {
-    return this.#gallery.attachImage(image, options);
+    return this.#gallery.attach(image, options);
   }
 
   attachDocument(

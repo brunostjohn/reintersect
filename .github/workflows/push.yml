@@ -538,6 +538,12 @@ jobs:
         env:
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
         run: pnpm --filter @reintersect/database --fail-if-no-match exec prisma migrate deploy
+      - name: Generate database clients 🧬
+        run: pnpm --filter @reintersect/database db:generate
+      - name: Check database objects against the registry 🧷
+        env:
+          DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+        run: pnpm --filter @reintersect/database --fail-if-no-match db:objects:check
       - name: Reconcile Meilisearch configuration 🔎
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}

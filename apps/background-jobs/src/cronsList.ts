@@ -219,6 +219,34 @@ const frequentCrons = [
     schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-model-limit-schedules",
   },
+  {
+    jobId: "connect-prune",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 25, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "connect-prune-hourly",
+  },
+  {
+    jobId: "connect-gone-sweep",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "connect-gone-sweep-frequent",
+  },
+  {
+    jobId: "connect-lapse-revoke",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 40, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "connect-lapse-revoke-hourly",
+  },
+  {
+    jobId: "connect-conversion-transitions",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 55, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "connect-conversion-transitions-hourly",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [

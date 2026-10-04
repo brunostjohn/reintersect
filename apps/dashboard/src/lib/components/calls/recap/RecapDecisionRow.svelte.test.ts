@@ -42,6 +42,13 @@ describe("RecapDecisionRow", () => {
     expect(screen.getByRole("link").textContent).not.toContain("Open");
   });
 
+  it("links to an older decision without an update when no handler is given", () => {
+    render(RecapDecisionRow, { props: { row: { state: "update", pending: false, ...LINK } } });
+
+    expect(screen.getByRole("link").getAttribute("href")).toBe(LINK.href);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows the work in progress instead of the action while a run is going", () => {
     render(RecapDecisionRow, {
       props: { row: { state: "update", pending: true, ...LINK }, ondecide: vi.fn() },

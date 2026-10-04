@@ -1,4 +1,6 @@
 import type { CallSummary } from "@reintersect/calls";
+import type { ConnectCallMirrorPerson } from "@reintersect/database";
+import type { CallMirrorDocumentRow } from "./callMirrorDocuments";
 import type { CallSegmentRow, CallTranscriptRow } from "./callTranscriptDocuments";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { chatBody, EMPTY_CHAT_BODY } from "#calls/chatTextFixtures";
@@ -60,6 +62,7 @@ export const CALL_ROW: CallTranscriptRow = {
       firstJoinedAt: new Date(CALL_ORIGIN_MS),
       createdAt: new Date(CALL_ORIGIN_MS - 60_000),
       member: { user: { firstName: "Ada", lastName: "Lovelace", name: "Ada Lovelace" } },
+      actor: null,
     },
     {
       id: "participant-sam",
@@ -69,6 +72,7 @@ export const CALL_ROW: CallTranscriptRow = {
       firstJoinedAt: new Date(CALL_ORIGIN_MS + 1000),
       createdAt: new Date(CALL_ORIGIN_MS - 30_000),
       member: null,
+      actor: null,
     },
     {
       id: "participant-agent",
@@ -78,6 +82,7 @@ export const CALL_ROW: CallTranscriptRow = {
       firstJoinedAt: new Date(CALL_ORIGIN_MS + 2000),
       createdAt: new Date(CALL_ORIGIN_MS),
       member: null,
+      actor: null,
     },
   ],
   chatMessages: [
@@ -138,3 +143,37 @@ export const CALL_SEGMENTS: ReadonlyArray<CallSegmentRow> = [
     text: "  ",
   },
 ];
+
+const mirrorPerson = (
+  person: Pick<ConnectCallMirrorPerson, "key" | "kind" | "name"> & Partial<ConnectCallMirrorPerson>,
+): ConnectCallMirrorPerson => ({
+  identity: `${person.kind}:${person.key}`,
+  actorId: null,
+  workspaceName: null,
+  avatarUrl: null,
+  present: false,
+  joined: true,
+  invited: false,
+  rsvp: null,
+  handle: null,
+  ...person,
+});
+
+export const CALL_MIRROR_ROW: CallMirrorDocumentRow = {
+  id: "mirror-1",
+  organizationId: "org-2",
+  teamId: "circle-2",
+  postId: "post-2",
+  title: "Launch sync with Rocicorp",
+  startedAt: new Date(CALL_ORIGIN_MS),
+  createdAt: new Date(CALL_ORIGIN_MS - 60_000),
+  summary: CALL_SUMMARY,
+  team: { slug: "partners" },
+  post: { id: "post-2", title: paragraph("Launch plan"), aiGeneratedTitle: null },
+  people: [
+    mirrorPerson({ key: "dana", kind: "external", name: "Dana Okafor", workspaceName: "Rocicorp" }),
+    mirrorPerson({ key: "ada", kind: "local", name: "Ada Lovelace" }),
+    mirrorPerson({ key: "sam", kind: "guest", name: "Sam" }),
+    mirrorPerson({ key: "kofi", kind: "external", name: "Kofi", joined: false, invited: true }),
+  ],
+};

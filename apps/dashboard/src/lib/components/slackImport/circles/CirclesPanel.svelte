@@ -7,10 +7,8 @@
   import StepActions from "$lib/components/onboarding/StepActions.svelte";
   import SnapshotWorking from "$lib/components/slackImport/connect/SnapshotWorking.svelte";
   import {
-    CIRCLES_CREATE_FAILED_HINT,
     CIRCLES_CREATING_LINE,
     createCirclesLabel,
-    importFailureLine,
     PROPOSAL_EXHAUSTED_HINT,
     PROPOSAL_EXHAUSTED_LINE,
     PROPOSAL_FAILED_HINT,
@@ -18,10 +16,10 @@
     RECONNECT_SCOPE_CTA,
     RECONNECT_SCOPE_HINT,
     RECONNECT_SCOPE_LINE,
-    RETRY_RECONNECT_LINE,
     START_OVER_CTA,
   } from "$lib/components/slackImport/copy";
   import StatusLine from "$lib/components/slackImport/StatusLine.svelte";
+  import CirclesCreationFailed from "./CirclesCreationFailed.svelte";
   import CirclesWorkbench from "./CirclesWorkbench.svelte";
   import { CirclesDraft } from "./circlesDraft.svelte";
   import { circlesStepView, showsWorkbench } from "./circlesStepView";
@@ -29,9 +27,18 @@
   import WorkbenchFooter from "./WorkbenchFooter.svelte";
   import { dismissUndoToast } from "./workbenchActions";
 
-  interface Props extends SlackReviewableStepPanelProps {}
+  interface Props extends SlackReviewableStepPanelProps {
+    connectNotes?: boolean;
+  }
 
-  const { importState, actions, reviewing, onBack, onContinue }: Props = $props();
+  const {
+    importState,
+    actions,
+    reviewing,
+    onBack,
+    onContinue,
+    connectNotes = false,
+  }: Props = $props();
 
   const NOTICE_CLASS = "flex flex-col gap-1 rounded-xl border border-border/70 px-4 py-4 sm:px-5";
 
@@ -45,9 +52,6 @@
   const view = $derived(circlesStepView({ row, reviewing, channels: importState.channels.length }));
   const exhausted = $derived(
     Option.exists(actions.proposalRetriesExhausted, (importId) => importId === row?.id),
-  );
-  const needsReconnect = $derived(
-    Option.exists(actions.retryNeedsReconnect, (importId) => importId === row?.id),
   );
   const returnTo = $derived(
     page.url.searchParams.get("from") === "settings"
@@ -69,12 +73,6 @@
     actions.retryProposal(row.id);
   };
 
-  const retryCreation = () => {
-    if (!row) return;
-
-    actions.retry(row.id);
-  };
-
   const restart = () => {
     if (!row) return;
 
@@ -83,7 +81,12 @@
 </script>
 
 {#if showsWorkbench(view)}
-  <CirclesWorkbench {draft} editable={view === "reviewing"} windowDays={row?.windowDays ?? 0} />
+  <CirclesWorkbench
+    {draft}
+    editable={view === "reviewing"}
+    windowDays={row?.windowDays ?? 0}
+    {connectNotes}
+  />
 
   {#if view === "created"}
     <WorkbenchFooter primaryLabel={m.common_actions_continue()} onPrimary={onContinue} {onBack} />
@@ -116,24 +119,8 @@
     skipLabel={m.common_actions_back()}
     onSkip={onBack}
   />
-{:else if view === "creationFailed"}
-  <div class={NOTICE_CLASS} role="alert">
-    <p class="text-pretty text-[13px] leading-5">
-      {importFailureLine({ stage: "circles", code: row?.failureCode ?? null })}
-    </p>
-    <p class="text-pretty text-[13px] leading-5 text-muted-foreground">
-      {needsReconnect ? RETRY_RECONNECT_LINE : CIRCLES_CREATE_FAILED_HINT}
-    </p>
-  </div>
-
-  <StepActions
-    primaryLabel={needsReconnect ? START_OVER_CTA : m.common_actions_try_again()}
-    onPrimary={needsReconnect ? restart : retryCreation}
-    primaryLoading={actions.isPending(needsReconnect ? "restart" : "retry")}
-    skippable
-    skipLabel={m.common_actions_back()}
-    onSkip={onBack}
-  />
+{:else if view === "creationFailed" && row}
+  <CirclesCreationFailed {row} {actions} {onBack} />
 {:else if view === "reconnect"}
   <div class={NOTICE_CLASS} role="alert">
     <p class="text-pretty text-[13px] leading-5">{RECONNECT_SCOPE_LINE}</p>

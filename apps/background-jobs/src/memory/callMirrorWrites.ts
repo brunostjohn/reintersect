@@ -43,7 +43,7 @@ const summaryOwners = (call: MirrorCall, segments: ReadonlyArray<MirrorSegment>)
         Option.fromNullable(handles.get(participant.id)),
         Option.flatMap((handle) =>
           Option.map(
-            participant.kind === "guest"
+            participant.kind === "guest" || participant.kind === "external"
               ? Option.some<MirrorOwner>({
                   memberId: null,
                   name: guestName(participant),

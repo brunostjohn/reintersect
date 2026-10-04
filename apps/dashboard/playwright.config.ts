@@ -124,20 +124,25 @@ export default defineConfig({
       dependencies: ["auth setup"],
     },
     {
+      name: "connect chromium",
+      testDir: "./e2e/connect",
+      use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
+    },
+    {
       name: "chromium",
-      testIgnore: ["**/authenticated/**", "**/public-api/**"],
+      testIgnore: ["**/authenticated/**", "**/public-api/**", "**/connect/**"],
       use: { ...devices["Desktop Chrome"] },
     },
 
     {
       name: "firefox",
-      testIgnore: ["**/authenticated/**", "**/public-api/**"],
+      testIgnore: ["**/authenticated/**", "**/public-api/**", "**/connect/**"],
       use: { ...devices["Desktop Firefox"] },
     },
 
     {
       name: "webkit",
-      testIgnore: ["**/authenticated/**", "**/public-api/**"],
+      testIgnore: ["**/authenticated/**", "**/public-api/**", "**/connect/**"],
       use: { ...devices["Desktop Safari"] },
     },
 

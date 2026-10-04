@@ -43,7 +43,8 @@ const RECORD: ConnectorResourceRecord = {
 const input = (overrides: Partial<ReferenceContextRecordInput>): ReferenceContextRecordInput => ({
   body: Option.none(),
   details: undefined,
-  host: { teamId: HOST_TEAM },
+  host: { connected: false, teamId: HOST_TEAM },
+  nodeTitle: null,
   record: RECORD,
   ...overrides,
 });
@@ -490,5 +491,104 @@ describe("referenceKindOf and kindLabelOf", () => {
     expect(referenceKindOf(fixture("49-granola-note"))).toBe("meeting_notes");
     expect(kindLabelOf("agent_chat")).toBe("agent chat");
     expect(kindLabelOf("call")).toBe("call");
+  });
+});
+
+describe("recordProjectionOf in a connected circle", () => {
+  const connected = { connected: true, teamId: HOST_TEAM };
+
+  it.each([
+    { name: "a GitHub pull request", details: "15-pr-merged", provider: "Github" as const },
+    {
+      name: "a Linear issue",
+      details: "28-linear-issue-overdue-in-cycle",
+      provider: "Linear" as const,
+    },
+    { name: "a Granola note", details: "49-granola-note", provider: "Granola" as const },
+  ])(
+    "reads nothing synced from $name and keeps the message's own title",
+    ({ details, provider }) => {
+      const projection = recordProjectionOf(
+        input({
+          details: fixture(details, { description: "Private synced body." }),
+          host: connected,
+          nodeTitle: "The title the message carries",
+          record: { ...RECORD, provider, title: "A synced title from the workspace" },
+        }),
+      );
+
+      expect(projection).toMatchObject({
+        facts: [],
+        quotable: false,
+        text: null,
+        title: "The title the message carries",
+      });
+      expect(JSON.stringify(projection)).not.toContain("Private synced body.");
+      expect(JSON.stringify(projection)).not.toContain("synced title");
+    },
+  );
+
+  it("falls back to the kind when the message carries no title", () => {
+    const projection = recordProjectionOf(
+      input({ details: fixture("15-pr-merged"), host: connected }),
+    );
+
+    expect(projection).toMatchObject({ kind: "pull_request", title: "Pull request", facts: [] });
+  });
+
+  it("keeps a public web page's body and quote", () => {
+    const projection = recordProjectionOf(
+      input({
+        body: Option.some({ source: "readability", text: "Runes make state explicit." }),
+        details: fixture("48-web-page"),
+        host: connected,
+        record: { ...RECORD, provider: "Web" },
+      }),
+    );
+
+    expect(projection).toMatchObject({
+      kind: "web_page",
+      text: "Runes make state explicit.",
+      quotable: true,
+    });
+  });
+
+  it("drops a shared conversation's generated summary and keeps its facts", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: fixture("43-reintersect-post-settled", { description: "A generated summary." }),
+        host: connected,
+        linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] },
+        record: { ...RECORD, provider: "Reintersect", title: "Link previews plan" },
+      }),
+    );
+
+    expect(projection).toMatchObject({ kind: "conversation", text: null });
+    expect(projection.facts).toEqual([
+      "circle: Product",
+      "author: Mira Chen",
+      "settled: Ship live state lines behind the links flag",
+    ]);
+  });
+
+  it("withholds a conversation the connection does not carry", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: fixture("43-reintersect-post-settled"),
+        host: connected,
+        linked: { teamId: null, sharedWithTeamIds: [] },
+        record: { ...RECORD, provider: "Reintersect", title: "Link previews plan" },
+      }),
+    );
+
+    expect(projection).toEqual({
+      facts: [],
+      kind: "conversation",
+      kindLabel: "conversation",
+      quotable: false,
+      sourceLabel: "Reintersect",
+      text: null,
+      title: "Conversation",
+    });
   });
 });

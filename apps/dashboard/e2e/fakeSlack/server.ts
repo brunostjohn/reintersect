@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createConnectBot } from "./bot";
 import { fakeOpenRouterReply, OPENROUTER_PATH_PREFIX } from "./openRouter";
 import { searchFakeSlackMessages } from "./search";
 import {
@@ -11,7 +12,7 @@ import {
 
 export const FAKE_SLACK_TEAM = { id: "T_FAKE", name: "Fake Slack", domain: "fake-slack" };
 
-const SLACK_IMPORT_USER_SCOPES = [
+const SLACK_IMPORT_REQUIRED_USER_SCOPES = [
   "channels:read",
   "groups:read",
   "users:read",
@@ -91,7 +92,7 @@ const methodResponse = ({ method, params, posts, messages, baseUrl }: MethodResp
       authed_user: {
         id: "U_OWNER",
         access_token: "xoxp-fake",
-        scope: SLACK_IMPORT_USER_SCOPES.join(","),
+        scope: SLACK_IMPORT_REQUIRED_USER_SCOPES.join(","),
         token_type: "user",
       },
       team: { id: FAKE_SLACK_TEAM.id, name: FAKE_SLACK_TEAM.name },
@@ -160,7 +161,13 @@ const emojiImage = (response: ServerResponse) => {
   response.end(FAKE_EMOJI_PNG);
 };
 
-const authorizeRedirect = (url: URL, response: ServerResponse) => {
+interface AuthorizeRedirectOptions {
+  readonly url: URL;
+  readonly response: ServerResponse;
+  readonly code: string;
+}
+
+const authorizeRedirect = ({ url, response, code }: AuthorizeRedirectOptions) => {
   const redirectUri = url.searchParams.get("redirect_uri");
   const state = url.searchParams.get("state");
 
@@ -171,24 +178,90 @@ const authorizeRedirect = (url: URL, response: ServerResponse) => {
 
   const target = new URL(redirectUri);
 
-  target.searchParams.set("code", "fake-code");
+  target.searchParams.set("code", code);
   target.searchParams.set("state", state);
   response.writeHead(302, { location: target.toString() });
   response.end();
 };
 
+interface ConnectInspectionOptions {
+  readonly url: URL;
+  readonly request: IncomingMessage;
+  readonly response: ServerResponse;
+  readonly connectBot: ReturnType<typeof createConnectBot>;
+}
+
+interface ConnectPostOptions {
+  readonly connectBot: ReturnType<typeof createConnectBot>;
+  readonly url: URL;
+  readonly body: string;
+}
+
+const connectPosts: Record<string, (options: ConnectPostOptions) => unknown> = {
+  "/__e2e/connect/events": ({ connectBot, body }) => connectBot.forwardEvent(JSON.parse(body)),
+  "/__e2e/connect/commands": ({ connectBot, url, body }) =>
+    connectBot.forwardCommand(JSON.parse(body), url.origin),
+  "/__e2e/connect/interactions": ({ connectBot, url, body }) =>
+    connectBot.forwardInteraction(JSON.parse(body), url.origin),
+  "/__e2e/connect/responses": ({ connectBot, url, body }) =>
+    connectBot.recordResponse(url.toString(), body),
+};
+
+const serveConnectInspection = ({
+  url,
+  request,
+  response,
+  connectBot,
+}: ConnectInspectionOptions) => {
+  const channel = url.searchParams.get("channel");
+
+  if (url.pathname === "/__e2e/connect/messages") {
+    json(response, 200, connectBot.messages(channel));
+    return true;
+  }
+  if (url.pathname === "/__e2e/connect/reactions") {
+    json(response, 200, connectBot.reactions(channel));
+    return true;
+  }
+  if (url.pathname === "/__e2e/connect/install") {
+    json(response, 200, connectBot.install(channel));
+    return true;
+  }
+  if (url.pathname === "/__e2e/connect/responses" && request.method !== "POST") {
+    json(response, 200, connectBot.responses());
+    return true;
+  }
+  if (request.method !== "POST") return false;
+
+  const handle = connectPosts[url.pathname];
+
+  if (handle === undefined) return false;
+
+  readBody(request)
+    .then((body) => handle({ connectBot, url, body }))
+    .then((answer) => json(response, 200, answer))
+    .catch(() => json(response, 500, { ok: false, error: "fatal_error" }));
+
+  return true;
+};
+
+const bearerToken = (authorization: string | undefined) =>
+  authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
+
 export const startFakeSlack = (port: number) => {
   const posts: FakeSlackPost[] = [];
   const messages = seedFakeSlackMessages(Math.floor(Date.now() / 1000));
+  const connectBot = createConnectBot(FAKE_SLACK_USERS);
 
   const server = createServer((request, response) => {
     const baseUrl = `http://${request.headers.host ?? `127.0.0.1:${port}`}`;
     const url = new URL(request.url ?? "/", baseUrl);
 
     if (url.pathname === "/oauth/v2/authorize") {
-      authorizeRedirect(url, response);
+      authorizeRedirect({ url, response, code: connectBot.authorizeCode(url) ?? "fake-code" });
       return;
     }
+    if (serveConnectInspection({ url, request, response, connectBot })) return;
     if (url.pathname === "/__e2e/posts") {
       json(response, 200, posts);
       return;
@@ -216,11 +289,14 @@ export const startFakeSlack = (port: number) => {
     readBody(request)
       .then((body) => {
         const params = parseParams(body, request.headers["content-type"]);
+        const method = url.pathname.slice(5);
+        const token = params.get("token") ?? bearerToken(request.headers.authorization);
 
         json(
           response,
           200,
-          methodResponse({ method: url.pathname.slice(5), params, posts, messages, baseUrl }),
+          connectBot.respond({ method, params, token }) ??
+            methodResponse({ method, params, posts, messages, baseUrl }),
         );
       })
       .catch(() => json(response, 500, { ok: false, error: "fatal_error" }));

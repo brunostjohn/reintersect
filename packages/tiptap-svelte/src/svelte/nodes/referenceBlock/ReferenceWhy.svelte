@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { ReferenceContextRow } from "@reintersect/zero";
+  import type { ReferenceContextData } from "./types";
   import Brain from "@lucide/svelte/icons/brain";
 
   interface Props {
-    context: ReferenceContextRow | undefined;
+    context: ReferenceContextData | undefined;
     quote?: string;
   }
 

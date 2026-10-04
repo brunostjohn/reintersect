@@ -9,6 +9,7 @@ import {
   dismissSlackImport,
   retrySlackCircleProposal,
 } from "#slackImport/options";
+import { confirmSlackImportPartners } from "#slackImport/partners";
 import { inviteSlackPeople } from "#slackImport/people";
 import { updateSlackImportRetention } from "#slackImport/retention";
 import { retrySlackImport } from "#slackImport/retry";
@@ -34,6 +35,8 @@ export const SlackImportRPCLive = SlackImportRPC.toLayer({
     retrySlackCircleProposal(importId).pipe(logFailure("retryCircleProposal")),
   InviteSlackPeople: (payload, { headers }) =>
     inviteSlackPeople({ ...payload, headers }).pipe(logFailure("invitePeople")),
+  ConfirmSlackImportPartners: (payload) =>
+    confirmSlackImportPartners(payload).pipe(logFailure("confirmPartners")),
   AnnounceSlackImport: (payload) => announceSlackImport(payload).pipe(logFailure("announce")),
   ConfirmSlackImportOptions: (payload) =>
     confirmSlackImportOptions(payload).pipe(logFailure("confirmOptions")),

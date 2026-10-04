@@ -12,7 +12,18 @@ const statuses = await vi.hoisted(async () => {
   return new SvelteMap<string, ConnectorReferenceStatus>();
 });
 
-vi.mock("@reintersect/ui", () => ({ useIsPhone: () => ({ current: false }) }));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({ useIsPhone: () => ({ current: false }) });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
 
 vi.mock("#svelte/nodes/externalReference/useConnectorReference.svelte.ts", () => ({
   useConnectorReference: (attrs: () => ExternalReferenceAttrs) => ({

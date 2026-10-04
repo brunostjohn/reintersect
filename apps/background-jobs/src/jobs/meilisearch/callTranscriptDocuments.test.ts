@@ -93,6 +93,28 @@ describe("buildCallTurnDocuments", () => {
     expect(guestTurn?.speakerName).toBe("Guest");
   });
 
+  it("names a person who joined from a connected workspace with their workspace", () => {
+    const call = {
+      ...CALL_ROW,
+      participants: CALL_ROW.participants.map((participant) =>
+        participant.kind === "guest"
+          ? {
+              ...participant,
+              kind: "external" as const,
+              actor: { externalWorkspaceName: "Rocicorp" },
+            }
+          : participant,
+      ),
+    };
+    const [, externalTurn] = buildCallTurnDocuments({
+      call,
+      segments: CALL_SEGMENTS,
+      title: "Launch plan",
+    });
+
+    expect(externalTurn).toMatchObject({ speakerName: "Sam · Rocicorp", speakerMemberId: null });
+  });
+
   it("falls back to the start time when the timeline origin is missing", () => {
     const [first] = buildCallTurnDocuments({
       call: { ...CALL_ROW, timelineOriginMs: null },

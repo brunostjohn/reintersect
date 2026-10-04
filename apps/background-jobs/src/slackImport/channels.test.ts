@@ -1,9 +1,10 @@
+import type { ManifestChannel } from "@reintersect/slack-export";
 import type { SnapshotChannelRow } from "#slackImport/channels";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect } from "effect";
-import { upsertSnapshotChannels } from "#slackImport/channels";
+import { mergeChannelSharing, upsertSnapshotChannels } from "#slackImport/channels";
 
 const IMPORT_ID = "slack-import-channels";
 
@@ -26,6 +27,13 @@ const channel = (
   createdAt: null,
   ...fields,
 });
+
+const sharedWith = (slackChannelId: string, sharedWithTeamIds: ReadonlyArray<string>) =>
+  ({
+    ...channel({ slackChannelId }),
+    sharedWithTeamIds,
+    looksShared: sharedWithTeamIds.length > 0,
+  }) satisfies ManifestChannel;
 
 const seedImport = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -232,5 +240,96 @@ describe("upsertSnapshotChannels", () => {
 
       executeRaw.mockRestore();
     }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+describe("mergeChannelSharing", () => {
+  const sharing = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.slackImportChannel.findMany({
+      where: { importId: IMPORT_ID },
+      orderBy: { slackChannelId: "asc" },
+      select: { slackChannelId: true, sharedWithTeamIds: true, reconnectAfterImport: true },
+    });
+  });
+
+  it.effect(
+    "turns Connect on the first time a channel is seen shared and keeps a later choice",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedImport;
+        yield* upsertSnapshotChannels({
+          importId: IMPORT_ID,
+          channels: [
+            channel({ slackChannelId: "CSHARED" }),
+            channel({ slackChannelId: "CINTERNAL" }),
+          ],
+        });
+        yield* mergeChannelSharing({
+          importId: IMPORT_ID,
+          channels: [sharedWith("CSHARED", ["TPARTNER"]), sharedWith("CINTERNAL", [])],
+        });
+
+        const first = yield* sharing;
+
+        yield* db.slackImportChannel.updateMany({
+          where: { importId: IMPORT_ID, slackChannelId: "CSHARED" },
+          data: { reconnectAfterImport: false },
+        });
+        yield* mergeChannelSharing({
+          importId: IMPORT_ID,
+          channels: [sharedWith("CSHARED", ["TAGENCY", "TPARTNER"])],
+        });
+
+        expect(first).toEqual([
+          { slackChannelId: "CINTERNAL", sharedWithTeamIds: [], reconnectAfterImport: false },
+          {
+            slackChannelId: "CSHARED",
+            sharedWithTeamIds: ["TPARTNER"],
+            reconnectAfterImport: true,
+          },
+        ]);
+        expect(yield* sharing).toEqual([
+          { slackChannelId: "CINTERNAL", sharedWithTeamIds: [], reconnectAfterImport: false },
+          {
+            slackChannelId: "CSHARED",
+            sharedWithTeamIds: ["TAGENCY", "TPARTNER"],
+            reconnectAfterImport: false,
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "records sharing found after the circles were confirmed without turning Connect on",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedImport;
+        yield* db.slackImport.update({
+          where: { id: IMPORT_ID },
+          data: { circlesConfirmedAt: new Date("2026-09-20T00:00:00.000Z") },
+        });
+        yield* upsertSnapshotChannels({
+          importId: IMPORT_ID,
+          channels: [channel({ slackChannelId: "CSHARED" })],
+        });
+        yield* mergeChannelSharing({
+          importId: IMPORT_ID,
+          channels: [sharedWith("CSHARED", ["TPARTNER"])],
+        });
+
+        expect(yield* sharing).toEqual([
+          {
+            slackChannelId: "CSHARED",
+            sharedWithTeamIds: ["TPARTNER"],
+            reconnectAfterImport: false,
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
   );
 });

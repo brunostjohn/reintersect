@@ -1,0 +1,241 @@
+import { userDisplayName } from "@reintersect/effect/clientUtils";
+import {
+  agentConversationPath,
+  circlePath,
+  conversationPath,
+  formatDecisionPermalinkHash,
+} from "@reintersect/effect/schema";
+import {
+  callReferenceHref,
+  faviconSrc,
+  fromZeroQuery,
+  linkImageUrl,
+  screenStudioMediaUrl,
+  setReferenceDataAdapter,
+} from "@reintersect/tiptap-svelte";
+import { queries } from "@reintersect/zero";
+import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
+import { Array, Option } from "effect";
+import { wrapApollo } from "$lib/utils";
+import { actorData } from "./actorData";
+
+const REFERENCE_QUERY_TTL = "1m";
+const GRANOLA_MEMBER_TTL = "1m";
+
+interface TeamRow {
+  readonly name: string;
+  readonly emoji: string | null;
+  readonly slug: string | null;
+}
+
+interface MemberRow {
+  readonly id: string;
+  readonly user?: {
+    readonly email?: string | null;
+    readonly firstName?: string | null;
+    readonly image?: string | null;
+    readonly lastName?: string | null;
+    readonly name?: string | null;
+  } | null;
+}
+
+const circleData = (team: TeamRow) => ({
+  name: team.name,
+  emoji: team.emoji,
+  href: team.slug ? circlePath({ teamSlug: team.slug }) : undefined,
+});
+
+const memberData = (member: MemberRow) => ({
+  id: member.id,
+  name: userDisplayName(member.user, ""),
+  imageUrl: wrapApollo(member.user?.image),
+});
+
+const participantMemberData = (member: MemberRow) => ({
+  id: member.id,
+  name: member.user ? userDisplayName(member.user, "") : undefined,
+  imageUrl: wrapApollo(member.user?.image),
+});
+
+export const provideZeroReferenceData = () => {
+  const z = useZero();
+
+  setReferenceDataAdapter({
+    get scope() {
+      return z.context?.orgId;
+    },
+    useConnectorResource: (args) =>
+      fromZeroQuery(
+        useZeroQuery(
+          () => {
+            const lookup = args();
+
+            return lookup ? queries.connectorResources.byRef(lookup) : undefined;
+          },
+          { ttl: REFERENCE_QUERY_TTL },
+        ),
+        {
+          transformData: (row) => ({
+            provider: row.provider,
+            externalRef: row.externalRef,
+            url: row.url,
+            title: row.title,
+            description: row.description,
+            state: row.state,
+            authorLogin: row.authorLogin,
+            authorName: row.authorName,
+            authorAvatarUrl: row.authorAvatarUrl,
+            externalCreatedAt: row.externalCreatedAt,
+            externalUpdatedAt: row.externalUpdatedAt,
+            details: row.details,
+            syncedAt: row.syncedAt,
+            goneAt: row.goneAt,
+          }),
+        },
+      ),
+    useReintersectPost: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target ? queries.posts.reference({ postId: target.postId }) : undefined;
+        }),
+        {
+          transformData: (post) => ({
+            id: post.id,
+            teamId: post.teamId,
+            title: post.title,
+            content: post.content,
+            createdAt: post.createdAt,
+            replyCount: post.commentCount,
+            currentDecisionId: post.currentDecisionId,
+            currentDecisionTitle: post.currentDecision?.titleText,
+            href: post.team?.slug
+              ? conversationPath({ postId: post.id, teamSlug: post.team.slug })
+              : undefined,
+            circle: post.team ? circleData(post.team) : undefined,
+            author: post.author ? actorData(post.author) : undefined,
+          }),
+        },
+      ),
+    useReintersectDecision: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target
+            ? queries.decisions.byId({ decisionId: target.decisionId, postId: target.postId })
+            : undefined;
+        }),
+        {
+          transformData: (decision) => ({
+            id: decision.id,
+            postId: decision.postId,
+            titleText: decision.titleText,
+            document: decision.document,
+            createdAt: decision.createdAt,
+            href: decision.post?.team?.slug
+              ? `${conversationPath({ postId: decision.postId, teamSlug: decision.post.team.slug })}${formatDecisionPermalinkHash(decision.id)}`
+              : undefined,
+            post: decision.post
+              ? {
+                  teamId: decision.post.teamId,
+                  title: decision.post.title,
+                  currentDecisionId: decision.post.currentDecisionId,
+                  circle: decision.post.team ? circleData(decision.post.team) : undefined,
+                }
+              : undefined,
+            participants: decision.participants.map((participant) => ({
+              role: participant.role,
+              memberId: participant.memberId,
+              member: participant.member ? participantMemberData(participant.member) : null,
+            })),
+          }),
+        },
+      ),
+    useReintersectConversation: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target ? queries.ai.conversation({ id: target.conversationId }) : undefined;
+        }),
+        {
+          transformData: (conversation) => ({
+            title: conversation.title,
+            ownerName: userDisplayName(conversation.member?.user, ""),
+            messageCount: conversation.messageCount,
+            lastMessageAt: conversation.lastMessageAt,
+            href: agentConversationPath({ conversationId: conversation.id }),
+          }),
+        },
+      ),
+    useReintersectCall: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target ? queries.calls.reference({ callId: target.callId }) : undefined;
+        }),
+        {
+          transformData: (call) => ({
+            id: call.id,
+            postId: call.postId,
+            teamId: call.teamId,
+            status: call.status,
+            title: call.title,
+            postTitle: call.post?.title,
+            startedAt: call.startedAt,
+            scheduledFor: call.scheduledFor,
+            durationSeconds: call.durationSeconds,
+            summary: call.summary,
+            liveHeadline: call.liveHeadline,
+            recapTranscriptVersion: call.summaryTranscriptVersion ?? call.transcriptVersion,
+            href: call.team?.slug
+              ? callReferenceHref({
+                  callId: call.id,
+                  postId: call.postId,
+                  status: call.status,
+                  teamSlug: call.team.slug,
+                  anchor: args()?.anchor,
+                })
+              : undefined,
+            circle: call.team ? circleData(call.team) : undefined,
+          }),
+        },
+      ),
+    useReintersectCallMoment: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target
+            ? queries.callRecap.transcriptSegment({
+                callId: target.callId,
+                teamId: target.teamId,
+                transcriptVersion: target.transcriptVersion,
+                seq: target.seq,
+              })
+            : undefined;
+        }),
+        { transformData: (segment) => ({ startMs: segment.startMs }) },
+      ),
+    useGranolaMembers: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => (args() ? queries.orgs.orgMembers({ search: undefined }) : undefined), {
+          ttl: GRANOLA_MEMBER_TTL,
+        }),
+        {
+          transformData: (members) =>
+            Array.filterMap(members, (member) =>
+              Option.map(Option.fromNullable(member.user?.email), (email) => ({
+                ...memberData(member),
+                email,
+              })),
+            ),
+        },
+      ),
+    imageUrls: { linkImage: linkImageUrl, favicon: faviconSrc },
+    embedMedia: { screenStudio: screenStudioMediaUrl },
+  });
+};

@@ -6,11 +6,11 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import DecisionMentionCard from "./DecisionMentionCard.svelte";
 
-vi.mock("@reintersect/ui", async () => ({
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-  useTimestamp: () => ({ time: "3m" }),
-  FacehashAvatar: (await import("./DecisionContributorAvatarStub.test.svelte")).default,
-}));
+vi.mock("@reintersect/ui/useTimestamp", () => ({ useTimestamp: () => ({ time: "3m" }) }));
+vi.mock(
+  "@reintersect/ui/components/FacehashAvatar",
+  () => import("./DecisionContributorAvatarStub.test.svelte"),
+);
 
 const PARENT_TITLE = "Planning discussion";
 

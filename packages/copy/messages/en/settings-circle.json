@@ -42,6 +42,7 @@
   "settings_circle_integration_lost_access_on": "Reintersect lost access on {failedOn}",
   "settings_circle_integration_in_this_circle": "In this circle",
   "settings_circle_integration_in_circle": "In {emoji} {name}",
+  "settings_circle_integration_in_connected_circle": "In {name}",
   "settings_circle_integration_link_failed": "Couldn't link it to this circle.",
   "settings_circle_integration_unlink_failed": "Couldn't unlink it from this circle.",
   "settings_circle_integration_comment_back_failed": "Couldn't save the comment setting.",

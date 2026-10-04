@@ -1,0 +1,217 @@
+{
+  "name": "@reintersect/connect-svelte",
+  "version": "0.0.1",
+  "description": "Reintersect Connect's read-only viewer and the presentational Connect pieces the dashboard and the share app both render",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#ViewerReactionTint.svelte": {
+      "browser": "./src/ViewerReactionTint.svelte",
+      "default": "./src/ViewerReactionTintStatic.svelte"
+    },
+    "#*": "./src/*"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./components/ViewerShell": {
+      "types": "./src/leaves/ViewerShell.ts",
+      "svelte": "./src/leaves/ViewerShell.ts",
+      "default": "./src/leaves/ViewerShell.ts"
+    },
+    "./components/ViewerIndex": {
+      "types": "./src/leaves/ViewerIndex.ts",
+      "svelte": "./src/leaves/ViewerIndex.ts",
+      "default": "./src/leaves/ViewerIndex.ts"
+    },
+    "./components/ViewerConversation": {
+      "types": "./src/leaves/ViewerConversation.ts",
+      "svelte": "./src/leaves/ViewerConversation.ts",
+      "default": "./src/leaves/ViewerConversation.ts"
+    },
+    "./components/ViewerInvalid": {
+      "types": "./src/leaves/ViewerInvalid.ts",
+      "svelte": "./src/leaves/ViewerInvalid.ts",
+      "default": "./src/leaves/ViewerInvalid.ts"
+    },
+    "./components/ViewerError": {
+      "types": "./src/leaves/ViewerError.ts",
+      "svelte": "./src/leaves/ViewerError.ts",
+      "default": "./src/leaves/ViewerError.ts"
+    },
+    "./components/ViewerStoryFrame": {
+      "types": "./src/leaves/ViewerStoryFrame.ts",
+      "svelte": "./src/leaves/ViewerStoryFrame.ts",
+      "default": "./src/leaves/ViewerStoryFrame.ts"
+    },
+    "./components/AppChip": {
+      "types": "./src/leaves/AppChip.ts",
+      "svelte": "./src/leaves/AppChip.ts",
+      "default": "./src/leaves/AppChip.ts"
+    },
+    "./components/ExternalAuthorSubtitle": {
+      "types": "./src/leaves/ExternalAuthorSubtitle.ts",
+      "svelte": "./src/leaves/ExternalAuthorSubtitle.ts",
+      "default": "./src/leaves/ExternalAuthorSubtitle.ts"
+    },
+    "./components/ExternalPersonAvatar": {
+      "types": "./src/leaves/ExternalPersonAvatar.ts",
+      "svelte": "./src/leaves/ExternalPersonAvatar.ts",
+      "default": "./src/leaves/ExternalPersonAvatar.ts"
+    },
+    "./components/SlackGlyph": {
+      "types": "./src/leaves/SlackGlyph.ts",
+      "svelte": "./src/leaves/SlackGlyph.ts",
+      "default": "./src/leaves/SlackGlyph.ts"
+    },
+    "./components/MobileCircleDescription": {
+      "types": "./src/leaves/MobileCircleDescription.ts",
+      "svelte": "./src/leaves/MobileCircleDescription.ts",
+      "default": "./src/leaves/MobileCircleDescription.ts"
+    },
+    "./components/CircleHeaderIdentity": {
+      "types": "./src/leaves/CircleHeaderIdentity.ts",
+      "svelte": "./src/leaves/CircleHeaderIdentity.ts",
+      "default": "./src/leaves/CircleHeaderIdentity.ts"
+    },
+    "./components/ConnectPeerLogo": {
+      "types": "./src/leaves/ConnectPeerLogo.ts",
+      "svelte": "./src/leaves/ConnectPeerLogo.ts",
+      "default": "./src/leaves/ConnectPeerLogo.ts"
+    },
+    "./components/JoinPage": {
+      "types": "./src/leaves/JoinPage.ts",
+      "svelte": "./src/leaves/JoinPage.ts",
+      "default": "./src/leaves/JoinPage.ts"
+    },
+    "./components/JoinActions": {
+      "types": "./src/leaves/JoinActions.ts",
+      "svelte": "./src/leaves/JoinActions.ts",
+      "default": "./src/leaves/JoinActions.ts"
+    },
+    "./components/JoinInvalid": {
+      "types": "./src/leaves/JoinInvalid.ts",
+      "svelte": "./src/leaves/JoinInvalid.ts",
+      "default": "./src/leaves/JoinInvalid.ts"
+    },
+    "./types": {
+      "types": "./src/types.ts",
+      "svelte": "./src/types.ts",
+      "default": "./src/types.ts"
+    },
+    "./queries": {
+      "types": "./src/viewerQueries.ts",
+      "svelte": "./src/viewerQueries.ts",
+      "default": "./src/viewerQueries.ts"
+    },
+    "./opened": {
+      "types": "./src/viewerOpened.ts",
+      "svelte": "./src/viewerOpened.ts",
+      "default": "./src/viewerOpened.ts"
+    },
+    "./failure": {
+      "types": "./src/viewerFailure.ts",
+      "svelte": "./src/viewerFailure.ts",
+      "default": "./src/viewerFailure.ts"
+    },
+    "./history": {
+      "types": "./src/viewerHistory.ts",
+      "svelte": "./src/viewerHistory.ts",
+      "default": "./src/viewerHistory.ts"
+    },
+    "./content": {
+      "types": "./src/viewerContentStore.svelte.ts",
+      "svelte": "./src/viewerContentStore.svelte.ts",
+      "default": "./src/viewerContentStore.svelte.ts"
+    },
+    "./identity": {
+      "types": "./src/viewerIdentity.ts",
+      "svelte": "./src/viewerIdentity.ts",
+      "default": "./src/viewerIdentity.ts"
+    },
+    "./fixtures": {
+      "types": "./src/viewerStoryFixtures.ts",
+      "svelte": "./src/viewerStoryFixtures.ts",
+      "default": "./src/viewerStoryFixtures.ts"
+    },
+    "./connectIdentity": {
+      "types": "./src/connectIdentity.ts",
+      "svelte": "./src/connectIdentity.ts",
+      "default": "./src/connectIdentity.ts"
+    },
+    "./metaChip": {
+      "types": "./src/metaChip.ts",
+      "svelte": "./src/metaChip.ts",
+      "default": "./src/metaChip.ts"
+    },
+    "./externalAuthor": {
+      "types": "./src/externalAuthor.ts",
+      "svelte": "./src/externalAuthor.ts",
+      "default": "./src/externalAuthor.ts"
+    },
+    "./join": {
+      "types": "./src/join/index.ts",
+      "svelte": "./src/join/index.ts",
+      "default": "./src/join/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist && rm -rf dist/*.test.* dist/*.stories.* dist/*Playground.*",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "test:stories": "vitest run --config vitest.stories.config.ts",
+    "storybook": "storybook dev -p 6009",
+    "build-storybook": "storybook build"
+  },
+  "dependencies": {
+    "@effect/platform": "catalog:effect",
+    "@lucide/svelte": "catalog:",
+    "@reintersect/copy": "workspace:*",
+    "@reintersect/effect": "workspace:*",
+    "@reintersect/facehash": "workspace:*",
+    "@reintersect/recap-svelte": "workspace:*",
+    "@reintersect/tiptap": "workspace:*",
+    "@reintersect/tiptap-svelte": "workspace:*",
+    "@reintersect/ui": "workspace:*",
+    "@reintersect/virtual-svelte": "workspace:*",
+    "@tanstack/svelte-query": "catalog:",
+    "runed": "catalog:"
+  },
+  "peerDependencies": {
+    "@tiptap/core": "catalog:",
+    "effect": "catalog:effect",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/tailwind-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "@storybook/addon-docs": "catalog:react-native",
+    "@storybook/addon-svelte-csf": "catalog:",
+    "@storybook/sveltekit": "catalog:",
+    "@sveltejs/adapter-static": "catalog:",
+    "@sveltejs/kit": "catalog:",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
+    "@tiptap/core": "catalog:",
+    "@types/node": "^20.19.43",
+    "autoprefixer": "catalog:",
+    "effect": "catalog:effect",
+    "jsdom": "catalog:",
+    "storybook": "catalog:",
+    "storybook-dark-mode": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

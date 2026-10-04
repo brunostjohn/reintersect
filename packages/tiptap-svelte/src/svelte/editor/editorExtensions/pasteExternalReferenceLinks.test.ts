@@ -11,14 +11,40 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
 import { PasteMarkdown } from "./pasteMarkdown";
 
-vi.mock("@reintersect/ui", () => ({
-  COMPACT_MENU_CONTENT_CLASS: "compact-menu",
-  buttonVariants: () => "button",
-  cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
-  syncShimmerPhase: () => undefined,
-  useIsPhone: () => ({ current: false }),
-  useTimestamp: () => ({ time: "2h ago" }),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+    buttonVariants: () => "button",
+    cn: (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" "),
+    syncShimmerPhase: () => undefined,
+    useIsPhone: () => ({ current: false }),
+    useTimestamp: () => ({ time: "2h ago" }),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
 
 const editors: Editor[] = [];
 const url = "https://linear.app/acme/issue/REI-123";

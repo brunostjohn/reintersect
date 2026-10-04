@@ -21,6 +21,46 @@
       "types": "./src/svelte/nodes/customEmoji/adapter.ts",
       "svelte": "./src/svelte/nodes/customEmoji/adapter.ts",
       "default": "./src/svelte/nodes/customEmoji/adapter.ts"
+    },
+    "./adapters": {
+      "types": "./src/svelte/leaves/adapters.ts",
+      "svelte": "./src/svelte/leaves/adapters.ts",
+      "default": "./src/svelte/leaves/adapters.ts"
+    },
+    "./anchorHighlights": {
+      "types": "./src/svelte/staticRenderer/anchorHighlights.ts",
+      "svelte": "./src/svelte/staticRenderer/anchorHighlights.ts",
+      "default": "./src/svelte/staticRenderer/anchorHighlights.ts"
+    },
+    "./components/DecisionMentionCard": {
+      "types": "./src/svelte/leaves/DecisionMentionCard.ts",
+      "svelte": "./src/svelte/leaves/DecisionMentionCard.ts",
+      "default": "./src/svelte/leaves/DecisionMentionCard.ts"
+    },
+    "./components/MaybeStaticContent": {
+      "types": "./src/svelte/leaves/MaybeStaticContent.ts",
+      "svelte": "./src/svelte/leaves/MaybeStaticContent.ts",
+      "default": "./src/svelte/leaves/MaybeStaticContent.ts"
+    },
+    "./readOnlyConfigs": {
+      "types": "./src/svelte/editor/presets/readOnlyConfigs.ts",
+      "svelte": "./src/svelte/editor/presets/readOnlyConfigs.ts",
+      "default": "./src/svelte/editor/presets/readOnlyConfigs.ts"
+    },
+    "./imageColumns": {
+      "types": "./src/svelte/nodes/image/surfaceImageColumns.ts",
+      "svelte": "./src/svelte/nodes/image/surfaceImageColumns.ts",
+      "default": "./src/svelte/nodes/image/surfaceImageColumns.ts"
+    },
+    "./textReactionMarkers": {
+      "types": "./src/svelte/leaves/textReactionMarkers.ts",
+      "svelte": "./src/svelte/leaves/textReactionMarkers.ts",
+      "default": "./src/svelte/leaves/textReactionMarkers.ts"
+    },
+    "./components/TextReactionMarker": {
+      "types": "./src/svelte/leaves/TextReactionMarker.ts",
+      "svelte": "./src/svelte/leaves/TextReactionMarker.ts",
+      "default": "./src/svelte/leaves/TextReactionMarker.ts"
     }
   },
   "scripts": {
@@ -77,6 +117,7 @@
     "esm-env": "catalog:",
     "fuse.js": "catalog:",
     "hast-util-to-html": "^9.0.1",
+    "is-emoji-supported": "^0.0.5",
     "marked": "catalog:",
     "remove-markdown": "catalog:",
     "runed": "catalog:",

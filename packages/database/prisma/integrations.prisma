@@ -344,6 +344,7 @@ model ReferenceContext {
   quote          String?
   model          String?
   promptVersion  String?
+  crossable      Boolean                      @default(false)
   recordRevision String?
   attempts       Int                          @default(0)
   generatedAt    DateTime?

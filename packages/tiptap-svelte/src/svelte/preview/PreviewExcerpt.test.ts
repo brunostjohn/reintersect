@@ -4,9 +4,20 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PreviewExcerpt from "./PreviewExcerpt.svelte";
 
-vi.mock("@reintersect/ui", () => ({
-  cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" "),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" "),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
 
 class ResizeObserverStub {
   observe() {}

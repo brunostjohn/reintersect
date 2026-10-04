@@ -1,6 +1,7 @@
 import type { Call, CallEndReason, CallStatus } from "@reintersect/database/generatedClient";
+import type { CallActor } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Option, pipe } from "effect";
 import { AnalyticsService } from "#services/analytics/index";
 import { writeCallEvent } from "./activity";
 import { loadMemberSubject } from "./analytics";
@@ -15,13 +16,30 @@ export interface MarkCallEndedOptions {
   readonly callId: string;
   readonly reason: CallEndReason;
   readonly endedById: string | null;
+  readonly endedByActorId?: string;
   readonly nowMs: number;
 }
+
+const endingActor = ({
+  endedById,
+  endedByActorId,
+}: Pick<MarkCallEndedOptions, "endedById" | "endedByActorId">) =>
+  pipe(
+    Option.fromNullable(endedById),
+    Option.map((memberId): CallActor => ({ kind: "member", memberId })),
+    Option.orElse(() =>
+      Option.map(
+        Option.fromNullable(endedByActorId),
+        (actorId): CallActor => ({ kind: "external", actorId }),
+      ),
+    ),
+  );
 
 export const markCallEnded = Effect.fn("calls.markCallEnded")(function* ({
   callId,
   reason,
   endedById,
+  endedByActorId,
   nowMs,
 }: MarkCallEndedOptions) {
   const db = yield* PrismaService;
@@ -78,14 +96,14 @@ export const markCallEnded = Effect.fn("calls.markCallEnded")(function* ({
           callId,
           postId: locked.postId,
           teamId: locked.teamId,
-          actorMemberId: endedById,
+          actor: endingActor({ endedById, endedByActorId }),
           atMs: nowMs,
         }),
         () => started,
       );
 
       const joined = yield* db.callParticipant.findMany({
-        where: { callId, joinCount: { gt: 0 }, kind: { in: ["member", "guest"] } },
+        where: { callId, joinCount: { gt: 0 }, kind: { in: ["member", "guest", "external"] } },
         select: { kind: true },
       });
       const call: Call = { ...locked, ...data };

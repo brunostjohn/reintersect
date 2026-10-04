@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
   import MonitorPlay from "@lucide/svelte/icons/monitor-play";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { EMBED_PROVIDER_MARKS, EMBED_PROVIDER_TINTS } from "./providers";
 
   interface Props {

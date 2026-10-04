@@ -45,6 +45,7 @@ export interface CallSessionOptions {
   readonly participantKind: CallViewerKind;
   readonly profiles: () => ReadonlyMap<string, CallProfile>;
   readonly timelineOriginMs?: () => number | null;
+  readonly memberWorkspace?: () => string | null;
 }
 
 export interface CallSessionConnectOptions {
@@ -192,6 +193,7 @@ export class CallSession {
         api,
         selfKind: this.#options.participantKind,
         timelineOriginMs: this.#options.timelineOriginMs,
+        memberWorkspace: this.#options.memberWorkspace,
         onEvent: (event) => this.#track(event),
       });
 

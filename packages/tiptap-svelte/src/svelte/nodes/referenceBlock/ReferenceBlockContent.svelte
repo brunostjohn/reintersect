@@ -2,23 +2,21 @@
   import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
   import type { ReferenceExcerpt } from "#svelte/nodes/externalReference/providers/types.ts";
   import type { ConnectorReference } from "#svelte/nodes/externalReference/useConnectorReference.svelte.ts";
-  import type { ReferenceBlockAction } from "./types";
+  import type { EmbedMenu } from "#svelte/nodes/referenceBlock/embed/types.ts";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
-  import ReferenceBlockMenu from "./ReferenceBlockMenu.svelte";
   import ReferenceBlockSourceLine from "./ReferenceBlockSourceLine.svelte";
   import ReferenceBlockTitle from "./ReferenceBlockTitle.svelte";
 
   interface Props {
     reference: ConnectorReference;
     details: ExternalReferenceDetails;
-    editable: boolean;
     excerpt: ReferenceExcerpt | undefined;
     now: number;
     stateText?: string;
-    onAction?: (action: ReferenceBlockAction) => void;
+    menu?: EmbedMenu;
   }
 
-  const { reference, details, editable, excerpt, now, stateText, onAction }: Props = $props();
+  const { reference, details, excerpt, now, stateText, menu }: Props = $props();
 
   const registered = $derived(referenceProviders[details.provider]);
   const Block = $derived(registered.Block ?? undefined);
@@ -38,9 +36,7 @@
     {/if}
     <ReferenceBlockSourceLine {reference} {stateText} />
   </div>
-  {#if editable}
-    <ReferenceBlockMenu {reference} {onAction} />
-  {/if}
+  {@render menu?.(undefined)}
 </div>
 
 <div class="mt-2.5 min-w-0 empty:hidden" data-reference-block-body>

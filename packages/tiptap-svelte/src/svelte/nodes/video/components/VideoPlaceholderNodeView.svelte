@@ -19,7 +19,8 @@
     VIDEO_MAX_HEIGHT,
     VIDEO_MAX_WIDTH,
   } from "@reintersect/tiptap/isomorphic";
-  import { Button, Shimmer } from "@reintersect/ui";
+  import Button from "@reintersect/ui/components/Button";
+  import Shimmer from "@reintersect/ui/components/Shimmer";
   import { getContext, onMount, untrack } from "svelte";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import {

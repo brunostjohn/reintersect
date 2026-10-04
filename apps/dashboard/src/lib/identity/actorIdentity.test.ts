@@ -1,6 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { describe, expect, it, vi } from "vitest";
-import { actorIdentity, appAvatarUrl, isOwnedBy } from "./actorIdentity";
+import { actorAvatarUrl, actorIdentity, isOwnedBy } from "./actorIdentity";
 
 vi.mock("$lib/utils", () => ({
   wrapApollo: (key?: string | null) => (key ? `https://apollo.test/${key}` : undefined),
@@ -250,7 +250,7 @@ describe("isOwnedBy", () => {
   });
 });
 
-describe("appAvatarUrl", () => {
+describe("actorAvatarUrl", () => {
   const toolkitLogoUrl = (slug: string) => `https://api.test/toolkit-logo/${slug}`;
 
   it.each([
@@ -265,8 +265,9 @@ describe("appAvatarUrl", () => {
       url: "https://api.test/toolkit-logo/github",
     },
     { label: "glyph", avatar: { kind: "glyph" as const }, url: undefined },
+    { label: "external initials", avatar: { kind: "initials" as const }, url: undefined },
   ])("maps the $label", ({ avatar, url }) => {
-    expect(appAvatarUrl(avatar, toolkitLogoUrl)).toBe(url);
+    expect(actorAvatarUrl(avatar, toolkitLogoUrl)).toBe(url);
   });
 });
 
@@ -293,5 +294,72 @@ describe("actorIdentity for imported people", () => {
       avatar: { kind: "image", url: "https://cdn.example.test/ada.png" },
       href: undefined,
     });
+  });
+});
+
+describe("actorIdentity for external people", () => {
+  it("names the Slack workspace in the subtitle and keeps the Slack picture", () => {
+    const identity = actorIdentity(
+      {
+        id: "actor-external",
+        kind: "external",
+        displayName: "Aaron Boodman",
+        avatarUrl: "https://avatars.slack-edge.test/aaron.png",
+        externalWorkspaceName: "Rocicorp",
+        sourcePeer: { kind: "slack", displayName: "Rocicorp HQ", avatarUrl: null },
+      },
+      { fallbackId: "actor-external", teamSlug: "eng" },
+    );
+
+    expect(identity).toStrictEqual({
+      kind: "external",
+      id: "actor-external",
+      name: "Aaron Boodman",
+      subtitle: "Rocicorp · Slack",
+      avatarId: "actor-external",
+      avatar: { kind: "image", url: "https://avatars.slack-edge.test/aaron.png" },
+      workspaceName: "Rocicorp",
+      peerKind: "slack",
+      href: undefined,
+    });
+  });
+
+  it("uses the peer workspace name and initials for a Reintersect peer without a picture", () => {
+    const identity = actorIdentity(
+      {
+        id: "actor-external",
+        kind: "external",
+        displayName: "Wile Coyote",
+        sourcePeer: { kind: "reintersect", displayName: "Acme", avatarUrl: null },
+      },
+      { fallbackId: "actor-external" },
+    );
+
+    expect(identity).toMatchObject({
+      kind: "external",
+      subtitle: "Acme",
+      avatar: { kind: "initials" },
+      workspaceName: "Acme",
+      peerKind: "reintersect",
+    });
+  });
+
+  it("resolves without an origin while the peer has not synced", () => {
+    const identity = actorIdentity(
+      { id: "actor-external", kind: "external", displayName: "Aaron", sourcePeer: null },
+      { fallbackId: "fallback-1" },
+    );
+
+    expect(identity).toMatchObject({
+      kind: "external",
+      id: "actor-external",
+      subtitle: null,
+      workspaceName: null,
+      peerKind: null,
+    });
+  });
+
+  it("is never owned by the viewer", () => {
+    expect(isOwnedBy("actor-external", "member-1")).toBe(false);
   });
 });

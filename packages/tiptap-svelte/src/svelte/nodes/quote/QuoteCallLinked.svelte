@@ -1,20 +1,18 @@
 <script lang="ts">
   import type { QuoteCallSource } from "@reintersect/tiptap/isomorphic";
+  import type { CitationDataAdapter } from "#svelte/marks/provenance/types.ts";
   import type { QuoteChromeProps } from "./types";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
-  import { callQuoteRecapHref } from "./callQuoteLink";
+  import { untrack } from "svelte";
   import QuoteCallFrame from "./QuoteCallFrame.svelte";
 
   interface Props extends QuoteChromeProps {
     source: QuoteCallSource;
+    useCallQuoteSource: NonNullable<CitationDataAdapter["useCallQuoteSource"]>;
   }
 
-  const { source, ...chrome }: Props = $props();
+  const { source, useCallQuoteSource, ...chrome }: Props = $props();
 
-  const call = useZeroQuery(() => queries.calls.reference({ callId: source.id }));
-
-  const href = $derived(callQuoteRecapHref(call.current, source));
+  const call = untrack(() => useCallQuoteSource)(() => source);
 </script>
 
-<QuoteCallFrame {source} {href} {...chrome} />
+<QuoteCallFrame {source} href={call.current?.href} {...chrome} />

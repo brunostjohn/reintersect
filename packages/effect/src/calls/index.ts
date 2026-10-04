@@ -4,6 +4,7 @@ export * from "./analytics";
 export * from "./chat";
 export * from "./chatCustomEmoji";
 export * from "./chatReactions";
+export * from "./connected";
 export * from "./constants";
 export * from "./doIt";
 export * from "./ending";

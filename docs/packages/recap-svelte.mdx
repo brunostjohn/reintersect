@@ -331,8 +331,10 @@ lines the wordmark up with the 46rem reading column; the RSVP and error pages ke
   `<time datetime>` empty until that frame (`provideRecapHydrated`), and rows created after that
   show the time at once. Hosts without the context, like the dashboard, always show it.
 - Never nest a block element inside a `<p>`: the browser's parser closes the paragraph and the DOM
-  no longer matches the server markup. The owner avatar line of a next step is a `<div>` because
-  `FacehashAvatar`'s root is a `<div>`, and annotations render in the text column, never in a `<p>`.
+  no longer matches the server markup. A next step's meta line (`RecapMeta`, which leads with the
+  owner avatar) is a `<div>`, and annotations render in the text column, never in a `<p>`.
+  `FacehashAvatar` renders phrasing markup only, a `<span>` root included (see
+  [UI package](/packages/ui#component-groups)), so an avatar on its own never breaks a paragraph.
 - `<img src>` is not repaired on hydration, so pass the same `RecapImages` to the server render and
   the client.
 

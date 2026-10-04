@@ -2,8 +2,8 @@
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
   import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
-  import { getAllContexts } from "svelte";
   import { tiptapContentClass } from "#svelte/tiptapContentClass.ts";
+  import { emojiFallbacks } from "./emojiFallbacks";
   import { useStaticDocument } from "./useStaticDocument.svelte";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
@@ -16,13 +16,11 @@
 
   let { content, type, config, memoKey, class: className, ...rest }: Props = $props();
 
-  const contexts = getAllContexts();
   const readOnlyConfig = $derived({ editable: false, ...config });
 
   const staticDocument = useStaticDocument(() => ({
     content,
     type,
-    contexts,
     config: readOnlyConfig,
     memoKey,
   }));
@@ -32,6 +30,6 @@
   );
 </script>
 
-<div {...rest} class={contentClass}>
+<div {...rest} class={contentClass} {@attach emojiFallbacks}>
   {@html staticDocument.html}
 </div>

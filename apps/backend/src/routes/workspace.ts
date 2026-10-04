@@ -1,9 +1,10 @@
-import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
+import { HttpApiBuilder, HttpServerRequest, KeyValueStore } from "@effect/platform";
 import { invalidateWorkspacePublicPages } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Api } from "#api";
+import { joinConvertedWorkspace } from "#connect/conversion";
 import { DbError, InviteError } from "#errors/index";
 import { previousOrganizationLogo, scheduleImageTransform } from "#imageTransforms";
 import { scheduleUserMembersSync } from "#meilisearchSync";
@@ -29,6 +30,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const analytics = yield* AnalyticsService;
           const { user } = yield* CurrentSessionAndUser;
           const db = yield* PrismaService;
+          const request = yield* HttpServerRequest.HttpServerRequest;
 
           const slug = yield* genOrgSlug(name).pipe(
             Effect.withSpan("utils.genOrgSlug"),
@@ -74,6 +76,21 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             Effect.tap((url) => scheduleImageTransform({ _tag: "org", id: org.id }, url)),
             Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
             Effect.mapError(() => new DbError({ message: "Failed to update organization logo" })),
+          );
+
+          yield* joinConvertedWorkspace({
+            cookieHeader: request.headers.cookie,
+            workspace: {
+              organizationId: org.id,
+              organizationName: org.name,
+              user: { id: user.id, email: user.email },
+            },
+          }).pipe(
+            Effect.catchAllDefect((defect) =>
+              Effect.logError("Failed to join the new workspace to its connect invite", {
+                cause: defect,
+              }),
+            ),
           );
 
           return org;

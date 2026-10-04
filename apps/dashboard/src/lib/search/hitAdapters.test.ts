@@ -137,6 +137,31 @@ describe("hitsToResults per index", () => {
     ).toMatchObject({ author: { kind: "app", name: "Alerts", avatarUrl: null } });
   });
 
+  it("carries an external author's workspace name from a post hit", () => {
+    const { author: _, ...externalPostHit } = postHit;
+
+    expect(
+      adapt(
+        {
+          ...externalPostHit,
+          authorKind: "external",
+          authorName: "Aaron Boodman",
+          authorAvatarUrl: "https://avatars.slack-edge.com/aaron.png",
+          authorWorkspaceName: " Rocicorp ",
+        },
+        "posts",
+      ),
+    ).toMatchObject({
+      author: {
+        kind: "external",
+        name: "Aaron Boodman",
+        avatarUrl: "https://avatars.slack-edge.com/aaron.png",
+        workspaceName: "Rocicorp",
+        peerKind: null,
+      },
+    });
+  });
+
   it("reads a post hit without an author kind as a member", () => {
     const { author: _, ...namedPostHit } = postHit;
 

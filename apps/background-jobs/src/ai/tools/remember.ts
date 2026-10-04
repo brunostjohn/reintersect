@@ -28,6 +28,7 @@ import {
   MemoryScopeArgument,
   memoryPolicyFailure,
   requireConfidentialityRule,
+  requireMemoryWritable,
   requireNoSensitiveValues,
   requireNoSentinel,
   resolveAboutMember,
@@ -229,6 +230,7 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   const { conversationId, memory } = yield* AgentConversationContext;
   const audience = yield* ToolAudience;
 
+  yield* requireMemoryWritable(memory);
   yield* requireNoSentinel(text);
   yield* requireNoSensitiveValues(text, memory.sensitiveValues);
 

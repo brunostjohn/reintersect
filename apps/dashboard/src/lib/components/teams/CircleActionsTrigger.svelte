@@ -4,6 +4,8 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
+  import ConnectDialog from "$lib/components/connect/ConnectDialog.svelte";
+  import { useConnectRequest } from "$lib/components/connect/connectRequest.svelte";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
 
@@ -19,10 +21,16 @@
 
   const { circleMute, notificationMode, slug, teamId, isOwner }: Props = $props();
 
+  const connectRequest = useConnectRequest();
+
   let leaveDialogOpen = $state(false);
 </script>
 
 <LeaveCircleDialog {teamId} {isOwner} bind:open={leaveDialogOpen} />
+
+{#if connectRequest.dialogProps}
+  <ConnectDialog {...connectRequest.dialogProps} {teamId} />
+{/if}
 
 <DropdownContextMenu.Root exclusive>
   <DropdownContextMenu.Area>
@@ -57,6 +65,7 @@
       {notificationMode}
       showBookmarkActions
       onLeaveRequest={() => (leaveDialogOpen = true)}
+      onConnectRequest={connectRequest.request}
     />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

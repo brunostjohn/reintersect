@@ -33,3 +33,23 @@ export const shortcodeToUnicode = (shortcode: string, skinTone?: number) => {
     Option.map((skin) => skin.native),
   );
 };
+
+const VARIATION_SELECTOR = /\uFE0F/g;
+
+const withoutVariationSelector = (emoji: string) => emoji.replace(VARIATION_SELECTOR, "");
+
+const skinShortcode = (id: string, skinIndex: number) =>
+  skinIndex === 0 ? id : `${id}::skin-tone-${skinIndex + 1}`;
+
+const SHORTCODES = HashMap.fromIterable(
+  Array.flatMap(Object.entries(EMOJI_DATA.emojis), ([id, emoji]) =>
+    Array.map(
+      emoji.skins,
+      (skin, skinIndex) =>
+        [withoutVariationSelector(skin.native), skinShortcode(id, skinIndex)] as const,
+    ),
+  ),
+);
+
+export const unicodeToShortcode = (emoji: string) =>
+  HashMap.get(SHORTCODES, withoutVariationSelector(emoji));

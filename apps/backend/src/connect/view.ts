@@ -1,0 +1,90 @@
+import type { ConnectViewTarget } from "./viewContext";
+import { PrismaService } from "@reintersect/database";
+import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
+import { Effect, HashMap, Option, Order } from "effect";
+import { DbError } from "#errors/index";
+import { loadViewPostCallIds } from "./viewCallRefs";
+import { loadViewContext } from "./viewContext";
+import { loadViewDocumentScope } from "./viewDocument";
+import { loadViewParticipants } from "./viewPeople";
+import { loadViewResources, viewFileIds } from "./viewResources";
+import { toViewConversationBase, viewPostSelect } from "./viewSummary";
+import { conversationNotFound, visiblePostsWhere, visibleRepliesWhere } from "./viewVisibility";
+
+const dbFailure = (message: string) => () => new DbError({ message });
+
+export interface LoadViewConversationOptions extends ConnectViewTarget {
+  readonly postId: string;
+}
+
+export const loadViewConversation = Effect.fn("connect.view.conversation")(function* ({
+  postId,
+  ...target
+}: LoadViewConversationOptions) {
+  const db = yield* PrismaService;
+
+  const context = yield* loadViewContext(target);
+  const { visibility } = context;
+
+  const post = yield* db.teamMessageBoardPost
+    .findFirst({
+      where: { id: postId, ...visiblePostsWhere(visibility) },
+      select: { ...viewPostSelect(visibility.until), content: true },
+    })
+    .pipe(
+      Effect.mapError(dbFailure("Failed to load the shared conversation")),
+      Effect.andThen(Option.fromNullable),
+      Effect.catchTag("NoSuchElementException", () => Effect.fail(conversationNotFound())),
+    );
+  const [replies, participants, callIds] = yield* Effect.all(
+    [
+      db.teamMessageBoardPostComment
+        .aggregate({
+          where: visibleRepliesWhere({ visibility, postId }),
+          _count: { _all: true },
+          _max: { createdAt: true },
+        })
+        .pipe(Effect.mapError(dbFailure("Failed to count the shared replies"))),
+      loadViewParticipants({ postIds: [postId], context }),
+      loadViewPostCallIds({ visibility, postId }),
+    ],
+    { concurrency: 3 },
+  );
+
+  const scope = yield* loadViewDocumentScope({
+    context,
+    documents: [post.content],
+  });
+  const content = sanitizeViewerDocument(scope, post.content);
+
+  const resources = yield* loadViewResources({
+    context,
+    items: [
+      {
+        id: post.id,
+        content,
+        title: post.title,
+        reactions: post.reactions,
+        replica: post.connectReplica,
+      },
+    ],
+    decisionIds: Option.toArray(Option.fromNullable(post.currentDecision?.id)),
+    callIds,
+  });
+
+  const base = yield* toViewConversationBase({
+    post,
+    context,
+    lastActivityAt: Order.max(Order.Date)(post.createdAt, replies._max.createdAt ?? post.createdAt),
+    replyCount: replies._count._all,
+  });
+
+  return {
+    ...base,
+    content,
+    fileIds: viewFileIds({ content, files: resources.files }),
+    callIds,
+    participants: Option.getOrElse(HashMap.get(participants, postId), () => []),
+    resources,
+  };
+});

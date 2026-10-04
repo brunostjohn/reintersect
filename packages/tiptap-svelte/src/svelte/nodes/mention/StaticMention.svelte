@@ -1,9 +1,10 @@
 <script lang="ts">
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import { m } from "@reintersect/copy/messages";
-  import { BlobatarAvatar, cn, ReintersectMark } from "@reintersect/ui";
-  import { useZero, ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { hasContext } from "svelte";
+  import BlobatarAvatar from "@reintersect/ui/components/BlobatarAvatar";
+  import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
+  import { cn } from "@reintersect/ui/utils";
+  import { useMentionDataAdapter } from "./dataAdapter";
   import { normalizeMentionType } from "./mentionType";
   import PostMentionChip from "./PostMentionChip.svelte";
 
@@ -18,11 +19,13 @@
 
   const { id, text, itemType, emoji, contextLabel, class: className }: Props = $props();
 
-  const z = hasContext(ZERO_CONTEXT_KEY) ? useZero() : undefined;
+  const data = useMentionDataAdapter();
   const type = $derived(normalizeMentionType(itemType));
   const label = $derived(text ?? id ?? "");
   const glyph = $derived(emoji ?? "#");
-  const isSelf = $derived(type === "person" && id === z?.context?.memberId);
+  const isSelf = $derived(
+    type === "person" && data?.selfMemberId !== undefined && id === data.selfMemberId,
+  );
   const accessibleLabel = $derived.by(() => {
     if (type === "agentConversation") return m.mentions_static_agent_conversation_label({ label });
     if (type !== "post") return;

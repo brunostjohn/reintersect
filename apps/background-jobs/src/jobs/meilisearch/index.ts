@@ -15,6 +15,7 @@ export * from "./reindexPostsInMeilisearch";
 export * from "./reindexSlackMessagesInMeilisearch";
 export * from "./syncAgentConversationMessagesToMeilisearch";
 export * from "./syncAssetToMeilisearch";
+export * from "./syncCallMirrorToMeilisearch";
 export * from "./syncCallTranscriptToMeilisearch";
 export * from "./syncCircleToMeilisearch";
 export * from "./syncCommentToMeilisearch";

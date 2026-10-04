@@ -34,6 +34,8 @@
     STORY_DECISION,
     STORY_EMPTY_ASK,
     STORY_EXCERPT_FILE,
+    STORY_EXTERNAL_POST,
+    STORY_EXTERNAL_REPLY,
     STORY_IMAGE_FILE,
     STORY_LINK,
     STORY_MEANING_CALL_TURN,
@@ -103,6 +105,18 @@
 <Story asChild name="Agent reply">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_AGENT_REPLY} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="External conversation from Slack">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_EXTERNAL_POST} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="External reply from a connected workspace">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_EXTERNAL_REPLY} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

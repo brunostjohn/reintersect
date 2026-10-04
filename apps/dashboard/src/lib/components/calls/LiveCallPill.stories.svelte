@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { CALL_FIXTURE_NOW, callFixture } from "$lib/components/calls/block/callFixtures";
+  import { callMirrorFixture } from "$lib/components/calls/block/mirrorFixtures";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import LiveCallPillPlayground from "./LiveCallPillPlayground.svelte";
 
@@ -53,6 +54,38 @@
           scheduledFor: CALL_FIXTURE_NOW + 24 * HOUR,
         }),
       ]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Live call hosted by a connected workspace" asChild>
+  <AvatarDataStoryProvider>
+    <LiveCallPillPlayground mirrors={[callMirrorFixture({ presentCount: 2 })]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Hosted call with nobody left in it" asChild>
+  <AvatarDataStoryProvider>
+    <LiveCallPillPlayground mirrors={[callMirrorFixture({ presentCount: 0 })]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Loading renders nothing" asChild>
+  <AvatarDataStoryProvider>
+    <LiveCallPillPlayground
+      calls={[callFixture({ presentCount: 3 })]}
+      mirrors={[callMirrorFixture({ presentCount: 2 })]}
+      state="loading"
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Error renders nothing" asChild>
+  <AvatarDataStoryProvider>
+    <LiveCallPillPlayground
+      calls={[callFixture({ presentCount: 3 })]}
+      mirrors={[callMirrorFixture({ presentCount: 2 })]}
+      state="error"
     />
   </AvatarDataStoryProvider>
 </Story>

@@ -18,10 +18,7 @@ describe("mention adapter context", () => {
   });
 
   it("returns the configured host adapter", () => {
-    const adapter = {
-      search: vi.fn(async () => []),
-      imageResolver: vi.fn((image?: string | null) => image ?? undefined),
-    };
+    const adapter = { search: vi.fn(async () => []) };
 
     setMentionAdapter(adapter);
 

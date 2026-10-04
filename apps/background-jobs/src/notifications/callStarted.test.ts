@@ -15,7 +15,8 @@ import {
 
 const notification = CallStartedNotification as unknown as RunnableCallNotification<{
   callId: string;
-  startedByMemberId: string;
+  startedByMemberId?: string;
+  startedByActorId?: string;
   excludedMemberIds: string[];
   invitedMemberIds?: string[];
 }>;
@@ -98,6 +99,44 @@ describe("CallStartedNotification", () => {
             readKeys: [NotificationKeys.post(CALL_POST_ID), NotificationKeys.call(CALL_ID)],
             redirectUrl: expect.stringContaining(`?call=${CALL_ID}`),
             data: expect.objectContaining({ workflow: "call-started", callId: CALL_ID }),
+          }),
+        ],
+      });
+    }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
+  });
+
+  it.effect("names a person from a connected workspace by name and workspace", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const memberLookup = vi.fn(() => Effect.succeed(null));
+    const prisma = {
+      teamMember: { findMany: () => Effect.succeed([{ memberId: "member-2" }]) },
+      call: { findUnique: () => Effect.succeed(callRecord()) },
+      member: { findUnique: memberLookup },
+      actor: {
+        findUnique: () =>
+          Effect.succeed({ displayName: "Dana Reyes", externalWorkspaceName: "Rocicorp" }),
+      },
+      notification: { createManyAndReturn },
+    };
+
+    return Effect.gen(function* () {
+      const members = yield* notification.membersToNotify(
+        { callId: CALL_ID, startedByActorId: "actor-dana", excludedMemberIds: [] },
+        {},
+      );
+
+      yield* notification.run(
+        { callId: CALL_ID, startedByActorId: "actor-dana", excludedMemberIds: [] },
+        {},
+      );
+
+      expect(members).toStrictEqual(["member-2"]);
+      expect(memberLookup).not.toHaveBeenCalled();
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            memberId: "member-2",
+            subject: "Dana Reyes · Rocicorp started a call in 🚀Product.",
           }),
         ],
       });

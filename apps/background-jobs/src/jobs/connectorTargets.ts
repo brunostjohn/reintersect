@@ -6,7 +6,8 @@ import {
   GRANOLA_WORKSPACE_FOLDER_ID,
   integrationProviderOfTarget,
 } from "@reintersect/effect/schema";
-import { Array, Effect, Match, Option } from "effect";
+import { Array, Effect, HashSet, Match, Option } from "effect";
+import { connectedCircleIds } from "#services/connectedCircles";
 
 interface ConnectorMemoryTargets {
   readonly targets: Array.NonEmptyReadonlyArray<ConnectorMemoryTarget>;
@@ -35,10 +36,11 @@ const connectorLinks = Effect.fn("memory.connectorTargets.links")(function* ({
 
   const where = { organizationId, provider: integrationProviderOfTarget(provider) };
   const circleLinks = yield* db.workspaceIntegrationCircleLink.findMany({
-    where: { ...where, externalId: { in: [...circleExternalIds] } },
+    where: { ...where, externalId: { in: [...circleExternalIds] }, team: { external: false } },
     select: { teamId: true, team: { select: { name: true } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
+  const connected = yield* connectedCircleIds(Array.map(circleLinks, ({ teamId }) => teamId));
   const workspaceLink = yield* db.workspaceIntegrationWorkspaceLink
     .findFirst({
       where: { ...where, externalId: { in: [...workspaceExternalIds] } },
@@ -47,9 +49,14 @@ const connectorLinks = Effect.fn("memory.connectorTargets.links")(function* ({
     .pipe(Effect.map(Option.fromNullable));
 
   return {
-    circles: Array.map(
-      circleLinks,
-      (row): ConnectorMemoryTarget => ({ kind: "circle", teamId: row.teamId, name: row.team.name }),
+    circles: Array.filterMap(circleLinks, (row) =>
+      HashSet.has(connected, row.teamId)
+        ? Option.none()
+        : Option.some<ConnectorMemoryTarget>({
+            kind: "circle",
+            teamId: row.teamId,
+            name: row.team.name,
+          }),
     ),
     workspaceLinked: Option.isSome(workspaceLink),
   };

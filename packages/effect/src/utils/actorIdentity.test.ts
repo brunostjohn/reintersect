@@ -289,3 +289,62 @@ describe("actorIdentity for imported people", () => {
     );
   });
 });
+
+describe("actorIdentity for external people", () => {
+  const slackPeer = { kind: "slack" as const, displayName: "Rocicorp", avatarUrl: null };
+
+  it("uses the display name, picture and the workspace the person belongs to", () => {
+    const identity = actorIdentity({
+      id: "actor-external",
+      kind: "external",
+      displayName: " Aaron Boodman ",
+      avatarUrl: "https://avatars.slack-edge.test/aaron.png",
+      externalWorkspaceName: " Rocicorp HQ ",
+      sourcePeer: slackPeer,
+    });
+
+    expect(identity).toMatchObject({
+      kind: "external",
+      name: "Aaron Boodman",
+      firstName: "Aaron Boodman",
+    });
+    expect(identity.memberId).toStrictEqual(Option.none());
+    expect(identity.userId).toStrictEqual(Option.none());
+    expect(identity.appStream).toStrictEqual(Option.none());
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.Url({ url: "https://avatars.slack-edge.test/aaron.png" })),
+    );
+    expect(identity.external).toStrictEqual(
+      Option.some({ workspaceName: "Rocicorp HQ", peerKind: "slack" }),
+    );
+  });
+
+  it("falls back to the peer name for the workspace and to the unknown member name", () => {
+    const identity = actorIdentity({
+      id: "actor-external",
+      kind: "external",
+      displayName: null,
+      externalWorkspaceName: "  ",
+      sourcePeer: { kind: "reintersect", displayName: "Acme", avatarUrl: "https://acme.test/a" },
+    });
+
+    expect(identity.name).toBe(UNKNOWN_MEMBER_NAME);
+    expect(identity.avatar).toStrictEqual(Option.none());
+    expect(identity.external).toStrictEqual(
+      Option.some({ workspaceName: "Acme", peerKind: "reintersect" }),
+    );
+  });
+
+  it("resolves without an origin while the peer has not synced", () => {
+    const actor = { id: "actor-external", kind: "external" as const, displayName: "Aaron" };
+
+    expect(hasActorIdentitySource(actor)).toBe(true);
+    expect(actorIdentity(actor).external).toStrictEqual(Option.none());
+    expect(actorDisplayName(actor)).toBe("Aaron");
+  });
+
+  it("has no external origin for other kinds", () => {
+    expect(actorIdentity(memberActor).external).toStrictEqual(Option.none());
+    expect(actorIdentity(appActor).external).toStrictEqual(Option.none());
+  });
+});

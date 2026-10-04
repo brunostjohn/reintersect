@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { Button, type ButtonProps, cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import Button, { type ButtonProps } from "@reintersect/ui/components/Button";
+  import * as Tooltip from "@reintersect/ui/components/Tooltip";
+  import { cn, mergeProps } from "@reintersect/ui/utils";
 
   interface Props extends ButtonProps {
     tooltip: string;

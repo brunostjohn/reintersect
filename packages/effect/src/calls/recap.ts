@@ -1,3 +1,4 @@
+import type { CallParticipantKind } from "@reintersect/database/generatedClient";
 import type { CallRecapUnavailableReason } from "#errors/index";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, Order, pipe } from "effect";
@@ -129,7 +130,7 @@ export const markRecapOpened = Effect.fn("calls.markRecapOpened")(function* ({
 
 export interface SummaryHandleParticipant {
   readonly id: string;
-  readonly kind: "member" | "guest" | "agent";
+  readonly kind: CallParticipantKind;
   readonly firstJoinedAt: Date | null;
   readonly createdAt: Date;
 }
@@ -154,17 +155,20 @@ export const summaryHandlesByParticipant = ({
   participants,
   speakerIds,
 }: SummaryHandlesOptions) => {
-  const handlesFor = (kind: "member" | "guest", prefix: string) =>
+  const handlesFor = (kinds: ReadonlyArray<CallParticipantKind>, prefix: string) =>
     pipe(
       participants,
       Array.filter(
         (participant) =>
-          participant.kind === kind &&
+          Array.contains(kinds, participant.kind) &&
           (participant.firstJoinedAt !== null || speakerIds.has(participant.id)),
       ),
       Array.sort(joinOrder),
       Array.map((participant, index) => [participant.id, `${prefix}${index + 1}`] as const),
     );
 
-  return new Map<string, string>([...handlesFor("member", "m"), ...handlesFor("guest", "g")]);
+  return new Map<string, string>([
+    ...handlesFor(["member"], "m"),
+    ...handlesFor(["guest", "external"], "g"),
+  ]);
 };

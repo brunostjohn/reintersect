@@ -13,6 +13,7 @@ export interface CircleAgentPostSource {
   readonly kind: "post";
   readonly authorKind: ActorKind;
   readonly content: JSONContent;
+  readonly sharedAcrossConnection: boolean;
 }
 
 export interface CircleAgentReplySource {
@@ -21,6 +22,7 @@ export interface CircleAgentReplySource {
   readonly authorKind: ActorKind;
   readonly content: JSONContent;
   readonly threadRoot: Option.Option<CircleAgentThreadRoot>;
+  readonly sharedAcrossConnection: boolean;
 }
 
 export type CircleAgentSource = CircleAgentPostSource | CircleAgentReplySource;
@@ -28,6 +30,13 @@ export type CircleAgentSource = CircleAgentPostSource | CircleAgentReplySource;
 export interface CircleAgentTriggered {
   readonly mode: CircleAgentTriggerMode;
   readonly repliesToId: string | null;
+}
+
+export interface ReplyConnectionReachOptions {
+  readonly teamId: string;
+  readonly internal: boolean;
+  readonly rootAuthorKind: Option.Option<ActorKind>;
+  readonly parentAuthorKind: Option.Option<ActorKind>;
 }
 
 export interface CircleAgentEnabledOptions {

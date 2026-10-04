@@ -36,7 +36,7 @@ export interface CirclesIndexDocument {
   orgId: string;
 }
 
-export type IndexedAuthorKind = "member" | "app" | "imported" | "agent";
+export type IndexedAuthorKind = "member" | "app" | "imported" | "agent" | "external";
 
 export interface PostsIndexDocument {
   id: string;
@@ -46,6 +46,7 @@ export interface PostsIndexDocument {
   authorName: string;
   authorKind: IndexedAuthorKind;
   authorAvatarUrl?: string;
+  authorWorkspaceName?: string;
   appStreamId?: string;
   appStreamName?: string;
   appConversation: boolean;
@@ -91,6 +92,7 @@ export interface CommentsIndexDocument {
   authorName?: string;
   authorKind: IndexedAuthorKind;
   authorAvatarUrl?: string;
+  authorWorkspaceName?: string;
   appStreamId?: string;
   appStreamName?: string;
   circle: string;
@@ -215,6 +217,13 @@ const CALL_CHAT_DOCUMENT_ID_PATTERN = /^callchat_(.+?)(?:_p\d+)?$/u;
 
 export const callChatMessageId = (documentId: string) =>
   Option.fromNullable(CALL_CHAT_DOCUMENT_ID_PATTERN.exec(documentId)?.[1]);
+
+const CALL_MIRROR_DOCUMENT_ID_PATTERN = /^callmirror_(.+)$/u;
+
+export const callMirrorDocumentId = (mirrorId: string) => `callmirror_${mirrorId}`;
+
+export const callMirrorIdOfDocument = (documentId: string) =>
+  Option.fromNullable(CALL_MIRROR_DOCUMENT_ID_PATTERN.exec(documentId)?.[1]);
 
 export const CallsIndexDocumentKindSchema = Schema.Literal("call", "summary", "turn", "chat");
 

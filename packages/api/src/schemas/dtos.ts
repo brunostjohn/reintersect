@@ -26,6 +26,7 @@ export const ReintersectPublicAuthorKindSchema = Schema.Literal(
   "app",
   "imported",
   "agent",
+  "external",
 );
 
 /** Schema for public author details embedded in conversations and replies. */
@@ -40,6 +41,12 @@ export const ReintersectPublicAuthorSchema = Schema.Struct({
     Schema.Struct({
       id: ReintersectAppStreamIdSchema,
       name: ReintersectNonBlankStringSchema,
+    }),
+  ),
+  workspaceName: Schema.optional(
+    ReintersectNonBlankStringSchema.annotations({
+      description:
+        "For external authors, the organisation they wrote from: another Reintersect workspace or a connected Slack workspace.",
     }),
   ),
 });

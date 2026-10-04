@@ -1,7 +1,7 @@
 <script lang="ts">
+  import SlackGlyph from "@reintersect/connect-svelte/components/SlackGlyph";
   import { m } from "@reintersect/copy/messages";
   import { analytics } from "$lib/analytics";
-  import SlackGlyph from "$lib/components/onboarding/SlackGlyph.svelte";
 
   interface Props {
     channelName: string;

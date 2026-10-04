@@ -33,6 +33,14 @@ reintroduce `transform`, `perspective`, or `transform-style` on HTML elements un
 `[data-facehash]` without re-testing deep-scroll rendering; transforms and filters inside
 the SVGs are safe.
 
+Every HTML element `Facehash` renders is a `<span>`: the root (with inline `display: flex`), the
+gradient overlay and the initials inside the `foreignObject`. `FacehashProps` extends
+`HTMLAttributes<HTMLSpanElement>`. Avatars render inline in text: a person mention inside a
+rendered paragraph, or the inviter's face in the Connect join page's headline. Paragraphs and
+headings accept only phrasing content, so a `<div>` there is invalid HTML, and inside a `<p>` the
+browser's parser closes the paragraph before it, so server-rendered markup would no longer match
+what hydration expects. Keep new wrapper elements as `<span>`.
+
 ## Guidelines
 
 - Treat output stability as product behavior if generated values are persisted or displayed to users.

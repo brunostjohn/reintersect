@@ -2,6 +2,7 @@ import type {
   AgentAttachmentObjectMetadata,
   ContentDispositionType,
   CopyAgentAttachmentOptions,
+  CopyFileOptions,
   CreateAgentAttachmentUploadOptions,
   CreatePutObjectCommandOptions,
   CreateSlackExportUploadOptions,
@@ -459,6 +460,41 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       });
     });
 
+    const copyFile = Effect.fn("s3.copyFile")(function* ({
+      sourceBucket,
+      sourceKey,
+      bucket,
+      key,
+    }: CopyFileOptions) {
+      const sourceBucketName = sourceBucket === "aphrodite" ? aphroditeBucket : apolloBucket;
+
+      yield* Effect.annotateCurrentSpan({
+        "s3.source_bucket": sourceBucket,
+        "s3.bucket": bucket,
+        "s3.key": key,
+      });
+      yield* Effect.tryPromise({
+        try: () =>
+          s3Client.send(
+            new CopyObjectCommand({
+              Bucket: bucket === "aphrodite" ? aphroditeBucket : apolloBucket,
+              CopySource: `${sourceBucketName}/${encodeURIComponent(sourceKey).replaceAll("%2F", "/")}`,
+              Key: key,
+            }),
+          ),
+        catch: (error) =>
+          new S3Error({
+            cause: isMissingObject(error)
+              ? new MissingObjectCause({ message: "The source object does not exist" })
+              : new GenericS3ErrorCause({
+                  originalError: Option.some(error),
+                  message: "Failed to copy an object",
+                  method: "copyFile",
+                }),
+          }),
+      });
+    });
+
     const createAgentAttachmentUpload = Effect.fn("s3.createAgentAttachmentUpload")(function* ({
       key,
       contentLength,
@@ -688,6 +724,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       deleteFiles,
       listKeys,
       readFile,
+      copyFile,
       agentAttachmentsBucket,
       createAgentAttachmentUpload,
       createSlackExportUpload,

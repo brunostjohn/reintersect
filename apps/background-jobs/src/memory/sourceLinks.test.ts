@@ -20,6 +20,7 @@ import {
   MEMORY_MESSAGE_LINKS_MAX,
   MEMORY_MESSAGE_LINKS_MAX_CHARS,
   renderLinkBlock,
+  sharedLinkedRecord,
   withLinkBlock,
 } from "#memory/sourceLinks";
 
@@ -36,10 +37,40 @@ const record = (overrides: Partial<MemoryLinkedRecord> = {}): MemoryLinkedRecord
   externalRef: webRef(PRICING_URL),
   heading: `Acme pricing (${PRICING_URL})`,
   kind: "page",
+  publicContent: true,
+  publicHeading: `Acme pricing (${PRICING_URL})`,
   site: "Acme",
   source: null,
   url: PRICING_URL,
   ...overrides,
+});
+
+describe("sharedLinkedRecord", () => {
+  it("keeps a public web page as it is", () => {
+    expect(sharedLinkedRecord(record())).toStrictEqual(record());
+  });
+
+  it("drops what a connector read and keeps only the link for everything else", () => {
+    const issue = record({
+      about: "The digest window moves to Friday.",
+      excerpt: "Comment: we agreed Friday with finance.",
+      externalRef: "linear:issue:REI-123",
+      heading: `REI-123 · Move the digest window to Friday (${ISSUE_URL})`,
+      kind: "issue",
+      publicContent: false,
+      publicHeading: `REI-123 (${ISSUE_URL})`,
+      site: null,
+      source: "Linear",
+      url: ISSUE_URL,
+    });
+
+    expect(sharedLinkedRecord(issue)).toStrictEqual({
+      ...issue,
+      about: null,
+      excerpt: null,
+      heading: `REI-123 (${ISSUE_URL})`,
+    });
+  });
 });
 
 describe("renderLinkBlock", () => {
@@ -280,9 +311,16 @@ describe("loadPostLinks", () => {
         expect(links[1]).toMatchObject({
           about: "The digest window moves to Friday.",
           excerpt: null,
+          publicContent: false,
           source: "Linear",
         });
         expect(links[1]?.heading).toContain(`(${ISSUE_URL})`);
+        expect(links[1]?.publicHeading).toContain(`(${ISSUE_URL})`);
+        expect(links[1]?.publicHeading).not.toContain("Move the digest window to Friday");
+        expect(links[0]).toMatchObject({
+          publicContent: true,
+          publicHeading: `Acme pricing (${PRICING_URL})`,
+        });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

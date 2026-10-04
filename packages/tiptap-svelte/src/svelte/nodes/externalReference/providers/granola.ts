@@ -1,7 +1,6 @@
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { ReferenceIdentity, ReferenceProvider } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { granolaSlashCommand } from "#svelte/editor/suggestions/slashMenu/granola.ts";
 import GranolaIcon from "#svelte/nodes/externalReference/GranolaIcon.svelte";
 import { GranolaBlockBody } from "#svelte/nodes/referenceBlock/bodies/index.ts";
 import GranolaCard from "./GranolaCard.svelte";
@@ -41,5 +40,4 @@ export const granolaReferenceProvider: ReferenceProvider = {
     removed: m.editor_references_granola_removed(),
     removedSettings: true,
   }),
-  slashCommand: granolaSlashCommand,
 };

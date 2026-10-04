@@ -5,6 +5,7 @@
   import { decodeQuoteAttrs } from "@reintersect/tiptap/isomorphic";
   import { Either } from "effect";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
+  import { useCitationDataAdapter } from "#svelte/marks/provenance/citationAdapter.ts";
   import QuoteCall from "./QuoteCall.svelte";
   import QuoteCallMessage from "./QuoteCallMessage.svelte";
   import QuoteCallSummary from "./QuoteCallSummary.svelte";
@@ -13,6 +14,8 @@
   import QuoteVideo from "./QuoteVideo.svelte";
 
   const { deleteNode, editor, node }: NodeViewProps = $props();
+
+  const data = useCitationDataAdapter();
 
   const dragHandleAttributes = { draggable: true, "data-drag-handle": "" };
   const contentHoleAttributes = { contenteditable: false, "data-node-view-content": "" } as const;
@@ -53,7 +56,6 @@
   {:else if callSource}
     <QuoteCall
       source={callSource}
-      linked={false}
       actions={remove}
       metaAttributes={dragHandleAttributes}
       bodyAttributes={contentHoleAttributes}
@@ -61,7 +63,6 @@
   {:else if callMessageSource}
     <QuoteCallMessage
       source={callMessageSource}
-      linked={false}
       actions={remove}
       metaAttributes={dragHandleAttributes}
       bodyAttributes={contentHoleAttributes}
@@ -69,13 +70,13 @@
   {:else if callSummarySource}
     <QuoteCallSummary
       source={callSummarySource}
-      linked={false}
       actions={remove}
       metaAttributes={dragHandleAttributes}
       bodyAttributes={contentHoleAttributes}
     />
-  {:else if quote && conversationSource}
+  {:else if data && quote && conversationSource}
     <QuoteInteractive
+      {data}
       source={conversationSource}
       anchor={quote.anchor}
       linked={false}

@@ -8,9 +8,10 @@ import {
 } from "#errors/index";
 import { LiveKit } from "#services/livekit/index";
 import { joinWindowOpen } from "./access";
+import { externalDisplayName } from "./connected";
 import { CALL_ROOM_MAX_PARTICIPANTS, CALL_TOKEN_TTL_MS } from "./constants";
 import { guestState } from "./guest";
-import { memberIdentity } from "./identity";
+import { externalIdentity, memberIdentity } from "./identity";
 
 const TOKEN_TTL_SECONDS = CALL_TOKEN_TTL_MS / 1000;
 
@@ -143,4 +144,40 @@ export const mintGuestJoin = Effect.fn("calls.mintGuestJoin")(function* ({
   });
 
   return { url, token, identity: participant.identity, ttlSeconds: TOKEN_TTL_SECONDS };
+});
+
+export interface CallJoinExternal {
+  readonly actorId: string;
+  readonly name: string;
+  readonly workspaceName: string;
+}
+
+export interface MintExternalJoinOptions {
+  readonly call: Call;
+  readonly external: CallJoinExternal;
+  readonly nowMs: number;
+}
+
+export const mintExternalJoin = Effect.fn("calls.mintExternalJoin")(function* ({
+  call,
+  external,
+  nowMs,
+}: MintExternalJoinOptions) {
+  const liveKit = yield* LiveKit;
+
+  yield* Effect.annotateCurrentSpan({ "call.id": call.id, "actor.id": external.actorId });
+  yield* assertJoinable({ call, nowMs, rules: MEMBER_JOIN_RULES });
+
+  const url = yield* liveKitUrl;
+  const identity = externalIdentity(external.actorId);
+  const token = yield* liveKit.mintToken({
+    identity,
+    name: externalDisplayName(external),
+    room: call.roomName,
+    canPublish: true,
+    ttlSeconds: TOKEN_TTL_SECONDS,
+    attributes: { name: external.name, workspace: external.workspaceName, kind: "external" },
+  });
+
+  return { url, token, identity, ttlSeconds: TOKEN_TTL_SECONDS };
 });

@@ -78,3 +78,9 @@ export const STORY_PEOPLE: readonly DoorwayPerson[] = [
   { ...person("member:alan", "Alan Turing"), image: STORY_AVATAR_IMAGE },
   person("guest:priya", "Priya from Northwind", "guest"),
 ];
+
+export const STORY_EXTERNAL_PERSON = person(
+  "external:actor-dana",
+  "Dana Okafor · Rocicorp",
+  "external",
+);

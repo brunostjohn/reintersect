@@ -11,7 +11,6 @@ export const PortSet = Schema.Struct({
   worker: Schema.Number,
   dashboard: Schema.Number,
   mcp: Schema.Number,
-  connect: Schema.Number,
   landing: Schema.Number,
   mobile: Schema.Number,
   postgres: Schema.Number,
@@ -51,7 +50,6 @@ export const StackSource = Schema.Struct({
 export type StackSource = typeof StackSource.Type;
 
 export const StackProfile = Schema.Literal(
-  "connect",
   "landing",
   "memo",
   "desktop",

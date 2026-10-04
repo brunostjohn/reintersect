@@ -2,10 +2,10 @@
   import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
   import type { ConnectorRecordFixture } from "./connectorRecordFixtures";
   import type { ExternalReferenceAdapter, ReferenceFallback } from "./types";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setExternalReferenceAdapter } from "./adapter";
-  import { referenceZeroContext } from "./connectorRecordFixtures";
+  import { referenceFixtureData } from "./connectorRecordFixtures";
+  import { setReferenceDataAdapter } from "./dataAdapter";
   import { useConnectorReference } from "./useConnectorReference.svelte.ts";
 
   interface Props {
@@ -20,10 +20,7 @@
   const { adapter, orgId, attrs, row, complete = true, fallback }: Props = $props();
 
   setExternalReferenceAdapter(untrack(() => adapter));
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => ({ orgId, row, complete })),
-  );
+  setReferenceDataAdapter(referenceFixtureData(() => ({ orgId, row, complete })));
 
   let previewing = $state(false);
 

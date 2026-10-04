@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { IsPhone } from "@reintersect/ui";
+  import { IsPhone } from "@reintersect/ui/isMobile";
   import { VideoController, VideoSurface } from "@reintersect/ui/video-player";
   import { EMBED_PORTRAIT_MAX_HEIGHT } from "./frame";
 

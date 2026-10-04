@@ -46,6 +46,10 @@ export const toReintersectAuthor = Effect.fn("reintersectApi.dto.author")(functi
     displayName: author.name,
     avatarUrl: Option.getOrNull(avatarUrl),
     appStream: Option.getOrNull(author.appStream),
+    ...Option.match(author.external, {
+      onNone: () => ({}),
+      onSome: ({ workspaceName }) => ({ workspaceName }),
+    }),
   });
 });
 

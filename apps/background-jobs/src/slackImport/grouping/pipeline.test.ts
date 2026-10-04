@@ -222,9 +222,16 @@ interface RunOptions {
   readonly draft?: Option.Option<SlackCircleProposalDraft>;
   readonly caps?: GroupingCaps;
   readonly config?: SlackGroupingConfig;
+  readonly sharedChannelIds?: ReadonlyArray<string>;
 }
 
-const runPipeline = ({ input, draft = Option.none(), caps = CAPS, config = CONFIG }: RunOptions) =>
+const runPipeline = ({
+  input,
+  draft = Option.none(),
+  caps = CAPS,
+  config = CONFIG,
+  sharedChannelIds = [],
+}: RunOptions) =>
   Effect.gen(function* () {
     const saved = yield* Ref.make<ReadonlyArray<SlackCircleProposalDraft>>([]);
 
@@ -238,6 +245,7 @@ const runPipeline = ({ input, draft = Option.none(), caps = CAPS, config = CONFI
       config,
       caps,
       embeddings: false,
+      sharedChannelIds,
     });
 
     return { ...outcome, saved: yield* Ref.get(saved) };
@@ -489,6 +497,51 @@ describe("runGroupingPipeline", () => {
       expect(outcome.result.stats.circles).toBe(1);
       expect(outcome.result.stats.mergedForCap).toBeGreaterThan(0);
       expect(outcome.result.stats).toMatchObject({ folded: 0, skipped: 2, inactive: 1 });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps every shared channel alone in its own circle", () =>
+    Effect.gen(function* () {
+      yield* reset;
+
+      const outcome = yield* runPipeline({
+        input: smallWorkspace,
+        sharedChannelIds: ["C-eng-1", "C-incident"],
+      });
+
+      expect(channelsOf(outcome.result.groups)).toMatchObject({
+        "Team eng": ["C-eng-0", "C-eng-2", "C-eng-3"],
+        "eng-frontend": ["C-eng-1"],
+      });
+      expect(outcome.result.groups).toContainEqual({
+        name: "eng-frontend",
+        emoji: "💬",
+        channelIds: ["C-eng-1"],
+        reason: "Built around #eng-frontend",
+        isGeneral: false,
+      });
+      expect(outcome.result.folds).toEqual([expect.objectContaining({ channelId: "C-incident" })]);
+      expect(outcome.result.reviewChannelIds).not.toContain("C-eng-1");
+      expect(outcome.result.stats.circles).toBe(
+        Array.filter(outcome.result.groups, (group) => !group.isGeneral).length,
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("reserves a circle for each shared channel within the group cap", () =>
+    Effect.gen(function* () {
+      yield* reset;
+
+      const outcome = yield* runPipeline({
+        input: smallWorkspace,
+        caps: { maxGroups: 2, maxFolds: 50 },
+        sharedChannelIds: ["C-design"],
+      });
+      const circles = Array.filter(outcome.result.groups, (group) => !group.isGeneral);
+
+      expect(circles).toHaveLength(2);
+      expect(channelsOf(circles)).toMatchObject({ "design-lab": ["C-design"] });
+      expect(outcome.result.stats.circles).toBe(2);
     }).pipe(Effect.provide(testLayer)),
   );
 });

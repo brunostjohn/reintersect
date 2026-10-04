@@ -87,6 +87,8 @@ describe("readExportManifest", () => {
           isPrivate: false,
           isGeneral: true,
           createdAt: new Date(1_700_000_000_000),
+          sharedWithTeamIds: [],
+          looksShared: false,
         },
         {
           slackChannelId: "C2",
@@ -99,6 +101,8 @@ describe("readExportManifest", () => {
           isPrivate: false,
           isGeneral: false,
           createdAt: null,
+          sharedWithTeamIds: [],
+          looksShared: false,
         },
         {
           slackChannelId: "G1",
@@ -111,6 +115,8 @@ describe("readExportManifest", () => {
           isPrivate: true,
           isGeneral: false,
           createdAt: null,
+          sharedWithTeamIds: [],
+          looksShared: false,
         },
       ]);
 
@@ -180,6 +186,94 @@ describe("readExportManifest", () => {
         ["U3", true],
         ["U4", true],
         ["USLACKBOT", true],
+      ]);
+    }),
+  );
+
+  it.scoped("marks channels shared with another Slack workspace", () =>
+    Effect.gen(function* () {
+      const manifest = yield* readManifest({
+        channels: [
+          { id: "C1", name: "general" },
+          { id: "C2", name: "partner-launch" },
+          { id: "C3", name: "ext-agency" },
+        ],
+        users: [
+          { id: "U1", name: "ada", team_id: "THOME" },
+          { id: "U2", name: "grace", team_id: "THOME" },
+        ],
+        dayFiles: [
+          {
+            folder: "general",
+            date: "2026-09-01",
+            messages: [{ ts: "1", user: "U1", user_team: "THOME", source_team: "THOME" }],
+          },
+          {
+            folder: "partner-launch",
+            date: "2026-09-01",
+            messages: [
+              { ts: "1", user: "U1", user_team: "THOME", source_team: "THOME" },
+              { ts: "2", user: "U9", user_team: "TPARTNER", source_team: "TPARTNER" },
+            ],
+          },
+          {
+            folder: "partner-launch",
+            date: "2026-09-02",
+            messages: [
+              { ts: "3", user: "U8", user_profile: { team: "TOTHER" } },
+              { ts: "4", user: "U9", user_team: "TPARTNER", source_team: "THOME" },
+            ],
+          },
+        ],
+        extraEntries: [{ name: "ext-agency/2026-09-02.json", content: '{"not":"an array"}' }],
+      });
+
+      expect(
+        manifest.channels.map(({ name, sharedWithTeamIds, looksShared }) => ({
+          name,
+          sharedWithTeamIds,
+          looksShared,
+        })),
+      ).toEqual([
+        { name: "general", sharedWithTeamIds: [], looksShared: false },
+        {
+          name: "partner-launch",
+          sharedWithTeamIds: ["TOTHER", "TPARTNER"],
+          looksShared: true,
+        },
+        { name: "ext-agency", sharedWithTeamIds: [], looksShared: true },
+      ]);
+      expect(manifest.slackTeamIds).toEqual(["THOME"]);
+    }),
+  );
+
+  it.scoped("uses the most common message team when people carry no team", () =>
+    Effect.gen(function* () {
+      const manifest = yield* readManifest({
+        channels: [
+          { id: "C1", name: "general" },
+          { id: "C2", name: "random" },
+          { id: "C3", name: "vendors" },
+        ],
+        users: [{ id: "U1", name: "ada" }],
+        dayFiles: [
+          { folder: "general", date: "2026-09-01", messages: [{ ts: "1", user_team: "THOME" }] },
+          { folder: "random", date: "2026-09-01", messages: [{ ts: "1", user_team: "THOME" }] },
+          {
+            folder: "vendors",
+            date: "2026-09-01",
+            messages: [
+              { ts: "1", user_team: "THOME" },
+              { ts: "2", user_team: "TVENDOR" },
+            ],
+          },
+        ],
+      });
+
+      expect(manifest.channels.map(({ sharedWithTeamIds }) => sharedWithTeamIds)).toEqual([
+        [],
+        [],
+        ["TVENDOR"],
       ]);
     }),
   );

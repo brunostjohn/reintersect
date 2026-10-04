@@ -13,9 +13,6 @@ const isCI = !!process.env.GITHUB_ACTIONS;
 const withStorybook = !!process.env.STORYBOOK_VITEST;
 export default defineConfig({
   plugins: [sveltekit(), copyVitePlugin()],
-  resolve: {
-    conditions: ["browser"],
-  },
   test: {
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI
@@ -33,16 +30,31 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        resolve: { conditions: ["browser"] },
         test: {
           include: ["src/**/*.test.{ts,tsx}"],
-          setupFiles: ["./src/testSetup/videoPlayerMock.ts"],
-          server: { deps: { inline: ["photoswipe", "bits-ui"] } },
+          exclude: ["src/**/*.server.test.ts"],
+          setupFiles: [
+            "./src/testSetup/videoPlayerMock.ts",
+            "./src/testSetup/overlayLeavesMock.ts",
+          ],
+          server: { deps: { inline: ["photoswipe", "bits-ui", "blobatar"] } },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "server",
+          environment: "node",
+          include: ["src/**/*.server.test.ts"],
+          server: { deps: { inline: true } },
         },
       },
       ...(withStorybook
         ? [
             {
               extends: true,
+              resolve: { conditions: ["browser"] },
               plugins: [
                 storybookTest({
                   configDir: path.join(dirname, ".storybook"),

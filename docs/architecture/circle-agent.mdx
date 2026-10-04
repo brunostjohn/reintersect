@@ -71,6 +71,13 @@ stays quiet.
 `@reintersect` then a space converts to the mention without picking it. In a thread that belongs to
 it, the reply composer's placeholder says Reintersect reads every reply there.
 
+**Connected circles.** In a circle shared through [Connect](/architecture/connect), Reintersect
+only works in internal replies. A reply that mentions it turns Internal and stays locked there
+until the mention is removed, which gives back the person's own choice. The conversation composer
+hides Reintersect from its mention list there, because an opening post in a connected circle
+always crosses; a draft that already mentions it gets a quiet notice that Reintersect won't answer
+that conversation, and the mention stays. The server rule is under [Privacy](#privacy).
+
 **Deleting.** The triggering member, circle owners and admins can delete a Reintersect reply.
 Nobody can edit one. Deleting a reply never stops its run or removes its decision.
 
@@ -81,7 +88,11 @@ The trigger lives in `apps/backend/src/circleAgent/`:
 - `trigger.ts`: `circleAgentTrigger(source)` is a pure function that returns `None` or
   `{ mode, repliesToId }`, and `rejectAgentBlock(content)` refuses member-authored content that
   carries an agent block ("Only Reintersect can add a run or decision block") on post create,
-  post edit, comment create and comment edit.
+  post edit, comment create and comment edit. Every source carries `sharedAcrossConnection`, and a
+  source with it set never triggers.
+- `connection.ts`: `isConnectedCircle(teamId)` reads the circle's connection peers through the
+  mutation transaction, and `replySharedAcrossConnection` decides whether a new reply crosses (see
+  [Privacy](#privacy)).
 - `flag.ts`: `circleAgentEnabled({ orgId, userId })` evaluates the `circle-agent` PostHog flag
   (`CIRCLE_AGENT_FLAG`) for the member and workspace. It is always true in local dev and false on
   any evaluation error.
@@ -100,6 +111,7 @@ mention in it.
 | Top-level reply without a mention | None, even if the opening post mentioned it |
 | Reply under P with a mention | `explicit`, answers under P |
 | Reply under P without a mention, P's thread belongs to it | `implicit` (a follow-up), answers under P |
+| Post in a connected circle, or a reply there that crosses the connection | None, with or without a mention |
 | Anything else, any edit, any content not written by a member | None |
 
 The job's idempotency key is `circle-agent-post-{postId}` for an opening post and
@@ -329,6 +341,52 @@ Tools that honour it:
 Composio session, so a connection read can surface something not everyone in the circle could
 see. This is accepted by product decision.
 
+**Connected circles.** A circle shared through [Connect](/architecture/connect) holds content from
+another organisation, so a turn there reads less, and what it reads holds only what the other
+side already sees:
+
+- It only runs from internal replies, and from replies that stay local anyway. `post.create`
+  sets `sharedAcrossConnection` from `isConnectedCircle`, so no opening post there triggers it.
+  `comment.create` sets it from `replySharedAcrossConnection` once the reply is written: a reply
+  crosses unless it is internal (or sits under an internal reply), its conversation was opened by
+  an `app` or `agent` author, or it replies directly to an agent reply, and only then is the
+  connection read. A shared reply that still carries the mention, from an older client or the API,
+  is saved and crosses as usual; it just starts no turn and gets no error. The same rule ends
+  follow-ups in a shared thread whose root mentions Reintersect, while follow-ups under its own
+  replies, which stay local, carry on. The dashboard keeps people out of that path: the reply
+  composer locks a reply with the mention to Internal and the conversation composer hides the
+  mention (see [Dashboard](#dashboard)).
+- Memory is circle-only. A circle is connected while its own peer row is `active` or `paused` and
+  its connection has at least one other `active` or `paused` peer (`connectedCircleIds`). Then
+  `circleMemoryScopes` (`circleAgent/context.ts`) keeps only this circle's `circle` scope and drops
+  the workspace scope, for the memory prefetch and for the tool context, which also carries
+  `connectedCircle: true`, so the memory tools refuse every other scope. The turn writes no memory
+  there: it offers no `Remember` or `Forget`, the prompt leaves out the memory-writing section, and
+  `Remember` refuses with `connectedCircleWrite` if it is called anyway. The prefetch also leaves
+  out facts that only a connector sync supports (`crossableMemoryIds`). See
+  [AI: the memory firewall](/architecture/ai#connected-circles-the-memory-firewall).
+- Reads are held to what crosses, except the request's own thread. The retrieval audience is this
+  circle alone (`allowedCircleIds = [circleId]` in place of `loadCircleAudience`). The thread the
+  request sits in is read whole, because the turn starts from an internal reply and its answer
+  never crosses: a follow-up keeps the question and the agent's earlier answer. The rest of the
+  conversation brief leaves out internal replies, replies under them, agent-authored replies and
+  replies under agent replies (`CONNECT_SHARED_REPLY_WHERE`); the request itself always stays. `GetConversation` and the
+  `SearchReintersect` hydrators apply the same rule when the turn's memory context has
+  `connectedCircle` set (`sharedRepliesOnly` in `ai/tools/audience.ts`).
+- Two things the agent starts do cross: a decision it starts crosses as a decision card, gathered
+  under the firewall (see [Connect](/architecture/connect#memory-firewall)), and a call it
+  schedules crosses as a call under the conversation's title; `ScheduleCall` drops a title the
+  agent chose there.
+- Agent replies stay local. Their `agent` author makes the Connect policy skip them as
+  `local_author`, so they never reach another workspace or Slack, and the read-only viewer hides
+  them.
+- Replies under an agent reply stay local too: the agent reply has no replica on any peer, so a
+  Reintersect or Slack peer skips the reply as `parent_not_shared`, and the viewer drops it. The
+  reply composer shows this before sending ("Replies to Reintersect aren't shared.").
+- A read-only copy (a disconnected peer circle, or one whose host ended the connection) takes no
+  agent reply: `circleAgent.postReply` runs `assertCircleWritable` and fails with
+  `ConnectCircleReadOnlyError`, like every other write there.
+
 ## Tools
 
 The inline turn offers a closed, statically declared list (`circleAgent/toolkit.ts`):
@@ -337,7 +395,7 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 | --- | --- | --- |
 | Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
 | Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
-| Memory write | `Remember`, `Forget` | Memory flag on, not on a check back |
+| Memory write | `Remember`, `Forget` | Memory flag on, not on a check back, not in a connected circle |
 | Calls | `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` (timed reads) | Always |
 | Calls | `ScheduleCall` (stages only) | Not on a check back |
 | Connections | Composio search and multi-execute, GitHub mutations blocked | Connections loaded, not on a check back |
@@ -673,6 +731,13 @@ records which one won. Runs and handoff chats keep `initiationModel`.
   [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte#pinned-items).
 - **Typed conversion.** `reintersectMentionInputRule` converts `@reintersect` plus a space only when
   the pinned items hold a `reintersect` row, so it follows the flag.
+- **Connected circles.** `ReintersectMentionItems` takes a `hidden` getter;
+  `PostComposerRuntime.svelte` sets it from `useCircleConnection(...).identity.live` for the
+  selected circle, so the conversation composer neither lists nor converts the mention there, and
+  `ConnectPostMentionNotice` explains a mention a draft already carries into that circle. The
+  reply composer keeps it: `useReintersectMentioned(controller)` reads whether the draft mentions
+  Reintersect outside a quote, and `connectComposerLock` turns that into the `mention` lock on the
+  Internal toggle (see [Dashboard: Connect](/apps/dashboard#connect)).
 - **Blocks.** `TipTapContextProvider.svelte` calls `setAgentBlockAdapter` with
   `AgentReplyRunBlock` (reads `queries.ai.executionPreview`), `AgentReplyDecisionBlock` (reads
   `queries.decisions.runById` and `useDecisionRevision`) and `AgentReplyChatBlock` with
@@ -738,7 +803,8 @@ Check backs add `circle_agent_check_back_scheduled { lead_minutes }` (captured b
 Properties added to existing events: `origin` on `agent_execute_started` and `decision_requested`;
 `remember_surface: "circle_agent"` on `agent_memory_remembered_manually` and `circle_agent` as a
 forget surface; `circle_agent_trigger` on `message_board_post_created` and
-`message_board_post_comment_created`; and `deleted_by: "triggering_member"` on the reply delete
+`message_board_post_comment_created` (absent when the trigger was refused in a connected circle,
+which has no event of its own); and `deleted_by: "triggering_member"` on the reply delete
 event. The dashboard's only event is `reintersect_mention_inserted` (`surface`, `model_ready`,
 `method`), because inserting the mention is browser-local intent the server never sees if the
 member does not send, plus `circle_agent_chat_card_opened { conversation_id }` on the chat card.

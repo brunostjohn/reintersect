@@ -16,8 +16,7 @@ Reintersect is split into deployable apps, shared packages, and config packages.
 | `apps/desktop` | Electron Forge app that wraps the dashboard build and provides desktop auth/navigation integration. |
 | `apps/landing` | Marketing/waitlist SvelteKit app deployed with the Vercel adapter. |
 | `apps/memo` | Prerendered investor memo SvelteKit site deployed with the Vercel adapter. |
-| `apps/shared` | Public, server-rendered SvelteKit app on `shared.reintersect.com` for call recap links (`/call/<token>`) and their Open Graph images, deployed with the Vercel adapter. |
-| `apps/connect` | Minimal Bun HTTP service reserved for Chat SDK / connector work. Currently exposes `GET /healthz`. |
+| `apps/shared` | Public, server-rendered SvelteKit app on `shared.reintersect.com` for call recap links (`/call/<token>`), guest RSVP pages (`/rsvp/<token>`), the Connect read-only viewer (`/connect/<connectionId>/<key>`) and invite landing (`/connect/join/<token>`), and their Open Graph images, deployed with the Vercel adapter. |
 | `apps/motion-videos` | Remotion project for generated motion/video assets. |
 
 ## Packages
@@ -30,6 +29,7 @@ Reintersect is split into deployable apps, shared packages, and config packages.
 | `packages/tiptap` | Platform-neutral Tiptap package with server, isomorphic, utility, error, and React Native entrypoints. |
 | `packages/tiptap-svelte` | Svelte Tiptap editor: components, node views, static rendering, and editor UI. |
 | `packages/recap-svelte` | SSR-safe Svelte call recap view shared by the share app and the dashboard's member recap. |
+| `packages/connect-svelte` | SSR-safe Svelte Connect read-only viewer and invite join page, their query options, and the Connect identity pieces shared by the share app and the dashboard. |
 | `packages/emails` | React Email templates consumed by backend and worker flows. |
 | `packages/effect-atom-svelte` | Svelte integration for `@effect-atom/atom`. |
 | `packages/rivetkit-effect` | Effect wrappers for RivetKit actor actions and lifecycle hooks. |

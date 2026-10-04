@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
 
 import type { CustomEmojiAdapter, CustomEmojiRecord } from "./adapter.ts";
-import { Emoji } from "@reintersect/tiptap/isomorphic";
+import { Emoji } from "@reintersect/tiptap/isomorphic/emojiExtension";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CustomEmoji } from "./extension.ts";
 
 vi.mock("./StaticCustomEmoji.svelte", () => ({ default: () => undefined }));
-vi.mock("@reintersect/ui", () => ({
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
 
 const SHIPIT: CustomEmojiRecord = {
   id: "emoji-shipit",

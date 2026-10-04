@@ -2,8 +2,8 @@ import type { SetupIcon } from "$lib/components/setup/stepVisuals";
 import type { OnboardingStepSlug } from "./steps";
 import Building2 from "@lucide/svelte/icons/building-2";
 import UserRound from "@lucide/svelte/icons/user-round";
+import SlackGlyph from "@reintersect/connect-svelte/components/SlackGlyph";
 import { SETUP_ITEM_ICONS } from "$lib/components/setup/stepVisuals";
-import SlackGlyph from "./SlackGlyph.svelte";
 
 export const ONBOARDING_STEP_VISUALS: Record<OnboardingStepSlug, SetupIcon> = {
   you: UserRound,

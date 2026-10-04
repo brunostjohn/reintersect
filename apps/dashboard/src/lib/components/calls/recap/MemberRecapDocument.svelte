@@ -9,6 +9,7 @@
   import { RecapDocument } from "@reintersect/recap-svelte";
   import { watch } from "runed";
   import { analytics } from "$lib/analytics";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { DebriefAnnotation, DebriefCarried, DebriefLede, RecapDebrief } from "./debrief";
   import RecapDecisionRow from "./RecapDecisionRow.svelte";
   import RecapSendToGuestsDialog from "./RecapSendToGuestsDialog.svelte";
@@ -23,7 +24,7 @@
     summaryAt: number | null;
     transcriptVersion: number;
     circle: string;
-    markKept: (memoryId: string) => Promise<CallPromiseKeepOutcome>;
+    markKept?: (memoryId: string) => Promise<CallPromiseKeepOutcome>;
     decision?: RecapDecisionRowModel | null;
     ondecide?: (mode: RecapDecisionMode) => void;
   }
@@ -36,12 +37,13 @@
     circle,
     markKept,
     decision = null,
-    ondecide = () => undefined,
+    ondecide,
     citeTimes,
     footer,
     ...documentProps
   }: Props = $props();
 
+  const circleWritable = useCircleWritable();
   const guestSend = useRecapGuestSend(() => callId);
 
   const debrief = new RecapDebrief(() => ({
@@ -58,6 +60,9 @@
   const carried = $derived(view !== null && view.carried.length > 0);
   const continuesList = $derived(
     counterpart === null && (documentProps.call.summary?.nextSteps.length ?? 0) > 0,
+  );
+  const decisionRow = $derived(
+    decision !== null && (ondecide !== undefined || decision.state !== "make") ? decision : null,
   );
 
   const open = (kind: DebriefOpenKind) =>
@@ -92,11 +97,11 @@
       {counterpart}
       people={documentProps.call.people}
       continues={continuesList}
-      onkeep={(memoryId) => void debrief.keep(memoryId)}
+      onkeep={markKept ? (memoryId) => void debrief.keep(memoryId) : undefined}
       onopen={open}
     />
-  {:else if kind === "agreed" && decision !== null}
-    <RecapDecisionRow row={decision} {ondecide} />
+  {:else if kind === "agreed" && decisionRow !== null}
+    <RecapDecisionRow row={decisionRow} {ondecide} />
   {/if}
 {/snippet}
 
@@ -106,11 +111,11 @@
 
 <RecapDocument
   {...documentProps}
-  footer={guestSend.shown ? guestSendRow : footer}
+  footer={guestSend.shown && circleWritable.current ? guestSendRow : footer}
   citeTimes={times}
   lede={view?.lede ? lede : undefined}
   annotation={view !== null && view.annotations.size > 0 ? annotation : undefined}
-  extraRows={carried || decision !== null ? extraRows : undefined}
+  extraRows={carried || decisionRow !== null ? extraRows : undefined}
   extraRowKinds={carried ? CARRIED_KINDS : undefined}
 />
 

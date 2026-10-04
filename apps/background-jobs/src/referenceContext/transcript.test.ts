@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -143,6 +144,82 @@ const seedThread = Effect.fn("test.seedContextThread")(function* () {
   );
 });
 
+interface SeedReply {
+  readonly authorId: string;
+  readonly content: ReturnType<typeof doc>;
+  readonly id: string;
+  readonly internal?: boolean;
+  readonly repliesToId?: string;
+  readonly sortPath: string;
+}
+
+const seedConnectedThread = Effect.fn("test.seedConnectedContextThread")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.actor.upsert({
+    where: { id: CIRCLE_AGENT_ACTOR_ID },
+    create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+    update: {},
+  });
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id: POST_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: BRUNO_MEMBER_ID,
+      title: doc("Queue stalls"),
+      content: doc("The digest queue stalls every night around two."),
+    },
+  });
+  yield* Effect.forEach(
+    [
+      { id: "reply-a", sortPath: "a", authorId: BRUNO_MEMBER_ID, content: doc("First reply.") },
+      {
+        id: "reply-b",
+        sortPath: "b",
+        authorId: FABIA_MEMBER_ID,
+        content: doc("Internal: the acquisition budget is tight."),
+        internal: true,
+      },
+      {
+        id: "reply-b-child",
+        sortPath: "ba",
+        authorId: BRUNO_MEMBER_ID,
+        content: doc("Under the internal note."),
+        repliesToId: "reply-b",
+      },
+      {
+        id: "reply-agent",
+        sortPath: "bb",
+        authorId: CIRCLE_AGENT_ACTOR_ID,
+        content: doc("The agent answer."),
+      },
+      {
+        id: "reply-agent-child",
+        sortPath: "bc",
+        authorId: FABIA_MEMBER_ID,
+        content: doc("Thanks agent, keep the vendor list private."),
+        repliesToId: "reply-agent",
+      },
+      {
+        id: "reply-c",
+        sortPath: "c",
+        authorId: FABIA_MEMBER_ID,
+        content: doc("Sharing the page."),
+      },
+    ] satisfies ReadonlyArray<SeedReply>,
+    ({ authorId, content, id, internal = false, repliesToId, sortPath }) =>
+      Effect.gen(function* () {
+        yield* db.teamMessageBoardPostComment.create({
+          data: { id, authorId, content, internal, postId: POST_ID, repliesToId },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: { id: `${id}-event`, replyId: id, rootPostId: POST_ID, sortPath },
+        });
+      }),
+    { discard: true },
+  );
+});
+
 describe("renderContextTranscript", () => {
   it.effect(
     "renders the thread in view order up to the host reply and its prose",
@@ -151,7 +228,11 @@ describe("renderContextTranscript", () => {
         yield* seedThread();
 
         const rendered = Option.getOrThrow(
-          yield* renderContextTranscript({ hostKey: "reply-c", postId: POST_ID }),
+          yield* renderContextTranscript({
+            hostKey: "reply-c",
+            postId: POST_ID,
+            sharedOnly: false,
+          }),
         );
 
         expect(rendered.transcript).toBe(
@@ -177,7 +258,7 @@ describe("renderContextTranscript", () => {
         yield* seedThread();
 
         const rendered = Option.getOrThrow(
-          yield* renderContextTranscript({ hostKey: "post", postId: POST_ID }),
+          yield* renderContextTranscript({ hostKey: "post", postId: POST_ID, sharedOnly: false }),
         );
 
         expect(rendered.transcript).toBe(
@@ -195,10 +276,71 @@ describe("renderContextTranscript", () => {
         yield* seedThread();
 
         expect(
-          yield* renderContextTranscript({ hostKey: "reply-missing", postId: POST_ID }),
+          yield* renderContextTranscript({
+            hostKey: "reply-missing",
+            postId: POST_ID,
+            sharedOnly: false,
+          }),
         ).toEqual(Option.none());
-        expect(yield* renderContextTranscript({ hostKey: "post", postId: "missing" })).toEqual(
-          Option.none(),
+        expect(
+          yield* renderContextTranscript({ hostKey: "post", postId: "missing", sharedOnly: false }),
+        ).toEqual(Option.none());
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps internal replies, agent replies and the replies under either out of a connected circle's transcript",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnectedThread();
+
+        const shared = Option.getOrThrow(
+          yield* renderContextTranscript({ hostKey: "reply-c", postId: POST_ID, sharedOnly: true }),
+        );
+        const full = Option.getOrThrow(
+          yield* renderContextTranscript({
+            hostKey: "reply-c",
+            postId: POST_ID,
+            sharedOnly: false,
+          }),
+        );
+
+        expect(shared.transcript).toBe(
+          [
+            "Title: Queue stalls",
+            "Bruno: The digest queue stalls every night around two.",
+            "Bruno: First reply.",
+            "Fabia (this message shares the link): Sharing the page.",
+          ].join("\n\n"),
+        );
+        expect(full.transcript).toContain("acquisition budget");
+        expect(full.transcript).toContain("The agent answer.");
+        expect(full.transcript).toContain("vendor list");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps an internal host reply itself in a connected circle's transcript",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnectedThread();
+
+        const rendered = Option.getOrThrow(
+          yield* renderContextTranscript({ hostKey: "reply-b", postId: POST_ID, sharedOnly: true }),
+        );
+
+        expect(rendered.transcript).toBe(
+          [
+            "Title: Queue stalls",
+            "Bruno: The digest queue stalls every night around two.",
+            "Bruno: First reply.",
+            "Fabia (this message shares the link): Internal: the acquisition budget is tight.",
+          ].join("\n\n"),
+        );
+        expect(rendered.hostContent).toStrictEqual(
+          doc("Internal: the acquisition budget is tight."),
         );
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },

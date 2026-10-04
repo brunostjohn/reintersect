@@ -37,6 +37,10 @@
       "types": "./src/isomorphic/index.ts",
       "default": "./src/isomorphic/index.ts"
     },
+    "./isomorphic/contentBuilders": {
+      "types": "./src/isomorphic/contentBuilders.ts",
+      "default": "./src/isomorphic/contentBuilders.ts"
+    },
     "./isomorphic/contentHelpers": {
       "types": "./src/isomorphic/contentHelpers.ts",
       "default": "./src/isomorphic/contentHelpers.ts"
@@ -44,6 +48,10 @@
     "./isomorphic/emoji": {
       "types": "./src/isomorphic/emoji.ts",
       "default": "./src/isomorphic/emoji.ts"
+    },
+    "./isomorphic/emojiExtension": {
+      "types": "./src/isomorphic/emojiExtension.ts",
+      "default": "./src/isomorphic/emojiExtension.ts"
     },
     "./isomorphic/validators": {
       "types": "./src/isomorphic/validators.ts",
@@ -80,7 +88,6 @@
   "packageManager": "pnpm@11.15.1",
   "peerDependencies": {
     "@tiptap/core": "catalog:",
-    "@tiptap/extension-collaboration": "catalog:",
     "@tiptap/extension-details": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@tiptap/extension-image": "catalog:",
@@ -90,7 +97,6 @@
     "effect": "catalog:effect",
     "slugify": "catalog:",
     "@reintersect/ui-react-native": "workspace:*",
-    "yjs": "catalog:",
     "nativewind": "catalog:react-native",
     "react": "catalog:react-native",
     "react-dom": "catalog:react-native",
@@ -169,7 +175,6 @@
     "@tanstack/react-query": "catalog:",
     "@testing-library/react-native": "catalog:react-native",
     "@tiptap/core": "catalog:",
-    "@tiptap/extension-collaboration": "catalog:",
     "@tiptap/extension-details": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@tiptap/extension-image": "catalog:",

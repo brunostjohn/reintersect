@@ -264,6 +264,183 @@ const seedEvidenceImport = Effect.gen(function* () {
   return { ...seeded, evidence: Record.map(created, ({ id }) => id) };
 });
 
+interface SharedChannel {
+  readonly id: string;
+  readonly reconnectAfterImport: boolean;
+}
+
+const shareChannels = Effect.fn("test.shareChannels")(function* (
+  channels: ReadonlyArray<SharedChannel>,
+) {
+  const db = yield* PrismaService;
+
+  yield* Effect.forEach(channels, ({ id, reconnectAfterImport }) =>
+    db.slackImportChannel.update({
+      where: { id },
+      data: { sharedWithTeamIds: ["TPARTNER"], reconnectAfterImport },
+    }),
+  );
+});
+
+const reconnectFlags = Effect.fn("test.reconnectFlags")(function* (importId: string) {
+  const db = yield* PrismaService;
+
+  const channels = yield* db.slackImportChannel.findMany({
+    where: { importId },
+    orderBy: { slackChannelId: "asc" },
+    select: { name: true, reconnectAfterImport: true },
+  });
+  const { wizardStep } = yield* db.slackImport.findUniqueOrThrow({ where: { id: importId } });
+
+  return { wizardStep, channels };
+});
+
+describe("[zero.client] slackImport.confirmCircles partners", () => {
+  it.effect(
+    "keeps Connect as the snapshot set it for shared channels alone in a new circle and moves to partners",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const { channelIds } = seeded;
+        const args = confirmArgs(seeded);
+
+        yield* shareChannels([
+          { id: channelIds.design, reconnectAfterImport: true },
+          { id: channelIds.launch, reconnectAfterImport: true },
+          { id: channelIds.random, reconnectAfterImport: false },
+        ]);
+
+        const result = yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: [
+              ...args.groups,
+              {
+                groupId: createId(),
+                name: "Random",
+                emoji: "🎲",
+                channelIds: [channelIds.random] as const,
+                target: { _tag: "create" as const, slug: "random", visibility: "public" as const },
+              },
+            ],
+            skippedChannelIds: [channelIds.alerts],
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* reconnectFlags(seeded.importId)).toStrictEqual({
+          wizardStep: "partners",
+          channels: [
+            { name: "general", reconnectAfterImport: false },
+            { name: "design", reconnectAfterImport: false },
+            { name: "launch", reconnectAfterImport: true },
+            { name: "random", reconnectAfterImport: false },
+            { name: "alerts", reconnectAfterImport: false },
+          ],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "turns Connect off for a shared channel merged with another and skips partners",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const { channelIds } = seeded;
+        const args = confirmArgs(seeded);
+
+        yield* shareChannels([
+          { id: channelIds.launch, reconnectAfterImport: true },
+          { id: channelIds.random, reconnectAfterImport: true },
+        ]);
+
+        yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.target._tag === "create"
+                ? { ...group, channelIds: [channelIds.launch, channelIds.random] as const }
+                : group,
+            ),
+            skippedChannelIds: [channelIds.alerts],
+          },
+          ctx: austinContext,
+        });
+
+        expect(yield* reconnectFlags(seeded.importId)).toStrictEqual({
+          wizardStep: "people",
+          channels: Array.map(["general", "design", "launch", "random", "alerts"], (name) => ({
+            name,
+            reconnectAfterImport: false,
+          })),
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "turns Connect off for a shared channel that another channel folds into",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedFoldImport;
+
+        yield* shareChannels([{ id: seeded.channelIds.launch, reconnectAfterImport: true }]);
+
+        yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: foldArgs(seeded),
+          ctx: austinContext,
+        });
+
+        expect(yield* reconnectFlags(seeded.importId)).toMatchObject({
+          wizardStep: "people",
+          channels: expect.arrayContaining([{ name: "launch", reconnectAfterImport: false }]),
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "turns Connect off for a shared channel moved alone into an existing circle or skipped",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const { channelIds } = seeded;
+        const args = confirmArgs(seeded);
+
+        yield* shareChannels([
+          { id: channelIds.launch, reconnectAfterImport: true },
+          { id: channelIds.random, reconnectAfterImport: true },
+        ]);
+
+        yield* runMutator(slackImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) => ({
+              ...group,
+              target: { _tag: "existing" as const, teamId: ALL_HANDS_TEAM_ID },
+            })),
+          },
+          ctx: austinContext,
+        });
+
+        expect(yield* reconnectFlags(seeded.importId)).toMatchObject({
+          wizardStep: "people",
+          channels: expect.arrayContaining([
+            { name: "launch", reconnectAfterImport: false },
+            { name: "random", reconnectAfterImport: false },
+          ]),
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] slackImport.confirmCircles", () => {
   it.effect(
     "records groups, create targets and channel decisions without creating circles",

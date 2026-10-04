@@ -1,0 +1,504 @@
+import { describe, expect, it } from "@effect/vitest";
+import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  DECISION_DEMO_POST_ID,
+  FABIA_TEAM_ID,
+  FRENS_TEAM_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
+} from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { connectCounterpart } from "@reintersect/effect/schema/connect";
+import { Array, Effect, Option, pipe } from "effect";
+import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runZQL } from "#__test__/index";
+import { connectQueries } from "#queries/connect";
+import { eventQueries } from "#queries/events";
+import { postQueries } from "#queries/posts";
+
+const HOST_PEER_ID = "peerhostallhands00000001";
+const SANDBOX_PEER_ID = "peersandboxmirror0000001";
+const SLACK_PEER_ID = "peerslackallhands0000001";
+const OTHER_HOST_PEER_ID = "peerhostfabiaonly0000001";
+const OTHER_SLACK_PEER_ID = "peerslackfabiaonly000001";
+const SANDBOX_TEAM_ID = "teamsandboxmirror0000001";
+
+const sandboxContext = Effect.fn("sandboxContext")(function* () {
+  const db = yield* PrismaService;
+
+  const member = yield* db.member.findFirstOrThrow({
+    where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+  });
+
+  return { memberId: member.id, orgId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID };
+});
+
+const seedConnections = Effect.fn("seedConnections")(function* () {
+  const db = yield* PrismaService;
+
+  const sandbox = yield* sandboxContext();
+
+  yield* db.team.create({
+    data: {
+      id: SANDBOX_TEAM_ID,
+      name: "All hands (Reintersect)",
+      emoji: "🤝",
+      slug: "all-hands-reintersect",
+      orgId: SANDBOX_ORG_ID,
+      teamMembers: { create: { memberId: sandbox.memberId, role: "owner" } },
+    },
+  });
+
+  const connection = yield* db.teamConnection.create({
+    data: { status: "active", secret: { create: { linkNonce: "nonce-all-hands" } } },
+  });
+  const otherConnection = yield* db.teamConnection.create({
+    data: { status: "active", secret: { create: { linkNonce: "nonce-fabia-only" } } },
+  });
+
+  yield* db.teamConnectionPeer.createMany({
+    data: [
+      {
+        id: HOST_PEER_ID,
+        connectionId: connection.id,
+        kind: "reintersect",
+        role: "host",
+        status: "active",
+        teamId: ALL_HANDS_TEAM_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        displayName: "Reintersect",
+        createdAt: new Date("2026-09-01T10:00:00.000Z"),
+      },
+      {
+        id: SANDBOX_PEER_ID,
+        connectionId: connection.id,
+        kind: "reintersect",
+        role: "peer",
+        status: "active",
+        teamId: SANDBOX_TEAM_ID,
+        organizationId: SANDBOX_ORG_ID,
+        displayName: "Sandbox",
+        createdAt: new Date("2026-09-02T10:00:00.000Z"),
+      },
+      {
+        id: SLACK_PEER_ID,
+        connectionId: connection.id,
+        kind: "slack",
+        role: "peer",
+        status: "active",
+        displayName: "Rocicorp",
+        slackChannelName: "reintersect-shared",
+        createdAt: new Date("2026-09-03T10:00:00.000Z"),
+      },
+      {
+        id: OTHER_HOST_PEER_ID,
+        connectionId: otherConnection.id,
+        kind: "reintersect",
+        role: "host",
+        status: "active",
+        teamId: FABIA_TEAM_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        displayName: "Reintersect",
+      },
+      {
+        id: OTHER_SLACK_PEER_ID,
+        connectionId: otherConnection.id,
+        kind: "slack",
+        role: "peer",
+        status: "active",
+        displayName: "Private partner",
+      },
+    ],
+  });
+
+  return { connectionId: connection.id, sandbox };
+});
+
+const peerIds = (peers: ReadonlyArray<{ readonly id: string }> | undefined) =>
+  pipe(
+    peers ?? [],
+    Array.map(({ id }) => id),
+  );
+
+describe("connect.forCircle", () => {
+  it.effect("returns the circle's own peer with every sibling in its connection", () =>
+    Effect.gen(function* () {
+      yield* seedConnections();
+
+      const result = yield* runZQL(
+        connectQueries.forCircle.fn({ args: { teamId: ALL_HANDS_TEAM_ID }, ctx: BRUNO_CTX }),
+      );
+
+      expect(result?.id).toBe(HOST_PEER_ID);
+      expect(peerIds(result?.connection?.peers)).toEqual([
+        HOST_PEER_ID,
+        SANDBOX_PEER_ID,
+        SLACK_PEER_ID,
+      ]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides a connected circle from a caller outside that circle", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedConnections();
+
+      const outsider = yield* runZQL(
+        connectQueries.forCircle.fn({ args: { teamId: FABIA_TEAM_ID }, ctx: BRUNO_CTX }),
+      );
+      const otherWorkspace = yield* runZQL(
+        connectQueries.forCircle.fn({ args: { teamId: ALL_HANDS_TEAM_ID }, ctx: sandbox }),
+      );
+
+      expect(outsider).toBeUndefined();
+      expect(otherWorkspace).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("reaches the host peer from the peer workspace through its own circle", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedConnections();
+
+      const result = yield* runZQL(
+        connectQueries.forCircle.fn({ args: { teamId: SANDBOX_TEAM_ID }, ctx: sandbox }),
+      );
+
+      expect(result?.id).toBe(SANDBOX_PEER_ID);
+      expect(peerIds(result?.connection?.peers)).toContain(HOST_PEER_ID);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect(
+    "carries the conversion deadline and the Slack peer it came from on a converted copy",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { sandbox } = yield* seedConnections();
+        const transitionEndsAt = new Date("2026-10-30T10:00:00.000Z");
+
+        yield* db.teamConnectionPeer.update({
+          where: { id: SANDBOX_PEER_ID },
+          data: { convertedFromPeerId: SLACK_PEER_ID, transitionEndsAt },
+        });
+
+        const converted = yield* runZQL(
+          connectQueries.forCircle.fn({ args: { teamId: SANDBOX_TEAM_ID }, ctx: sandbox }),
+        );
+        const host = yield* runZQL(
+          connectQueries.forCircle.fn({ args: { teamId: ALL_HANDS_TEAM_ID }, ctx: BRUNO_CTX }),
+        );
+
+        expect(converted?.transitionEndsAt).toBe(transitionEndsAt.getTime());
+        expect(converted?.convertedFromPeer).toMatchObject({
+          id: SLACK_PEER_ID,
+          kind: "slack",
+          displayName: "Rocicorp",
+          slackChannelName: "reintersect-shared",
+        });
+        expect(host?.transitionEndsAt ?? null).toBeNull();
+        expect(host?.convertedFromPeer ?? null).toBeNull();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("returns nothing for a readable circle without a connection", () =>
+    Effect.gen(function* () {
+      yield* seedConnections();
+
+      const member = yield* runZQL(
+        connectQueries.forCircle.fn({ args: { teamId: FABIA_TEAM_ID }, ctx: FABIA_CTX }),
+      );
+      const unconnected = yield* runZQL(
+        connectQueries.forCircle.fn({ args: { teamId: FRENS_TEAM_ID }, ctx: BRUNO_CTX }),
+      );
+
+      expect(member?.id).toBe(OTHER_HOST_PEER_ID);
+      expect(unconnected).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("connect.externalPerson", () => {
+  it.effect("shows a Slack person to the connected circle and to nobody else", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedConnections();
+
+      const [connected, unrelated] = yield* Effect.forEach(
+        [
+          { sourcePeerId: SLACK_PEER_ID, displayName: "Bruno" },
+          { sourcePeerId: OTHER_SLACK_PEER_ID, displayName: "Priya" },
+        ],
+        (actor) =>
+          db.actor.create({
+            data: {
+              kind: "external",
+              externalUserId: `U${actor.displayName}`,
+              externalWorkspaceName: "Rocicorp",
+              ...actor,
+            },
+          }),
+      );
+      const byId = (actorId: string, ctx: typeof BRUNO_CTX) =>
+        runZQL(connectQueries.externalPerson.fn({ args: { actorId }, ctx }));
+
+      const host = yield* byId(connected.id, BRUNO_CTX);
+      const peer = yield* byId(connected.id, sandbox);
+      const outsider = yield* byId(unrelated.id, BRUNO_CTX);
+      const member = yield* byId(BRUNO_MEMBER_ID, BRUNO_CTX);
+
+      expect(host).toMatchObject({
+        id: connected.id,
+        displayName: "Bruno",
+        sourcePeer: { kind: "slack" },
+      });
+      expect(peer?.id).toBe(connected.id);
+      expect(outsider).toBeUndefined();
+      expect(member).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("connect.mine", () => {
+  it.effect("lists only the caller's connected circles with the other party", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedConnections();
+
+      const hostSide = yield* runZQL(connectQueries.mine.fn({ args: undefined, ctx: BRUNO_CTX }));
+      const peerSide = yield* runZQL(connectQueries.mine.fn({ args: undefined, ctx: sandbox }));
+
+      expect(peerIds(hostSide)).toEqual([ALL_HANDS_TEAM_ID]);
+      expect(peerIds(peerSide)).toEqual([SANDBOX_TEAM_ID]);
+
+      const peerCounterpart = pipe(
+        Array.head(peerSide),
+        Option.flatMap((team) => Option.fromNullable(team.connectPeer)),
+        Option.flatMap((peer) =>
+          connectCounterpart({ ownPeerId: peer.id, peers: peer.connection?.peers ?? [] }),
+        ),
+        Option.map(({ id }) => id),
+      );
+      const hostCounterpart = pipe(
+        Array.head(hostSide),
+        Option.flatMap((team) => Option.fromNullable(team.connectPeer)),
+        Option.flatMap((peer) =>
+          connectCounterpart({ ownPeerId: peer.id, peers: peer.connection?.peers ?? [] }),
+        ),
+        Option.map(({ id }) => id),
+      );
+
+      expect(peerCounterpart).toEqual(Option.some(HOST_PEER_ID));
+      expect(hostCounterpart).toEqual(Option.some(SANDBOX_PEER_ID));
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("drops a host circle once no peer is live", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConnections();
+      yield* db.teamConnectionPeer.updateMany({
+        where: { id: { in: [SANDBOX_PEER_ID, SLACK_PEER_ID] } },
+        data: { status: "disconnected" },
+      });
+
+      const hostSide = yield* runZQL(connectQueries.mine.fn({ args: undefined, ctx: BRUNO_CTX }));
+
+      expect(hostSide).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect.each(["disconnected", "revoked", "gone"] as const)(
+    "keeps a %s peer copy with its status and the host's identity",
+    (status) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { sandbox } = yield* seedConnections();
+
+        yield* db.teamConnectionPeer.update({ where: { id: SANDBOX_PEER_ID }, data: { status } });
+
+        const peerSide = yield* runZQL(connectQueries.mine.fn({ args: undefined, ctx: sandbox }));
+        const ownPeer = pipe(
+          Array.head(peerSide),
+          Option.flatMap((team) => Option.fromNullable(team.connectPeer)),
+        );
+        const counterpart = pipe(
+          ownPeer,
+          Option.flatMap((peer) =>
+            connectCounterpart({ ownPeerId: peer.id, peers: peer.connection?.peers ?? [] }),
+          ),
+          Option.map(({ id }) => id),
+        );
+
+        expect(peerIds(peerSide)).toEqual([SANDBOX_TEAM_ID]);
+        expect(Option.map(ownPeer, (peer) => peer.status)).toEqual(Option.some(status));
+        expect(counterpart).toEqual(Option.some(HOST_PEER_ID));
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("leaves out a circle whose own peer row is still invited", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedConnections();
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: SANDBOX_PEER_ID },
+        data: { status: "invited" },
+      });
+
+      const peerSide = yield* runZQL(connectQueries.mine.fn({ args: undefined, ctx: sandbox }));
+
+      expect(peerSide).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+const seedReplicas = Effect.fn("seedReplicas")(function* () {
+  const db = yield* PrismaService;
+
+  const { connectionId, sandbox } = yield* seedConnections();
+
+  const comment = yield* db.teamMessageBoardPostComment.create({
+    data: {
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
+      authorId: BRUNO_CTX.memberId,
+      content: { type: "doc", content: [] },
+    },
+  });
+  const eventId = createUlid(Date.now());
+
+  yield* db.teamMessageBoardPostEvent.create({
+    data: {
+      id: eventId,
+      kind: "reply",
+      rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+      sortPath: eventId,
+      replyId: comment.id,
+    },
+  });
+  yield* db.connectObject.createMany({
+    data: [
+      {
+        id: "objectdiscussionpost0001",
+        connectionId,
+        originPeerId: HOST_PEER_ID,
+        kind: "post",
+        originRowId: ALL_HANDS_DISCUSSION_POST_ID,
+      },
+      {
+        id: "objectretropost000000001",
+        connectionId,
+        originPeerId: HOST_PEER_ID,
+        kind: "post",
+        originRowId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      },
+      {
+        id: "objectdiscussionreply001",
+        connectionId,
+        originPeerId: HOST_PEER_ID,
+        kind: "reply",
+        originRowId: comment.id,
+      },
+    ],
+  });
+  yield* db.connectReplica.createMany({
+    data: [
+      {
+        id: "replicadiscussionpost001",
+        objectId: "objectdiscussionpost0001",
+        peerId: SLACK_PEER_ID,
+        postId: ALL_HANDS_DISCUSSION_POST_ID,
+        slackTs: "1759000000.000100",
+      },
+      {
+        id: "replicaretropost00000001",
+        objectId: "objectretropost000000001",
+        peerId: SLACK_PEER_ID,
+        postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+        slackTs: "1759000000.000200",
+      },
+      {
+        id: "replicadiscussionreply01",
+        objectId: "objectdiscussionreply001",
+        peerId: SLACK_PEER_ID,
+        commentId: comment.id,
+        slackTs: "1759000000.000300",
+      },
+    ],
+  });
+
+  return { commentId: comment.id, eventId, sandbox };
+});
+
+describe("posts.thisPost connect replica", () => {
+  it.effect("relates the root post's replica and leaves an unshared post without one", () =>
+    Effect.gen(function* () {
+      yield* seedReplicas();
+
+      const shared = yield* runZQL(
+        postQueries.thisPost.fn({ args: { postId: ALL_HANDS_DISCUSSION_POST_ID }, ctx: BRUNO_CTX }),
+      );
+      const unshared = yield* runZQL(
+        postQueries.thisPost.fn({ args: { postId: DECISION_DEMO_POST_ID }, ctx: BRUNO_CTX }),
+      );
+
+      expect(shared?.connectReplica).toMatchObject({
+        id: "replicadiscussionpost001",
+        state: "live",
+      });
+      expect(unshared?.id).toBe(DECISION_DEMO_POST_ID);
+      expect(unshared?.connectReplica ?? null).toBeNull();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("conversation events connect replica", () => {
+  it.effect("relates each reply's replica on the page and singular row queries", () =>
+    Effect.gen(function* () {
+      const { commentId, eventId } = yield* seedReplicas();
+      const scope = { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID };
+
+      const page = yield* runZQL(
+        eventQueries.conversationEvents.fn({
+          args: { ...scope, limit: 50, dir: "backward", start: null },
+          ctx: BRUNO_CTX,
+        }),
+      );
+      const byId = yield* runZQL(
+        eventQueries.conversationEventById.fn({ args: { ...scope, id: eventId }, ctx: BRUNO_CTX }),
+      );
+      const byReplyId = yield* runZQL(
+        eventQueries.conversationEventByReplyId.fn({
+          args: { ...scope, replyId: commentId },
+          ctx: BRUNO_CTX,
+        }),
+      );
+      const byRowKey = yield* runZQL(
+        eventQueries.conversationEventByRowKey.fn({
+          args: { ...scope, rowKey: commentId },
+          ctx: BRUNO_CTX,
+        }),
+      );
+      const pageRow = Array.findFirst(page, ({ replyId }) => replyId === commentId);
+
+      for (const row of [Option.getOrUndefined(pageRow), byId, byReplyId, byRowKey]) {
+        expect(row?.reply?.connectReplica).toMatchObject({
+          id: "replicadiscussionreply01",
+          state: "live",
+        });
+      }
+      expect(
+        Array.filter(
+          page,
+          ({ reply, replyId }) => replyId !== commentId && (reply?.connectReplica ?? null) !== null,
+        ),
+      ).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});

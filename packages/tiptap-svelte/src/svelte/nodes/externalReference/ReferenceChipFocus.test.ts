@@ -21,21 +21,41 @@ vi.hoisted(() => {
   };
 });
 
-vi.mock("@reintersect/ui", async () => {
-  const { Popover } = await import("bits-ui");
-  const { cn, mergeProps } = await import("@reintersect/ui/utils");
-  const { default: Primitive } = await import("./Primitive.test.svelte");
-  const { default: Content } = await import("./PopoverContent.test.svelte");
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { Popover } = await import("bits-ui");
+    const { cn, mergeProps } = await import("@reintersect/ui/utils");
+    const { default: Primitive } = await import("./Primitive.test.svelte");
+    const { default: Content } = await import("./PopoverContent.test.svelte");
 
-  return {
-    Popover: { ...Popover, Content },
-    cn,
-    mergeProps,
-    useIsPhone: () => ({ current: false }),
-    useTimestamp: () => ({ time: "now" }),
-    Skeleton: Primitive,
+    return {
+      Popover: { ...Popover, Content },
+      cn,
+      mergeProps,
+      useIsPhone: () => ({ current: false }),
+      useTimestamp: () => ({ time: "now" }),
+      Skeleton: Primitive,
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/useTimestamp", async (importOriginal) => {
+  const { useTimestamp } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useTimestamp };
+});
+vi.mock("@reintersect/ui/components/Skeleton", async () => ({
+  default: (await uiStubs()).Skeleton,
+}));
+vi.mock("@reintersect/ui/components/Popover", async () => (await uiStubs()).Popover);
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 

@@ -89,6 +89,7 @@ export interface AgentMemoryToolContextValue {
   readonly record: Ref.Ref<AgentTurnMemoryRecord>;
   readonly sensitiveValues: ReadonlyArray<string>;
   readonly codingEnabled: boolean;
+  readonly connectedCircle: boolean;
   readonly repositories: ReadonlyArray<MemoryContextRepository>;
 }
 

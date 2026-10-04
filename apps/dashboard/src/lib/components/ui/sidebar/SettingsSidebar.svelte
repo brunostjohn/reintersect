@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import Lock from "@lucide/svelte/icons/lock";
+  import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -8,6 +8,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
+  import CircleListMarks from "$lib/components/connect/CircleListMarks.svelte";
   import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import {
     getSettingsNavigation,
@@ -105,6 +106,15 @@
                     >
                       {#if subsection.icon}
                         <subsection.icon />
+                      {:else if subsection.peer}
+                        <ConnectPeerLogo
+                          id={subsection.peer.id}
+                          organizationId={subsection.peer.organizationId}
+                          name={subsection.peer.displayName}
+                          avatarUrl={subsection.peer.avatarUrl}
+                          class="size-4"
+                          fallbackClass="text-[7px]"
+                        />
                       {:else}
                         <span
                           class="flex size-4 items-center justify-center text-sm"
@@ -114,10 +124,10 @@
                         </span>
                       {/if}
                       <span class="min-w-0 truncate">{subsection.name}</span>
-                      {#if subsection.visibility === "private"}
-                        <Lock
-                          class="!size-3 shrink-0 text-muted-foreground"
-                          aria-label={m.common_labels_private_circle()}
+                      {#if subsection.visibility}
+                        <CircleListMarks
+                          visibility={subsection.visibility}
+                          connection={subsection.connection}
                         />
                       {/if}
                       {#if "badge" in subsection && subsection.badge}

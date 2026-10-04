@@ -3,6 +3,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Form, Input, Label } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect, Schema } from "effect";
@@ -13,9 +14,10 @@
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
-  import { stashGoogleSignInContext } from "$lib/components/auth/googleSignIn";
+  import { BrandHeader } from "$lib/components";
+  import { refreshConnectInviteClaim } from "$lib/components/auth/connectInviteClaim";
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
+  import { startGoogleSignIn } from "$lib/components/auth/startGoogleSignIn";
   import { Google } from "$lib/components/icons";
   import { APIClient, eq } from "$lib/effect";
   import { useIsDesktop, useTitle } from "$lib/hooks";
@@ -28,6 +30,7 @@
     inviteId?: string;
     email?: string;
     continueTo?: string;
+    connectInvite?: string;
   }
 
   const {
@@ -36,6 +39,7 @@
     inviteId,
     email,
     continueTo,
+    connectInvite,
     ...props
   }: Props = $props();
 
@@ -88,22 +92,7 @@
 
   const signInWithGoogle = async () => {
     googlePending = true;
-    try {
-      stashGoogleSignInContext({ inviteId, continueTo });
-
-      const callbackURL = new URL(resolve("/auth/google/complete"), window.location.href).href;
-      const { error } = await auth.signIn.social({
-        provider: "google",
-        callbackURL,
-        errorCallbackURL: callbackURL,
-      });
-
-      if (error) throw error;
-    } catch (error) {
-      captureException(error);
-      toast.error(m.auth_login_google_start_failed());
-      googlePending = false;
-    }
+    googlePending = await startGoogleSignIn({ inviteId, continueTo, connectInvite });
   };
 
   const checkWaitlistAccess = async (emailAddress: string) => {
@@ -137,6 +126,8 @@
   const requestSignInOtp = async () => {
     const trimmedEmail = $formData.email.trim();
 
+    if (connectInvite) await refreshConnectInviteClaim(connectInvite);
+
     const { allowedAccess, alreadyOnWaitlist, invitationExists, domainWorkspace } =
       await checkWaitlistAccess(trimmedEmail);
 
@@ -156,6 +147,7 @@
         email: trimmedEmail,
         ...(inviteId ? { inviteId } : {}),
         ...(continueTo ? { continueTo } : {}),
+        ...(connectInvite ? { connectInvite } : {}),
         ...(domainWorkspace ? { domainWorkspace } : {}),
       },
     });

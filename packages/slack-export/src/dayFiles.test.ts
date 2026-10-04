@@ -71,6 +71,7 @@ describe("prepareDayFile", () => {
             ts: REPLY_TS,
             thread_ts: PARENT_TS,
             user: "U2",
+            user_team: "TPARTNER",
             text: "late reply",
             user_profile: {
               display_name: "grace",
@@ -127,6 +128,7 @@ describe("prepareDayFile", () => {
       expect(recent.unknownAuthors).toEqual([
         {
           slackUserId: "U2",
+          teamId: "TPARTNER",
           displayName: "grace",
           realName: "Grace Hopper",
           avatarUrl: "https://a/72",
@@ -246,12 +248,20 @@ describe("prepareDayFile for a folded channel", () => {
       expect(prepared.unknownAuthors).toEqual([
         {
           slackUserId: "B1",
+          teamId: null,
           displayName: "PagerDuty",
           realName: "",
           avatarUrl: "https://pd/72",
           isBot: true,
         },
-        { slackUserId: "B2", displayName: "ci", realName: "", avatarUrl: null, isBot: true },
+        {
+          slackUserId: "B2",
+          teamId: null,
+          displayName: "ci",
+          realName: "",
+          avatarUrl: null,
+          isBot: true,
+        },
       ]);
     }),
   );

@@ -42,7 +42,9 @@ export interface FileObjectDeleters {
   readonly deleteVideoResources: DeleteVideoResources;
 }
 
-export type DeleteVideoResources = (file: VideoCleanupTarget) => Effect.Effect<void, MuxError>;
+export type DeleteVideoResources = (
+  file: VideoCleanupTarget,
+) => Effect.Effect<void, MuxError | GenericError>;
 
 export interface PrunePendingFileOptions extends FileObjectDeleters {
   readonly cutoff: Date;

@@ -85,6 +85,7 @@ const makeContext = (overrides: Partial<AgentMemoryToolContextValue> = {}) =>
       attributionMemberId,
       record,
       sensitiveValues: [],
+      connectedCircle: false,
       codingEnabled: false,
       repositories: [],
       ...overrides,
@@ -272,4 +273,16 @@ describe("loadMemoryBlockExtras", () => {
       expect(peopleCalls[0]?.memberIds).toHaveLength(MEMORY_EXTRAS_PEOPLE_LIMIT);
     }).pipe(Effect.provide(testLayer({ peopleCalls })));
   });
+
+  it.effect("surfaces nothing private in a turn held to a connected circle's scope", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext();
+
+      const extras = yield* loadExtras(context, [userMessage("What did we settle about Zero?")], {
+        scopes: [CIRCLE_SCOPE],
+      });
+
+      expect(extras).toStrictEqual(NO_MEMORY_BLOCK_EXTRAS);
+    }).pipe(Effect.provide(testLayer({ contradiction: CONTRADICTION, workState: WORK_STATE }))),
+  );
 });

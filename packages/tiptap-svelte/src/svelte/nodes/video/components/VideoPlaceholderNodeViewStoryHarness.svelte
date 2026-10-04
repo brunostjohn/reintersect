@@ -122,9 +122,6 @@
 
   const uploadProvider: UploadProviderContext = {
     uploadMutationOptions: {},
-    downloadMutationOptions: {},
-    downloadImageMutationOptions: {},
-    copyLinkMutationOptions: {},
     videoUpload: pendingProvider,
   };
 

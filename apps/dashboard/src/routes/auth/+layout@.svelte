@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { Option } from "effect";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -7,6 +8,11 @@
   import { getOnboardingFlowId } from "$lib/analytics/onboardingFlow";
   import { auth } from "$lib/authClient";
   import { previewContinuation } from "$lib/components/agents/previewLink";
+  import {
+    connectInviteDestination,
+    connectInviteFromUrl,
+    followConnectInvite,
+  } from "$lib/components/auth/connectInvite";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
   import { getAuthRouteDecision } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
@@ -35,6 +41,14 @@
       }
 
       const result = await authQuery.refetch();
+      const connectInvite = Option.getOrUndefined(connectInviteFromUrl(page.url));
+      const connectDestination = connectInviteDestination(result.data);
+
+      if (page.url.pathname === "/auth" && connectInvite && connectDestination !== "sign_in") {
+        await followConnectInvite({ token: connectInvite, destination: connectDestination });
+        return;
+      }
+
       const decision = getAuthRouteDecision(result.data, page.url.pathname);
 
       if (decision.status === "redirect") await goto(resolve(decision.targetPath));

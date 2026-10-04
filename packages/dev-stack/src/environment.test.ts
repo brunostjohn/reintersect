@@ -185,7 +185,7 @@ describe("stack environment", () => {
         ownershipToken: "private-owner",
         paneId: "%8",
         pid: 123,
-        profiles: ["observability", "connect"],
+        profiles: ["observability", "landing"],
         sessionId: "$5",
         sessionName: lease.projectName,
         tokenPath: "/private/token",
@@ -196,7 +196,7 @@ describe("stack environment", () => {
     expect(summary.runtime).toStrictEqual({
       mode: "tmux",
       paneState: "running",
-      profiles: ["connect", "observability"],
+      profiles: ["landing", "observability"],
       sessionName: lease.projectName,
       status: "developing",
       windowName: "dev",
@@ -211,7 +211,6 @@ describe("stack environment", () => {
       browser: { ...lease.urls, shared: `https://shared.${lease.slug}.reintersect.local:1355` },
       local: {
         backend: "http://127.0.0.1:20200",
-        connect: null,
         dashboard: "http://127.0.0.1:20202",
         jaeger: null,
         landing: null,

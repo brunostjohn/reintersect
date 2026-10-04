@@ -61,6 +61,14 @@ const advanceFrom = async (position: string) => {
   if (button) await fireEvent.click(button);
 };
 
+const onPartners = () => screen.queryByText(m.slack_import_partners_title()) !== null;
+
+const throughPartners = async () => {
+  await waitFor(() => expect(onPartners() || wizardPosition() === "3").toBe(true), STEP_TIMEOUT);
+
+  if (onPartners()) await advanceFrom("2");
+};
+
 afterEach(() => cleanup());
 
 describe("Slack import playthrough", () => {
@@ -71,6 +79,7 @@ describe("Slack import playthrough", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Allow" }, STEP_TIMEOUT));
 
     await advanceFrom("2");
+    await throughPartners();
     await advanceFrom("3");
     await advanceFrom("4");
     await advanceFrom("5");
@@ -88,6 +97,7 @@ describe("Slack import playthrough", () => {
     await fireEvent.click(await screen.findByRole("button", { name: CONNECT_CTA }));
     await fireEvent.click(await screen.findByRole("button", { name: "Allow" }, STEP_TIMEOUT));
     await advanceFrom("2");
+    await throughPartners();
     await waitFor(() => expect(wizardPosition()).toBe("3"), STEP_TIMEOUT);
 
     const [shellBack] = screen.getAllByRole("button", { name: m.common_actions_back() });
@@ -121,6 +131,7 @@ describe("Slack import playthrough", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Drop in a sample export" }));
 
     await advanceFrom("2");
+    await throughPartners();
     await advanceFrom("3");
     await advanceFrom("4");
     await advanceFrom("5");
@@ -147,6 +158,16 @@ describe("Slack import playthrough", () => {
     await waitFor(() => expect(screen.queryByText(PROPOSAL_FAILED_LINE)).toBeNull(), STEP_TIMEOUT);
 
     await advanceFrom("2");
+    await waitFor(() => {
+      expect(onPartners()).toBe(true);
+      expect(screen.getByRole("button", { name: m.common_actions_try_again() })).not.toBeNull();
+    }, STEP_TIMEOUT);
+    await fireEvent.click(screen.getByRole("button", { name: m.common_actions_try_again() }));
+    await waitFor(
+      () => expect(screen.queryByRole("button", { name: m.common_actions_try_again() })).toBeNull(),
+      STEP_TIMEOUT,
+    );
+    await throughPartners();
     await waitFor(() => expect(wizardPosition()).toBe("3"), STEP_TIMEOUT);
   }, 30_000);
 });

@@ -5,11 +5,10 @@
     type MentionSuggestionItem,
     REINTERSECT_MENTION_ID,
   } from "@reintersect/tiptap/isomorphic";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { Editor } from "@tiptap/core";
   import { StarterKit } from "@tiptap/starter-kit";
-  import { getAllContexts, onMount, setContext } from "svelte";
-  import { Mention } from "./extension.ts";
+  import { getAllContexts, onMount } from "svelte";
+  import { EditorMention } from "./editorExtension.ts";
   import { type MentionPinnedItem, setMentionPinnedItems } from "./pinnedItems";
   import Suggestion from "./Suggestion.svelte";
   import { setMentionAdapter } from "./searchContext";
@@ -71,8 +70,6 @@
     keywords: ["rei", "reintersect"],
   });
 
-  setContext(ZERO_CONTEXT_KEY, { context: { memberId: "member-story" } });
-
   setMentionPinnedItems({
     get items() {
       return pinnedMode ? [reintersect] : [];
@@ -90,7 +87,6 @@
         people.filter((person) => person.text.toLowerCase().startsWith(query.toLowerCase())),
       );
     },
-    imageResolver: () => undefined,
   });
 
   const contexts = new Map(getAllContexts());
@@ -98,7 +94,7 @@
   onMount(() => {
     const instance = new Editor({
       element: editorElement ?? null,
-      extensions: [StarterKit, EditorIdExtension, Mention.configure({ contexts })],
+      extensions: [StarterKit, EditorIdExtension, EditorMention.configure({ contexts })],
     });
     editor = instance;
     return () => instance.destroy();

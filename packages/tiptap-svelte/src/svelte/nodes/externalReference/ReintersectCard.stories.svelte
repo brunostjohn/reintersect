@@ -1,8 +1,14 @@
 <script module lang="ts">
-  import {
-    CIRCLE_AGENT_ACTOR_ID,
-    type ReintersectReferenceDetails,
-  } from "@reintersect/effect/schema";
+  import type { ReintersectReferenceDetails } from "@reintersect/effect/schema";
+  import type {
+    ReintersectAuthorData,
+    ReintersectCallData,
+    ReintersectConversationData,
+    ReintersectDecisionData,
+    ReintersectPostData,
+  } from "./types";
+  import { m } from "@reintersect/copy/messages";
+  import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import {
     REINTERSECT_AGENT_CHAT_DETAILS,
@@ -17,38 +23,84 @@
   });
 
   const createdAt = Date.parse("2026-09-24T09:00:00.000Z");
-  const ada = { name: "Ada Lovelace", image: null, email: "ada@reintersect.com" };
   const titleDoc = (text: string) => ({
     type: "doc",
     content: [{ type: "paragraph", content: [{ type: "text", text }] }],
   });
-  const team = { emoji: "✨", name: "Product", slug: "product" };
-  const conversationRow = {
+  const circle = { emoji: "✨", name: "Product", href: "/circles/product" };
+  const ada: ReintersectAuthorData = {
+    id: "member-ada",
+    kind: "member",
+    name: "Ada Lovelace",
+    imageUrl: undefined,
+    imageSrcset: undefined,
+    href: "/people/member-ada",
+  };
+  const conversation: ReintersectPostData = {
     id: "post_1",
-    teamId: "circle_1",
     title: titleDoc("Reference primitive"),
     content: titleDoc("Where the build plan for links, chips and blocks lives."),
     createdAt,
-    commentCount: 4,
+    replyCount: 4,
+    currentDecisionId: null,
+    href: "/circles/product/conversation/post_1",
+    circle,
+    author: ada,
+  };
+  const agentConversation: ReintersectPostData = {
+    ...conversation,
     author: {
-      id: "member-ada",
-      kind: "member",
-      member: { id: "member-ada", userId: "user-ada", user: ada },
+      id: CIRCLE_AGENT_ACTOR_ID,
+      kind: "agent",
+      name: m.common_labels_reintersect(),
+      imageUrl: undefined,
+      imageSrcset: undefined,
+      href: undefined,
     },
-    team,
   };
-  const agentConversationRow = {
-    ...conversationRow,
-    author: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent", member: null, appStream: null },
+  const slackPeerConversation: ReintersectPostData = {
+    ...conversation,
+    id: "post_2",
+    href: "/circles/product/conversation/post_2",
+    author: {
+      id: "actor-aaron",
+      kind: "external",
+      name: "Aaron Boodman",
+      imageUrl:
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%2371717a'/%3E%3C/svg%3E",
+      imageSrcset: undefined,
+      href: undefined,
+    },
   };
-  const decisionRow = {
+  const reintersectPeerConversation: ReintersectPostData = {
+    ...conversation,
+    id: "post_3",
+    href: "/circles/product/conversation/post_3",
+    author: {
+      id: "actor-wile",
+      kind: "external",
+      name: "Wile Coyote",
+      imageUrl: undefined,
+      imageSrcset: undefined,
+      href: undefined,
+    },
+  };
+  const decision: ReintersectDecisionData = {
     id: "decision_1",
     postId: "post_1",
     titleText: "Ship the reference primitive",
     document: titleDoc("Ship chips first, blocks behind the paste menu."),
     createdAt,
-    participants: [{ member: { id: "member-ada", user: ada } }],
-    post: { title: titleDoc("Reference primitive"), currentDecisionId: "decision_1", team },
+    href: "/circles/product/conversation/post_1#decision-decision_1",
+    post: { title: titleDoc("Reference primitive"), currentDecisionId: "decision_1", circle },
+    participants: [
+      {
+        role: "participant",
+        memberId: "member-ada",
+        member: { id: "member-ada", name: "Ada Lovelace", imageUrl: undefined },
+      },
+      { role: "participant", memberId: "member-grace", member: null },
+    ],
   };
   const callDetails: ReintersectReferenceDetails = {
     provider: "reintersect",
@@ -70,30 +122,31 @@
     nextSteps: [],
     topics: [],
   };
-  const endedCallRow = {
+  const endedCall: ReintersectCallData = {
     id: "call_1",
     postId: "post_1",
     teamId: "circle_1",
-    transcriptVersion: 1,
-    summaryTranscriptVersion: 1,
     status: "ended",
     title: "Pricing review",
+    postTitle: titleDoc("Reference primitive"),
     startedAt: createdAt,
     scheduledFor: null,
     durationSeconds: 1860,
     summary: callSummary,
     liveHeadline: null,
-    post: { id: "post_1", title: titleDoc("Reference primitive") },
-    team,
+    recapTranscriptVersion: 1,
+    href: "/circles/product/conversation/post_1/call/call_1/summary",
+    circle,
   };
-  const liveCallRow = {
-    ...endedCallRow,
+  const liveCall: ReintersectCallData = {
+    ...endedCall,
     status: "live",
     durationSeconds: null,
     summary: null,
     liveHeadline: "Deciding whether the importer ships behind a flag",
+    href: "/circles/product/conversation/post_1/call/call_1",
   };
-  const untitledCallRow = { ...endedCallRow, title: null, summary: null };
+  const untitledCall: ReintersectCallData = { ...endedCall, title: null, summary: null };
   const momentCallDetails: ReintersectReferenceDetails = {
     ...callDetails,
     url: `${callDetails.url}?segment=12`,
@@ -102,51 +155,78 @@
     ...callDetails,
     url: `${callDetails.url}?pane=chat&message=msg_1`,
   };
-  const momentSegment = { id: "segment_12", seq: 12, startMs: 872_000, endMs: 876_500 };
-  const agentRow = {
-    id: "conversation_1",
+  const agentChat: ReintersectConversationData = {
     title: "Plan the link cards",
-    member: { user: ada },
+    ownerName: "Ada Lovelace",
     messageCount: 12,
     lastMessageAt: createdAt,
+    href: "/agents/conversation_1",
   };
 </script>
 
 <Story
   name="Loading"
-  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, row: undefined, complete: false }}
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: undefined, complete: false }}
 />
 <Story
   name="Conversation"
-  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, row: conversationRow }}
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: { post: conversation } }}
 />
 <Story
   name="Conversation by the agent"
-  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, row: agentConversationRow }}
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: { post: agentConversation } }}
 />
-<Story name="Decision" args={{ reintersect: REINTERSECT_DECISION_DETAILS, row: decisionRow }} />
-<Story name="Agent chat" args={{ reintersect: REINTERSECT_AGENT_CHAT_DETAILS, row: agentRow }} />
+<Story
+  name="Conversation by a Slack peer"
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: { post: slackPeerConversation } }}
+/>
+<Story
+  name="Conversation by a connected workspace"
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: { post: reintersectPeerConversation } }}
+/>
+<Story name="Decision" args={{ reintersect: REINTERSECT_DECISION_DETAILS, data: { decision } }} />
+<Story
+  name="Agent chat"
+  args={{ reintersect: REINTERSECT_AGENT_CHAT_DETAILS, data: { conversation: agentChat } }}
+/>
 <Story
   name="Private conversation"
-  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, row: undefined }}
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: undefined }}
 />
 <Story
   name="Private agent chat"
-  args={{ reintersect: REINTERSECT_AGENT_CHAT_DETAILS, row: undefined }}
+  args={{ reintersect: REINTERSECT_AGENT_CHAT_DETAILS, data: undefined }}
 />
-<Story name="Call loading" args={{ reintersect: callDetails, row: undefined, complete: false }} />
-<Story name="Ended call" args={{ reintersect: callDetails, row: endedCallRow }} />
-<Story name="Live call" args={{ reintersect: callDetails, row: liveCallRow }} />
+<Story name="Call loading" args={{ reintersect: callDetails, data: undefined, complete: false }} />
+<Story name="Ended call" args={{ reintersect: callDetails, data: { call: endedCall } }} />
+<Story name="Live call" args={{ reintersect: callDetails, data: { call: liveCall } }} />
 <Story
   name="Untitled call without a recap"
-  args={{ reintersect: callDetails, row: untitledCallRow }}
+  args={{ reintersect: callDetails, data: { call: untitledCall } }}
 />
-<Story name="Private call" args={{ reintersect: callDetails, row: undefined }} />
+<Story name="Private call" args={{ reintersect: callDetails, data: undefined }} />
 <Story
   name="Ended call at a moment"
-  args={{ reintersect: momentCallDetails, row: endedCallRow, segment: momentSegment }}
+  args={{
+    reintersect: momentCallDetails,
+    data: {
+      call: {
+        ...endedCall,
+        href: "/circles/product/conversation/post_1/call/call_1/summary?segment=12",
+      },
+      callMoment: { startMs: 872_000 },
+    },
+  }}
 />
 <Story
   name="Ended call at a chat message"
-  args={{ reintersect: messageCallDetails, row: endedCallRow }}
+  args={{
+    reintersect: messageCallDetails,
+    data: {
+      call: {
+        ...endedCall,
+        href: "/circles/product/conversation/post_1/call/call_1/summary?message=msg_1",
+      },
+    },
+  }}
 />

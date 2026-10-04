@@ -1,8 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import type { CallChatAuthor, CallChatMessage, CallRoomApi } from "$lib/components/calls/types";
+import type { CallNamePerspective } from "./types";
 import { CallChatMessageInvalidReason } from "@reintersect/effect/errors";
 import { Option, Schema } from "effect";
 import { type CallChatAction, reduceCallChat } from "./callChat";
+import { NO_PERSPECTIVE, perspectiveName } from "./participantView";
 import {
   CHAT_REACTION_TOPIC,
   CHAT_TOPIC,
@@ -15,6 +17,7 @@ interface CallChatStoreOptions {
   readonly author: () => CallChatAuthor;
   readonly identity: () => string;
   readonly now: () => number;
+  readonly perspective?: () => CallNamePerspective;
 }
 
 const ChatRefusal = Schema.Struct({
@@ -35,12 +38,26 @@ export class CallChatStore {
   #messages = $state.raw<readonly CallChatMessage[]>([]);
   #sequence = 0;
 
+  readonly #named = $derived.by(() => {
+    const perspective = this.#options.perspective?.() ?? NO_PERSPECTIVE;
+
+    return this.#messages.map((message) => ({
+      ...message,
+      name: perspectiveName({
+        kind: message.kind,
+        name: message.name,
+        workspaceName: message.workspaceName,
+        perspective,
+      }),
+    }));
+  });
+
   constructor(options: CallChatStoreOptions) {
     this.#options = options;
   }
 
   get messages() {
-    return this.#messages;
+    return this.#named;
   }
 
   receive(payload: Uint8Array, topic: string | undefined) {

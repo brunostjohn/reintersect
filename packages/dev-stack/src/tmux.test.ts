@@ -45,7 +45,7 @@ const lifecycle: Extract<ActiveStackRuntime, { readonly _tag: "TmuxExited" }> = 
   exitCode: 0,
   ownershipToken: "owner-token",
   paneId: "%9",
-  profiles: ["connect"],
+  profiles: ["landing"],
   sessionId: "$7",
   sessionName: lease.projectName,
   windowName: "dev",
@@ -111,7 +111,7 @@ describe("tmux adapter", () => {
 
   it.effect("uses exact session and pane targets for lifecycle commands", () =>
     Effect.gen(function* () {
-      yield* startTmuxPane({ lease, lifecycle, profiles: ["connect"], runtime });
+      yield* startTmuxPane({ lease, lifecycle, profiles: ["landing"], runtime });
       yield* attachTmuxSession({ lifecycle, runtime });
       yield* switchTmuxClient({ lifecycle, runtime });
       processMocks.readCommand.mockReturnValue(Effect.succeed("recent output"));
@@ -131,7 +131,7 @@ describe("tmux adapter", () => {
         "stack",
         "dev",
         "--profile",
-        "connect",
+        "landing",
       ]);
       expect(processMocks.runCommand.mock.calls[1]?.[0].args).toStrictEqual([
         "pipe-pane",

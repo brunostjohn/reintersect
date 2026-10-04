@@ -1,5 +1,10 @@
 <script module lang="ts">
-  import type { VideoPlayback } from "@reintersect/tiptap-svelte";
+  import type {
+    ReactiveQuery,
+    VideoAssetData,
+    VideoPlayback,
+    VideoPlaybackStatus,
+  } from "@reintersect/tiptap-svelte";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import MdxVideo from "./MdxVideo.svelte";
@@ -54,10 +59,34 @@
     playbackId: null,
     tokens: null,
   };
+
+  const assetData = (status: VideoPlaybackStatus): VideoAssetData => ({
+    status,
+    playbackId: status === "ready" ? MUX_DEMO_PLAYBACK_ID : null,
+    durationMs: status === "ready" ? DURATION_MS : null,
+    aspectRatio: "16:9",
+    transcriptStatus: "Pending",
+    posterUrl: null,
+    blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+  });
+
+  const ASSET_DATA: Record<string, VideoAssetData> = {
+    "upload-processing": assetData("preparing"),
+    "upload-ready": assetData("ready"),
+    "upload-errored": assetData("errored"),
+  };
+
+  const LOADING_ASSET: ReactiveQuery<VideoAssetData> = {
+    current: undefined,
+    status: "loading",
+    stale: false,
+    error: undefined,
+    details: { source: "static" },
+  };
 </script>
 
 <script lang="ts">
-  import { setVideoAdapter } from "@reintersect/tiptap-svelte";
+  import { refreshableQuery, settledQuery, setVideoAdapter } from "@reintersect/tiptap-svelte";
   import { setContext } from "svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import {
@@ -95,16 +124,16 @@
   });
 
   setVideoAdapter({
-    playbackQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-mdx-video-playback", fileUploadId],
-      queryFn: () =>
-        Promise.resolve(fileUploadId === "upload-ready" ? READY_PLAYBACK : PREPARING_PLAYBACK),
-    }),
-    transcriptQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-mdx-video-transcript", fileUploadId],
-      queryFn: () => Promise.resolve({ transcriptStatus: "None" as const, cues: [] }),
-    }),
-    imageResolver: (image) => image ?? undefined,
+    useAsset: (args) =>
+      args().fileUploadId === "upload-loading"
+        ? LOADING_ASSET
+        : settledQuery(ASSET_DATA[args().fileUploadId]),
+    usePlayback: (args) =>
+      refreshableQuery(
+        settledQuery(args().fileUploadId === "upload-ready" ? READY_PLAYBACK : PREPARING_PLAYBACK),
+        () => undefined,
+      ),
+    posterSources: () => [],
     openMoment: () => Promise.resolve("unavailable" as const),
     onOutcome: () => undefined,
   });

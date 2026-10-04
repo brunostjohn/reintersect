@@ -1,8 +1,9 @@
 import type { CallEntryState } from "./callRecord";
 import type { CallDisconnectReason, CallPhase, CallRoomEvent } from "./types";
+import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallApiError } from "$lib/components/calls/room/callApi";
-import { CallRouteController } from "./callRoute.svelte";
+import { CallApiError } from "$lib/components/calls/room/callApiCodec";
+import { type CallRouteApi, CallRouteController } from "./callRoute.svelte";
 
 const { mocks, FakeRoom, FakePreview } = vi.hoisted(() => {
   const hoistedMocks = {
@@ -103,7 +104,13 @@ const CREDENTIALS = {
   roomName: "room",
 };
 
-const createController = (entry?: CallEntryState) => {
+interface ControllerOverrides {
+  readonly entry?: CallEntryState;
+  readonly enterable?: () => boolean;
+  readonly api?: CallRouteApi;
+}
+
+const createController = ({ entry, enterable = () => true, api }: ControllerOverrides = {}) => {
   const holder: { controller?: CallRouteController } = {};
   const cleanup = $effect.root(() => {
     holder.controller = new CallRouteController({
@@ -118,6 +125,8 @@ const createController = (entry?: CallEntryState) => {
         timelineOriginMs: null,
       }),
       profiles: () => new Map(),
+      enterable,
+      ...(api === undefined ? {} : { api, participantKind: "external" as const }),
     });
   });
 
@@ -136,9 +145,10 @@ describe("CallRouteController", () => {
   it("joins immediately with the saved devices when the preview is skipped", async () => {
     mocks.join.mockResolvedValue(CREDENTIALS);
 
-    const { controller, cleanup } = createController({ skipPreview: true, source: "actions_bar" });
+    const { controller, cleanup } = createController({
+      entry: { skipPreview: true, source: "actions_bar" },
+    });
 
-    controller.start();
     await vi.waitFor(() => expect(controller.phase).toBe("in_call"));
 
     expect(mocks.rooms[0]?.connect).toHaveBeenCalledWith(
@@ -156,6 +166,45 @@ describe("CallRouteController", () => {
         participant_kind: "member",
       }),
     );
+    cleanup();
+  });
+
+  it("starts the preview once the circle is confirmed writable and stops it when that changes", () => {
+    const circle = $state({ writable: false });
+    const { controller, cleanup } = createController({ enterable: () => circle.writable });
+    const { preview } = controller.session;
+
+    flushSync();
+    expect(preview.start).not.toHaveBeenCalled();
+
+    circle.writable = true;
+    flushSync();
+    expect(preview.start).toHaveBeenCalledOnce();
+    expect(preview.destroy).not.toHaveBeenCalled();
+
+    circle.writable = false;
+    flushSync();
+    expect(preview.destroy).toHaveBeenCalledOnce();
+
+    circle.writable = true;
+    flushSync();
+    expect(preview.start).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it("never joins a skipped preview while the circle is not confirmed writable", () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController({
+      entry: { skipPreview: true, source: "actions_bar" },
+      enterable: () => false,
+    });
+
+    flushSync();
+
+    expect(mocks.join).not.toHaveBeenCalled();
+    expect(controller.session.preview.start).not.toHaveBeenCalled();
+    expect(controller.phase).toBe("preview");
     cleanup();
   });
 
@@ -313,6 +362,59 @@ describe("CallRouteController", () => {
     expect(controller.session.room).toBeNull();
     expect(controller.joinFailed).toBe(true);
     expect(mocks.toast.error).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("joins a connected call through its own API and records it as external", async () => {
+    const connectedJoin = vi.fn(async () => ({ ...CREDENTIALS, identity: "external:actor-1" }));
+    const api = {
+      join: connectedJoin,
+      end: vi.fn(async () => undefined),
+      connected: vi.fn(async () => undefined),
+      sendChat: vi.fn(),
+      reactChat: vi.fn(),
+      loadChatHistory: vi.fn(async () => []),
+      loadLive: vi.fn(async () => null),
+      nudge: vi.fn(async () => "failed" as const),
+    } satisfies CallRouteApi;
+
+    const { controller, cleanup } = createController({
+      api,
+      entry: { skipPreview: false, source: "connected_card" },
+    });
+
+    await controller.join(new FakePreview().choice);
+
+    expect(connectedJoin).toHaveBeenCalledOnce();
+    expect(mocks.join).not.toHaveBeenCalled();
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "call_join_requested",
+      expect.objectContaining({ source: "connected_card", participant_kind: "external" }),
+    );
+    cleanup();
+  });
+
+  it("says a read-only copy can't join and reports no failure", async () => {
+    const api = {
+      join: vi.fn(() => Promise.reject(new CallApiError({ failure: { kind: "readOnly" } }))),
+      end: vi.fn(async () => undefined),
+      connected: vi.fn(async () => undefined),
+      sendChat: vi.fn(),
+      reactChat: vi.fn(),
+      loadChatHistory: vi.fn(async () => []),
+      loadLive: vi.fn(async () => null),
+      nudge: vi.fn(async () => "failed" as const),
+    } satisfies CallRouteApi;
+
+    const { controller, cleanup } = createController({ api });
+
+    await controller.join(new FakePreview().choice);
+
+    expect(mocks.toast).toHaveBeenCalledWith(
+      "This call isn't shared here anymore, so you can't join it.",
+    );
+    expect(mocks.capture).not.toHaveBeenCalledWith("call_join_failed", expect.anything());
+    expect(controller.joinFailed).toBe(false);
     cleanup();
   });
 });

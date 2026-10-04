@@ -1,7 +1,7 @@
 import type { NodeViewProps } from "@tiptap/core";
 import { encode } from "blurhash";
 import { DEV } from "esm-env";
-import { continuePasteScroll } from "#svelte/editor/scrollCaretIntoView.ts";
+import { continuePasteScroll } from "#svelte/editorState/scrollCaretIntoView.ts";
 
 export type UploadReturnType =
   | string

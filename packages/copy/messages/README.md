@@ -35,6 +35,18 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
 | `slack-import` | Slack import wizard, home card, export upload and settings entry |
 | `slack-archive` | Slack archive page, feed, circle entry and imported-post origin line |
+| `connect-sidebar` | Connected circles: the External sidebar section, the circle header identity, the Connected chip and the read-only banner |
+| `connect-authors` | External authors from a connected workspace or Slack channel: subtitles and origin labels |
+| `connect-settings` | Circle settings Connections page: peer rows, the connect dialog, the read-only link and disconnect |
+| `connect-composer` | Replying in a connected circle: the sharing notice, the Internal toggle and marker, Slack reactions and the agent memory note |
+| `connect-viewer` | Public read-only viewer of a connected circle and the conversion start page |
+| `connect-join` | Public join page and Slack channel picker opened by the other party from a connect invite link |
+| `connect-conversion` | Signing up from a connect invite: the sign-in line, the landing page that opens the connected circle and the one-time welcome banner |
+| `connect-og` | Open Graph sharing images for the Connect viewer and invite links: card lines, state cards and image alt text |
+| `connect-call-notify` | Notifications about calls in a connected circle: the call started by the other side and its summary being ready |
+| `connect-calls` | Calls in a connected circle: the card for a call another workspace hosts, joining it, its summary, and names shown as name · workspace |
+| `connect-slack` | The `/reintersect` slash command in a connected Slack channel: help, status, the read-only link and the disconnect confirmation (backend only) |
+| `connect-import` | Slack Connect channels from a Slack import: the reconnect banner on the new circle and the partner invite message posted into each shared channel (the dashboard previews it) |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

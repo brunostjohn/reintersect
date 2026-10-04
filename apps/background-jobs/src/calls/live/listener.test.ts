@@ -9,7 +9,7 @@ import type {
 } from "#calls/live/types";
 import type { ScheduleCallListenOptions } from "#calls/scheduling";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
+import { PrismaService, SANDBOX_ORG_ID } from "@reintersect/database";
 import {
   callListenerLeaseName,
   callLiveStateKey,
@@ -691,6 +691,104 @@ describe("listenToCall live layer", () => {
             participantId: "listen-guest-guest",
             name: "Greta Guest",
             email: null,
+          },
+        ]);
+        expect(guestEchoes(room)).toEqual([
+          {
+            topic: CALL_ECHO_TOPIC,
+            payload: expect.objectContaining({ id: "guest-1", kind: "guest" }),
+            destinationIdentities: [BRUNO_IDENTITY],
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer(room, { hooks: recordingHooks(recorded) })));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "greets a person from a connected workspace like a guest, by their own name and email",
+    () => {
+      const externalIdentity = "external:listen-external-actor";
+      const room = makeRoom({ people: [BRUNO] });
+      const recorded: RecordedHooks = { minutes: [], guests: [] };
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedCall({ callId: "listen-external", status: "live" });
+        yield* db.user.create({
+          data: {
+            id: "listen-external-dana-user",
+            name: "Dana",
+            email: "Dana@Rocicorp.example",
+            emailVerified: true,
+          },
+        });
+        yield* db.member.create({
+          data: {
+            id: "listen-external-dana-member",
+            organizationId: SANDBOX_ORG_ID,
+            userId: "listen-external-dana-user",
+            role: "member",
+          },
+        });
+        yield* db.teamConnection.create({
+          data: {
+            status: "active",
+            peers: {
+              create: {
+                id: "listen-external-peer",
+                kind: "reintersect",
+                role: "peer",
+                status: "active",
+                displayName: "Rocicorp",
+              },
+            },
+          },
+        });
+        yield* db.actor.create({
+          data: {
+            id: "listen-external-actor",
+            kind: "external",
+            sourcePeerId: "listen-external-peer",
+            externalUserId: "listen-external-dana-member",
+            displayName: "Dana",
+            externalWorkspaceName: "Rocicorp",
+          },
+        });
+        yield* db.callParticipant.create({
+          data: {
+            id: "listen-external-dana",
+            callId: "listen-external",
+            kind: "external",
+            identity: externalIdentity,
+            actorId: "listen-external-actor",
+            guestName: "Dana",
+          },
+        });
+
+        const fiber = yield* startListening("listen-external");
+
+        yield* room.awaitListening;
+        yield* room.offer({
+          _tag: "participantConnected",
+          identity: externalIdentity,
+          kind: "external",
+          name: "Dana · Rocicorp",
+          attributes: {},
+        });
+        yield* waitFor(() => guestEchoes(room).length >= 1);
+        yield* settle;
+        yield* room.offer({ _tag: "disconnected", reason: "ROOM_DELETED" });
+        yield* Fiber.join(fiber);
+
+        expect(recorded.guests).toEqual([
+          {
+            call: expect.objectContaining({ callId: "listen-external" }),
+            identity: externalIdentity,
+            participantId: "listen-external-dana",
+            name: "Dana",
+            email: "dana@rocicorp.example",
           },
         ]);
         expect(guestEchoes(room)).toEqual([

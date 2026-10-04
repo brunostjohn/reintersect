@@ -37,6 +37,14 @@ import {
   CallRsvpResponse,
   CallRsvpSignatureError,
   CallsConfigurationError,
+  ConnectAlreadyConnectedError,
+  ConnectCircleReadOnlyError,
+  ConnectConversionUnavailableError,
+  ConnectInviteInvalidError,
+  ConnectLinkInvalidError,
+  ConnectSlackChannelUnavailableError,
+  ConnectSlackInstallationRevokedError,
+  ConnectViewItemNotFoundError,
   GenericError,
   InvalidTiptapContentError,
   MeilisearchError,
@@ -49,9 +57,11 @@ import {
   ReasoningEffortUnsupportedError,
   RedisError,
   S3Error,
+  SlackOAuthHandoffInvalidError,
   WebhookPayloadError,
   WebhookSignatureError,
 } from "@reintersect/effect/errors";
+import { IMAGE_VARIANT_FORMATS } from "@reintersect/effect/imageVariants";
 import {
   CallChatCustomEmoji,
   CallChatReactionEmoji,
@@ -60,9 +70,19 @@ import {
   CallRelationshipsSchema,
   CircleRelationshipsQuerySchema,
   CircleRelationshipsSchema,
+  ConnectInviteInfoSchema,
+  ConnectViewCallRecapSchema,
+  ConnectViewCircleSchema,
+  ConnectViewConversationPageSchema,
+  ConnectViewConversationSchema,
+  ConnectViewOpenedSchema,
+  ConnectViewReplyPageSchema,
+  ConnectViewStartSchema,
   Cuid2Schema,
   ModelProviderSchema,
   ReasoningEffort,
+  SlackCommandResponseSchema,
+  SlackEventsResponseSchema,
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
@@ -696,6 +716,287 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
     .addError(S3Error),
 );
 
+export const ConnectInviteApi = HttpApiGroup.make("ConnectInvite").add(
+  HttpApiEndpoint.get("getConnectInvite", "/connect/invite/:token")
+    .setPath(
+      Schema.Struct({ token: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)) }),
+    )
+    .addSuccess(ConnectInviteInfoSchema)
+    .addError(ConnectInviteInvalidError, { status: 404 })
+    .addError(DbError),
+);
+
+export const ConnectInviteClaimApi = HttpApiGroup.make("ConnectInviteClaim").add(
+  HttpApiEndpoint.post("claimConnectInvite", "/connect/invite/:token/claim")
+    .setPath(
+      Schema.Struct({ token: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)) }),
+    )
+    .addError(ConnectInviteInvalidError, { status: 404 })
+    .addError(RateLimitError)
+    .addError(DbError)
+    .addError(HttpApiError.ServiceUnavailable),
+);
+
+const CONNECT_VIEW_PAGE_LIMIT = 100;
+
+const CONNECT_VIEW_INDEX_CURSOR_PATTERN = /^\d{1,15}\.[A-Za-z0-9_-]{1,256}$/;
+
+const CONNECT_VIEW_REPLY_CURSOR_PATTERN = /^(?:[0-9ABCDEFGHJKMNPQRSTVWXYZ]{26}){1,2}$/;
+
+const ConnectViewPathSchema = Schema.Struct({
+  connectionId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
+  key: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+});
+
+const ConnectViewConversationPathSchema = Schema.Struct({
+  ...ConnectViewPathSchema.fields,
+  postId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(256)),
+});
+
+const ConnectViewCallPathSchema = Schema.Struct({
+  ...ConnectViewConversationPathSchema.fields,
+  callId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
+});
+
+const ConnectViewAssetPathSchema = Schema.Struct({
+  connectionId: ConnectViewPathSchema.fields.connectionId,
+  key: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+  fileId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
+});
+
+const ConnectViewAroundSchema = Schema.String.pipe(Schema.pattern(/^[A-Za-z0-9_-]{1,256}$/));
+
+const ConnectViewItemMediaPathSchema = Schema.Struct({
+  connectionId: ConnectViewAssetPathSchema.fields.connectionId,
+  key: ConnectViewAssetPathSchema.fields.key,
+  itemId: ConnectViewAroundSchema,
+});
+
+const ConnectViewLimitSchema = Schema.NumberFromString.pipe(
+  Schema.int(),
+  Schema.between(1, CONNECT_VIEW_PAGE_LIMIT),
+);
+
+interface ConnectViewWindowParams {
+  readonly cursor?: string;
+  readonly direction?: string;
+  readonly around?: string;
+}
+
+const isConnectViewWindow = ({ cursor, direction, around }: ConnectViewWindowParams) =>
+  (cursor === undefined) === (direction === undefined) &&
+  (cursor === undefined || around === undefined);
+
+const ConnectViewIndexParamsSchema = Schema.Struct({
+  cursor: Schema.optional(Schema.String.pipe(Schema.pattern(CONNECT_VIEW_INDEX_CURSOR_PATTERN))),
+  direction: Schema.optional(Schema.Literal("older", "newer")),
+  around: Schema.optional(ConnectViewAroundSchema),
+  limit: Schema.optional(ConnectViewLimitSchema),
+}).pipe(Schema.filter(isConnectViewWindow));
+
+const ConnectViewReplyParamsSchema = Schema.Struct({
+  cursor: Schema.optional(Schema.String.pipe(Schema.pattern(CONNECT_VIEW_REPLY_CURSOR_PATTERN))),
+  direction: Schema.optional(Schema.Literal("forward", "backward")),
+  around: Schema.optional(ConnectViewAroundSchema),
+  limit: Schema.optional(ConnectViewLimitSchema),
+}).pipe(Schema.filter(isConnectViewWindow));
+
+export const ConnectViewApi = HttpApiGroup.make("ConnectView")
+  .add(
+    HttpApiEndpoint.get("circle", "/connect/view/:connectionId/:key/circle")
+      .setPath(ConnectViewPathSchema)
+      .addSuccess(ConnectViewCircleSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("conversations", "/connect/view/:connectionId/:key/conversations")
+      .setPath(ConnectViewPathSchema)
+      .setUrlParams(ConnectViewIndexParamsSchema)
+      .addSuccess(ConnectViewConversationPageSchema)
+      .addError(ConnectViewItemNotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.get("conversation", "/connect/view/:connectionId/:key/conversations/:postId")
+      .setPath(ConnectViewConversationPathSchema)
+      .addSuccess(ConnectViewConversationSchema)
+      .addError(NotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.get("replies", "/connect/view/:connectionId/:key/conversations/:postId/replies")
+      .setPath(ConnectViewConversationPathSchema)
+      .setUrlParams(ConnectViewReplyParamsSchema)
+      .addSuccess(ConnectViewReplyPageSchema)
+      .addError(NotFoundError)
+      .addError(ConnectViewItemNotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "callRecap",
+      "/connect/view/:connectionId/:key/conversations/:postId/calls/:callId",
+    )
+      .setPath(ConnectViewCallPathSchema)
+      .addSuccess(ConnectViewCallRecapSchema)
+      .addError(NotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.post("start", "/connect/view/:connectionId/:key/start")
+      .setPath(ConnectViewPathSchema)
+      .addSuccess(ConnectViewStartSchema)
+      .addError(ConnectConversionUnavailableError),
+  )
+  .add(
+    HttpApiEndpoint.post("opened", "/connect/view/:connectionId/:key/opened")
+      .setPath(ConnectViewPathSchema)
+      .setPayload(ConnectViewOpenedSchema)
+      .addError(NotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.get("asset", "/connect/asset/:connectionId/:key/:fileId")
+      .setPath(ConnectViewAssetPathSchema)
+      .addError(NotFoundError)
+      .addError(GenericError)
+      .addError(S3Error),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "screenStudio",
+      "/connect/screen-studio/:connectionId/:key/:itemId/:shareId/:media",
+    )
+      .setPath(
+        Schema.Struct({
+          ...ConnectViewItemMediaPathSchema.fields,
+          shareId: ScreenStudioShareIdSchema,
+          media: Schema.Literal("video", "poster"),
+        }),
+      )
+      .addError(NotFoundError)
+      .addError(ScreenStudioShareNotFound)
+      .addError(ScreenStudioShareUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.get("linkImage", "/connect/link-image/:connectionId/:key/:itemId/:webPageId")
+      .setPath(
+        Schema.Struct({
+          ...ConnectViewItemMediaPathSchema.fields,
+          webPageId: ConnectViewAroundSchema,
+        }),
+      )
+      .addError(NotFoundError)
+      .addError(S3Error),
+  )
+  .addError(ConnectLinkInvalidError, { status: 404 })
+  .addError(RateLimitError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable);
+
+const ConnectAvatarPathSegment = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128));
+
+export const ConnectAvatarApi = HttpApiGroup.make("ConnectAvatar").add(
+  HttpApiEndpoint.get("getConnectAvatar", "/connect/avatar/:actorId/:key")
+    .setPath(Schema.Struct({ actorId: ConnectAvatarPathSegment, key: ConnectAvatarPathSegment }))
+    .setUrlParams(Schema.Struct({ f: Schema.optional(Schema.Literal(...IMAGE_VARIANT_FORMATS)) }))
+    .addError(NotFoundError)
+    .addError(DbError)
+    .addError(S3Error),
+);
+
+const ConnectInviteTokenSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128));
+
+const ConnectInstallNoncePath = Schema.Struct({
+  nonce: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+});
+
+const SlackChannelIdSchema = Schema.String.pipe(
+  Schema.pattern(/^[CG][A-Z0-9]+$/),
+  Schema.maxLength(32),
+);
+
+const SlackInstallChannelSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  isPrivate: Schema.Boolean,
+  isMember: Schema.Boolean,
+  memberCount: Schema.optional(Schema.Number),
+});
+
+export const ConnectSlackPublicApi = HttpApiGroup.make("ConnectSlackPublic")
+  .add(
+    HttpApiEndpoint.get("connectSlackOAuthCallback", "/connect/slack/oauth/callback")
+      .setUrlParams(
+        Schema.Struct({
+          code: Schema.OptionFromUndefinedOr(Schema.String),
+          state: Schema.OptionFromUndefinedOr(Schema.String),
+          error: Schema.OptionFromUndefinedOr(Schema.String),
+        }),
+      )
+      .addSuccess(Schema.Undefined.annotations({ jsonSchema: { type: "undefined" } }))
+      .addError(HttpApiError.HttpApiDecodeError),
+  )
+  .add(
+    HttpApiEndpoint.post("beginConnectSlackInstall", "/connect/slack/install/begin")
+      .setPayload(Schema.Struct({ token: ConnectInviteTokenSchema }))
+      .addSuccess(Schema.Struct({ authorizeUrl: Schema.String }))
+      .addError(ConnectInviteInvalidError, { status: 404 })
+      .addError(ConnectAlreadyConnectedError, { status: 409 })
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(HttpApiError.ServiceUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.get("listConnectSlackChannels", "/connect/slack/install/:nonce/channels")
+      .setPath(ConnectInstallNoncePath)
+      .addSuccess(
+        Schema.Struct({
+          installation: Schema.Struct({
+            slackTeamName: Schema.String,
+            slackTeamIconUrl: Schema.NullOr(Schema.String),
+          }),
+          channels: Schema.Array(SlackInstallChannelSchema),
+        }),
+      )
+      .addError(SlackOAuthHandoffInvalidError, { status: 404 })
+      .addError(ConnectSlackInstallationRevokedError, { status: 410 })
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(HttpApiError.ServiceUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.post("chooseConnectSlackChannel", "/connect/slack/install/:nonce/choose")
+      .setPath(ConnectInstallNoncePath)
+      .setPayload(Schema.Struct({ channelId: SlackChannelIdSchema }))
+      .addSuccess(Schema.Struct({ readOnlyUrl: Schema.String, channelName: Schema.String }))
+      .addError(SlackOAuthHandoffInvalidError, { status: 404 })
+      .addError(ConnectSlackInstallationRevokedError, { status: 410 })
+      .addError(ConnectInviteInvalidError, { status: 404 })
+      .addError(ConnectSlackChannelUnavailableError, { status: 409 })
+      .addError(ConnectAlreadyConnectedError, { status: 409 })
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(HttpApiError.ServiceUnavailable),
+  );
+
+export const ConnectSlackEventsApi = HttpApiGroup.make("ConnectSlackEvents")
+  .add(
+    HttpApiEndpoint.post("connectSlackEvents", "/connect/slack/events")
+      .addSuccess(SlackEventsResponseSchema)
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError)
+      .addError(HttpApiError.ServiceUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.post("connectSlackCommands", "/connect/slack/commands")
+      .addSuccess(SlackCommandResponseSchema)
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError)
+      .addError(HttpApiError.ServiceUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.post("connectSlackInteractions", "/connect/slack/interactions")
+      .addSuccess(Schema.Undefined.annotations({ jsonSchema: { type: "undefined" } }))
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError)
+      .addError(HttpApiError.ServiceUnavailable),
+  );
+
 const ChatStreamUrlParams = Schema.Struct({
   wait: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),
@@ -964,7 +1265,7 @@ const CallPath = Schema.Struct({ callId: Schema.String });
 
 const CallStatus = Schema.Literal("scheduled", "live", "ended", "cancelled");
 
-const CallParticipantKind = Schema.Literal("member", "guest", "agent");
+const CallParticipantKind = Schema.Literal("member", "guest", "agent", "external");
 
 const CallChatMessage = Schema.Struct({
   id: Schema.String,
@@ -972,6 +1273,7 @@ const CallChatMessage = Schema.Struct({
   kind: CallParticipantKind,
   memberId: Schema.NullOr(Schema.String),
   name: Schema.String,
+  workspaceName: Schema.optional(Schema.String),
   image: Schema.NullOr(Schema.String),
   imageTransformedAt: Schema.NullOr(Schema.Number),
   body: Schema.String,
@@ -1001,11 +1303,22 @@ const CallJoinGrant = Schema.Struct({
   roomName: Schema.String,
 });
 
+const CallJoinedGrant = Schema.extend(
+  CallJoinGrant,
+  Schema.Struct({ participantId: Schema.String }),
+);
+
+const CallConnectedBody = Schema.Struct({
+  participantSid: Schema.String.pipe(Schema.pattern(/^PA_\w+$/)),
+});
+
+const ConnectedCallPath = Schema.Struct({ mirrorId: Schema.String });
+
 export const CallApi = HttpApiGroup.make("Calls")
   .add(
     HttpApiEndpoint.post("joinCall", "/calls/:callId/join")
       .setPath(CallPath)
-      .addSuccess(Schema.extend(CallJoinGrant, Schema.Struct({ participantId: Schema.String })))
+      .addSuccess(CallJoinedGrant)
       .addError(CallNotJoinableError)
       .addError(AnotherCallLiveError)
       .addError(CallsConfigurationError),
@@ -1013,7 +1326,7 @@ export const CallApi = HttpApiGroup.make("Calls")
   .add(
     HttpApiEndpoint.post("connectedToCall", "/calls/:callId/connected")
       .setPath(CallPath)
-      .setPayload(Schema.Struct({ participantSid: Schema.String.pipe(Schema.pattern(/^PA_\w+$/)) }))
+      .setPayload(CallConnectedBody)
       .addSuccess(Schema.Struct({})),
   )
   .add(
@@ -1148,8 +1461,54 @@ export const CallApi = HttpApiGroup.make("Calls")
       .addSuccess(Schema.Struct({ recapDeletedAt: Schema.Number }))
       .addError(CallRecapNotDeletableError),
   )
+  .add(
+    HttpApiEndpoint.post("joinConnectedCall", "/calls/connected/:mirrorId/join")
+      .setPath(ConnectedCallPath)
+      .addSuccess(CallJoinedGrant)
+      .addError(CallNotJoinableError)
+      .addError(AnotherCallLiveError)
+      .addError(CallsConfigurationError),
+  )
+  .add(
+    HttpApiEndpoint.post("connectedToConnectedCall", "/calls/connected/:mirrorId/connected")
+      .setPath(ConnectedCallPath)
+      .setPayload(CallConnectedBody)
+      .addSuccess(Schema.Struct({})),
+  )
+  .add(
+    HttpApiEndpoint.post("endConnectedCall", "/calls/connected/:mirrorId/end")
+      .setPath(ConnectedCallPath)
+      .addSuccess(Schema.Struct({ status: Schema.Literal("ended") })),
+  )
+  .add(
+    HttpApiEndpoint.get("listConnectedCallChat", "/calls/connected/:mirrorId/chat")
+      .setPath(ConnectedCallPath)
+      .setUrlParams(CallChatCursor)
+      .addSuccess(CallChatPage),
+  )
+  .add(
+    HttpApiEndpoint.post("postConnectedCallChat", "/calls/connected/:mirrorId/chat")
+      .setPath(ConnectedCallPath)
+      .setPayload(CallChatBody)
+      .addSuccess(CallChatMessage)
+      .addError(CallChatMessageInvalidError)
+      .addError(CallChatClosedError),
+  )
+  .add(
+    HttpApiEndpoint.post(
+      "toggleConnectedCallChatReaction",
+      "/calls/connected/:mirrorId/chat/:messageId/reactions",
+    )
+      .setPath(Schema.extend(ConnectedCallPath, CallChatMessagePath))
+      .setPayload(CallChatReactionBody)
+      .addSuccess(CallChatReactions)
+      .addError(CallChatMessageNotFoundError)
+      .addError(CallChatReactionInvalidError)
+      .addError(CallChatClosedError),
+  )
   .addError(CallNotFoundError)
   .addError(CallAccessDeniedError)
+  .addError(ConnectCircleReadOnlyError, { status: 409 })
   .addError(DbError)
   .addError(HttpApiError.ServiceUnavailable)
   .middleware(PaidMiddleware);
@@ -1424,6 +1783,12 @@ export const Api = HttpApi.make("Api")
   .add(ZeroApi)
   .add(UserApi)
   .add(InviteApi)
+  .add(ConnectInviteApi)
+  .add(ConnectInviteClaimApi)
+  .add(ConnectViewApi)
+  .add(ConnectSlackPublicApi)
+  .add(ConnectSlackEventsApi)
+  .add(ConnectAvatarApi)
   .add(ChatApi)
   .add(ChatTasksApi)
   .add(SearchApi)
@@ -1453,6 +1818,10 @@ export const ClientApi = HttpApi.make("Api")
   .add(AppStreamApi)
   .add(UserApi)
   .add(InviteApi)
+  .add(ConnectInviteApi)
+  .add(ConnectInviteClaimApi)
+  .add(ConnectViewApi)
+  .add(ConnectSlackPublicApi)
   .add(ChatApi)
   .add(ChatTasksApi)
   .add(SearchApi)

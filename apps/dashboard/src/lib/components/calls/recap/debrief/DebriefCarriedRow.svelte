@@ -25,7 +25,7 @@
     row: DebriefCarriedRow;
     counterpart: string | null;
     people: readonly RecapPerson[];
-    onkeep: (memoryId: string) => void;
+    onkeep?: (memoryId: string) => void;
     onopen: (kind: DebriefOpenKind) => void;
   }
 
@@ -49,7 +49,7 @@
       <span class={STYLES.icon}><Check class="size-3.5" aria-hidden="true" /></span>
       <span class={STYLES.label}>{m.calls_recap_debrief_kept()}</span>
     </span>
-  {:else}
+  {:else if onkeep}
     <button
       type="button"
       class={cn(STYLES.button, failed && STYLES.retry)}
@@ -115,7 +115,7 @@
       {@render dot()}
       <span class="font-medium text-foreground/80">{m.calls_recap_debrief_overdue()}</span>
     {/if}
-    {#if row.side === "them"}
+    {#if row.side === "them" && (onkeep || row.phase === "done")}
       {@render action()}
     {/if}
   </div>

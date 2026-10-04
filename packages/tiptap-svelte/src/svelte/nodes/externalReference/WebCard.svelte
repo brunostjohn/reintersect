@@ -3,7 +3,9 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { m } from "@reintersect/copy/messages";
   import { webReferenceDisplayUrl } from "@reintersect/tiptap/isomorphic";
-  import { syncShimmerPhase, useIsPhone } from "@reintersect/ui";
+  import { syncShimmerPhase } from "@reintersect/ui/attachments";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
+  import { useReferenceImageUrls } from "./dataAdapter";
   import { REFERENCE_CARD_OPEN_CLASS, REFERENCE_CARD_PHONE_OPEN_CLASS } from "./visual";
   import WebImage from "./WebImage.svelte";
   import WebSiteLine from "./WebSiteLine.svelte";
@@ -16,17 +18,23 @@
   const { web }: Props = $props();
 
   const isPhone = useIsPhone();
+  const imageUrls = useReferenceImageUrls();
   const displayUrl = $derived(webReferenceDisplayUrl(web.identifier));
   const title = $derived(web.title.trim() || displayUrl);
   const description = $derived(web.description?.trim());
   const picture = $derived.by(() => {
-    if (web.crawlStatus !== "ready" || !web.image) return undefined;
+    if (web.crawlStatus !== "ready" || !web.image || !imageUrls) return undefined;
 
     const layout = referenceImageLayout(web.image);
 
     return {
       layout,
-      sources: referenceImageSources({ webPageId: web.webPageId, image: web.image, layout }),
+      sources: referenceImageSources({
+        webPageId: web.webPageId,
+        image: web.image,
+        layout,
+        linkImage: imageUrls.linkImage,
+      }),
     };
   });
 </script>

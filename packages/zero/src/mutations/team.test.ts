@@ -57,10 +57,48 @@ describe("[zero.client] team.create", () => {
         expect(createdTeam.name).toBe("New Team");
         expect(createdTeam.slug).toBe("new-team");
         expect(createdTeam.emoji).toBe("🚀");
+        expect(createdTeam.external).toBe(false);
         expect(createdTeam.teamMembers).toHaveLength(1);
         expect(createdTeam.teamMembers[0].memberId).toBe(BRUNO_MEMBER_ID);
         expect(createdTeam.teamMembers[0].role).toBe("owner");
         expect(createdTeam.teamMembers[0].notificationMode).toBe("all");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should create an external circle when asked to",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamId = createId();
+
+        const mutatorResult = yield* runMutator(teamClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: teamId,
+            teamMemberId: createId(),
+            name: "Partners",
+            slug: "partners",
+            emoji: "🤝",
+            visibility: "private",
+            external: true,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const createdTeam = yield* db.team
+          .findFirst({ where: { id: teamId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(createdTeam).toMatchObject({ visibility: "private", external: true });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

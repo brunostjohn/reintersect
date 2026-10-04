@@ -26,6 +26,7 @@ const storyTeam = (groupId: string, name: string): StoryTeam => ({
   imageTransformedAt: null,
   createdAt: STORY_STARTED_AT - 30 * DAY_MS,
   visibility: "public",
+  external: false,
   postCount: 0,
   eventCount: 0,
   orgId: "organization-story",

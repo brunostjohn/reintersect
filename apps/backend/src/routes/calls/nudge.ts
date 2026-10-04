@@ -9,6 +9,7 @@ import {
   spendNudge,
 } from "@reintersect/effect/calls";
 import { CallAccessDeniedError, CallNudgeAlreadySentError } from "@reintersect/effect/errors";
+import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Effect, Option } from "effect";
 import { callsLiveEnabled } from "#callsLiveFlag";
 
@@ -29,6 +30,9 @@ export const nudgeCallMember = Effect.fn("calls.nudgeMember")(
       memberId: auth.member.id,
       organizationId: auth.org.id,
     });
+
+    yield* assertCircleWritableViaPrisma(call.teamId);
+
     const liveEnabled = yield* callsLiveEnabled({ org: auth.org, user: auth.user });
     const rememberingEnabled = yield* memoryEnabled({
       organizationId: auth.org.id,

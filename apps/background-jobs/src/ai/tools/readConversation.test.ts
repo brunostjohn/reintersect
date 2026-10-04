@@ -246,6 +246,34 @@ describe("ReadConversation", () => {
     );
   });
 
+  it.effect("names a person who joined from a connected workspace with their workspace", () => {
+    const { layer } = callLayer({
+      ...CALL_ROW,
+      participants: CALL_ROW.participants.map((participant) =>
+        participant.kind === "guest"
+          ? {
+              ...participant,
+              kind: "external" as const,
+              actor: { externalWorkspaceName: "Rocicorp" },
+            }
+          : participant,
+      ),
+    });
+
+    return ReadConversationLive({ conversationId: "call-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(
+            conversation.messages
+              .filter(({ authorName }) => authorName?.startsWith("Sam"))
+              .map(({ authorName }) => authorName),
+          ).toEqual(["Sam · Rocicorp", "Sam · Rocicorp"]);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
   it.effect("reads call chat as markdown and skips a message it cannot read", () => {
     const { layer } = callLayer({
       ...CALL_ROW,

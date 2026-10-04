@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { Emoji } from "#lib/components/emojiPicker/index.js";
+  import type { Emoji } from "#lib/components/emojiPicker/types.js";
   import type { VideoReactionPickerArgs, VideoReactionSource } from "./types.ts";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { Array } from "effect";
-  import { EmojiPicker } from "#lib/components/emojiPicker/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { cn } from "#lib/utils.js";
@@ -96,13 +95,15 @@
 </script>
 
 {#snippet builtInPicker({ onSelect, fullWidth }: VideoReactionPickerArgs)}
-  <EmojiPicker
-    {fullWidth}
-    onSelect={(emoji: Emoji) => {
-      const native = emoji.skins[0]?.native;
-      if (native !== undefined) onSelect(native);
-    }}
-  />
+  {#await import("#lib/components/emojiPicker/EmojiPicker.svelte") then { default: EmojiPicker }}
+    <EmojiPicker
+      {fullWidth}
+      onSelect={(emoji: Emoji) => {
+        const native = emoji.skins[0]?.native;
+        if (native !== undefined) onSelect(native);
+      }}
+    />
+  {/await}
 {/snippet}
 
 <div

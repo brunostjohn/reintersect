@@ -66,10 +66,12 @@ const optionalDate = (ts: string | null | undefined) =>
 
 const unknownAuthor = (message: SlackExportMessage, slackUserId: string): UnknownAuthor => {
   const { user_profile: profile, bot_profile: bot } = message;
+  const teamId = message.user_team || profile?.team || null;
 
   if (isBotMessage(message)) {
     return {
       slackUserId,
+      teamId,
       displayName: bot?.name || message.username || profile?.real_name || "Slack app",
       realName: "",
       avatarUrl: bot?.icons?.image_72 ?? profile?.image_72 ?? null,
@@ -79,6 +81,7 @@ const unknownAuthor = (message: SlackExportMessage, slackUserId: string): Unknow
 
   return {
     slackUserId,
+    teamId,
     displayName: profile?.display_name || profile?.real_name || profile?.name || "Slack user",
     realName: profile?.real_name || "",
     avatarUrl: profile?.image_72 ?? null,

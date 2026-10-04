@@ -1,0 +1,23 @@
+{
+  "connect_og_circle_shared_with": "Shared by {host} with {peer}",
+  "connect_og_circle_shared": "Shared by {host} on Reintersect",
+  "connect_og_archived": "Archived",
+  "connect_og_reply_to": "Reply to “{title}”",
+  "connect_og_reply_quote": "“{text}”",
+  "connect_og_invited_by": "{inviter} invited you to connect with this circle",
+  "connect_og_invited_by_workspace": "{workspace} invited you to connect with this circle",
+  "connect_og_works_with_slack": "Works with Slack",
+  "connect_og_link_invalid_title": "This link doesn't work",
+  "connect_og_conversation_missing_title": "This conversation isn't shared here",
+  "connect_og_conversation_missing_detail": "It may have been deleted.",
+  "connect_og_invite_expired_detail": "Ask the person who sent it for a new one.",
+  "connect_og_invite_consumed_detail": "Each invite link works once.",
+  "connect_og_invite_revoked_detail": "The connection it was for has ended.",
+  "connect_og_invite_unknown_detail": "Check that you opened the whole link.",
+  "connect_og_circle_alt": "{circle}, shared by {workspace} on Reintersect",
+  "connect_og_conversation_alt": "{title}, a conversation in {circle}",
+  "connect_og_reply_alt": "{name} replied in {title}",
+  "connect_og_invite_alt": "Invitation from {workspace} to connect with {circle}",
+  "connect_og_call_missing_title": "This call summary isn't shared here",
+  "connect_og_call_missing_detail": "It may not be ready yet, or it was deleted."
+}

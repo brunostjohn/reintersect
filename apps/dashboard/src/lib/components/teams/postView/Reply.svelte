@@ -1,25 +1,25 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-  import { m } from "@reintersect/copy/messages";
   import {
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
     setRichContentInteractive,
     setVideoMomentActions,
   } from "@reintersect/tiptap-svelte";
-  import { Badge, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
-  import { REPLY_IMAGE_COLUMN } from "$lib/attachments/imageSources";
+  import { REPLY_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
+  import { cn, DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { ActorAvatar, ActorChip, IdentityName } from "$lib/components/identity";
+  import { INTERNAL_REPLY_SURFACE_CLASS } from "$lib/components/connect/internalReplySurface";
+  import { ActorAvatar } from "$lib/components/identity";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { ReplyHint } from "$lib/components/teams/postView/hints";
-  import { newReplyIndicatorExit } from "$lib/components/teams/postView/newReplyIndicator.svelte";
   import { provideReplyReferenceHost } from "$lib/components/teams/postView/postReferenceHost.svelte";
   import { usePostVideoMoments } from "$lib/components/teams/postView/postVideoMoments.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
+  import ReplyMeta from "$lib/components/teams/postView/ReplyMeta.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
   import ReplySubscriptionIndicator from "$lib/components/teams/postView/ReplySubscriptionIndicator.svelte";
   import { replyPermissions } from "$lib/components/teams/postView/replyPermissions";
@@ -27,7 +27,6 @@
   import ReplyTextReactions from "$lib/components/textReactions/ReplyTextReactions.svelte";
   import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
   import { useReplyTextReactions } from "$lib/components/textReactions/useReplyTextReactions.svelte";
-  import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
@@ -92,7 +91,8 @@
 </script>
 
 <div
-  class="flex flex-col"
+  class={cn("flex flex-col", reply.internal && INTERNAL_REPLY_SURFACE_CLASS)}
+  data-permalink-ring={reply.internal ? "" : undefined}
   id={`reply-${reply.id}`}
   bind:this={rowElement}
   {@attach seen.attachment}
@@ -118,35 +118,18 @@
           class="relative flex items-center gap-2 px-4 [@container_reply_(max-width:479px)]:px-3"
         >
           <ActorAvatar identity={author} sizes="24px" class="size-6" />
-          <div class="flex min-w-0 flex-col gap-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <p
-                class="text-sm font-medium leading-none [@container_reply_(max-width:479px)]:text-[13px]"
-              >
-                <IdentityName name={author.name} />
-              </p>
-              <ActorChip identity={author} />
-              <Timestamp
-                time={reply.createdAt}
-                live={interactive.ready}
-                class="[@container_reply_(max-width:479px)]:text-xs"
-              />
-              {#if reply.editedAt}
-                <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
-              {/if}
+          <ReplyMeta
+            {author}
+            createdAt={reply.createdAt}
+            editedAt={reply.editedAt}
+            internal={reply.internal}
+            unread={seen.loaded && !seen.seen && !isOwnComment}
+            live={interactive.ready}
+          >
+            {#snippet indicators()}
               <ReplySubscriptionIndicator commentId={reply.id} live={interactive.ready} />
-              {#if seen.loaded && !seen.seen && !isOwnComment}
-                <span out:newReplyIndicatorExit class="will-change-opacity">
-                  <Badge
-                    variant="secondary"
-                    class="select-none bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
-                  >
-                    {m.common_labels_new_badge()}
-                  </Badge>
-                </span>
-              {/if}
-            </div>
-          </div>
+            {/snippet}
+          </ReplyMeta>
           {#if !isEditing}
             <ReplyActions
               {reply}

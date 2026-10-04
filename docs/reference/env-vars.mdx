@@ -15,11 +15,11 @@ values after Infisical so shared secrets cannot replace local infrastructure.
 | --- | --- |
 | `STACK_ID`, `STACK_SLUG`, `STACK_SLOT` | Stable identity and leased slot for the current canonical worktree path. |
 | `STACK_PROJECT_NAME`, `STACK_E2E_PROJECT_NAME` | Exact Compose project names for dev and Playwright. |
-| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, Connect, Landing, Mobile, Shared, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
+| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, Landing, Mobile, Shared, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
 | `STACK_E2E_<SERVICE>_PORT` | Independent E2E port for the same service map. |
 | `STACK_DATABASE_URL`, `STACK_REDIS_URL`, `STACK_MEILISEARCH_URL`, `STACK_ZERO_URL` | Stack-local stateful endpoints. |
 | `STACK_DASHBOARD_URL`, `STACK_BACKEND_URL`, `STACK_WORKER_URL` | Stack-local public or host-process endpoints. |
-| `STACK_SHARED_URL` | Stack-local share app origin, `https://shared.<slug>.reintersect.local:1355`. The share app runs in every stack, so the origin always resolves while the watcher is up. The worker's `shareUrl` and the share app's own canonical and Open Graph URLs read it in development; the dashboard derives the same host from its Portless origin. |
+| `STACK_SHARED_URL` | Stack-local share app origin, `https://shared.<slug>.reintersect.local:1355`. The share app runs in every stack, so the origin always resolves while the watcher is up. The backend's and worker's `shareUrl` and the share app's own canonical and Open Graph URLs read it in development; the dashboard derives the same host from its Portless origin. |
 
 `DATABASE_URL`, `REDIS_URL`, `MEILISEARCH_URL`, `ZERO_CACHE_URL`, `DASHBOARD_URL`, `BACKEND_URL`,
 and `WORKER_URL` are also set to the current namespace for ordinary application code. No variable
@@ -133,7 +133,7 @@ names the share app's origin: every service derives it (see `shareUrl` below and
 | `AXIOM_TRACES_DATASET` | Optional shared Axiom dataset for spans. Set it so every service writes traces to one dataset and Axiom can render a request as a single waterfall. |
 | `APOLLO_BUCKET_NAME` | Public/CDN object bucket. |
 | `APHRODITE_BUCKET_NAME` | Private file object bucket. |
-| `APP_STAGE` | Runtime stage selector. Deployed services derive their public origins from it through `rootSubdomainFor` in `@reintersect/effect/utils`: `appUrl`, `backendUrl` and `shareUrl` are `https://app.reintersect.com`, `https://api.reintersect.com` and `https://shared.reintersect.com` in `production`, and `https://<stage>.<resource>-internal.corp.reintersect.com` otherwise (`https://dev.shared-internal.corp.reintersect.com` on staging). In development they come from `DASHBOARD_URL`, `BACKEND_URL` and `STACK_SHARED_URL`, falling back to localhost ports 5173, 3000 and 5178. The guest recap email and the `revalidate-public-recaps` job use `shareUrl`. |
+| `APP_STAGE` | Runtime stage selector. Deployed services derive their public origins from it through `rootSubdomainFor` in `@reintersect/effect/utils`: `appUrl`, `backendUrl` and `shareUrl` are `https://app.reintersect.com`, `https://api.reintersect.com` and `https://shared.reintersect.com` in `production`, and `https://<stage>.<resource>-internal.corp.reintersect.com` otherwise (`https://dev.shared-internal.corp.reintersect.com` on staging). In development they come from `DASHBOARD_URL`, `BACKEND_URL` and `STACK_SHARED_URL`, falling back to localhost ports 5173, 3000 and 5178. The guest recap email, the `revalidate-public-recaps` job and every Connect read-only viewer link (the backend's `readOnlyUrl`, the Slack "View in full" and decision card links) use `shareUrl`. |
 | `APP_ENV` | Runtime app environment. |
 | `EFFECT_DEVTOOLS` | Boolean. Enables Effect DevTools in non-production backend, worker, and landing processes. Defaults to `false`. |
 | `DASHBOARD_URL` | Development dashboard origin used for generated links, CORS, and auth redirects. The stack controller sets the worktree-specific HTTPS origin. |
@@ -233,6 +233,19 @@ Setup URL left blank, so the post-install redirect returns to the same callback 
 The OAuth redirect URI is always `{backendUrl}/integrations/{provider}/callback` and the webhook
 receiver is always `{backendUrl}/integrations/{provider}/webhook`, both derived from `backendUrl`
 in `packages/effect/src/utils/appUrl.ts`.
+
+### Reintersect Connect
+
+The "Reintersect Connect" Slack app (one per environment) is installed by the other party's Slack
+workspace to connect a channel to a circle. Only the backend reads the `SLACK_CONNECT_*` variables;
+the worker posts with the sealed bot token stored per installation and reads none of them. See [Connect](/architecture/connect#operations).
+
+| Variable | Use |
+| --- | --- |
+| `SLACK_CONNECT_CLIENT_ID` | Client id of the environment's Connect app. Read as optional; the install calls fail as not configured without it. |
+| `SLACK_CONNECT_CLIENT_SECRET` | Client secret of the Connect app, for the OAuth code exchange. |
+| `SLACK_CONNECT_SIGNING_SECRET` | Signing secret that `SlackEventVerifier` checks on `POST /connect/slack/events`. Unset answers 503 to Slack instead of failing boot. |
+| `SLACK_CONNECT_REDIRECT_URI` | Optional OAuth redirect override. Defaults to `{backendUrl}/connect/slack/oauth/callback`; the E2E stack sets it explicitly. |
 
 ## Zero cache
 

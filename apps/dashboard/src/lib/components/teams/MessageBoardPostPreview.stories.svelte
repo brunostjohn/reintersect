@@ -43,6 +43,52 @@
 
   const VIDEO_ONLY_POST = withContent([VIDEO_NODE]);
 
+  const SLACK_AVATAR =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%2371717a'/%3E%3C/svg%3E";
+
+  const SLACK_PEER_POST = {
+    ...POST,
+    authorId: "actor-aaron",
+    author: {
+      id: "actor-aaron",
+      kind: "external",
+      displayName: "Aaron Boodman",
+      avatarUrl: SLACK_AVATAR,
+      externalWorkspaceName: "Rocicorp",
+      sourcePeer: { kind: "slack", displayName: "Rocicorp", avatarUrl: null },
+    },
+  } as unknown as CirclePost;
+
+  const REINTERSECT_PEER_POST = {
+    ...POST,
+    authorId: "actor-wile",
+    author: {
+      id: "actor-wile",
+      kind: "external",
+      displayName: "Wile Coyote",
+      sourcePeer: { kind: "reintersect", displayName: "Acme", avatarUrl: null },
+    },
+  } as unknown as CirclePost;
+
+  const MEMBER_ROLE_POST = {
+    ...POST,
+    id: "post-preview-member-role",
+    authorId: "actor-ada",
+    author: {
+      id: "actor-ada",
+      kind: "member",
+      member: {
+        id: "member-story",
+        subtitle: "Head of Product",
+        user: { firstName: "Ada", lastName: "Lovelace", name: "Ada Lovelace", image: null },
+      },
+    },
+  } as unknown as CirclePost;
+
+  const subtitleGap = (subtitle: Element) =>
+    subtitle.getBoundingClientRect().top -
+    (subtitle.previousElementSibling?.getBoundingClientRect().bottom ?? 0);
+
   const TWO_VIDEO_POST = withContent([
     VIDEO_NODE,
     {
@@ -59,8 +105,12 @@
   ]);
 </script>
 
-{#snippet preview(lastLookActivityId: string | null | undefined, post: CirclePost = POST)}
-  <MessageBoardPostPreviewPlayground {post} {lastLookActivityId} />
+{#snippet preview(
+  lastLookActivityId: string | null | undefined,
+  post: CirclePost = POST,
+  comparison?: CirclePost,
+)}
+  <MessageBoardPostPreviewPlayground {post} {comparison} {lastLookActivityId} />
 {/snippet}
 
 <Story
@@ -127,4 +177,40 @@
 
 <Story name="Unloaded author">
   {@render preview(POST_EVENT_ID, { ...POST, author: undefined })}
+</Story>
+
+<Story
+  name="External author from a Slack peer"
+  play={async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(canvas.getByText("Rocicorp · Slack")).toBeInTheDocument();
+  await expect(canvas.queryByText("From Slack")).not.toBeInTheDocument();
+}}
+>
+  {@render preview(POST_EVENT_ID, SLACK_PEER_POST)}
+</Story>
+
+<Story
+  name="External author from a Reintersect peer"
+  play={async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(canvas.getByText("Acme")).toBeInTheDocument();
+  await expect(canvas.queryByText("From Acme")).not.toBeInTheDocument();
+  await expect(canvas.getByText("WC")).toBeInTheDocument();
+}}
+>
+  {@render preview(POST_EVENT_ID, REINTERSECT_PEER_POST)}
+</Story>
+
+<Story
+  name="External subtitle spaced like a member role"
+  play={async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const role = canvas.getByText("Head of Product");
+  const external = canvas.getByText("Rocicorp · Slack").parentElement ?? role;
+  await expect(external.getBoundingClientRect().height).toBe(role.getBoundingClientRect().height);
+  await expect(subtitleGap(external)).toBe(subtitleGap(role));
+}}
+>
+  {@render preview(POST_EVENT_ID, MEMBER_ROLE_POST, SLACK_PEER_POST)}
 </Story>

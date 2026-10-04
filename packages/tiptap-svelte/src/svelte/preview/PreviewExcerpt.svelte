@@ -4,7 +4,7 @@
     type PreviewSegmentMarks,
     projectPreviewSegments,
   } from "@reintersect/tiptap/isomorphic/projection";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useResizeObserver } from "runed";
 
   interface Props {

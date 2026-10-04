@@ -18,6 +18,11 @@ import type {
   TranscriptSummary,
 } from "./agentTranscript";
 import type { LinkArtifactData } from "./artifacts";
+import type {
+  ConnectBurstStatePayload,
+  ConnectCallMirrorPeoplePayload,
+  ConnectSlackEventPayload,
+} from "./connect";
 import type { EmojiColourMapPayload } from "./emojiColours";
 import type {
   IntegrationConnectionMetadataPayload,
@@ -54,6 +59,9 @@ declare global {
     type SlackArchiveReactions = SlackArchiveReactionsPayload;
     type SlackEmojiManifest = SlackEmojiManifestPayload;
     type SlackDetectedIntegrations = SlackDetectedIntegrationsPayload;
+    type ConnectBurstState = ConnectBurstStatePayload;
+    type ConnectCallMirrorPeople = ConnectCallMirrorPeoplePayload;
+    type SlackEventPayload = ConnectSlackEventPayload;
   }
 }
 
@@ -138,6 +146,12 @@ export type {
 } from "./agentSystemEvents";
 export type { AgentTaskCompletedPayload } from "./agentTasks";
 export type { AgentConversationTodo, AgentConversationTodosPayload } from "./agentTodos";
+export type {
+  ConnectBurstStatePayload,
+  ConnectCallMirrorPeoplePayload,
+  ConnectCallMirrorPerson,
+  ConnectSlackEventPayload,
+} from "./connect";
 export type { EmojiColourMapPayload } from "./emojiColours";
 export type {
   GithubInstallationState,

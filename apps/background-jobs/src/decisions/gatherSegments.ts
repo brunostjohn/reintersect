@@ -19,23 +19,53 @@ const mergeTextSegments = (segments: readonly DecisionContentSegment[]) =>
   });
 
 interface DecisionSegmentsOptions {
+  readonly connectedCircle: boolean;
   readonly memberIds: HashSet.HashSet<string>;
   readonly references: HashMap.HashMap<string, DecisionObjectReference>;
   readonly resourceRefByUrl: HashMap.HashMap<string, string>;
   readonly segments: readonly ProjectedSegment[];
 }
 
-const resourceSegment = (
-  resourceRefByUrl: HashMap.HashMap<string, string>,
-  attrs: ExternalReferenceAttrs,
-): DecisionContentSegment =>
+const CONNECTED_MENTION_LABELS: Readonly<Partial<Record<MentionAttrs["itemType"], string>>> = {
+  post: "a conversation",
+  circle: "a circle",
+  agentConversation: "a chat",
+};
+
+interface ResourceSegmentOptions {
+  readonly attrs: ExternalReferenceAttrs;
+  readonly connectedCircle: boolean;
+  readonly resourceRefByUrl: HashMap.HashMap<string, string>;
+}
+
+const resourceSegment = ({
+  attrs,
+  connectedCircle,
+  resourceRefByUrl,
+}: ResourceSegmentOptions): DecisionContentSegment =>
   Option.match(HashMap.get(resourceRefByUrl, attrs.url), {
-    onNone: () => ({ type: "text", text: externalReferenceText(attrs) }),
+    onNone: () => ({
+      type: "text",
+      text: externalReferenceText(
+        connectedCircle && attrs.provider === "reintersect" ? { ...attrs, title: null } : attrs,
+      ),
+    }),
     onSome: (referenceId) => ({ type: "reference", kind: "resource", referenceId }),
   });
 
+const mentionFallbackText = (attrs: MentionAttrs, connectedCircle: boolean) =>
+  pipe(
+    Option.fromNullable(CONNECTED_MENTION_LABELS[attrs.itemType]),
+    Option.filter(() => connectedCircle),
+    Option.getOrElse(() => `@${attrs.text ?? "mention"}`),
+  );
+
 const mentionSegment = (
-  { memberIds, references }: Pick<DecisionSegmentsOptions, "memberIds" | "references">,
+  {
+    connectedCircle,
+    memberIds,
+    references,
+  }: Pick<DecisionSegmentsOptions, "connectedCircle" | "memberIds" | "references">,
   attrs: MentionAttrs,
 ): Option.Option<DecisionContentSegment> => {
   if (attrs.itemType === "person") {
@@ -45,7 +75,10 @@ const mentionSegment = (
   }
 
   const objectKind = attrs.itemType;
-  const fallback = Option.some({ type: "text" as const, text: `@${attrs.text ?? "mention"}` });
+  const fallback = Option.some({
+    type: "text" as const,
+    text: mentionFallbackText(attrs, connectedCircle),
+  });
 
   if (objectKind !== "circle" && objectKind !== "post") return fallback;
 
@@ -64,6 +97,7 @@ const textSegment = (text: string): Option.Option<DecisionContentSegment> => {
 };
 
 export const decisionSegments = ({
+  connectedCircle,
   memberIds,
   references,
   resourceRefByUrl,
@@ -86,10 +120,10 @@ export const decisionSegments = ({
           ),
         ]),
         Match.when({ type: "externalReference" }, ({ attrs }) => [
-          resourceSegment(resourceRefByUrl, attrs),
+          resourceSegment({ attrs, connectedCircle, resourceRefByUrl }),
         ]),
         Match.when({ type: "mention" }, ({ attrs }) =>
-          Option.toArray(mentionSegment({ memberIds, references }, attrs)),
+          Option.toArray(mentionSegment({ connectedCircle, memberIds, references }, attrs)),
         ),
         Match.exhaustive,
       ),

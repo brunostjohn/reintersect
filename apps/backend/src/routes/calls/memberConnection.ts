@@ -10,26 +10,22 @@ import { Array, Clock, Effect } from "effect";
 
 type CallMemberAuth = Pick<Paid, "member" | "org" | "user">;
 
-export interface ConfirmMemberConnectionOptions {
-  readonly callId: string;
+export interface ConfirmRoomConnectionOptions {
+  readonly call: { readonly id: string; readonly roomName: string };
+  readonly identity: string;
   readonly participantSid: string;
-  readonly auth: CallMemberAuth;
+  readonly displayName: string;
 }
 
-export const confirmMemberConnection = Effect.fn("calls.confirmMemberConnection")(function* ({
-  callId,
+export const confirmRoomConnection = Effect.fn("calls.confirmRoomConnection")(function* ({
+  call,
+  identity,
   participantSid,
-  auth,
-}: ConfirmMemberConnectionOptions) {
+  displayName,
+}: ConfirmRoomConnectionOptions) {
   const liveKit = yield* LiveKit;
 
   const nowMs = yield* Clock.currentTimeMillis;
-  const { call } = yield* loadCallForMember({
-    callId,
-    memberId: auth.member.id,
-    organizationId: auth.org.id,
-  });
-  const identity = memberIdentity(auth.member.id);
   const participants = yield* liveKit.listParticipants(call.roomName).pipe(
     Effect.catchIf(
       (error) => error.code === LIVEKIT_NOT_FOUND_CODE,
@@ -43,15 +39,34 @@ export const confirmMemberConnection = Effect.fn("calls.confirmMemberConnection"
 
   yield* Effect.annotateCurrentSpan("call.connection_confirmed", connected);
   yield* Effect.when(
-    applySessionJoined({
-      callId,
-      participantSid,
-      identity,
-      displayName: userDisplayName(auth.user),
-      nowMs,
-    }),
+    applySessionJoined({ callId: call.id, participantSid, identity, displayName, nowMs }),
     () => connected,
   );
 
   return {};
+});
+
+export interface ConfirmMemberConnectionOptions {
+  readonly callId: string;
+  readonly participantSid: string;
+  readonly auth: CallMemberAuth;
+}
+
+export const confirmMemberConnection = Effect.fn("calls.confirmMemberConnection")(function* ({
+  callId,
+  participantSid,
+  auth,
+}: ConfirmMemberConnectionOptions) {
+  const { call } = yield* loadCallForMember({
+    callId,
+    memberId: auth.member.id,
+    organizationId: auth.org.id,
+  });
+
+  return yield* confirmRoomConnection({
+    call,
+    identity: memberIdentity(auth.member.id),
+    participantSid,
+    displayName: userDisplayName(auth.user),
+  });
 });

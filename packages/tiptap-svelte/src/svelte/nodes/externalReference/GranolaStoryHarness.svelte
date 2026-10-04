@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { GranolaReferenceDetails } from "@reintersect/effect/schema";
   import type { ReferenceStoryMode } from "./referenceStoryFixtures";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { setExternalReferenceAdapter } from "./adapter";
-  import { referenceZeroContext } from "./connectorRecordFixtures";
+  import { referenceFixtureData } from "./connectorRecordFixtures";
+  import { setReferenceDataAdapter } from "./dataAdapter";
   import ExternalReferenceNode from "./ExternalReferenceNode.svelte";
   import ReferenceCard from "./ReferenceCard.svelte";
   import {
@@ -38,9 +38,8 @@
       note,
     ),
   );
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => referenceStoryZero(mode, note, GRANOLA_STORY_MEMBERS)),
+  setReferenceDataAdapter(
+    referenceFixtureData(() => referenceStoryZero(mode, note, GRANOLA_STORY_MEMBERS)),
   );
 </script>
 

@@ -13,6 +13,7 @@ import {
 } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
 import {
+  assertCircleWritable,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
 } from "#mutations/lockedEntities";
@@ -190,6 +191,7 @@ export const callClientMutators = {
       yield* Option.some(post).pipe(
         Option.filter(({ teamId: postTeamId }) => postTeamId === teamId),
       );
+      yield* assertCircleWritable(teamId);
 
       if (mode === "instant") {
         const ongoing = yield* tx.run(
@@ -203,8 +205,11 @@ export const callClientMutators = {
             )
             .one(),
         );
+        const liveMirror = yield* tx.run(
+          builder.connectCallMirror.where("postId", "=", postId).where("status", "=", "live").one(),
+        );
 
-        if (ongoing !== undefined) return;
+        if (ongoing !== undefined || liveMirror !== undefined) return;
       }
 
       if (mode === "scheduled" && (scheduledFor === null || scheduledFor <= now))
@@ -276,6 +281,7 @@ export const callClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       const call = yield* findAccessibleCall({ callId, ctx });
+      yield* assertCircleWritable(call.teamId);
 
       if (call.status !== "scheduled" && call.status !== "live")
         return yield* new NotAllowedException({
@@ -371,6 +377,7 @@ export const callClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       const call = yield* findAccessibleCall({ callId, ctx });
+      yield* assertCircleWritable(call.teamId);
 
       if (call.status !== "scheduled" || call.scheduledFor === null || call.startedAt !== null)
         return yield* new CallNotScheduledError({ callId });
@@ -461,6 +468,7 @@ export const callClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       const call = yield* findAccessibleCall({ callId, ctx });
+      yield* assertCircleWritable(call.teamId);
 
       if (call.status === "cancelled")
         return yield* new NotAllowedException({ message: "A cancelled call can't be renamed" });
@@ -480,6 +488,7 @@ export const callClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       const call = yield* findAccessibleCall({ callId, ctx });
+      yield* assertCircleWritable(call.teamId);
 
       if (call.status !== "scheduled") return yield* new CallNotScheduledError({ callId });
 
@@ -511,6 +520,7 @@ export const callClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       const call = yield* findAccessibleCall({ callId, ctx });
+      yield* assertCircleWritable(call.teamId);
 
       if (call.status !== "ended")
         return yield* new NotAllowedException({

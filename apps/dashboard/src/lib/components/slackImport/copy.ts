@@ -236,7 +236,16 @@ const circlesReviewHeading = (row: SlackImportRow | null): StepHeading => ({
   description: CIRCLES_REVIEW_DESCRIPTIONS[circlesCreationPhase(row?.circlesStatus)],
 });
 
+const PARTNERS_HEADING = {
+  title: m.slack_import_partners_title(),
+  description: m.slack_import_partners_description(),
+} as const;
+
 const REVIEW_HEADINGS: Partial<Record<SlackWizardStep, StepHeading>> = {
+  partners: {
+    title: m.slack_import_partners_title(),
+    description: m.slack_import_partners_review_description(),
+  },
   people: {
     title: m.slack_import_people_title(),
     description: m.slack_import_people_review_description(),
@@ -265,6 +274,7 @@ export const stepHeading = ({
   if (step === "connect") return { title: CONNECT_TITLE, description: CONNECT_DESCRIPTION };
   if (step === "circles")
     return { title: m.slack_import_circles_title(), description: circlesDescription(row) };
+  if (step === "partners") return PARTNERS_HEADING;
   if (step === "people") {
     return {
       title: m.slack_import_people_title(),

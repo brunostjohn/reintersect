@@ -1,22 +1,34 @@
 // @vitest-environment jsdom
 
+import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
+import type { ImageAttributes } from "./types.ts";
 import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attachmentThumbUrl, attachmentViewerUrl } from "#svelte/nodes/image/pictureSources.ts";
+import { attachmentVariantUrl } from "#svelte/nodes/image/pictureSources.ts";
 import { ImageGallery } from "./context.svelte.ts";
 import { resolveGalleryImage } from "./image.ts";
+
+const MEDIA: MediaAdapter = {
+  variantUrl: attachmentVariantUrl,
+  imageUrl: () => undefined,
+  fileUrl: () => undefined,
+  fileContent: "api",
+};
 
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
 });
 
+const attachAttributes = (gallery: ImageGallery, attributes: () => ImageAttributes) =>
+  gallery.attach(() => resolveGalleryImage(attributes(), MEDIA));
+
 const registerImage = (gallery: ImageGallery) => {
   const element = document.createElement("div");
   document.body.append(element);
   const image = { src: "https://example.com/image.png", alt: "Image", width: 1600, height: 1200 };
-  const remove = gallery.attach(() => image)(element);
+  const remove = attachAttributes(gallery, () => image)(element);
   flushSync();
   return { element, image, remove };
 };
@@ -38,7 +50,7 @@ describe("document image galleries", () => {
     const element = document.createElement("div");
     const thumbnail = loadedThumbnail("https://example.com/image.png");
     element.append(thumbnail);
-    gallery.attach(() => ({ src: thumbnail.src, width: 20, height: 10 }))(element);
+    attachAttributes(gallery, () => ({ src: thumbnail.src, width: 20, height: 10 }))(element);
 
     expect(gallery.images[0]).toMatchObject({ src: thumbnail.src, width: 800, height: 600 });
   });
@@ -49,7 +61,7 @@ describe("document image galleries", () => {
     const element = document.createElement("div");
     const thumbnail = loadedThumbnail("https://example.com/image.png");
     element.append(thumbnail);
-    gallery.attach(() => ({ src: sources.get("src"), width: 30, height: 20 }))(element);
+    attachAttributes(gallery, () => ({ src: sources.get("src"), width: 30, height: 20 }))(element);
     expect(gallery.images[0]).toMatchObject({ width: 800, height: 600 });
 
     sources.set("src", "https://example.com/replacement.png");
@@ -106,22 +118,19 @@ describe("document image galleries", () => {
 
   it("does not send external-image IDs to the uploaded-file download API", () => {
     expect(
-      resolveGalleryImage({ id: "random-node-id", src: "https://example.com/image.png" })?.fileId,
+      resolveGalleryImage({ id: "random-node-id", src: "https://example.com/image.png" }, MEDIA)
+        ?.fileId,
     ).toBeUndefined();
-    expect(resolveGalleryImage({ id: "node-id", src: "uploadedfile123" })?.fileId).toBe(
+    expect(resolveGalleryImage({ id: "node-id", src: "uploadedfile123" }, MEDIA)?.fileId).toBe(
       "uploadedfile123",
     );
-    expect(resolveGalleryImage({ src: "javascript:alert(1)" })).toBeUndefined();
+    expect(resolveGalleryImage({ src: "javascript:alert(1)" }, MEDIA)).toBeUndefined();
   });
 
   it("slides uploaded files at the viewer width and strips them at the thumbnail width", () => {
-    const image = resolveGalleryImage({ src: "uploadedfile123", title: "photo one.png" });
+    const image = resolveGalleryImage({ src: "uploadedfile123", title: "photo one.png" }, MEDIA);
 
-    expect(image).toMatchObject({
-      src: attachmentViewerUrl({ fileUploadId: "uploadedfile123", title: "photo one.png" }),
-      thumbnailSrc: attachmentThumbUrl({ fileUploadId: "uploadedfile123", title: "photo one.png" }),
-      fileId: "uploadedfile123",
-    });
+    expect(image?.fileId).toBe("uploadedfile123");
     expect(new URL(image?.src ?? "").searchParams.get("w")).toBe("2560");
     expect(new URL(image?.thumbnailSrc ?? "").searchParams.get("w")).toBe("320");
     expect(new URL(image?.src ?? "").pathname).toMatch(
@@ -130,12 +139,29 @@ describe("document image galleries", () => {
   });
 
   it("omits the title segment and the thumbnail source where they do not apply", () => {
-    expect(new URL(resolveGalleryImage({ src: "uploadedfile123" })?.src ?? "").pathname).toMatch(
-      /\/asset\/image\/uploadedfile123$/,
-    );
     expect(
-      resolveGalleryImage({ src: "https://example.com/image.png" })?.thumbnailSrc,
+      new URL(resolveGalleryImage({ src: "uploadedfile123" }, MEDIA)?.src ?? "").pathname,
+    ).toMatch(/\/asset\/image\/uploadedfile123$/);
+    expect(
+      resolveGalleryImage({ src: "https://example.com/image.png" }, MEDIA)?.thumbnailSrc,
     ).toBeUndefined();
+  });
+
+  it("slides uploads through the media adapter and leaves them out without one", () => {
+    const media: MediaAdapter = {
+      ...MEDIA,
+      variantUrl: ({ fileUploadId, width }) =>
+        `https://assets.example.test/${fileUploadId}/${width}`,
+    };
+
+    expect(resolveGalleryImage({ src: "uploadedfile123" }, media)).toMatchObject({
+      src: "https://assets.example.test/uploadedfile123/2560",
+      thumbnailSrc: "https://assets.example.test/uploadedfile123/320",
+    });
+    expect(resolveGalleryImage({ src: "uploadedfile123" }, undefined)).toBeUndefined();
+    expect(resolveGalleryImage({ src: "https://example.com/a.png" }, undefined)?.src).toBe(
+      "https://example.com/a.png",
+    );
   });
 });
 
@@ -144,7 +170,7 @@ describe("opening a file by id", () => {
     const gallery = new ImageGallery("read_only");
     const element = document.createElement("div");
     document.body.append(element);
-    gallery.attach(() => ({ src: "file1", width: 20, height: 10 }))(element);
+    attachAttributes(gallery, () => ({ src: "file1", width: 20, height: 10 }))(element);
     flushSync();
 
     expect(gallery.hasFile("file1")).toBe(true);

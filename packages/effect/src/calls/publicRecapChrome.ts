@@ -65,6 +65,7 @@ export const buildPublicRecapChrome = Effect.fn("calls.publicRecap.buildChrome")
         name: displayNameForParticipant({
           kind: participant.kind,
           guestName: participant.guestName,
+          actor: { externalWorkspaceName: participant.externalWorkspaceName },
           member:
             participant.userName === null
               ? null
@@ -76,7 +77,7 @@ export const buildPublicRecapChrome = Effect.fn("calls.publicRecap.buildChrome")
                   },
                 },
         }),
-        kind: participant.kind,
+        kind: participant.kind === "external" ? "guest" : participant.kind,
         image: joined ? participant.userImage : null,
         imageTransformedAt: joined ? (participant.userImageTransformedAt?.getTime() ?? null) : null,
         joined,

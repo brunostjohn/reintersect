@@ -1,0 +1,17 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import ExternalCollapsiblePlayground from "./ExternalCollapsiblePlayground.svelte";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Sidebar/External",
+    component: ExternalCollapsiblePlayground,
+  });
+</script>
+
+<Story name="Slack, Reintersect and disconnected peers" />
+<Story name="Every state with the create row" args={{ state: "mixed", admin: true }} />
+<Story name="No external circles yet, create row only" args={{ state: "empty", admin: true }} />
+<Story name="Long names on a disconnected copy" args={{ state: "long-names" }} />
+<Story name="Loading renders nothing" args={{ state: "loading" }} />
+<Story name="Peer lookup error keeps the circles" args={{ state: "error" }} />
+<Story name="Empty for a member renders nothing" args={{ state: "empty" }} />

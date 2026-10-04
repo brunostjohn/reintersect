@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CallMirror } from "$lib/components/calls/callMirror";
   import type { CallRecord } from "$lib/components/calls/callRecord";
   import { setIsPhoneContext } from "@reintersect/ui";
   import { onMount } from "svelte";
@@ -11,6 +12,8 @@
   interface Props {
     state?: CallsStoryQueryState;
     calls?: readonly CallRecord[];
+    mirrors?: readonly CallMirror[];
+    connection?: unknown;
     width?: number;
     postId?: string;
     revealCallId?: string;
@@ -20,6 +23,8 @@
   const {
     state = "ready",
     calls = [],
+    mirrors = [],
+    connection,
     width = 720,
     postId = "post-1",
     revealCallId,
@@ -30,7 +35,13 @@
   setCallsStoryZero({
     state: () => state,
     calls: () => calls,
-    views: (queryName) => (queryName === "people.person" ? person : undefined),
+    mirrors: () => mirrors,
+    views: (queryName) => {
+      if (queryName === "people.person") return person;
+      if (queryName === "connect.forCircle") return connection;
+
+      return undefined;
+    },
   });
   providePostCallsState(() => ({ postId, teamId: "team-1", teamSlug: "product" }));
   provideCallSeams(() => ({

@@ -13,6 +13,22 @@ const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 
 const testLayer = createAllDbsLayer({ seed: true });
 
+const memberAuthor = (id: string) => ({
+  id,
+  kind: "member" as const,
+  displayName: null,
+  externalWorkspaceName: null,
+  sourcePeer: null,
+});
+
+const externalAuthor = (peerKind: "reintersect" | "slack") => ({
+  id: `external-${peerKind}`,
+  kind: "external" as const,
+  displayName: "Aaron Boodman",
+  externalWorkspaceName: "Rocicorp",
+  sourcePeer: { kind: peerKind, displayName: "Rocicorp peer" },
+});
+
 const paragraph = (text: string): JSONContent => ({
   type: "paragraph",
   content: [{ type: "text", text }],
@@ -49,7 +65,9 @@ describe("post entries with quotes", () => {
               authorId: BRUNO_MEMBER_ID,
               content: quotedDoc("reply", ALL_HANDS_MENTION_VISUAL_COMMENT_ID),
               createdAt: WRITTEN_AT,
-              author: { kind: "member", displayName: null },
+              internal: false,
+              repliesTo: null,
+              author: memberAuthor(BRUNO_MEMBER_ID),
             },
           },
           postId: DECISION_DEMO_POST_ID,
@@ -77,7 +95,7 @@ describe("post entries with quotes", () => {
             content: quotedDoc("post", ALL_HANDS_LAUNCH_RETRO_POST_ID),
             createdAt: WRITTEN_AT,
             title: { type: "doc", content: [paragraph("Copy freeze")] },
-            author: { kind: "member", displayName: null },
+            author: memberAuthor(FABIA_MEMBER_ID),
           },
         });
 
@@ -105,13 +123,83 @@ describe("post entries from the agent", () => {
               authorId: CIRCLE_AGENT_ACTOR_ID,
               content: { type: "doc", content: [paragraph("The launch moved to Friday.")] },
               createdAt: WRITTEN_AT,
-              author: { kind: "agent", displayName: null },
+              internal: false,
+              repliesTo: null,
+              author: {
+                id: CIRCLE_AGENT_ACTOR_ID,
+                kind: "agent",
+                displayName: null,
+                externalWorkspaceName: null,
+                sourcePeer: null,
+              },
             },
           },
           postId: DECISION_DEMO_POST_ID,
         });
 
         expect(Option.isNone(entry)).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("post entries by external authors", () => {
+  it.effect(
+    "attributes a Slack reply to its author and organisation without a member id",
+    () =>
+      Effect.gen(function* () {
+        const entry = yield* replyEntry({
+          attachments: [],
+          links: [],
+          event: {
+            id: "post-entries-external-event",
+            sortPath: "0002",
+            reply: {
+              id: "post-entries-external-reply",
+              authorId: "external-slack",
+              content: { type: "doc", content: [paragraph("We ship the sync fix on Friday.")] },
+              createdAt: WRITTEN_AT,
+              internal: false,
+              repliesTo: null,
+              author: externalAuthor("slack"),
+            },
+          },
+          postId: DECISION_DEMO_POST_ID,
+        });
+        const value = Option.getOrThrow(entry);
+
+        expect(value.text).toBe(
+          "Author: Aaron Boodman (Rocicorp, via Slack)\n\nWe ship the sync fix on Friday.",
+        );
+        expect(value.role).toBe("person");
+        expect(value.authorMemberId).toBeNull();
+        expect(value.identity.authorMemberId).toBeNull();
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "attributes a post from a Reintersect peer to its workspace",
+    () =>
+      Effect.gen(function* () {
+        const entry = yield* postEntry({
+          attachments: [],
+          links: [],
+          post: {
+            id: "post-entries-external-post",
+            authorId: "external-reintersect",
+            content: { type: "doc", content: [paragraph("Our API freeze starts Monday.")] },
+            createdAt: WRITTEN_AT,
+            title: { type: "doc", content: [paragraph("API freeze")] },
+            author: externalAuthor("reintersect"),
+          },
+        });
+        const value = Option.getOrThrow(entry);
+
+        expect(value.text).toBe(
+          "Author: Aaron Boodman (Rocicorp)\n\nAPI freeze\n\nOur API freeze starts Monday.",
+        );
+        expect(value.authorMemberId).toBeNull();
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

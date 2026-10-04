@@ -14,6 +14,7 @@ export interface WorkbenchOptions {
   readonly draft: CirclesDraft;
   readonly editable: () => boolean;
   readonly windowDays: () => number;
+  readonly connectNotes: () => boolean;
   readonly initial?: WorkbenchStateOptions;
 }
 
@@ -27,8 +28,10 @@ export class Workbench {
   readonly #narrow = new IsTabletOrBelow();
   readonly #isEditable: () => boolean;
   readonly #windowDaysOf: () => number;
+  readonly #showsConnectNotes: () => boolean;
   readonly #editable = $derived.by(() => this.#isEditable());
   readonly #windowDays = $derived.by(() => this.#windowDaysOf());
+  readonly #connectNotes = $derived.by(() => this.#showsConnectNotes());
   readonly #sections = $derived.by(() =>
     navSections({
       circles: this.draft.overview.circles,
@@ -41,7 +44,7 @@ export class Workbench {
   readonly #entries = $derived(navEntries(this.#sections));
   readonly #view = $derived.by(() => resolveView(this.ui.view, this.#entries));
 
-  constructor({ draft, editable, windowDays, initial }: WorkbenchOptions) {
+  constructor({ draft, editable, windowDays, connectNotes, initial }: WorkbenchOptions) {
     this.draft = draft;
     this.ui = new WorkbenchState(initial);
     this.actions = new WorkbenchActions(draft, this.ui);
@@ -56,6 +59,7 @@ export class Workbench {
     });
     this.#isEditable = editable;
     this.#windowDaysOf = windowDays;
+    this.#showsConnectNotes = connectNotes;
   }
 
   get editable() {
@@ -64,6 +68,10 @@ export class Workbench {
 
   get windowDays() {
     return this.#windowDays;
+  }
+
+  get connectNotes() {
+    return this.#connectNotes;
   }
 
   get sections() {

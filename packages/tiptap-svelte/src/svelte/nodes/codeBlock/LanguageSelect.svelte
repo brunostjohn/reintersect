@@ -1,7 +1,8 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { formatLanguageLabel, lowlight } from "@reintersect/tiptap/isomorphic/codeBlock";
-  import { cn, Select } from "@reintersect/ui";
+  import * as Select from "@reintersect/ui/components/Select";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     language: string | null;

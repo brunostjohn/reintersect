@@ -3,6 +3,7 @@ enum ActorKind {
   member
   app
   agent
+  external
 }
 
 enum AppStreamDelivery {
@@ -23,24 +24,36 @@ enum AppStreamFailureReason {
 }
 
 model Actor {
-  id                String                                @id @default(cuid())
-  kind              ActorKind
-  memberId          String?                               @unique
-  member            Member?                               @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  appStreamId       String?
-  appStream         AppStream?                            @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
-  personaKey        String?
-  displayName       String?
-  avatarUrl         String?
-  createdAt         DateTime                              @default(now())
-  posts             TeamMessageBoardPost[]
-  comments          TeamMessageBoardPostComment[]
-  activity          TeamMessageBoardActivity[]
-  slackImportPerson SlackImportPerson?
-  postReactions     TeamMessageBoardPostReaction[]
-  commentReactions  TeamMessageBoardPostCommentReaction[]
+  id                    String                                @id @default(cuid())
+  kind                  ActorKind
+  memberId              String?                               @unique
+  member                Member?                               @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  appStreamId           String?
+  appStream             AppStream?                            @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  personaKey            String?
+  displayName           String?
+  avatarUrl             String?
+  sourcePeerId          String?
+  sourcePeer            TeamConnectionPeer?                   @relation(fields: [sourcePeerId], references: [id], onDelete: Restrict)
+  externalUserId        String?
+  externalWorkspaceName String?
+  profileRefreshedAt    DateTime?
+  claimedByMemberId     String?
+  private               ActorPrivate?
+  claimedByMember       Member?                               @relation("ActorClaimedBy", fields: [claimedByMemberId], references: [id], onDelete: SetNull)
+  createdAt             DateTime                              @default(now())
+  posts                 TeamMessageBoardPost[]
+  comments              TeamMessageBoardPostComment[]
+  activity              TeamMessageBoardActivity[]
+  slackImportPerson     SlackImportPerson?
+  postReactions         TeamMessageBoardPostReaction[]
+  commentReactions      TeamMessageBoardPostCommentReaction[]
+  callParticipants      CallParticipant[]                     @relation("CallParticipantActor")
+  postEvents            TeamMessageBoardPostEvent[]           @relation("PostEventActor")
+  createdCallMirrors    ConnectCallMirror[]                   @relation("ConnectCallMirrorCreatedBy")
 
   @@unique([appStreamId, personaKey])
+  @@unique([sourcePeerId, externalUserId])
 }
 
 model AppStream {
@@ -90,4 +103,10 @@ model AppStreamSubscription {
 
   @@unique([appStreamId, teamMemberId])
   @@index([teamMemberId])
+}
+
+model ActorPrivate {
+  actorId       String  @id
+  actor         Actor   @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  externalEmail String?
 }

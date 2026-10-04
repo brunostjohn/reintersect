@@ -56,6 +56,7 @@
     admin?: boolean;
     paid?: boolean;
     bannerImage?: string | null;
+    connectedTo?: string;
   }
 
   const {
@@ -69,6 +70,7 @@
     admin = true,
     paid = false,
     bannerImage = null,
+    connectedTo,
   }: Props = $props();
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -124,11 +126,46 @@
     return { current: circleLinks.map(toLinkRow), details: COMPLETE };
   };
 
+  const connectionPeer = (displayName: string) => {
+    const host = {
+      id: "peer-story-host",
+      connectionId: "connection-story",
+      teamId: STORY_CIRCLE.id,
+      kind: "reintersect",
+      role: "host",
+      status: "active",
+      statusReason: null,
+      displayName: "Reintersect",
+      avatarUrl: null,
+      organizationId: STORY_SESSION.orgId,
+      disconnectedAt: null,
+      updatedAt: CONNECTED_AT,
+    };
+    const peer = {
+      ...host,
+      id: "peer-story-other",
+      kind: "slack",
+      role: "peer",
+      teamId: null,
+      displayName,
+      organizationId: null,
+    };
+
+    return { ...host, connection: { peers: [host, peer] } };
+  };
+
+  const connectionView = () => ({
+    current: connectedTo === undefined ? undefined : connectionPeer(connectedTo),
+    details: COMPLETE,
+  });
+
   const viewFor = (queryName: string | undefined) => {
     switch (queryName) {
       case "circles.findBySlug":
       case "circles.thisCircle":
         return { current: { ...STORY_CIRCLE, image: bannerImage }, details: COMPLETE };
+      case "connect.forCircle":
+        return connectionView();
       case "circles.members":
         return {
           current: [

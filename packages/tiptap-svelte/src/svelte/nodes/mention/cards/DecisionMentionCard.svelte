@@ -2,7 +2,9 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import HistoryIcon from "@lucide/svelte/icons/history";
   import { m } from "@reintersect/copy/messages";
-  import { cn, FacehashAvatar, useTimestamp } from "@reintersect/ui";
+  import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
+  import { cn } from "@reintersect/ui/utils";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
 
   interface Contributor {

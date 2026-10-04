@@ -239,13 +239,14 @@ describe("snapshot provisioning", () => {
       expect(commands).toStrictEqual([
         "--filter @reintersect/database exec prisma generate",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
+        "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/backend snapshot:restore -- --snapshot x",
         "--filter @reintersect/database db:seed:model-auth",
         "--filter @reintersect/backend meili:setup",
         "--filter @reintersect/background-jobs search:rebuild",
       ]);
       expect(mocks.runCommand).toHaveBeenNthCalledWith(
-        5,
+        6,
         expect.objectContaining({
           environment: expect.objectContaining({ MEILISEARCH_SKIP_MIGRATE: "true" }),
         }),
@@ -261,11 +262,12 @@ describe("snapshot provisioning", () => {
       expect(commands).toStrictEqual([
         "--filter @reintersect/database exec prisma generate",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
+        "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/database exec prisma db seed",
         "--filter @reintersect/backend meili:setup",
       ]);
       expect(mocks.runCommand).toHaveBeenNthCalledWith(
-        4,
+        5,
         expect.not.objectContaining({
           environment: expect.objectContaining({ MEILISEARCH_SKIP_MIGRATE: "true" }),
         }),

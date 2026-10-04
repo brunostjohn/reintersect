@@ -1,0 +1,144 @@
+import type { ConnectObjectKind, TeamConnectionPeer } from "@reintersect/database/generatedClient";
+import type { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import type { PeerCopies } from "#connect/copies/types";
+import type { ApplyBase, ApplyContext } from "#connect/reintersect/types";
+import type { ApplyDeliveryOptions, ConnectApplier } from "#connect/types";
+import type { BackgroundJobs } from "#exports/services/backgroundJobs";
+import { PrismaService } from "@reintersect/database";
+import { Array, Effect, identity, Match, Option } from "effect";
+import { CircleTimelineWriter } from "#circleTimeline/writer";
+import {
+  inApplyTransaction,
+  loadApplyConnection,
+  prismaApplyFailures,
+  retryable,
+  rowTerminal,
+} from "#connect/apply";
+import { applyCallDelivery } from "#connect/calls/reintersect";
+import { NO_COPIES } from "#connect/copies/types";
+import { applyReactionToReintersect } from "#connect/reactions/reintersect";
+import { applyDecisionToReintersect, decisionCardFollowUp } from "#connect/reintersect/decision";
+import { runFollowUp } from "#connect/reintersect/followUps";
+import { applyPostInsert, applyPostUpdate, stagePostCopies } from "#connect/reintersect/post";
+import { applyReplyInsert, applyReplyUpdate, stageReplyCopies } from "#connect/reintersect/reply";
+import { applyDelete } from "#connect/reintersect/retract";
+import { SlackOriginApplier } from "#connect/slack/applySlack";
+import { ConnectApplyPeerTerminalError } from "#connect/types";
+
+const CALL_OBJECT_KINDS: ReadonlyArray<ConnectObjectKind> = ["call", "callSummary"];
+
+const originOrgName = Effect.fn("connect.originOrgName")(function* (
+  sourcePeer: TeamConnectionPeer,
+) {
+  const db = yield* PrismaService;
+
+  const organization = yield* Effect.transposeMapOption(
+    Option.fromNullable(sourcePeer.organizationId),
+    (id) => db.organization.findUnique({ where: { id }, select: { name: true } }),
+  );
+
+  return Option.match(Option.flatMap(organization, Option.fromNullable), {
+    onNone: () => sourcePeer.displayName,
+    onSome: ({ name }) => name,
+  });
+});
+
+const stagePeerCopies = (base: ApplyBase) =>
+  Match.value({ op: base.delivery.op, kind: base.delivery.objectKind }).pipe(
+    Match.when({ kind: Match.is("decision", "reaction") }, () => Effect.succeed(NO_COPIES)),
+    Match.when({ op: "delete" }, () => Effect.succeed(NO_COPIES)),
+    Match.when({ kind: "post" }, () => stagePostCopies(base)),
+    Match.orElse(() => stageReplyCopies(base)),
+  );
+
+const dispatch = (context: ApplyContext, copies: PeerCopies) =>
+  Match.value({ op: context.delivery.op, kind: context.delivery.objectKind }).pipe(
+    Match.when({ kind: "decision" }, () => applyDecisionToReintersect(context)),
+    Match.when({ kind: "reaction" }, () => applyReactionToReintersect(context)),
+    Match.when({ op: "delete" }, () => applyDelete(context)),
+    Match.when({ kind: "post", op: "update" }, () => applyPostUpdate(context, copies)),
+    Match.when({ kind: "post" }, () => applyPostInsert(context, copies)),
+    Match.when({ op: "update" }, () => applyReplyUpdate(context, copies)),
+    Match.orElse(() => applyReplyInsert(context, copies)),
+  );
+
+const applyDelivery = Effect.fn("connect.reintersect.apply")(function* ({
+  delivery,
+  sourcePeer,
+  targetPeer,
+}: ApplyDeliveryOptions) {
+  const connection = yield* loadApplyConnection(delivery.connectionId);
+  const orgName = yield* originOrgName(sourcePeer);
+  const base = { delivery, sourcePeer, targetPeer, connection, originOrgName: orgName };
+
+  if (Array.contains(CALL_OBJECT_KINDS, delivery.objectKind)) {
+    return yield* applyCallDelivery(base);
+  }
+
+  const copies = yield* stagePeerCopies(base);
+  const result = yield* inApplyTransaction({
+    deliveryId: delivery.id,
+    notPending: identity,
+    write: (tx) => dispatch({ ...base, tx }, copies),
+  });
+
+  yield* Effect.transposeMapOption(result.followUp, (followUp) =>
+    runFollowUp({ followUp, delivery, connection, sourcePeer, targetPeer }).pipe(
+      Effect.catchTag("PrismaConnectionError", (cause) =>
+        Effect.logWarning("Failed to run connect mirror follow-ups", {
+          cause,
+          deliveryId: delivery.id.toString(),
+        }),
+      ),
+    ),
+  );
+
+  yield* decisionCardFollowUp({ delivery, connection, targetPeer }).pipe(
+    Effect.when(() => delivery.objectKind === "decision" && result.outcome._tag === "delivered"),
+    Effect.catchTag("PrismaConnectionError", (cause) =>
+      Effect.logWarning("Failed to run decision card follow-ups", {
+        cause,
+        deliveryId: delivery.id.toString(),
+      }),
+    ),
+  );
+
+  return result.outcome;
+});
+
+export class ReintersectApplier extends Effect.Service<ReintersectApplier>()(
+  "@reintersect/background-jobs/connect/ReintersectApplier",
+  {
+    dependencies: [CircleTimelineWriter.Default, SlackOriginApplier.Default],
+
+    effect: Effect.gen(function* () {
+      const slackOrigin = yield* SlackOriginApplier;
+
+      const context = yield* Effect.context<
+        PrismaService | CircleTimelineWriter | BackgroundJobs | AnalyticsService | S3Service
+      >();
+
+      const apply: ConnectApplier["apply"] = (options) =>
+        Effect.if(options.sourcePeer.kind === "slack", {
+          onTrue: () => slackOrigin.apply(options),
+          onFalse: () => applyDelivery(options),
+        }).pipe(
+          Effect.catchTags({
+            ...prismaApplyFailures,
+            CircleTimelinePostNotFoundError: retryable("timeline_parent_missing"),
+            CircleTimelineReplyNotFoundError: retryable("timeline_parent_missing"),
+            CircleTimelineTeamNotFoundError: () =>
+              new ConnectApplyPeerTerminalError({ code: "circle_gone" }),
+            CircleTimelineInvalidReplyTargetError: rowTerminal("invalid_reply_target"),
+            CircleTimelineInvalidEventIdError: rowTerminal("invalid_event_id"),
+            AssertPostIdValidError: rowTerminal("invalid_post_id"),
+            SlugifyError: rowTerminal("invalid_title"),
+            ConvertToTextError: rowTerminal("invalid_title"),
+          }),
+          Effect.provide(context),
+        );
+
+      return { apply } satisfies ConnectApplier;
+    }),
+  },
+) {}

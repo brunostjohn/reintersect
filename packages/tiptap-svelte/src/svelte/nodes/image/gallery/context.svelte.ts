@@ -3,13 +3,12 @@ import type {
   GalleryFileQuery,
   ImageGallerySource,
 } from "@reintersect/ui/image-gallery";
-import type { GalleryImage, ImageAttributes } from "./types.ts";
+import type { GalleryImage } from "./types.ts";
 import {
   joinGalleryDirectory,
   ImageGallery as SharedImageGallery,
 } from "@reintersect/ui/image-gallery";
 import { getContext, setContext } from "svelte";
-import { resolveGalleryImage } from "./image.ts";
 
 export const IMAGE_GALLERY_CONTEXT_KEY = "@reintersect/tiptap/image-gallery";
 
@@ -28,11 +27,7 @@ export class ImageGallery {
     return this.#gallery.request;
   }
 
-  attach(attributes: () => ImageAttributes, options?: GalleryAttachmentOptions) {
-    return this.#gallery.attach(() => resolveGalleryImage(attributes()), options);
-  }
-
-  attachImage(image: () => GalleryImage | undefined, options?: GalleryAttachmentOptions) {
+  attach(image: () => GalleryImage | undefined, options?: GalleryAttachmentOptions) {
     return this.#gallery.attach(image, options);
   }
 

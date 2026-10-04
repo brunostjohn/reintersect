@@ -65,6 +65,16 @@ interface DecryptSlackImportTokenOptions {
   readonly envelope: string;
 }
 
+interface EncryptSlackConnectBotTokenOptions {
+  readonly installationId: string;
+  readonly token: Redacted.Redacted<string>;
+}
+
+interface DecryptSlackConnectBotTokenOptions {
+  readonly installationId: string;
+  readonly envelope: string;
+}
+
 const aad = (parts: ReadonlyArray<string>) => Buffer.from(JSON.stringify(parts));
 
 const parseKey = (encoded: string) =>
@@ -214,6 +224,18 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
           decryptValue({
             key,
             aad: aad(["slack-import-token-v1", options.importId]),
+            envelope: options.envelope,
+          }).pipe(Effect.map(Redacted.make)),
+        encryptSlackConnectBotToken: (options: EncryptSlackConnectBotTokenOptions) =>
+          encryptValue({
+            key,
+            aad: aad(["slack-connect-bot-v1", options.installationId]),
+            value: Redacted.value(options.token),
+          }),
+        decryptSlackConnectBotToken: (options: DecryptSlackConnectBotTokenOptions) =>
+          decryptValue({
+            key,
+            aad: aad(["slack-connect-bot-v1", options.installationId]),
             envelope: options.envelope,
           }).pipe(Effect.map(Redacted.make)),
       };

@@ -44,4 +44,20 @@ describe("CallEvent", () => {
     expect(screen.getByText("Call ended")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Call ended" })).toBeNull();
   });
+
+  it("names someone from a connected workspace with their workspace", () => {
+    render(CallEventPlayground, { by: "external", firstName: "Dana", lastName: "Okafor" });
+
+    expect(screen.getByText("Dana Okafor · Rocicorp")).toBeTruthy();
+    expect(screen.getByText("started a call")).toBeTruthy();
+  });
+
+  it("summarizes a mirrored call and links to its summary here", () => {
+    render(CallEventPlayground, { host: "connected", kind: "callEnded" });
+
+    expect(screen.getByText("· 24 min · 4 people")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Call ended" }).getAttribute("href")).toBe(
+      "/circles/product/conversation/post-1/call/mirror-1/summary?source=timeline",
+    );
+  });
 });

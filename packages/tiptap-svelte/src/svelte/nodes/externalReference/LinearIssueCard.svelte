@@ -2,7 +2,8 @@
   import type { LinearReferenceDetails } from "@reintersect/effect/schema";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { m } from "@reintersect/copy/messages";
-  import { useIsPhone, useTimestamp } from "@reintersect/ui";
+  import { useIsPhone } from "@reintersect/ui/isMobile";
+  import { useTimestamp } from "@reintersect/ui/useTimestamp";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import LinearIcon from "./LinearIcon.svelte";
   import LinearPriorityIcon from "./LinearPriorityIcon.svelte";

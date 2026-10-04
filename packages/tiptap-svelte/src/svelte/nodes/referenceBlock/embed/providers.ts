@@ -1,15 +1,5 @@
-// i18n-ignore-file: provider brand names, brand colours and logo path data
+// i18n-ignore-file: provider brand colours and logo path data
 import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
-
-export const EMBED_PROVIDER_NAMES: Readonly<Record<EmbedProvider, string>> = {
-  youtube: "YouTube",
-  loom: "Loom",
-  screenStudio: "Screen Studio",
-  spotify: "Spotify",
-  appleMusic: "Apple Music",
-  x: "X",
-  instagram: "Instagram",
-};
 
 export const EMBED_PROVIDER_TINTS: Readonly<Record<EmbedProvider, string>> = {
   youtube: "#ff0000",

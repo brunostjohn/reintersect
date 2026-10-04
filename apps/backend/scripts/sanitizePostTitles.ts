@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
+import { SET_CONNECT_CAPTURE_OFF_SQL } from "@reintersect/effect/utils";
 
 const MARKS_TO_STRIP = ["bold", "italic", "underline", "strike", "code", "link"] as const;
 
@@ -61,20 +62,23 @@ while (true) {
 
   if (posts.length === 0) break;
 
-  for (const post of posts) {
-    const { id, title } = post;
-    if (hasMarks(title, MARKS_TO_STRIP)) {
-      console.log(`${id} has marks`);
+  const marked = posts.filter((post) => hasMarks(post.title, MARKS_TO_STRIP));
 
-      const titleWithoutMarks = stripMarks(title, MARKS_TO_STRIP);
+  if (marked.length > 0) {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(SET_CONNECT_CAPTURE_OFF_SQL);
 
-      await prisma.teamMessageBoardPost.update({
-        where: { id },
-        data: { title: titleWithoutMarks },
-      });
+      for (const { id, title } of marked) {
+        console.log(`${id} has marks`);
 
-      count++;
-    }
+        await tx.teamMessageBoardPost.update({
+          where: { id },
+          data: { title: stripMarks(title, MARKS_TO_STRIP) },
+        });
+      }
+    });
+
+    count += marked.length;
   }
 
   offset += BATCH_SIZE;

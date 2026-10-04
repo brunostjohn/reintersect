@@ -44,6 +44,10 @@
   <ReplyDropdownContentsPlayground agentTriggeredBy="other" />
 </Story>
 
+<Story name="Read-only connected copy">
+  <ReplyDropdownContentsPlayground circleRole="owner" menu="contextMenu" readOnlyCopy />
+</Story>
+
 <Story name="Loading">
   <ReplyDropdownContentsPlayground authored={false} circleRole="admin" state="loading" />
 </Story>

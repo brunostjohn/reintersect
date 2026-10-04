@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DoorwayMedia, DoorwayPerson } from "$lib/components/calls/preview/types";
+  import { m } from "@reintersect/copy/messages";
   import { setMentionAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext } from "@reintersect/ui";
   import { untrack } from "svelte";
@@ -13,6 +14,7 @@
     storyMedia,
   } from "$lib/components/calls/preview/storyStream";
   import CallStage from "$lib/components/calls/stage/CallStage.svelte";
+  import NoticeCard from "$lib/components/calls/stage/NoticeCard.svelte";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
   import { FakeCallRoom } from "$lib/components/calls/stories/fakeCallRoom.svelte";
   import {
@@ -41,6 +43,8 @@
     closed?: boolean;
     joining?: boolean;
     joinFailed?: boolean;
+    readOnly?: boolean;
+    connected?: "live" | "detached";
   }
 
   const {
@@ -58,6 +62,8 @@
     closed = false,
     joining = false,
     joinFailed = false,
+    readOnly = false,
+    connected,
   }: Props = $props();
 
   const SELF = makeParticipant({
@@ -68,6 +74,12 @@
   });
   const GRACE_TRACK = storyTrack({ hue: 200 });
   const noop = () => undefined;
+
+  const viewerKind = $derived.by(() => {
+    if (guest) return "guest";
+
+    return connected === undefined ? "member" : "external";
+  });
 
   const room = new FakeCallRoom({ phase: "connecting" });
 
@@ -86,7 +98,7 @@
   setIsPhoneContext();
   setStoryZero(() => ({ current: [], details: COMPLETE }));
   setSendKeyPreferencesContext("user-story");
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
 
   const remotes = (graceTrack: boolean) =>
     people.map((person, index) =>
@@ -172,6 +184,10 @@
   });
 </script>
 
+{#snippet detachedNotice()}
+  <NoticeCard class="pr-3">{m.connect_calls_doorway_detached()}</NoticeCard>
+{/snippet}
+
 <CallStoryFrame class={light ? "h-dvh" : "dark h-dvh"}>
   <JoinTransition live={phase === "in_call"}>
     {#snippet doorway()}
@@ -207,8 +223,9 @@
           conversationPath="/circles/launch/conversation/post"
           now={() => STORY_NOW}
           onMediaChange={noop}
-          onJoin={join}
-          onCopyLink={noop}
+          onJoin={readOnly || connected === "detached" ? undefined : join}
+          onCopyLink={readOnly || connected !== undefined ? undefined : noop}
+          aside={connected === "detached" ? detachedNotice : undefined}
         />
       {/if}
     {/snippet}
@@ -217,8 +234,8 @@
       <CallStage
         {room}
         meta={guest ? STORY_GUEST_META : STORY_META}
-        viewer={guest ? "guest" : "member"}
-        canEnd={!guest}
+        viewer={viewerKind}
+        canEnd={!guest && connected === undefined}
         onLeave={leave}
         onEnd={leave}
         onRejoin={noop}

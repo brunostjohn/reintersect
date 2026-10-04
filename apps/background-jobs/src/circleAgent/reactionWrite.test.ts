@@ -30,6 +30,25 @@ const turnFor = (sourceReplyId: string | null): AgentWriteTurn => ({
   threadRootId: sourceReplyId,
 });
 
+const disconnectAllHandsCopy = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      peers: {
+        create: {
+          kind: "reintersect",
+          role: "peer",
+          status: "disconnected",
+          teamId: ALL_HANDS_TEAM_ID,
+          displayName: "Acme",
+        },
+      },
+    },
+  });
+});
+
 const seedReply = Effect.gen(function* () {
   const db = yield* PrismaService;
 
@@ -139,6 +158,34 @@ describe("reactToSource", () => {
             }),
           ),
         );
+      }).pipe(Effect.provide(TestLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "fails with access lost in a read-only connected copy",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const replyId = yield* seedReply;
+        const turn = turnFor(replyId);
+
+        yield* disconnectAllHandsCopy;
+
+        const result = yield* reactToSource({ turn, member: fabia, key: "👍" }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentWriteAccessLostError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              memberId: FABIA_MEMBER_ID,
+            }),
+          ),
+        );
+        expect(
+          yield* db.teamMessageBoardPostCommentReaction.count({ where: { commentId: replyId } }),
+        ).toBe(0);
       }).pipe(Effect.provide(TestLayer)),
     TEST_TIMEOUT,
   );

@@ -2,12 +2,15 @@
   import type { PollAttrs } from "@reintersect/tiptap/isomorphic";
   import type { NodeViewProps } from "@tiptap/core";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
-  import { selectAfterBlock } from "#svelte/editor/selectAfterBlock.ts";
+  import { selectAfterBlock } from "#svelte/editorState/selectAfterBlock.ts";
+  import { usePollDataAdapter } from "./dataAdapter";
   import LivePoll from "./LivePoll.svelte";
   import PollCard from "./PollCard.svelte";
   import PollEditor from "./PollEditor.svelte";
 
   const { node, editor, getPos, updateAttributes }: NodeViewProps = $props();
+
+  const data = usePollDataAdapter();
 
   const attrs = $derived(node.attrs as PollAttrs);
 
@@ -27,10 +30,12 @@
 </script>
 
 <NodeViewWrapper contenteditable="false" data-anchor-skip class="block-node" data-drag-handle>
-  {#if attrs.published}
+  {#if attrs.published && data}
     {#key attrs.id}
-      <LivePoll {attrs} editor={editor.isEditable ? editorProps : undefined} />
+      <LivePoll {data} {attrs} editor={editor.isEditable ? editorProps : undefined} />
     {/key}
+  {:else if attrs.published}
+    <PollCard snapshot={{ attrs, votes: [], closed: false }} />
   {:else if editor.isEditable}
     <PollEditor {attrs} {...editorProps} autoFocus={editor.isFocused && editor.isEditable} />
   {:else}

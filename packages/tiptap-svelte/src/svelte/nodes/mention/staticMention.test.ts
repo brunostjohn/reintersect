@@ -4,14 +4,28 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import StaticMentionHarness from "./StaticMention.test.svelte";
 
-vi.mock("@reintersect/ui", async () => {
-  const { default: BlobatarAvatar } = await import("./BlobatarAvatarStub.test.svelte");
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { default: BlobatarAvatar } = await import("./BlobatarAvatarStub.test.svelte");
 
-  return {
-    BlobatarAvatar,
-    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    return {
+      BlobatarAvatar,
+      cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/components/BlobatarAvatar", async () => ({
+  default: (await uiStubs()).BlobatarAvatar,
+}));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 

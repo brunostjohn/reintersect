@@ -12,19 +12,28 @@ export type {
   VideoMomentUnreactOptions,
 } from "./momentActions.ts";
 export type {
+  FromRefreshableAdapter,
+  RefreshableQuery,
+  VideoAssetArgs,
+  VideoAssetData,
   VideoMomentQuote,
+  VideoMomentReactionsArgs,
   VideoPlayback,
+  VideoPlaybackArgs,
+  VideoPlaybackStatus,
   VideoPlayerHandle,
   VideoPlayerRegistration,
   VideoSurfaceKind,
   VideoTranscript,
+  VideoTranscriptArgs,
+  VideoTranscriptStatus,
 } from "./types.ts";
 export type { VideoPlaceholderOptions } from "./videoPlaceholderNode.ts";
 export { default as StaticVideo } from "#svelte/nodes/video/components/StaticVideo.svelte";
 export { default as VideoAssetPlayer } from "#svelte/nodes/video/components/VideoAssetPlayer.svelte";
 export { default as VideoNode } from "#svelte/nodes/video/components/VideoNode.svelte";
 export { VideoUploadSession } from "#svelte/nodes/video/upload/videoUploadSession.svelte.ts";
-export { setVideoAdapter, useVideoAdapter } from "./adapter.ts";
+export { refreshableQuery, setVideoAdapter, useVideoAdapter } from "./adapter.ts";
 export { setVideoMomentActions, useVideoMomentActions } from "./momentActions.ts";
 export {
   provideVideoPlayerRegistry,

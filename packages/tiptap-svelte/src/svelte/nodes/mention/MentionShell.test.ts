@@ -8,27 +8,46 @@ import MentionShellHarness from "./MentionShellHarness.test.svelte";
 
 const phoneState = vi.hoisted(() => ({ current: false }));
 
-vi.mock("@reintersect/ui", async () => {
-  const { default: HoverCardPrimitive } = await import("./HoverCardPrimitive.test.svelte");
-  const Portal = () => undefined;
+const uiStubs = vi.hoisted(() => {
+  const create = async () => {
+    const { default: HoverCardPrimitive } = await import("./HoverCardPrimitive.test.svelte");
+    const Portal = () => undefined;
 
-  return {
-    cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" "),
-    Drawer: {
-      Content: Portal,
-      Root: HoverCardPrimitive,
-      Trigger: HoverCardPrimitive,
-      Title: Portal,
-    },
-    HoverCard: {
-      Content: HoverCardPrimitive,
-      Root: HoverCardPrimitive,
-      Trigger: HoverCardPrimitive,
-    },
-    mergeProps: (...props: Array<Record<string, unknown>>) => Object.assign({}, ...props),
-    useIsPhone: () => phoneState,
+    return {
+      cn: (...classes: Array<string | false | null | undefined>) =>
+        classes.filter(Boolean).join(" "),
+      Drawer: {
+        Content: Portal,
+        Root: HoverCardPrimitive,
+        Trigger: HoverCardPrimitive,
+        Title: Portal,
+      },
+      HoverCard: {
+        Content: HoverCardPrimitive,
+        Root: HoverCardPrimitive,
+        Trigger: HoverCardPrimitive,
+      },
+      mergeProps: (...props: Array<Record<string, unknown>>) => Object.assign({}, ...props),
+      useIsPhone: () => phoneState,
+    };
   };
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
 });
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn, mergeProps } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn, mergeProps };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
+});
+vi.mock("@reintersect/ui/components/Drawer", async () => (await uiStubs()).Drawer);
+vi.mock("@reintersect/ui/components/HoverCard", async () => (await uiStubs()).HoverCard);
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 

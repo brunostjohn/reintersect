@@ -67,6 +67,47 @@ it("reports the catch-up once and keeps it up through the press that brought the
   expect(onCatchUpShown).toHaveBeenCalledWith(1);
 });
 
+const showMissingEcho = (writable: boolean) => {
+  const room = new FakeCallRoom({ listener: "listening" });
+  const target = document.createElement("div");
+
+  document.body.append(target);
+
+  const component = mount(StageLiveTestHost, {
+    target,
+    props: { room, onCatchUpShown: vi.fn(), writable },
+  });
+
+  flushSync();
+  mounted.push(async () => {
+    await unmount(component);
+    target.remove();
+  });
+
+  room.pushEcho(ECHO_FIXTURES.missing);
+  flushSync();
+
+  return target;
+};
+
+it("offers to ask a missing owner to join", () => {
+  const target = showMissingEcho(true);
+
+  expect(target.textContent).toContain("Nadia owns billing and isn't here");
+  expect(
+    [...target.querySelectorAll("button")].some((button) =>
+      button.textContent?.includes("Ask them to join"),
+    ),
+  ).toBe(true);
+});
+
+it("shows the missing owner without the ask in a read-only connected copy", () => {
+  const target = showMissingEcho(false);
+
+  expect(target.textContent).toContain("Nadia owns billing and isn't here");
+  expect(target.textContent).not.toContain("Ask them to join");
+});
+
 it("says who asked for a request on the stage line instead of a date", () => {
   const room = new FakeCallRoom({ listener: "listening" });
   const target = document.createElement("div");

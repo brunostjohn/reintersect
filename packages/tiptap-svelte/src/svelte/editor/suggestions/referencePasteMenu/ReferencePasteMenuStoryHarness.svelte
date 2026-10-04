@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
   import type { ReferenceStoryMode } from "#svelte/nodes/externalReference/referenceStoryFixtures.ts";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
   import {
-    referenceZeroContext,
+    referenceFixtureData,
     WEB_DETAILS_HERO,
   } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
+  import { setReferenceDataAdapter } from "#svelte/nodes/externalReference/dataAdapter.ts";
   import {
     createReferenceStoryAdapter,
     referenceStoryZero,
@@ -36,9 +36,8 @@
 
   setRichContentInteractive(() => true);
   setExternalReferenceAdapter(createReferenceStoryAdapter(storyMode, WEB_DETAILS_HERO));
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => referenceStoryZero(storyMode, WEB_DETAILS_HERO)),
+  setReferenceDataAdapter(
+    referenceFixtureData(() => referenceStoryZero(storyMode, WEB_DETAILS_HERO)),
   );
 
   const menuAttrs = $derived(mode === "unresolved" ? undefined : attrs);

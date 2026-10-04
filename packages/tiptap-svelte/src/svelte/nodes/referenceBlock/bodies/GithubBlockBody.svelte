@@ -6,7 +6,7 @@
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import Users from "@lucide/svelte/icons/users";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import GithubActionJobs from "#svelte/nodes/externalReference/GithubActionJobs.svelte";
   import GithubJobSteps from "#svelte/nodes/externalReference/GithubJobSteps.svelte";
   import { linearDescriptionDocument } from "#svelte/nodes/externalReference/linearDescription.ts";

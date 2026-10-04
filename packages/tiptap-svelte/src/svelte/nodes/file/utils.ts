@@ -1,8 +1,9 @@
 import type { FilePreviewKind, FilePreviewUrls } from "@reintersect/ui/file-preview";
+import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
 import {
-  attachmentFileUrl,
-  attachmentThumbSrcSet,
-  attachmentThumbUrl,
+  ATTACHMENT_THUMB_SRCSET_WIDTHS,
+  ATTACHMENT_THUMB_WIDTH,
+  variantSrcSet,
 } from "#svelte/nodes/image/pictureSources.ts";
 
 export interface FileUrlsOptions {
@@ -10,17 +11,31 @@ export interface FileUrlsOptions {
   title?: string | null;
   file?: string | null;
   kind: FilePreviewKind;
+  media: MediaAdapter | undefined;
 }
 
-export const fileUrls = ({ id, title, file, kind }: FileUrlsOptions) => {
-  if (id) {
+export const fileUrls = ({ id, title, file, kind, media }: FileUrlsOptions) => {
+  const upload = id ? { fileUploadId: id, title } : undefined;
+  const inline = upload && media?.fileUrl(upload);
+
+  if (upload && media && inline !== undefined) {
     const pdf = kind === "pdf";
+    const { variantUrl } = media;
 
     return {
-      inline: attachmentFileUrl({ fileUploadId: id, title }),
-      thumbnail: pdf ? attachmentThumbUrl({ fileUploadId: id, title }) : undefined,
-      thumbnailSrcSet: pdf ? attachmentThumbSrcSet({ fileUploadId: id, title }) : undefined,
-      content: "api",
+      inline,
+      thumbnail: pdf
+        ? variantUrl({ ...upload, width: ATTACHMENT_THUMB_WIDTH, format: "webp" })
+        : undefined,
+      thumbnailSrcSet: pdf
+        ? variantSrcSet({
+            ...upload,
+            variantUrl,
+            widths: ATTACHMENT_THUMB_SRCSET_WIDTHS,
+            format: "webp",
+          })
+        : undefined,
+      content: media.fileContent,
     } satisfies FilePreviewUrls;
   }
 

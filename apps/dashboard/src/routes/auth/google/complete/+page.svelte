@@ -23,7 +23,7 @@
   };
 
   const completeSignIn = async () => {
-    const { inviteId, continueTo } = takeGoogleSignInContext();
+    const { inviteId, continueTo, connectInvite } = takeGoogleSignInContext();
 
     return await Match.value(resolveGoogleCallbackOutcome(page.url.searchParams.get("error"))).pipe(
       Match.when("waitlist_required", () =>
@@ -31,7 +31,9 @@
       ),
       Match.when("unverified_google_email", failSignIn),
       Match.when("failed", failSignIn),
-      Match.when("proceed", () => completion.complete({ method: "google", inviteId, continueTo })),
+      Match.when("proceed", () =>
+        completion.complete({ method: "google", inviteId, continueTo, connectInvite }),
+      ),
       Match.exhaustive,
     );
   };

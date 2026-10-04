@@ -9,7 +9,10 @@
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Checkbox, cn, DateTimePicker } from "@reintersect/ui";
+  import Button from "@reintersect/ui/components/Button";
+  import Checkbox from "@reintersect/ui/components/Checkbox";
+  import DateTimePicker from "@reintersect/ui/components/DateTimePicker";
+  import { cn } from "@reintersect/ui/utils";
   import { tick } from "svelte";
   import { animateReorder, createOptionDrag } from "./optionReorder";
   import { moveItem } from "./reorderMath";

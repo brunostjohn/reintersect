@@ -4,7 +4,10 @@ import type {
   ProvenanceExternalResourceSource,
 } from "@reintersect/tiptap/isomorphic";
 import type { ConnectorRecordFixture } from "#svelte/nodes/externalReference/connectorRecordFixtures.ts";
-import { getCallRecapPermalink } from "@reintersect/effect/schema";
+import type { ReferenceDataAdapter } from "#svelte/nodes/externalReference/types.ts";
+import type { CitationDataAdapter, CitationSourceData } from "./types";
+import { getCallRecapPermalink, replyPath } from "@reintersect/effect/schema";
+import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
 import {
   connectorRecordOf,
   WEB_DETAILS_HERO,
@@ -46,46 +49,29 @@ export const RESOURCE_CITATION_SOURCE = {
   via: { kind: "reply", ref: REPLY_ID },
 } satisfies ProvenanceExternalResourceSource;
 
-export const RESOURCE_CITATION_POST_ID = "post-citation-story";
+const RESOURCE_CITATION_POST_ID = "post-citation-story";
 
-const AUTHOR = {
-  id: "actor-morgan",
-  kind: "member" as const,
-  displayName: null,
-  avatarUrl: null,
-  member: {
-    id: "member-morgan",
-    userId: "user-morgan",
-    organizationId: "workspace-1",
-    user: {
-      id: "user-morgan",
-      firstName: "Morgan",
-      lastName: "Lee",
-      name: "Morgan Lee",
-      image: null,
-    },
-  },
-};
-
-export const RESOURCE_CITATION_POST = {
-  id: RESOURCE_CITATION_POST_ID,
+const RESOURCE_CITATION_VIA: CitationSourceData = {
+  href: replyPath({
+    parentReplyId: null,
+    postId: RESOURCE_CITATION_POST_ID,
+    replyId: REPLY_ID,
+    teamSlug: "platform",
+  }),
+  postId: RESOURCE_CITATION_POST_ID,
   teamId: "team-citation-story",
-  team: { slug: "engineering" },
-  authorId: AUTHOR.member.id,
-  author: AUTHOR,
-  comments: {
-    id: REPLY_ID,
-    repliesToId: null,
-    authorId: AUTHOR.member.id,
-    author: AUTHOR,
+  message: {
+    authorId: "actor-morgan",
+    author: { id: "actor-morgan", kind: "member", name: "Morgan Lee", imageUrl: undefined },
+    content: { type: "doc", content: [] },
     createdAt: Date.parse("2026-09-21T09:30:00.000Z"),
     editedAt: null,
-    content: { type: "doc", content: [] },
   },
-  decisions: null,
 };
 
-export const RESOURCE_CITATION_CIRCLE = { id: "team-citation-story", slug: "platform" };
+export const RESOURCE_CITATION_DATA: CitationDataAdapter = {
+  useCitationSource: () => settledQuery(RESOURCE_CITATION_VIA),
+};
 
 const CALL_ID = "call-citation-story";
 const CALL_PATH = {
@@ -217,50 +203,35 @@ export const resourceCitationSource = (state: ResourceCitationStoryState) => {
   return RESOURCE_CITATION_SOURCE;
 };
 
-interface ResourceCitationZeroState {
+export interface ResourceCitationDataState {
   readonly row: ConnectorRecordFixture | undefined;
   readonly complete: boolean;
   readonly error: boolean;
 }
 
-const queryKind = (args: unknown) => {
-  if (typeof args !== "object" || args === null) return "other";
-  if ("externalRef" in args) return "record";
-  if ("circleId" in args) return "circle";
+const RESOURCE_CITATION_ERROR = new Error("Unavailable");
 
-  return "kind" in args ? "message" : "other";
-};
+export const resourceCitationReferenceData = (
+  read: () => ResourceCitationDataState,
+): ReferenceDataAdapter => ({
+  scope: "workspace-1",
+  useConnectorResource: () => ({
+    get current() {
+      return read().row;
+    },
+    get status() {
+      const { row, complete, error } = read();
+      if (error) return "error";
+      if (!complete) return row === undefined ? "loading" : "incomplete";
 
-const noOp = () => undefined;
-
-export const resourceCitationZeroContext = (read: () => ResourceCitationZeroState) => ({
-  clientID: "resource-citation-fixture",
-  context: { memberId: AUTHOR.member.id, orgId: "workspace-1", userId: AUTHOR.member.user.id },
-  current: { preload: () => ({ complete: Promise.resolve(), cleanup: noOp }) },
-  destroyView: noOp,
-  materialize: (_query: unknown, _refetch: unknown, _options: unknown, args: unknown) => {
-    const kind = queryKind(args);
-
-    return {
-      get current() {
-        const state = read();
-        if (kind === "record") return state.row;
-        if (kind === "message") return RESOURCE_CITATION_POST;
-
-        return kind === "circle" ? RESOURCE_CITATION_CIRCLE : undefined;
-      },
-      get details() {
-        const state = read();
-        if (kind === "record" && state.error) {
-          return { type: "error", error: { name: "QueryError", message: "Unavailable" } };
-        }
-
-        return { type: kind === "record" && !state.complete ? "unknown" : "complete" };
-      },
-      destroy: noOp,
-      updateTTL: noOp,
-    };
-  },
+      return row === undefined ? "notFound" : "complete";
+    },
+    stale: false,
+    get error() {
+      return read().error ? RESOURCE_CITATION_ERROR : undefined;
+    },
+    details: { source: "static" },
+  }),
 });
 
 export const RESOURCE_CITATION_WEB_SOURCE = {

@@ -3,7 +3,9 @@ import type { MemoryAttachment } from "#memory/sourceAttachments";
 import type { MemoryLinkedRecord, MemoryLinkedRecordText } from "#memory/sourceLinks";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
 import {
-  type ActorIdentityKind,
+  type ActorExternalOrigin,
+  type ActorIdentitySource,
+  actorIdentity,
   neutralizeSystemMetadataSentinel,
   redactSecrets,
 } from "@reintersect/effect/utils";
@@ -15,6 +17,14 @@ import { renderLinkBlock, withLinkBlock } from "#memory/sourceLinks";
 
 export const POST_ROOT_SORT_PATH = "";
 
+const ENTRY_AUTHOR_SELECT = {
+  id: true,
+  kind: true,
+  displayName: true,
+  externalWorkspaceName: true,
+  sourcePeer: { select: { kind: true, displayName: true } },
+} satisfies Prisma.ActorSelect;
+
 type EntryPost = Prisma.TeamMessageBoardPostGetPayload<{
   select: {
     id: true;
@@ -22,7 +32,7 @@ type EntryPost = Prisma.TeamMessageBoardPostGetPayload<{
     content: true;
     createdAt: true;
     title: true;
-    author: { select: { kind: true; displayName: true } };
+    author: { select: typeof ENTRY_AUTHOR_SELECT };
   };
 }>;
 
@@ -35,7 +45,9 @@ export const REPLY_EVENT_SELECT = {
       authorId: true,
       content: true,
       createdAt: true,
-      author: { select: { kind: true, displayName: true } },
+      internal: true,
+      author: { select: ENTRY_AUTHOR_SELECT },
+      repliesTo: { select: { internal: true, author: { select: { kind: true } } } },
     },
   },
 } satisfies Prisma.TeamMessageBoardPostEventSelect;
@@ -69,22 +81,41 @@ interface PostMemoryEntry {
   readonly text: string;
 }
 
-interface EntryActor {
-  readonly kind: ActorIdentityKind;
-  readonly displayName?: string | null;
-}
-
-export const entryAuthor = (author: EntryActor, authorId: string) =>
+export const entryAuthor = (author: Pick<ActorIdentitySource, "kind">, authorId: string) =>
   Match.value(author.kind).pipe(
     Match.when("member", () => ({ authorMemberId: authorId, role: "person" as const })),
     Match.when("app", () => ({ authorMemberId: null, role: "system" as const })),
-    Match.when("imported", () => ({ authorMemberId: null, role: "person" as const })),
+    Match.when(Match.is("imported", "external"), () => ({
+      authorMemberId: null,
+      role: "person" as const,
+    })),
     Match.when("agent", () => ({ authorMemberId: null, role: "system" as const })),
     Match.exhaustive,
   );
 
-const attributedBody = (author: EntryActor, body: string) =>
-  author.kind === "imported" && author.displayName ? `${author.displayName.trim()}: ${body}` : body;
+const externalOrigin = ({ workspaceName, peerKind }: ActorExternalOrigin) =>
+  Match.value(peerKind).pipe(
+    Match.when("slack", () => ` (${workspaceName}, via Slack)`),
+    Match.when("reintersect", () => ` (${workspaceName})`),
+    Match.exhaustive,
+  );
+
+const attributedBody = (author: ActorIdentitySource, body: string) =>
+  Match.value(author.kind).pipe(
+    Match.when("imported", () =>
+      author.displayName ? `${author.displayName.trim()}: ${body}` : body,
+    ),
+    Match.when("external", () => {
+      const identity = actorIdentity(author);
+      const origin = Option.match(identity.external, {
+        onNone: () => "",
+        onSome: externalOrigin,
+      });
+
+      return `Author: ${identity.name}${origin}\n\n${body}`;
+    }),
+    Match.orElse(() => body),
+  );
 
 const safeText = (text: string) =>
   neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();

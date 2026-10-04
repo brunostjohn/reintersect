@@ -2,12 +2,11 @@
   import type { LinearIssueSearchFilter } from "@reintersect/effect/schema";
   import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
-  import type { ReferenceSearchExports } from "#svelte/nodes/externalReference/providers/index.ts";
-  import type { SlashMenuItem } from "./types";
+  import type { ReferenceSearchExports, SlashMenuItem } from "./types";
   import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { hasContext } from "svelte";
   import { useExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
-  import { referenceSearchFor } from "#svelte/nodes/externalReference/providers/index.ts";
+  import { referenceSearchFor } from "./referenceCommands";
   import SlashMenu from "./SlashMenu.svelte";
 
   interface Props {

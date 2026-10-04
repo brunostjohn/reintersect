@@ -10,6 +10,7 @@ import { circleAgentReactMutators } from "#mutations/circleAgent.react";
 import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
 import { DecisionPostNotFoundError, decisionClientMutators } from "#mutations/decision";
 import {
+  assertCircleWritable,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
 } from "#mutations/lockedEntities";
@@ -46,6 +47,9 @@ export const circleAgentMutators = {
       if (existing !== undefined) return;
 
       const { team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
+
+      yield* assertCircleWritable(team.id);
+
       const latestEvent = yield* tx.run(
         builder.teamMessageBoardPostEvent
           .where("rootPostId", "=", postId)

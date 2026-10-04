@@ -18,6 +18,7 @@ export const memberActorRow = ({
     kind: "member",
     displayName: null,
     avatarUrl: null,
+    externalWorkspaceName: null,
     member: {
       id,
       userId,
@@ -32,6 +33,7 @@ export const memberActorRow = ({
       },
     },
     appStream: null,
+    sourcePeer: null,
   }) satisfies ActorIdentityRow;
 
 interface AppActorRowOptions {
@@ -54,6 +56,7 @@ export const appActorRow = ({
     kind: "app",
     displayName,
     avatarUrl,
+    externalWorkspaceName: null,
     member: null,
     appStream: {
       id: streamId,
@@ -62,4 +65,31 @@ export const appActorRow = ({
       avatarUrl: null,
       avatarToolkitSlug: null,
     },
+    sourcePeer: null,
+  }) satisfies ActorIdentityRow;
+
+interface ExternalActorRowOptions {
+  readonly id: string;
+  readonly displayName?: string;
+  readonly avatarUrl?: string | null;
+  readonly workspaceName?: string;
+  readonly peerKind?: "reintersect" | "slack";
+}
+
+export const externalActorRow = ({
+  id,
+  displayName = "Aaron Boodman",
+  avatarUrl = null,
+  workspaceName = "Rocicorp",
+  peerKind = "slack",
+}: ExternalActorRowOptions) =>
+  ({
+    id,
+    kind: "external",
+    displayName,
+    avatarUrl,
+    externalWorkspaceName: workspaceName,
+    member: null,
+    appStream: null,
+    sourcePeer: { id: `peer-${id}`, kind: peerKind, displayName: workspaceName, avatarUrl: null },
   }) satisfies ActorIdentityRow;

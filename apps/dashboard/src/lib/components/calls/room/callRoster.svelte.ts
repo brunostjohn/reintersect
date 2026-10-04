@@ -1,16 +1,19 @@
 import type { Participant, Room } from "livekit-client";
 import type { CallLocalState, CallProfile, NoiseFilterState } from "$lib/components/calls/types";
-import { isPersonParticipant, toParticipantView } from "./participantView";
+import type { CallNamePerspective } from "./types";
+import { externalWorkspaceOf, isPersonParticipant, toParticipantView } from "./participantView";
 
 export interface CallRosterOptions {
   readonly profiles: () => ReadonlyMap<string, CallProfile>;
   readonly noiseFilter: () => NoiseFilterState;
+  readonly memberWorkspace?: () => string | null;
 }
 
 interface RoomFrame {
   readonly participants: readonly Participant[];
   readonly speaking: ReadonlySet<string>;
   readonly localIdentity: string;
+  readonly homeWorkspace: string | null;
 }
 
 const frameOf = (room: Room): RoomFrame => ({
@@ -19,6 +22,7 @@ const frameOf = (room: Room): RoomFrame => ({
   ),
   speaking: new Set(room.activeSpeakers.map(({ identity }) => identity)),
   localIdentity: room.localParticipant.identity,
+  homeWorkspace: externalWorkspaceOf(room.localParticipant),
 });
 
 export class CallRoster {
@@ -26,12 +30,20 @@ export class CallRoster {
   #frame = $state.raw<RoomFrame | null>(null);
   #pinned = $state<string | null>(null);
 
+  readonly #perspective = $derived.by(
+    (): CallNamePerspective => ({
+      memberWorkspace: this.#options.memberWorkspace?.() ?? null,
+      homeWorkspace: this.#frame?.homeWorkspace ?? null,
+    }),
+  );
+
   readonly #participants = $derived.by(() => {
     const frame = this.#frame;
 
     if (frame === null) return [];
 
     const profiles = this.#options.profiles();
+    const perspective = this.#perspective;
 
     return frame.participants.map((participant) =>
       toParticipantView({
@@ -39,6 +51,7 @@ export class CallRoster {
         localIdentity: frame.localIdentity,
         profiles,
         speakingIdentities: frame.speaking,
+        perspective,
       }),
     );
   });
@@ -70,6 +83,10 @@ export class CallRoster {
 
   get participants() {
     return this.#participants;
+  }
+
+  get perspective() {
+    return this.#perspective;
   }
 
   get self() {

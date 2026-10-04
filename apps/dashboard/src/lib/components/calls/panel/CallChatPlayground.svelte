@@ -42,7 +42,6 @@
         Promise.resolve(
           STORY_PEOPLE.filter(({ text }) => text.toLowerCase().includes(query.toLowerCase())),
         ),
-      imageResolver: () => undefined,
     });
     setCustomEmojiAdapter(makeStoryCustomEmojiAdapter());
     setContext(AUTH_CTX_KEY, { memberId: "self", orgId: "org-story", userId: "user-story" });
@@ -57,7 +56,11 @@
       ...chat,
       {
         id: `story-sent-${chat.length}`,
-        ...chatAuthorOf(identity, { name: "Ada Lovelace", image: null }),
+        ...chatAuthorOf({
+          identity,
+          participantId: undefined,
+          self: { name: "Ada Lovelace", image: null },
+        }),
         body,
         createdAt: STORY_NOW,
         reactions: [],

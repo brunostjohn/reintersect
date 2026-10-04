@@ -50,6 +50,7 @@ export const CALL_TRANSCRIPT_SELECT = {
       firstJoinedAt: true,
       createdAt: true,
       member: PERSON_NAME_SELECT,
+      actor: { select: { externalWorkspaceName: true } },
     },
   },
   chatMessages: {

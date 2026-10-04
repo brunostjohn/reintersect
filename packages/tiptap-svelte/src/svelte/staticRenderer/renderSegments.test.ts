@@ -29,10 +29,8 @@ describe("renderSegments", () => {
   describe("planRenderSegments", () => {
     it("collapses purely static HTML into one full HTML string", () => {
       expect(planRenderSegments(["<p>A</p>", "<p>B</p>"])).toMatchObject({
-        appendOnlyComponentChildren: [],
         fullHtml: "<p>A</p><p>B</p>",
         hasComponent: false,
-        requiresOrderedComponentChildren: false,
       });
     });
 
@@ -49,20 +47,18 @@ describe("renderSegments", () => {
       const plan = planRenderSegments(["before", component]);
 
       expect(plan.fullHtml).toBe("before");
-      expect(plan.appendOnlyComponentChildren).toStrictEqual([component]);
       expect(plan.collapsedChildren).toHaveLength(2);
+      expect(plan.collapsedChildren[1]).toBe(component);
       expect(plan.hasComponent).toBe(true);
-      expect(plan.requiresOrderedComponentChildren).toBe(false);
     });
 
-    it("detects static HTML after a component", () => {
+    it("keeps static HTML after a component in order", () => {
       const plan = planRenderSegments(["before", component, "after"]);
 
       expect(plan.fullHtml).toBe("beforeafter");
-      expect(plan.appendOnlyComponentChildren).toStrictEqual([component]);
       expect(plan.collapsedChildren).toHaveLength(3);
+      expect(plan.collapsedChildren[1]).toBe(component);
       expect(plan.hasComponent).toBe(true);
-      expect(plan.requiresOrderedComponentChildren).toBe(true);
     });
   });
 });

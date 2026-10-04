@@ -11,7 +11,7 @@
     counterpart: string | null;
     people: readonly RecapPerson[];
     continues: boolean;
-    onkeep: (memoryId: string) => void;
+    onkeep?: (memoryId: string) => void;
     onopen: (kind: DebriefOpenKind) => void;
   }
 

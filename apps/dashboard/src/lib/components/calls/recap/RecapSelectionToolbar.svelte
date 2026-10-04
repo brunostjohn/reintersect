@@ -23,7 +23,7 @@
     root: HTMLElement | undefined;
     clipOptions: () => RecapCopyOptions;
     historicalTranscript: boolean;
-    onReply: (node: JSONContent) => void;
+    onReply?: (node: JSONContent) => void;
   }
 
   const { root, clipOptions, historicalTranscript, onReply }: Props = $props();
@@ -58,7 +58,7 @@
   };
 
   const reply = () => {
-    if (selection !== null && Option.isSome(selection.reply)) onReply(selection.reply.value);
+    if (selection !== null && Option.isSome(selection.reply)) onReply?.(selection.reply.value);
     dismiss();
   };
 
@@ -123,7 +123,7 @@
       aria-label={m.calls_recap_selection_toolbar_label()}
       class={cn(COMPACT_MENU_CONTENT_CLASS, "flex min-w-0 items-center gap-0.5")}
     >
-      {#if !historicalTranscriptSelection && Option.isSome(selection.reply)}
+      {#if onReply && !historicalTranscriptSelection && Option.isSome(selection.reply)}
         <button type="button" class={ACTION_CLASS} onclick={reply}>
           <ReplyIcon class="mr-2" aria-hidden="true" />
           {m.calls_recap_selection_reply()}

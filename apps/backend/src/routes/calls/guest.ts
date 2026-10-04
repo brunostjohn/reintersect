@@ -12,7 +12,7 @@ import { sendAsGuest } from "./chatMessages";
 import { reactAsGuest } from "./chatReactions";
 import { withCallInfrastructureErrors } from "./errors";
 import { authenticateGuestRequest } from "./guestAuth";
-import { joinCallAsGuest } from "./guestJoin";
+import { assertGuestEntryWritable, joinCallAsGuest } from "./guestJoin";
 import { loadCallLinkInfo } from "./linkInfo";
 import { clientAddress, consumeCallRateLimit } from "./rateLimits";
 
@@ -36,6 +36,7 @@ export const CallGuestApiLive = HttpApiBuilder.group(Api, "CallGuest", (handlers
         const address = yield* clientAddress;
 
         yield* consumeCallRateLimit({ rule: "enter", subject: address });
+        yield* assertGuestEntryWritable({ shareToken, inviteToken });
 
         const nowMs = yield* Clock.currentTimeMillis;
         const entered = yield* enterCallAsGuest({

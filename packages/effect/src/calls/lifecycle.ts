@@ -1,4 +1,5 @@
 import type { Call } from "@reintersect/database/generatedClient";
+import type { CallActor } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 import { AnotherCallLiveError } from "#errors/index";
@@ -53,20 +54,20 @@ const claimPostLiveCall = Effect.fn("calls.claimPostLiveCall")(function* (
 
 export interface MarkCallLiveOptions {
   readonly callId: string;
-  readonly actorMemberId: string;
+  readonly starter: CallActor;
   readonly nowMs: number;
 }
 
 export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
   callId,
-  actorMemberId,
+  starter,
   nowMs,
 }: MarkCallLiveOptions) {
   const db = yield* PrismaService;
   const sideEffects = yield* CallSideEffects;
   const analytics = yield* AnalyticsService;
 
-  yield* Effect.annotateCurrentSpan({ "call.id": callId, "member.id": actorMemberId });
+  yield* Effect.annotateCurrentSpan({ "call.id": callId, "call.starter_kind": starter.kind });
 
   const result = yield* db.$transaction(
     Effect.gen(function* () {
@@ -88,7 +89,7 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
         callId,
         postId: call.postId,
         teamId: call.teamId,
-        actorMemberId,
+        actor: Option.some(starter),
         atMs: nowMs,
       });
 
@@ -99,11 +100,11 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
   if (!result.claimed) return result;
 
   const subject = yield* loadMemberSubject({
-    memberId: actorMemberId,
+    memberId: starter.kind === "member" ? starter.memberId : result.call.createdById,
     circleId: result.call.teamId,
   });
 
-  yield* sideEffects.notifyStarted({ callId, actorMemberId });
+  yield* sideEffects.notifyStarted({ callId, starter });
   yield* sideEffects.scheduleCap({ callId, startedAtMs: nowMs });
   yield* sideEffects.scheduleListen({ callId });
   yield* invalidateCallInvitePages(callId);
@@ -114,6 +115,7 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
         call_id: callId,
         post_id: result.call.postId,
         scheduled: result.call.scheduledFor !== null,
+        starter_kind: starter.kind,
       }),
   });
 

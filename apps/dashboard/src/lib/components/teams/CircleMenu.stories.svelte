@@ -31,3 +31,23 @@
 <Story name="Bookmark actions">
   <CircleActionsPlayground showBookmarkActions />
 </Story>
+
+<Story name="External circle you run, not connected yet">
+  <CircleActionsPlayground external="unconnected" />
+</Story>
+
+<Story name="External circle you host">
+  <CircleActionsPlayground external="host" />
+</Story>
+
+<Story name="Right-click menu on an external circle">
+  <CircleActionsPlayground menu="contextMenu" external="unconnected" />
+</Story>
+
+<Story name="Mirrored copy offers no Add connection">
+  <CircleActionsPlayground external="mirror" />
+</Story>
+
+<Story name="External circle for a member offers no Add connection">
+  <CircleActionsPlayground external="unconnected" admin={false} />
+</Story>

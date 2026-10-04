@@ -1,0 +1,577 @@
+import type {
+  CitationDataAdapter,
+  CustomEmojiDataAdapter,
+  MentionDataAdapter,
+  PollActionsAdapter,
+  PollDataAdapter,
+  ReferenceDataAdapter,
+} from "@reintersect/tiptap-svelte";
+import {
+  callRecapPath,
+  circlePath,
+  conversationPath,
+  personPath,
+  replyPath,
+} from "@reintersect/effect/schema";
+import { quoteSourceHash } from "@reintersect/tiptap/isomorphic";
+import { faviconSrc, linkImageUrl, screenStudioMediaUrl } from "@reintersect/tiptap-svelte";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { provideZeroEditorData } from "./editorData";
+
+interface FakeQuery {
+  readonly name: string;
+  readonly args: unknown;
+}
+
+const mocks = vi.hoisted(() => ({
+  stale: false,
+  views: new Map<string, (args: unknown) => unknown>(),
+  reads: [] as Array<{ read: () => FakeQuery | undefined; options: unknown }>,
+  prefetches: [] as Array<() => { queries: FakeQuery | undefined; ttl: string }>,
+  mutations: [] as Array<{ definition: () => Record<string, unknown>; mutate: Mock }>,
+  pendingFilters: [] as Array<{ predicate: (mutation: unknown) => boolean }>,
+  adapters: {} as {
+    mention?: MentionDataAdapter;
+    emoji?: CustomEmojiDataAdapter;
+    citation?: CitationDataAdapter;
+    reference?: ReferenceDataAdapter;
+    poll?: PollDataAdapter;
+    pollActions?: PollActionsAdapter;
+  },
+}));
+
+vi.mock("@reintersect/zero", () => {
+  const named = (name: string) => (args: unknown) => ({ name, args });
+
+  return {
+    mutators: {
+      poll: {
+        setResponse: { mutatorName: "poll.setResponse" },
+        setDeadline: { mutatorName: "poll.setDeadline" },
+        close: { mutatorName: "poll.close" },
+        reopen: { mutatorName: "poll.reopen" },
+      },
+    },
+    queries: {
+      ai: { conversation: named("ai.conversation") },
+      callRecap: { transcriptSegment: named("callRecap.transcriptSegment") },
+      calls: { reference: named("calls.reference") },
+      circles: { byId: named("circles.byId") },
+      connect: { externalPerson: named("connect.externalPerson") },
+      citations: { citedSource: named("citations.citedSource") },
+      connectorResources: { byRef: named("connectorResources.byRef") },
+      decisions: { byId: named("decisions.byId") },
+      memories: { entityFacts: named("memories.entityFacts") },
+      orgs: { orgMembers: named("orgs.orgMembers") },
+      people: { person: named("people.person"), sharedCircles: named("people.sharedCircles") },
+      polls: { byId: named("polls.byId") },
+      posts: { reference: named("posts.reference") },
+    },
+  };
+});
+vi.mock("@reintersect/zero/helpers", () => ({ uniqueMemoryTexts: (rows: unknown) => rows }));
+vi.mock("@reintersect/zero-svelte", () => ({
+  useZero: () => ({ context: { memberId: "member-self", orgId: "workspace-1" } }),
+  usePrefetch: (options: () => { queries: FakeQuery | undefined; ttl: string }) => {
+    mocks.prefetches.push(options);
+  },
+  useZeroQuery: (read: () => FakeQuery | undefined, options?: unknown) => {
+    mocks.reads.push({ read, options });
+
+    return {
+      get current() {
+        const query = read();
+
+        return query ? mocks.views.get(query.name)?.(query.args) : undefined;
+      },
+      details: { type: "complete" },
+      get stale() {
+        return mocks.stale;
+      },
+    };
+  },
+}));
+vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/tiptap-svelte")>()),
+  setMentionDataAdapter: (adapter: MentionDataAdapter) => {
+    mocks.adapters.mention = adapter;
+  },
+  setCustomEmojiDataAdapter: (adapter: CustomEmojiDataAdapter) => {
+    mocks.adapters.emoji = adapter;
+  },
+  setCitationDataAdapter: (adapter: CitationDataAdapter) => {
+    mocks.adapters.citation = adapter;
+  },
+  setReferenceDataAdapter: (adapter: ReferenceDataAdapter) => {
+    mocks.adapters.reference = adapter;
+  },
+  setPollDataAdapter: (adapter: PollDataAdapter) => {
+    mocks.adapters.poll = adapter;
+  },
+  setPollActionsAdapter: (adapter: PollActionsAdapter) => {
+    mocks.adapters.pollActions = adapter;
+  },
+}));
+vi.mock("$lib/components/zero", () => ({
+  useZeroMutation: (definition: () => Record<string, unknown>) => {
+    const mutate = vi.fn(() => Promise.resolve());
+    mocks.mutations.push({ definition, mutate });
+
+    return { mutate };
+  },
+}));
+vi.mock("@tanstack/svelte-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/svelte-query")>()),
+  useIsMutating: (filters: { predicate: (mutation: unknown) => boolean }) => {
+    mocks.pendingFilters.push(filters);
+
+    return { current: 0 };
+  },
+}));
+vi.mock("$lib/utils", () => ({
+  toolkitLogoUrl: (slug?: string) => (slug ? `https://toolkits.test/${slug}` : undefined),
+  wrapApollo: (key?: string | null) => (key ? `https://apollo.test/${key}` : undefined),
+}));
+
+const ADA_USER = { name: "Ada Lovelace", image: "avatars/ada.png", imageTransformedAt: null };
+const ADA_ACTOR = {
+  id: "member-ada",
+  kind: "member",
+  member: { id: "member-ada", userId: "user-ada", user: ADA_USER },
+};
+const TEAM = { id: "team-1", name: "Engineering", emoji: "🧭", slug: "eng" };
+
+const provided = () => {
+  provideZeroEditorData();
+
+  const { mention, emoji, citation, reference, poll, pollActions } = mocks.adapters;
+  if (!(mention && emoji && citation && reference && poll && pollActions)) {
+    throw new Error("adapters not provided");
+  }
+
+  return { mention, emoji, citation, reference, poll, pollActions };
+};
+
+beforeEach(() => {
+  mocks.stale = false;
+  mocks.views.clear();
+  mocks.reads.length = 0;
+  mocks.prefetches.length = 0;
+  mocks.mutations.length = 0;
+  mocks.pendingFilters.length = 0;
+  mocks.adapters = {};
+});
+
+describe("Zero mention data", () => {
+  it("reads the viewer from the Zero session", () => {
+    expect(provided().mention.selfMemberId).toBe("member-self");
+  });
+
+  it("reads a person through people.person and resolves their avatar and profile", () => {
+    mocks.views.set("people.person", () => ({
+      id: "member-ada",
+      role: "member",
+      subtitle: "Analytical engines",
+      timeZone: "Europe/London",
+      user: ADA_USER,
+    }));
+
+    const person = provided().mention.usePerson(() => ({ id: "member-ada" }));
+    const reads = mocks.reads.map(({ read }) => read());
+
+    expect(reads).toContainEqual({ name: "people.person", args: { memberId: "member-ada" } });
+    expect(reads.at(-1), "a found member needs no external lookup").toBeUndefined();
+    expect(person.status).toBe("complete");
+    expect(person.current).toEqual({
+      name: "Ada Lovelace",
+      imageUrl: "https://apollo.test/avatars/ada.png",
+      imageSrcset: undefined,
+      href: personPath({ personId: "member-ada" }),
+      role: "member",
+      subtitle: "Analytical engines",
+      timeZone: "Europe/London",
+    });
+  });
+
+  it("falls back to a connected circle's external person when no member matches", () => {
+    mocks.views.set("connect.externalPerson", () => ({
+      id: "actor-dana",
+      kind: "external",
+      displayName: "Dana Okafor",
+      avatarUrl: "https://avatars.slack-edge.com/dana.png",
+      externalWorkspaceName: "Rocicorp",
+      sourcePeer: { kind: "slack", displayName: "Rocicorp" },
+    }));
+
+    const person = provided().mention.usePerson(() => ({ id: "actor-dana" }));
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "connect.externalPerson",
+      args: { actorId: "actor-dana" },
+    });
+    expect(person.status).toBe("complete");
+    expect(person.current).toMatchObject({ name: "Dana Okafor", href: undefined, role: null });
+  });
+
+  it("links a post mention through its circle and normalises the author", () => {
+    mocks.views.set("posts.reference", () => ({
+      id: "post-1",
+      title: null,
+      content: null,
+      createdAt: 1,
+      commentCount: 3,
+      team: TEAM,
+      author: ADA_ACTOR,
+    }));
+
+    const post = provided().mention.usePost(() => ({ id: "post-1" }));
+
+    expect(post.current?.href).toBe(conversationPath({ postId: "post-1", teamSlug: "eng" }));
+    expect(post.current?.circle).toEqual({
+      id: "team-1",
+      name: "Engineering",
+      emoji: "🧭",
+      href: circlePath({ teamSlug: "eng" }),
+    });
+    expect(post.current?.author).toMatchObject({
+      id: "member-ada",
+      kind: "member",
+      name: "Ada Lovelace",
+      imageUrl: "https://apollo.test/avatars/ada.png",
+      href: personPath({ personId: "member-ada" }),
+    });
+    expect(post.current?.replyCount).toBe(3);
+  });
+});
+
+describe("Zero custom emoji data", () => {
+  it("keeps adder details behind hover intent with a bounded ttl", () => {
+    mocks.views.set("people.person", () => ({ id: "member-ada", user: ADA_USER }));
+
+    const target = $state<{ current?: { memberId: string } }>({});
+    const adder = provided().emoji.useAdder(() => target.current);
+
+    expect(adder.current).toBeUndefined();
+    expect(mocks.reads.at(-1)?.options).toEqual({ ttl: "30s" });
+
+    target.current = { memberId: "member-ada" };
+
+    expect(adder.current).toEqual({
+      id: "member-ada",
+      user: {
+        name: "Ada Lovelace",
+        imageUrl: "https://apollo.test/avatars/ada.png",
+        imageSrcset: undefined,
+      },
+    });
+  });
+});
+
+describe("Zero citation data", () => {
+  it("links a cited reply through its circle and shapes the message", () => {
+    mocks.views.set("citations.citedSource", () => ({
+      id: "post-1",
+      teamId: "team-1",
+      team: TEAM,
+      comments: {
+        authorId: "member-ada",
+        author: ADA_ACTOR,
+        content: { type: "doc" },
+        createdAt: 5,
+        editedAt: null,
+        repliesToId: "reply-root",
+      },
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "reply",
+      ref: "reply-1",
+    }));
+
+    expect(source.current?.href).toBe(
+      replyPath({
+        parentReplyId: "reply-root",
+        postId: "post-1",
+        replyId: "reply-1",
+        teamSlug: "eng",
+      }),
+    );
+    expect(source.current?.message).toMatchObject({
+      authorId: "member-ada",
+      author: { id: "member-ada", kind: "member", name: "Ada Lovelace" },
+      createdAt: 5,
+    });
+    expect(source.current).toMatchObject({ postId: "post-1", teamId: "team-1" });
+    expect(mocks.reads.map(({ read }) => read()?.name)).toEqual(["citations.citedSource"]);
+  });
+
+  it("hides the prior source and destination while the target query swaps", () => {
+    mocks.views.set("citations.citedSource", () => ({
+      id: "post-1",
+      teamId: "team-1",
+      team: TEAM,
+    }));
+    mocks.stale = true;
+
+    const source = provided().citation.useCitationSource(() => ({ kind: "post", ref: "post-1" }));
+
+    expect(source.current).toBeUndefined();
+    expect(source.status).toBe("loading");
+  });
+
+  it("warms cited sources with a bounded ttl", () => {
+    provided().citation.useCitationSourcePrefetch?.(() => ({ kind: "reply", ref: "reply-1" }));
+
+    expect(mocks.prefetches.map((read) => read())).toEqual([
+      {
+        queries: { name: "citations.citedSource", args: { kind: "reply", ref: "reply-1" } },
+        ttl: "30s",
+      },
+    ]);
+  });
+
+  it("attributes a resolution note to the member who requested the run", () => {
+    mocks.views.set("citations.citedSource", () => ({
+      id: "post-1",
+      teamId: "team-1",
+      decisions: {
+        sourceRun: {
+          requestedByMemberId: "member-ada",
+          requestedByMember: { id: "member-ada", userId: "user-ada", user: ADA_USER },
+          resolutionNote: { type: "doc" },
+          createdAt: 9,
+        },
+      },
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "resolution_note",
+      ref: "decision-1",
+    }));
+
+    expect(source.current?.href).toBeUndefined();
+    expect(source.current?.message).toMatchObject({
+      authorId: "member-ada",
+      author: { kind: "member", name: "Ada Lovelace" },
+      editedAt: null,
+    });
+  });
+});
+
+describe("Zero reference data", () => {
+  it("scopes connector records to the Zero workspace and reads them by lookup", () => {
+    const { reference } = provided();
+    const lookup = {
+      provider: "Linear",
+      externalRef: "linear:REI-1",
+      url: "https://x.test",
+    } as const;
+
+    reference.useConnectorResource(() => lookup);
+
+    expect(reference.scope).toBe("workspace-1");
+    expect(mocks.reads.at(-1)?.read()).toEqual({ name: "connectorResources.byRef", args: lookup });
+    expect(mocks.reads.at(-1)?.options).toEqual({ ttl: "1m" });
+  });
+
+  it("serves web images through the session-backed link routes", () => {
+    expect(provided().reference.imageUrls).toEqual({
+      linkImage: linkImageUrl,
+      favicon: faviconSrc,
+    });
+  });
+
+  it("serves Screen Studio embeds through the session-backed embed routes", () => {
+    expect(provided().reference.embedMedia).toEqual({ screenStudio: screenStudioMediaUrl });
+  });
+});
+
+describe("Zero call data", () => {
+  const CALL_ROW = {
+    id: "call-1",
+    postId: "post-1",
+    teamId: "team-1",
+    status: "ended",
+    title: "Pricing review",
+    startedAt: 1,
+    scheduledFor: null,
+    durationSeconds: 60,
+    summary: { headline: "Ships Thursday" },
+    liveHeadline: null,
+    transcriptVersion: 3,
+    summaryTranscriptVersion: 2,
+    post: { title: null },
+    team: TEAM,
+  };
+
+  it("reads a call reference and links the recap at its anchor", () => {
+    mocks.views.set("calls.reference", () => CALL_ROW);
+
+    const call = provided().reference.useReintersectCall?.(() => ({
+      callId: "call-1",
+      anchor: { kind: "segment", seq: 12 },
+    }));
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "calls.reference",
+      args: { callId: "call-1" },
+    });
+    expect(call?.current).toMatchObject({
+      id: "call-1",
+      postId: "post-1",
+      teamId: "team-1",
+      status: "ended",
+      title: "Pricing review",
+      recapTranscriptVersion: 2,
+      href: callRecapPath({ teamSlug: "eng", postId: "post-1", callId: "call-1", segment: 12 }),
+      circle: { name: "Engineering", emoji: "🧭", href: circlePath({ teamSlug: "eng" }) },
+    });
+  });
+
+  it("reads the anchored transcript moment only once asked", () => {
+    mocks.views.set("callRecap.transcriptSegment", () => ({ seq: 12, startMs: 872_000 }));
+
+    const target = $state<{
+      current?: { callId: string; teamId: string; transcriptVersion: number; seq: number };
+    }>({});
+    const moment = provided().reference.useReintersectCallMoment?.(() => target.current);
+
+    expect(mocks.reads.at(-1)?.read()).toBeUndefined();
+
+    target.current = { callId: "call-1", teamId: "team-1", transcriptVersion: 2, seq: 12 };
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "callRecap.transcriptSegment",
+      args: { callId: "call-1", teamId: "team-1", transcriptVersion: 2, seq: 12 },
+    });
+    expect(moment?.current).toEqual({ startMs: 872_000 });
+  });
+
+  it("links a call quote to the recap transcript at the quoted turn", () => {
+    mocks.views.set("calls.reference", () => CALL_ROW);
+
+    const quote = provided().citation.useCallQuoteSource?.(() => ({
+      kind: "call",
+      id: "call-1",
+      postId: "post-stale",
+      fromSeq: 12,
+      toSeq: 14,
+      startMs: 872_000,
+      spokenAt: 1,
+    }));
+
+    expect(quote?.current?.href).toBe(
+      "/circles/eng/conversation/post-1/call/call-1/summary?source=citation&segment=12",
+    );
+  });
+
+  it("reads a call summary quote's title and summary from the call reference", () => {
+    mocks.views.set("calls.reference", () => ({ ...CALL_ROW, title: "  Pricing review  " }));
+
+    const source = {
+      kind: "callSummary",
+      id: "call-1",
+      postId: "post-1",
+      teamSlug: "eng",
+      target: { _tag: "overview" },
+    } as const;
+    const summary = provided().citation.useCallSummarySource?.(() => source);
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "calls.reference",
+      args: { callId: "call-1" },
+    });
+    expect(summary?.current).toEqual({
+      title: "Pricing review",
+      summary: { headline: "Ships Thursday" },
+      href: quoteSourceHash(source),
+    });
+    expect(summary?.current?.href).toContain("/call/call-1/summary");
+  });
+
+  it("leaves an untitled call's summary quote without a title", () => {
+    mocks.views.set("calls.reference", () => ({ ...CALL_ROW, title: " " }));
+
+    const summary = provided().citation.useCallSummarySource?.(() => ({
+      kind: "callSummary",
+      id: "call-1",
+      postId: "post-1",
+      teamSlug: "eng",
+      target: { _tag: "overview" },
+    }));
+
+    expect(summary?.current?.title).toBeUndefined();
+  });
+});
+
+describe("Zero poll data", () => {
+  it("shapes votes and leaves an unloaded voter's name undefined", () => {
+    mocks.views.set("polls.byId", () => ({
+      question: "When?",
+      options: [{ id: "a", label: "Monday", position: 0 }],
+      allowMultiple: false,
+      closesAt: null,
+      closedAt: null,
+      firstVotedAt: 1,
+      createdByMemberId: "member-ada",
+      votes: [
+        { memberId: "member-ada", optionId: "a", member: { user: ADA_USER } },
+        { memberId: "member-grace", optionId: "a", member: null },
+      ],
+    }));
+
+    const { poll } = provided();
+    const query = poll.usePoll(() => ({ pollId: "poll-1" }));
+
+    expect(poll.selfMemberId).toBe("member-self");
+    expect(mocks.reads.at(-1)?.read()).toEqual({ name: "polls.byId", args: { pollId: "poll-1" } });
+    expect(query.current?.options).toEqual([{ id: "a", label: "Monday" }]);
+    expect(query.current?.votes).toEqual([
+      {
+        memberId: "member-ada",
+        optionId: "a",
+        name: "Ada Lovelace",
+        imageUrl: "https://apollo.test/avatars/ada.png",
+      },
+      { memberId: "member-grace", optionId: "a", name: undefined, imageUrl: undefined },
+    ]);
+  });
+
+  it("writes through the poll mutators and counts only this poll's pending writes", () => {
+    const onResponseStart = vi.fn();
+    const actions = provided().pollActions.usePollActions(() => "poll-1", {
+      onResponseStart,
+      onResponseFailure: vi.fn(),
+      onDeadlineSaved: vi.fn(),
+    });
+    const [response, deadline, close, reopen] = mocks.mutations;
+    const pending = mocks.pendingFilters.at(-1);
+
+    actions.respond(["a"]);
+    actions.setDeadline(5);
+    actions.close();
+    actions.reopen(null);
+
+    expect(response?.definition().onMutate).toBe(onResponseStart);
+    expect(response?.mutate).toHaveBeenCalledWith({ pollId: "poll-1", optionIds: ["a"] });
+    expect(deadline?.mutate).toHaveBeenCalledWith({ pollId: "poll-1", closesAt: 5 });
+    expect(close?.mutate).toHaveBeenCalledWith({ pollId: "poll-1" });
+    expect(reopen?.mutate).toHaveBeenCalledWith({ pollId: "poll-1", closesAt: null });
+    expect(actions.pending).toBe(false);
+    expect(
+      pending?.predicate({
+        state: { variables: { mutatorName: "poll.setResponse", args: { pollId: "poll-1" } } },
+      }),
+    ).toBe(true);
+    expect(
+      pending?.predicate({
+        state: { variables: { mutatorName: "poll.setResponse", args: { pollId: "poll-2" } } },
+      }),
+    ).toBe(false);
+    expect(
+      pending?.predicate({
+        state: { variables: { mutatorName: "post.update", args: { pollId: "poll-1" } } },
+      }),
+    ).toBe(false);
+  });
+});

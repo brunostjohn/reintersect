@@ -9,13 +9,39 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { canonicalizePolls } from "./clipboard";
 import { Poll } from "./extension";
 
-vi.mock("@reintersect/ui", async () => ({
-  Button: (await import("#svelte/nodes/image/gallery/ButtonStub.test.svelte")).default,
-  Checkbox: (await import("bits-ui")).Checkbox.Root,
-  DateTimePicker: (await import("./DateTimePickerStub.test.svelte")).default,
-  FacehashAvatar: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
-  cn: (...classes: ReadonlyArray<unknown>) => classes.filter(Boolean).join(" "),
-  syncShimmerPhase: () => undefined,
+const uiStubs = vi.hoisted(() => {
+  const create = async () => ({
+    Button: (await import("#svelte/nodes/image/gallery/ButtonStub.test.svelte")).default,
+    Checkbox: (await import("bits-ui")).Checkbox.Root,
+    DateTimePicker: (await import("./DateTimePickerStub.test.svelte")).default,
+    FacehashAvatar: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
+    cn: (...classes: ReadonlyArray<unknown>) => classes.filter(Boolean).join(" "),
+    syncShimmerPhase: () => undefined,
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/attachments", async (importOriginal) => {
+  const { syncShimmerPhase } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), syncShimmerPhase };
+});
+vi.mock("@reintersect/ui/components/Button", async () => ({ default: (await uiStubs()).Button }));
+vi.mock("@reintersect/ui/components/Checkbox", async () => ({
+  default: (await uiStubs()).Checkbox,
+}));
+vi.mock("@reintersect/ui/components/DateTimePicker", async () => ({
+  default: (await uiStubs()).DateTimePicker,
+}));
+vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
+  default: (await uiStubs()).FacehashAvatar,
 }));
 
 const attrs: PollAttrs = {

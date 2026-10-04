@@ -9,6 +9,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import MessageBoardPostReactionPicker from "$lib/components/teams/MessageBoardPostReactionPicker.svelte";
   import { useZero } from "$lib/components/zero";
   import { createNonPropagatingHandler } from "$lib/utils";
@@ -30,6 +31,8 @@
     hideReply = false,
     live = true,
   }: Props = $props();
+
+  const circleWritable = useCircleWritable();
 
   let replyTooltipTrigger = $state<HTMLElement | null>(null);
   let reactionTooltipTrigger = $state<HTMLElement | null>(null);
@@ -100,57 +103,59 @@
   </Button>
 {/snippet}
 
-<div class="mr-1 flex items-center">
-  {#if live}
-    <Tooltip.Root delayDuration={700}>
-      {#if !hideReply}
+{#if circleWritable.current}
+  <div class="mr-1 flex items-center">
+    {#if live}
+      <Tooltip.Root delayDuration={700}>
+        {#if !hideReply}
+          <Tooltip.Trigger>
+            {#snippet child({ props })}
+              {@render replyButton(
+                mergeProps(props, { onclick: createNonPropagatingHandler(handlePressAddReply) })
+              )}
+            {/snippet}
+          </Tooltip.Trigger>
+        {/if}
+        {#if viewingInfinite}
+          <Tooltip.Portal to={document.body}> {@render replyContent()} </Tooltip.Portal>
+        {:else if !hideReply}
+          {@render replyContent()}
+        {/if}
+      </Tooltip.Root>
+      <Tooltip.Root delayDuration={700}>
         <Tooltip.Trigger>
-          {#snippet child({ props })}
-            {@render replyButton(
-              mergeProps(props, { onclick: createNonPropagatingHandler(handlePressAddReply) })
-            )}
+          {#snippet child({ props: tooltipProps })}
+            <MessageBoardPostReactionPicker
+              bind:open={reactionPickerOpen}
+              teamId={post.teamId}
+              onReactionSelect={handleSubmitReaction}
+            >
+              <Popover.Trigger>
+                {#snippet child({ props: popoverProps })}
+                  {@render reactionButton(
+                    mergeProps(tooltipProps, popoverProps, {
+                      onclick: createNonPropagatingHandler(handlePressAddReaction),
+                    })
+                  )}
+                {/snippet}
+              </Popover.Trigger>
+            </MessageBoardPostReactionPicker>
           {/snippet}
         </Tooltip.Trigger>
+        {#if viewingInfinite}
+          <Tooltip.Portal to={document.body}> {@render reactionContent()} </Tooltip.Portal>
+        {:else}
+          {@render reactionContent()}
+        {/if}
+      </Tooltip.Root>
+    {:else}
+      {#if !hideReply}
+        {@render replyButton({ tabindex: -1, "aria-hidden": true })}
       {/if}
-      {#if viewingInfinite}
-        <Tooltip.Portal to={document.body}> {@render replyContent()} </Tooltip.Portal>
-      {:else if !hideReply}
-        {@render replyContent()}
-      {/if}
-    </Tooltip.Root>
-    <Tooltip.Root delayDuration={700}>
-      <Tooltip.Trigger>
-        {#snippet child({ props: tooltipProps })}
-          <MessageBoardPostReactionPicker
-            bind:open={reactionPickerOpen}
-            teamId={post.teamId}
-            onReactionSelect={handleSubmitReaction}
-          >
-            <Popover.Trigger>
-              {#snippet child({ props: popoverProps })}
-                {@render reactionButton(
-                  mergeProps(tooltipProps, popoverProps, {
-                    onclick: createNonPropagatingHandler(handlePressAddReaction),
-                  })
-                )}
-              {/snippet}
-            </Popover.Trigger>
-          </MessageBoardPostReactionPicker>
-        {/snippet}
-      </Tooltip.Trigger>
-      {#if viewingInfinite}
-        <Tooltip.Portal to={document.body}> {@render reactionContent()} </Tooltip.Portal>
-      {:else}
-        {@render reactionContent()}
-      {/if}
-    </Tooltip.Root>
-  {:else}
-    {#if !hideReply}
-      {@render replyButton({ tabindex: -1, "aria-hidden": true })}
+      {@render reactionButton({ tabindex: -1, "aria-hidden": true })}
     {/if}
-    {@render reactionButton({ tabindex: -1, "aria-hidden": true })}
-  {/if}
-</div>
+  </div>
+{/if}
 
 {#snippet reactionContent()}
   <Tooltip.Content customAnchor={reactionTooltipTrigger ?? undefined}>

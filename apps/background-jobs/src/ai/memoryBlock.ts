@@ -223,7 +223,9 @@ export const maybeRepositoryTopUp = Effect.fn("ai.memoryBlock.repositoryTopUp")(
   stepNumber,
   subject,
 }: MaybeRepositoryTopUpOptions) {
-  if (stepNumber === 0 || !context.codingEnabled) return Option.none<ModelMessage>();
+  if (stepNumber === 0 || !context.codingEnabled || context.connectedCircle) {
+    return Option.none<ModelMessage>();
+  }
 
   const codingWorkspace = yield* CodingWorkspace;
   const repositoryAccess = yield* MemoryRepositoryAccess;

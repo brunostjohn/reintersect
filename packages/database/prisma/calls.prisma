@@ -16,6 +16,7 @@ enum CallParticipantKind {
   member
   guest
   agent
+  external
 }
 
 enum CallRsvp {
@@ -131,6 +132,8 @@ model CallParticipant {
   identity           String
   memberId           String?
   member             Member?                  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  actorId            String?
+  actor              Actor?                   @relation("CallParticipantActor", fields: [actorId], references: [id], onDelete: SetNull)
   guestName          String?
   guestEmail         String?
   inviteId           String?
@@ -157,6 +160,7 @@ model CallParticipant {
   @@index([callId, present])
   @@index([memberId])
   @@index([inviteId])
+  @@index([actorId])
 }
 
 model CallParticipantSession {

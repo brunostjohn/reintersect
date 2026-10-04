@@ -19,6 +19,11 @@ description: "Shared product, database, and engineering terminology."
 | Settled | What memory holds as current: a memory of kind `decision`, whether it came from a Decision or from a call's agreements. The kind keeps its name in code; every label people see says “Settled”. |
 | Call | A video call attached to a conversation. Database/API: `Call`. |
 | Guest | An external call participant without an account, admitted by the call's link. Database: `CallParticipant` with `kind = guest`. |
+| Connection | A circle shared with another workspace, a Slack channel, or both (`TeamConnection`). See [Connect](/architecture/connect). |
+| Connected circle | User-facing term for a circle with a connection. Each Reintersect party keeps its own circle (the host's, or a mirrored copy) and sees the other party's workspace name and logo as its identity. |
+| Peer | One party of a connection (`TeamConnectionPeer`): a Reintersect circle or one Slack channel. The creator is the host; the others have `role: peer`. |
+| External actor | An `Actor` of kind `external` that authors copies written by someone on the other side of a connection, such as a Slack user or another workspace's member. |
+| Read-only link | The session-free viewer URL `/connect/{connectionId}/{key}`, keyed by an HMAC of the connection's nonce; rotating the nonce invalidates it. |
 | Zero | Sync engine used by dashboard data queries and mutations. |
 | Mutator | Zero command that changes synced data. |
 | Query | Zero read definition registered by the backend. |
@@ -35,6 +40,6 @@ description: "Shared product, database, and engineering terminology."
 | Toxiproxy | Proxy service used to expose and fault-inject local infrastructure ports. |
 | Graphite | Stacked branch and PR workflow CLI. |
 | Biome | Formatter and linter for TypeScript, Svelte, JSON, and docs-adjacent files. |
-| Bun | Runtime used by backend, background jobs, connect, and scripts. |
+| Bun | Runtime used by backend, background jobs, and scripts. |
 | Turbo | Monorepo task graph and cache system. |
 | RivetKit | Actor runtime used for stateful actor workflows. |

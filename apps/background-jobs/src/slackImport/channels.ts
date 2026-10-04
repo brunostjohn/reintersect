@@ -4,15 +4,17 @@ import type {
   SlackTokenInvalidError,
 } from "@reintersect/effect/errors";
 import type { SlackConversation, SlackToken } from "@reintersect/effect/services";
-import type { SnapshotChannel } from "@reintersect/slack-export";
+import type { ManifestChannel, SnapshotChannel } from "@reintersect/slack-export";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { Slack } from "@reintersect/effect/services";
-import { Array, Duration, Effect, Schedule } from "effect";
+import { Array, Duration, Effect, HashMap, Option, Order, pipe, Schedule } from "effect";
 import { SLACK_RATE_LIMIT_MAX_WAIT } from "#slackImport/constants";
 
 const CHANNEL_UPSERT_CHUNK = 2000;
+
+const CHANNEL_SHARING_WRITE_CONCURRENCY = 8;
 
 const MEMBERS_RATE_LIMIT_RETRIES = 3;
 
@@ -22,6 +24,8 @@ export interface ChannelMembers {
 }
 
 export interface SnapshotChannelRow extends SnapshotChannel, ChannelMembers {}
+
+type ChannelSharing = Pick<ManifestChannel, "slackChannelId" | "sharedWithTeamIds">;
 
 type MembersError = SlackApiError | SlackRateLimitedError | SlackTokenInvalidError;
 
@@ -150,4 +154,75 @@ export const upsertSnapshotChannels = Effect.fn("slackImport.upsertSnapshotChann
   );
 
   return unique.length;
+});
+
+interface MergeChannelSharingOptions {
+  readonly importId: string;
+  readonly channels: ReadonlyArray<ChannelSharing>;
+}
+
+export const mergeChannelSharing = Effect.fn("slackImport.mergeChannelSharing")(function* ({
+  importId,
+  channels,
+}: MergeChannelSharingOptions) {
+  const db = yield* PrismaService;
+
+  const shared = Array.filter(channels, ({ sharedWithTeamIds }) =>
+    Array.isNonEmptyReadonlyArray(sharedWithTeamIds),
+  );
+
+  yield* Effect.annotateCurrentSpan({
+    "slack_import.id": importId,
+    "slack_import.shared_channel_count": shared.length,
+  });
+
+  if (!Array.isNonEmptyReadonlyArray(shared)) return 0;
+
+  const stored = yield* db.slackImportChannel.findMany({
+    where: {
+      importId,
+      slackChannelId: { in: Array.map(shared, ({ slackChannelId }) => slackChannelId) },
+    },
+    select: { slackChannelId: true, sharedWithTeamIds: true },
+  });
+  const storedTeams = HashMap.fromIterable(
+    Array.map(stored, ({ slackChannelId, sharedWithTeamIds }) => [
+      slackChannelId,
+      sharedWithTeamIds,
+    ]),
+  );
+  const firstSeen = Array.filterMap(stored, ({ slackChannelId, sharedWithTeamIds }) =>
+    Option.liftPredicate(slackChannelId, () => Array.isEmptyReadonlyArray(sharedWithTeamIds)),
+  );
+
+  yield* Effect.annotateCurrentSpan({ "slack_import.shared_first_seen": firstSeen.length });
+  yield* db.slackImportChannel
+    .updateMany({
+      where: {
+        importId,
+        slackChannelId: { in: firstSeen },
+        import: { is: { circlesConfirmedAt: null } },
+      },
+      data: { reconnectAfterImport: true },
+    })
+    .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(firstSeen)));
+
+  yield* Effect.forEach(
+    shared,
+    ({ slackChannelId, sharedWithTeamIds }) =>
+      db.slackImportChannel.updateMany({
+        where: { importId, slackChannelId },
+        data: {
+          sharedWithTeamIds: pipe(
+            Option.getOrElse(HashMap.get(storedTeams, slackChannelId), () => []),
+            Array.appendAll(sharedWithTeamIds),
+            Array.dedupe,
+            Array.sort(Order.string),
+          ),
+        },
+      }),
+    { concurrency: CHANNEL_SHARING_WRITE_CONCURRENCY, discard: true },
+  );
+
+  return shared.length;
 });

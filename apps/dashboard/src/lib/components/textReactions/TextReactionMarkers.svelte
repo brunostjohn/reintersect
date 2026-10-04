@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
-  import TextReactionMarker from "./TextReactionMarker.svelte";
+  import TextReactionMarker from "@reintersect/tiptap-svelte/components/TextReactionMarker";
 
   interface Props {
     anchors: AnchoredReactionSurface;

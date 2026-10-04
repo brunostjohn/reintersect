@@ -30,6 +30,12 @@ const CallNotificationKey = Brand.refined<CallNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be a call notification key`),
 );
 
+export type CallMirrorNotificationKey = string & Brand.Brand<"CallMirrorNotificationKey">;
+const CallMirrorNotificationKey = Brand.refined<CallMirrorNotificationKey>(
+  (s) => /^callMirror::[^:]+$/.test(s),
+  (s) => Brand.error(`Expected ${s} to be a call mirror notification key`),
+);
+
 export type ConversationNotificationKey = string & Brand.Brand<"ConversationNotificationKey">;
 const ConversationNotificationKey = Brand.refined<ConversationNotificationKey>(
   (s) => s.startsWith("conversation::"),
@@ -62,6 +68,7 @@ export type NotificationKey =
   | ReplyNotificationKey
   | DecisionNotificationKey
   | CallNotificationKey
+  | CallMirrorNotificationKey
   | ConversationNotificationKey
   | AgentConversationNotificationKey
   | AppStreamNotificationKey;
@@ -79,6 +86,10 @@ export const DecisionNotificationKeySchema = Schema.String.pipe(
 );
 
 export const CallNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(CallNotificationKey));
+
+export const CallMirrorNotificationKeySchema = Schema.String.pipe(
+  Schema.fromBrand(CallMirrorNotificationKey),
+);
 
 export const ConversationNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(ConversationNotificationKey),
@@ -101,6 +112,7 @@ export const NotificationKeySchema = Schema.Union(
   ReplyNotificationKeySchema,
   DecisionNotificationKeySchema,
   CallNotificationKeySchema,
+  CallMirrorNotificationKeySchema,
   ConversationNotificationKeySchema,
   AgentConversationNotificationKeySchema,
   AppStreamNotificationKeySchema,
@@ -113,6 +125,7 @@ export const NotificationKeys = {
   reply: (replyId: string) => ReplyNotificationKey(`reply::${replyId}`),
   decision: (decisionId: string) => DecisionNotificationKey(`decision::${decisionId}`),
   call: (callId: string) => CallNotificationKey(`call::${callId}`),
+  callMirror: (mirrorId: string) => CallMirrorNotificationKey(`callMirror::${mirrorId}`),
   conversation: (memberId: string) => ConversationNotificationKey(`conversation::${memberId}`),
   agentConversation: (conversationId: string) =>
     AgentConversationNotificationKey(`agentConversation::${conversationId}`),

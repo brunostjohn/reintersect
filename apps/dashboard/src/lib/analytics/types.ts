@@ -111,6 +111,7 @@ export type EmptyStateKind =
   | "app_stream_conversations"
   | "app_streams"
   | "circles_sidebar"
+  | "connections"
   | "message_board"
   | "search_results";
 
@@ -193,7 +194,7 @@ export interface ConversationNudgeEventProperties {
   blocked_reason?: "none" | "stale" | "missingForModel" | "missingForAgent";
 }
 
-export type CallParticipantKind = "member" | "guest";
+export type CallParticipantKind = "member" | "guest" | "external";
 
 export type CallControlVia = "control_bar" | "shortcut";
 
@@ -700,7 +701,8 @@ export interface FrontendAnalyticsEventProperties {
       | "calls_block"
       | "guest_link"
       | "direct"
-      | "home";
+      | "home"
+      | "connected_card";
     preview_skipped: boolean;
     mic_enabled: boolean;
     camera_enabled: boolean;
@@ -760,12 +762,14 @@ export interface FrontendAnalyticsEventProperties {
   };
   call_summary_opened: {
     call_id: string;
+    target_call_mirror_id?: string;
     post_id: string;
     target_circle_id: string;
     source: "card" | "timeline" | "notification" | "citation" | "search" | "share";
   };
   call_recap_filtered: {
     call_id: string;
+    target_call_mirror_id?: string;
     kind: RecapSummaryKind;
     recap_surface: "member" | "guest" | "share";
   };
@@ -795,12 +799,12 @@ export interface FrontendAnalyticsEventProperties {
   };
   call_rewind_opened: {
     call_id: string;
-    viewer: "member" | "guest";
+    viewer: CallParticipantKind;
   };
   call_captions_toggled: {
     call_id: string;
     on: boolean;
-    viewer: "member" | "guest";
+    viewer: CallParticipantKind;
   };
   call_echo_opened: {
     call_id: string;
@@ -958,7 +962,23 @@ export interface FrontendAnalyticsEventProperties {
   slack_archive_opened: {
     source: SlackArchiveOpenSource;
   };
+  connect_invite_link_copied: {
+    target_connection_id: string;
+  };
+  connect_join_opened: {
+    target_connection_id: string;
+    path: ConnectJoinSurface;
+  };
+  connect_join_path_chosen: {
+    target_connection_id: string;
+    path: "reintersect";
+  };
+  connect_conversion_started: {
+    target_connection_id: string;
+  };
 }
+
+export type ConnectJoinSurface = "picker";
 
 export type DecisionSource =
   | "resolve_dialog"

@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { externalDisplayName } from "@reintersect/effect/calls";
 import { S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
@@ -16,7 +17,8 @@ export const CallStartedNotification = createNotification({
   id: "call-started",
   payload: Schema.Struct({
     callId: Schema.String,
-    startedByMemberId: Schema.String,
+    startedByMemberId: Schema.optional(Schema.String),
+    startedByActorId: Schema.optional(Schema.String),
     excludedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
     invitedMemberIds: Schema.optional(Schema.Array(Schema.String)),
   }),
@@ -36,6 +38,7 @@ export const CallStartedNotification = createNotification({
   create: Effect.fn("CallStartedNotification.create")(function* ({
     callId,
     startedByMemberId,
+    startedByActorId,
     invitedMemberIds,
   }) {
     const db = yield* PrismaService;
@@ -45,12 +48,39 @@ export const CallStartedNotification = createNotification({
     if (Option.isNone(content) || content.value.call.status !== "live") return;
 
     const { call, callTitle, conversationTitle, data, redirectUrl } = content.value;
-    const starter = yield* db.member.findUnique({
-      where: { id: startedByMemberId },
-      select: { user: { select: { firstName: true, image: true } } },
+    const memberStarter = yield* Option.match(Option.fromNullable(startedByMemberId), {
+      onNone: () => Effect.succeedNone,
+      onSome: (memberId) =>
+        db.member
+          .findUnique({
+            where: { id: memberId },
+            select: { user: { select: { firstName: true, image: true } } },
+          })
+          .pipe(Effect.map((member) => Option.fromNullable(member?.user))),
     });
-    const starterUser = starter?.user ?? call.createdBy.user;
-    const starterName = starterUser.firstName?.trim() || "Someone";
+    const externalStarter = yield* Option.match(Option.fromNullable(startedByActorId), {
+      onNone: () => Effect.succeedNone,
+      onSome: (actorId) =>
+        db.actor
+          .findUnique({
+            where: { id: actorId },
+            select: { displayName: true, externalWorkspaceName: true },
+          })
+          .pipe(Effect.map(Option.fromNullable)),
+    });
+    const starterUser = Option.getOrElse(memberStarter, () => call.createdBy.user);
+    const starterName = Option.match(externalStarter, {
+      onNone: () => starterUser.firstName?.trim() || "Someone",
+      onSome: ({ displayName, externalWorkspaceName }) =>
+        externalDisplayName({
+          name: displayName?.trim() || "Someone",
+          workspaceName: externalWorkspaceName,
+        }),
+    });
+    const avatar = yield* getFileIfKey({ key: starterUser.image }).pipe(
+      Effect.when(() => Option.isNone(externalStarter)),
+      Effect.map(Option.getOrUndefined),
+    );
 
     return {
       tags: CALL_NOTIFICATION_TAGS,
@@ -74,7 +104,7 @@ export const CallStartedNotification = createNotification({
         Match.orElse(() => `${starterName} started a call in ${call.team.emoji}${call.team.name}.`),
       ),
       body: conversationTitle,
-      avatar: yield* getFileIfKey({ key: starterUser.image }),
+      avatar,
       data: { ...data, workflow: "call-started" },
       redirectUrl,
     };

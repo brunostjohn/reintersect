@@ -4,6 +4,7 @@ import { loadPresentPeople, requireRow } from "@reintersect/effect/calls";
 import { CallLinkInvalidError } from "@reintersect/effect/errors";
 import { Effect, Option, pipe } from "effect";
 import { BetterAuth } from "#services/index";
+import { assertGuestCircleWritable } from "./guestJoin";
 
 interface MemberPathOptions {
   readonly call: Pick<Call, "id" | "postId" | "teamId" | "organizationId">;
@@ -57,6 +58,7 @@ export const loadCallLinkInfo = Effect.fn("calls.loadCallLinkInfo")(function* (s
     .pipe(requireRow(() => new CallLinkInvalidError({ reason: "unknown" })));
 
   yield* Effect.annotateCurrentSpan("call.id", call.id);
+  yield* assertGuestCircleWritable(call.teamId);
 
   const memberPath = yield* memberPathForSession({ call, teamSlug: call.team.slug });
   const present = yield* loadPresentPeople(call.id);

@@ -1,6 +1,8 @@
 import type { HttpClientResponse } from "@effect/platform";
+import type { SlackDeliveryFailure } from "./types";
 import { WebAPIHTTPError, WebAPIPlatformError, WebAPIRateLimitedError } from "@slack/web-api";
 import {
+  Array,
   Chunk,
   Duration,
   Effect,
@@ -28,6 +30,73 @@ const SLACK_DEFAULT_RETRY_AFTER = Duration.seconds(60);
 const SLACK_READ_RATE_LIMIT_MAX_WAIT = Duration.seconds(60);
 
 type SlackCallError = SlackApiError | SlackTokenInvalidError | SlackRateLimitedError;
+
+const PEER_TERMINAL_CODES: ReadonlyArray<string> = [
+  "invalid_auth",
+  "token_revoked",
+  "account_inactive",
+  "channel_not_found",
+  "is_archived",
+  "not_in_channel",
+  "missing_scope",
+];
+
+const TRANSIENT_PLATFORM_CODES: ReadonlyArray<string> = [
+  "internal_error",
+  "fatal_error",
+  "service_unavailable",
+  "request_timeout",
+  "team_added_to_org",
+];
+
+const classifyPlatformCode = (code: string) =>
+  Match.value(code).pipe(
+    Match.withReturnType<SlackDeliveryFailure>(),
+    Match.when("ratelimited", () => ({
+      kind: "rateLimited",
+      retryAfterMs: Duration.toMillis(SLACK_DEFAULT_RETRY_AFTER),
+    })),
+    Match.when(
+      (value) => Array.contains(PEER_TERMINAL_CODES, value),
+      () => ({ kind: "peerTerminal", code }),
+    ),
+    Match.when(
+      (value) => Array.contains(TRANSIENT_PLATFORM_CODES, value),
+      () => ({ kind: "retryable", code }),
+    ),
+    Match.orElse(() => ({ kind: "rowTerminal", code })),
+  );
+
+const classifyHttpStatus = (status: number) =>
+  Match.value(status).pipe(
+    Match.withReturnType<SlackDeliveryFailure>(),
+    Match.when(
+      (value) => value >= 500 || value === 408,
+      () => ({ kind: "retryable", code: `http_${status}` }),
+    ),
+    Match.orElse(() => ({ kind: "rowTerminal", code: `http_${status}` })),
+  );
+
+export const classifyDeliveryFailure = (error: SlackCallError) =>
+  Match.value(error).pipe(
+    Match.withReturnType<SlackDeliveryFailure>(),
+    Match.tag("SlackRateLimitedError", ({ retryAfterMs }) => ({
+      kind: "rateLimited",
+      retryAfterMs,
+    })),
+    Match.tag("SlackTokenInvalidError", ({ code }) => ({ kind: "peerTerminal", code })),
+    Match.tag("SlackApiError", ({ cause }) =>
+      Match.value(cause).pipe(
+        Match.withReturnType<SlackDeliveryFailure>(),
+        Match.tag("SlackPlatformCause", ({ code }) => classifyPlatformCode(code)),
+        Match.tag("SlackHttpStatusCause", ({ status }) => classifyHttpStatus(status)),
+        Match.tag("SlackRequestCause", () => ({ kind: "retryable", code: "request_failed" })),
+        Match.tag("SlackDecodeCause", () => ({ kind: "retryable", code: "decode_failed" })),
+        Match.exhaustive,
+      ),
+    ),
+    Match.exhaustive,
+  );
 
 const isRetryable = (error: SlackCallError) =>
   Match.value(error).pipe(

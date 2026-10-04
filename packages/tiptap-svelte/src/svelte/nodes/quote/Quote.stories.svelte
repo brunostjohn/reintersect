@@ -1,12 +1,22 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import type {
+    CallQuoteSourceData,
+    CallSummarySourceData,
+    CitationAuthorData,
+    CitationDataAdapter,
+    CitationSourceData,
+  } from "#svelte/marks/provenance/types.ts";
+  import { m } from "@reintersect/copy/messages";
   import {
     makeCallQuoteNode,
     makeCallSummaryQuoteNode,
     makeVideoQuoteNode,
     quoteNode,
+    quoteSourceHash,
   } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { type ReactiveQuery, settledQuery } from "#svelte/adapters/reactiveQuery.ts";
   import Tiptap from "#svelte/editor/Tiptap.svelte";
   import QuoteCall from "./QuoteCall.svelte";
   import QuoteCallMessage from "./QuoteCallMessage.svelte";
@@ -17,9 +27,6 @@
 
   const QUOTED_TEXT = "Ship the reply composer on Friday";
   const ANCHOR = { exact: QUOTED_TEXT, prefix: "", suffix: " once QA signs off.", start: 0 };
-  const COMPLETE = { type: "complete" };
-  const UNKNOWN = { type: "unknown" };
-
   const paragraph = (text: string): JSONContent => ({
     type: "paragraph",
     content: [{ type: "text", text }],
@@ -30,50 +37,118 @@
     content: [paragraph(text)],
   });
 
-  const MEMBER_AUTHOR = {
+  const MEMBER_AUTHOR: CitationAuthorData = {
     id: "member-ada",
-    kind: "member" as const,
-    member: { id: "member-ada", user: { name: "Ada Lovelace", image: null } },
+    kind: "member",
+    name: "Ada Lovelace",
+    imageUrl: undefined,
   };
-  const AGENT_AUTHOR = { id: "reintersect", kind: "agent" as const, member: null };
+  const AGENT_AUTHOR: CitationAuthorData = {
+    id: "reintersect",
+    kind: "agent",
+    name: m.common_labels_reintersect(),
+    imageUrl: undefined,
+  };
+  const EXTERNAL_AUTHOR: CitationAuthorData = {
+    id: "actor-aaron",
+    kind: "external",
+    name: "Aaron Boodman",
+    imageUrl: undefined,
+  };
 
-  const sourceRow = (
-    text: string,
-    author: typeof MEMBER_AUTHOR | typeof AGENT_AUTHOR = MEMBER_AUTHOR,
-  ) => ({
-    id: "post-1",
-    teamId: "circle-1",
-    team: { slug: "design" },
-    comments: {
-      id: "reply",
+  const citedReply = (text: string, author = MEMBER_AUTHOR): CitationSourceData => ({
+    href: "/circles/design/conversation/post-1",
+    message: {
       authorId: author.id,
       author,
       content: sourceContent(text),
       createdAt: 1_758_000_000_000,
       editedAt: null,
-      repliesToId: null,
     },
   });
 
-  const SOURCE_VIEWS: Record<string, { current: unknown; details: unknown }> = {
-    "reply-loaded": {
-      current: sourceRow(`${QUOTED_TEXT} once QA signs off.`),
-      details: COMPLETE,
-    },
-    "reply-edited": {
-      current: sourceRow("We moved the composer launch to next week."),
-      details: COMPLETE,
-    },
-    "reply-agent": {
-      current: sourceRow(`${QUOTED_TEXT} once QA signs off.`, AGENT_AUTHOR),
-      details: COMPLETE,
-    },
-    "reply-missing": { current: undefined, details: COMPLETE },
-    "reply-loading": { current: undefined, details: UNKNOWN },
-    "reply-error": {
-      current: undefined,
-      details: { type: "error", error: new Error("Unavailable") },
-    },
+  const LOADING: ReactiveQuery<CitationSourceData> = {
+    current: undefined,
+    status: "loading",
+    stale: false,
+    error: undefined,
+    details: { source: "static" },
+  };
+
+  const SOURCE_ERROR: ReactiveQuery<CitationSourceData> = {
+    current: undefined,
+    status: "error",
+    stale: false,
+    error: new Error("Unavailable"),
+    details: { source: "static" },
+  };
+
+  const SOURCE_QUERIES: Record<string, ReactiveQuery<CitationSourceData>> = {
+    "reply-loaded": settledQuery(citedReply(`${QUOTED_TEXT} once QA signs off.`)),
+    "reply-edited": settledQuery(citedReply("We moved the composer launch to next week.")),
+    "reply-agent": settledQuery(citedReply(`${QUOTED_TEXT} once QA signs off.`, AGENT_AUTHOR)),
+    "reply-external": settledQuery(
+      citedReply(`${QUOTED_TEXT} once QA signs off.`, EXTERNAL_AUTHOR),
+    ),
+    "reply-missing": settledQuery(),
+    "reply-loading": LOADING,
+    "reply-error": SOURCE_ERROR,
+  };
+
+  const CALL_LOADING: ReactiveQuery<CallQuoteSourceData> = {
+    current: undefined,
+    status: "loading",
+    stale: false,
+    error: undefined,
+    details: { source: "static" },
+  };
+
+  const CALL_QUERIES: Record<string, ReactiveQuery<CallQuoteSourceData>> = {
+    "call-1": settledQuery({
+      href: "/circles/design/conversation/post-1/call/call-1/summary?source=citation&segment=12",
+    }),
+    "call-loading": CALL_LOADING,
+    "call-private": settledQuery(),
+  };
+
+  const SUMMARY_LINE = "Northwind holds $18 a seat if the pilot starts in October.";
+
+  const SUMMARY_LOADING: ReactiveQuery<CallSummarySourceData> = {
+    current: undefined,
+    status: "loading",
+    stale: false,
+    error: undefined,
+    details: { source: "static" },
+  };
+
+  const callSummary = (title: string | undefined, summaryText: string) =>
+    settledQuery<CallSummarySourceData>({
+      title,
+      href: "/circles/launch/conversation/post/call/call-1/summary",
+      summary: {
+        headline: "Pricing held for the pilot",
+        topics: [{ title: "Pricing", items: [{ _tag: "agreement", text: summaryText }] }],
+      },
+    });
+
+  const SUMMARY_QUERIES: Record<string, ReactiveQuery<CallSummarySourceData>> = {
+    "call-1": callSummary("Pricing with Northwind", SUMMARY_LINE),
+    "call-untitled": callSummary(undefined, SUMMARY_LINE),
+    "call-regenerated": callSummary(
+      "Pricing with Northwind",
+      "Northwind holds $20 a seat from January.",
+    ),
+    "call-loading": SUMMARY_LOADING,
+    "call-private": settledQuery(),
+  };
+
+  const citationData: CitationDataAdapter = {
+    useCitationSource: (args) => SOURCE_QUERIES[args().ref] ?? LOADING,
+    useCallQuoteSource: (args) => CALL_QUERIES[args().id] ?? CALL_LOADING,
+    useCallSummarySource: (args) => SUMMARY_QUERIES[args().id] ?? SUMMARY_LOADING,
+  };
+  const guestCitationData: CitationDataAdapter = {
+    useCitationSource: citationData.useCitationSource,
   };
   const VIDEO_QUOTED_TEXT = "We lose most people on the second screen, before they invite anyone.";
   const VIDEO_SOURCE = {
@@ -101,7 +176,8 @@
     authorName: "Grace Hopper",
     sentAt: 1_790_000_872_000,
   } as const;
-  const SUMMARY_LINES = ["Northwind holds $18 a seat if the pilot starts in October."] as const;
+  const CALL_MESSAGE_HREF = quoteSourceHash(CALL_MESSAGE_SOURCE);
+  const SUMMARY_LINES = [SUMMARY_LINE] as const;
   const CALL_SUMMARY_SOURCE = {
     kind: "callSummary",
     id: "call-1",
@@ -123,40 +199,6 @@
     { name: "Grace Hopper", text: "Send me the scope" },
   ] as const;
   const VIDEO_PLAYER_REGISTRY_KEY = Symbol.for("@reintersect/tiptap/video-player-registry");
-
-  const callRow = (title: string | null, summaryText: string) => ({
-    id: "call-1",
-    postId: "post-1",
-    title,
-    team: { slug: "design" },
-    summary: {
-      headline: "Pricing held for the pilot",
-      topics: [{ title: "Pricing", items: [{ _tag: "agreement", text: summaryText }] }],
-    },
-  });
-
-  const CALL_VIEWS: Record<string, { current: unknown; details: unknown }> = {
-    "call-1": { current: callRow("Pricing with Northwind", SUMMARY_LINES[0]), details: COMPLETE },
-    "call-untitled": { current: callRow(null, SUMMARY_LINES[0]), details: COMPLETE },
-    "call-regenerated": {
-      current: callRow("Pricing with Northwind", "Northwind holds $20 a seat from January."),
-      details: COMPLETE,
-    },
-    "call-loading": { current: undefined, details: UNKNOWN },
-    "call-private": { current: undefined, details: COMPLETE },
-  };
-
-  const viewFor = (args: unknown) => {
-    const callId = (args as { callId?: string } | undefined)?.callId;
-
-    if (callId !== undefined) return CALL_VIEWS[callId] ?? { current: undefined, details: UNKNOWN };
-
-    const ref = (args as { ref?: string } | undefined)?.ref;
-
-    if (ref === undefined) return { current: { slug: "design" }, details: COMPLETE };
-
-    return SOURCE_VIEWS[ref] ?? { current: undefined, details: UNKNOWN };
-  };
 
   const editorContent: JSONContent = {
     type: "doc",
@@ -194,34 +236,14 @@
 </script>
 
 <script lang="ts">
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { setContext } from "svelte";
   import { createTiptap } from "#svelte/editor/createTiptap.svelte.ts";
-  import { setMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
-  import { setVideoAdapter } from "#svelte/nodes/video/adapter.ts";
+  import { setCitationDataAdapter } from "#svelte/marks/provenance/citationAdapter.ts";
+  import { NO_VIDEO_DATA, setVideoAdapter } from "#svelte/nodes/video/adapter.ts";
 
   let seeks = $state<ReadonlyArray<string>>([]);
 
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "storybook",
-    context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
-    current: {},
-    destroyView: () => undefined,
-    materialize: (_query: unknown, _refetch: unknown, _options: unknown, args: unknown) => ({
-      get current() {
-        return viewFor(args).current;
-      },
-      get details() {
-        return viewFor(args).details;
-      },
-      destroy: () => undefined,
-      updateTTL: () => undefined,
-    }),
-  });
-  setMentionAdapter({
-    search: () => Promise.resolve([]),
-    imageResolver: (image) => image ?? undefined,
-  });
+  setCitationDataAdapter(citationData);
 
   setContext(VIDEO_PLAYER_REGISTRY_KEY, {
     has: (assetId: string) => assetId === VIDEO_SOURCE.id,
@@ -231,15 +253,9 @@
     },
   });
   setVideoAdapter({
-    playbackQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-video-playback", fileUploadId],
-      enabled: false,
-    }),
-    transcriptQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-video-transcript", fileUploadId],
-      enabled: false,
-    }),
-    imageResolver: () => undefined,
+    useAsset: () => NO_VIDEO_DATA,
+    usePlayback: () => NO_VIDEO_DATA,
+    posterSources: () => [],
     openMoment: () => Promise.resolve("navigated"),
     onOutcome: () => undefined,
   });
@@ -282,18 +298,24 @@
 {#snippet summaryQuote(id: string, linked = true)}
   <QuoteCallSummary
     source={{ ...CALL_SUMMARY_SOURCE, id }}
-    {linked}
+    useCallSummarySource={linked ? citationData.useCallSummarySource : undefined}
     lines={SUMMARY_LINES}
     children={summaryBody}
   />
 {/snippet}
 
 {#snippet reply(id: string)}
-  <QuoteInteractive source={{ kind: "reply", id }} anchor={ANCHOR} children={quotedBody} />
+  <QuoteInteractive
+    data={citationData}
+    source={{ kind: "reply", id }}
+    anchor={ANCHOR}
+    children={quotedBody}
+  />
 {/snippet}
 
 {#snippet staticReply(id: string)}
   <QuoteInteractive
+    data={citationData}
     source={{ kind: "reply", id }}
     anchor={ANCHOR}
     interactive={false}
@@ -325,6 +347,10 @@
   <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-agent")}</div>
 </Story>
 
+<Story name="Interactive loaded from an external author">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-external")}</div>
+</Story>
+
 <Story name="Edited since quoted">
   <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-edited")}</div>
 </Story>
@@ -348,13 +374,13 @@
 
 <Story name="Call, one speaker">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={CALL_SOURCE} linked>{@render callBody(ONE_SPEAKER)}</QuoteCall>
+    <QuoteCall source={CALL_SOURCE} data={citationData}>{@render callBody(ONE_SPEAKER)}</QuoteCall>
   </div>
 </Story>
 
 <Story name="Call, three speakers">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={{ ...CALL_SOURCE, toSeq: 14 }} linked>
+    <QuoteCall source={{ ...CALL_SOURCE, toSeq: 14 }} data={citationData}>
       {@render callBody(THREE_SPEAKERS)}
     </QuoteCall>
   </div>
@@ -362,7 +388,10 @@
 
 <Story name="Call, trimmed">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={{ ...CALL_SOURCE, fromSeq: 13, toSeq: 14, startMs: 876_000 }} linked>
+    <QuoteCall
+      source={{ ...CALL_SOURCE, fromSeq: 13, toSeq: 14, startMs: 876_000 }}
+      data={citationData}
+    >
       {@render callBody(TRIMMED)}
     </QuoteCall>
   </div>
@@ -370,7 +399,7 @@
 
 <Story name="Call, still loading">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={{ ...CALL_SOURCE, id: "call-loading" }} linked>
+    <QuoteCall source={{ ...CALL_SOURCE, id: "call-loading" }} data={citationData}>
       {@render callBody(ONE_SPEAKER)}
     </QuoteCall>
   </div>
@@ -378,7 +407,7 @@
 
 <Story name="Call, no access">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={{ ...CALL_SOURCE, id: "call-private" }} linked>
+    <QuoteCall source={{ ...CALL_SOURCE, id: "call-private" }} data={citationData}>
       {@render callBody(ONE_SPEAKER)}
     </QuoteCall>
   </div>
@@ -386,7 +415,7 @@
 
 <Story name="Call, for a guest">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={{ ...CALL_SOURCE, toSeq: 14 }} linked={false}>
+    <QuoteCall source={{ ...CALL_SOURCE, toSeq: 14 }} data={guestCitationData}>
       {@render callBody(THREE_SPEAKERS)}
     </QuoteCall>
   </div>
@@ -394,7 +423,7 @@
 
 <Story name="Call, time unknown">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCall source={{ ...CALL_SOURCE, spokenAt: null }} linked>
+    <QuoteCall source={{ ...CALL_SOURCE, spokenAt: null }} data={citationData}>
       {@render callBody(ONE_SPEAKER)}
     </QuoteCall>
   </div>
@@ -426,13 +455,17 @@
 
 <Story name="Call chat message">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked children={callMessageBody} />
+    <QuoteCallMessage
+      source={CALL_MESSAGE_SOURCE}
+      href={CALL_MESSAGE_HREF}
+      children={callMessageBody}
+    />
   </div>
 </Story>
 
 <Story name="Call chat message, for a guest">
   <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked={false} children={callMessageBody} />
+    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} children={callMessageBody} />
   </div>
 </Story>
 
@@ -440,7 +473,7 @@
   <div class="tiptapEditor max-w-sm p-6 text-base">
     <QuoteCallMessage
       source={{ ...CALL_MESSAGE_SOURCE, authorName: LONG_AUTHOR }}
-      linked
+      href={CALL_MESSAGE_HREF}
       children={callMessageBody}
     />
   </div>
@@ -460,8 +493,12 @@
     {@render reply("reply-agent")}
     {@render reply("reply-edited")}
     <QuoteVideo source={VIDEO_SOURCE} interactive children={videoBody} />
-    <QuoteCall source={CALL_SOURCE} linked>{@render callBody(ONE_SPEAKER)}</QuoteCall>
-    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked children={callMessageBody} />
+    <QuoteCall source={CALL_SOURCE} data={citationData}>{@render callBody(ONE_SPEAKER)}</QuoteCall>
+    <QuoteCallMessage
+      source={CALL_MESSAGE_SOURCE}
+      href={CALL_MESSAGE_HREF}
+      children={callMessageBody}
+    />
     {@render summaryQuote("call-1")}
   </div>
 </Story>

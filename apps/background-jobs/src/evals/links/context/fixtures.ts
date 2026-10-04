@@ -108,8 +108,9 @@ export const contextProjectionOf = (fixture: ContextFixture) =>
   recordProjectionOf({
     body: contextBodyOf(fixture),
     details: fixture.record.details ?? undefined,
-    host: { teamId: EVAL_TEAM_ID },
+    host: { connected: false, teamId: EVAL_TEAM_ID },
     linked: linkedOf(fixture),
+    nodeTitle: null,
     record: contextRecordOf(fixture),
   });
 
@@ -142,6 +143,7 @@ export const contextDecisionInput = Effect.fn("evals.links.context.decisionInput
       authorUserId: `${fixture.name}-user`,
       circleName: thread.circle,
       commentId: hostKey === POST_HOST_KEY ? null : hostKey,
+      connected: false,
       hostKey,
       organizationId: EVAL_ORGANIZATION_ID,
       postId: fixture.name,
@@ -152,6 +154,7 @@ export const contextDecisionInput = Effect.fn("evals.links.context.decisionInput
       memories: Array.map(memory.memories, (entry) => ({ ...entry, id: entry.key })),
       decisions: Array.map(memory.decisions, (entry) => ({ ...entry, decisionId: entry.key })),
     },
+    nodeTitle: null,
     prior: null,
     prose: contextProseOf(fixture),
     record: contextRecordOf(fixture),

@@ -1,5 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { PrismaClient, seed as seedPrisma } from "@reintersect/database";
+import { DB_OBJECT_GROUPS, renderAll } from "@reintersect/database/dbObjects";
 import { PrismaPGlite } from "pglite-prisma-adapter";
 import { generateDbInitSql, getSchemaSql } from "./dbSetupHelpers";
 
@@ -19,6 +20,7 @@ export async function setup({ provide }: SetupProps) {
     const pglite = new PGlite();
     await pglite.waitReady;
     await pglite.exec(getSchemaSql());
+    await pglite.exec(renderAll(DB_OBJECT_GROUPS));
 
     // @ts-expect-error - this works but its weird so needs to be fixed eventually
     const prisma = new PrismaClient({ adapter: new PrismaPGlite(pglite) });

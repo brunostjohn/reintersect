@@ -105,6 +105,31 @@ describe("share app origins", () => {
     },
   );
 
+  it.each([
+    { runtime: DEPLOYED_RUNTIME, label: "a deployment" },
+    { runtime: LOCAL_RUNTIME, label: "development" },
+  ])("takes the image origin from APOLLO_ORIGIN in $label", async ({ runtime }) => {
+    const exit = await resolveOrigins(runtime, {
+      APP_DEPLOYMENT_ENV: "dev",
+      APOLLO_ORIGIN: "https://apollo.cdn.test",
+    });
+
+    expect(exit).toStrictEqual(
+      Exit.succeed(expect.objectContaining({ imagesOrigin: "https://apollo.cdn.test" })),
+    );
+  });
+
+  it("ignores an empty APOLLO_ORIGIN and derives the stage's image origin", async () => {
+    const exit = await resolveOrigins(DEPLOYED_RUNTIME, {
+      APP_DEPLOYMENT_ENV: "production",
+      APOLLO_ORIGIN: "",
+    });
+
+    expect(exit).toStrictEqual(
+      Exit.succeed(expect.objectContaining({ imagesOrigin: "https://apollo.cdn.reintersect.com" })),
+    );
+  });
+
   it("falls back to the default local ports in development outside the stack", async () => {
     const exit = await resolveOrigins(LOCAL_RUNTIME, {});
 
@@ -121,5 +146,55 @@ describe("share app origins", () => {
     const exit = await resolveOrigins(DEPLOYED_RUNTIME, {});
 
     expect(Exit.isFailure(exit)).toBe(true);
+  });
+});
+
+const STACK_DASHBOARD_URL = "https://dashboard.feature-a1b2c3.reintersect.local:1355";
+
+const resolveDashboard = async (build: DeploymentBuild, runtimeEnv: Record<string, string>) => {
+  const { sharedDashboardOrigin } = await importDeployment(build);
+
+  return Effect.runSyncExit(
+    sharedDashboardOrigin.pipe(
+      Effect.withConfigProvider(ConfigProvider.fromMap(new Map(Object.entries(runtimeEnv)))),
+    ),
+  );
+};
+
+describe("share app dashboard origin", () => {
+  it("links the stack's dashboard in development", async () => {
+    await expect(
+      resolveDashboard(LOCAL_RUNTIME, { STACK_DASHBOARD_URL: `${STACK_DASHBOARD_URL}/` }),
+    ).resolves.toStrictEqual(Exit.succeed(STACK_DASHBOARD_URL));
+  });
+
+  it("links the stack's dashboard from an undeployed build whose runtime drops empty values", async () => {
+    await expect(
+      resolveDashboard(DEPLOYED_RUNTIME, { STACK_DASHBOARD_URL }),
+    ).resolves.toStrictEqual(Exit.succeed(STACK_DASHBOARD_URL));
+  });
+
+  it.each([
+    { stage: "dev", origin: "https://dev.dashboard-internal.corp.reintersect.com" },
+    { stage: "production", origin: "https://app.reintersect.com" },
+  ])(
+    "links the $stage deployment's dashboard, whatever the stack says",
+    async ({ stage, origin }) => {
+      await expect(
+        resolveDashboard(
+          { ...DEPLOYED_RUNTIME, APP_DEPLOYMENT_ENV: stage },
+          { STACK_DASHBOARD_URL },
+        ),
+      ).resolves.toStrictEqual(Exit.succeed(origin));
+    },
+  );
+
+  it.each([
+    { runtime: LOCAL_RUNTIME, label: "development" },
+    { runtime: DEPLOYED_RUNTIME, label: "an undeployed build" },
+  ])("falls back to the local dashboard port in $label outside the stack", async ({ runtime }) => {
+    await expect(resolveDashboard(runtime, {})).resolves.toStrictEqual(
+      Exit.succeed("http://localhost:5173"),
+    );
   });
 });

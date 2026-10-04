@@ -15,6 +15,7 @@
     useIsPhone,
   } from "@reintersect/ui";
   import { on } from "svelte/events";
+  import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
   import { anchorTargetCopyHtml, anchorTargetQuoteSource } from "./anchorTargets.ts";
@@ -22,6 +23,7 @@
 
   const selectionAnchor = useSelectionAnchor();
   const isPhone = useIsPhone();
+  const circleWritable = useCircleWritable();
 
   const current = $derived(selectionAnchor?.current ?? null);
   const pickerRequested = $derived(selectionAnchor?.pickerRequested ?? false);
@@ -32,7 +34,9 @@
     current?.magnetic != null &&
       textAnchorKey(current.magnetic.anchor) !== textAnchorKey(current.own.anchor),
   );
-  const canReact = $derived(current !== null && current.target.actions.canReact(current));
+  const canReact = $derived(
+    current !== null && circleWritable.current && current.target.actions.canReact(current),
+  );
   const quote = $derived(current?.target.actions.quote);
 
   let copiedAnchor = $state.raw<CurrentSelectionAnchor | null>(null);
@@ -161,7 +165,7 @@
               </Popover.Trigger>
             </ReactionPicker>
           {/if}
-          {#if quote}
+          {#if quote && circleWritable.current}
             <button
               type="button"
               class={ACTION_CLASS}
@@ -189,7 +193,7 @@
             {/if}
           </button>
         </div>
-        {#if canUseOwn}
+        {#if canUseOwn && circleWritable.current}
           <div
             class="mt-1 flex items-center justify-between gap-3 border-t border-card-foreground/10 pl-2 pt-1 text-xs leading-5 text-muted-foreground"
           >

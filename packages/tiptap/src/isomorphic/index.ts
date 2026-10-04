@@ -21,6 +21,7 @@ export * from "./plainText";
 export * from "./poll";
 export * from "./provenance";
 export * from "./quote";
+export * from "./readOnlyEmoji";
 export * from "./safeLink";
 export * from "./table";
 export * from "./validators";

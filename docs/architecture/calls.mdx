@@ -1,6 +1,6 @@
 ---
 title: "Calls"
-description: "How video calls on a conversation work: product rules, data model, lifecycle, LiveKit webhooks, guest access, live transcription, Rewind and Echo, the minute pass and live items, the absent seat, the gestures, quotes, summaries, and memory."
+description: "How video calls on a conversation work: product rules, data model, lifecycle, LiveKit webhooks, guest access, live transcription, Rewind and Echo, the minute pass and live items, the absent seat, the gestures, quotes, summaries, memory, and calls in connected circles."
 ---
 
 A call is a LiveKit Cloud video room attached to one conversation. Members join from the
@@ -24,6 +24,7 @@ the per-slice pages own the detail:
 | Call notifications | [Notifications: registered handlers](/architecture/notifications#registered-handlers) |
 | Invite, cancellation, and reminder emails | [Emails](/packages/emails) |
 | Dashboard surfaces | [Dashboard: Calls](/apps/dashboard#calls) |
+| Calls in connected circles: mirrors, Slack call cards, joining from another workspace, the viewer | [Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles) |
 | `LIVEKIT_*`, `DEEPGRAM_API_KEY`, `AI_CALL_SUMMARY_MODEL`, `AI_CALL_MINUTE_MODEL` | [Environment variables](/reference/env-vars) |
 
 The lifecycle core lives in `packages/effect/src/calls` and is exported as
@@ -39,7 +40,7 @@ compare-and-swap rules apply whether a webhook, a request, or the reconcile cron
 | Room created on first join | `ensureCallRoom` runs inside `joinCall` and `joinCallAsGuest`; creating the call row does not touch LiveKit |
 | Room closed about five minutes after the last person leaves | LiveKit `departureTimeout` of 300 s, then `room_finished`; `reconcile-calls` ends the call if the webhook is lost (see [Wind-down](#wind-down-cap-and-abandoned-calls)) |
 | Scheduled calls joinable from 15 minutes before | `CALL_JOIN_WINDOW_MS`, checked by `joinWindowOpen` for members and guests |
-| Guests wait until a circle member is present | `guestState` answers `lobby` until the call is `live` with `presentMemberCount > 0`; guest tokens are refused otherwise; guests are removed when the last member leaves |
+| Guests wait until a circle member is present | `guestState` answers `lobby` until the call is `live` with `presentMemberCount > 0`; guest tokens are refused otherwise; guests are removed when the last member leaves. A person from a connected workspace counts as a member here (see [Connected circles](#connected-circles)) |
 | 4 hour cap | `CALL_MAX_DURATION_MS`, warned 10 minutes early and enforced by `end-call-at-cap`, backed by the reconcile cron |
 | Room cap 25, at most 20 guests | `CALL_ROOM_MAX_PARTICIPANTS` against `presentCount` when minting a token, LiveKit `maxParticipants: 26` on the room (`CALL_ROOM_MAX_PARTICIPANTS + 1`, so the listener never takes a person's slot), and `CALL_MAX_GUESTS` when a new guest enters, counting guests who are `present` or hold an unexpired credential |
 | Listen live | One server-side listener per call streams each microphone track to Deepgram while the call runs; the streamed finals are the transcript of record. No audio is stored and there is no composite or video recording. See [The room hears](#the-room-hears) |
@@ -80,7 +81,7 @@ the `CallLiveItem` table and its `CallLiveItemKind` and `CallLiveItemStatus` enu
 | Model | Zero | Holds |
 | --- | --- | --- |
 | `Call` | Synced | Status, schedule, `shareToken`, `roomName` (`call_<id>`), presence counters, `lastMemberLeftAt`, end reason and duration, `processingStatus` and `processingAttempt`, `degraded` and `degradedGapMinutes`, `transcriptVersion` (0 until a listener opens a session, then 1), `timelineOriginMs`, `liveHeadline` and `liveHeadlineAt` (the living row, see [The absent seat](#the-absent-seat)), and the stored `summary` |
-| `CallParticipant` | Synced | One row per identity per call (`member:<memberId>`, `guest:<participantId>`, `agent:<id>`), with `present`, join and leave times, `joinCount`, guest name and email, and the invite it came from |
+| `CallParticipant` | Synced | One row per identity per call (`member:<memberId>`, `guest:<participantId>`, `agent:<id>`, or `external:<actorId>` with its `actorId` for a person from a connected workspace), with `present`, join and leave times, `joinCount`, guest name and email, and the invite it came from |
 | `CallInvite` | Synced | One email invite per address per call, with `tokenHash`, `sentAt`, and `cancelledAt` |
 | `CallParticipantSession` | Excluded | One row per LiveKit connection, unique by `participantSid` |
 | `CallGuestCredential` | Excluded | SHA-256 of a guest's bearer secret and its expiry |
@@ -181,7 +182,9 @@ Four existing models gained call fields:
 - `TeamMessageBoardPost.liveCallId` (unique, `SetNull`) points at the conversation's live call.
 - `TeamMessageBoardPostEventKind` gained `callStarted`, `callEnded` and `callMoved`, and
   `TeamMessageBoardPostEvent.callId` links the timeline event to its call (`callScheduledFor` holds
-  the time a `callMoved` event moved it to).
+  the time a `callMoved` event moved it to). `20261025120000_connect_calls` adds `actorId`, set
+  instead of `actorMemberId` when the actor is an external, and `callMirrorId`, set on the events a
+  connected peer replays onto its mirror (see [Connected circles](#connected-circles)).
 - `AgentMemorySourceKind` gained `call`, and `AgentMemoryProvenance` cites the call with `callId`,
   `callTranscriptVersion`, `callSegmentSeq` and `callSegmentStartMs` (indexed on `callId` and
   `callTranscriptVersion`). A call source also fills `postId` with the call's conversation.
@@ -1332,7 +1335,9 @@ for five minutes), two paths run side by side:
        it cannot cite shows no echo at all.
      - *Relationship* (`relationshipEcho.ts`, with the extras on): a per-call read cached for a
        minute and warmed outside the budget (`relationshipReads.ts`) holds the current
-       `counterpart_fact` figures of every company with a present or invited guest, and, when
+       `counterpart_fact` figures of every company with a present or invited guest or a present
+       person from a connected workspace (matched by their email, see
+       [Connected circles](#connected-circles)), and, when
        `Organization.callConsistencyChecks` is on, the circle's `told_counterpart` rows for every
        other company. A **consistency** echo ("You told Accel monthly churn is 3%") needs a member
        speaking, a number in their segment, their last 30 seconds covering the told topic, and a
@@ -2247,8 +2252,8 @@ pass's items that are not stored yet (`createMany` with `skipDuplicates`); with 
 `CallLiveItemWire` through `readCallLiveItemsById` (`@reintersect/effect/calls`,
 `calls/liveItems.ts`: speaker and owner identity and display name, the addressee's name, and
 `reachesAt` from the note memory's `dueAt`) and publishes them at once, before any note is
-recorded. Each captures `call_live_item_confirmed { call_id, kind, owner_kind }` (`member`, `guest`
-or `none`, attributed to the call's creator, `$insert_id: live-item-<itemId>`). Only then are the
+recorded. Each captures `call_live_item_confirmed { call_id, kind, owner_kind }` (`member`, `guest`,
+`external` or `none`, attributed to the call's creator, `$insert_id: live-item-<itemId>`). Only then are the
 new notes passed on and recent notes retried; a note whose memory gets linked is published again,
 so its "Reaches" line appears live. A failed publish or read-back is logged and never undoes the
 insert; any other failure is logged and that minute confirms nothing.
@@ -2553,14 +2558,76 @@ canonical recap) and share links (as the canonical share url, on the hosted shar
 conversations of the calls they name, in the workspace when one is given. Post links and connector
 bindings then apply their usual circle and workspace checks.
 
+## Connected circles
+
+A call in a connected circle lives in the workspace that started it. Other Reintersect workspaces in
+the connection get a `ConnectCallMirror` of it and Slack channels a call card; delivery, the
+connected endpoints and the viewer are on
+[Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles). This
+section covers what the call core does for a person from another workspace who joins: the
+`external` participant kind (`CallParticipantKind.external`, migration
+`20261025120000_connect_calls`).
+
+- **Identity.** `external:<actorId>` (`externalIdentity`, parsed by `parseCallIdentity` in
+  `calls/identity.ts`), where the actor is that person's `external` actor on the origin side.
+  `mintExternalJoin` (`calls/join.ts`) names the LiveKit participant `Name · Workspace`
+  (`externalDisplayName` in `calls/connected.ts`), with attributes
+  `{ name, workspace, kind: "external" }`, publish rights and no metadata updates, under the member
+  join rules. `ensureParticipant` writes `{ kind: "external", identity, actorId }` with the display
+  name in `guestName`, and only while `isLiveExternalForCall` holds: the actor's Reintersect peer
+  and the call's circle are both live peers of one connection whose host has not ended, and the
+  person still sits in their own copy of the circle. The `participant_joined` webhook, `/connected`
+  and `reconcileSessions` repeat the check, and `reconcileSessions` removes a present `external:`
+  identity that fails it, so people whose connection ended leave a live call within a reconcile
+  run.
+- **Starting and ending.** Joining a scheduled call starts it with an `external` starter
+  (`CallActor`): the `callStarted` event carries `actorId` instead of `actorMemberId`, `call-started`
+  gets `startedByActorId` and names the starter `Name · Workspace`, and `call_started.starter_kind`
+  is `external`. `endConnectedCall` ends the call only for the last circle-side person present and
+  writes the `callEnded` event with that actor. Everything else a starter or an admin can do stays
+  with the origin's members.
+- **Presence.** `member` and `external` are the circle-side kinds (`CALL_CIRCLE_SIDE_KINDS`,
+  `isCircleSideKind`). Externals count in `presentMemberCount`, so they admit guests from the lobby,
+  and the last circle-side person to leave removes the guests and stamps `lastMemberLeftAt`. They
+  count toward the 25-person room cap, not the 20-guest cap.
+- **Chat.** Externals use the connected chat endpoints, which share the member routes' rules. A
+  message's author carries `kind: "external"` and `workspaceName`, its name reads `Name · Workspace`
+  (`displayNameForParticipant`), custom emoji resolve in the origin workspace, and the dashboard
+  gives them the guest picker and a composer without mentions. A body with quotes is refused.
+- **What reaches them.** The listener transcribes their microphones like anyone's, and the
+  transcript topic reaches them like a guest, but echoes, moments and the agenda go only to member
+  identities (`memberIdentitiesOf`), and the member-only routes (context, `/live`, nudges, items,
+  off the record, promises, recap delete and send) stay closed. In their own workspace they read
+  the mirror, never the `Call` row, its participants, chat or transcript.
+- **The listener.** The guest greeter greets externals too (`isGreetedKind`). The worker resolves
+  their email from their own workspace account (`externalActorEmails` in `calls/externalEmails.ts`),
+  so `guestMemoryEcho` and the relationship echo match them like guests; the email stays in the
+  worker (see
+  [Connect: Matching people from another workspace by email](/architecture/connect#matching-people-from-another-workspace-by-email)).
+- **Summaries.** `loadCallSummarySource` passes an external as a guest named `Name (Workspace)`
+  (`externalSpeakerName`) with no email, so they get a `g` handle and their next steps read as the
+  other side's. The summary reads no memory either way. `summaryHandlesByParticipant` numbers
+  externals with the guests everywhere it runs (the recap, the mirror's people, the Slack summary).
+- **Memory.** `memory/callTurns.ts` and the debrief (`debrief/reads.ts`) attribute an external
+  as `Name (Workspace)` with a `g` handle, never a member scope. Counterpart promises treat them as
+  the other side: `counterparts/heard.ts` and `live/kept.ts` match their kept phrases, and
+  `counterparts/promises.ts` adds their workspace and display name to the counterpart names. In a
+  connected circle the call's memory reads and writes only its `circle` scope (see
+  [Connect: Memory firewall](/architecture/connect#memory-firewall)).
+- **Search.** Call search documents name them `Name · Workspace`. The peer workspace indexes its
+  mirror of an ended call (see [Connect: Notifications and search](/architecture/connect#notifications-and-search)).
+- **Analytics.** `call_joined` has an `external` arm with `target_connection_id`, and
+  `call_chat_message_sent`, `call_chat_reacted` and `call_live_item_confirmed.owner_kind` accept
+  `external`.
+
 ## Analytics
 
 Each outcome is captured once, at the boundary that commits it.
 
 | Owner | Events |
 | --- | --- |
-| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started`, `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest); `call_chat_reacted` (reaction toggled, `participant_kind`, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `source` `transcript` (with `turn_count`), `chat` or `summary`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes; chat only ever stores `transcript` quotes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
-| Dashboard (`src/lib/analytics/types.ts`) | `call_join_requested`, `call_join_failed`, `call_left`, `call_screen_share_toggled`, `call_panel_opened` (`tab` chat, context or people), `call_context_shown` (`settled_count`, `owner_count`, `open_count`, `has_last_call`), `call_context_clicked`, `call_link_copied`, `call_summary_opened` (`source` includes `search`, and `share` for a member who opened it from the share page's banner), `call_transcript_opened`, `call_transcript_copied`, `call_schedule_failed`, `call_audio_unblocked`, `call_reconnect_finished`, `call_lobby_waited`, `call_rewind_opened` (`viewer` member or guest, once per hold), `call_captions_toggled` (`on`, `viewer` member or guest; the CC pill, the `C` key or the phone sheet), `call_echo_opened` (`kind`, including `missing`, `guest` and `request`, from the stage line or a Related row), `call_related_opened` (`kind` `decision`, `commitment`, `conversation`, `reply` or `call`, a Related row opened), `call_stepped_out` (`minutes`), `call_returned` (`away_seconds`), `call_catch_up_shown` (`surface` doorway or stage, `line_count`), `call_catch_up_opened` (`kind` of the item: `note`, `action`, `ask` or `agreement`), `call_nudge_requested` (the ask tap; the send is the server's `call_nudge_sent`), `call_record_opened` (`via` key or menu, the card opened, not the post), `post_execute_submitted` (`source` `call_request` for a Do it on an echo or `call_item` for one on a live item, and `call_id`, captured only once the server accepts the run), `call_context_clicked` (`kind` includes `agenda_question`, `agenda_promise` and `agenda_point`), `call_debrief_viewed` (once per recap view, when the debrief layer has something to show), `call_debrief_source_opened` (`kind` `transcript`, `call`, `conversation`, `decision` or `connector`), `call_followup_requested` ("Draft a follow-up" started the member's agent; the kept tap is the server's `counterpart_promise_kept`), `call_decision_requested` (`mode` `make` or `update`, captured at the click on the recap's Agreed row; the decision pipeline's own events own the outcome), `call_recap_panel_opened` (`view`, `via` `button`, `timestamp` or `permalink`, `surface: "member"`; the member recap's transcript and chat panel going from closed to open), `call_recap_filtered` (`kind`, the summary chip's slug, and `surface`; captured by the member recap only, since the share page has no analytics pipeline), `external_reference_inserted` (`source: "paste_recap"` when a pasted recap clip lands as a call chip; a clip that lands as a quote is counted when it is posted, by `call_quote_posted`) |
+| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started` (`starter_kind` member or external), `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest, or external with `target_connection_id` from `joinCallAsPeer`); `call_chat_reacted` (reaction toggled, `participant_kind` member, guest or external, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `source` `transcript` (with `turn_count`), `chat` or `summary`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes; chat only ever stores `transcript` quotes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` member, guest or external, and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest, external or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
+| Dashboard (`src/lib/analytics/types.ts`) | `call_join_requested` (`source` includes `connected_card` for a mirror's card, with `participant_kind: "external"`; every event from a connected call or its mirrored recap reports the host's call as `call_id` (`originCallId`), never the mirror id, and the recap events add `target_call_mirror_id`), `call_join_failed`, `call_left`, `call_screen_share_toggled`, `call_panel_opened` (`tab` chat, context or people), `call_context_shown` (`settled_count`, `owner_count`, `open_count`, `has_last_call`), `call_context_clicked`, `call_link_copied`, `call_summary_opened` (`source` includes `search`, and `share` for a member who opened it from the share page's banner), `call_transcript_opened`, `call_transcript_copied`, `call_schedule_failed`, `call_audio_unblocked`, `call_reconnect_finished`, `call_lobby_waited`, `call_rewind_opened` (`viewer` member or guest, once per hold), `call_captions_toggled` (`on`, `viewer` member or guest; the CC pill, the `C` key or the phone sheet), `call_echo_opened` (`kind`, including `missing`, `guest` and `request`, from the stage line or a Related row), `call_related_opened` (`kind` `decision`, `commitment`, `conversation`, `reply` or `call`, a Related row opened), `call_stepped_out` (`minutes`), `call_returned` (`away_seconds`), `call_catch_up_shown` (`surface` doorway or stage, `line_count`), `call_catch_up_opened` (`kind` of the item: `note`, `action`, `ask` or `agreement`), `call_nudge_requested` (the ask tap; the send is the server's `call_nudge_sent`), `call_record_opened` (`via` key or menu, the card opened, not the post), `post_execute_submitted` (`source` `call_request` for a Do it on an echo or `call_item` for one on a live item, and `call_id`, captured only once the server accepts the run), `call_context_clicked` (`kind` includes `agenda_question`, `agenda_promise` and `agenda_point`), `call_debrief_viewed` (once per recap view, when the debrief layer has something to show), `call_debrief_source_opened` (`kind` `transcript`, `call`, `conversation`, `decision` or `connector`), `call_followup_requested` ("Draft a follow-up" started the member's agent; the kept tap is the server's `counterpart_promise_kept`), `call_decision_requested` (`mode` `make` or `update`, captured at the click on the recap's Agreed row; the decision pipeline's own events own the outcome), `call_recap_panel_opened` (`view`, `via` `button`, `timestamp` or `permalink`, `surface: "member"`; the member recap's transcript and chat panel going from closed to open), `call_recap_filtered` (`kind`, the summary chip's slug, and `surface`; captured by the member recap only, since the share page has no analytics pipeline), `external_reference_inserted` (`source: "paste_recap"` when a pasted recap clip lands as a call chip; a clip that lands as a quote is counted when it is posted, by `call_quote_posted`) |
 
 A guest's `call_joined` is attributed to the call's creator, since a guest has no analytics
 identity.

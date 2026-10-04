@@ -3,6 +3,33 @@ import { describe, expect, it } from "vitest";
 import { getNotificationVisual, showsAppIcon } from "./notificationVisual";
 
 describe("getNotificationVisual", () => {
+  it("keeps an external reply author with an absolute avatar", () => {
+    const visual = getNotificationVisual({
+      avatar: null,
+      data: {
+        workflow: "new-post-activity",
+        replyAuthors: [
+          {
+            id: "actor-external",
+            kind: "external",
+            firstName: "Aaron Boodman",
+            avatar: "https://avatars.slack-edge.com/aaron.png",
+          },
+        ],
+      },
+    });
+
+    expect(visual.replyAuthors).toEqual([
+      {
+        id: "actor-external",
+        name: "Aaron Boodman",
+        kind: "external",
+        avatar: "https://avatars.slack-edge.com/aaron.png",
+      },
+    ]);
+    expect(showsAppIcon(visual)).toBe(false);
+  });
+
   it("normalizes post activity authors", () => {
     expect(
       getNotificationVisual({

@@ -74,7 +74,7 @@
   setIsPhoneContext();
   setStoryZero(() => ({ current: [], details: COMPLETE }));
   setSendKeyPreferencesContext("user-story");
-  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
 
   onMount(() => {
     if (!echo) return;

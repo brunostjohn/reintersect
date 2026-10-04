@@ -4,6 +4,7 @@ import type {
   PendingFileCleanupDatabase,
 } from "./types";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { GenericError, S3DeleteCause, S3Error } from "@reintersect/effect/errors";
 import { MuxError, S3Service } from "@reintersect/effect/services";
 import { MuxTest, MuxTestLayer, S3Test, S3TestLayer } from "@reintersect/effect/test";
@@ -20,7 +21,10 @@ const FRESH = new Date("2026-07-12T00:00:00.000Z");
 
 const AGENT_ATTACHMENTS_BUCKET = "reintersect-agent-uploads-dev";
 const ORG_ID = "org-1";
-const TestLayer = Layer.merge(S3TestLayer, MuxTestLayer);
+const UnsharedVideos = Layer.succeed(PrismaService, {
+  videoAsset: { findUnique: () => Effect.succeed(null) },
+} as never);
+const TestLayer = Layer.mergeAll(S3TestLayer, MuxTestLayer, UnsharedVideos);
 const RASTER_VARIANT_KEYS = [
   `${ORG_ID}/variants/raster/w320.webp`,
   `${ORG_ID}/variants/raster/w768.avif`,

@@ -14,8 +14,9 @@ import { filePreviewKind } from "@reintersect/effect/types";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Tuple } from "effect";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import { Audience, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { assetSourceOf } from "#assets/assetDocument";
+import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import {
   bestPartsByFile,
@@ -74,6 +75,7 @@ export const makeFileResultHydrator = (db: PrismaService) =>
     subject,
   }: HydrateSearchResultsOptions) {
     const audience = yield* ToolAudience;
+    const sharedOnly = yield* sharedRepliesOnly;
 
     const fileIds = fileIdsOfHits(hits);
 
@@ -105,7 +107,11 @@ export const makeFileResultHydrator = (db: PrismaService) =>
         .pipe(Effect.flatMap((rows) => Effect.forEach(rows, plainTitle))),
       db.teamMessageBoardPostComment
         .findMany({
-          where: { id: { in: idsFor("reply") }, post: { team: activeCircleWhere(subject) } },
+          where: {
+            id: { in: idsFor("reply") },
+            post: { team: activeCircleWhere(subject) },
+            ...(sharedOnly ? CONNECT_SHARED_REPLY_WHERE : {}),
+          },
           select: {
             id: true,
             repliesToId: true,

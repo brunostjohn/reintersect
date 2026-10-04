@@ -2,10 +2,8 @@
   import type { ExternalReferenceProps } from "./types";
   import type { ConnectorReference } from "./useConnectorReference.svelte.ts";
   import { m } from "@reintersect/copy/messages";
-  import { withoutTypographicDashes } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { hasContext } from "svelte";
+  import { withoutTypographicDashes } from "@reintersect/effect/schema/singleLineText";
+  import { cn } from "@reintersect/ui/utils";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
   import ReferenceGlyph from "./ReferenceGlyph.svelte";
   import { useReintersectReference } from "./useReintersectReference.svelte.ts";
@@ -27,13 +25,11 @@
     }),
   );
   const removed = $derived(reference?.status === "removed");
-  const reintersect = hasContext(ZERO_CONTEXT_KEY)
-    ? useReintersectReference(() =>
-        reference?.details?.provider === "reintersect" ? reference.details : undefined,
-      )
-    : undefined;
+  const reintersect = useReintersectReference(() =>
+    reference?.details?.provider === "reintersect" ? reference.details : undefined,
+  );
   const liveTitle = $derived.by(() => {
-    if (!(provider === "reintersect" && reintersect && reference?.details)) return undefined;
+    if (!(provider === "reintersect" && reference?.details)) return undefined;
     if (reintersect.status === "private") {
       return m.editor_references_reintersect_private({ noun: reintersect.noun });
     }

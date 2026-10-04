@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { ReferenceContextRow } from "@reintersect/zero";
+import type { ReferenceContextData } from "./types";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { referenceContextRow } from "#svelte/nodes/externalReference/referenceContextFixtures.ts";
@@ -13,7 +13,7 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-const render = (context: ReferenceContextRow | undefined, quote?: string) => {
+const render = (context: ReferenceContextData | undefined, quote?: string) => {
   const target = document.createElement("div");
   document.body.append(target);
   mounted.push(mount(ReferenceWhy, { target, props: { context, quote } }));

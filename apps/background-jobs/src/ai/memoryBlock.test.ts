@@ -99,6 +99,7 @@ const makeContext = (overrides: Partial<AgentMemoryToolContextValue> = {}) =>
       attributionMemberId,
       record,
       sensitiveValues: [],
+      connectedCircle: false,
       codingEnabled: false,
       repositories: [],
       ...overrides,
@@ -385,6 +386,26 @@ describe("maybeRepositoryTopUp", () => {
         repositoryScope("904812", "reintersect/reintersect"),
       );
       expect((yield* Ref.get(context.record)).injectedIds).toStrictEqual(["memory-9"]);
+    }),
+  );
+
+  it.effect("opens no repository memory in a connected circle's conversation", () =>
+    Effect.gen(function* () {
+      const retrieve = vi.fn(() => Effect.succeed([fact()]));
+      const context = yield* makeContext({ codingEnabled: true, connectedCircle: true });
+      const before = yield* Ref.get(context.allowedScopes);
+
+      const message = yield* maybeRepositoryTopUp({
+        context,
+        conversationId: CONVERSATION_ID,
+        messages: MID_TURN_MESSAGES,
+        stepNumber: 3,
+        subject: SUBJECT,
+      }).pipe(Effect.provide(topUpLayer(retrieve, ["904812"])));
+
+      expect(message).toStrictEqual(Option.none());
+      expect(yield* Ref.get(context.allowedScopes)).toStrictEqual(before);
+      expect(retrieve).not.toHaveBeenCalled();
     }),
   );
 

@@ -12,20 +12,28 @@ const STORY_IMPORT_ID = "import-story";
 export const STORY_SLACK_TEAM_ICON =
   "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='8' fill='%234a154b'/><text x='18' y='24' font-family='sans-serif' font-size='16' font-weight='700' text-anchor='middle' fill='white'>A</text></svg>";
 
-interface StoryChannelOptions {
+export interface StoryChannelOptions {
   readonly id: string;
   readonly name: string;
   readonly groupId: string | null;
   readonly isPrivate?: boolean;
   readonly isGeneral?: boolean;
+  readonly decision?: SlackImportChannelRow["decision"];
+  readonly sharedWithTeamIds?: readonly string[];
+  readonly reconnectAfterImport?: boolean;
+  readonly connectInvitePostedAt?: number | null;
 }
 
-const storyChannel = ({
+export const storyChannel = ({
   id,
   name,
   groupId,
   isPrivate = false,
   isGeneral = false,
+  decision = groupId ? "keep" : "skip",
+  sharedWithTeamIds = [],
+  reconnectAfterImport = false,
+  connectInvitePostedAt = null,
 }: StoryChannelOptions): SlackImportChannelRow => ({
   id,
   importId: STORY_IMPORT_ID,
@@ -51,7 +59,7 @@ const storyChannel = ({
   humanAuthorCount: null,
   botNames: [],
   needsReview: false,
-  decision: groupId ? "keep" : "skip",
+  decision,
   skipReason: groupId ? null : "user",
   proposedReason: null,
   groupId,
@@ -59,6 +67,9 @@ const storyChannel = ({
   messagesImported: 0,
   foldedPostId: null,
   foldSkipReason: null,
+  sharedWithTeamIds: [...sharedWithTeamIds],
+  reconnectAfterImport,
+  connectInvitePostedAt,
   createdAt: 0,
   updatedAt: 0,
 });
@@ -72,28 +83,44 @@ const STORY_CHANNELS = [
   storyChannel({ id: "random", name: "random", groupId: null }),
 ];
 
-const storyGroup = (id: string, name: string, position: number): SlackImportGroupRow => ({
+export interface StoryGroupOptions {
+  readonly id: string;
+  readonly name: string;
+  readonly position: number;
+  readonly channels: readonly SlackImportChannelRow[];
+  readonly emoji?: string;
+  readonly teamId?: string | null;
+}
+
+export const storyGroup = ({
+  id,
+  name,
+  position,
+  channels,
+  emoji = "💬",
+  teamId = `team-${id}`,
+}: StoryGroupOptions): SlackImportGroupRow => ({
   id,
   importId: STORY_IMPORT_ID,
   name,
-  emoji: "💬",
+  emoji,
   isGeneral: id === "group-general",
   proposedReason: null,
   position,
   confirmed: true,
-  createSlug: null,
-  createVisibility: null,
-  teamId: `team-${id}`,
+  createSlug: id === "group-general" ? null : id.replace(/^group-/, ""),
+  createVisibility: id === "group-general" ? null : "public",
+  teamId,
   promotionCompletedAt: null,
   createdAt: 0,
   updatedAt: 0,
-  channels: Array.filter(STORY_CHANNELS, (channel) => channel.groupId === id),
+  channels: Array.filter(channels, (channel) => channel.groupId === id),
 });
 
 const STORY_GROUPS = [
-  storyGroup("group-general", "General", 0),
-  storyGroup("group-eng", "Engineering", 1),
-  storyGroup("group-design", "Design", 2),
+  storyGroup({ id: "group-general", name: "General", position: 0, channels: STORY_CHANNELS }),
+  storyGroup({ id: "group-eng", name: "Engineering", position: 1, channels: STORY_CHANNELS }),
+  storyGroup({ id: "group-design", name: "Design", position: 2, channels: STORY_CHANNELS }),
 ];
 
 export const storyExportPart = (
@@ -201,6 +228,7 @@ export const storyImportRow = (overrides: Partial<SlackImportRow> = {}): SlackIm
   groups: STORY_GROUPS,
   channels: STORY_CHANNELS,
   exportParts: [],
+  sharedTeams: [],
   ...overrides,
 });
 
@@ -211,6 +239,7 @@ const storyPerson = (
   id,
   importId: STORY_IMPORT_ID,
   slackUserId: `U-${id}`,
+  slackTeamId: null,
   displayName: id,
   realName: id,
   title: "",

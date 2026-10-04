@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import { Equal, Option } from "effect";
-  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
+  import { editorDerived } from "#svelte/editorState/editorDerived.svelte.ts";
   import TableBarToolbar from "./TableBarToolbar.svelte";
   import { TableBarFocus } from "./tableBarFocus.svelte.ts";
   import { tableBarStatus } from "./tableBarStatus.ts";

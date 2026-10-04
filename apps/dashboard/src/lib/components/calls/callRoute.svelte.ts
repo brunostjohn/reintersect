@@ -1,12 +1,15 @@
 import type { CallNotJoinableReason } from "@reintersect/effect/errors";
 import type { CallEntryState } from "$lib/components/calls/callRecord";
-import type { CallMediaChoice, CallProfile } from "$lib/components/calls/types";
+import type { MemberJoinCredentials } from "$lib/components/calls/room/callApi";
+import type { CallMediaChoice, CallProfile, CallRoomApi } from "$lib/components/calls/types";
 import { m } from "@reintersect/copy/messages";
+import { untrack } from "svelte";
 import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
-import { CallApiError, createMemberCallApi } from "$lib/components/calls/room/callApi";
+import { createMemberCallApi } from "$lib/components/calls/room/callApi";
+import { CallApiError } from "$lib/components/calls/room/callApiCodec";
 import { callPath } from "./callPaths";
 import { type CallLeaveVia, CallSession } from "./callSession.svelte";
 
@@ -17,6 +20,13 @@ export interface CallRouteCall {
   readonly timelineOriginMs: number | null;
 }
 
+export interface CallRouteApi extends CallRoomApi {
+  join(): Promise<MemberJoinCredentials>;
+  end(): Promise<void>;
+}
+
+export type CallRouteParticipantKind = "member" | "external";
+
 export interface CallRouteOptions {
   readonly teamSlug: string;
   readonly postId: string;
@@ -24,6 +34,10 @@ export interface CallRouteOptions {
   readonly entry: CallEntryState | undefined;
   readonly call: () => CallRouteCall;
   readonly profiles: () => ReadonlyMap<string, CallProfile>;
+  readonly enterable: () => boolean;
+  readonly api?: CallRouteApi;
+  readonly participantKind?: CallRouteParticipantKind;
+  readonly memberWorkspace?: () => string | null;
 }
 
 const NOT_JOINABLE: Record<CallNotJoinableReason, string> = {
@@ -37,22 +51,32 @@ const NOT_JOINABLE: Record<CallNotJoinableReason, string> = {
 
 export class CallRouteController {
   readonly #options: CallRouteOptions;
-  readonly #api;
+  readonly #api: CallRouteApi;
+  readonly #participantKind: CallRouteParticipantKind;
   readonly #session: CallSession;
   #joinFailed = $state(false);
+  #started = false;
 
   constructor(options: CallRouteOptions) {
     this.#options = options;
-    this.#api = createMemberCallApi({ callId: options.callId });
+    this.#api = options.api ?? createMemberCallApi({ callId: options.callId });
+    this.#participantKind = options.participantKind ?? "member";
     this.#session = new CallSession({
       callId: () => options.callId,
-      participantKind: "member",
+      participantKind: this.#participantKind,
       profiles: options.profiles,
+      memberWorkspace: options.memberWorkspace,
       timelineOriginMs: () => {
         const call = options.call();
 
         return call.timelineOriginMs ?? call.startedAt;
       },
+    });
+
+    $effect(() => {
+      const enterable = options.enterable();
+
+      untrack(() => this.#enter(enterable));
     });
   }
 
@@ -72,15 +96,6 @@ export class CallRouteController {
     const { teamSlug, postId } = this.#options;
 
     return resolve(`/circles/${teamSlug}/conversation/${postId}`);
-  }
-
-  start() {
-    if (this.#options.entry?.skipPreview === true) {
-      void this.#join(this.#session.preview.choice, true);
-      return;
-    }
-
-    void this.#session.preview.start();
   }
 
   join = (choice: CallMediaChoice) => this.#join(choice, false);
@@ -103,6 +118,20 @@ export class CallRouteController {
     this.#session.destroy();
   }
 
+  #enter(enterable: boolean) {
+    if (!enterable && this.#started) this.#session.preview.destroy();
+    if (!enterable || this.#started) return;
+
+    this.#started = true;
+
+    if (this.#options.entry?.skipPreview === true) {
+      void this.#join(this.#session.preview.choice, true);
+      return;
+    }
+
+    void this.#session.preview.start();
+  }
+
   async #join(choice: CallMediaChoice, previewSkipped: boolean) {
     const { postId, callId, entry } = this.#options;
     const call = this.#options.call();
@@ -117,7 +146,7 @@ export class CallRouteController {
       preview_skipped: previewSkipped,
       mic_enabled: choice.mic,
       camera_enabled: choice.cam,
-      participant_kind: "member",
+      participant_kind: this.#participantKind,
     });
 
     try {
@@ -153,9 +182,14 @@ export class CallRouteController {
       return false;
     }
 
+    if (failure?.kind === "readOnly") {
+      toast(m.connect_calls_join_read_only());
+      return false;
+    }
+
     analytics.capture("call_join_failed", {
       call_id: this.#options.callId,
-      participant_kind: "member",
+      participant_kind: this.#participantKind,
       reason: "network",
     });
     this.#joinFailed = true;

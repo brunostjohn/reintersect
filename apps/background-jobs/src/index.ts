@@ -24,6 +24,7 @@ import { CallSideEffectsLive } from "#calls/sideEffects";
 import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
 import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
+import { ConnectLive } from "#connect/live";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
@@ -143,6 +144,7 @@ const JobSchedulingLive = Layer.mergeAll(
     Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, RedisClientService.Default),
   ),
 );
+const SlackLive = Slack.Default.pipe(Layer.provide(FetchHttpClient.layer));
 const PageRenderWorkerLive = PageRenderLive.pipe(
   Layer.provide(Layer.merge(MainLive, SharpImageTransformLive)),
 );
@@ -153,7 +155,7 @@ const WorkerDependenciesLive = Layer.mergeAll(
   NotificationsOnWorker.Default,
   SharpImageTransformLive,
   PageRenderWorkerLive,
-  Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
+  SlackLive,
   JobSchedulingLive,
   LiveKit.Default,
 );
@@ -190,6 +192,10 @@ const NotificationsLive = NotificationsLiveHandler.pipe(
   Layer.provide(MainLive),
   Layer.provide(NotificationsOnWorker.Default),
   Layer.provide(NotificationSchedulingLive),
+);
+
+const ConnectWorkerLive = ConnectLive.pipe(
+  Layer.provide(Layer.mergeAll(MainLive, BackgroundJobs.Default, SlackLive, LivePrismaLayer)),
 );
 
 const RetoolRpcLive = Layer.mergeAll(
@@ -240,6 +246,7 @@ const RuntimeConfigurationLive = Layer.effectDiscard(
 const AllLive = Layer.mergeAll(
   JobsLive,
   NotificationsLive,
+  ConnectWorkerLive,
   RetoolRpcLive.pipe(Layer.provide(RetoolRPCService.Default)),
   Http.pipe(Layer.provide([LivePrismaLayer, RedisClientService.Default])),
   RuntimeConfigurationLive,

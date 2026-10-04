@@ -77,6 +77,8 @@ const failureOf = (error: unknown): GuestEnterFailure | null =>
 
 const isUnauthorized = (error: unknown) => failureOf(error)?.kind === "unauthorized";
 
+const isLinkInvalid = (error: unknown) => failureOf(error)?.kind === "linkInvalid";
+
 export class GuestSession {
   readonly #options: GuestSessionOptions;
   readonly #storage: GuestStorage | null;
@@ -248,7 +250,12 @@ export class GuestSession {
         this.#status = "ready";
         return;
       }
-    } catch {
+    } catch (error) {
+      if (isLinkInvalid(error)) {
+        this.#status = "ended";
+        return;
+      }
+
       this.#error = "join";
     }
 

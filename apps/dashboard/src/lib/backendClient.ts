@@ -1,9 +1,18 @@
 import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
 import { isZeroMutationMeta } from "@reintersect/zero-svelte";
 import { captureException, startSpan, withScope } from "@sentry/sveltekit";
-import { dehydrate, hydrate, MutationCache, QueryCache, QueryClient } from "@tanstack/svelte-query";
+import {
+  defaultShouldDehydrateMutation,
+  dehydrate,
+  hydrate,
+  MutationCache,
+  QueryCache,
+  QueryClient,
+} from "@tanstack/svelte-query";
+import { Option } from "effect";
 import { parse, stringify } from "superjson";
 import { onMount, setContext } from "svelte";
+import { bearerKeyRoot, isBearerKey, isExpectedBearerFailure } from "$lib/analytics/bearerQueries";
 import { printConsoleWelcomeMessage } from "$lib/logger";
 import { shouldPersistQuery } from "$lib/queryPersistence";
 import { dev } from "$lib/utils";
@@ -12,6 +21,12 @@ export const reportZeroMutationError: ZeroMutationErrorReporter = ({ error, muta
   captureException(error, {
     tags: { mutatorName, mutationPhase: phase },
   });
+
+const reportBearerFailure = (error: Error, root: string) => {
+  if (isExpectedBearerFailure(error)) return;
+
+  captureException(error, { tags: { bearerKeyRoot: root } });
+};
 
 export const createQueryClients = () => {
   const MAX_AGE = 1000 * 60 * 60 * 24;
@@ -28,6 +43,12 @@ export const createQueryClients = () => {
     },
     queryCache: new QueryCache({
       onError(error, query) {
+        const bearerRoot = bearerKeyRoot(query.queryKey);
+        if (Option.isSome(bearerRoot)) {
+          reportBearerFailure(error, bearerRoot.value);
+          return;
+        }
+
         withScope((scope) => {
           scope.setContext("query", {
             queryHash: query.queryHash,
@@ -57,6 +78,12 @@ export const createQueryClients = () => {
     mutationCache: new MutationCache({
       onError: (err, variables, context, mutation) => {
         if (isZeroMutationMeta(mutation.meta)) return;
+
+        const bearerRoot = bearerKeyRoot(mutation.options.mutationKey);
+        if (Option.isSome(bearerRoot)) {
+          reportBearerFailure(err, bearerRoot.value);
+          return;
+        }
 
         withScope((scope) => {
           scope.setContext("mutation", {
@@ -95,7 +122,13 @@ export const createQueryClients = () => {
         stringify({
           build: import.meta.env.VITE_APP_VERSION,
           timestamp: Date.now(),
-          clientState: dehydrate(queryClient, { shouldDehydrateQuery: shouldPersistQuery }),
+          clientState: dehydrate(queryClient, {
+            shouldDehydrateQuery: (query) =>
+              shouldPersistQuery(query) && !isBearerKey(query.queryKey),
+            shouldDehydrateMutation: (mutation) =>
+              defaultShouldDehydrateMutation(mutation) &&
+              !isBearerKey(mutation.options.mutationKey),
+          }),
         }),
       );
     });

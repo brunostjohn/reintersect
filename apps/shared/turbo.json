@@ -5,7 +5,7 @@
     "build": {
       "dependsOn": ["$TURBO_EXTENDS$"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/output/**"],
-      "env": ["CI", "VERCEL", "APP_DEPLOYMENT_ENV", "SHARED_ISR_BYPASS_TOKEN"]
+      "env": ["CI", "VERCEL", "APP_DEPLOYMENT_ENV", "APOLLO_ORIGIN", "SHARED_ISR_BYPASS_TOKEN"]
     }
   }
 }

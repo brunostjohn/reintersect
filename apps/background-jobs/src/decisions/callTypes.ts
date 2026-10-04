@@ -28,6 +28,7 @@ export const DECISION_CALL_SEGMENT_SELECT = {
     select: {
       kind: true,
       guestName: true,
+      actor: { select: { externalWorkspaceName: true } },
       member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
     },
   },

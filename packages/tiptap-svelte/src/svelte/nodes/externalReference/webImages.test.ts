@@ -39,6 +39,15 @@ describe("favicons", () => {
       `${faviconSrc({ ...favicon, size: 32 })} 1x, ${faviconSrc({ ...favicon, size: 64 })} 2x`,
     );
   });
+
+  it("pairs the rungs from an adapter's favicon resolver", () => {
+    const resolve = ({ iconKey, size }: { iconKey: string; size: number }) =>
+      `https://icons.test/${iconKey}?w=${size}`;
+
+    expect(faviconSrcset(favicon, resolve)).toBe(
+      "https://icons.test/links/favicons/example.com?w=32 1x, https://icons.test/links/favicons/example.com?w=64 2x",
+    );
+  });
 });
 
 describe("referenceImageLayout", () => {
@@ -56,11 +65,27 @@ describe("referenceImageLayout", () => {
 });
 
 describe("referenceImageSources", () => {
+  it("builds every rung through the resolver it is given", () => {
+    const sources = referenceImageSources({
+      webPageId: WEB_PAGE_ID,
+      image: { key: IMAGE_KEY, width: 400, height: 400 },
+      layout: "thumb",
+      linkImage: ({ imageKey, width, format }) =>
+        `https://viewer.test/${imageKey}/${width}.${format}`,
+    });
+
+    expect(sources.src).toBe("https://viewer.test/links/images/abc/768.webp");
+    expect(sources.srcset).toBe(
+      "https://viewer.test/links/images/abc/320.webp 320w, https://viewer.test/links/images/abc/400.webp 400w",
+    );
+  });
+
   it("builds avif and webp ladders for a wide hero image", () => {
     const sources = referenceImageSources({
       webPageId: WEB_PAGE_ID,
       image: { key: IMAGE_KEY, width: 1200, height: 630 },
       layout: "hero",
+      linkImage: linkImageUrl,
     });
 
     expect(sources.src).toBe(`${IMAGE_BASE}?w=768&f=webp`);
@@ -76,6 +101,7 @@ describe("referenceImageSources", () => {
       webPageId: WEB_PAGE_ID,
       image: { key: IMAGE_KEY, width: 4000, height: 2000 },
       layout: "hero",
+      linkImage: linkImageUrl,
     });
 
     expect(widthsOf(sources.srcset)).toEqual([320, 768, 1536]);
@@ -86,6 +112,7 @@ describe("referenceImageSources", () => {
       webPageId: WEB_PAGE_ID,
       image: { key: IMAGE_KEY, width: 400, height: 400 },
       layout: "thumb",
+      linkImage: linkImageUrl,
     });
 
     expect(widthsOf(sources.srcset)).toEqual([320, 400]);

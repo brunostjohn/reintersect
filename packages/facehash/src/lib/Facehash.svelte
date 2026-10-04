@@ -4,7 +4,7 @@
   export type Intensity3D = "none" | "subtle" | "medium" | "dramatic";
   export type Variant = "gradient" | "solid";
 
-  export interface FacehashProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
+  export interface FacehashProps extends Omit<HTMLAttributes<HTMLSpanElement>, "children"> {
     /**
      * Initials to display.
      */
@@ -259,7 +259,7 @@
   let combinedClass = $derived([bgColorClass, className].filter(Boolean).join(" "));
 </script>
 
-<div
+<span
   class={combinedClass || undefined}
   data-facehash=""
   style:width={sizeValue}
@@ -275,7 +275,7 @@
 >
   <!-- Gradient overlay -->
   {#if variant === 'gradient'}
-    <div
+    <span
       class={gradientOverlayClass}
       data-facehash-gradient=""
       style:position="absolute"
@@ -285,7 +285,7 @@
       style:background={gradientOverlayClass
 				? undefined
 				: 'radial-gradient(ellipse 100% 100% at 50% 50%, rgba(255,255,255,0.15) 0%, transparent 60%)'}
-    ></div>
+    ></span>
   {/if}
 
   <!-- Face plane -->
@@ -337,14 +337,14 @@
           height={INITIALS_BOX}
           style:overflow="visible"
         >
-          <div
+          <span
             style:height="100%"
             style:display="flex"
             style:flex-direction="column"
             style:justify-content="flex-end"
           >
-            <div style={initialsStyle}>{initials}</div>
-          </div>
+            <span style={initialsStyle}>{initials}</span>
+          </span>
         </foreignObject>
       {/if}
     {/snippet}
@@ -369,7 +369,7 @@
       {/each}
     </g>
   </svg>
-</div>
+</span>
 
 <style>
   @supports (text-box: trim-end cap alphabetic) {

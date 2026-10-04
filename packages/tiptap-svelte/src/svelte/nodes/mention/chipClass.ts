@@ -1,4 +1,4 @@
-import { cn } from "@reintersect/ui";
+import { cn } from "@reintersect/ui/utils";
 
 export const mentionChipClass = (highlighted: boolean) =>
   cn(

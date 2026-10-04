@@ -29,6 +29,7 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
   });
   yield* ensureAgentActor;
 
+  const lost = new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId });
   const createdAt = yield* Clock.currentTimeMillis;
 
   yield* zero
@@ -44,10 +45,10 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
       ctx: member,
     })
     .pipe(
-      Effect.catchTag(
-        "NoSuchElementException",
-        () => new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId }),
-      ),
+      Effect.catchTags({
+        NoSuchElementException: () => lost,
+        ConnectCircleReadOnlyError: () => lost,
+      }),
     );
 
   yield* scheduling.scheduleReplyFollowUps({
@@ -88,15 +89,23 @@ export const startCircleDecision = Effect.fn("circleAgent.startCircleDecision")(
   const analytics = yield* AnalyticsService;
 
   const { postId, decisionRunId } = turn;
+  const lost = new AgentWriteAccessLostError({ postId, memberId: member.memberId });
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.post_id": postId,
     "circle_agent.decision_run_id": decisionRunId,
   });
-  yield* zero.runMutator(circleAgentMutators.startDecision, {
-    args: { postId, decisionRunId, resultDecisionId: turn.resultDecisionId },
-    ctx: member,
-  });
+  yield* zero
+    .runMutator(circleAgentMutators.startDecision, {
+      args: { postId, decisionRunId, resultDecisionId: turn.resultDecisionId },
+      ctx: member,
+    })
+    .pipe(
+      Effect.catchTags({
+        DecisionPostNotFoundError: () => lost,
+        ConnectCircleReadOnlyError: () => lost,
+      }),
+    );
 
   const ownRun = yield* db.teamMessageBoardPostDecisionRun
     .findUnique({ where: { id: decisionRunId }, select: { post: { select: { teamId: true } } } })

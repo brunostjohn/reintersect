@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { IframeEmbedTarget } from "@reintersect/effect/schema/embeds";
   import type { Attachment } from "svelte/attachments";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import { embedResizeHeight } from "./embedMessages";
   import { EMBED_IFRAME_ALLOW, embedIframeSandbox, isSocialEmbed } from "./frame";

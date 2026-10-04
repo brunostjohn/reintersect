@@ -14,15 +14,12 @@ import {
   updateFloatingPosition,
 } from "#svelte/editor/suggestions/floatingPosition.ts";
 import { getExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
-import {
-  referenceSearchFor,
-  referenceSlashCommands,
-} from "#svelte/nodes/externalReference/providers/index.ts";
 import { pollSlashItem } from "#svelte/nodes/poll/slashItem.ts";
 import { canInsertTable } from "#svelte/nodes/table/limits.ts";
 import { tableSlashItem } from "#svelte/nodes/table/slashItem.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import { blocks } from "./blocks";
+import { referenceSearchFor, referenceSlashCommands } from "./referenceCommands";
 import SlashSuggestion from "./SlashSuggestion.svelte";
 
 export const SlashCommandExtension = Extension.create<SlashCommandOptions>({

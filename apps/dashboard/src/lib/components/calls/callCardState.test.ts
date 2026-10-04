@@ -92,6 +92,21 @@ describe("summary handles", () => {
       ["g2", "guest-late"],
     ]);
   });
+
+  it("hands people from a connected workspace guest handles in join order", () => {
+    const withExternal = [
+      ...participants,
+      { id: "external-dana", kind: "external", firstJoinedAt: 15, createdAt: 3 },
+    ] as const;
+
+    expect([...summaryHandles(withExternal)]).toEqual([
+      ["m1", "member-first"],
+      ["m2", "member-second"],
+      ["g1", "guest-early"],
+      ["g2", "external-dana"],
+      ["g3", "guest-late"],
+    ]);
+  });
 });
 
 describe("call formatting", () => {

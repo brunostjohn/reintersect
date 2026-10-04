@@ -14,6 +14,13 @@ export interface ReadFileOptions {
   readonly key: string;
 }
 
+export interface CopyFileOptions {
+  readonly sourceBucket: "apollo" | "aphrodite";
+  readonly sourceKey: string;
+  readonly bucket: "apollo" | "aphrodite";
+  readonly key: string;
+}
+
 export interface DeleteFilesOptions {
   readonly bucket?: "apollo" | "aphrodite";
   readonly keys: ReadonlyArray<string>;

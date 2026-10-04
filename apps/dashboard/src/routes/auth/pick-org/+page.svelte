@@ -3,6 +3,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
@@ -10,7 +11,8 @@
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
+  import { clearPendingConnectInvite } from "$lib/components/auth/connectInvite";
   import { createLogoutMutation } from "$lib/logout";
   import { wrapApollo } from "$lib/utils";
 
@@ -42,6 +44,7 @@
   }));
 
   onMount(() => {
+    clearPendingConnectInvite();
     orgsQuery.refetch().then(() => {
       // if (orgsQuery.data?.length === 1) {
       //   pickOrgMutation.mutate(orgsQuery.data[0].id);

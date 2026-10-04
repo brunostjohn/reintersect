@@ -1,7 +1,7 @@
 import type { ParsedCallIdentity } from "./types";
 import { Option, pipe, Schema } from "effect";
 
-const CallIdentityKindSchema = Schema.Literal("member", "guest", "agent");
+const CallIdentityKindSchema = Schema.Literal("member", "guest", "agent", "external");
 
 const IDENTITY_PATTERN = /^([a-z]+):(\S+)$/;
 
@@ -10,6 +10,8 @@ export const memberIdentity = (memberId: string) => `member:${memberId}`;
 export const guestIdentity = (participantId: string) => `guest:${participantId}`;
 
 export const agentIdentity = (id: string) => `agent:${id}`;
+
+export const externalIdentity = (actorId: string) => `external:${actorId}`;
 
 export const parseCallIdentity = (identity: string): Option.Option<ParsedCallIdentity> =>
   pipe(

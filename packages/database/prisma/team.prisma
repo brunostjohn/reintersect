@@ -1,7 +1,6 @@
 enum TeamVisibility {
   public
   private
-  connect
 }
 
 enum TeamNotificationMode {
@@ -25,6 +24,7 @@ model Team {
   image                    String?
   imageTransformedAt       DateTime?
   visibility               TeamVisibility                          @default(private)
+  external                 Boolean                                 @default(false)
   postCount                Int                                     @default(0)
   eventCount               Int                                     @default(0)
   teamMembers              TeamMember[]
@@ -43,6 +43,7 @@ model Team {
   integrationCircleLinks   WorkspaceIntegrationCircleLink[]
   connectorImports         ConnectorImport[]
   calls                    Call[]
+  callMirrors              ConnectCallMirror[]
   callCounterparts         CallCounterpart[]
   callCounterpartContacts  CallCounterpartContact[]
   customEmojis             CustomEmoji[]
@@ -50,6 +51,7 @@ model Team {
   latestActivityId         String?
   slackImportGroups        SlackImportGroup[]
   slackArchiveMessages     SlackArchiveMessage[]
+  connectPeer              TeamConnectionPeer?
 
   @@index([slug, orgId])
   @@index([orgId, visibility])
@@ -90,6 +92,7 @@ model TeamMessageBoardPost {
   latestDecisionRun        TeamMessageBoardPostDecisionRun?   @relation("LatestPostDecisionRun", fields: [latestDecisionRunId], references: [id], onDelete: SetNull)
   liveCall                 Call?                              @relation("PostLiveCall", fields: [liveCallId], references: [id], onDelete: SetNull)
   calls                    Call[]                             @relation("PostCalls")
+  callMirrors              ConnectCallMirror[]                @relation("PostCallMirrors")
   decisions                TeamMessageBoardPostDecision[]     @relation("PostDecisionHistory")
   decisionRuns             TeamMessageBoardPostDecisionRun[]  @relation("PostDecisionRunHistory")
   comments                 TeamMessageBoardPostComment[]
@@ -116,6 +119,7 @@ model TeamMessageBoardPost {
   slackFoldedChannel       SlackImportChannel?
   circleAgentTurns         CircleAgentTurn[]
   circleAgentCheckBacks    CircleAgentCheckBack[]
+  connectReplica           ConnectReplica?
 
   @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
@@ -187,6 +191,7 @@ model TeamMessageBoardPostDecision {
   /// [TiptapDocument]
   document              Json
   summaryText           String
+  crossable             Boolean                                   @default(false)
   resolvedById          String?
   resolvedBy            Member?                                   @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
   participants          TeamMessageBoardPostDecisionParticipant[]
@@ -324,6 +329,7 @@ model TeamMessageBoardPostComment {
   createdAt               DateTime                                      @default(now())
   updatedAt               DateTime                                      @updatedAt
   editedAt                DateTime?
+  internal                Boolean                                       @default(false)
   authorId                String
   repliesToId             String?
   repliesTo               TeamMessageBoardPostComment?                  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
@@ -347,6 +353,7 @@ model TeamMessageBoardPostComment {
   referenceContexts           ReferenceContext[]
   slackArchiveMessage         SlackArchiveMessage?
   continuedInConversations    MemberAgentConversation[]                     @relation("ConversationInitiatedFromReply")
+  connectReplica              ConnectReplica?
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
@@ -391,6 +398,10 @@ model TeamMessageBoardPostEvent {
   callId              String?
   call                Call?                         @relation(fields: [callId], references: [id], onDelete: SetNull)
   callScheduledFor    DateTime?
+  actorId             String?
+  actor               Actor?                        @relation("PostEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  callMirrorId        String?
+  callMirror          ConnectCallMirror?            @relation(fields: [callMirrorId], references: [id], onDelete: SetNull)
 
   @@unique([rootPostId, kind, sourcePostId])
   @@unique([rootPostId, sortPath])
@@ -399,6 +410,8 @@ model TeamMessageBoardPostEvent {
   @@index([sourceCommentId])
   @@index([actorMemberId])
   @@index([callId])
+  @@index([actorId])
+  @@index([callMirrorId])
 }
 
 model TeamMessageBoardEvent {

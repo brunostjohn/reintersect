@@ -1,9 +1,7 @@
 <script lang="ts">
   import type { PollAttrs } from "@reintersect/tiptap/isomorphic";
-  import { mutators } from "@reintersect/zero";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { onDestroy, setContext } from "svelte";
+  import type { PollActionsOptions, PollData, PollDataAdapter, PollVoteData } from "./types";
+  import { setPollActionsAdapter } from "./dataAdapter";
   import LivePoll from "./LivePoll.svelte";
   import { POLL_STORY_ATTRS, POLL_STORY_RESPONSES } from "./storyData";
 
@@ -18,39 +16,29 @@
       | "rejected";
   }
 
-  interface StoryVote {
-    memberId: string;
-    optionId: string;
-    member: { user: { name: string } };
-  }
-
   interface StoryUpdates {
     closesAt?: number | null;
     closedAt?: number | null;
     firstVotedAt?: number | null;
-    votes?: StoryVote[];
-  }
-
-  interface StoryMutation {
-    mutator: { mutatorName: string };
-    args: { pollId: string; optionIds?: readonly string[]; closesAt?: number | null };
+    votes?: readonly PollVoteData[];
   }
 
   const { scenario = "management" }: Props = $props();
 
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   const now = Date.now();
   let updates = $state<StoryUpdates>({});
   let edited = $state<Partial<PollAttrs>>({});
+  let pending = $state(false);
   const editing = $derived(["editable", "locked", "conflict"].includes(scenario));
   const attrs = $derived<PollAttrs>({
     ...POLL_STORY_ATTRS,
     closesAt: scenario === "expired" ? now - 60_000 : now + 86_400_000,
     ...edited,
   });
-  const poll = $derived({
-    ...POLL_STORY_ATTRS,
-    options: POLL_STORY_ATTRS.options.map((option, position) => ({ ...option, position })),
+  const poll = $derived<PollData>({
+    question: POLL_STORY_ATTRS.question,
+    options: POLL_STORY_ATTRS.options,
+    allowMultiple: POLL_STORY_ATTRS.allowMultiple,
     createdByMemberId: "viewer",
     closedAt: scenario === "closed" ? now : null,
     closesAt: scenario === "expired" ? now - 60_000 : now + 86_400_000,
@@ -61,7 +49,8 @@
         : POLL_STORY_RESPONSES.map((vote) => ({
             memberId: vote.memberId,
             optionId: vote.optionId,
-            member: { user: { name: vote.name } },
+            name: vote.name,
+            imageUrl: undefined,
           })),
     ...updates,
   });
@@ -71,62 +60,72 @@
       : attrs,
   );
 
-  setContext(Symbol.for("zero-mutation-reporter"), () => undefined);
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "poll-storybook",
-    context: { memberId: "viewer", orgId: "story-org", userId: "story-user" },
-    current: {},
-    destroyView: () => undefined,
-    materialize: () => ({
+  const data: PollDataAdapter = {
+    selfMemberId: "viewer",
+    usePoll: () => ({
       get current() {
         return poll;
       },
-      details: { type: "complete" },
-      destroy: () => undefined,
-      updateTTL: () => undefined,
+      status: "complete",
+      stale: false,
+      error: undefined,
+      details: { source: "static" },
     }),
-    mutateRaw: (request: StoryMutation) => {
-      if (scenario === "rejected")
-        return {
-          client: Promise.resolve({ type: "success" }),
-          server: Promise.resolve({
-            type: "error",
-            error: { type: "app", message: "The poll was closed before your response arrived." },
-          }),
-        };
-      const name = request.mutator.mutatorName;
-      if (name === mutators.poll.close.mutatorName) updates = { ...updates, closedAt: Date.now() };
-      if (name === mutators.poll.reopen.mutatorName)
-        updates = { ...updates, closedAt: null, closesAt: request.args.closesAt ?? null };
-      if (name === mutators.poll.setDeadline.mutatorName)
-        updates = { ...updates, closesAt: request.args.closesAt ?? null };
-      if (name === mutators.poll.setResponse.mutatorName)
-        updates = {
-          ...updates,
-          firstVotedAt: poll.firstVotedAt ?? Date.now(),
-          votes: [
-            ...poll.votes.filter((vote) => vote.memberId !== "viewer"),
-            ...(request.args.optionIds ?? []).map((optionId) => ({
-              memberId: "viewer",
-              optionId,
-              member: { user: { name: "You" } },
-            })),
-          ],
-        };
-      return {
-        client: Promise.resolve({ type: "success" }),
-        server: Promise.resolve({ type: "success" }),
+  };
+
+  const settle = (apply: () => void) => {
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      apply();
+    });
+  };
+
+  const respond = (optionIds: readonly string[], options: PollActionsOptions) => {
+    options.onResponseStart();
+    settle(() => {
+      if (scenario === "rejected") {
+        options.onResponseFailure();
+        return;
+      }
+
+      updates = {
+        ...updates,
+        firstVotedAt: poll.firstVotedAt ?? Date.now(),
+        votes: [
+          ...poll.votes.filter((vote) => vote.memberId !== "viewer"),
+          ...optionIds.map((optionId) => ({
+            memberId: "viewer",
+            optionId,
+            name: "You",
+            imageUrl: undefined,
+          })),
+        ],
       };
-    },
+    });
+  };
+
+  setPollActionsAdapter({
+    usePollActions: (_pollId, options) => ({
+      get pending() {
+        return pending;
+      },
+      respond: (optionIds) => respond(optionIds, options),
+      setDeadline: (closesAt) =>
+        settle(() => {
+          updates = { ...updates, closesAt };
+          options.onDeadlineSaved();
+        }),
+      close: () => settle(() => (updates = { ...updates, closedAt: Date.now() })),
+      reopen: (closesAt) => settle(() => (updates = { ...updates, closedAt: null, closesAt })),
+    }),
   });
-  onDestroy(() => client.clear());
 </script>
 
-<QueryClientProvider {client}>
-  <div class="min-h-96 w-full max-w-xl bg-background p-4 text-foreground">
-    <LivePoll
-      attrs={editorAttrs}
-      editor={editing ? { onChange: (change) => edited = { ...edited, ...change } } : undefined}
-    />
-  </div>
-</QueryClientProvider>
+<div class="min-h-96 w-full max-w-xl bg-background p-4 text-foreground">
+  <LivePoll
+    {data}
+    attrs={editorAttrs}
+    editor={editing ? { onChange: (change) => edited = { ...edited, ...change } } : undefined}
+  />
+</div>

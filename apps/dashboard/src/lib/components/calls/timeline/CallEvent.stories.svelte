@@ -58,3 +58,30 @@
     <CallEventPlayground kind="callEnded" width={200} />
   </AvatarDataStoryProvider>
 </Story>
+
+<Story name="Started by someone from a connected workspace" asChild>
+  <CallEventPlayground by="external" firstName="Dana" lastName="Okafor" />
+</Story>
+
+<Story name="Mirrored call started in the other workspace" asChild>
+  <CallEventPlayground host="connected" by="external" firstName="Dana" lastName="Okafor" />
+</Story>
+
+<Story name="Mirrored call ended with recap" asChild>
+  <CallEventPlayground host="connected" kind="callEnded" />
+</Story>
+
+<Story name="Mirrored call ended, still transcribing" asChild>
+  <CallEventPlayground host="connected" kind="callEnded" processingStatus="transcribing" />
+</Story>
+
+<Story name="Mirrored call moved, narrow width" asChild>
+  <CallEventPlayground
+    host="connected"
+    by="external"
+    kind="callMoved"
+    firstName="Dana"
+    lastName="Okafor-Whitfield"
+    width={280}
+  />
+</Story>

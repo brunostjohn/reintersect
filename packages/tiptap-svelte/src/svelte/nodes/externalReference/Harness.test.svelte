@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { ConnectorRecordFixture, ReferenceMemberFixture } from "./connectorRecordFixtures";
   import type { ExternalReferenceAdapter } from "./types";
-  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
-  import { setContext, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { setMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
   import { setRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { setExternalReferenceAdapter } from "./adapter";
-  import { referenceZeroContext } from "./connectorRecordFixtures";
+  import { referenceFixtureData } from "./connectorRecordFixtures";
+  import { setReferenceDataAdapter } from "./dataAdapter";
   import ExternalReferenceNode from "./ExternalReferenceNode.svelte";
 
   interface Props {
@@ -41,17 +41,13 @@
 
   const provided = untrack(() => adapter);
   if (provided) setExternalReferenceAdapter(provided);
-  setMentionAdapter({
-    search: () => Promise.resolve([]),
-    imageResolver: (image) => (image ? `https://cdn.test/${image}` : undefined),
-  });
+  setMentionAdapter({ search: () => Promise.resolve([]) });
   let enabled = $state(untrack(() => interactive));
   let currentRow = $state(untrack(() => row));
   let currentComplete = $state(untrack(() => complete));
   setRichContentInteractive(() => enabled);
-  setContext(
-    ZERO_CONTEXT_KEY,
-    referenceZeroContext(() => ({ orgId, row: currentRow, members, complete: currentComplete })),
+  setReferenceDataAdapter(
+    referenceFixtureData(() => ({ orgId, row: currentRow, members, complete: currentComplete })),
   );
 
   export const activate = () => {

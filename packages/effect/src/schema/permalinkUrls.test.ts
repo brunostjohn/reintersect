@@ -3,10 +3,22 @@ import { callRecapLocation } from "#schema/externalReferences/reintersectCall";
 import {
   agentConversationPath,
   appStreamsPath,
+  CONNECT_JOIN_PATH,
+  CONNECT_REPLY_PARAM,
   callCardPath,
   callPath,
   callRecapPath,
   circlePath,
+  connectCallAnchorId,
+  connectCallRecapPath,
+  connectCallRecapUrl,
+  connectConversationPath,
+  connectConversationUrl,
+  connectJoinPath,
+  connectJoinUrl,
+  connectReplyPath,
+  connectViewPath,
+  connectViewUrl,
   conversationPath,
   getAgentConversationPermalink,
   getAppStreamPermalink,
@@ -24,6 +36,7 @@ import {
   replyPath,
   videoMomentPath,
 } from "./permalinkUrls";
+import { videoMomentSearch } from "./videoMoments";
 
 const origin = "https://app.reintersect.com";
 
@@ -270,6 +283,85 @@ describe("public call RSVP permalinks", () => {
     expect(
       getPublicCallRsvpPermalink({ origin: "https://shared.reintersect.com/", token: "a/../b?c" }),
     ).toBe("https://shared.reintersect.com/rsvp/a%2F..%2Fb%3Fc");
+  });
+});
+
+describe("connect read-only viewer links", () => {
+  const link = { connectionId: "conn_1", key: "k3y-Base64_url" };
+  const shareUrl = "https://shared.reintersect.com";
+
+  it("builds the circle and conversation paths and puts them on the share origin", () => {
+    expect(connectViewPath(link)).toBe("/connect/conn_1/k3y-Base64_url");
+    expect(connectConversationPath({ ...link, postId: "post_1" })).toBe(
+      "/connect/conn_1/k3y-Base64_url/c/post_1",
+    );
+    expect(connectViewUrl({ ...link, shareUrl })).toBe(
+      "https://shared.reintersect.com/connect/conn_1/k3y-Base64_url",
+    );
+    expect(connectConversationUrl({ ...link, shareUrl, postId: "post_1" })).toBe(
+      "https://shared.reintersect.com/connect/conn_1/k3y-Base64_url/c/post_1",
+    );
+  });
+
+  it("keeps a stack origin's port and ignores its trailing slash", () => {
+    expect(
+      connectViewUrl({
+        ...link,
+        shareUrl: "https://shared.feature-a1b2c3.reintersect.local:1355/",
+      }),
+    ).toBe("https://shared.feature-a1b2c3.reintersect.local:1355/connect/conn_1/k3y-Base64_url");
+  });
+
+  it("never lets an id escape its path segment", () => {
+    expect(connectConversationPath({ connectionId: "a/b", key: "k?x", postId: "p#1" })).toBe(
+      "/connect/a%2Fb/k%3Fx/c/p%231",
+    );
+  });
+
+  it("names a reply in the query for the server and in the fragment for the browser", () => {
+    const path = connectReplyPath({ ...link, postId: "post_1", replyId: "reply_1" });
+
+    expect(path).toBe("/connect/conn_1/k3y-Base64_url/c/post_1?reply=reply_1#reply-reply_1");
+    expect(new URL(path, shareUrl).searchParams.get(CONNECT_REPLY_PARAM)).toBe("reply_1");
+  });
+
+  it("keeps a video moment search beside the reply", () => {
+    expect(
+      connectReplyPath({
+        ...link,
+        postId: "post_1",
+        replyId: "reply_1",
+        search: videoMomentSearch({ fileUploadId: "file_1", timeMs: 5000 }),
+      }),
+    ).toBe("/connect/conn_1/k3y-Base64_url/c/post_1?video=file_1&t=5&reply=reply_1#reply-reply_1");
+  });
+
+  it("builds a call's card anchor and recap page under its conversation", () => {
+    expect(connectCallAnchorId("call_1")).toBe("call-call_1");
+    expect(connectCallRecapPath({ ...link, postId: "post_1", callId: "call_1" })).toBe(
+      "/connect/conn_1/k3y-Base64_url/c/post_1/call/call_1",
+    );
+    expect(connectCallRecapUrl({ ...link, shareUrl, postId: "post_1", callId: "c/1" })).toBe(
+      "https://shared.reintersect.com/connect/conn_1/k3y-Base64_url/c/post_1/call/c%2F1",
+    );
+  });
+});
+
+describe("connect invite links", () => {
+  it("builds the join path and puts it on the share origin", () => {
+    expect(connectJoinPath("invite_token-1")).toBe(`${CONNECT_JOIN_PATH}/invite_token-1`);
+    expect(
+      connectJoinUrl({ shareUrl: "https://shared.reintersect.com", token: "invite_token-1" }),
+    ).toBe("https://shared.reintersect.com/connect/join/invite_token-1");
+  });
+
+  it("keeps a stack origin's port and never lets the token escape its segment", () => {
+    expect(
+      connectJoinUrl({
+        shareUrl: "https://shared.feature-a1b2c3.reintersect.local:1355/",
+        token: "a/b?c",
+      }),
+    ).toBe("https://shared.feature-a1b2c3.reintersect.local:1355/connect/join/a%2Fb%3Fc");
   });
 });
 

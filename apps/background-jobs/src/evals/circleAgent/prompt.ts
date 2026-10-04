@@ -48,6 +48,7 @@ export const circleAgentEvalPrompt = Effect.fn("evals.circleAgent.prompt")(funct
       record: yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD),
       sensitiveValues: [],
       codingEnabled: false,
+      connectedCircle: false,
       repositories: [],
     },
   };

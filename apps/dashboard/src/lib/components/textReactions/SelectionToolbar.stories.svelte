@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import CircleWritableStoryFrame from "$lib/components/connect/CircleWritableStoryFrame.svelte";
   import SelectionToolbarStoryHarness from "./SelectionToolbarStoryHarness.svelte";
   import TextReactionStoryProviders from "./TextReactionStoryProviders.svelte";
   import { SHIP_REACTIONS } from "./textReactionStoryFixtures.ts";
@@ -148,5 +149,23 @@
 >
   <TextReactionStoryProviders>
     <SelectionToolbarStoryHarness selecting="onboarding checklist" />
+  </TextReactionStoryProviders>
+</Story>
+
+<Story
+  name="Read-only connected copy"
+  parameters={{
+    docs: {
+      description: {
+        story:
+          "On a disconnected copy of a connected circle the toolbar keeps Copy and drops React and Reply.",
+      },
+    },
+  }}
+>
+  <TextReactionStoryProviders>
+    <CircleWritableStoryFrame writable={false}>
+      <SelectionToolbarStoryHarness selecting="onboarding checklist" />
+    </CircleWritableStoryFrame>
   </TextReactionStoryProviders>
 </Story>

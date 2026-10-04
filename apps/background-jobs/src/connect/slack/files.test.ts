@@ -1,0 +1,201 @@
+import type { SlackFileInfo, SlackPrivateFile } from "@reintersect/effect/services";
+import { BunFileSystem } from "@effect/platform-bun";
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { SlackApiError, SlackRequestCause } from "@reintersect/effect/errors";
+import { Slack } from "@reintersect/effect/services";
+import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
+import { paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
+import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
+import {
+  Array,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Redacted,
+  Stream,
+  TestClock,
+  TestServices,
+} from "effect";
+import { stageFiles } from "#connect/slack/files";
+import { SLACK_CONNECT_FILE_MAX_BYTES, SLACK_CONNECT_FILE_TIMEOUT } from "#connect/slack/types";
+
+const CONNECTION_ID = "files-connection";
+const HOST_PEER_ID = "files-host";
+const HOST_TEAM_ID = "files-team";
+const FILE_URL = "https://files.slack.com/files-pri/T1-F1/download/plan.pdf";
+
+const fileInfo = (size: number): SlackFileInfo => ({
+  id: "F1",
+  name: "plan.pdf",
+  mimetype: "application/pdf",
+  size,
+  urlPrivateDownload: Option.some(FILE_URL),
+  isExternal: false,
+  mode: Option.none(),
+});
+
+const download = (body: SlackPrivateFile["body"]): SlackPrivateFile => ({
+  contentType: "application/pdf",
+  contentLength: Option.none(),
+  body,
+});
+
+const unavailableLine = {
+  node: paragraphNode([
+    textNode("File unavailable: "),
+    textNode("plan.pdf", [{ type: "link", attrs: { href: FILE_URL } }]),
+  ]),
+  fileUploadId: Option.none(),
+};
+
+const layerWith = (overrides: Parameters<typeof makeSlackStub>[0]) =>
+  Layer.mergeAll(
+    Layer.succeed(Slack, Slack.make(makeSlackStub(overrides))),
+    S3TestLayer,
+    BunFileSystem.layer,
+  ).pipe(Layer.provideMerge(createAllDbsLayer({ seed: true })));
+
+const stage = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.team.create({
+    data: {
+      id: HOST_TEAM_ID,
+      name: "Launch",
+      emoji: "🚀",
+      slug: HOST_TEAM_ID,
+      orgId: REINTERSECT_ORG_ID,
+    },
+  });
+  yield* db.teamConnection.create({
+    data: { id: CONNECTION_ID, status: "active", hostPeerId: HOST_PEER_ID },
+  });
+
+  const targetPeer = yield* db.teamConnectionPeer.create({
+    data: {
+      id: HOST_PEER_ID,
+      connectionId: CONNECTION_ID,
+      kind: "reintersect",
+      role: "host",
+      status: "active",
+      teamId: HOST_TEAM_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      displayName: "Reintersect",
+    },
+  });
+
+  return yield* stageFiles({
+    slack: {
+      channelId: "C123",
+      installation: {
+        id: "files-installation",
+        botUserId: "UBOT",
+        slackTeamName: "Acme",
+      },
+      token: Redacted.make("xoxb-test"),
+    },
+    fileIds: ["F1"],
+    targetPeer,
+    createdByMemberId: BRUNO_MEMBER_ID,
+  });
+});
+
+const stagePastTimeout = Effect.gen(function* () {
+  const fiber = yield* Effect.fork(stage);
+
+  yield* TestClock.adjust(SLACK_CONNECT_FILE_TIMEOUT).pipe(
+    Effect.zipRight(TestServices.provideLive(Effect.sleep("20 millis"))),
+    Effect.zipRight(Fiber.poll(fiber)),
+    Effect.repeat({ until: (polled) => Option.isSome(polled), times: 250 }),
+  );
+
+  return yield* Fiber.join(fiber);
+});
+
+const uploads = Effect.flatMap(PrismaService, (db) =>
+  db.fileUpload.findMany({
+    where: { fileName: "plan.pdf" },
+    select: { status: true, fileSize: true },
+  }),
+);
+
+describe("stageFiles", () => {
+  it.effect("copies a Slack file into the circle's workspace", () =>
+    Effect.gen(function* () {
+      const staged = yield* stage;
+      const rows = yield* uploads;
+
+      expect(Array.map(staged, ({ fileUploadId }) => Option.isSome(fileUploadId))).toEqual([true]);
+      expect(Array.map(staged, ({ node }) => node)).toMatchObject([
+        { type: "file", attrs: { title: "plan.pdf", size: 4 } },
+      ]);
+      expect(rows).toEqual([{ status: "Pending", fileSize: 4 }]);
+    }).pipe(
+      Effect.provide(
+        layerWith({
+          fileInfo: () => Effect.succeed(fileInfo(4)),
+          downloadPrivateFile: () =>
+            Effect.succeed(download(Stream.make(new Uint8Array([1, 2, 3, 4])))),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("links a file over the size cap instead of failing the message", () =>
+    Effect.gen(function* () {
+      const staged = yield* stage;
+      const rows = yield* uploads;
+
+      expect(staged).toEqual([unavailableLine]);
+      expect(rows).toEqual([]);
+    }).pipe(
+      Effect.provide(
+        layerWith({ fileInfo: () => Effect.succeed(fileInfo(SLACK_CONNECT_FILE_MAX_BYTES + 1)) }),
+      ),
+    ),
+  );
+
+  it.effect("links a file whose transfer times out instead of failing the message", () =>
+    Effect.gen(function* () {
+      const staged = yield* stagePastTimeout;
+      const rows = yield* uploads;
+
+      expect(staged).toEqual([unavailableLine]);
+      expect(rows).toEqual([]);
+    }).pipe(
+      Effect.provide(
+        layerWith({
+          fileInfo: () => Effect.succeed(fileInfo(4)),
+          downloadPrivateFile: () => Effect.succeed(download(Stream.never)),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("links a file whose download breaks off instead of failing the message", () =>
+    Effect.gen(function* () {
+      const staged = yield* stage;
+
+      expect(staged).toEqual([unavailableLine]);
+    }).pipe(
+      Effect.provide(
+        layerWith({
+          fileInfo: () => Effect.succeed(fileInfo(4)),
+          downloadPrivateFile: () =>
+            Effect.succeed(
+              download(
+                Stream.fail(
+                  new SlackApiError({
+                    operation: "fileDownload",
+                    cause: new SlackRequestCause({ message: "The Slack file stream failed." }),
+                  }),
+                ),
+              ),
+            ),
+        }),
+      ),
+    ),
+  );
+});

@@ -1,5 +1,9 @@
 <script module lang="ts">
-  import type { VideoPlayback } from "@reintersect/tiptap-svelte";
+  import type {
+    VideoAssetData,
+    VideoPlayback,
+    VideoPlaybackStatus,
+  } from "@reintersect/tiptap-svelte";
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -18,27 +22,21 @@
   const BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
   const DURATION_MS = 65_000;
 
-  const assetRow = (fileUploadId: string, status: string) => ({
-    fileUploadId,
+  const assetData = (status: VideoPlaybackStatus): VideoAssetData => ({
     status,
-    playbackId: status === "Ready" ? MUX_DEMO_PLAYBACK_ID : null,
-    durationMs: status === "Ready" ? DURATION_MS : null,
+    playbackId: status === "ready" ? MUX_DEMO_PLAYBACK_ID : null,
+    durationMs: status === "ready" ? DURATION_MS : null,
     aspectRatio: "16:9",
     transcriptStatus: "Pending",
-    fileUpload: {
-      fileName: "Checkout walkthrough.mp4",
-      blurhash: BLURHASH,
-      width: 1920,
-      height: 1080,
-      transformStatus: "Pending",
-      transformRevision: 0,
-    },
+    posterUrl: null,
+    blurhash: BLURHASH,
   });
 
-  const ASSET_ROWS: Record<string, ReturnType<typeof assetRow>> = {
-    "upload-preparing": assetRow("upload-preparing", "Preparing"),
-    "upload-ready": assetRow("upload-ready", "Ready"),
-    "upload-errored": assetRow("upload-errored", "Errored"),
+  const ASSET_DATA: Record<string, VideoAssetData> = {
+    "upload-pending": { ...assetData("preparing"), blurhash: null },
+    "upload-preparing": assetData("preparing"),
+    "upload-ready": assetData("ready"),
+    "upload-errored": assetData("errored"),
   };
 
   const READY_PLAYBACK: VideoPlayback = {
@@ -70,44 +68,16 @@
 </script>
 
 <script lang="ts">
-  import { setVideoAdapter } from "@reintersect/tiptap-svelte";
-  import { setContext } from "svelte";
-  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
-  import { STORY_COMPLETE, STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
-
-  const fileUploadIdOf = (args: unknown) =>
-    typeof args === "object" && args !== null && "fileUploadId" in args
-      ? String(args.fileUploadId)
-      : undefined;
-
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "storybook",
-    context: STORY_ZERO_SESSION,
-    current: {},
-    destroyView: () => undefined,
-    materialize: (_query: unknown, _refetch: () => void, _options: unknown, args: unknown) => {
-      const fileUploadId = fileUploadIdOf(args);
-
-      return {
-        current: fileUploadId === undefined ? undefined : ASSET_ROWS[fileUploadId],
-        details: STORY_COMPLETE,
-        destroy: () => undefined,
-        updateTTL: () => undefined,
-      };
-    },
-  });
+  import { refreshableQuery, settledQuery, setVideoAdapter } from "@reintersect/tiptap-svelte";
 
   setVideoAdapter({
-    playbackQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-attachment-video-playback", fileUploadId],
-      queryFn: () =>
-        Promise.resolve(fileUploadId === "upload-ready" ? READY_PLAYBACK : PREPARING_PLAYBACK),
-    }),
-    transcriptQueryOptions: (fileUploadId) => ({
-      queryKey: ["story-attachment-video-transcript", fileUploadId],
-      queryFn: () => Promise.resolve({ transcriptStatus: "None" as const, cues: [] }),
-    }),
-    imageResolver: (image) => image ?? undefined,
+    useAsset: (args) => settledQuery(ASSET_DATA[args().fileUploadId]),
+    usePlayback: (args) =>
+      refreshableQuery(
+        settledQuery(args().fileUploadId === "upload-ready" ? READY_PLAYBACK : PREPARING_PLAYBACK),
+        () => undefined,
+      ),
+    posterSources: () => [],
     openMoment: () => Promise.resolve("unavailable" as const),
     onOutcome: () => undefined,
   });

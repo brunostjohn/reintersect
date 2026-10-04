@@ -1,4 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { ConnectCircleReadOnlyError } from "@reintersect/effect/errors";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import {
@@ -6,6 +7,7 @@ import {
   hasTeamAccessBySession,
   inAccessiblePostBySession,
   inAccessibleTeamBySession,
+  isDisconnectedPeerTeam,
   isMemberFull,
   type SessionCtx,
   type TeamAccess,
@@ -57,6 +59,20 @@ export const findLockedAccessibleTeamBySlug = Effect.fn(
   yield* lockTeamRow(candidate.id);
 
   return yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
+});
+
+export const assertCircleWritable = Effect.fn("locking.assertCircleWritable.client")(function* (
+  teamId: string,
+) {
+  const tx = yield* TransactionService;
+
+  const readOnlyPeer = yield* tx.run(
+    isDisconnectedPeerTeam(teamId)(builder.teamConnectionPeer).one(),
+  );
+
+  if (readOnlyPeer !== undefined) {
+    return yield* new ConnectCircleReadOnlyError();
+  }
 });
 
 interface FindLockedAccessiblePostOptions {

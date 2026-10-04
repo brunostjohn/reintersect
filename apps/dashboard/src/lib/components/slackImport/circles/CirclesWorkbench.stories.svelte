@@ -9,10 +9,27 @@
     STORY_GROUPS,
     STORY_PEOPLE_CHANNELS,
     STORY_PROBED_CHANNELS,
+    STORY_SHARED_CHANNELS,
+    STORY_SHARED_GROUPS,
     STORY_WINDOW_DAYS,
   } from "./circlesStoryFixtures";
 
   const ENGINEERING = { kind: "circle", key: "cgroupengineering00000001" } as const;
+
+  const CUSTOMERS = { kind: "circle", key: "cgroupcustomers000000001" } as const;
+
+  const ACME_LAUNCH = { kind: "circle", key: "cgroupacmelaunch00000001" } as const;
+
+  const SHARED_SOURCE = {
+    groups: STORY_SHARED_GROUPS,
+    channels: STORY_SHARED_CHANNELS,
+    windowDays: STORY_WINDOW_DAYS,
+  };
+
+  const foldAcmeLaunch = (draft: CirclesDraft) => {
+    draft.moveChannels(["cchsales00000000000000001"], ACME_LAUNCH.key);
+    draft.foldChannel("cchextacme000000000000001", ACME_LAUNCH.key);
+  };
 
   const PLATFORM = { kind: "circle", key: STORY_LARGE_WORKSPACE.groups[1]?.id ?? "" } as const;
 
@@ -249,4 +266,34 @@
 <Story
   name="Read only"
   args={{ source: FOLDED_SOURCE, editable: false, initial: { view: ENGINEERING } }}
+/>
+
+<Story
+  name="Shared channel in its own circle"
+  args={{ source: SHARED_SOURCE, initial: { view: ACME_LAUNCH } }}
+/>
+
+<Story
+  name="Shared channel sharing a circle"
+  args={{ source: SHARED_SOURCE, initial: { view: CUSTOMERS } }}
+/>
+
+<Story
+  name="Shared channel folded"
+  args={{
+    source: SHARED_SOURCE,
+    initial: { view: { kind: "conversations" } },
+    prepare: foldAcmeLaunch,
+  }}
+/>
+
+<Story
+  name="Shared channel left in Slack"
+  args={{ source: SHARED_SOURCE, initial: { view: { kind: "slack" } } }}
+/>
+
+<Story
+  name="Shared channel note at phone width"
+  args={{ source: SHARED_SOURCE, initial: { view: CUSTOMERS, detailOpen: true } }}
+  globals={PHONE}
 />

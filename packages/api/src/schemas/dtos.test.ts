@@ -66,6 +66,30 @@ describe("Reintersect DTO schemas", () => {
     ).toThrow();
   });
 
+  it("decodes external authors with the workspace they wrote from", () => {
+    const externalAuthor = {
+      id: "actor-id",
+      kind: "external",
+      displayName: "Aaron Boodman",
+      avatarUrl: "https://avatars.slack-edge.com/aaron.png",
+      appStream: null,
+      workspaceName: "Rocicorp",
+    };
+
+    expect(Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)(externalAuthor)).toEqual(
+      externalAuthor,
+    );
+    expect(Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)(memberAuthor)).toEqual(
+      memberAuthor,
+    );
+    expect(() =>
+      Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)({
+        ...externalAuthor,
+        workspaceName: " ",
+      }),
+    ).toThrow();
+  });
+
   it("drops additive top-level response fields", () => {
     expect(
       Schema.decodeUnknownSync(ReintersectIdentitySchema)({

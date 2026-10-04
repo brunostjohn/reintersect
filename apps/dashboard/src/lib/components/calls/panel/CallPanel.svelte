@@ -52,7 +52,7 @@
   const contextArgs = $derived<CallContextTabArgs>({
     memberIds: presentMemberIds,
     echoes: room.echoes,
-    nudge: (memberId) => room.nudge(memberId),
+    nudge: room.nudge,
     agenda: room.agenda,
     doIts: room.doIts,
   });

@@ -6,9 +6,20 @@ import { describe, expect, it, vi } from "vitest";
 import { paragraphOutputSpec } from "./jumboParagraph";
 import { renderStaticHTML } from "./staticRenderCache";
 
-vi.mock("@reintersect/ui", () => ({
-  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-}));
+const uiStubs = vi.hoisted(() => {
+  const create = () => ({
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+  });
+  const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
+
+  return () => (cache.stubs ??= Promise.resolve(create()));
+});
+
+vi.mock("@reintersect/ui/utils", async (importOriginal) => {
+  const { cn } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
 vi.mock("@reintersect/ui/video-player", () => ({
   findActiveCue: vi.fn(),
   loadMediaElements: vi.fn(async () => undefined),
@@ -32,7 +43,6 @@ const render = (content: JSONContent[], memoKey: string) =>
     content: paragraphDoc(content),
     type: "comments",
     config: {},
-    contexts: new Map(),
     memoKey,
   });
 

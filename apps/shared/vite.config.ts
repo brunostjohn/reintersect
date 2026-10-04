@@ -7,6 +7,7 @@ const isCI = !!process.env.GITHUB_ACTIONS;
 export default defineConfig({
   define: {
     "import.meta.env.APP_DEPLOYMENT_ENV": JSON.stringify(process.env.APP_DEPLOYMENT_ENV ?? ""),
+    "import.meta.env.STACK_DASHBOARD_URL": JSON.stringify(process.env.STACK_DASHBOARD_URL ?? ""),
   },
   server: {
     proxy: {
@@ -36,6 +37,6 @@ export default defineConfig({
     exclude: ["@reintersect/copy", "@reintersect/ui"],
   },
   ssr: {
-    noExternal: ["@lucide/svelte", /^@reintersect\//],
+    noExternal: ["@lucide/svelte", /^@reintersect\//, /^@tiptap\//],
   },
 });

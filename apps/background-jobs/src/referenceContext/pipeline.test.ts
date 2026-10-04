@@ -1,11 +1,12 @@
 import type { ReferenceContextOutput } from "#referenceContext/contextualisePrompt";
+import type { ReferenceContextGenerationInput } from "#referenceContext/generate";
 import type { ReferenceContextDecisionInput } from "#referenceContext/pipeline";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { ExternalReferenceDetails } from "@reintersect/effect/schema";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Ref, Schema } from "effect";
 import {
   ReferenceContextGeneration,
   ReferenceContextGenerationError,
@@ -42,6 +43,7 @@ const WEB_INPUT: ReferenceContextDecisionInput = {
     authorUserId: "user_1",
     circleName: "Platform",
     commentId: null,
+    connected: false,
     hostKey: "post",
     organizationId: "org_1",
     postId: "post_1",
@@ -51,6 +53,7 @@ const WEB_INPUT: ReferenceContextDecisionInput = {
     decisions: [],
     memories: [{ id: "memory_1", key: "m1", recordedOn: "2026-09-12", text: "Deploys drain." }],
   },
+  nodeTitle: null,
   prior: null,
   prose: PROSE,
   record: {
@@ -250,5 +253,52 @@ describe("decideReferenceContext", () => {
 
       expect(outcome).toMatchObject({ status: "failed", reason: "generation" });
     }).pipe(Effect.provide(stubGeneration(Effect.fail(new ReferenceContextGenerationError())))),
+  );
+
+  it.effect("asks nothing about a connected circle's pull request with no circle memory", () =>
+    Effect.gen(function* () {
+      const outcome = yield* decideReferenceContext({
+        ...PULL_REQUEST_INPUT,
+        host: { ...PULL_REQUEST_INPUT.host, connected: true },
+        memory: { decisions: [], memories: [] },
+        nodeTitle: "Cap the memory window",
+      });
+
+      expect(outcome).toMatchObject({
+        status: "skipped",
+        reason: "no_content",
+        decidedBy: "gate",
+      });
+    }).pipe(Effect.provide(failingGeneration)),
+  );
+
+  it.effect("prompts a connected circle's pull request with its title and circle memory only", () =>
+    Effect.gen(function* () {
+      const prompts = yield* Ref.make<ReadonlyArray<ReferenceContextGenerationInput>>([]);
+      const recording = Layer.succeed(
+        ReferenceContextGeneration,
+        ReferenceContextGeneration.make({
+          generate: (input) =>
+            Ref.update(prompts, (seen) => [...seen, input]).pipe(
+              Effect.as({ costUsd: 0.0004, model: "openai/gpt-5.6-luna", output: written({}) }),
+            ),
+        }),
+      );
+
+      const outcome = yield* decideReferenceContext({
+        ...PULL_REQUEST_INPUT,
+        host: { ...PULL_REQUEST_INPUT.host, connected: true },
+        nodeTitle: "Cap the memory window",
+      }).pipe(Effect.provide(recording));
+      const [prompt] = yield* Ref.get(prompts);
+
+      expect(outcome).toMatchObject({ status: "ready", kind: "pull_request" });
+      expect(prompt?.prompt).toMatchObject({
+        facts: [],
+        text: null,
+        title: "Cap the memory window",
+        memories: PULL_REQUEST_INPUT.memory.memories,
+      });
+    }),
   );
 });

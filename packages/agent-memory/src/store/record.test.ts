@@ -136,7 +136,7 @@ const withGraph = (memory: MemoryWrite): MemoryWrite => ({
   relations: GRAPH_RELATIONS,
 });
 
-const CURRENT_SCOPE_CONTENT_INDEX = `CREATE UNIQUE INDEX "AgentMemory_current_scope_content_key"
+const CURRENT_SCOPE_CONTENT_INDEX = `CREATE UNIQUE INDEX IF NOT EXISTS "AgentMemory_current_scope_content_key"
   ON "AgentMemory"("organizationId", "scopeKey", "contentHash")
   WHERE "supersededAt" IS NULL AND "forgottenAt" IS NULL`;
 

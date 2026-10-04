@@ -12,6 +12,7 @@
   import { provideCallSeams } from "$lib/components/calls/block";
   import { revealCallsBlock } from "$lib/components/calls/block/revealCallsBlock";
   import { endCall, retryCallProcessing } from "$lib/components/calls/callActions";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
@@ -29,6 +30,7 @@
 
   const thisPostQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
+  const circleConnection = useCircleConnection(() => thisPostQuery.current?.teamId);
   const permalink = usePermalinkHash(() => "reply");
   usePostPrefetch(() => ({
     active: true,
@@ -91,11 +93,12 @@
     if (thisPostQuery.current?.title) {
       try {
         const title = contentToPlainText(thisPostQuery.current?.title as JSONContent, "title");
+        const counterpart = circleConnection.identity?.counterpart;
 
         titleStore.title = m.circles_conversation_page_title({
           title,
-          emoji: `${thisPostQuery.current?.team?.emoji}`,
-          name: `${thisPostQuery.current?.team?.name}`,
+          emoji: counterpart ? "" : `${thisPostQuery.current?.team?.emoji}`,
+          name: counterpart?.displayName ?? `${thisPostQuery.current?.team?.name}`,
         });
       } catch {
         // Title generation is best-effort; leave the existing title unchanged on malformed content.

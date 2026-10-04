@@ -1,0 +1,290 @@
+import {
+  BRUNO_MEMBER_ID,
+  PrismaClientService,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { buildSortPath, deterministicUlid } from "@reintersect/database/ulid";
+import { LivePrismaLayer } from "@reintersect/effect/services";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
+import { Array, Effect, Layer } from "effect";
+import {
+  CONNECT_CIRCLE_NAME,
+  CONNECT_CIRCLE_SLUG,
+  CONNECT_CONNECTION_ID,
+  CONNECT_CONVERSATION_COUNT,
+  CONNECT_ENDED_CIRCLE_NAME,
+  CONNECT_ENDED_CIRCLE_SLUG,
+  CONNECT_ENDED_CONNECTION_ID,
+  CONNECT_ENDED_HOST_PEER_ID,
+  CONNECT_ENDED_POST_ID,
+  CONNECT_ENDED_POST_TITLE,
+  CONNECT_ENDED_TEAM_ID,
+  CONNECT_HOST_PEER_ID,
+  CONNECT_INTERNAL_REPLY_ID,
+  CONNECT_INTERNAL_REPLY_TEXT,
+  CONNECT_LINK_NONCE,
+  CONNECT_REPLY_COUNT,
+  CONNECT_TEAM_ID,
+  CONNECT_THREAD_BODY,
+  CONNECT_THREAD_ID,
+  CONNECT_THREAD_TITLE,
+  connectConversationId,
+  connectConversationTitle,
+  connectReplyId,
+  connectReplyText,
+} from "$e2e/fixtures/connectData";
+
+const SEEDED_AT_MS = Date.UTC(2026, 8, 1, 9, 0);
+
+const HOUR_MS = 3_600_000;
+
+const MINUTE_MS = 60_000;
+
+const THREAD_REPLIES_FROM_MS = SEEDED_AT_MS + 100 * HOUR_MS;
+
+const INTERNAL_REPLY_OFFSET_MS = 30_000;
+
+const ENDED_AT = new Date(SEEDED_AT_MS + 200 * HOUR_MS);
+
+const SEEDED_CONNECTION_IDS = [CONNECT_CONNECTION_ID, CONNECT_ENDED_CONNECTION_ID];
+
+const SEEDED_TEAM_IDS = [CONNECT_TEAM_ID, CONNECT_ENDED_TEAM_ID];
+
+interface SeedReply {
+  readonly id: string;
+  readonly text: string;
+  readonly createdAtMs: number;
+  readonly internal: boolean;
+}
+
+interface SeedPost {
+  readonly id: string;
+  readonly teamId: string;
+  readonly title: string;
+  readonly body: string;
+  readonly createdAtMs: number;
+  readonly replyCount?: number;
+}
+
+interface SeedCircle {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+}
+
+interface SeedConnection {
+  readonly id: string;
+  readonly hostPeerId: string;
+  readonly teamId: string;
+  readonly revokedAt: Date | null;
+}
+
+const postRow = ({ id, teamId, title, body, createdAtMs, replyCount = 0 }: SeedPost) => ({
+  id,
+  teamId,
+  authorId: BRUNO_MEMBER_ID,
+  title: textDocument(title),
+  content: textDocument(body),
+  createdAt: new Date(createdAtMs),
+  updatedAt: new Date(createdAtMs),
+  commentCount: replyCount,
+  eventCount: replyCount,
+});
+
+const sharedReply = (index: number): SeedReply => ({
+  id: connectReplyId(index),
+  text: connectReplyText(index),
+  createdAtMs: THREAD_REPLIES_FROM_MS + index * MINUTE_MS,
+  internal: false,
+});
+
+const THREAD_REPLIES: ReadonlyArray<SeedReply> = [
+  ...Array.makeBy(CONNECT_REPLY_COUNT, (index) => sharedReply(index + 1)),
+  {
+    id: CONNECT_INTERNAL_REPLY_ID,
+    text: CONNECT_INTERNAL_REPLY_TEXT,
+    createdAtMs:
+      THREAD_REPLIES_FROM_MS + (CONNECT_REPLY_COUNT / 2) * MINUTE_MS + INTERNAL_REPLY_OFFSET_MS,
+    internal: true,
+  },
+];
+
+const SEEDED_POSTS: ReadonlyArray<SeedPost> = [
+  ...Array.makeBy(CONNECT_CONVERSATION_COUNT, (index) => ({
+    id: connectConversationId(index + 1),
+    teamId: CONNECT_TEAM_ID,
+    title: connectConversationTitle(index + 1),
+    body: `Notes for checkpoint ${index + 1}: the rollout stays on schedule.`,
+    createdAtMs: SEEDED_AT_MS + (index + 1) * HOUR_MS,
+  })),
+  {
+    id: CONNECT_THREAD_ID,
+    teamId: CONNECT_TEAM_ID,
+    title: CONNECT_THREAD_TITLE,
+    body: CONNECT_THREAD_BODY,
+    createdAtMs: SEEDED_AT_MS,
+    replyCount: THREAD_REPLIES.length,
+  },
+  {
+    id: CONNECT_ENDED_POST_ID,
+    teamId: CONNECT_ENDED_TEAM_ID,
+    title: CONNECT_ENDED_POST_TITLE,
+    body: "The beta closed with every item shipped.",
+    createdAtMs: SEEDED_AT_MS,
+  },
+];
+
+const replyEventId = ({ id, createdAtMs }: SeedReply) => deterministicUlid(createdAtMs, id);
+
+const clearConnect = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const connectionId = { in: SEEDED_CONNECTION_IDS };
+
+  yield* db.connectDelivery.deleteMany({ where: { connectionId } });
+  yield* db.connectObject.deleteMany({ where: { connectionId } });
+  yield* db.teamConnectionPeer.deleteMany({ where: { connectionId } });
+  yield* db.teamConnection.deleteMany({ where: { id: connectionId } });
+  yield* db.team.deleteMany({ where: { id: { in: SEEDED_TEAM_IDS } } });
+});
+
+const createCircle = Effect.fn("e2e.shared.seedConnect.circle")(function* ({
+  id,
+  name,
+  slug,
+}: SeedCircle) {
+  const db = yield* PrismaService;
+
+  yield* db.team.create({
+    data: {
+      id,
+      orgId: REINTERSECT_ORG_ID,
+      name,
+      slug,
+      emoji: "🌅",
+      description: "Launch planning with the Lumen team.",
+      external: true,
+      visibility: "private",
+      createdAt: new Date(SEEDED_AT_MS),
+      teamMembers: {
+        create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],
+      },
+    },
+  });
+});
+
+const createConversations = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.createMany({ data: Array.map(SEEDED_POSTS, postRow) });
+  yield* db.teamMessageBoardPostComment.createMany({
+    data: Array.map(THREAD_REPLIES, ({ id, text, createdAtMs, internal }) => ({
+      id,
+      postId: CONNECT_THREAD_ID,
+      authorId: BRUNO_MEMBER_ID,
+      content: textDocument(text),
+      internal,
+      createdAt: new Date(createdAtMs),
+      updatedAt: new Date(createdAtMs),
+    })),
+  });
+  yield* db.teamMessageBoardPostEvent.createMany({
+    data: Array.map(THREAD_REPLIES, (reply) => ({
+      id: replyEventId(reply),
+      rootPostId: CONNECT_THREAD_ID,
+      parentId: null,
+      replyId: reply.id,
+      sortPath: buildSortPath(null, replyEventId(reply)),
+    })),
+  });
+});
+
+const createConnection = Effect.fn("e2e.shared.seedConnect.connection")(function* ({
+  id,
+  hostPeerId,
+  teamId,
+  revokedAt,
+}: SeedConnection) {
+  const db = yield* PrismaService;
+
+  const connectedAt = new Date(SEEDED_AT_MS);
+
+  yield* db.teamConnection.create({
+    data: {
+      id,
+      status: revokedAt === null ? "active" : "revoked",
+      revokedAt,
+      hostPeerId,
+      createdByMemberId: BRUNO_MEMBER_ID,
+      createdAt: connectedAt,
+      secret: { create: { linkNonce: CONNECT_LINK_NONCE, rotatedAt: connectedAt } },
+      peers: {
+        create: [
+          {
+            id: hostPeerId,
+            kind: "reintersect",
+            role: "host",
+            status: "active",
+            teamId,
+            organizationId: REINTERSECT_ORG_ID,
+            displayName: "Reintersect",
+            joinedAt: connectedAt,
+            createdAt: connectedAt,
+          },
+          {
+            id: `${id}-slack`,
+            kind: "slack",
+            role: "peer",
+            status: revokedAt === null ? "active" : "revoked",
+            slackChannelId: `C${id.replaceAll("-", "").toUpperCase()}`,
+            slackChannelName: "lumen-launch",
+            displayName: "Lumen",
+            joinedAt: connectedAt,
+            disconnectedAt: revokedAt,
+            createdAt: connectedAt,
+          },
+        ],
+      },
+    },
+  });
+});
+
+const disconnect = Effect.flatMap(PrismaClientService, (client) =>
+  Effect.promise(() => client.$disconnect()),
+);
+
+const SeedLayer = PrismaService.Default.pipe(Layer.provideMerge(LivePrismaLayer));
+
+export const seedSharedConnect = () =>
+  Effect.runPromise(
+    Effect.all(
+      [
+        clearConnect,
+        createCircle({ id: CONNECT_TEAM_ID, name: CONNECT_CIRCLE_NAME, slug: CONNECT_CIRCLE_SLUG }),
+        createCircle({
+          id: CONNECT_ENDED_TEAM_ID,
+          name: CONNECT_ENDED_CIRCLE_NAME,
+          slug: CONNECT_ENDED_CIRCLE_SLUG,
+        }),
+        createConversations,
+        createConnection({
+          id: CONNECT_CONNECTION_ID,
+          hostPeerId: CONNECT_HOST_PEER_ID,
+          teamId: CONNECT_TEAM_ID,
+          revokedAt: null,
+        }),
+        createConnection({
+          id: CONNECT_ENDED_CONNECTION_ID,
+          hostPeerId: CONNECT_ENDED_HOST_PEER_ID,
+          teamId: CONNECT_ENDED_TEAM_ID,
+          revokedAt: ENDED_AT,
+        }),
+      ],
+      { discard: true },
+    ).pipe(
+      Effect.ensuring(disconnect),
+      Effect.withSpan("e2e.shared.seedConnect"),
+      Effect.provide(SeedLayer),
+    ),
+  );

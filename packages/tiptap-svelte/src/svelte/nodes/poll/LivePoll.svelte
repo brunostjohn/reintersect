@@ -1,40 +1,55 @@
 <script lang="ts">
-  import type { PollEditorProps, PollSnapshot } from "./types";
+  import type { PollDataAdapter, PollEditorProps, PollSnapshot } from "./types";
   import Lock from "@lucide/svelte/icons/lock";
   import { m } from "@reintersect/copy/messages";
-  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { type PollAttrs, pollDefinitionEqual } from "@reintersect/tiptap/isomorphic";
-  import { Button, cn, DateTimePicker } from "@reintersect/ui";
-  import { mutators, queries } from "@reintersect/zero";
-  import { createUseZeroMutation, useZero, useZeroQuery } from "@reintersect/zero-svelte";
-  import { useIsMutating } from "@tanstack/svelte-query";
-  import { Schema } from "effect";
-  import { toast } from "svelte-sonner";
-  import { useOptionalMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
+  import Button from "@reintersect/ui/components/Button";
+  import DateTimePicker from "@reintersect/ui/components/DateTimePicker";
+  import { cn } from "@reintersect/ui/utils";
+  import { untrack } from "svelte";
+  import { useContentMutations } from "#svelte/adapters/contentMutations.ts";
+  import { usePollActionsAdapter } from "./dataAdapter";
   import PollCard from "./PollCard.svelte";
   import PollEditor from "./PollEditor.svelte";
   import { POLL_FOOTER_BUTTON_CLASS } from "./visual";
 
   interface Props {
+    data: PollDataAdapter;
     attrs: PollAttrs;
     editor?: Omit<PollEditorProps, "attrs">;
     fallback?: PollSnapshot;
     onSnapshot?: (snapshot: PollSnapshot) => void;
   }
 
-  const { attrs, editor, fallback, onSnapshot }: Props = $props();
+  const { data, attrs, editor, fallback, onSnapshot }: Props = $props();
 
-  const z = useZero();
-  const resolveImage = useOptionalMentionAdapter()?.imageResolver;
-  const pollQuery = useZeroQuery(() => queries.polls.byId({ pollId: attrs.id }));
+  const adapter = untrack(() => data);
+  const mutations = useContentMutations();
+  const pollQuery = adapter.usePoll(() => ({ pollId: attrs.id }));
   const poll = $derived(pollQuery.current);
   let now = $state(Date.now());
   let deadline = $state<number | null | undefined>();
   let failure = $state(false);
+  const actions = usePollActionsAdapter()?.usePollActions(() => attrs.id, {
+    onResponseStart: () => {
+      failure = false;
+    },
+    onResponseFailure: () => {
+      failure = true;
+    },
+    onDeadlineSaved: () => {
+      deadline = undefined;
+    },
+  });
+  const memberId = $derived(adapter.selfMemberId);
+  const writable = $derived(actions !== undefined && mutations.enabled);
   const expired = $derived(
     poll?.closesAt !== null && poll?.closesAt !== undefined && poll.closesAt <= now,
   );
-  const isAuthor = $derived(poll?.createdByMemberId === z.context?.memberId);
+  const isAuthor = $derived(
+    poll !== undefined && memberId !== undefined && poll.createdByMemberId === memberId,
+  );
+  const managing = $derived(isAuthor && writable);
   const snapshot = $derived<PollSnapshot>(
     poll
       ? {
@@ -49,72 +64,28 @@
           votes: poll.votes.map((vote) => ({
             memberId: vote.memberId,
             optionId: vote.optionId,
-            name: userDisplayName(vote.member?.user, m.editor_poll_unnamed_member()),
-            imageUrl: resolveImage?.(vote.member?.user?.image),
+            name: vote.name ?? m.editor_poll_unnamed_member(),
+            imageUrl: vote.imageUrl,
           })),
           closed: poll.closedAt !== null || expired,
         }
       : (fallback ?? { attrs, votes: [], closed: false }),
   );
 
-  const useMutation = createUseZeroMutation(() => toast.error(m.editor_poll_failed()));
-  const response = useMutation(() => ({
-    mutator: mutators.poll.setResponse,
-    settlement: "authoritative",
-    onMutate: () => {
-      failure = false;
-    },
-    onError: () => {
-      failure = true;
-    },
-  }));
-  const close = useMutation(() => ({ mutator: mutators.poll.close, settlement: "authoritative" }));
-  const reopen = useMutation(() => ({
-    mutator: mutators.poll.reopen,
-    settlement: "authoritative",
-  }));
-  const setDeadline = useMutation(() => ({
-    mutator: mutators.poll.setDeadline,
-    settlement: "authoritative",
-    onSuccess: () => {
-      deadline = undefined;
-    },
-  }));
-  const pendingMutations = useIsMutating({
-    status: "pending",
-    predicate: (candidate) => {
-      const invocation = candidate.state.variables;
-      return (
-        Schema.is(
-          Schema.Struct({
-            mutatorName: Schema.String,
-            args: Schema.Struct({ pollId: Schema.String }),
-          }),
-        )(invocation) &&
-        invocation.args.pollId === attrs.id &&
-        [
-          mutators.poll.setResponse,
-          mutators.poll.setDeadline,
-          mutators.poll.close,
-          mutators.poll.reopen,
-        ].some((mutator) => mutator.mutatorName === invocation.mutatorName)
-      );
-    },
-  });
-  const pending = $derived(pendingMutations.current > 0);
+  const pending = $derived(actions?.pending ?? false);
   const nextDeadline = $derived(
     deadline === undefined ? (poll?.closesAt ?? attrs.closesAt) : deadline,
   );
   const invalidDeadline = $derived(nextDeadline !== null && nextDeadline <= now);
   const error = $derived.by(() => {
     if (failure) return m.editor_poll_failed();
-    if (pollQuery.error) return m.editor_poll_load_failed();
-    if (pollQuery.notFound) return m.editor_poll_unavailable();
+    if (pollQuery.status === "error") return m.editor_poll_load_failed();
+    if (pollQuery.status === "notFound") return m.editor_poll_unavailable();
     return undefined;
   });
 
   $effect(() => {
-    if (poll) onSnapshot?.({ ...snapshot, memberId: z.context?.memberId, isAuthor, pending });
+    if (poll) onSnapshot?.({ ...snapshot, memberId, isAuthor: managing, pending });
   });
 
   $effect(() => {
@@ -157,8 +128,8 @@
     class="grid gap-1.5"
     onsubmit={(event) => {
       event.preventDefault();
-      if (snapshot.closed) void reopen.mutate({ pollId: attrs.id, closesAt: nextDeadline });
-      else void setDeadline.mutate({ pollId: attrs.id, closesAt: nextDeadline });
+      if (snapshot.closed) actions?.reopen(nextDeadline);
+      else actions?.setDeadline(nextDeadline);
     }}
   >
     <label for={`${attrs.id}-live-deadline`} class="text-xs font-medium text-foreground/85"
@@ -213,7 +184,7 @@
           size="sm"
           class="mr-auto h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
           disabled={pending}
-          onclick={() => void close.mutate({ pollId: attrs.id })}
+          onclick={() => actions?.close()}
         >
           {m.editor_poll_close()}
         </Button>
@@ -256,14 +227,14 @@
   {:else}
     <PollCard
       {snapshot}
-      memberId={z.context?.memberId}
-      interactive={!!poll}
+      {memberId}
+      interactive={!!poll && writable}
       loading={!(poll || fallback)}
       {pending}
       {error}
-      settings={isAuthor ? settings : undefined}
+      settings={managing ? settings : undefined}
       notice={editor && poll && poll.firstVotedAt !== null ? locked : undefined}
-      onSelect={(optionIds) => void response.mutate({ pollId: attrs.id, optionIds })}
+      onSelect={(optionIds) => actions?.respond(optionIds)}
     />
   {/if}
 </div>

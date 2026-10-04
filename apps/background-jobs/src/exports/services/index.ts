@@ -27,6 +27,18 @@ export {
 } from "#calls/relationship/snapshot";
 export { CallScheduling } from "#calls/scheduling";
 export { CallSideEffectsLive } from "#calls/sideEffects";
+export {
+  ORIGIN_ACTOR_SELECT,
+  type OriginActor,
+  type ResolveExternalActorOptions,
+  resolveExternalActor,
+} from "#connect/actors";
+export {
+  type RetireOpenCallCardsOptions,
+  type RetireOriginCallCardsOptions,
+  retireOpenCallCards,
+  retireOriginCallCards,
+} from "#connect/calls/retireCards";
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";

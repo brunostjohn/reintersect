@@ -96,6 +96,25 @@ const REQUEST_CONTENT = documentNode([
   { type: "image", attrs: { id: "asset_1" } },
 ]);
 
+const disconnectAllHandsCopy = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      peers: {
+        create: {
+          kind: "reintersect",
+          role: "peer",
+          status: "disconnected",
+          teamId: ALL_HANDS_TEAM_ID,
+          displayName: "Acme",
+        },
+      },
+    },
+  });
+});
+
 const seedThread = Effect.gen(function* () {
   const db = yield* PrismaService;
 
@@ -392,6 +411,36 @@ describe("startCircleChat", () => {
           where: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
           data: { disabled: true },
         });
+
+        const result = yield* startChat(options).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentWriteAccessLostError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              memberId: FABIA_MEMBER_ID,
+            }),
+          ),
+        );
+        expect(
+          yield* db.memberAgentConversation.count({
+            where: { id: options.turn.chatConversationId },
+          }),
+        ).toBe(0);
+      }).pipe(withFixtureModels, Effect.provide(TestLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "fails with access lost in a read-only connected copy",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedFixtureModel;
+        const options = chatOptions(yield* seedThread);
+
+        yield* disconnectAllHandsCopy;
 
         const result = yield* startChat(options).pipe(Effect.exit);
 
