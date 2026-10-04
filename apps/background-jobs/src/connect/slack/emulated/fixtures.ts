@@ -1,15 +1,18 @@
 import type { ConnectObjectKind, ConnectOp } from "@reintersect/database/generatedClient";
-import type { EmulatedSlackEvent, SlackEmulatorPersonName } from "@reintersect/effect/test";
+import type {
+  EmulatedSlackEvent,
+  SlackEmulatorPersonName,
+} from "@reintersect/effect/test/slackEmulator";
 import { BunFileSystem } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
+import { S3TestLayer } from "@reintersect/effect/test";
 import {
   installSlackEmulatorBot,
   postedSlackText,
-  S3TestLayer,
   SlackEmulator,
   SlackEmulatorTestLayer,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, FiberMap, Layer } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";

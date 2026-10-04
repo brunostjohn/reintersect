@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { SLACK_EMULATOR_CONNECT_APP, SlackEmulator, slackReaction } from "@reintersect/effect/test";
+import {
+  SLACK_EMULATOR_CONNECT_APP,
+  SlackEmulator,
+  slackReaction,
+} from "@reintersect/effect/test/slackEmulator";
 import { FABIA_MEMBER_ID } from "@reintersect/zero/test";
 import { Effect, Option } from "effect";
 import {

@@ -2294,7 +2294,7 @@ loopback HTTP, with PGlite for the database. They need no network, no dev stack 
 workspace, and they assert on the emulator's resulting state (channel history, thread replies,
 reactions, pins, channel members, live tokens) rather than on the requests our code made.
 
-`SlackEmulator` (`@reintersect/effect/test`, `src/testFixtures/slackEmulator/`) starts one
+`SlackEmulator` (`@reintersect/effect/test/slackEmulator`, `src/testFixtures/slackEmulator/`) starts one
 emulator per test, seeded with the Acme workspace (`T000000001`), the people `ada` (admin),
 `grace` and `linus` with emails and user tokens, the public `#launch` and private `#secret`
 channels, the Connect and Import OAuth apps with fixed client ids, secrets, redirect URIs, bot ids

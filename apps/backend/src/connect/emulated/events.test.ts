@@ -1,4 +1,4 @@
-import type { EmulatedSlackEvent } from "@reintersect/effect/test";
+import type { EmulatedSlackEvent } from "@reintersect/effect/test/slackEmulator";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -9,7 +9,7 @@ import {
   SlackEmulator,
   sharedSlackFile,
   slackReaction,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { Array, Effect, Exit, Option } from "effect";
 import { handleSlackEvent } from "#connect/slackEvents";
 import { connectLaunchChannel, deliveriesForEvent, EmulatedConnectLayer } from "./fixtures";

@@ -6,7 +6,7 @@ import {
   SLACK_EMULATOR_CONNECT_APP,
   SLACK_EMULATOR_TEAM,
   SlackEmulator,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { Array, Effect, Layer, Option, Redacted } from "effect";
 import { SLACK_DISCONNECT_CONFIRM_ACTION } from "#connect/slackBlocks";
 import { handleSlackCommand } from "#connect/slackCommands";

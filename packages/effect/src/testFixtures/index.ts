@@ -15,7 +15,6 @@ export * from "./references";
 export * from "./resend";
 export * from "./s3";
 export * from "./slack";
-export * from "./slackEmulator";
 export * from "./stripe";
 export * from "./testLayer";
 export * from "./userModelCredentials";

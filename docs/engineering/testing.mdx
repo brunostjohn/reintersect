@@ -24,7 +24,7 @@ Redis integration assertions use the real server through `runRedisCommand`. Publ
 
 Slack integration tests run the real Slack service and handlers against an in-process Slack
 Web API emulator (`@emulators/slack`) instead of stubbing the `Slack` service. Provide
-`SlackEmulatorTestLayer` from `@reintersect/effect/test`, act as Slack people through
+`SlackEmulatorTestLayer` from `@reintersect/effect/test/slackEmulator`, act as Slack people through
 `SlackEmulator` (`post`, `edit`, `react`, `upload`), and assert on the emulator's state
 (`history`, `thread`, `pins`, `members`, `tokenActive`) or on the signed event callbacks it sent
 (`events`, `lastEvent`). These suites use `it.live` because the emulator signs callbacks with the

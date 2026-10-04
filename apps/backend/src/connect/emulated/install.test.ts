@@ -5,7 +5,7 @@ import {
   SLACK_EMULATOR_CONNECT_APP,
   SLACK_EMULATOR_TEAM,
   SlackEmulator,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { Array, Effect, Option, Redacted } from "effect";
 import { listInstallChannels } from "#connect/slackChannels";
 import { seedSlackInvite } from "#connect/slackTestFixtures";

@@ -2,7 +2,7 @@ import type { CallSummary } from "@reintersect/calls";
 import { describe, expect, it } from "@effect/vitest";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { SLACK_EMULATOR_CONNECT_APP, SlackEmulator } from "@reintersect/effect/test";
+import { SLACK_EMULATOR_CONNECT_APP, SlackEmulator } from "@reintersect/effect/test/slackEmulator";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Clock, Effect, Option } from "effect";

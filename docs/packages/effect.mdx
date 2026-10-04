@@ -34,6 +34,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/utils/userDisplayName`
 - `@reintersect/effect/utils/hashSecret`
 - `@reintersect/effect/test`
+- `@reintersect/effect/test/slackEmulator`
 - `@reintersect/effect/previewUrls`
 - `@reintersect/effect/codingTerminal`
 - `@reintersect/effect/ai` (the Vercel AI SDK bridge, including the `HarnessAgent` wrapper)
@@ -3259,7 +3260,7 @@ delivery lane maps those onto its outcomes. `AgentEnvironmentEncryption.encryptS
 and `decryptSlackConnectBotToken` seal the bot token with AAD
 `["slack-connect-bot-v1", installationId]`.
 
-`SlackEmulator` (`src/testFixtures/slackEmulator/`, exported from `@reintersect/effect/test`)
+`SlackEmulator` (`src/testFixtures/slackEmulator/`, exported from `@reintersect/effect/test/slackEmulator`)
 runs `@emulators/slack` 0.12.0 in-process for tests, seeded with one workspace, three people with
 user tokens, a public and a private channel, the Connect and Import OAuth apps and the signing
 secret, with strict scopes on. `SlackEmulatorTestLayer` provides `Slack` and `SlackEventVerifier`
@@ -3271,6 +3272,10 @@ the `auth.revoke` and `response_url` routes the emulator lacks. The event matche
 recorded callback for `lastEvent`. `@emulators/core` and `@emulators/slack` are devDependencies
 from the default catalog. [Connect](/architecture/connect#testing-against-the-slack-emulator)
 lists the suites and the gaps.
+
+The emulator stays out of the `@reintersect/effect/test` barrel. The backend and worker entry points
+import that barrel for their fake layers, and `@emulators/core` reads its bundled font at import time,
+which the compiled Bun binaries do not carry, so a barrel export crashes both services on boot.
 
 `FeatureFlagsAndTypes` gains the boolean `connect` flag. The analytics registry
 (`services/analytics/types.ts`) holds the Connect events (`circle_connection_created`,

@@ -5,7 +5,7 @@ import {
   SLACK_EMULATOR_TEAM,
   SlackEmulator,
   SlackEmulatorTestLayer,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { Clock, Effect, Layer, Option } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { chooseChannel } from "#connect/slackChannels";

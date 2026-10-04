@@ -5,7 +5,7 @@ import {
   editedSlackTs,
   SLACK_EMULATOR_CONNECT_APP,
   SlackEmulator,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";

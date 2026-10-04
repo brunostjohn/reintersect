@@ -172,6 +172,10 @@
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"
     },
+    "./test/slackEmulator": {
+      "types": "./src/testFixtures/slackEmulator.ts",
+      "default": "./src/testFixtures/slackEmulator.ts"
+    },
     "./ai": {
       "types": "./src/ai/index.ts",
       "default": "./src/ai/index.ts"

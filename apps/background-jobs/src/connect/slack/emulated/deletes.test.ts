@@ -3,7 +3,7 @@ import {
   deletedSlackTs,
   SLACK_EMULATOR_CONNECT_APP,
   SlackEmulator,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";

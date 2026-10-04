@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { S3Test } from "@reintersect/effect/test";
 import {
-  S3Test,
   SLACK_EMULATOR_CONNECT_APP,
   SlackEmulator,
   sharedSlackFile,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/slackEmulator";
 import { Array, Effect, Option } from "effect";
 import { BackgroundJobsTest } from "#testFixtures/backgroundJobs";
 import {
