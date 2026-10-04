@@ -15,9 +15,11 @@
     Label,
     Select,
   } from "@reintersect/ui";
+  import { useZero, ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect, Schema } from "effect";
   import { watch } from "runed";
+  import { hasContext } from "svelte";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import { eq } from "$lib/effect";
@@ -54,7 +56,10 @@
     all: m.connect_settings_history_all,
   };
 
+  const PENDING_WRITES_TIMEOUT_MS = 10_000;
+
   const isPhone = new IsPhone();
+  const zero = hasContext(ZERO_CONTEXT_KEY) ? useZero() : undefined;
   const historyId = $props.id();
 
   let backfill = $state<ConnectBackfill>("days30");
@@ -73,6 +78,14 @@
             const { url } = yield* client.CreateInvite({ connectionId: request.connectionId });
 
             return { connectionId: request.connectionId, inviteUrl: url };
+          }
+
+          if (zero) {
+            yield* Effect.promise((signal) =>
+              zero
+                .waitForServerMutations({ signal, timeoutMs: PENDING_WRITES_TIMEOUT_MS })
+                .catch(() => undefined),
+            );
           }
 
           return yield* client.CreateConnection({

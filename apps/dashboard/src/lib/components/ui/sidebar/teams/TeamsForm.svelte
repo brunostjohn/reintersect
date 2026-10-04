@@ -41,7 +41,6 @@
   }));
   const createExternalCircle = useZeroMutation(() => ({
     mutator: mutators.team.create,
-    settlement: "authoritative",
     errorMessage: m.sidebar_circles_create_failed(),
     onSuccess: ({ slug }) =>
       land(withConnectDialog(resolve(`/settings/circle/${slug}/connections`))),

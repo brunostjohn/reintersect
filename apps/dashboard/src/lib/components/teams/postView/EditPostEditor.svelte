@@ -62,7 +62,6 @@
 
   const edit = useZeroMutation(() => ({
     mutator: mutators.post.edit,
-    settlement: "authoritative",
     errorMessage: m.circles_edit_post_failed(),
     onSuccess: () => {
       editDrafts.confirm(titleEditKey);
