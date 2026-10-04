@@ -338,6 +338,21 @@
 
 <Story asChild name="Selected reply thread">{@render replyThread(true)}</Story>
 
+<Story
+  asChild
+  name="Narrow reply typography"
+  play={async ({ canvasElement }) => {
+    const page = within(canvasElement);
+
+    await expect(page.getByText("The selected thread keeps its context visible while I reply.")).toHaveStyle({ fontSize: "16px" });
+    await expect(page.getByText("The wash follows the whole thread, including this reply.")).toHaveStyle({ fontSize: "16px" });
+  }}
+>
+  <div class="w-80 max-w-full">
+    {@render replyThread(true)}
+  </div>
+</Story>
+
 <Story asChild name="Unloaded reply authors">{@render replyThread(false)}</Story>
 
 {#snippet agentReplies(thread: readonly ConversationEvent[])}

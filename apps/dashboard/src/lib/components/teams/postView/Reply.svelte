@@ -167,7 +167,7 @@
               imageColumn={REPLY_IMAGE_COLUMN}
               {@attach textReactions.anchors.attachment}
               {...textReactions.bodyAttributes}
-              class="mb-1 mt-1 px-4 text-base [@container_reply_(max-width:479px)]:my-0.5 [@container_reply_(max-width:479px)]:px-3 [@container_reply_(max-width:479px)]:text-sm"
+              class="mb-1 mt-1 px-4 text-base [@container_reply_(max-width:479px)]:my-0.5 [@container_reply_(max-width:479px)]:px-3"
             />
             <TextReactionMarkers anchors={textReactions.anchors} />
           </div>
