@@ -21,18 +21,28 @@
     m.auth_loading_phrase_4(),
     m.auth_loading_phrase_5(),
     m.auth_loading_phrase_6(),
+    m.auth_loading_phrase_7(),
+    m.auth_loading_phrase_8(),
+    m.auth_loading_phrase_9(),
+    m.auth_loading_phrase_10(),
+    m.auth_loading_phrase_11(),
+    m.auth_loading_phrase_12(),
+    m.auth_loading_phrase_13(),
+    m.auth_loading_phrase_14(),
+    m.auth_loading_phrase_15(),
+    m.auth_loading_phrase_16(),
+    m.auth_loading_phrase_17(),
+    m.auth_loading_phrase_18(),
   ];
 
   const phraseIntervalMs = 3000;
 
-  let phrase = $state(phrases[0] ?? "");
+  let phraseIndex = $state(Math.floor(Math.random() * phrases.length));
+  const phrase = $derived(phrases[phraseIndex] ?? "");
 
   onMount(() => {
-    let nextPhraseIndex = 1;
-
     const interval = setInterval(() => {
-      phrase = phrases[nextPhraseIndex] ?? "";
-      nextPhraseIndex = (nextPhraseIndex + 1) % phrases.length;
+      phraseIndex = (phraseIndex + 1) % phrases.length;
     }, phraseIntervalMs);
 
     return () => {
