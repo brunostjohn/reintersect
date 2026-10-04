@@ -146,12 +146,12 @@
     <section
       aria-label={m.circles_reply_composer_label()}
       data-testid="post-floating-composer"
-      class="pointer-events-auto relative mx-auto flex max-w-screen-xl touch-pinch-zoom flex-col gap-2.5 px-2 @md:gap-2 sm:px-6 lg:px-8"
+      class="pointer-events-auto relative mx-auto flex max-w-screen-xl touch-pinch-zoom flex-col gap-2.5 px-2 @md:gap-2 sm:px-6 lg:px-8 [@container_(max-width:479px)]:px-3"
       {@attach dismissComposerOnSwipe}
     >
       <div
         aria-hidden="true"
-        class="composer-bottom-fade pointer-events-none absolute inset-x-2 bg-background sm:inset-x-6 lg:inset-x-8"
+        class="composer-bottom-fade pointer-events-none absolute inset-x-2 bg-background sm:inset-x-6 lg:inset-x-8 [@container_(max-width:479px)]:inset-x-3"
       ></div>
       <span class="sr-only" role="status" aria-atomic="true">
         {status}
@@ -285,6 +285,14 @@
     grid-template-rows: 1fr;
   }
   @container (width < 28rem) {
+    @media (display-mode: standalone) {
+      .composer-content {
+        --composer-bottom-padding: max(
+          0px,
+          calc(max(var(--composer-bottom-gap), var(--viewport-safe-bottom, 0px)) - 8px)
+        );
+      }
+    }
     .composer-box:not(.composer-expanded) {
       padding-bottom: 8px;
     }

@@ -204,7 +204,7 @@
   <nav
     aria-label={m.circles_unread_navigation_label()}
     data-testid="post-unread-navigation"
-    class={cn("relative shrink-0", !unreadTarget && "mr-2 @md:mr-0")}
+    class="relative shrink-0"
   >
     <div
       class={cn(POST_FLOATING_SURFACE_CLASS, "navigation-controls pointer-events-auto flex items-center gap-1 p-1 [&>button]:text-sm @md:[&>button]:text-xs transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none")}
@@ -221,7 +221,7 @@
       </button>
       <button
         type="button"
-        class={cn(iconClass, unreadTarget ? "hidden @md:inline-flex" : "-m-1 size-8 @md:m-0 @md:size-7")}
+        class={cn(iconClass, unreadTarget ? "hidden @md:inline-flex" : "-m-1 size-10 before:-inset-2 @md:m-0 @md:size-7")}
         aria-label={m.circles_unread_next_thread()}
         title={m.circles_unread_next_thread()}
         disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}
@@ -232,7 +232,7 @@
       {#if unreadTarget && unread.unreadDirection}
         {@const ref = unreadTarget}
         <div
-          class="flex items-center [&>button]:h-6 [&>button]:before:-inset-y-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
+          class="flex items-center [&>button]:h-8 [&>button]:px-3.5 [&>button]:before:-inset-y-2.5 @md:[&>button]:px-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
         >
           <ActivityPill
             inline

@@ -19,7 +19,7 @@
 </script>
 
 <script lang="ts">
-  import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
+  import { cn, setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import WorkspaceEmojiPickerPlayground from "$lib/components/ui/WorkspaceEmojiPickerPlayground.svelte";
 
   setIsPhoneContext();
@@ -155,7 +155,7 @@
               {@const hasUnread = options.unreadDirection !== null}
               {@const unreadCount = options.unreadCount ?? 3}
               <div
-                class={`${POST_FLOATING_SURFACE_CLASS} pointer-events-auto flex max-w-full items-center gap-1 p-1 [&>button]:h-6 @md:[&>button]:h-7 [&>button]:text-sm @md:[&>button]:text-xs`}
+                class={`${POST_FLOATING_SURFACE_CLASS} pointer-events-auto flex max-w-full items-center gap-1 p-1 [&>button]:text-sm @md:[&>button]:text-xs`}
               >
                 <button
                   type="button"
@@ -167,7 +167,7 @@
                 </button>
                 <button
                   type="button"
-                  class={`${navigationButtonClass} ${hasUnread ? "hidden @md:inline-flex" : ""}`}
+                  class={cn(navigationButtonClass, hasUnread ? "hidden @md:inline-flex" : "-m-1 size-10 before:-inset-2 @md:m-0 @md:size-7")}
                   aria-label="Next thread"
                   title="Next thread"
                 >
@@ -175,7 +175,7 @@
                 </button>
                 {#if hasUnread}
                   <div
-                    class="flex items-center [&>button]:h-6 [&>button]:before:-inset-y-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
+                    class="flex items-center [&>button]:h-8 [&>button]:px-3.5 [&>button]:before:-inset-y-2.5 @md:[&>button]:px-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
                   >
                     <ActivityPill
                       inline
