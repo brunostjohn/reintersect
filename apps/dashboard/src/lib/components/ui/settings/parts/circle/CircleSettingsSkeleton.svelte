@@ -40,7 +40,7 @@
       : []),
     { key: "emoji", subtitle: "w-44", counted: true },
     { key: "notifications", subtitle: "w-40" },
-    { key: "apps", subtitle: "w-48", counted: true },
+    ...(canManage ? [{ key: "apps", subtitle: "w-48", counted: true }] : []),
     ...(memoryFeature.current ? [{ key: "memory", subtitle: "w-36" }] : []),
     ...(canManage && extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
   ]);

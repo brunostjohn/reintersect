@@ -55,7 +55,9 @@ vi.mock("$lib/components/zero", () => ({
 
 vi.mock("$lib/hooks", () => ({
   useAgentMemoryFeature: () => ({ current: true }),
-  useCirclePermissions: () => ({ hasRole: () => fixture.admin }),
+  useCirclePermissions: () => ({
+    hasRole: (roles: readonly string[]) => roles.includes(fixture.admin ? "admin" : "member"),
+  }),
 }));
 
 vi.mock("$lib/components/connect/useConnectFlag.svelte", () => ({
@@ -90,6 +92,16 @@ beforeEach(() => {
 });
 
 describe("CircleActions", () => {
+  it("keeps circle settings but hides app creation for members", async () => {
+    fixture.admin = false;
+    render(CircleActionsTest, { props: { menu: "dropdown" } });
+
+    expect(
+      await screen.findByRole("menuitem", { name: m.circles_actions_circle_settings() }),
+    ).toBeTruthy();
+    expect(menuItem(m.circles_apps_empty_add())).toBeNull();
+  });
+
   it.each([
     [m.circles_actions_circle_settings(), "/settings/circle/product"],
     ["Add an app stream", "/settings/circle/product/apps?new=1"],

@@ -12,15 +12,16 @@
   interface Props {
     state?: "populated" | "loading" | "error" | "empty";
     menu?: boolean;
+    role?: "owner" | "member";
   }
 
-  const { state: fixtureState = "populated", menu = false }: Props = $props();
+  const { state: fixtureState = "populated", menu = false, role = "owner" }: Props = $props();
 
   const queryClient = new QueryClient();
 
   const session = { memberId: "member-story", orgId: "org-story", userId: "user-story" };
   const circle = { id: "circle-story", slug: "design", visibility: "private" };
-  const membership = { teamId: circle.id, role: "owner" };
+  const membership = { teamId: circle.id, role };
   let favourited = $state(false);
   let notificationMode = $state<TeamNotificationMode>("all");
   const details = $derived({ type: fixtureState === "loading" ? "unknown" : "complete" });

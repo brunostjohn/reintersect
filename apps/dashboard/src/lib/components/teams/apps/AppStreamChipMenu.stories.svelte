@@ -17,3 +17,8 @@
 <Story name="Subscribed" args={{ stream: github }} />
 <Story name="Unsubscribed" args={{ stream: sentry }} />
 <Story name="Revoked" args={{ stream: oldCi }} />
+
+<Story name="Member hides settings" args={{ stream: github, role: "member" }} />
+<Story name="Permissions loading" args={{ stream: github, state: "loading" }} />
+<Story name="Permissions error" args={{ stream: github, state: "error" }} />
+<Story name="No membership" args={{ stream: github, state: "empty" }} />

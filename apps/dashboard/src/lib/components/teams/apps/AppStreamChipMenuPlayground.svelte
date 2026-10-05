@@ -2,15 +2,17 @@
   import type { AppStream } from "./types";
   import { DropdownContextMenu, setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { UNKNOWN } from "$lib/components/agents/storyZero";
+  import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
   import AppStreamChipMenu from "./AppStreamChipMenu.svelte";
   import { setAppStreamsStoryZero } from "./appStreamsStoryFixtures";
 
   interface Props {
     stream: AppStream;
+    role?: "owner" | "admin" | "member";
+    state?: "populated" | "loading" | "error" | "empty";
   }
 
-  const { stream }: Props = $props();
+  const { stream, role = "admin", state: fixtureState = "populated" }: Props = $props();
 
   const queryClient = new QueryClient();
 
@@ -18,7 +20,12 @@
 
   let dropdownOpen = $state(true);
 
-  setAppStreamsStoryZero(() => ({ current: undefined, details: UNKNOWN }));
+  setAppStreamsStoryZero((queryName) => ({
+    current:
+      queryName === "circles.meMember" && fixtureState === "populated" ? { role } : undefined,
+    details: fixtureState === "loading" ? UNKNOWN : COMPLETE,
+    ...(fixtureState === "error" ? { details: ERRORED } : {}),
+  }));
 </script>
 
 <QueryClientProvider client={queryClient}>

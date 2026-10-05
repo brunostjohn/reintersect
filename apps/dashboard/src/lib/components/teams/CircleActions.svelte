@@ -146,18 +146,20 @@
       <span>{m.circles_actions_circle_settings()}</span>
     </DropdownContextMenu.Item>
 
-    <DropdownContextMenu.Item
-      deferSelectUntilClosed
-      onSelect={() => {
+    {#if canEdit}
+      <DropdownContextMenu.Item
+        deferSelectUntilClosed
+        onSelect={() => {
       onNavigate?.();
       void goto(`/settings/circle/${slug}/apps?new=1`, {
         state: { settingsReturnMeToUrl: page.url.pathname },
       });
     }}
-    >
-      <Blocks class="mr-2 size-4" />
-      <span>{m.circles_apps_empty_add()}</span>
-    </DropdownContextMenu.Item>
+      >
+        <Blocks class="mr-2 size-4" />
+        <span>{m.circles_apps_empty_add()}</span>
+      </DropdownContextMenu.Item>
+    {/if}
   </div>
 {/if}
 

@@ -150,13 +150,17 @@
       title: m.common_labels_notifications(),
       description: m.settings_circle_overview_notifications_description(),
     },
-    {
-      path: "apps",
-      icon: Blocks,
-      title: m.common_labels_apps(),
-      description: m.settings_circle_apps_overview_description(),
-      count: activeAppStreamCount,
-    },
+    ...(canManage
+      ? [
+          {
+            path: "apps",
+            icon: Blocks,
+            title: m.common_labels_apps(),
+            description: m.settings_circle_apps_overview_description(),
+            count: activeAppStreamCount,
+          },
+        ]
+      : []),
     ...(memoryFeature.current
       ? [
           {

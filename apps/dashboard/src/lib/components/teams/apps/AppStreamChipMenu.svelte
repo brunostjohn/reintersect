@@ -10,6 +10,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { useZeroMutation } from "$lib/components/zero";
+  import { useCirclePermissions } from "$lib/hooks";
   import { isSubscribed } from "./appConversation";
 
   interface Props {
@@ -27,6 +28,9 @@
     mutator: mutators.appStream.unsubscribe,
     errorMessage: m.circles_apps_subscription_update_failed(),
   }));
+
+  const permissions = useCirclePermissions(() => ({ slug: teamSlug }));
+  const canManage = $derived(permissions.hasRole(["owner", "admin"]));
 
   const subscribed = $derived(isSubscribed(stream));
 
@@ -52,9 +56,11 @@
   {m.circles_apps_chip_menu_subscribed()}
 </DropdownContextMenu.CheckboxItem>
 
-<DropdownContextMenu.Separator />
+{#if canManage}
+  <DropdownContextMenu.Separator />
 
-<DropdownContextMenu.Item onSelect={openSettings}>
-  <Settings class="mr-2 size-4" />
-  {m.common_labels_settings()}
-</DropdownContextMenu.Item>
+  <DropdownContextMenu.Item onSelect={openSettings}>
+    <Settings class="mr-2 size-4" />
+    {m.common_labels_settings()}
+  </DropdownContextMenu.Item>
+{/if}
