@@ -14,9 +14,16 @@ export type ConversationListController = ZeroVirtualListController<
 
 export interface ThreadFollowRequest {
   postId: string;
-  targetId: string;
+  targetId: string | null;
   interaction: number;
   started: boolean;
+  waitingAfter?: string;
+}
+
+export interface SentReplyNotice {
+  id: string;
+  postId: string;
+  targetId: string | null;
 }
 
 export type DecisionRevisionRecord = NonNullable<QueryResultType<typeof queries.decisions.byId>>;

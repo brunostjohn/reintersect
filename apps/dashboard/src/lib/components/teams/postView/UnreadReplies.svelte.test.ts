@@ -65,6 +65,7 @@ const mount = (
     kind: "reply",
     parentId: null,
   })),
+  onViewSentReply?: () => void,
 ) => {
   const result = $state<NeighborResult>({
     complete: false,
@@ -142,6 +143,7 @@ const mount = (
     controller,
     postId: "post",
     teamId: "team",
+    onViewSentReply,
   });
   flushSync();
   return { result, state, scroller, navigateToKey };
@@ -191,6 +193,64 @@ describe("floating post navigation", () => {
       direction: "first",
       unread_count: 12,
     });
+  });
+
+  it("keeps the sent reply action and unread count as separate usable actions", async () => {
+    const onViewSentReply = vi.fn();
+    const { navigateToKey } = mount(
+      {
+        firstUnread: {
+          replyId: "a",
+          eventId: "event-a",
+          sortPath: "a",
+          parentReplyId: null,
+          createdAt: 10,
+        },
+        unreadDirection: "above",
+        totalUnread: 2,
+      },
+      undefined,
+      onViewSentReply,
+    );
+    const navigation = screen.getByRole("navigation", { name: "Post navigation" });
+    const viewReply = screen.getByRole("button", { name: "View reply" });
+    const unread = screen.getByRole("button", {
+      name: "2 unread, jump to first unread reply",
+    });
+
+    expect(navigation.contains(viewReply)).toBe(true);
+    expect(navigation.contains(unread)).toBe(true);
+    expect(next().className).toContain("hidden @md:inline-flex");
+
+    await fireEvent.click(viewReply);
+    await fireEvent.click(unread);
+
+    expect(onViewSentReply).toHaveBeenCalledTimes(1);
+    expect(navigateToKey).toHaveBeenCalledExactlyOnceWith("a", { id: "event-a", sortPath: "a" });
+  });
+
+  it("shows the sent reply action on its own when there are no unread replies", async () => {
+    const onViewSentReply = vi.fn();
+    mount({}, undefined, onViewSentReply);
+
+    const viewReply = screen.getByRole("button", { name: "View reply" });
+    expect(screen.queryByRole("button", { name: /unread/ })).toBeNull();
+    expect(next().className).toContain("hidden @md:inline-flex");
+
+    await fireEvent.click(viewReply);
+
+    expect(onViewSentReply).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the sent reply action and shows loading while navigation is busy", () => {
+    const { state } = mount({}, undefined, vi.fn());
+    state.navigationPending = true;
+    flushSync();
+
+    const viewReply = screen.getByRole("button", { name: "View reply" });
+    expect(viewReply.hasAttribute("disabled")).toBe(true);
+    expect(viewReply.getAttribute("aria-busy")).toBe("true");
+    expect(viewReply.querySelector("svg")).not.toBeNull();
   });
 
   it("keeps ordinary navigation available while unread data is unavailable", async () => {

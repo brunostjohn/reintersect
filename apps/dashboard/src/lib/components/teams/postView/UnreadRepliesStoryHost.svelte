@@ -6,7 +6,16 @@
   import { PostUnreadState } from "./postUnreadState.svelte";
   import UnreadReplies from "./UnreadReplies.svelte";
 
-  export type UnreadRepliesStoryState = "loading" | "empty" | "unread" | "read" | "error";
+  export type UnreadRepliesStoryState =
+    | "loading"
+    | "empty"
+    | "unread"
+    | "read"
+    | "error"
+    | "sent"
+    | "sent-unread"
+    | "sent-busy"
+    | "sent-error";
 
   interface Props {
     state: UnreadRepliesStoryState;
@@ -14,6 +23,13 @@
   }
 
   const { state: mode, compact = false }: Props = $props();
+
+  const hasSentReply = $derived(
+    mode === "sent" || mode === "sent-unread" || mode === "sent-busy" || mode === "sent-error",
+  );
+  const hasUnreadReplies = $derived(
+    mode === "unread" || mode === "sent-unread" || mode === "sent-busy" || mode === "sent-error",
+  );
 
   let interaction = $state(0);
   let destination = $state<string | number | null>(null);
@@ -41,7 +57,7 @@
       return mode !== "loading";
     },
     get refs() {
-      return mode === "unread"
+      return hasUnreadReplies
         ? [1, 2, 3].map((index) => ({
             replyId: `reply-${index}`,
             eventId: `event-${index}`,
@@ -82,11 +98,13 @@
       get navigationKey() {
         return destination;
       },
-      navigationPending: false,
+      get navigationPending() {
+        return mode === "sent-busy";
+      },
       openingPending: false,
       error: undefined,
       get navigationFailed() {
-        return mode === "error";
+        return mode === "error" || mode === "sent-error";
       },
       viewportPosition: "before",
       viewportInsets: { top: 0, bottom: 0 },
@@ -110,7 +128,13 @@
 <main class="min-h-screen bg-background p-4 text-foreground">
   <div class="@container max-w-full" style:width={compact ? "360px" : "760px"}>
     <div class="relative flex min-h-28 items-end justify-center pb-6">
-      <UnreadReplies {unread} {controller} postId="post-story" teamId="team-story" />
+      <UnreadReplies
+        {unread}
+        {controller}
+        postId="post-story"
+        teamId="team-story"
+        onViewSentReply={hasSentReply ? () => navigate("Viewing your reply") : undefined}
+      />
     </div>
     <p class="text-center text-xs text-muted-foreground" aria-live="polite">{action}</p>
   </div>

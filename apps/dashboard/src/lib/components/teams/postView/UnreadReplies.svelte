@@ -4,6 +4,7 @@
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -20,9 +21,10 @@
     controller:
       | ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>
       | undefined;
+    onViewSentReply?: () => void;
   }
 
-  const { unread, postId, teamId, controller }: Props = $props();
+  const { unread, postId, teamId, controller, onViewSentReply }: Props = $props();
 
   let notice = $state("");
   let threadAnchor = $state<string>();
@@ -221,7 +223,7 @@
       </button>
       <button
         type="button"
-        class={cn(iconClass, unreadTarget ? "hidden @md:inline-flex" : "-m-1 size-10 before:-inset-2 @md:m-0 @md:size-7")}
+        class={cn(iconClass, unreadTarget || onViewSentReply ? "hidden @md:inline-flex" : "-m-1 size-10 before:-inset-2 @md:m-0 @md:size-7")}
         aria-label={m.circles_unread_next_thread()}
         title={m.circles_unread_next_thread()}
         disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}
@@ -229,21 +231,42 @@
       >
         <ChevronDown class="size-4" />
       </button>
-      {#if unreadTarget && unread.unreadDirection}
-        {@const ref = unreadTarget}
+      {#if (unreadTarget && unread.unreadDirection) || onViewSentReply}
         <div
-          class="flex items-center [&>button]:h-8 [&>button]:px-3.5 [&>button]:before:-inset-y-2.5 @md:[&>button]:px-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
+          class="flex items-center gap-1 [&>button]:h-8 [&>button]:gap-1 [&>button]:px-2 [&>button]:before:-inset-y-2.5 @md:[&>button]:px-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
         >
-          <ActivityPill
-            inline
-            direction={unread.unreadDirection}
-            label={m.circles_unread_jump_label({ count: unread.totalUnread })}
-            {busy}
-            onclick={() => jump(ref)}
-          >
-            {unread.totalUnread}
-            <span class="hidden @md:inline">{m.circles_unread_pill_label()}</span>
-          </ActivityPill>
+          {#if unreadTarget && unread.unreadDirection}
+            {@const ref = unreadTarget}
+            <ActivityPill
+              inline
+              direction={unread.unreadDirection}
+              label={m.circles_unread_jump_label({ count: unread.totalUnread })}
+              {busy}
+              onclick={() => jump(ref)}
+            >
+              {unread.totalUnread}
+              <span class="hidden @md:inline">{m.circles_unread_pill_label()}</span>
+            </ActivityPill>
+          {/if}
+          {#if onViewSentReply}
+            <button
+              type="button"
+              class="pointer-events-auto relative inline-flex h-8 shrink-0 items-center justify-center rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors [@media(hover:hover)]:hover:bg-muted active:bg-muted before:absolute before:-inset-y-2.5 before:inset-x-0 [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-40 motion-reduce:transition-none @md:h-7 @md:before:-inset-y-2"
+              aria-label={m.circles_view_reply()}
+              aria-busy={busy}
+              disabled={busy}
+              onclick={onViewSentReply}
+            >
+              {#if busy}
+                <LoaderCircle
+                  class="size-3 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              {:else}
+                {m.circles_view_reply()}
+              {/if}
+            </button>
+          {/if}
         </div>
       {/if}
     </div>

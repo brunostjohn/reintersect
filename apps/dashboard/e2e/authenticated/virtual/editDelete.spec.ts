@@ -9,6 +9,7 @@ import {
   expect,
   expectNoBoundary,
   LOADTEST_THREAD_URL,
+  parkAtEnd,
   settleSurface,
   smoothScrollMainTo,
   test,
@@ -185,6 +186,7 @@ test("thread: deleting an own reply removes its whole block including subreplies
   test.setTimeout(180_000);
   await virtualPage.goto(LOADTEST_THREAD_URL, { waitUntil: "load" });
   await settleSurface(virtualPage);
+  await parkAtEnd(virtualPage);
 
   const { content: parentContent, deleteComment } = await makeComment({ page: virtualPage });
   const { content: subreplyContent } = await makeThreadReply({

@@ -245,6 +245,7 @@
   "circles_reply_composer_label": "Reply composer",
   "circles_unread_thread_load_failed": "Could not load that thread. Try again.",
   "circles_unread_navigation_label": "Post navigation",
+  "circles_view_reply": "View reply",
   "circles_unread_previous_thread": "Previous thread",
   "circles_unread_next_thread": "Next thread",
   "circles_unread_jump_label": "{count} unread, jump to first unread reply",

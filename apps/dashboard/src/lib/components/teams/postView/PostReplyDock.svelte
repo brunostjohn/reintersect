@@ -85,7 +85,13 @@
     onEditLastReply={editLastOwnReply}
   >
     {#snippet navigation()}
-      <UnreadReplies {unread} postId={post.id} teamId={post.teamId} {controller} />
+      <UnreadReplies
+        {unread}
+        postId={post.id}
+        teamId={post.teamId}
+        {controller}
+        onViewSentReply={follow.sentReplyId ? follow.viewSentReply : undefined}
+      />
     {/snippet}
   </CreateNewPostReply>
   <div aria-hidden="true" style:height="{composerHeight}px"></div>

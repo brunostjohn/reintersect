@@ -58,6 +58,7 @@ test("a parked reader sees another session's tail edits and deletes reconcile in
   const actorPage = await actorContext.newPage();
   await actorPage.goto(LOADTEST_THREAD_URL, { waitUntil: "load" });
   await settleSurface(actorPage);
+  await parkAtEnd(actorPage);
   const { content: target } = await makeComment({ page: actorPage });
   const { content: closer } = await makeComment({ page: actorPage });
 
@@ -103,6 +104,7 @@ test("a permalink landing older than the view keepalive still reconciles remote 
   const actorPage = await actorContext.newPage();
   await actorPage.goto(LOADTEST_THREAD_URL, { waitUntil: "load" });
   await settleSurface(actorPage);
+  await parkAtEnd(actorPage);
   const { content: target } = await makeComment({ page: actorPage });
 
   const replyId = await actorPage.evaluate((needle) => {

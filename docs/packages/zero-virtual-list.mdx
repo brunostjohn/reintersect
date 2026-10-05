@@ -553,3 +553,21 @@ Both loaded and newly resolved follow targets use damped motion, with reduced mo
 the write ledger as reader-owned during a scroll gesture. Programmatic writes, stationary idle
 notifications, and layout changes outside the gesture window do not produce return signals.
 
+The post reply dock uses these together with `spanOf` to reveal nearby sends within one usable
+viewport of travel. It assigns the new reply as the follow target before the row loads, and prevents
+an older tail query from moving the target backward. That send guard retires when the sent reply
+becomes the confirmed tail, so later deletion cannot block following future replies.
+A distant send preserves the reading position
+and offers View reply in the existing navigation pill for ten seconds; a new send replaces the
+notice and restarts its timer. Seeing the reply or changing the post/composer target clears it.
+The unread count remains a separate action within that control.
+
+A paused selected thread keeps its bounded tail subscription. Settling within 100px on either side
+of the loaded tail silently arms following after 150ms without further reader movement, provided
+the target has not changed. Scroll direction and crossing the tail do not matter. Arming preserves the current scroll position, including during layout changes;
+only a reply newer than the tail present at arming starts the glide. Further reader input cancels
+that intent. A pending return timer also checks the interaction generation, so text selection or
+navigation cancels it even without a new scroll offset. Incoming content and programmatic layout corrections cannot arm it. A
+nearby top-level send also follows the post's proven loaded reply tail, excluding non-reply activity
+events; simply focusing the composer does
+not start following.

@@ -84,6 +84,40 @@ const sendReply = async (page: Page, content: string) => {
   await expect(editor(page)).toBeEmpty();
 };
 
+const captureReplyMotion = (page: Page, content: string) =>
+  page.locator("#main-content").evaluate(
+    (element, text) =>
+      new Promise<{ firstMove: number; positions: number[] }>((resolve, reject) => {
+        const samples: { time: number; offset: number; arrived: boolean }[] = [];
+        const started = performance.now();
+        const initial = element.scrollTop;
+        const sample = () => {
+          const now = performance.now();
+          samples.push({
+            time: now,
+            offset: element.scrollTop,
+            arrived: element.textContent?.includes(text) ?? false,
+          });
+          const arrival = samples.find((frame) => frame.arrived);
+          if (arrival && now - arrival.time > 750) {
+            const moved = samples.find((frame) => Math.abs(frame.offset - initial) > 2);
+            resolve({
+              firstMove: moved ? moved.time - arrival.time : Number.POSITIVE_INFINITY,
+              positions: [...new Set(samples.map((frame) => Math.round(frame.offset)))],
+            });
+            return;
+          }
+          if (now - started > 15_000) {
+            reject(new Error("Incoming reply did not appear during scroll capture"));
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }),
+    content,
+  );
+
 const attachScreenshot = async (page: Page, testInfo: TestInfo, name: string) => {
   const path = testInfo.outputPath(`${name}.png`);
   await page.screenshot({ path, animations: "disabled" });
@@ -170,7 +204,7 @@ test.describe("selected thread following", () => {
     await adminPage.addInitScript(() => {
       localStorage.setItem("mode-watcher-mode", "system");
     });
-    await adminPage.emulateMedia({ colorScheme: "dark" });
+    await adminPage.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
     await adminPage.goto(`${post.url}#reply-${middle.id}`);
     await expect(replyRow(adminPage, middle.id)).toBeVisible({ timeout: 30_000 });
     await selectThread(replyRow(adminPage, middle.id));
@@ -186,7 +220,12 @@ test.describe("selected thread following", () => {
 
     await userPage.goto(`${post.url}#reply-${thread.rootReply.id}`);
     await selectThread(replyRow(userPage, thread.rootReply.id));
-    await sendReply(userPage, "Incoming while following");
+    const [motion] = await Promise.all([
+      captureReplyMotion(adminPage, "Incoming while following"),
+      sendReply(userPage, "Incoming while following"),
+    ]);
+    expect(motion.firstMove).toBeLessThan(250);
+    expect(motion.positions.length).toBeGreaterThan(3);
     const arrival = adminPage
       .locator("[data-vrow-key]")
       .filter({ hasText: "Incoming while following" });
@@ -258,6 +297,92 @@ test.describe("selected thread following", () => {
     await awaitServerMutations(adminPage);
     expect(failures).toEqual([]);
   });
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 375, height: 760 },
+  ]) {
+    test(`preserves distant reading and re-follows on return at ${viewport.width}px`, async ({
+      adminPage,
+      post,
+      workspaceActors,
+    }, testInfo) => {
+      await adminPage.setViewportSize(viewport);
+      const thread = await createCommentThread({
+        post,
+        authorMemberId: workspaceActors.admin.memberId,
+        rootContent: "Long reading thread",
+      });
+      const replies = await createThreadReplies({
+        post,
+        authorMemberId: workspaceActors.admin.memberId,
+        rootReplyId: thread.rootReply.id,
+        contents: Array.from({ length: 35 }, (_, index) => `Reading context ${index + 1}`),
+      });
+      const tail = replies.at(-1);
+      if (!tail) throw new Error("Missing reading tail");
+      await adminPage.goto(`${post.url}#reply-${tail.id}`);
+      await selectThread(replyRow(adminPage, tail.id));
+      await expectAtComposer(replyRow(adminPage, tail.id), adminPage);
+      const tailOffset = await mainScrollTop(adminPage);
+      await adminPage.locator("#main-content").hover({ position: { x: 80, y: 180 } });
+      await adminPage.mouse.wheel(0, -1800);
+      await expect.poll(() => mainScrollTop(adminPage)).toBeLessThan(tailOffset - 1200);
+      const readingOffset = await mainScrollTop(adminPage);
+      await sendReply(adminPage, "Sent from far above the tail");
+      const viewReply = composer(adminPage).getByRole("button", {
+        name: "View reply",
+        exact: true,
+      });
+      await expect(viewReply).toBeVisible();
+      expect(Math.abs((await mainScrollTop(adminPage)) - readingOffset)).toBeLessThanOrEqual(2);
+      await attachScreenshot(adminPage, testInfo, `view-reply-${viewport.width}`);
+      await viewReply.click();
+      const sent = adminPage
+        .locator("[data-vrow-key]")
+        .filter({ hasText: "Sent from far above the tail" });
+      await expectAtComposer(sent, adminPage);
+      await expect(viewReply).toHaveCount(0);
+
+      const sentOffset = await mainScrollTop(adminPage);
+      await adminPage.locator("#main-content").hover({ position: { x: 80, y: 180 } });
+      await adminPage.mouse.wheel(0, -500);
+      await expect.poll(() => mainScrollTop(adminPage)).toBeLessThan(sentOffset - 300);
+      const away = await mainScrollTop(adminPage);
+      await adminPage.mouse.wheel(0, sentOffset - away - 90);
+      await expect.poll(() => mainScrollTop(adminPage)).toBeGreaterThan(sentOffset - 95);
+      await expect(async () => {
+        const positions = await adminPage.locator("#main-content").evaluate(
+          (element) =>
+            new Promise<number[]>((resolve) => {
+              const samples: number[] = [];
+              const started = performance.now();
+              const sample = () => {
+                samples.push(element.scrollTop);
+                if (performance.now() - started >= 500) resolve(samples);
+                else requestAnimationFrame(sample);
+              };
+              sample();
+            }),
+        );
+        expect(Math.max(...positions) - Math.min(...positions)).toBeLessThanOrEqual(2);
+        expect(positions.at(-1)).toBeLessThan(sentOffset - 80);
+      }).toPass({ timeout: 2000 });
+      await createThreadReplies({
+        post,
+        authorMemberId: workspaceActors.user.memberId,
+        rootReplyId: thread.rootReply.id,
+        contents: ["Incoming after returning by scrolling"],
+      });
+      await expectAtComposer(
+        adminPage
+          .locator("[data-vrow-key]")
+          .filter({ hasText: "Incoming after returning by scrolling" }),
+        adminPage,
+      );
+      await awaitServerMutations(adminPage);
+    });
+  }
 
   test("keeps own and remote replies live at a page boundary before another thread", async ({
     adminPage,

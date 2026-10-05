@@ -268,7 +268,15 @@ export interface FrontendAnalyticsEventProperties {
   };
   post_thread_follow_requested: {
     post_id: string;
-    source: "reply" | "target_pill";
+    source: "reply" | "target_pill" | "scroll_return";
+  };
+  post_sent_reply_reveal_offered: {
+    post_id: string;
+    reply_id: string;
+  };
+  post_sent_reply_reveal_requested: {
+    post_id: string;
+    reply_id: string;
   };
   file_preview_opened: {
     kind: FilePreviewKind;
