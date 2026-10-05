@@ -4,16 +4,26 @@ import { afterEach, expect, test, vi } from "vitest";
 import { buildBannerPictureSources } from "$lib/attachments/imageSources";
 import { useIdleArmed } from "$lib/hooks/useIdleArmed.svelte";
 import AppPrefetches from "./AppPrefetches.svelte";
+import CircleFeedPrefetch from "./CircleFeedPrefetch.svelte";
 
-const { queryMock, startupMock, pageSizeMock, preload } = vi.hoisted(() => ({
+const { queryMock, startupMock, pageSizeMock, feedQueryMock } = vi.hoisted(() => ({
   queryMock: vi.fn(),
   startupMock: vi.fn(),
   pageSizeMock: vi.fn(() => 25),
-  preload: vi.fn(),
+  feedQueryMock: vi.fn<(query: () => { args: unknown }, options: () => { ttl: string }) => unknown>(
+    () => ({ current: [] }),
+  ),
 }));
 
-vi.mock("$lib/components/zero", () => ({ useZeroQuery: queryMock }));
-vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: preload }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (query: () => { args: { teamId?: string } }, options: () => { ttl: string }) =>
+    query().args?.teamId ? feedQueryMock(query, options) : queryMock(query, options),
+}));
+vi.mock("@reintersect/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/ui")>()),
+  useIsPhone: () => ({ current: false }),
+}));
+
 vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: startupMock }));
 vi.mock("$lib/stores/circleFeedPageSize", () => ({ useCircleFeedPageSize: pageSizeMock }));
 vi.mock("$lib/hooks", () => ({
@@ -26,6 +36,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
+  feedQueryMock.mockReturnValue({ current: [] });
 });
 
 test("preloads circle banners without sidebar context and follows circle changes", async () => {
@@ -94,32 +105,33 @@ test.each([15, 25])(
     startupMock.mockReturnValue(startup);
     queryMock.mockReturnValue(circles);
     const view = render(AppPrefetches);
-    expect(preload).not.toHaveBeenCalled();
+    expect(feedQueryMock).not.toHaveBeenCalled();
     startup.pending = false;
     await tick();
     circles.complete = true;
     await tick();
     await vi.advanceTimersByTimeAsync(1999);
-    expect(preload).not.toHaveBeenCalled();
+    expect(feedQueryMock).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await tick();
-    expect(preload).toHaveBeenCalledOnce();
-    const options = preload.mock.calls[0]?.[0]();
+    expect(feedQueryMock).toHaveBeenCalledOnce();
+    const query = feedQueryMock.mock.calls[0]?.[0]();
+    const options = feedQueryMock.mock.calls[0]?.[1]();
     expect(options.ttl).toBe("2m");
-    expect(options.queries.args).toMatchObject({ teamId: "team-1", limit: pageSize });
+    expect(query.args).toMatchObject({ teamId: "team-1", limit: pageSize });
     circles.complete = false;
     circles.stale = true;
     circles.current = [{ id: "other", team: { id: "team-2", slug: "second", image: null } }];
     await tick();
     await vi.advanceTimersByTimeAsync(1999);
-    expect(preload).toHaveBeenCalledOnce();
+    expect(feedQueryMock).toHaveBeenCalledOnce();
     circles.complete = true;
     await tick();
-    expect(preload).toHaveBeenCalledOnce();
+    expect(feedQueryMock).toHaveBeenCalledOnce();
     circles.stale = false;
     await tick();
-    expect(preload).toHaveBeenCalledTimes(2);
-    expect(preload.mock.calls[1]?.[0]().queries.args).toMatchObject({
+    expect(feedQueryMock).toHaveBeenCalledTimes(2);
+    expect(feedQueryMock.mock.calls[1]?.[0]().args).toMatchObject({
       teamId: "team-2",
       limit: pageSize,
     });
@@ -127,6 +139,38 @@ test.each([15, 25])(
     await tick();
     view.unmount();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(preload).toHaveBeenCalledTimes(2);
+    expect(feedQueryMock).toHaveBeenCalledTimes(2);
   },
 );
+
+test("preloads preview images when background feed data arrives, without opening a circle", async () => {
+  const feed = $state<{
+    current: {
+      post: {
+        content: { type: string; content: { type: string; attrs: { src: string } }[] };
+        currentDecision: undefined;
+      };
+    }[];
+  }>({ current: [] });
+  feedQueryMock.mockReturnValue(feed);
+  const view = render(CircleFeedPrefetch, { teamId: "team-1" });
+  expect(document.head.querySelector('link[as="image"]')).toBeNull();
+
+  feed.current = Array.from({ length: 8 }, (_, index) => ({
+    post: {
+      content: { type: "doc", content: [{ type: "image", attrs: { src: `upload${index}` } }] },
+      currentDecision: undefined,
+    },
+  }));
+  await tick();
+  const links = document.head.querySelectorAll('link[as="image"]');
+  expect(links).toHaveLength(6);
+  expect(links[0]?.getAttribute("fetchpriority")).toBe("low");
+  expect(links[0]?.getAttribute("type")).toBe("image/avif");
+  expect(links[0]?.getAttribute("imagesrcset")).toContain("/upload0");
+  expect(view.container.querySelector("img")).toBeNull();
+
+  feed.current = [];
+  await tick();
+  expect(document.head.querySelector('link[as="image"]')).toBeNull();
+});

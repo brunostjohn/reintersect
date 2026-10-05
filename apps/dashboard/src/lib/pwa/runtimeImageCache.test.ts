@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   APOLLO_IMAGE_ORIGIN,
   isApolloImageRequest,
+  isAttachmentImageRequest,
   isBackendAssetImageRequest,
   isCacheablePresign,
   isCacheableRuntimeImageResponse,
@@ -60,6 +61,22 @@ describe("runtime image cache routing", () => {
 
 describe("backend asset routing", () => {
   const apiOrigin = "http://localhost:3007";
+
+  it.each([
+    ["/asset/image/upload-1/name.png?w=912&f=avif", true],
+    ["/asset/banner/team-1/banner/key", false],
+    ["/link/image/page-1/cover", false],
+    ["/link/favicon/icon-1/icon", false],
+  ])("isolates attachment cache routing for %s", (path, attachment) => {
+    const options = { request: imageRequest, url: new URL(`${apiOrigin}${path}`), apiOrigin };
+
+    expect(isBackendAssetImageRequest(options)).toBe(true);
+    expect(isAttachmentImageRequest(options)).toBe(attachment);
+    expect(isAttachmentImageRequest({ ...options, request: fetchRequest })).toBe(false);
+    expect(isAttachmentImageRequest({ ...options, apiOrigin: "https://other.example" })).toBe(
+      false,
+    );
+  });
 
   it("matches only image requests for /asset/image/ and /asset/banner/ paths on the API origin", () => {
     expect(

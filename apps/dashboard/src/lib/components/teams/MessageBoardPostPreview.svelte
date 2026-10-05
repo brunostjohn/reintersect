@@ -8,13 +8,10 @@
   import { decisionSummaryDocument } from "@reintersect/decisions";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
-    DESKTOP_REGIME,
     MaybeStaticContent,
-    PHONE_REGIME,
     READ_ONLY_RICH_TEXT_CONFIG,
     READ_ONLY_TITLE_CONFIG,
     setRichContentInteractive,
-    takeBlocksWithinHeight,
   } from "@reintersect/tiptap-svelte";
   import { FEED_CARD_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
   import {
@@ -41,6 +38,10 @@
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
+  import {
+    PREVIEW_VIDEO_MAX_HEIGHT_PX,
+    postPreviewContent,
+  } from "$lib/components/teams/postPreviewContent";
   import { AgentRunsChip } from "$lib/components/teams/postView/agentRuns";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
@@ -126,15 +127,8 @@
   });
   const viewerCount = $derived(interactive.ready ? presence.viewerCount : settledViewerCount);
 
-  const PREVIEW_HEIGHT_BUDGET_PX = 150;
-  const PREVIEW_VIDEO_MAX_HEIGHT_PX = 140;
   const isPhone = useIsPhone();
-  const previewContent = $derived(
-    takeBlocksWithinHeight(post.content as unknown as JSONContent, PREVIEW_HEIGHT_BUDGET_PX, {
-      ...(isPhone.current ? PHONE_REGIME : DESKTOP_REGIME),
-      videoMaxHeightPx: PREVIEW_VIDEO_MAX_HEIGHT_PX,
-    }),
-  );
+  const previewContent = $derived(postPreviewContent(post.content as JSONContent, isPhone.current));
   let tiptapOverflowing = $state(false);
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);

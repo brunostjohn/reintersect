@@ -13,6 +13,7 @@ interface ResolveServiceWorkerApiOriginOptions {
 
 export const APOLLO_IMAGE_CACHE_NAME = "reintersect-apollo-images";
 export const BACKEND_ASSET_CACHE_NAME = "reintersect-backend-assets";
+export const BACKEND_PREVIEW_CACHE_NAME = "reintersect-backend-previews";
 export const TOOLKIT_LOGO_CACHE_NAME = "reintersect-toolkit-logos";
 
 const apolloDeploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV as string;
@@ -50,6 +51,9 @@ export const isBackendAssetImageRequest = (options: BackendAssetRouteMatchOption
   isApiImageRequest(options, "/asset/banner/") ||
   isApiImageRequest(options, "/link/image/") ||
   isApiImageRequest(options, "/link/favicon/");
+
+export const isAttachmentImageRequest = (options: BackendAssetRouteMatchOptions) =>
+  isApiImageRequest(options, "/asset/image/");
 
 export const isToolkitLogoRequest = (options: BackendAssetRouteMatchOptions) =>
   isApiImageRequest(options, "/toolkit-logo/");

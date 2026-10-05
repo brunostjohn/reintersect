@@ -1506,6 +1506,12 @@ on `/asset/image/{id}/{title}?w=&f=` (see [Files and assets](/architecture/files
 The backend clamps any width to a rendered rung, so these helpers emit the deterministic ladder and
 never need to know what was rendered.
 
+The dashboard's background `CircleFeedPrefetch` uses these exported picture helpers and
+`attachmentImageSizes` to preload images from the first six post previews before circle navigation.
+It shares the preview height cutoff with `MessageBoardPostPreview`, emits only the preferred AVIF
+source with matching responsive sizes, and uses low-priority native head links under the existing
+`AppPrefetches` startup/idle gate. Other document images keep their normal lazy loading.
+
 | Export | Use |
 | --- | --- |
 | `isFileUploadSrc(src)` | Type guard for a stored `src` that is a file upload id: alphanumeric, not a `blob:` or other URL. Only these get variants. |

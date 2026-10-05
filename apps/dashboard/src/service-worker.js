@@ -24,7 +24,9 @@ import { setBadge } from "$lib/pwa/badge";
 import {
   APOLLO_IMAGE_CACHE_NAME,
   BACKEND_ASSET_CACHE_NAME,
+  BACKEND_PREVIEW_CACHE_NAME,
   isApolloImageRequest,
+  isAttachmentImageRequest,
   isBackendAssetImageRequest,
   isCacheablePresign,
   isToolkitLogoRequest,
@@ -272,9 +274,26 @@ if (!import.meta.env.DEV) {
   }
 
   registerRoute(
-    ({ request, url }) => isBackendAssetImageRequest({ request, url, apiOrigin: API_ORIGIN }),
+    ({ request, url }) => isAttachmentImageRequest({ request, url, apiOrigin: API_ORIGIN }),
     new PresignedAssetStrategy({
       cacheName: BACKEND_ASSET_CACHE_NAME,
+      plugins: [
+        cacheableImageResponsePlugin,
+        new ExpirationPlugin({
+          maxEntries: 300,
+          maxAgeSeconds: 3 * 24 * 60 * 60,
+          purgeOnQuotaError: true,
+        }),
+      ],
+    }),
+  );
+
+  registerRoute(
+    ({ request, url }) =>
+      isBackendAssetImageRequest({ request, url, apiOrigin: API_ORIGIN }) &&
+      !isAttachmentImageRequest({ request, url, apiOrigin: API_ORIGIN }),
+    new PresignedAssetStrategy({
+      cacheName: BACKEND_PREVIEW_CACHE_NAME,
       plugins: [
         cacheableImageResponsePlugin,
         new ExpirationPlugin({

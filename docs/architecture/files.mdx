@@ -116,6 +116,12 @@ the agent attachment bucket goes through `getAgentAttachment`, so agent chat ima
 `/asset/image/*` get a URL for the bucket they actually live in. Rungs always presign against
 `aphrodite`.
 
+The dashboard service worker keeps attachment image bytes in `reintersect-backend-assets`.
+Banners, link images, and favicons use `reintersect-backend-previews`, so new preview entries cannot
+evict attachment variants from their entry budget. Each cache allows 300 responses for up to three
+days and may be purged under storage pressure. Existing attachment cache entries retain their keys;
+old preview entries in that cache expire naturally. Pending transforms remain uncached.
+
 ### Rendered pages
 
 A paged document's first page is its attachment ladder, rendered from page one of the PDF (for iWork,

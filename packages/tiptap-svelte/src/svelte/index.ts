@@ -100,6 +100,7 @@ export {
   type AttachmentVariantResolver,
   type AttachmentVariantUrlOptions,
   attachmentFileUrl,
+  attachmentImageSizes,
   attachmentPageUrl,
   attachmentThumbSrcSet,
   attachmentThumbUrl,
