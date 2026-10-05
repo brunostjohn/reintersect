@@ -45,3 +45,9 @@
   globals={phoneViewport}
 />
 <Story name="Phone, empty" args={{ surface: "phone", state: "empty" }} globals={phoneViewport} />
+<Story
+  name="Phone, loading"
+  args={{ surface: "phone", state: "loading" }}
+  globals={phoneViewport}
+/>
+<Story name="Phone, error" args={{ surface: "phone", state: "error" }} globals={phoneViewport} />

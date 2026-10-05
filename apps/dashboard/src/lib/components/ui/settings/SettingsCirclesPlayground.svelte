@@ -150,7 +150,7 @@
 </script>
 
 {#if surface === "phone"}
-  <div class="min-h-screen w-full bg-background text-foreground">
+  <div class="h-dvh w-full overflow-y-auto bg-background text-foreground">
     <SettingsIndex />
   </div>
 {:else}

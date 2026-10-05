@@ -49,7 +49,9 @@
   );
 </script>
 
-<section class="mx-auto flex h-full max-w-screen-lg flex-col gap-8 px-4 py-6 sm:px-8 lg:hidden">
+<section
+  class="mx-auto flex min-h-full max-w-screen-lg flex-col gap-8 px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:px-8 lg:hidden"
+>
   <div class="space-y-1">
     <h1 class="text-2xl font-semibold tracking-tight">{m.common_labels_settings()}</h1>
     <p class="text-sm text-muted-foreground">{m.settings_user_index_description()}</p>
