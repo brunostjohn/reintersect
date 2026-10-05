@@ -181,5 +181,17 @@
 <style>
   :global([data-sonner-toaster]:has([data-notification-toast])) {
     width: 100vw;
+    pointer-events: none;
+  }
+
+  :global(
+    [data-sonner-toaster]:has([data-notification-toast])
+      > [data-sonner-toast][data-visible="true"]:not(:has([data-notification-toast]))
+  ) {
+    pointer-events: auto;
+  }
+
+  :global([data-sonner-toast][data-visible="true"]) .toast {
+    pointer-events: auto;
   }
 </style>
