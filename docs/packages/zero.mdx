@@ -451,6 +451,13 @@ The canonical builder preserves argument order. Reducing only the
 preload limit would warm a different query and leave the list waiting for its own result.
 Subsequent pages use the same size, including the virtual list's existing next-page prefetch.
 
+`AppPrefetches` warms every member circle's initial feed once startup is revealed, the current
+circle list is complete, and `useIdleArmed` allows background work (browser idle, with a two-second
+fallback). These are ordinary `usePrefetch` subscriptions with the shared two-minute
+TTL and the shared mobile or desktop page size. Workspace changes follow the rematerialized
+`myCircles` query's readiness. Reconnect behavior remains owned by Zero; this does not throttle
+reconnects.
+
 ### Notification preloads
 
 The sidebar Home link warms `getInitialNotificationsPageQuery()` on hover/focus, with a two-minute

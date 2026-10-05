@@ -2,17 +2,31 @@ import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { buildBannerPictureSources } from "$lib/attachments/imageSources";
+import { useIdleArmed } from "$lib/hooks/useIdleArmed.svelte";
 import AppPrefetches from "./AppPrefetches.svelte";
 
-const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
+const { queryMock, startupMock, pageSizeMock, preload } = vi.hoisted(() => ({
+  queryMock: vi.fn(),
+  startupMock: vi.fn(),
+  pageSizeMock: vi.fn(() => 25),
+  preload: vi.fn(),
+}));
 
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: queryMock }));
+vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: preload }));
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: startupMock }));
+vi.mock("$lib/stores/circleFeedPageSize", () => ({ useCircleFeedPageSize: pageSizeMock }));
 vi.mock("$lib/hooks", () => ({
+  useIdleArmed,
   useFeatureFlag: () => ({ flagValue: false }),
   useOrgPermissions: () => ({ hasRole: () => false }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
 
 test("preloads circle banners without sidebar context and follows circle changes", async () => {
   const query = $state({
@@ -63,5 +77,56 @@ test.each([undefined, []])(
     render(AppPrefetches);
 
     expect(document.head.querySelectorAll('link[as="image"]')).toHaveLength(0);
+  },
+);
+
+test.each([15, 25])(
+  "waits for idle and current circle data before preloading %i-row feeds",
+  async (pageSize) => {
+    vi.useFakeTimers();
+    pageSizeMock.mockReturnValue(pageSize);
+    const startup = $state({ pending: true });
+    const circles = $state({
+      complete: false,
+      stale: false,
+      current: [{ id: "membership", team: { id: "team-1", slug: "first", image: null } }],
+    });
+    startupMock.mockReturnValue(startup);
+    queryMock.mockReturnValue(circles);
+    const view = render(AppPrefetches);
+    expect(preload).not.toHaveBeenCalled();
+    startup.pending = false;
+    await tick();
+    circles.complete = true;
+    await tick();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(preload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await tick();
+    expect(preload).toHaveBeenCalledOnce();
+    const options = preload.mock.calls[0]?.[0]();
+    expect(options.ttl).toBe("2m");
+    expect(options.queries.args).toMatchObject({ teamId: "team-1", limit: pageSize });
+    circles.complete = false;
+    circles.stale = true;
+    circles.current = [{ id: "other", team: { id: "team-2", slug: "second", image: null } }];
+    await tick();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(preload).toHaveBeenCalledOnce();
+    circles.complete = true;
+    await tick();
+    expect(preload).toHaveBeenCalledOnce();
+    circles.stale = false;
+    await tick();
+    expect(preload).toHaveBeenCalledTimes(2);
+    expect(preload.mock.calls[1]?.[0]().queries.args).toMatchObject({
+      teamId: "team-2",
+      limit: pageSize,
+    });
+    circles.complete = false;
+    await tick();
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(preload).toHaveBeenCalledTimes(2);
   },
 );

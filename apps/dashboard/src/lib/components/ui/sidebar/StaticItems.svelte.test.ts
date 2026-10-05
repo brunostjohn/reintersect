@@ -11,6 +11,7 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/agents"), state: {} } }));
 vi.mock("$lib/hooks", () => ({
+  useIdleArmed: () => ({ current: true }),
   useUnreadCounts: () => ({ notifications: 4 }),
   useFeatureFlag: () => ({ flagValue: false }),
   useOrgPermissions: () => ({ hasRole: () => false }),
