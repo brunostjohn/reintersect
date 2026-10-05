@@ -70,8 +70,15 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
 
   $effect(() => () => lifetime.abort());
 
-  const createModeResource = (mode: MeiliSearchMode, debounce: number) =>
-    resource(
+  const isCurrent = (identity: MeiliSearchIdentity | null) =>
+    identity !== null &&
+    identity.query === options.query().trim() &&
+    identity.category === options.category() &&
+    identity.orgId === options.auth().orgId;
+
+  const createModeResource = (mode: MeiliSearchMode, debounce: number) => {
+    let attempted = $state<MeiliSearchIdentity | null>(null);
+    const search = resource(
       [
         () => options.query().trim(),
         options.category,
@@ -80,17 +87,22 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
         () => options.auth().meilisearchToken,
         () => options.auth().orgId,
         () => options.auth().userId,
-        () => options.enabled() && !(mode === "hybrid" && localRuntime),
+        () =>
+          options.enabled() &&
+          !(mode === "hybrid" && localRuntime) &&
+          (options.query().trim().length > 0 ||
+            (options.category() !== "everything" && mode === "keyword")),
       ],
       async (
         [query, category, memoryExtras, callsEnabled, token, orgId, userId, enabled],
         _previous,
         { data, signal },
       ): Promise<MeiliSearchRun | undefined> => {
-        if (lifetime.signal.aborted || !enabled || query.length === 0) return data;
+        if (lifetime.signal.aborted || !enabled) return data;
         if (!(token && userId && orgId)) return data;
 
         const identity = { query, category, mode, orgId };
+        attempted = identity;
         const queries = buildPaletteQueries({
           query,
           category,
@@ -108,34 +120,28 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
 
         return { identity, results: hitsToResults({ hits, circles }) };
       },
-      { debounce, lazy: true },
+      { debounce },
     );
 
-  const keyword = createModeResource("keyword", KEYWORD_DEBOUNCE_MS);
-  const hybrid = createModeResource("hybrid", HYBRID_DEBOUNCE_MS);
-
-  const view = (search: typeof keyword) => ({
-    get current() {
-      return search.current?.results ?? null;
-    },
-    get loading() {
-      return search.loading;
-    },
-    get error() {
-      return search.error;
-    },
-    get identity() {
-      return search.current?.identity ?? null;
-    },
-  });
+    return {
+      get current() {
+        return search.current?.results ?? null;
+      },
+      get loading() {
+        return search.loading;
+      },
+      get error() {
+        return isCurrent(attempted) ? search.error : undefined;
+      },
+      get identity() {
+        return search.current?.identity ?? null;
+      },
+    };
+  };
 
   return {
-    keyword: view(keyword),
-    hybrid: view(hybrid),
-    isCurrent: (identity: MeiliSearchIdentity | null) =>
-      identity !== null &&
-      identity.query === options.query().trim() &&
-      identity.category === options.category() &&
-      identity.orgId === options.auth().orgId,
+    keyword: createModeResource("keyword", KEYWORD_DEBOUNCE_MS),
+    hybrid: createModeResource("hybrid", HYBRID_DEBOUNCE_MS),
+    isCurrent,
   };
 };

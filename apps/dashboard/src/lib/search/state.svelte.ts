@@ -86,6 +86,7 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
   const { meili, zero, frecency } = options;
   const query = $derived(options.query().trim());
   const category = $derived(options.category());
+  const needsSearch = $derived(query.length > 0 || category !== "everything");
   const keywordCurrent = $derived(meili.isCurrent(meili.keyword.identity));
   const hybridCurrent = $derived(meili.isCurrent(meili.hybrid.identity));
   const phase = $derived(phaseOf({ query, keywordCurrent, hybridCurrent }));
@@ -98,7 +99,7 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
 
   const staleOf = (pass: PaletteMeiliSource["keyword"]) =>
     !pass.error && pass.identity?.category === category ? (pass.current ?? []) : [];
-  const settledForQuery = $derived(query.length === 0 || keywordCurrent || hybridCurrent);
+  const settledForQuery = $derived(!needsSearch || keywordCurrent || hybridCurrent);
   const stale = $derived(
     settledForQuery ? null : [...staleOf(meili.hybrid), ...staleOf(meili.keyword)],
   );
@@ -120,6 +121,12 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
   const emptyRows = $derived.by(() => {
     if (query.length > 0) return [];
 
+    if (category !== "everything") {
+      return (keywordCurrent ? (meili.keyword.current ?? []) : []).map(
+        (result, order): RankedResult => ({ result, tier: 0, score: 0, order }),
+      );
+    }
+
     const actions = options.actions();
     const recent = frecency
       .recentTargets(EMPTY_STATE_RECENT_LIMIT)
@@ -134,13 +141,47 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
     Boolean(meili.hybrid.error) && !meili.hybrid.loading && !hybridCurrent,
   );
   const unavailable = $derived(
-    query.length > 0 &&
+    needsSearch &&
       Boolean(meili.keyword.error) &&
       !meili.keyword.loading &&
       !keywordCurrent &&
-      (localRuntime || hybridFailed),
+      (query.length === 0 || localRuntime || hybridFailed),
   );
   const final = $derived(isFinalMode({ phase, hybridFailed, hybridDisabled: localRuntime }));
+
+  const rows = $derived(query.length === 0 ? emptyRows : results);
+  const loading = $derived.by(() => {
+    if (!needsSearch || unavailable) return false;
+    if (query.length === 0) return !keywordCurrent;
+
+    return !final || zero.loading || meili.keyword.loading || meili.hybrid.loading;
+  });
+
+  const currentDisplay = $derived({
+    orgId: options.auth().orgId,
+    query,
+    category,
+    rows,
+    unavailable,
+    loading,
+  });
+  let previousDisplay = $state<typeof currentDisplay | null>(null);
+  const readyToDisplay = $derived(!loading || primaryResultCount(rows) > 0);
+  const display = $derived.by(() => {
+    if (readyToDisplay || previousDisplay?.orgId !== options.auth().orgId) return currentDisplay;
+
+    return {
+      ...previousDisplay,
+      rows: [
+        ...previousDisplay.rows.filter(({ result }) => result.kind !== "askAgent"),
+        ...rows.filter(({ result }) => result.kind === "askAgent"),
+      ],
+    };
+  });
+
+  $effect(() => {
+    if (readyToDisplay) previousDisplay = currentDisplay;
+  });
 
   const trackedSearches = new Set<string>();
 
@@ -185,14 +226,8 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
     get final() {
       return final;
     },
-    get results() {
-      return results;
-    },
-    get emptyRows() {
-      return emptyRows;
-    },
-    get unavailable() {
-      return unavailable;
+    get display() {
+      return display;
     },
     get resultCount() {
       return resultCount;
@@ -201,12 +236,17 @@ export const createPaletteEngine = (options: PaletteEngineOptions) => {
       return pinnedOrder;
     },
     get loading() {
-      return zero.loading || meili.keyword.loading || meili.hybrid.loading;
+      return loading;
     },
     markHighlightMoved: () => {
       if (pinnedOrder !== null) return;
+      if (display.query !== query || display.category !== category) return;
 
-      pinned = { query, category, keys: results.map(({ result }) => result.key) };
+      pinned = {
+        query,
+        category,
+        keys: display.rows.map(({ result }) => result.key),
+      };
     },
   };
 };

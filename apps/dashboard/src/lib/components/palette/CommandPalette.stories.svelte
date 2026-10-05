@@ -249,3 +249,19 @@
 <Story asChild name="Phone" globals={phoneViewport}>
   <PaletteStoryFrame query="palette"><CommandPalette /></PaletteStoryFrame>
 </Story>
+
+<Story asChild name="Blank filtered results">
+  <PaletteStoryFrame category="calls" hits={STORY_CALL_HITS}><CommandPalette /></PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Blank filtered loading">
+  <PaletteStoryFrame category="calls" meili="pending"><CommandPalette /></PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Blank filtered empty">
+  <PaletteStoryFrame category="calls" meili="empty"><CommandPalette /></PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Blank filtered error">
+  <PaletteStoryFrame category="calls" meili="error"><CommandPalette /></PaletteStoryFrame>
+</Story>

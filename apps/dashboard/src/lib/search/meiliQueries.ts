@@ -262,6 +262,20 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
   },
 };
 
+const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
+  posts: "createdAt:desc",
+  comments: "createdAt:desc",
+  members: "createdAt:desc",
+  circles: "name:asc",
+  decisions: "decidedAt:desc",
+  assets: "createdAt:desc",
+  assetParts: "createdAt:desc",
+  agentConversations: "updatedAt:desc",
+  calls: "createdAt:desc",
+  links: "lastSharedAt:desc",
+  importedMessages: "createdAt:desc",
+};
+
 const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<SearchableMentionable, MeiliIndexName> = {
   person: "members",
   circle: "circles",
@@ -284,22 +298,28 @@ export const buildPaletteQueries = ({
   memoryExtras,
   callsEnabled,
 }: BuildPaletteQueriesOptions) =>
-  paletteIndexesFor(category, { memoryExtras, callsEnabled }).map(
-    (index): MultiSearchQueryWithFederation => ({
-      indexUid: index,
-      q: query,
-      showRankingScore: true,
-      rankingScoreThreshold: PALETTE_RANKING_SCORE_THRESHOLD,
-      ...PALETTE_INDEX_OPTIONS[index],
-      ...(index === "calls" && category === "everything" && ONE_MOMENT_PER_CALL),
-      ...(!localRuntime && {
-        hybrid: {
-          embedder: EMBEDDER_NAME_BY_INDEX[index],
-          semanticRatio: mode === "keyword" ? 0 : HYBRID_SEMANTIC_RATIO,
-        },
+  paletteIndexesFor(category, { memoryExtras, callsEnabled })
+    .filter((index) => query.trim().length > 0 || index !== "assetParts")
+    .map(
+      (index): MultiSearchQueryWithFederation => ({
+        indexUid: index,
+        q: query,
+        showRankingScore: true,
+        rankingScoreThreshold: PALETTE_RANKING_SCORE_THRESHOLD,
+        ...PALETTE_INDEX_OPTIONS[index],
+        ...(query.trim().length === 0 && { sort: [RECENT_SORT[index]] }),
+        ...(index === "calls" &&
+          (category === "everything" || query.trim().length === 0) &&
+          ONE_MOMENT_PER_CALL),
+        ...(!localRuntime &&
+          query.trim().length > 0 && {
+            hybrid: {
+              embedder: EMBEDDER_NAME_BY_INDEX[index],
+              semanticRatio: mode === "keyword" ? 0 : HYBRID_SEMANTIC_RATIO,
+            },
+          }),
       }),
-    }),
-  );
+    );
 
 export const buildMentionQueries = ({ query, types }: BuildMentionQueriesOptions) =>
   (types.length > 0 ? types : ALL_MENTION_TYPES).map(

@@ -24,16 +24,25 @@ export const matchTokens = (
   matches: readonly MatchPosition[],
   contextChars = SNIPPET_CONTEXT_CHARS,
 ): SnippetToken[] => {
-  const [firstMatch] = matches;
+  const bytes = new TextEncoder().encode(text);
+  const decoder = new TextDecoder();
+  const characterMatches = matches.map(({ start, length }) => ({
+    start: decoder.decode(bytes.subarray(0, start)).length,
+    length: decoder.decode(bytes.subarray(start, start + length)).length,
+  }));
+  const [firstMatch] = characterMatches;
 
   if (!firstMatch) return [];
 
   const windowStart = Math.max(0, firstMatch.start - contextChars);
   const wordBoundary = text.indexOf(" ", windowStart);
   const truncated = windowStart > 0;
-  const startIndex = truncated && wordBoundary !== -1 ? wordBoundary + 1 : windowStart;
+  const startIndex =
+    truncated && wordBoundary !== -1 && wordBoundary < firstMatch.start
+      ? wordBoundary + 1
+      : windowStart;
 
-  const { tokens, cursor } = matches.reduce(
+  const { tokens, cursor } = characterMatches.reduce(
     (state, match) => {
       const end = match.start + match.length;
       const gap: SnippetToken[] =

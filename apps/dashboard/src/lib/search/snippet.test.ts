@@ -5,6 +5,21 @@ const render = (tokens: ReturnType<typeof matchTokens>) =>
   tokens.map((token) => (token.highlighted ? `[${token.text}]` : token.text)).join("");
 
 describe("matchTokens", () => {
+  it("converts UTF-8 byte offsets before slicing Unicode text", () => {
+    const text = "🚀 Café — ship résumé today";
+    const encoder = new TextEncoder();
+    const start = encoder.encode("🚀 Café — ship ").length;
+    const { length } = encoder.encode("résumé");
+
+    expect(render(matchTokens(text, [{ start, length }]))).toBe("🚀 Café — ship [résumé] today");
+  });
+
+  it("keeps a match when the context window falls inside its word", () => {
+    expect(render(matchTokens("prefix abcdefghij target", [{ start: 10, length: 3 }], 2))).toBe(
+      "…bc[def]ghij target",
+    );
+  });
+
   it("returns no tokens without matches", () => {
     expect(matchTokens("hello world", [])).toEqual([]);
   });

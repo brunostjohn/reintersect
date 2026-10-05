@@ -72,7 +72,11 @@
   {#if noMatches}
     <!-- biome-ignore format: a line break here renders a visible space around the quoted query -->
     <p class="px-3 py-3 text-sm text-muted-foreground">
-      {noMatchesCopy.prefix}<span class="text-foreground">{query}</span>{noMatchesCopy.suffix} {hint}
+      {#if query.length === 0}
+        {m.common_feedback_no_results_plain()}
+      {:else}
+        {noMatchesCopy.prefix}<span class="text-foreground">{query}</span>{noMatchesCopy.suffix} {hint}
+      {/if}
     </p>
   {/if}
 

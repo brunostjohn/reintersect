@@ -95,7 +95,7 @@ const mount = () => {
 };
 
 const keys = (engine: ReturnType<typeof createPaletteEngine>) =>
-  engine.results.map(({ result }) => result.key);
+  engine.display.rows.map(({ result }) => result.key);
 
 describe("pure helpers", () => {
   it("derives the phase from the query and the current passes", () => {
@@ -145,12 +145,109 @@ describe("createPaletteEngine", () => {
     flushSync();
 
     expect(engine.phase).toBe("idle");
-    expect(engine.emptyRows.map(({ result }) => result.key)).toEqual([
+    expect(engine.display.rows.map(({ result }) => result.key)).toEqual([
       "action:drafts",
       "action:home",
       "askAgent:ask",
     ]);
 
+    dispose();
+  });
+
+  it("shows only the current category's blank results in server order", () => {
+    const { engine, state, identity, dispose } = mount();
+    state.category = "people";
+    state.keyword.current = [member("a"), member("b")];
+    state.keyword.identity = identity("keyword");
+    flushSync();
+
+    expect(engine.display.rows.map(({ result }) => result.key)).toEqual(["member:a", "member:b"]);
+    engine.markHighlightMoved();
+    expect(engine.pinnedOrder).toEqual(["member:a", "member:b"]);
+
+    state.category = "files";
+    flushSync();
+    expect(engine.display.rows.map(({ result }) => result.key)).toEqual(["member:a", "member:b"]);
+    state.keyword.error = new Error("unavailable");
+    flushSync();
+    expect(engine.display.unavailable).toBe(true);
+    dispose();
+  });
+
+  it("keeps the visible category until blank keyword results complete", () => {
+    const { engine, state, identity, dispose } = mount();
+    state.category = "people";
+    state.keyword.current = [member("a")];
+    state.keyword.identity = identity("keyword");
+    flushSync();
+
+    state.category = "files";
+    flushSync();
+    expect(engine.loading).toBe(true);
+    expect(engine.display.rows.map(({ result }) => result.key)).toEqual(["member:a"]);
+    expect(engine.display.category).toBe("people");
+
+    state.keyword.current = [];
+    state.keyword.identity = identity("keyword");
+    state.hybrid.loading = true;
+    flushSync();
+    expect(engine.loading).toBe(false);
+    expect(engine.display.rows).toEqual([]);
+    dispose();
+  });
+
+  it("keeps an empty typed search pending until hybrid completes", () => {
+    const { engine, state, identity, dispose } = mount();
+    state.query = "member";
+    state.category = "people";
+    state.keyword.current = [member("a")];
+    state.keyword.identity = identity("keyword");
+    flushSync();
+
+    state.query = "unmatched";
+    state.category = "files";
+    state.keyword.current = [];
+    state.keyword.identity = identity("keyword");
+    state.hybrid.loading = true;
+    flushSync();
+    expect(engine.loading).toBe(true);
+    expect(engine.display.query).toBe("member");
+    expect(engine.display.rows.map(({ result }) => result.key)).toContain("member:a");
+
+    state.hybrid.current = [];
+    state.hybrid.identity = identity("hybrid");
+    state.hybrid.loading = false;
+    flushSync();
+    expect(engine.loading).toBe(false);
+
+    state.query = "another query";
+    flushSync();
+    expect(engine.loading).toBe(true);
+    expect(engine.display.query).toBe("unmatched");
+    expect(engine.display.loading).toBe(false);
+    dispose();
+  });
+
+  it("updates the Ask action immediately while retaining the previous search", () => {
+    const { engine, state, identity, dispose } = mount();
+    state.query = "old question";
+    state.keyword.current = [];
+    state.keyword.identity = identity("keyword");
+    state.hybrid.current = [];
+    state.hybrid.identity = identity("hybrid");
+    flushSync();
+
+    state.query = "new question";
+    flushSync();
+    expect(engine.loading).toBe(true);
+    expect(engine.display.query).toBe("old question");
+    expect(engine.display.rows.find(({ result }) => result.kind === "askAgent")?.result.title).toBe(
+      "new question",
+    );
+
+    state.agents = false;
+    flushSync();
+    expect(engine.display.rows.some(({ result }) => result.kind === "askAgent")).toBe(false);
     dispose();
   });
 
@@ -222,6 +319,29 @@ describe("createPaletteEngine", () => {
     dispose();
   });
 
+  it("does not pin retained rows to the new search", () => {
+    const { engine, state, identity, dispose } = mount();
+    state.category = "people";
+    state.keyword.current = [member("a")];
+    state.keyword.identity = identity("keyword");
+    flushSync();
+
+    state.query = "member";
+    state.category = "everything";
+    flushSync();
+    expect(engine.display.category).toBe("people");
+    engine.markHighlightMoved();
+    expect(engine.pinnedOrder).toBeNull();
+
+    state.hybrid.current = [member("b", 0.9), member("a", 0.1)];
+    state.hybrid.identity = identity("hybrid");
+    flushSync();
+    expect(keys(engine)[0]).toBe("member:b");
+    engine.markHighlightMoved();
+    expect(engine.pinnedOrder?.[0]).toBe("member:b");
+    dispose();
+  });
+
   it("pins the rendered order once the highlight moves until the query changes", () => {
     const { engine, state, identity, dispose } = mount();
 
@@ -252,12 +372,12 @@ describe("createPaletteEngine", () => {
     state.keyword.error = new Error("down");
     flushSync();
 
-    expect(engine.unavailable).toBe(false);
+    expect(engine.display.unavailable).toBe(false);
 
     state.hybrid.error = new Error("down");
     flushSync();
 
-    expect(engine.unavailable).toBe(true);
+    expect(engine.display.unavailable).toBe(true);
 
     dispose();
   });

@@ -176,6 +176,19 @@ describe("createMeiliSearchRunner", () => {
     dispose();
   });
 
+  it("does not expose a previous filter's error during the next debounce", async () => {
+    mocks.localRuntime = true;
+    mocks.multiSearch.mockRejectedValueOnce(new Error("down"));
+    const { runner, state, dispose } = mount();
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+    expect(runner.keyword.error).toBeDefined();
+
+    state.category = "circles";
+    flushSync();
+    expect(runner.keyword.error).toBeUndefined();
+    dispose();
+  });
+
   it("skips the hybrid search on the local runtime", async () => {
     mocks.localRuntime = true;
     mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
@@ -239,11 +252,41 @@ describe("createMeiliSearchRunner", () => {
     dispose();
   });
 
-  it("skips fetching for blank queries and when disabled", async () => {
+  it("fetches blank category results once and refreshes when the filter changes", async () => {
+    mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
+    const { runner, state, dispose } = mount();
+
+    await vi.advanceTimersByTimeAsync(HYBRID_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch).toHaveBeenCalledTimes(1);
+    expect(mocks.multiSearch.mock.calls[0]?.[0].queries[0]).toMatchObject({
+      q: "",
+      indexUid: "members",
+      sort: ["createdAt:desc"],
+    });
+    expect(runner.isCurrent(runner.keyword.identity)).toBe(true);
+    expect(runner.hybrid.current).toBeNull();
+
+    state.category = "circles";
+    flushSync();
+    expect(runner.isCurrent(runner.keyword.identity)).toBe(false);
+    await vi.advanceTimersByTimeAsync(HYBRID_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch).toHaveBeenCalledTimes(2);
+    expect(mocks.multiSearch.mock.calls[1]?.[0].queries[0]).toMatchObject({
+      q: "",
+      indexUid: "circles",
+      sort: ["name:asc"],
+    });
+    dispose();
+  });
+
+  it("skips fetching for unfiltered blank queries and when disabled", async () => {
     mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
 
     const { state, dispose } = mount();
 
+    state.category = "everything";
     type(state, "   ");
     await vi.advanceTimersByTimeAsync(HYBRID_DEBOUNCE_MS);
     state.enabled = false;

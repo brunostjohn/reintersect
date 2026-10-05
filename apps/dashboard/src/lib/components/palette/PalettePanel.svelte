@@ -37,14 +37,17 @@
   }: Props = $props();
 
   const query = $derived(paletteState.query.trim());
-  const rows = $derived(query.length === 0 ? engine.emptyRows : engine.results);
+  const display = $derived(engine.display);
+  const rows = $derived(display.rows);
   const selectable = $derived(
     rows.filter(({ result }) => !(result.kind === "askAgent" && askDisabled)),
   );
   const matchCount = $derived(rows.filter(({ result }) => result.kind !== "askAgent").length);
-  const settled = $derived(!engine.loading && engine.phase !== "instant");
   const noMatches = $derived(
-    query.length > 0 && matchCount === 0 && settled && !engine.unavailable,
+    (display.query.length > 0 || display.category !== "everything") &&
+      matchCount === 0 &&
+      !display.loading &&
+      !display.unavailable,
   );
 
   let chosen = $state("");
@@ -72,7 +75,7 @@
   };
 
   const announcement = $derived.by(() => {
-    if (query.length === 0) return "";
+    if (display.query.length === 0 || display.loading) return "";
     if (noMatches) return m.common_feedback_no_results_plain();
 
     return m.palette_announcement_results({ count: matchCount });
@@ -138,10 +141,10 @@
   />
   <PaletteResults
     {rows}
-    {query}
-    {category}
+    query={display.query}
+    category={display.category}
     {noMatches}
-    unavailable={engine.unavailable}
+    unavailable={display.unavailable}
     {agentsEnabled}
     {askDisabled}
     {onSelect}

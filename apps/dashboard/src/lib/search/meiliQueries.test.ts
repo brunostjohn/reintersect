@@ -428,3 +428,28 @@ describe("buildMentionQueries", () => {
     ]);
   });
 });
+
+describe("blank category queries", () => {
+  it.each([
+    ["conversations", ["createdAt:desc", "createdAt:desc"]],
+    ["people", ["createdAt:desc"]],
+    ["circles", ["name:asc"]],
+    ["decisions", ["decidedAt:desc"]],
+    ["files", ["createdAt:desc"]],
+    ["calls", ["createdAt:desc"]],
+    ["links", ["lastSharedAt:desc"]],
+    ["agentChats", ["updatedAt:desc"]],
+  ] as const)("sorts %s without semantic search", (category, sorts) => {
+    const queries = buildPaletteQueries({
+      query: "",
+      category,
+      mode: "keyword",
+      localRuntime: false,
+      memoryExtras: true,
+      callsEnabled: true,
+    });
+
+    expect(queries.map((query) => query.sort?.[0])).toEqual(sorts);
+    expect(queries.every((query) => query.hybrid === undefined)).toBe(true);
+  });
+});
