@@ -30,6 +30,12 @@ The main frontend is `apps/dashboard`, a SvelteKit 5 SPA with Svelte runes, shar
 
 ## First app reveal
 
+During static fallback generation, `hooks.server.ts` inserts API and Apollo CDN `preconnect` and
+`dns-prefetch` links at the beginning of the HTML head, before the SPA scripts. Origins follow the
+deployment environment; local, undeployed, Playwright, and sandbox-preview builds omit them. The
+API connection includes credentials, while the CDN hint matches the service worker's anonymous
+CORS image fetches. This build-time hook adds no deployed server or new analytics outcome.
+
 `app.html` paints an initial opaque loading surface with the auth dot logo before Svelte mounts. The root layout removes
 it on mount. `AuthGuard` shows the same loading surface until authentication resolves; the
 authenticated layout then mounts `AppStartupProvider` inside `ZeroInit`. Both use
