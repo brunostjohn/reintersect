@@ -55,11 +55,47 @@ export class TiptapController {
     // Captured once: callbacks close over live consumer state without making the controller's
     // operations responsible for tracking that state.
     this.#onContentChangeSync = config.onContentChangeSync;
+    const pointer = { type: "" };
     this.#editor = new Editor({
       element: null,
       injectCSS: false,
       editorProps: {
         attributes: editorAttributes,
+        handleDOMEvents: {
+          pointerdown: (_view, event) => {
+            pointer.type = event.pointerType;
+            return false;
+          },
+          mousedown: (view, event) => {
+            if (pointer.type !== "touch") return false;
+            if (!(isiOS() && view.editable) || view.hasFocus() || event.defaultPrevented)
+              return false;
+            if (
+              event.button !== 0 ||
+              event.shiftKey ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.altKey
+            )
+              return false;
+            if (
+              !(event.target instanceof HTMLElement) ||
+              event.target.closest("[contenteditable]") !== view.dom
+            )
+              return false;
+
+            const document = view.dom.ownerDocument;
+            const range = document.caretRangeFromPoint(event.clientX, event.clientY);
+            const selection = document.getSelection();
+            if (!(range && selection && view.dom.contains(range.startContainer))) return false;
+
+            event.preventDefault();
+            view.dom.focus({ preventScroll: true });
+            selection.removeAllRanges();
+            selection.addRange(range);
+            return true;
+          },
+        },
         handlePaste: (_view, event) => onPaste?.(event) ?? false,
         handleScrollToSelection: (view) =>
           scrollCaretIntoView(view, this.#editor.storage.editorId.id),
@@ -171,6 +207,9 @@ export class TiptapController {
   focus(position?: TiptapFocusPosition, options?: { scrollIntoView?: boolean }): void {
     if (!this.#attachedElement || this.#destroyed) return;
 
+    if (isiOS() && position !== false && options?.scrollIntoView === false) {
+      this.#editor.view.focus();
+    }
     this.#editor.commands.focus(position, options);
   }
 

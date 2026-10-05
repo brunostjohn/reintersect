@@ -78,7 +78,7 @@ export const measureViewportFrame = (): ViewportFrameMeasurement => {
   return {
     layoutHeight,
     height: viewport.height,
-    offsetTop: Math.max(0, viewport.offsetTop),
+    offsetTop: Math.max(0, window.scrollY || viewport.offsetTop),
     keyboardHeight,
   };
 };
@@ -89,9 +89,20 @@ export class ViewportFrame {
     const listeners = new AbortController();
     const { signal } = listeners;
     const settle: { timer: ReturnType<typeof setTimeout> | undefined } = { timer: undefined };
+    const pan = { frame: 0, until: 0, scrollY: window.scrollY };
+    const followNativePan = () => {
+      if (pan.scrollY !== window.scrollY) {
+        pan.scrollY = window.scrollY;
+        update();
+      }
+      if (performance.now() < pan.until) pan.frame = requestAnimationFrame(followNativePan);
+    };
     const onViewportResize = () => {
       observeViewportResize();
       update();
+      cancelAnimationFrame(pan.frame);
+      pan.until = performance.now() + VIEWPORT_FOCUS_SETTLE_MS;
+      pan.frame = requestAnimationFrame(followNativePan);
     };
     const onFocusChange = () => {
       clearTimeout(settle.timer);
@@ -129,6 +140,7 @@ export class ViewportFrame {
     window.visualViewport?.addEventListener("resize", onViewportResize, { signal });
     window.visualViewport?.addEventListener("scroll", update, { signal });
     window.addEventListener("resize", onViewportResize, { signal });
+    window.addEventListener("scroll", update, { signal });
     document.addEventListener("focusin", onFocusChange, { signal });
     document.addEventListener("focusout", onFocusOut, { signal });
     document.addEventListener("touchstart", onTouchStart, { capture: true, passive: true, signal });
@@ -139,6 +151,7 @@ export class ViewportFrame {
     return () => {
       clearTimeout(settle.timer);
       clearTimeout(tap.grace);
+      cancelAnimationFrame(pan.frame);
       listeners.abort();
       keyboardSignal.subscribers -= 1;
       if (keyboardSignal.subscribers === 0) {

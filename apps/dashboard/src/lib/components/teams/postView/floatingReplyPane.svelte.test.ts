@@ -116,3 +116,24 @@ it("clips bounds to the frame when the scrollport extends past it", () => {
   });
   cleanup();
 });
+
+it("uses the body coordinate origin when native focus scrolls the document", () => {
+  const viewport = stubViewport(714);
+  const element = document.createElement("div");
+  element.getBoundingClientRect = () => new DOMRect(0, 0, 400, viewport.height);
+  vi.spyOn(document.body, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 0, 400, viewport.height),
+  );
+  const cleanup = $effect.root(() => {
+    const pane = floatingReplyPane(() => element);
+    flushSync();
+
+    viewport.height = 377;
+    viewport.offsetTop = 337;
+    viewport.dispatchEvent(new Event("resize"));
+    flushSync();
+
+    expect(pane.bounds).toMatchObject({ top: 0, bottom: 377 });
+  });
+  cleanup();
+});

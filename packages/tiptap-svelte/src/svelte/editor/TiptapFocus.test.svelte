@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import type { TiptapConfig } from "./types";
+  import type { TiptapConfig, TiptapFocusPosition } from "./types";
   import { Selection } from "@tiptap/pm/state";
   import { createTiptap } from "./createTiptap.svelte";
   import Tiptap from "./Tiptap.svelte";
@@ -41,6 +41,8 @@
   export const restore = (content: JSONContent | null) => tiptap.restoreContent(content);
 
   export const focusEditor = () => tiptap.editor.view.dom.dispatchEvent(new FocusEvent("focus"));
+  export const focusWithoutScroll = (position?: TiptapFocusPosition) =>
+    tiptap.focus(position, { scrollIntoView: false });
   export const blurEditor = () => tiptap.editor.view.dom.dispatchEvent(new FocusEvent("blur"));
   export const hideEditor = () => {
     visible = false;

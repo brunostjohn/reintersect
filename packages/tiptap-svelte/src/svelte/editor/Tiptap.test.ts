@@ -60,12 +60,88 @@ const mountFocusHarness = (
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  Reflect.deleteProperty(document, "caretRangeFromPoint");
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
   localStorage.clear();
 });
 
 describe("Tiptap controller", () => {
+  it("prevents native iOS scrolling when a reply action focuses the editor", async () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("iPhone");
+    const component = mountFocusHarness({
+      initialContent: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "draft text" }] }],
+      },
+    });
+    const editor = document.querySelector<HTMLElement>('[contenteditable="true"]');
+    if (!editor) throw new Error("Editor did not mount");
+
+    const focus = vi.spyOn(editor, "focus");
+    component.focusWithoutScroll(false);
+    expect(focus).not.toHaveBeenCalled();
+
+    component.setCaret(4);
+    for (const position of [undefined, 4]) {
+      editor.blur();
+      document.getSelection()?.removeAllRanges();
+      focus.mockClear();
+      component.focusWithoutScroll(position);
+      expect(focus).toHaveBeenNthCalledWith(1, { preventScroll: true });
+      expect(document.activeElement).toBe(editor);
+      expect(document.getSelection()?.anchorNode === editor.querySelector("p")?.firstChild).toBe(
+        true,
+      );
+      expect(document.getSelection()?.anchorOffset).toBe(3);
+      await vi.waitFor(() => expect(component.selectionFrom()).toBe(4));
+    }
+    component.insertText("!");
+    expect(component.editorText()).toBe("dra!ft text");
+  });
+
+  it("reopens the iOS keyboard without native focus scrolling and preserves the tapped caret", async () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("iPhone");
+    const component = mountFocusHarness({
+      initialContent: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "draft text" }] }],
+      },
+    });
+    const editor = document.querySelector<HTMLElement>('[contenteditable="true"]');
+    const text = editor?.querySelector("p")?.firstChild;
+    if (!(editor && text)) throw new Error("Editor did not mount");
+
+    const range = document.createRange();
+    range.setStart(text, 3);
+    range.collapse(true);
+    Object.defineProperty(document, "caretRangeFromPoint", {
+      configurable: true,
+      value: () => range,
+    });
+    const focus = vi.spyOn(editor, "focus");
+
+    for (const attempt of [1, 2]) {
+      editor.blur();
+      editor.dispatchEvent(
+        Object.assign(new Event("pointerdown", { bubbles: true }), { pointerType: "touch" }),
+      );
+      const tap = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+      editor.dispatchEvent(tap);
+
+      expect(tap.defaultPrevented).toBe(true);
+      expect(focus).toHaveBeenCalledTimes(attempt);
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+      expect(document.activeElement).toBe(editor);
+      expect(document.getSelection()?.anchorNode).toBe(text);
+      expect(document.getSelection()?.anchorOffset).toBe(3);
+    }
+    document.dispatchEvent(new Event("selectionchange"));
+    await vi.waitFor(() => expect(component.selectionFrom()).toBe(4));
+    component.insertText("!");
+    expect(component.editorText()).toBe("dra!ft text");
+  });
+
   it("safely removes a focused editor while templates stay reactive", async () => {
     const component = mountFocusHarness();
 

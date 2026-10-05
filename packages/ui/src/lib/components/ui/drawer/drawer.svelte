@@ -7,7 +7,7 @@
     type DrawerFocusContext,
   } from "#lib/components/ui/drawer/constants.js";
   import { isPointerDown, trackPointer } from "#lib/components/ui/drawer/pointerState.js";
-  import { VIEWPORT_FRAME_TRANSITION_MS, ViewportFrame } from "#lib/hooks/viewport-frame.svelte.js";
+  import { ViewportFrame } from "#lib/hooks/viewport-frame.svelte.js";
 
   let {
     shouldScaleBackground = true,
@@ -109,29 +109,8 @@
   $effect(() => {
     if (!awaitingKeyboard || frame.keyboardOpen) return;
 
-    const mount = () => {
-      awaitingKeyboard = false;
-      mounted = true;
-    };
-
-    if (prefersReducedMotion.current) {
-      mount();
-      return;
-    }
-
-    const listeners = new AbortController();
-    document.body.addEventListener(
-      "transitionend",
-      (event) => {
-        if (event.target === document.body && event.propertyName === "height") mount();
-      },
-      { signal: listeners.signal },
-    );
-    const fallback = setTimeout(mount, VIEWPORT_FRAME_TRANSITION_MS * 2);
-    return () => {
-      listeners.abort();
-      clearTimeout(fallback);
-    };
+    awaitingKeyboard = false;
+    mounted = true;
   });
 </script>
 

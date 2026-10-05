@@ -113,6 +113,29 @@ describe("ViewportFrame", () => {
     dispose();
   });
 
+  it("tracks native focus scrolling before WebKit delivers its scroll events", () => {
+    const viewport = stubViewport();
+    const editor = mountEditor();
+    const { dispose, latest } = mountFrame();
+    editor.focus();
+    resizeViewport(viewport, 507);
+
+    vi.stubGlobal("scrollY", 337);
+    vi.advanceTimersByTime(16);
+    flushSync();
+
+    expect(latest()).toMatchObject({ height: 507, offsetTop: 337 });
+
+    viewport.offsetTop = 337;
+    viewport.dispatchEvent(new Event("scroll"));
+    vi.stubGlobal("scrollY", 200);
+    window.dispatchEvent(new Event("scroll"));
+    flushSync();
+
+    expect(latest()).toMatchObject({ height: 507, offsetTop: 200 });
+    dispose();
+  });
+
   it("returns to the layout viewport after focus leaves the editor, even if the viewport stays stale", () => {
     const viewport = stubViewport();
     const editor = mountEditor();

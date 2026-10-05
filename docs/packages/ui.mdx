@@ -444,7 +444,10 @@ the visible area and nothing inside it needs to know a keyboard exists.
   keyboard is open, otherwise `0`), `keyboardHeight` and `keyboardOpen`. It uses the larger of
   `window.innerHeight` and `document.documentElement.clientHeight` as the layout baseline so iOS
   shrinking `innerHeight` alone still counts as keyboard space, ignores sub-pixel differences,
-  and subscribes to visual-viewport resize and scroll, window resize, and document focus changes.
+  and subscribes to visual-viewport resize and scroll, window resize and scroll, and document focus
+  changes. During the 350ms after a resize it also samples native document scrolling each frame:
+  WebKit can move the document before delivering its scroll events. A non-zero `window.scrollY`
+  takes precedence over the delayed visual-viewport offset.
   A keyboard counts as open only while an editable element has focus: iOS 26 keeps reporting the
   shrunken `visualViewport` after dismissal, and without this rule the frame stays keyboard-sized
   with a blank band below it. Focus changes re-measure after a short settle delay, never
@@ -467,16 +470,14 @@ the visible area and nothing inside it needs to know a keyboard exists.
   instead was tried and rejected: it breaks keyboard detection in the stubbed mobile specs and
   moves fixed geometry in ways the transform does not.) WebKit renders `backdrop-filter`
   descendants of a translated ancestor as smeared blobs while the pan is non-zero, so
-  `ReactionChip` drops its blur under `html[data-keyboard="open"]`. iOS reports the keyboard's
-  final geometry the moment its animation starts, so on coarse pointers `body` transitions its
-  `height` over `VIEWPORT_FRAME_TRANSITION_MS` (250ms, the keyboard's own curve; `styles.css`
-  carries the same value) while the transform snaps: bottom-anchored composers ride the keyboard
-  up and down instead of jumping. Two consequences: anything that positions from rects must read
-  the live `body` rect during that transition (`floatingReplyPane` does, and pins to the frame
-  bottom while the keyboard is open), and drawer sheets are `overflow: clip`, never
-  `overflow: hidden`, because the editor's caret reveal walks every ancestor and would scroll a
-  sheet that is momentarily taller than the visible band. The editor reveals the caret again once
-  the transition has ended.
+  `ReactionChip` drops its blur under `html[data-keyboard="open"]`. The frame height updates
+  immediately. Animating `body` height makes WebKit repeatedly
+  reposition the focused editor during keyboard opening, which moves the whole page up and down.
+  Composers can therefore snap to the reported keyboard edge; do not restore a page-height
+  transition to smooth them. `floatingReplyPane` reads the body rectangle and pins to its bottom
+  while the keyboard is open. Drawer sheets use `overflow: clip`, never `overflow: hidden`, so
+  the editor's caret reveal does not scroll the sheet itself. The editor repeats its caret
+  reveal after the native keyboard has had time to settle (`VIEWPORT_FRAME_TRANSITION_MS`).
 - The root `routes/+layout.svelte` installs the frame, attaches `containViewportPan` to `body`
   while the keyboard is open (it cancels vertical touch moves no inner scroller between the touch
   target and `body` can consume, so a drag on chrome never pans the viewport; scrollers with room
@@ -493,16 +494,16 @@ Rules inside the frame:
 - Bottom-anchored surfaces pad with `max(<gap>, var(--viewport-safe-bottom, 0px))`; use
   `[[data-keyboard=open]_&]:` variants for a different gap while the keyboard is up.
 - `getBoundingClientRect()` is layout-viewport based, so code that positions a `fixed` element from
-  a rect subtracts `ViewportFrame.offsetTop` and clips to `ViewportFrame.height`
-  (`floatingReplyPane` does this; nothing else should need to).
+  a rect subtracts the live body rectangle's origin and clips to its bounds. Do not subtract
+  `ViewportFrame.offsetTop`: native document scrolling may already cancel that transform in
+  `getBoundingClientRect()` (`floatingReplyPane` owns this conversion).
 - Never compensate for the keyboard in a component: no shell padding derived from the pan, no
   composer transforms, no drawer padding. A translated composer inside an `overflow-hidden` page
   root simply disappears.
 - The shared `Drawer.Root` wrapper defaults `noBodyStyles` and `repositionInputs={false}` so vaul
   never pins `body` to `position: fixed` or moves inputs itself. A drawer opened while an editor
   outside it has focus choreographs the keyboard: it blurs the editor, waits for the keyboard to
-  close and the frame's height transition to end (`transitionend` on `body`, with a fallback
-  timer), and only then mounts the primitive so the sheet slides in from the real bottom edge.
+  close, and only then mounts the primitive so the sheet slides in from the real bottom edge.
   Inputs inside the drawer reopen the keyboard and the drawer, being `h-full` of the frame,
   shrinks with it. On close the wrapper hands focus back to the displaced editor synchronously
   (iOS shows the keyboard only inside the gesture; a delayed focus lands without one), hides the
@@ -516,7 +517,8 @@ the frame; do not add new consumers.
 
 Regression coverage lives in `apps/dashboard/e2e/authenticated/mobileKeyboard.spec.ts`, which stubs
 `visualViewport` and asserts composer edges relative to `body`. Simulated viewport coverage does
-not replace physical iPhone validation.
+not replace physical iPhone validation. Repeated native keyboard opening can still produce an
+occasional single reposition; the frame deliberately avoids animating the whole page to mask it.
 
 ### Timer hooks
 
