@@ -68,6 +68,7 @@
   class={cn("flex h-full min-h-0 flex-col @container", className)}
 >
   <div
+    data-desktop-titlebar-controls
     class="grid h-12 shrink-0 grid-cols-[minmax(1.75rem,1fr)_auto_minmax(1.75rem,1fr)] items-center gap-2 border-b border-border/70 px-3"
   >
     <Tabs.List
