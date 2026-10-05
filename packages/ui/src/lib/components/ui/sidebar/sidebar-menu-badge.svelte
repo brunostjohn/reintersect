@@ -21,9 +21,8 @@
     "peer-data-[size=default]/menu-button:top-1.5",
     "peer-data-[size=lg]/menu-button:top-2.5",
     "group-data-[collapsible=icon]:hidden",
-    // On mobile a showOnHover menu action is always visible, so move the badge
-    // beside it instead of underneath it. Desktop keeps the hover swap as is.
     "group-has-[[data-sidebar=menu-action]]/menu-item:max-md:right-7",
+    "md:group-has-[[data-sidebar=menu-action]]/menu-item:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action]]/menu-item:group-focus-within/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][data-state=open]]/menu-item:opacity-0",
     className
   )}
   {...restProps}

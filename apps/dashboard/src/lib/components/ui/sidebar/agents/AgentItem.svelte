@@ -135,7 +135,7 @@
           {/snippet}
         </Sidebar.MenuButton>
         {#if readState.hasUnread || isGenerating || agent.hasError || muteState.isMuted}
-          <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
+          <Sidebar.MenuBadge class="gap-1">
             {#if muteState.isMuted}
               <BellOff
                 class="text-muted-foreground size-3.5"

@@ -198,14 +198,11 @@
         {/snippet}
       </Sidebar.MenuButton>
       {#if isNotify}
-        <Sidebar.MenuBadge class="transition-opacity group-hover/menu-item:lg:opacity-0">
+        <Sidebar.MenuBadge>
           {notificationCount}
         </Sidebar.MenuBadge>
       {:else if hasAmbientActivity}
-        <Sidebar.MenuBadge
-          aria-hidden="true"
-          class="transition-opacity group-hover/menu-item:lg:opacity-0"
-        >
+        <Sidebar.MenuBadge aria-hidden="true">
           <span class="size-2 rounded-full bg-brand-500"></span>
         </Sidebar.MenuBadge>
       {/if}

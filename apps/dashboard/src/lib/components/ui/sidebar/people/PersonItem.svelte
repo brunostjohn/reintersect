@@ -102,13 +102,13 @@
       {#if showLocalTime}
         <Sidebar.MenuBadge
           data-local-time=""
-          class="text-[11px] text-muted-foreground/60 transition-opacity max-md:hidden group-hover/menu-item:lg:opacity-0"
+          class="text-[11px] text-muted-foreground/60 max-md:hidden"
         >
           <LocalTime {timeZone} />
         </Sidebar.MenuBadge>
       {/if}
       {#if showBadge}
-        <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
+        <Sidebar.MenuBadge class="gap-1">
           {#if muteState.isMuted}
             <BellOff
               class="size-3.5 text-muted-foreground"
