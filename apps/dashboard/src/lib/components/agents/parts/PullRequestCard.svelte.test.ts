@@ -80,3 +80,34 @@ describe("PullRequestCard", () => {
     );
   });
 });
+
+it("renders partial checks without treating missing counts as a result", () => {
+  const { container } = render(PullRequestCard, {
+    status: {
+      number: 1,
+      url: "https://github.com/org/repo/pull/1",
+      checks: {
+        failing: [undefined, {}, { name: "build" }, { name: "test", conclusion: "failure" }],
+      },
+      reviews: {},
+    },
+  });
+
+  expect(container.textContent).toContain("test: Failed");
+  expect(container.textContent).not.toContain("build:");
+  expect(container.textContent).not.toContain("undefined");
+});
+
+it("waits for draft or state before labeling a partial pull request", () => {
+  const { container } = render(PullRequestCard, {
+    pullRequest: {
+      repository: "org/repo",
+      number: 1,
+      title: "Partial",
+      url: "https://github.com/org/repo/pull/1",
+    },
+  });
+
+  expect(container.textContent).toContain("Partial");
+  expect(container.textContent).not.toContain("Open");
+});

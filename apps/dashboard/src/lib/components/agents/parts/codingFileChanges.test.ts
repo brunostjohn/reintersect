@@ -130,3 +130,9 @@ describe("file change previews", () => {
     expect(snippets(previewChanges, undefined)).toEqual([false, false]);
   });
 });
+
+it("does not inspect a patch that has not streamed yet", () => {
+  expect(fileChangeHasHunks({ path: "src/a.ts", status: "modified", patch: undefined })).toBe(
+    false,
+  );
+});

@@ -11,6 +11,10 @@
 
 <Story name="Error" args={{ scene: "error" }} />
 
+<Story name="Partial streamed error" args={{ scene: "partial" }} />
+
+<Story name="Empty streamed error" args={{ scene: "empty" }} />
+
 <Story name="Error, retrying" args={{ scene: "retrying" }} />
 
 <Story name="Error, recovered" args={{ scene: "recovered" }} />

@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
 import {
+  type AgentFixturePart,
   assistantMessage,
   messageTiming,
   promptDocument,
@@ -49,12 +50,14 @@ interface CreateSeededCodingConversationOptions {
   memberId: string;
   organizationId: string;
   title: string;
+  parts?: ReadonlyArray<AgentFixturePart>;
 }
 
 export const createSeededCodingConversation = async ({
   memberId,
   organizationId,
   title,
+  parts = seededChainParts,
 }: CreateSeededCodingConversationOptions) => {
   const respondedAtMs = Date.now();
   const askedAtMs = respondedAtMs - TURN_DURATION_MS;
@@ -93,7 +96,7 @@ export const createSeededCodingConversation = async ({
   const assistantEventId = deterministicUlid(respondedAtMs, assistantMessageId);
   const message = assistantMessage({
     id: assistantMessageId,
-    parts: [stepStart(askedAtMs), ...seededChainParts, textPart(ASSISTANT_REPLY)],
+    parts: [stepStart(askedAtMs), ...parts, textPart(ASSISTANT_REPLY)],
     timing: messageTiming({ startedAt: askedAtMs, steps: 1, stepMs: TURN_DURATION_MS }),
   });
   const rows = transcriptRows({

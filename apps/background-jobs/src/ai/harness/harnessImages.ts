@@ -119,6 +119,19 @@ const writeSandboxImages = Effect.fn("ai.harness.writeSandboxImages")(function* 
   return Array.map(files, ({ path }) => path);
 });
 
+interface ImageNote {
+  readonly images?: ReadonlyArray<string>;
+  readonly note: string;
+}
+
+const joinedNote = (result: Readonly<Record<string, unknown>>, note: string) =>
+  Predicate.isString(result.note) && result.note.length > 0 ? `${result.note} ${note}` : note;
+
+const withImageNote = (result: unknown, imageNote: ImageNote) =>
+  Predicate.isRecord(result)
+    ? { ...result, ...imageNote, note: joinedNote(result, imageNote.note) }
+    : { result, ...imageNote };
+
 interface ContentResultOptions {
   readonly toolCallId: string;
   readonly parts: ReadonlyArray<ContentPart>;
@@ -136,11 +149,11 @@ const contentResult = Effect.fn("ai.harness.sandboxImageContent")(function* ({
 
   const textOnly = (error: CodingActionableError | CodingEnvironmentUnavailableError) =>
     Effect.logWarning("Could not copy tool images into the sandbox", { cause: error }).pipe(
-      Effect.as({ result, note: HARNESS_IMAGES_UNAVAILABLE_NOTE }),
+      Effect.as(withImageNote(result, { note: HARNESS_IMAGES_UNAVAILABLE_NOTE })),
     );
 
   return yield* writeSandboxImages({ toolCallId, images }).pipe(
-    Effect.map((paths) => ({ result, images: paths, note: HARNESS_IMAGES_NOTE })),
+    Effect.map((paths) => withImageNote(result, { images: paths, note: HARNESS_IMAGES_NOTE })),
     Effect.catchTags({
       CodingActionableError: textOnly,
       CodingEnvironmentUnavailableError: textOnly,

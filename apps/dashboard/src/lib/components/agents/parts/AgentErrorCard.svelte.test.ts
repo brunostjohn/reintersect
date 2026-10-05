@@ -27,6 +27,15 @@ const lostSession = error({
 beforeEach(cleanup);
 
 describe("AgentErrorCard", () => {
+  it("waits for the streamed error title and phase before rendering a card", async () => {
+    const view = render(AgentErrorCard, { props: { data: {} } });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    await view.rerender({ data: { phase: "failed", title: "The run failed" } });
+    expect(screen.getByRole("alert").textContent).toContain("The run failed");
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+  });
+
   it("names the provider in the failure it renders", () => {
     render(AgentErrorCard, { props: { data: error() } });
 

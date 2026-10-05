@@ -32,6 +32,57 @@
   import ReadGroupActivity from "./ReadGroupActivity.svelte";
   import TerminalOutput from "./TerminalOutput.svelte";
 
+  const PARTIAL_OUTPUTS: ReadonlyArray<CodingToolPart> = [
+    {
+      type: "tool-EditFile",
+      toolCallId: "partial-file",
+      state: "output-available",
+      output: {
+        summary: "Editing",
+        changes: [undefined, {}, { path: "src/a.ts", status: "modified", patch: undefined }],
+      },
+    },
+    {
+      type: "tool-CommitChanges",
+      toolCallId: "partial-commit",
+      state: "output-available",
+      output: {
+        repository: "org/repo",
+        sha: "123456789",
+        message: "Update dashboard",
+        files: [undefined, {}, { path: "src/a.ts" }],
+      },
+    },
+    {
+      type: "tool-CheckPullRequest",
+      toolCallId: "partial-check",
+      state: "output-available",
+      output: {
+        number: 1,
+        url: "https://github.com/org/repo/pull/1",
+        checks: {
+          failing: [undefined, {}, { name: "build" }, { name: "test", conclusion: "failure" }],
+        },
+        reviews: {},
+      },
+    },
+    {
+      type: "tool-OpenRepository",
+      toolCallId: "partial-setup",
+      state: "output-available",
+      preliminary: true,
+      output: {
+        repositoryId: "repo",
+        fullName: "org/repo",
+        setup: {
+          taskId: "task",
+          state: "running",
+          steps: [undefined, {}, { command: "pnpm install" }],
+        },
+      },
+    },
+  ];
+
   const { Story } = defineMeta({
     title: "Dashboard/Agents/Coding UI",
     parameters: {
@@ -609,4 +660,16 @@
     "error",
     true,
   )}
+</Story>
+
+<Story name="Partial streamed outputs">
+  <Tooltip.Provider>
+    <div class="mx-auto max-w-2xl space-y-4 p-6">
+      {#each PARTIAL_OUTPUTS as part, index (part.toolCallId)}
+        <ChainItemDetailPlayground>
+          <CodingToolActivity {part} partIndex={index} isLast shimmer={false} />
+        </ChainItemDetailPlayground>
+      {/each}
+    </div>
+  </Tooltip.Provider>
 </Story>

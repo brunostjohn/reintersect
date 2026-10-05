@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ChainPartProps } from "./types";
+  import { Array, Predicate } from "effect";
   import { useDisclosure } from "$lib/components/agents/disclosure";
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
@@ -51,14 +52,17 @@
   {#snippet detail()}
     {#if answered.state === "output-available"}
       <div class="flex flex-col gap-3">
-        {#each answered.output.answers ?? [] as answer, index (index)}
-          {@const question = answered.input.questions.find(({ title }) => title === answer.question)}
+        {#each answered.output?.answers ?? [] as answer, index (index)}
+          {@const question = answered.input?.questions?.find(
+            (asked) => asked?.title !== undefined && asked.title === answer?.question,
+          )}
           <div class="flex flex-col gap-1">
-            <p class="text-muted-foreground text-sm">{answer.question}</p>
+            <p class="text-muted-foreground text-sm">{answer?.question}</p>
             <div class="border-muted-foreground/30 text-foreground border-l-2 pl-3 text-sm">
-              {#if answer.selected === "replies"}
+              {#if answer?.selected === "replies"}
+                {@const replies = Array.filter(answer.replies ?? [], Predicate.isNotUndefined)}
                 <ul class="marker:text-muted-foreground/50 list-disc space-y-0.5 pl-4">
-                  {#each answer.replies as reply, replyIndex (replyIndex)}
+                  {#each replies as reply, replyIndex (replyIndex)}
                     <li>{multiChoiceReplyLine(question, reply)}</li>
                   {/each}
                 </ul>

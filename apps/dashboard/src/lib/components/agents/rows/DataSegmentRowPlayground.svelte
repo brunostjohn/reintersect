@@ -7,6 +7,8 @@
   import { storyCore, storySegmentRow, storyTurn } from "./segmentRowStoryFixtures";
 
   type DataScene =
+    | "partial"
+    | "empty"
     | "error"
     | "retrying"
     | "recovered"
@@ -67,6 +69,22 @@
   });
 
   const SCENES = {
+    partial: () =>
+      settled(
+        storySegmentRow({
+          kind: "error",
+          anchor: ANCHOR,
+          part: { type: "data-agentError", data: { phase: "failed", title: "The run failed" } },
+        }),
+      ),
+    empty: () =>
+      settled(
+        storySegmentRow({
+          kind: "error",
+          anchor: ANCHOR,
+          part: { type: "data-agentError", data: {} },
+        }),
+      ),
     error: () => settled(errorRow(error())),
     retrying: () => ({
       core: storyCore,

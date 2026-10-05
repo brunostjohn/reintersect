@@ -93,12 +93,45 @@ describe("sandboxImageResult", () => {
       ]);
       expect(fixture.commands).toStrictEqual([`mkdir -p -- '${HARNESS_IMAGES_DIRECTORY}'`]);
       expect(result).toStrictEqual({
-        result: { width: 1280, url: "http://localhost:3000" },
+        width: 1280,
+        url: "http://localhost:3000",
         images: [
           "/reintersect/sandbox/.reintersect/harness-images/call_1_x-1.png",
           "/reintersect/sandbox/.reintersect/harness-images/call_1_x-2.jpg",
         ],
         note: HARNESS_IMAGES_NOTE,
+      });
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.scoped("keeps the tool's own fields and note beside the image paths", () => {
+    const fixture = workspaceFixture(true);
+
+    return Effect.gen(function* () {
+      const result = yield* sandboxImageResult({
+        toolCallId: "call-6",
+        output: {
+          type: "content",
+          value: [
+            {
+              type: "text",
+              text: '{"fileName":"deck.pdf","delivery":"text","note":"Images of page 3 follow."}',
+            },
+            {
+              type: "file",
+              mediaType: "image/jpeg",
+              filename: "deck.pdf page 3.jpg",
+              data: { type: "data", data: JPEG },
+            },
+          ],
+        },
+      });
+
+      expect(result).toStrictEqual({
+        fileName: "deck.pdf",
+        delivery: "text",
+        images: [`${HARNESS_IMAGES_DIRECTORY}/call-6-1.jpg`],
+        note: `Images of page 3 follow. ${HARNESS_IMAGES_NOTE}`,
       });
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -138,7 +171,8 @@ describe("sandboxImageResult", () => {
         Effect.sync(() => {
           expect(fixture.written).toStrictEqual([]);
           expect(result).toStrictEqual({
-            result: { width: 1280, url: "http://localhost:3000" },
+            width: 1280,
+            url: "http://localhost:3000",
             note: HARNESS_IMAGES_UNAVAILABLE_NOTE,
           });
         }),

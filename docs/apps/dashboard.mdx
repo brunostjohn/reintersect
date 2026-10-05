@@ -2604,9 +2604,18 @@ The normaliser reaches the segment rows in two places:
   `CodingToolActivity`, and the harness steps receive a canonical full part without knowing the
   conversation is a harness one.
 
-The view parts have their own types. `AllParts`, `ChainPart`, and `IndexedChainPart`
-(`parts/types.ts`) describe stored parts and stay assignable to the database's `TranscriptPart`,
-so they are what the fold, previews, and live items take. `ViewPart`, `ViewChainPart`, and
+The view parts have their own types. `AllParts`, `PartByType`, `ChainPart`, and `IndexedChainPart`
+(`parts/types.ts`) preserve the SDK's part envelope, including `type`, `state`, and `toolCallId`,
+but treat `input`, `output`, and custom `data` as `DeepPartial` payloads that may be undefined.
+Nested objects, array entries, and fields can be missing even when a step is `output-available`:
+live updates and persisted previews both reach these renderers. Type guards narrow the part kind
+without promoting its payload back to a complete tool result. Keep complete tool contracts at
+the execution boundary; do not cast renderer payloads to those contracts to bypass the checks.
+Coding output readers preserve partial nested fields or validate the fields their view requires;
+rows wait for their identifying fields before rendering. Activity labels use generic copy when
+names or ranges are unavailable, and error cards wait for a title and phase before appearing.
+
+These parts remain assignable to the database's generic `TranscriptPart`. `ViewPart`, `ViewChainPart`, and
 `IndexedViewChainPart` add the dashboard-only `harness-step` and `tool-WriteFile` parts and are
 used only after normalisation: the row grouping (`chainGroups.ts`, `subagentGroups.ts`),
 `getChainPartActivity`, `partDisclosureKey`, the chain facts, and the run card activity. A

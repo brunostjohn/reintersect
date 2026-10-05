@@ -89,19 +89,21 @@ const unitRange = (kind: AssetUnitKind, from: number, to: number): AssetUnit[] =
 const unitsOf = ({ part }: GroupedAssetRead): AssetReadUnits | undefined => {
   if (part.state !== "output-available") return;
   if (part.type === "tool-RenderAssetPage") {
-    return { type: "units", units: [{ kind: "page", number: part.output.page }] };
+    const page = part.output?.page;
+
+    return page === undefined
+      ? undefined
+      : { type: "units", units: [{ kind: "page", number: page }] };
   }
 
   const { output } = part;
+  const range = output?.range;
 
-  if (output.delivery === "outline") return { type: "units", units: [] };
-  if (output.range) {
-    return {
-      type: "units",
-      units: unitRange(output.range.kind, output.range.from, output.range.to),
-    };
+  if (output?.delivery === "outline") return { type: "units", units: [] };
+  if (range?.kind !== undefined && range.from !== undefined && range.to !== undefined) {
+    return { type: "units", units: unitRange(range.kind, range.from, range.to) };
   }
-  if (output.pageCount !== undefined && output.pageCount > 0) {
+  if (output?.pageCount !== undefined && output.pageCount > 0) {
     return { type: "units", units: unitRange("page", 1, output.pageCount) };
   }
 
@@ -153,7 +155,7 @@ const fileNameOf = (parts: ReadonlyArray<GroupedAssetRead>) =>
   Option.getOrUndefined(
     Array.findLast(
       parts.flatMap(({ part }) =>
-        part.state === "output-available" ? [part.output.fileName.trim()] : [],
+        part.state === "output-available" ? [part.output?.fileName?.trim() ?? ""] : [],
       ),
       (fileName) => fileName.length > 0,
     ),

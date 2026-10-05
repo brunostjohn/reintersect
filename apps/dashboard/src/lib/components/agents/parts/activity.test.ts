@@ -1014,6 +1014,57 @@ const EVERY_STEP_LABEL = [
   ),
 ];
 
+const HARNESS_IMAGE_OUTPUT = {
+  result: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n", fileName: "IMG_5316.png", delivery: "native" },
+  images: ["/reintersect/sandbox/.reintersect/harness-images/view-1-1.png"],
+  note: "Open each file listed under images to look at it.",
+};
+
+const settledPart = <Part>(type: string, output: unknown, input: unknown = {}) =>
+  ({ type, state: "output-available", toolCallId: `${type}-settled`, input, output }) as Part;
+
+describe("a settled step whose output lacks its usual fields", () => {
+  it("labels attachment reads from a nested harness result without throwing", () => {
+    expect(getViewAssetActivity(settledPart("tool-ViewAsset", HARNESS_IMAGE_OUTPUT)).label).toBe(
+      "Viewed an attachment.",
+    );
+    expect(getViewAssetActivity(settledPart("tool-ViewAsset", undefined)).label).toBe(
+      "Viewed an attachment.",
+    );
+    expect(
+      getRenderAssetPageActivity(settledPart("tool-RenderAssetPage", HARNESS_IMAGE_OUTPUT)).label,
+    ).toBe("Looked at a page of an attachment.");
+    expect(getFindInAssetActivity(settledPart("tool-FindInAsset", {})).label).toBe(
+      "Searched an attachment.",
+    );
+  });
+
+  it("labels emoji lookups and page reads from empty outputs", () => {
+    expect(
+      getLookupEmojiActivity(settledPart("tool-LookupEmoji", HARNESS_IMAGE_OUTPUT)).label,
+    ).toBe("Looked up the emoji.");
+    expect(getViewLinkActivity(settledPart("tool-ViewLink", {})).label).toBe("Read a page.");
+    expect(
+      getViewLinkActivity(settledPart("tool-ViewLink", { delivery: "unsupported" })).label,
+    ).toBe("Couldn't read the page.");
+    expect(getFindInLinkActivity(settledPart("tool-FindInLink", {})).label).toBe(
+      "Searched a page.",
+    );
+  });
+
+  it("labels a connection whose outcome or reason is missing", () => {
+    expect(
+      getConnectionActivity(settledPart("tool-createConnection", {}), GMAIL_TOOLKIT).label,
+    ).toBe("Requested access to Gmail.");
+    expect(
+      getConnectionActivity(
+        settledPart("tool-createConnection", { outcome: "failed" }),
+        GMAIL_TOOLKIT,
+      ).label,
+    ).toBe("Connection request failed.");
+  });
+});
+
 describe("every chain step label", () => {
   it.each(EVERY_STEP_LABEL)("ends $name in a period or an ellipsis", ({ activity }) => {
     expect(activity.label).toMatch(TERMINAL_PUNCTUATION);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CodingToolPart, PullRequestOutput } from "./codingActivity";
+  import type { CodingToolPart, StreamedPullRequestOutput } from "./codingActivity";
   import { m } from "@reintersect/copy/messages";
   import { analytics } from "$lib/analytics";
   import { nestedDisclosureKey, useDisclosure } from "$lib/components/agents/disclosure";
@@ -110,6 +110,7 @@
   const failureShown = $derived(wantOpen && detailFailed);
   const filesCut = $derived(
     commit?.filesTruncated === true &&
+      commit.filesChanged !== undefined &&
       (commit.files ?? []).length < commit.filesChanged &&
       detail.part === undefined &&
       "hasDetail" in part &&
@@ -125,7 +126,7 @@
       : undefined,
   );
 
-  const trackPullRequestLinkClick = (output: PullRequestOutput) => {
+  const trackPullRequestLinkClick = (output: StreamedPullRequestOutput) => {
     if (!conversationId) return;
 
     analytics.capture("agent_coding_pull_request_link_clicked", {

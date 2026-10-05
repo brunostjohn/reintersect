@@ -9,56 +9,50 @@ type ViewAssetOutput = Extract<
   { state: "output-available" }
 >["output"];
 
-type ViewAssetRange = NonNullable<ViewAssetOutput["range"]>;
+type ViewAssetRange = NonNullable<NonNullable<ViewAssetOutput>["range"]>;
 
-type ViewAssetVideo = NonNullable<ViewAssetOutput["video"]>;
+type ViewAssetVideo = NonNullable<NonNullable<ViewAssetOutput>["video"]>;
 
-const rangeLabel = (range: ViewAssetRange, fileName: string) => {
-  const single = range.from === range.to;
+const rangeLabel = ({ from, to, kind, label, rows }: ViewAssetRange, fileName: string) => {
+  if (from === undefined || to === undefined) return;
 
-  switch (range.kind) {
+  const single = from === to;
+
+  switch (kind) {
     case "page":
       return single
-        ? m.agents_activity_view_asset_page_named({ page: range.from, fileName })
-        : m.agents_activity_view_asset_pages_named({ from: range.from, to: range.to, fileName });
+        ? m.agents_activity_view_asset_page_named({ page: from, fileName })
+        : m.agents_activity_view_asset_pages_named({ from, to, fileName });
     case "slide":
       return single
-        ? m.agents_activity_view_asset_slide_named({ slide: range.from, fileName })
-        : m.agents_activity_view_asset_slides_named({ from: range.from, to: range.to, fileName });
+        ? m.agents_activity_view_asset_slide_named({ slide: from, fileName })
+        : m.agents_activity_view_asset_slides_named({ from, to, fileName });
     case "sheet":
-      if (range.rows) {
-        return m.agents_activity_view_asset_rows_named({
-          from: range.rows.from,
-          to: range.rows.to,
-          fileName,
-        });
+      if (rows?.from !== undefined && rows.to !== undefined) {
+        return m.agents_activity_view_asset_rows_named({ from: rows.from, to: rows.to, fileName });
       }
 
-      return m.agents_activity_view_asset_sheet_named({
-        sheet: range.label ?? String(range.from),
-        fileName,
-      });
+      return m.agents_activity_view_asset_sheet_named({ sheet: label ?? String(from), fileName });
     case "section":
       return m.agents_activity_view_asset_section_named({
-        section: range.label ?? String(range.from),
+        section: label ?? String(from),
         fileName,
       });
     case "segment":
-      if (single && range.label) {
-        return m.agents_activity_view_asset_moment_named({ moment: range.label, fileName });
+      if (single && label) {
+        return m.agents_activity_view_asset_moment_named({ moment: label, fileName });
       }
 
-      return m.agents_activity_asset_group_viewed_moments({
-        count: range.to - range.from + 1,
-        fileName,
-      });
+      return m.agents_activity_asset_group_viewed_moments({ count: to - from + 1, fileName });
+    default:
+      return;
   }
 };
 
 const videoSpanLabel = ({ fromMs, toMs, durationMs }: ViewAssetVideo, fileName: string) => {
   const endMs = toMs ?? durationMs;
 
-  if (endMs === undefined || endMs <= fromMs) return;
+  if (fromMs === undefined || endMs === undefined || endMs <= fromMs) return;
   if (fromMs === 0 && (durationMs === undefined || endMs >= durationMs)) return;
 
   return m.agents_activity_view_asset_moments_named({
@@ -69,21 +63,23 @@ const videoSpanLabel = ({ fromMs, toMs, durationMs }: ViewAssetVideo, fileName: 
 };
 
 const viewedLabel = (output: ViewAssetOutput) => {
-  const fileName = output.fileName.trim();
+  const fileName = output?.fileName?.trim();
+  const video = output?.video;
+  const range = output?.range;
 
-  if (output.video !== undefined) {
+  if (video !== undefined) {
     if (!fileName) return m.video_activity_read_transcript();
 
-    return (
-      videoSpanLabel(output.video, fileName) ?? m.video_activity_read_transcript_of({ fileName })
-    );
+    return videoSpanLabel(video, fileName) ?? m.video_activity_read_transcript_of({ fileName });
   }
   if (!fileName) return m.agents_activity_view_asset_viewed();
-  if (output.delivery === "outline")
+  if (output?.delivery === "outline") {
     return m.agents_activity_view_asset_outline_named({ fileName });
-  if (output.range) return rangeLabel(output.range, fileName);
+  }
 
-  return m.agents_activity_view_asset_viewed_named({ fileName });
+  const ranged = range === undefined ? undefined : rangeLabel(range, fileName);
+
+  return ranged ?? m.agents_activity_view_asset_viewed_named({ fileName });
 };
 
 export const getViewAssetActivity = (part: PartByType<"tool-ViewAsset">): PartActivity => {
@@ -118,8 +114,12 @@ export const getFindInAssetActivity = (part: PartByType<"tool-FindInAsset">): Pa
     return { icon, label: ongoingLabel(m.agents_activity_find_in_asset_searching_for({ query })) };
   }
 
-  const fileName = part.output.fileName.trim();
-  const count = part.output.results.length;
+  const fileName = part.output?.fileName?.trim();
+  const count = part.output?.results?.length;
+
+  if (!fileName || count === undefined) {
+    return { icon, label: settledLabel(m.agents_activity_find_in_asset_searched()) };
+  }
 
   return {
     icon,
@@ -146,13 +146,14 @@ export const getRenderAssetPageActivity = (
     return { icon, label: ongoingLabel(m.agents_activity_render_asset_page_rendering()) };
   }
 
-  const fileName = part.output.fileName.trim();
+  const fileName = part.output?.fileName?.trim();
+  const page = part.output?.page;
 
   return {
     icon,
     label: settledLabel(
-      fileName
-        ? m.agents_activity_render_asset_page_rendered_named({ page: part.output.page, fileName })
+      fileName && page !== undefined
+        ? m.agents_activity_render_asset_page_rendered_named({ page, fileName })
         : m.agents_activity_render_asset_page_rendered(),
     ),
   };

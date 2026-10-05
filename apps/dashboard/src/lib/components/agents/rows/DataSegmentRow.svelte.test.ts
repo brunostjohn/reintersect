@@ -49,6 +49,21 @@ const harnessCore = ({
 afterEach(() => cleanup());
 
 describe("DataSegmentRow errors", () => {
+  it("keeps incomplete error data harmless until the title and phase arrive", () => {
+    const view = render(DataSegmentRow, {
+      core: storyCore,
+      turn: storyTurn(),
+      row: storySegmentRow({
+        kind: "error",
+        anchor: 12,
+        part: { type: "data-agentError", data: {} },
+      }),
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(view.container.textContent).toBe("");
+  });
+
   it("holds a failure back as a thin row while the turn is still active", () => {
     const view = render(DataSegmentRow, {
       core: storyCore,

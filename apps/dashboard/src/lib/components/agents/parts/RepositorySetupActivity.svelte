@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CodingToolPart, OpenedRepositoryOutput } from "./codingActivity";
+  import type { CodingToolPart, StreamedOpenedRepositoryOutput } from "./codingActivity";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -26,7 +26,7 @@
   interface Props {
     part: CodingToolPart;
     partIndex: number;
-    repository: OpenedRepositoryOutput;
+    repository: StreamedOpenedRepositoryOutput;
     isLast: boolean;
     shimmer: boolean;
     conversationId?: string;
@@ -85,7 +85,7 @@
     if (setup === undefined) return;
     if (setup.startedAtMs === undefined) return setup.durationMilliseconds;
 
-    return Math.max(setup.durationMilliseconds, nowMs - setup.startedAtMs);
+    return Math.max(setup.durationMilliseconds ?? 0, nowMs - setup.startedAtMs);
   });
   const labelParts = $derived(
     repositorySetupLabelParts({

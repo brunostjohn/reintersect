@@ -1,25 +1,23 @@
+import type { DeepPartial } from "ai";
 import type {
   MultiChoiceQuestion,
   MultiChoiceQuestionAnswer,
 } from "$lib/components/agents/clientTools/multiChoice/lib";
 import { m } from "@reintersect/copy/messages";
-import { Match } from "effect";
 
-type SingleLineAnswer = Exclude<MultiChoiceQuestionAnswer, { selected: "replies" }>;
+type AnsweredQuestion = DeepPartial<MultiChoiceQuestion> | undefined;
 
-export const multiChoiceReplyLine = (question: MultiChoiceQuestion | undefined, reply: string) =>
-  question?.replies.some((choice) => choice.reply === reply && choice.recommended === true)
+type QuestionAnswer = DeepPartial<MultiChoiceQuestionAnswer> | undefined;
+
+export const multiChoiceReplyLine = (question: AnsweredQuestion, reply: string) =>
+  question?.replies?.some((choice) => choice?.reply === reply && choice.recommended === true)
     ? m.agents_activity_questions_answer_recommended({ reply })
     : reply;
 
-export const multiChoiceAnswerLine = (
-  question: MultiChoiceQuestion | undefined,
-  answer: SingleLineAnswer,
-) =>
-  Match.value(answer).pipe(
-    Match.discriminatorsExhaustive("selected")({
-      reply: ({ reply }) => multiChoiceReplyLine(question, reply),
-      userTyped: ({ answer: typed }) => typed,
-      skipped: () => m.common_status_skipped(),
-    }),
-  );
+export const multiChoiceAnswerLine = (question: AnsweredQuestion, answer: QuestionAnswer) => {
+  if (answer?.selected === "skipped") return m.common_status_skipped();
+  if (answer?.selected === "userTyped") return answer.answer;
+  if (answer?.selected !== "reply" || answer.reply === undefined) return;
+
+  return multiChoiceReplyLine(question, answer.reply);
+};

@@ -332,8 +332,8 @@ export const pooledFileChanges = (parts: ReadonlyArray<GroupedCodingPart>): Pool
 export const pooledLineTotals = (changes: ReadonlyArray<PooledFileChange>) =>
   changes.reduce(
     (totals, { change }) => ({
-      additions: totals.additions + change.additions,
-      deletions: totals.deletions + change.deletions,
+      additions: totals.additions + (change.additions ?? 0),
+      deletions: totals.deletions + (change.deletions ?? 0),
     }),
     { additions: 0, deletions: 0 },
   );

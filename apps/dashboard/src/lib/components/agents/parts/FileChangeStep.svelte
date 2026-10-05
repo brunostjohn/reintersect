@@ -100,12 +100,12 @@
       {m.agents_activity_file_binary()}
     </span>
   {:else}
-    {#if change.additions > 0}
+    {#if (change.additions ?? 0) > 0}
       <span class="font-mono text-[13px] text-emerald-800 tabular-nums dark:text-emerald-400">
         +{change.additions}
       </span>
     {/if}
-    {#if change.deletions > 0}
+    {#if (change.deletions ?? 0) > 0}
       <span class="font-mono text-[13px] text-red-700 tabular-nums dark:text-red-400">
         −{change.deletions}
       </span>

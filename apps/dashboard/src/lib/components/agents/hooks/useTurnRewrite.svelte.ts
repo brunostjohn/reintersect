@@ -146,7 +146,7 @@ export class TurnRewriteState {
     }
   };
 
-  retryReply = (assistantMessageId: string, error: AgentErrorData) =>
+  retryReply = (assistantMessageId: string, error: Pick<AgentErrorData, "kind">) =>
     Match.value(errorRecovery(error.kind)).pipe(
       Match.when("fresh-session", () => this.startFreshReply(assistantMessageId)),
       Match.when(

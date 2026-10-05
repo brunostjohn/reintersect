@@ -258,6 +258,30 @@ describe("getRunningLine from the live stream", () => {
     conversationType: "reintersect" as const,
   };
 
+  it.each([
+    undefined,
+    {},
+    { result: { fileName: "screenshot.png" }, images: ["/sandbox/screenshot.png"] },
+    { range: { rows: {} } },
+  ])("renders an incomplete asset result from live and persisted activity", (output) => {
+    const part = {
+      type: "tool-ViewAsset",
+      state: "output-available",
+      toolCallId: "view-partial",
+      input: { assetId: "asset-1" },
+      output,
+    };
+
+    expect(getRunningLine({ ...options, message: message([part]) })).toBe("Viewed an attachment.");
+    expect(
+      getRunningLine({
+        ...options,
+        message: undefined,
+        summary: summary({ latestActivity: latestActivity(part, 0) }),
+      }),
+    ).toBe("Viewed an attachment.");
+  });
+
   it("describes the newest chain part once its reasoning is done", () => {
     const line = getRunningLine({
       ...options,

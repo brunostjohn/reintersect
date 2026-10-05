@@ -1,11 +1,17 @@
 import type { Chat } from "@ai-sdk/svelte";
 import type { AgentDataParts, AgentUIMessage, AllTools } from "@reintersect/background-jobs/ai";
 import type { ClientToolName, ClientTools } from "@reintersect/background-jobs/ai/clientTools";
-import type { UIMessagePart } from "ai";
+import type { DeepPartial, UIMessagePart } from "ai";
 import type { HarnessNormalizedPart } from "$lib/components/agents/harness/types";
 import type { CodingToolName } from "./codingActivity";
 
-export type AllParts = UIMessagePart<AgentDataParts, AllTools>;
+type PartialPayload<Part> = {
+  [Key in keyof Part]: Key extends "input" | "output" | "data"
+    ? DeepPartial<Part[Key]> | undefined
+    : Part[Key];
+};
+
+export type AllParts = PartialPayload<UIMessagePart<AgentDataParts, AllTools>>;
 export type AllPartNames = AllParts["type"];
 export type PartByType<T extends AllPartNames> = Extract<AllParts, { type: T }>;
 

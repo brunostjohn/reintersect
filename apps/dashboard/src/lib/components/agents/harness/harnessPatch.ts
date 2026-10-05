@@ -199,8 +199,8 @@ export const codexFileChange = ({ additions, deletions, ...file }: CodexPatchFil
   previewChange({ ...codexChangeHeader(file), additions, deletions });
 
 export const summarizeChanges = (changes: ReadonlyArray<FileChangeEntry>) => {
-  const additions = Array.reduce(changes, 0, (total, change) => total + change.additions);
-  const deletions = Array.reduce(changes, 0, (total, change) => total + change.deletions);
+  const additions = Array.reduce(changes, 0, (total, change) => total + (change.additions ?? 0));
+  const deletions = Array.reduce(changes, 0, (total, change) => total + (change.deletions ?? 0));
 
   return `+${additions} -${deletions}`;
 };

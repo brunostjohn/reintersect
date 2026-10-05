@@ -1,9 +1,4 @@
-import type {
-  CodingToolError,
-  CodingToolName,
-  CodingToolPart,
-  RepositorySetupState,
-} from "./codingActivity";
+import type { CodingToolName, CodingToolPart, RepositorySetupState } from "./codingActivity";
 import { m } from "@reintersect/copy/messages";
 import {
   describePullRequestChecks,
@@ -216,7 +211,7 @@ const notFoundLabel = (
 };
 
 const structuredFailureLabel = (
-  error: CodingToolError,
+  error: NonNullable<ReturnType<typeof getCodingToolError>>,
   name: CodingToolName,
   action: string,
 ): CodingLabelSegment[] | undefined => {

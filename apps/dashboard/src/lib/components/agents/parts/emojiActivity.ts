@@ -1,6 +1,7 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import { m } from "@reintersect/copy/messages";
 import { CUSTOM_EMOJI_SHORTCODE_PATTERN } from "@reintersect/effect/schema";
+import { Array } from "effect";
 import { ALERT_ICON, BAN_ICON, type PartActivity } from "./activity";
 import { ongoingLabel, settledLabel } from "./sentence";
 
@@ -53,7 +54,8 @@ export const getLookupEmojiActivity = (part: PartByType<"tool-LookupEmoji">): Pa
     };
   }
 
-  const names = [...new Set(part.output.results.map(({ name }) => name))];
+  const results = part.output?.results ?? [];
+  const names = Array.dedupe(results.flatMap((result) => (result?.name ? [result.name] : [])));
   if (names.length === 0) return { icon, label: m.agents_activity_emoji_looked_up() };
 
   return { icon, label: lookedUpEmojiLabel(names), labelShortcodes: true };

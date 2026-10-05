@@ -26,6 +26,7 @@
   const segment = $derived(row.assistantSegment);
   const part = $derived(segment.part as AllParts | null);
   const errorData = $derived(part !== null && isErrorPart(part) ? part.data : undefined);
+  const retryError = $derived(errorData?.kind === undefined ? undefined : { kind: errorData.kind });
   const update = $derived(part !== null && isProgressUpdatePart(part) ? part : undefined);
   const outcome = $derived(
     part !== null && isTaskOutcomePart(part) ? toTaskOutcome(part) : undefined,
@@ -50,8 +51,8 @@
       <AgentErrorCard
         data={errorData}
         canWrite={core.canWrite}
-        onRetry={canRetry
-          ? () => core.turnRewrite.retryReply(turn.messageId, errorData)
+        onRetry={canRetry && retryError !== undefined
+          ? () => core.turnRewrite.retryReply(turn.messageId, retryError)
           : undefined}
       />
     {/if}

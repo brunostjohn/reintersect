@@ -146,6 +146,21 @@ describe("assetReadGroupLabel", () => {
     ).toBe("Viewed sample.pdf 2 times.");
   });
 
+  it("labels grouped reads whose output lost its fields without throwing", () => {
+    const harnessRead = (toolCallId: string) =>
+      ({
+        type: "tool-ViewAsset",
+        toolCallId,
+        state: "output-available",
+        input: { assetId: "a" },
+        output: { result: { fileName: "IMG_5316.png" }, images: [], note: "" },
+      }) as unknown as ChainPart;
+
+    expect(labelOf([harnessRead("view-1"), harnessRead("view-2")]).text).toBe(
+      "Viewed an attachment.",
+    );
+  });
+
   it("shows the ongoing form while the last call is in flight", () => {
     const counting = labelOf([
       viewAssetFixture({ assetId: "a", range: pages(1, 2) }),

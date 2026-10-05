@@ -33,6 +33,11 @@ describe("multiChoiceReplyLine", () => {
 });
 
 describe("multiChoiceAnswerLine", () => {
+  it("shows nothing for an answer missing its choice", () => {
+    expect(multiChoiceAnswerLine(QUESTION, { selected: "reply" })).toBeUndefined();
+    expect(multiChoiceAnswerLine(QUESTION, undefined)).toBeUndefined();
+  });
+
   it("shows a single chosen reply, marking it when recommended", () => {
     expect(
       multiChoiceAnswerLine(QUESTION, {

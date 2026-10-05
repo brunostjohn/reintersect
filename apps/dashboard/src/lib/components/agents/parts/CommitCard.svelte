@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
-  import type { CommitFile, CommitOutput, FileChangeStatus } from "./codingActivity";
+  import type { FileChangeStatus, StreamedCommitOutput } from "./codingActivity";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import { m } from "@reintersect/copy/messages";
@@ -17,7 +17,7 @@
   }
 
   interface Props {
-    commit: CommitOutput;
+    commit: StreamedCommitOutput;
     disclosureKey?: string;
     moreFiles?: MoreFiles;
   }
@@ -66,10 +66,16 @@
     return { directory: path.slice(0, boundary + 1), name: path.slice(boundary + 1) };
   };
 
-  const files = $derived<CommitFile[]>(commit.files ?? []);
+  const files = $derived(
+    (commit.files ?? []).flatMap((file) =>
+      file?.path === undefined ? [] : [{ ...file, path: file.path }],
+    ),
+  );
   const expandable = $derived(files.length > 0);
   const shortSha = $derived(commit.sha.slice(0, SHORT_SHA_LENGTH));
-  const author = $derived(commit.author?.name?.trim() ? commit.author : undefined);
+  const author = $derived(
+    commit.author?.name?.trim() ? { ...commit.author, name: commit.author.name } : undefined,
+  );
   const committedAt = $derived.by(() => {
     if (!commit.committedAt) return;
 
@@ -147,11 +153,17 @@
   </p>
 
   <p class="text-muted-foreground flex items-center gap-2 px-3 pt-1 pb-2 text-[11px]">
-    <span class="font-mono text-emerald-800 tabular-nums dark:text-emerald-400">
-      +{commit.additions}
-    </span>
-    <span class="font-mono text-red-700 tabular-nums dark:text-red-400">−{commit.deletions}</span>
-    <span>{m.agents_activity_commit_files_changed({ count: commit.filesChanged })}</span>
+    {#if commit.additions !== undefined}
+      <span class="font-mono text-emerald-800 tabular-nums dark:text-emerald-400">
+        +{commit.additions}
+      </span>
+    {/if}
+    {#if commit.deletions !== undefined}
+      <span class="font-mono text-red-700 tabular-nums dark:text-red-400">−{commit.deletions}</span>
+    {/if}
+    {#if commit.filesChanged !== undefined}
+      <span>{m.agents_activity_commit_files_changed({ count: commit.filesChanged })}</span>
+    {/if}
   </p>
 
   <Collapsible.Content
@@ -163,9 +175,9 @@
           {@const parts = splitPath(file.path)}
           <div class="hover:bg-muted/50 flex items-center gap-2 rounded px-2 py-1">
             <span
-              class={cn("shrink-0 font-mono text-[11px] font-medium", STATUS_TONES[file.status])}
+              class={cn("shrink-0 font-mono text-[11px] font-medium", file.status ? STATUS_TONES[file.status] : undefined)}
             >
-              {STATUS_LETTERS[file.status]}
+              {file.status ? STATUS_LETTERS[file.status] : ""}
             </span>
 
             <span class="min-w-0 flex-1 break-all font-mono text-[11px]" title={file.path}>
@@ -183,14 +195,14 @@
                 {m.agents_activity_file_binary()}
               </span>
             {:else}
-              {#if file.additions > 0}
+              {#if (file.additions ?? 0) > 0}
                 <span
                   class="shrink-0 font-mono text-[11px] text-emerald-800 tabular-nums dark:text-emerald-400"
                 >
                   +{file.additions}
                 </span>
               {/if}
-              {#if file.deletions > 0}
+              {#if (file.deletions ?? 0) > 0}
                 <span
                   class="shrink-0 font-mono text-[11px] text-red-700 tabular-nums dark:text-red-400"
                 >
@@ -201,7 +213,7 @@
           </div>
         {/each}
 
-        {#if commit.filesTruncated}
+        {#if commit.filesTruncated && commit.filesChanged !== undefined}
           <p
             class="text-muted-foreground flex flex-wrap items-baseline gap-x-2 px-2 pt-1 text-[11px]"
           >

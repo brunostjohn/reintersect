@@ -4,11 +4,14 @@ import { encodeRepositorySetupProgress } from "@reintersect/effect/schema";
 import { describe, expect, it } from "vitest";
 import { previewOf } from "./chainPreviewFixtures";
 import {
+  describePullRequestChecks,
+  describePullRequestReviews,
   displayPath,
   formatElapsed,
   getCodingToolPart,
   getCommandOutput,
   getFileChangeOutput,
+  getPullRequestStatusOutput,
   isHiddenCodingTool,
   isOngoingCodingCommand,
   resolveCommandOutput,
@@ -1212,5 +1215,83 @@ describe("coding previews", () => {
     expect(getCodingActivityLabel(failure("The pre-commit hook timed out."))).toContain(
       "Timed out",
     );
+  });
+});
+
+describe("partial coding outputs", () => {
+  it("keeps file identities while skipping unfinished entries", () => {
+    const output = getFileChangeOutput(
+      codingPart({
+        type: "tool-EditFile",
+        state: "output-available",
+        toolCallId: "edit",
+        output: {
+          summary: "Editing",
+          changes: [undefined, {}, { path: "src/a.ts", status: "modified", patch: undefined }],
+        },
+      }),
+    );
+
+    expect(output?.changes).toEqual([{ path: "src/a.ts", status: "modified", patch: undefined }]);
+  });
+
+  it("only forwards command chunks with content and a cursor", () => {
+    const output = getCommandOutput(
+      codingPart({
+        type: "tool-RunCommand",
+        state: "output-available",
+        toolCallId: "command",
+        output: {
+          commandId: "command",
+          command: "pwd",
+          status: "running",
+          startedAt: "2026-10-05T00:00:00Z",
+          outputChunks: [
+            undefined,
+            {},
+            { cursor: 1, stream: "Stdout" },
+            { cursor: 2, stream: "Stdout", content: "/repo" },
+          ],
+        },
+      }),
+    );
+
+    expect(output?.outputChunks).toEqual([{ cursor: 2, stream: "Stdout", content: "/repo" }]);
+  });
+
+  it("does not announce checks or reviews before their counts arrive", () => {
+    const output = getPullRequestStatusOutput(
+      codingPart({
+        type: "tool-CheckPullRequest",
+        state: "output-available",
+        toolCallId: "pr",
+        output: { number: 1, url: "https://github.com/org/repo/pull/1", checks: {}, reviews: {} },
+      }),
+    );
+
+    expect(output).toBeDefined();
+    if (!output) throw new Error("expected partial pull request");
+
+    expect(describePullRequestChecks(output)).toBe("");
+    expect(describePullRequestReviews(output)).toBe("");
+  });
+
+  it("keeps available setup steps without requiring warnings or output", () => {
+    const setup = {
+      taskId: "task",
+      state: "running" as const,
+      steps: [undefined, {}, { command: "pnpm install" }],
+    };
+
+    expect(resolveRepositorySetup({ setup, settled: false, task: undefined })?.steps).toEqual([
+      { command: "pnpm install", output: "" },
+    ]);
+    expect(
+      resolveRepositorySetup({
+        setup,
+        settled: true,
+        task: { id: "task", state: "Running", startedAt: 1 },
+      })?.warnings,
+    ).toEqual([]);
   });
 });

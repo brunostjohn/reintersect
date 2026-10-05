@@ -45,6 +45,36 @@ const trigger = () => screen.getByRole("button", { name: "Asked 3 questions." })
 const expanded = () => trigger().getAttribute("aria-expanded");
 
 describe("MultiChoicePart", () => {
+  it("renders answers while nested questions and choices are incomplete", async () => {
+    const part: PartByType<"tool-multiChoice"> = {
+      type: "tool-multiChoice",
+      state: "output-available",
+      toolCallId: "choice-partial",
+      input: {
+        questions: [
+          undefined,
+          {
+            title: "Which surface?",
+            replies: [undefined, { reply: "Terminal", recommended: true }],
+          },
+        ],
+      },
+      output: {
+        answers: [
+          undefined,
+          { question: "Which surface?", selected: "replies", replies: [undefined, "Terminal"] },
+        ],
+      },
+    };
+
+    render(MultiChoicePartHarness, { part, scoped: false });
+    await fireEvent.click(screen.getByRole("button", { name: "Asked questions." }));
+
+    expect(screen.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+      "Terminal (Recommended)",
+    ]);
+  });
+
   it("keeps a pending preview's questions whole for the question card", () => {
     const pending = multiChoiceFixture("input-available");
 

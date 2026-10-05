@@ -29,6 +29,13 @@
 
 <Story name="Failed" />
 
+<Story name="Empty streamed payload" args={{ data: {} }} />
+
+<Story
+  name="Partial streamed error"
+  args={{ data: { phase: "failed", title: "The run failed" } }}
+/>
+
 <Story
   name="Retrying"
   args={{

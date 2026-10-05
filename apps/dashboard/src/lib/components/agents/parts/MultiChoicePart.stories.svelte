@@ -63,6 +63,18 @@
     }) as unknown as QuestionPart;
 
   const ANSWERED = multiChoiceFixture("output-available");
+  const PARTIAL: QuestionPart = {
+    type: "tool-multiChoice",
+    state: "output-available",
+    toolCallId: DISCLOSURE_KEY,
+    input: { questions: [undefined, { title: "Which surface?", replies: [undefined, {}] }] },
+    output: {
+      answers: [
+        undefined,
+        { question: "Which surface?", selected: "replies", replies: [undefined, "Terminal"] },
+      ],
+    },
+  };
   const ANSWERED_PREVIEW = previewOf(ANSWERED, PART_INDEX);
   const ANSWERED_DETAIL = ANSWERED as unknown as TranscriptPart;
   const ASKING_PREVIEW = previewOf(multiChoiceFixture("input-available"), PART_INDEX);
@@ -158,6 +170,12 @@
 </Story>
 
 <Story name="Several replies" asChild>{@render answeredStep(SEVERAL_REPLIES)}</Story>
+
+<Story name="Partial streamed answers" asChild>{@render answeredStep(PARTIAL)}</Story>
+
+<Story name="Empty output" asChild>
+  {@render answeredStep({ ...PARTIAL, input: undefined, output: undefined })}
+</Story>
 
 <Story name="Mixed prompt" asChild>{@render answeredStep(MIXED)}</Story>
 

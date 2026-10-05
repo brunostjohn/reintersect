@@ -1,3 +1,4 @@
+import type { DeepPartial } from "ai";
 import type { CodingToolPart, FileChangeStatus } from "./codingActivity";
 import { getFileChangeOutput } from "./codingActivity";
 
@@ -21,10 +22,14 @@ export interface FileChangePreview extends FileChangeFields {
   hasHunks: boolean;
 }
 
-export type FileChangeEntry = FileChange | FileChangePreview;
+export type FileChangeEntry = DeepPartial<FileChange | FileChangePreview> &
+  Pick<FileChangeFields, "path" | "status">;
 
-export const fileChangeHasHunks = (change: FileChangeEntry) =>
-  "patch" in change ? change.patch.includes("@@") : change.hasHunks;
+export const fileChangeHasHunks = (change: FileChangeEntry) => {
+  if ("patch" in change) return change.patch?.includes("@@") ?? false;
+
+  return "hasHunks" in change && change.hasHunks === true;
+};
 
 export interface FileChangeDetailOptions {
   change: FileChangeEntry;

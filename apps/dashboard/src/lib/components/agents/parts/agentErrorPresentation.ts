@@ -26,8 +26,8 @@ export const errorRecovery = (kind: AgentErrorKind) =>
  * `retryable` decides whether the worker retries on its own; it never hides the manual button. A
  * member who topped up their plan or waited out a window knows something the classifier does not.
  */
-export const errorActions = ({ kind, phase }: AgentErrorData): AgentErrorActions => {
-  if (phase !== "failed") return NO_ACTIONS;
+export const errorActions = ({ kind, phase }: Partial<AgentErrorData>): AgentErrorActions => {
+  if (phase !== "failed" || kind === undefined) return NO_ACTIONS;
   if (kind === "session-unrecoverable") return { ...NO_ACTIONS, freshSession: true };
 
   return { ...NO_ACTIONS, retry: true, reconnect: RECONNECT_KINDS.includes(kind) };
@@ -53,7 +53,7 @@ export const formatResetIn = (resetsAtSeconds: number, nowSeconds: number) => {
   return m.agents_activity_error_resets_in_days({ count: Math.round(remaining / DAY) });
 };
 
-export const retryProgress = ({ phase, attempt, maxAttempts }: AgentErrorData) =>
+export const retryProgress = ({ phase, attempt, maxAttempts }: Partial<AgentErrorData>) =>
   phase === "retrying" && attempt !== undefined && maxAttempts !== undefined
     ? m.agents_activity_error_attempt_progress({ attempt, maxAttempts })
     : undefined;

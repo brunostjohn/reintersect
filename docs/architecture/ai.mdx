@@ -2961,7 +2961,10 @@ The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToo
 Tool results reach the CLI as JSON text, so the image-returning tools (`ViewAsset`,
 `RenderAssetPage`, `LookupEmoji`, `BrowserScreenshot`) write their images under
 `/reintersect/sandbox/.reintersect/harness-images` and return the paths for the CLI to open
-(`harnessImages.ts`). The prompt's sandbox section (`HARNESS_SANDBOX_SECTION`) tells the CLI its
+(`harnessImages.ts`). Object results keep the tool's fields at the top level beside `images`
+and `note`, because the dashboard renders the same result and expects fields such as `fileName`
+and `page` there. The image note is appended to any existing tool note. Only non-object results
+are wrapped as `result`. The prompt's sandbox section (`HARNESS_SANDBOX_SECTION`) tells the CLI its
 shell cannot push, so code leaves only through `CommitChanges` and `SubmitDraftPullRequest`, and the
 turn ends with the same `assertTouchedRepositoriesPublished` check the Reintersect agent runs.
 

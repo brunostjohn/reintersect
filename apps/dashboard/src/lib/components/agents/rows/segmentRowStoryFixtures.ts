@@ -138,7 +138,7 @@ export const storyLiveItems = (
       partIndex,
       stepIndex: 0,
       hidden: false,
-      part,
+      part: part as LiveItem["part"],
       preview: projectItemPreview({
         partIndex,
         stepIndex: 0,

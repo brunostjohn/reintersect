@@ -1,5 +1,5 @@
 import type { CommitOutput } from "./codingActivity";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import CommitCardHarness from "./CommitCardHarness.test.svelte";
 
@@ -66,4 +66,23 @@ describe("CommitCard", () => {
     expect(container.querySelector("[data-avatar-root]")).toBeNull();
     expect(container.querySelector("[data-commit-message]")).not.toBeNull();
   });
+});
+
+it("keeps a partial commit visible without incomplete file paths", async () => {
+  const { container } = render(CommitCardHarness, {
+    commit: {
+      repository: "org/repo",
+      sha: "123456789",
+      message: "Work in progress",
+      files: [undefined, {}, { path: "src/a.ts" }],
+    },
+  });
+
+  expect(container.querySelector("[data-commit-message]")?.textContent).toContain(
+    "Work in progress",
+  );
+  await fireEvent.click(screen.getByRole("button", { name: "Work in progress" }));
+
+  expect(container.textContent).toContain("a.ts");
+  expect(container.textContent).not.toContain("undefined");
 });

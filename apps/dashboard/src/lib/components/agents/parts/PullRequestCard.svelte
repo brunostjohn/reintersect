@@ -1,5 +1,8 @@
 <script lang="ts">
-  import type { PullRequestOutput, PullRequestStatusOutput } from "./codingActivity";
+  import type {
+    StreamedPullRequestOutput,
+    StreamedPullRequestStatusOutput,
+  } from "./codingActivity";
   import ArrowUpRightIcon from "@lucide/svelte/icons/arrow-up-right";
   import GitPullRequestIcon from "@lucide/svelte/icons/git-pull-request";
   import { m } from "@reintersect/copy/messages";
@@ -7,14 +10,14 @@
   import { describePullRequestChecks, describePullRequestReviews } from "./codingActivity";
 
   interface Props {
-    pullRequest?: PullRequestOutput;
-    status?: PullRequestStatusOutput;
+    pullRequest?: StreamedPullRequestOutput;
+    status?: StreamedPullRequestStatusOutput;
     onLinkClick?: () => void;
   }
 
   const { pullRequest, status, onLinkClick }: Props = $props();
 
-  const PULL_REQUEST_STATES: Record<PullRequestStatusOutput["state"], string> = {
+  const PULL_REQUEST_STATES: Record<"open" | "closed" | "merged", string> = {
     open: m.common_labels_state_open(),
     closed: m.common_labels_state_closed(),
     merged: m.common_labels_state_merged(),
@@ -37,21 +40,31 @@
     return CHECK_CONCLUSIONS[conclusion] ?? `${spaced.slice(0, 1).toUpperCase()}${spaced.slice(1)}`;
   };
 
-  const details = $derived<PullRequestOutput | PullRequestStatusOutput | undefined>(
+  const details = $derived<StreamedPullRequestOutput | StreamedPullRequestStatusOutput | undefined>(
     pullRequest ?? status,
   );
-  const author = $derived(details?.author?.name ? details.author : undefined);
+  const author = $derived(
+    details?.author?.name ? { ...details.author, name: details.author.name } : undefined,
+  );
+  const failingChecks = $derived(
+    (status?.checks?.failing ?? []).flatMap((check) =>
+      check?.name === undefined || check.conclusion === undefined
+        ? []
+        : [{ ...check, name: check.name, conclusion: check.conclusion }],
+    ),
+  );
   const stateLabel = $derived.by(() => {
     if (pullRequest) {
-      return pullRequest.draft
-        ? m.agents_activity_pull_request_state_draft()
-        : PULL_REQUEST_STATES[pullRequest.state ?? "open"];
+      if (pullRequest.draft === true) return m.agents_activity_pull_request_state_draft();
+      if (pullRequest.state) return PULL_REQUEST_STATES[pullRequest.state];
+
+      return;
     }
     if (!status) return;
 
-    return status.draft
-      ? m.agents_activity_pull_request_state_draft()
-      : PULL_REQUEST_STATES[status.state];
+    if (status.draft) return m.agents_activity_pull_request_state_draft();
+
+    return status.state ? PULL_REQUEST_STATES[status.state] : undefined;
   });
 </script>
 
@@ -97,14 +110,14 @@
     {#if status}
       <span class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
         <span>{describePullRequestChecks(status)} {describePullRequestReviews(status)}</span>
-        {#if !status.localHeadPublished}
+        {#if status.localHeadPublished === false}
           <span class="text-amber-800 dark:text-amber-400">
             {m.agents_activity_pull_request_local_commits_unpublished()}
           </span>
         {/if}
       </span>
 
-      {#each status.checks.failing as check (check.name)}
+      {#each failingChecks as check, index (index)}
         <span
           class="mt-1 block break-all font-mono text-[11px] text-red-700 dark:text-red-400"
           title={`${check.name}: ${conclusionLabel(check.conclusion)}`}

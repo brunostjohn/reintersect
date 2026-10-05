@@ -21,23 +21,24 @@ const pageNameOf = (url: string | undefined, title?: string) => {
 };
 
 const readLabel = (output: ViewLinkOutput) => {
-  const title = pageNameOf(output.url, output.title) ?? output.url;
+  const title = pageNameOf(output?.url, output?.title);
+  const range = output?.range;
 
-  if (output.delivery === "unsupported")
-    return m.agents_activity_view_link_unsupported_named({ title });
-  if (output.delivery === "outline") return m.agents_activity_view_link_outline_named({ title });
-  if (output.range && output.range.from === output.range.to) {
-    return m.agents_activity_view_link_part_named({ part: output.range.from, title });
+  if (output?.delivery === "unsupported") {
+    return title
+      ? m.agents_activity_view_link_unsupported_named({ title })
+      : m.agents_activity_view_link_failed();
   }
-  if (output.range) {
-    return m.agents_activity_view_link_parts_named({
-      from: output.range.from,
-      to: output.range.to,
-      title,
-    });
+  if (!title) return m.agents_activity_view_link_read();
+  if (output?.delivery === "outline") return m.agents_activity_view_link_outline_named({ title });
+  if (range?.from === undefined || range.to === undefined) {
+    return m.agents_activity_view_link_read_named({ title });
+  }
+  if (range.from === range.to) {
+    return m.agents_activity_view_link_part_named({ part: range.from, title });
   }
 
-  return m.agents_activity_view_link_read_named({ title });
+  return m.agents_activity_view_link_parts_named({ from: range.from, to: range.to, title });
 };
 
 export const getViewLinkActivity = (part: PartByType<"tool-ViewLink">): PartActivity => {
@@ -91,12 +92,14 @@ export const getFindInLinkActivity = (part: PartByType<"tool-FindInLink">): Part
     return { icon, label: ongoingLabel(m.agents_activity_find_in_link_searching()) };
   }
 
-  const title = pageNameOf(part.output.url, part.output.title) ?? part.output.url;
+  const title = pageNameOf(part.output?.url, part.output?.title);
 
   return {
     icon,
     label: settledLabel(
-      m.agents_activity_find_in_link_searched_named({ title, query: query ?? "" }),
+      title && query
+        ? m.agents_activity_find_in_link_searched_named({ title, query })
+        : m.agents_activity_find_in_link_searched(),
     ),
   };
 };

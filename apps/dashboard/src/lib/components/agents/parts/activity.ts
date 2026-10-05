@@ -1,6 +1,7 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { CodingLabelSegment } from "./codingLabels";
 import { m } from "@reintersect/copy/messages";
+import { Array, Predicate } from "effect";
 import { presentToolkit } from "$lib/components/connections/providerPresentation";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
@@ -111,6 +112,10 @@ export const getTodoActivity = (part: TodoToolPart): PartActivity => {
     return { icon, label: ongoingLabel(subject || m.agents_activity_todo_updating_todos()) };
   }
 
+  if (part.input?.todos === undefined || streamedTodos.some((todo) => todo?.status === undefined)) {
+    return { icon, label: settledLabel(m.agents_activity_todo_updated_list()) };
+  }
+
   return {
     icon,
     label: settledLabel(
@@ -121,11 +126,13 @@ export const getTodoActivity = (part: TodoToolPart): PartActivity => {
   };
 };
 
-type TodoToolOutput = { todos?: ReadonlyArray<TodoToolItem> } | undefined;
+type TodoToolOutput = PartByType<"tool-MarkTodoDone">["output"];
 
 const todoProgressOf = (output: TodoToolOutput) => {
-  const todos = output?.todos ?? [];
+  const todos = Array.filter(output?.todos ?? [], Predicate.isNotUndefined);
   const completed = todos.filter(({ status }) => status === "completed").length;
+
+  if (output?.todos?.some((todo) => todo?.status === undefined)) return "";
 
   return todos.length === 0
     ? ""
@@ -174,8 +181,10 @@ export const getMarkTodoDoneActivity = (part: PartByType<"tool-MarkTodoDone">): 
     return { icon, label: ongoingLabel(m.agents_activity_todo_checking_off()) };
   }
 
-  const output = part.output as TodoToolOutput;
-  const doneTitle = output?.todos?.find((todo) => todo.id === part.input?.id)?.title;
+  const { output } = part;
+  const doneTitle = output?.todos?.find(
+    (todo) => todo?.id !== undefined && todo.id === part.input?.id,
+  )?.title;
 
   return {
     icon,
@@ -204,8 +213,10 @@ export const getUpdateTodoStatusActivity = (
     return { icon, label: ongoingLabel(m.agents_activity_todo_updating_todo()) };
   }
 
-  const output = part.output as TodoToolOutput;
-  const title = output?.todos?.find((todo) => todo.id === part.input?.id)?.title;
+  const { output } = part;
+  const title = output?.todos?.find(
+    (todo) => todo?.id !== undefined && todo.id === part.input?.id,
+  )?.title;
   const status = part.input?.status;
   const describe = status === undefined ? m.agents_activity_todo_updated : TODO_STATUS_COPY[status];
 
@@ -288,7 +299,9 @@ export const getWorkbenchActivity = (part: PartByType<"tool-ConnectorWorkbench">
 };
 
 export const getMultiChoiceActivity = (part: PartByType<"tool-multiChoice">): PartActivity => {
-  const count = part.input?.questions?.length ?? 0;
+  const questions = part.input?.questions;
+  const countKnown = questions?.every((question) => question !== undefined) ?? false;
+  const count = questions?.length ?? 0;
 
   switch (part.state) {
     case "input-streaming":
@@ -304,7 +317,9 @@ export const getMultiChoiceActivity = (part: PartByType<"tool-multiChoice">): Pa
     case "output-available":
       return {
         icon: { type: "questions" },
-        label: m.agents_activity_questions_asked({ count }),
+        label: countKnown
+          ? m.agents_activity_questions_asked({ count })
+          : m.agents_activity_questions_asked_uncounted(),
       };
     case "output-error":
       return { icon: ALERT_ICON, label: m.agents_activity_questions_failed() };
@@ -357,7 +372,7 @@ export const getConnectionActivity = (
         label: ongoingLabel(m.agents_activity_connection_requesting_access_to({ toolkitName })),
       };
     case "output-available": {
-      switch (part.output.outcome) {
+      switch (part.output?.outcome) {
         case "connected":
           return {
             icon: toolkitIcon,
@@ -373,12 +388,20 @@ export const getConnectionActivity = (
             icon: toolkitIcon,
             label: m.agents_activity_connection_declined({ toolkitName }),
           };
-        case "failed":
+        case "failed": {
+          const { reason } = part.output;
+
           return {
             icon: toolkitIcon,
-            label: settledLabel(
-              m.agents_activity_connection_failed({ toolkitName, reason: part.output.reason }),
-            ),
+            label: reason
+              ? settledLabel(m.agents_activity_connection_failed({ toolkitName, reason }))
+              : m.agents_activity_connection_request_failed(),
+          };
+        }
+        default:
+          return {
+            icon: toolkitIcon,
+            label: settledLabel(m.agents_activity_connection_requested_access_to({ toolkitName })),
           };
       }
     }
