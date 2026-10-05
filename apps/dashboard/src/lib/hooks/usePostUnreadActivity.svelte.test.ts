@@ -25,6 +25,7 @@ const zeroMock = vi.hoisted(() => ({
   definitions: [] as StubMutationOptions<unknown>[],
   focus: undefined as { value: boolean } | undefined,
   mutate: vi.fn(),
+  openPost: vi.fn(),
   zero: undefined as { connected: boolean } | undefined,
 }));
 
@@ -37,6 +38,9 @@ vi.mock("./useWindowFocus.svelte", () => ({
   },
 }));
 vi.mock("./useNotificationRead.svelte", () => ({ useNotificationRead: () => {} }));
+vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
+  useCircleActivityVisitContext: () => ({ openPost: zeroMock.openPost }),
+}));
 
 vi.mock("@reintersect/zero", () => ({
   mutators: { post: { clearUnreadActivity: zeroMock.clearUnreadActivity } },
@@ -64,12 +68,17 @@ vi.mock("$lib/components/zero", () => ({
   },
 }));
 
-const mount = (options: Parameters<typeof usePostUnreadActivity>[0], connected = true) => {
+const mount = (
+  options: () => Omit<ReturnType<Parameters<typeof usePostUnreadActivity>[0]>, "circleSlug">,
+  connected = true,
+) => {
   const connection = $state({ connected });
   const focus = $state({ value: true });
   zeroMock.zero = connection;
   zeroMock.focus = focus;
-  const cleanup = $effect.root(() => usePostUnreadActivity(options));
+  const cleanup = $effect.root(() =>
+    usePostUnreadActivity(() => ({ ...options(), circleSlug: "friends" })),
+  );
 
   flushSync();
   return { cleanup, connection, focus };
@@ -104,6 +113,11 @@ describe("usePostUnreadActivity", () => {
       throughActivityId: "activity-1",
     });
     expect(zeroMock.mutate).toHaveBeenCalledTimes(1);
+    expect(zeroMock.openPost).toHaveBeenCalledExactlyOnceWith({
+      circleSlug: "friends",
+      postId: "post-1",
+      throughActivityId: "activity-1",
+    });
 
     flushSync(() => {
       state.activityId = "activity-1";
@@ -114,6 +128,11 @@ describe("usePostUnreadActivity", () => {
       state.activityId = "activity-2";
     });
     expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
+    expect(zeroMock.openPost).toHaveBeenLastCalledWith({
+      circleSlug: "friends",
+      postId: "post-1",
+      throughActivityId: "activity-2",
+    });
     cleanup();
   });
 
@@ -266,6 +285,7 @@ describe("usePostUnreadActivity", () => {
     );
 
     expect(zeroMock.mutate).not.toHaveBeenCalled();
+    expect(zeroMock.openPost).not.toHaveBeenCalled();
 
     flushSync(() => {
       connection.connected = true;

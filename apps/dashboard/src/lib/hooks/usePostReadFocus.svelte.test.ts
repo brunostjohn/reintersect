@@ -26,6 +26,9 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("$app/navigation", () => ({ beforeNavigate: () => {} }));
+vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
+  useCircleActivityVisitContext: () => ({ openPost: vi.fn() }),
+}));
 
 beforeEach(() => {
   vi.useFakeTimers();

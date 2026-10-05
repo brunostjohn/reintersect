@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { useZero, useZeroMutation } from "$lib/components/zero";
+import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 import { useIsIdle } from "$lib/stores/idle.svelte";
 import { useNotificationRead } from "./useNotificationRead.svelte";
 import { useWindowFocus } from "./useWindowFocus.svelte";
@@ -12,6 +13,7 @@ interface PostUnreadActivityPost {
 }
 
 interface UsePostUnreadActivityOptions {
+  circleSlug: string;
   post: PostUnreadActivityPost | undefined;
   postId: string;
 }
@@ -28,6 +30,7 @@ const isSameBoundary = (
 
 export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOptions) => {
   const z = useZero();
+  const visit = useCircleActivityVisitContext();
   const focus = useWindowFocus();
   const idle = useIsIdle(60_000);
   const canRead = $derived(focus.value && !idle.current);
@@ -84,7 +87,7 @@ export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOption
   });
 
   $effect(() => {
-    const { post, postId } = options();
+    const { circleSlug, post, postId } = options();
     const activityId = post?.feedEvent?.activitySortPath;
     if (!(canRead && z.connected) || post?.id !== postId || !activityId) {
       requested = undefined;
@@ -95,6 +98,7 @@ export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOption
     const current = { activityId, postId };
     if (isSameBoundary(requested, current)) return;
 
+    visit.openPost({ circleSlug, postId, throughActivityId: activityId });
     requested = current;
     void clearUnreadActivity.mutate({
       id: createId(),

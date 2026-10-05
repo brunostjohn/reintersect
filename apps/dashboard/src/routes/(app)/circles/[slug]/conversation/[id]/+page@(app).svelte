@@ -87,7 +87,7 @@
     return heldPost.current;
   });
 
-  usePostUnreadActivity(() => ({ post: thisPostQuery.current, postId }));
+  usePostUnreadActivity(() => ({ circleSlug: teamSlug, post: thisPostQuery.current, postId }));
 
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {

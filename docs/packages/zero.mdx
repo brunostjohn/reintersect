@@ -105,6 +105,21 @@ their changes. The badge's completeness follows the shared people query.
 so muted conversations do not contribute to circle sidebar counts or app unread badges.
 Muting preserves unread history; unmuting can restore outstanding activity to those counts.
 
+`circles.unseenActivityByPost()` uses lightweight feed events to relate each post's latest activity
+from another member after the circle watermark, plus the viewing member's post subscription. It does
+not synchronize post bodies. The sidebar excludes rows whose subscription preference is `muted`
+before checking for unread activity. `circles.myCircles()` supplies the latest raw activity only to
+decide whether that query is needed; it cannot establish that a dot should appear. This keeps the
+query compatible with Zero's client, which does not support `not(exists())`. Reply-thread mutes are
+not applied to ambient dots.
+
+The sidebar shows a dot only for returned activity newer than both the circle and post read
+watermarks. Loading or query errors alone do not create a dot. Direct post visits, including
+notification links, advance that post's read watermark; circle visits own circle acknowledgement.
+The sidebar never advances the circle watermark automatically, so muting alone does not erase
+unread history and unmuting can restore the dot. Rendering this derived state emits no new product
+analytics event.
+
 The sidebar and Unread filter share `notifications.badge({ isArchived: false })`. It filters
 unread, unarchived, non-snoozed rows in Zero and returns at most 100 rows for a `99+` label.
 The Archived filter uses `notifications.badge({ isArchived: true })` and includes both read

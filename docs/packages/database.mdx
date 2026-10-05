@@ -5,6 +5,12 @@ description: "Reference for @reintersect/database exports, Prisma schema, genera
 
 `packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
 
+The `@reintersect/database/zero` export composes the generated schema with hand-maintained
+relationships in `src/zero/schema.ts`. Feed events relate directly to post activity and subscribers
+through `postId`, allowing sidebar activity queries to synchronize read markers without post bodies.
+These relationships use existing columns and require no database migration. Consumers use the
+composed `schema`, `Schema`, and `LiveSchema` exports; generated output remains generator-owned.
+
 Membership creation, seed code, and the required circle notification mode default to All activity.
 The notification compatibility migration preserves existing canonical preferences and maps null circle
 modes to Relevant, their previous fallback. Post preferences and thread mute values are required;

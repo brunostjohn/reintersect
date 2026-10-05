@@ -41,6 +41,7 @@ export const createAppStreamViaApi = async ({
 
 interface PostAppStreamEventOptions {
   body: string;
+  name?: string;
   request: APIRequestContext;
   threadKey?: string;
   title?: string;
@@ -49,12 +50,13 @@ interface PostAppStreamEventOptions {
 
 export const postAppStreamEvent = async ({
   body,
+  name,
   request,
   threadKey,
   title,
   url,
 }: PostAppStreamEventOptions) => {
-  const response = await request.post(url, { data: { body, thread_key: threadKey, title } });
+  const response = await request.post(url, { data: { body, name, thread_key: threadKey, title } });
   expect(response.status()).toBe(200);
 
   const event: AppStreamEventResponse = await response.json();

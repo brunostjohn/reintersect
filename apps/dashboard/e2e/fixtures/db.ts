@@ -481,8 +481,94 @@ export const getPostReadWatermark = async ({ memberId, postId }: GetPostReadWate
     const db = yield* PrismaService;
     return yield* db.teamMessageBoardPostSubscriber.findFirst({
       where: { postId, teamMember: { memberId } },
-      select: { lastSeenReplyId: true },
+      select: { lastSeenReplyId: true, lastSeenActivityId: true, notificationPreference: true },
     });
+  }).pipe(TestRuntime.runPromise);
+
+export const getPostAmbientActivity = (postId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.teamMessageBoardPost.findUniqueOrThrow({
+      where: { id: postId },
+      select: {
+        appEventCount: true,
+        promotedByMemberId: true,
+        feedEvent: { select: { activitySortPath: true } },
+        activity: {
+          orderBy: { id: "desc" },
+          select: { id: true, actor: { select: { kind: true, displayName: true } } },
+        },
+      },
+    });
+  }).pipe(TestRuntime.runPromise);
+
+interface SetPostNotificationPreferenceOptions {
+  memberId: string;
+  postId: string;
+  notificationPreference: "default" | "following" | "muted";
+}
+
+export const setPostNotificationPreference = ({
+  memberId,
+  postId,
+  notificationPreference,
+}: SetPostNotificationPreferenceOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+    const teamMember = yield* db.teamMember.findFirstOrThrow({
+      where: { memberId, teamId: post.teamId },
+    });
+
+    yield* db.teamMessageBoardPostSubscriber.upsert({
+      where: { postId_teamMemberId: { postId, teamMemberId: teamMember.id } },
+      create: { id: createId(), postId, teamMemberId: teamMember.id, notificationPreference },
+      update: { notificationPreference },
+    });
+  }).pipe(TestRuntime.runPromise);
+
+interface CreatePostNotificationOptions {
+  memberId: string;
+  post: Pick<TestPost, "id" | "title" | "url">;
+  circle: Pick<TestCircle, "id" | "name" | "emoji">;
+}
+
+export const createPostNotification = ({ memberId, post, circle }: CreatePostNotificationOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const notification = yield* db.notification.create({
+      data: {
+        id: createId(),
+        memberId,
+        subject: post.title,
+        body: `New conversation in ${circle.name}`,
+        notificationType: "new-circle-post",
+        redirectUrl: post.url,
+        tags: ["circles", "posts"],
+        deleteKeys: [`team::${circle.id}`, `post::${post.id}`],
+        readKeys: [`post::${post.id}`],
+        data: {
+          workflow: "new-circle-post",
+          circleId: circle.id,
+          circleName: circle.name,
+          circleEmoji: circle.emoji,
+          postId: post.id,
+          tags: ["circles", "posts"],
+        },
+      },
+    });
+
+    return {
+      deleteNotification: () =>
+        db.notification.deleteMany({ where: { id: notification.id } }).pipe(TestRuntime.runPromise),
+      getReadState: () =>
+        db.notification
+          .findUniqueOrThrow({ where: { id: notification.id }, select: { isRead: true } })
+          .pipe(TestRuntime.runPromise),
+    };
   }).pipe(TestRuntime.runPromise);
 
 interface NavigateToPostOptions {

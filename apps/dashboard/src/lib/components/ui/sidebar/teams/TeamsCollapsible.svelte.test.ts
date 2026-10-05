@@ -1,3 +1,5 @@
+import type { QueryResultType } from "@reintersect/database/zero";
+import type { queries } from "@reintersect/zero";
 import type { ComponentProps } from "svelte";
 import type TeamsCollapsible from "./TeamsCollapsible.svelte";
 import { m } from "@reintersect/copy/messages";
@@ -10,6 +12,9 @@ import TeamsCollapsibleHarness from "./TeamsCollapsibleHarness.test.svelte";
 import TeamsCollapsiblePlayground from "./TeamsCollapsiblePlayground.svelte";
 
 type RowProps = ComponentProps<typeof TeamsCollapsible>;
+type AmbientActivityRows = NonNullable<
+  QueryResultType<typeof queries.circles.unseenActivityByPost>
+>;
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
@@ -45,6 +50,42 @@ const ROW_PROPS = {
   notificationsMutedUntil: null,
   team: TEAM,
 } satisfies RowProps;
+
+const unseenActivityRows = (teamId: string): AmbientActivityRows => {
+  const postId = `post-${teamId}`;
+  const activityId = `activity-${teamId}`;
+
+  return [
+    {
+      id: `feed-${teamId}`,
+      teamId,
+      postId,
+      sortPath: "00000000",
+      activitySortPath: activityId,
+      subscribers: undefined,
+      activity: {
+        id: activityId,
+        createdAt: 1,
+        teamId,
+        postId,
+        replyId: null,
+        actorId: "member-other",
+      },
+    },
+  ];
+};
+
+const materializedCircleQueryResult = (
+  queryName: string | undefined,
+  queryArgs: { teamId?: string; teamSlug?: string } | undefined,
+) => {
+  if (queryName === "circles.unseenActivityByPost") {
+    return unseenActivityRows(queryArgs?.teamId ?? TEAM.id);
+  }
+  if (queryName === "circles.meMember") {
+    return { teamId: TEAM.id, lastSeenActivityId: null, role: "member" };
+  }
+};
 
 interface ObserverRecord {
   callback: IntersectionObserverCallback;
@@ -119,13 +160,13 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
           _query: unknown,
           _refetch: unknown,
           _options: unknown,
-          _queryArgs: unknown,
+          queryArgs: { teamId?: string; teamSlug?: string } | undefined,
           queryName: string | undefined,
         ) => {
           if (queryName) materializedQueryNames.push(queryName);
 
           return {
-            current: { teamId: TEAM.id, lastSeenActivityId: null },
+            current: materializedCircleQueryResult(queryName, queryArgs),
             details: { type: "complete" },
             destroy: vi.fn(),
             updateTTL: vi.fn(),
@@ -317,6 +358,15 @@ test.each(["populated", "loading", "error", "empty"] as const)(
   },
 );
 
+test("shows the ambient activity dot on the populated Design circle", async () => {
+  const view = render(TeamsCollapsiblePlayground, { state: "populated" });
+  await tick();
+
+  const designCircle = view.container.querySelector('[data-sidebar-activity="circle:design-0"]');
+  expect(designCircle?.getAttribute("data-sidebar-ambient")).toBe("true");
+  expect(designCircle?.textContent).toContain(m.common_labels_new_activity());
+});
+
 const HOST_PEER = {
   id: "peer-host",
   kind: "reintersect",
@@ -348,17 +398,21 @@ const renderExternalRow = async (peers: ReadonlyArray<object> | undefined) => {
           _query: unknown,
           _refetch: unknown,
           _options: unknown,
-          _args: unknown,
+          args: { teamId?: string; teamSlug?: string } | undefined,
           queryName: string | undefined,
-        ) => ({
-          current:
+        ) => {
+          const current =
             queryName === "connect.forCircle"
               ? ownPeer
-              : { teamId: TEAM.id, lastSeenActivityId: null },
-          details: { type: "complete" },
-          destroy: vi.fn(),
-          updateTTL: vi.fn(),
-        }),
+              : materializedCircleQueryResult(queryName, args);
+
+          return {
+            current,
+            details: { type: "complete" },
+            destroy: vi.fn(),
+            updateTTL: vi.fn(),
+          };
+        },
       },
     ],
   ]);

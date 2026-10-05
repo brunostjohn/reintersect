@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -21,6 +23,10 @@
   const { state = "populated", scrollable = false }: Props = $props();
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
+  type AmbientActivityRows = NonNullable<
+    QueryResultType<typeof queries.circles.unseenActivityByPost>
+  >;
+
   const CIRCLES = [
     { slug: "product", name: "Product", emoji: "🌱", unread: 3, ambient: false, muted: false },
     { slug: "design", name: "Design", emoji: "🎨", unread: 0, ambient: true, muted: false },
@@ -55,18 +61,51 @@
     server: Promise.resolve({ type: "success" }),
   });
 
+  const unseenActivityRows = (teamId: string): AmbientActivityRows => {
+    const postId = `post-${teamId}`;
+    const activityId = `activity-${teamId}`;
+
+    return [
+      {
+        id: `feed-${teamId}`,
+        teamId,
+        postId,
+        sortPath: "00000000",
+        activitySortPath: activityId,
+        subscribers: undefined,
+        activity: {
+          id: activityId,
+          createdAt: 1,
+          teamId,
+          postId,
+          replyId: null,
+          actorId: "member-other",
+        },
+      },
+    ];
+  };
+
+  const materializedCircleQueryResult = (
+    queryName: string | undefined,
+    args: { teamId?: string; teamSlug?: string } | undefined,
+  ) => {
+    if (queryName === "circles.unseenActivityByPost") {
+      return unseenActivityRows(args?.teamId ?? "team-story");
+    }
+    if (queryName === "circles.meMember") {
+      return { teamId: args?.teamSlug, lastSeenActivityId: null, role: "member" };
+    }
+  };
+
   // biome-ignore lint/complexity/useMaxParams: matches the Zero materialize boundary
   const materialize = (
     _query: unknown,
     _refetch: () => void,
     _options: unknown,
-    args: { teamSlug?: string } | undefined,
+    args: { teamId?: string; teamSlug?: string } | undefined,
     queryName: string | undefined,
   ) => ({
-    current:
-      queryName === "circles.meMember"
-        ? { teamId: args?.teamSlug, lastSeenActivityId: null, role: "member" }
-        : undefined,
+    current: materializedCircleQueryResult(queryName, args),
     details: { type: "complete" },
     destroy: () => undefined,
     updateTTL: () => undefined,

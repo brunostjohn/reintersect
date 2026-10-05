@@ -6,7 +6,7 @@
   import { usePostUnreadActivity } from "./usePostUnreadActivity.svelte";
 
   interface Props {
-    options: Parameters<typeof usePostUnreadActivity>[0];
+    options: () => Omit<ReturnType<Parameters<typeof usePostUnreadActivity>[0]>, "circleSlug">;
   }
 
   const { options }: Props = $props();
@@ -16,5 +16,5 @@
   setNotificationReadContext();
   const queue = provideReadMarkQueue(() => options().postId);
   export const canMarkRepliesRead = () => queue.canMarkRead;
-  usePostUnreadActivity(() => options());
+  usePostUnreadActivity(() => ({ ...options(), circleSlug: "friends" }));
 </script>

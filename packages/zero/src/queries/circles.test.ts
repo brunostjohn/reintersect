@@ -244,9 +244,9 @@ describe("circles.myCircles", () => {
         const circles = yield* runZQL(
           circleQueries.myCircles.fn({ args: undefined, ctx: brunoContext }),
         );
-        const outside = yield* runZQL(
-          circleQueries.unseenActivityOutsidePost.fn({
-            args: { teamId: ALL_HANDS_TEAM_ID, excludedPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        const activity = yield* runZQL(
+          circleQueries.unseenActivityByPost.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, afterActivityId: undefined },
             ctx: brunoContext,
           }),
         );
@@ -255,7 +255,9 @@ describe("circles.myCircles", () => {
           circles.find(({ teamId }) => teamId === ALL_HANDS_TEAM_ID)?.team?.messageBoardActivity
             ?.id,
         ).toBe(activityId);
-        expect(outside?.id).toBe(activityId);
+        expect(
+          activity.find(({ postId }) => postId === ALL_HANDS_DISCUSSION_POST_ID)?.activity?.id,
+        ).toBe(activityId);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -306,12 +308,15 @@ describe("circles.myCircles", () => {
   );
 });
 
-describe("circles.unseenActivityOutsidePost", () => {
+describe("circles.unseenActivityByPost", () => {
   it.effect(
-    "finds older unseen activity when the latest activity belongs to the excluded post",
+    "returns the latest other-member activity and my read watermark for each post",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
+        const teamMember = yield* db.teamMember.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, teamId: ALL_HANDS_TEAM_ID },
+        });
         const olderOtherPostActivityId = deterministicUlid(
           Date.UTC(2031, 0, 1),
           "older-other-post",
@@ -339,30 +344,53 @@ describe("circles.unseenActivityOutsidePost", () => {
             },
           ],
         });
+        yield* db.teamMessageBoardPostSubscriber.upsert({
+          where: {
+            postId_teamMemberId: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamMemberId: teamMember.id,
+            },
+          },
+          create: {
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: teamMember.id,
+            lastSeenActivityId: latestExcludedPostActivityId,
+          },
+          update: { lastSeenActivityId: latestExcludedPostActivityId },
+        });
 
         const activity = yield* runZQL(
-          circleQueries.unseenActivityOutsidePost.fn({
+          circleQueries.unseenActivityByPost.fn({
             args: {
               afterActivityId: deterministicUlid(Date.UTC(2030, 0, 1), "watermark"),
-              excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
               teamId: ALL_HANDS_TEAM_ID,
             },
             ctx: brunoContext,
           }),
         );
         const activityAfterOtherPost = yield* runZQL(
-          circleQueries.unseenActivityOutsidePost.fn({
+          circleQueries.unseenActivityByPost.fn({
             args: {
               afterActivityId: olderOtherPostActivityId,
-              excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
               teamId: ALL_HANDS_TEAM_ID,
             },
             ctx: brunoContext,
           }),
         );
 
-        expect(activity?.id).toBe(olderOtherPostActivityId);
-        expect(activityAfterOtherPost).toBeUndefined();
+        expect(
+          activity.find(({ postId }) => postId === ALL_HANDS_LAUNCH_RETRO_POST_ID)?.activity?.id,
+        ).toBe(olderOtherPostActivityId);
+        expect(
+          activity.find(({ postId }) => postId === ALL_HANDS_DISCUSSION_POST_ID)?.subscribers
+            ?.lastSeenActivityId,
+        ).toBe(latestExcludedPostActivityId);
+        expect(activityAfterOtherPost.map(({ postId }) => postId)).toContain(
+          ALL_HANDS_DISCUSSION_POST_ID,
+        );
+        expect(activityAfterOtherPost.map(({ postId }) => postId)).not.toContain(
+          ALL_HANDS_LAUNCH_RETRO_POST_ID,
+        );
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -372,17 +400,16 @@ describe("circles.unseenActivityOutsidePost", () => {
       const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
 
       const activity = yield* runZQL(
-        circleQueries.unseenActivityOutsidePost.fn({
+        circleQueries.unseenActivityByPost.fn({
           args: {
             afterActivityId: undefined,
-            excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
             teamId: ALL_HANDS_TEAM_ID,
           },
           ctx: sandboxContext,
         }),
       );
 
-      expect(activity).toBeUndefined();
+      expect(activity).toEqual([]);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
@@ -402,17 +429,16 @@ describe("circles.unseenActivityOutsidePost", () => {
       });
 
       const activity = yield* runZQL(
-        circleQueries.unseenActivityOutsidePost.fn({
+        circleQueries.unseenActivityByPost.fn({
           args: {
             afterActivityId: undefined,
-            excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
             teamId: ALL_HANDS_TEAM_ID,
           },
           ctx: brunoReContext,
         }),
       );
 
-      expect(activity).toBeUndefined();
+      expect(activity).toEqual([]);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
@@ -433,17 +459,122 @@ describe("circles.unseenActivityOutsidePost", () => {
       yield* deactivateMember(BRUNO_MEMBER_ID);
 
       const activity = yield* runZQL(
-        circleQueries.unseenActivityOutsidePost.fn({
+        circleQueries.unseenActivityByPost.fn({
           args: {
             afterActivityId: undefined,
-            excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
             teamId: ALL_HANDS_TEAM_ID,
           },
           ctx: brunoContext,
         }),
       );
 
-      expect(activity).toBeUndefined();
+      expect(activity).toEqual([]);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("circle activity mute visibility", () => {
+  it.effect(
+    "returns my live mute preferences and read markers without post bodies",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const member = yield* db.teamMember.findFirstOrThrow({
+          where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+        });
+        const baseline = deterministicUlid(Date.UTC(2033, 0, 1), "mute-baseline");
+        const older = deterministicUlid(Date.UTC(2033, 0, 2), "unmuted-post");
+        const latest = deterministicUlid(Date.UTC(2033, 0, 3), "muted-post");
+        yield* db.teamMessageBoardActivity.createMany({
+          data: [
+            { id: older, postId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+            { id: latest, postId: ALL_HANDS_DISCUSSION_POST_ID },
+          ].map((activity) => ({
+            ...activity,
+            teamId: ALL_HANDS_TEAM_ID,
+            actorId: FABIA_MEMBER_ID,
+            createdAt: new Date("2033-01-03"),
+          })),
+        });
+        const subscription = yield* db.teamMessageBoardPostSubscriber.upsert({
+          where: {
+            postId_teamMemberId: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamMemberId: member.id },
+          },
+          create: {
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: member.id,
+            notificationPreference: "muted",
+            lastSeenActivityId: baseline,
+          },
+          update: { notificationPreference: "muted", lastSeenActivityId: baseline },
+        });
+        const readVisible = Effect.gen(function* () {
+          const rows = yield* runZQL(
+            circleQueries.unseenActivityByPost.fn({
+              args: { teamId: ALL_HANDS_TEAM_ID, afterActivityId: baseline },
+              ctx: brunoContext,
+            }),
+          );
+          const circles = yield* runZQL(
+            circleQueries.myCircles.fn({ args: undefined, ctx: brunoContext }),
+          );
+          return {
+            rows,
+            latest: circles.find(({ teamId }) => teamId === ALL_HANDS_TEAM_ID)?.team
+              ?.messageBoardActivity?.id,
+          };
+        });
+
+        const muted = yield* readVisible;
+        expect(
+          muted.rows.map(({ postId, activity }) => ({ postId, activityId: activity?.id })),
+        ).toEqual(
+          expect.arrayContaining([
+            { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID, activityId: older },
+            { postId: ALL_HANDS_DISCUSSION_POST_ID, activityId: latest },
+          ]),
+        );
+        expect(muted.rows).toHaveLength(2);
+        expect(muted.latest).toBe(latest);
+        expect(
+          muted.rows.find(({ postId }) => postId === ALL_HANDS_DISCUSSION_POST_ID)?.subscribers,
+        ).toMatchObject({ notificationPreference: "muted", lastSeenActivityId: baseline });
+        expect(
+          muted.rows.every((row) => !("content" in row || "title" in row || "post" in row)),
+        ).toBe(true);
+        yield* db.teamMessageBoardPostSubscriber.update({
+          where: { id: subscription.id },
+          data: { notificationPreference: "default" },
+        });
+        const unmuted = yield* readVisible;
+        expect(unmuted.latest).toBe(latest);
+        expect(
+          unmuted.rows.find(({ postId }) => postId === ALL_HANDS_DISCUSSION_POST_ID)?.subscribers,
+        ).toMatchObject({ notificationPreference: "default", lastSeenActivityId: baseline });
+
+        const otherMember = yield* db.teamMember.findFirstOrThrow({
+          where: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
+        });
+        yield* db.teamMessageBoardPostSubscriber.upsert({
+          where: {
+            postId_teamMemberId: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamMemberId: otherMember.id,
+            },
+          },
+          create: {
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: otherMember.id,
+            notificationPreference: "muted",
+          },
+          update: { notificationPreference: "muted" },
+        });
+        expect(
+          (yield* readVisible).rows.find(({ postId }) => postId === ALL_HANDS_DISCUSSION_POST_ID)
+            ?.subscribers,
+        ).toMatchObject({ teamMemberId: member.id, notificationPreference: "default" });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
   );
 });

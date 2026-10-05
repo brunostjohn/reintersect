@@ -2,6 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
   ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   PrismaService,
@@ -12,11 +14,13 @@ import { Effect } from "effect";
 import {
   createAllDbsLayer,
   runMutator,
+  runZQL,
   seedAppConversation,
   seedAppStream,
   validParagraphContent,
 } from "#__test__/index";
-import { commentClientMutators } from "#mutations/index";
+import { commentClientMutators, postClientMutators } from "#mutations/index";
+import { circleQueries } from "#queries/circles";
 
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
 
@@ -33,6 +37,18 @@ describe("[zero.client] comment.create on an app conversation", () => {
           lastAppActivityAt: new Date("2030-01-01T00:05:00.000Z"),
         });
         const teamBefore = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const reader = {
+          memberId: BRUNO_MEMBER_ID,
+          userId: BRUNO_USER_ID,
+          orgId: REINTERSECT_ORG_ID,
+        };
+        const circleActivity = runZQL(
+          circleQueries.unseenActivityByPost.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID },
+            ctx: reader,
+          }),
+        );
+        expect((yield* circleActivity).find((row) => row.postId === postId)).toBeUndefined();
         const reply = (createdAt: number, eventId: string) =>
           runMutator(commentClientMutators.create, {
             args: {
@@ -70,6 +86,19 @@ describe("[zero.client] comment.create on an app conversation", () => {
           eventCount: teamBefore.eventCount + 1,
           latestActivityId: secondEventId,
         });
+
+        const promotedActivity = (yield* circleActivity).find((row) => row.postId === postId);
+        expect(promotedActivity).toMatchObject({
+          postId,
+          activity: { id: secondEventId, actorId: FABIA_MEMBER_ID },
+        });
+        yield* runMutator(postClientMutators.clearUnreadActivity, {
+          args: { id: createId(), postId, throughActivityId: secondEventId },
+          ctx: reader,
+        });
+        expect(
+          (yield* circleActivity).find((row) => row.postId === postId)?.subscribers,
+        ).toMatchObject({ lastSeenActivityId: secondEventId, hasUnreadActivity: false });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
