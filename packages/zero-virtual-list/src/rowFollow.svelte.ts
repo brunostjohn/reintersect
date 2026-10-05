@@ -6,27 +6,32 @@ import type { TargetFlow } from "./target.svelte";
 import type { RowKey } from "./types";
 import { recordedScrollTo, withPrependAnchor } from "@reintersect/virtual-svelte";
 import { flushSync, untrack } from "svelte";
+import { FollowGlide } from "./followGlide";
 
 export interface RowFollowOptions {
   getScrollElement: () => HTMLElement | null;
   getListElement: () => HTMLElement | null;
   virtualizer: RunesVirtualizer<HTMLElement, HTMLElement>;
-  lander: Pick<Lander, "active" | "land" | "cancel">;
+  lander: Pick<Lander, "active" | "cancel">;
   rows: Pick<CompositeRows<unknown>, "indexOfKey">;
   viewport: Pick<EffectiveViewport, "height" | "scrollPaddingEnd">;
   insetBottom: () => number;
   sizeOfIndex: (index: number) => number;
-  target: Pick<
-    TargetFlow<unknown, unknown>,
-    "followingKey" | "navigationPending" | "recordInteraction"
-  >;
+  target: Pick<TargetFlow<unknown, unknown>, "followingKey" | "navigationPending">;
 }
 
 export class RowFollow {
   readonly #options: RowFollowOptions;
+  readonly #glide: FollowGlide;
 
   constructor(options: RowFollowOptions) {
     this.#options = options;
+    this.#glide = new FollowGlide({
+      ledger: () => options.virtualizer.ledger,
+      allowed: () => this.active && !options.target.navigationPending && !options.lander.active,
+      target: () => this.#offset(),
+    });
+    $effect(() => () => this.#glide.stop());
 
     $effect(() => {
       const offset = this.#offset();
@@ -51,32 +56,8 @@ export class RowFollow {
   land({ key, smooth = false }: { key: RowKey; smooth?: boolean }) {
     if (this.#options.target.followingKey !== key) return false;
 
-    if (smooth && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === false) {
-      this.#options.lander.land({
-        target: () => this.#offset(),
-        smooth: true,
-        shouldPreempt: (event) => {
-          const target = event.target instanceof Element ? event.target : null;
-          if (event.defaultPrevented || target?.closest('[contenteditable="true"], textarea'))
-            return false;
-          if (event.type === "pointerdown")
-            return event.target === this.#options.getScrollElement();
-          if (target?.closest("button")) {
-            return (
-              event.type !== "touchstart" &&
-              !(event instanceof KeyboardEvent && ["Enter", " "].includes(event.key))
-            );
-          }
-          return true;
-        },
-        onStable: () => this.#options.lander.cancel(),
-        onDone: (outcome) => {
-          if (outcome === "preempted") this.#options.target.recordInteraction();
-        },
-      });
-    } else {
-      this.sync();
-    }
+    this.#options.lander.cancel();
+    this.#pin(this.#offset(), smooth);
     return true;
   }
 
@@ -130,14 +111,23 @@ export class RowFollow {
     return Math.max(0, Math.min(offset, element.scrollHeight - element.clientHeight));
   }
 
-  #pin(target: number | null) {
+  #pin(target: number | null, smooth = true) {
     if (this.#options.lander.active) return;
 
     const element = this.#options.getScrollElement();
-    if (element === null || target === null) return;
+    if (element === null || target === null) {
+      this.#glide.stop();
+      return;
+    }
 
     if (Math.abs(element.scrollTop - target) < 1) return;
 
+    if (smooth && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === false) {
+      this.#glide.start(element);
+      return;
+    }
+
+    this.#glide.stop();
     recordedScrollTo({ ledger: this.#options.virtualizer.ledger, element, target });
   }
 }

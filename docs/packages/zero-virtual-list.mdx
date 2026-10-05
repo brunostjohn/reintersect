@@ -296,11 +296,11 @@ so a large value drags anyone reading within that distance — a 4000px value pu
 
 ### Damping the pin
 
-`followMotion="damped"` routes a catch-up through `EndGlide` (`endGlide.ts`) instead of writing the
+`followMotion="damped"` routes a catch-up through `FollowGlide` (`followGlide.ts`) instead of writing the
 target in one go. Growth that arrives while the reader sits exactly at the end is never damped: it
 pins instantly before the next paint, so pinned content never moves on screen. The glide only runs when
 the reader is behind the end by more than the growth that triggered the pin, such as after
-re-engaging inside `END_FOLLOW_REENGAGE_PX` or while an earlier glide is still running. `EndGlide`
+re-engaging inside `END_FOLLOW_REENGAGE_PX` or while an earlier glide is still running. `FollowGlide`
 closes the distance across frames with an exponential approach
 (`step = distance × (1 - e^(-Δt / FOLLOW_TIME_CONSTANT_MS))`), so a catch-up eases out without
 overshooting.
@@ -355,8 +355,8 @@ streaming turn's footer, all of which `EndFollow` pins from the content-size mic
 | `composite.svelte.ts` | `CompositeRows`: the index-addressed view over the run plus the tail, merged by `compareRows` when given, with the tail handover hold. |
 | `rowSpans.ts` | `RowSpans`: row and group extents (`sizeOfIndex`, `spanOf`) for landings, following, and `controller.spanOf`. |
 | `endFollow.svelte.ts` | `EndFollow` — sole owner of end pinning: boot landing, growth inside the newest row, and appends at the end. |
-| `rowFollow.svelte.ts` | `RowFollow` — selected-row bottom geometry, mutation anchor policy, and scroll-ledger cancellation. |
-| `endGlide.ts` | `EndGlide` — the damped write path for that pin: an exponential approach to the live end, re-targeted every frame. |
+| `rowFollow.svelte.ts` | `RowFollow` — selected-row bottom geometry, mutation anchor policy, and damped motion above the composer. |
+| `followGlide.ts` | `FollowGlide` — the damped write path for that pin: an exponential approach to the live target, re-targeted every frame. |
 | `rowVisibility.svelte.ts`, `rowUpgrades.svelte.ts`, `scrollCalm.svelte.ts`, `scrollHover.svelte.ts`, `followSoft.svelte.ts` | Context services rows consume. |
 
 ## Row liveness and the park window
@@ -511,8 +511,8 @@ to be revealed.
 Use `controller.followKey(rowKey, cursor?)` to keep a selected interior row's bottom above the
 bottom viewport inset. It can run from a reactive effect: landing must not synchronously flush
 Svelte's active update batch; the row-follow effect reconciles pending measurements. Starting or
-resuming following glides to an already loaded row with the
-existing 280 ms scroll animation, without another query. Reduced motion keeps that move instant;
+resuming following uses the same frame-rate-independent damped `FollowGlide` as agent chat,
+without another query for loaded rows. Reduced motion keeps that move instant;
 user gestures interrupt it and release following. An unloaded target
 uses the same bounded, complete destination window as ordinary navigation. Following has no
 message highlight and does not advance `navigationInteraction`. Reactive `followingKey` is set
@@ -520,7 +520,7 @@ while resolving and remains active across row growth, composer inset changes, an
 resizing. The effective viewport observes sibling layout along the list’s ancestor path so
 late-loading post content above the list cannot leave its origin stale. Native scroll clamping after the available scroll range shrinks preserves following;
 explicit scrolling away still cancels it. Calling `followKey` with a newer row while already
-following transfers the anchor without a glide. While following, structural row updates preserve
+following transfers the damped glide to the new destination without restarting its frame loop. While following, structural row updates preserve
 that bottom anchor instead of restoring the old reading position.
 
 Navigation controls with remembered destinations must release their anchors and pending neighbor
@@ -538,6 +538,18 @@ and pointer release, cancellation, and teardown end selection tracking.
 During a follow glide, pressing a descendant control preserves the anchor until its click chooses
 the next destination; a scrollbar press still interrupts the glide immediately.
 `stopFollowing()` also cancels an unresolved
-destination, and failure clears `followingKey`. Following never resumes implicitly. Consumers
+destination, and failure clears `followingKey`. The list does not resume following implicitly. Consumers
 should resolve the domain's actual final row, using their contiguous loaded run when a following
 row or proven collection end establishes the boundary, and querying only an unproven tail.
+
+### Sent replies and returning readers
+
+A pending row navigation adopts its destination immediately if the live run loads that row before
+its surrounding queries finish. It cancels those temporary queries and preserves the current run.
+Both loaded and newly resolved follow targets use damped motion, with reduced motion opting out.
+
+`controller.viewport` exposes the effective visible `top` and `bottom`, current `offset`, and
+`maxOffset` in scroll coordinates. `readerScroll` is the last `{ from, to }` movement classified by
+the write ledger as reader-owned during a scroll gesture. Programmatic writes, stationary idle
+notifications, and layout changes outside the gesture window do not produce return signals.
+

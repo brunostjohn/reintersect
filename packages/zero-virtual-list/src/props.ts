@@ -7,7 +7,7 @@ import type {
 } from "@reintersect/database/zero";
 import type {} from "@reintersect/zero";
 import type { Snippet } from "svelte";
-import type { RowKey, RowSpan } from "./types";
+import type { ListViewport, ReaderScrollPosition, RowKey, RowSpan } from "./types";
 
 export type ListDir = "forward" | "backward";
 
@@ -83,6 +83,8 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   readonly navigationKey: RowKey | null;
   readonly viewportPosition: "before" | "inside" | "after" | null;
   readonly viewportInsets: { top: number; bottom: number };
+  readonly viewport: ListViewport | null;
+  readonly readerScroll: ReaderScrollPosition | null;
   remove(keys: readonly RowKey[]): void;
   refresh(key: RowKey, options?: RowRefreshOptions): void;
   spanOf(key: RowKey): RowSpan | undefined;

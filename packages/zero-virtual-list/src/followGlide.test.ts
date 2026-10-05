@@ -1,7 +1,7 @@
 import { ScrollWriteLedger } from "@reintersect/virtual-svelte";
 import { beforeEach, describe, expect, test } from "vitest";
 import { createScroller, VIEWPORT_HEIGHT } from "#__test__/listHarness.svelte";
-import { EndGlide } from "./endGlide";
+import { FollowGlide } from "./followGlide";
 
 const FRAME_MS = 16;
 
@@ -20,9 +20,10 @@ const mountGlide = ({ scrollHeight = 2000, offset = 1500 }: HarnessOptions = {})
   scroller.setScrollHeight(scrollHeight);
   scroller.element.scrollTop = offset;
 
-  const glide = new EndGlide({
+  const glide = new FollowGlide({
     ledger: () => ledger,
     allowed: () => allowed.value,
+    target: (element) => Math.max(element.scrollTop, element.scrollHeight - element.clientHeight),
     schedule: (step) => {
       pending.push(step);
     },
@@ -43,7 +44,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("EndGlide", () => {
+describe("FollowGlide", () => {
   test("closes the distance across frames instead of one write", () => {
     const { scroller, glide, frame } = mountGlide();
 

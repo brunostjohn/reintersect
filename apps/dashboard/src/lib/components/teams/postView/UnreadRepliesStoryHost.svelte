@@ -102,6 +102,8 @@
       provenStart: true,
       provenEnd: true,
       viewportRows: null,
+      viewport: null,
+      readerScroll: null,
     };
 </script>
 

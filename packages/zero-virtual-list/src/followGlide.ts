@@ -5,20 +5,21 @@ export const FOLLOW_TIME_CONSTANT_MS = 90;
 export const FOLLOW_MIN_STEP_PX = 0.5;
 const MAX_FRAME_MS = 50;
 
-export interface EndGlideOptions {
+export interface FollowGlideOptions {
   ledger: () => ScrollWriteLedger;
   allowed: () => boolean;
+  target: (element: HTMLElement) => number | null;
   schedule?: (step: () => void) => void;
   now?: () => number;
 }
 
-export class EndGlide {
-  readonly #options: EndGlideOptions;
+export class FollowGlide {
+  readonly #options: FollowGlideOptions;
   #element: HTMLElement | null = null;
   #scheduled = false;
   #lastFrame = 0;
 
-  constructor(options: EndGlideOptions) {
+  constructor(options: FollowGlideOptions) {
     this.#options = options;
   }
 
@@ -65,14 +66,20 @@ export class EndGlide {
       return;
     }
 
-    const target = Math.max(0, element.scrollHeight - element.clientHeight);
+    const target = this.#options.target(element);
+    if (target === null) {
+      this.stop();
+      return;
+    }
+
     const offset = element.scrollTop;
     const now = this.#now();
     const elapsed = Math.min(now - this.#lastFrame, MAX_FRAME_MS);
     this.#lastFrame = now;
 
-    const distance = target - offset;
-    if (distance <= 0) {
+    const delta = target - offset;
+    const distance = Math.abs(delta);
+    if (distance === 0) {
       this.stop();
       return;
     }
@@ -87,7 +94,11 @@ export class EndGlide {
       return;
     }
 
-    recordedScrollTo({ ledger: this.#options.ledger(), element, target: offset + step });
+    recordedScrollTo({
+      ledger: this.#options.ledger(),
+      element,
+      target: offset + Math.sign(delta) * step,
+    });
     this.#advance();
   }
 }

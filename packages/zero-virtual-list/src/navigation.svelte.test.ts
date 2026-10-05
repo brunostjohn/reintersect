@@ -321,7 +321,7 @@ test("following a loaded row is query-free and does not count as user navigation
   expect(activeQueryKeys()).toEqual([]);
   mounted.navigation.follow("a");
   expect(mounted.navigation.followingKey).toBe("a");
-  expect(mounted.land).toHaveBeenLastCalledWith("a", { ensureVisible: true, smoothFollow: false });
+  expect(mounted.land).toHaveBeenLastCalledWith("a", { ensureVisible: true, smoothFollow: true });
   expect(mounted.navigation.interaction).toBe(0);
   mounted.navigation.stopFollowing();
   mounted.navigation.follow("b");
@@ -342,8 +342,24 @@ test("following an unloaded row retains the run until its complete window arrive
   await settle();
 
   expect(mounted.navigation.followingKey).toBe("m");
-  expect(mounted.land).toHaveBeenCalledWith("m", { ensureVisible: true });
+  expect(mounted.land).toHaveBeenCalledWith("m", { ensureVisible: true, smoothFollow: true });
   expect(activeQueryKeys()).toEqual([]);
+  mounted.dispose();
+});
+
+test("follows a reply as soon as the live run loads it without waiting for navigation queries", async () => {
+  const mounted = mount();
+  mounted.navigation.follow("m");
+  await settle();
+  expect(activeQueryKeys()).toContain(singleKey("m"));
+
+  mounted.run.swap([row("a"), row("b"), row("m")]);
+  await settle();
+
+  expect(mounted.land).toHaveBeenCalledWith("m", { ensureVisible: true, smoothFollow: true });
+  expect(mounted.navigation.navigationPending).toBe(false);
+  expect(activeQueryKeys()).toEqual([]);
+  expect(mounted.run.rows).toEqual([row("a"), row("b"), row("m")]);
   mounted.dispose();
 });
 

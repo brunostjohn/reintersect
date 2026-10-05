@@ -16,6 +16,7 @@
   import { ensureVisibleOffset, navigationOffset } from "./navigationOffset";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
+  import { ReaderScroll } from "./readerScroll.svelte";
   import { RowFollow } from "./rowFollow.svelte";
   import { RowSpans } from "./rowSpans";
   import { provideRowSync, RowSync } from "./rowSync.svelte";
@@ -148,6 +149,9 @@
   );
   // svelte-ignore state_referenced_locally
   const lander = new Lander({ getScrollElement, ledger: virtualizer.ledger });
+
+  // svelte-ignore state_referenced_locally
+  const readerScroll = new ReaderScroll({ getScrollElement, ledger: virtualizer.ledger });
 
   // svelte-ignore state_referenced_locally
   const spans = new RowSpans<TRow>({
@@ -460,6 +464,21 @@
     },
     get viewportInsets() {
       return viewportInsets();
+    },
+    get viewport() {
+      const scroller = virtualizer.scrollElement;
+      if (scroller === null || target.veiled) return null;
+
+      const offset = virtualizer.scrollOffset;
+      return {
+        top: offset + viewportInsets().top,
+        bottom: offset + viewport.height - viewportInsets().bottom,
+        offset,
+        maxOffset: Math.max(0, scroller.scrollHeight - viewport.height),
+      };
+    },
+    get readerScroll() {
+      return readerScroll.position;
     },
     get viewportPosition() {
       const scroller = virtualizer.scrollElement;

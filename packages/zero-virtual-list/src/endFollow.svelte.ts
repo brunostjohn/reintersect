@@ -2,7 +2,7 @@ import type { ScrollWriteLedger } from "@reintersect/virtual-svelte";
 import type { FollowMotion } from "./props";
 import { recordedScrollTo } from "@reintersect/virtual-svelte";
 import { on } from "svelte/events";
-import { EndGlide } from "./endGlide";
+import { FollowGlide } from "./followGlide";
 
 export const END_FOLLOW_REENGAGE_PX = 80;
 const GESTURE_WINDOW_MS = 700;
@@ -48,9 +48,10 @@ export class EndFollow {
 
   constructor(options: EndFollowOptions) {
     this.#now = options.now ?? (() => performance.now());
-    const glide = new EndGlide({
+    const glide = new FollowGlide({
       ledger: options.ledger,
       allowed: () => !this.#away && options.enabled(),
+      target: (element) => Math.max(element.scrollTop, element.scrollHeight - element.clientHeight),
       schedule: options.schedule,
       now: options.now,
     });

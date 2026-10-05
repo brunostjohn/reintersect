@@ -114,7 +114,7 @@ describe("ZeroVirtualList DOM contract", () => {
         followKey: "r20",
       });
       await settle();
-      await vi.advanceTimersByTimeAsync(350);
+      await vi.advanceTimersByTimeAsync(700);
       expect(rendered.component.handle()?.followingKey).toBe("r20");
       expect(scroller.element.scrollTop).toBeCloseTo(21 * ROW_HEIGHT - 120 + 24, 0);
       rendered.unmount();
@@ -123,7 +123,7 @@ describe("ZeroVirtualList DOM contract", () => {
     },
   );
 
-  test("glides to a loaded follow target, then tracks live changes immediately and yields to gestures", async () => {
+  test("glides to loaded and incoming follow targets and yields to gestures", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     serveFrom(sourceOf(40));
@@ -156,12 +156,17 @@ describe("ZeroVirtualList DOM contract", () => {
     expect(controller?.followingKey).toBe("r20");
     fireResize(scroller.element, 120);
     expect(scroller.element.scrollTop).toBeLessThan(destination);
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(600);
     expect(scroller.element.scrollTop).toBeCloseTo(destination, 0);
     expect(controller?.followingKey).toBe("r20");
 
     controller?.followKey("r21");
     await settle();
+    expect(scroller.element.scrollTop).toBeCloseTo(destination, 0);
+    await vi.advanceTimersByTimeAsync(32);
+    expect(scroller.element.scrollTop).toBeGreaterThan(destination);
+    expect(scroller.element.scrollTop).toBeLessThan(22 * ROW_HEIGHT - 120 + 24);
+    await vi.advanceTimersByTimeAsync(700);
     expect(scroller.element.scrollTop).toBe(22 * ROW_HEIGHT - 120 + 24);
     controller?.stopFollowing();
     controller?.followKey("r6");
@@ -174,7 +179,7 @@ describe("ZeroVirtualList DOM contract", () => {
     expect(scroller.element.scrollTop).toBe(interrupted);
 
     controller?.followKey("r0");
-    await vi.advanceTimersByTimeAsync(350);
+    await vi.advanceTimersByTimeAsync(700);
     expect(scroller.element.scrollTop).toBeCloseTo(0, 0);
     const button = document.createElement("button");
     scroller.element.append(button);

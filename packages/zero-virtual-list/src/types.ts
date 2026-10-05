@@ -13,6 +13,18 @@ export interface RowSpan {
   size: number;
 }
 
+export interface ListViewport {
+  top: number;
+  bottom: number;
+  offset: number;
+  maxOffset: number;
+}
+
+export interface ReaderScrollPosition {
+  from: number;
+  to: number;
+}
+
 export interface RowLandingOptions {
   ensureVisible?: boolean;
   smoothFollow?: boolean;

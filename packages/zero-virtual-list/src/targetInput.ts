@@ -15,6 +15,9 @@ export const observeTargetInput = ({ element, onInteraction }: TargetInputOption
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('[contenteditable="true"], textarea')) return;
 
+    if (event.type === "touchstart" && target?.closest('button, a, input, select, [role="button"]'))
+      return;
+
     if (event.type === "pointerdown") {
       pointer.selecting =
         event instanceof MouseEvent &&
@@ -42,7 +45,7 @@ export const observeTargetInput = ({ element, onInteraction }: TargetInputOption
     release();
     onInteraction();
   };
-  const gestures = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+  const gestures = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"] as const;
   for (const gesture of gestures) element.addEventListener(gesture, cancel, { passive: true });
   document.addEventListener("selectionchange", select);
   document.addEventListener("pointerup", release);

@@ -166,6 +166,18 @@ export class TargetFlow<TRow, TStartRow> {
     $effect(() => {
       const pending = this.#pending;
       if (pending === null || pending.kind === "end") return;
+      if (pending.kind === "row" && options.run.hasKey(pending.key)) {
+        queueMicrotask(() => {
+          if (this.#pending !== pending) return;
+
+          this.#pending = null;
+          options.land(pending.key, {
+            ensureVisible: pending.ensureVisible,
+            smoothFollow: this.#followingKey === pending.key,
+          });
+        });
+        return;
+      }
       if (pending.kind !== "row" && loadedRouteRow !== null) {
         const loaded = loadedRouteRow;
         queueMicrotask(() => this.#place(loaded, pending));
@@ -262,7 +274,10 @@ export class TargetFlow<TRow, TStartRow> {
     if ((ascending ? forward : backward).length < limit) options.run.proveEnd();
     if (pending.kind === "row") {
       this.#pending = null;
-      options.land(pending.key, { ensureVisible: pending.ensureVisible });
+      options.land(pending.key, {
+        ensureVisible: pending.ensureVisible,
+        ...(this.#followingKey === pending.key ? { smoothFollow: true } : {}),
+      });
     } else {
       this.#bracketOrigin = pending.id;
       this.#place(destination, pending);
@@ -330,7 +345,7 @@ export class TargetFlow<TRow, TStartRow> {
     this.#navigate({ key, start, ensureVisible: true });
   }
   #navigate({ key, start, ensureVisible, follow }: NavigateTargetOptions<TStartRow>) {
-    const smoothFollow = follow === true && this.#followingKey === null;
+    const smoothFollow = follow === true;
     if (follow) this.cancel();
     else this.recordInteraction();
     this.#followingKey = follow ? key : null;
