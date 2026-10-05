@@ -212,7 +212,7 @@ describe("searchSettled", () => {
         }),
       );
       expect(foundPeople).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ limit: 2, topic: DRAFT }),
+        expect.objectContaining({ excludeMemberIds: paid.member.id, limit: 2, topic: DRAFT }),
       );
     }),
   );

@@ -67,6 +67,7 @@ const addToGroup = (groups: ReadonlyArray<PersonGroup>, group: PersonGroup) =>
   );
 
 export interface FindPeopleOptions {
+  readonly excludeMemberIds?: string | ReadonlyArray<string>;
   readonly keywordOnly: boolean;
   readonly limit?: number;
   readonly scopes: ReadonlyArray<MemoryScope>;
@@ -75,6 +76,7 @@ export interface FindPeopleOptions {
 }
 
 export const findPeople = Effect.fn("agentMemory.findPeople")(function* ({
+  excludeMemberIds = [],
   keywordOnly,
   limit = FIND_PEOPLE_LIMIT,
   scopes,
@@ -105,12 +107,16 @@ export const findPeople = Effect.fn("agentMemory.findPeople")(function* ({
     select: { memoryId: true, name: true, normalizedName: true, memberId: true },
   });
   const rowsByMemory = EffectArray.groupBy(personRows, ({ memoryId }) => memoryId);
+  const excludedMemberIds = EffectArray.ensure(excludeMemberIds);
   const grouped = pipe(
     facts,
     EffectArray.reduce(EffectArray.empty<PersonGroup>(), (groups, fact) =>
       EffectArray.reduce(peopleOn(fact, rowsByMemory[fact.id] ?? []), groups, (current, person) =>
         addToGroup(current, { ...person, facts: [fact] }),
       ),
+    ),
+    EffectArray.filter(
+      ({ memberId }) => memberId === null || !excludedMemberIds.includes(memberId),
     ),
     EffectArray.take(limit),
   );

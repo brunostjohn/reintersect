@@ -202,6 +202,62 @@ describe("findPeople", () => {
   );
 
   it.effect(
+    "excludes a member after grouping and identity resolution, before limiting people",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPeople();
+        yield* search([
+          [INDEXER_MEMORY_ID, 0.9],
+          [SEARCH_MEMORY_ID, 0.8],
+          [ABOUT_MEMORY_ID, 0.7],
+          [OUTSIDER_MEMORY_ID, 0.6],
+        ]);
+
+        const people = yield* findPeople({
+          excludeMemberIds: FABIA_MEMBER_ID,
+          keywordOnly: true,
+          limit: 2,
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+          topic,
+        });
+
+        expect(people.map(({ memberId }) => memberId)).toEqual([BRUNO_MEMBER_ID, null]);
+
+        yield* search([
+          [INDEXER_MEMORY_ID, 0.9],
+          [ABOUT_MEMORY_ID, 0.8],
+          [OUTSIDER_MEMORY_ID, 0.7],
+        ]);
+
+        const withoutMembers = yield* findPeople({
+          excludeMemberIds: [FABIA_MEMBER_ID, BRUNO_MEMBER_ID],
+          keywordOnly: true,
+          limit: 1,
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+          topic,
+        });
+
+        expect(withoutMembers.map(({ memberId }) => memberId)).toEqual([null]);
+
+        yield* search([[ABOUT_MEMORY_ID, 0.9]]);
+
+        const withoutSelf = yield* findPeople({
+          excludeMemberIds: BRUNO_MEMBER_ID,
+          keywordOnly: true,
+          limit: 2,
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+          topic,
+        });
+
+        expect(withoutSelf).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves the personal facts out and asks nothing without a scope",
     () =>
       Effect.gen(function* () {

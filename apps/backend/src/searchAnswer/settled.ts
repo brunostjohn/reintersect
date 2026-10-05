@@ -168,7 +168,13 @@ export const settledFor = Effect.fn("search.settled.for")(function* ({
         scopes,
         subject,
       }),
-      agentMemory.entities.findPeople({ limit: OWNER_LIMIT, scopes, subject, topic: query }),
+      agentMemory.entities.findPeople({
+        excludeMemberIds: member.id,
+        limit: OWNER_LIMIT,
+        scopes,
+        subject,
+        topic: query,
+      }),
     ],
     { concurrency: 2 },
   );
