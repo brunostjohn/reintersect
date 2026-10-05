@@ -48,9 +48,10 @@
   import { Option, Record } from "effect";
   import { hasContext, untrack } from "svelte";
   import { toast } from "svelte-sonner";
+  import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
-  import { openUrlInNewContext, testIdProps } from "$lib/utils";
+  import { getUrl, openUrlInNewContext, testIdProps } from "$lib/utils";
   import LinearStateIcon from "./LinearStateIcon.svelte";
   import ResourceChip from "./ResourceChip.svelte";
   import {
@@ -122,6 +123,7 @@
     row.savedTitle !== null && singleLineText(row.savedTitle) !== title ? row.savedTitle : null,
   );
   const href = $derived(row.url);
+  const sameOrigin = $derived(getUrl(href, page.url.href)?.origin === page.url.origin);
   const hasActions = $derived(href !== null || canManage);
   const referenceTarget = $derived(
     href === null
@@ -161,6 +163,10 @@
 
   const openResource = () => {
     if (href === null) return;
+    if (sameOrigin) {
+      leadLink?.click();
+      return;
+    }
 
     onopen(row);
     openUrlInNewContext(href);
@@ -284,8 +290,8 @@
       <a
         bind:this={leadLink}
         {href}
-        target="_blank"
-        rel="noreferrer noopener"
+        target={sameOrigin ? undefined : "_blank"}
+        rel={sameOrigin ? undefined : "noreferrer noopener"}
         class={cn(
           LEAD_CLASS,
           "after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring",

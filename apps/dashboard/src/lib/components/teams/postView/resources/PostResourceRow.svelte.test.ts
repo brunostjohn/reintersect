@@ -7,8 +7,14 @@ import { STORY_COMPLETE, STORY_ERRORED, STORY_UNKNOWN } from "$lib/components/ze
 import PostResourceRowTest from "./PostResourceRow.test.svelte";
 
 const capture = vi.hoisted(() => vi.fn());
+const openExternal = vi.hoisted(() => vi.fn());
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture } }));
+vi.mock("$app/state", () => ({ page: { url: new URL("https://app.reintersect.com/") } }));
+vi.mock("$lib/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/utils")>()),
+  openUrlInNewContext: openExternal,
+}));
 
 const ISSUE: ResourceRow = {
   provider: "Linear",
@@ -153,6 +159,49 @@ describe("PostResourceRow GitHub file", () => {
 });
 
 describe("PostResourceRow call", () => {
+  it.each([
+    { url: CALL.url, mobile: false },
+    { url: CALL.url, mobile: true },
+    {
+      url: "/circles/platform/conversation/post_runbook/call/call-1/summary?segment=4#transcript",
+      mobile: false,
+    },
+  ])(
+    "opens an internal call in the current context from its row and menu: %s",
+    async ({ url, mobile }) => {
+      if (mobile) {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+          matches: query.includes("767"),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }));
+      }
+      await renderRow({ row: { ...CALL, url, details: undefined }, composer: false });
+
+      const link = screen.getByRole("link");
+      const clicked = vi.fn((event: MouseEvent) => event.preventDefault());
+      link.addEventListener("click", clicked);
+      expect(link.getAttribute("href")).toBe(url);
+      expect(link.getAttribute("target")).toBeNull();
+      expect(link.getAttribute("rel")).toBeNull();
+
+      await fireEvent.click(link);
+      expect(clicked).toHaveBeenCalledTimes(1);
+      const trigger = screen.getByRole("button", { name: `${CALL.title} actions` });
+      vi.spyOn(trigger, "getClientRects").mockReturnValue([
+        new DOMRect(),
+      ] as unknown as DOMRectList);
+      await fireEvent.click(trigger);
+      await fireEvent.click(
+        await screen.findByRole(mobile ? "button" : "menuitem", { name: "Open conversation" }),
+      );
+
+      expect(clicked).toHaveBeenCalledTimes(2);
+      expect(openExternal).not.toHaveBeenCalled();
+    },
+  );
+
   it("distinguishes calls with the same saved title using their recap and duration", async () => {
     render(PostResourceRowTest, {
       row: CALL,
@@ -322,10 +371,13 @@ describe("PostResourceRow web and Reintersect rows", () => {
 
     expect(text).toBe("vercel.com AI SDK 6");
     expect(link.getAttribute("href")).toBe(WEB_PAGE.url);
+    expect(link.getAttribute("target")).toBe("_blank");
 
     await openMenu(WEB_PAGE);
 
     expect(screen.getAllByRole("menuitem")[0]?.textContent?.trim()).toBe("Open link");
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Open link" }));
+    expect(openExternal).toHaveBeenCalledWith(WEB_PAGE.url);
   });
 
   it("leads a Reintersect row with its title and never its id or kind", async () => {

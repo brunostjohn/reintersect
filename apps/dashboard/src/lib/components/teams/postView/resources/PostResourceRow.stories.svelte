@@ -67,6 +67,20 @@
   />
 </Story>
 
+<Story
+  name="Call in current tab"
+  play={async ({ canvasElement }) => {
+    const link = await within(canvasElement).findByRole("link");
+    await expect(link).not.toHaveAttribute("target");
+    await expect(link).toHaveAttribute("href", new URL(CALL.url).pathname);
+  }}
+>
+  <PostResourcesPlayground
+    linked={[{ ...CALL, url: new URL(CALL.url).pathname }]}
+    referenceResult={() => ({ current: CALL_RECORD, details: STORY_COMPLETE })}
+  />
+</Story>
+
 <Story name="Call loading">
   <PostResourcesPlayground
     linked={[CALL]}
