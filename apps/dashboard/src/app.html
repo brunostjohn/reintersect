@@ -35,6 +35,14 @@
       }
     </script>
     <style>
+      html,
+      body {
+        background-color: hsl(var(--background, 0 0% 100%));
+      }
+      html.dark,
+      html.dark body {
+        background-color: hsl(var(--background, 240 10% 3.9%));
+      }
       #initial-startup {
         position: fixed;
         inset: 0;
