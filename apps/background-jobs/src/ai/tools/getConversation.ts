@@ -45,6 +45,7 @@ const Reply = Schema.Struct({
   parentReplyId: Schema.NullOr(Schema.String),
   content: Schema.String,
   authorName: Schema.NullOr(Schema.String),
+  authorMemberId: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
   url: Schema.String,
   attachments: Schema.Array(AttachmentSummary),
@@ -112,6 +113,7 @@ export const GetConversation = Tool.make("GetConversation", {
     title: Schema.String,
     content: Schema.String,
     authorName: Schema.NullOr(Schema.String),
+    authorMemberId: Schema.NullOr(Schema.String),
     circle: Schema.Struct({
       emoji: Schema.String,
       id: Schema.String,
@@ -186,6 +188,7 @@ export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(functio
     parentReplyId: reply.repliesToId,
     content: appendPollResults(content, pollResults),
     authorName: formatActorName(reply.author),
+    authorMemberId: reply.author.kind === "member" ? (reply.author.member?.id ?? null) : null,
     createdAt: reply.createdAt,
     url: getReplyPermalink({
       origin: appUrl,
@@ -312,6 +315,8 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     title,
     content,
     authorName: formatActorName(conversation.author),
+    authorMemberId:
+      conversation.author.kind === "member" ? (conversation.author.member?.id ?? null) : null,
     circle: conversation.team,
     createdAt: conversation.createdAt,
     replyCount,

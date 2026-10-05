@@ -1892,6 +1892,10 @@ and `GetConversation`. `ListCircleBookmarks` lists a circle's pinned sidebar lin
 with their exact URLs, through `loadAccessibleCircleBookmarks` in `src/services/circleBookmarks.ts`,
 and fails with a safe message when the caller cannot access the circle.
 
+`GetConversation` returns `authorMemberId` beside `authorName` on the conversation and every
+reply. It is the author actor's linked member ID for member actors, otherwise `null`; it is never
+an actor ID or a name-derived guess. This identity does not establish current membership status.
+
 ### Coding tools
 
 The coding toolkit (`apps/background-jobs/src/ai/tools/coding`) exposes one tool per operation and

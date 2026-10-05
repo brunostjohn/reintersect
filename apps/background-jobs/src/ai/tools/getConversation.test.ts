@@ -8,7 +8,7 @@ import { Audience, ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { MemoryScheduling } from "#memory/scheduling";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
-import { memberActorRow } from "#testFixtures/actors";
+import { externalActorRow, memberActorRow } from "#testFixtures/actors";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { GetConversationLive } from "./getConversation";
 
@@ -99,17 +99,20 @@ describe("GetConversation", () => {
               id: "reply-1",
               parentReplyId: null,
               content: "Top-level reply",
+              authorMemberId: "member-Ada",
               url: `${CONVERSATION_URL}#reply-reply-1`,
             }),
             expect.objectContaining({
               id: "reply-2",
               parentReplyId: "reply-1",
               content: "Nested reply",
+              authorMemberId: "member-Grace",
               url: `${CONVERSATION_URL}#reply-reply-1-subreply-reply-2`,
             }),
           ]);
           expect(conversation).toMatchObject({
             url: CONVERSATION_URL,
+            authorMemberId: "member-Ada",
             decision: {
               id: "decision-1",
               title: "Launch in September",
@@ -141,6 +144,58 @@ describe("GetConversation", () => {
               },
             }),
           );
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("does not return external actor IDs as member IDs", () => {
+    const externalAuthor = externalActorRow({ id: "external-actor-1" });
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
+      Layer.succeed(PrismaService, {
+        teamMessageBoardPost: {
+          findUnique: () =>
+            Effect.succeed({
+              id: "conversation-1",
+              title: textDocument("Launch plan"),
+              content: textDocument("Conversation body"),
+              createdAt: new Date("2026-08-20T09:00:00.000Z"),
+              commentCount: 1,
+              author: externalAuthor,
+              team: {
+                emoji: "🚀",
+                id: "circle-1",
+                name: "Launch",
+                slug: "launch",
+              },
+              currentDecision: null,
+            }),
+        },
+        teamMessageBoardPostComment: {
+          findMany: () =>
+            Effect.succeed([
+              {
+                id: "reply-1",
+                repliesToId: null,
+                content: textDocument("External reply"),
+                createdAt: new Date("2026-08-20T10:00:00.000Z"),
+                author: externalAuthor,
+              },
+            ]),
+        },
+      } as never),
+    );
+
+    return GetConversationLive({ conversationId: "conversation-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.authorMemberId).toBeNull();
+          expect(conversation.replies?.[0]?.authorMemberId).toBeNull();
+          expect(conversation.authorMemberId).not.toBe(externalAuthor.id);
+          expect(conversation.replies?.[0]?.authorMemberId).not.toBe(externalAuthor.id);
         }),
       ),
       Effect.provide(layer),
