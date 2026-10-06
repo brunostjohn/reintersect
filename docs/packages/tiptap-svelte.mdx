@@ -262,8 +262,12 @@ before delegating selection changes to Tiptap. This includes Reply button focus,
 thread list owns the scroll to the selected thread.
 
 The controller also handles the first unmodified touch tap into a blurred editable root by
-focusing with `preventScroll: true` and restoring the caret range at the tapped coordinates. This
-prevents native focus scrolling from moving the page when the keyboard reopens. Already-focused
+focusing with `preventScroll: true` and restoring the caret range at the tapped coordinates.
+During that focus call, the editable root is translated one viewport above its normal position;
+its previous transform returns on the next animation frame. iOS home-screen PWAs can otherwise
+pan the whole page while opening the keyboard despite `preventScroll`, before viewport events
+describe the rendered motion. The temporary translation prevents that native focus pan while
+the shared viewport frame continues to place the composer above the keyboard. Already-focused
 editors, mouse and pen input, modified clicks, and controls inside non-editable node views keep their normal handling.
 
 State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener. The browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`. The controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.

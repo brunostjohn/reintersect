@@ -90,9 +90,14 @@ export class TiptapController {
             if (!(range && selection && view.dom.contains(range.startContainer))) return false;
 
             event.preventDefault();
+            const { transform } = view.dom.style;
+            view.dom.style.transform = "translateY(-100vh)";
             view.dom.focus({ preventScroll: true });
             selection.removeAllRanges();
             selection.addRange(range);
+            requestAnimationFrame(() => {
+              view.dom.style.transform = transform;
+            });
             return true;
           },
         },

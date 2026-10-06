@@ -119,10 +119,16 @@ describe("Tiptap controller", () => {
       configurable: true,
       value: () => range,
     });
-    const focus = vi.spyOn(editor, "focus");
+    const nativeFocus = editor.focus.bind(editor);
+    const focus = vi.spyOn(editor, "focus").mockImplementation((options) => {
+      expect(editor.style.transform).toBe("translateY(-100vh)");
+      nativeFocus(options);
+    });
 
     for (const attempt of [1, 2]) {
       editor.blur();
+      const transform = attempt === 1 ? "" : "scale(1)";
+      editor.style.transform = transform;
       editor.dispatchEvent(
         Object.assign(new Event("pointerdown", { bubbles: true }), { pointerType: "touch" }),
       );
@@ -135,6 +141,7 @@ describe("Tiptap controller", () => {
       expect(document.activeElement).toBe(editor);
       expect(document.getSelection()?.anchorNode).toBe(text);
       expect(document.getSelection()?.anchorOffset).toBe(3);
+      await vi.waitFor(() => expect(editor.style.transform).toBe(transform));
     }
     document.dispatchEvent(new Event("selectionchange"));
     await vi.waitFor(() => expect(component.selectionFrom()).toBe(4));
