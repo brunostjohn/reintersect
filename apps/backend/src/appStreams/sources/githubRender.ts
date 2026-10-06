@@ -219,7 +219,7 @@ export const renderPush = ({ repository, ref, commits }: typeof GithubPushEventS
         Array.take(PUSH_MAX_COMMITS),
         Array.map(
           (commit) =>
-            `- ${markdownLink(`\`${shortSha(commit.id)}\``, commit.url)} ${firstLine(commit.message)} · ${commit.author.name}`,
+            `- ${markdownLink(shortSha(commit.id), commit.url)} ${firstLine(commit.message)} · ${commit.author.name}`,
         ),
         Array.join("\n"),
       ),

@@ -18,6 +18,7 @@ import pushDefaultBranch from "#appStreams/__fixtures__/github/push_default_bran
 import pushFeatureBranch from "#appStreams/__fixtures__/github/push_feature_branch.json";
 import releasePublished from "#appStreams/__fixtures__/github/release_published.json";
 import workflowRunCompleted from "#appStreams/__fixtures__/github/workflow_run_completed.json";
+import { prepareStreamDocument } from "#appStreams/document";
 import { AppStreamInvalidPayloadError, AppStreamInvalidSignatureError } from "#appStreams/errors";
 import { AppStreamEventBody } from "#appStreams/types";
 import { decodeGithubStreamEvent, GithubStreamOutcome, verifyGithubSignature } from "./github";
@@ -207,7 +208,7 @@ describe("decodeGithubStreamEvent", () => {
       expected(
         "push:acme/api:main",
         "Pushes to main",
-        "- [`a1b2c3d`](https://github.com/acme/api/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) feat(ingest): rate limit per stream · Ada\n- [`b2c3d4e`](https://github.com/acme/api/commit/b2c3d4e5f60718293a4b5c6d7e8f901234567890) fix: retry-after header · Grace",
+        "- [a1b2c3d](https://github.com/acme/api/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) feat(ingest): rate limit per stream · Ada\n- [b2c3d4e](https://github.com/acme/api/commit/b2c3d4e5f60718293a4b5c6d7e8f901234567890) fix: retry-after header · Grace",
       ),
     ],
   ])("maps %s", ([, event, json, output]) =>
@@ -227,6 +228,46 @@ describe("decodeGithubStreamEvent", () => {
       expect(outcome.event.persona).toStrictEqual({
         displayName: Option.none(),
         avatarUrl: Option.none(),
+      });
+    }),
+  );
+
+  it.effect.each(["posts", "comments"] as const)("preserves push commit links in %s", (type) =>
+    Effect.gen(function* () {
+      const outcome = yield* decode("push", {
+        ...pushDefaultBranch,
+        ref: "refs/heads/dev",
+        repository: { ...pushDefaultBranch.repository, default_branch: "dev" },
+      });
+
+      expect(outcome._tag).toBe("Event");
+      if (outcome._tag !== "Event") return;
+
+      const document = yield* prepareStreamDocument({ body: outcome.event.body, type });
+
+      expect(document).toMatchObject({
+        type: "doc",
+        content: [
+          {
+            type: "bulletList",
+            content: pushDefaultBranch.commits.map((commit) => ({
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "text",
+                      text: commit.id.slice(0, 7),
+                      marks: [{ type: "link", attrs: { href: commit.url } }],
+                    },
+                    { type: "text" },
+                  ],
+                },
+              ],
+            })),
+          },
+        ],
       });
     }),
   );
