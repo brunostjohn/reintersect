@@ -1,3 +1,4 @@
+import { queries } from "@reintersect/zero";
 import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
@@ -6,14 +7,17 @@ import { useIdleArmed } from "$lib/hooks/useIdleArmed.svelte";
 import AppPrefetches from "./AppPrefetches.svelte";
 import CircleFeedPrefetch from "./CircleFeedPrefetch.svelte";
 
-const { queryMock, startupMock, pageSizeMock, feedQueryMock } = vi.hoisted(() => ({
+const { queryMock, startupMock, pageSizeMock, feedQueryMock, prefetchMock } = vi.hoisted(() => ({
   queryMock: vi.fn(),
   startupMock: vi.fn(),
   pageSizeMock: vi.fn(() => 25),
+  prefetchMock: vi.fn((_options: () => { queries: unknown; ttl: string }) => ({})),
   feedQueryMock: vi.fn<(query: () => { args: unknown }, options: () => { ttl: string }) => unknown>(
     () => ({ current: [] }),
   ),
 }));
+
+vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: prefetchMock }));
 
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (query: () => { args: { teamId?: string } }, options: () => { ttl: string }) =>
@@ -92,7 +96,7 @@ test.each([undefined, []])(
 );
 
 test.each([15, 25])(
-  "waits for idle and current circle data before preloading %i-row feeds",
+  "waits for idle and current circle data before preloading %i-row feeds and app streams",
   async (pageSize) => {
     vi.useFakeTimers();
     pageSizeMock.mockReturnValue(pageSize);
@@ -106,15 +110,22 @@ test.each([15, 25])(
     queryMock.mockReturnValue(circles);
     const view = render(AppPrefetches);
     expect(feedQueryMock).not.toHaveBeenCalled();
+    expect(prefetchMock).not.toHaveBeenCalled();
     startup.pending = false;
     await tick();
     circles.complete = true;
     await tick();
     await vi.advanceTimersByTimeAsync(1999);
     expect(feedQueryMock).not.toHaveBeenCalled();
+    expect(prefetchMock).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await tick();
     expect(feedQueryMock).toHaveBeenCalledOnce();
+    expect(prefetchMock).toHaveBeenCalledOnce();
+    expect(prefetchMock.mock.calls[0]?.[0]()).toEqual({
+      queries: queries.appStreams.forCircle({ teamId: "team-1" }),
+      ttl: "2m",
+    });
     const query = feedQueryMock.mock.calls[0]?.[0]();
     const options = feedQueryMock.mock.calls[0]?.[1]();
     expect(options.ttl).toBe("2m");
@@ -128,9 +139,15 @@ test.each([15, 25])(
     circles.complete = true;
     await tick();
     expect(feedQueryMock).toHaveBeenCalledOnce();
+    expect(prefetchMock).toHaveBeenCalledOnce();
     circles.stale = false;
     await tick();
     expect(feedQueryMock).toHaveBeenCalledTimes(2);
+    expect(prefetchMock).toHaveBeenCalledTimes(2);
+    expect(prefetchMock.mock.calls[1]?.[0]()).toEqual({
+      queries: queries.appStreams.forCircle({ teamId: "team-2" }),
+      ttl: "2m",
+    });
     expect(feedQueryMock.mock.calls[1]?.[0]().args).toMatchObject({
       teamId: "team-2",
       limit: pageSize,
@@ -140,6 +157,7 @@ test.each([15, 25])(
     view.unmount();
     await vi.advanceTimersByTimeAsync(2000);
     expect(feedQueryMock).toHaveBeenCalledTimes(2);
+    expect(prefetchMock).toHaveBeenCalledTimes(2);
   },
 );
 
