@@ -18,12 +18,14 @@ export const handle: Handle = ({ event, resolve }) => {
     location: undefined,
     service: "api",
   });
+  // i18n-ignore: HTML resource hints
   const hints = `<link rel="preconnect" href="${apiOrigin}" crossorigin="use-credentials">
 <link rel="dns-prefetch" href="${apiOrigin}">
 <link rel="preconnect" href="${APOLLO_IMAGE_ORIGIN}" crossorigin="anonymous">
 <link rel="dns-prefetch" href="${APOLLO_IMAGE_ORIGIN}">`;
 
   return resolve(event, {
+    // i18n-ignore: HTML head injection
     transformPageChunk: ({ html }) => html.replace("<head>", `<head>\n${hints}`),
   });
 };
