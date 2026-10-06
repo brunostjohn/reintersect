@@ -296,19 +296,15 @@ export class Z<
 
   #withProduct<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
     request: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
-  ) {
-    if (
-      request.args === undefined ||
-      request.args === null ||
-      typeof request.args !== "object" ||
-      Array.isArray(request.args)
-    )
-      return request;
+  ): MutateRequest<TInput, TSchema, C, TWrappedTransaction> {
+    const args = $state.snapshot(request.args as unknown) as TInput;
+    if (args === undefined || args === null || typeof args !== "object" || Array.isArray(args))
+      return { ...request, args };
 
     const product = normalizeProduct((this.#context as { product?: unknown } | undefined)?.product);
-    if (product === "unknown") return request;
+    if (product === "unknown") return { ...request, args };
 
-    return { ...request, args: { ...request.args, __reintersectProduct: product } };
+    return { ...request, args: { ...args, __reintersectProduct: product } };
   }
 
   #mutateWithZero<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(

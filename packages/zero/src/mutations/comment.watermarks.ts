@@ -127,7 +127,6 @@ interface AdvancePostWatermarkOptions {
   currentActivityId: string | null;
   observedActivityId: string;
   postId: string;
-  memberId: string;
   teamMemberId: string;
   watermark: ResolvedWatermark;
 }
@@ -136,7 +135,6 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
   currentActivityId,
   observedActivityId,
   postId,
-  memberId,
   teamMemberId,
   watermark,
 }: AdvancePostWatermarkOptions) {
@@ -146,7 +144,7 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
     .run(
       builder.teamMessageBoardPostSubscriber
         .where("postId", "=", postId)
-        .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+        .where("teamMemberId", "=", teamMemberId)
         .one(),
     )
     .pipe(Effect.map(Option.fromNullable));
@@ -193,13 +191,11 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
 });
 
 interface AdvanceThreadWatermarksOptions {
-  memberId: string;
   teamMemberId: string;
   watermarks: ReadonlyArray<ResolvedThreadWatermark>;
 }
 
 const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* ({
-  memberId,
   teamMemberId,
   watermarks,
 }: AdvanceThreadWatermarksOptions) {
@@ -215,7 +211,7 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
           Array.map(({ commentId }) => commentId),
         ),
       )
-      .whereExists("teamMember", (q) => q.where("memberId", "=", memberId)),
+      .where("teamMemberId", "=", teamMemberId),
   );
 
   const subscriberByCommentId = pipe(
@@ -353,7 +349,6 @@ export const commentWatermarkClientMutators = {
             ),
             observedActivityId,
             postId,
-            memberId,
             teamMemberId: teamMember.value.id,
             watermark,
           }).pipe(
@@ -370,7 +365,6 @@ export const commentWatermarkClientMutators = {
       });
 
       yield* advanceThreadWatermarks({
-        memberId,
         teamMemberId: teamMember.value.id,
         watermarks: threadWatermarks,
       }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(threadWatermarks)));

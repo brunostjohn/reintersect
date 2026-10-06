@@ -382,6 +382,89 @@ describe("[zero.client] comment.markManyAsRead", () => {
   );
 
   it.effect(
+    "advances only the current circle's watermarks when a moved post retains old subscribers",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(0);
+        const postRow = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const currentMembership = yield* db.teamMember.create({
+          data: { teamId: postRow.teamId, memberId: FABIA_MEMBER_ID, role: "member" },
+        });
+        const teamMemberId = currentMembership.id;
+        const otherCircle = yield* db.team.create({
+          data: {
+            name: "Previous circle",
+            slug: "previous-circle",
+            emoji: "circle",
+            orgId: REINTERSECT_ORG_ID,
+          },
+        });
+        const oldMembership = yield* db.teamMember.create({
+          data: { teamId: otherCircle.id, memberId: FABIA_MEMBER_ID, role: "member" },
+        });
+        const root = yield* createComment({ postId, createdAt: 1000 });
+        const sub = yield* createComment({ postId, repliesToId: root.id, createdAt: 2000 });
+        const oldPostSub = yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: "a-old-post-subscriber",
+            postId,
+            teamMemberId: oldMembership.id,
+            lastSeenReplyId: root.id,
+            lastSeenReplyTime: new Date(1000),
+          },
+        });
+        const oldThreadSub = yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
+          data: {
+            id: "z-old-thread-subscriber",
+            commentId: root.id,
+            teamMemberId: oldMembership.id,
+            lastSeenSubreplyId: sub.id,
+            lastSeenSubreplyTime: new Date(2000),
+          },
+        });
+        const currentPostSub = yield* db.teamMessageBoardPostSubscriber.create({
+          data: { id: "b-current-post-subscriber", postId, teamMemberId },
+        });
+        const currentThreadSub = yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
+          data: { id: "b-current-thread-subscriber", commentId: root.id, teamMemberId },
+        });
+
+        yield* runMutator(commentClientMutators.markManyAsRead, {
+          args: {
+            postId,
+            post: { seenReplyId: root.id, subscriberId: createId() },
+            threads: [{ commentId: root.id, seenSubreplyId: sub.id, subscriberId: createId() }],
+          },
+          ctx: { memberId: FABIA_MEMBER_ID, userId: FABIA_USER_ID, orgId: REINTERSECT_ORG_ID },
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: currentPostSub.id },
+          }),
+        ).toMatchObject({ lastSeenReplyId: root.id, lastSeenReplyTime: new Date(1000) });
+        expect(
+          yield* db.teamMessageBoardPostCommentThreadSubscriber.findUniqueOrThrow({
+            where: { id: currentThreadSub.id },
+          }),
+        ).toMatchObject({ lastSeenSubreplyId: sub.id, lastSeenSubreplyTime: new Date(2000) });
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: oldPostSub.id },
+          }),
+        ).toEqual(oldPostSub);
+        expect(
+          yield* db.teamMessageBoardPostCommentThreadSubscriber.findUniqueOrThrow({
+            where: { id: oldThreadSub.id },
+          }),
+        ).toEqual(oldThreadSub);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "never moves a watermark backwards",
     Effect.fn(
       function* () {

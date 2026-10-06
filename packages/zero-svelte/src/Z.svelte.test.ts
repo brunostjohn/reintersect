@@ -165,6 +165,33 @@ describe("Z server mutation settlement", () => {
     cleanup();
   });
 
+  it.each(["mutate", "mutateRaw", "tryMutate"] as const)(
+    "%s hands Zero cloneable snapshots of nested Svelte state",
+    async (method) => {
+      const args = $state({ threads: [{ commentId: "reply", seenSubreplyId: "subreply" }] });
+      expect(() => structuredClone(args)).toThrow();
+      zeroMocks.mutate.mockImplementation((mutationRequest) => {
+        expect(structuredClone(mutationRequest.args)).toEqual(args);
+        return {
+          client: Promise.resolve(successfulMutation),
+          server: Promise.resolve(successfulMutation),
+        };
+      });
+      const { dispose, z } = makeZ();
+
+      expect(() =>
+        z[method]({ mutator: { mutatorName: "test.mutation" }, args } as never),
+      ).not.toThrow();
+      const submitted = zeroMocks.mutate.mock.calls[0]?.[0].args;
+      expect(submitted.threads).not.toBe(args.threads);
+      expect(submitted.threads[0]).not.toBe(args.threads[0]);
+      args.threads[0].seenSubreplyId = "later-subreply";
+      expect(submitted.threads[0].seenSubreplyId).toBe("subreply");
+      await z.waitForServerMutations();
+      dispose();
+    },
+  );
+
   it("latches mutations active when the barrier starts", async () => {
     const first = new Deferred<MutatorResultDetails>();
     const second = new Deferred<MutatorResultDetails>();

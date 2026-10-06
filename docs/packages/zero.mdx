@@ -116,6 +116,9 @@ not applied to ambient dots.
 The sidebar shows a dot only for returned activity newer than both the circle and post read
 watermarks. Loading or query errors alone do not create a dot. Direct post visits, including
 notification links, advance that post's read watermark; circle visits own circle acknowledgement.
+Reply and thread watermark writes use the current circle membership ID, matching the read queries.
+A moved conversation can retain subscriber rows from its previous circle; those rows must not
+replace or suppress the current membership's watermark.
 The sidebar never advances the circle watermark automatically, so muting alone does not erase
 unread history and unmuting can restore the dot. Rendering this derived state emits no new product
 analytics event.
