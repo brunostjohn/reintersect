@@ -116,6 +116,58 @@ test.describe("conversation copies", () => {
     ).toHaveCount(0);
   });
 
+  test("forks an earlier reply and continues privately", async ({
+    adminPage,
+    userPage,
+    workspaceActors,
+  }, testInfo) => {
+    test.slow();
+
+    const { conversationId: sourceId, prompt } = await createSharedEchoConversation({
+      page: adminPage,
+      granteeName: workspaceActors.user.name,
+      title: `Fork source ${shortId()}`,
+    });
+    const laterPrompt = `Later turn ${shortId()}`;
+
+    await sendAgentPrompt(adminPage, laterPrompt);
+    await waitForGenerationSettled(sourceId);
+    await openSharedConversation(userPage, sourceId);
+
+    const sourceRows = messageRows(userPage);
+
+    await expect(sourceRows).toHaveCount(4, { timeout: 30_000 });
+    await sourceRows.nth(1).hover();
+    await expect(messageActionButton(sourceRows.nth(1), "Branch into new chat")).toBeVisible();
+    await userPage.screenshot({ path: testInfo.outputPath("fork-desktop.png") });
+    await userPage.setViewportSize({ width: 390, height: 844 });
+    await sourceRows.nth(1).hover();
+    await userPage.screenshot({ path: testInfo.outputPath("fork-phone.png") });
+    await messageActionButton(sourceRows.nth(1), "Branch into new chat").click();
+    await userPage.waitForURL(
+      (url) => /\/agents\/[a-z0-9]{20,}$/.test(url.pathname) && !url.pathname.endsWith(sourceId),
+      { timeout: 30_000 },
+    );
+
+    const forkId = conversationIdFromPage(userPage);
+    const forkRows = messageRows(userPage);
+
+    await expect(forkRows).toHaveCount(2, { timeout: 30_000 });
+    await expect(userPage.locator("blockquote").getByText(prompt)).toBeVisible();
+    await expect(userPage.getByText(laterPrompt, { exact: true })).toHaveCount(0);
+    expect(await countConversationShares(forkId)).toBe(0);
+    expect((await getConversationCopyMeta(forkId)).copiedFromId).toBe(sourceId);
+
+    const continuedPrompt = `Fork continuation ${shortId()}`;
+
+    await sendAgentPrompt(userPage, continuedPrompt);
+    await waitForGenerationSettled(forkId);
+    await expect(forkRows).toHaveCount(4, { timeout: 30_000 });
+    await expect(userPage.locator("blockquote").getByText(continuedPrompt)).toBeVisible();
+    await expect(messageRows(adminPage)).toHaveCount(4);
+    await expect(adminPage.getByText(continuedPrompt, { exact: true })).toHaveCount(0);
+  });
+
   test("copy link puts the conversation url on the clipboard", async ({
     adminPage,
     workspaceActors,

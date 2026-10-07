@@ -4,12 +4,16 @@
   import type { AgentEventRow, AssistantMessageRow } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import type { ZeroVirtualListController } from "$lib/components/zero";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import GitForkIcon from "@lucide/svelte/icons/git-fork";
+  import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn, MessageKit, useIsPhone } from "@reintersect/ui";
+  import { Button, cn, MessageKit, Tooltip, useIsPhone } from "@reintersect/ui";
   import { getAgentTurnTextSegmentsQuery } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { Duration, Effect, Option } from "effect";
+  import { useCopyConversation } from "$lib/components/agents/hooks";
   import { joinTurnText, loadedTurnText } from "$lib/components/agents/model";
   import { useZero } from "$lib/components/zero";
   import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
@@ -53,6 +57,7 @@
   const z = useZero();
   const isPhone = useIsPhone();
   const copyIntent = usePrefetchIntent();
+  const copyState = useCopyConversation(() => conversationId);
 
   const textSegmentsQuery = $derived(
     conversationId === undefined
@@ -80,6 +85,12 @@
   );
   const isAwaitingUser = $derived((summary?.pendingClientTools.length ?? 0) > 0);
   const hidden = $derived(isPlaceholder || isAwaitingUser || !turn.settled);
+  const canFork = $derived(
+    core.capabilities.copy &&
+      conversationId !== undefined &&
+      !hidden &&
+      message?.completedAt != null,
+  );
   const canRegenerate = $derived(
     canRegenerateMessage({
       messageId: turn.messageId,
@@ -118,7 +129,7 @@
   inert={hidden || undefined}
   class={cn(
     "-ms-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100",
-    (revealed || reactionPickerOpen || feedbackReasonOpen || (turn.isLatest && turn.settled)) &&
+    (revealed || copyState.isPending || reactionPickerOpen || feedbackReasonOpen || (turn.isLatest && turn.settled)) &&
       "opacity-100",
     hidden && "pointer-events-none opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0",
   )}
@@ -128,6 +139,38 @@
     label={m.agents_activity_message_copy_reply()}
     tooltipEnabled={interactive}
   />
+
+  {#if canFork}
+    <Tooltip.Root delayDuration={700}>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            variant="ghost"
+            size="icon"
+            class="h-8 w-8"
+            aria-label={copyState.isSuccess ? m.agents_fork_created() : m.agents_fork_from_here()}
+            aria-busy={(copyState.isPending && !copyState.isSuccess) || undefined}
+            disabled={copyState.isPending}
+            onclick={() => void copyState.fork(turn.messageId)}
+          >
+            {#if copyState.isSuccess}
+              <CheckIcon class="h-4 w-4 text-green-600 dark:text-green-400" />
+            {:else if copyState.isPending}
+              <LoaderCircleIcon class="h-4 w-4 animate-spin" />
+            {:else}
+              <GitForkIcon class="h-4 w-4" />
+            {/if}
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      {#if interactive}
+        <Tooltip.Content>
+          <p>{m.agents_fork_from_here()}</p>
+        </Tooltip.Content>
+      {/if}
+    </Tooltip.Root>
+  {/if}
 
   {#if feedbackApi !== undefined}
     <MessageFeedbackActions

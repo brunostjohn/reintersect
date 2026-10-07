@@ -17,6 +17,9 @@ import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 const mocks = vi.hoisted(() => ({
   zero: { current: null as { run: (...args: unknown[]) => Promise<unknown> } | null },
   copyTextToClipboard: vi.fn((_text: string) => Promise.resolve()),
+  fork: vi.fn(),
+  forkPending: false,
+  forkSuccess: false,
 }));
 
 vi.mock("$lib/components/zero", () => ({
@@ -25,6 +28,15 @@ vi.mock("$lib/components/zero", () => ({
     get current() {
       return mocks.zero.current;
     },
+  }),
+  useZeroMutation: vi.fn(),
+}));
+
+vi.mock("$lib/components/agents/hooks", () => ({
+  useCopyConversation: () => ({
+    isPending: mocks.forkPending,
+    isSuccess: mocks.forkSuccess,
+    fork: mocks.fork,
   }),
 }));
 
@@ -44,6 +56,7 @@ vi.mock("@reintersect/zero", () => ({
     ai: {
       addMessageReaction: (args: unknown) => ({ mutator: "ai.addMessageReaction", args }),
       removeMessageReaction: (args: unknown) => ({ mutator: "ai.removeMessageReaction", args }),
+      copyConversation: (args: unknown) => ({ mutator: "ai.copyConversation", args }),
     },
   },
 }));
@@ -99,6 +112,7 @@ interface RenderActionsOptions {
   latestTurnCompacted?: boolean;
   onRegenerate?: (assistantMessageId: string) => void;
   conversationId?: string;
+  completedAt?: number | null;
   reactionsEnabled?: boolean;
   feedback?: { id: string; rating: "Up" | "Down"; reason: string | null };
   reactions?: MessageReaction[];
@@ -106,10 +120,15 @@ interface RenderActionsOptions {
   conversationType?: ConversationType;
 }
 
-const messageFixture = ({ feedback, reactions }: RenderActionsOptions): AssistantMessageRow => ({
+const messageFixture = ({
+  feedback,
+  reactions,
+  completedAt = 1,
+}: RenderActionsOptions): AssistantMessageRow => ({
   id: "assistant-1",
   message: {},
   createdAt: 0,
+  completedAt,
   feedback: feedback === undefined ? [] : [feedback],
   reactions,
 });
@@ -172,6 +191,9 @@ beforeEach(() => {
   feedbackApi.clear.mockClear();
   feedbackApi.set.mockClear();
   mocks.copyTextToClipboard.mockClear();
+  mocks.fork.mockClear();
+  mocks.forkPending = false;
+  mocks.forkSuccess = false;
   mocks.zero.current = null;
 });
 
@@ -180,6 +202,56 @@ afterEach(() => {
 });
 
 describe("AssistantMessageActions", () => {
+  it("forks from the assistant message it belongs to", async () => {
+    renderActions({ conversationId: "convo-1" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Branch into new chat" }));
+
+    expect(mocks.fork).toHaveBeenCalledWith("assistant-1");
+  });
+
+  it.each([
+    ["without a conversation ID", { conversationId: undefined }],
+    [
+      "for a Claude Code conversation",
+      { conversationId: "convo-1", conversationType: "claudeCode" },
+    ],
+    ["for a Codex conversation", { conversationId: "convo-1", conversationType: "codex" }],
+    ["before the turn settles", { conversationId: "convo-1", settled: false, turnSettled: false }],
+    ["before the assistant message is complete", { conversationId: "convo-1", completedAt: null }],
+    ["for a placeholder", { conversationId: "convo-1", summary: PLACEHOLDER_SUMMARY }],
+    [
+      "while a client tool waits on the user",
+      { conversationId: "convo-1", summary: AWAITING_SUMMARY },
+    ],
+  ] as const)("withholds fork %s", (_label, options) => {
+    renderActions(options);
+
+    expect(screen.queryByRole("button", { name: "Branch into new chat" })).toBeNull();
+  });
+
+  it("disables the fork action and announces its pending state", () => {
+    mocks.forkPending = true;
+
+    renderActions({ conversationId: "convo-1" });
+
+    const button = screen.getByRole("button", { name: "Branch into new chat" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("shows a green confirmation after the fork succeeds", () => {
+    mocks.forkPending = true;
+    mocks.forkSuccess = true;
+
+    renderActions({ conversationId: "convo-1" });
+
+    const button = screen.getByRole("button", { name: "Branch created" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    expect(button.querySelector("svg")?.classList.contains("text-green-600")).toBe(true);
+  });
+
   it("regenerates the message it belongs to", async () => {
     const onRegenerate = vi.fn();
 
