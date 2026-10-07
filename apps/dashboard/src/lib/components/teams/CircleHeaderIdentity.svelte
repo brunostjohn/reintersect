@@ -14,6 +14,7 @@
     connectionSettled: boolean;
     canManage: boolean;
     sectionLabel?: string | null;
+    rosterCount?: number;
     class?: string;
   }
 

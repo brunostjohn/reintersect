@@ -53,6 +53,7 @@
     const draft = new DiscordPeopleDraft({
       people: () => people,
       channels: () => STORY_DISCORD_CHANNELS,
+      source: () => "oauth",
       failedIds: () => HashSet.empty(),
     });
 

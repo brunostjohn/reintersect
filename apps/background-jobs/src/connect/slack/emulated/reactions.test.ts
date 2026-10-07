@@ -134,7 +134,7 @@ describe("Reactions between the emulator and the host circle", () => {
         const mirrored = yield* db.connectReplica.findFirstOrThrow({
           where: { peerId: SLACK_PEER_ID, object: { originRowId: commentId } },
         });
-        const ts = Option.getOrThrow(Option.fromNullable(mirrored.slackTs));
+        const ts = Option.getOrThrow(Option.fromNullable(mirrored.chatMessageId));
 
         yield* emulator.react({ as: "grace", channel: emulator.channels.launch, ts, name: "+1" });
         yield* ingestReaction({ anchor: ts, type: "reaction_added", name: "+1" });

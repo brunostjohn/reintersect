@@ -1,7 +1,14 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import type { DiscordJoin } from "./lookup";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option } from "effect";
+import {
+  type ImportedCircleSource,
+  type ImportedCircleVisibility,
+  importedCircleAdmits,
+  importedCirclePrivacy,
+  unwidenedPrivateSources,
+} from "@reintersect/zero/chatImport/privacy";
+import { Array, Effect, Option, pipe } from "effect";
 import {
   DiscordJoinLinkOffError,
   DiscordJoinNoDiscordAccountError,
@@ -110,6 +117,52 @@ export const resolveMemberDiscordPerson = Effect.fn("chatImport.join.resolveMemb
   },
 );
 
+interface JoinLinkGroup {
+  readonly isGeneral: boolean;
+  readonly createSlug: string | null;
+  readonly createVisibility: ImportedCircleVisibility | null;
+  readonly widenedChannelIds: ReadonlyArray<string>;
+  readonly channels: ReadonlyArray<ImportedCircleSource>;
+  readonly team: { readonly visibility: ImportedCircleVisibility } | null;
+}
+
+interface JoinLinkAdmitsOptions {
+  readonly group: JoinLinkGroup;
+  readonly sourceUserId: string;
+}
+
+const joinLinkAdmits = ({ group, sourceUserId }: JoinLinkAdmitsOptions) => {
+  const sources = { widenedChannelIds: group.widenedChannelIds, sources: group.channels };
+  const teamVisibility = Option.map(
+    Option.fromNullable(group.team),
+    ({ visibility }) => visibility,
+  );
+
+  if (group.isGeneral) {
+    return (
+      Option.contains(teamVisibility, "public") &&
+      Array.isEmptyReadonlyArray(unwidenedPrivateSources(sources))
+    );
+  }
+
+  if (group.createSlug === null) {
+    return (
+      Option.contains(teamVisibility, "public") &&
+      importedCircleAdmits({ ...sources, visibility: "public", sourceUserId })
+    );
+  }
+
+  return importedCircleAdmits({
+    ...sources,
+    visibility: Option.getOrElse(
+      teamVisibility,
+      () =>
+        importedCirclePrivacy({ ...sources, createVisibility: group.createVisibility }).visibility,
+    ),
+    sourceUserId,
+  });
+};
+
 interface DiscordPersonCirclesOptions {
   readonly importId: string;
   readonly sourceUserId: string;
@@ -140,16 +193,28 @@ export const discordPersonCircles = Effect.fn("chatImport.join.personCircles")(f
         name: true,
         emoji: true,
         teamId: true,
-        team: { select: { name: true, emoji: true } },
+        isGeneral: true,
+        createSlug: true,
+        createVisibility: true,
+        widenedChannelIds: true,
+        channels: {
+          where: { decision: { not: "skip" } },
+          select: { id: true, isPrivate: true, memberSourceIds: true },
+        },
+        team: { select: { name: true, emoji: true, visibility: true } },
       },
     })
     .pipe(Effect.mapError(dbFailure("Failed to load the imported circles")));
 
-  return Array.map(groups, ({ name, emoji, teamId, team }) => ({
-    name: team?.name ?? name,
-    emoji: team?.emoji ?? emoji,
-    teamId: Option.fromNullable(teamId),
-  }));
+  return pipe(
+    groups,
+    Array.filter((group) => joinLinkAdmits({ group, sourceUserId })),
+    Array.map(({ name, emoji, teamId, team }) => ({
+      name: team?.name ?? name,
+      emoji: team?.emoji ?? emoji,
+      teamId: Option.fromNullable(teamId),
+    })),
+  );
 });
 
 interface DiscordAuthoredMessagesOptions {

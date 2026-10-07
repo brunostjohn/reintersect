@@ -103,7 +103,7 @@ describe("Slack messages against the emulator", () => {
     }).pipe(Effect.provide(SlackEmulatorTestLayer)),
   );
 
-  it.live("threads a broadcast reply and a card under the anchor", () =>
+  it.live("threads a reply and a card under the anchor without sending either to the channel", () =>
     Effect.gen(function* () {
       const slack = yield* Slack;
       const emulator = yield* SlackEmulator;
@@ -115,7 +115,6 @@ describe("Slack messages against the emulator", () => {
         channelId,
         text: "First reply",
         threadTs: anchor.ts,
-        replyBroadcast: true,
         username: "Grace",
       });
       const card = yield* slack.postBotMessage({
@@ -124,14 +123,13 @@ describe("Slack messages against the emulator", () => {
         text: "Call: Pricing sync · Live now",
         blocks: CARD_BLOCKS,
         threadTs: anchor.ts,
-        replyBroadcast: false,
       });
       const thread = yield* emulator.thread(channelId, anchor.ts);
 
       expect(thread.map(({ ts }) => ts)).toEqual([anchor.ts, reply.ts, card.ts]);
       expect(thread[1]).toMatchObject({
         threadTs: Option.some(anchor.ts),
-        replyBroadcast: true,
+        replyBroadcast: false,
         username: Option.some("Grace"),
       });
       expect(thread[2]).toMatchObject({ threadTs: Option.some(anchor.ts), replyBroadcast: false });

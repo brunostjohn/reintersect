@@ -21,7 +21,9 @@
     | "pinned"
     | "pinnedFiltered"
     | "pinnedNoModel"
-    | "typedConversion";
+    | "typedConversion"
+    | "resolving"
+    | "resolvesLater";
 
   interface Props {
     mode: StoryMode;
@@ -51,7 +53,10 @@
     pinnedFiltered: "rei",
     pinnedNoModel: "",
     typedConversion: "",
+    resolving: "",
+    resolvesLater: "",
   };
+  const RESOLVE_DELAY_MS = 1200;
 
   const pinnedMode = $derived(
     mode === "pinned" ||
@@ -59,6 +64,7 @@
       mode === "pinnedNoModel" ||
       mode === "typedConversion",
   );
+  const resolvingMode = $derived(mode === "resolving" || mode === "resolvesLater");
   const reintersect: MentionPinnedItem = $derived({
     id: REINTERSECT_MENTION_ID,
     type: "reintersect",
@@ -76,9 +82,23 @@
     },
   });
 
+  const resolveItem = (item: MentionSuggestionItem) => {
+    if (mode === "resolving")
+      return new Promise<MentionSuggestionItem | undefined>(() => undefined);
+    if (mode !== "resolvesLater") return undefined;
+
+    return new Promise<MentionSuggestionItem | undefined>((resolve) => {
+      setTimeout(() => resolve({ ...item, id: `${item.id}-resolved` }), RESOLVE_DELAY_MS);
+    });
+  };
+
   setMentionAdapter({
+    resolveItem,
     getDefaultItems: () => ({
-      items: [...(mode === "populated" ? items : []), ...(pinnedMode ? people : [])],
+      items: [
+        ...(mode === "populated" ? items : []),
+        ...(pinnedMode || resolvingMode ? people : []),
+      ],
       loading: mode === "loading",
     }),
     search: (query) => {

@@ -10,7 +10,14 @@ export type ChatImportProviderLabel = "Slack" | "Discord";
 
 export type ChatImportHistoryWindowDays = (typeof CHAT_IMPORT_HISTORY_WINDOW_DAYS)[number];
 
-export type ChatImportChannelKind = "text" | "announcement" | "forum" | "media" | "voice" | "stage";
+export type ChatImportChannelKind =
+  | "text"
+  | "announcement"
+  | "forum"
+  | "media"
+  | "voice"
+  | "stage"
+  | "privateThread";
 
 export type ArchiveMessageKind = "message" | "threadParent" | "threadReply" | "broadcast";
 

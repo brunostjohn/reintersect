@@ -46,6 +46,7 @@ export {
   type CallRecapChatMessageRow,
   type CallRecapSegmentRow,
 } from "#queries/callRecap";
+export { CONNECT_ROSTER_LIMIT_MAX } from "#queries/connect";
 
 type QueryDefinitionTree = {
   agentEnvironmentVariables: typeof agentEnvironmentVariableQueries;

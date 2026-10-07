@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { escapeMrkdwn, mrkdwnLink } from "@reintersect/tiptap/server";
 
 export interface SlackChannelNoticeOptions {
@@ -6,15 +7,15 @@ export interface SlackChannelNoticeOptions {
   readonly readOnlyUrl: string;
 }
 
-export const slackConnectedNotice = ({
-  circleName,
-  workspaceName,
-  readOnlyUrl,
-}: SlackChannelNoticeOptions) =>
-  `This channel is now connected to ${escapeMrkdwn(workspaceName)}'s ${escapeMrkdwn(circleName)} circle on Reintersect. Each message here opens a conversation their team can see; reply in threads to keep it together. ${mrkdwnLink(readOnlyUrl, "Follow along on Reintersect")}`;
+type SlackNoticeNames = Omit<SlackChannelNoticeOptions, "readOnlyUrl">;
 
-export const slackDisconnectedNotice = ({
-  circleName,
-  workspaceName,
-}: Omit<SlackChannelNoticeOptions, "readOnlyUrl">) =>
-  `This channel is no longer connected to ${escapeMrkdwn(workspaceName)}'s ${escapeMrkdwn(circleName)} circle on Reintersect. Messages here stay in Slack and are no longer shared.`;
+const escapedNames = ({ circleName, workspaceName }: SlackNoticeNames) => ({
+  workspace: escapeMrkdwn(workspaceName),
+  circle: escapeMrkdwn(circleName),
+});
+
+export const slackConnectedNotice = ({ readOnlyUrl, ...names }: SlackChannelNoticeOptions) =>
+  `${m.connect_slack_notice_connected(escapedNames(names))} ${mrkdwnLink(readOnlyUrl, m.connect_slack_notice_follow_along())}`;
+
+export const slackDisconnectedNotice = (names: SlackNoticeNames) =>
+  m.connect_slack_notice_disconnected(escapedNames(names));

@@ -1,12 +1,18 @@
 import { guestRecapFixture } from "@reintersect/recap-svelte/fixtures";
 import { QueryClient } from "@tanstack/svelte-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ViewerRequestError, ViewerTimeoutError, viewerQueryFailure } from "./viewerFailure";
+import {
+  ViewerRequestError,
+  ViewerTimeoutError,
+  viewerQueryFailure,
+  viewerSignedInAs,
+} from "./viewerFailure";
 import {
   viewerCallRecapQuery,
   viewerCircleQuery,
   viewerConversationQuery,
   viewerConversationsQuery,
+  viewerGateQuery,
   viewerIndexPaging,
   viewerRepliesQuery,
   viewerReplyPaging,
@@ -14,7 +20,7 @@ import {
 import { ACTIVE_CIRCLE, CONVERSATION_REPLIES, CONVERSATIONS } from "./viewerStoryFixtures";
 import { storyConversationPage, storyReplyPage } from "./viewerStoryPaging";
 
-const BACKEND = "https://api.test/";
+const API = "https://share.test/connect/conn_story/key_story/api/";
 
 const LINK = { connectionId: "conn_story", key: "key/with space" };
 
@@ -48,16 +54,14 @@ afterEach(() => {
 });
 
 describe("viewerCircleQuery", () => {
-  it("reads the circle from the keyed viewer route and keeps the wire shape", async () => {
+  it("reads the circle through the link's viewer API and keeps the wire shape", async () => {
     const fetch = stubFetch({ status: 200, body: ACTIVE_CIRCLE });
 
-    const circle = await client().fetchQuery(
-      viewerCircleQuery({ backendUrl: BACKEND, fetch, ...LINK }),
-    );
+    const circle = await client().fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }));
 
     expect(circle).toEqual(ACTIVE_CIRCLE);
     expect(requestedUrls(fetch).map(({ pathname }) => pathname)).toEqual([
-      "/connect/view/conn_story/key%2Fwith%20space/circle",
+      "/connect/conn_story/key_story/api/circle",
     ]);
   });
 
@@ -65,7 +69,7 @@ describe("viewerCircleQuery", () => {
     const fetch = stubFetch({ status: 404, body: { _tag: "ConnectLinkInvalidError" } });
 
     const failure = await client()
-      .fetchQuery(viewerCircleQuery({ backendUrl: BACKEND, fetch, ...LINK }))
+      .fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }))
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(ViewerRequestError);
@@ -78,11 +82,58 @@ describe("viewerCircleQuery", () => {
     const fetch = stubFetch({ status: 404, body: "gone" });
 
     const failure = await client()
-      .fetchQuery({ ...viewerCircleQuery({ backendUrl: BACKEND, fetch, ...LINK }), retry: false })
+      .fetchQuery({ ...viewerCircleQuery({ apiUrl: API, fetch, ...LINK }), retry: false })
       .catch((error: unknown) => error);
 
     expect(failure).toMatchObject({ status: 404, reason: null });
     expect(viewerQueryFailure(failure)).toBe("failed");
+  });
+});
+
+describe("viewer sign-in failures", () => {
+  it("reports a missing or expired session as the sign-in gate, without a retry", async () => {
+    const fetch = stubFetch({ status: 401, body: { _tag: "ConnectViewSignInRequiredError" } });
+
+    const failure = await client()
+      .fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }))
+      .catch((error: unknown) => error);
+
+    expect(viewerQueryFailure(failure)).toBe("signIn");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports someone who left the channel by the name they signed in with", async () => {
+    const fetch = stubFetch({
+      status: 403,
+      body: { _tag: "ConnectViewNotOnRosterError", displayName: "Aaron Boodman" },
+    });
+
+    const failure = await client()
+      .fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }))
+      .catch((error: unknown) => error);
+
+    expect(viewerQueryFailure(failure)).toBe("notMember");
+    expect(viewerSignedInAs(failure)).toBe("Aaron Boodman");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("viewerGateQuery", () => {
+  it("reads the gate for a page view and keeps the wire shape", async () => {
+    const gate = {
+      hostWorkspaceName: "Acme",
+      hostWorkspaceLogoUrl: null,
+      provider: "slack",
+      state: "open",
+    };
+    const fetch = stubFetch({ status: 200, body: gate });
+
+    const data = await client().fetchQuery(viewerGateQuery({ apiUrl: API, fetch, ...LINK }));
+
+    expect(data).toEqual(gate);
+    expect(requestedUrls(fetch).map(({ pathname, search }) => `${pathname}${search}`)).toEqual([
+      "/connect/conn_story/key_story/api/gate?purpose=page",
+    ]);
   });
 });
 
@@ -98,7 +149,7 @@ describe("viewer request timeout", () => {
     );
 
     const failure = client()
-      .fetchQuery(viewerCircleQuery({ backendUrl: BACKEND, fetch, ...LINK }))
+      .fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }))
       .catch((error: unknown) => error);
 
     await vi.advanceTimersByTimeAsync(8000);
@@ -115,7 +166,7 @@ describe("viewerConversationsQuery", () => {
     const fetch = stubFetch({ status: 200, body: page });
 
     const data = await client().fetchInfiniteQuery(
-      viewerConversationsQuery({ backendUrl: BACKEND, fetch, around: null, ...LINK }),
+      viewerConversationsQuery({ apiUrl: API, fetch, around: null, ...LINK }),
     );
 
     expect(data.pages).toEqual([page]);
@@ -130,7 +181,7 @@ describe("viewerConversationsQuery", () => {
     );
 
     const data = await client().fetchInfiniteQuery(
-      viewerConversationsQuery({ backendUrl: BACKEND, fetch, around: "post_gone", ...LINK }),
+      viewerConversationsQuery({ apiUrl: API, fetch, around: "post_gone", ...LINK }),
     );
 
     expect(data.pages).toEqual([page]);
@@ -148,7 +199,7 @@ describe("viewerRepliesQuery", () => {
 
     const data = await client().fetchInfiniteQuery(
       viewerRepliesQuery({
-        backendUrl: BACKEND,
+        apiUrl: API,
         fetch,
         postId: "post_1",
         around: "reply_2",
@@ -158,7 +209,7 @@ describe("viewerRepliesQuery", () => {
 
     expect(data.pages).toEqual([page]);
     expect(requestedUrls(fetch).map(({ pathname, search }) => `${pathname}${search}`)).toEqual([
-      "/connect/view/conn_story/key%2Fwith%20space/conversations/post_1/replies?around=reply_2&limit=50",
+      "/connect/conn_story/key_story/api/conversations/post_1/replies?around=reply_2&limit=50",
     ]);
   });
 
@@ -167,7 +218,7 @@ describe("viewerRepliesQuery", () => {
 
     const failure = await client()
       .fetchInfiniteQuery(
-        viewerRepliesQuery({ backendUrl: BACKEND, fetch, postId: "post_1", around: null, ...LINK }),
+        viewerRepliesQuery({ apiUrl: API, fetch, postId: "post_1", around: null, ...LINK }),
       )
       .catch((error: unknown) => error);
 
@@ -179,7 +230,7 @@ describe("viewerRepliesQuery", () => {
 describe("viewerCallRecapQuery", () => {
   const recapQuery = (fetch: ReturnType<typeof stubFetch>) =>
     viewerCallRecapQuery({
-      backendUrl: BACKEND,
+      apiUrl: API,
       fetch,
       postId: "post_1",
       callId: "call_1",
@@ -194,7 +245,7 @@ describe("viewerCallRecapQuery", () => {
 
     expect(data).toEqual(recap);
     expect(requestedUrls(fetch).map(({ pathname }) => pathname)).toEqual([
-      "/connect/view/conn_story/key%2Fwith%20space/conversations/post_1/calls/call_1",
+      "/connect/conn_story/key_story/api/conversations/post_1/calls/call_1",
     ]);
   });
 
@@ -212,7 +263,7 @@ describe("viewerCallRecapQuery", () => {
 
 describe("viewer query refetching", () => {
   it("never refetches a view because the window regained focus", () => {
-    const endpoint = { backendUrl: BACKEND, fetch: stubFetch(), ...LINK };
+    const endpoint = { apiUrl: API, fetch: stubFetch(), ...LINK };
 
     expect(
       [

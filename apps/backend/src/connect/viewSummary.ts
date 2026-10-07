@@ -14,8 +14,8 @@ import {
 } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { DateTime, Effect, Option, pipe } from "effect";
+import { VIEW_REPLICA_SELECT } from "./viewChat";
 import { VIEW_REACTIONS_ARGS, viewReactionsArgs, wholeItemReactions } from "./viewReactions";
-import { VIEW_REPLICA_SELECT } from "./viewSlack";
 import { createdWithin } from "./viewVisibility";
 
 export const VIEW_POST_SELECT = {

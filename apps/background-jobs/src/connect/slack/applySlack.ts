@@ -6,10 +6,10 @@ import type {
   S3Service,
   Slack,
 } from "@reintersect/effect/services";
+import type { ChatApplyResult } from "#connect/chat/types";
 import type {
   InboundMessage,
   SlackApplyContext,
-  SlackApplyResult,
   SlackBaseContext,
   SlackReaction,
 } from "#connect/slack/types";
@@ -19,18 +19,21 @@ import { PrismaService } from "@reintersect/database";
 import { Effect, Either, Match, Option } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { inApplyTransaction, loadApplyConnection } from "#connect/apply";
+import { provisionalChatTitle } from "#connect/chat/content";
+import { releaseStaged } from "#connect/chat/files";
+import { mentionedChatPeople } from "#connect/chat/mentions";
+import { placeChatMessage } from "#connect/chat/placement";
+import { withoutBurst, writeEdit, writeInbound } from "#connect/chat/write";
 import { runFollowUp } from "#connect/reintersect/followUps";
 import { skipped } from "#connect/reintersect/mirror";
 import { applyDelete } from "#connect/reintersect/retract";
-import { mentionedPeople, resolveSlackActor } from "#connect/slack/actors";
-import { placeMessage } from "#connect/slack/burst";
-import { runBurstFollowUp } from "#connect/slack/burstFollowUp";
-import { convertInbound, mentionedUserIds, provisionalTitle } from "#connect/slack/content";
+import { resolveSlackActor } from "#connect/slack/actors";
+import { runSlackBurstFollowUp } from "#connect/slack/burstFollowUp";
+import { convertInbound, mentionedUserIds } from "#connect/slack/content";
 import { classifyEvent, loadSlackEvent } from "#connect/slack/event";
-import { releaseStaged, stageFiles } from "#connect/slack/files";
+import { stageFiles } from "#connect/slack/files";
 import { prepareSlackReaction, writeSlackReaction } from "#connect/slack/reactions";
 import { slackBotToken } from "#connect/slack/token";
-import { withoutBurst, writeEdit, writeInbound } from "#connect/slack/write";
 import { ApplyOutcome, ConnectApplyRowTerminalError } from "#connect/types";
 
 const loadOrigin = Effect.fn("connect.slack.loadOrigin")(function* (
@@ -39,16 +42,16 @@ const loadOrigin = Effect.fn("connect.slack.loadOrigin")(function* (
   const db = yield* PrismaService;
 
   const installation = yield* Effect.transposeMapOption(
-    Option.fromNullable(sourcePeer.slackInstallationId),
+    Option.fromNullable(sourcePeer.chatInstallationId),
     (id) =>
-      db.slackInstallation.findUnique({
+      db.connectChatInstallation.findUnique({
         where: { id },
-        select: { id: true, botUserId: true, slackTeamName: true },
+        select: { id: true, botUserId: true, externalWorkspaceName: true },
       }),
   ).pipe(Effect.map(Option.flatMap(Option.fromNullable)));
   const origin = Option.all({
     installation,
-    channelId: Option.fromNullable(sourcePeer.slackChannelId),
+    channelId: Option.fromNullable(sourcePeer.chatChannelId),
   });
 
   return yield* Option.match(origin, {
@@ -59,7 +62,7 @@ const loadOrigin = Effect.fn("connect.slack.loadOrigin")(function* (
 
 const inTransaction = <E, R>(
   base: SlackBaseContext,
-  write: (context: SlackApplyContext) => Effect.Effect<SlackApplyResult, E, R>,
+  write: (context: SlackApplyContext) => Effect.Effect<ChatApplyResult, E, R>,
 ) =>
   inApplyTransaction({
     deliveryId: base.delivery.id,
@@ -71,12 +74,15 @@ const convertFor = Effect.fn("connect.slack.convertFor")(function* (
   { sourcePeer, slack }: SlackBaseContext,
   message: InboundMessage,
 ) {
-  const people = yield* mentionedPeople(sourcePeer.id, mentionedUserIds(message));
+  const people = yield* mentionedChatPeople({
+    chatPeerId: sourcePeer.id,
+    externalUserIds: mentionedUserIds(message),
+  });
 
   return yield* convertInbound({
     message,
     people,
-    channel: { id: slack.channelId, name: sourcePeer.slackChannelName ?? slack.channelId },
+    channel: { id: slack.channelId, name: sourcePeer.chatChannelName ?? slack.channelId },
   });
 });
 
@@ -91,7 +97,11 @@ const applyPosted = Effect.fn("connect.slack.applyPosted")(function* (
     slackUserId: message.user,
   });
   const converted = yield* convertFor(base, message);
-  const title = yield* provisionalTitle(converted.plainText, message.createdAt);
+  const title = yield* provisionalChatTitle({
+    provider: "slack",
+    plainText: converted.plainText,
+    createdAt: message.createdAt,
+  });
   const staged = yield* stageFiles({
     slack,
     fileIds: message.fileIds,
@@ -100,15 +110,28 @@ const applyPosted = Effect.fn("connect.slack.applyPosted")(function* (
   });
 
   return yield* inTransaction(base, (context) =>
-    Effect.flatMap(placeMessage({ context, message, provisionalTitle: title }), (placement) =>
-      writeInbound({
-        context,
-        placement,
-        message,
-        authorActorId: author.id,
-        converted,
-        staged,
+    Effect.flatMap(
+      placeChatMessage({
+        connectionId: context.delivery.connectionId,
+        peerId: sourcePeer.id,
+        message: {
+          messageId: message.ts,
+          createdAt: message.createdAt,
+          threadId: message.threadTs,
+          referenceId: Option.none(),
+          opens: Option.none(),
+        },
+        provisionalTitle: title,
       }),
+      (placement) =>
+        writeInbound({
+          context,
+          placement,
+          createdAt: message.createdAt,
+          authorActorId: author.id,
+          converted,
+          staged,
+        }),
     ),
   ).pipe(Effect.ensuring(Effect.ignore(releaseStaged(staged))));
 });
@@ -120,7 +143,7 @@ const applyEdited = Effect.fn("connect.slack.applyEdited")(function* (
   const converted = yield* convertFor(base, message);
 
   return yield* inTransaction(base, (context) =>
-    Effect.map(writeEdit({ context, message, converted, editedAt }), withoutBurst),
+    Effect.map(writeEdit({ context, messageId: message.ts, converted, editedAt }), withoutBurst),
   );
 });
 
@@ -167,7 +190,7 @@ const applySlackOrigin = Effect.fn("connect.slack.apply")(function* ({
     sourcePeer,
     targetPeer,
     connection,
-    originOrgName: installation.slackTeamName,
+    originOrgName: installation.externalWorkspaceName,
     slack: { channelId, installation, token },
   };
   const result = yield* Match.value(inbound).pipe(
@@ -195,7 +218,9 @@ const applySlackOrigin = Effect.fn("connect.slack.apply")(function* ({
       ),
     ),
   );
-  yield* Effect.transposeMapOption(result.burst, (followUp) => runBurstFollowUp(base, followUp));
+  yield* Effect.transposeMapOption(result.burst, (followUp) =>
+    runSlackBurstFollowUp(base, followUp),
+  );
 
   return result.mirror.outcome;
 });

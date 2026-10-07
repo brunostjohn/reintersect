@@ -5,12 +5,16 @@ import { Array, HashMap, HashSet, Option, pipe, Record } from "effect";
 import { channelAuthors, channelEvidence } from "#chatImport/discord/snapshot/activity";
 import {
   categoryNames,
-  channelMembers,
+  channelAccess,
   generalChannelId,
   importedChannels,
   toSnapshotChannel,
 } from "#chatImport/discord/snapshot/channels";
 import { snapshotPeople } from "#chatImport/discord/snapshot/people";
+import {
+  isPrivateThread,
+  privateThreadSnapshot,
+} from "#chatImport/discord/snapshot/privateThreads";
 import { guildPermissions, viewerOf } from "#chatImport/discord/snapshot/visibility";
 
 interface EmojiManifestOptions {
@@ -55,8 +59,17 @@ export const assembleSnapshot = ({ read, cdnBaseUrl }: AssembleSnapshotOptions) 
       Option.liftPredicate(viewerOf(member), () => !(member.user.bot || member.user.system)),
     ),
   );
-  const threadsByParent = Array.groupBy(threads, ({ parentId }) =>
+  const [sharedThreads, privateThreads] = Array.partition(threads, isPrivateThread);
+  const threadsByParent = Array.groupBy(sharedThreads, ({ parentId }) =>
     Option.getOrElse(parentId, () => ""),
+  );
+  const privateThreadRows = Array.map(privateThreads, (thread) =>
+    privateThreadSnapshot({
+      thread,
+      sample: HashMap.get(samples, thread.id),
+      humans,
+      windowStartMs,
+    }),
   );
   const rows = Array.map(imported, (channel) => {
     const sample = HashMap.get(samples, channel.channel.id);
@@ -76,10 +89,9 @@ export const assembleSnapshot = ({ read, cdnBaseUrl }: AssembleSnapshotOptions) 
     return {
       channel: toSnapshotChannel({
         imported: channel,
-        guildId: guild.id,
         categories,
         generalId,
-        members: channelMembers({
+        access: channelAccess({
           guild: permissions,
           channel: channel.channel,
           viewers,
@@ -97,8 +109,8 @@ export const assembleSnapshot = ({ read, cdnBaseUrl }: AssembleSnapshotOptions) 
   });
 
   return {
-    channels: Array.map(rows, ({ channel }) => channel),
-    evidence: Array.map(rows, ({ evidence }) => evidence),
+    channels: Array.map([...rows, ...privateThreadRows], ({ channel }) => channel),
+    evidence: Array.map([...rows, ...privateThreadRows], ({ evidence }) => evidence),
     people,
     emojiManifest: emojiManifest({ guild, cdnBaseUrl }),
   };

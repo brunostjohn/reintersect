@@ -19,6 +19,7 @@ const CHANNEL_KINDS: Readonly<Record<ChainChannelKind, string>> = {
   media: "media channel",
   voice: "voice channel chat",
   stage: "stage channel chat",
+  privateThread: "private thread",
 };
 
 const THREAD_STARTER = "thread_starter";

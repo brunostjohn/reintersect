@@ -2,11 +2,11 @@
   import type { Snippet } from "svelte";
   import type { DiscordJoinInfo, DiscordJoinRemedy, DiscordJoinSignInProblem } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import DiscordGlyph from "@reintersect/connect-svelte/components/DiscordGlyph";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { Option } from "effect";
   import { resolve } from "$app/paths";
-  import DiscordGlyph from "$lib/components/chatImport/brand/DiscordGlyph.svelte";
   import JoinMarks from "./JoinMarks.svelte";
   import JoinProblem from "./JoinProblem.svelte";
 

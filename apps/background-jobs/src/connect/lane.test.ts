@@ -71,7 +71,7 @@ const scriptedRow = (
       }),
   };
 
-  return { reintersect: applier, slack: applier };
+  return { reintersect: applier, slack: applier, discord: applier };
 };
 
 const attemptsOf = (peerId: string) =>

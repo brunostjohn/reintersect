@@ -1,15 +1,26 @@
+import type { SlackMemoryUnit } from "#chatImport/memoryPlan";
 import { describe, expect, it } from "@effect/vitest";
-import { AgentMemory } from "@reintersect/agent-memory";
+import {
+  AgentMemory,
+  decodeMemoryExtraction,
+  MemoryExtractionWireSchema,
+  MemoryRepositoryAccessAllowAll,
+  projectMemorySource,
+  scopeKey,
+} from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
+  BRUNO_USER_ID,
   createAllDbsLayer,
   emptyContent,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Effect, Exit, Layer } from "effect";
+import { Array, Effect, Exit, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { planChatImportMemory } from "#chatImport/memoryPlan";
 import {
@@ -21,6 +32,7 @@ import {
   SLACK_MEMORY_IMPORT_ID,
   SLACK_MEMORY_POST_ID,
   seedSlackMemoryArchive,
+  seedSlackMemoryChannels,
 } from "#testFixtures/chatArchiveMemory";
 
 const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
@@ -63,7 +75,43 @@ const buildWindow = (window: { readonly day: string; readonly sourceChannelId: s
     importId: SLACK_MEMORY_IMPORT_ID,
     organizationId: REINTERSECT_ORG_ID,
     provider: "slack",
-    window: { ...window, teamId: BRUNO_TEAM_ID },
+    window: { ...window, privateSource: false, teamId: BRUNO_TEAM_ID },
+  });
+
+const windowPrivacy = (units: ReadonlyArray<SlackMemoryUnit>) =>
+  Array.filterMap(units, (unit) =>
+    unit.kind === "window"
+      ? Option.some([unit.window.sourceChannelId, unit.window.privateSource] as const)
+      : Option.none(),
+  );
+
+const privateWindowFacts = (scopes: ReadonlyArray<Record<string, unknown>>) =>
+  Schema.decodeUnknownSync(MemoryExtractionWireSchema)({
+    memories: Array.map(scopes, (scope) => ({
+      text: "The staging database moves to the new cluster on Friday 11 September 2026.",
+      kind: "work_state",
+      salience: "detail",
+      scope,
+      aboutMember: null,
+      validUntil: null,
+      dueOn: null,
+      tag: null,
+      operation: "add",
+      supersedes: null,
+      sources: [{ messageHandle: "s1", quote: null }],
+      entities: [],
+      relations: [],
+    })),
+    clarifications: [],
+  });
+
+const buildWindowWithPrivacy = (privateSource: boolean) =>
+  buildChatArchiveMemorySource({
+    currentDate: "2026-09-27",
+    importId: SLACK_MEMORY_IMPORT_ID,
+    organizationId: REINTERSECT_ORG_ID,
+    provider: "slack",
+    window: { day: "2026-09-10", privateSource, sourceChannelId: "C_OPS", teamId: BRUNO_TEAM_ID },
   });
 
 const longNote = (n: number) =>
@@ -87,6 +135,69 @@ describe("planChatImportMemory", () => {
       expect(plan).toMatchObject({ capped: false, posts: 1, windows: 2 });
     }).pipe(Effect.provide(testLayer)),
   );
+
+  it.effect("marks each window with the privacy of its source channel", () =>
+    Effect.gen(function* () {
+      yield* seedSlackMemoryArchive;
+      yield* seedSlackMemoryChannels(["C_OPS"]);
+
+      const plan = yield* planChatImportMemory(SLACK_MEMORY_IMPORT_ID);
+
+      expect(windowPrivacy(plan.units)).toStrictEqual([
+        ["C_RANDOM", false],
+        ["C_OPS", true],
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("treats a window whose channel has no import record as private", () =>
+    Effect.gen(function* () {
+      yield* seedSlackMemoryArchive;
+
+      const plan = yield* planChatImportMemory(SLACK_MEMORY_IMPORT_ID);
+
+      expect(windowPrivacy(plan.units)).toStrictEqual([
+        ["C_RANDOM", true],
+        ["C_OPS", true],
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("reads the current channel privacy when a retry or a reimport plans again", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedSlackMemoryArchive;
+      yield* seedSlackMemoryChannels([]);
+
+      const first = yield* planChatImportMemory(SLACK_MEMORY_IMPORT_ID);
+
+      yield* db.chatImportChannel.update({
+        where: {
+          importId_sourceChannelId: { importId: SLACK_MEMORY_IMPORT_ID, sourceChannelId: "C_OPS" },
+        },
+        data: { isPrivate: true },
+      });
+      yield* db.chatImport.update({
+        where: { id: SLACK_MEMORY_IMPORT_ID },
+        data: { memoryStatus: "running", memoryUnitsDone: 1 },
+      });
+
+      const retried = yield* planChatImportMemory(SLACK_MEMORY_IMPORT_ID);
+
+      expect(Array.map(retried.units, ({ key }) => key)).toStrictEqual(
+        Array.map(first.units, ({ key }) => key),
+      );
+      expect(windowPrivacy(first.units)).toStrictEqual([
+        ["C_RANDOM", false],
+        ["C_OPS", false],
+      ]);
+      expect(windowPrivacy(retried.units)).toStrictEqual([
+        ["C_RANDOM", false],
+        ["C_OPS", true],
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
 });
 
 describe("buildChatArchiveMemorySource", () => {
@@ -99,13 +210,19 @@ describe("buildChatArchiveMemorySource", () => {
         importId: SLACK_MEMORY_IMPORT_ID,
         organizationId: REINTERSECT_ORG_ID,
         provider: "slack",
-        window: { day: "2026-09-10", sourceChannelId: "C_OPS", teamId: BRUNO_TEAM_ID },
+        window: {
+          day: "2026-09-10",
+          privateSource: false,
+          sourceChannelId: "C_OPS",
+          teamId: BRUNO_TEAM_ID,
+        },
       });
       const { source } = built;
 
       expect(source.mode).toStrictEqual({
         personalExtraction: false,
         sourceKind: "circle_conversation",
+        privateSource: false,
       });
       expect(Array.map(source.newMessages, ({ from, text }) => ({ from, text }))).toEqual([
         {
@@ -129,6 +246,66 @@ describe("buildChatArchiveMemorySource", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("refuses workspace and wider circle facts from a private window", () =>
+    Effect.gen(function* () {
+      yield* seedSlackMemoryArchive;
+
+      const { source } = yield* buildWindowWithPrivacy(true);
+      const { identities, registry } = projectMemorySource(source);
+      const decoded = decodeMemoryExtraction({
+        wire: privateWindowFacts([
+          { kind: "workspace" },
+          { kind: "circle", circleHandle: "c2" },
+          { kind: "circle", circleHandle: "c1" },
+        ]),
+        source,
+        registry,
+        identities,
+        mode: source.mode,
+        now: new Date("2026-09-27T09:00:00.000Z"),
+      });
+
+      expect(source.mode.privateSource).toBe(true);
+      expect(Array.map(decoded.issues, ({ code, path }) => [code, path])).toStrictEqual([
+        ["private_source_scope", ["memories", 0, "scope"]],
+        ["unknown_circle_handle", ["memories", 1, "circleHandle"]],
+      ]);
+      expect(Array.map(decoded.operations, ({ memory }) => memory.scope)).toStrictEqual([
+        { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: BRUNO_TEAM_ID },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps what a private window yields out of reach of members outside its circle", () =>
+    Effect.gen(function* () {
+      const agentMemory = yield* AgentMemory;
+
+      yield* seedSlackMemoryArchive;
+
+      const { source } = yield* buildWindowWithPrivacy(true);
+      const { identities, registry } = projectMemorySource(source);
+      const decoded = decodeMemoryExtraction({
+        wire: privateWindowFacts([{ kind: "workspace" }, { kind: "circle", circleHandle: "c1" }]),
+        source,
+        registry,
+        identities,
+        mode: source.mode,
+        now: new Date("2026-09-27T09:00:00.000Z"),
+      });
+      const outsider = yield* agentMemory.access.allowedScopesForMember({
+        subject: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+      });
+      const insider = yield* agentMemory.access.allowedScopesForMember({
+        subject: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+      });
+      const written = Array.map(decoded.operations, ({ memory }) => scopeKey(memory.scope));
+
+      expect(written).toHaveLength(1);
+      expect(Array.intersection(written, Array.map(outsider, scopeKey))).toStrictEqual([]);
+      expect(Array.intersection(written, Array.map(insider, scopeKey))).toStrictEqual(written);
+    }).pipe(Effect.provide(Layer.merge(testLayer, MemoryRepositoryAccessAllowAll))),
+  );
+
   it.effect("points a Discord window at the Discord archive", () =>
     Effect.gen(function* () {
       yield* seedSlackMemoryArchive;
@@ -138,7 +315,12 @@ describe("buildChatArchiveMemorySource", () => {
         importId: SLACK_MEMORY_IMPORT_ID,
         organizationId: REINTERSECT_ORG_ID,
         provider: "discord",
-        window: { day: "2026-09-10", sourceChannelId: "C_OPS", teamId: BRUNO_TEAM_ID },
+        window: {
+          day: "2026-09-10",
+          privateSource: false,
+          sourceChannelId: "C_OPS",
+          teamId: BRUNO_TEAM_ID,
+        },
       });
 
       expect(source.identities.messageIds[0]).toMatchObject({
@@ -305,7 +487,12 @@ describe("buildChatArchiveMemorySource", () => {
         importId: SLACK_MEMORY_IMPORT_ID,
         organizationId: REINTERSECT_ORG_ID,
         provider: "slack",
-        window: { day: "2026-09-10", sourceChannelId: "C_OPS", teamId: "team-removed" },
+        window: {
+          day: "2026-09-10",
+          privateSource: false,
+          sourceChannelId: "C_OPS",
+          teamId: "team-removed",
+        },
       }).pipe(Effect.exit);
 
       expect(exit).toStrictEqual(

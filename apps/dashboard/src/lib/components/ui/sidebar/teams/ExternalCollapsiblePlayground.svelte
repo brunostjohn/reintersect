@@ -17,16 +17,17 @@
   import ExternalCollapsible from "./ExternalCollapsible.svelte";
 
   interface Props {
-    state?: "populated" | "mixed" | "long-names" | "loading" | "error" | "empty";
+    state?: "populated" | "mixed" | "discord" | "long-names" | "loading" | "error" | "empty";
     admin?: boolean;
   }
 
   interface StoryPeer {
     readonly id: string;
-    readonly kind: "reintersect" | "slack";
+    readonly kind: "reintersect" | "slack" | "discord";
     readonly role: "host" | "peer";
     readonly displayName: string;
     readonly status: ConnectPeerStatus;
+    readonly statusReason?: string | null;
     readonly joinedAt: number | null;
   }
 
@@ -45,10 +46,10 @@
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
   const JOINED_AT = Date.UTC(2026, 7, 3);
 
-  const storyPeer = (peer: StoryPeer) => ({
+  const storyPeer = ({ statusReason = null, ...peer }: StoryPeer) => ({
     ...peer,
     connectionId: `connection-${peer.id}`,
-    statusReason: null,
+    statusReason,
     avatarUrl: null,
     organizationId: null,
     disconnectedAt: peer.status === "disconnected" ? JOINED_AT : null,
@@ -94,6 +95,80 @@
     joinedAt: JOINED_AT,
   });
 
+  const discordPeer = (peer: Omit<StoryPeer, "kind" | "role" | "joinedAt">) =>
+    storyPeer({ ...peer, kind: "discord", role: "peer", joinedAt: JOINED_AT });
+
+  const piperHost = hostPeer("peer-piper-host");
+  const piperDiscord = discordPeer({
+    id: "peer-piper-discord",
+    displayName: "Pied Piper",
+    status: "paused",
+    statusReason: "guild_removed",
+  });
+  const ravigaHost = storyPeer({
+    id: "peer-raviga-host",
+    kind: "reintersect",
+    role: "host",
+    displayName: "Reintersect",
+    status: "paused",
+    statusReason: "subscription_lapsed",
+    joinedAt: null,
+  });
+  const ravigaDiscord = discordPeer({
+    id: "peer-raviga-discord",
+    displayName: "Raviga",
+    status: "paused",
+    statusReason: "host_subscription_lapsed",
+  });
+  const aviatoHost = hostPeer("peer-aviato-host");
+  const aviatoDiscord = discordPeer({
+    id: "peer-aviato-discord",
+    displayName: "Aviato",
+    status: "revoked",
+    statusReason: "guild_removed",
+  });
+  const endframeHost = hostPeer("peer-endframe-host");
+  const endframeDiscord = discordPeer({
+    id: "peer-endframe-discord",
+    displayName: "Endframe Developer Relations, Community and Partnerships Server",
+    status: "active",
+  });
+
+  const DISCORD_CIRCLES: ReadonlyArray<StoryExternalCircle> = [
+    {
+      id: "team-piper",
+      slug: "pied-piper-community",
+      name: "Pied Piper community",
+      emoji: "🎹",
+      visibility: "public",
+      connectPeer: { ...piperHost, connection: { peers: [piperHost, piperDiscord] } },
+    },
+    {
+      id: "team-raviga",
+      slug: "raviga-portfolio",
+      name: "Raviga portfolio",
+      emoji: "💼",
+      visibility: "private",
+      connectPeer: { ...ravigaHost, connection: { peers: [ravigaHost, ravigaDiscord] } },
+    },
+    {
+      id: "team-aviato",
+      slug: "aviato-pilot",
+      name: "Aviato pilot",
+      emoji: "✈️",
+      visibility: "public",
+      detachedPeer: { ...aviatoHost, connection: { peers: [aviatoHost, aviatoDiscord] } },
+    },
+    {
+      id: "team-endframe",
+      slug: "endframe",
+      name: "Endframe launch partners and weekly syncs",
+      emoji: "🎞️",
+      visibility: "public",
+      connectPeer: { ...endframeHost, connection: { peers: [endframeHost, endframeDiscord] } },
+    },
+  ];
+
   const DETACHED_CIRCLES: ReadonlyArray<StoryExternalCircle> = [
     {
       id: "team-hooli",
@@ -133,7 +208,8 @@
 
     if (state === "empty") return [];
     if (state === "long-names") return [{ ...STORY_LONG_NAMES_CIRCLE, emoji: "🤝" }];
-    if (state === "mixed") return [...linked, ...DETACHED_CIRCLES];
+    if (state === "mixed") return [...linked, ...DETACHED_CIRCLES, ...DISCORD_CIRCLES];
+    if (state === "discord") return DISCORD_CIRCLES;
 
     return linked;
   });

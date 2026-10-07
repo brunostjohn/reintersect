@@ -2,15 +2,15 @@ import { Array, Predicate, Record } from "effect";
 
 export const CONNECT_INVITE_PARAM = "connectInvite";
 
-export const SLACK_INSTALL_PARAM = "install";
+export const CHAT_INSTALL_PARAM = "install";
 
-const BEARER_PARAMS = [CONNECT_INVITE_PARAM, SLACK_INSTALL_PARAM];
+const BEARER_PARAMS = [CONNECT_INVITE_PARAM, CHAT_INSTALL_PARAM];
 
 const SEGMENT = String.raw`[^/?#\s"'<>()[\]{},;]+`;
 
 const SEGMENT_END = String.raw`(?:[/?#\s"'<>()[\]{},;]|$)`;
 
-const MAY_CARRY_SECRET = /\/connect|[?&](?:connectInvite|install)=/;
+const MAY_CARRY_SECRET = /\/connect|\/auth\/join\/|[?&](?:connectInvite|install)=/;
 
 const QUERY = /\?[^#\s"'<>]*/g;
 
@@ -20,6 +20,7 @@ const pathRule = (pattern: string, replacement: string) =>
   [new RegExp(pattern, "g"), replacement] as const;
 
 const BEARER_PATHS = [
+  pathRule(`/auth/join/${SEGMENT}`, "/auth/join/:token"),
   pathRule(`/connect/join/${SEGMENT}`, "/connect/join/:token"),
   pathRule(`/connect/invite/${SEGMENT}`, "/connect/invite/:token"),
   pathRule(`/connect/view/${SEGMENT}/${SEGMENT}`, "/connect/view/:connectionId/:key"),
@@ -29,7 +30,11 @@ const BEARER_PATHS = [
     "/connect/slack/install/:nonce",
   ),
   pathRule(
-    `/connect/(?!(?:join|invite|view|avatar|slack)${SEGMENT_END})${SEGMENT}/${SEGMENT}`,
+    `/connect/discord/install/(?!begin${SEGMENT_END})${SEGMENT}`,
+    "/connect/discord/install/:nonce",
+  ),
+  pathRule(
+    `/connect/(?!(?:join|invite|view|avatar|slack|discord)${SEGMENT_END})${SEGMENT}/${SEGMENT}`,
     "/connect/:connectionId/:key",
   ),
   pathRule(`(/connect/:connectionId/:key/c/)${SEGMENT}`, "$1:postId"),

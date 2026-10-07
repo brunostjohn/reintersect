@@ -17,6 +17,8 @@ import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reinter
 import { ConfigProvider, Effect, FiberMap, Layer } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { ReintersectApplier } from "#connect/applyReintersect";
+import { DiscordApplier } from "#connect/discord/applier";
+import { DiscordOriginApplier } from "#connect/discord/applyDiscord";
 import { makeLaneRunner, startReadyLanes } from "#connect/drain";
 import { SlackOriginApplier } from "#connect/slack/applySlack";
 import { SlackApplier } from "#connect/slack/deliverSlack";
@@ -45,17 +47,27 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
   ),
 );
 
+const DiscordOriginStub = Layer.succeed(
+  DiscordOriginApplier,
+  DiscordOriginApplier.make({ apply: () => Effect.dieMessage("unexpected discord origin") }),
+);
+
 const AppliersLayer = Layer.effect(
   ConnectAppliers,
-  Effect.all({ reintersect: ReintersectApplier, slack: SlackApplier }),
+  Effect.all({ reintersect: ReintersectApplier, slack: SlackApplier, discord: DiscordApplier }),
 ).pipe(
   Layer.provide(
-    Layer.mergeAll(ReintersectApplier.DefaultWithoutDependencies, SlackApplier.Default),
+    Layer.mergeAll(
+      ReintersectApplier.DefaultWithoutDependencies,
+      SlackApplier.Default,
+      DiscordApplier.Default,
+    ),
   ),
 );
 
 export const EmulatedConnectLayer = AppliersLayer.pipe(
   Layer.provideMerge(SlackOriginApplier.DefaultWithoutDependencies),
+  Layer.provideMerge(DiscordOriginStub),
   Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
   Layer.provideMerge(
     Layer.mergeAll(
@@ -93,16 +105,17 @@ export const connectEmulatedChannel = Effect.gen(function* () {
     data: { teamId: HOST_TEAM_ID, memberId: BRUNO_MEMBER_ID, role: "owner" },
   });
 
-  yield* db.slackInstallation.create({
+  yield* db.connectChatInstallation.create({
     data: {
+      provider: "slack",
       id: INSTALLATION_ID,
       organizationId: REINTERSECT_ORG_ID,
-      slackTeamId: grant.teamId,
-      slackTeamName: grant.teamName,
+      externalWorkspaceId: grant.teamId,
+      externalWorkspaceName: grant.teamName,
       appId: grant.appId,
       botId: grant.botUserId,
       botUserId: grant.botUserId,
-      installedBySlackUserId: grant.installedBySlackUserId,
+      installedByExternalUserId: grant.installedBySlackUserId,
       scopes: [...grant.scopes],
       status: "active",
     },
@@ -113,7 +126,7 @@ export const connectEmulatedChannel = Effect.gen(function* () {
     token: grant.accessToken,
   });
 
-  yield* db.slackInstallationSecret.create({
+  yield* db.connectChatInstallationSecret.create({
     data: { installationId: INSTALLATION_ID, tokenEnvelope },
   });
   yield* db.teamConnection.create({
@@ -143,9 +156,9 @@ export const connectEmulatedChannel = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackInstallationId: INSTALLATION_ID,
-        slackChannelId: channelId,
-        slackChannelName: "launch",
+        chatInstallationId: INSTALLATION_ID,
+        chatChannelId: channelId,
+        chatChannelName: "launch",
         displayName: grant.teamName,
       },
     ],
@@ -170,8 +183,8 @@ export const ingestSlackEvent = Effect.fn("test.connect.ingestSlackEvent")(funct
 
   const payload = yield* event.callback;
 
-  yield* db.connectSlackEvent.create({
-    data: { id: payload.event_id, installationId: INSTALLATION_ID, payload },
+  yield* db.connectChatEvent.create({
+    data: { id: payload.event_id, provider: "slack", installationId: INSTALLATION_ID, payload },
   });
   yield* db.connectDelivery.create({
     data: {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { ViewCircle, ViewerResourceSource } from "./types";
+  import type { ViewCircle, ViewerResourceSource, ViewerStartForm } from "./types";
   import { provideContentHydration } from "@reintersect/tiptap-svelte/adapters";
   import * as Tooltip from "@reintersect/ui/components/Tooltip";
   import { setIsPhoneContext } from "@reintersect/ui/isMobile";
@@ -21,7 +21,7 @@
     variant: "circle" | "conversation";
     title?: string | null;
     homeHref: string;
-    startHref: string;
+    start: ViewerStartForm;
     navigate: (path: string) => Promise<void>;
     onError?: (error: unknown) => void;
     children: Snippet;
@@ -35,7 +35,7 @@
     variant,
     title,
     homeHref,
-    startHref,
+    start,
     navigate,
     onError,
     children,
@@ -62,7 +62,7 @@
       {#if circle && archived}
         <ViewerDisconnectedBanner endedAt={circle.endedAt} />
       {:else if circle}
-        <ViewerConversionBanner workspace={circle.hostWorkspaceName} href={startHref} />
+        <ViewerConversionBanner workspace={circle.hostWorkspaceName} {start} />
       {/if}
 
       {#if variant === "conversation"}

@@ -25,6 +25,9 @@ export const inviteInvalidReason = (error: unknown) => {
 export const isSlackSessionExpired = (error: unknown) =>
   isFailureEnvelope(error) && error.failure._tag === "SlackOAuthHandoffInvalidError";
 
+export const isDiscordSessionExpired = (error: unknown) =>
+  isFailureEnvelope(error) && error.failure._tag === "ConnectDiscordHandoffInvalidError";
+
 export interface JoinFailureLineOptions {
   readonly error: unknown;
   readonly fallback: () => string;

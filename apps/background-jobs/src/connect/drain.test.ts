@@ -87,6 +87,7 @@ const gatedAppliers = Effect.gen(function* () {
           ),
       },
       slack: { apply: (options: ApplyDeliveryOptions) => record("slack", options) },
+      discord: { apply: (options: ApplyDeliveryOptions) => record("discord", options) },
     },
   };
 });

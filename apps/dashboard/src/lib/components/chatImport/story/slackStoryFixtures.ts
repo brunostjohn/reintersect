@@ -115,6 +115,7 @@ export const storyGroup = ({
   confirmed: true,
   createSlug: id === "group-general" ? null : id.replace(/^group-/, ""),
   createVisibility: id === "group-general" ? null : "public",
+  widenedChannelIds: [],
   teamId,
   promotionCompletedAt: null,
   createdAt: 0,

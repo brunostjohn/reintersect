@@ -144,10 +144,10 @@ const seedSharedCall = Effect.gen(function* () {
     data: [
       { objectId: postObject.id, peerId: HOST_PEER_ID, postId: HOST_POST_ID },
       { objectId: postObject.id, peerId: TARGET_PEER_ID, postId: PEER_POST_ID },
-      { objectId: postObject.id, peerId: SLACK_PEER_ID, slackTs: "1.1" },
+      { objectId: postObject.id, peerId: SLACK_PEER_ID, chatMessageId: "1.1" },
       { objectId: callObject.id, peerId: TARGET_PEER_ID, callMirrorId: MIRROR_ID },
-      { objectId: callObject.id, peerId: SLACK_PEER_ID, slackTs: "2.2" },
-      { objectId: retracted.id, peerId: SLACK_PEER_ID, slackTs: "3.3", state: "retracted" },
+      { objectId: callObject.id, peerId: SLACK_PEER_ID, chatMessageId: "2.2" },
+      { objectId: retracted.id, peerId: SLACK_PEER_ID, chatMessageId: "3.3", state: "retracted" },
     ],
   });
 });

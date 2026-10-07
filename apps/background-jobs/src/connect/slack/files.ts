@@ -1,7 +1,8 @@
-import type { TeamConnectionPeer, UploadLocation } from "@reintersect/database/generatedClient";
+import type { TeamConnectionPeer } from "@reintersect/database/generatedClient";
 import type { SlackApiError } from "@reintersect/effect/errors";
 import type { SlackFileInfo } from "@reintersect/effect/services";
-import type { SlackOrigin, StagedAttachment } from "#connect/slack/types";
+import type { ChatStagedAttachment } from "#connect/chat/types";
+import type { SlackOrigin } from "#connect/slack/types";
 import { Readable } from "node:stream";
 import { FileSystem } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
@@ -32,7 +33,7 @@ const dropOnPlatformCause = (fileId: string) => (error: SlackApiError) =>
 const isCopyable = ({ isExternal, mode }: SlackFileInfo) =>
   !(isExternal || Option.exists(mode, (value) => Array.contains(SKIPPED_FILE_MODES, value)));
 
-const unavailableFile = ({ name, urlPrivateDownload }: SlackFileInfo): StagedAttachment => {
+const unavailableFile = ({ name, urlPrivateDownload }: SlackFileInfo): ChatStagedAttachment => {
   const label = String.isNonEmpty(name) ? name : "Slack file";
 
   return {
@@ -76,7 +77,7 @@ const stageFile = Effect.fn("connect.slack.stageFile")(function* ({
   const info = Option.filter(found, isCopyable);
   const url = Option.flatMap(info, ({ urlPrivateDownload }) => urlPrivateDownload);
 
-  if (Option.isNone(info) || Option.isNone(url)) return Option.none<StagedAttachment>();
+  if (Option.isNone(info) || Option.isNone(url)) return Option.none<ChatStagedAttachment>();
 
   const file = info.value;
 
@@ -143,7 +144,7 @@ const stageFile = Effect.fn("connect.slack.stageFile")(function* ({
     },
   });
 
-  return Option.some<StagedAttachment>({
+  return Option.some<ChatStagedAttachment>({
     fileUploadId: Option.some(fileUploadId),
     node: slackFileNode({
       fileUploadId,
@@ -183,37 +184,4 @@ export const stageFiles = Effect.fn("connect.slack.stageFiles")(function* ({
   );
 
   return Array.getSomes(staged);
-});
-
-const stagedUploadIds = (staged: ReadonlyArray<StagedAttachment>) =>
-  Array.getSomes(Array.map(staged, ({ fileUploadId }) => fileUploadId));
-
-export interface AttachStagedOptions {
-  readonly staged: ReadonlyArray<StagedAttachment>;
-  readonly uploadLocation: UploadLocation;
-  readonly locationId: string;
-}
-
-export const attachStaged = Effect.fn("connect.slack.attachStaged")(function* ({
-  staged,
-  uploadLocation,
-  locationId,
-}: AttachStagedOptions) {
-  const db = yield* PrismaService;
-
-  yield* db.fileUpload.updateMany({
-    where: { id: { in: stagedUploadIds(staged) }, status: "Pending" },
-    data: { status: "Uploaded", uploadLocation, locationId },
-  });
-});
-
-export const releaseStaged = Effect.fn("connect.slack.releaseStaged")(function* (
-  staged: ReadonlyArray<StagedAttachment>,
-) {
-  const db = yield* PrismaService;
-
-  yield* db.fileUpload.updateMany({
-    where: { id: { in: stagedUploadIds(staged) }, status: "Pending" },
-    data: { status: "Cancelled" },
-  });
 });

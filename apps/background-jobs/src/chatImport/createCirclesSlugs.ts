@@ -12,6 +12,7 @@ export interface PendingCircle {
   readonly emoji: string;
   readonly requestedSlug: string;
   readonly visibility: CircleVisibility;
+  readonly memberSourceIds: ReadonlyArray<string>;
 }
 
 export interface PlannedCircle {
@@ -22,6 +23,7 @@ export interface PlannedCircle {
   readonly emoji: string;
   readonly slug: string;
   readonly visibility: CircleVisibility;
+  readonly memberSourceIds: ReadonlyArray<string>;
 }
 
 export const circleSlugCandidates = (slug: string) =>
@@ -41,7 +43,7 @@ export const planCircles = ({ circles, takenSlugs }: PlanCirclesOptions) =>
   Array.mapAccum(
     circles,
     HashSet.fromIterable(takenSlugs),
-    (taken, { groupId, name, emoji, requestedSlug, visibility }) => {
+    (taken, { groupId, name, emoji, requestedSlug, visibility, memberSourceIds }) => {
       const slug = pipe(
         circleSlugCandidates(requestedSlug),
         Array.findFirst((candidate) => !HashSet.has(taken, candidate)),
@@ -55,6 +57,7 @@ export const planCircles = ({ circles, takenSlugs }: PlanCirclesOptions) =>
         emoji,
         slug,
         visibility,
+        memberSourceIds,
       };
 
       return [HashSet.add(taken, slug), planned] as const;

@@ -33,6 +33,7 @@ export const DiscordReactionSchema = Schema.Struct({
     animated: flag,
   }),
   count,
+  me: flag,
   countDetails: nullable(Schema.Struct({ burst: count, normal: count })).pipe(
     Schema.fromKey("count_details"),
   ),

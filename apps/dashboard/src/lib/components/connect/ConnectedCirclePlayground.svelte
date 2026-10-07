@@ -12,6 +12,7 @@
   import { useCircleConnection } from "./circleConnection.svelte";
   import {
     STORY_DISCONNECTED_CIRCLE,
+    STORY_DISCORD_CIRCLE,
     STORY_HOST_GONE_CIRCLE,
     STORY_REINTERSECT_CIRCLE,
     STORY_SLACK_CIRCLE,
@@ -21,6 +22,11 @@
   interface Props {
     state?:
       | "slack"
+      | "discord"
+      | "discord-paused"
+      | "discord-lapsed"
+      | "discord-revoked"
+      | "discord-long-names"
       | "reintersect"
       | "paused"
       | "disconnected"
@@ -68,6 +74,25 @@
       ? { ...peer, status: "revoked", statusReason: null }
       : peer,
   );
+  const discordPausedCircle = mapPeers(STORY_DISCORD_CIRCLE, (peer) =>
+    peer.kind === "discord" ? { ...peer, status: "paused", statusReason: "guild_removed" } : peer,
+  );
+  const discordLapsedCircle = mapPeers(STORY_DISCORD_CIRCLE, (peer) =>
+    peer.kind === "discord"
+      ? { ...peer, status: "paused", statusReason: "host_subscription_lapsed" }
+      : { ...peer, status: "paused", statusReason: "subscription_lapsed" },
+  );
+  const discordRevokedCircle = mapPeers(STORY_DISCORD_CIRCLE, (peer) =>
+    peer.kind === "discord" ? { ...peer, status: "revoked", statusReason: "guild_removed" } : peer,
+  );
+  const discordLongNamesCircle = {
+    ...mapPeers(STORY_DISCORD_CIRCLE, (peer) =>
+      peer.kind === "discord"
+        ? { ...peer, displayName: "Hooli Developer Relations, Community and Partnerships Server" }
+        : peer,
+    ),
+    name: "Hooli community partner integrations and launch coordination",
+  };
   const longNamesCircle = {
     ...mapPeers(STORY_SLACK_CIRCLE, (peer) =>
       peer.kind === "slack"
@@ -78,6 +103,11 @@
   };
 
   const circle = $derived.by(() => {
+    if (variant === "discord") return STORY_DISCORD_CIRCLE;
+    if (variant === "discord-paused") return discordPausedCircle;
+    if (variant === "discord-lapsed") return discordLapsedCircle;
+    if (variant === "discord-revoked") return discordRevokedCircle;
+    if (variant === "discord-long-names") return discordLongNamesCircle;
     if (variant === "reintersect") return STORY_REINTERSECT_CIRCLE;
     if (variant === "paused") return pausedCircle;
     if (variant === "disconnected") return STORY_DISCONNECTED_CIRCLE;

@@ -38,17 +38,18 @@ export const seedVandelayImports = async ({ tx, now }: ConnectSeedContext) => {
     createdAt: confirmedAt,
     members: [{ memberId: BRUNO_MEMBER_ID, role: "owner" }],
   });
-  await tx.slackImport.create({
+  await tx.chatImport.create({
     data: {
       id: importId,
       organizationId: REINTERSECT_ORG_ID,
       createdByMemberId: BRUNO_MEMBER_ID,
+      provider: "slack",
       source: "export",
       status: "completed",
       wizardStep: "done",
-      slackTeamId: "T0SEEDREINT",
-      slackTeamName: "Reintersect",
-      slackTeamDomain: "reintersect",
+      sourceWorkspaceId: "T0SEEDREINT",
+      sourceWorkspaceName: "Reintersect",
+      sourceWorkspaceDomain: "reintersect",
       windowStartAt: earlier(importStartedAt, { days: 90 }),
       windowEndAt: importStartedAt,
       circlesConfirmedAt: confirmedAt,
@@ -67,7 +68,7 @@ export const seedVandelayImports = async ({ tx, now }: ConnectSeedContext) => {
       updatedAt: importedAt,
     },
   });
-  await tx.slackImportGroup.create({
+  await tx.chatImportGroup.create({
     data: {
       id: groupId,
       importId,
@@ -82,11 +83,11 @@ export const seedVandelayImports = async ({ tx, now }: ConnectSeedContext) => {
       updatedAt: confirmedAt,
     },
   });
-  await tx.slackImportChannel.create({
+  await tx.chatImportChannel.create({
     data: {
       id: "seedcx-import-channel-vandelay",
       importId,
-      slackChannelId: "C0SEEDVNDLY",
+      sourceChannelId: "C0SEEDVNDLY",
       name: "ext-vandelay",
       topic: "Shared with Vandelay Industries",
       purpose: "Orders, shipping updates and the odd latex emergency",

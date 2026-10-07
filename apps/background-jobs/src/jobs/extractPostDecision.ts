@@ -5,6 +5,7 @@ import {
   EXTRACTION_PROMPT_VERSION,
 } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { generateNormalizedPreparedDecision } from "#decisions/extractionGeneration";
 import {
   captureDecisionRunEvent,
@@ -78,6 +79,7 @@ const loadOrGenerateExtraction = Effect.fn("decision.loadOrGenerateExtraction")(
       "decision.post_id": run.postId,
       "decision.run_id": run.id,
     }),
+    withDiscordContentPrivacy([run.postId]),
   );
   const { extraction } = generated;
 

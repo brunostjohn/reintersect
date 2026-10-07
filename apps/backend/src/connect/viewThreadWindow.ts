@@ -4,8 +4,8 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { ConnectViewItemNotFoundError } from "@reintersect/effect/errors";
 import { Effect, Match, Option } from "effect";
 import { DbError } from "#errors/index";
+import { VIEW_REPLICA_SELECT } from "./viewChat";
 import { VIEW_REACTIONS_ARGS, viewReactionsArgs } from "./viewReactions";
-import { VIEW_REPLICA_SELECT } from "./viewSlack";
 import { visibleThreadWhere } from "./viewVisibility";
 import {
   aroundWindow,

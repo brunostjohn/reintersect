@@ -54,7 +54,10 @@ test("lists every external circle with a quiet marker for its connection state",
   expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain(
     m.connect_sidebar_connected_circle(),
   );
-  expect(view.getByRole("link", { name: /Hooli/ }).textContent).toContain(
+  expect(view.getByRole("link", { name: /Hooli community/ }).textContent).toContain(
+    m.connect_sidebar_connected_circle(),
+  );
+  expect(view.getByRole("link", { name: /Hooli support/ }).textContent).toContain(
     m.connect_sidebar_paused(),
   );
   expect(view.getByRole("link", { name: /Northwind/ }).textContent).toContain(

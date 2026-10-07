@@ -4,6 +4,7 @@ import type { PostLinkSourcePost } from "#memory/postLinks";
 import { PrismaService } from "@reintersect/database";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { bindRelatedResources, clearRelatedResources } from "#memory/connectorRelated";
 import { excerptFor, judgePostLinks } from "#memory/postLinkJudge";
 import { memoryLinkCandidates } from "#memory/postLinkMemory";
@@ -117,10 +118,14 @@ const judgeCandidates = Effect.fn("memory.postLinks.judgeCandidates")(function* 
     }),
   );
 
-  return yield* judgePostLinks({
-    candidates: Array.getSomes(candidates),
-    source: options.source,
-  });
+  const judged = Array.getSomes(candidates);
+
+  return yield* judgePostLinks({ candidates: judged, source: options.source }).pipe(
+    withDiscordContentPrivacy([
+      options.source.postId,
+      ...Array.map(judged, ({ postId }) => postId),
+    ]),
+  );
 });
 
 export const bindDerivedPostLinks = Effect.fn("memory.postLinks.derived")(function* (

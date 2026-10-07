@@ -18,6 +18,7 @@ import {
   EmulatedConnectLayer,
   ingestSlackEvent,
   postFromSlack,
+  SLACK_PEER_ID,
   startSlackConversation,
 } from "./fixtures";
 import {
@@ -38,6 +39,13 @@ const botReplies = (anchor: string) =>
     ),
   );
 
+const botChannelMessages = Effect.flatMap(SlackEmulator, (emulator) =>
+  Effect.map(
+    emulator.history(emulator.channels.launch),
+    Array.filter(({ user }) => user === BOT),
+  ),
+);
+
 const brunoName = Effect.flatMap(PrismaService, (db) =>
   Effect.map(
     db.actor.findUniqueOrThrow({ where: { id: BRUNO_MEMBER_ID }, select: ACTOR_IDENTITY_SELECT }),
@@ -47,7 +55,7 @@ const brunoName = Effect.flatMap(PrismaService, (db) =>
 
 describe("Replies and edits between the emulator and the host circle", () => {
   it.live(
-    "threads Reintersect replies under the Slack anchor and broadcasts only the first",
+    "threads every Reintersect reply under the Slack anchor and never sends one to the channel",
     () =>
       Effect.gen(function* () {
         const { anchor, postId } = yield* startSlackConversation;
@@ -66,17 +74,85 @@ describe("Replies and edits between the emulator and the host circle", () => {
         ]);
         expect(replies[0]).toMatchObject({
           threadTs: Option.some(anchor),
-          replyBroadcast: true,
+          replyBroadcast: false,
           username: Option.some(expect.stringContaining(name)),
           unfurlLinks: Option.some(false),
         });
         expect(replies[1]).toMatchObject({ threadTs: Option.some(anchor), replyBroadcast: false });
+        expect(yield* botChannelMessages).toEqual([]);
         expect(JSON.stringify(replies[0]?.blocks)).toContain(`/c/${postId}`);
         expect(Array.map(yield* deliveryStates, ({ state }) => state)).toEqual([
           "delivered",
           "delivered",
           "delivered",
         ]);
+      }).pipe(Effect.provide(EmulatedConnectLayer)),
+    EMULATED_FLOW_TIMEOUT,
+  );
+
+  it.live(
+    "keeps replies to a Reintersect-started conversation in its Slack thread",
+    () =>
+      Effect.gen(function* () {
+        yield* connectEmulatedChannel;
+
+        const { postId } = yield* startHostConversation({
+          title: "Pricing page",
+          content: textDocument("Can we ship on Thursday?"),
+        });
+
+        yield* drainConnect;
+        yield* replyInHost({ postId, text: "Thursday works." });
+        yield* replyInHost({ postId, text: "Copy is final." });
+        yield* drainConnect;
+
+        const [post, ...others] = yield* botChannelMessages;
+        const replies = yield* botReplies(post?.ts ?? "");
+
+        expect(others).toEqual([]);
+        expect(post?.threadTs).toEqual(Option.none());
+        expect(
+          Array.map(replies, ({ threadTs, replyBroadcast }) => ({ threadTs, replyBroadcast })),
+        ).toEqual([
+          { threadTs: Option.some(post?.ts), replyBroadcast: false },
+          { threadTs: Option.some(post?.ts), replyBroadcast: false },
+        ]);
+      }).pipe(Effect.provide(EmulatedConnectLayer)),
+    EMULATED_FLOW_TIMEOUT,
+  );
+
+  it.live(
+    "skips a reply whose conversation never reached Slack instead of posting it in the channel",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* connectEmulatedChannel;
+
+        const { postId } = yield* startHostConversation({
+          title: "Pricing page",
+          content: textDocument("Can we ship on Thursday?"),
+        });
+
+        yield* db.connectDelivery.updateMany({
+          where: { sourceRowId: postId, targetPeerId: SLACK_PEER_ID },
+          data: { state: "skipped", lastErrorCode: "not_shared_in_test" },
+        });
+        yield* replyInHost({ postId, text: "Thursday works." });
+        yield* drainConnect;
+
+        const states = yield* deliveryStates;
+
+        expect(yield* botChannelMessages).toEqual([]);
+        expect(Array.last(states)).toEqual(
+          Option.some(
+            expect.objectContaining({
+              objectKind: "reply",
+              state: "skipped",
+              lastErrorCode: "parent_not_shared",
+            }),
+          ),
+        );
       }).pipe(Effect.provide(EmulatedConnectLayer)),
     EMULATED_FLOW_TIMEOUT,
   );

@@ -53,6 +53,16 @@ describe("dashboard Zero schema", () => {
     expect(schema.tables).toHaveProperty("chatArchiveMessage");
   });
 
+  it("keeps Connect chat secrets, raw events and viewer sessions out of the client schema", () => {
+    expect(schema.tables).not.toHaveProperty("connectChatInstallation");
+    expect(schema.tables).not.toHaveProperty("connectChatInstallationSecret");
+    expect(schema.tables).not.toHaveProperty("connectChatEvent");
+    expect(schema.tables).not.toHaveProperty("connectChatPeerSecret");
+    expect(schema.tables).not.toHaveProperty("connectViewerSession");
+    expect(schema.tables).toHaveProperty("connectChannelMember");
+    expect(schema.tables).toHaveProperty("teamConnectionPeer");
+  });
+
   it("synchronizes the Better Auth API-key table directly", () => {
     expect(schema.tables).toHaveProperty("apikey");
     expect(schema.tables.apikey.columns).toHaveProperty("metadata");

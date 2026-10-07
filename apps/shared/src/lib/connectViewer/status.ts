@@ -1,6 +1,8 @@
+import type { ViewerCircleQueryOptions } from "@reintersect/connect-svelte/queries";
 import type { ViewerQueryFailure } from "@reintersect/connect-svelte/types";
 import type { QueryClient, QueryKey } from "@tanstack/svelte-query";
 import { viewerQueryFailure } from "@reintersect/connect-svelte/failure";
+import { viewerGateQuery } from "@reintersect/connect-svelte/queries";
 import { Array, Match, Option, pipe } from "effect";
 import { SHARED_STATUS_HEADER } from "$lib/constants";
 
@@ -12,7 +14,13 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 
 const VIEWER_CACHE_CONTROL = "private, no-store";
 
-const FAILURE_PRIORITY: ReadonlyArray<ViewerQueryFailure> = ["invalid", "missing", "failed"];
+const FAILURE_PRIORITY: ReadonlyArray<ViewerQueryFailure> = [
+  "invalid",
+  "notMember",
+  "signIn",
+  "missing",
+  "failed",
+];
 
 export interface ViewerQueryOutcome {
   readonly data: unknown;
@@ -46,6 +54,12 @@ export const settledViewerFailure = ({ queryClient, queryKeys }: SettledViewerFa
     ),
   );
 
+export const isViewerGated = (failure: ViewerQueryFailure | null) =>
+  failure === "signIn" || failure === "notMember";
+
+export const showsViewerContent = (failure: ViewerQueryFailure | null) =>
+  failure !== "invalid" && !isViewerGated(failure);
+
 export const viewerPageStatus = (failure: ViewerQueryFailure | null) =>
   Match.value(failure).pipe(
     Match.when("invalid", () => HTTP_NOT_FOUND),
@@ -61,4 +75,26 @@ export const viewerPageHeaders = (failure: ViewerQueryFailure | null) => {
   return status === HTTP_OK
     ? cacheControl
     : { ...cacheControl, [SHARED_STATUS_HEADER]: String(status) };
+};
+
+export interface SettleViewerPageOptions extends SettledViewerFailureOptions {
+  readonly endpoint: ViewerCircleQueryOptions;
+  readonly setHeaders: (headers: Record<string, string>) => void;
+}
+
+export const settleViewerPage = async ({
+  queryClient,
+  queryKeys,
+  endpoint,
+  setHeaders,
+}: SettleViewerPageOptions) => {
+  const failure = settledViewerFailure({ queryClient, queryKeys });
+
+  if (isViewerGated(failure)) {
+    await queryClient.prefetchQuery({ ...viewerGateQuery(endpoint), retry: false });
+  }
+
+  setHeaders(viewerPageHeaders(failure));
+
+  return failure;
 };

@@ -24,7 +24,7 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_OTLP_HTTP_PORT`]: String(ports.otlpHttp),
 });
 
-const fakeSlackPort = (ports: PortSet) => ports.mobile + 3;
+const fakeSlackPort = (ports: PortSet) => ports.otlpHttp + 2;
 
 const fakeDiscordPort = (ports: PortSet) => ports.otlpHttp + 1;
 
@@ -150,6 +150,7 @@ export const createE2eEnvironment = (
     STACK_ZERO_URL: zeroUrl,
     STACK_WORKER_URL: `http://127.0.0.1:${lease.ports.e2e.worker}`,
     STACK_DASHBOARD_URL: dashboardUrl,
+    STACK_SHARED_URL: `http://127.0.0.1:${sharedPort(lease.ports.e2e)}`,
     STACK_BACKEND_URL: backendUrl,
     DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${lease.ports.e2e.postgres}/postgres?connection_limit=25&pool_timeout=20`,
     REDIS_URL: `redis://127.0.0.1:${lease.ports.e2e.redis}`,
@@ -185,6 +186,11 @@ export const createE2eEnvironment = (
     DISCORD_IMPORT_CLIENT_ID: "e2e-discord-client",
     DISCORD_IMPORT_CLIENT_SECRET: "e2e-discord-secret",
     DISCORD_IMPORT_BOT_TOKEN: "e2e-discord-bot-token",
+    DISCORD_GATEWAY_URL: `ws://127.0.0.1:${fakeDiscordPort(lease.ports.e2e)}/gateway`,
+    DISCORD_CONNECT_CLIENT_ID: "900000000000000001",
+    DISCORD_CONNECT_CLIENT_SECRET: "emulated-discord-connect-client-secret",
+    DISCORD_CONNECT_BOT_TOKEN: "emulated-discord-connect-bot-token",
+    DISCORD_CONNECT_PUBLIC_KEY: "8f41dae06e9933f3961ec2116f958c91d13f76890910ecce5eb4717108c0099b",
     PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };
 };

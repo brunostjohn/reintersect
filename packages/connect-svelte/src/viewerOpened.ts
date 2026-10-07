@@ -1,20 +1,16 @@
-import type { ViewerEndpoint, ViewerLink, ViewOpened } from "./types";
+import type { ViewerEndpoint, ViewOpened } from "./types";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "@effect/platform";
 import { Effect } from "effect";
 import { viewerUrl } from "./viewerRequest";
 
-interface ViewerOpenedTarget extends ViewerEndpoint {
-  readonly link: ViewerLink;
-}
+export type RecordViewerOpenOptions = ViewerEndpoint & ViewOpened;
 
-export type RecordViewerOpenOptions = ViewerOpenedTarget & ViewOpened;
-
-export const recordViewerOpen = ({ backendUrl, fetch, link, ...view }: RecordViewerOpenOptions) =>
+export const recordViewerOpen = ({ apiUrl, fetch, ...view }: RecordViewerOpenOptions) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
 
     yield* HttpClient.filterStatusOk(HttpClient.withTracerDisabledWhen(client, () => true)).execute(
-      HttpClientRequest.post(viewerUrl({ backendUrl, ...link, path: ["opened"] })).pipe(
+      HttpClientRequest.post(viewerUrl({ apiUrl, path: ["opened"] })).pipe(
         HttpClientRequest.bodyUnsafeJson(view),
       ),
     );

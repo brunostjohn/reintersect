@@ -283,6 +283,8 @@ const __clientMutators = {
 export type ClientMutatorsUntouched = typeof __clientMutators;
 
 export const clientMutators = defineMutators(__clientMutators);
+export { isPrivateThreadKind } from "#chatImport/privacy";
+export { privacyCounts } from "#mutations/chatImportPrivacy";
 export { TimeZoneSchema } from "#mutations/member";
 export {
   findLockedPoll,

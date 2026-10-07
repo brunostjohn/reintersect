@@ -1,12 +1,14 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import {
+  CONNECT_CHAT_PEER_KINDS,
   CONNECT_ENDED_PEER_STATUSES,
   CONNECT_LIVE_PEER_STATUSES,
   CONNECT_PEER_PAUSE,
   CONNECT_RECEIVING_PEER_STATUSES,
 } from "@reintersect/effect/schema";
-import { Array, DateTime, Effect, Schema } from "effect";
+import { Array, DateTime, Effect, Option, Schema } from "effect";
+import { finalizeDiscordPeerResources } from "#connect/discord/webhook";
 import { cancelPendingDeliveries } from "#connect/lapse";
 import { createJob } from "#lib/jobs/index";
 
@@ -30,14 +32,20 @@ const endPeers = Effect.fn("connect.goneSweep.endPeers")(function* ({
 
   return yield* db.$transaction(
     Effect.gen(function* () {
-      const peers = yield* db.teamConnectionPeer.findMany({ where, select: { id: true } });
+      const peers = yield* db.teamConnectionPeer.findMany({
+        where,
+        select: { id: true, kind: true },
+      });
       const peerIds = Array.map(peers, ({ id }) => id);
 
       yield* db.teamConnectionPeer.updateMany({ where: { id: { in: peerIds } }, data });
 
       const cancelled = yield* cancelPendingDeliveries({ peerIds, now });
+      const discordPeerIds = Array.filterMap(peers, ({ id, kind }) =>
+        Option.liftPredicate(id, () => kind === "discord"),
+      );
 
-      return { peers: peerIds.length, cancelled };
+      return { peers: peerIds.length, cancelled, discordPeerIds };
     }),
   );
 });
@@ -67,25 +75,30 @@ export const ConnectGoneSweep = createJob({
       data: { status: "gone", statusReason: "circle_deleted", pausedUntil: null },
       now,
     });
-    const slackRevoked = yield* endPeers({
+    const chatRevoked = yield* endPeers({
       where: {
-        kind: "slack",
+        kind: { in: [...CONNECT_CHAT_PEER_KINDS] },
         status: { in: [...CONNECT_LIVE_PEER_STATUSES] },
-        slackInstallation: { status: "revoked", revokedAt: { lt: revokedBefore } },
+        chatInstallation: { status: "revoked", revokedAt: { lt: revokedBefore } },
       },
-      data: { status: "revoked", pausedUntil: null, disconnectedAt: now },
+      data: { status: "revoked", pausedUntil: null, disconnectedAt: now, rosterFrozenAt: now },
       now,
     });
 
+    yield* Effect.forEach(
+      chatRevoked.discordPeerIds,
+      (peerId) => finalizeDiscordPeerResources({ peerId }),
+      { discard: true },
+    );
     yield* Effect.annotateCurrentSpan({
       circleGone: circleGone.peers,
       workspaceGone: workspaceGone.peers,
-      slackRevoked: slackRevoked.peers,
+      chatRevoked: chatRevoked.peers,
     });
     yield* Effect.logInfo("Swept gone and revoked connect peers", {
       circleGone,
       workspaceGone,
-      slackRevoked,
+      chatRevoked,
     });
   }),
 });

@@ -1,8 +1,7 @@
 <script lang="ts">
-  import type { ConnectCard, ConnectCardTitleSize } from "./connectTypes";
+  import type { ConnectCard } from "./connectTypes";
   import { OG_IMAGE_HEIGHT } from "$lib/constants";
   import { MARK_DOT_RADIUS, MARK_HEIGHT } from "$lib/markDots";
-  import ConnectOgAuthor from "./ConnectOgAuthor.svelte";
   import ConnectOgHeader from "./ConnectOgHeader.svelte";
   import OgFace from "./OgFace.svelte";
   import OgWordmark from "./OgWordmark.svelte";
@@ -23,11 +22,7 @@
 
   const ACCENT_DOT_SIZE = 10;
 
-  const TITLE_TYPE = {
-    display: { size: 64, weight: 600, leading: 1.05, tracking: -1.9, lines: 3 },
-    headline: { size: 54, weight: 600, leading: 1.08, tracking: -1.6, lines: 3 },
-    quote: { size: 42, weight: 500, leading: 1.22, tracking: -0.8, lines: 4 },
-  } as const satisfies Record<ConnectCardTitleSize, Record<string, number>>;
+  const TITLE = { size: 64, weight: 600, leading: 1.05, tracking: -1.9, lines: 3 } as const;
 
   interface Props {
     card: ConnectCard;
@@ -35,7 +30,6 @@
 
   const { card }: Props = $props();
 
-  const title = $derived(TITLE_TYPE[card.titleSize]);
   const dots = $derived(
     card.dots.map((dot) => ({
       ...dot,
@@ -68,24 +62,14 @@
     <div
       style="display: flex; flex-grow: 1; flex-direction: column; justify-content: center; padding: 24px 0;"
     >
-      {#if card.context !== null}
-        <div
-          style="display: block; margin-bottom: 18px; font-size: 24px; font-weight: 500; line-height: 1.3; color: #a1a1aa; line-clamp: 1;"
-        >
-          {card.context}
-        </div>
-      {/if}
       <div
-        style="display: block; font-size: {title.size}px; font-weight: {title.weight}; line-height: {title.leading}; letter-spacing: {title.tracking}px; line-clamp: {title.lines};"
+        style="display: block; font-size: {TITLE.size}px; font-weight: {TITLE.weight}; line-height: {TITLE.leading}; letter-spacing: {TITLE.tracking}px; line-clamp: {TITLE.lines};"
       >
         {card.title}
       </div>
-      {#if card.author !== null}
-        <ConnectOgAuthor author={card.author} />
-      {/if}
       {#if card.body !== null}
         <div
-          style="display: block; margin-top: {card.author === null ? 24 : 18}px; font-size: 26px; font-weight: 400; line-height: 1.35; color: #a1a1aa; line-clamp: 2;"
+          style="display: block; margin-top: 24px; font-size: 26px; font-weight: 400; line-height: 1.35; color: #a1a1aa; line-clamp: 2;"
         >
           {card.body}
         </div>

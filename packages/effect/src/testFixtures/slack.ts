@@ -30,6 +30,8 @@ export const makeSlackStub = (overrides: Partial<SlackService> = {}) =>
     downloadPrivateFile: unexpected("downloadPrivateFile"),
     connectAuthorizeUrl: unexpected("connectAuthorizeUrl"),
     connectExchangeCode: unexpected("connectExchangeCode"),
+    connectOpenIdAuthorizeUrl: unexpected("connectOpenIdAuthorizeUrl"),
+    connectOpenIdExchange: unexpected("connectOpenIdExchange"),
     postBotMessage: unexpected("postBotMessage"),
     updateMessage: unexpected("updateMessage"),
     deleteMessage: unexpected("deleteMessage"),

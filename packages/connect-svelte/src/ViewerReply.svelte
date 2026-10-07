@@ -6,9 +6,9 @@
   } from "@reintersect/tiptap-svelte/imageColumns";
   import { cn } from "@reintersect/ui/utils";
   import ViewerAuthor from "./ViewerAuthor.svelte";
+  import ViewerChatLines from "./ViewerChatLines.svelte";
   import ViewerContent from "./ViewerContent.svelte";
   import ViewerReactions from "./ViewerReactions.svelte";
-  import ViewerSlackLines from "./ViewerSlackLines.svelte";
 
   interface Props {
     reply: ViewReply;
@@ -36,6 +36,6 @@
     imageColumn={nested ? SUBREPLY_IMAGE_COLUMN : REPLY_IMAGE_COLUMN}
     class={cn("mb-1 mt-1 text-base", bodyClass)}
   />
-  <ViewerSlackLines itemId={reply.id} class={bodyClass} />
+  <ViewerChatLines itemId={reply.id} class={bodyClass} />
   <ViewerReactions reactions={reply.reactions} class={bodyClass} />
 </article>

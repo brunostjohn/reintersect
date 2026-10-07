@@ -1,4 +1,4 @@
-import type { ChatImportProvider } from "$lib/components/chatImport/types";
+import type { ChatImportMethod, ChatImportProvider } from "$lib/components/chatImport/types";
 import { m } from "@reintersect/copy/messages";
 import { Option } from "effect";
 
@@ -18,12 +18,18 @@ interface ChannelInputs {
   readonly channel: string;
 }
 
+interface PrivateSourcesInputs extends CountInputs {
+  readonly channels: string;
+}
+
 export interface SourceCopy {
   readonly staysIn: string;
   readonly leaveIn: string;
   readonly leaveSuggested: string;
   readonly channelPrivate: string;
   readonly privateChannelNote: Option.Option<string>;
+  readonly privateSources: (inputs: PrivateSourcesInputs) => string;
+  readonly widenNote: Option.Option<string>;
   readonly everyoneChannel: string;
   readonly archived: string;
   readonly circleExcluded: string;
@@ -43,6 +49,8 @@ export const SOURCE_COPY: Record<ChatImportProvider, SourceCopy> = {
     leaveSuggested: m.chat_import_suggestions_accept(),
     channelPrivate: m.chat_import_channel_private(),
     privateChannelNote: Option.some(m.chat_import_private_channel_note()),
+    privateSources: m.chat_import_private_sources,
+    widenNote: Option.none(),
     everyoneChannel: m.chat_import_evidence_everyone_channel(),
     archived: m.chat_import_skipped_reason_archived(),
     circleExcluded: m.chat_import_circle_excluded_note(),
@@ -60,6 +68,8 @@ export const SOURCE_COPY: Record<ChatImportProvider, SourceCopy> = {
     leaveSuggested: m.chat_import_suggestions_accept_discord(),
     channelPrivate: m.chat_import_channel_private_discord(),
     privateChannelNote: Option.none(),
+    privateSources: m.chat_import_private_sources_discord,
+    widenNote: Option.none(),
     everyoneChannel: m.chat_import_evidence_everyone_channel_discord(),
     archived: m.chat_import_skipped_reason_archived_discord(),
     circleExcluded: m.chat_import_circle_excluded_note_discord(),
@@ -72,3 +82,13 @@ export const SOURCE_COPY: Record<ChatImportProvider, SourceCopy> = {
     foldsOverLimit: m.chat_import_folds_over_limit_discord,
   },
 };
+
+const DISCORD_EXPORT_COPY: SourceCopy = {
+  ...SOURCE_COPY.discord,
+  channelPrivate: m.chat_import_channel_private_unknown(),
+  privateSources: m.chat_import_private_sources_unknown,
+  widenNote: Option.some(m.chat_import_widen_unknown_note()),
+};
+
+export const sourceCopyFor = (provider: ChatImportProvider, method: ChatImportMethod) =>
+  provider === "discord" && method === "export" ? DISCORD_EXPORT_COPY : SOURCE_COPY[provider];

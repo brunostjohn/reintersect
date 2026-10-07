@@ -1,13 +1,22 @@
+import type { ConnectChatPeerCandidate } from "@reintersect/effect/schema/connect";
+import type { ConnectPeerKind } from "@reintersect/effect/schema/connectView";
 import {
   CONNECT_ENDED_PEER_STATUSES,
   CONNECT_RECEIVING_PEER_STATUSES,
   connectCounterpart,
+  isConnectChatProvider,
+  liveChatPeerProvider,
 } from "@reintersect/effect/schema/connect";
 import { Array, Option } from "effect";
 
+export const chatPeerProvider = (peers: ReadonlyArray<ConnectChatPeerCandidate>) =>
+  Option.orElse(liveChatPeerProvider(peers), () =>
+    Array.findLast(peers, ({ kind }) => Option.liftPredicate(kind, isConnectChatProvider)),
+  );
+
 export interface ConnectPeerIdentity {
   readonly id: string;
-  readonly kind: "reintersect" | "slack";
+  readonly kind: ConnectPeerKind;
   readonly role: "host" | "peer";
   readonly status: string;
   readonly displayName: string;

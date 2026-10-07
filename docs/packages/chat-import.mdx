@@ -36,7 +36,7 @@ the fake servers in `apps/dashboard/e2e`.
 | Type | Holds |
 | --- | --- |
 | `ChatImportProviderLabel` | `"Slack"` or `"Discord"`, the name every prompt and General reason uses for the source |
-| `ChatImportChannelKind` | `text`, `announcement`, `forum`, `media`, `voice`, or `stage`. Slack channels are always `text` |
+| `ChatImportChannelKind` | `text`, `announcement`, `forum`, `media`, `voice`, `stage`, or `privateThread` (a Discord private thread kept as its own row, see [Source privacy](#source-privacy)). Slack channels are always `text` |
 | `SnapshotChannel` | A source channel: `sourceChannelId`, name, topic, purpose, member count and `memberSourceIds`, archived, private, and general flags, `createdAt`, `kind`, `categoryName`, and `sourceParentId` (the Discord category id) |
 | `SnapshotPerson` | A source person: `sourceUserId`, `teamId`, display, real, and user names, title, email, avatar, and the bot, deleted, guest, and admin flags. `username` is set for Discord only |
 | `ConvertContext` | What a converter resolves against: `people` (source user id to `{ memberId?, displayName }`), `channels` (source channel id to `{ teamId?, name, emoji? }`), and `customEmoji` (a provider key to the imported workspace emoji `{ id, name }`) |
@@ -521,7 +521,9 @@ about the channel:
 | `botFeed` | Authorship evidence, or the membership, name, and description rules when there is none and at most one person is a member |
 | `inactive` | Zero messages over the full window |
 
-`ProposalSkipReason` adds `private`, which nothing produces and which stays for the database enum.
+`ProposalSkipReason` adds `private`, which grouping never produces: the snapshot inserts Discord
+private thread rows already skipped with it, and grouping never sees them (see
+[Source privacy](#source-privacy)).
 The database has a fifth reason, `user`, for a channel the reviewer left out; `confirmCircles`
 writes it (see [Chat import circles](/packages/zero#chat-import-circles)).
 
@@ -587,6 +589,49 @@ Everything else is noise.
 
 `buildFoldedBody` returns an empty document when the purpose, topic, kickoff, and key updates are
 all empty, which fails `validateTiptapDocument`; the caller validates before persisting.
+
+## Source privacy
+
+A private source stays private from the snapshot to memory. Each provider records a channel's
+privacy on its `ChatImportChannel` row as `isPrivate`:
+
+| Source | Private when |
+| --- | --- |
+| Slack OAuth | `conversations.list` says `is_private` |
+| Slack export | The channel comes from `groups.json` |
+| Discord bot | `@everyone` cannot view the channel, from its role permissions and the channel's overwrites, and the server's member list is not known to show every human able to view it (a role-gated server, where a Member role grants View Channel, keeps its open channels public) |
+| Discord export (DCE) | Always: DCE carries no permission data, so unknown visibility is treated as private |
+
+Discord private threads in the window never import into their parent. Each becomes a row of its
+own: `kind: "privateThread"`, `isPrivate`, `sourceParentId` set to the parent channel, and
+`memberSourceIds` set to its participants (the owner and the human authors of its newest page for a
+bot import; its human authors for an export). The snapshot inserts it skipped with reason `private`,
+grouping never sees it, and the parent's activity and crawl leave it out. The admin can bring one
+over; it then becomes its own private circle and is crawled as a single thread.
+
+A group with any private source is created private unless the admin explicitly widened every one of
+them (`ChatImportGroup.widenedChannelIds`, written by `confirmCircles`). A private circle gets the
+importing admin plus the workspace members matched to the people listed in every unwidened private
+source, so a mixed group keeps only the private channel's people; a circle made private by choice,
+with no private source, gets everyone listed in its channels. The worker applies this with
+`importedCirclePrivacy`, and the confirm rules are in
+[Chat import circles](/packages/zero#chat-import-circles). Circles are created before People
+matching, so `claimChatImportPeople` (`apps/backend/src/chatImport/claim.ts`) adds each person it
+matches to the import's created circles that `importedCircleAdmits` lets them into, whether the
+match came from a Slack invite, an admin's hand match, or the Discord join link. The join link
+also refuses an existing private circle the import did not create, and admits everyone to General
+only while General holds no unwidened private source. The Discord announcement may go in any text
+or announcement channel the bot can see, private ones included.
+
+Memory extraction keeps private material out of workspace scope. `planChatImportMemory` stores
+each window's `privateSource` from its channel row (a window whose channel has no row counts as
+private), and `promotedFromPrivateSource` (`memory/archivePrivacy.ts`) does the same for a post
+promoted or folded from an import. Both set `mode.privateSource`, so a fact from a private,
+unknown-visibility, or brought-over private thread source can only land in member scope or the
+circle the archive lives in: anything wider gets one repair pass and is then dropped. The plan is
+read again on every batch, so retries and reimports use the current channel privacy (see
+[Private sources](/packages/agent-memory#private-sources)). The rules apply going forward only;
+imports and memories from before them are left as they are.
 
 ## Memory seeding
 

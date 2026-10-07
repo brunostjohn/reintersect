@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ChatImportProvider } from "$lib/components/chatImport/types";
+  import type { ChatImportMethod, ChatImportProvider } from "$lib/components/chatImport/types";
   import type { CirclesDraft } from "./circlesDraft.svelte";
   import type { WorkbenchStateOptions } from "./workbenchState.svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
@@ -13,11 +13,14 @@
   import CircleMenuItems from "./CircleMenuItems.svelte";
   import CirclePicker from "./CirclePicker.svelte";
   import ConversationsDetail from "./ConversationsDetail.svelte";
+  import { circleDisplayName } from "./circleDraftGroup";
   import { channelMenuKeys, menuAimOf } from "./menuTargets";
+  import PrivateThreadsDetail from "./PrivateThreadsDetail.svelte";
   import ReviewDetail from "./ReviewDetail.svelte";
   import SearchResults from "./SearchResults.svelte";
   import StayingDetail from "./StayingDetail.svelte";
   import SuggestionsNotice from "./SuggestionsNotice.svelte";
+  import WidenDialog from "./WidenDialog.svelte";
   import WorkbenchHeader from "./WorkbenchHeader.svelte";
   import WorkbenchNav from "./WorkbenchNav.svelte";
   import { provideWorkbench, Workbench } from "./workbench.svelte";
@@ -27,18 +30,28 @@
   interface Props {
     draft: CirclesDraft;
     provider: ChatImportProvider;
+    method?: ChatImportMethod;
     editable: boolean;
     windowDays: number;
     connectNotes?: boolean;
     initial?: WorkbenchStateOptions;
   }
 
-  const { draft, provider, editable, windowDays, connectNotes = false, initial }: Props = $props();
+  const {
+    draft,
+    provider,
+    method = "oauth",
+    editable,
+    windowDays,
+    connectNotes = false,
+    initial,
+  }: Props = $props();
 
   const workbench = provideWorkbench(
     new Workbench({
       draft: untrack(() => draft),
       provider: () => provider,
+      method: () => method,
       editable: () => editable,
       windowDays: () => windowDays,
       connectNotes: () => connectNotes,
@@ -55,6 +68,7 @@
 
   const view = $derived(Option.getOrUndefined(workbench.view));
   const circle = $derived(view?.kind === "circle" ? circleOf(view.key) : undefined);
+  const widening = $derived(ui.widening === null ? undefined : circleOf(ui.widening));
   const menuTarget = $derived(ui.menu.target);
   const menuCircle = $derived(menuTarget?.kind === "circle" ? circleOf(menuTarget.key) : undefined);
   const menuLabel = $derived.by(() => {
@@ -78,6 +92,10 @@
     ...props,
     tabindex: props["data-state"] === "open" ? -1 : undefined,
   });
+
+  const widen = () => {
+    if (widening) actions.widen(widening.key);
+  };
 
   const returnMenuFocus = (event: Event) => {
     event.preventDefault();
@@ -156,6 +174,8 @@
                   <ConversationsDetail />
                 {:else if view.kind === "staying"}
                   <StayingDetail />
+                {:else if view.kind === "threads"}
+                  <PrivateThreadsDetail />
                 {/if}
               {/key}
             {/if}
@@ -189,5 +209,13 @@
 
   {#if editable}
     <CirclePicker />
+
+    <WidenDialog
+      bind:open={() => ui.widenOpen && widening !== undefined, ui.setWidenOpen}
+      circle={widening ? circleDisplayName(widening) : ""}
+      channels={widening?.privateSources ?? []}
+      note={workbench.copy.widenNote}
+      onConfirm={widen}
+    />
   {/if}
 </div>

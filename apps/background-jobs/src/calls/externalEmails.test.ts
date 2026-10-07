@@ -43,7 +43,7 @@ const seedExternals = Effect.gen(function* () {
             kind: "slack",
             role: "peer",
             status: "active",
-            slackChannelId: "C123",
+            chatChannelId: "C123",
             displayName: "#launch",
           },
         ],

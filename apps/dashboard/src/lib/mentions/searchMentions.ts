@@ -22,6 +22,7 @@ import { getMeilisearchClient } from "$lib/search/meiliClient";
 import { buildMentionQueries, MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
 import { resultKey } from "$lib/search/types";
 import { getDefaultMentionItems } from "./defaultMentionItems";
+import { matchPriority } from "./mentionRanking";
 
 interface MentionAuthContext {
   memberId: string;
@@ -136,15 +137,6 @@ const toMentionItem = (hit: Hit): Option.Option<SearchableMentionItem> => {
   }
 
   return Option.none();
-};
-
-const matchPriority = (item: SearchableMentionItem, query: string) => {
-  const normalizedText = item.text.trim().toLocaleLowerCase();
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-
-  if (normalizedText === normalizedQuery) return 0;
-  if (normalizedText.startsWith(normalizedQuery)) return 1;
-  return 2;
 };
 
 const frecencyKeyOf = (item: SearchableMentionItem) =>

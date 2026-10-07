@@ -14,6 +14,7 @@ import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reinter
 import { Array, Effect, Layer, Option, TestClock } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { ReintersectApplier } from "#connect/applyReintersect";
+import { DiscordOriginApplier } from "#connect/discord/applyDiscord";
 import { SlackOriginApplier } from "#connect/slack/applySlack";
 import {
   CROSS_CIRCLE_SECRETS,
@@ -46,8 +47,14 @@ const SlackOriginStub = Layer.succeed(
   SlackOriginApplier.make({ apply: () => Effect.dieMessage("unexpected slack origin") }),
 );
 
+const DiscordOriginStub = Layer.succeed(
+  DiscordOriginApplier,
+  DiscordOriginApplier.make({ apply: () => Effect.dieMessage("unexpected discord origin") }),
+);
+
 const testLayer = ReintersectApplier.DefaultWithoutDependencies.pipe(
   Layer.provideMerge(SlackOriginStub),
+  Layer.provideMerge(DiscordOriginStub),
   Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
   Layer.provideMerge(BackgroundJobsTestLayer),
   Layer.provideMerge(S3TestLayer),

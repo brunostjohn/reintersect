@@ -63,7 +63,7 @@ const setup = Effect.gen(function* () {
       kind: "slack",
       role: "peer",
       status: "active",
-      slackChannelId: "C123",
+      chatChannelId: "C123",
       displayName: "#launch",
     },
   });
@@ -77,7 +77,7 @@ const resolve = resolveSlackActor({
     installation: {
       id: "actors-installation",
       botUserId: "UBOT",
-      slackTeamName: "Acme",
+      externalWorkspaceName: "Acme",
     },
     token: Redacted.make("xoxb-test"),
   },

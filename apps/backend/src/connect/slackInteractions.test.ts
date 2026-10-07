@@ -1,6 +1,7 @@
 import type { SlackBotUser } from "@reintersect/effect/services";
 import { RateLimiter } from "@effect/experimental";
 import { describe, expect, it, vi } from "@effect/vitest";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { m } from "@reintersect/copy/messages";
 import { PrismaConnectionError, PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
@@ -15,10 +16,10 @@ import {
 } from "./slackInteractions";
 import {
   connectSlackChannel,
-  EncryptionTestLayer,
   makeSlackFake,
   SLACK_GRANT,
   SLACK_NOTICE_TS,
+  SlackConnectTestLayer,
   SlackVerifierTestLayer,
   seedSlackInvite,
   signedSlackForm,
@@ -52,7 +53,7 @@ const slackUser = (id: string, roles: Partial<SlackBotUser> = {}) =>
 const withSlack = (slack: ReturnType<typeof makeSlackFake>) =>
   Layer.mergeAll(
     createServerTestLayer({ seed: true }),
-    EncryptionTestLayer,
+    SlackConnectTestLayer,
     slack.layer,
     SlackVerifierTestLayer,
     RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
@@ -114,6 +115,22 @@ const peerDisconnects = Effect.gen(function* () {
   const captures = yield* posthog.getCapturedEvents;
 
   return captures.filter(({ event }) => event === "circle_connection_disconnected");
+});
+
+const forgetJobs = Effect.gen(function* () {
+  const jobs = yield* BackgroundJobsTest;
+
+  return (yield* jobs.getScheduledJobs).filter(
+    ({ jobId }) => jobId === "connect-chat-forget-person",
+  );
+});
+
+const forgetMeUses = Effect.gen(function* () {
+  const posthog = yield* PosthogTest;
+
+  const captures = yield* posthog.getCapturedEvents;
+
+  return captures.filter(({ event }) => event === "connect_chat_forget_me_used");
 });
 
 describe("acceptSlackInteraction", () => {
@@ -181,7 +198,7 @@ describe("answerSlackInteraction", () => {
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),
       ).toMatchObject({ status: "disconnected", statusReason: "disconnected_by_peer" });
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({ where: { id: installationId } }),
+        yield* db.connectChatInstallation.findUniqueOrThrow({ where: { id: installationId } }),
       ).toMatchObject({ status: "revoked" });
       expect(responses(slack)).toStrictEqual([
         replaced(m.connect_slack_disconnect_done(names)),
@@ -304,7 +321,7 @@ describe("answerSlackInteraction", () => {
 
         transaction.mockRestore();
 
-        expect(responses(slack)).toStrictEqual([replaced(m.connect_slack_disconnect_failed())]);
+        expect(responses(slack)).toStrictEqual([replaced(m.connect_chat_disconnect_failed())]);
         expect(
           yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),
         ).toMatchObject({ status: "active" });
@@ -325,10 +342,79 @@ describe("answerSlackInteraction", () => {
         interaction({ actionId: "connect_disconnect_cancel", peerId: peer.id }),
       );
 
-      expect(responses(slack)).toStrictEqual([replaced(m.connect_slack_disconnect_cancelled())]);
+      expect(responses(slack)).toStrictEqual([replaced(m.connect_chat_disconnect_cancelled())]);
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),
       ).toMatchObject({ status: "active" });
+    }).pipe(Effect.provide(withSlack(slack)));
+  });
+
+  it.effect("queues forgetting the person who confirmed forget-me and records it once", () => {
+    const slack = makeSlackFake();
+
+    return Effect.gen(function* () {
+      const { peer, connectionId } = yield* connectGeneral;
+
+      yield* answerSlackInteraction(
+        interaction({ actionId: "connect_forget_confirm", peerId: peer.id, userId: "U0MEMBER" }),
+      );
+
+      expect(responses(slack)).toStrictEqual([replaced(m.connect_chat_forget_queued())]);
+      expect(yield* forgetJobs).toMatchObject([
+        {
+          jobId: "connect-chat-forget-person",
+          payload: { peerId: peer.id, externalUserId: "U0MEMBER" },
+          options: { attempts: 4 },
+        },
+      ]);
+
+      const [used, ...rest] = yield* forgetMeUses;
+
+      expect(rest).toStrictEqual([]);
+      expect(used?.properties).toMatchObject({
+        target_connection_id: connectionId,
+        provider: "slack",
+      });
+      expect(used?.distinctId).toMatch(/^connect-slack:[0-9a-f]{64}$/);
+      expect(JSON.stringify(used)).not.toContain("U0MEMBER");
+    }).pipe(Effect.provide(withSlack(slack)));
+  });
+
+  it.effect("cancels forget-me without queueing anything", () => {
+    const slack = makeSlackFake();
+
+    return Effect.gen(function* () {
+      const { peer } = yield* connectGeneral;
+
+      yield* answerSlackInteraction(
+        interaction({ actionId: "connect_forget_cancel", peerId: peer.id, userId: "U0MEMBER" }),
+      );
+
+      expect(responses(slack)).toStrictEqual([replaced(m.connect_chat_forget_cancelled())]);
+      expect(yield* forgetJobs).toStrictEqual([]);
+      expect(yield* forgetMeUses).toStrictEqual([]);
+    }).pipe(Effect.provide(withSlack(slack)));
+  });
+
+  it.effect("never queues forget-me for a disconnected channel", () => {
+    const slack = makeSlackFake();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { peer } = yield* connectGeneral;
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: peer.id },
+        data: { status: "disconnected", disconnectedAt: new Date(NOW_MS - 60_000) },
+      });
+      yield* answerSlackInteraction(
+        interaction({ actionId: "connect_forget_confirm", peerId: peer.id, userId: "U0MEMBER" }),
+      );
+
+      expect(responses(slack)).toMatchObject([{ message: { replaceOriginal: true } }]);
+      expect(JSON.stringify(responses(slack))).not.toContain(m.connect_chat_forget_queued());
+      expect(yield* forgetJobs).toStrictEqual([]);
     }).pipe(Effect.provide(withSlack(slack)));
   });
 
@@ -349,7 +435,7 @@ describe("answerSlackInteraction", () => {
       );
 
       expect(responses(slack)).toMatchObject([
-        { message: { text: m.connect_slack_not_connected(), replaceOriginal: true } },
+        { message: { text: m.connect_chat_not_connected(), replaceOriginal: true } },
       ]);
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),

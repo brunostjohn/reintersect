@@ -19,15 +19,18 @@
   import { Array } from "effect";
   import { onMount } from "svelte";
   import { MetaTags } from "svelte-meta-tags";
+  import { enhance } from "$app/forms";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { connectTitleMeta } from "$lib/connectMeta";
   import { connectCircleOgPath } from "$lib/connectOg";
-  import { connectStartUrl } from "$lib/connectViewer/links";
+  import ConnectViewerGate from "$lib/connectViewer/ConnectViewerGate.svelte";
+  import { queryGateOutcome } from "$lib/connectViewer/gate";
+  import { connectViewerStartAction, viewerReturnTo } from "$lib/connectViewer/links";
   import { viewerIndexMeta, viewerStateMeta } from "$lib/connectViewer/meta";
   import { forgetViewerOpenedFrom } from "$lib/connectViewer/openedFrom";
-  import { viewerPageFailure } from "$lib/connectViewer/status";
-  import { dashboardOrigin, shareOriginFor } from "$lib/serviceOrigins";
+  import { isViewerGated, viewerPageFailure } from "$lib/connectViewer/status";
+  import { shareOriginFor } from "$lib/serviceOrigins";
 
   const { data }: PageProps = $props();
 
@@ -36,7 +39,7 @@
   let restore = $state<ViewerAnchor | null>(null);
 
   const view = $derived({ connectionId: data.connectionId, key: data.key });
-  const endpoint = $derived({ ...view, backendUrl: data.backendUrl, fetch });
+  const endpoint = $derived({ ...view, apiUrl: data.apiUrl, fetch });
   const circleQuery = createQuery(() => ({ ...viewerCircleQuery(endpoint), retryOnMount: false }));
   const conversationsQuery = createInfiniteQuery(() => ({
     ...viewerConversationsQuery({ ...endpoint, around: null }),
@@ -49,10 +52,13 @@
   ];
 
   const failure = $derived(viewerPageFailure([circleQuery, conversationsQuery]));
+  const gateOutcome = $derived(
+    isViewerGated(failure) ? queryGateOutcome([circleQuery, conversationsQuery]) : null,
+  );
   const circleFailed = $derived(circleQuery.data === undefined && circleQuery.isError);
   const shareOrigin = $derived(shareOriginFor(page.url));
   const homeHref = $derived(connectViewPath(view));
-  const startHref = $derived(connectStartUrl({ ...view, dashboardOrigin: dashboardOrigin() }));
+  const start = $derived({ action: connectViewerStartAction(view), enhance });
   const meta = $derived.by(() => {
     if (failure === "invalid") {
       return viewerStateMeta({
@@ -75,37 +81,49 @@
   });
 
   $effect(() => {
+    if (gateOutcome !== null) return;
+
     void recordViewerOpen({
-      backendUrl: data.backendUrl,
+      apiUrl: data.apiUrl,
       fetch,
-      link: view,
       kind: "circle",
       openedFrom,
     }).then(forgetViewerOpenedFrom);
   });
 </script>
 
-<MetaTags {...meta} />
-
-{#if failure === "invalid"}
-  <ViewerInvalid />
-{:else if circleFailed}
-  <ViewerError line={m.connect_viewer_load_failed()} onRetry={() => void circleQuery.refetch()} />
+{#if gateOutcome}
+  <ConnectViewerGate
+    {view}
+    apiUrl={data.apiUrl}
+    outcome={gateOutcome}
+    returnTo={viewerReturnTo({ path: homeHref, openedFrom })}
+    pagePath={homeHref}
+    imagePath={connectCircleOgPath(view)}
+  />
 {:else}
-  <ViewerShell
-    backendUrl={data.backendUrl}
-    circle={circleQuery.data}
-    resources={resourceSources}
-    variant="circle"
-    {homeHref}
-    {startHref}
-    navigate={goto}
-  >
-    <ViewerIndex
-      conversations={conversationsQuery}
-      {restore}
-      {conversationHref}
-      onAnchor={(anchor) => writeViewerAnchor(view.connectionId, anchor)}
-    />
-  </ViewerShell>
+  <MetaTags {...meta} />
+
+  {#if failure === "invalid"}
+    <ViewerInvalid />
+  {:else if circleFailed}
+    <ViewerError line={m.connect_viewer_load_failed()} onRetry={() => void circleQuery.refetch()} />
+  {:else}
+    <ViewerShell
+      backendUrl={data.backendUrl}
+      circle={circleQuery.data}
+      resources={resourceSources}
+      variant="circle"
+      {homeHref}
+      {start}
+      navigate={goto}
+    >
+      <ViewerIndex
+        conversations={conversationsQuery}
+        {restore}
+        {conversationHref}
+        onAnchor={(anchor) => writeViewerAnchor(view.connectionId, anchor)}
+      />
+    </ViewerShell>
+  {/if}
 {/if}

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-export const ConnectPeerKindSchema = Schema.Literal("reintersect", "slack");
+export const ConnectPeerKindSchema = Schema.Literal("reintersect", "slack", "discord");
 
 export type ConnectPeerKind = Schema.Schema.Type<typeof ConnectPeerKindSchema>;
 

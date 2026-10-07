@@ -51,7 +51,12 @@ const convertedCopy = (remaining: number): ConversionOwnPeer => {
     ...own,
     connection: { peers: [peerState({ id: "host", role: "host" }), own] },
     transitionEndsAt: NOW + remaining,
-    convertedFromPeer: { displayName: "Rocicorp", slackChannelName: "launch-planning" },
+    convertedFromPeer: {
+      kind: "slack",
+      displayName: "Rocicorp",
+      chatChannelName: "launch-planning",
+      chatChannelKind: "text",
+    },
   };
 };
 

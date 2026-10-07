@@ -191,7 +191,8 @@ export type TitleViolation =
   | "quotes"
   | "emoji"
   | "colon"
-  | "contrast";
+  | "contrast"
+  | "echo";
 
 export interface TitleCorrection {
   readonly previousTitle: string;

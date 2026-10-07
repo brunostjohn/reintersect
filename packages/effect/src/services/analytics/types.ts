@@ -1,10 +1,13 @@
 import type { ConversationType, ModelProvider } from "@reintersect/database/browser";
+import type { ConnectChatChannelKind } from "@reintersect/database/generatedClient";
 import type { Effect } from "effect";
 import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { RasterImageMimeType } from "#imageVariants/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
 import type { CallLiveItemKind } from "#schema/callLive";
+import type { ConnectChatProvider } from "#schema/connect";
+import type { ConnectPeerKind } from "#schema/connectViewAuthor";
 import type { ReasoningEffort } from "#schema/modelDetails";
 import type { NotificationAnalyticsType } from "#schema/notification";
 import type { ReactionEmojiKind } from "#schema/reactionKey";
@@ -1518,6 +1521,11 @@ export interface BackendAnalyticsEventProperties {
     merges: number;
     circles_created_from_selection: number;
     brought_back: number;
+    private_channels: number;
+    private_channels_widened: number;
+    circles_widened: number;
+    private_threads: number;
+    private_threads_included: number;
   };
   import_circles_proposed: {
     import_id: string;
@@ -1685,40 +1693,56 @@ export interface BackendAnalyticsEventProperties {
   };
   circle_connection_peer_joined: {
     target_connection_id: string;
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
     via: "invite" | "conversion";
   };
-  connect_slack_installed: {
+  connect_chat_installed: {
     target_connection_id: string;
+    provider: ConnectChatProvider;
+    channel_kind: ConnectChatChannelKind;
     private_channel: boolean;
     resumed: boolean;
   };
   connect_conversation_mirrored: {
     target_connection_id: string;
     direction: "inbound" | "outbound";
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
   };
   connect_decision_card_posted: {
     target_connection_id: string;
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
   };
   connect_delivery_dead_lettered: {
     target_connection_id: string;
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
     reason: string;
   };
   circle_connection_disconnected: {
     target_connection_id: string;
     by: "host" | "peer";
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
     reason: string;
   };
   connect_link_rotated: {
     target_connection_id: string;
   };
-  connect_slack_command_used: {
+  connect_chat_command_used: {
     target_connection_id: string;
-    command: ConnectSlackCommandName;
+    provider: ConnectChatProvider;
+    command: ConnectChatCommandName;
+  };
+  connect_chat_forget_me_used: {
+    target_connection_id: string;
+    provider: ConnectChatProvider;
+  };
+  connect_view_gate_shown: {
+    target_connection_id: string;
+    provider: ConnectChatProvider;
+  };
+  connect_view_signed_in: {
+    target_connection_id: string;
+    provider: ConnectChatProvider;
+    result: "granted" | "not_member" | "failed";
   };
   connect_workspace_created_from_invite: {
     target_connection_id: string;
@@ -1729,33 +1753,41 @@ export interface BackendAnalyticsEventProperties {
   connect_view_opened: {
     target_connection_id: string;
     kind: "circle" | "conversation" | "call";
-    opened_from?: "slack_card";
+    opened_from?: "slack_card" | "discord_card";
+  };
+  connect_conversion_started: {
+    target_connection_id: string;
   };
   connect_call_mirrored: {
     target_connection_id: string;
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
     call_status: "scheduled" | "live" | "ended" | "cancelled";
   };
   connect_call_summary_mirrored: {
     target_connection_id: string;
-    peer_kind: ConnectAnalyticsPeerKind;
+    peer_kind: ConnectPeerKind;
   };
   connect_join_path_chosen: {
     target_connection_id: string;
-    path: "slack";
+    path: ConnectChatProvider;
   };
   connect_conversion_path_chosen: {
     target_connection_id: string;
-    choice: "reintersect" | "slack";
+    provider: ConnectChatProvider;
+    choice: "reintersect" | "stay";
     by: "admin" | "deadline";
   };
 }
 
-export type ConnectAnalyticsPeerKind = "reintersect" | "slack";
-
 export type ConnectInternalDefaultOutcome = "kept" | "switched_off";
 
-export type ConnectSlackCommandName = "help" | "status" | "link" | "disconnect" | "unknown";
+export type ConnectChatCommandName =
+  | "help"
+  | "status"
+  | "link"
+  | "disconnect"
+  | "forget_me"
+  | "unknown";
 
 export type ConnectAnalyticsBackfill = "none" | "days30" | "all";
 

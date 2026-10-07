@@ -2,6 +2,7 @@ import type { SnapshotChannel } from "@reintersect/chat-import";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { PRIVATE_THREAD_KIND } from "@reintersect/zero/chatImport/privacy";
 import { Array, Effect, HashMap, Option, Order, pipe } from "effect";
 
 const CHANNEL_UPSERT_CHUNK = 2000;
@@ -24,7 +25,7 @@ const channelUpsertSql = ({ importId, channels }: UpsertSnapshotChannelsOptions)
   INSERT INTO "ChatImportChannel" AS c (
     "id", "importId", "sourceChannelId", "name", "topic", "purpose", "memberCount",
     "memberSourceIds", "membersUnknown", "isArchived", "isPrivate", "isGeneral", "sourceCreatedAt",
-    "kind", "categoryName", "sourceParentId", "createdAt", "updatedAt"
+    "kind", "categoryName", "sourceParentId", "decision", "skipReason", "createdAt", "updatedAt"
   )
   SELECT v.id, ${importId}::text, v.source_channel_id, v.name, v.topic, v.purpose, v.member_count,
     ARRAY(
@@ -35,6 +36,8 @@ const channelUpsertSql = ({ importId, channels }: UpsertSnapshotChannelsOptions)
     ),
     v.members_unknown, v.is_archived, v.is_private, v.is_general, v.source_created_at::timestamp(3),
     v.kind::"ChatImportChannelKind", v.category_name, v.source_parent_id,
+    CASE WHEN v.kind = ${PRIVATE_THREAD_KIND} THEN 'skip' ELSE 'keep' END::"ChatImportChannelDecision",
+    CASE WHEN v.kind = ${PRIVATE_THREAD_KIND} THEN 'private' END::"ChatImportChannelSkipReason",
     (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
   FROM unnest(
     ${Array.map(channels, () => createId())}::text[],
@@ -107,7 +110,9 @@ export const refreshSnapshotCounts = Effect.fn("chatImport.refreshSnapshotCounts
 ) {
   const db = yield* PrismaService;
 
-  const channelCount = yield* db.chatImportChannel.count({ where: { importId } });
+  const channelCount = yield* db.chatImportChannel.count({
+    where: { importId, kind: { not: PRIVATE_THREAD_KIND } },
+  });
   const personCount = yield* db.chatImportPerson.count({
     where: { importId, isBot: false, isDeleted: false, isPlaceholder: false },
   });

@@ -32,15 +32,21 @@ interface StoryPeerOptions {
   readonly displayName: string;
   readonly status?: ConnectPeerStatus;
   readonly lastActivityDaysAgo?: number;
+  readonly chatChannelName?: string | null;
+  readonly chatChannelKind?: ConnectSettingsPeer["chatChannelKind"];
 }
 
 const storyPeer = ({
   status = "active",
   lastActivityDaysAgo = 0,
+  chatChannelName = null,
+  chatChannelKind = null,
   ...identity
 }: StoryPeerOptions): ConnectSettingsPeer => ({
   ...identity,
   status,
+  chatChannelName,
+  chatChannelKind,
   connectionId: CONNECTION_ID,
   avatarUrl: null,
   organizationId: null,
@@ -61,6 +67,41 @@ export const STORY_SLACK_PEER = storyPeer({
   kind: "slack",
   role: "peer",
   displayName: "Rocicorp",
+  chatChannelName: "rocicorp-vendor",
+  chatChannelKind: "text",
+});
+
+const discordPeer = (options: Partial<StoryPeerOptions>) =>
+  storyPeer({
+    id: "peer-story-discord",
+    kind: "discord",
+    role: "peer",
+    displayName: "Hooli",
+    chatChannelName: "partners",
+    chatChannelKind: "text",
+    ...options,
+  });
+
+export const STORY_DISCORD_PEER = discordPeer({});
+
+export const STORY_DISCORD_FORUM_PEER = discordPeer({
+  id: "peer-story-discord-forum",
+  chatChannelName: "partner-requests",
+  chatChannelKind: "forum",
+});
+
+export const STORY_DISCORD_PAUSED_PEER = discordPeer({ status: "paused", lastActivityDaysAgo: 2 });
+
+export const STORY_DISCORD_REVOKED_PEER = discordPeer({
+  status: "revoked",
+  lastActivityDaysAgo: 31,
+});
+
+export const STORY_DISCORD_LONG_NAME_PEER = discordPeer({
+  id: "peer-story-discord-long",
+  displayName: "Hooli Developer Relations, Community and Partnerships Server",
+  chatChannelName: "partner-integrations-and-launch-coordination-requests",
+  chatChannelKind: "forum",
 });
 
 export const STORY_REINTERSECT_PEER = storyPeer({
@@ -92,6 +133,23 @@ export const STORY_HOST_POPULATED = ownPeer(HOST, [
   STORY_REINTERSECT_PEER,
   STORY_DISCONNECTED_PEER,
 ]);
+
+export const STORY_HOST_DISCORD = ownPeer(HOST, [HOST, STORY_DISCORD_PEER, STORY_REINTERSECT_PEER]);
+
+export const STORY_HOST_DISCORD_PAUSED = ownPeer(HOST, [HOST, STORY_DISCORD_PAUSED_PEER]);
+
+const LAPSED_HOST: ConnectSettingsPeer = { ...HOST, status: "paused" };
+
+export const STORY_HOST_DISCORD_LAPSED = ownPeer(LAPSED_HOST, [
+  LAPSED_HOST,
+  STORY_DISCORD_PAUSED_PEER,
+]);
+
+export const STORY_HOST_DISCORD_REVOKED = ownPeer(HOST, [HOST, STORY_DISCORD_REVOKED_PEER]);
+
+export const STORY_HOST_DISCORD_FORUM = ownPeer(HOST, [HOST, STORY_DISCORD_FORUM_PEER]);
+
+export const STORY_HOST_DISCORD_LONG_NAME = ownPeer(HOST, [HOST, STORY_DISCORD_LONG_NAME_PEER]);
 
 export const STORY_HOST_REINTERSECT_ONLY = ownPeer(HOST, [
   HOST,

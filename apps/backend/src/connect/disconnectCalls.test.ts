@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID, SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import { DiscordEmulatorTestLayer } from "@reintersect/effect/test/discordEmulator";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
@@ -19,6 +20,7 @@ const TestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
   EncryptionTestLayer,
   makeSlackFake().layer,
+  DiscordEmulatorTestLayer,
 );
 
 const SCHEDULED_AT = new Date("2026-10-01T09:00:00.000Z");

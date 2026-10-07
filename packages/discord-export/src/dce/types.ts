@@ -76,6 +76,7 @@ export interface DceArchiveThread extends DceThread {
   readonly entryNames: ReadonlyArray<string>;
   readonly messageCount: number;
   readonly newestMessageMs: number | null;
+  readonly humanAuthorIds: ReadonlyArray<string>;
 }
 
 export interface DceArchiveChannel {

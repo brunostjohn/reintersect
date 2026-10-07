@@ -765,7 +765,7 @@ Important domains:
 - `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
 - `circleAgent.prisma`: Reintersect's turns in circle conversations and their action ledger.
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
-- `connect.prisma`: Connect links between circles and Slack channels, their delivery outbox, replicas, and Slack installations.
+- `connect.prisma`: Connect links between circles and Slack or Discord channels, their delivery outbox, replicas, chat installations, channel rosters and viewer sessions.
 - `chatImport.prisma`: the Slack and Discord chat import, its archive, and its staged DMs (see [Chat import models](#chat-import-models)).
 
 ## Chat import models
@@ -1126,19 +1126,39 @@ the PGlite, dev, and e2e databases that are built from the schema; Prisma writes
 ## Connect models
 
 `prisma/connect.prisma` holds Connect. `TeamConnection` is one link between circles; each side is a
-`TeamConnectionPeer` (`kind` `reintersect` or `slack`, `role` `host` or `peer`), and a circle joins
+`TeamConnectionPeer` (`kind` `reintersect`, `slack` or `discord`, `role` `host` or `peer`), and a circle joins
 at most one connection (`teamId` is unique). The nonce the join link is derived from lives only
 in `TeamConnectionSecret` (`linkNonce`, `rotatedAt`). `ConnectInvite` rows are single-use join
 tokens (the id is the token). `ConnectDelivery` is the trigger-populated outbox (`BigInt`
 autoincrement id, no `updatedAt`), one row per event per target peer. `ConnectObject` identifies an origin post, reply,
 decision, call, call summary or reaction once per connection (`ConnectObjectKind` `post`,
 `reply`, `decision`, `call`, `callSummary`, `reaction`), and `ConnectReplica` maps it to the
-mirrored row on each peer (`postId`, `commentId`, `callMirrorId`, or `slackTs`), with
-`burstState` (`/// [ConnectBurstState]`) typed from `src/connect.ts`. Reactions cross as ordinary
-reaction rows with deterministic ids and have no replica. `SlackInstallation` records a
-Slack workspace that installed the app for a host workspace; its bot token lives only in
-`SlackInstallationSecret.tokenEnvelope`. `ConnectSlackEvent` dedupes Slack event retries. The
-drain lease is a per-peer lease row in `ConnectLaneLease` (`owner`, `leaseUntil`; not synced).
+mirrored row on each peer (`postId`, `commentId`, `callMirrorId`, or on a chat peer `chatMessageId`
+with `chatAnchorId` and `chatThreadId`), with `burstState` (`/// [ConnectBurstState]`) typed from
+`src/connect.ts` (`ConnectBurstStatePayload`: `anchorId`, `memberIds`, `openUntil`, `title`,
+`acknowledged`, the optional `titled`). Reactions cross as ordinary reaction rows with
+deterministic ids and have no replica. `ConnectChatInstallation` records a Slack workspace or
+Discord server that installed the Connect app for a host workspace (`provider` of the
+`ConnectChatProvider` enum, `externalWorkspaceId`, `externalWorkspaceName`,
+`externalWorkspaceDomain`, `externalWorkspaceIconUrl`, `installedByExternalUserId`, a nullable
+`botId`, unique on `(organizationId, provider, externalWorkspaceId)`); a Slack bot token lives only
+in `ConnectChatInstallationSecret.tokenEnvelope`, while Discord uses one app-wide token from the
+environment. `ConnectChatEvent` (with `provider`) dedupes Slack and Discord events. The drain lease
+is a per-peer lease row in `ConnectLaneLease` (`owner`, `leaseUntil`; not synced).
+
+A chat peer (`kind` `slack` or `discord`) carries `chatInstallationId`, `chatChannelId`,
+`chatChannelName`, `chatChannelKind` (`ConnectChatChannelKind`: `text`, `announcement`, `forum`,
+`media`), `chatNoticeMessageId`, `chatDefaultTagId` and `chatCursorMessageId`, and the roster
+columns `rosterCount`, `rosterSyncedAt` and `rosterFrozenAt`. Three tables hang off it:
+`ConnectChatPeerSecret` (a Discord peer's `webhookId` and sealed `webhookTokenEnvelope`),
+`ConnectChannelMember` (the channel roster: `externalUserId` unique per peer, `displayName`,
+`avatarUrl`, `isBot`, `state` of `ConnectChannelMemberState` `present`, `left` or `forgotten`,
+`joinedAt`, `leftAt`, `syncedAt` and an optional `actorId`, `SetNull`; indexed on
+`(peerId, state, displayName)` and `actorId`), and `ConnectViewerSession` (a read-only link sign-in:
+`tokenHash` unique, `connectionId`, `peerId`, `provider`, `externalUserId`, `displayName`,
+`avatarUrl`, `linkNonceHash`, `checkedAt`, `expiresAt`, `revokedAt`; indexed on `connectionId`,
+`(peerId, externalUserId)` and `expiresAt`). `Organization.connectChatInstallations` and
+`Actor.rosterMembers` are the back relations.
 
 `Actor` gains the `external` kind for people on the other side of a connection: `sourcePeerId` plus
 `externalUserId` is unique, and `claimedByMemberId` links an external actor a member has claimed.
@@ -1163,18 +1183,24 @@ and indexed, for call events written for an external actor or replayed onto a mi
 `workspaceName`, `avatarUrl`, `present`, `joined`, `invited`, `rsvp` and `handle`. See
 [Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles).
 
-`TeamConnectionPeer` keeps an ordinary `(slackInstallationId, slackChannelId)` index; the unique
-rule lives in the registry's partial index `TeamConnectionPeer_live_slack_channel_key`, which
+`TeamConnectionPeer` keeps an ordinary `(chatInstallationId, chatChannelId)` index; the unique
+rule lives in the registry's partial index `TeamConnectionPeer_live_chat_channel_key`, which
 covers only live (`invited`, `active`, `paused`) peers with a channel, so a revoked or disconnected
-peer frees its Slack channel. `ConnectSlackEvent` carries the receiving `installationId` and a
-nullable `payload` (`/// [SlackEventPayload]`), kept only for events in a connected channel.
+peer frees its channel. `ConnectChatEvent` carries the receiving `installationId` and a
+nullable `payload` (`/// [ConnectChatEventPayload]`), kept only for events in a connected channel:
+`ConnectChatEventPayload` in `src/connect.ts` is the union of `ConnectSlackEventPayload`
+(`type: "event_callback"`) and `ConnectDiscordEventPayload` (`type: "discord_dispatch"`, `t`,
+`guild_id`, `d`), registered in `browser.ts` and exported with both members.
 
-`TeamConnectionSecret`, `ConnectInvite`, `ConnectDelivery`, `ConnectObject`, `SlackInstallation`,
-`SlackInstallationSecret`, `ConnectSlackEvent`, and `ConnectLaneLease` are in `excludeTables`;
-`TeamConnection`, `TeamConnectionPeer`, `ConnectReplica` and `ConnectCallMirror` sync through
-Zero. The production snapshot exports the connections a workspace's circles belong to with active
-links paused, foreign team and workspace ids nulled, and `TeamConnectionSecret`, the Slack
-installation tables and `ConnectLaneLease` excluded. It exports the call mirrors in the
+`TeamConnectionSecret`, `ConnectInvite`, `ConnectDelivery`, `ConnectObject`,
+`ConnectChatInstallation`, `ConnectChatInstallationSecret`, `ConnectChatEvent`,
+`ConnectChatPeerSecret`, `ConnectViewerSession` and `ConnectLaneLease` are in `excludeTables`
+(`packages/zero/src/schema.test.ts` asserts the chat tables stay out), so webhook tokens and session
+hashes never reach a browser; `TeamConnection`, `TeamConnectionPeer`, `ConnectReplica`,
+`ConnectCallMirror` and `ConnectChannelMember` sync through Zero. The production snapshot exports the connections a workspace's circles belong to with active
+links paused, foreign team and workspace ids nulled (`chatInstallationId` too), and
+`TeamConnectionSecret`, the chat installation tables, `ConnectChatEvent`, `ConnectChatPeerSecret`,
+`ConnectViewerSession`, `ConnectChannelMember` and `ConnectLaneLease` excluded. It exports the call mirrors in the
 workspace's circles, and a replica keeps its `callMirrorId` only when that mirror is exported.
 
 The capture functions and triggers that fill `ConnectDelivery`, the live Slack channel index and
@@ -1192,6 +1218,7 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261028120000_connect_reaction_capture` | The reaction registry markers: `connect_capture_post_reaction` and `connect_capture_reply_reaction` with their four AFTER INSERT/DELETE triggers on the two reaction tables |
 | `20261029120000_connect_resolution_capture` | The resolution registry markers: `connect_capture_post_resolution` and its `AFTER UPDATE OF "currentDecisionId"` trigger on `TeamMessageBoardPost` |
 | `20261101120000_slack_import_partners` | The Slack import's Partners step: `SlackImportWizardStep.partners` (between `circles` and `people`), `SlackImportChannel.connectInvitePostedAt`, and `SlackImportSharedTeam` (`importId`, `slackTeamId`, nullable `name` and `iconUrl`; keyed by both ids, cascading with the import, synced through Zero as `sharedTeams`); `20261105120000_chat_import_discord` later renames them to `ChatImport*` and `sourceWorkspaceId` |
+| `20261108120000_connect_chat_peers` | The chat peer: `ConnectPeerKind.discord`; the `ConnectChatProvider`, `ConnectChatChannelKind` and `ConnectChannelMemberState` enums; `SlackInstallation`, `SlackInstallationSecret` and `ConnectSlackEvent` renamed to `ConnectChatInstallation` (with `provider` and the `externalWorkspace*` columns), `ConnectChatInstallationSecret` and `ConnectChatEvent` (with `provider`), backfilled to `slack`; the peer's `slack*` columns renamed to `chatInstallationId`, `chatChannelId`, `chatChannelName` and `chatNoticeMessageId` and the new chat and roster columns added, with `chatChannelKind = 'text'` for Slack peers; `ConnectReplica.slackTs` and `slackAnchorTs` renamed to `chatMessageId` and `chatAnchorId` plus `chatThreadId`; the `burstState` keys and the `stayed_in_slack` status reason rewritten; the `ConnectChatPeerSecret`, `ConnectChannelMember` and `ConnectViewerSession` tables; `TeamConnectionPeer_live_chat_channel_key`; and `connect_capture_call` and `connect_capture_post_resolution` replaced to enqueue `discord` targets too. The new enum value is used only inside those function bodies, because Postgres refuses it elsewhere in the transaction that adds it |
 
 ## Web pages and reference models
 
@@ -1269,10 +1296,10 @@ Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `par
 own module and appends it to the static `DB_OBJECT_GROUPS` array in `src/dbObjects/index.ts`. The
 groups are `actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `connect_capture` (the
 Connect capture functions and triggers for posts, replies, calls and call participants,
-`TeamConnectionPeer_live_slack_channel_key` and `ConnectDelivery_pending_coalesce_idx`),
+`TeamConnectionPeer_live_chat_channel_key` and `ConnectDelivery_pending_coalesce_idx`),
 `connect_reactions` (`connectReactions.ts`: the reaction capture functions and their insert and
 delete triggers on both reaction tables) and `connect_resolution` (`connectResolution.ts`: the
-trigger that queues a host conversation's resolved state for its Slack peers when
+trigger that queues a host conversation's resolved state for its Slack and Discord peers when
 `currentDecisionId` changes).
 
 The four kinds render as idempotent DDL so the same text is safe in migrations, dev stacks, and

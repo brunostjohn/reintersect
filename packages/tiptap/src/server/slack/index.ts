@@ -26,6 +26,7 @@ export type {
   SlackTableBlock,
   SlackTextElement,
   SlackTextStyle,
+  SlackUserElement,
   TiptapToSlackOptions,
 } from "./types.ts";
 export { SLACK_GLYPH_NAMES, slackGlyphUrl } from "./glyphs.ts";

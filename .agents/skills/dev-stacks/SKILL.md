@@ -100,6 +100,40 @@ its own Vite proxy at `/__api` (server loads use `http://127.0.0.1:$STACK_BACKEN
 reconciled by the next `start`: the checkout drift or the missing share listener replaces only the
 watcher, and the alias is registered on the same call. No `restart`, reset, or reseed is needed.
 
+## Discord Connect in a stack
+
+The stack's worker opens the Discord Gateway for the "Reintersect Connect (Dev)" app whenever
+Infisical `dev` provides `DISCORD_CONNECT_BOT_TOKEN`; without it the worker logs "Discord gateway
+off" and Discord peers get no inbound events. One worker process per Redis holds the
+`connect-discord-gateway` lease and the connection.
+
+- **Identify budget.** Discord allows 1,000 IDENTIFYs a day per bot token and resets the token
+  when that runs out, which breaks every stack and the Dev app at once. The holder keeps its
+  session in the stack's Redis (`reintersect::connect-discord::session`, saved every 5 seconds and
+  on shutdown), so a `bun --watch` restart or a `pnpm stack restart` RESUMEs instead of
+  identifying again. Each fresh IDENTIFY increments
+  `reintersect::connect-discord::identifies::<UTC date>` and logs a warning from 800 on, counting
+  Discord's own session start limit too, so identifies from other worktrees show up. Nothing stops
+  the worker at the limit. Avoid loops that clear Redis or kill the worker faster than a session
+  can be saved, and keep only the stacks that need Discord running: every stack's worker connects
+  with the same Dev token.
+- **Interactions need a tunnel.** Slash commands and buttons arrive over HTTP at
+  `{backend}/connect/discord/interactions`, and Discord cannot reach a Portless alias. Run
+  `pnpm stack tunnel api --provider ngrok`, then set the Dev app's Interactions Endpoint URL in the
+  Discord Developer Portal to `<ngrok origin>/connect/discord/interactions`. Discord verifies the
+  URL with a signed PING when it is saved, and also sends deliberately bad signatures that must
+  answer 401, so the backend must be running with `DISCORD_CONNECT_PUBLIC_KEY` before saving. A new
+  ngrok URL means updating the field again; only one URL is live per app, so the last worktree to
+  save it receives every interaction.
+- **OAuth redirects stay local.** The install and viewer sign-in redirects
+  (`{backend}/connect/discord/oauth/callback` and `{backend}/connect/view/auth/discord/callback`)
+  are browser redirects, so they use the worktree's Portless API alias; a new worktree needs its
+  alias added to the Dev app's redirect list.
+- **Registering commands.** The global `/reintersect` command is registered per app, not per
+  stack, and only needs rerunning when its definition changes:
+  `infisical run --env=<env> -- pnpm --filter @reintersect/backend discord:connect:register-commands`,
+  with `<env>` `dev`, `staging` or `prod`.
+
 ## Service-backed commands
 
 Run seeds, load generators, diagnostics, and service clients through `stack exec` so the leased

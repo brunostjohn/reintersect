@@ -10,6 +10,8 @@ const discordChannel = (
   overrides: Partial<CircleDraftChannel> = {},
 ): CircleDraftChannel => ({
   id,
+  sourceChannelId: id,
+  sourceParentId: null,
   kind: "text",
   name: id,
   categoryName: null,
@@ -46,6 +48,7 @@ export const DISCORD_STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: true,
     proposedReason: null,
     teamId: "cdteamgeneral000000000001",
+    createVisibility: null,
   },
   {
     id: "cdgroupengineering0000001",
@@ -54,6 +57,7 @@ export const DISCORD_STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "The Engineering category and the bug forum share most of their posters.",
     teamId: null,
+    createVisibility: null,
   },
   {
     id: "cdgroupdesign000000000001",
@@ -62,6 +66,7 @@ export const DISCORD_STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "Critique, screenshots and feedback threads come from the same few people.",
     teamId: null,
+    createVisibility: null,
   },
   {
     id: "cdgroupcommunity000000001",
@@ -70,6 +75,7 @@ export const DISCORD_STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "Help posts and introductions are where new members start.",
     teamId: null,
+    createVisibility: null,
   },
 ];
 
@@ -219,4 +225,79 @@ export const DISCORD_STORY_SOURCE: CirclesDraftSource = {
   groups: DISCORD_STORY_GROUPS,
   channels: DISCORD_STORY_CHANNELS,
   windowDays: DISCORD_STORY_WINDOW_DAYS,
+};
+
+const thread = (id: string, overrides: Partial<CircleDraftChannel>) =>
+  discordChannel(id, {
+    kind: "privateThread",
+    isPrivate: true,
+    skipReason: "private",
+    decision: "skip",
+    ...overrides,
+  });
+
+export const DISCORD_STORY_THREADS: readonly CircleDraftChannel[] = [
+  thread("cdthhiringplan00000000001", {
+    name: "Q4 hiring plan",
+    sourceParentId: "cdchleads0000000000000001",
+    memberSourceIds: members(3),
+    newestMessageAt: LAST_WEEK,
+  }),
+  thread("cdthoffsite00000000000001", {
+    name: "Offsite budget",
+    sourceParentId: "cdchgeneral00000000000001",
+    memberSourceIds: members(5, 8),
+  }),
+  thread("cdthrenewal00000000000001", {
+    name: "Payments provider contract renewal, pricing changes and what we tell the board in November",
+    sourceParentId: "cdchengineering0000000001",
+    memberSourceIds: members(2, 14),
+    newestMessageAt: LAST_WEEK,
+  }),
+  thread("cdthunknown00000000000001", {
+    name: "Moderator notes",
+    sourceParentId: "cdchmodlog000000000000001",
+    memberSourceIds: [],
+    membersUnknown: true,
+  }),
+];
+
+export const DISCORD_THREADS_SOURCE: CirclesDraftSource = {
+  ...DISCORD_STORY_SOURCE,
+  channels: [...DISCORD_STORY_CHANNELS, ...DISCORD_STORY_THREADS],
+};
+
+export const DISCORD_EXPORT_SOURCE: CirclesDraftSource = {
+  ...DISCORD_STORY_SOURCE,
+  channels: DISCORD_STORY_CHANNELS.map((channel) => ({ ...channel, isPrivate: true })),
+};
+
+const MANY_PRIVATE_NAMES = [
+  "leadership",
+  "board-prep",
+  "comp-and-levels-review-for-the-engineering-and-design-teams",
+  "hiring-loop",
+  "legal-hold",
+  "security-incidents",
+  "fundraising",
+  "investor-updates",
+  "people-ops",
+  "acquisition-talks-with-the-company-we-do-not-name-yet",
+  "perf-reviews",
+  "exec-offsite",
+];
+
+export const DISCORD_MANY_PRIVATE_SOURCE: CirclesDraftSource = {
+  ...DISCORD_STORY_SOURCE,
+  channels: [
+    ...DISCORD_STORY_CHANNELS,
+    ...MANY_PRIVATE_NAMES.map((name, index) =>
+      discordChannel(`cdchprivate${String(index).padStart(14, "0")}`, {
+        name,
+        memberSourceIds: members(3 + (index % 4), index),
+        groupId: engineering,
+        isPrivate: true,
+      }),
+    ),
+  ],
 };

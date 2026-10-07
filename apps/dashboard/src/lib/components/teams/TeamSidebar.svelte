@@ -7,6 +7,7 @@
   import { Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import ChatArchiveHeaderEntry from "$lib/components/chatArchive/ChatArchiveHeaderEntry.svelte";
+  import ChatRosterSidebar from "$lib/components/connect/roster/ChatRosterSidebar.svelte";
   import { IdentityName } from "$lib/components/identity";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import CircleBookmarks from "$lib/components/teams/bookmarks/CircleBookmarks.svelte";
@@ -117,4 +118,6 @@
       {/if}
     {/if}
   </ul>
+
+  <ChatRosterSidebar {teamId} {slug} />
 </aside>

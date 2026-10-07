@@ -66,7 +66,7 @@ const connectCircle = Effect.fn("test.connectCircle")(function* (
             role: "peer",
             status: peerStatus,
             displayName: "Rocicorp",
-            slackChannelId: `C${createId()}`,
+            chatChannelId: `C${createId()}`,
           },
         ],
       },

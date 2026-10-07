@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createConnectBot } from "./bot";
+import { authorizeSlackOidc, FAKE_SLACK_OIDC_AUTHORIZE_PATH, slackOidcMethod } from "./oidc";
 import { fakeOpenRouterReply, OPENROUTER_PATH_PREFIX } from "./openRouter";
 import { searchFakeSlackMessages } from "./search";
 import {
@@ -249,6 +250,19 @@ const serveConnectInspection = ({
   return true;
 };
 
+const serveAuthorize = ({ url, request, response, connectBot }: ConnectInspectionOptions) => {
+  if (url.pathname === "/oauth/v2/authorize") {
+    authorizeRedirect({ url, response, code: connectBot.authorizeCode(url) ?? "fake-code" });
+    return true;
+  }
+  if (url.pathname === FAKE_SLACK_OIDC_AUTHORIZE_PATH) {
+    authorizeSlackOidc({ request, response, url });
+    return true;
+  }
+
+  return false;
+};
+
 const bearerToken = (authorization: string | undefined) =>
   authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
 
@@ -261,10 +275,7 @@ export const startFakeSlack = (port: number) => {
     const baseUrl = `http://${request.headers.host ?? `127.0.0.1:${port}`}`;
     const url = new URL(request.url ?? "/", baseUrl);
 
-    if (url.pathname === "/oauth/v2/authorize") {
-      authorizeRedirect({ url, response, code: connectBot.authorizeCode(url) ?? "fake-code" });
-      return;
-    }
+    if (serveAuthorize({ url, request, response, connectBot })) return;
     if (serveConnectInspection({ url, request, response, connectBot })) return;
     if (url.pathname === "/__e2e/posts") {
       json(response, 200, posts);
@@ -299,7 +310,8 @@ export const startFakeSlack = (port: number) => {
         json(
           response,
           200,
-          connectBot.respond({ method, params, token }) ??
+          slackOidcMethod({ method, params, token }) ??
+            connectBot.respond({ method, params, token }) ??
             methodResponse({ method, params, posts, messages, baseUrl }),
         );
       })

@@ -1,8 +1,9 @@
-import type { ConnectConversionChoice } from "@reintersect/effect/schema";
-import type { ConversionOwnPeer, ConversionPhase } from "./types";
+import type { ConnectChatProvider, ConnectConversionChoice } from "@reintersect/effect/schema";
+import type { ChatChannel, ConversionCopy, ConversionOwnPeer, ConversionPhase } from "./types";
 import { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
 import { m } from "@reintersect/copy/messages";
-import { Array, Duration, Match, Option } from "effect";
+import { isConnectChatProvider } from "@reintersect/effect/schema";
+import { Array, Duration, Match, Option, String } from "effect";
 
 interface ConversionClock {
   readonly endsAt: number;
@@ -34,27 +35,67 @@ const DEADLINE_HOUR: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
-export const CONVERSION_CHOICES: ReadonlyArray<ConnectConversionChoice> = ["reintersect", "slack"];
+export const CONVERSION_CHOICES: ReadonlyArray<ConnectConversionChoice> = ["reintersect", "stay"];
 
-export const CONVERSION_CHOICE_LABELS: Record<ConnectConversionChoice, () => string> = {
-  reintersect: m.connect_conversion_transition_switch,
-  slack: m.connect_conversion_transition_stay,
+export const CONVERSION_COPY: Record<ConnectChatProvider, ConversionCopy> = {
+  slack: {
+    title: m.connect_conversion_transition_title,
+    fallback: m.connect_conversion_transition_default,
+    stay: m.connect_conversion_transition_stay,
+    description: m.connect_conversion_choice_description,
+    switchBody: m.connect_conversion_choice_switch_body,
+    stayBody: m.connect_conversion_choice_stay_body,
+    defaultNote: m.connect_conversion_choice_default_note,
+    switched: m.connect_conversion_chosen_reintersect,
+    stayed: m.connect_conversion_chosen_slack,
+  },
+  discord: {
+    title: m.connect_conversion_transition_title_discord,
+    fallback: m.connect_conversion_transition_default_discord,
+    stay: m.connect_conversion_transition_stay_discord,
+    description: m.connect_conversion_choice_description_discord,
+    switchBody: m.connect_conversion_choice_switch_body_discord,
+    stayBody: m.connect_conversion_choice_stay_body_discord,
+    defaultNote: m.connect_conversion_choice_default_note_discord,
+    switched: m.connect_conversion_chosen_reintersect_discord,
+    stayed: m.connect_conversion_chosen_discord,
+  },
 };
+
+export const conversionChoiceLabel = (
+  choice: ConnectConversionChoice,
+  provider: ConnectChatProvider,
+) =>
+  choice === "reintersect"
+    ? m.connect_conversion_transition_switch()
+    : CONVERSION_COPY[provider].stay();
+
+const conversionChannel = ({ name, kind }: ChatChannel) =>
+  Match.value(kind ?? "text").pipe(
+    Match.whenOr("text", "announcement", () => m.connect_conversion_transition_channel({ name })),
+    Match.when("forum", () => m.connect_conversion_transition_channel_forum({ name })),
+    Match.when("media", () => m.connect_conversion_transition_channel_media({ name })),
+    Match.exhaustive,
+  );
 
 export const pendingConversion = (own: ConversionOwnPeer) =>
   Option.all({
     endsAt: Option.fromNullable(own.transitionEndsAt),
     source: Option.fromNullable(own.convertedFromPeer),
+    provider: Option.fromNullable(own.convertedFromPeer?.kind).pipe(
+      Option.filter(isConnectChatProvider),
+    ),
   }).pipe(
     Option.filter(() => connectIdentity(own).live),
-    Option.map(({ endsAt, source }) => ({
+    Option.map(({ endsAt, source, provider }) => ({
       peerId: own.id,
       endsAt,
-      channel: Option.fromNullable(source.slackChannelName).pipe(
-        Option.filter((name) => name.length > 0),
+      provider,
+      channel: Option.fromNullable(source.chatChannelName).pipe(
+        Option.filter(String.isNonEmpty),
         Option.match({
           onNone: () => source.displayName,
-          onSome: (name) => m.connect_conversion_transition_channel({ name }),
+          onSome: (name) => conversionChannel({ name, kind: source.chatChannelKind }),
         }),
       ),
     })),

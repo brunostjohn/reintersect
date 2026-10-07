@@ -1,4 +1,5 @@
 import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
+import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
 import type {
   ConnectViewAuthorSchema,
   ConnectViewCallRecapSchema,
@@ -7,6 +8,7 @@ import type {
   ConnectViewConversationSchema,
   ConnectViewConversationSummarySchema,
   ConnectViewDecisionSchema,
+  ConnectViewGateSchema,
   ConnectViewOpenedSchema,
   ConnectViewReactionSchema,
   ConnectViewReplyPageSchema,
@@ -14,6 +16,7 @@ import type {
 } from "@reintersect/effect/schema/connectView";
 import type { CreateInfiniteQueryResult, InfiniteData } from "@tanstack/svelte-query";
 import type { Schema } from "effect";
+import type { Action } from "svelte/action";
 
 export type ViewAuthor = Schema.Schema.Encoded<typeof ConnectViewAuthorSchema>;
 
@@ -55,7 +58,7 @@ export type ViewDecisionResource = ViewResources["decisions"][string];
 
 export type ViewTextReactionGroup = ViewResources["textReactions"][string][number];
 
-export type ViewSlackContext = ViewResources["slack"][string];
+export type ViewChatContext = NonNullable<ViewResources["chat"]>[string];
 
 export type ViewReference = ViewResources["references"][string];
 
@@ -104,11 +107,30 @@ export interface ViewerLink {
 }
 
 export interface ViewerEndpoint {
-  readonly backendUrl: string;
+  readonly apiUrl: string;
   readonly fetch: typeof globalThis.fetch;
 }
 
-export type ViewerQueryFailure = "invalid" | "missing" | "failed";
+export type ViewerQueryFailure = "invalid" | "signIn" | "notMember" | "missing" | "failed";
+
+export type ViewGate = Schema.Schema.Encoded<typeof ConnectViewGateSchema>;
+
+export type ViewerGateOutcome =
+  | { readonly kind: "signIn" }
+  | { readonly kind: "notMember"; readonly displayName: string | null }
+  | { readonly kind: "pending" }
+  | { readonly kind: "failed" };
+
+export interface ViewerSignedIn {
+  readonly displayName: string;
+  readonly provider: ConnectChatProvider;
+  readonly signOutAction: string;
+}
+
+export interface ViewerStartForm {
+  readonly action: string;
+  readonly enhance: Action<HTMLFormElement>;
+}
 
 export interface ViewerIndexPageParam {
   readonly around?: string;

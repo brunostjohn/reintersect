@@ -159,27 +159,40 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 
 `ConnectLive` (`src/connect/live.ts`) is a long-running scoped layer merged into the worker beside
 `NotificationsLive`. It delivers pending `ConnectDelivery` rows lane by lane, one lane per target
-peer, through the Reintersect and Slack appliers. It runs in poll-only mode (`ConnectWakePollOnly`,
+peer, through the Reintersect, Slack and Discord appliers. It runs in poll-only mode (`ConnectWakePollOnly`,
 a jittered 5-second pass): the capture triggers send no `NOTIFY`, so the poll is the only wake-up.
 `DbObjectsGateLive` gates the drain at boot: when the live database objects drift from the registry
 reference, the drain never starts, the drift is logged and sent to Sentry, and the rest of the
-worker still boots. The `connect` PostHog flag gates product surfaces only, never the drain.
+worker still boots. The `connect` and `discord-connect` PostHog flags gate product surfaces only,
+never the drain or the Gateway.
+
+`ConnectDiscordGatewayLive` (`src/connect/discord/gateway/live.ts`) is a sibling layer in `AllLive`
+with its own `Layer.catchAll`, so a Gateway that cannot boot never takes the drain down. With
+`DISCORD_CONNECT_BOT_TOKEN` set, every replica waits on the `connect-discord-gateway` Redis lease
+and the holder keeps the one Discord Gateway connection, resuming the session stored in Redis after
+a restart or a lease handover and catching up over REST after a fresh IDENTIFY. `AllLive` also
+provides `DiscordConnect.Default` and `ConnectChatRosterSchedulerLive`, and
+`UnsyncedRosterSweepLive` runs `connect-chat-roster-reconcile { unsyncedOnly: true }` once at
+startup (30-second timeout, failures logged), so a chat peer that never synced gets its roster.
+See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 
 | Module | Role |
 | --- | --- |
-| `connect/drain.ts`, `lane.ts`, `lease.ts`, `outcomes.ts`, `types.ts` | Lane selection, the 5-minute per-peer lease row in `ConnectLaneLease` (renewed before every row), strict id order per lane, retry, rate-limit, echo and peer-terminal outcomes (a peer-terminal pause lasts `CONNECT_PEER_PAUSE`) |
+| `connect/drain.ts`, `lane.ts`, `lease.ts`, `outcomes.ts`, `types.ts`, `appliers.ts` | Lane selection, the 5-minute per-peer lease row in `ConnectLaneLease` (renewed before every row), strict id order per lane (500 ms between rows for a Discord target, `CONNECT_LANE_SPACING`), retry, rate-limit, echo and peer-terminal outcomes (a peer-terminal pause lasts `CONNECT_PEER_PAUSE`), and the `ConnectAppliers` layer (`reintersect`, `slack`, `discord`) |
 | `connect/apply.ts` | The plumbing the appliers share: `loadApplyConnection` (row-terminal `connection_missing` or `connection_secret_missing`), `inApplyTransaction` (`markConnectApply`, the `FOR UPDATE SKIP LOCKED` delivery lock, `not_pending`) and the single `prismaApplyFailures` map |
 | `connect/applyReintersect.ts`, `policy.ts`, `sharedScope.ts`, `transform.ts`, `actors.ts`, `replicas.ts`, `reintersect/*` | Applying a delivery to a Reintersect peer: policy skips, the shared-document scope and content transform, external actors, objects and replicas (parent mapping, `parent_not_shared` skips, `parent_pending` and `parent_unavailable`), follow-up jobs |
 | `connect/copies/*`, `fileOwner.ts` | File copies for Reintersect peers: staging outside the apply transaction (`stageCopies`, deterministic `connectCopyId`, server-side object copies, video rows that reuse the origin's Mux asset, moment linking by playback id), attaching and releasing copies inside it (`syncMirrorCopies`, `releaseCopies`), and the post-commit asset sync and transform jobs. `targetFileOwner` picks the member that owns copies and Slack files. |
-| `connect/slack/*` | The Slack bridge: inbound apply (burst rule, the `eyes` reaction on a new conversation's anchor and the title job scheduling in `burstFollowUp.ts`, files, reactions), generated titles for Slack conversations (`title.ts`, `titleSource.ts`), outbound delivery and rendering with the block-marker echo adoption in `reconcile.ts`, Slack card data for the renderer (`outgoingRendering.ts`: full and safe renderings and the `invalid_blocks` fallback; `renderScope.ts`, `renderResources.ts`, `renderReferences.ts`, `renderQuotes.ts`, `renderFiles.ts`; Slack permalinks in `permalinks.ts`), the bot token in `token.ts`, the resolution reply and `white_check_mark` on a resolved conversation (`resolution.ts`, `resolutionMessage.ts`), imported actor adoption |
+| `connect/chat/*` | The provider-neutral chat core both chat bridges call: placement and the burst rule (`placement.ts`, `burst.ts`), the inbound write (`write.ts`), provisional titles and message documents (`content.ts`), staged uploads (`files.ts`), the burst follow-up and generated titles (`burstFollowUp.ts`, `title.ts`, `titleSource.ts`), mention mapping (`mentions.ts`), imported actor adoption (`adopt.ts`), reference card refresh (`referenceRefresh.ts`), forget-me (`forget.ts`, `forgetMemories.ts`), roster sync (`roster.ts` dispatching to `slack/roster.ts` and `discord/roster.ts`, `rosterScheduler.ts`), the resolution reply (`resolution.ts` behind a small provider port), the title and conversion-notice job factories and schedulers (`jobs.ts`, `conversionNotice.ts`) and the provider-neutral card data (`renderScope.ts`, `renderReferences.ts`, `renderFiles.ts`, `renderResources.ts`). See [Connect: Chat peers](/architecture/connect#chat-peers) |
+| `connect/slack/*` | The Slack bridge: inbound apply (the Slack placement input, the `eyes` reaction hook in `burstFollowUp.ts`, files, reactions), outbound delivery and rendering with the block-marker echo adoption in `reconcile.ts`, Slack card data for the renderer (`outgoingRendering.ts`: full and safe renderings and the `invalid_blocks` fallback; `renderScope.ts`, `renderResources.ts`, `renderReferences.ts`, `renderQuotes.ts` on top of the `chat/` card data; Slack permalinks in `permalinks.ts`), the roster adapter (`roster.ts`), the bot token in `token.ts`, the resolution port and `white_check_mark` on a resolved conversation (`resolution.ts`, `resolutionMessage.ts`) |
+| `connect/discord/*` | The Discord bridge: inbound apply (`applyDiscord.ts`, `event.ts`, `inboundThreads.ts`, `content.ts`, `actors.ts`, `files.ts`, `inboundReactions.ts`), outbound delivery (`deliverDiscord.ts`, `insert.ts`, `render.ts`, `threads.ts`, `names.ts`), the webhook and its re-creation and the shared resource cleanup (`webhook.ts`: `finalizeDiscordPeerResources`), echo adoption (`reconcile.ts`), bot cards for resolutions and calls (`botMessage.ts`, `cards.ts`, `resolution.ts`, `calls.ts`, `callSummary.ts`, `summaryCard.ts`), the roster adapter (`roster.ts`), the shared log-and-continue rule for Discord failures (`failures.ts`), the conversion notice (`notices.ts`) and the Gateway runtime in `gateway/` (lease, session store, caches, routing, catch-up, roster hooks). See [Connect: Discord peer](/architecture/connect#discord-peer) |
 | `connect/decisionCard.ts`, `systemActor.ts` | Decision card deliveries and the connection's system actor |
 | `connect/calls/*` | Calls in connected circles: `applyCallDelivery` (`reintersect.ts`) re-reads the call (`source.ts`), builds the `ConnectCallMirror` snapshot (`snapshot.ts`), upserts the mirror under its deterministic id (`ids.ts`) and replays the call events; `applyCallToSlack` (`slackCard.ts`) and `applyCallSummaryToSlack` (`slackSummary.ts`) post and update the Slack call card and summary message through `upsertBotMessage` (`connect/slack/botMessage.ts`, which the resolution reply and reaction reconcile share); `links.ts` builds their viewer links; `retireOpenCallCards` (`retireCards.ts`, exported for the backend) drops the join link from open cards; `followUps.ts` captures the mirror analytics and schedules `connect-call-mirror-notify`. See [Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles). |
 | `connect/lapse.ts` | Pause, resume and cancel helpers for the lifecycle jobs |
-| `connect/conversion.ts`, `converter.ts`, `slack/conversionNotice.ts` | The conversion transition: `settleConversionTransitions` (behind the `connect-conversion-transitions` cron) drops transitions whose converted or Slack peer is no longer live, resolves expired ones as "stay in Slack" and schedules the 7-day and 1-day reminders; `loadConverter` finds the converted workspace's first owner; `postConversionNotice` (behind `connect-conversion-slack-notice`) posts and pins the final Slack notice, then releases the installation like a host disconnect. See [Conversion transition](/architecture/connect#conversion-transition). |
+| `connect/conversion.ts`, `converter.ts`, `slack/conversionNotice.ts`, `discord/notices.ts` | The conversion transition: `settleConversionTransitions` (behind the `connect-conversion-transitions` cron) drops transitions whose converted or chat peer is no longer live, resolves expired ones as "stay" and schedules the 7-day and 1-day reminders; `loadConverter` finds the converted workspace's first owner; `postConversionNotice` (behind `connect-conversion-slack-notice`) posts and pins the final Slack notice, then releases the installation like a host disconnect, and `postDiscordConversionNotice` (behind `connect-conversion-discord-notice`) does the same for Discord. See [Conversion transition](/architecture/connect#conversion-transition). |
 | `circleTimeline/writer.ts`, `records.ts`, `callEvent.ts` | `CircleTimelineWriter`: creates, edits, renames (`renameConversation`: title only, no `editedAt`, `updatedAt` kept) and deletes conversations and replies with actor authorship, events, activity, counters and `latestActivityId`, without Zero server mutators, and `appendCallEvent` replays a call event onto a mirrored conversation (idempotent by event id, counters and activity only for a new event). Only Connect uses it; app-stream ingest and Slack import promotion still write through their own code. |
 | `dbObjectsCheck.ts` | `DbObjectsGateLive`, the boot comparison with the registry reference |
 
-[Connect](/architecture/connect) documents capture, delivery, both appliers and the lifecycle.
+[Connect](/architecture/connect) documents capture, delivery, the appliers and the lifecycle.
 
 ## Registered jobs
 
@@ -198,14 +211,35 @@ worker still boots. The `connect` PostHog flag gates product surfaces only, neve
 - `CircleAgentTurn`
 - `BindAgentMessageReferences`
 - `CompactConversation`
-- `ConnectAdoptImportedActors`
+- `ConnectAdoptImportedActors` (`connect-adopt-imported-actors`, payload
+  `{ peerId, provider, sourceWorkspaceId }`, all required): turns people imported from the chat
+  peer's Slack workspace or Discord server into its external actors; both installs send the
+  provider and the Slack team or Discord server id, and the job runs
+  `adoptImportedActorsForChatPeer` directly.
 - `ConnectCallMirrorNotify` (`connect-call-mirror-notify`, payload `{ mirrorId, notification }`
   with `notification` `started` or `summaryReady`): scheduled by the Reintersect call applier's
   follow-up. It re-reads the `ConnectCallMirror` and creates `connect-call-started` (deduplicated
   by `<mirrorId>:<startedAt>`) or `connect-call-summary-ready` (by `<mirrorId>:<summaryAt>`), or
   nothing when the mirror is gone or has no such time.
+- `ConnectChatForgetPerson` (`connect-chat-forget-person`, payload `{ peerId, externalUserId }`,
+  scheduled by a confirmed `/reintersect forget-me` with 4 attempts): retracts what that chat person
+  authored from every Reintersect copy, with the memories sourced from it, deletes their reaction
+  copies and stamps their roster row's `forgottenAt` (no name or avatar), leaving its `state` to the
+  roster sync. See [Connect: Forget-me](/architecture/connect#forget-me).
+- `ConnectChatRosterReconcile` (`connect-chat-roster-reconcile`, payload `{ unsyncedOnly }`,
+  concurrency 1): schedules a roster sync for every live, unfrozen chat peer, or only those never
+  synced.
+- `ConnectChatRosterSync` (`connect-chat-roster-sync`, payload `{ peerId, externalUserIds? }`):
+  syncs a chat peer's channel roster from Slack or Discord, in full or for the given people. See
+  [Connect: Rosters](/architecture/connect#rosters).
+- `ConnectConversionDiscordNotice` (`connect-conversion-discord-notice`, wire payload
+  `{ discordPeerId, convertedPeerId }`, decoded as `{ chatPeerId, convertedPeerId }`): the Discord
+  twin of `connect-conversion-slack-notice`, built by the same `makeChatConversionNoticeJob`.
 - `ConnectConversionSlackNotice`
 - `ConnectConversionTransitions`
+- `ConnectDiscordTitle` (`connect-discord-title`, payload `{ objectId }`): the Discord twin of
+  `connect-slack-title` (both from `makeChatTitleJob`), for conversations opened by the burst rule
+  in a text channel.
 - `ConnectGoneSweep`
 - `ConnectLapseRevoke`
 - `ConnectPauseOrganization`
@@ -213,12 +247,15 @@ worker still boots. The `connect` PostHog flag gates product surfaces only, neve
 - `ConnectResumeOrganization`
 - `ConnectSlackTitle` (`connect-slack-title`, payload `{ objectId }`, the anchor `ConnectObject`
   of a conversation opened from Slack): scheduled after the Slack inbound applier opens a
-  conversation or adds a burst member, delayed 2 minutes (`SLACK_TITLE_SETTLE`) and debounced per
-  object, 2 attempts with jittered exponential backoff. `retitleSlackConversation`
-  (`connect/slack/title.ts`) generates a title with the Slack import's `generateVoiceTitle` once
-  the burst is quiet and renames, under the apply GUC, every copy whose title the system set; it
-  stops once a Reintersect reply exists and keeps the current title when the model fails. See
-  [Connect: Slack inbound](/architecture/connect#slack-inbound).
+  conversation or adds a burst member, delayed 2 minutes (`CHAT_TITLE_SETTLE`) and debounced per
+  object, 2 attempts with jittered exponential backoff. `retitleChatConversation`
+  (`connect/chat/title.ts`) generates a title with the Slack import's `generateVoiceTitle` once
+  the burst is quiet and renames, under the apply GUC, every copy whose title the system set; once
+  the conversation has had its first title, it freezes when a Reintersect reply exists, and it
+  keeps the current title when the model fails. The id predates Discord and stays so queued jobs
+  keep running. See [Connect: Chat titles](/architecture/connect#chat-titles).
+- `ConnectViewerSessionPrune` (`connect-viewer-session-prune`, concurrency 1): deletes viewer
+  sessions that expired, were revoked or belong to a rotated link.
 - `ComposePostDecision`
 - `ConsolidateAgentMemory`
 - `CrawlWebPage`
@@ -3189,15 +3226,22 @@ member count; the channels; and the guild's active threads.
 - **Threads.** Archived public threads of text, announcement, forum, and media channels, and
   archived private threads of text channels, are read newest first until one was archived before the
   window start, `DISCORD_SNAPSHOT_CONCURRENCY` (4) channels at a time. A thread is kept when its
-  newest message (or its creation) is inside the window.
+  newest message (or its creation) is inside the window. A private thread (type 12) is never part of
+  its parent: its newest page is sampled and it becomes its own `privateThread` row, skipped with
+  reason `private`, whose `memberSourceIds` are its owner and the human authors of that page
+  (`discord/snapshot/privateThreads.ts`).
 - **Members.** The member list is read, 1,000 a page, only when the approximate member count is at
   most `DISCORD_MEMBER_LIST_MAX` (10,000); a `forbidden` answer (the Server Members intent is off)
   reads as no list. With a list every member becomes a person: bots and system users are bots, the
   owner and anyone with an Administrator role are admins, and the display name is the server
   nickname, then the global name, then the username. Without a list the people are the authors of
   the sampled messages.
-- **Privacy.** A channel is private when an `@everyone` overwrite denies View Channel
-  (`everyoneCannotView` in `visibility.ts`). A channel synced to its category already carries the
+- **Privacy.** `channelAccess` (`channels.ts`) marks a channel private when `@everyone` cannot
+  view it (`everyoneCannotView` in `visibility.ts` runs `canViewChannel` for a viewer holding only
+  the `@everyone` role, so both a denying `@everyone` overwrite and an `@everyone` role without View
+  Channel count) and the member list is unknown or leaves out someone who can't view it. When the
+  list is known and every listed human can view the channel, it stays public, so a role-gated
+  server keeps its open channels public. A channel synced to its category already carries the
   category's overwrites. `canViewChannel` resolves one member: the owner and administrators see
   everything; otherwise View Channel from the member's roles is the start, and the `@everyone`
   overwrite, the member's role overwrites, and the member's own overwrite apply in that order.
@@ -3255,7 +3299,8 @@ converted. Then it starts the messages track, fixes the window (ending now), set
 `historyChannelsTotal` to the placed channels (not skipped, in a confirmed group with a circle) and
 `historyChannelsDone` to those already crawled, starts the file trickle so files download during the
 crawl, and queues one `chat-import-discord-crawl-channel` per channel still to crawl. A forum or
-media channel starts at the threads phase; every other channel at the messages phase.
+media channel, and a private thread the admin brought over, starts at the threads phase; every other
+channel at the messages phase.
 
 `chat-import-discord-crawl-channel` (`discord/crawl/channel.ts` and `phases.ts`) does one step per
 run and queues the next one. Its cursor lives in the payload only: `{ importId, channelId, phase,
@@ -3266,9 +3311,10 @@ before, threadCursor }`.
    it drops each message that started a thread, because the threads phase imports it with its
    thread. A full page continues from the oldest id; otherwise a voice or stage channel is done and
    any other moves to the threads phase.
-2. **Threads.** It lists the channel's active threads and its archived public threads (and private
-   ones for a text channel, where a `forbidden` answer reads as none), keeps those active since the
-   window start, and works through them in snowflake order after `threadCursor`. A run takes threads
+2. **Threads.** It lists the channel's active threads and its archived public threads, drops every
+   private thread, keeps those active since the window start, and works through them in snowflake
+   order after `threadCursor`. A private thread row's only thread is itself, so it lands in its own
+   private circle. A run takes threads
    until their message counts pass `DISCORD_CRAWL_THREAD_MESSAGES_PER_RUN` (2,000), at least one.
    Each thread is read whole, and the starter message of a text or announcement thread is fetched
    from the parent channel when the thread lacks it. A thread that answers `forbidden` or
@@ -3349,14 +3395,18 @@ files. `chat-import-export-inspect` matches on the provider and runs `runDiscord
    emoji manifest, and the activity evidence. An upload holds the whole window, so each channel
    counts every message in it, and `activeDaysInWindow` is the number of UTC days with one. The
    window ends at the export's newest day (`archiveWindow` in `evidence.ts`). `memberSourceIds` is
-   the human authors in the window. `matchDiscordMembers` then matches the people with linked
+   the human authors in the window. DCE carries no permissions, so every channel is stored with
+   `isPrivate` (unknown visibility is private). A private thread is left out of its parent's activity
+   and becomes its own `privateThread` row, skipped with reason `private`, with its human authors as
+   participants (`discord/archive/privateThreads.ts`). `matchDiscordMembers` then matches the people with linked
    Discord accounts (see [Discord snapshot](#discord-snapshot)), and a later part's snapshot keeps
    every match. The snapshot then queues the proposal as the bot path does.
 
 After the options are confirmed, `chat-import-messages` runs `runDiscordArchiveImport`
 (`discord/archive/importParts.ts`) for the whole import, not one part at a time: it claims every
 inspected part, fixes the window from the earliest upload, and imports the placed channels in id
-order with `readDceChannel` and `prepareDiscordMessages`, resuming after the lowest `channelCursor`
+order with `readDceChannel` and `prepareDiscordMessages` (`archiveSources` leaves private threads
+out of their parent and gives a brought-over one a source of its own), resuming after the lowest `channelCursor`
 of the parts and incrementing `historyChannelsDone` per channel. A zip, decode, missing export, or
 rendered markdown error fails every importing part (`discordExportFailureCode`: rendered markdown is
 `exportMarkdownRendered`, an undecodable or missing export `exportInvalid`). The parts stay in
@@ -3620,19 +3670,26 @@ the backend then queues `chat-import-create-circles` (`{ importId }`). `runChatI
 (`chatImport/createCircles.ts`) moves the circles track to `running` and resolves the owner: the
 member who confirmed, else the member who started the import, else the oldest active workspace
 owner (`SlackCircleOwnerMissingError` when there is none). It then works in chunks of
-`CREATE_CIRCLES_CHUNK` confirmed groups that still need a circle (`createSlug` set, `teamId` null):
+`CREATE_CIRCLES_CHUNK` confirmed groups that still need a circle (`createSlug` set, `teamId` null).
+Each group's visibility is re-derived from its channels with `importedCirclePrivacy`
+(`@reintersect/zero/chatImport/privacy`): a group with a private channel, folded or not, is created
+private unless every private channel is in its `widenedChannelIds`, whatever `createVisibility`
+says. A private circle also lists the source people found in every unwidened private channel, or,
+when it is private by choice, everyone in its channels (see
+[Source privacy](/packages/chat-import#source-privacy)).
 
 1. One query reads which of the candidate slugs are taken (the requested slug, then `-2` and up to
    `CIRCLE_SLUG_ATTEMPTS`), and `planCircles` gives each group a free slug and new ids.
 2. `writeCircleChunk` runs one transaction of a fixed number of statements: it re-checks the slugs,
    inserts the teams and the owner memberships with `createMany`, adds every active workspace member
-   to the public circles with one `INSERT … SELECT … ON CONFLICT DO NOTHING`, and links the groups
+   to the public circles with one `INSERT … SELECT … ON CONFLICT DO NOTHING`, adds the active members
+   matched to each private circle's source people with another, and links the groups
    with one `UPDATE … FROM unnest` guarded on `teamId IS NULL`. A slug taken meanwhile or a group
    linked by another run fails the chunk with `SlackCircleChunkConflict`, which retries a few times.
    The same transaction sets the import's `updatedAt`, a heartbeat that keeps the sweep from
    treating a long creation as stalled.
 3. After the commit, `syncCreatedCircles` indexes the circles in Meilisearch, evicts the search
-   tokens of the owner and, for public circles, of every active member (`evictMeilisearchTokens`),
+   tokens of the owner and of every member of the new circles (`evictMeilisearchTokens`),
    and identifies each circle for analytics. All three are best effort. `captureCreatedCircles` then
    captures `circle_created` for each circle on the owner, with `target_circle_id`,
    `circle_visibility`, `source: "chat_import"`, the import's `provider`,
@@ -4330,20 +4387,30 @@ per call, and the job logs counts only:
 
 The call reconciler is not in `localDevelopmentCrons`, so a local worker never runs it on a schedule.
 
-Three frequent entries keep Connect tidy, each with concurrency 1 and idempotent under repeat
+Four frequent entries keep Connect tidy, each with concurrency 1 and idempotent under repeat
 runs. `connect-prune-hourly` (`src/jobs/connectPrune.ts`) deletes at most 5,000 `ConnectDelivery`
 rows per run, oldest id first: `delivered`, `skipped` and `cancelled` rows finished more than 14
-days ago and `dead` rows finished more than 90 days ago; it also deletes `ConnectSlackEvent` dedupe
+days ago and `dead` rows finished more than 90 days ago; it also deletes `ConnectChatEvent` dedupe
 rows older than 7 days. `connect-gone-sweep-frequent` (`src/jobs/connectGoneSweep.ts`, every ten
 minutes) marks a joined Reintersect peer `gone` once its `teamId` was nulled by a circle or
-workspace deletion (`statusReason` `circle_deleted` or `workspace_deleted`), revokes a Slack peer
-whose installation has been `revoked` for more than 30 days, and cancels every pending delivery
+workspace deletion (`statusReason` `circle_deleted` or `workspace_deleted`), revokes a Slack or
+Discord peer whose installation has been `revoked` for more than 30 days (freezing its roster and,
+for Discord, running `finalizeDiscordPeerResources`), and cancels every pending delivery
 targeting those peers. `connect-lapse-revoke-hourly` (`src/jobs/connectLapseRevoke.ts`) revokes a
 non-host peer whose 30-day pause (`CONNECT_PEER_PAUSE`: `status = paused` with a `statusReason`,
-written by the drain's peer-terminal path, by the backend's `revokeInstallation` on a Slack
-uninstall, or by `pauseConnectionsForOrganization` in `src/connect/lapse.ts` on a subscription
-lapse) has run out, cancels its pending deliveries and captures
-`circle_connection_disconnected { by: "host", reason: "lapse" }` once per peer. Transient lane
+written by the drain's peer-terminal path, by `revokeChatInstallation` on a Slack uninstall or a
+Discord `GUILD_DELETE`, by `pauseChatPeer` on a Discord `CHANNEL_DELETE`, or by
+`pauseConnectionsForOrganization` in `src/connect/lapse.ts` on a subscription lapse) has run out,
+cancels its pending deliveries, freezes a chat peer's roster, releases a Discord peer's webhook and
+server, and captures `circle_connection_disconnected { by: "host", reason: "lapse" }` once per
+peer. `connect-viewer-session-prune-hourly` (`src/jobs/connectViewerSessionPrune.ts`, at :35 every
+hour) deletes `ConnectViewerSession` rows that expired, were revoked, or whose `linkNonceHash` no
+longer matches the connection's nonce because the host rotated the link.
+
+`connect-chat-roster-reconcile-nightly` (`src/jobs/connectChatRosterReconcile.ts`, 23:10 in
+`nightlyCrons`, payload `{ unsyncedOnly: false }`) schedules a `connect-chat-roster-sync` for every
+`active` or `paused` chat peer whose roster is not frozen, eight at a time, keyed
+`<peerId>-reconcile-<hour>` so a rerun within the hour adds nothing. Transient lane
 pauses keep the peer `active` and only set `pausedUntil`, so the drain picks them up again without
 these crons.
 

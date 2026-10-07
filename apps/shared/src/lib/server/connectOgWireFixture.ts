@@ -68,6 +68,7 @@ export const EMPTY_RESOURCES_WIRE = {
   decisions: {},
   textReactions: {},
   slack: {},
+  chat: {},
   screenStudio: {},
   calls: {},
 };
@@ -216,6 +217,13 @@ export const callRecapWire = () => {
   };
 };
 
+export const gateWire = () => ({
+  hostWorkspaceName: "Acme",
+  hostWorkspaceLogoUrl: CONNECT_FIXTURE_LOGOS.host,
+  provider: "slack",
+  state: "open",
+});
+
 const inviteParties = {
   connectionId: CONNECT_FIXTURE_IDS.connectionId,
   hostOrganizationId: "org_acme",
@@ -249,9 +257,18 @@ const callResponse = (callId: string | undefined) =>
     ? json(200, callRecapWire())
     : json(404, { _tag: "NotFoundError", message: "Call not found" });
 
+const gateResponse = (connectionId: string | undefined, key: string | undefined) => {
+  if (connectionId !== CONNECT_FIXTURE_IDS.connectionId) return linkInvalid();
+  if (key === CONNECT_FIXTURE_IDS.downKey) return unavailable();
+  if (key === CONNECT_FIXTURE_IDS.rotatedKey) return json(200, { ...gateWire(), state: "rotated" });
+
+  return json(200, gateWire());
+};
+
 const viewResponse = (url: URL) => {
   const [, , , connectionId, key, resource, postId, replies, callId] = url.pathname.split("/");
 
+  if (resource === "gate") return gateResponse(connectionId, key);
   if (connectionId !== CONNECT_FIXTURE_IDS.connectionId || key === CONNECT_FIXTURE_IDS.rotatedKey) {
     return linkInvalid();
   }

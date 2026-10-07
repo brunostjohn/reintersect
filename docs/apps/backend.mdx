@@ -29,7 +29,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/mutations` | Client optimistic mutators and server overrides. |
 | `src/circleAgent` | The Reintersect trigger for circle conversations: the trigger function, the flag check, and turn scheduling. |
 | `src/chatImport` | The chat import's request side for Slack and Discord: OAuth and the bot install, export parts, options, people, the join link, announcements, claims, retries, and the shared job options. See [Chat import](#chat-import). |
-| `src/connect` | Reintersect Connect: connection lifecycle, invites, read-only links, the public viewer, Slack install and events ingress, conversion. See [Connect](#connect). |
+| `src/connect` | Reintersect Connect: connection lifecycle, invites, read-only links and the viewer with its sign-in, the Slack and Discord installs, Slack events ingress, Discord interactions, the shared `/reintersect` command core, rosters, conversion. See [Connect](#connect). |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
 ## Scripts
@@ -41,6 +41,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `build` | Runs `build.ts` to compile deployable backend artifacts: Linux x64 and arm64 Bun binaries with bytecode and `format: "esm"`. The format is required, not cosmetic: with the default format, the bytecode build crashes at boot with `Expected CommonJS module to have a function wrapper` once the bundle includes an ESM-only dependency such as `unpdf`, which the agent tool registry reaches through `@reintersect/background-jobs/ai/tools`. |
 | `codegen` | Runs `tsdown`. |
 | `db:backfill:post-executions` | Reports missing Execute timeline events; add `--apply` to insert them. |
+| `discord:connect:register-commands` | Registers the global `/reintersect` command (help, status, link, disconnect, forget-me; guild install and guild context only) on the environment's "Reintersect Connect" Discord app with `bulkOverwriteGlobalCommands` (`scripts/registerDiscordConnectCommands.ts`). It reads the `DISCORD_CONNECT_*` variables, so run it as `infisical run --env=<env> -- pnpm --filter @reintersect/backend discord:connect:register-commands`. |
 | `meili:setup` | Sets up local Meilisearch with Infisical dev secrets: creates and configures every index, reconciles embedders, and migrates data. Under `APP_STAGE=local-dev` it enables the `foreignKeys` and `multimodal` experimental features. |
 
 ## Testing
@@ -75,39 +76,49 @@ Register a Google Web application client for the deployed dev backend with redir
 ## Connect
 
 `src/connect/` owns the backend half of [Reintersect Connect](/architecture/connect). The worker
-delivers and applies; this app creates connections, admits peers, and serves the session-free
-surfaces.
+delivers and applies and holds the Discord Gateway; this app creates connections, admits peers,
+receives Slack events and Discord interactions, and serves the public surfaces and the viewer's
+sign-in.
 
 | Module | Role |
 | --- | --- |
 | `rpc.ts`, `handlers.ts` | `ConnectRPC` at `/rpc/connect` (`PaidRpcMiddleware`) and its handlers, plus `ConnectInviteApiLive` |
 | `access.ts`, `flag.ts` | `requireConnectAccess` (the `connect` flag), `assertCircleAdmin` (an enabled owner or admin membership of the circle), `loadConnectionForAdmin(connectionId)` (the caller's own peer row, then that check) and `loadHostConnectionForAdmin`; `connectEnabled` reads the `connect` PostHog flag |
 | `peers.ts`, `invite.ts`, `join.ts`, `backfill.ts`, `zeroTransaction.ts` | Host connection creation, invites, joining as a Reintersect peer (the mirrored circle is created with `teamServerMutators.create` inside the same Prisma transaction), backfill rows, disconnect and retry |
-| `deliveries.ts` | `cancelPendingDeliveries`, which cancels a peer's pending incoming rows on a disconnect or when a paused Slack peer is replaced |
+| `deliveries.ts` | `cancelPendingDeliveries`, which cancels a peer's pending incoming rows on a disconnect or when a paused chat peer is replaced |
 | `rateLimit.ts`, `serviceUnavailable.ts` | `consumeConnectBudget`, the one token-bucket check behind every Connect budget (429 `RateLimitError` when exhausted, 503 when the store fails), and `serviceUnavailable`, which logs the failing tag and answers 503 |
-| `link.ts`, `avatar.ts`, `avatarApi.ts` | Read-only link keys (`readOnlyUrl` on the share app's `shareUrl` origin, `verifyReadOnlyKey`) and rotation; the public avatar endpoint |
-| `viewApi.ts`, `viewContext.ts`, `viewCircle.ts`, `viewPeople.ts`, `viewSummary.ts`, `workspace.ts` | `ConnectViewApiLive`, the link check and budgets (`loadViewContext`, `rejectInvalidViewKey`), the circle, its people and the shared author and summary shapes |
+| `link.ts`, `avatar.ts`, `avatarApi.ts` | Read-only link keys (`readOnlyUrl` on the share app's `shareUrl` origin, `verifyReadOnlyKey`, only for a connection with a chat peer through `READ_ONLY_LINK_CONNECTION_WHERE`) and rotation; the public avatar endpoint |
+| `viewApi.ts`, `viewContext.ts`, `viewCircle.ts`, `viewPeople.ts`, `viewSummary.ts`, `workspace.ts` | `ConnectViewApiLive`, the link check and budgets (`loadViewContext`, `rejectInvalidViewKey`), the viewer session every JSON route requires (`requireViewerSession`), the circle, its people and the shared author and summary shapes |
+| `viewAuth/` | The viewer sign-in, the `ConnectViewAuth` group (`authApi.ts`): the gate answer (`gate.ts`), Slack OpenID Connect and Discord `identify` (`begin.ts`, `identify.ts`, `callback.ts`), the Redis state and handoff (`signInStore.ts`), `ConnectViewerSession` rows and the daily roster recheck (`session.ts`), and the share-app redirects (`redirect.ts`). See [Connect: Signing in](/architecture/connect#signing-in) |
 | `view.ts`, `viewIndex.ts`, `viewActivity.ts`, `viewReplies.ts`, `viewThreadWindow.ts`, `viewThreadRows.ts`, `viewWindow.ts` | The conversation header, the index and reply pages with their head, cursor and `around` windows |
 | `viewVisibility.ts`, `viewDocument.ts` | What the viewer may show (`visiblePostsWhere`, `VISIBLE_REPLY_WHERE`, `visibleReplyWhere`, `visibleThreadWhere`) and the `ViewerDocumentScope` it sanitizes every document with (`loadViewDocumentScope({ context, documents })`, including visible quoted videos and the viewer URL rewrite for shared Reintersect references) |
 | `viewResources.ts`, `viewNodes.ts` | `loadViewResources`, the per-page `resources` side table built from the nodes the sanitized documents keep, and `viewFileIds` for the rows |
 | `viewFiles.ts`, `viewFileResources.ts` | `loadVisibleFiles` (uploaded, host workspace, on a visible post or reply that references it) and the `files` and `videos` records with keyed URLs and signed Mux tokens |
-| `viewMentions.ts`, `viewReferences.ts`, `viewCustomEmoji.ts`, `viewDecisions.ts`, `viewReactions.ts`, `viewSlack.ts`, `viewPaths.ts` | The `mentions`, `quotes`, `references`, `customEmoji`, `decisions`, `textReactions` and `slack` records, whole-item reaction counts, and viewer paths (`viewPath`: the conversation path, or the `?reply=<id>#reply-<id>` reply permalink) |
+| `viewMentions.ts`, `viewReferences.ts`, `viewCustomEmoji.ts`, `viewDecisions.ts`, `viewReactions.ts`, `viewChat.ts`, `viewPaths.ts` | The `mentions`, `quotes`, `references`, `customEmoji`, `decisions`, `textReactions`, `chat` and `slack` records, whole-item reaction counts, and viewer paths (`viewPath`: the conversation path, or the `?reply=<id>#reply-<id>` reply permalink) |
 | `viewAsset.ts` | The session-free `GET /connect/asset/:connectionId/:key/:fileId` (variants, inline file, `?download=1`); its HMAC keys and backend-relative paths live in `@reintersect/effect/utils` (`connectLink.ts`) |
 | `viewStart.ts` | `startViewConversion`, the viewer's `POST .../start`: a 24-hour invite for conversion, 20 per key per hour |
-| `conversionSource.ts`, `conversionChoice.ts` | The [conversion transition](/architecture/connect#conversion-transition): `conversionTransitionFor` turns a joining invite's `conversionSourcePeerId` (written by `startViewConversion`) into `convertedFromPeerId` and a 30-day `transitionEndsAt` while that Slack peer is still live; `chooseConversionPath` backs `ChooseConversionPath`, lets the converted workspace's owners and admins end either the Slack peer (`converted`) or their own copy (`stayed_in_slack`) in one transaction, and schedules `connect-conversion-slack-notice` after a switch |
+| `conversionSource.ts`, `conversionChoice.ts` | The [conversion transition](/architecture/connect#conversion-transition): `conversionTransitionFor` turns a joining invite's `conversionSourcePeerId` (written by `startViewConversion`) into `convertedFromPeerId` and a 30-day `transitionEndsAt` while that chat peer is still live; `chooseConversionPath` backs `ChooseConversionPath`, lets the converted workspace's owners and admins end either the chat peer (`converted`) or their own copy (`stay`, `stayed_on_chat`) in one transaction, and schedules `connect-conversion-slack-notice` or `connect-conversion-discord-notice` after a switch |
 | `viewOpened.ts` | `recordViewOpened`, the viewer's `POST .../opened` beacon: the only `connect_view_opened` capture, on its own per-link budget |
 | `viewCalls.ts`, `viewCallPeople.ts`, `viewCallRefs.ts`, `viewCallRecap.ts` | Calls in the viewer: `loadViewCalls` (the `calls` resources from host calls and host mirrors, with people, `detached`, `joinUrl` and `recapPath`), `loadViewPostCallIds` (the header's `callIds`), `findViewCallRefs` (a host call, origin call or host mirror id to its call, for the document scope and the beacon), and `loadViewCallRecap` behind `GET .../conversations/:postId/calls/:callId` |
-| `slackOAuth.ts`, `slackInstallSession.ts`, `slackChannels.ts`, `slackCopy.ts`, `slackLifecycle.ts`, `slackPublicApi.ts` | Slack app install, channel picker, channel notices (names escaped with `escapeMrkdwn`), uninstall and disconnect (`finalizeSlackPeerDisconnect` also strips the join link from the channel's open call cards through the worker's `retireOpenCallCards`); `assertNoActiveSlackPeer` in `slackLifecycle.ts` guards both install steps |
-| `slackEvents.ts`, `slackEventsApi.ts` | Events API ingress: signature check, dedupe on `event_id`, delivery rows in one transaction, and the payload stored only for events in a connected channel |
+| `slackOAuth.ts`, `slackChannels.ts`, `slackCopy.ts`, `slackLifecycle.ts`, `slackPublicApi.ts` | Slack app install, channel picker, channel notices (names escaped with `escapeMrkdwn`), activation and the Slack retire step (`retireSlackPeerChannel` also strips the join link from the channel's open call cards through the worker's `retireOpenCallCards`); `assertNoLiveChatPeer` (`chat/activation.ts`) guards both install steps |
+| `chat/activation.ts`, `chat/lifecycle.ts`, `chat/analytics.ts`, `chat/installSession.ts`, `oneTimeStore.ts` | Shared by the Slack and Discord peers: `planChatPeer` and `retireReplacedChatPeers` (resume the paused peer on the chosen channel, retire every other paused chat peer), `retireReplacedChatPeer` and `finalizeChatPeerDisconnect` (the post-commit channel retirement and the one disconnect finalizer), `captureChatInstalled`, the install state and handoff stores keyed by provider, and the one-time Redis store (`putOneTime`, `takeOneTime`, `readOneTime`, `dropOneTime`) those, the viewer sign-in and the invite claim use |
+| `slackEvents.ts`, `slackEventsApi.ts`, `slackRoster.ts` | Events API ingress: signature check, then `ingestChatEvent` (dedupe on `event_id`, delivery rows in one transaction, the payload stored only for events in a connected channel), then the roster updates for `member_joined_channel`, `member_left_channel` and `user_change` |
+| `slackCommands.ts`, `slackInteractions.ts`, `slackCommandReplies.ts`, `slackBlocks.ts` | The Slack side of `/reintersect`: the form-encoded command and `block_actions` requests and the Block Kit replies |
+| `chat/commands/` | The provider-neutral `/reintersect` core (`#connect/chat/commands/index`): `chatCommandName`, `resolveChatCommand` returning a `ChatCommandReply`, the channel lookup (`channel.ts`), the per-workspace budget (`budget.ts`), `disconnectChatChannel`, `forgetChatPerson` (enqueues `connect-chat-forget-person`), and their analytics. See [Connect: Slash command](/architecture/connect#slash-command) |
+| `discord/` | The Discord peer: the `ConnectDiscordPublic` install routes (`publicApi.ts`, `oauth.ts`, `channels.ts`, `access.ts`, `choice.ts`, `install.ts`, `activation.ts`), the `ConnectDiscordInteractions` route (`interactionsApi.ts`, `interactions.ts`, `interactionComponents.ts`, `commandReplies.ts`), notices and their Rotate link refresh (`notices.ts`, `refresh.ts`) and the Discord retire step (`lifecycle.ts`: `retireDiscordPeerChannel`, behind `finalizeChatPeerDisconnect`). See [Connect: Discord peer](/architecture/connect#discord-peer) |
+| `rosterActor.ts` | `EnsureRosterActor`: upserts a roster person's external actor and links the roster row, for the composer's roster mentions |
 | `inviteClaim.ts`, `inviteClaimApi.ts`, `conversion.ts` | The invite claim cookie and joining a newly created workspace to its invite |
 
-Every Connect HTTP group (`ConnectInvite`, `ConnectInviteClaim`, `ConnectView`,
-`ConnectSlackPublic`, `ConnectSlackEvents`, `ConnectAvatar`) is declared in `src/api.ts`, never in
+Every Connect HTTP group (`ConnectInvite`, `ConnectInviteClaim`, `ConnectView`, `ConnectViewAuth`,
+`ConnectSlackPublic`, `ConnectSlackEvents`, `ConnectDiscordPublic`, `ConnectDiscordInteractions`,
+`ConnectAvatar`) is declared in `src/api.ts`, never in
 `src/connect/`: `ClientApi` is imported by the dashboard, and `src/api.client-safe.test.ts` fails
 when `api.ts` value-imports a `connect/` module other than `connect/rpc.ts`, the `services/` barrel,
 `@reintersect/database` or `@reintersect/effect/services`. The `*Live` handler layers are provided
-in `src/index.ts`. `ConnectSlackEvents` and `ConnectAvatar` are left out of `ClientApi` because
-only Slack calls them.
+in `src/index.ts`, beside `DiscordConnect.Default`. `ConnectSlackEvents`,
+`ConnectDiscordInteractions` and `ConnectAvatar` are left out of `ClientApi` because only Slack and
+Discord call them; `ConnectViewAuth` is left out too, since the dashboard never calls it (browsers
+reach it through redirects, and the share app's server redeems handoffs).
 
 Outside `src/connect/`:
 

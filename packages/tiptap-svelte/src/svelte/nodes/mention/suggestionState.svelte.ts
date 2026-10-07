@@ -10,6 +10,8 @@ import { matchPinnedItems } from "./pinnedItems";
 
 const SEARCH_DEBOUNCE_MS = 100;
 
+const HELD_KEYS = new Set(["ArrowDown", "ArrowUp", "Tab", "Enter"]);
+
 export interface HighlightedCharacter {
   character: string;
   matched: boolean;
@@ -59,6 +61,7 @@ export class MentionSuggestionState {
   activeIndex = $state(0);
   typeFilter = $state<Mentionable | null>(null);
   listElement = $state<HTMLElement | null>(null);
+  heldKey = $state<string | null>(null);
   #lastSource: "defaults" | "search" = "defaults";
   #lastTypeFilter: Mentionable | null = null;
   readonly #pinned: MentionPinnedItems | undefined;
@@ -95,10 +98,25 @@ export class MentionSuggestionState {
   }
 
   setActiveItem(item: MentionSuggestionItem) {
+    if (this.heldKey !== null) return;
+
     const index = this.items.indexOf(item);
     if (index >= 0) {
       this.activeIndex = index;
     }
+  }
+
+  isHeld(item: MentionSuggestionItem) {
+    return this.heldKey === itemKey(item);
+  }
+
+  hold(item: MentionSuggestionItem) {
+    this.setActiveItem(item);
+    this.heldKey = itemKey(item);
+  }
+
+  release() {
+    this.heldKey = null;
   }
 
   #showItems(items: MentionSuggestionItem[]) {
@@ -210,6 +228,12 @@ export class MentionSuggestionState {
     types: (Mentionable | null)[],
     select: (attrs: MentionNodeAttrs) => void,
   ) {
+    if (this.heldKey !== null && HELD_KEYS.has(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
+
     if (event.key === "ArrowDown") this.moveBy(1);
     else if (event.key === "ArrowUp") this.moveBy(-1);
     else if (event.key === "Tab") this.cycleType(types, event.shiftKey ? -1 : 1);

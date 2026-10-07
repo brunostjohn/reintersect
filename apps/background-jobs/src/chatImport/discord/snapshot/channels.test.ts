@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Array, HashMap, Option } from "effect";
 import {
   categoryNames,
-  channelMembers,
+  channelAccess,
   generalChannelId,
   importedChannels,
   toSnapshotChannel,
@@ -80,10 +80,9 @@ describe("toSnapshotChannel", () => {
     expect(
       toSnapshotChannel({
         imported: { channel, kind: "text" },
-        guildId: GUILD_ID,
         categories: categoryNames(CHANNELS),
         generalId: Option.some(id),
-        members: { memberSourceIds: ["u1", "u2"], membersUnknown: false },
+        access: { isPrivate: true, memberSourceIds: ["u1", "u2"], membersUnknown: false },
       }),
     ).toEqual({
       sourceChannelId: id,
@@ -107,10 +106,9 @@ describe("toSnapshotChannel", () => {
     expect(
       toSnapshotChannel({
         imported: { channel: discordChannel({ id: "400", type: 15 }), kind: "forum" },
-        guildId: GUILD_ID,
         categories: HashMap.empty(),
         generalId: Option.none(),
-        members: { memberSourceIds: [], membersUnknown: true },
+        access: { isPrivate: false, memberSourceIds: [], membersUnknown: true },
       }),
     ).toMatchObject({
       kind: "forum",
@@ -123,7 +121,7 @@ describe("toSnapshotChannel", () => {
   });
 });
 
-describe("channelMembers", () => {
+describe("channelAccess", () => {
   const privateChannel = discordChannel({
     id: "500",
     permissionOverwrites: [everyoneDenied, { id: "staff", type: 0, allow: "1024", deny: "0" }],
@@ -131,7 +129,7 @@ describe("channelMembers", () => {
 
   it("lists the members who can view a private channel", () => {
     expect(
-      channelMembers({
+      channelAccess({
         guild,
         channel: privateChannel,
         viewers: Option.some([
@@ -141,24 +139,67 @@ describe("channelMembers", () => {
         ]),
         authors: ["u2"],
       }),
-    ).toEqual({ memberSourceIds: ["u1", "owner"], membersUnknown: false });
+    ).toEqual({ isPrivate: true, memberSourceIds: ["u1", "owner"], membersUnknown: false });
   });
 
   it("marks a private channel unknown when members were not listed", () => {
     expect(
-      channelMembers({ guild, channel: privateChannel, viewers: Option.none(), authors: ["u1"] }),
-    ).toEqual({ memberSourceIds: [], membersUnknown: true });
+      channelAccess({ guild, channel: privateChannel, viewers: Option.none(), authors: ["u1"] }),
+    ).toEqual({ isPrivate: true, memberSourceIds: [], membersUnknown: true });
   });
 
   it("uses the human authors of a public channel", () => {
     const channel = discordChannel({ id: "501" });
 
     expect(
-      channelMembers({ guild, channel, viewers: Option.some([]), authors: ["u1", "u3"] }),
-    ).toEqual({ memberSourceIds: ["u1", "u3"], membersUnknown: false });
-    expect(channelMembers({ guild, channel, viewers: Option.some([]), authors: [] })).toEqual({
+      channelAccess({ guild, channel, viewers: Option.some([]), authors: ["u1", "u3"] }),
+    ).toEqual({ isPrivate: false, memberSourceIds: ["u1", "u3"], membersUnknown: false });
+    expect(channelAccess({ guild, channel, viewers: Option.some([]), authors: [] })).toEqual({
+      isPrivate: false,
       memberSourceIds: [],
       membersUnknown: true,
+    });
+  });
+
+  describe("on a server where a Member role grants View Channel", () => {
+    const gated = guildPermissions(
+      discordGuild({
+        roles: [
+          { id: GUILD_ID, name: "@everyone", permissions: "0", position: 0, managed: false },
+          { id: "member", name: "Member", permissions: "1024", position: 1, managed: false },
+          { id: "staff", name: "Staff", permissions: "0", position: 2, managed: false },
+        ],
+      }),
+    );
+    const listed = Option.some([
+      { userId: "u1", roleIds: ["member", "staff"] },
+      { userId: "u2", roleIds: ["member"] },
+    ]);
+    const lobby = discordChannel({ id: "600" });
+    const staffRoom = discordChannel({
+      id: "601",
+      permissionOverwrites: [
+        { id: "member", type: 0, allow: "0", deny: "1024" },
+        { id: "staff", type: 0, allow: "1024", deny: "0" },
+      ],
+    });
+
+    it("keeps a channel every listed person can view public", () => {
+      expect(
+        channelAccess({ guild: gated, channel: lobby, viewers: listed, authors: ["u2"] }),
+      ).toEqual({ isPrivate: false, memberSourceIds: ["u2"], membersUnknown: false });
+    });
+
+    it("still marks a channel only some of them can view private", () => {
+      expect(
+        channelAccess({ guild: gated, channel: staffRoom, viewers: listed, authors: ["u1"] }),
+      ).toEqual({ isPrivate: true, memberSourceIds: ["u1"], membersUnknown: false });
+    });
+
+    it("stays private when the member list is unknown", () => {
+      expect(
+        channelAccess({ guild: gated, channel: lobby, viewers: Option.none(), authors: ["u2"] }),
+      ).toEqual({ isPrivate: true, memberSourceIds: [], membersUnknown: true });
     });
   });
 });

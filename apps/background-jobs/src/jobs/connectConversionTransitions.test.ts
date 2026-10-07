@@ -83,7 +83,12 @@ describe("ConnectConversionTransitions", () => {
       ]);
       expect(yield* chosenEvents).toMatchObject([
         {
-          properties: { target_connection_id: CONNECTION_ID, choice: "slack", by: "deadline" },
+          properties: {
+            target_connection_id: CONNECTION_ID,
+            provider: "slack",
+            choice: "stay",
+            by: "deadline",
+          },
         },
       ]);
       expect(yield* reminderKeys).toStrictEqual([]);

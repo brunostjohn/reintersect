@@ -1,13 +1,14 @@
 import type { ConnectPeerState, connectIdentity } from "./connectIdentity";
 import type { ViewCircle } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { Array, Match } from "effect";
+import { Array, Match, Option } from "effect";
+import { chatPeerProvider } from "./connectIdentity";
 
 export const isArchived = (circle: ViewCircle) =>
   circle.status === "disconnected" || circle.status === "revoked";
 
-export const hasSlackPeer = (circle: ViewCircle) =>
-  Array.some(circle.peers, (peer) => peer.kind === "slack");
+export const viewerChatProvider = (circle: ViewCircle) =>
+  Option.getOrNull(chatPeerProvider(circle.peers));
 
 export const viewerIndexTitle = ({ circleName }: ViewCircle) =>
   m.connect_viewer_index_title({ circle: circleName });

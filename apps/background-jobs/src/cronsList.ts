@@ -227,6 +227,13 @@ const frequentCrons = [
     schedulerId: "connect-prune-hourly",
   },
   {
+    jobId: "connect-viewer-session-prune",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 35, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "connect-viewer-session-prune-hourly",
+  },
+  {
     jobId: "connect-gone-sweep",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -382,6 +389,13 @@ export const nightlyCrons = [
     payload: { drain: false },
     schedule: dailyAt({ hour: 23, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reconcile-image-transforms-nightly",
+  },
+  {
+    jobId: "connect-chat-roster-reconcile",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { unsyncedOnly: false },
+    schedule: dailyAt({ hour: 23, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "connect-chat-roster-reconcile-nightly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

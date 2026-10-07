@@ -24,6 +24,7 @@ const seededDraft = ({
   const draft = new DiscordPeopleDraft({
     people: () => people,
     channels: () => channels,
+    source: () => "oauth",
     failedIds: () => HashSet.fromIterable(failed),
   });
 
@@ -215,6 +216,7 @@ describe("DiscordPeopleDraft", () => {
     const draft = new DiscordPeopleDraft({
       people: () => source.people,
       channels: () => STORY_DISCORD_CHANNELS,
+      source: () => "oauth",
       failedIds: () => HashSet.empty(),
     });
 

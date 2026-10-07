@@ -51,7 +51,14 @@ const toRequestError = (operation: DiscordOperation) => (error: unknown) =>
   Match.value(error).pipe(
     Match.when(
       Match.instanceOf(RateLimitError),
-      () => new DiscordRequestError({ operation, reason: "rateLimited", status: 429, code: null }),
+      ({ retryAfter, timeToReset }) =>
+        new DiscordRequestError({
+          operation,
+          reason: "rateLimited",
+          status: 429,
+          code: null,
+          retryAfterMs: Math.max(retryAfter, timeToReset),
+        }),
     ),
     Match.when(Match.instanceOf(DiscordAPIError), ({ status, code }) => {
       const numericCode = Option.liftPredicate(code, Predicate.isNumber).pipe(Option.getOrNull);

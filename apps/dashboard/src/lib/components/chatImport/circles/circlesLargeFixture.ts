@@ -76,6 +76,8 @@ const uniqueName = (context: FixtureContext, name: string) => {
 
 const baseChannel = (id: string, overrides: Partial<CircleDraftChannel>): CircleDraftChannel => ({
   id,
+  sourceChannelId: id,
+  sourceParentId: null,
   kind: "text",
   name: id,
   categoryName: null,
@@ -117,6 +119,7 @@ const circleSeed = (random: SeededRandom, people: readonly string[], index: numb
       isGeneral: false,
       proposedReason: null,
       teamId: null,
+      createVisibility: null,
     },
     prefix: `${base.split(" ")[0]?.toLowerCase() ?? "team"}${round === 0 ? "" : round + 1}`,
     core: random.sample(people, random.between(6, 30)),
@@ -309,6 +312,7 @@ export const largeWorkspace = (
         isGeneral: true,
         proposedReason: null,
         teamId: "cteamgeneral0000000000001",
+        createVisibility: null,
       },
       ...Array.map(circles, ({ group }) => group),
     ],

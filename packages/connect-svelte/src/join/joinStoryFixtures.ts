@@ -42,4 +42,18 @@ export const STORY_NO_INVITER_INVITE: JoinInvite = { ...STORY_INVITE, invitedBy:
 
 export const STORY_SLACK_ONLY_INVITE: JoinInvite = { ...STORY_INVITE, paths: ["slack"] };
 
+export const STORY_DISCORD_INVITE: JoinInvite = {
+  ...STORY_NORTHWIND_INVITE,
+  paths: ["slack", "discord", "reintersect"],
+};
+
+export const STORY_DISCORD_LONG_NAMES_INVITE: JoinInvite = {
+  ...STORY_LONG_NAMES_INVITE,
+  paths: ["slack", "discord", "reintersect"],
+};
+
+export const STORY_CHAT_ONLY_INVITE: JoinInvite = { ...STORY_INVITE, paths: ["slack", "discord"] };
+
+export const STORY_DISCORD_ONLY_INVITE: JoinInvite = { ...STORY_INVITE, paths: ["discord"] };
+
 export const STORY_REINTERSECT_HREF = "#connect-a-reintersect-workspace";

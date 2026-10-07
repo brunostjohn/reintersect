@@ -146,6 +146,11 @@ const ConnectViewDecisionResourceSchema = Schema.Struct({
 
 const ConnectViewSlackContextSchema = Schema.Struct({ originChannelName: Schema.String });
 
+const ConnectViewChatContextSchema = Schema.Struct({
+  provider: Schema.Literal("slack", "discord"),
+  originChannelName: Schema.String,
+});
+
 export const ConnectViewResourcesSchema = Schema.Struct({
   files: Schema.Record({
     key: resourceKey("FileUpload id from image, file and video node attrs.id"),
@@ -197,6 +202,15 @@ export const ConnectViewResourcesSchema = Schema.Struct({
     key: resourceKey("Post or reply id of an item that came from the connected Slack channel"),
     value: ConnectViewSlackContextSchema,
   }),
+  chat: Schema.optionalWith(
+    Schema.Record({
+      key: resourceKey(
+        "Post or reply id of an item that came from the connected Slack or Discord channel",
+      ),
+      value: ConnectViewChatContextSchema,
+    }),
+    { default: () => ({}) },
+  ),
   screenStudio: Schema.Record({
     key: resourceKey("Screen Studio share id, the EmbedTarget id parsed from a web embed's URL"),
     value: ConnectViewScreenStudioMediaSchema,

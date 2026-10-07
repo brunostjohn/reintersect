@@ -9,6 +9,7 @@ export const dropTargetOf = (entry: NavEntry) =>
       Option.some<DropTarget>({ kind: "circle", key: circle.key }),
     ),
     Match.when({ kind: "review" }, () => Option.none<DropTarget>()),
+    Match.when({ kind: "threads" }, () => Option.none<DropTarget>()),
     Match.orElse(({ kind }) => Option.some<DropTarget>({ kind })),
   );
 

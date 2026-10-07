@@ -7,6 +7,7 @@ import type {
   DiscordThread,
 } from "@reintersect/effect/services";
 import type { HashMap, Option } from "effect";
+import type { ChannelMembers } from "#chatImport/channels";
 
 export interface ImportedChannel {
   readonly channel: DiscordChannel;
@@ -20,4 +21,8 @@ export interface DiscordGuildRead {
   readonly members: Option.Option<ReadonlyArray<DiscordMember>>;
   readonly samples: HashMap.HashMap<string, ReadonlyArray<DiscordMessage>>;
   readonly windowStartMs: number;
+}
+
+export interface DiscordChannelAccess extends ChannelMembers {
+  readonly isPrivate: boolean;
 }

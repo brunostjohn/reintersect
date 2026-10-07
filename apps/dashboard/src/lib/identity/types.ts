@@ -7,7 +7,7 @@ export type ExternalAvatar =
   | { readonly kind: "image"; readonly url: string }
   | { readonly kind: "initials" };
 
-export type ExternalPeerKind = "reintersect" | "slack";
+export type ExternalPeerKind = "reintersect" | "slack" | "discord";
 
 export interface ActorUser {
   readonly id?: string | null;

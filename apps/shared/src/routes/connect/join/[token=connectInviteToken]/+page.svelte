@@ -1,20 +1,21 @@
 <script lang="ts">
   import type { JoinInvite } from "@reintersect/connect-svelte/join";
+  import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
   import type { PageProps } from "./$types";
   import JoinActions from "@reintersect/connect-svelte/components/JoinActions";
   import JoinInvalid from "@reintersect/connect-svelte/components/JoinInvalid";
   import JoinPage from "@reintersect/connect-svelte/components/JoinPage";
   import {
-    beginJoinSlackInstall,
+    beginJoinChatInstall,
+    JOIN_DISCORD_OUTCOME_COPY,
     JOIN_SLACK_OUTCOME_COPY,
+    joinBeginFailureLine,
     joinInvalidCopy,
     joinInviteQuery,
     joinRequestFailure,
-    joinRequestFailureLine,
   } from "@reintersect/connect-svelte/join";
-  import { m } from "@reintersect/copy/messages";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
-  import { Match, Option } from "effect";
+  import { Array, Match, Option } from "effect";
   import { MetaTags } from "svelte-meta-tags";
   import { page } from "$app/state";
   import { joinReintersectUrl } from "$lib/connectJoin/links";
@@ -26,18 +27,21 @@
   const endpoint = $derived({ backendUrl: data.backendUrl, fetch, token: data.token });
   const inviteQuery = createQuery(() => joinInviteQuery(endpoint));
 
-  const beginSlack = createMutation(() => ({
-    mutationKey: ["connect-join", "beginSlackInstall"],
-    mutationFn: () => beginJoinSlackInstall(endpoint),
-    onSuccess: ({ authorizeUrl }) => window.location.assign(authorizeUrl),
-    onError: (error) => {
-      const inviteClosed = Option.exists(
-        joinRequestFailure(error),
-        ({ _tag }) => _tag === "ConnectInviteInvalidError",
-      );
+  const PATH_CLOSED_TAGS = ["ConnectInviteInvalidError", "ConnectDisabledError"];
 
-      if (inviteClosed) void inviteQuery.refetch();
-    },
+  const refetchWhenPathClosed = (error: Error) => {
+    const pathClosed = Option.exists(joinRequestFailure(error), ({ _tag }) =>
+      Array.contains(PATH_CLOSED_TAGS, _tag),
+    );
+
+    if (pathClosed) void inviteQuery.refetch();
+  };
+
+  const beginInstall = createMutation(() => ({
+    mutationKey: ["connect-join", "beginInstall"],
+    mutationFn: (provider: ConnectChatProvider) => beginJoinChatInstall({ ...endpoint, provider }),
+    onSuccess: ({ authorizeUrl }) => window.location.assign(authorizeUrl),
+    onError: refetchWhenPathClosed,
   }));
 
   const state = $derived(inviteQuery.data);
@@ -53,14 +57,15 @@
     (state?._tag === "Unavailable" || inviteQuery.isError) && !inviteQuery.isFetching,
   );
 
+  const leavingFor = $derived(
+    beginInstall.isPending || beginInstall.isSuccess ? (beginInstall.variables ?? null) : null,
+  );
   const notice = $derived.by(() => {
-    if (beginSlack.isError) {
-      return joinRequestFailureLine({
-        error: beginSlack.error,
-        fallback: m.connect_join_begin_failed,
-        alreadyConnected: m.connect_join_slack_already_connected,
-      });
+    if (beginInstall.isError && beginInstall.variables) {
+      return joinBeginFailureLine({ provider: beginInstall.variables, error: beginInstall.error });
     }
+
+    if (data.discordOutcome !== null) return JOIN_DISCORD_OUTCOME_COPY[data.discordOutcome]();
 
     return data.slackOutcome === null ? undefined : JOIN_SLACK_OUTCOME_COPY[data.slackOutcome]();
   });
@@ -79,8 +84,8 @@
   <JoinActions
     paths={loaded.paths}
     {reintersectHref}
-    slackPending={beginSlack.isPending || beginSlack.isSuccess}
-    onaddtoslack={() => beginSlack.mutate()}
+    pending={leavingFor}
+    onadd={(provider) => beginInstall.mutate(provider)}
   />
 {/snippet}
 

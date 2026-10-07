@@ -99,7 +99,7 @@ const setup = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "paused",
-        slackChannelId: "C123",
+        chatChannelId: "C123",
         displayName: "#launch",
       },
       {
@@ -108,7 +108,7 @@ const setup = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "disconnected",
-        slackChannelId: "C456",
+        chatChannelId: "C456",
         displayName: "#old",
       },
     ],

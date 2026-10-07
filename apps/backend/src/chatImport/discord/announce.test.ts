@@ -154,7 +154,7 @@ describe("announceDiscordImport", () => {
     }).pipe(run);
   });
 
-  it.effect("posts only in a public text or announcement channel", () => {
+  it.effect("posts only in a text or announcement channel", () => {
     const { sent, run } = harness([]);
 
     return Effect.gen(function* () {
@@ -166,8 +166,12 @@ describe("announceDiscordImport", () => {
           { sourceChannelId: "C2", name: "voice", kind: "voice" as const },
           { sourceChannelId: "C3", name: "stage", kind: "stage" as const },
           { sourceChannelId: "C4", name: "help", kind: "forum" as const },
-          { sourceChannelId: "C5", name: "leads", kind: "text" as const, isPrivate: true },
-          { sourceChannelId: "C6", name: "news", kind: "announcement" as const, isPrivate: true },
+          {
+            sourceChannelId: "C5",
+            name: "offsite",
+            kind: "privateThread" as const,
+            isPrivate: true,
+          },
         ],
         (data) => db.chatImportChannel.create({ data: { importId: chatImport.id, ...data } }),
       );
@@ -185,6 +189,32 @@ describe("announceDiscordImport", () => {
       expect(
         yield* db.chatImport.findUniqueOrThrow({ where: { id: chatImport.id } }),
       ).toMatchObject({ announcedAt: null, wizardStep: "announce" });
+    }).pipe(run);
+  });
+
+  it.effect("posts the join link in a private text channel the bot can see", () => {
+    const { sent, run } = harness([
+      () => discordReply(200, { id: "M8", channel_id: "C6", content: "We moved" }),
+    ]);
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { chatImport } = yield* seedAnnounceStep;
+      const leads = yield* db.chatImportChannel.create({
+        data: { importId: chatImport.id, sourceChannelId: "C6", name: "leads", isPrivate: true },
+      });
+
+      const result = yield* announceDiscordImport({
+        importId: chatImport.id,
+        channelId: leads.id,
+        text: "We moved",
+      });
+
+      expect(result.messageUrl).toStrictEqual(Option.some("https://discord.com/channels/G1/C6/M8"));
+      expect(sent.map(({ url }) => url)).toStrictEqual([
+        `${DISCORD_TEST_API}/channels/C6/messages`,
+      ]);
     }).pipe(run);
   });
 

@@ -2,6 +2,7 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { Notifications } from "#exports/services/notifications";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
 import { schedulePostMentionNotifications } from "#jobs/mentionNotificationScheduling";
@@ -75,7 +76,7 @@ export const CreateAISummaryAndNotify = createJob({
       teamName: post.team.name,
       titleMarkdown,
       contentMarkdown,
-    });
+    }).pipe(withDiscordContentPrivacy([postId]));
 
     const summary = yield* db.teamMessageBoardPost.update({
       where: { id: postId, teamId },

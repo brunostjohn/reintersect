@@ -23,6 +23,11 @@ export const SLACK_EMULATOR_CONNECT_REDIRECT_URI = new URL(
   backendUrl,
 ).toString();
 
+export const SLACK_EMULATOR_OPENID_REDIRECT_URI = new URL(
+  "/connect/view/auth/slack/callback",
+  backendUrl,
+).toString();
+
 export const SLACK_EMULATOR_IMPORT_REDIRECT_URI =
   "https://app.reintersect.test/slack/import/callback";
 
@@ -67,17 +72,17 @@ export const slackEmulatorPersonToken = (name: SlackEmulatorPersonName) => `xoxp
 
 interface OAuthAppSeedOptions {
   readonly app: SlackEmulatorApp;
-  readonly redirectUri: string;
+  readonly redirectUris: ReadonlyArray<string>;
   readonly scopes: ReadonlyArray<string>;
   readonly userScopes: ReadonlyArray<string>;
 }
 
-const oauthAppSeed = ({ app, redirectUri, scopes, userScopes }: OAuthAppSeedOptions) => ({
+const oauthAppSeed = ({ app, redirectUris, scopes, userScopes }: OAuthAppSeedOptions) => ({
   app_id: app.appId,
   client_id: app.clientId,
   client_secret: app.clientSecret,
   name: app.name,
-  redirect_uris: [redirectUri],
+  redirect_uris: [...redirectUris],
   scopes: [...scopes],
   user_scopes: [...userScopes],
   bot_id: app.botId,
@@ -100,13 +105,13 @@ export const SLACK_EMULATOR_SEED: SlackSeedConfig = {
   oauth_apps: [
     oauthAppSeed({
       app: SLACK_EMULATOR_CONNECT_APP,
-      redirectUri: SLACK_EMULATOR_CONNECT_REDIRECT_URI,
+      redirectUris: [SLACK_EMULATOR_CONNECT_REDIRECT_URI, SLACK_EMULATOR_OPENID_REDIRECT_URI],
       scopes: SLACK_CONNECT_BOT_SCOPES,
       userScopes: [],
     }),
     oauthAppSeed({
       app: SLACK_EMULATOR_IMPORT_APP,
-      redirectUri: SLACK_EMULATOR_IMPORT_REDIRECT_URI,
+      redirectUris: [SLACK_EMULATOR_IMPORT_REDIRECT_URI],
       scopes: SLACK_IMPORT_BOT_SCOPES,
       userScopes: SLACK_IMPORT_REQUIRED_USER_SCOPES,
     }),

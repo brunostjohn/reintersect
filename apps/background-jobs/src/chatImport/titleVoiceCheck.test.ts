@@ -156,6 +156,34 @@ describe("titleViolations", () => {
     ]);
   });
 
+  it("rejects a title that repeats the first message", () => {
+    const short = { ...LOWERCASE_AUTHOR, firstMessage: "testing the connect bridge" };
+    const sentences = {
+      ...SENTENCE_AUTHOR,
+      firstMessage: "Shipping on Thursday. Anyone around to help with the release notes?",
+    };
+
+    expect(titleViolations("testing the connect bridge", short)).toEqual(["echo"]);
+    expect(titleViolations("testing connect bridge", short)).toEqual(["echo"]);
+    expect(titleViolations("connect bridge smoke test", short)).toEqual([]);
+    expect(titleViolations("Shipping on Thursday", sentences)).toEqual(["echo"]);
+    expect(titleViolations("Thursday release needs a hand", sentences)).toEqual([]);
+  });
+
+  it("keeps an import title that reuses only part of the first message", () => {
+    expect(titleViolations("deploy stuck on the migration step", LOWERCASE_AUTHOR)).toEqual([]);
+    expect(
+      titleViolations("deploy is stuck on the migration step, can someone look", LOWERCASE_AUTHOR),
+    ).toEqual(["echo"]);
+    expect(titleViolations("Replication slot failover is shipped", SENTENCE_AUTHOR)).toEqual([]);
+    expect(
+      titleViolations(
+        "We shipped the ability to enable replication slot failover",
+        SENTENCE_AUTHOR,
+      ),
+    ).toEqual(["echo"]);
+  });
+
   it("reports every broken rule", () => {
     expect(titleViolations("Delving Into The Deploy Saga — Explained.", SENTENCE_AUTHOR)).toEqual([
       "dash",

@@ -29,7 +29,11 @@ import { AddJobError } from "#exports/errors/index";
 import { SeedChatImportMemory } from "#jobs/seedChatImportMemory";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
-import { SLACK_MEMORY_IMPORT_ID, seedSlackMemoryArchive } from "#testFixtures/chatArchiveMemory";
+import {
+  SLACK_MEMORY_IMPORT_ID,
+  seedSlackMemoryArchive,
+  seedSlackMemoryChannels,
+} from "#testFixtures/chatArchiveMemory";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const modelMocks = vi.hoisted(() => ({
@@ -37,6 +41,7 @@ const modelMocks = vi.hoisted(() => ({
   failures: [] as Array<unknown>,
   models: [] as Array<string | undefined>,
   privacyModes: [] as Array<boolean>,
+  scope: { kind: "circle", circleHandle: "c1" } as Readonly<Record<string, string>>,
 }));
 
 vi.mock("#memory/model", async (importOriginal) => {
@@ -91,7 +96,7 @@ vi.mock("#memory/model", async (importOriginal) => {
                     {
                       text,
                       kind: "knowledge",
-                      scope: { kind: "circle", circleHandle: "c1" },
+                      scope: modelMocks.scope,
                       aboutMember: null,
                       validUntil: null,
                       operation: "add",
@@ -339,6 +344,46 @@ describe("SeedChatImportMemory", () => {
         new Set(["discord"]),
       );
     }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "writes no workspace memory from a private channel, also when the batch runs again",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        modelMocks.calls = 0;
+        modelMocks.scope = { kind: "workspace" };
+        yield* seedSlackMemoryArchive;
+        yield* seedSlackMemoryChannels(["C_OPS"]);
+        yield* seed();
+
+        const firstCalls = modelMocks.calls;
+
+        yield* db.chatImport.update({
+          where: { id: SLACK_MEMORY_IMPORT_ID },
+          data: { memoryStatus: "running", memoryUnitsDone: 0 },
+        });
+        yield* seed();
+        modelMocks.scope = { kind: "circle", circleHandle: "c1" };
+
+        const written = yield* db.agentMemoryProvenance.findMany({
+          where: { externalRef: { startsWith: "slack:" } },
+          select: { externalRef: true, memory: { select: { scopeKind: true } } },
+        });
+
+        expect(firstCalls).toBeGreaterThan(0);
+        expect(modelMocks.calls).toBeGreaterThan(firstCalls);
+        expect(
+          written.filter(({ externalRef }) => externalRef?.startsWith("slack:C_OPS:")),
+        ).toEqual([]);
+        expect(new Set(written.map(({ externalRef }) => externalRef))).toEqual(
+          new Set(["slack:C_RANDOM:2026-09-12"]),
+        );
+        expect(new Set(written.map(({ memory }) => memory.scopeKind))).toEqual(
+          new Set(["workspace"]),
+        );
+      }).pipe(Effect.provide(testLayer)),
   );
 
   it.effect("skips channel days that already produced memories when a batch runs again", () =>

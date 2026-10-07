@@ -74,11 +74,13 @@ describe("toDiscordMessage", () => {
               animated: true,
             },
             count: 3,
+            me: false,
             countDetails: Option.none(),
           },
           {
             emoji: { id: Option.none(), name: Option.some("👍"), animated: false },
             count: 1,
+            me: false,
             countDetails: Option.none(),
           },
         ],

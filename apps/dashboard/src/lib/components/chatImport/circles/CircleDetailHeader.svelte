@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { DraftCircle } from "./types";
+  import Globe from "@lucide/svelte/icons/globe";
   import Lock from "@lucide/svelte/icons/lock";
   import Pencil from "@lucide/svelte/icons/pencil";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { Array, Option } from "effect";
   import CircleEmojiButton from "./CircleEmojiButton.svelte";
+  import { draftChannelLabel } from "./channelKind";
   import { CIRCLE_NAME_MAX_LENGTH, circleDisplayName } from "./circleDraftGroup";
+  import { sourceNames } from "./circlePrivacy";
   import { circleMenuActions } from "./pickerModel";
   import { useWorkbench } from "./workbench.svelte";
 
@@ -29,12 +32,34 @@
   );
   const empty = $derived(circle.channels.length === 0);
   const privateCircle = $derived(circle.visibility === "private");
+  const asksToWiden = $derived(privateCircle && Array.isNonEmptyReadonlyArray(circle.unwidened));
   const description = $derived(Option.getOrUndefined(draft.overview.descriptionFor(circle.key)));
   const privateNote = $derived(
     Option.filter(workbench.copy.privateChannelNote, () =>
       Array.some(circle.channels, ({ isPrivate }) => isPrivate),
     ),
   );
+  const privateSources = $derived(
+    Array.isNonEmptyReadonlyArray(circle.unwidened) && (workbench.editable || !circle.isGeneral)
+      ? Option.some(
+          workbench.copy.privateSources({
+            channels: sourceNames({
+              names: Array.map(circle.unwidened, draftChannelLabel),
+              more: (count) => m.chat_import_private_sources_more({ count }),
+            }),
+            count: circle.unwidened.length,
+          }),
+        )
+      : Option.none(),
+  );
+  const privateFollow = $derived(
+    circle.isGeneral
+      ? m.chat_import_private_reason_general({ circle: label })
+      : m.chat_import_private_reason_circle(),
+  );
+
+  const toggleVisibility = () =>
+    privateCircle ? actions.makePublic(circle.key) : actions.setVisibility(circle.key, "private");
 </script>
 
 <header class="flex flex-col gap-2 border-b border-border/70 px-4 py-3.5 sm:px-5">
@@ -87,9 +112,12 @@
         {:else}
           <span class="truncate">{label}</span>
           {#if circle.isGeneral && workbench.editable}
-            <Lock class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <Globe class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span class="sr-only">{m.chat_import_general_always_included()}</span>
           {/if}
+        {/if}
+        {#if privateCircle}
+          <Lock class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         {/if}
       </h2>
     </div>
@@ -123,7 +151,8 @@
             variant="outline"
             size="sm"
             class="h-8 px-2.5 text-[13px]"
-            onclick={() => actions.setVisibility(circle.key, privateCircle ? "public" : "private")}
+            aria-haspopup={asksToWiden ? "dialog" : undefined}
+            onclick={toggleVisibility}
           >
             {privateCircle ? m.chat_import_make_public() : m.chat_import_make_private()}
           </Button>
@@ -139,7 +168,9 @@
       {:else}
         {m.chat_import_count_channels({ count: circle.channels.length })}
         <span aria-hidden="true">·</span>
-        {m.chat_import_count_people({ count: circle.people })}
+        {privateCircle
+          ? m.chat_import_count_people_up_to({ count: circle.people })
+          : m.chat_import_count_people({ count: circle.people })}
       {/if}
       {#if privateCircle}
         <span aria-hidden="true">·</span>
@@ -159,6 +190,20 @@
   {:else if !circle.included}
     <p class="max-w-prose text-pretty text-xs leading-[1.35] text-muted-foreground">
       {workbench.copy.circleExcluded}
+    </p>
+  {/if}
+
+  {#if Option.isSome(privateSources)}
+    <p
+      class="flex max-w-prose items-start gap-1.5 text-pretty text-xs leading-[1.35] text-muted-foreground"
+    >
+      <Lock class="mt-px size-3 shrink-0" aria-hidden="true" />
+      <span>
+        {privateSources.value}
+        {#if workbench.editable}
+          {privateFollow}
+        {/if}
+      </span>
     </p>
   {/if}
 

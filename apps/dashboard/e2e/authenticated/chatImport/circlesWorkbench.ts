@@ -52,7 +52,9 @@ export const circlesNav = (page: Page) =>
 
 export const circleOption = (page: Page, circle: string) =>
   circlesNav(page).getByRole("option", {
-    name: new RegExp(`^${literal(circle)}\\s*(?:[\\d,]+ channels?|Not created|No channels yet)`),
+    name: new RegExp(
+      `^${literal(circle)}\\s*(?:Always included\\s*)?(?:[\\d,]+ channels?|Not created|No channels yet)`,
+    ),
   });
 
 export const destinationOption = (page: Page, destination: WorkbenchDestination) =>

@@ -1,9 +1,7 @@
 import type { DiscordDraftThread, DiscordMessage } from "@reintersect/discord-export";
 import type { DiscordRequestError } from "@reintersect/effect/errors";
-import type {
-  DiscordMessage as DiscordApiMessage,
-  DiscordThread,
-} from "@reintersect/effect/services";
+import type { DiscordMessage as DiscordApiMessage } from "@reintersect/effect/services";
+import type { CrawlThread } from "#chatImport/discord/crawl/threadList";
 import type { DiscordChannelKind, PlacedDiscordChannel } from "#chatImport/discord/crawl/types";
 import {
   classifyDiscordMessage,
@@ -33,7 +31,7 @@ const orWhenMissing =
     });
 
 const needsParentStarter = (
-  thread: DiscordThread,
+  thread: CrawlThread,
   channel: PlacedDiscordChannel,
   messages: ReadonlyArray<DiscordApiMessage>,
 ) =>
@@ -42,7 +40,7 @@ const needsParentStarter = (
   (messages.length === 0 ||
     Array.some(messages, ({ type }) => type === DISCORD_MESSAGE_TYPES.threadStarter));
 
-const starterMessageId = (thread: DiscordThread, messages: ReadonlyArray<DiscordMessage>) =>
+const starterMessageId = (thread: CrawlThread, messages: ReadonlyArray<DiscordMessage>) =>
   pipe(
     Array.findFirst(messages, ({ id }) => id === thread.id),
     Option.orElse(() =>
@@ -54,7 +52,7 @@ const starterMessageId = (thread: DiscordThread, messages: ReadonlyArray<Discord
   );
 
 interface FetchThreadMessagesOptions {
-  readonly thread: DiscordThread;
+  readonly thread: CrawlThread;
   readonly channel: PlacedDiscordChannel;
   readonly cdnBaseUrl: string;
 }

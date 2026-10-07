@@ -2,6 +2,7 @@ import type { CircleDraftChannel } from "./types";
 import Hash from "@lucide/svelte/icons/hash";
 import Images from "@lucide/svelte/icons/images";
 import Megaphone from "@lucide/svelte/icons/megaphone";
+import MessageSquareLock from "@lucide/svelte/icons/message-square-lock";
 import MessagesSquare from "@lucide/svelte/icons/messages-square";
 import Radio from "@lucide/svelte/icons/radio";
 import Volume2 from "@lucide/svelte/icons/volume-2";
@@ -23,6 +24,7 @@ export const CHANNEL_KIND_GLYPHS: Record<ChannelKind, ChannelKindGlyph> = {
   media: { icon: Images, label: m.chat_import_channel_kind_media() },
   voice: { icon: Volume2, label: m.chat_import_channel_kind_voice() },
   stage: { icon: Radio, label: m.chat_import_channel_kind_stage() },
+  privateThread: { icon: MessageSquareLock, label: m.chat_import_channel_kind_private_thread() },
 };
 
 const HASHED_KINDS: readonly ChannelKind[] = ["text", "announcement"];

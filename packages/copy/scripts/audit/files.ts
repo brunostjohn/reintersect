@@ -68,8 +68,18 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/ai/agentErrorCards.ts",
   "apps/background-jobs/src/ai/harness/harnessAccountLabel.ts",
   "apps/backend/src/connect/slackCommandReplies.ts",
+  "apps/backend/src/connect/slackCopy.ts",
+  "apps/backend/src/connect/discord/notices.ts",
+  "apps/backend/src/connect/discord/commandReplies.ts",
+  "apps/backend/scripts/registerDiscordConnectCommands.ts",
   "apps/backend/src/chatImport/slack/partnerInvites.ts",
   "apps/background-jobs/src/connect/slack/resolutionMessage.ts",
+  "apps/background-jobs/src/connect/discord/names.ts",
+  "apps/background-jobs/src/connect/discord/cards.ts",
+  "apps/background-jobs/src/connect/discord/calls.ts",
+  "apps/background-jobs/src/connect/discord/summaryCard.ts",
+  "apps/background-jobs/src/connect/discord/notices.ts",
+  "apps/background-jobs/src/connect/discord/files.ts",
   "apps/background-jobs/src/chatImport/promotionContent.ts",
 ];
 

@@ -1,12 +1,25 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import type { LayoutProps } from "./$types";
+  import ViewerAccount from "@reintersect/connect-svelte/components/ViewerAccount";
+  import { page } from "$app/state";
   import ConnectViewerFrame from "$lib/connectViewer/ConnectViewerFrame.svelte";
+  import { connectViewerSignOutPath } from "$lib/connectViewer/links";
 
-  interface Props {
-    children: Snippet;
-  }
+  const { data, params, children }: LayoutProps = $props();
 
-  const { children }: Props = $props();
+  const account = $derived(
+    data.viewerSession !== null && page.data.viewerContent === true
+      ? { ...data.viewerSession, signOutAction: connectViewerSignOutPath(params) }
+      : null,
+  );
 </script>
 
-<ConnectViewerFrame>{@render children()}</ConnectViewerFrame>
+{#snippet signedIn()}
+  {#if account}
+    <ViewerAccount {account} />
+  {/if}
+{/snippet}
+
+<ConnectViewerFrame headerEnd={account === null ? undefined : signedIn}>
+  {@render children()}
+</ConnectViewerFrame>

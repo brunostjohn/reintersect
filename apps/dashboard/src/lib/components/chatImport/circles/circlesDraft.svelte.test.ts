@@ -19,6 +19,8 @@ const GENERAL_TEAM_ID = "cgeneralteam0000000000001";
 
 const channel = (id: string, overrides: Partial<CircleDraftChannel> = {}): CircleDraftChannel => ({
   id,
+  sourceChannelId: id,
+  sourceParentId: null,
   kind: "text",
   name: id,
   categoryName: null,
@@ -54,6 +56,7 @@ const group = (id: string, overrides: Partial<CircleDraftGroupSource> = {}) => (
   isGeneral: false,
   proposedReason: null,
   teamId: null,
+  createVisibility: null,
   ...overrides,
 });
 
@@ -441,6 +444,7 @@ describe("CirclesDraft confirmation", () => {
       emoji: DEFAULT_CIRCLE_EMOJI,
       channelIds: ["deploys", "design"],
       target: { _tag: "create", slug: "platform", visibility: "public" },
+      widenedChannelIds: [],
     });
     expect(draft.overview.confirmation.groups.map(({ groupId }) => groupId)).not.toContain(
       "group-design",

@@ -56,7 +56,7 @@
           failure={null}
           {replies}
           target={null}
-          slack
+          chatProvider="slack"
           archived={false}
           onRetry={noop}
         />

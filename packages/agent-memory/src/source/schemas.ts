@@ -32,6 +32,7 @@ export const MemoryScopeHandleSchema = Schema.Union(
 export const MemorySourceModeSchema = Schema.Struct({
   personalExtraction: Schema.Boolean,
   sourceKind: MemorySourceKindLiteral,
+  privateSource: Schema.optional(Schema.Boolean),
 });
 
 export const MemoryCustomEmojiSourceSchema = Schema.Struct({

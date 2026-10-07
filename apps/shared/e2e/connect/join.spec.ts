@@ -29,7 +29,7 @@ test.describe("Connect invite landing", () => {
       expect(response?.headers()).toMatchObject({
         "cache-control": "private, no-store",
         "x-robots-tag": "noindex, nofollow, noarchive",
-        "referrer-policy": "no-referrer",
+        "referrer-policy": "same-origin",
       });
       await expect(page).toHaveTitle("Invite from Reintersect | Reintersect");
       await expect(landing.getByRole("heading", { level: 1 })).toContainText(

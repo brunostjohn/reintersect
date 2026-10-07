@@ -1,4 +1,4 @@
-import type { ChatImportPersonRow } from "$lib/components/chatImport/types";
+import type { ChatImportMethod, ChatImportPersonRow } from "$lib/components/chatImport/types";
 import type { DiscordPeopleFilter, DiscordPersonEntry, PosterChannel } from "./types";
 import { Array, HashMap, HashSet, Option } from "effect";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -32,12 +32,14 @@ const toEntry = (recent: HashSet.HashSet<string>) => (person: ChatImportPersonRo
 export interface DiscordPeopleDraftOptions {
   readonly people: () => readonly ChatImportPersonRow[];
   readonly channels: () => readonly PosterChannel[];
+  readonly source: () => ChatImportMethod;
   readonly failedIds: () => HashSet.HashSet<string>;
 }
 
 export class DiscordPeopleDraft {
   readonly #people: () => readonly ChatImportPersonRow[];
   readonly #channels: () => readonly PosterChannel[];
+  readonly #source: () => ChatImportMethod;
   readonly #failedIds: () => HashSet.HashSet<string>;
   readonly #matches = new MemberMatchDraft(() => this.#people());
   readonly #selected = new SvelteSet<string>();
@@ -48,7 +50,7 @@ export class DiscordPeopleDraft {
 
   search = $state("");
 
-  readonly #recentIds = $derived.by(() => recentPosterIds(this.#channels()));
+  readonly #recentIds = $derived.by(() => recentPosterIds(this.#channels(), this.#source()));
   readonly #entries = $derived.by(() => Array.map(this.#people(), toEntry(this.#recentIds)));
   readonly #byId = $derived(
     HashMap.fromIterable(Array.map(this.#entries, (entry) => [entry.person.id, entry] as const)),
@@ -110,9 +112,10 @@ export class DiscordPeopleDraft {
     Array.some(this.#selectableVisible, (entry) => this.#selected.has(entry.person.id)),
   );
 
-  constructor({ people, channels, failedIds }: DiscordPeopleDraftOptions) {
+  constructor({ people, channels, source, failedIds }: DiscordPeopleDraftOptions) {
     this.#people = people;
     this.#channels = channels;
+    this.#source = source;
     this.#failedIds = failedIds;
   }
 

@@ -4,6 +4,7 @@ import {
   CONNECT_CONVERSION_STATUS_REASONS,
   CONNECT_LIVE_PEER_STATUSES,
   type ConnectPeerStatus,
+  isConnectChatProvider,
 } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -25,7 +26,7 @@ const TRANSITION_PEER_SELECT = {
   organizationId: true,
   status: true,
   transitionEndsAt: true,
-  convertedFromPeer: { select: { status: true } },
+  convertedFromPeer: { select: { status: true, kind: true } },
 } as const;
 
 type TransitionPeer = Prisma.TeamConnectionPeerGetPayload<{
@@ -63,7 +64,7 @@ const clearTransition = Effect.fn("connect.conversion.clearTransition")(function
   return count > 0;
 });
 
-const stayInSlack = Effect.fn("connect.conversion.stayInSlack")(function* (
+const stayOnChat = Effect.fn("connect.conversion.stayOnChat")(function* (
   peer: TransitionPeer,
   now: Date,
 ) {
@@ -97,14 +98,20 @@ const stayInSlack = Effect.fn("connect.conversion.stayInSlack")(function* (
   if (!resolved) return false;
 
   const converter = yield* loadConverter(peer.organizationId);
+  const stayedOn = pipe(
+    Option.fromNullable(peer.convertedFromPeer),
+    Option.flatMap(({ kind }) => Option.liftPredicate(kind, isConnectChatProvider)),
+  );
+  const subject = Option.all({ member: converter, provider: stayedOn });
 
-  yield* Effect.transposeMapOption(converter, (member) =>
+  yield* Effect.transposeMapOption(subject, ({ member, provider }) =>
     analytics
       .forSubject({ memberId: member.id, userId: member.userId, orgId: member.organizationId })
       .capture("connect_conversion_path_chosen", {
         $insert_id: `connect-conversion-expired-${peer.id}`,
         target_connection_id: peer.connectionId,
-        choice: "slack",
+        provider,
+        choice: "stay",
         by: "deadline",
       }),
   );
@@ -146,7 +153,7 @@ export const settleConversionTransitions = Effect.gen(function* () {
   );
 
   const cleared = yield* Effect.forEach(moot, ({ id }) => clearTransition(id));
-  const stayed = yield* Effect.forEach(expired, (peer) => stayInSlack(peer, now));
+  const stayed = yield* Effect.forEach(expired, (peer) => stayOnChat(peer, now));
 
   yield* Effect.forEach(
     reminders,
@@ -163,7 +170,7 @@ export const settleConversionTransitions = Effect.gen(function* () {
   const counts = {
     candidates: peers.length,
     cleared: Array.filter(cleared, Boolean).length,
-    stayedInSlack: Array.filter(stayed, Boolean).length,
+    stayedOnChat: Array.filter(stayed, Boolean).length,
     reminders: reminders.length,
   };
 

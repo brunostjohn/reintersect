@@ -125,6 +125,34 @@ describe("AgentEnvironmentEncryption", () => {
     ),
   );
 
+  it.effect("round trips a Discord Connect webhook token and binds the peer id", () =>
+    withEncryption(
+      Effect.gen(function* () {
+        const encryption = yield* AgentEnvironmentEncryption;
+
+        const envelope = yield* encryption.encryptDiscordConnectWebhookToken({
+          peerId: "peer-1",
+          token: Redacted.make("webhook-secret"),
+        });
+        const token = yield* encryption.decryptDiscordConnectWebhookToken({
+          peerId: "peer-1",
+          envelope,
+        });
+        const wrongPeer = yield* encryption
+          .decryptDiscordConnectWebhookToken({ peerId: "peer-2", envelope })
+          .pipe(Effect.flip);
+        const asSlackBotToken = yield* encryption
+          .decryptSlackConnectBotToken({ installationId: "peer-1", envelope })
+          .pipe(Effect.flip);
+
+        expect(Redacted.value(token)).toBe("webhook-secret");
+        expect(envelope).not.toContain("webhook-secret");
+        expect(wrongPeer._tag).toBe("AgentEnvironmentAuthenticationError");
+        expect(asSlackBotToken._tag).toBe("AgentEnvironmentAuthenticationError");
+      }),
+    ),
+  );
+
   it.effect("rejects a Slack import token envelope sealed under another purpose", () =>
     withEncryption(
       Effect.gen(function* () {

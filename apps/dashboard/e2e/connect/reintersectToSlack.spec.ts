@@ -59,7 +59,7 @@ test.describe("Reintersect to Slack", () => {
 
       expect(mirrored.thread_ts).toBe(anchorTs);
       expect(mirrored.username).toBe(workspaceActors.admin.name);
-      expect(mirrored.reply_broadcast).toBe(true);
+      expect(mirrored.reply_broadcast, "the reply stays in the thread").toBeNull();
       expect(
         messageMentions(mirrored, `/c/${postId}|View in full on Reintersect>`),
         "the first reply links the conversation on Reintersect",
@@ -87,13 +87,19 @@ test.describe("Reintersect to Slack", () => {
       });
 
       expect(later.thread_ts).toBe(anchorTs);
-      expect(later.reply_broadcast).toBe(false);
+      expect(later.reply_broadcast).toBeNull();
       expect(
         (await readConnectMessages(slack.channelId)).some((message) =>
           messageMentions(message, internal),
         ),
         "the internal reply never reaches Slack",
       ).toBe(false);
+      expect(
+        (await readConnectMessages(slack.channelId)).filter(
+          ({ username, thread_ts }) => username !== null && thread_ts === null,
+        ),
+        "no reply from Reintersect is posted at the top of the channel",
+      ).toEqual([]);
 
       await editReply({ page: adminPage, replyText: sharedText, suffix: `edited ${edited}` });
       await expect

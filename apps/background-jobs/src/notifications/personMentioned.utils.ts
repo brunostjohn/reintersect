@@ -5,6 +5,7 @@ import { profileName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Config, Effect, Option } from "effect";
 import { generateText } from "#ai";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { customEmojiLegendBlock, customEmojiLegendForTexts } from "#emoji/legendForTexts";
 
 export const PERSON_MENTION_PROMPT_VERSION = "2026-08-28.1";
@@ -179,6 +180,7 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
         post_id: postId,
       },
     }),
+    withDiscordContentPrivacy(Option.toArray(Option.fromNullable(postId))),
     Effect.asSome,
     Effect.catchTags({
       ConfigError: (error) =>

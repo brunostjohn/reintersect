@@ -26,6 +26,16 @@ export const CONNECT_ROTATED_KEY = deriveConnectKey({
   connectionId: CONNECT_CONNECTION_ID,
 });
 
+export const CONNECT_HOST_WORKSPACE_NAME = "Reintersect";
+
+export const connectSlackPeerId = (connectionId: string) => `${connectionId}-slack`;
+
+export const CONNECT_VIEWER_NAME = "Priya Natarajan";
+
+export const CONNECT_VIEWER_EXTERNAL_ID = "UE2ESHAREVIEWER";
+
+export const CONNECT_VIEWER_TOKEN = "e2eShareConnectViewerTokenKeepsTheSessionStable000";
+
 export const CONNECT_CONVERSATION_COUNT = 40;
 
 export const CONNECT_REPLY_COUNT = 60;
@@ -65,6 +75,8 @@ export const CONNECT_ENDED_KEY = deriveConnectKey({
   nonce: CONNECT_LINK_NONCE,
   connectionId: CONNECT_ENDED_CONNECTION_ID,
 });
+
+export const CONNECT_ENDED_VIEWER_TOKEN = "e2eShareConnectEndedViewerTokenKeepsTheArchiveOpen";
 
 export const CONNECT_ENDED_POST_ID = "e2e-share-connect-ended-post";
 

@@ -15,13 +15,12 @@ import { loadApplyConnection, prismaApplyFailures } from "#connect/apply";
 import { applyCallToSlack } from "#connect/calls/slackCard";
 import { applyCallSummaryToSlack } from "#connect/calls/slackSummary";
 import { applyReactionToSlack } from "#connect/reactions/slack";
-import { findObject } from "#connect/replicas";
+import { chatReplica, findObject, mirroredChatMessages } from "#connect/replicas";
 import { isMessageGone } from "#connect/slack/botMessage";
 import { insertToSlack } from "#connect/slack/insert";
 import { isInvalidBlocks, isRenderedHash, renderOutgoing } from "#connect/slack/outgoingRendering";
 import { loadOutgoing } from "#connect/slack/render";
 import { applyResolutionToSlack } from "#connect/slack/resolution";
-import { mirroredMessages, slackReplica } from "#connect/slack/threads";
 import { slackBotToken } from "#connect/slack/token";
 import {
   ApplyOutcome,
@@ -54,9 +53,9 @@ const required = <A>(value: A | null, code: string) =>
 const loadContext = Effect.fn("connect.slack.loadContext")(function* (
   options: ApplyDeliveryOptions,
 ) {
-  const channelId = yield* required(options.targetPeer.slackChannelId, "channel_missing");
+  const channelId = yield* required(options.targetPeer.chatChannelId, "channel_missing");
   const installationId = yield* required(
-    options.targetPeer.slackInstallationId,
+    options.targetPeer.chatInstallationId,
     "installation_missing",
   );
   const connection = yield* loadApplyConnection(options.delivery.connectionId);
@@ -78,7 +77,7 @@ const update = Effect.fn("connect.slack.update")(function* (
   const db = yield* PrismaService;
   const slack = yield* Slack;
 
-  const replica = yield* slackReplica({
+  const replica = yield* chatReplica({
     sourcePeerId: context.sourcePeer.id,
     targetPeerId: context.targetPeer.id,
     originRowId: outgoing.originRowId,
@@ -86,8 +85,8 @@ const update = Effect.fn("connect.slack.update")(function* (
   const live = pipe(
     replica,
     Option.filter(({ state }) => state === "live"),
-    Option.flatMap(({ slackTs, ...row }) =>
-      Option.map(Option.fromNullable(slackTs), (ts) => ({ ...row, ts })),
+    Option.flatMap(({ chatMessageId, ...row }) =>
+      Option.map(Option.fromNullable(chatMessageId), (ts) => ({ ...row, ts })),
     ),
   );
 
@@ -148,7 +147,7 @@ const retract = Effect.fn("connect.slack.retract")(function* (context: SlackDeli
     data: { retractedAt: now },
   });
 
-  const messages = yield* mirroredMessages({
+  const messages = yield* mirroredChatMessages({
     objectId: id,
     rootObjectId,
     targetPeerId: targetPeer.id,
@@ -158,13 +157,19 @@ const retract = Effect.fn("connect.slack.retract")(function* (context: SlackDeli
 
   yield* Effect.forEach(
     messages,
-    ({ replicaId, ts }) =>
-      slack.deleteMessage({ token: context.token, channelId: context.channelId, ts }).pipe(
-        Effect.catchIf(isMessageGone, () => Effect.void),
-        Effect.zipRight(
-          db.connectReplica.update({ where: { id: replicaId }, data: { state: "retracted" } }),
+    ({ replicaId, location }) =>
+      slack
+        .deleteMessage({
+          token: context.token,
+          channelId: context.channelId,
+          ts: location.chatMessageId,
+        })
+        .pipe(
+          Effect.catchIf(isMessageGone, () => Effect.void),
+          Effect.zipRight(
+            db.connectReplica.update({ where: { id: replicaId }, data: { state: "retracted" } }),
+          ),
         ),
-      ),
     { discard: true },
   );
 

@@ -51,6 +51,7 @@ model Actor {
   callParticipants      CallParticipant[]                     @relation("CallParticipantActor")
   postEvents            TeamMessageBoardPostEvent[]           @relation("PostEventActor")
   createdCallMirrors    ConnectCallMirror[]                   @relation("ConnectCallMirrorCreatedBy")
+  rosterMembers         ConnectChannelMember[]
 
   @@unique([appStreamId, personaKey])
   @@unique([sourcePeerId, externalUserId])

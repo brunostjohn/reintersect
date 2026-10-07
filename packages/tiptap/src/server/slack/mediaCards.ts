@@ -82,7 +82,7 @@ const imageCard = (context: SlackRenderContext, node: JSONContent) => {
       cardOf({
         blocks: [{ type: "image", image_url, alt_text }],
         collapsed: linkLine({ context, kind: "image", label, file }),
-        fallback: `Image: ${label}`,
+        fallback: escapeMrkdwn(`Image: ${label}`),
       }),
   );
 };
@@ -104,7 +104,7 @@ const fileCard = (context: SlackRenderContext, node: JSONContent) =>
         }),
       ],
       collapsed: linkLine({ context, kind: "file", label, file: Option.some(file) }),
-      fallback: `File: ${label}`,
+      fallback: escapeMrkdwn(`File: ${label}`),
     });
   });
 
@@ -133,7 +133,7 @@ const videoCard = (context: SlackRenderContext, node: JSONContent) =>
         ),
       ],
       collapsed: linkLine({ context, kind: "video", label, file: Option.some(file) }),
-      fallback: `Video: ${label}`,
+      fallback: escapeMrkdwn(`Video: ${label}`),
     });
   });
 

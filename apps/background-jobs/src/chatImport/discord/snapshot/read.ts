@@ -1,13 +1,15 @@
-import type { DiscordGuild, DiscordThread } from "@reintersect/effect/services";
+import type { DiscordGuild, DiscordMessage, DiscordThread } from "@reintersect/effect/services";
 import type { DiscordGuildRead, ImportedChannel } from "#chatImport/discord/snapshot/types";
 import { Discord } from "@reintersect/effect/services";
 import { Array, Chunk, Effect, HashMap, HashSet, Option, pipe, Stream } from "effect";
+import { isMissingAccess } from "#chatImport/discord/crawl/threadMessages";
 import { isThreadActive, needsSample } from "#chatImport/discord/snapshot/activity";
 import { importedChannels, THREAD_PARENT_KINDS } from "#chatImport/discord/snapshot/channels";
 import {
   DISCORD_MEMBER_LIST_MAX,
   DISCORD_SNAPSHOT_CONCURRENCY,
 } from "#chatImport/discord/snapshot/constants";
+import { isPrivateThread } from "#chatImport/discord/snapshot/privateThreads";
 
 const archivedSinceWindow = (thread: DiscordThread, windowStartMs: number) =>
   pipe(
@@ -44,6 +46,16 @@ const sampleChannel = Effect.fn("chatImport.discord.snapshot.sampleChannel")(fun
 
   return [channelId, Chunk.toReadonlyArray(Option.getOrElse(page, () => Chunk.empty()))] as const;
 });
+
+const samplePrivateThread = (threadId: string) =>
+  sampleChannel(threadId).pipe(
+    Effect.catchTag("DiscordRequestError", (error) =>
+      Effect.if(isMissingAccess(error), {
+        onTrue: () => Effect.succeed([threadId, Array.empty<DiscordMessage>()] as const),
+        onFalse: () => Effect.fail(error),
+      }),
+    ),
+  );
 
 const listMembers = Effect.fn("chatImport.discord.snapshot.members")(function* (
   guild: DiscordGuild,
@@ -115,11 +127,17 @@ export const readGuild = Effect.fn("chatImport.discord.snapshot.read")(function*
     HashMap.values,
     Array.fromIterable,
   );
+  const threadSamples = yield* Effect.forEach(
+    Array.filter(threads, isPrivateThread),
+    ({ id }) => samplePrivateThread(id),
+    { concurrency: DISCORD_SNAPSHOT_CONCURRENCY },
+  );
 
   yield* Effect.annotateCurrentSpan({
     "chat_import.discord.channel_count": imported.length,
     "chat_import.discord.thread_count": threads.length,
     "chat_import.discord.sampled_channels": samples.length,
+    "chat_import.discord.private_threads": threadSamples.length,
     "chat_import.discord.members_listed": Option.isSome(members),
   });
 
@@ -128,7 +146,7 @@ export const readGuild = Effect.fn("chatImport.discord.snapshot.read")(function*
     channels,
     threads,
     members,
-    samples: HashMap.fromIterable(samples),
+    samples: HashMap.fromIterable([...samples, ...threadSamples]),
     windowStartMs,
   } satisfies DiscordGuildRead;
 });

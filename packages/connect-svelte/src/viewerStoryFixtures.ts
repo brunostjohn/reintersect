@@ -6,6 +6,7 @@ import type {
   ViewConversationSummary,
   ViewDecision,
   ViewEventRow,
+  ViewerStartForm,
   ViewReaction,
   ViewReply,
   ViewReplyRow,
@@ -13,9 +14,12 @@ import type {
 } from "./types";
 import { CONNECT_VIEW_REACTION_NAME_LIMIT } from "@reintersect/effect/schema/connectView";
 import { Array } from "effect";
+import { constVoid } from "effect/Function";
 import { EMPTY_VIEWER_RESOURCES } from "./viewerResources";
 
 export const STORY_HREF = "#";
+
+export const STORY_START: ViewerStartForm = { action: STORY_HREF, enhance: constVoid };
 
 export const STORY_BACKEND_URL = "https://api.example.com";
 
@@ -271,6 +275,7 @@ const CONVERSATION_RESOURCES: ViewResources = {
     },
   },
   slack: { post_1: { originChannelName: "rocicorp-partners" } },
+  chat: { post_1: { provider: "slack", originChannelName: "rocicorp-partners" } },
 };
 
 interface StoryReplyOptions {

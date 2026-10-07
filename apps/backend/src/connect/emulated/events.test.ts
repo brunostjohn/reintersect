@@ -24,7 +24,7 @@ const connectWithEvents = Effect.gen(function* () {
 
 const storedEvent = (id: string) =>
   Effect.flatMap(PrismaService, (db) =>
-    db.connectSlackEvent.findUniqueOrThrow({ where: { id }, select: { payload: true } }),
+    db.connectChatEvent.findUniqueOrThrow({ where: { id }, select: { payload: true } }),
   );
 
 const eventId = ({ payload }: EmulatedSlackEvent) => String(payload.event_id);

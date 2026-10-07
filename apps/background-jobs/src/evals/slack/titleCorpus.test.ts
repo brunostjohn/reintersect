@@ -36,7 +36,7 @@ describe("scoreSlackTitleRun", () => {
       promptVersion: "test",
       runs: 3,
       results: [
-        result("deploy broken again", 1),
+        result("the deploy broke again", 1),
         { ...result("Deploy Is Broken Again.", 2), attempts: 2, accepted: false },
         { ...result("deploy broken", 3), fixture: "unknown" },
       ],

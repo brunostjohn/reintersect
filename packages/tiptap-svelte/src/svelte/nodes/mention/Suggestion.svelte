@@ -9,6 +9,7 @@
   import { m } from "@reintersect/copy/messages";
   // biome-ignore lint/correctness/noUnusedImports: Svelte's attach directive references syncShimmerPhase.
   import { COMPACT_MENU_CONTENT_CLASS, Command, cn, syncShimmerPhase } from "@reintersect/ui";
+  import { onDestroy } from "svelte";
   import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
   import SuggestionScrollArea from "#svelte/editor/suggestions/SuggestionScrollArea.svelte";
   import MentionVisual from "./MentionVisual.svelte";
@@ -21,8 +22,15 @@
   const { query, command, editor }: SuggestionProps<MentionSuggestionItem, MentionNodeAttrs> =
     $props();
 
-  const { conversationMentions, getDefaultItems, instant, onMentionInserted, onSelect, search } =
-    useMentionAdapter();
+  const {
+    conversationMentions,
+    getDefaultItems,
+    instant,
+    onMentionInserted,
+    onSelect,
+    resolveItem,
+    search,
+  } = useMentionAdapter();
   const suggestionState = useSuggestionState();
   const pinned = useOptionalMentionPinnedItems();
 
@@ -51,24 +59,55 @@
 
   $effect(() => state.runSearch(query, search, getDefaultItems, instant));
 
-  const choose = (item: MentionSuggestionItem) => {
-    const selectedQuery = query;
+  const lifetime = new AbortController();
 
+  onDestroy(() => lifetime.abort());
+
+  interface InsertOptions {
+    readonly picked: MentionSuggestionItem;
+    readonly inserted: MentionSuggestionItem;
+    readonly selectedQuery: string;
+  }
+
+  const insert = ({ picked, inserted, selectedQuery }: InsertOptions) => {
     command({
-      id: item.id,
-      text: item.text,
-      itemType: item.type,
-      emoji: item.emoji,
-      contextLabel: item.contextLabel,
+      id: inserted.id,
+      text: inserted.text,
+      itemType: inserted.type,
+      emoji: inserted.emoji,
+      contextLabel: inserted.contextLabel,
     });
-    onMentionInserted?.(item.type);
-    onSelect?.(item, selectedQuery);
+    onMentionInserted?.(inserted.type);
+    onSelect?.(picked, selectedQuery);
 
     const pinnedItem = pinned?.items.find(
-      (candidate) => candidate.type === item.type && candidate.id === item.id,
+      (candidate) => candidate.type === picked.type && candidate.id === picked.id,
     );
 
     if (pinnedItem) pinned?.onInserted?.(pinnedItem, "picked");
+  };
+
+  const choose = (item: MentionSuggestionItem) => {
+    if (state.heldKey !== null) return;
+
+    const selectedQuery = query;
+    const resolving = resolveItem?.(item);
+
+    if (resolving === undefined) {
+      insert({ picked: item, inserted: item, selectedQuery });
+      return;
+    }
+
+    state.hold(item);
+    void resolving
+      .catch(() => undefined)
+      .then((resolved) => {
+        state.release();
+
+        if (resolved === undefined || lifetime.signal.aborted) return;
+
+        insert({ picked: item, inserted: resolved, selectedQuery });
+      });
   };
 
   const selectActive = () => {
@@ -162,6 +201,7 @@
               value={`${item.type}:${item.id}`}
               data-mention-id={item.id}
               data-mention-type={item.type}
+              aria-busy={state.isHeld(item) || undefined}
               onSelect={() => choose(item)}
               onmousedown={(event) => event.preventDefault()}
               onpointermove={(event) => { if (event.pointerType === "mouse") state.setActiveItem(item); }}

@@ -71,19 +71,20 @@ const findMirrorEcho = Effect.fn("connect.slack.findMirrorEcho")(function* ({
 }: FindMirrorEchoOptions) {
   const db = yield* PrismaService;
 
-  const installation = yield* db.slackInstallation.findUnique({
+  const installation = yield* db.connectChatInstallation.findUnique({
     where: { id: installationId },
-    select: { slackTeamId: true, appId: true },
+    select: { externalWorkspaceId: true, appId: true },
   });
   const receivedSince = new Date(
     delivery.createdAt.getTime() - Duration.toMillis(SLACK_ECHO_CLOCK_SKEW),
   );
   const echo = yield* Effect.transposeMapOption(
     Option.fromNullable(installation),
-    ({ slackTeamId, appId }) =>
-      db.connectSlackEvent.findFirst({
+    ({ externalWorkspaceId, appId }) =>
+      db.connectChatEvent.findFirst({
         where: {
-          installation: { slackTeamId, appId },
+          provider: "slack",
+          installation: { provider: "slack", externalWorkspaceId, appId },
           receivedAt: { gte: receivedSince },
           AND: [
             { payload: { path: ["event", "channel"], equals: channelId } },
@@ -105,7 +106,10 @@ const findMirrorEcho = Effect.fn("connect.slack.findMirrorEcho")(function* ({
     echo,
     Option.flatMap(Option.fromNullable),
     Option.flatMap(({ payload }) => Schema.decodeUnknownOption(MirrorEchoPayload)(payload)),
-    Option.map(({ event }) => ({ slackTs: event.ts, slackAnchorTs: event.thread_ts ?? event.ts })),
+    Option.map(({ event }) => ({
+      chatMessageId: event.ts,
+      chatAnchorId: event.thread_ts ?? event.ts,
+    })),
   );
 });
 

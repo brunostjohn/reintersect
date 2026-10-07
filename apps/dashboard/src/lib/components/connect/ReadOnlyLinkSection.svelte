@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema";
   import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
@@ -13,9 +14,26 @@
 
   interface Props {
     connectionId: string;
+    provider: ConnectChatProvider;
   }
 
-  const { connectionId }: Props = $props();
+  interface ProviderCopy {
+    readonly body: () => string;
+    readonly rotate: () => string;
+  }
+
+  const { connectionId, provider }: Props = $props();
+
+  const PROVIDER_COPY: Record<ConnectChatProvider, ProviderCopy> = {
+    slack: {
+      body: m.connect_settings_read_only_body,
+      rotate: m.connect_settings_rotate_confirm_body,
+    },
+    discord: {
+      body: m.connect_settings_read_only_body_discord,
+      rotate: m.connect_settings_rotate_confirm_body_discord,
+    },
+  };
 
   const titleId = $props.id();
   const queryClient = useQueryClient();
@@ -54,7 +72,7 @@
 >
   <div class="space-y-1">
     <h2 id={titleId} class="text-sm font-medium">{m.connect_settings_read_only_title()}</h2>
-    <p class="text-[13px] text-muted-foreground">{m.connect_settings_read_only_body()}</p>
+    <p class="text-[13px] text-muted-foreground">{PROVIDER_COPY[provider].body()}</p>
   </div>
 
   {#if link.data}
@@ -114,7 +132,7 @@
   <AlertDialog.Content escapeKeydownBehavior={rotate.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
       <AlertDialog.Title>{m.connect_settings_rotate_confirm_title()}</AlertDialog.Title>
-      <AlertDialog.Description>{m.connect_settings_rotate_confirm_body()}</AlertDialog.Description>
+      <AlertDialog.Description>{PROVIDER_COPY[provider].rotate()}</AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel disabled={rotate.isPending}>

@@ -15,6 +15,7 @@ import {
   compositeArchive,
   openDiscordExportPart,
 } from "#chatImport/discord/archive/open";
+import { archiveSources } from "#chatImport/discord/archive/privateThreads";
 import { placedDiscordChannels } from "#chatImport/discord/crawl/context";
 
 const BY_CHANNEL_ID = Order.mapInput(
@@ -45,9 +46,7 @@ export const importArchiveHistory = Effect.fn("chatImport.discord.importArchiveH
     const remaining = Array.dropWhile(placed, ({ sourceChannelId }) =>
       Option.exists(cursor, (done) => Order.lessThanOrEqualTo(Order.string)(sourceChannelId, done)),
     );
-    const sources = HashMap.fromIterable(
-      Array.map(scan.channels, (channel) => [channel.snapshot.sourceChannelId, channel] as const),
-    );
+    const sources = archiveSources(scan.channels);
     const context: ArchiveImportContext = {
       importId,
       organizationId: imported.organizationId,

@@ -22,11 +22,15 @@ change all three, so they live here instead, on their own origin, with no sessio
 | `/` | `+server.ts` redirects (307) to `https://reintersect.com`. |
 | `/call/[id]` | The public call recap, cached with ISR. `+page.server.ts` only holds what reads private configuration: the ISR config, the share origin and the recap's permalink (`getPublicCallRecapPermalink`), and the image origin (`loadSharedRecapPage` in `src/lib/server/recapPage.ts`). It never calls the backend and never touches `url`. The universal `+page.ts` loads everything else into the TanStack Query cache: the recap chrome (`GET /call-recap/:token`: the call, participants and summary), and nothing else (see [The recap page](#the-recap-page)). `+page.svelte` renders every state from that cache: the recap itself with `GuestRecapView` from `@reintersect/recap-svelte` under `MetaTags` from `svelte-meta-tags` (title, description, canonical URL, Open Graph, and a Twitter `summary_large_image` card pointing at the image below), or a missing, still being written or failed page. The page title is `{title} \| Reintersect` and the Open Graph and Twitter titles are `{title}`, matching the page heading: the call's own title, or "Call with {workspace}" without one (`sharedRecapTitle` in `src/lib/recapFacts.ts`). Guests never see the circle or the conversation title. The description is the summary's leading sentences, cut to 200 characters (`src/lib/recapMeta.ts`). |
 | `/call/[id]/og.png` | The 1200×630 sharing image for that recap (`src/lib/server/recapOg.ts`), cached with ISR. |
-| `/connect/[connectionId=connectId]/[key=connectKey]` | The Connect read-only circle index, server rendered and never cached. See [Connect viewer](#connect-viewer). |
+| `/connect/[connectionId=connectId]/[key=connectKey]` | The Connect read-only circle index, server rendered and never cached, or the sign-in gate without a viewer session. Its `?/start` form action is "Bring your team" (see [Viewer sign-in](#viewer-sign-in)). See [Connect viewer](#connect-viewer). |
 | `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]` | One shared conversation with its replies; `?reply=<id>` is a reply permalink. Never cached. |
 | `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]/call/[callId=connectPostId]` | The summary of a call on that conversation, in the guest recap view; its `og.png` is the call's recap card. Never cached. See [Connect viewer](#connect-viewer). |
-| `/connect/join/[token=connectInviteToken]` | The Connect invite landing a host sends to the other side, server rendered and never cached; `?slack=<outcome>` shows the Slack install's result. See [Connect invite landing](#connect-invite-landing). |
-| `/connect/join` | Where a timed-out Slack install lands (`?slack=expired`, 200); anything else is the unknown-invite page with a 404. Never cached. |
+| `/connect/[connectionId=connectId]/[key=connectKey]/auth` | The viewer sign-in landing: `?handoff=` redeems a sign-in started in this browser and sets the session cookie, or remembers who isn't in the channel; `?gate=not_member\|pending\|failed` renders that gate state. See [Viewer sign-in](#viewer-sign-in). |
+| `/connect/[connectionId=connectId]/[key=connectKey]/auth/begin` | `GET`: remembers the page to return to, sets the browser's sign-in nonce cookie and redirects 303 to the backend's sign-in begin route with the nonce's hash. |
+| `/connect/[connectionId=connectId]/[key=connectKey]/auth/signout` | `POST`: signs the viewer out on the backend, clears the cookie and redirects 303 to the circle. |
+| `/connect/[connectionId=connectId]/[key=connectKey]/api/[...path]` | The same-origin proxy every viewer read goes through, carrying the session from the cookie to the backend as a Bearer token. Never cached. |
+| `/connect/join/[token=connectInviteToken]` | The Connect invite landing a host sends to the other side, server rendered and never cached; `?slack=<outcome>` or `?discord=<outcome>` shows the Slack or Discord install's result. See [Connect invite landing](#connect-invite-landing). |
+| `/connect/join` | Where a timed-out Slack or Discord install lands (`?slack=expired` or `?discord=expired`, 200); anything else is the unknown-invite page with a 404. Never cached. |
 | `/rsvp/[token]` | A guest's answer to an emailed call invite, cached with ISR like the recap. See [Guest RSVP](#guest-rsvp). |
 | `/rsvp/[token]/og.png` | The invite's 1200×630 sharing image (`src/lib/server/rsvpOg.ts`), cached like the recap's. |
 | `/rsvp/[token]/invite.ics` | The invite's calendar file, proxied from the backend (`src/lib/server/rsvpIcs.ts`). Not cached. |
@@ -339,27 +343,23 @@ footer, and the Reintersect mark bleeding off the right edge with people in its 
 
 | Route | Card |
 | --- | --- |
-| `/connect/[connectionId=connectId]/[key=connectKey]/og.png` | The circle: the host workspace and the peer as rounded squares (20% radius) joined by three dots, a Slack badge on a Slack peer, the circle's emoji and name, "Shared by {host} with {peer}", the conversation and decision counts ("Archived" first for an ended connection, at most two facts), and the circle's `recentAuthors`, then its members, in the mark. |
-| `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]/og.png` | The conversation: the host logo and the circle's name, the title, the author's face and name with the viewer's qualifier chip ("Rocicorp · Slack", the workspace, or App), the opening words, and the reply count with "Decided" in violet when the conversation has a decision. The author sits in the heart of the mark, the participants around them. |
-| `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]/call/[callId=connectPostId]/og.png` | A call's summary: the public recap card (`recapCard` and `RecapOgCard`, see [The recap card](#the-recap-card)) drawn from `GET .../conversations/:postId/calls/:callId`, its people and the hosting workspace's logo loaded by `loadOgCardImages`. A call without a shared summary draws the state card "This call summary isn't shared here". |
-| same, with `?reply=<replyId>` | The reply: "Reply to “{title}”" over the reply's own words in quotes, its author's row, and the reply author in the heart of the mark. A reply id that isn't well formed is ignored, a reply that isn't there falls back to the conversation card, and a reply without text keeps the conversation title. |
+| `/connect/[connectionId=connectId]/[key=connectKey]/og.png`, `.../c/[postId=connectPostId]/og.png` and `.../c/[postId=connectPostId]/call/[callId=connectPostId]/og.png` | The gate card, the same for every viewer page (`connectViewOgResponse`): the host workspace's logo as a rounded square with a Slack or Discord badge, "Shared by {host} on Reintersect", "Sign in with Slack to view" or "Sign in with Discord to view" (`connect_og_gate_*`), and "Archived" once the connection ended. It is drawn from `GET /connect/view/:connectionId/:key/gate?purpose=og` alone, so it never shows the circle, a conversation, a call or a person, and a link pasted anywhere reveals nothing behind the sign-in. A rotated or unknown key draws the "This link doesn't work" state card. |
 | `/connect/join/[token=connectInviteToken]/og.png` | The invite: the host logo and name, the circle's emoji and name, "{inviter} invited you to connect with this circle" (the workspace when the inviter is gone), "Works with Slack" when the Slack path is open, and the inviter's face in the heart of the mark. |
 
-- **Data.** `src/lib/server/connectApi.ts` reads the backend server to server through the typed
-  `ConnectView` and `ConnectInvite` clients, each call with a five second timeout: the circle
-  (its `recentAuthors` fill the mark, so the circle card makes one call), the conversation, the
-  reply window around `?reply=` with a limit of one, a call's summary (`readConnectCallRecap`), and
-  `GET /connect/invite/:token`. `connectOgResponses.ts` runs
-  the calls a card needs in parallel. Card models are built in `src/lib/og/connectCard.ts`
-  (`connectCardParts.ts` holds the tiles, faces, chips and facts) and drawn by
-  `ConnectOgCard.svelte`.
-- **Excerpts.** `connectExcerpt` (`src/lib/og/connectExcerpt.ts`) reads the sanitized document
+- **Data.** The viewer cards read only the gate (`readConnectViewGate` in
+  `src/lib/server/connectViewer/`), and the invite card `GET /connect/invite/:token`
+  (`src/lib/server/connectApi.ts`), server to server with a five second timeout.
+  `connectOgResponses.ts` builds each response. Card models are built in
+  `src/lib/og/connectCard.ts` (`connectGateCard`, `connectInviteCard`; `connectCardParts.ts` holds
+  the tiles, faces and facts) and drawn by `ConnectOgCard.svelte`.
+- **Excerpts.** `connectExcerpt` (`src/lib/og/connectExcerpt.ts`) no longer feeds a card; a
+  signed-in conversation page uses it for its meta description. It reads the sanitized document
   the API returns as one line of plain text: text, person mentions as `@name`, shared post and
   circle mentions by their label, and emoji nodes as their character. Quotes of other posts,
   attachments and custom emoji are left out, and the text is clipped to 220 characters at a word.
   Internal replies never reach it: the API excludes them.
-- **Images.** `loadConnectOgImages` fetches every URL the API returns (the keyed avatar route,
-  the workspace logo, the Slack team icon) once, in parallel, with a three second timeout,
+- **Images.** `loadConnectOgImages` fetches every URL a card needs (the host workspace's logo for
+  the gate card, the logo and inviter avatar for the invite) once, in parallel, with a three second timeout,
   resolving the backend-relative paths (keyed avatars, toolkit logos) against `sharedBackendUrl`
   and keying each result by the URL as the API sent it, and
   keeps only PNGs and JPEGs as data URIs. The keyed avatar route serves transformed avatars as
@@ -368,8 +368,7 @@ footer, and the Reintersect mark bleeding off the right edge with people in its 
   back to the generated face or the workspace initial.
 - **States.** A link that never opens still unfurls as a calm card, with a 200:
   `connectStateCard` feeds `ErrorOgCard.svelte` the title and detail for a rotated or unknown key
-  ("This link doesn't work"), a conversation that isn't shared ("This conversation isn't shared
-  here"), and an invite that expired, was used, was cancelled or doesn't exist. None of them
+  ("This link doesn't work") and an invite that expired, was used, was cancelled or doesn't exist. None of them
   names the circle, a workspace or a person. A backend failure, a rate limit or a timeout answers
   an empty 503, which `hooks.server.ts` marks `private, no-store`.
 - **Caching.** The key and the invite token are bearer secrets and rotating a key must cut
@@ -377,10 +376,11 @@ footer, and the Reintersect mark bleeding off the right edge with people in its 
   `Cache-Control: private, max-age=300`: a browser or an unfurler may keep it for five minutes,
   and no shared cache keeps it at all.
 - **Page helpers.** `src/lib/connectOg.ts` is what the page routes use: `connectCircleOgPath`,
-  `connectConversationOgPath` (with the page's `?reply=`), `connectInviteOgPath`, the alt text
-  builders (`connectCircleOgAlt`, `connectConversationOgAlt`, `connectReplyOgAlt`,
-  `connectInviteOgAlt`, `connectStateOgAlt`), `connectInviteOgState` for a closed or invalid
-  invite, `connectReplyParam` to read a well formed `?reply=`, and the `ConnectId`, `ConnectKey`,
+  `connectConversationOgPath` (with the page's `?reply=`), `connectCallOgPath`,
+  `connectInviteOgPath`, the gate card's lines (`connectGateTitle`, "Shared by {host} on
+  Reintersect", which is also every viewer card's alt text, and `connectGateLine`), the alt text
+  builders `connectInviteOgAlt` and `connectStateOgAlt`, `connectInviteOgState` for a closed or
+  invalid invite, `connectReplyParam` to read a well formed `?reply=`, and the `ConnectId`, `ConnectKey`,
   `ConnectItemId` and `ConnectInviteToken` schemas the `src/params/connect*` matchers use. A
   page in a state points `og:image` at its own card path: the route draws the matching state.
 - **Copy.** The cards' own lines are in `connect-og.json` (`connect_og_*`); counts, titles and
@@ -509,11 +509,12 @@ The route imports leaf modules only, like the error page: `GuestRecapFrame`,
 
 ## Connect viewer
 
-A Connect read-only link opens here, not in the dashboard, so it unfurls with its own card and
-reaches the reader as server-rendered HTML. Only a connection with a Slack peer has one (see
-[Connect: Read-only links](/architecture/connect#read-only-links)): the backend answers any other
-connection's key with the 404 `ConnectLinkInvalidError` of a wrong key, which renders as the
-dead-link page below. The components, query option factories and content
+A Connect read-only link opens here, not in the dashboard, so it shows its own card in link
+previews and reaches the reader as server-rendered HTML. Only a connection with a Slack or Discord
+peer has one (see [Connect: Read-only links](/architecture/connect#read-only-links)): the backend
+answers any other connection's key with the 404 `ConnectLinkInvalidError` of a wrong key, which
+renders as the dead-link page below. Reading it needs a viewer session for someone on the channel's
+roster; without one every page renders the sign-in gate (see [Viewer sign-in](#viewer-sign-in)). The components, query option factories and content
 adapters are `@reintersect/connect-svelte`'s (see
 [connect-svelte](/packages/connect-svelte)); the routes own loading, statuses, headers, meta and
 the page frame.
@@ -530,7 +531,9 @@ The matchers in `src/params` (`connectId`, `connectKey`, `connectPostId`, from t
 (`ViewerInvalid` in `ConnectViewerFrame`) instead of the recap's missing page.
 
 **Loads.** Each route has a universal `+page.ts`, the recap's pattern: it takes the layout's
-`queryClient` from `parent()`, resolves the browser backend with `backendUrlFor(url)`, and
+`queryClient` from `parent()`, builds the viewer's API base with `connectViewerApiUrl` (the
+same-origin proxy under the page, `<page origin>/connect/<id>/<key>/api`), resolves the browser
+backend with `backendUrlFor(url)` for the backend-relative asset and avatar URLs, and
 prefetches the package's option factories with the load's own `fetch`
 (`queryClient.prefetchQuery` / `prefetchInfiniteQuery`, in parallel, with `retry: false` so a
 failing backend answers at once instead of after the queries' client-side retries). SvelteKit
@@ -538,8 +541,10 @@ inlines every response the server fetched into the HTML; when the browser reruns
 hydration, the same `fetch` reads them back, so the client cache is filled without a request and
 the components' `createQuery` / `createInfiniteQuery` observers (same keys, one-minute
 `staleTime`, `retryOnMount: false`) find fresh data and fetch nothing. The load returns only
-`backendUrl`, the ids and the validated `replyId`; the components read everything else from the
-cache. On the server the layout's `enabled: browser` keeps the observers from fetching; the
+`apiUrl`, `backendUrl`, the ids, the validated `replyId` and `viewerContent` (false for a gate or a
+dead link); the components read everything else from the cache. When a read fails with `signIn` or
+`notMember`, the load also prefetches `viewerGateQuery` for the gate; all three viewer loads do
+this and set the status headers through one `settleViewerPage` (`src/lib/connectViewer/status.ts`). On the server the layout's `enabled: browser` keeps the observers from fetching; the
 prefetch is what fills the cache. The server HTML is final for the parts that need data from more
 than the page: reaction chips arrive with their tints and outlines painted from the emoji colour
 map in the server bundle (the browser loads it lazily after hydration), and crawled link cards and
@@ -577,9 +582,11 @@ because SvelteKit's `replaceState`, which strips the moment from the address onc
 seeks, refuses to run before the router starts.
 
 **Statuses and headers.** `settledViewerFailure` (`src/lib/connectViewer/status.ts`) reads the
-settled queries: a rotated or unknown key (404 `ConnectLinkInvalidError`) is `invalid`, a
-conversation outside the link (404 `NotFoundError`) is `missing`, anything else (another status,
-no connection, a body that doesn't match the schema) is `failed`, in that order of precedence.
+settled queries: a rotated or unknown key (404 `ConnectLinkInvalidError`) is `invalid`, someone
+the roster dropped (403 `ConnectViewNotOnRosterError`) is `notMember`, no live session (401
+`ConnectViewSignInRequiredError`) is `signIn`, a conversation outside the link (404 `NotFoundError`) is
+`missing`, anything else (another status, no connection, a body that doesn't match the schema) is
+`failed`, in that order of precedence.
 The index reads the circle and its first page. The conversation's status comes from the
 conversation query alone: when only the circle fails, the page answers 200 and the breadcrumb
 links "All conversations" home in place of the workspace; when only the first reply window fails,
@@ -589,6 +596,7 @@ it answers 200 and the activity section shows its own Try again.
 | --- | --- | --- |
 | Loaded | The viewer | 200 |
 | `invalid` | `ViewerInvalid` | 404 |
+| `signIn`, `notMember` | The sign-in gate (see [Viewer sign-in](#viewer-sign-in)) | 200 |
 | `missing` (conversation) | The shell with "This conversation isn't shared here." | 404 |
 | `failed` | `ViewerError` with Try again (the circle), or the list's own error state | 503 |
 
@@ -596,8 +604,9 @@ The status goes out through `x-shared-status`, which `withSharedHeaders` turns i
 status. Every page response also sets `Cache-Control: private, no-store` through `setHeaders`: the
 key is a bearer secret and rotating it must cut access at once, so nothing may keep a copy. Both
 routes export `config = { isr: false }`, and `withSharedHeaders` adds `X-Robots-Tag: noindex,
-nofollow, noarchive` and `Referrer-Policy: no-referrer`, so the key never leaks through a
-`Referer`. Once loaded, a background refetch that fails keeps the page on screen; one that finds
+nofollow, noarchive` and `Referrer-Policy: same-origin`, so the key never leaks through a
+`Referer` to another site. It is not `no-referrer`: under that policy Chrome sends `Origin: null` on the
+viewer's own form posts (sign out, Bring your team) and SvelteKit's CSRF check refuses them with 403. Once loaded, a background refetch that fails keeps the page on screen; one that finds
 the key rotated switches to the dead-link page.
 
 **Meta.** `src/lib/connectViewer/meta.ts` builds the `svelte-meta-tags` props through
@@ -621,35 +630,106 @@ and spend the link's shared rate limit; the invite landing shares the frame and 
 **Page views.** Neither the loads nor the image routes record a view. Each page calls
 `recordViewerOpen` (`@reintersect/connect-svelte/opened`) from an `$effect`, which runs only in the
 browser after hydration: `{ kind: "circle" }` on the index, `{ kind: "conversation", postId }` on
-a conversation and `{ kind: "call", postId, callId }` on a call summary, once per page view. A page
-opened from a Slack card carries `?from=slack_card`; the page reads it once at load
+a conversation and `{ kind: "call", postId, callId }` on a call summary, once per page view. A
+gated page records nothing, because the backend needs a session. A page opened from a Slack or
+Discord card carries `?from=slack_card` or `?from=discord_card`; the page reads it once at load
 (`connectViewOpenedFrom`) and sends it as `openedFrom`, which the backend captures as
-`opened_from`. Once the beacon has gone, `forgetViewerOpenedFrom` (`$lib/connectViewer/openedFrom.ts`)
+`opened_from`. On a gate the parameter stays in the address, and the sign-in's return page keeps it
+(`viewerReturnTo` in `$lib/connectViewer/links.ts`), so the open after sign-in is still attributed
+to the card. Once the beacon has gone, `forgetViewerOpenedFrom` (`$lib/connectViewer/openedFrom.ts`)
 drops the parameter with a shallow `replaceState`, so a reload or a forwarded copy of the address is
-not another Slack open. The backend's keyed `POST /connect/view/<id>/<key>/opened`
+not another open from the chat. The beacon goes through the proxy, which only allows `POST
+opened`. The backend's keyed `POST /connect/view/<id>/<key>/opened`
 captures `connect_view_opened`; the request is never retried and a failure is only logged at
-debug. The pages pass `startHref` to `ViewerShell`, which puts it on the one conversion link of
-the page, the "Bring your team" action in the conversion banner at the top (accessible name
-"Bring your team to Reintersect"; see the
-[viewer](/packages/connect-svelte#viewer) in connect-svelte). It is the dashboard's absolute
-`/connect/<id>/<key>/start` (`connectStartUrl` with `dashboardOrigin()`, see
-[Backend origins](#backend-origins)).
+debug. The pages pass `start` (`{ action, enhance }`) to `ViewerShell`, which puts it on the one
+conversion form of the page, the "Bring your team" button in the conversion banner at the top
+(accessible name "Bring your team to Reintersect"; see the
+[viewer](/packages/connect-svelte#viewer) in connect-svelte). It posts the circle page's own
+`?/start` form action (`connectViewerStartAction`), which mints the invite with the viewer's session
+and redirects to the dashboard's absolute `/connect/<id>/<key>/start` (`connectStartUrl` over
+connect-svelte's `connectStartPath`, with `dashboardOrigin()`, see [Backend origins](#backend-origins)); see
+[Viewer sign-in](#viewer-sign-in).
 
-**Backend reachability.** Deployed browsers call the API origin directly; `/connect/view/` is on
-the backend's internal CORS policy, which allows any `*.reintersect.com` origin (so
-`shared.reintersect.com` and the staging share origin, not Vercel preview hosts), and the server's
-own fetches send the page origin as `Origin`, which SvelteKit checks against the answer's
-`Access-Control-Allow-Origin`. In development and on a stack every request goes through the
-same-origin `/__api` proxy. Next pages, previous pages and video token refreshes reuse the page's
-`backendUrl`; file previews and downloads use the absolute keyed asset URLs the backend puts in
-`resources.files`. The asset route answers with a 302 to the stored object, on the Apollo CDN or a
+**Backend reachability.** Every JSON read and the beacon go to the same-origin viewer proxy
+(`apiUrl`), on the server through SvelteKit's `fetch` and in the browser directly, so the session
+cookie travels with each one and the browser never calls `/connect/view/` on the backend; the
+proxy forwards server to server (see [Viewer sign-in](#viewer-sign-in)). Next pages, previous
+pages and video token refreshes reuse the page's `apiUrl`. Media still loads from the backend:
+file previews and downloads, images and avatars use the keyed asset and avatar URLs the backend
+puts in `resources`, resolved against `backendUrl` (the API origin when deployed, the same-origin
+`/__api` proxy in development and on a stack). The asset route answers with a 302 to the stored object, on the Apollo CDN or a
 presigned R2 URL, and the CSP allows both (see [Robots and headers](#robots-and-headers)).
 
 **Imports.** Pages import leaves only: `@reintersect/connect-svelte/components/ViewerShell`,
 `ViewerIndex`, `ViewerConversation`, `ViewerInvalid` and `ViewerError`, and its `/queries`,
-`/opened`, `/content`, `/failure`, `/history`, `/identity` and `/types` entry points. The call
+`/opened`, `/content`, `/failure`, `/history`, `/identity` and `/types` entry points, plus
+`ViewerGate` (through the app's `ConnectViewerGate` wrapper) and `ViewerAccount`. The call
 summary page adds `@reintersect/recap-svelte/components/GuestRecapView`, `GuestRecapFrame` and
 `/images`.
+
+### Viewer sign-in
+
+The backend owns the sign-in, the roster check and the sessions (see
+[Connect: Signing in](/architecture/connect#signing-in)); the share app keeps the session token in
+a cookie the browser never exposes to scripts, and is the only thing that sends it to the backend.
+The server half lives in `src/lib/server/connectViewer/` (`cookie.ts`, `proxy.ts`, `routes.ts`,
+`api.ts`).
+
+- **Cookie.** `rc_view_<connectionId>` holds `{ token, displayName, provider }` as JSON:
+  `httpOnly`, `SameSite=Lax`, SvelteKit's default `Secure`, path `/connect/<connectionId>` (so it
+  reaches only that connection's pages), expiring with the session (30 days). A short-lived
+  `rc_view_return_<connectionId>` (10 minutes) remembers which viewer page to come back to; only
+  paths under the link's own home are accepted. `rc_view_signin_<connectionId>` (10 minutes) holds
+  the random nonce of a sign-in this browser started, and `rc_view_as_<connectionId>` (10 minutes)
+  the name of someone the backend found outside the channel; both share the session cookie's path
+  and flags.
+- **Signing in.** The gate's button is a plain `<a href>` (the CSP's `form-action 'self'` would
+  block a form that redirects to Slack or Discord) to `.../auth/begin?return=<page>`, which writes
+  the return cookie and a fresh sign-in nonce cookie (`startViewerSignIn`) and redirects 303 to the
+  backend's `/connect/view/:connectionId/:key/auth/begin?binding=<sha256 of the nonce>`
+  (`connectViewSignInUrl`). The backend sends the browser to Slack or Discord and back to
+  `.../auth`. With `?handoff=`, `auth/+page.server.ts` takes the nonce cookie (clearing it) and
+  redeems the handoff server to server with its hash (`POST /connect/view/auth/handoff`), which the
+  backend only honours for the browser that started the sign-in; without the cookie it never asks.
+  A session sets the cookie and redirects 303 to the return page or the circle; someone outside the
+  channel gets `rc_view_as_<connectionId>` and a 303 to `?gate=not_member`, so the name never rides
+  in the URL; a failed redemption shows the failed state, and one the backend could not answer is
+also logged as a warning with its reason. With `?gate=` it reads
+  `gate?purpose=page` and renders that outcome, naming a not-member only from that cookie.
+- **Proxy.** `/connect/<id>/<key>/api/<path>` (`api/[...path]/+server.ts`) reads the cookie and
+  forwards to `<backend>/connect/view/<id>/<key>/<path>` with `Authorization: Bearer <token>`.
+  It allows only the viewer's own calls (`GET` of `circle`, `gate`, `conversations`, a
+  conversation, its replies and a call summary, and `POST opened`) and answers anything else 404.
+  Every answer is `Cache-Control: private, no-store`; a timeout (8 seconds) answers 504, an
+  unreachable backend 503 and an unreadable answer 502. Server renders reach it through
+  SvelteKit's `fetch`, which carries the cookie, so the server HTML and the browser make the same
+  requests.
+- **Gate.** `ConnectViewerGate` renders connect-svelte's `ViewerGate` in place of the page on the
+  circle, conversation and call routes, with the state from the failed read or `?gate=`
+  (`queryGateOutcome`; a 403's `displayName` is the not-member name): sign in (the host's name and
+  logo, the provider's glyph and "Sign in with Slack" or "Sign in with Discord"), not on the roster
+  ("Use another account"), pending (the roster is still syncing, with Try again), failed, and a
+  rotated link, which shows the dead-link copy with no button; an ended connection adds a banner.
+  Each offers "On {host}? Open in Reintersect" to the dashboard. A gated page answers 200 with
+  `private, no-store` and the gate's meta: "Shared by {host} on Reintersect", the provider's sign-in
+  line and the gate card.
+- **Signed-in line.** `+layout.server.ts` reads `viewerSession` (`{ displayName, provider }`) from
+  the cookie, and `+layout.svelte` passes `ViewerAccount` to the frame's `headerEnd` only when the
+  page shows content: the provider's glyph, "Signed in as", the name and a Sign out button, a
+  `POST` form to `.../auth/signout`, which revokes the session on the backend, clears the cookie and
+  redirects 303 to the circle.
+- **Bring your team.** A `POST` to the circle page's `?/start` action (`+page.server.ts`, so a
+  `GET` never mints anything and SvelteKit's origin check applies) calls `ConnectView.start` server
+  to server with the session and redirects 303 to the dashboard's start page with
+  `?connectInvite=<token>`, or with `?failure=ended`, `rate_limited` or `failed`. Without a cookie,
+  or when the backend refuses the session, the link or the roster, it goes back to the circle, which
+  shows the gate. The form is enhanced with `$app/forms`' `enhance`, because the CSP's
+  `form-action 'self'` would block a native form whose redirect leaves for the dashboard; the
+  enhanced submit turns that redirect into a script navigation.
+
+`src/lib/connectViewer/gate.ts` holds the outcome rules, and `routes.test.ts`, `proxy.test.ts`,
+`cookie.test.ts` and `e2e/connect/gate.spec.ts` cover them; e2e content specs seed a
+`ConnectViewerSession` and set the cookie (`e2e/fixtures/connectViewerCookie.ts`).
 
 ## Connect invite landing
 
@@ -682,20 +762,22 @@ against `backendUrlFor(url)`. The query never throws for an expected answer; it 
 `joinInviteStatus` and `joinPageHeaders` (`src/lib/connectJoin/status.ts`) set the status through
 `x-shared-status` and `Cache-Control: private, no-store` on every answer: the token is a bearer
 secret and a used or cancelled invite must stop working at once. The route exports
-`config = { isr: false }`; `withSharedHeaders` adds `noindex` and `no-referrer`. A body that
+`config = { isr: false }`; `withSharedHeaders` adds `noindex` and `same-origin` referrer policy. A body that
 doesn't match `ConnectInviteInfoSchema` is a defect and answers 500. A token the
 `connectInviteToken` matcher rejects (a link with a trailing `.` pasted from a sentence, say) is a
 404 that `+error.svelte` renders as the unknown-invite page (`JoinInvalid` with
 `joinInvalidCopy({ reason: "unknown" })` in `ConnectViewerFrame`, for any 404 under
 `/connect/join`, `isConnectJoinPath`), beside the viewer's dead-link branch.
 
-**Actions.** "Add to Slack" is a TanStack mutation over `beginJoinSlackInstall`, which posts
-`{ token }` to `POST /connect/slack/install/begin` on the browser backend without credentials (the
-internal CORS policy admits `*.reintersect.com`; a stack goes through `/__api`) and then assigns
-`authorizeUrl`. The button stays in its "Opening Slack…" state until the browser leaves. A failure
-shows its line above the columns through `joinRequestFailureLine` (an invalid invite, a Slack
-channel already connected, a rate limit, or "Couldn't open Slack. Try again."), and an invalid
-invite also refetches the invite so the page switches to its closed state. "Connect a Reintersect
+**Actions.** "Add to Slack" and "Add to Discord" share one TanStack mutation keyed by the provider,
+over `beginJoinChatInstall`, which posts to `POST /connect/<provider>/install/begin` on the browser
+backend without credentials (the internal CORS policy admits `*.reintersect.com`; a stack goes
+through `/__api`) and then assigns `authorizeUrl`. `JoinActions` gets that provider as `pending`,
+so its button stays in its "Opening Slack…" state and every chat button holds until the browser
+leaves; starting the other provider replaces the mutation's state. A failure shows its line above
+the columns through `joinBeginFailureLine` (an invalid invite, a channel already connected, a rate
+limit, Discord switched off, or "Couldn't open Slack. Try again."), and an invalid invite or a
+switched-off path also refetches the invite so the page switches to its closed state. "Connect a Reintersect
 workspace" is a plain link, so it works before any script runs, to the dashboard's
 `/connect/join/<token>/reintersect` (`joinReintersectUrl` in `src/lib/connectJoin/links.ts`, over
 `dashboardOrigin()`), where the session check, sign-in and `AcceptConnectInvite` happen. Slack's OAuth
@@ -828,7 +910,7 @@ Recaps stay out of search engines and AI training sets:
   gap and stay disallowed. `routes/robots.txt/server.test.ts` checks which paths each group may
   crawl with the longest-match rule search engines apply.
 - `src/hooks.server.ts` (`withSharedHeaders` in `src/lib/server/headers.ts`) sets
-  `X-Robots-Tag: noindex, nofollow, noarchive`, `Referrer-Policy: no-referrer`,
+  `X-Robots-Tag: noindex, nofollow, noarchive`, `Referrer-Policy: same-origin`,
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and a `Permissions-Policy` that turns
   off camera, microphone, and geolocation on every response, call and RSVP pages, their `og.png`
   cards and the `.ics` invite included (`hooks.server.test.ts` checks those paths). Pages also

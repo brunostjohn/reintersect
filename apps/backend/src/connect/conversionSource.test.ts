@@ -78,6 +78,27 @@ describe("conversion source on the invite", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("starts the transition from a Discord peer the same way", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { connectionId, key, slackPeerId: discordPeerId } = yield* seedConnection;
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: discordPeerId },
+        data: { kind: "discord" },
+      });
+
+      const { inviteToken } = yield* startViewConversion({ connectionId, key });
+
+      expect(yield* conversionSource(inviteToken)).toBe(discordPeerId);
+      expect(yield* joinedTransition(inviteToken)).toStrictEqual({
+        convertedFromPeerId: discordPeerId,
+        transitionEndsAt: new Date(NOW + Duration.toMillis(CONNECT_CONVERSION_TRANSITION)),
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("keeps a join through the host's own invite outside any transition", () =>
     Effect.gen(function* () {
       const { inviteToken } = yield* seedConnection;

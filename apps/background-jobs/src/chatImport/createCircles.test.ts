@@ -132,6 +132,7 @@ interface SeedGroup {
   readonly createSlug: string | null;
   readonly createVisibility: "public" | "private" | null;
   readonly teamId: string | null;
+  readonly widenedChannelIds?: ReadonlyArray<string>;
 }
 
 const createGroup = (slug: string, visibility: "public" | "private"): SeedGroup => ({
@@ -165,8 +166,9 @@ const seedImport = Effect.fn("test.seedCreateCircles")(function* ({
       optionsConfirmedAt: optionsConfirmed ? CONFIRMED_AT : null,
       groups: {
         createMany: {
-          data: Array.map(groups, (group, position) => ({
+          data: Array.map(groups, ({ widenedChannelIds = [], ...group }, position) => ({
             ...group,
+            widenedChannelIds: [...widenedChannelIds],
             id: `group-${String(position).padStart(3, "0")}`,
             name: `Circle ${position}`,
             emoji: "🧭",
@@ -224,6 +226,7 @@ describe("planCircles", () => {
         emoji: "🧭",
         requestedSlug,
         visibility: "public" as const,
+        memberSourceIds: [],
       })),
       takenSlugs: ["launch", "launch-2"],
     });
@@ -241,6 +244,7 @@ describe("planCircles", () => {
           emoji: "🧭",
           requestedSlug: "busy",
           visibility: "private",
+          memberSourceIds: [],
         },
       ],
       takenSlugs: circleSlugCandidates("busy"),
@@ -764,6 +768,226 @@ describe("runChatImportCreateCircles", () => {
 
       expect(imported.circlesStatus).toBe("completed");
       expect(group?.team?.slug).toBe("open");
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+interface SeedSource {
+  readonly id: string;
+  readonly groupId: string;
+  readonly isPrivate: boolean;
+  readonly members: ReadonlyArray<string>;
+  readonly decision?: "keep" | "merge" | "fold" | "skip";
+  readonly kind?: "text" | "privateThread";
+}
+
+const SOURCE_PEOPLE = [
+  { sourceUserId: "U_BRUNO", matchedMemberId: BRUNO_MEMBER_ID },
+  { sourceUserId: "U_FABIA", matchedMemberId: FABIA_MEMBER_ID },
+  { sourceUserId: "U_GHOST", matchedMemberId: null },
+] as const;
+
+const seedSources = Effect.fn("test.seedCircleSources")(function* (
+  sources: ReadonlyArray<SeedSource>,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.chatImportPerson.createMany({
+    data: Array.map(SOURCE_PEOPLE, ({ sourceUserId, matchedMemberId }) => ({
+      importId: IMPORT_ID,
+      sourceUserId,
+      displayName: sourceUserId,
+      matchedMemberId,
+    })),
+  });
+  yield* db.chatImportChannel.createMany({
+    data: Array.map(sources, ({ id, groupId, isPrivate, members, decision, kind }) => ({
+      id,
+      importId: IMPORT_ID,
+      sourceChannelId: `S_${id}`,
+      name: id,
+      groupId,
+      isPrivate,
+      memberSourceIds: [...members],
+      decision: decision ?? "keep",
+      kind: kind ?? "text",
+    })),
+  });
+});
+
+const circleOf = Effect.fn("test.circleOf")(function* (position: number) {
+  const groups = yield* loadGroups;
+  const team = groups[position]?.team;
+
+  return {
+    visibility: team?.visibility,
+    memberIds: Array.map(team?.teamMembers ?? [], ({ memberId }) => memberId),
+  };
+});
+
+describe("runChatImportCreateCircles privacy", () => {
+  it.effect(
+    "creates a circle with a private channel as private with only its members and the admin",
+    () =>
+      Effect.gen(function* () {
+        yield* seedImport({ groups: [createGroup("secret", "public")], optionsConfirmed: false });
+        yield* seedSources([
+          {
+            id: "leads",
+            groupId: "group-000",
+            isPrivate: true,
+            members: ["U_BRUNO", "U_GHOST"],
+          },
+        ]);
+        yield* runChatImportCreateCircles(IMPORT_ID);
+
+        expect(yield* circleOf(0)).toStrictEqual({
+          visibility: "private",
+          memberIds: [AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID].sort(),
+        });
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a circle public when the admin widened every private channel in it", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedImport({
+        groups: [{ ...createGroup("widened", "public"), widenedChannelIds: ["leads"] }],
+        optionsConfirmed: false,
+      });
+      yield* seedSources([
+        { id: "leads", groupId: "group-000", isPrivate: true, members: ["U_BRUNO"] },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      const activeMemberIds = yield* db.member
+        .findMany({
+          where: { organizationId: REINTERSECT_ORG_ID, deactivated: false },
+          orderBy: { id: "asc" },
+          select: { id: true },
+        })
+        .pipe(Effect.map(Array.map(({ id }) => id)));
+
+      expect(yield* circleOf(0)).toStrictEqual({
+        visibility: "public",
+        memberIds: activeMemberIds,
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("gives a mixed group only the private channel's members", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("mixed", "public")], optionsConfirmed: false });
+      yield* seedSources([
+        { id: "general", groupId: "group-000", isPrivate: false, members: ["U_FABIA"] },
+        { id: "leads", groupId: "group-000", isPrivate: true, members: ["U_BRUNO"] },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      expect(yield* circleOf(0)).toStrictEqual({
+        visibility: "private",
+        memberIds: [AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID].sort(),
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps only the people who could see every private channel in a group", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("leads", "private")], optionsConfirmed: false });
+      yield* seedSources([
+        {
+          id: "leads",
+          groupId: "group-000",
+          isPrivate: true,
+          members: ["U_BRUNO", "U_FABIA"],
+        },
+        { id: "hiring", groupId: "group-000", isPrivate: true, members: ["U_BRUNO"] },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      expect(yield* circleOf(0)).toStrictEqual({
+        visibility: "private",
+        memberIds: [AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID].sort(),
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("treats a private channel folded into a public group as private", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("folded", "public")], optionsConfirmed: false });
+      yield* seedSources([
+        { id: "launch", groupId: "group-000", isPrivate: false, members: ["U_FABIA"] },
+        {
+          id: "incident",
+          groupId: "group-000",
+          isPrivate: true,
+          members: ["U_FABIA"],
+          decision: "fold",
+        },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      expect(yield* circleOf(0)).toStrictEqual({
+        visibility: "private",
+        memberIds: [AUSTIN_MEMBER_ID, FABIA_MEMBER_ID].sort(),
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("ignores a private channel the group skipped", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("open", "public")], optionsConfirmed: false });
+      yield* seedSources([
+        { id: "launch", groupId: "group-000", isPrivate: false, members: ["U_FABIA"] },
+        {
+          id: "leads",
+          groupId: "group-000",
+          isPrivate: true,
+          members: ["U_BRUNO"],
+          decision: "skip",
+        },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      expect((yield* circleOf(0)).visibility).toBe("public");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("gives a private circle of public channels the people who could read them", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("chosen", "private")], optionsConfirmed: false });
+      yield* seedSources([
+        { id: "general", groupId: "group-000", isPrivate: false, members: ["U_FABIA"] },
+        { id: "random", groupId: "group-000", isPrivate: false, members: ["U_BRUNO", "U_GHOST"] },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      expect(yield* circleOf(0)).toStrictEqual({
+        visibility: "private",
+        memberIds: [AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID, FABIA_MEMBER_ID].sort(),
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("limits an opted-in private thread's circle to the thread's participants", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("offsite", "private")], optionsConfirmed: false });
+      yield* seedSources([
+        {
+          id: "offsite",
+          groupId: "group-000",
+          isPrivate: true,
+          members: ["U_FABIA", "U_GHOST"],
+          kind: "privateThread",
+        },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      expect(yield* circleOf(0)).toStrictEqual({
+        visibility: "private",
+        memberIds: [AUSTIN_MEMBER_ID, FABIA_MEMBER_ID].sort(),
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 });

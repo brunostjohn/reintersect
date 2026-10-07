@@ -5,16 +5,14 @@ import type {
   SlackInnerMessage,
   SlackMessageEvent,
 } from "@reintersect/effect/schema";
+import type { ChatEventRoute } from "@reintersect/effect/services/connect";
 import { PrismaService } from "@reintersect/database";
-import {
-  CONNECT_RECEIVING_PEER_STATUSES,
-  SlackMessageEventSchema,
-  SlackReactionEventSchema,
-} from "@reintersect/effect/schema";
+import { SlackMessageEventSchema, SlackReactionEventSchema } from "@reintersect/effect/schema";
 import { SlackEventVerifier } from "@reintersect/effect/services";
+import { ingestChatEvent } from "@reintersect/effect/services/connect";
 import { Array, Duration, Effect, Match, Option, pipe, Schema } from "effect";
 import { DbError } from "#errors/index";
-import { revokeInstallation } from "./slackLifecycle";
+import { applySlackRosterEvent } from "./slackRoster";
 
 export const SLACK_EVENT_INGEST_TIMEOUT = Duration.millis(2500);
 
@@ -46,12 +44,8 @@ interface OwnSlackApp {
   readonly botUserIds: ReadonlyArray<string>;
 }
 
-interface EventRoute {
+interface EventRoute extends ChatEventRoute {
   readonly channelId: string;
-  readonly op: "insert" | "update" | "delete";
-  readonly objectKind: "post" | "reply";
-  readonly sourceRowId: string;
-  readonly sourceRootId: string;
 }
 
 const isBotAuthored = (message: SlackMessageFields, botUserIds: ReadonlyArray<string>) =>
@@ -152,81 +146,16 @@ const ownEchoChannel = (event: SlackEvent, { appId, botUserIds }: OwnSlackApp) =
     Option.map(({ channel }) => channel),
   );
 
-interface LoadChannelPeersOptions {
-  readonly installationIds: ReadonlyArray<string>;
-  readonly channelId: string;
-}
-
-const loadChannelPeers = Effect.fn("connect.slack.events.loadChannelPeers")(function* ({
-  installationIds,
-  channelId,
-}: LoadChannelPeersOptions) {
-  const db = yield* PrismaService;
-
-  return yield* db.teamConnectionPeer.findMany({
-    where: {
-      kind: "slack",
-      slackInstallationId: { in: [...installationIds] },
-      slackChannelId: channelId,
-      status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] },
-    },
-    select: {
-      id: true,
-      connectionId: true,
-      connection: {
-        select: {
-          peers: {
-            where: { kind: "reintersect", status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] } },
-            select: { id: true },
-          },
-        },
-      },
-    },
-  });
-});
-
-type ChannelPeer = Effect.Effect.Success<ReturnType<typeof loadChannelPeers>>[number];
-
-interface InsertDeliveriesOptions {
-  readonly route: EventRoute;
-  readonly slackPeers: ReadonlyArray<ChannelPeer>;
-  readonly eventId: string;
-}
-
-const insertDeliveries = Effect.fn("connect.slack.events.insertDeliveries")(function* ({
-  route: { op, objectKind, sourceRowId, sourceRootId },
-  slackPeers,
-  eventId,
-}: InsertDeliveriesOptions) {
-  const db = yield* PrismaService;
-
-  const rows = Array.flatMap(slackPeers, ({ id: sourcePeerId, connectionId, connection }) =>
-    Array.map(connection.peers, ({ id: targetPeerId }) => ({
-      op,
-      objectKind,
-      sourceRowId,
-      sourceRootId,
-      connectionId,
-      sourcePeerId,
-      targetPeerId,
-      externalEventId: eventId,
-    })),
-  );
-
-  yield* db.connectDelivery.createMany({ data: rows });
-
-  return rows.length;
-});
-
 const ingestCallback = Effect.fn("connect.slack.events.ingest")(function* (
   envelope: SlackEventCallback,
 ) {
   const db = yield* PrismaService;
 
-  const installations = yield* db.slackInstallation
+  const installations = yield* db.connectChatInstallation
     .findMany({
       where: {
-        slackTeamId: envelope.team_id,
+        provider: "slack",
+        externalWorkspaceId: envelope.team_id,
         appId: envelope.api_app_id,
         status: { in: [...RECEIVING_INSTALLATION_STATUSES] },
       },
@@ -243,56 +172,32 @@ const ingestCallback = Effect.fn("connect.slack.events.ingest")(function* (
     return IGNORED;
   }
 
-  const installationIds = Array.map(installations, ({ id }) => id);
   const botUserIds = Array.map(installations, ({ botUserId }) => botUserId);
+  const installationIds = Array.map(installations, ({ id }) => id);
   const route = routeEvent(envelope.event, botUserIds);
-  const channelId = Option.orElse(
-    Option.map(route, (matched) => matched.channelId),
-    () => ownEchoChannel(envelope.event, { appId: envelope.api_app_id, botUserIds }),
+
+  const outcome = yield* ingestChatEvent({
+    provider: "slack",
+    installationIds,
+    eventId: envelope.event_id,
+    channelId: Option.orElse(
+      Option.map(route, ({ channelId }) => channelId),
+      () => ownEchoChannel(envelope.event, { appId: envelope.api_app_id, botUserIds }),
+    ),
+    route,
+    payload: envelope,
+    revokeReason: Option.liftPredicate(envelope.event.type, (type) =>
+      Array.contains(REVOKING_EVENT_TYPES, type),
+    ),
+  }).pipe(Effect.mapError(dbFailure("Failed to store the Slack event")));
+
+  yield* applySlackRosterEvent({ envelope, installationIds });
+
+  return Match.value(outcome).pipe(
+    Match.when("duplicate", () => DUPLICATE),
+    Match.when("accepted", () => ACCEPTED),
+    Match.exhaustive,
   );
-
-  return yield* db
-    .$transaction(
-      Effect.gen(function* () {
-        const slackPeers = yield* Effect.transposeMapOption(channelId, (slackChannelId) =>
-          loadChannelPeers({ installationIds, channelId: slackChannelId }),
-        );
-        const connected = Option.exists(slackPeers, (peers) =>
-          Array.isNonEmptyReadonlyArray(peers),
-        );
-
-        const { count } = yield* db.connectSlackEvent.createMany({
-          data: [
-            {
-              id: envelope.event_id,
-              installationId: Array.headNonEmpty(installations).id,
-              payload: connected ? envelope : undefined,
-            },
-          ],
-          skipDuplicates: true,
-        });
-
-        if (count === 0) return DUPLICATE;
-
-        const deliveries = yield* Effect.transposeMapOption(
-          Option.all({ route, slackPeers }),
-          (routed) => insertDeliveries({ ...routed, eventId: envelope.event_id }),
-        );
-
-        yield* Effect.annotateCurrentSpan(
-          "connect.slack.deliveries",
-          Option.getOrElse(deliveries, () => 0),
-        );
-
-        if (Array.contains(REVOKING_EVENT_TYPES, envelope.event.type))
-          yield* Effect.forEach(installationIds, (installationId) =>
-            revokeInstallation({ installationId, reason: envelope.event.type }),
-          );
-
-        return ACCEPTED;
-      }),
-    )
-    .pipe(Effect.mapError(dbFailure("Failed to store the Slack event")));
 });
 
 export const handleSlackEvent = Effect.fn("connect.slack.events")(function* (

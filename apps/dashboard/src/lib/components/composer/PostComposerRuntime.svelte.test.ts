@@ -21,6 +21,7 @@ interface RuntimeState {
 
 const mocks = vi.hoisted(() => ({
   connectionTeamId: undefined as (() => string | undefined) | undefined,
+  rosterTeamId: undefined as (() => string | null | undefined) | undefined,
   mention: undefined as ReintersectMentionOptions | undefined,
   state: { teamId: undefined, mentioned: false } as RuntimeState,
 }));
@@ -92,6 +93,11 @@ vi.mock("$lib/components/mentionShareGate", () => ({
 }));
 vi.mock("$lib/hooks", () => ({ useMemoryExtrasFeature: () => ({ current: false }) }));
 vi.mock("$lib/utils", () => ({ testIdProps: () => ({}) }));
+vi.mock("$lib/mentions/rosterMentionScope.svelte", () => ({
+  provideRosterMentions: (teamId: () => string | null | undefined) => {
+    mocks.rosterTeamId = teamId;
+  },
+}));
 vi.mock("$lib/mentions/reintersectMention.svelte", () => ({
   provideReintersectMention: (options: ReintersectMentionOptions) => {
     mocks.mention = options;
@@ -136,6 +142,7 @@ const reintersectHidden = () => {
 
 beforeEach(() => {
   mocks.connectionTeamId = undefined;
+  mocks.rosterTeamId = undefined;
   mocks.mention = undefined;
 });
 
@@ -175,6 +182,32 @@ describe("PostComposerRuntime @Reintersect mention", () => {
 
     expect(mocks.connectionTeamId?.()).toBeUndefined();
     expect(reintersectHidden()).toBe(false);
+  });
+});
+
+describe("PostComposerRuntime roster mentions", () => {
+  it("offers the roster of the circle the post goes to and follows the circle picker", () => {
+    const state = renderRuntime({ teamId: CONNECTED_TEAM_ID, mentioned: false });
+
+    expect(mocks.rosterTeamId?.()).toBe(CONNECTED_TEAM_ID);
+
+    flushSync(() => {
+      state.teamId = LOCAL_TEAM_ID;
+    });
+
+    expect(mocks.rosterTeamId?.()).toBe(LOCAL_TEAM_ID);
+  });
+
+  it("has no roster circle until a circle is picked", () => {
+    const state = renderRuntime({ teamId: undefined, mentioned: false });
+
+    expect(mocks.rosterTeamId?.()).toBeUndefined();
+
+    flushSync(() => {
+      state.teamId = CONNECTED_TEAM_ID;
+    });
+
+    expect(mocks.rosterTeamId?.()).toBe(CONNECTED_TEAM_ID);
   });
 });
 

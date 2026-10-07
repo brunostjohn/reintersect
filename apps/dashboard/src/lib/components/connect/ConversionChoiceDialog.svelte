@@ -2,7 +2,7 @@
   import type { ConnectConversionChoice } from "@reintersect/effect/schema";
   import type { PendingConversion } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import SlackGlyph from "@reintersect/connect-svelte/components/SlackGlyph";
+  import ChatPeerGlyph from "@reintersect/connect-svelte/components/ChatPeerGlyph";
   import { m } from "@reintersect/copy/messages";
   import { Button, ReintersectMark, ResponsiveDialog } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
@@ -12,9 +12,10 @@
   import { eq } from "$lib/effect";
   import { ConnectRPCClient } from "./connectRpc";
   import {
-    CONVERSION_CHOICE_LABELS,
     CONVERSION_CHOICES,
+    CONVERSION_COPY,
     conversionChoiceFailureLine,
+    conversionChoiceLabel,
   } from "./conversionTransition";
 
   interface Props {
@@ -31,6 +32,8 @@
 
   let selected = $state<ConnectConversionChoice>("reintersect");
 
+  const copy = $derived(CONVERSION_COPY[transition.provider]);
+
   const choose = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["connect", "chooseConversionPath"],
@@ -42,9 +45,7 @@
         }).pipe(Effect.provide(ConnectRPCClient.Default)),
       onSuccess: ({ choice }) => {
         toast.success(
-          choice === "reintersect"
-            ? m.connect_conversion_chosen_reintersect({ channel: transition.channel })
-            : m.connect_conversion_chosen_slack(),
+          choice === "reintersect" ? copy.switched({ channel: transition.channel }) : copy.stayed(),
         );
         onOpenChange(false);
       },
@@ -53,8 +54,8 @@
 
   const failure = $derived(choose.error ? conversionChoiceFailureLine(choose.error) : undefined);
   const optionBodies = $derived({
-    reintersect: m.connect_conversion_choice_switch_body({ channel: transition.channel }),
-    slack: m.connect_conversion_choice_stay_body({ channel: transition.channel }),
+    reintersect: copy.switchBody({ channel: transition.channel }),
+    stay: copy.stayBody({ channel: transition.channel }),
   });
 
   const holdWhilePending = (event: Event) => {
@@ -86,7 +87,7 @@
     <ResponsiveDialog.Header>
       <ResponsiveDialog.Title>{m.connect_conversion_choice_title()}</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
-        {m.connect_conversion_choice_description({ channel: transition.channel })}
+        {copy.description({ channel: transition.channel })}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
 
@@ -126,12 +127,12 @@
             </span>
             <span class="min-w-0 flex-1 space-y-0.5">
               <span class="flex h-5 items-center gap-1.5 text-sm font-medium">
-                {#if choice === "slack"}
-                  <SlackGlyph class="size-3.5 shrink-0" />
+                {#if choice === "stay"}
+                  <ChatPeerGlyph provider={transition.provider} class="size-3.5 shrink-0" />
                 {:else}
                   <ReintersectMark class="size-3.5 shrink-0" />
                 {/if}
-                {CONVERSION_CHOICE_LABELS[choice]()}
+                {conversionChoiceLabel(choice, transition.provider)}
               </span>
               <span class="block text-pretty text-[13px] leading-5 text-muted-foreground">
                 {optionBodies[choice]}
@@ -142,7 +143,7 @@
       </fieldset>
 
       <p class="text-pretty text-[13px] leading-5 text-muted-foreground">
-        {m.connect_conversion_choice_default_note({ deadline })}
+        {copy.defaultNote({ deadline })}
       </p>
 
       {#if failure}
@@ -165,7 +166,7 @@
         {#if choose.isPending}
           <LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
         {/if}
-        {CONVERSION_CHOICE_LABELS[selected]()}
+        {conversionChoiceLabel(selected, transition.provider)}
       </Button>
     </ResponsiveDialog.Footer>
   </ResponsiveDialog.Content>

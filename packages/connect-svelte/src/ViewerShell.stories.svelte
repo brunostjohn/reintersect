@@ -2,6 +2,7 @@
   import type { ViewConversation, ViewConversationSummary } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, within } from "storybook/test";
+  import ViewerAccount from "./ViewerAccount.svelte";
   import ViewerConversation from "./ViewerConversation.svelte";
   import ViewerIndex from "./ViewerIndex.svelte";
   import ViewerIndexStoryHost from "./ViewerIndexStoryHost.svelte";
@@ -19,17 +20,53 @@
     PAUSED_CIRCLE,
     STORY_BACKEND_URL,
     STORY_HREF,
+    STORY_START,
     storyHref,
     storyNavigate,
     WORKSPACE_PEER_CIRCLE,
   } from "./viewerStoryFixtures";
 
   const PHONE_VIEWPORT = { viewport: { value: "mobile2", isRotated: false } };
+  const SMALL_PHONE_VIEWPORT = { viewport: { value: "mobile1", isRotated: false } };
   const LIGHT = { darkMode: { current: "light" } };
   const MULTIPARTY_CIRCLE = {
     ...ACTIVE_CIRCLE,
     peers: [...ACTIVE_CIRCLE.peers, ...WORKSPACE_PEER_CIRCLE.peers],
   };
+  const SIGNED_IN = {
+    displayName: "Aaron Boodman",
+    provider: "slack",
+    signOutAction: STORY_HREF,
+  } as const;
+  const SIGNED_IN_LONG = {
+    displayName: "Maximiliana Alexandrovna Konstantinopoulou-Whitfield",
+    provider: "discord",
+    signOutAction: STORY_HREF,
+  } as const;
+  const ROW_HEIGHT_PX = 32;
+
+  const centre = (element: Element) => {
+    const { top, height } = element.getBoundingClientRect();
+
+    return top + height / 2;
+  };
+
+  const expectOnWordmarkRow = async (canvasElement: HTMLElement) => {
+    const canvas = within(canvasElement);
+    const account = canvas.getByTestId("connect-viewer-account");
+    const header = canvas.getByRole("banner");
+
+    await expect(header.contains(account)).toBe(true);
+    await expect(Math.abs(centre(account) - centre(header))).toBeLessThan(1);
+    await expect(
+      Math.abs(account.getBoundingClientRect().right - header.getBoundingClientRect().right),
+    ).toBeLessThan(1);
+    await expect(account.getBoundingClientRect().height).toBeLessThanOrEqual(ROW_HEIGHT_PX);
+    await expect(within(account).getByRole("button", { name: "Sign out" })).toBeVisible();
+
+    return account;
+  };
+
   const noop = () => {};
 
   const { Story } = defineMeta({
@@ -67,7 +104,7 @@
         failure={null}
         {replies}
         target={null}
-        slack={conversation !== undefined}
+        chatProvider={conversation === undefined ? null : "slack"}
         {archived}
         onRetry={noop}
       />
@@ -100,7 +137,121 @@
       circle={ACTIVE_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
+      navigate={storyNavigate}
+    >
+      {@render index(CONVERSATIONS)}
+    </ViewerShell>
+  </ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Signed in"
+  play={async ({ canvasElement }) => {
+    const account = await expectOnWordmarkRow(canvasElement);
+    await expect(account).toHaveTextContent("Signed in as Aaron Boodman");
+    await expect(within(account).getByText("Signed in as")).toBeVisible();
+  }}
+>
+  <ViewerStoryFrame>
+    {#snippet headerEnd()}
+      <ViewerAccount account={SIGNED_IN} />
+    {/snippet}
+
+    <ViewerShell
+      backendUrl={STORY_BACKEND_URL}
+      circle={ACTIVE_CIRCLE}
+      variant="circle"
+      homeHref={STORY_HREF}
+      start={STORY_START}
+      navigate={storyNavigate}
+    >
+      {@render index(CONVERSATIONS)}
+    </ViewerShell>
+  </ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Signed in at phone width"
+  globals={PHONE_VIEWPORT}
+  play={async ({ canvasElement }) => {
+    const account = await expectOnWordmarkRow(canvasElement);
+    await expect(within(account).getByText("Signed in as")).toBeVisible();
+    await expect(within(account).getByText("Aaron Boodman")).toBeVisible();
+  }}
+>
+  <ViewerStoryFrame>
+    {#snippet headerEnd()}
+      <ViewerAccount account={SIGNED_IN} />
+    {/snippet}
+
+    <ViewerShell
+      backendUrl={STORY_BACKEND_URL}
+      circle={ACTIVE_CIRCLE}
+      variant="conversation"
+      title={CONVERSATION.title}
+      homeHref={STORY_HREF}
+      start={STORY_START}
+      navigate={storyNavigate}
+    >
+      {@render conversationView(CONVERSATION, false)}
+    </ViewerShell>
+  </ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Long name signed in on a phone"
+  globals={PHONE_VIEWPORT}
+  play={async ({ canvasElement }) => {
+    const account = await expectOnWordmarkRow(canvasElement);
+    const name = within(account).getByText(SIGNED_IN_LONG.displayName);
+    await expect(within(account).getByText("Signed in as")).toBeVisible();
+    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    await expect(account).toHaveTextContent(`Signed in as ${SIGNED_IN_LONG.displayName}`);
+  }}
+>
+  <ViewerStoryFrame>
+    {#snippet headerEnd()}
+      <ViewerAccount account={SIGNED_IN_LONG} />
+    {/snippet}
+
+    <ViewerShell
+      backendUrl={STORY_BACKEND_URL}
+      circle={ACTIVE_CIRCLE}
+      variant="circle"
+      homeHref={STORY_HREF}
+      start={STORY_START}
+      navigate={storyNavigate}
+    >
+      {@render index(CONVERSATIONS)}
+    </ViewerShell>
+  </ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Long name signed in on a small phone"
+  globals={SMALL_PHONE_VIEWPORT}
+  play={async ({ canvasElement }) => {
+    const account = await expectOnWordmarkRow(canvasElement);
+    await expect(within(account).getByText("Signed in as")).not.toBeVisible();
+    await expect(account).toHaveTextContent(`Signed in as ${SIGNED_IN_LONG.displayName}`);
+  }}
+>
+  <ViewerStoryFrame>
+    {#snippet headerEnd()}
+      <ViewerAccount account={SIGNED_IN_LONG} />
+    {/snippet}
+
+    <ViewerShell
+      backendUrl={STORY_BACKEND_URL}
+      circle={ACTIVE_CIRCLE}
+      variant="circle"
+      homeHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -115,7 +266,7 @@
       circle={ACTIVE_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -130,7 +281,7 @@
       circle={ACTIVE_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -145,7 +296,7 @@
       circle={ACTIVE_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -168,7 +319,7 @@
       circle={undefined}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(undefined)}
@@ -192,7 +343,7 @@
       circle={DISCONNECTED_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -207,7 +358,7 @@
       circle={PAUSED_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -228,7 +379,7 @@
       circle={EMPTY_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index([])}
@@ -251,7 +402,7 @@
       circle={MULTIPARTY_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -266,7 +417,7 @@
       circle={LONG_NAME_CIRCLE}
       variant="circle"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render index(CONVERSATIONS)}
@@ -294,7 +445,7 @@
       variant="conversation"
       title={CONVERSATION.title}
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render conversationView(CONVERSATION, false)}
@@ -310,7 +461,7 @@
       variant="conversation"
       title={CONVERSATION.title}
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render conversationView(CONVERSATION, false)}
@@ -335,7 +486,7 @@
       variant="conversation"
       title={CONVERSATION.title}
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render conversationView(CONVERSATION, false)}
@@ -356,7 +507,7 @@
       variant="conversation"
       title={CONVERSATION.title}
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render conversationView(CONVERSATION, false)}
@@ -371,7 +522,7 @@
       circle={undefined}
       variant="conversation"
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render conversationView(undefined, false)}
@@ -387,7 +538,7 @@
       variant="conversation"
       title={CONVERSATION.title}
       homeHref={STORY_HREF}
-      startHref={STORY_HREF}
+      start={STORY_START}
       navigate={storyNavigate}
     >
       {@render conversationView(CONVERSATION, true)}

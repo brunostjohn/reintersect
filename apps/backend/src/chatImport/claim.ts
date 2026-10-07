@@ -2,9 +2,11 @@ import type { Prisma } from "@reintersect/database/generatedClient";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { Array, Duration, Effect, HashSet, Option, pipe } from "effect";
+import { Array, Clock, Duration, Effect, HashSet, Option, pipe } from "effect";
 import { ensureMemberActor } from "#auth/memberActor";
+import { addClaimedPeopleToCircles } from "#chatImport/claimCircles";
 import { DbError } from "#errors/index";
+import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { CHAT_IMPORT_JOB_ATTEMPTS, CHAT_IMPORT_JOB_BACKOFF } from "./jobOptions";
 
 export const CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE = 25;
@@ -60,7 +62,8 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
 
   const actorIds = Array.filterMap(people, ({ actorId }) => Option.fromNullable(actorId));
 
-  const postIds = yield* db
+  const joinedAt = new Date(yield* Clock.currentTimeMillis);
+  const { postIds, circlesJoined } = yield* db
     .$transaction(
       Effect.gen(function* () {
         const handedOver = yield* Array.match(actorIds, {
@@ -94,6 +97,8 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
           data: { matchedMemberId: memberId, matchedUserId: userId, inviteStatus },
         });
 
+        const joined = yield* addClaimedPeopleToCircles({ memberId, people, joinedAt });
+
         yield* Effect.forEach(
           Array.dedupe(Array.map(people, ({ importId }) => importId)),
           (importId) =>
@@ -107,7 +112,7 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
           { discard: true },
         ).pipe(Effect.when(() => inviteStatus === "joined"));
 
-        return handedOver;
+        return { postIds: handedOver, circlesJoined: joined };
       }),
       { timeout: Duration.toMillis(CHAT_IMPORT_CLAIM_TRANSACTION_TIMEOUT) },
     )
@@ -117,6 +122,7 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
     "slack_import.claimed_people": people.length,
     "slack_import.claimed_posts": postIds.length,
   });
+  yield* invalidateMeilisearchTokens([memberId]).pipe(Effect.when(() => circlesJoined > 0));
 
   yield* Effect.forEach(
     Array.chunksOf(postIds, CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE),

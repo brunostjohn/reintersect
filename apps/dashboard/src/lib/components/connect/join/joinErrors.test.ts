@@ -1,7 +1,12 @@
 import { m } from "@reintersect/copy/messages";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { inviteInvalidReason, isSlackSessionExpired, joinFailureLine } from "./joinErrors";
+import {
+  inviteInvalidReason,
+  isDiscordSessionExpired,
+  isSlackSessionExpired,
+  joinFailureLine,
+} from "./joinErrors";
 
 const failure = (error: Record<string, unknown>) => ({
   _tag: "EffectQueryFailure",
@@ -61,5 +66,21 @@ describe("isSlackSessionExpired", () => {
     );
     expect(isSlackSessionExpired(new Error("Failed to fetch"))).toBe(false);
     expect(isSlackSessionExpired(undefined)).toBe(false);
+  });
+});
+
+describe("isDiscordSessionExpired", () => {
+  it("recognises an expired Discord install handoff", () => {
+    expect(isDiscordSessionExpired(failure({ _tag: "ConnectDiscordHandoffInvalidError" }))).toBe(
+      true,
+    );
+  });
+
+  it("ignores the Slack handoff, other failures and raw errors", () => {
+    expect(isDiscordSessionExpired(failure({ _tag: "SlackOAuthHandoffInvalidError" }))).toBe(false);
+    expect(
+      isDiscordSessionExpired(failure({ _tag: "ConnectDiscordInstallationRevokedError" })),
+    ).toBe(false);
+    expect(isDiscordSessionExpired(new Error("Failed to fetch"))).toBe(false);
   });
 });

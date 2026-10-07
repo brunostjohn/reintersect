@@ -1,10 +1,12 @@
 import type { TitleViolation, TitleVoiceInput } from "#chatImport/types";
 import { Array, Option, pipe, String } from "effect";
-import { PROMOTED_TITLE_MAX_LENGTH } from "#chatImport/constants";
+import { PROMOTED_TITLE_MAX_LENGTH, TITLE_VOICE_ECHO_COVERAGE } from "#chatImport/constants";
 import { containsWord } from "#voice/check";
 import { AI_WORDS, CONTRASTS, DASH_FORMS, EMOJI_PATTERN } from "#voice/rules";
 
 const WORDS = new Intl.Segmenter("en", { granularity: "word" });
+
+const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
 
 const QUOTES = new Set(['"', "'", "`", "“", "”", "‘", "’", "«", "»"]);
 
@@ -113,8 +115,41 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 const capitalisedByAuthor = (authorText: string, word: string) =>
   new RegExp(`(?:^|[^\\p{L}])${escapeRegExp(word)}(?:$|[^\\p{L}])`, "u").test(authorText);
 
+const plainWords = (text: string) =>
+  Array.filter(text.toLowerCase().split(/[^\p{L}\p{N}]+/u), String.isNonEmpty);
+
+const isSubsequence = (needle: ReadonlyArray<string>, haystack: ReadonlyArray<string>) =>
+  Array.reduce(haystack, 0, (matched, word) =>
+    matched < needle.length && needle[matched] === word ? matched + 1 : matched,
+  ) === needle.length;
+
+const firstSentence = (text: string) =>
+  pipe(
+    Array.fromIterable(SENTENCES.segment(text)),
+    Array.map(({ segment }) => segment),
+    Array.findFirst((segment) => String.isNonEmpty(segment.trim())),
+    Option.getOrElse(() => text),
+  );
+
+const echoesMessage = (title: string, message: string) => {
+  const titleWords = plainWords(title);
+
+  return (
+    Array.isNonEmptyReadonlyArray(titleWords) &&
+    Array.some([firstSentence(message), message], (source) => {
+      const sourceWords = plainWords(source);
+
+      return (
+        isSubsequence(titleWords, sourceWords) &&
+        titleWords.length >= sourceWords.length * TITLE_VOICE_ECHO_COVERAGE
+      );
+    })
+  );
+};
+
 interface TitleChecks {
   readonly title: string;
+  readonly firstMessage: string;
   readonly authorTexts: ReadonlyArray<string>;
   readonly authorText: string;
   readonly threadText: string;
@@ -153,6 +188,7 @@ const CHECKS: ReadonlyArray<readonly [TitleViolation, (checks: TitleChecks) => b
   ],
   ["colon", ({ title, authorText }) => STAGED_COLON.test(title) && !authorText.includes(": ")],
   ["contrast", ({ title }) => Array.some(CONTRASTS, (pattern) => pattern.test(title))],
+  ["echo", ({ title, firstMessage }) => echoesMessage(title, firstMessage)],
 ];
 
 export const titleViolations = (title: string, input: TitleVoiceInput) => {
@@ -160,6 +196,7 @@ export const titleViolations = (title: string, input: TitleVoiceInput) => {
   const authorText = Array.join(authorTexts, "\n");
   const checks: TitleChecks = {
     title,
+    firstMessage: input.firstMessage,
     authorTexts,
     authorText,
     threadText: Array.join([authorText, ...Array.map(input.replies, ({ text }) => text)], "\n"),

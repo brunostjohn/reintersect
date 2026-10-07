@@ -80,6 +80,7 @@ interface MutationOptions {
 }
 
 const mocks = vi.hoisted(() => ({
+  rosterTeamId: undefined as (() => string | null | undefined) | undefined,
   analytics: { capture: vi.fn() },
   editLastReply: vi.fn(() => true),
   connection: {
@@ -310,6 +311,11 @@ vi.mock("$lib/components/teams/postView/postDecisionState.svelte", () => ({
   usePostDecisionState: () => mocks.decisions,
 }));
 vi.mock("svelte-sonner", () => ({ toast: mocks.toast }));
+vi.mock("$lib/mentions/rosterMentionScope.svelte", () => ({
+  provideRosterMentions: (teamId: () => string | null | undefined) => {
+    mocks.rosterTeamId = teamId;
+  },
+}));
 
 const SHARED_POST = {
   id: "post-1",
@@ -462,6 +468,14 @@ const mentionReintersect = (mentioned: boolean) =>
   flushSync(() => {
     mocks.mentioned.current = mentioned;
   });
+
+describe("CreateNewPostReply roster mentions", () => {
+  it("offers the roster of the circle the reply goes to", () => {
+    renderComposer({ post: { ...SHARED_POST, teamId: "team-connected" } });
+
+    expect(mocks.rosterTeamId?.()).toBe("team-connected");
+  });
+});
 
 describe("CreateNewPostReply edit shortcut", () => {
   it("opens the latest reply only when the floating draft is blank", () => {

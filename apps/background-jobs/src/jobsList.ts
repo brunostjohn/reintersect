@@ -1,14 +1,20 @@
 import { Array, HashSet, pipe } from "effect";
 import { ConnectAdoptImportedActors } from "#jobs/connectAdoptImportedActors";
 import { ConnectCallMirrorNotify } from "#jobs/connectCallMirrorNotify";
+import { ConnectChatForgetPerson } from "#jobs/connectChatForgetPerson";
+import { ConnectChatRosterReconcile } from "#jobs/connectChatRosterReconcile";
+import { ConnectChatRosterSync } from "#jobs/connectChatRosterSync";
+import { ConnectConversionDiscordNotice } from "#jobs/connectConversionDiscordNotice";
 import { ConnectConversionSlackNotice } from "#jobs/connectConversionSlackNotice";
 import { ConnectConversionTransitions } from "#jobs/connectConversionTransitions";
+import { ConnectDiscordTitle } from "#jobs/connectDiscordTitle";
 import { ConnectGoneSweep } from "#jobs/connectGoneSweep";
 import { ConnectLapseRevoke } from "#jobs/connectLapseRevoke";
 import { ConnectPauseOrganization } from "#jobs/connectPauseOrganization";
 import { ConnectPrune } from "#jobs/connectPrune";
 import { ConnectResumeOrganization } from "#jobs/connectResumeOrganization";
 import { ConnectSlackTitle } from "#jobs/connectSlackTitle";
+import { ConnectViewerSessionPrune } from "#jobs/connectViewerSessionPrune";
 import {
   AddWaitlistContactToAttioAndLoops,
   AnswerReplyQuestion,
@@ -277,14 +283,20 @@ export const jobs = [
   CompactConversation,
   ConnectAdoptImportedActors,
   ConnectCallMirrorNotify,
+  ConnectChatForgetPerson,
+  ConnectChatRosterReconcile,
+  ConnectChatRosterSync,
+  ConnectConversionDiscordNotice,
   ConnectConversionSlackNotice,
   ConnectConversionTransitions,
+  ConnectDiscordTitle,
   ConnectGoneSweep,
   ConnectLapseRevoke,
   ConnectPauseOrganization,
   ConnectPrune,
   ConnectResumeOrganization,
   ConnectSlackTitle,
+  ConnectViewerSessionPrune,
   CreateAISummaryAndNotify,
   CreateCommentNotifications,
   ComposePostDecision,

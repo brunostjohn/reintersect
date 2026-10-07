@@ -43,6 +43,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 3 : undefined,
   globalTimeout: process.env.CI ? 30 * 60 * 1000 : undefined,
+  globalSetup: process.env.KNIP_RUNNING ? undefined : "./e2e/setup/fakeServers.ts",
   reporter: getReporter(),
   use: {
     baseURL: SHARED_URL,

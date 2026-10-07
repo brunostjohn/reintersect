@@ -4,16 +4,23 @@ import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import { ConnectAlreadyConnectedError, ConnectPeerStateError } from "@reintersect/effect/errors";
 import { PosthogTest } from "@reintersect/effect/test";
+import { DiscordEmulatorTestLayer } from "@reintersect/effect/test/discordEmulator";
 import { Array, Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { createHostConnection, disconnectPeer, retryDeadDeliveries } from "./peers";
 import { EncryptionTestLayer, makeSlackFake } from "./slackTestFixtures";
-import { BRUNO_OWNER_FABIA_MEMBER, BRUNO_PAID, seedHostCircle } from "./testFixtures";
+import {
+  BRUNO_OWNER_FABIA_MEMBER,
+  BRUNO_PAID,
+  seedHostCircle,
+  seedReintersectPeer,
+} from "./testFixtures";
 
 const TestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
   EncryptionTestLayer,
   makeSlackFake().layer,
+  DiscordEmulatorTestLayer,
 );
 
 const seedConnectionWithPeer = Effect.gen(function* () {
@@ -35,7 +42,7 @@ const seedConnectionWithPeer = Effect.gen(function* () {
       role: "peer",
       status: "active",
       displayName: "#launch",
-      slackChannelId: `C${peerId}`,
+      chatChannelId: `C${peerId}`,
     },
   });
 
@@ -202,6 +209,60 @@ describe("connect peers", () => {
       expect(host).toStrictEqual(Exit.fail(new ConnectPeerStateError({ expected: "peer" })));
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("disconnecting freezes a chat peer's roster and no Reintersect peer's", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { connectionId, peerId } = yield* seedConnectionWithPeer;
+      const partnerPeerId = yield* seedReintersectPeer(connectionId);
+
+      yield* disconnectPeer({ connectionId, peerId, by: "host", paid: BRUNO_PAID });
+      yield* disconnectPeer({ connectionId, peerId: partnerPeerId, by: "host", paid: BRUNO_PAID });
+
+      expect(
+        yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peerId } }),
+      ).toMatchObject({ status: "disconnected", rosterFrozenAt: new Date(0) });
+      expect(
+        yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: partnerPeerId } }),
+      ).toMatchObject({ status: "disconnected", rosterFrozenAt: null });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("disconnecting a Discord peer never reaches Slack", () => {
+    const slack = makeSlackFake();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const { connectionId, peerId } = yield* seedConnectionWithPeer;
+
+      yield* db.teamConnectionPeer.update({ where: { id: peerId }, data: { kind: "discord" } });
+      yield* disconnectPeer({ connectionId, peerId, by: "host", paid: BRUNO_PAID });
+
+      expect(
+        yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peerId } }),
+      ).toMatchObject({ status: "disconnected", statusReason: "disconnected_by_host" });
+      expect(slack.calls).toStrictEqual([]);
+      const captures = yield* posthog.getCapturedEvents;
+
+      expect(
+        captures.filter(({ event }) => event === "circle_connection_disconnected"),
+      ).toMatchObject([
+        { properties: { target_connection_id: connectionId, peer_kind: "discord" } },
+      ]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          createServerTestLayer({ seed: true }),
+          EncryptionTestLayer,
+          slack.layer,
+          DiscordEmulatorTestLayer,
+        ),
+      ),
+    );
+  });
 
   it.effect("retrying resets dead deliveries to pending with a fresh attempt budget", () =>
     Effect.gen(function* () {

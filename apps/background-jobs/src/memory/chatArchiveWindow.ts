@@ -10,6 +10,7 @@ import { MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 
 export interface SlackMemoryWindow {
   readonly day: string;
+  readonly privateSource: boolean;
   readonly sourceChannelId: string;
   readonly teamId: string;
 }

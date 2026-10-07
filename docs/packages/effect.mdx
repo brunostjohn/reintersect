@@ -9,6 +9,10 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 
 - `@reintersect/effect`
 - `@reintersect/effect/services`
+- `@reintersect/effect/services/connect` (the Connect chat core the backend and worker share; see
+  [Connect](#connect))
+- `@reintersect/effect/services/discordGateway` (`DiscordGatewayConnector` and `connectDiscordGateway`;
+  kept out of `services` because `@discordjs/ws` must not reach bundles such as the landing app)
 - `@reintersect/effect/clientServices`
 - `@reintersect/effect/clientUtils`
 - `@reintersect/effect/errors`
@@ -35,6 +39,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/utils/hashSecret`
 - `@reintersect/effect/test`
 - `@reintersect/effect/test/slackEmulator`
+- `@reintersect/effect/test/discordEmulator`
 - `@reintersect/effect/previewUrls`
 - `@reintersect/effect/codingTerminal`
 - `@reintersect/effect/codingReview`
@@ -1785,6 +1790,16 @@ Grouping and circle creation own three of the events:
   | `circles_created_from_selection` | Confirmed groups the proposal did not have |
   | `brought_back` | Channels the proposal skipped that the confirmation places |
 
+  Five more record what happened to private sources:
+
+  | Property | Counts |
+  | --- | --- |
+  | `private_channels` | Private channels (and channels of unknown visibility) placed in or folded into a confirmed group |
+  | `private_channels_widened` | Private channels the admin explicitly confirmed into a public circle |
+  | `circles_widened` | Groups that kept at least one widened private channel |
+  | `private_threads` | Discord private threads in the import, brought over or left out |
+  | `private_threads_included` | Private threads the admin opted in, each into its own private circle |
+
   Escalation is not stored per channel, so `escalated` stays on `import_circles_proposed`.
 - `import_circles_created`, captured by the worker once per import when the last circle has
   been created: `circles`, `public_circles`, `private_circles`, and `duration_ms` since the confirm.
@@ -2627,7 +2642,9 @@ permissions, so the backend checks Administrator from the callback's `permission
 
 Responses decode leniently into camelCase types: nullable fields become `Option`, missing booleans
 `false`, missing arrays empty, and timestamps and permission bitfields stay strings. A body that
-does not decode is `unavailable`.
+does not decode is `unavailable`. The field helpers (`nullable`, `list`, `flag`, `text`, `count` in
+`src/services/discord/fields.ts`) are exported as the `DiscordFields` namespace for the worker's
+Gateway and stored-event schemas.
 
 Errors are `DiscordRequestError` with the `operation` (`DiscordOperation`), the HTTP `status`, the
 Discord JSON `code`, and a closed `reason`, chosen in this order:
@@ -2645,10 +2662,10 @@ Discord JSON `code`, and a closed `reason`, chosen in this order:
 
 `DiscordError` is the union of both errors. The library queues requests per rate limit bucket and
 globally and waits out short limits itself, with its own retries turned off. A limit that would wait
-longer than a minute (`DISCORD_RATE_LIMIT_MAX_WAIT`) fails at once as `rateLimited`, and the caller
-picks its own delay. Reads retry only `unavailable`, at most twice more on a jittered exponential
-schedule from 500 ms; writes (`createMessage`, `leaveGuild`, and the OAuth calls) run once.
-`leaveGuild` on a server the bot already left fails with `notFound` (code 10004), which callers
+longer than a minute (`DISCORD_RATE_LIMIT_MAX_WAIT`) fails at once as `rateLimited`, carrying the
+limit's length as `retryAfterMs`, and the caller picks its own delay. Reads retry only
+`unavailable`, at most twice more on a jittered exponential schedule from 500 ms; writes
+(`createMessage`, `leaveGuild`, and the OAuth calls) run once. `leaveGuild` on a server the bot already left fails with `notFound` (code 10004), which callers
 treat as success.
 
 The pure helpers build URLs without a request. `discordGuildIconUrl({ cdnBaseUrl, guildId, icon })`
@@ -2657,6 +2674,114 @@ the avatar falling back to Discord's default avatar for the user. `discordEmojiU
 animated })` returns a GIF for an animated emoji and a PNG otherwise, and
 `discordMessageUrl({ guildId, channelId, messageId })` is the `https://discord.com/channels/…` link
 to a message.
+
+### Discord Connect
+
+`DiscordConnect` (`src/services/discord/connect/`, tag `@reintersect/effect/services/DiscordConnect`,
+exported from `@reintersect/effect/services`) is Reintersect Connect's Discord client, separate from
+the import's `Discord` so each keeps its own app and bot. It reuses `DiscordTransport`, the
+request helpers and `DiscordRequestError`, and reads its own configuration, every value with
+`Config.option`:
+
+| Variable | Read as |
+| --- | --- |
+| `DISCORD_CONNECT_CLIENT_ID` | Optional string, the application id (`clientId`) |
+| `DISCORD_CONNECT_CLIENT_SECRET` | Optional, redacted |
+| `DISCORD_CONNECT_BOT_TOKEN` | Optional, redacted (`botToken`) |
+| `DISCORD_CONNECT_PUBLIC_KEY` | Optional string, hex Ed25519 (`publicKey`) |
+| `DISCORD_GATEWAY_URL` | Optional, trailing slashes trimmed (`gatewayUrl`), for the emulator |
+
+A missing value fails only the call that needs it, with `DiscordNotConfiguredError` and a
+`credential` of `connectClientId`, `connectClientSecret`, `connectBotToken` or
+`connectPublicKey`. `DISCORD_API_BASE_URL` and `DISCORD_CDN_BASE_URL` apply as for the import.
+`DiscordConnect.Default` includes `DiscordTransport.Default`; tests provide
+`DefaultWithoutDependencies` over a stub transport or the Discord emulator. Nullable wire fields
+decode to `Option` and keys to camelCase.
+
+| Group | Members |
+| --- | --- |
+| Install and identify | `installUrl({ state, redirectUri, permissions, guildId? })` (scope `bot applications.commands identify`, `response_type=code`, `integration_type=0`), `exchangeInstallCode({ code, redirectUri })` (the guild from the token response, the installer from `/users/@me`), `identifyUrl({ state, redirectUri })` (scope `identify`), `exchangeIdentifyCode({ code, redirectUri })` (`DiscordIdentity { id, username, globalName, avatar }`). Both exchanges always revoke the user token |
+| Reads (retried on `unavailable`) | `currentUser` (the bot), `currentMember(guildId)`, `guildMember(guildId, userId)`, `guildMembers(guildId)` (a `Stream`, 1,000 a page by user id; needs the Server Members intent), `guild`, `guildChannels` (with overwrites, forum tags and flags), `guildRoles`, `guildActiveThreads`, `channel(channelId)` (`DiscordConnectChannel`, with the guild, owner, applied tags and thread metadata), `messages({ channelId, limit, after?, before? })` (one page), `message`, `gatewayBot` (the Gateway URL and `sessionStartLimit`) |
+| Webhooks | `createWebhook({ channelId, name })` (`DiscordWebhook { id, token: Redacted }`), `executeWebhook({ webhook, username, avatarUrl?, threadId?, threadName?, appliedTags?, content?, embeds?, components?, allowedMentions, flags? })` (always `wait=true`; returns `{ id, channelId }`), `editWebhookMessage`, `deleteWebhookMessage` (each with an optional `threadId`), `deleteWebhook` |
+| Threads and bot messages | `startThreadFromMessage({ channelId, messageId, name, autoArchiveMinutes })` (a thread that already exists, `160004`, answers the message id), `modifyThread({ threadId, archived?, name? })`, `createBotMessage`, `editBotMessage`, `deleteBotMessage`, `createForumPost({ channelId, name, message, appliedTags })` (`{ threadId, messageId }`) |
+| Reactions and pins | `addOwnReaction` and `removeOwnReaction({ channelId, messageId, emoji: { name, id? } })`, `pinMessage`, `unpinMessage` |
+| Interactions and commands | `interactionCallback({ id, token, body })`, `editOriginalInteractionResponse({ token, body })`, `bulkOverwriteGlobalCommands(commands)` |
+| Membership | `leaveGuild(guildId)` |
+
+Every webhook and bot message the client builds sets `allowed_mentions` to
+`{ parse: [], users, roles: [] }` with at most 100 user ids, so nothing Connect posts can ping a
+role, `@everyone` or `@here`, and asks for `with_components=true` when it carries components;
+interaction bodies pass through as written, so the caller sets their `allowed_mentions`. Every operation is a literal of the closed `DiscordOperation` union,
+and `DiscordRequestError` gained an optional `retryAfterMs`. `DiscordApi` re-exports
+`discord-api-types/v10` for apps that do not depend on it.
+
+- **Permissions** (`permissions.ts`). `CONNECT_BOT_PERMISSIONS` (a `bigint`) and
+  `CONNECT_GATEWAY_INTENTS` are computed from `PermissionFlagsBits` and `GatewayIntentBits`; see
+  [Connect: Discord install](/architecture/connect#discord-install) for the lists.
+  `computeChannelPermissions({ guildId, ownerId, roles, member: { userId, roleIds }, overwrites })`
+  is Discord's documented algorithm (owner and Administrator get `ALL_DISCORD_PERMISSIONS`; then
+  the `@everyone` overwrite, the role overwrites OR'd together and the member overwrite, each deny
+  before allow; pass a thread's parent overwrites), and `hasPermissions(permissions, required)`
+  checks a set.
+- **Classification** (`classify.ts`). `classifyDiscordDeliveryFailure(error)` answers
+  `rateLimited` with `retryAfterMs`, or `{ kind, code }` for `peerTerminal` (10003, 10004, 10015,
+  50001, 50013, the webhook limits 30007 and 30058, a 401 or a missing credential), `done` (10008 on
+  an edit, delete, reaction removal or unpin), `retryable` (5xx, 408, network or decode failures)
+  or `rowTerminal` (everything else, such as `tag_required` for 40067, `thread_locked`,
+  `invalid_form_body`, or `discord_<code>`). `isDiscordArchivedThread` (50083),
+  `isDiscordUnknownWebhook` (10015) and `isDiscordThreadAlreadyStarted` (160004) are predicates for
+  `Effect.catchIf`.
+- **Gateway** (`connect/gateway/`; the runtime is imported from
+  `@reintersect/effect/services/discordGateway`, while its types, errors, schema and wire helpers stay in `services`).
+  `DiscordGatewayConnector.connect({ token, intents, session: { load, save }, onDispatch })` opens
+  one shard over `@discordjs/ws` (`SimpleShardingStrategy`, no compression, the
+  `DISCORD_GATEWAY_URL` override) in a scope and returns `{ requestGuildMembers, failed }`. Dispatches go through a bounded queue (`DISCORD_GATEWAY_QUEUE_CAPACITY`, 10,000) whose
+  overflow fails with `DiscordGatewayOverflowError`; the saved session carries the sequence of the
+  last dispatch whose handler finished, flushed every `DISCORD_GATEWAY_SESSION_FLUSH_INTERVAL` (5
+  seconds); releasing closes with the resumable code 4200 under `DISCORD_GATEWAY_DESTROY_TIMEOUT`
+  (5 seconds), and connecting times out after `DISCORD_GATEWAY_CONNECT_TIMEOUT` (45 seconds).
+  Failures are `DiscordGatewayFatalCloseError { code, reason }` (4004, 4010 to 4014),
+  `DiscordGatewayConnectError` and `DiscordGatewaySendError`. `discordMessageWire` and
+  `discordThreadWire` rebuild Gateway-shaped records from REST reads for the catch-up, marked with
+  `DISCORD_CATCH_UP_MARKER`. The worker runtime around it is in
+  [Connect: Discord Gateway](/architecture/connect#discord-gateway).
+
+`DiscordInteractionVerifier` (`services/webhooks/discord.ts`, tag
+`@reintersect/effect/webhooks/DiscordInteractionVerifier`, accessors on, exported from
+`@reintersect/effect/services`) checks Discord interactions like `SlackEventVerifier` checks Slack:
+it reads `DISCORD_CONNECT_PUBLIC_KEY` as required when built (the backend route answers 503 when it
+is missing), and `verify(request)` verifies the Ed25519 signature (`x-signature-ed25519`) over
+`x-signature-timestamp` plus the raw body with WebCrypto, rejects a timestamp older than five
+minutes, and decodes the body. Missing headers, a bad timestamp, a stale request, an invalid key
+and a mismatch fail with `WebhookSignatureError { provider: "discord" }` (401, which Discord's
+endpoint check expects); an unreadable body, invalid JSON or a body that does not match fail with
+`WebhookPayloadError` (400). `WebhookProvider` gains `"discord"`. The interaction schemas live in
+`src/schema/discordInteractions.ts` (exported from `@reintersect/effect/schema`):
+`DiscordInteractionSchema` is the union of `DiscordPingInteraction` (type 1,
+`DISCORD_INTERACTION_PING`), `DiscordCommandInteraction` (type 2, `data.name` and the subcommand
+`options`) and `DiscordComponentInteraction` (type 3, `data.custom_id`), with the redacted `token`,
+`guild_id`, `channel` (with `parent_id` and `app_permissions`), `member` (`user`, `permissions`,
+`nick`, `roles`) and `user`. The same module holds the answer the interactions route returns,
+`DiscordInteractionAckSchema` (a PONG, an ephemeral message with no mentions, a deferred ephemeral
+reply or a deferred update), with `DISCORD_PONG`, `DISCORD_DEFERRED_REPLY`,
+`DISCORD_DEFERRED_UPDATE` and `discordEphemeralAck(content)`. `src/schema/connectDiscord.ts`
+holds the Discord Connect install wire shapes, `DiscordInstallChannelsSchema` (the server and its
+channels by category, each with `kind`, `private`, `missing` permissions as
+`DiscordChannelPermissionSchema`, `requireTag`, `tags` and `connectedElsewhere`) and
+`DiscordChooseChannelPayloadSchema` (`channelId` and an optional `defaultTagId`, both snowflakes),
+and `errors/connect.ts` holds `ConnectDiscordHandoffInvalidError` (404),
+`ConnectDiscordInstallationRevokedError` (410) and `ConnectDiscordChannelUnavailableError` (409)
+beside their Slack twins, so `api.ts` stays clear of backend Connect modules.
+
+`AgentEnvironmentEncryption.encryptDiscordConnectWebhookToken({ peerId, token })` and
+`decryptDiscordConnectWebhookToken({ peerId, envelope })` seal a Discord peer's webhook token with
+AAD `["discord-connect-webhook-v1", peerId]`.
+
+`DiscordEmulator` (`src/testFixtures/discordEmulator/`, exported from
+`@reintersect/effect/test/discordEmulator` and kept out of the `@reintersect/effect/test` barrel)
+is an in-memory Discord behind `DiscordTransport` with a fake Gateway
+(`DiscordGatewayEmulator`); see
+[Connect: Testing against the Discord emulator](/architecture/connect#testing-against-the-discord-emulator).
 
 ### TypeSafe
 
@@ -3356,10 +3481,19 @@ with a `reason` of `expired`, `consumed` or `unknown`, `ConnectCircleReadOnlyErr
 a read-only copy (a peer circle that ended, or whose host ended the connection),
 `ConnectCircleNotExternalError` (HTTP 409) when `CreateConnection` targets a circle that is not
 external, `ConnectConversionUnavailableError` (HTTP 409) when the viewer's conversion start is
-called for a connection that reads `disconnected` or `revoked`, and the Slack channel and
-installation errors). `circle_created` carries
+called for a connection that reads `disconnected` or `revoked`, `ConnectViewSignInRequiredError`
+(HTTP 401) when a viewer request carries no live session, `ConnectViewNotOnRosterError` (HTTP 403,
+`displayName`) when the daily recheck finds the viewer gone from the channel, and the Slack channel
+and installation errors). `circle_created` carries
 `circle_external` so external circles can be told apart from ordinary ones.
-`src/schema/connect.ts` holds the closed peer kind, status and backfill literals, the peer status
+`src/schema/connect.ts` holds the closed peer kind (`reintersect`, `slack`, `discord`), status and
+backfill literals, `ConnectChatProviderSchema` (`slack`, `discord`) with `CONNECT_CHAT_PEER_KINDS`,
+the kinds that make a peer a chat peer, `isConnectChatProvider` (the one guard for a chat peer
+kind, used by the backend, the worker and connect-svelte) and `liveChatPeerProvider` (the
+provider of the first peer whose kind is a chat provider and whose status is live), `ConnectConversionChoiceSchema` (`reintersect` or `stay`)
+with `CONNECT_CONVERSION_STATUS_REASONS` (`stayedOnChat` is `stayed_on_chat`),
+`ConnectBurstStateSchema` (`anchorId`, `memberIds`, `openUntil`, `title`, `acknowledged`, the
+optional `titled`), the peer status
 sets every Connect module shares (`CONNECT_LIVE_PEER_STATUSES`: `invited`, `active`, `paused`;
 `CONNECT_RECEIVING_PEER_STATUSES`: `active`, `paused`; `CONNECT_ENDED_PEER_STATUSES`:
 `disconnected`, `revoked`, `gone`), `CONNECT_PEER_PAUSE` (30 days, the one pause the drain's
@@ -3372,7 +3506,8 @@ the closed-invite page quotes), and schemas for the `ConnectReplica` JSON payloa
 caller's own row. It is generic over any `{ id, role }` rows, so `connectIdentity` in
 `@reintersect/connect-svelte` and the Zero query tests share it.
 `ConnectInviteInfoSchema` is a union tagged `open` or `closed`. `open` carries the circle name,
-`expiresAt` and the join `paths` (`ConnectJoinPathSchema`: `slack`, `reintersect`); `closed`
+`expiresAt` and the join `paths` (`ConnectJoinPathSchema`: `slack`, `discord`, `reintersect`;
+the backend drops `discord` while the host's `discord-connect` flag is off); `closed`
 carries a `ConnectInviteClosedReason` (`expired`, `consumed`, `revoked`). Both carry
 `connectionId`, the host workspace's name and logo URL, and `invitedBy`, the inviting member as
 `{ id, name, avatarUrl }` or `null`.
@@ -3409,6 +3544,18 @@ to `person`, `post` (with its `viewerPath`), `circle`, or `hidden` with a neutra
 A reference carries `why` (`ConnectViewReferenceWhy`: the "Why it matters" `line` and the page
 `quote` or `null`), or `null` when no message on the page has a line that may cross.
 
+`src/schema/connectViewGate.ts`, also re-exported through `connectView.ts`, holds the viewer
+sign-in contract: `ConnectViewGateSchema` (`hostWorkspaceName`, `hostWorkspaceLogoUrl`,
+`provider`, `state`: `open`, `ended` or `rotated`) with `ConnectViewGatePurposeSchema` (`page`,
+`og`), `ConnectViewGateOutcomeSchema` (`not_member`, `pending`, `failed`), `ConnectViewHandoffSchema`
+and `ConnectViewSessionSchema` (`{ token, expiresAt, displayName, avatarUrl, provider }`), the
+query parameter names `CONNECT_VIEW_HANDOFF_PARAM`, `CONNECT_VIEW_GATE_PARAM` and
+`CONNECT_VIEW_GATE_AS_PARAM`, and the path builders `connectViewAuthPath` (the share app's
+`/connect/<id>/<key>/auth`) and `connectViewSignInUrl` (the backend's sign-in begin route).
+`ConnectViewResourcesSchema` gained `chat` (`{ provider, originChannelName }` per item, default
+`{}`) beside the older `slack`, and `ConnectViewOpenedFromSchema` is `slack_card` or
+`discord_card`.
+
 Two more modules are re-exported through `connectView.ts`. `src/schema/connectViewReactions.ts`
 holds `ConnectViewReactionSchema` (`{ emoji, count, names }`, with up to
 `CONNECT_VIEW_REACTION_NAME_LIMIT` (20) display names in first-reaction order, people from another
@@ -3436,7 +3583,8 @@ schema has a `callStarted`, `callEnded` or `callMoved` arm with `callId` and `ca
 `src/utils/connectLink.ts` mints every link nonce and invite token with `mintConnectToken` (32
 random bytes as base64url), derives the read-only viewer key as
 `base64url(HMAC-SHA256(nonce, connectionId))` and the public avatar key over `avatar:<actorId>`,
-verifies both in constant time, and builds the backend avatar path and URL (`connectAvatarPath`,
+verifies both in constant time with `constantTimeEquals` (exported for the viewer's session and
+sign-in checks), and builds the backend avatar path and URL (`connectAvatarPath`,
 `/connect/avatar/<actorId>/<key>`, and `connectAvatarUrl` over `backendUrl`). It also owns the
 viewer's keyed asset paths, shared by the backend routes and the worker's Slack cards: the file key
 over `asset:<fileId>` (`deriveViewAssetKey`, `verifyViewAssetKey`, `viewAssetPath`,
@@ -3488,8 +3636,8 @@ The `Slack` service (`services/slack/`) carries the bot-token calls Connect uses
 user-token calls (`bot.ts`): `connectAuthorizeUrl` and `connectExchangeCode` for the "Reintersect
 Connect" app (`SLACK_CONNECT_CLIENT_ID` and `SLACK_CONNECT_CLIENT_SECRET`, both optional at build
 time; a call without them fails as not configured), with the scopes in `SLACK_CONNECT_BOT_SCOPES`;
-`postBotMessage` (`text`, `blocks`, `threadTs`, `replyBroadcast`, `username`, `iconUrl`,
-`unfurl`), `updateMessage`, `deleteMessage`, `joinConversation`, `conversationInfo`,
+`postBotMessage` (`text`, `blocks`, `threadTs`, `username`, `iconUrl`, `unfurl`; there is no
+broadcast option, so a threaded reply never reaches the channel), `updateMessage`, `deleteMessage`, `joinConversation`, `conversationInfo`,
 `listBotConversations`, `userInfo`, `pinMessage`, `unpinMessage`, `reactionsAdd`,
 `reactionsRemove`, `reactionsGet` and `fileInfo`. `pinMessage` treats `already_pinned` as done and
 `unpinMessage` (`pins.remove`) treats `no_pin` as done. `reactionsAdd` and `reactionsRemove` take
@@ -3502,7 +3650,15 @@ a message without any.
 message })` (`respond.ts`) posts an ephemeral message, replacing the original when
 `replaceOriginal` is set, to an interaction's `response_url`; it posts only to
 `https://hooks.slack.com` or the fake Slack origin from `SLACK_API_BASE_URL`, once, and fails with
-the HTTP status otherwise. There is no message metadata, streaming or file upload call. Every token is `Redacted`. Only `conversationInfo` and
+the HTTP status otherwise. `connectOpenIdAuthorizeUrl({ state, nonce, redirectUri })` and
+`connectOpenIdExchange({ code, redirectUri })` are Sign in with Slack for the Connect viewer
+(`https://slack.com/openid/connect/authorize` with `SLACK_CONNECT_OPENID_SCOPES`, `openid profile`,
+and no `team` hint; the exchange calls `openid.connect.token` and `openid.connect.userInfo`,
+answers the `https://slack.com/user_id` and `team_id` claims with the name and picture, and always
+revokes the sign-in access token with `auth.revoke` afterwards, logging a revoke that fails; the
+profile read is its own operation, `connectOpenIdUserInfo`, and a revoked token or rate limit
+there stays a `SlackTokenInvalidError` or `SlackRateLimitedError`), on the same
+Connect app credentials. There is no message metadata, streaming or file upload call. Every token is `Redacted`. Only `conversationInfo` and
 `listBotConversations` retry inside the call (`read`, a bounded jittered schedule for transient
 failures); every other bot call, `userInfo` and `fileInfo` included, runs once and leaves retries
 to the caller, which for the Connect lanes is the lane's backoff.
@@ -3527,7 +3683,10 @@ grant carries a bot token that posts as the app's bot user in any public channel
 `SLACK_API_BASE_URL`. `installSlackEmulatorBot(person)` runs the real consent
 and `connectExchangeCode`. The fixture verifies and records every signed event callback, adds the
 `api_app_id` the emulator omits, relays callbacks to a handler given to `handleEvents`, and adds
-the `auth.revoke` and `response_url` routes the emulator lacks. The event matchers
+the `auth.revoke` and `response_url` routes the emulator lacks, plus Sign in with Slack
+(`makeSlackOpenId` in `openId.ts`: `/openid/connect/authorize`, `openid.connect.token` and
+`openid.connect.userInfo`, with `signIn({ authorizeUrl, person })` and
+`SLACK_EMULATOR_OPENID_REDIRECT_URI` registered on the Connect app) for the viewer sign-in tests. The event matchers
 (`postedSlackText`, `editedSlackTs`, `deletedSlackTs`, `sharedSlackFile`, `slackReaction`) select a
 recorded callback for `lastEvent`. `@emulators/core` and `@emulators/slack` are devDependencies
 from the default catalog. [Connect](/architecture/connect#testing-against-the-slack-emulator)
@@ -3537,17 +3696,37 @@ The emulator stays out of the `@reintersect/effect/test` barrel. The backend and
 import that barrel for their fake layers, and `@emulators/core` reads its bundled font at import time,
 which the compiled Bun binaries do not carry, so a barrel export crashes both services on boot.
 
-`FeatureFlagsAndTypes` gains the boolean `connect` flag. The analytics registry
-(`services/analytics/types.ts`) holds the Connect events (`circle_connection_created`,
-`circle_connection_peer_joined`, `connect_slack_installed`, `connect_conversation_mirrored`,
-`connect_decision_card_posted`, `connect_delivery_dead_lettered`,
-`circle_connection_disconnected`, `connect_link_rotated`, `connect_slack_command_used`
-(`command` is `ConnectSlackCommandName`), `connect_workspace_created_from_invite`,
-`internal_reply_created`, `connect_view_opened` (`kind` `circle`, `conversation` or `call`, and
-`opened_from: "slack_card"` when a Slack card opened the page),
-`connect_call_mirrored`, `connect_call_summary_mirrored`, and `connect_join_path_chosen` for the
-Slack path) with the `ConnectAnalyticsPeerKind` and
-`ConnectAnalyticsBackfill` literals. [Connect](/architecture/connect) documents where each one is
+`FeatureFlagsAndTypes` gains the boolean `connect` and `discord-connect` flags. The analytics
+registry (`services/analytics/types.ts`) holds the Connect events (`circle_connection_created`,
+`circle_connection_peer_joined`, `connect_chat_installed` (`provider`, `channel_kind`,
+`private_channel`, `resumed`), `connect_conversation_mirrored`, `connect_decision_card_posted`,
+`connect_delivery_dead_lettered`, `circle_connection_disconnected`, `connect_link_rotated`,
+`connect_chat_command_used` (`provider`, `command` a `ConnectChatCommandName`: `help`, `status`,
+`link`, `disconnect`, `forget_me`, `unknown`), `connect_chat_forget_me_used`,
+`connect_workspace_created_from_invite`, `internal_reply_created`, `connect_view_opened` (`kind`
+`circle`, `conversation` or `call`, and `opened_from` `slack_card` or `discord_card` when a chat
+card opened the page), `connect_view_gate_shown`, `connect_view_signed_in` (`result` `granted`,
+`not_member` or `failed`), `connect_call_mirrored`, `connect_call_summary_mirrored`,
+`connect_join_path_chosen` for the Slack and Discord paths (`path` a `ConnectChatProvider`),
+and `connect_conversion_path_chosen` with `provider` and `choice` `reintersect` or `stay`). Peer
+kinds, providers and channel kinds reuse `ConnectPeerKind` (`#schema/connectViewAuthor`),
+`ConnectChatProvider` (`#schema/connect`) and the database's `ConnectChatChannelKind` rather than
+copies; `ConnectAnalyticsBackfill` stays a literal.
+`connect_slack_installed` and `connect_slack_command_used` were renamed to the `connect_chat_*`
+events when Discord arrived.
+
+`@reintersect/effect/services/connect` (`src/services/connect/`, its own subpath and not in the
+`services` barrel) is the Connect chat core both the backend and the worker run:
+`ingestChatEvent` (the one transaction that dedupes a Slack or Discord event on its id, keeps its
+payload when a connected channel listens, and writes the deliveries; `ChatEventRoute`,
+`IngestChatEventOptions`), `assertNoActiveChatPeer`, `revokeChatInstallation`, `pauseChatPeer`, and
+the roster writer: `applyRosterSnapshot` (a bulk diff of a full member list), `applyRosterJoin`,
+`applyRosterLeave`, `applyRosterProfile`, `freezeRoster`, `refreshRosterCount` (present people who
+are neither bots nor forgotten) and `isOnRoster` (`present` rows, forgotten or not), with their `Roster*`
+and option types and `CONNECT_ROSTER_SYNC_JOB_OPTIONS` (4 attempts, exponential from 30 seconds,
+jitter 0.2). Its tests run on PGlite (`chatTestDatabase.ts`). See
+[Connect: Chat peers](/architecture/connect#chat-peers) and
+[Connect: Rosters](/architecture/connect#rosters). [Connect](/architecture/connect) documents where each one is
 captured.
 
 ## Known limits

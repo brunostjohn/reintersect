@@ -2,16 +2,17 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID, SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { CONNECT_PEER_PAUSE } from "@reintersect/effect/schema";
+import { revokeChatInstallation } from "@reintersect/effect/services/connect";
 import { Duration, Effect, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
+import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";
 import { slackDisconnectedNotice } from "./slackCopy";
-import { finalizeSlackPeerDisconnect, revokeInstallation } from "./slackLifecycle";
 import {
   connectSlackChannel,
-  EncryptionTestLayer,
   makeSlackFake,
   SLACK_BOT_TOKEN,
   SLACK_NOTICE_TS,
+  SlackConnectTestLayer,
   seedSandboxSlackInvite,
   seedSlackInvite,
   slackPostTs,
@@ -20,27 +21,27 @@ import {
 const ServerLayer = createServerTestLayer({ seed: true });
 
 const withSlack = (slack: ReturnType<typeof makeSlackFake>) =>
-  Layer.mergeAll(ServerLayer, EncryptionTestLayer, slack.layer);
+  Layer.mergeAll(ServerLayer, SlackConnectTestLayer, slack.layer);
 
 const disconnect = (peerId: string) =>
   Effect.flatMap(PrismaService, (db) =>
     db.teamConnectionPeer.update({ where: { id: peerId }, data: { status: "disconnected" } }),
   );
 
-describe("revokeInstallation", () => {
+describe("revokeChatInstallation", () => {
   it.effect("revokes the installation, pauses its peers for 30 days and wipes the token", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
       const { peer, installationId } = yield* connectSlackChannel("C0GENERAL", seedSlackInvite);
 
-      const first = yield* revokeInstallation({ installationId, reason: "app_uninstalled" });
-      const second = yield* revokeInstallation({ installationId, reason: "tokens_revoked" });
+      const first = yield* revokeChatInstallation({ installationId, reason: "app_uninstalled" });
+      const second = yield* revokeChatInstallation({ installationId, reason: "tokens_revoked" });
 
       expect(first).toStrictEqual({ revoked: true, pausedPeers: 1 });
       expect(second).toStrictEqual({ revoked: false, pausedPeers: 0 });
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({
+        yield* db.connectChatInstallation.findUniqueOrThrow({
           where: { id: installationId },
           include: { secret: true },
         }),
@@ -56,7 +57,7 @@ describe("revokeInstallation", () => {
   );
 });
 
-describe("finalizeSlackPeerDisconnect", () => {
+describe("finalizeChatPeerDisconnect for a Slack peer", () => {
   it.effect("pins the final notice, unpins the connect notice and revokes the last token", () => {
     const slack = makeSlackFake();
 
@@ -69,7 +70,7 @@ describe("finalizeSlackPeerDisconnect", () => {
       });
 
       yield* disconnect(peer.id);
-      yield* finalizeSlackPeerDisconnect({ peerId: peer.id, by: "host" });
+      yield* finalizeChatPeerDisconnect({ peer: { id: peer.id, kind: "slack" }, by: "host" });
 
       expect(slack.calls.slice(-4)).toStrictEqual([
         {
@@ -86,14 +87,14 @@ describe("finalizeSlackPeerDisconnect", () => {
         { method: "revokeToken", token: SLACK_BOT_TOKEN },
       ]);
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({
+        yield* db.connectChatInstallation.findUniqueOrThrow({
           where: { id: installationId },
           include: { secret: true },
         }),
       ).toMatchObject({ status: "revoked", secret: null });
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),
-      ).toMatchObject({ status: "disconnected", slackNoticeTs: slackPostTs(1) });
+      ).toMatchObject({ status: "disconnected", chatNoticeMessageId: slackPostTs(1) });
     }).pipe(Effect.provide(withSlack(slack)));
   });
 
@@ -107,7 +108,7 @@ describe("finalizeSlackPeerDisconnect", () => {
       const second = yield* connectSlackChannel("C0RANDOM", seedSlackInvite);
 
       yield* disconnect(first.peer.id);
-      yield* finalizeSlackPeerDisconnect({ peerId: first.peer.id, by: "host" });
+      yield* finalizeChatPeerDisconnect({ peer: { id: first.peer.id, kind: "slack" }, by: "host" });
 
       expect(second.installationId).toBe(first.installationId);
       expect(slack.calls.map(({ method }) => method)).not.toContain("revokeToken");
@@ -117,7 +118,7 @@ describe("finalizeSlackPeerDisconnect", () => {
         { method: "unpinMessage", channelId: "C0GENERAL", ts: SLACK_NOTICE_TS },
       ]);
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({
+        yield* db.connectChatInstallation.findUniqueOrThrow({
           where: { id: first.installationId },
           include: { secret: true },
         }),
@@ -135,10 +136,10 @@ describe("finalizeSlackPeerDisconnect", () => {
       const sandbox = yield* connectSlackChannel("C0RANDOM", seedSandboxSlackInvite);
 
       yield* disconnect(host.peer.id);
-      yield* finalizeSlackPeerDisconnect({ peerId: host.peer.id, by: "host" });
+      yield* finalizeChatPeerDisconnect({ peer: { id: host.peer.id, kind: "slack" }, by: "host" });
 
-      const installations = yield* db.slackInstallation.findMany({
-        where: { slackTeamId: "T0ACME" },
+      const installations = yield* db.connectChatInstallation.findMany({
+        where: { provider: "slack", externalWorkspaceId: "T0ACME" },
         include: { secret: true },
       });
 
@@ -157,24 +158,29 @@ describe("finalizeSlackPeerDisconnect", () => {
       });
 
       yield* disconnect(sandbox.peer.id);
-      yield* finalizeSlackPeerDisconnect({ peerId: sandbox.peer.id, by: "host" });
+      yield* finalizeChatPeerDisconnect({
+        peer: { id: sandbox.peer.id, kind: "slack" },
+        by: "host",
+      });
 
       expect(slack.calls.filter(({ method }) => method === "revokeToken")).toStrictEqual([
         { method: "revokeToken", token: SLACK_BOT_TOKEN },
       ]);
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({ where: { id: sandbox.installationId } }),
+        yield* db.connectChatInstallation.findUniqueOrThrow({
+          where: { id: sandbox.installationId },
+        }),
       ).toMatchObject({ status: "revoked" });
     }).pipe(Effect.provide(withSlack(slack)));
   });
 
-  it.effect("does nothing for a Reintersect peer", () => {
+  it.effect("does nothing for a peer that is not a Slack channel", () => {
     const slack = makeSlackFake();
 
     return Effect.gen(function* () {
       const { hostPeerId } = yield* seedSlackInvite;
 
-      yield* finalizeSlackPeerDisconnect({ peerId: hostPeerId, by: "host" });
+      yield* finalizeChatPeerDisconnect({ peer: { id: hostPeerId, kind: "slack" }, by: "host" });
 
       expect(slack.calls).toStrictEqual([]);
     }).pipe(Effect.provide(withSlack(slack)));

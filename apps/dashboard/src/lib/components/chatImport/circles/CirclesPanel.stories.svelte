@@ -2,8 +2,13 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import CirclesPanelStoryHarness from "./CirclesPanelStoryHarness.svelte";
   import { largeWorkspace, STORY_LARGE_WORKSPACE } from "./circlesLargeFixture";
-  import { STORY_FOLDED_CHANNELS } from "./circlesStoryFixtures";
-  import { DISCORD_STORY_CHANNELS, DISCORD_STORY_GROUPS } from "./discordCirclesFixtures";
+  import { STORY_CHANNELS, STORY_FOLDED_CHANNELS, STORY_GROUPS } from "./circlesStoryFixtures";
+  import {
+    DISCORD_EXPORT_SOURCE,
+    DISCORD_STORY_CHANNELS,
+    DISCORD_STORY_GROUPS,
+    DISCORD_THREADS_SOURCE,
+  } from "./discordCirclesFixtures";
 
   const DISCORD = {
     provider: "discord",
@@ -12,6 +17,12 @@
   } as const;
 
   const PERF_WORKSPACE = largeWorkspace({ seed: 5000, channels: 5000, circles: 199, people: 1500 });
+
+  const GENERAL_ID = STORY_GROUPS[0]?.id ?? null;
+
+  const LEGAL_IN_GENERAL = STORY_CHANNELS.map((channel) =>
+    channel.name === "legal" ? { ...channel, groupId: GENERAL_ID } : channel,
+  );
 
   const { Story } = defineMeta({
     title: "Dashboard/Slack import/Circles panel",
@@ -92,3 +103,23 @@
 />
 
 <Story name="Discord, created" args={{ ...DISCORD, state: "reviewing" }} />
+
+<Story
+  name="Private channel in General"
+  args={{ state: "populated", channels: LEGAL_IN_GENERAL }}
+/>
+
+<Story
+  name="Discord export, reviewing"
+  args={{ ...DISCORD, method: "export", channels: DISCORD_EXPORT_SOURCE.channels, state: "populated" }}
+/>
+
+<Story
+  name="Discord with private threads, reviewing"
+  args={{ ...DISCORD, channels: DISCORD_THREADS_SOURCE.channels, state: "populated" }}
+/>
+
+<Story
+  name="Discord with private threads, created"
+  args={{ ...DISCORD, channels: DISCORD_THREADS_SOURCE.channels, state: "reviewing" }}
+/>

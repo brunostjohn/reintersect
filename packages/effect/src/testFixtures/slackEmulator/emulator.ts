@@ -11,6 +11,7 @@ import { createServer } from "@emulators/core";
 import { getSlackStore, seedFromConfig, slackPlugin } from "@emulators/slack";
 import { Array, ConfigProvider, Deferred, Effect, Option, Record, Ref, Runtime } from "effect";
 import { makeSlackActions } from "#testFixtures/slackEmulator/actions";
+import { makeSlackOpenId } from "#testFixtures/slackEmulator/openId";
 import { makeEventReceiver } from "#testFixtures/slackEmulator/receiver";
 import {
   addSlackEmulatorRoutes,
@@ -50,6 +51,8 @@ export class SlackEmulator extends Effect.Service<SlackEmulator>()(
       const slack = getSlackStore(store);
 
       addSlackEmulatorRoutes({ app, slack, tokenMap, responses });
+
+      const openId = makeSlackOpenId({ app, slack });
 
       yield* Deferred.succeed(handler, app.fetch);
 
@@ -135,6 +138,8 @@ export class SlackEmulator extends Effect.Service<SlackEmulator>()(
           ]),
         ),
         authorize,
+        signIn: ({ authorizeUrl, person }: SlackEmulatorAuthorizeOptions) =>
+          openId.signIn({ authorizeUrl, userId: people[person].id }),
         responseUrl: (id: string) => `${url}${SLACK_EMULATOR_RESPONSE_PATH}/${id}`,
         responses: Ref.get(responses),
         events: Ref.get(receiver.events),

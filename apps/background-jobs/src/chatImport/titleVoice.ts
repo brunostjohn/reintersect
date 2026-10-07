@@ -9,7 +9,7 @@ import {
 } from "#chatImport/constants";
 import { AI_WORDS } from "#voice/rules";
 
-export const CHAT_IMPORT_TITLE_PROMPT_VERSION = "2026-09-27.1";
+export const CHAT_IMPORT_TITLE_PROMPT_VERSION = "2026-10-05.1";
 
 export const CHAT_IMPORT_TITLE_INSTRUCTIONS = `You write the title of one conversation that was imported from Slack. The title must read as if the author of the first message wrote it and posted it in that thread themselves.
 
@@ -51,6 +51,7 @@ const VIOLATION_FEEDBACK: Readonly<Record<TitleViolation, string>> = {
   emoji: "It used an emoji, but the author does not use emoji.",
   colon: "It used a colon to stage a reveal. Say it directly.",
   contrast: "It used a not X but Y contrast. State the point directly.",
+  echo: "It repeated the first message. Name what the conversation is about in a short title of your own.",
 };
 
 const collapseWhitespace = (text: string) => text.replace(/\s+/g, " ").trim();

@@ -134,7 +134,8 @@ export const seedSlackPeer = ({ connectionId, status = "active" }: SeedSlackPeer
         role: "peer",
         status,
         displayName: "Rocicorp",
-        slackChannelId: `C${peerId}`,
+        chatChannelId: `C${peerId}`,
+        chatChannelKind: "text",
       },
     });
 

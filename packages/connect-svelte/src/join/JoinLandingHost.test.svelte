@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
   import type { JoinInvite } from "./types";
   import JoinActions from "./JoinActions.svelte";
   import JoinPage from "./JoinPage.svelte";
@@ -7,9 +8,9 @@
     invite: JoinInvite | undefined;
     loadFailed?: boolean;
     notice?: string | undefined;
-    slackPending?: boolean;
+    pending?: ConnectChatProvider | null;
     reintersectHref: string;
-    onaddtoslack: () => void;
+    onadd: (provider: ConnectChatProvider) => void;
     onretry: () => void;
   }
 
@@ -17,15 +18,15 @@
     invite,
     loadFailed = false,
     notice,
-    slackPending = false,
+    pending = null,
     reintersectHref,
-    onaddtoslack,
+    onadd,
     onretry,
   }: Props = $props();
 </script>
 
 <JoinPage {invite} {loadFailed} {notice} {onretry}>
   {#snippet actions(loaded)}
-    <JoinActions paths={loaded.paths} {reintersectHref} {slackPending} {onaddtoslack} />
+    <JoinActions paths={loaded.paths} {reintersectHref} {pending} {onadd} />
   {/snippet}
 </JoinPage>

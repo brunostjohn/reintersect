@@ -3,7 +3,11 @@
   import Button from "@reintersect/ui/components/Button";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import JoinInvalid from "./JoinInvalid.svelte";
-  import { JOIN_SLACK_TIMED_OUT_COPY, joinInvalidCopy } from "./joinCopy";
+  import {
+    JOIN_DISCORD_TIMED_OUT_COPY,
+    JOIN_SLACK_TIMED_OUT_COPY,
+    joinInvalidCopy,
+  } from "./joinCopy";
   import {
     STORY_INVITE,
     STORY_LONG_NAMES_INVITE,
@@ -83,6 +87,18 @@
 <Story asChild name="Slack install timed out, with the invite">
   <div class="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
     <JoinInvalid {...JOIN_SLACK_TIMED_OUT_COPY} action={openInvite} />
+  </div>
+</Story>
+
+<Story asChild name="Discord install timed out">
+  <div class="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
+    <JoinInvalid {...JOIN_DISCORD_TIMED_OUT_COPY} />
+  </div>
+</Story>
+
+<Story asChild name="Discord install timed out, with the invite">
+  <div class="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
+    <JoinInvalid {...JOIN_DISCORD_TIMED_OUT_COPY} action={openInvite} />
   </div>
 </Story>
 

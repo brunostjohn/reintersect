@@ -5,6 +5,8 @@ const API = "https://api.reintersect.com";
 
 describe("redactBearerText", () => {
   it.each([
+    ["/auth/join/join-token-1", "/auth/join/:token"],
+    ["/auth/join/join-token-1?error=denied", "/auth/join/:token?error=denied"],
     ["/connect/join/token-1/slack", "/connect/join/:token/slack"],
     ["/connect/conn_1/key-1/start", "/connect/:connectionId/:key/start"],
     ["/connect/conn_1/key-1/c/post_1", "/connect/:connectionId/:key/c/:postId"],
@@ -18,6 +20,14 @@ describe("redactBearerText", () => {
       `${API}/connect/slack/install/nonce-1/channels`,
       `${API}/connect/slack/install/:nonce/channels`,
     ],
+    [
+      `${API}/connect/discord/install/NONCE123/channels`,
+      `${API}/connect/discord/install/:nonce/channels`,
+    ],
+    [
+      `${API}/connect/discord/install/NONCE123/choose`,
+      `${API}/connect/discord/install/:nonce/choose`,
+    ],
   ])("redacts %s", (input, expected) => {
     expect(redactBearerText(input)).toBe(expected);
   });
@@ -28,6 +38,12 @@ describe("redactBearerText", () => {
     expect(redactBearerText(`${API}/connect/slack/install/begin`)).toBe(
       `${API}/connect/slack/install/begin`,
     );
+    expect(redactBearerText(`${API}/connect/discord/install/begin`)).toBe(
+      `${API}/connect/discord/install/begin`,
+    );
+    expect(redactBearerText(`${API}/connect/discord/oauth/callback`)).toBe(
+      `${API}/connect/discord/oauth/callback`,
+    );
     expect(redactBearerText("/settings/agents/connectors/add")).toBe(
       "/settings/agents/connectors/add",
     );
@@ -36,6 +52,9 @@ describe("redactBearerText", () => {
   it("drops secret parameters and keeps the rest of the query", () => {
     expect(redactBearerText("/connect/join?install=nonce-1&slack=denied")).toBe(
       "/connect/join?slack=denied",
+    );
+    expect(redactBearerText("/connect/join/token-1/discord?install=NONCE123")).toBe(
+      "/connect/join/:token/discord",
     );
     expect(redactBearerText("/auth?connectInvite=token-1#top")).toBe("/auth#top");
   });
@@ -58,6 +77,8 @@ describe("redactBearerText", () => {
 describe("carriesBearerSecret", () => {
   it("detects secret paths and parameters", () => {
     expect(carriesBearerSecret("https://app.test/connect/join/token-1")).toBe(true);
+    expect(carriesBearerSecret("https://app.test/auth/join/join-token-1")).toBe(true);
+    expect(carriesBearerSecret("https://app.test/auth/join")).toBe(false);
     expect(carriesBearerSecret("https://app.test/auth?connectInvite=token-1")).toBe(true);
     expect(carriesBearerSecret("https://app.test/circles/design?tab=activity")).toBe(false);
   });

@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { runCircleAgentTurn } from "#circleAgent/turn";
 import { CircleAgentWritesLive } from "#circleAgent/turnOutcomeTypes";
 import { CircleAgentTurnPayload } from "#circleAgent/turnRunTypes";
@@ -11,6 +12,9 @@ export const CircleAgentTurn = createJob({
   id: "circle-agent-turn",
   payload: CircleAgentTurnPayload,
   run: Effect.fn("jobs.circleAgentTurn")((payload) =>
-    runCircleAgentTurn(payload).pipe(Effect.provide(CircleAgentTurnLive)),
+    runCircleAgentTurn(payload).pipe(
+      Effect.provide(CircleAgentTurnLive),
+      withDiscordContentPrivacy([payload.postId]),
+    ),
   ),
 });

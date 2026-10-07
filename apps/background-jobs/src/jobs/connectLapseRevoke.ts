@@ -1,8 +1,10 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { freezeRoster } from "@reintersect/effect/services/connect";
 import { Array, DateTime, Effect, Option, Schema } from "effect";
 import { retireOriginCallCards } from "#connect/calls/retireCards";
+import { finalizeDiscordPeerResources } from "#connect/discord/webhook";
 import { cancelPendingDeliveries } from "#connect/lapse";
 import { createJob } from "#lib/jobs/index";
 
@@ -36,6 +38,7 @@ const revokeLapsedPeer = Effect.fn("connect.lapseRevoke.peer")(function* (
       yield* cancelPendingDeliveries({ peerIds: [peer.id], now }).pipe(
         Effect.when(() => count > 0),
       );
+      yield* freezeRoster({ peerId: peer.id, at: now }).pipe(Effect.when(() => count > 0));
 
       return count > 0;
     }),
@@ -54,6 +57,9 @@ const revokeLapsedPeer = Effect.fn("connect.lapseRevoke.peer")(function* (
   ).pipe(Effect.when(() => revoked));
   yield* retireOriginCallCards({ connectionId: peer.connectionId, originPeerId: peer.id }).pipe(
     Effect.when(() => revoked && peer.kind === "reintersect"),
+  );
+  yield* finalizeDiscordPeerResources({ peerId: peer.id }).pipe(
+    Effect.when(() => revoked && peer.kind === "discord"),
   );
 
   return revoked;

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { ViewCircle } from "@reintersect/connect-svelte/types";
-  import type { ConversionMethod, ViewerStartFailure } from "./types";
+  import type { ConversionInvite, ConversionMethod, ViewerStartFailure } from "./types";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Mail from "@lucide/svelte/icons/mail";
@@ -10,22 +9,20 @@
   import { Google } from "$lib/components/icons";
 
   interface Props {
-    circle: ViewCircle | undefined;
+    invite: ConversionInvite | undefined;
     failed: boolean;
     pending: boolean;
     failure: ViewerStartFailure | undefined;
     backHref: string;
+    retryHref: string;
     onRetry: () => void;
     onStart: (method: ConversionMethod) => void;
   }
 
-  const { circle, failed, pending, failure, backHref, onRetry, onStart }: Props = $props();
+  const { invite, failed, pending, failure, backHref, retryHref, onRetry, onStart }: Props =
+    $props();
 
   let chosen = $state<ConversionMethod>("google");
-
-  const ended = $derived(
-    failure === "ended" || circle?.status === "disconnected" || circle?.status === "revoked",
-  );
 
   const begin = (method: ConversionMethod) => {
     chosen = method;
@@ -52,26 +49,7 @@
     {m.connect_viewer_back_to_conversations()}
   </a>
 
-  {#if circle}
-    <div class="flex flex-col gap-3">
-      <h1 class="text-balance text-xl font-semibold tracking-tight">
-        {m.connect_viewer_start_title({ workspace: circle.hostWorkspaceName })}
-      </h1>
-      <p class="max-w-prose text-pretty text-sm text-muted-foreground">
-        {m.connect_viewer_start_body({ circle: circle.circleName })}
-      </p>
-    </div>
-  {:else if failed}
-    <ViewerError line={m.connect_viewer_load_failed()} {onRetry} />
-  {:else}
-    <div class="flex flex-col gap-3" aria-hidden="true">
-      <Skeleton class="h-6 w-4/5" />
-      <Skeleton class="h-4 w-full" />
-      <Skeleton class="h-4 w-2/3" />
-    </div>
-  {/if}
-
-  {#if ended}
+  {#if failure === "ended"}
     <p
       class="text-[13px] text-muted-foreground"
       role="status"
@@ -79,7 +57,27 @@
     >
       {m.connect_viewer_start_ended()}
     </p>
-  {:else}
+  {:else if failure}
+    <div class="flex flex-col items-start gap-3" data-testid="connect-conversion-failed">
+      <p class="text-sm" role="alert">
+        {failure === "rate_limited"
+          ? m.connect_viewer_start_rate_limited()
+          : m.connect_viewer_start_failed()}
+      </p>
+      <Button variant="outline" size="sm" href={retryHref} data-sveltekit-reload>
+        {m.common_actions_try_again()}
+      </Button>
+    </div>
+  {:else if invite}
+    <div class="flex flex-col gap-3">
+      <h1 class="text-balance text-xl font-semibold tracking-tight">
+        {m.connect_viewer_start_title({ workspace: invite.hostWorkspaceName })}
+      </h1>
+      <p class="max-w-prose text-pretty text-sm text-muted-foreground">
+        {m.connect_viewer_start_body({ circle: invite.circleName })}
+      </p>
+    </div>
+
     <div class="flex flex-col gap-3">
       <div class="flex flex-col gap-3 sm:max-w-sm">
         <Button
@@ -112,15 +110,14 @@
           {m.connect_viewer_start_existing()}
         </button>
       </p>
-      {#if failure === "rate_limited"}
-        <p class="text-[13px] text-muted-foreground" role="alert">
-          {m.connect_viewer_start_rate_limited()}
-        </p>
-      {:else if failure === "failed"}
-        <p class="text-[13px] text-muted-foreground" role="alert">
-          {m.connect_viewer_start_failed()}
-        </p>
-      {/if}
+    </div>
+  {:else if failed}
+    <ViewerError line={m.connect_viewer_load_failed()} {onRetry} />
+  {:else}
+    <div class="flex flex-col gap-3" aria-hidden="true">
+      <Skeleton class="h-6 w-4/5" />
+      <Skeleton class="h-4 w-full" />
+      <Skeleton class="h-4 w-2/3" />
     </div>
   {/if}
 </section>

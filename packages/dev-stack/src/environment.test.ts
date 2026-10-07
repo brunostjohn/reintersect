@@ -5,7 +5,7 @@ import {
   createPrismaEnvironment,
   createStackEnvironment,
 } from "#environment";
-import { createStackLease } from "#identity";
+import { createStackLease, sharedPort } from "#identity";
 import { stackEndpoints, stackLogSummary, stackSummary } from "#output";
 import { StackLease } from "#types";
 
@@ -136,6 +136,17 @@ describe("stack environment", () => {
     expect(environment.DECISION_PROCESSING_ENABLED).toBe("false");
   });
 
+  it("gives the share app, fake Slack and fake Discord their own e2e ports", () => {
+    const environment = createE2eEnvironment(lease, {});
+    const ports = [
+      new URL(environment.STACK_SHARED_URL ?? "").port,
+      new URL(environment.SLACK_API_BASE_URL ?? "").port,
+      new URL(environment.DISCORD_API_BASE_URL ?? "").port,
+    ];
+
+    expect(new Set(ports).size).toBe(ports.length);
+  });
+
   it("routes Slack circle grouping to the fake OpenRouter models", () => {
     const environment = createE2eEnvironment(lease, {
       AI_SLACK_IMPORT_CLASSIFIER: "jev",
@@ -154,6 +165,30 @@ describe("stack environment", () => {
     );
     expect(environment.AI_SLACK_IMPORT_CLASSIFIER).toBe("llm");
     expect(environment).not.toHaveProperty("AI_SLACK_CIRCLE_PROPOSAL_MODEL");
+  });
+
+  it("gives the E2E backend and worker the E2E share app's origin", () => {
+    const environment = createE2eEnvironment(lease, {
+      STACK_SHARED_URL: "https://shared.inherited.reintersect.local:1355",
+    });
+
+    expect(environment.STACK_SHARED_URL).toBe(`http://127.0.0.1:${sharedPort(lease.ports.e2e)}`);
+    expect(environment.STACK_SHARED_URL).not.toBe(
+      createStackEnvironment(lease, {}).STACK_SHARED_URL,
+    );
+  });
+
+  it("points Discord Connect at the fake Discord's REST, gateway and interaction key", () => {
+    const environment = createE2eEnvironment(lease, {
+      DISCORD_CONNECT_BOT_TOKEN: "inherited-bot-token",
+      DISCORD_GATEWAY_URL: "wss://gateway.discord.gg",
+    });
+    const fakeDiscord = new URL(environment.DISCORD_API_BASE_URL);
+
+    expect(environment.DISCORD_GATEWAY_URL).toBe(`ws://${fakeDiscord.host}/gateway`);
+    expect(environment.DISCORD_CONNECT_BOT_TOKEN).toBe("emulated-discord-connect-bot-token");
+    expect(environment.DISCORD_CONNECT_CLIENT_ID).toBe("900000000000000001");
+    expect(environment.DISCORD_CONNECT_PUBLIC_KEY).toMatch(/^[0-9a-f]{64}$/u);
   });
 
   it("keeps the JSON status contract stable and secret-free", () => {

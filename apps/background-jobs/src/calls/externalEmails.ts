@@ -39,7 +39,7 @@ export const externalActorEmails = Effect.fn("calls.externalActorEmails")(functi
         Match.when("reintersect", () =>
           Option.flatMap(connectedMemberId(actor), (id) => HashMap.get(memberEmails, id)),
         ),
-        Match.when("slack", () => Option.fromNullable(actor.private?.externalEmail)),
+        Match.whenOr("slack", "discord", () => Option.fromNullable(actor.private?.externalEmail)),
         Match.exhaustive,
       ),
     );

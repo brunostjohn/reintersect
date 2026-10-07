@@ -377,9 +377,8 @@ describe("Discord", () => {
 
         const error = yield* discord.leaveGuild("G1").pipe(Effect.flip);
 
-        expect(error).toStrictEqual(
-          new DiscordRequestError({ operation: "leaveGuild", reason, status, code }),
-        );
+        expect(error).toBeInstanceOf(DiscordRequestError);
+        expect(error).toMatchObject({ operation: "leaveGuild", reason, status, code });
         expect(stub.sent).toHaveLength(1);
       }).pipe(withDiscord(stub));
     },
@@ -543,6 +542,7 @@ describe("Discord", () => {
           {
             emoji: { id: Option.none(), name: Option.some("👍"), animated: false },
             count: 3,
+            me: false,
             countDetails: Option.some({ burst: 1, normal: 2 }),
           },
         ],

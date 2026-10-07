@@ -993,7 +993,7 @@ describe("connect read-only view resources", () => {
 
       yield* db.teamConnectionPeer.update({
         where: { id: slackPeerId },
-        data: { slackChannelName: "launch-partners" },
+        data: { chatChannelName: "launch-partners" },
       });
       yield* db.connectReplica.create({
         data: {
@@ -1008,7 +1008,46 @@ describe("connect read-only view resources", () => {
       expect(conversation.resources.slack).toStrictEqual({
         [post.id]: { originChannelName: "launch-partners" },
       });
+      expect(conversation.resources.chat).toStrictEqual({
+        [post.id]: { provider: "slack", originChannelName: "launch-partners" },
+      });
       expect(conversation.reactions).toStrictEqual([]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("returns a Discord origin channel under chat only", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { teamId, connectionId, key, slackPeerId } = yield* seedConnection;
+
+      const host = yield* db.teamConnectionPeer.findFirstOrThrow({
+        where: { connectionId, role: "host" },
+      });
+      const post = yield* seedPost({
+        teamId,
+        authorId: BRUNO_MEMBER_ID,
+        title: "From Discord",
+        createdAt: minutesAfterBase(0),
+      });
+      const object = yield* db.connectObject.create({
+        data: { connectionId, originPeerId: slackPeerId, kind: "post", originRowId: "1300000001" },
+      });
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: slackPeerId },
+        data: { kind: "discord", chatChannelName: "launch" },
+      });
+      yield* db.connectReplica.create({
+        data: { objectId: object.id, peerId: host.id, postId: post.id },
+      });
+
+      const conversation = yield* loadViewConversation({ connectionId, key, postId: post.id });
+
+      expect(conversation.resources.slack).toStrictEqual({});
+      expect(conversation.resources.chat).toStrictEqual({
+        [post.id]: { provider: "discord", originChannelName: "launch" },
+      });
     }).pipe(Effect.provide(TestLayer)),
   );
 });

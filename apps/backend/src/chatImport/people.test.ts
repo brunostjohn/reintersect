@@ -12,7 +12,7 @@ import {
 } from "@reintersect/database/seedIds";
 import { ChatImportStateError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
-import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Array, type Context, Effect, Exit, Layer, TestClock } from "effect";
 import { vi } from "vitest";
 import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
@@ -541,6 +541,63 @@ describe("inviteChatImportPeople member matches and suggestions", () => {
         },
       ]);
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "adds a hand-matched member to the private circles their channels entitle them to",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        bulkInviteCalls.length = 0;
+
+        const { id: importId } = yield* seedSlackImport;
+        const maya = yield* seedPerson({ importId, sourceUserId: "U1", email: "maya@acme.test" });
+        const team = yield* db.team.create({
+          data: {
+            name: "Leads",
+            emoji: "🔒",
+            slug: "people-match-leads",
+            orgId: REINTERSECT_ORG_ID,
+            visibility: "private",
+          },
+        });
+
+        yield* db.chatImportGroup.create({
+          data: {
+            importId,
+            name: "Leads",
+            emoji: "🔒",
+            position: 0,
+            confirmed: true,
+            teamId: team.id,
+            createSlug: "leads",
+            channels: {
+              create: {
+                importId,
+                sourceChannelId: "C_LEADS",
+                name: "leads",
+                isPrivate: true,
+                memberSourceIds: ["U1"],
+              },
+            },
+          },
+        });
+        yield* inviteChatImportPeople({
+          importId,
+          personIds: [],
+          memberMatches: [{ personId: maya.id, memberId: FABIA_MEMBER_ID }],
+          dismissedSuggestionPersonIds: [],
+          headers: Headers.empty,
+        });
+
+        expect(
+          yield* db.teamMember.count({ where: { teamId: team.id, memberId: FABIA_MEMBER_ID } }),
+        ).toBe(1);
+      }).pipe(
+        Effect.provideService(CurrentPaid, paid),
+        Effect.provide(Layer.merge(testLayer, RedisTestLayer)),
+      ),
   );
 
   it.effect("refuses an unknown dismissal or match before inviting anyone", () =>

@@ -32,7 +32,7 @@ const reactionTarget = Effect.fn("connect.slack.reactionTarget")(function* ({
 
   const reacted = yield* db.connectReplica
     .findUnique({
-      where: { peerId_slackTs: { peerId: sourcePeerId, slackTs: ts } },
+      where: { peerId_chatMessageId: { peerId: sourcePeerId, chatMessageId: ts } },
       select: { objectId: true, object: { select: { kind: true } } },
     })
     .pipe(Effect.map(Option.fromNullable));

@@ -29,7 +29,7 @@ export const seedConnectedCircle = Effect.fn("test.seedConnectedCircle")(functio
       kind: "slack",
       role: "peer",
       status: "active",
-      slackChannelId: "C_WHY",
+      chatChannelId: "C_WHY",
       displayName: "#why",
     },
   });
@@ -78,7 +78,7 @@ export const mirrorToSlack = Effect.fn("test.mirrorToSlack")(function* ({
           { peerId: circle.hostPeerId, ...hostRow },
           {
             peerId: circle.slackPeerId,
-            slackTs: `${Math.floor(postedAt.getTime() / 1000)}.${originRowId}`,
+            chatMessageId: `${Math.floor(postedAt.getTime() / 1000)}.${originRowId}`,
             createdAt: postedAt,
           },
         ],

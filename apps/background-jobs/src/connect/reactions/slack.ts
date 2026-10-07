@@ -63,7 +63,7 @@ const addToSlack = Effect.fn("connect.reactions.slack.add")(function* (
   const message = yield* mapToTarget({
     sourceRow: reactedRow(reaction.item),
     targetPeerId: targetPeer.id,
-    column: "slackTs",
+    column: "chatMessageId",
   });
 
   if (Option.isNone(message)) return skipped(CONNECT_PARENT_NOT_SHARED_CODE);
@@ -200,13 +200,13 @@ const removeFromSlack = Effect.fn("connect.reactions.slack.remove")(function* (
   const liveTs = pipe(
     message,
     Option.filter(({ state }) => state === "live"),
-    Option.flatMap(({ slackTs }) => Option.fromNullable(slackTs)),
+    Option.flatMap(({ chatMessageId }) => Option.fromNullable(chatMessageId)),
   );
 
   if (Option.isNone(liveTs)) return skipped("not_mirrored");
 
   const ts = liveTs.value;
-  const { botUserId } = yield* db.slackInstallation.findUniqueOrThrow({
+  const { botUserId } = yield* db.connectChatInstallation.findUniqueOrThrow({
     where: { id: context.installationId },
     select: { botUserId: true },
   });

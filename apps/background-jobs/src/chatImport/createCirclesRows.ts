@@ -34,11 +34,17 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
     Array.filter(({ visibility }) => visibility === "public"),
     Array.map(({ teamId }) => teamId),
   );
+  const sourceMembers = Array.flatMap(circles, ({ teamId, visibility, memberSourceIds }) =>
+    visibility === "private"
+      ? Array.map(memberSourceIds, (sourceUserId) => ({ teamId, sourceUserId }))
+      : [],
+  );
 
   yield* Effect.annotateCurrentSpan({
     "slack_import.id": importId,
     "slack_import.circles.chunk": circles.length,
     "slack_import.circles.public": publicTeamIds.length,
+    "slack_import.circles.private_source_members": sourceMembers.length,
   });
 
   yield* db.$transaction(
@@ -96,6 +102,37 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
           `,
         )
         .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(publicTeamIds)));
+      yield* db
+        .$executeRaw(
+          Prisma.sql`
+            INSERT INTO "TeamMember"
+              ("id", "teamId", "memberId", "role", "disabled", "notificationMode", "createdAt", "updatedAt")
+            SELECT
+              source.team_id || '_' || source.member_id,
+              source.team_id,
+              source.member_id,
+              'member'::"TeamRole",
+              false,
+              'all'::"TeamNotificationMode",
+              ${createdAt}::timestamp(3),
+              ${createdAt}::timestamp(3)
+            FROM (
+              SELECT DISTINCT v.team_id, m."id" AS member_id
+              FROM unnest(
+                ${Array.map(sourceMembers, ({ teamId }) => teamId)}::text[],
+                ${Array.map(sourceMembers, ({ sourceUserId }) => sourceUserId)}::text[]
+              ) AS v(team_id, source_user_id)
+              JOIN "ChatImportPerson" AS p
+                ON p."importId" = ${importId} AND p."sourceUserId" = v.source_user_id
+              JOIN "member" AS m
+                ON m."id" = p."matchedMemberId"
+                AND m."organizationId" = ${orgId}
+                AND m."deactivated" = false
+            ) AS source
+            ON CONFLICT ("teamId", "memberId") DO NOTHING
+          `,
+        )
+        .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(sourceMembers)));
 
       const linked = yield* db.$executeRaw(Prisma.sql`
         UPDATE "ChatImportGroup" AS g

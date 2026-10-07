@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { ConnectChatChannelKind } from "@reintersect/database/zero";
+  import type { ConnectChatProvider } from "@reintersect/effect/schema";
   import { ConnectRPC } from "@reintersect/backend/client";
   import { ConnectConversionClosedError } from "@reintersect/effect/errors";
   import { Toaster } from "@reintersect/ui";
@@ -26,9 +28,20 @@
   interface Props {
     scenario?: TransitionScenario;
     outcome?: ChoiceOutcome;
+    provider?: ConnectChatProvider;
+    channelName?: string | null;
+    channelKind?: ConnectChatChannelKind;
+    workspaceName?: string;
   }
 
-  const { scenario = "open", outcome = "success" }: Props = $props();
+  const {
+    scenario = "open",
+    outcome = "success",
+    provider = "slack",
+    channelName = "launch-planning",
+    channelKind = "text",
+    workspaceName = "Rocicorp",
+  }: Props = $props();
 
   const TEAM_ID = "team-rocicorp-launch";
   const JOINED_AT = Date.UTC(2026, 8, 24);
@@ -44,7 +57,8 @@
     status: "active",
     statusReason: null,
     avatarUrl: null,
-    slackChannelName: null,
+    chatChannelName: null,
+    chatChannelKind: null,
     convertedFromPeerId: null,
     transitionEndsAt: null,
     joinedAt: JOINED_AT,
@@ -62,15 +76,16 @@
     organizationId: "organization-northwind",
   } as const;
 
-  const slackPeer = {
+  const chatPeer = $derived({
     ...peerBase,
-    id: "peer-rocicorp-slack",
-    kind: "slack",
+    id: `peer-rocicorp-${provider}`,
+    kind: provider,
     role: "peer",
-    displayName: "Rocicorp",
+    displayName: workspaceName,
     organizationId: null,
-    slackChannelName: "launch-planning",
-  } as const;
+    chatChannelName: channelName,
+    chatChannelKind: channelKind,
+  } as const);
 
   let chosen = $state(false);
 
@@ -84,10 +99,10 @@
     role: "peer",
     displayName: "Rocicorp",
     organizationId: "organization-story",
-    convertedFromPeerId: slackPeer.id,
+    convertedFromPeerId: chatPeer.id,
     transitionEndsAt: chosen ? null : STORY_NOW + Duration.toMillis(remaining),
   } as const);
-  const peers = $derived([hostPeer, slackPeer, ownPeer]);
+  const peers = $derived([hostPeer, chatPeer, ownPeer]);
   const membership = $derived({
     id: "member-story",
     role: scenario === "member" ? "member" : "owner",
@@ -99,7 +114,7 @@
       return { ...hostPeer, connection: { peers }, convertedFromPeer: undefined };
     }
 
-    return { ...ownPeer, connection: { peers }, convertedFromPeer: slackPeer };
+    return { ...ownPeer, connection: { peers }, convertedFromPeer: chatPeer };
   };
 
   const view = (queryName: string | undefined) => {

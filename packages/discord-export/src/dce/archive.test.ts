@@ -191,6 +191,15 @@ describe("readDceArchive", () => {
         [[ids.forumPost, "Cannot log in", false]],
       ]);
       expect(
+        Array.map(archive.channels[0]?.threads ?? [], (thread) => [
+          thread.id,
+          thread.humanAuthorIds,
+        ]),
+      ).toEqual([
+        [ids.releaseThread, [ada.id, grace.id]],
+        [ids.privateThread, [grace.id]],
+      ]);
+      expect(
         Array.map(archive.people, (person) => [
           person.sourceUserId,
           person.displayName,

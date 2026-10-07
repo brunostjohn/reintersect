@@ -24,11 +24,25 @@
     ).toBeVisible();
   }}
 >
-  <ViewerStoryFrame><ViewerComposerSlot slack /></ViewerStoryFrame>
+  <ViewerStoryFrame><ViewerComposerSlot provider="slack" /></ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Discord channel"
+  play={async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        "Reply in Discord. Your message shows up in this conversation under your name.",
+      ),
+    ).toBeVisible();
+  }}
+>
+  <ViewerStoryFrame><ViewerComposerSlot provider="discord" /></ViewerStoryFrame>
 </Story>
 
 <Story asChild name="Another workspace">
-  <ViewerStoryFrame><ViewerComposerSlot slack={false} /></ViewerStoryFrame>
+  <ViewerStoryFrame><ViewerComposerSlot provider={null} /></ViewerStoryFrame>
 </Story>
 
 <Story
@@ -41,5 +55,5 @@
     await expect(within(slot).queryByRole("link")).toBeNull();
   }}
 >
-  <ViewerStoryFrame><ViewerComposerSlot slack /></ViewerStoryFrame>
+  <ViewerStoryFrame><ViewerComposerSlot provider="slack" /></ViewerStoryFrame>
 </Story>

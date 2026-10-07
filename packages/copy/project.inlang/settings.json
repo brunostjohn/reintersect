@@ -70,7 +70,10 @@
       "./messages/{locale}/connect-og.json",
       "./messages/{locale}/connect-call-notify.json",
       "./messages/{locale}/connect-calls.json",
-      "./messages/{locale}/connect-slack.json"
+      "./messages/{locale}/connect-slack.json",
+      "./messages/{locale}/connect-discord.json",
+      "./messages/{locale}/connect-chat.json",
+      "./messages/{locale}/connect-roster.json"
     ]
   }
 }

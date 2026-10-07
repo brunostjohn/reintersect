@@ -421,6 +421,81 @@ describe("decodeMemoryExtraction", () => {
     expect(codes(result.issues)).toStrictEqual(["circle_not_allowed"]);
   });
 
+  describe("from a private source", () => {
+    const privateSource = {
+      ...source,
+      mode: { personalExtraction: false, sourceKind: "circle_conversation", privateSource: true },
+      circles: [
+        { handle: "c1", name: "Design", isPrimary: true, profile: null },
+        { handle: "c2", name: "Everyone", isPrimary: false, profile: null },
+      ],
+      identities: {
+        ...source.identities,
+        circleIds: [
+          { handle: "c1", teamId: "team_1" },
+          { handle: "c2", teamId: "team_2" },
+        ],
+      },
+    } satisfies MemoryExtractionSource;
+    const sharedFact = (scope: Record<string, unknown>) =>
+      memory({
+        text: "The agent memory rewrite ships in the week of 14 September 2026.",
+        kind: "work_state",
+        scope,
+        aboutMember: null,
+      });
+
+    it("refuses a workspace memory and asks for a repair", () => {
+      const result = decode([sharedFact({ kind: "workspace" })], { source: privateSource });
+
+      expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
+      expect(result.issues[0]?.path).toStrictEqual(["memories", 0, "scope"]);
+      expect(result.operations).toStrictEqual([]);
+      expect(result.repairable).toBe(true);
+    });
+
+    it("refuses a circle wider than the one the source belongs to", () => {
+      const result = decode([sharedFact({ kind: "circle", circleHandle: "c2" })], {
+        source: privateSource,
+      });
+
+      expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
+      expect(result.operations).toStrictEqual([]);
+    });
+
+    it("keeps the source's own circle and member scope", () => {
+      const result = decode(
+        [sharedFact({ kind: "circle", circleHandle: "c1" }), memory({ kind: "work_state" })],
+        { source: privateSource },
+      );
+
+      expect(result.issues).toStrictEqual([]);
+      expect(Array.map(result.operations, (operation) => operation.memory.scope)).toStrictEqual([
+        { kind: "circle", organizationId: "org_1", teamId: "team_1" },
+        { kind: "member", organizationId: "org_1", memberId: "member_1" },
+      ]);
+    });
+
+    it("refuses to rewrite a workspace memory", () => {
+      const result = decode(
+        [
+          memory({
+            text: "The billing reconciliation job runs at 05:00 UTC every day.",
+            kind: "knowledge",
+            scope: { kind: "workspace" },
+            aboutMember: null,
+            operation: "supersede",
+            supersedes: "e4",
+          }),
+        ],
+        { source: privateSource },
+      );
+
+      expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
+      expect(result.operations).toStrictEqual([]);
+    });
+  });
+
   it("drops a repository memory that uses a kind repositories do not carry", () => {
     const result = decode([
       memory({

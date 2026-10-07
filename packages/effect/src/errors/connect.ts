@@ -32,6 +32,18 @@ export class ConnectViewItemNotFoundError extends Schema.TaggedError<ConnectView
   HttpApiSchema.annotations({ status: 404 }),
 ) {}
 
+export class ConnectViewSignInRequiredError extends Schema.TaggedError<ConnectViewSignInRequiredError>()(
+  "ConnectViewSignInRequiredError",
+  {},
+  HttpApiSchema.annotations({ status: 401 }),
+) {}
+
+export class ConnectViewNotOnRosterError extends Schema.TaggedError<ConnectViewNotOnRosterError>()(
+  "ConnectViewNotOnRosterError",
+  { displayName: Schema.String },
+  HttpApiSchema.annotations({ status: 403 }),
+) {}
+
 export class ConnectPeerStateError extends Schema.TaggedError<ConnectPeerStateError>()(
   "ConnectPeerStateError",
   { expected: Schema.String },
@@ -82,6 +94,32 @@ export class ConnectSlackInstallationRevokedError extends Schema.TaggedError<Con
   {},
 ) {}
 
+export class ConnectDiscordHandoffInvalidError extends Schema.TaggedError<ConnectDiscordHandoffInvalidError>()(
+  "ConnectDiscordHandoffInvalidError",
+  {},
+  HttpApiSchema.annotations({ status: 404 }),
+) {}
+
+export class ConnectDiscordInstallationRevokedError extends Schema.TaggedError<ConnectDiscordInstallationRevokedError>()(
+  "ConnectDiscordInstallationRevokedError",
+  {},
+  HttpApiSchema.annotations({ status: 410 }),
+) {}
+
+export class ConnectDiscordChannelUnavailableError extends Schema.TaggedError<ConnectDiscordChannelUnavailableError>()(
+  "ConnectDiscordChannelUnavailableError",
+  {
+    reason: Schema.Literal(
+      "not_found",
+      "missing_permissions",
+      "tag_required",
+      "webhook_limit",
+      "connected_elsewhere",
+    ),
+  },
+  HttpApiSchema.annotations({ status: 409 }),
+) {}
+
 export const ConnectError = Schema.Union(
   ConnectDisabledError,
   ConnectConnectionNotFoundError,
@@ -89,6 +127,8 @@ export const ConnectError = Schema.Union(
   ConnectInviteInvalidError,
   ConnectLinkInvalidError,
   ConnectViewItemNotFoundError,
+  ConnectViewSignInRequiredError,
+  ConnectViewNotOnRosterError,
   ConnectPeerStateError,
   ConnectCircleReadOnlyError,
   ConnectAlreadyConnectedError,
@@ -97,6 +137,9 @@ export const ConnectError = Schema.Union(
   ConnectConversionClosedError,
   ConnectSlackChannelUnavailableError,
   ConnectSlackInstallationRevokedError,
+  ConnectDiscordHandoffInvalidError,
+  ConnectDiscordInstallationRevokedError,
+  ConnectDiscordChannelUnavailableError,
 );
 
 export type ConnectError = Schema.Schema.Type<typeof ConnectError>;

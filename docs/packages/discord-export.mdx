@@ -193,12 +193,16 @@ a scan that builds the snapshot, then one load per channel.
 an announcement channel. `assembleChannels` then groups the files by channel:
 
 - The channel's snapshot comes from its own file, else from one of its thread files, since a forum
-  has no file of its own. DCE exports no channel privacy or member list, so `isPrivate` is false,
-  `topic` is the channel topic, and `categoryName` and `sourceParentId` are its category.
+  has no file of its own. DCE exports no channel privacy or member list, so `isPrivate` is false
+  here; the chat import treats that unknown visibility as private when it stores the channel (see
+  [Source privacy](/packages/chat-import#source-privacy)). `topic` is the channel topic, and
+  `categoryName` and `sourceParentId` are its category.
   `memberSourceIds` lists the human authors of the channel and its threads, and `memberCount` is
   their number.
 - DCE splits a long channel into partitions. `entryNames` lists every file of a channel or thread,
-  `messageCount` sums them, and `newestMessageMs` is the newest message across them.
+  `messageCount` sums them, and `newestMessageMs` is the newest message across them. Each thread
+  also carries `humanAuthorIds`, its human authors in snowflake order, which the import uses as a
+  private thread's participants.
 - `isGeneral` goes to the first text channel named `general`, because DCE does not export the
   server's system channel.
 - Channels and threads are ordered by snowflake.

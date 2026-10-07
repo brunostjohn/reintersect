@@ -162,6 +162,7 @@ BEGIN
 
   IF ${anyDistinct(CALL_SUMMARY_COLUMNS)} THEN
     PERFORM connect_enqueue_coalesced(NEW."teamId", 'callSummary', NEW."id", NEW."postId", 'slack');
+    PERFORM connect_enqueue_coalesced(NEW."teamId", 'callSummary', NEW."id", NEW."postId", 'discord');
   END IF;
 
   RETURN NULL;
@@ -341,11 +342,11 @@ export const CONNECT_CAPTURE: DbObjectGroup = {
   checks: [],
   partialIndexes: [
     {
-      name: "TeamConnectionPeer_live_slack_channel_key",
+      name: "TeamConnectionPeer_live_chat_channel_key",
       table: "TeamConnectionPeer",
-      columns: ["slackInstallationId", "slackChannelId"],
+      columns: ["chatInstallationId", "chatChannelId"],
       unique: true,
-      where: `"slackChannelId" IS NOT NULL AND "status" IN ('invited', 'active', 'paused')`,
+      where: `"chatChannelId" IS NOT NULL AND "status" IN ('invited', 'active', 'paused')`,
     },
     {
       name: "ConnectDelivery_pending_coalesce_idx",

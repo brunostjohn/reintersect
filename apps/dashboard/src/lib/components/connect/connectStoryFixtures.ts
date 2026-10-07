@@ -47,6 +47,22 @@ const rocicorpSlack = peer({
   avatarUrl: null,
 });
 
+const hooliHost = peer({
+  id: "peer-hooli-host",
+  kind: "reintersect",
+  role: "host",
+  displayName: "Reintersect",
+  avatarUrl: null,
+});
+
+const hooliDiscord = peer({
+  id: "peer-hooli-discord",
+  kind: "discord",
+  role: "peer",
+  displayName: "Hooli",
+  avatarUrl: null,
+});
+
 const acmeHost = peer({
   id: "peer-acme-host",
   kind: "reintersect",
@@ -136,6 +152,14 @@ export const STORY_SLACK_CIRCLE: StoryConnectedCircle = {
   connectPeer: own(reintersectHost, [reintersectHost, rocicorpSlack]),
 };
 
+export const STORY_DISCORD_CIRCLE: StoryConnectedCircle = {
+  id: "team-hooli-discord",
+  slug: "hooli-community",
+  name: "Hooli community",
+  visibility: "public",
+  connectPeer: own(hooliHost, [hooliHost, hooliDiscord]),
+};
+
 export const STORY_REINTERSECT_CIRCLE: StoryConnectedCircle = {
   id: "team-acme",
   slug: "acme",
@@ -170,6 +194,7 @@ export const STORY_LONG_NAMES_CIRCLE: StoryConnectedCircle = {
 
 export const STORY_CONNECTED_CIRCLES = [
   STORY_SLACK_CIRCLE,
+  STORY_DISCORD_CIRCLE,
   STORY_REINTERSECT_CIRCLE,
   STORY_DISCONNECTED_CIRCLE,
 ];

@@ -7,4 +7,8 @@ test.describe("Connect decision cards", () => {
   test("a published decision posts a card in the Slack thread and in the peer circle", () => {
     test.skip(true, DECISION_PIPELINE_DISABLED);
   });
+
+  test("a published decision reacts on the Discord message and posts a Resolved card in its thread", () => {
+    test.skip(true, DECISION_PIPELINE_DISABLED);
+  });
 });

@@ -4,6 +4,7 @@ import type { MemoryModelRoute } from "#memory/types";
 import { AgentMemory, EXTRACTION_PROMPT_VERSION } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { NOTHING_EXTRACTED } from "#memory/conversationExtraction";
 import { withMemoryExtractionLock } from "#memory/extractionLock";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
@@ -202,7 +203,9 @@ export const extractPostMemoriesOnce = Effect.fn("memory.postExtraction.once")(f
             eventsRemain: true,
             pending: "lock_busy",
           }),
-    run: extractPostWindow({ post, cutoff, attachmentsWaited, route }),
+    run: extractPostWindow({ post, cutoff, attachmentsWaited, route }).pipe(
+      withDiscordContentPrivacy([postId]),
+    ),
   }).pipe(
     Effect.catchTag("MemoryCursorConflictError", (error) =>
       Effect.logInfo("Another run already advanced the post memory cursor", {

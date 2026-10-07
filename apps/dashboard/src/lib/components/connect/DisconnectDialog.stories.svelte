@@ -1,7 +1,11 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import ConnectionsPlayground from "./ConnectionsPlayground.svelte";
-  import { STORY_REINTERSECT_PEER, STORY_SLACK_PEER } from "./connectSettingsStoryFixtures";
+  import {
+    STORY_DISCORD_PEER,
+    STORY_REINTERSECT_PEER,
+    STORY_SLACK_PEER,
+  } from "./connectSettingsStoryFixtures";
   import DisconnectDialog from "./DisconnectDialog.svelte";
 
   const { Story } = defineMeta({
@@ -13,6 +17,12 @@
 <Story name="Slack peer">
   <ConnectionsPlayground>
     <DisconnectDialog open peer={STORY_SLACK_PEER} onOpenChange={() => {}} />
+  </ConnectionsPlayground>
+</Story>
+
+<Story name="Discord peer">
+  <ConnectionsPlayground>
+    <DisconnectDialog open peer={STORY_DISCORD_PEER} onOpenChange={() => {}} />
   </ConnectionsPlayground>
 </Story>
 

@@ -43,6 +43,16 @@
       "svelte": "./src/leaves/ViewerError.ts",
       "default": "./src/leaves/ViewerError.ts"
     },
+    "./components/ViewerGate": {
+      "types": "./src/leaves/ViewerGate.ts",
+      "svelte": "./src/leaves/ViewerGate.ts",
+      "default": "./src/leaves/ViewerGate.ts"
+    },
+    "./components/ViewerAccount": {
+      "types": "./src/leaves/ViewerAccount.ts",
+      "svelte": "./src/leaves/ViewerAccount.ts",
+      "default": "./src/leaves/ViewerAccount.ts"
+    },
     "./components/ViewerStoryFrame": {
       "types": "./src/leaves/ViewerStoryFrame.ts",
       "svelte": "./src/leaves/ViewerStoryFrame.ts",
@@ -67,6 +77,16 @@
       "types": "./src/leaves/SlackGlyph.ts",
       "svelte": "./src/leaves/SlackGlyph.ts",
       "default": "./src/leaves/SlackGlyph.ts"
+    },
+    "./components/DiscordGlyph": {
+      "types": "./src/leaves/DiscordGlyph.ts",
+      "svelte": "./src/leaves/DiscordGlyph.ts",
+      "default": "./src/leaves/DiscordGlyph.ts"
+    },
+    "./components/ChatPeerGlyph": {
+      "types": "./src/leaves/ChatPeerGlyph.ts",
+      "svelte": "./src/leaves/ChatPeerGlyph.ts",
+      "default": "./src/leaves/ChatPeerGlyph.ts"
     },
     "./components/MobileCircleDescription": {
       "types": "./src/leaves/MobileCircleDescription.ts",
@@ -117,6 +137,11 @@
       "types": "./src/viewerFailure.ts",
       "svelte": "./src/viewerFailure.ts",
       "default": "./src/viewerFailure.ts"
+    },
+    "./start": {
+      "types": "./src/viewerStart.ts",
+      "svelte": "./src/viewerStart.ts",
+      "default": "./src/viewerStart.ts"
     },
     "./history": {
       "types": "./src/viewerHistory.ts",

@@ -6,10 +6,11 @@
   import { REINTERSECT_HOME_URL } from "$lib/constants";
 
   interface Props {
+    headerEnd?: Snippet;
     children: Snippet;
   }
 
-  const { children }: Props = $props();
+  const { headerEnd, children }: Props = $props();
 
   setIsPhoneContext();
 </script>
@@ -26,13 +27,16 @@
     data-sveltekit-preload-data="tap"
   >
     <div class="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pb-12 pt-5 sm:px-6 sm:pt-8">
-      <header class="flex h-8 items-center">
+      <header class="flex h-8 items-center gap-4">
         <a
           href={REINTERSECT_HOME_URL}
-          class="inline-flex rounded-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="inline-flex shrink-0 rounded-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ReintersectWordmark class="h-[18px] w-auto" />
         </a>
+        {#if headerEnd}
+          <div class="min-w-0 flex-1">{@render headerEnd()}</div>
+        {/if}
       </header>
       <main class="flex flex-1 flex-col pt-6 sm:pt-8">
         {@render children()}

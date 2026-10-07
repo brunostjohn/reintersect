@@ -1,11 +1,10 @@
 import type { Mock } from "vitest";
 import type { PageLoad } from "./$types";
-import { viewerCallRecapQuery } from "@reintersect/connect-svelte/queries";
+import { viewerCallRecapQuery, viewerGateQuery } from "@reintersect/connect-svelte/queries";
 import { QueryClient } from "@tanstack/svelte-query";
 import { describe, expect, it, vi } from "vitest";
 import { SHARED_STATUS_HEADER } from "$lib/constants";
-import { CONNECT_FIXTURE_IDS, callRecapWire } from "$lib/server/connectOgWireFixture";
-import { backendUrlFor } from "$lib/serviceOrigins";
+import { CONNECT_FIXTURE_IDS, callRecapWire, gateWire } from "$lib/server/connectOgWireFixture";
 import { config, load } from "./+page";
 
 type LoadEvent = Parameters<PageLoad>[0];
@@ -16,9 +15,9 @@ const { connectionId, key, rotatedKey, postId, callId, missingCallId } = CONNECT
 
 const PAGE_ORIGIN = "https://shared.reintersect.test";
 
-const BACKEND_URL = backendUrlFor(new URL(PAGE_ORIGIN));
+const API_URL = `${PAGE_ORIGIN}/connect/${connectionId}/${key}/api`;
 
-const VIEW_PATH = new URL(`${BACKEND_URL}/connect/view/${connectionId}/${key}`).pathname;
+const VIEW_PATH = new URL(API_URL).pathname;
 
 const SERVER_DATA = { imagesOrigin: "https://apollo.cdn.test" };
 
@@ -77,7 +76,7 @@ describe("the Connect call summary's universal load", () => {
     const fetch = answering(healthy);
     const { queryClient, setHeaders, result } = await loadCall(fetch);
     const recap = viewerCallRecapQuery({
-      backendUrl: BACKEND_URL,
+      apiUrl: API_URL,
       fetch: globalThis.fetch,
       connectionId,
       key,
@@ -90,12 +89,29 @@ describe("the Connect call summary's universal load", () => {
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
     expect(result).toEqual({
       ...SERVER_DATA,
-      backendUrl: BACKEND_URL,
+      apiUrl: API_URL,
       connectionId,
       key,
       postId,
       callId,
     });
+  });
+
+  it("loads the sign-in gate instead of the recap when the reader has no session", async () => {
+    const fetch = answering((url) =>
+      url.pathname === `${VIEW_PATH}/gate`
+        ? json(gateWire())
+        : json({ _tag: "ConnectViewSignInRequiredError" }, 401),
+    );
+    const { queryClient, setHeaders } = await loadCall(fetch);
+    const gate = viewerGateQuery({ apiUrl: API_URL, fetch: globalThis.fetch, connectionId, key });
+
+    expect(requested(fetch)).toEqual([
+      `${VIEW_PATH}/conversations/${postId}/calls/${callId}`,
+      `${VIEW_PATH}/gate?purpose=page`,
+    ]);
+    expect(queryClient.getQueryData(gate.queryKey)).toEqual(gateWire());
+    expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
   });
 
   it("answers a real 404 for a call this link doesn't share", async () => {

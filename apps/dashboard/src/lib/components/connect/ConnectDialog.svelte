@@ -1,10 +1,9 @@
 <script lang="ts">
-  import type { ConnectBackfill } from "@reintersect/effect/schema";
+  import type { ConnectBackfill, ConnectChatProvider } from "@reintersect/effect/schema";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import MessagesSquare from "@lucide/svelte/icons/messages-square";
-  import SlackGlyph from "@reintersect/connect-svelte/components/SlackGlyph";
+  import ChatPeerGlyph from "@reintersect/connect-svelte/components/ChatPeerGlyph";
   import { m } from "@reintersect/copy/messages";
   import {
     Button,
@@ -13,17 +12,18 @@
     Drawer,
     IsPhone,
     Label,
+    ReintersectMark,
     Select,
   } from "@reintersect/ui";
-  import { useZero, ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
+  import { useZero } from "@reintersect/zero-svelte";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect, Schema } from "effect";
   import { watch } from "runed";
-  import { hasContext } from "svelte";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import { eq } from "$lib/effect";
   import { ConnectRPCClient } from "./connectRpc";
+  import { useOfferedChatPaths } from "./useOfferedChatPaths.svelte";
 
   interface Props {
     open: boolean;
@@ -43,11 +43,27 @@
     readonly inviteUrl: string;
   }
 
+  interface ChatPathCopy {
+    readonly title: () => string;
+    readonly body: () => string;
+  }
+
   const { open, teamId, connectionId, onOpenChange }: Props = $props();
 
   const NotExternalFailure = Schema.TaggedStruct("EffectQueryFailure", {
     failure: Schema.TaggedStruct("ConnectCircleNotExternalError", {}),
   });
+
+  const CHAT_PATH_COPY: Record<ConnectChatProvider, ChatPathCopy> = {
+    slack: {
+      title: m.connect_settings_dialog_slack_title,
+      body: m.connect_settings_dialog_slack_body,
+    },
+    discord: {
+      title: m.connect_settings_dialog_discord_title,
+      body: m.connect_settings_dialog_discord_body,
+    },
+  };
 
   const BACKFILL_OPTIONS: ReadonlyArray<ConnectBackfill> = ["none", "days30", "all"];
   const BACKFILL_LABELS: Record<ConnectBackfill, () => string> = {
@@ -59,7 +75,8 @@
   const PENDING_WRITES_TIMEOUT_MS = 10_000;
 
   const isPhone = new IsPhone();
-  const zero = hasContext(ZERO_CONTEXT_KEY) ? useZero() : undefined;
+  const zero = useZero();
+  const offered = useOfferedChatPaths(() => teamId);
   const historyId = $props.id();
 
   let backfill = $state<ConnectBackfill>("days30");
@@ -80,13 +97,11 @@
             return { connectionId: request.connectionId, inviteUrl: url };
           }
 
-          if (zero) {
-            yield* Effect.promise((signal) =>
-              zero
-                .waitForServerMutations({ signal, timeoutMs: PENDING_WRITES_TIMEOUT_MS })
-                .catch(() => undefined),
-            );
-          }
+          yield* Effect.promise((signal) =>
+            zero
+              .waitForServerMutations({ signal, timeoutMs: PENDING_WRITES_TIMEOUT_MS })
+              .catch(() => undefined),
+          );
 
           return yield* client.CreateConnection({
             teamId: request.teamId,
@@ -182,15 +197,15 @@
   </Dialog.Root>
 {/if}
 
-{#snippet path(glyph: "slack" | "reintersect", heading: string, body: string)}
+{#snippet path(glyph: ConnectChatProvider | "reintersect", heading: string, body: string)}
   <li class="flex gap-3 px-3 py-3">
     <span
       class="flex size-7 shrink-0 items-center justify-center rounded-full border border-border/70 bg-background"
     >
-      {#if glyph === "slack"}
-        <SlackGlyph class="size-3.5" />
+      {#if glyph === "reintersect"}
+        <ReintersectMark class="size-3" />
       {:else}
-        <MessagesSquare class="size-3.5 text-muted-foreground" />
+        <ChatPeerGlyph provider={glyph} class="size-3.5" />
       {/if}
     </span>
     <span class="min-w-0 space-y-0.5">
@@ -237,15 +252,13 @@
     >
       <ul class="divide-y divide-border/70 rounded-xl border border-border/70 bg-muted/30">
         {@render path(
-          "slack",
-          m.connect_settings_dialog_slack_title(),
-          m.connect_settings_dialog_slack_body(),
-        )}
-        {@render path(
           "reintersect",
           m.connect_settings_dialog_reintersect_title(),
           m.connect_settings_dialog_reintersect_body(),
         )}
+        {#each offered.paths as provider (provider)}
+          {@render path(provider, CHAT_PATH_COPY[provider].title(), CHAT_PATH_COPY[provider].body())}
+        {/each}
       </ul>
 
       {#if connectionId === undefined}
@@ -263,7 +276,7 @@
               {/each}
             </Select.Content>
           </Select.Root>
-          <p class="text-[13px] text-muted-foreground">{m.connect_settings_history_hint()}</p>
+          <p class="text-[13px] text-muted-foreground">{offered.copy.historyHint()}</p>
         </div>
       {/if}
 

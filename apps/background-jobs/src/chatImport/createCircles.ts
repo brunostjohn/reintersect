@@ -4,6 +4,7 @@ import type { CircleChunkContext, CreatedCircle } from "#chatImport/createCircle
 import type { ChatImportRow } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { importedCirclePrivacy } from "@reintersect/zero/chatImport/privacy";
 import { Array, Clock, Duration, Effect, Option, Schedule } from "effect";
 import { resolveCircleOwner } from "#chatImport/createCirclesOwner";
 import { SlackCircleChunkConflict, writeCircleChunk } from "#chatImport/createCirclesRows";
@@ -40,21 +41,33 @@ const loadPendingCircles = Effect.fn("chatImport.loadPendingCircles")(function* 
     },
     orderBy: [{ position: "asc" }, { id: "asc" }],
     take: CREATE_CIRCLES_CHUNK,
-    select: { id: true, name: true, emoji: true, createSlug: true, createVisibility: true },
+    select: {
+      id: true,
+      name: true,
+      emoji: true,
+      createSlug: true,
+      createVisibility: true,
+      widenedChannelIds: true,
+      channels: {
+        where: { decision: { not: "skip" } },
+        select: { id: true, isPrivate: true, memberSourceIds: true },
+      },
+    },
   });
 
-  return Array.filterMap(groups, ({ id, name, emoji, createSlug, createVisibility }) =>
+  return Array.filterMap(groups, (group) =>
     Option.map(
-      Option.fromNullable(createSlug),
+      Option.fromNullable(group.createSlug),
       (requestedSlug): PendingCircle => ({
-        groupId: id,
-        name,
-        emoji,
+        groupId: group.id,
+        name: group.name,
+        emoji: group.emoji,
         requestedSlug,
-        visibility: Option.getOrElse(
-          Option.fromNullable(createVisibility),
-          () => "private" as const,
-        ),
+        ...importedCirclePrivacy({
+          createVisibility: group.createVisibility,
+          widenedChannelIds: group.widenedChannelIds,
+          sources: group.channels,
+        }),
       }),
     ),
   );

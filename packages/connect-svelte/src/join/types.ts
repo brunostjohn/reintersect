@@ -1,12 +1,17 @@
-import type { Data } from "effect";
+import type {
+  ConnectChatProvider,
+  ConnectJoinPathSchema,
+} from "@reintersect/effect/schema/connect";
+import type { Data, Schema } from "effect";
+import type { JoinChatOutcomeSchema } from "./joinCopy";
 
 export type JoinClosedReason = "expired" | "consumed" | "revoked";
 
 export type JoinInvalidReason = JoinClosedReason | "unknown";
 
-export type JoinSlackOutcome = "denied" | "failed" | "expired";
+export type JoinChatOutcome = Schema.Schema.Type<typeof JoinChatOutcomeSchema>;
 
-export type JoinPath = "slack" | "reintersect";
+export type JoinPath = Schema.Schema.Type<typeof ConnectJoinPathSchema>;
 
 export interface JoinInviter {
   readonly id: string;
@@ -79,6 +84,15 @@ export type JoinFailure =
         | "private_not_joined"
         | "connected_elsewhere";
     }
+  | {
+      readonly _tag: "ConnectDiscordChannelUnavailableError";
+      readonly reason:
+        | "not_found"
+        | "missing_permissions"
+        | "tag_required"
+        | "webhook_limit"
+        | "connected_elsewhere";
+    }
   | { readonly _tag: string };
 
 export interface JoinFailureCopyOptions {
@@ -98,4 +112,13 @@ export interface JoinEndpoint {
 
 export interface JoinInviteQueryOptions extends JoinEndpoint {
   readonly token: string;
+}
+
+export interface JoinChatInstallOptions extends JoinInviteQueryOptions {
+  readonly provider: ConnectChatProvider;
+}
+
+export interface JoinBeginFailureLineOptions {
+  readonly provider: ConnectChatProvider;
+  readonly error: unknown;
 }

@@ -96,6 +96,7 @@ export const entryAuthor = (author: Pick<ActorIdentitySource, "kind">, authorId:
 const externalOrigin = ({ workspaceName, peerKind }: ActorExternalOrigin) =>
   Match.value(peerKind).pipe(
     Match.when("slack", () => ` (${workspaceName}, via Slack)`),
+    Match.when("discord", () => ` (${workspaceName}, via Discord)`),
     Match.when("reintersect", () => ` (${workspaceName})`),
     Match.exhaustive,
   );

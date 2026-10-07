@@ -92,6 +92,109 @@
 />
 
 <Story
+  name="Dialog: stay on Discord"
+  args={{ scenario: "soon", provider: "discord" }}
+  play={async ({ canvasElement }) => {
+    const section = await banner(canvasElement);
+
+    await expect(
+      within(section).getByRole("heading", {
+        name: m.connect_conversion_transition_title_discord({ channel: "#launch-planning" }),
+      }),
+    ).toBeVisible();
+
+    const dialog = within(
+      await openChoice(canvasElement, m.connect_conversion_transition_stay_discord()),
+    );
+
+    await expect(
+      dialog.getByRole("radio", {
+        name: new RegExp(m.connect_conversion_transition_stay_discord()),
+      }),
+    ).toBeChecked();
+  }}
+/>
+
+<Story
+  name="Discord forum"
+  args={{
+    scenario: "open",
+    provider: "discord",
+    channelName: "partner-requests",
+    channelKind: "forum",
+  }}
+  play={async ({ canvasElement }) => {
+    const channel = m.connect_conversion_transition_channel_forum({ name: "partner-requests" });
+    const section = await banner(canvasElement);
+
+    await expect(
+      within(section).getByRole("heading", {
+        name: m.connect_conversion_transition_title_discord({ channel }),
+      }),
+    ).toBeVisible();
+
+    const dialog = within(
+      await openChoice(canvasElement, m.connect_conversion_transition_switch()),
+    );
+
+    await expect(
+      dialog.getByText(m.connect_conversion_choice_switch_body_discord({ channel })),
+    ).toBeVisible();
+  }}
+/>
+
+<Story
+  name="Discord media channel"
+  args={{ scenario: "soon", provider: "discord", channelName: "screenshots", channelKind: "media" }}
+/>
+
+<Story
+  name="Discord: switching names the forum"
+  args={{
+    scenario: "soon",
+    provider: "discord",
+    channelName: "partner-requests",
+    channelKind: "forum",
+  }}
+  play={async ({ canvasElement }) => {
+    const channel = m.connect_conversion_transition_channel_forum({ name: "partner-requests" });
+    const dialog = within(
+      await openChoice(canvasElement, m.connect_conversion_transition_switch()),
+    );
+
+    await userEvent.click(
+      dialog.getByRole("button", { name: m.connect_conversion_transition_switch() }),
+    );
+    await expect(
+      await within(canvasElement.ownerDocument.body).findByText(
+        m.connect_conversion_chosen_reintersect_discord({ channel }),
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+  }}
+/>
+
+<Story
+  name="Discord server with a long name and no channel name"
+  args={{
+    scenario: "lastDay",
+    provider: "discord",
+    channelName: null,
+    workspaceName: "Hooli Developer Relations, Community and Partnerships Server",
+  }}
+  play={async ({ canvasElement }) => {
+    await expect(
+      within(await banner(canvasElement)).getByRole("heading", {
+        name: m.connect_conversion_transition_title_discord({
+          channel: "Hooli Developer Relations, Community and Partnerships Server",
+        }),
+      }),
+    ).toBeVisible();
+  }}
+/>
+
+<Story
   name="Choosing hides the banner"
   args={{ scenario: "open" }}
   play={async ({ canvasElement }) => {
@@ -168,6 +271,12 @@
 />
 
 <Story name="Phone width" args={{ scenario: "soon" }} globals={phoneViewport} />
+
+<Story
+  name="Phone width on Discord"
+  args={{ scenario: "lastDay", provider: "discord", channelName: "partner-requests", channelKind: "forum" }}
+  globals={phoneViewport}
+/>
 
 <Story
   name="Phone drawer"

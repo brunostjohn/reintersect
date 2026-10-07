@@ -8,6 +8,7 @@ import type {
   ViewerIndexPageParam,
   ViewerLink,
   ViewerReplyPageParam,
+  ViewGate,
   ViewReplyPage,
   ViewResources,
 } from "./types";
@@ -17,6 +18,7 @@ import {
   ConnectViewCircleSchema,
   ConnectViewConversationPageSchema,
   ConnectViewConversationSchema,
+  ConnectViewGateSchema,
   ConnectViewReplyPageSchema,
 } from "@reintersect/effect/schema/connectView";
 import { infiniteQueryOptions } from "@tanstack/svelte-query";
@@ -86,7 +88,7 @@ export const viewerReplyPaging = (around: string | null) => ({
     previousCursor === null ? undefined : { cursor: previousCursor, direction: "backward" },
 });
 
-export const viewerCircleQuery = ({ backendUrl, fetch, ...link }: ViewerCircleQueryOptions) =>
+export const viewerCircleQuery = ({ apiUrl, fetch, ...link }: ViewerCircleQueryOptions) =>
   ({
     queryKey: ["connect-view", link.connectionId, link.key, "circle"],
     staleTime: Duration.toMillis(VIEWER_STALE),
@@ -95,7 +97,7 @@ export const viewerCircleQuery = ({ backendUrl, fetch, ...link }: ViewerCircleQu
     queryFn: ({ signal }) =>
       runViewerRequest(
         viewerGet({
-          url: viewerUrl({ backendUrl, ...link, path: ["circle"] }),
+          url: viewerUrl({ apiUrl, path: ["circle"] }),
           schema: ConnectViewCircleSchema,
         }),
         { fetch, signal },
@@ -104,11 +106,11 @@ export const viewerCircleQuery = ({ backendUrl, fetch, ...link }: ViewerCircleQu
 
 export const viewerConversationsQuery = ({
   around,
-  backendUrl,
+  apiUrl,
   fetch,
   ...link
 }: ViewerConversationsQueryOptions) => {
-  const url = viewerUrl({ backendUrl, ...link, path: ["conversations"] });
+  const url = viewerUrl({ apiUrl, path: ["conversations"] });
   const request = (urlParams: ViewerIndexPageParam) =>
     viewerGet({
       url,
@@ -140,7 +142,7 @@ export const viewerConversationsQuery = ({
 };
 
 export const viewerConversationQuery = ({
-  backendUrl,
+  apiUrl,
   fetch,
   postId,
   ...link
@@ -153,7 +155,7 @@ export const viewerConversationQuery = ({
     queryFn: ({ signal }) =>
       runViewerRequest(
         viewerGet({
-          url: viewerUrl({ backendUrl, ...link, path: ["conversations", postId] }),
+          url: viewerUrl({ apiUrl, path: ["conversations", postId] }),
           schema: ConnectViewConversationSchema,
         }),
         { fetch, signal },
@@ -163,12 +165,12 @@ export const viewerConversationQuery = ({
 
 export const viewerRepliesQuery = ({
   around,
-  backendUrl,
+  apiUrl,
   fetch,
   postId,
   ...link
 }: ViewerRepliesQueryOptions) => {
-  const url = viewerUrl({ backendUrl, ...link, path: ["conversations", postId, "replies"] });
+  const url = viewerUrl({ apiUrl, path: ["conversations", postId, "replies"] });
   const request = (urlParams: ViewerReplyPageParam) =>
     viewerGet({
       url,
@@ -208,7 +210,7 @@ export const viewerRepliesQuery = ({
 };
 
 export const viewerCallRecapQuery = ({
-  backendUrl,
+  apiUrl,
   callId,
   fetch,
   postId,
@@ -222,9 +224,26 @@ export const viewerCallRecapQuery = ({
     queryFn: ({ signal }) =>
       runViewerRequest(
         viewerGet({
-          url: viewerUrl({ backendUrl, ...link, path: ["conversations", postId, "calls", callId] }),
+          url: viewerUrl({ apiUrl, path: ["conversations", postId, "calls", callId] }),
           schema: ConnectViewCallRecapSchema,
         }),
         { fetch, signal },
       ),
   }) satisfies CreateQueryOptions<ViewCallRecap>;
+
+export const viewerGateQuery = ({ apiUrl, fetch, ...link }: ViewerCircleQueryOptions) =>
+  ({
+    queryKey: ["connect-view", link.connectionId, link.key, "gate"],
+    staleTime: Duration.toMillis(VIEWER_STALE),
+    refetchOnWindowFocus: false,
+    retry: retryTransient,
+    queryFn: ({ signal }) =>
+      runViewerRequest(
+        viewerGet({
+          url: viewerUrl({ apiUrl, path: ["gate"] }),
+          urlParams: { purpose: "page" },
+          schema: ConnectViewGateSchema,
+        }),
+        { fetch, signal },
+      ),
+  }) satisfies CreateQueryOptions<ViewGate>;

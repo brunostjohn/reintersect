@@ -60,11 +60,7 @@ describe("connect call summary OG image route", () => {
   });
 
   it.each([
-    { name: "the summary card", options: {} },
-    {
-      name: "a call this link doesn't share",
-      options: { callId: CONNECT_FIXTURE_IDS.missingCallId },
-    },
+    { name: "the generic sign-in card", options: {} },
     { name: "a rotated key", options: { key: CONNECT_FIXTURE_IDS.rotatedKey } },
   ])("renders $name as a private 1200 by 630 PNG", async ({ options }) => {
     const response = await requestImage(options);
@@ -76,6 +72,20 @@ describe("connect call summary OG image route", () => {
     expect(response.headers.get("cache-control")).toBe("private, max-age=300");
     expect([...png.slice(0, 8)]).toEqual(PNG_SIGNATURE);
     expect([header.getUint32(16), header.getUint32(20)]).toEqual([1200, 630]);
+  });
+
+  it("reads only the gate, never the call summary", async () => {
+    await requestImage({});
+
+    const viewRequests = backend.mock.calls.flatMap(([input]) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+
+      return url.pathname.startsWith("/connect/view/") ? [`${url.pathname}${url.search}`] : [];
+    });
+
+    expect(viewRequests).toEqual([
+      `/connect/view/${CONNECT_FIXTURE_IDS.connectionId}/${CONNECT_FIXTURE_IDS.key}/gate?purpose=og`,
+    ]);
   });
 
   it("answers an empty 503 when the backend is down", async () => {

@@ -57,27 +57,31 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
     ),
   );
 
-  slack.groups = Array.map(args.groups, ({ groupId, name, emoji, target }, position) => {
-    const existing = Array.findFirst(slack.groups, (candidate) => candidate.id === groupId);
-    const base = Option.getOrElse(existing, () => ({
-      id: groupId,
-      importId: args.importId,
-      isGeneral: false,
-      proposedReason: null,
-      promotionCompletedAt: null,
-      createdAt: args.createdAt,
-    }));
+  slack.groups = Array.map(
+    args.groups,
+    ({ groupId, name, emoji, target, widenedChannelIds }, position) => {
+      const existing = Array.findFirst(slack.groups, (candidate) => candidate.id === groupId);
+      const base = Option.getOrElse(existing, () => ({
+        id: groupId,
+        importId: args.importId,
+        isGeneral: false,
+        proposedReason: null,
+        promotionCompletedAt: null,
+        createdAt: args.createdAt,
+      }));
 
-    return {
-      ...base,
-      name,
-      emoji,
-      position,
-      confirmed: true,
-      ...targetColumns(target),
-      updatedAt: args.createdAt,
-    };
-  });
+      return {
+        ...base,
+        name,
+        emoji,
+        position,
+        confirmed: true,
+        ...targetColumns(target),
+        widenedChannelIds: [...widenedChannelIds],
+        updatedAt: args.createdAt,
+      };
+    },
+  );
 
   for (const channel of slack.channels) {
     const fold = Array.findFirst(args.folds, ({ channelId }) => channelId === channel.id);
@@ -187,7 +191,14 @@ export const acceptProposal = (slack: SlackWorld) => {
         : { _tag: "create" as const, slug: group.name, visibility: "public" as const };
 
     return Array.isNonEmptyReadonlyArray(channelIds)
-      ? Option.some({ groupId: group.id, name: group.name, emoji: group.emoji, channelIds, target })
+      ? Option.some({
+          groupId: group.id,
+          name: group.name,
+          emoji: group.emoji,
+          channelIds,
+          widenedChannelIds: [],
+          target,
+        })
       : Option.none();
   });
   const confirmedGroupIds = HashSet.fromIterable(Array.map(groups, ({ groupId }) => groupId));

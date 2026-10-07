@@ -55,7 +55,11 @@ export const circleMenuActions = (circle: DraftCircle, circleCount: number) => {
     ["rename", true],
     ["merge", circle.included && !empty && circleCount > 1],
     [circle.included ? "exclude" : "include", !(empty && circle.included)],
-    [circle.visibility === "public" ? "makePrivate" : "makePublic", circle.origin === "user"],
+    [
+      circle.visibility === "public" ? "makePrivate" : "makePublic",
+      !circle.isGeneral &&
+        (circle.origin === "user" || Array.isNonEmptyReadonlyArray(circle.privateSources)),
+    ],
     ["remove", empty],
   ];
 

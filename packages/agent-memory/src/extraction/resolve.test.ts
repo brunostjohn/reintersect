@@ -9,9 +9,9 @@ import {
   resolveAboutMember,
   resolveMemoryEvidence,
   resolveMemoryScope,
-  resolveSupersedeTarget,
 } from "./resolve";
 import { MemoryScopeWireSchema, MemorySourceWireSchema } from "./schemas";
+import { resolveSupersedeTarget } from "./supersede";
 
 const source = {
   mode: { personalExtraction: false, sourceKind: "circle_conversation" },

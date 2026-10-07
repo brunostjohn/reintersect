@@ -3,7 +3,7 @@ import type { Paid } from "#middleware/paid/definition";
 import type { KeyedConnection } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { ConnectPeerNotFoundError } from "@reintersect/effect/errors";
-import { connectViewUrl } from "@reintersect/effect/schema";
+import { CONNECT_CHAT_PEER_KINDS, connectViewUrl } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import {
   deriveConnectKey,
@@ -15,7 +15,7 @@ import { Clock, Effect, Option } from "effect";
 import { DbError } from "#errors/index";
 
 export const READ_ONLY_LINK_CONNECTION_WHERE = {
-  peers: { some: { kind: "slack" } },
+  peers: { some: { kind: { in: [...CONNECT_CHAT_PEER_KINDS] } } },
 } satisfies Prisma.TeamConnectionWhereInput;
 
 export const readOnlyUrl = ({ id, secret }: KeyedConnection) =>
@@ -64,11 +64,21 @@ export const rotateLink = Effect.fn("connect.rotateLink")(function* ({
   const rotatedAt = yield* Clock.currentTimeMillis;
   const linkNonce = mintConnectToken();
 
-  const { count } = yield* db.teamConnectionSecret
-    .updateMany({
-      where: { connectionId, connection: READ_ONLY_LINK_CONNECTION_WHERE },
-      data: { linkNonce, rotatedAt: new Date(rotatedAt) },
-    })
+  const { count } = yield* db
+    .$transaction(
+      Effect.gen(function* () {
+        const rotated = yield* db.teamConnectionSecret.updateMany({
+          where: { connectionId, connection: READ_ONLY_LINK_CONNECTION_WHERE },
+          data: { linkNonce, rotatedAt: new Date(rotatedAt) },
+        });
+
+        yield* db.connectViewerSession
+          .deleteMany({ where: { connectionId } })
+          .pipe(Effect.when(() => rotated.count > 0));
+
+        return rotated;
+      }),
+    )
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to rotate the read-only link" })));
 
   if (count === 0) return yield* new ConnectPeerNotFoundError();

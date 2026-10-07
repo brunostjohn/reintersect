@@ -8,12 +8,13 @@ import {
   connectJoinUrl,
 } from "@reintersect/effect/schema";
 import { AgentEnvironmentEncryption } from "@reintersect/effect/services";
+import { revokeChatInstallation } from "@reintersect/effect/services/connect";
 import { PosthogTest } from "@reintersect/effect/test";
 import { appUrl, shareUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { createServerTestLayer } from "#__test__/index";
-import { readSlackInstallHandoff, takeSlackInstallState } from "./slackInstallSession";
-import { revokeInstallation } from "./slackLifecycle";
+import { chatInstallHandoffStore, chatInstallStateStore } from "#connect/chat/installSession";
+import { readOneTime, takeOneTime } from "#connect/oneTimeStore";
 import { beginSlackInstall, completeSlackInstall } from "./slackOAuth";
 import {
   EncryptionTestLayer,
@@ -57,10 +58,12 @@ describe("beginSlackInstall", () => {
 
       expect(url.searchParams.get("redirect_uri")).toMatch(/\/connect\/slack\/oauth\/callback$/);
       expect(state).toMatch(/^[\w-]{43}$/);
-      expect(yield* takeSlackInstallState(state)).toStrictEqual(
-        Option.some({ inviteToken: token, connectionId }),
-      );
-      expect(yield* takeSlackInstallState(state)).toStrictEqual(Option.none());
+      expect(
+        yield* takeOneTime({ store: chatInstallStateStore("slack"), id: state }),
+      ).toStrictEqual(Option.some({ inviteToken: token, connectionId }));
+      expect(
+        yield* takeOneTime({ store: chatInstallStateStore("slack"), id: state }),
+      ).toStrictEqual(Option.none());
     }).pipe(Effect.provide(withSlack(slack)));
   });
 
@@ -139,9 +142,9 @@ describe("completeSlackInstall", () => {
 
         const { redirectUrl, nonce } = yield* installSlackFromInvite(token);
 
-        const handoff = yield* readSlackInstallHandoff(nonce);
-        const installation = yield* db.slackInstallation.findFirstOrThrow({
-          where: { organizationId: REINTERSECT_ORG_ID, slackTeamId: "T0ACME" },
+        const handoff = yield* readOneTime({ store: chatInstallHandoffStore("slack"), id: nonce });
+        const installation = yield* db.connectChatInstallation.findFirstOrThrow({
+          where: { organizationId: REINTERSECT_ORG_ID, externalWorkspaceId: "T0ACME" },
           include: { secret: true },
         });
         const envelope = installation.secret?.tokenEnvelope ?? "";
@@ -157,19 +160,24 @@ describe("completeSlackInstall", () => {
           ).toString(),
         );
         expect(handoff).toStrictEqual(
-          Option.some({ installationId: installation.id, inviteToken: token }),
+          Option.some({
+            installationId: installation.id,
+            inviteToken: token,
+            installerUserId: "U0INSTALLER",
+          }),
         );
         expect(installation).toMatchObject({
-          slackTeamName: "Acme",
-          slackTeamDomain: "acme",
-          slackTeamIconUrl: SLACK_TEAM_ICON_URL,
+          provider: "slack",
+          externalWorkspaceName: "Acme",
+          externalWorkspaceDomain: "acme",
+          externalWorkspaceIconUrl: SLACK_TEAM_ICON_URL,
           slackEnterpriseId: null,
           appId: "A0CONNECT",
           botId: "U0BOT",
           botUserId: "U0BOT",
           scopes: ["channels:read", "chat:write", "pins:write"],
           status: "pendingChannel",
-          installedBySlackUserId: "U0INSTALLER",
+          installedByExternalUserId: "U0INSTALLER",
         });
         expect(envelope).not.toBe("");
         expect(envelope).not.toContain(SLACK_BOT_TOKEN);
@@ -190,7 +198,7 @@ describe("completeSlackInstall", () => {
       yield* installSlackFromInvite(second.token);
 
       expect(
-        yield* db.slackInstallation.count({ where: { organizationId: REINTERSECT_ORG_ID } }),
+        yield* db.connectChatInstallation.count({ where: { organizationId: REINTERSECT_ORG_ID } }),
       ).toBe(1);
     }).pipe(Effect.provide(withSlack(makeSlackFake()))),
   );
@@ -204,11 +212,11 @@ describe("completeSlackInstall", () => {
 
       yield* installSlackFromInvite(token);
 
-      const { id: installationId } = yield* db.slackInstallation.findFirstOrThrow({
-        where: { organizationId: REINTERSECT_ORG_ID, slackTeamId: "T0ACME" },
+      const { id: installationId } = yield* db.connectChatInstallation.findFirstOrThrow({
+        where: { organizationId: REINTERSECT_ORG_ID, externalWorkspaceId: "T0ACME" },
       });
 
-      yield* revokeInstallation({ installationId, reason: "app_uninstalled" });
+      yield* revokeChatInstallation({ installationId, reason: "app_uninstalled" });
       yield* installSlackFromInvite(token).pipe(
         Effect.provide(
           makeSlackFake({
@@ -218,7 +226,7 @@ describe("completeSlackInstall", () => {
         ),
       );
 
-      const installation = yield* db.slackInstallation.findUniqueOrThrow({
+      const installation = yield* db.connectChatInstallation.findUniqueOrThrow({
         where: { id: installationId },
         include: { secret: true },
       });
@@ -227,7 +235,9 @@ describe("completeSlackInstall", () => {
         envelope: installation.secret?.tokenEnvelope ?? "",
       });
 
-      expect(yield* db.slackInstallation.count({ where: { slackTeamId: "T0ACME" } })).toBe(1);
+      expect(
+        yield* db.connectChatInstallation.count({ where: { externalWorkspaceId: "T0ACME" } }),
+      ).toBe(1);
       expect(installation).toMatchObject({ status: "pendingChannel", revokedAt: null });
       expect(Redacted.value(decrypted)).toBe(REINSTALLED_BOT_TOKEN);
     }).pipe(Effect.provide(withSlack(makeSlackFake()))),
@@ -245,7 +255,7 @@ describe("completeSlackInstall", () => {
 
       expect(redirectUrl).toBe(`${connectJoinUrl({ shareUrl, token })}?slack=failed`);
       expect(slack.calls.map(({ method }) => method)).toStrictEqual(["connectExchangeCode"]);
-      expect(yield* db.slackInstallation.count({})).toBe(0);
+      expect(yield* db.connectChatInstallation.count({})).toBe(0);
     }).pipe(Effect.provide(Layer.mergeAll(ServerLayer, SealingFailsLayer, slack.layer)));
   });
 
@@ -266,7 +276,7 @@ describe("completeSlackInstall", () => {
 
       expect(redirectUrl).toBe(`${connectJoinUrl({ shareUrl, token })}?slack=denied`);
       expect(slack.calls).toStrictEqual([]);
-      expect(yield* db.slackInstallation.count({})).toBe(0);
+      expect(yield* db.connectChatInstallation.count({})).toBe(0);
     }).pipe(Effect.provide(withSlack(slack)));
   });
 

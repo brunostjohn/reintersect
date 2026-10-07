@@ -13,13 +13,18 @@ const circle = (overrides: Partial<DraftCircle> = {}): DraftCircle => ({
   existingTeamId: null,
   origin: "user",
   visibility: "public",
+  widened: new Set(),
   channels: [],
   folds: [],
   people: 0,
+  privateSources: [],
+  unwidened: [],
   ...overrides,
 });
 
 const ONE_CHANNEL = STORY_CHANNELS.slice(0, 1);
+
+const PRIVATE_CHANNEL = STORY_CHANNELS.filter(({ isPrivate }) => isPrivate);
 
 describe("circleMenuActions", () => {
   it("offers the header actions for a hand-made circle with channels", () => {
@@ -50,11 +55,48 @@ describe("circleMenuActions", () => {
     ]);
   });
 
-  it("gives proposed circles no visibility control", () => {
+  it("gives proposed circles no visibility control while every channel is public", () => {
     expect(circleMenuActions(circle({ channels: ONE_CHANNEL, origin: "proposal" }), 3)).toEqual([
       "rename",
       "merge",
       "exclude",
     ]);
+  });
+
+  it("offers Make public for a proposed circle kept private by a private channel", () => {
+    const proposal = { channels: PRIVATE_CHANNEL, privateSources: PRIVATE_CHANNEL };
+
+    expect(
+      circleMenuActions(
+        circle({
+          ...proposal,
+          origin: "proposal",
+          visibility: "private",
+          unwidened: PRIVATE_CHANNEL,
+        }),
+        3,
+      ),
+    ).toEqual(["rename", "merge", "exclude", "makePublic"]);
+    expect(circleMenuActions(circle({ ...proposal, origin: "proposal" }), 3)).toEqual([
+      "rename",
+      "merge",
+      "exclude",
+      "makePrivate",
+    ]);
+  });
+
+  it("never offers General a visibility control", () => {
+    expect(
+      circleMenuActions(
+        circle({
+          channels: PRIVATE_CHANNEL,
+          isGeneral: true,
+          origin: "proposal",
+          privateSources: PRIVATE_CHANNEL,
+          unwidened: PRIVATE_CHANNEL,
+        }),
+        3,
+      ),
+    ).not.toContain("makePublic");
   });
 });

@@ -23,6 +23,9 @@ vi.mock("$lib/components/teams/bookmarks/CircleBookmarks.svelte", () => ({
 vi.mock("$lib/components/chatArchive/ChatArchiveHeaderEntry.svelte", () => ({
   default: () => undefined,
 }));
+vi.mock("$lib/components/connect/roster/ChatRosterSidebar.svelte", () => ({
+  default: () => undefined,
+}));
 vi.mock("$lib/components/ui/AvatarWrapper.svelte", () => ({ default: () => undefined }));
 vi.mock("$lib/prefetches/useOrgMembersPrefetchIntent.svelte", () => ({
   useOrgMembersPrefetchIntent: () => ({ attach: () => undefined }),

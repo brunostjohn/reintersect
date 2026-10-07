@@ -14,17 +14,19 @@
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { useRowSync, useZeroMutation, useZeroQuery } from "$lib/components/zero";
+  import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     commentId: string;
     postId: string;
+    teamId: string;
     originalContent: JSONContent;
     editKey: string;
     class?: string;
   }
 
-  const { commentId, postId, originalContent, editKey, class: className }: Props = $props();
+  const { commentId, postId, teamId, originalContent, editKey, class: className }: Props = $props();
 
   const polls = useZeroQuery(() => queries.polls.byDocument({ postId, commentId }));
   const originallyHadPolls = $derived(getPolls(originalContent).length > 0);
@@ -35,6 +37,7 @@
   // svelte-ignore state_referenced_locally -- this prop identifies the row to refresh at initialization
   rowSync?.refresh(commentId);
 
+  provideRosterMentions(() => teamId);
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content
   const tiptap = createTiptap({
     type: "comments",

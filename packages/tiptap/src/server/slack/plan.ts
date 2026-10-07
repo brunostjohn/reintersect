@@ -1,7 +1,7 @@
 import type { SlackPiece } from "./pieces.ts";
 import type { SlackBlock, SlackCard, SlackRichTextElement } from "./types.ts";
 import { Array, HashSet, Option, String } from "effect";
-import { elementsPlainText } from "./fallback.ts";
+import { elementsMrkdwn } from "./fallback.ts";
 import { textElement } from "./inline.ts";
 import { richSection, richTextBlock } from "./kit.ts";
 import {
@@ -82,7 +82,7 @@ export const flushPlan = (plan: SlackPlan): SlackPlan => {
     ...plan,
     blocks: [...plan.blocks, ...shown],
     run: [],
-    fallback: withFallback(plan, elementsPlainText(kept.elements)),
+    fallback: withFallback(plan, elementsMrkdwn(kept.elements)),
     chars: fits ? plan.chars + length : SLACK_MAX_TEXT_CHARS,
     truncated: !fits,
   };
@@ -165,7 +165,7 @@ export const placePiece = (plan: SlackPlan, piece: SlackPiece): SlackPlan =>
                 unsupported: [...plan.unsupported, ...unsupported],
               }),
               onSome: (table) => ({
-                ...emit({ plan, blocks: [table], fallback: elementsPlainText(elements) }),
+                ...emit({ plan, blocks: [table], fallback: elementsMrkdwn(elements) }),
                 tableUsed: true,
               }),
             },

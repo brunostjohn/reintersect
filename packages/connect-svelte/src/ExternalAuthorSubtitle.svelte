@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { ConnectPeerKind } from "@reintersect/effect/schema/connectView";
+  import { isConnectChatProvider } from "@reintersect/effect/schema/connect";
   import { cn } from "@reintersect/ui/utils";
+  import ChatPeerGlyph from "./ChatPeerGlyph.svelte";
   import { externalAuthorSubtitle } from "./externalAuthor";
   import {
     META_CHIP_ICON_CLASS,
@@ -9,7 +11,6 @@
     type MetaChipSize,
     QUALIFIER_CHIP_CLASS,
   } from "./metaChip";
-  import SlackGlyph from "./SlackGlyph.svelte";
 
   interface Props {
     workspaceName: string;
@@ -40,8 +41,8 @@
     className,
   )}
 >
-  {#if peerKind === "slack"}
-    <SlackGlyph class={META_CHIP_ICON_CLASS} />
+  {#if isConnectChatProvider(peerKind)}
+    <ChatPeerGlyph provider={peerKind} class={META_CHIP_ICON_CLASS} />
   {/if}
   <span class={META_CHIP_LABEL_CLASS}>{label}</span>
 </span>

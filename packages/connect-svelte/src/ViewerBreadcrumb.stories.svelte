@@ -21,7 +21,7 @@
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: /Acme/ })).toHaveAttribute("href", STORY_HREF);
     await expect(canvas.getByText(CONVERSATION.title)).toBeVisible();
-    await expect(canvas.queryByRole("link", { name: /Bring your team/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Bring your team/ })).toBeNull();
   }}
 >
   <ViewerStoryFrame>

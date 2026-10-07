@@ -59,7 +59,7 @@ export const pollCard = (context: SlackRenderContext, node: JSONContent) =>
           ],
           why: Option.none(),
           collapsed: summaryElements(asked, labels),
-          fallback: `Poll: ${asked}`,
+          fallback: escapeMrkdwn(`Poll: ${asked}`),
         };
       }),
     ),

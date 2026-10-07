@@ -13,9 +13,12 @@ import { createAllDbsLayer, fabiaContext, runMutator, runTransaction } from "#__
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import {
   CHAT_IMPORT_GROUPS_MAX,
+  type ConfirmSlackCirclesArgsSchema,
   chatImportClientMutators,
   provenInactive,
 } from "#mutations/chatImport";
+
+type ConfirmCirclesArgs = typeof ConfirmSlackCirclesArgsSchema.Type;
 
 const austinContext = {
   memberId: AUSTIN_MEMBER_ID,
@@ -159,6 +162,7 @@ const confirmArgs = ({ importId, proposedGroupId, channelIds }: SeededImport) =>
       name: "  Company  ",
       emoji: "👋",
       channelIds: [channelIds.general, channelIds.design] as const,
+      widenedChannelIds: [],
       target: { _tag: "existing" as const, teamId: ALL_HANDS_TEAM_ID },
     },
     {
@@ -166,6 +170,7 @@ const confirmArgs = ({ importId, proposedGroupId, channelIds }: SeededImport) =>
       name: "Launch",
       emoji: "🚀",
       channelIds: [channelIds.launch] as const,
+      widenedChannelIds: [],
       target: { _tag: "create" as const, slug: "launch", visibility: "public" as const },
     },
   ],
@@ -322,6 +327,7 @@ describe("[zero.client] chatImport.confirmCircles partners", () => {
                 name: "Random",
                 emoji: "🎲",
                 channelIds: [channelIds.random] as const,
+                widenedChannelIds: [],
                 target: { _tag: "create" as const, slug: "random", visibility: "public" as const },
               },
             ],
@@ -985,6 +991,7 @@ describe("[zero.client] chatImport.confirmCircles", () => {
               name: `Circle ${position}`,
               emoji: "🧭",
               channelIds,
+              widenedChannelIds: [],
               target:
                 position === 0
                   ? { _tag: "existing" as const, teamId: ALL_HANDS_TEAM_ID }
@@ -1016,6 +1023,445 @@ describe("[zero.client] chatImport.confirmCircles", () => {
           circlesStatus: "queued",
           circlesConfirmedByMemberId: AUSTIN_MEMBER_ID,
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const markPrivate = Effect.fn("test.markPrivate")(function* (ids: ReadonlyArray<string>) {
+  const db = yield* PrismaService;
+
+  yield* db.chatImportChannel.updateMany({
+    where: { id: { in: [...ids] } },
+    data: { isPrivate: true },
+  });
+});
+
+const storedGroup = Effect.fn("test.storedGroup")(function* (groupId: string) {
+  const db = yield* PrismaService;
+
+  const { createVisibility, widenedChannelIds } = yield* db.chatImportGroup.findUniqueOrThrow({
+    where: { id: groupId },
+  });
+
+  return { createVisibility, widenedChannelIds };
+});
+
+const seedPrivateThread = Effect.fn("test.seedPrivateThread")(function* (seeded: SeededImport) {
+  const db = yield* PrismaService;
+
+  const thread = yield* db.chatImportChannel.create({
+    data: {
+      importId: seeded.importId,
+      sourceChannelId: "T1",
+      name: "offsite-planning",
+      kind: "privateThread",
+      isPrivate: true,
+      sourceParentId: "C3",
+      memberSourceIds: ["U1", "U2"],
+      decision: "skip",
+      skipReason: "private",
+    },
+  });
+
+  return thread.id;
+});
+
+describe("[zero.client] chatImport.confirmCircles privacy", () => {
+  it.effect(
+    "creates a group with a private channel as private when the widen confirm is missing",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [, launch] = args.groups;
+
+        yield* markPrivate([seeded.channelIds.launch]);
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args,
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* storedGroup(launch?.groupId ?? "")).toStrictEqual({
+          createVisibility: "private",
+          widenedChannelIds: [],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps a group with a private channel public when the admin widens every private channel",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [, launch] = args.groups;
+
+        yield* markPrivate([seeded.channelIds.launch]);
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.groupId === launch?.groupId
+                ? { ...group, widenedChannelIds: [seeded.channelIds.launch] }
+                : group,
+            ),
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* storedGroup(launch?.groupId ?? "")).toStrictEqual({
+          createVisibility: "public",
+          widenedChannelIds: [seeded.channelIds.launch],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps a mixed group private when only some of its private channels are widened",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [, launch] = args.groups;
+        const { launch: launchId, random } = seeded.channelIds;
+
+        yield* markPrivate([launchId, random]);
+
+        yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.groupId === launch?.groupId
+                ? {
+                    ...group,
+                    channelIds: [launchId, random] as const,
+                    widenedChannelIds: [launchId],
+                  }
+                : group,
+            ),
+            skippedChannelIds: [seeded.channelIds.alerts],
+          },
+          ctx: austinContext,
+        });
+
+        expect(yield* storedGroup(launch?.groupId ?? "")).toStrictEqual({
+          createVisibility: "private",
+          widenedChannelIds: [],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "counts a private channel folded into a public group as a private source",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedFoldImport;
+        const args = foldArgs(seeded);
+        const [, launch] = args.groups;
+
+        yield* markPrivate([seeded.incidentChannelId]);
+
+        yield* runMutator(chatImportClientMutators.confirmCircles, { args, ctx: austinContext });
+
+        expect(yield* storedGroup(launch?.groupId ?? "")).toStrictEqual({
+          createVisibility: "private",
+          widenedChannelIds: [],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects widening a channel that is not one of the group's private channels",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [, launch] = args.groups;
+
+        yield* markPrivate([seeded.channelIds.random]);
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.groupId === launch?.groupId
+                ? { ...group, widenedChannelIds: [seeded.channelIds.random] }
+                : group,
+            ),
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              message: "Only this Circle's private channels can be widened.",
+              argumentName: "groups",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects a private channel in an existing public circle unless the admin widens it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [company] = args.groups;
+
+        yield* db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { visibility: "public" } });
+        yield* markPrivate([seeded.channelIds.design]);
+
+        const unconfirmed = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args,
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(unconfirmed).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "A private channel can't join a public Circle unless you confirm it.",
+            }),
+          ),
+        );
+
+        const confirmed = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.groupId === company?.groupId
+                ? { ...group, widenedChannelIds: [seeded.channelIds.design] }
+                : group,
+            ),
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(confirmed).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* storedGroup(company?.groupId ?? "")).toStrictEqual({
+          createVisibility: null,
+          widenedChannelIds: [seeded.channelIds.design],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets a private channel join an existing private circle without a widen",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+
+        yield* markPrivate([seeded.channelIds.design]);
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: confirmArgs(seeded),
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a crafted confirm that puts an unwidened private channel in the General group",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [company] = args.groups;
+
+        yield* db.chatImportGroup.update({
+          where: { id: seeded.proposedGroupId },
+          data: { isGeneral: true },
+        });
+        yield* markPrivate([seeded.channelIds.design]);
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.groupId === company?.groupId
+                ? {
+                    ...group,
+                    target: {
+                      _tag: "create" as const,
+                      slug: "company",
+                      visibility: "private" as const,
+                    },
+                  }
+                : group,
+            ),
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              message: "The General Circle stays public and only takes channels everyone may read.",
+              argumentName: "groups",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves a private thread out by default with its private reason",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const threadId = yield* seedPrivateThread(seeded);
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: { ...args, skippedChannelIds: [...args.skippedChannelIds, threadId] },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.chatImportChannel.findUniqueOrThrow({
+            where: { id: threadId },
+            select: { groupId: true, decision: true, skipReason: true },
+          }),
+        ).toStrictEqual({ groupId: null, decision: "skip", skipReason: "private" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "brings an opted-in private thread over as its own private circle",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const threadId = yield* seedPrivateThread(seeded);
+        const threadGroupId = createId();
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: [
+              ...args.groups,
+              {
+                groupId: threadGroupId,
+                name: "Offsite planning",
+                emoji: "🔒",
+                channelIds: [threadId] as const,
+                widenedChannelIds: [],
+                target: {
+                  _tag: "create" as const,
+                  slug: "offsite-planning",
+                  visibility: "public" as const,
+                },
+              },
+            ],
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* storedGroup(threadGroupId)).toStrictEqual({
+          createVisibility: "private",
+          widenedChannelIds: [],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "never merges, folds, widens or targets an existing circle with a private thread",
+    Effect.fn(
+      function* () {
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [company, launch] = args.groups;
+        const threadId = yield* seedPrivateThread(seeded);
+        const threadGroup = {
+          groupId: createId(),
+          name: "Offsite planning",
+          emoji: "🔒",
+          channelIds: [threadId] as const,
+          widenedChannelIds: [],
+          target: {
+            _tag: "create" as const,
+            slug: "offsite-planning",
+            visibility: "private" as const,
+          },
+        };
+        const attempt = (overrides: Partial<ConfirmCirclesArgs>) =>
+          runMutator(chatImportClientMutators.confirmCircles, {
+            args: { ...args, ...overrides },
+            ctx: austinContext,
+          }).pipe(Effect.exit);
+        const ownCircleOnly = Exit.fail(
+          new InvalidArgumentException({
+            message: "A private thread gets a private Circle of its own.",
+            argumentName: "groups",
+          }),
+        );
+
+        expect(
+          yield* attempt({
+            groups: args.groups.map((group) =>
+              group.groupId === launch?.groupId
+                ? { ...group, channelIds: [seeded.channelIds.launch, threadId] as const }
+                : group,
+            ),
+          }),
+        ).toStrictEqual(ownCircleOnly);
+        expect(
+          yield* attempt({
+            groups: args.groups.map((group) =>
+              group.groupId === company?.groupId
+                ? { ...group, channelIds: [threadId] as const }
+                : group,
+            ),
+            skippedChannelIds: [
+              seeded.channelIds.general,
+              seeded.channelIds.design,
+              ...args.skippedChannelIds,
+            ],
+          }),
+        ).toStrictEqual(ownCircleOnly);
+        expect(
+          yield* attempt({
+            groups: [...args.groups, { ...threadGroup, widenedChannelIds: [threadId] }],
+          }),
+        ).toStrictEqual(ownCircleOnly);
+        expect(
+          yield* attempt({ folds: [{ channelId: threadId, groupId: launch?.groupId ?? "" }] }),
+        ).toStrictEqual(invalidFolds("A private thread can't fold into a conversation."));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -1,5 +1,6 @@
 export type {
   InviteSentencePart,
+  JoinChatOutcome,
   JoinCircle,
   JoinClosedReason,
   JoinEndpoint,
@@ -12,7 +13,6 @@ export type {
   JoinInviteQueryOptions,
   JoinInviter,
   JoinPath,
-  JoinSlackOutcome,
   JoinUnavailableReason,
 } from "./types";
 export * from "./inviterAvatar";

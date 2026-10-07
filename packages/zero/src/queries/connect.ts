@@ -1,7 +1,11 @@
+import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import { hasAccess, hasAccessToTeam, isConnectedTeam, peerForTeam } from "#helpers/index";
+import { ilikeContains, SearchTermSchema } from "#helpers/search";
+
+export const CONNECT_ROSTER_LIMIT_MAX = 1000;
 
 export const connectQueries = {
   forCircle: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
@@ -39,5 +43,42 @@ export const connectQueries = {
           )
           .one(),
       ),
+  ),
+  roster: defineQuery(
+    Schema.Struct({
+      teamId: Schema.String,
+      peerId: Schema.String,
+      search: Schema.optional(SearchTermSchema),
+      limit: Schema.Int.pipe(Schema.between(1, CONNECT_ROSTER_LIMIT_MAX)),
+    }),
+    ({ args: { teamId, peerId, search, limit }, ctx }) => {
+      const members = builder.connectChannelMember
+        .where("peerId", "=", peerId)
+        .where("state", "=", "present")
+        .where("isBot", "=", false)
+        .where("forgottenAt", "IS", null)
+        .whereExists("peer", (peer) =>
+          peer
+            .where(({ or, cmp }) =>
+              or(
+                cmp("status", "IN", CONNECT_RECEIVING_PEER_STATUSES),
+                cmp("rosterFrozenAt", "IS NOT", null),
+              ),
+            )
+            .whereExists("connection", (connection) =>
+              connection.whereExists("peers", (own) =>
+                peerForTeam(teamId)(own)
+                  .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+                  .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+              ),
+            ),
+        );
+      const matching =
+        search === undefined
+          ? members
+          : members.where("displayName", "ILIKE", ilikeContains(search));
+
+      return matching.orderBy("displayName", "asc").limit(limit);
+    },
   ),
 };

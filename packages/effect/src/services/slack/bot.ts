@@ -12,12 +12,13 @@ import type {
   SlackUpdateMessageOptions,
   SlackUserInfoOptions,
 } from "./types";
-import { Config, Effect, Option, Redacted } from "effect";
+import { Array, Config, Effect, Either, Encoding, Option, pipe, Redacted, Schema } from "effect";
 import {
   SlackApiError,
   SlackHttpStatusCause,
   type SlackOperation,
   SlackPlatformCause,
+  type SlackRateLimitedError,
   SlackRequestCause,
 } from "#errors/slack";
 import { call, pages, read } from "./calls";
@@ -58,6 +59,50 @@ export const SLACK_CONNECT_BOT_SCOPES = [
   "team:read",
   "commands",
 ] as const;
+
+export const SLACK_CONNECT_OPENID_SCOPES = ["openid", "profile"] as const;
+
+const OpenIdTokenResponse = Schema.Struct({
+  access_token: Schema.Redacted(Schema.String),
+  id_token: Schema.Redacted(Schema.String),
+});
+
+const OpenIdUserInfoResponse = Schema.Struct({
+  "https://slack.com/user_id": Schema.String,
+  "https://slack.com/team_id": Schema.String,
+  name: Schema.optional(Schema.NullOr(Schema.String)),
+  picture: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const OpenIdTokenClaims = Schema.parseJson(
+  Schema.Struct({ nonce: Schema.optional(Schema.String) }),
+);
+
+const idTokenNonce = (idToken: string) =>
+  pipe(
+    Array.get(idToken.split("."), 1),
+    Option.flatMap((claims) => Either.getRight(Encoding.decodeBase64UrlString(claims))),
+    Option.flatMap(Schema.decodeUnknownOption(OpenIdTokenClaims)),
+    Option.flatMap(({ nonce }) => Option.fromNullable(nonce)),
+  );
+
+const present = (value: string | null | undefined) =>
+  Option.filter(Option.fromNullable(value), (text) => text.length > 0);
+
+export interface SlackOpenIdAuthorizeUrlOptions extends SlackAuthorizeUrlOptions {
+  readonly nonce: string;
+}
+
+const logUnrevokedOpenIdToken = (cause: string) =>
+  Effect.logWarning("The Slack Connect sign-in token could not be revoked").pipe(
+    Effect.annotateLogs({ cause }),
+  );
+
+const unrevokedOpenIdToken = {
+  SlackApiError: ({ cause }: SlackApiError) => logUnrevokedOpenIdToken(cause._tag),
+  SlackTokenInvalidError: () => Effect.void,
+  SlackRateLimitedError: ({ _tag }: SlackRateLimitedError) => logUnrevokedOpenIdToken(_tag),
+};
 
 const notConfigured = (operation: SlackOperation) =>
   new SlackApiError({
@@ -146,13 +191,69 @@ export const makeSlackBot = ({ client, baseUrl }: SlackBotOptions) =>
               }) satisfies SlackBotGrant,
           ),
         ),
+      connectOpenIdAuthorizeUrl: ({ state, nonce, redirectUri }: SlackOpenIdAuthorizeUrlOptions) =>
+        Effect.orElseFail(clientId, () => notConfigured("connectAuthorize")).pipe(
+          Effect.map((id) => {
+            const url = new URL(`${baseUrl}/openid/connect/authorize`);
+
+            url.searchParams.set("response_type", "code");
+            url.searchParams.set("client_id", id);
+            url.searchParams.set("scope", SLACK_CONNECT_OPENID_SCOPES.join(" "));
+            url.searchParams.set("redirect_uri", redirectUri);
+            url.searchParams.set("state", state);
+            url.searchParams.set("nonce", nonce);
+
+            return url.toString();
+          }),
+        ),
+      connectOpenIdExchange: ({ code, redirectUri }: SlackExchangeCodeOptions) =>
+        Effect.orElseFail(credentials, () => notConfigured("connectOauthAccess")).pipe(
+          Effect.flatMap((configured) =>
+            Effect.acquireUseRelease(
+              call({
+                operation: "connectOauthAccess",
+                schema: OpenIdTokenResponse,
+                run: () =>
+                  client.openid.connect.token({
+                    client_id: configured.clientId,
+                    client_secret: Redacted.value(configured.clientSecret),
+                    code,
+                    redirect_uri: redirectUri,
+                    grant_type: "authorization_code",
+                  }),
+              }),
+              (grant) =>
+                call({
+                  operation: "connectOpenIdUserInfo",
+                  schema: OpenIdUserInfoResponse,
+                  run: () =>
+                    client.apiCall("openid.connect.userInfo", {
+                      token: Redacted.value(grant.access_token),
+                    }),
+                }).pipe(
+                  Effect.map((claims) => ({
+                    userId: claims["https://slack.com/user_id"],
+                    teamId: claims["https://slack.com/team_id"],
+                    name: present(claims.name),
+                    picture: present(claims.picture),
+                    nonce: idTokenNonce(Redacted.value(grant.id_token)),
+                  })),
+                ),
+              (grant) =>
+                call({
+                  operation: "authRevoke",
+                  schema: Schema.Struct({}),
+                  run: () => client.auth.revoke({ token: Redacted.value(grant.access_token) }),
+                }).pipe(Effect.asVoid, Effect.catchTags(unrevokedOpenIdToken)),
+            ),
+          ),
+        ),
       postBotMessage: ({
         token,
         channelId,
         text,
         blocks,
         threadTs,
-        replyBroadcast,
         username,
         iconUrl,
         unfurl = false,
@@ -167,7 +268,6 @@ export const makeSlackBot = ({ client, baseUrl }: SlackBotOptions) =>
               text,
               blocks,
               thread_ts: threadTs,
-              reply_broadcast: replyBroadcast,
               username,
               icon_url: iconUrl,
               unfurl_links: unfurl,

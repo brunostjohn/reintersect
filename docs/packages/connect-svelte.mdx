@@ -39,19 +39,20 @@ There is no root barrel. Every entry point is a leaf, so a page evaluates only w
 
 | Export | Source | Contents |
 | --- | --- | --- |
-| `./components/<Name>` | `src/leaves/<Name>.ts` | One component as its default export: `ViewerShell`, `ViewerIndex`, `ViewerConversation`, `ViewerInvalid`, `ViewerError`, `ViewerStoryFrame`, `AppChip`, `ExternalAuthorSubtitle`, `ExternalPersonAvatar`, `SlackGlyph`, `MobileCircleDescription`, `CircleHeaderIdentity`, `ConnectPeerLogo`, `JoinPage`, `JoinActions`, `JoinInvalid` |
-| `./queries` | `src/viewerQueries.ts` | `viewerCircleQuery`, `viewerConversationsQuery`, `viewerConversationQuery`, `viewerRepliesQuery`, `viewerCallRecapQuery`, `viewerIndexPaging`, `viewerReplyPaging` |
+| `./components/<Name>` | `src/leaves/<Name>.ts` | One component as its default export: `ViewerShell`, `ViewerIndex`, `ViewerConversation`, `ViewerInvalid`, `ViewerError`, `ViewerGate`, `ViewerAccount`, `ViewerStoryFrame`, `AppChip`, `ExternalAuthorSubtitle`, `ExternalPersonAvatar`, `SlackGlyph`, `DiscordGlyph`, `ChatPeerGlyph` (the monochrome `SlackGlyph` or `DiscordGlyph` for a provider), `MobileCircleDescription`, `CircleHeaderIdentity`, `ConnectPeerLogo`, `JoinPage`, `JoinActions`, `JoinInvalid` |
+| `./queries` | `src/viewerQueries.ts` | `viewerCircleQuery`, `viewerConversationsQuery`, `viewerConversationQuery`, `viewerRepliesQuery`, `viewerCallRecapQuery`, `viewerGateQuery`, `viewerIndexPaging`, `viewerReplyPaging` |
 | `./opened` | `src/viewerOpened.ts` | `recordViewerOpen` and `RecordViewerOpenOptions` (see [Page views](#page-views)) |
-| `./failure` | `src/viewerFailure.ts` | `ViewerRequestError`, `ViewerTimeoutError` and `viewerQueryFailure` |
+| `./failure` | `src/viewerFailure.ts` | `ViewerRequestError` (with the not-member `displayName`), `ViewerTimeoutError`, `viewerQueryFailure` and `viewerSignedInAs` |
+| `./start` | `src/viewerStart.ts` | `CONNECT_START_INVITE_PARAM` (`connectInvite`), `CONNECT_START_FAILURE_PARAM` (`failure`), `ViewerStartFailureSchema` (`ended`, `rate_limited`, `failed`), `viewerStartFailureParam` and `connectStartPath` (the dashboard start page's `/connect/<id>/<key>/start`), shared by the share app's start action and the dashboard's start page |
 | `./content` | `src/viewerContentStore.svelte.ts` | `provideViewerContent`, `useViewerContent`, `queryResources`, `ViewerContentStore` |
 | `./history` | `src/viewerHistory.ts` | `readViewerAnchor`, `writeViewerAnchor` |
-| `./identity` | `src/viewerIdentity.ts` | `isArchived`, `hasSlackPeer`, `viewerConnection`, `viewerIndexTitle` |
+| `./identity` | `src/viewerIdentity.ts` | `isArchived`, `viewerChatProvider` (the circle's chat peer provider through `chatPeerProvider`, or `null`), `viewerConnection`, `viewerIndexTitle` |
 | `./types` | `src/types.ts` | The `View*` wire types, `ViewerLink`, `ViewerEndpoint`, page params, `ViewerQueryFailure`, `ViewerResourceSource` |
 | `./fixtures` | `src/viewerStoryFixtures.ts` | Story and test fixtures (circles, conversations, replies, events), `storyReaction` (a reaction with its first names) and `storyNavigate` |
-| `./connectIdentity` | `src/connectIdentity.ts` | `connectIdentity`, `withoutReadOnlyCopies`, `ConnectPeerIdentity`, `ConnectPeerState`, `OwnConnectPeer` |
+| `./connectIdentity` | `src/connectIdentity.ts` | `connectIdentity`, `withoutReadOnlyCopies`, `chatPeerProvider` (the live chat peer's provider from `liveChatPeerProvider`, else the newest ended one), `ConnectPeerIdentity`, `ConnectPeerState`, `OwnConnectPeer` |
 | `./metaChip` | `src/metaChip.ts` | `META_CHIP_CLASS`, `QUALIFIER_CHIP_CLASS`, `META_CHIP_SIZE_CLASS` (`inline`, `row`), `MetaChipSize`, `META_CHIP_ICON_CLASS`, `META_CHIP_LABEL_CLASS` |
-| `./externalAuthor` | `src/externalAuthor.ts` | `externalAuthorSubtitle` (`{workspace} · Slack`, or the workspace alone for a Reintersect peer) |
-| `./join` | `src/join/index.ts` | The join module: `joinInviteQuery`, `JoinInviteState`, `beginJoinSlackInstall`, `JoinRequestError`, `joinRequestFailure`; `joinInvalidCopy`, `JOIN_SLACK_TIMED_OUT_COPY`, `JOIN_SLACK_OUTCOME_COPY`, `parseSlackOutcome`, `joinFailureCopy`, `joinRequestFailureLine`; `joinHeadline`, `joinCircleLabel`, `inviteSentenceParts`, `splitLeadWord` and the slot characters; `resolveInviterAvatar`; `JOIN_FROM_PARAM`, `JOIN_FROM_LANDING`, `arrivedFromJoinLanding`, `withoutJoinLandingArrival`; the `Join*` types |
+| `./externalAuthor` | `src/externalAuthor.ts` | `externalAuthorSubtitle` (`{workspace} · Slack`, `{workspace} · Discord`, or the workspace alone for a Reintersect peer) |
+| `./join` | `src/join/index.ts` | The join module: `joinInviteQuery`, `JoinInviteState`, `beginJoinChatInstall`, `JoinRequestError`, `joinRequestFailure`; `joinInvalidCopy`, `JOIN_SLACK_TIMED_OUT_COPY`, `JOIN_DISCORD_TIMED_OUT_COPY`, `JOIN_SLACK_OUTCOME_COPY`, `JOIN_DISCORD_OUTCOME_COPY`, `JoinChatOutcomeSchema`, `parseChatOutcome`, `joinChatProviders`, `joinIntro`, `joinFailureCopy`, `joinRequestFailureLine`, `joinBeginFailureLine`; `joinHeadline`, `joinCircleLabel`, `inviteSentenceParts`, `splitLeadWord` and the slot characters; `resolveInviterAvatar`; `JOIN_FROM_PARAM`, `JOIN_FROM_LANDING`, `arrivedFromJoinLanding`, `withoutJoinLandingArrival`; the `Join*` types |
 
 Inside the package, files reach other workspace packages only through leaves:
 `@reintersect/ui/components/*` (including `PostPreviewSkeleton`), `@reintersect/facehash`,
@@ -73,17 +74,18 @@ reaches Zero, the database, the editor or the `@reintersect/ui`, `@reintersect/t
 
 ## Data layer
 
-Each factory takes the backend origin and a `fetch` and returns TanStack options, so the same
+Each factory takes the viewer's API base (`apiUrl`) and a `fetch` and returns TanStack options, so the same
 options serve a SvelteKit universal load (`queryClient.prefetchQuery` or `prefetchInfiniteQuery`
 with the load's `fetch`, so the response replays on hydration) and a component (`createQuery` or
 `createInfiniteQuery` with the global `fetch`):
 
 ```ts
-viewerCircleQuery({ backendUrl, fetch, connectionId, key });
-viewerConversationsQuery({ backendUrl, fetch, connectionId, key, around }); // around: string | null
-viewerConversationQuery({ backendUrl, fetch, connectionId, key, postId });
-viewerRepliesQuery({ backendUrl, fetch, connectionId, key, postId, around });
-viewerCallRecapQuery({ backendUrl, fetch, connectionId, key, postId, callId });
+viewerCircleQuery({ apiUrl, fetch, connectionId, key });
+viewerConversationsQuery({ apiUrl, fetch, connectionId, key, around }); // around: string | null
+viewerConversationQuery({ apiUrl, fetch, connectionId, key, postId });
+viewerRepliesQuery({ apiUrl, fetch, connectionId, key, postId, around });
+viewerCallRecapQuery({ apiUrl, fetch, connectionId, key, postId, callId });
+viewerGateQuery({ apiUrl, fetch, connectionId, key }); // gate?purpose=page
 ```
 
 - The single-query factories (and `joinInviteQuery`) return plain option objects checked with
@@ -92,10 +94,12 @@ viewerCallRecapQuery({ backendUrl, fetch, connectionId, key, postId, callId });
   `queryOptions` resolves to `any` and `createQuery` would infer `unknown` data. Their query keys
   carry no data tag, so `queryClient.getQueryData` needs the data type as a type argument.
 - Requests go through Effect `HttpClient` (`FetchHttpClient.layer` with `FetchHttpClient.Fetch`
-  set to the given `fetch`) in `viewerRequest.ts`. The URL is
-  `<backendUrl>/connect/view/<connectionId>/<key>/<path>` with every segment encoded, joined by
-  `resolveBackendUrl`. The client records no span and sends no trace headers, because the URL
-  carries the bearer key.
+  set to the given `fetch`) in `viewerRequest.ts`. The URL is `<apiUrl>/<path>` with every segment
+  encoded (`viewerUrl`), joined by `resolveBackendUrl`. In the share app `apiUrl` is its
+  same-origin proxy, `<page origin>/connect/<connectionId>/<key>/api`, which adds the viewer
+  session from its cookie and forwards to the backend's `/connect/view/<connectionId>/<key>/...`;
+  the package never sees the token. The client records no span and sends no trace headers, because
+  the URL carries the bearer key.
 - Responses carry URLs on the backend's own routes (the keyed asset and avatar routes, toolkit
   logos) as backend-relative paths, and third-party URLs (the signed banner, Apollo CDN emoji and
   workspace logos, Slack avatars, reference links) as absolute ones. `resolveBackendUrl(backendUrl,
@@ -110,16 +114,19 @@ viewerCallRecapQuery({ backendUrl, fetch, connectionId, key, postId, callId });
   the wire shape (`Schema.Schema.Encoded`) the components read. A body that does not match the
   schema is a defect.
 - Any other status fails with `ViewerRequestError { status, reason }`, where `reason` is the
-  tagged error body's `_tag` or `null`. `viewerQueryFailure` maps a 404 `ConnectLinkInvalidError`
-  to `invalid`, a 404 `NotFoundError` to `missing` and everything else (other statuses, network
+  tagged error body's `_tag` or `null` (and the 403 body's `displayName`). `viewerQueryFailure`
+  maps a 404 `ConnectLinkInvalidError` to `invalid`, a 401 `ConnectViewSignInRequiredError` to
+  `signIn`, a 403 `ConnectViewNotOnRosterError` to `notMember` (`viewerSignedInAs` reads the name), a
+  404 `NotFoundError` to `missing` and everything else (other statuses, network
   errors, timeouts, defects) to `failed`. Queries retry `failed` twice, except a timeout.
 - `runViewerRequest` gives each query function 8 seconds (the recap chrome's budget), including the
   head-window fallback below, then fails with `ViewerTimeoutError { timeoutMs }`, so a backend that
   hangs cannot hold a server render until the platform kills it.
 - Query keys are unchanged from the dashboard era: `["connect-view", connectionId, key, "circle"]`,
   `[..., "conversations"]` (no `around`, so a restored index reuses cached pages),
-  `[..., "conversation", postId]`, `[..., "conversation", postId, "replies", around]` and, for a
-  call's summary page, `[..., "conversation", postId, "call", callId]`.
+  `[..., "conversation", postId]`, `[..., "conversation", postId, "replies", around]`, for a
+  call's summary page `[..., "conversation", postId, "call", callId]`, and for the sign-in gate
+  `[..., "gate"]`.
 - The index asks for 25 conversations a page, newest activity first: `viewerIndexPaging` follows
   `olderCursor` for the next page and `newerCursor` for the previous one. Replies come 50 rows a
   page in `sortPath` order: `viewerReplyPaging` follows `nextCursor` and `previousCursor`. A 404
@@ -133,7 +140,7 @@ viewerCallRecapQuery({ backendUrl, fetch, connectionId, key, postId, callId });
 ### Page views
 
 The read endpoints never record a view, because server renders, Open Graph images, link unfurlers
-and bots all read them. The page records one instead: `recordViewerOpen({ backendUrl, fetch, link,
+and bots all read them. The page records one instead: `recordViewerOpen({ apiUrl, fetch, link,
 kind, postId, callId })` sends `POST /connect/view/<connectionId>/<key>/opened` with
 `{ kind: "circle" }`, `{ kind: "conversation", postId }` or `{ kind: "call", postId, callId }`
 (`ViewOpened`, the encoded `ConnectViewOpenedSchema`), and
@@ -150,7 +157,11 @@ the next page's load and its reads.
 
 The viewer mirrors the real circle and conversation pages, because it is the first Reintersect
 screen most of its readers see. `ViewerShell` lays out both surfaces and calls
-`provideViewerContent`. Every page opens with a masthead (`data-testid="connect-viewer-masthead"`):
+`provideViewerContent`. The host renders the signed-in line, `ViewerAccount` (provider glyph,
+"Signed in as", the name and Sign out), in its frame header's `headerEnd` snippet on the wordmark
+row. The share app's viewer layout shows it only when the page load reports `viewerContent`, so a
+gate or a rotated link never carries it. Below a 14rem container width it drops the "Signed in as"
+words and keeps the full sentence in its `sr-only` text and `title`. Every page opens with a masthead (`data-testid="connect-viewer-masthead"`):
 one status strip and then the page header, siblings in the same full-width column 16px apart, so
 the strip's edges always match the cover on the circle page and the breadcrumb on a conversation.
 While the connection is live the strip is `ViewerConversionBanner`, and once the connection is
@@ -172,8 +183,10 @@ the landing page: the headline is the landing hero line, "Get back to building."
 and one 13px muted sentence carries the story,
 `Like {workspace}, your team can turn conversations into decisions {nounPlural} act on.` The reader
 has no agent noun preference, so the default plural is passed in. "Free for 30 days" (12px muted)
-sits beside the violet "Bring your team" link to `startHref` (the dashboard's conversion start
-page). The link is the house banner button (`size="sm"`, 36px, with a 4px overlay that makes a
+sits beside the violet "Bring your team" button, the submit of a `POST` form built from `start`
+(`ViewerStartForm { action, enhance }`: the host's form action, which mints the invite and
+redirects to the dashboard's conversion start page, and the action that enhances the form, so a
+`GET` never mints an invite). The button is the house banner button (`size="sm"`, 36px, with a 4px overlay that makes a
 44px tap target), its accessible name is "Bring your team to Reintersect" and the free line is its
 `aria-describedby`. The strip is its own container (`@container`), so the layout follows its
 width, not the viewport: below a 36rem container the headline and the sentence stack, and the
@@ -183,7 +196,7 @@ two lines); from 36rem the free line and the link move to the right of the text,
 (about 64px on desktop when the sentence fits one line, as it does for short workspace names).
 The strip is in flow, not sticky, and not dismissible: it scrolls away with the page instead of
 covering the reading column, and it renders identically on the server and the client. On a
-conversation the "Reply in Slack" line lives in `ViewerComposerSlot` where the composer would be.
+conversation the "Reply in Slack" or "Reply in Discord" line lives in `ViewerComposerSlot` where the composer would be.
 
 `ViewerIndex` is a virtual list of `ViewerPostCard`s, the feed card with the author row, title, a
 preview clipped at 150 px (or the decision), the top participants, the reply count and
@@ -196,8 +209,8 @@ so the title is the card's one tab stop, and the card's focus ring follows the t
 preview's static HTML is memoised under the conversation id and its `editedAt ?? createdAt` (the
 summary carries `editedAt`), so an edited post never shows a stale preview. `ViewerConversation` renders the post
 (`ViewerPostAuthor`, the title, `ViewerDecision`, the body through `ViewerContent`,
-`ViewerSlackLines`, `ViewerReactions`) and then the activity section: the reply list, followed by
-`ViewerComposerSlot` where the composer would be, which tells a Slack reader to reply in Slack and
+`ViewerChatLines`, `ViewerReactions`) and then the activity section: the reply list, followed by
+`ViewerComposerSlot` where the composer would be, which tells a chat reader to reply in Slack or Discord and
 anyone else that their workspace's replies show up there. The slot appears once the reply list has
 reached its last row (or the conversation has no replies) and never on an archived circle.
 `ViewerAvatar` draws people round (`FacehashAvatar`, or `ExternalPersonAvatar` for an external
@@ -355,10 +368,12 @@ player registry:
 click highlights the anchored text and opens `ViewerTextReactionPopover` over it, the dashboard's
 text reaction card read-only: one row per emoji with its `ViewerReactionChip` and who reacted
 ("Mara Quinn, Aaron Boodman · Rocicorp and 3 more", `reactionNamesSummary`). A click outside or
-Escape closes it; a click on another marker moves it. `ViewerSlackLines` shows the Slack origin
-line from `resources.slack` ("From #launch in Slack", `connect_viewer_slack_origin`; the item came
-from the live connected channel, so it never borrows the archive's "Imported from" line); reactions from Slack arrive as ordinary reactions with their
-reactors' names. `ViewerReactionChip` draws `custom:<id>` reactions with the custom emoji adapter.
+Escape closes it; a click on another marker moves it. `ViewerChatLines` shows the chat origin
+line from `viewerChatContext`, which reads `resources.chat` and falls back to the older
+`resources.slack` for one deploy window (see the removal condition in the Connect architecture doc) ("From #launch in Slack" or
+"From #launch in Discord", `connect_viewer_slack_origin` and `connect_viewer_discord_origin`; the
+item came from the live connected channel, so it never borrows the archive's "Imported from" line);
+reactions from Slack and Discord arrive as ordinary reactions with their reactors' names. `ViewerReactionChip` draws `custom:<id>` reactions with the custom emoji adapter.
 `ViewerDecision` renders the
 decision's `document` from `resources.decisions` with the `decisions` preset and its owners,
 falling back to the summary text.
@@ -405,6 +420,35 @@ fixtures the stories (`Connect/Viewer/Calls`, `ViewerCallsBlock.stories.svelte`)
 `viewerCalls.test.ts` and the conversation's server and hydration tests share; the server test
 renders every shared call under its anchor.
 
+### Sign-in gate
+
+The read-only link needs a viewer session (see
+[Connect: Signing in](/architecture/connect#signing-in)), so a page whose reads fail with `signIn`
+or `notMember` renders `ViewerGate` instead of the viewer. It takes the `gate` (from
+`viewerGateQuery`, `undefined` while it loads, with `loadFailed` and `onRetry` for a failed read),
+the `outcome` (`ViewerGateOutcome`: `signIn`, `notMember { displayName }`, `pending` or `failed`),
+`signInHref` and `appHref`, and draws one centred column: the host workspace's logo
+(`ConnectPeerLogo`), a title and body from `viewerGateCopy`, an Archive note when the connection
+ended, the action button with the provider's `ChatPeerGlyph` (an `<a href>` with
+`data-sveltekit-reload`, because the share app's CSP refuses a form that redirects off the origin),
+and "On {host}? Open in Reintersect" with a link to the dashboard. `viewerGateState` (also the
+`data-gate-state` attribute) is `rotated` for a rotated key, whatever the outcome, and the outcome
+otherwise:
+
+| State | Title and action |
+| --- | --- |
+| `signIn` | "Sign in to read what {host} shared", with "Sign in with Slack" or "Sign in with Discord" |
+| `notMember` | "{name} isn't in this channel" (or "This account isn't in the channel"), with "Use another account" |
+| `pending` | "Still checking who's in the channel", with "Try again", which signs in again |
+| `failed` | "Couldn't sign you in", with the provider's sign-in button |
+| `rotated` | The dead-link copy (`connect_viewer_invalid`), with no button |
+
+The copy is `connect_viewer_gate_*` in `connect-viewer.json`, per provider where it names Slack or
+Discord. `ViewerAccount` is the signed-in line for the frame header (see [Viewer](#viewer)): the
+provider glyph, "Signed in as" from a 14rem container width, the name and a Sign out button in a
+`POST` form to the host's `signOutAction`. `ViewerSignedIn { displayName, provider, signOutAction }`
+is its prop type. Stories: `ViewerGate.stories.svelte` and `ViewerAccount.stories.svelte`.
+
 ## Join
 
 The invite join page lives in `src/join/`, because the share app renders the landing and the
@@ -413,19 +457,25 @@ dashboard renders the Reintersect path around the same pieces.
 - `JoinPage` draws the invite: the sentence (`joinHeadline` through `InviteSentence`, with the
   inviter's face round and the host workspace's logo as a rounded square, inline, and the circle
   named with its emoji first by `joinCircleLabel`), the intro, an
-  optional `notice` line, the Slack and Reintersect columns, then the `actions` snippet it is given
+  optional `notice` line, the Slack, Discord and Reintersect columns the invite's `paths` offer
+  (`joinChatProviders`, `joinIntro`), then the `actions` snippet it is given
   with the loaded invite. Without an invite it renders the loading skeleton, or the failed state
   with Try again (`loadFailed`, `onretry`).
-- `JoinActions` is the landing's action row: "Add to Slack" (a button, `onaddtoslack`,
-  `slackPending` for "Opening Slack…") and "Connect a Reintersect workspace" (a link to
-  `reintersectHref`), each only when the invite's `paths` offer it, and the Slack footnotes. The
+- `JoinActions` is the landing's action row: "Connect a Reintersect workspace" (a link to
+  `reintersectHref`), then one button per chat provider the invite's `paths` offer
+  (`joinChatProviders`): "Add to Slack" and "Add to Discord", each calling `onadd(provider)`.
+  `pending` names the provider whose install is opening ("Opening Slack…") and holds every chat
+  button meanwhile. The chat footnotes follow, one per offered provider (Slack admin approval, and
+  the note that a server requiring 2FA for moderator actions needs 2FA on the installer's account). The
   dashboard passes `ReintersectJoin` as the actions instead.
 - `JoinInvalid` is a closed, unknown or timed-out invite: a title, a body that names the inviter
   and the workspace inline when `parties` are given, and an optional `action` snippet. The body is
   a `div`, not a `p`: the inline faces render `div`s, which a browser would push out of a `p`,
   breaking hydration.
   `joinInvalidCopy` builds its props for a closed or unknown invite (the invite lifetime from
-  `CONNECT_INVITE_TTL`), and `JOIN_SLACK_TIMED_OUT_COPY` for an expired Slack install.
+  `CONNECT_INVITE_TTL`), and `JOIN_SLACK_TIMED_OUT_COPY` or `JOIN_DISCORD_TIMED_OUT_COPY` for an
+  expired install. `parseChatOutcome` decodes `?slack=` or `?discord=` with `JoinChatOutcomeSchema`, and `JOIN_SLACK_OUTCOME_COPY`
+  and `JOIN_DISCORD_OUTCOME_COPY` give the denied, failed and expired lines.
 - `joinInviteQuery({ backendUrl, fetch, token })` reads `GET /connect/invite/:token` through Effect
   `HttpClient` with the given `fetch`, no span and no trace headers (the token is a bearer
   secret), an 8 second timeout, and a one-minute `staleTime` with no retry. It resolves the
@@ -436,8 +486,11 @@ dashboard renders the Reintersect path around the same pieces.
   and `Unavailable { reason }` for a 429
   (`rateLimited`), another status (`upstream`), no connection (`unreachable`) or the timeout. A
   body that doesn't match `ConnectInviteInfoSchema` is a defect.
-- `beginJoinSlackInstall` posts `{ token }` to `POST /connect/slack/install/begin` the same way and
-  resolves `{ authorizeUrl }`, or rejects with `JoinRequestError { status, failure }`, where
+- `beginJoinChatInstall({ provider, backendUrl, fetch, token })` posts to
+  `POST /connect/<provider>/install/begin` the same way, `{ token }` for Slack and
+  `{ inviteToken }` for Discord. `joinBeginFailureLine({ provider, error })` gives that provider's
+  line (for Discord it names a `ConnectDisabledError`: "Discord isn't available for this invite
+  right now."). It resolves `{ authorizeUrl }`, or rejects with `JoinRequestError { status, failure }`, where
   `failure` is the decoded tagged error body or `null`. `joinRequestFailureLine` turns any
   rejection into the line to show, through `joinFailureCopy`, the shared map from the backend's
   tagged failures (invite invalid, channel unavailable, already connected, Slack handoff expired,

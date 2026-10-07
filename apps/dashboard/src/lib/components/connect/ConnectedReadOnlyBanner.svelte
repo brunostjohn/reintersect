@@ -1,5 +1,8 @@
 <script lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema";
+  import type { ConnectPeerKind } from "./types";
   import Lock from "@lucide/svelte/icons/lock";
+  import { chatPeerProvider } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import {
     CONNECT_CONVERSION_STATUS_REASONS,
@@ -9,9 +12,15 @@
 
   interface ReadOnlyPeer {
     readonly id: string;
+    readonly kind: ConnectPeerKind;
     readonly role: "host" | "peer";
     readonly status: string;
     readonly statusReason: string | null;
+  }
+
+  interface ChatReadOnlyLines {
+    readonly stayed: (inputs: { readonly date: string }) => string;
+    readonly expired: (inputs: { readonly date: string }) => string;
   }
 
   interface Props {
@@ -24,6 +33,17 @@
 
   const { workspace, since, ownPeerId, peers, class: className }: Props = $props();
 
+  const CHAT_READ_ONLY_LINES: Record<ConnectChatProvider, ChatReadOnlyLines> = {
+    slack: {
+      stayed: m.connect_sidebar_header_read_only_stayed,
+      expired: m.connect_sidebar_header_read_only_expired,
+    },
+    discord: {
+      stayed: m.connect_sidebar_header_read_only_stayed_discord,
+      expired: m.connect_sidebar_header_read_only_expired_discord,
+    },
+  };
+
   const hasEnded = ({ status }: ReadOnlyPeer) =>
     Array.contains(CONNECT_ENDED_PEER_STATUSES, status);
 
@@ -34,6 +54,10 @@
       year: "numeric",
     }),
   );
+  const chatLines = $derived(
+    Option.map(chatPeerProvider(peers), (provider) => CHAT_READ_ONLY_LINES[provider]),
+  );
+  const ended = () => m.connect_sidebar_header_read_only_ended({ workspace, date });
   const endedPeer = $derived(
     Array.findFirst(peers, (peer) => peer.id === ownPeerId && hasEnded(peer)).pipe(
       Option.orElse(() => Array.findFirst(peers, (peer) => peer.role === "host" && hasEnded(peer))),
@@ -41,7 +65,7 @@
   );
   const line = $derived(
     Option.match(endedPeer, {
-      onNone: () => m.connect_sidebar_header_read_only_ended({ workspace, date }),
+      onNone: ended,
       onSome: (peer) =>
         Match.value(peer).pipe(
           Match.when({ role: "host", status: "gone" }, () =>
@@ -53,21 +77,26 @@
           Match.when(
             {
               status: "disconnected",
-              statusReason: CONNECT_CONVERSION_STATUS_REASONS.stayedInSlack,
+              statusReason: CONNECT_CONVERSION_STATUS_REASONS.stayedOnChat,
             },
-            () => m.connect_sidebar_header_read_only_stayed({ date }),
+            () =>
+              Option.match(chatLines, { onNone: ended, onSome: ({ stayed }) => stayed({ date }) }),
           ),
           Match.when(
             {
               status: "disconnected",
               statusReason: CONNECT_CONVERSION_STATUS_REASONS.transitionExpired,
             },
-            () => m.connect_sidebar_header_read_only_expired({ date }),
+            () =>
+              Option.match(chatLines, {
+                onNone: ended,
+                onSome: ({ expired }) => expired({ date }),
+              }),
           ),
           Match.when({ status: "disconnected" }, () =>
             m.connect_sidebar_header_read_only({ workspace, date }),
           ),
-          Match.orElse(() => m.connect_sidebar_header_read_only_ended({ workspace, date })),
+          Match.orElse(ended),
         ),
     }),
   );

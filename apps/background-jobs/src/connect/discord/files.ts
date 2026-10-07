@@ -1,0 +1,263 @@
+import type { TeamConnectionPeer } from "@reintersect/database/generatedClient";
+import type { DiscordAttachment, DiscordMessageUrlOptions } from "@reintersect/effect/services";
+import type { ChatStagedAttachment } from "#connect/chat/types";
+import type { DiscordInboundMessage } from "#connect/discord/event";
+import { Readable } from "node:stream";
+import { FileSystem, HttpClient, HttpClientRequest } from "@effect/platform";
+import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
+import { PrismaService } from "@reintersect/database";
+import { DiscordConnect, discordMessageUrl, S3Service } from "@reintersect/effect/services";
+import { paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
+import { Array, Duration, Effect, Either, Match, Option, Stream } from "effect";
+import { DISCORD_CDN_HOSTS } from "#chatImport/discord/files/constants";
+import {
+  DiscordFileTransferError,
+  DiscordFileUnavailableError,
+} from "#chatImport/discord/files/errors";
+import { slackFileNode } from "#chatImport/promotionContent";
+import { retryable } from "#connect/apply";
+import { optionalDiscordRead } from "#connect/discord/content";
+import { targetFileOwner } from "#connect/fileOwner";
+
+export const DISCORD_CONNECT_FILE_MAX_BYTES = 25 * 1024 * 1024;
+
+export const DISCORD_CONNECT_FILE_TIMEOUT = Duration.seconds(25);
+
+const EXPIRED_STATUSES: ReadonlyArray<number> = [403, 404];
+
+const FALLBACK_MIMETYPE = "application/octet-stream";
+
+type FileGap = "tooLarge" | "unavailable";
+
+const hostOf = (url: string) =>
+  Option.map(Option.liftThrowable(() => new URL(url))(), ({ host }) => host);
+
+const isCdnUrl = (url: string, cdnBaseUrl: string) =>
+  Option.exists(hostOf(url), (host) =>
+    Array.contains([...DISCORD_CDN_HOSTS, ...Option.toArray(hostOf(cdnBaseUrl))], host),
+  );
+
+interface GapLineOptions {
+  readonly gap: FileGap;
+  readonly name: string;
+  readonly location: DiscordMessageUrlOptions;
+}
+
+const gapLine = ({ gap, name, location }: GapLineOptions) => {
+  const text = Match.value(gap).pipe(
+    Match.when("tooLarge", () => m.connect_discord_file_too_large({ name })),
+    Match.when("unavailable", () => m.connect_discord_file_unavailable({ name })),
+    Match.exhaustive,
+  );
+
+  return {
+    node: paragraphNode([
+      textNode(text, [{ type: "link", attrs: { href: discordMessageUrl(location) } }]),
+    ]),
+    fileUploadId: Option.none(),
+  } satisfies ChatStagedAttachment;
+};
+
+interface FetchCdnFileOptions {
+  readonly attachmentId: string;
+  readonly url: string;
+  readonly path: string;
+}
+
+const fetchCdnFile = Effect.fn("connect.discord.fetchFile")(function* ({
+  attachmentId,
+  url,
+  path,
+}: FetchCdnFileOptions) {
+  const client = yield* HttpClient.HttpClient;
+  const fs = yield* FileSystem.FileSystem;
+  const discord = yield* DiscordConnect;
+
+  const unavailable = (reason: DiscordFileUnavailableError["reason"]) =>
+    new DiscordFileUnavailableError({ sourceFileId: attachmentId, reason });
+  const transferFailed = (status: number | null) =>
+    new DiscordFileTransferError({ sourceFileId: attachmentId, status });
+
+  if (!isCdnUrl(url, discord.cdnBaseUrl)) return yield* unavailable("forbidden");
+
+  const response = yield* client
+    .execute(HttpClientRequest.get(url))
+    .pipe(Effect.mapError(() => transferFailed(null)));
+
+  if (Array.contains(EXPIRED_STATUSES, response.status)) return yield* unavailable("expired");
+  if (response.status >= 400) return yield* transferFailed(response.status);
+
+  yield* response.stream.pipe(
+    Stream.mapError(() => transferFailed(null)),
+    Stream.mapAccumEffect(0, (total, chunk) =>
+      Effect.if(total + chunk.length > DISCORD_CONNECT_FILE_MAX_BYTES, {
+        onTrue: () => Effect.fail(unavailable("tooLarge")),
+        onFalse: () => Effect.succeed([total + chunk.length, chunk] as const),
+      }),
+    ),
+    Stream.run(fs.sink(path)),
+  );
+});
+
+interface DownloadOptions {
+  readonly attachment: DiscordAttachment;
+  readonly location: DiscordMessageUrlOptions;
+  readonly path: string;
+}
+
+const download = Effect.fn("connect.discord.downloadFile")(function* ({
+  attachment,
+  location,
+  path,
+}: DownloadOptions) {
+  const discord = yield* DiscordConnect;
+
+  const attachmentId = attachment.id;
+  const refreshed = optionalDiscordRead({
+    operation: "message",
+    read: discord.message({ channelId: location.channelId, messageId: location.messageId }),
+  }).pipe(
+    Effect.map(
+      Option.flatMap((fresh) =>
+        Array.findFirst(fresh.attachments, ({ id }) => id === attachmentId),
+      ),
+    ),
+  );
+
+  yield* fetchCdnFile({ attachmentId, url: attachment.url, path }).pipe(
+    Effect.catchTag("DiscordFileUnavailableError", (error) =>
+      Effect.if(error.reason === "expired", {
+        onTrue: () =>
+          Effect.flatMap(refreshed, (fresh) =>
+            Option.match(fresh, {
+              onNone: () => Effect.fail(error),
+              onSome: ({ url }) => fetchCdnFile({ attachmentId, url, path }),
+            }),
+          ),
+        onFalse: () => Effect.fail(error),
+      }),
+    ),
+  );
+});
+
+interface StageAttachmentOptions {
+  readonly attachment: DiscordAttachment;
+  readonly location: DiscordMessageUrlOptions;
+  readonly orgId: string;
+  readonly memberId: string;
+}
+
+const stageAttachment = Effect.fn("connect.discord.stageFile")(function* ({
+  attachment,
+  location,
+  orgId,
+  memberId,
+}: StageAttachmentOptions) {
+  const db = yield* PrismaService;
+  const fs = yield* FileSystem.FileSystem;
+  const s3 = yield* S3Service;
+
+  const name = attachment.filename || attachment.id;
+  const mimetype = Option.getOrElse(attachment.contentType, () => FALLBACK_MIMETYPE);
+
+  if (attachment.size > DISCORD_CONNECT_FILE_MAX_BYTES)
+    return gapLine({ gap: "tooLarge", name, location });
+
+  const fileUploadId = createId();
+  const objectUrl = `${orgId}/files/${fileUploadId}`;
+  const copy = Effect.scoped(
+    Effect.gen(function* () {
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "connect-discord-file-" });
+      const path = `${directory}/file`;
+
+      yield* download({ attachment, location, path });
+
+      const { size } = yield* fs.stat(path);
+
+      yield* s3.uploadFile({
+        bucket: "aphrodite",
+        key: objectUrl,
+        file: Readable.from(Stream.toAsyncIterable(fs.stream(path))),
+        contentLength: Number(size),
+        contentType: mimetype,
+      });
+
+      return Number(size);
+    }),
+  );
+  const uncopied = (reason: FileGap) => Either.left(reason);
+  const copied: Either.Either<number, FileGap> = yield* copy.pipe(
+    Effect.timeoutTo({
+      duration: DISCORD_CONNECT_FILE_TIMEOUT,
+      onSuccess: Either.right,
+      onTimeout: () => uncopied("unavailable"),
+    }),
+    Effect.catchTags({
+      DiscordFileUnavailableError: ({ reason }) =>
+        Effect.succeed(uncopied(reason === "tooLarge" ? "tooLarge" : "unavailable")),
+      DiscordFileTransferError: () => Effect.succeed(uncopied("unavailable")),
+      S3Error: retryable("file_upload_failed"),
+      BadArgument: retryable("file_transfer_failed"),
+      SystemError: retryable("file_transfer_failed"),
+    }),
+  );
+
+  if (Either.isLeft(copied)) {
+    yield* Effect.logWarning("Linking a Discord file that was not copied", {
+      attachmentId: attachment.id,
+      gap: copied.left,
+    });
+
+    return gapLine({ gap: copied.left, name, location });
+  }
+
+  yield* db.fileUpload.create({
+    data: {
+      id: fileUploadId,
+      fileName: name,
+      mimeType: mimetype,
+      fileSize: copied.right,
+      memberId,
+      bucket: "aphrodite",
+      objectUrl,
+      status: "Pending",
+    },
+  });
+
+  return {
+    fileUploadId: Option.some(fileUploadId),
+    node: slackFileNode({ fileUploadId, name, mimetype, sizeBytes: copied.right }),
+  } satisfies ChatStagedAttachment;
+});
+
+export interface StageDiscordFilesOptions {
+  readonly message: DiscordInboundMessage;
+  readonly guildId: string;
+  readonly targetPeer: TeamConnectionPeer;
+  readonly createdByMemberId: string | null;
+}
+
+export const stageDiscordFiles = Effect.fn("connect.discord.stageFiles")(function* ({
+  message: { wire },
+  guildId,
+  targetPeer,
+  createdByMemberId,
+}: StageDiscordFilesOptions) {
+  if (!Array.isNonEmptyReadonlyArray(wire.attachments)) return [];
+
+  const owner = yield* targetFileOwner(targetPeer, createdByMemberId);
+
+  if (Option.isNone(owner)) {
+    yield* Effect.logWarning("No member can own Discord files", { peerId: targetPeer.id });
+
+    return [];
+  }
+
+  const { orgId, memberId } = owner.value;
+  const location = { guildId, channelId: wire.channelId, messageId: wire.id };
+
+  return yield* Effect.forEach(wire.attachments, (attachment) =>
+    stageAttachment({ attachment, location, orgId, memberId }),
+  );
+});

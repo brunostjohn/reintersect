@@ -8,6 +8,8 @@ export const STORY_WINDOW_DAYS = 90;
 
 const channel = (id: string, overrides: Partial<CircleDraftChannel> = {}): CircleDraftChannel => ({
   id,
+  sourceChannelId: id,
+  sourceParentId: null,
   kind: "text",
   name: id,
   categoryName: null,
@@ -44,6 +46,7 @@ export const STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: true,
     proposedReason: null,
     teamId: "cteamgeneral0000000000001",
+    createVisibility: null,
   },
   {
     id: "cgroupengineering00000001",
@@ -52,6 +55,7 @@ export const STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "These three channels share most members and talk about the same releases.",
     teamId: null,
+    createVisibility: null,
   },
   {
     id: "cgroupdesign0000000000001",
@@ -60,6 +64,7 @@ export const STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "Design reviews and critique happen in both channels.",
     teamId: null,
+    createVisibility: null,
   },
   {
     id: "cgroupcustomers000000001",
@@ -68,6 +73,7 @@ export const STORY_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "Sales and support hand the same accounts back and forth.",
     teamId: null,
+    createVisibility: null,
   },
 ];
 
@@ -153,6 +159,18 @@ export const STORY_CHANNELS: readonly CircleDraftChannel[] = [
   }),
 ];
 
+export const STORY_EXEC_CHANNEL_ID = "cchexecprivate00000000001";
+
+export const STORY_PRIVATE_CHANNELS: readonly CircleDraftChannel[] = [
+  ...STORY_CHANNELS,
+  channel(STORY_EXEC_CHANNEL_ID, {
+    name: "exec",
+    memberSourceIds: members(3, 12),
+    isPrivate: true,
+    skipReason: "user",
+  }),
+];
+
 const ACME_LAUNCH_GROUP = "cgroupacmelaunch00000001";
 
 export const STORY_SHARED_GROUPS: readonly CircleDraftGroupSource[] = [
@@ -164,6 +182,7 @@ export const STORY_SHARED_GROUPS: readonly CircleDraftGroupSource[] = [
     isGeneral: false,
     proposedReason: "Shared with another company, so it keeps a circle of its own.",
     teamId: null,
+    createVisibility: null,
   },
 ];
 
@@ -303,6 +322,7 @@ const EXTRA_GROUPS: readonly CircleDraftGroupSource[] = Array.from(
     isGeneral: false,
     proposedReason: null,
     teamId: null,
+    createVisibility: null,
   }),
 );
 

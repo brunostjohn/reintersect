@@ -77,7 +77,7 @@ const setup = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackChannelId: "C123",
+        chatChannelId: "C123",
         displayName: "#launch",
       },
     ],
@@ -110,10 +110,10 @@ const appendReply = (postId: string) =>
 
 interface RegisterOptions {
   readonly postId: string;
-  readonly slackTs: string | null;
+  readonly chatMessageId: string | null;
 }
 
-const registerConversation = ({ postId, slackTs }: RegisterOptions) =>
+const registerConversation = ({ postId, chatMessageId }: RegisterOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
@@ -130,7 +130,7 @@ const registerConversation = ({ postId, slackTs }: RegisterOptions) =>
       data: { objectId: object.id, peerId: HOST_PEER_ID, postId },
     });
     yield* db.connectReplica.create({
-      data: { objectId: object.id, peerId: SLACK_PEER_ID, slackTs },
+      data: { objectId: object.id, peerId: SLACK_PEER_ID, chatMessageId },
     });
 
     return object.id;
@@ -163,8 +163,8 @@ const registerReply = ({ commentId, rootObjectId }: RegisterReplyOptions) =>
       data: {
         objectId: object.id,
         peerId: SLACK_PEER_ID,
-        slackTs: REPLY_TS,
-        slackAnchorTs: ROOT_TS,
+        chatMessageId: REPLY_TS,
+        chatAnchorId: ROOT_TS,
       },
     });
 
@@ -196,7 +196,7 @@ describe("slackThread", () => {
   it.effect("threads under the Slack copy of a mirrored conversation", () =>
     Effect.gen(function* () {
       const { postId } = yield* setup;
-      const rootObjectId = yield* registerConversation({ postId, slackTs: ROOT_TS });
+      const rootObjectId = yield* registerConversation({ postId, chatMessageId: ROOT_TS });
 
       const resolved = yield* thread(postId);
 
@@ -205,7 +205,6 @@ describe("slackThread", () => {
           rootObjectId,
           parentObjectId: rootObjectId,
           anchorTs: ROOT_TS,
-          broadcast: true,
         }),
       );
     }).pipe(Effect.provide(testLayer)),
@@ -263,7 +262,7 @@ describe("slackThread", () => {
   it.effect("waits on a conversation whose Slack copy is not posted yet and keeps it live", () =>
     Effect.gen(function* () {
       const { postId } = yield* setup;
-      const objectId = yield* registerConversation({ postId, slackTs: null });
+      const objectId = yield* registerConversation({ postId, chatMessageId: null });
 
       const pending = yield* Effect.flip(thread(postId));
       const whilePending = yield* slackReplicaState(objectId);
@@ -284,15 +283,13 @@ describe("slackThread", () => {
   it.effect("threads a nested reply under the parent reply mirrored to Slack", () =>
     Effect.gen(function* () {
       const { postId } = yield* setup;
-      const rootObjectId = yield* registerConversation({ postId, slackTs: ROOT_TS });
+      const rootObjectId = yield* registerConversation({ postId, chatMessageId: ROOT_TS });
       const parent = yield* appendReply(postId);
       const parentObjectId = yield* registerReply({ commentId: parent.commentId, rootObjectId });
 
       const resolved = yield* thread(postId, parent.commentId);
 
-      expect(resolved).toEqual(
-        Option.some({ rootObjectId, parentObjectId, anchorTs: ROOT_TS, broadcast: false }),
-      );
+      expect(resolved).toEqual(Option.some({ rootObjectId, parentObjectId, anchorTs: ROOT_TS }));
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -300,7 +297,7 @@ describe("slackThread", () => {
     Effect.gen(function* () {
       const { postId } = yield* setup;
 
-      yield* registerConversation({ postId, slackTs: ROOT_TS });
+      yield* registerConversation({ postId, chatMessageId: ROOT_TS });
 
       const parent = yield* appendReply(postId);
 

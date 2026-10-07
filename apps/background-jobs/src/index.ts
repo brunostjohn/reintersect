@@ -8,6 +8,7 @@ import { GenericError } from "@reintersect/effect/errors";
 import {
   DeepgramLiveTranscriptionLive,
   Discord,
+  DiscordConnect,
   LiveKit,
   LivePrismaLayer,
   RedisClientService,
@@ -26,10 +27,13 @@ import { ChatImportSchedulerLive } from "#chatImport/scheduler";
 import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
 import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
+import { ConnectChatRosterSchedulerLive } from "#connect/chat/rosterScheduler";
+import { ConnectDiscordGatewayLive } from "#connect/discord/gateway/live";
 import { ConnectLive } from "#connect/live";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
+import { ConnectChatRosterReconcile } from "#jobs/connectChatRosterReconcile";
 import { ForceReleaseStuckGenerations } from "#jobs/forceReleaseStuckGenerations";
 import { type JobLayers, jobsToConsume } from "#jobsList";
 import { MainLive } from "#layers";
@@ -141,6 +145,7 @@ const JobSchedulingLive = Layer.mergeAll(
   ChatImportSchedulerLive,
   CircleAgentSchedulerLive,
   CircleAgentCheckBackSchedulerLive,
+  ConnectChatRosterSchedulerLive,
   WarmupSchedulerLive,
 ).pipe(
   Layer.provide(
@@ -160,6 +165,7 @@ const WorkerDependenciesLive = Layer.mergeAll(
   PageRenderWorkerLive,
   SlackLive,
   Discord.Default,
+  DiscordConnect.Default,
   JobSchedulingLive,
   LiveKit.Default,
 );
@@ -230,6 +236,15 @@ const StuckGenerationSweepLive = Layer.effectDiscard(
   Layer.provide(JobsLive),
 );
 
+const UnsyncedRosterSweepLive = Layer.effectDiscard(
+  ConnectChatRosterReconcile.run({ unsyncedOnly: true }, Option.none()).pipe(
+    Effect.timeout(STARTUP_SWEEP_TIMEOUT),
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Failed to sweep unsynced chat rosters at startup", cause),
+    ),
+  ),
+).pipe(Layer.provide(Layer.merge(MainLive, JobSchedulingLive)));
+
 const minimumLogLevel = process.env.IN_PLAYWRIGHT ? LogLevel.Warning : LogLevel.Trace;
 const RuntimeConfigurationLive = Layer.effectDiscard(
   Effect.logInfo("Configured worker runtime", {
@@ -251,10 +266,12 @@ const AllLive = Layer.mergeAll(
   JobsLive,
   NotificationsLive,
   ConnectWorkerLive,
+  ConnectDiscordGatewayLive.pipe(Layer.provide(MainLive)),
   RetoolRpcLive.pipe(Layer.provide(RetoolRPCService.Default)),
   Http.pipe(Layer.provide([LivePrismaLayer, RedisClientService.Default])),
   RuntimeConfigurationLive,
   StuckGenerationSweepLive,
+  UnsyncedRosterSweepLive,
 );
 
 AllLive.pipe(

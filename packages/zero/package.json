@@ -22,6 +22,10 @@
       "types": "./src/mutations/index.ts",
       "default": "./src/mutations/index.ts"
     },
+    "./chatImport/privacy": {
+      "types": "./src/chatImport/privacy.ts",
+      "default": "./src/chatImport/privacy.ts"
+    },
     "./effect/client": {
       "types": "./src/effect/client.ts",
       "default": "./src/effect/client.ts"

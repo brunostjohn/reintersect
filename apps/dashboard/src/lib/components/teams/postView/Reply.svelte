@@ -154,6 +154,7 @@
             class="mt-1 px-4 [@container_reply_(max-width:479px)]:px-3"
             commentId={reply.id}
             postId={reply.postId}
+            {teamId}
             originalContent={reply.content as JSONContent}
             {editKey}
           />

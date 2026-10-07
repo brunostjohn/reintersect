@@ -103,10 +103,6 @@
 
   <div class="flex min-w-0 items-center gap-3">
     <span class="flex min-w-0 shrink items-center gap-1.5">
-      {#if channel.isPrivate}
-        <Lock class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span class="sr-only">{workbench.copy.channelPrivate}</span>
-      {/if}
       {#if glyph}
         <glyph.icon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         {#if channel.kind !== "text"}
@@ -115,6 +111,10 @@
         <span class="truncate">{channel.name}</span>
       {:else}
         <span class="truncate">{label}</span>
+      {/if}
+      {#if channel.isPrivate}
+        <Lock class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span class="sr-only">{workbench.copy.channelPrivate}</span>
       {/if}
       {#if flagged}
         <span

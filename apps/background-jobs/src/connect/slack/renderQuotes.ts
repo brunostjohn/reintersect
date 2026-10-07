@@ -8,12 +8,9 @@ import { actorIdentity } from "@reintersect/effect/utils";
 import { decodeQuoteAttrs } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, HashMap, Match, Option, pipe, Record, String } from "effect";
-import { documentNodes } from "#connect/slack/renderReferences";
-import {
-  connectionRootUrl,
-  slackCardUrl,
-  viewerConversationUrls,
-} from "#connect/slack/renderScope";
+import { documentNodes } from "#connect/chat/renderReferences";
+import { connectionRootUrl, viewerConversationUrls } from "#connect/chat/renderScope";
+import { slackCardUrl } from "#connect/slack/renderScope";
 
 const QUOTED_SELECT = {
   editedAt: true,

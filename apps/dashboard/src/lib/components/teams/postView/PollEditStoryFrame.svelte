@@ -18,6 +18,8 @@
 
   const { kind, scenario = "removed" }: Props = $props();
 
+  const STORY_TEAM_ID = "team-poll-story";
+
   const client = new QueryClient();
   const id = createId();
   const titleEditKey = `${id}-title`;
@@ -81,11 +83,18 @@
   <Tooltip.Provider>
     <div class="min-h-72 max-w-2xl bg-background p-6 text-foreground">
       {#if kind === "post"}
-        <EditPostEditor {originalContent} postId={id} {titleEditKey} {contentEditKey} />
+        <EditPostEditor
+          {originalContent}
+          postId={id}
+          teamId={STORY_TEAM_ID}
+          {titleEditKey}
+          {contentEditKey}
+        />
       {:else}
         <EditCommentEditor
           {originalContent}
           postId={id}
+          teamId={STORY_TEAM_ID}
           commentId={`${id}-reply`}
           editKey={contentEditKey}
         />

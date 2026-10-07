@@ -88,7 +88,6 @@ export const chatImportQueries = {
       builder.chatImportChannel
         .where("importId", "=", importId)
         .where("kind", "IN", [...ANNOUNCE_CHANNEL_KINDS])
-        .where("isPrivate", "=", false)
         .whereExists(
           "import",
           (chatImport) =>

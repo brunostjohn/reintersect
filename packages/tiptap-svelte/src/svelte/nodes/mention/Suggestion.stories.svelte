@@ -7,6 +7,15 @@
     title: "Tiptap/Mention Suggestions",
     component: SuggestionStoryHarness,
   });
+
+  const pickReina = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const item = await within(canvasElement).findByText("Reina Okafor");
+
+    await userEvent.click(item);
+    await waitFor(() =>
+      expect(item.closest("[data-mention-id]")?.getAttribute("aria-busy")).toBe("true"),
+    );
+  };
 </script>
 
 <Story name="Loading" args={{ mode: "loading" }} />
@@ -30,3 +39,5 @@
     });
   }}
 />
+<Story name="Held while the pick resolves" args={{ mode: "resolving" }} play={pickReina} />
+<Story name="Pick resolves after a moment" args={{ mode: "resolvesLater" }} play={pickReina} />

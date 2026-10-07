@@ -1,7 +1,7 @@
 import type { ChatImportProvider } from "$lib/components/chatImport/types";
+import DiscordGlyph from "@reintersect/connect-svelte/components/DiscordGlyph";
 import { formatMessagePermalinkHash } from "@reintersect/effect/schema";
 import { resolve } from "$app/paths";
-import DiscordGlyph from "$lib/components/chatImport/brand/DiscordGlyph.svelte";
 import SlackGlyph from "$lib/components/chatImport/brand/SlackGlyph.svelte";
 
 export const PROVIDER_GLYPHS: Record<ChatImportProvider, typeof SlackGlyph> = {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
   import type { Snippet } from "svelte";
   import type { JoinInvite } from "./types";
   import Check from "@lucide/svelte/icons/check";
@@ -7,9 +8,16 @@
   import Button from "@reintersect/ui/components/Button";
   import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
   import Skeleton from "@reintersect/ui/components/Skeleton";
-  import SlackGlyph from "#SlackGlyph.svelte";
+  import ChatPeerGlyph from "#ChatPeerGlyph.svelte";
   import InviteSentence from "./InviteSentence.svelte";
   import { joinCircleLabel, joinHeadline } from "./inviteSentence";
+  import { joinChatProviders, joinIntro } from "./joinCopy";
+
+  interface ChatColumn {
+    readonly title: string;
+    readonly items: ReadonlyArray<string>;
+    readonly never: string;
+  }
 
   interface Props {
     invite: JoinInvite | undefined;
@@ -21,12 +29,28 @@
 
   const { invite, loadFailed = false, notice, actions, onretry }: Props = $props();
 
-  const slackItems = [
-    m.connect_join_slack_reads_one_channel(),
-    m.connect_join_slack_posts_replies(),
-    m.connect_join_slack_one_reply(),
-    m.connect_join_slack_decision_cards(),
-  ];
+  const CHAT_COLUMNS: Record<ConnectChatProvider, ChatColumn> = {
+    slack: {
+      title: m.connect_join_slack_column_title(),
+      items: [
+        m.connect_join_slack_reads_one_channel(),
+        m.connect_join_slack_posts_replies(),
+        m.connect_join_slack_one_reply(),
+        m.connect_join_slack_decision_cards(),
+      ],
+      never: m.connect_join_slack_never(),
+    },
+    discord: {
+      title: m.connect_discord_join_column_title(),
+      items: [
+        m.connect_discord_join_reads_one_channel(),
+        m.connect_discord_join_posts_replies(),
+        m.connect_discord_join_reacts(),
+        m.connect_discord_join_decision_cards(),
+      ],
+      never: m.connect_discord_join_never(),
+    },
+  };
 </script>
 
 {#snippet columnSkeleton()}
@@ -38,8 +62,30 @@
   </div>
 {/snippet}
 
+{#snippet chatColumn(provider: ConnectChatProvider)}
+  {@const column = CHAT_COLUMNS[provider]}
+  <div class="flex flex-col gap-3 rounded-xl border bg-background p-4">
+    <h2 class="flex items-center gap-2 text-sm font-medium">
+      <ChatPeerGlyph {provider} class="size-4" />
+      {column.title}
+    </h2>
+    <ul class="flex flex-col gap-2 text-[13px] text-muted-foreground">
+      {#each column.items as item (item)}
+        <li class="flex gap-2">
+          <Check class="mt-0.5 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+          {item}
+        </li>
+      {/each}
+      <li class="flex gap-2">
+        <EyeOff class="mt-0.5 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+        {column.never}
+      </li>
+    </ul>
+  </div>
+{/snippet}
+
 {#if invite}
-  {@const offersReintersect = invite.paths.includes("reintersect")}
+  {@const chatProviders = joinChatProviders(invite.paths)}
   {@const reintersectItems = [
     m.connect_join_reintersect_conversations({ circle: joinCircleLabel(invite) }),
     m.connect_join_reintersect_on_record(),
@@ -52,9 +98,7 @@
       >
         <InviteSentence sentence={joinHeadline(invite)} parties={invite} />
       </h1>
-      <p class="text-pretty text-sm text-muted-foreground">
-        {offersReintersect ? m.connect_join_intro() : m.connect_join_intro_slack_only()}
-      </p>
+      <p class="text-pretty text-sm text-muted-foreground">{joinIntro(invite.paths)}</p>
     </div>
 
     {#if notice}
@@ -62,25 +106,15 @@
     {/if}
 
     <div class="grid gap-1 rounded-2xl bg-muted/50 p-1 sm:grid-cols-2">
-      <div class="flex flex-col gap-3 rounded-xl border bg-background p-4">
-        <h2 class="flex items-center gap-2 text-sm font-medium">
-          <SlackGlyph class="size-4" />
-          {m.connect_join_slack_column_title()}
-        </h2>
-        <ul class="flex flex-col gap-2 text-[13px] text-muted-foreground">
-          {#each slackItems as item (item)}
-            <li class="flex gap-2">
-              <Check class="mt-0.5 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
-              {item}
-            </li>
-          {/each}
-          <li class="flex gap-2">
-            <EyeOff class="mt-0.5 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
-            {m.connect_join_slack_never()}
-          </li>
-        </ul>
-      </div>
-      <div class="flex flex-col gap-3 rounded-xl border bg-background p-4">
+      {#each chatProviders as provider (provider)}
+        {@render chatColumn(provider)}
+      {/each}
+      <div
+        class={[
+          "flex flex-col gap-3 rounded-xl border bg-background p-4",
+          chatProviders.length > 1 && "sm:col-span-2",
+        ]}
+      >
         <h2 class="flex items-center gap-2 text-sm font-medium">
           <ReintersectMark class="size-4" />
           {m.connect_join_reintersect_column_title()}
@@ -117,8 +151,8 @@
       {@render columnSkeleton()}
     </div>
     <div class="flex flex-col gap-3 sm:flex-row">
+      <Skeleton class="h-10 w-full rounded-md sm:w-48" />
       <Skeleton class="h-10 w-full rounded-md sm:w-36" />
-      <Skeleton class="h-10 w-full rounded-md sm:w-56" />
     </div>
   </section>
 {/if}

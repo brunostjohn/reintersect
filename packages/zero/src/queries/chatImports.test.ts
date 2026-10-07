@@ -502,53 +502,60 @@ describe("chatImportQueries.people", () => {
 });
 
 describe("chatImportQueries.discordChannelsForAnnounce", () => {
-  it.effect("lists public text and announcement channels, general first, for admins", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
-      const discordImport = yield* seedImport({
-        organizationId: REINTERSECT_ORG_ID,
-        createdAt: new Date(),
-        provider: "discord",
-      });
-      yield* db.chatImportChannel.createMany({
-        data: [
-          { importId: discordImport.id, sourceChannelId: "1", name: "alpha" },
-          {
-            importId: discordImport.id,
-            sourceChannelId: "2",
-            name: "news",
-            kind: "announcement",
-            categoryName: "Info",
-          },
-          {
-            importId: discordImport.id,
-            sourceChannelId: "3",
-            name: "town-square",
-            isGeneral: true,
-          },
-          { importId: discordImport.id, sourceChannelId: "4", name: "admins", isPrivate: true },
-          { importId: discordImport.id, sourceChannelId: "5", name: "help", kind: "forum" },
-          { importId: discordImport.id, sourceChannelId: "6", name: "hangout", kind: "voice" },
-        ],
-      });
+  it.effect(
+    "lists text and announcement channels, private ones too, general first, for admins",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const discordImport = yield* seedImport({
+          organizationId: REINTERSECT_ORG_ID,
+          createdAt: new Date(),
+          provider: "discord",
+        });
+        yield* db.chatImportChannel.createMany({
+          data: [
+            { importId: discordImport.id, sourceChannelId: "1", name: "alpha" },
+            {
+              importId: discordImport.id,
+              sourceChannelId: "2",
+              name: "news",
+              kind: "announcement",
+              categoryName: "Info",
+            },
+            {
+              importId: discordImport.id,
+              sourceChannelId: "3",
+              name: "town-square",
+              isGeneral: true,
+            },
+            { importId: discordImport.id, sourceChannelId: "4", name: "admins", isPrivate: true },
+            { importId: discordImport.id, sourceChannelId: "5", name: "help", kind: "forum" },
+            { importId: discordImport.id, sourceChannelId: "6", name: "hangout", kind: "voice" },
+          ],
+        });
 
-      const channels = yield* runZQL(
-        chatImportQueries.discordChannelsForAnnounce.fn({
-          args: { importId: discordImport.id },
-          ctx: austinContext,
-        }),
-      );
-      const ordinary = yield* runZQL(
-        chatImportQueries.discordChannelsForAnnounce.fn({
-          args: { importId: discordImport.id },
-          ctx: fabiaContext,
-        }),
-      );
+        const channels = yield* runZQL(
+          chatImportQueries.discordChannelsForAnnounce.fn({
+            args: { importId: discordImport.id },
+            ctx: austinContext,
+          }),
+        );
+        const ordinary = yield* runZQL(
+          chatImportQueries.discordChannelsForAnnounce.fn({
+            args: { importId: discordImport.id },
+            ctx: fabiaContext,
+          }),
+        );
 
-      expect(channels.map(({ name }) => name)).toEqual(["town-square", "alpha", "news"]);
-      expect(channels[2]).toMatchObject({ sourceChannelId: "2", categoryName: "Info" });
-      expect(ordinary).toEqual([]);
-    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+        expect(channels.map(({ name }) => name)).toEqual([
+          "town-square",
+          "admins",
+          "alpha",
+          "news",
+        ]);
+        expect(channels[3]).toMatchObject({ sourceChannelId: "2", categoryName: "Info" });
+        expect(ordinary).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
   it.effect("returns nothing for Slack imports and other workspaces", () =>

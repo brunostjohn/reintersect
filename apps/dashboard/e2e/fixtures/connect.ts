@@ -39,7 +39,7 @@ interface CreateConnectionOptions {
 
 export const createConnectionThroughUi = async ({ page, slug }: CreateConnectionOptions) => {
   await openConnectionsPage(page, slug);
-  await page.getByRole("button", { name: "Connect a workspace or Slack channel" }).click();
+  await page.getByRole("button", { name: "Connect a workspace or channel" }).click();
 
   const dialog = page.getByRole("dialog");
 
@@ -229,7 +229,11 @@ interface FindCircleConversationOptions {
   readonly text: string;
 }
 
-const findCircleConversation = async ({ page, slug, text }: FindCircleConversationOptions) => {
+export const findCircleConversation = async ({
+  page,
+  slug,
+  text,
+}: FindCircleConversationOptions) => {
   await page.goto(`/circles/${slug}`, { waitUntil: "load" });
 
   const card = page
@@ -237,7 +241,7 @@ const findCircleConversation = async ({ page, slug, text }: FindCircleConversati
     .filter({ hasText: text })
     .first();
 
-  await expect(card, "the Slack message opened a conversation in the circle").toBeVisible({
+  await expect(card, "the chat message opened a conversation in the circle").toBeVisible({
     timeout: CONNECT_DELIVERY_TIMEOUT,
   });
 

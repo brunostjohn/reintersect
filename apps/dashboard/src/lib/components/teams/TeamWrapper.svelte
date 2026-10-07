@@ -18,6 +18,7 @@
     hasConnectedWelcome,
     withoutConnectedWelcome,
   } from "$lib/components/connect/connectedLanding";
+  import { useChatRosterPeers } from "$lib/components/connect/roster/useChatRosterPeers.svelte";
   import BookmarkChipsStrip from "$lib/components/teams/bookmarks/BookmarkChipsStrip.svelte";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
@@ -48,6 +49,7 @@
   const circleConnection = useCircleConnection(() => circle?.id);
   const connection = $derived(circleConnection.identity);
   const counterpart = $derived(connection?.counterpart);
+  const chatRoster = useChatRosterPeers(() => circle?.id);
   registerActiveCircle(() => (connection?.readOnly ? undefined : circle?.id));
 
   let dismissedWelcomeHref = $state<string>();
@@ -144,6 +146,7 @@
             connectionSettled={circleConnection.complete}
             canManage={canEdit}
             {sectionLabel}
+            rosterCount={chatRoster.live?.rosterCount}
             class="min-w-0 flex-1 sm:order-1 sm:flex-initial"
           />
           {#if description}

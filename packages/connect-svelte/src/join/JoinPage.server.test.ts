@@ -6,6 +6,7 @@ import JoinInvalid from "./JoinInvalid.svelte";
 import JoinLandingHost from "./JoinLandingHost.test.svelte";
 import { joinInvalidCopy } from "./joinCopy";
 import {
+  STORY_DISCORD_INVITE,
   STORY_LONG_NAMES_INVITE,
   STORY_NO_INVITER_INVITE,
   STORY_NORTHWIND_INVITE,
@@ -30,7 +31,7 @@ const renderLanding = (props: Partial<ComponentProps<typeof JoinLandingHost>> = 
       props: {
         invite: STORY_NORTHWIND_INVITE,
         reintersectHref: REINTERSECT_HREF,
-        onaddtoslack: noop,
+        onadd: noop,
         onretry: noop,
         ...props,
       },
@@ -95,6 +96,25 @@ describe("JoinPage on the server", () => {
     expect(body).toContain(m.connect_join_intro_slack_only());
     expect(body).toContain(m.connect_join_add_to_slack());
     expect(body).not.toContain("connect-join-use-reintersect");
+  });
+
+  it("puts the Discord column, the Discord path and the 2FA note in the HTML when offered", () => {
+    const body = renderLanding({ invite: STORY_DISCORD_INVITE });
+
+    expect(body).toContain(m.connect_join_intro_chat());
+    expect(body).toContain(m.connect_join_slack_column_title());
+    expect(body).toContain(m.connect_discord_join_column_title());
+    expect(body).toContain(m.connect_discord_join_posts_replies());
+    expect(body).toContain('data-testid="connect-join-add-to-discord"');
+    expect(body).toContain(m.connect_discord_join_two_factor());
+  });
+
+  it("leaves Discord out of an invite that doesn't offer it", () => {
+    const body = renderLanding();
+
+    expect(body).not.toContain(m.connect_discord_join_column_title());
+    expect(body).not.toContain("connect-join-add-to-discord");
+    expect(body).not.toContain(m.connect_discord_join_two_factor());
   });
 
   it("shows the Slack outcome line above the columns", () => {

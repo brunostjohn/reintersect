@@ -1,6 +1,8 @@
 import type { HttpClientResponse } from "@effect/platform";
+import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
 import type { CreateQueryOptions } from "@tanstack/svelte-query";
 import type {
+  JoinChatInstallOptions,
   JoinEndpoint,
   JoinInviteQueryOptions,
   JoinInviteState as JoinInviteStateType,
@@ -40,7 +42,7 @@ export class JoinRequestError extends Schema.TaggedError<JoinRequestError>()("Jo
 export const joinRequestFailure = (error: unknown) =>
   error instanceof JoinRequestError ? Option.fromNullable(error.failure) : Option.none();
 
-const SlackInstallStartSchema = Schema.Struct({ authorizeUrl: Schema.String });
+const InstallStartSchema = Schema.Struct({ authorizeUrl: Schema.String });
 
 interface JoinApiUrlOptions {
   readonly backendUrl: string;
@@ -105,20 +107,25 @@ const failureOf = (response: HttpClientResponse.HttpClientResponse) =>
     ),
   );
 
-const postSlackInstall = Effect.fn("connect.join.beginSlackInstall")(function* (
-  url: string,
-  token: string,
-) {
+interface PostInstallOptions {
+  readonly url: string;
+  readonly body: Readonly<Record<string, string>>;
+}
+
+const postInstall = Effect.fn("connect.join.beginInstall")(function* ({
+  url,
+  body,
+}: PostInstallOptions) {
   const client = yield* HttpClient.HttpClient;
 
   const response = yield* HttpClientRequest.post(url).pipe(
-    HttpClientRequest.bodyUnsafeJson({ token }),
+    HttpClientRequest.bodyUnsafeJson(body),
     HttpClient.withTracerDisabledWhen(client, () => true).execute,
   );
 
   if (response.status !== HTTP_OK) return yield* failureOf(response);
 
-  return yield* Effect.flatMap(response.json, Schema.decodeUnknown(SlackInstallStartSchema)).pipe(
+  return yield* Effect.flatMap(response.json, Schema.decodeUnknown(InstallStartSchema)).pipe(
     Effect.catchTag("ParseError", Effect.die),
   );
 });
@@ -153,11 +160,24 @@ export const joinInviteQuery = ({ backendUrl, fetch, token }: JoinInviteQueryOpt
       }),
   }) satisfies CreateQueryOptions<JoinInviteState>;
 
-export const beginJoinSlackInstall = ({ backendUrl, fetch, token }: JoinInviteQueryOptions) =>
+const INSTALL_BEGIN_BODY: Record<
+  ConnectChatProvider,
+  (token: string) => Readonly<Record<string, string>>
+> = {
+  slack: (token) => ({ token }),
+  discord: (inviteToken) => ({ inviteToken }),
+};
+
+export const beginJoinChatInstall = ({
+  provider,
+  backendUrl,
+  fetch,
+  token,
+}: JoinChatInstallOptions) =>
   runJoinRequest(
-    postSlackInstall(
-      joinApiUrl({ backendUrl, path: ["connect", "slack", "install", "begin"] }),
-      token,
-    ).pipe(Effect.timeout(JOIN_REQUEST_TIMEOUT)),
+    postInstall({
+      url: joinApiUrl({ backendUrl, path: ["connect", provider, "install", "begin"] }),
+      body: INSTALL_BEGIN_BODY[provider](token),
+    }).pipe(Effect.timeout(JOIN_REQUEST_TIMEOUT)),
     { fetch },
   );

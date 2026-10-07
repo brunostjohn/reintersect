@@ -9,7 +9,7 @@ const ConnectViewOpenedPostIdSchema = Schema.String.pipe(
 
 export const CONNECT_VIEW_OPENED_FROM_PARAM = "from";
 
-export const ConnectViewOpenedFromSchema = Schema.Literal("slack_card");
+export const ConnectViewOpenedFromSchema = Schema.Literal("slack_card", "discord_card");
 
 export type ConnectViewOpenedFrom = Schema.Schema.Type<typeof ConnectViewOpenedFromSchema>;
 

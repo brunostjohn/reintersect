@@ -10,11 +10,15 @@ import { Clock, Effect, Layer, Option } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { chooseChannel } from "#connect/slackChannels";
 import { beginSlackInstall, completeSlackInstall } from "#connect/slackOAuth";
-import { EncryptionTestLayer, seedSlackInvite, signedSlackForm } from "#connect/slackTestFixtures";
+import {
+  SlackConnectTestLayer,
+  seedSlackInvite,
+  signedSlackForm,
+} from "#connect/slackTestFixtures";
 
 export const EmulatedConnectLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
-  EncryptionTestLayer,
+  SlackConnectTestLayer,
   SlackEmulatorTestLayer,
 );
 

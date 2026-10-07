@@ -7,6 +7,7 @@ import {
   discordGuild,
   discordMember,
   discordMessage,
+  discordThread,
   discordUser,
   GUILD_ID,
   snowflakeAt,
@@ -183,5 +184,58 @@ describe("assembleSnapshot", () => {
       { memberSourceIds: ["ada"], membersUnknown: false },
       { memberSourceIds: [], membersUnknown: true },
     ]);
+  });
+
+  it("lists a private thread as its own left-out row with its participants, apart from its parent", () => {
+    const threadId = snowflakeAt("2026-09-10T00:00:00.000Z");
+    const replyId = snowflakeAt("2026-09-11T00:00:00.000Z");
+    const publicThreadId = snowflakeAt("2026-09-12T00:00:00.000Z");
+    const snapshot = assembleSnapshot({
+      read: {
+        ...read,
+        threads: [
+          discordThread({
+            id: threadId,
+            parentId: Option.some(GENERAL_ID),
+            type: 12,
+            name: Option.some("comp-review"),
+            ownerId: Option.some("ada"),
+            messageCount: Option.some(9),
+            lastMessageId: Option.some(replyId),
+          }),
+          discordThread({
+            id: publicThreadId,
+            parentId: Option.some(GENERAL_ID),
+            messageCount: Option.some(3),
+            ownerId: Option.some("grace"),
+          }),
+        ],
+        samples: HashMap.set(samples, threadId, [
+          discordMessage({ id: replyId, channelId: threadId, author: GRACE }),
+          discordMessage({ id: threadId, channelId: threadId, author: GITHUB }),
+        ]),
+        members: Option.some([discordMember(ADA), discordMember(GRACE), discordMember(GITHUB)]),
+      },
+      cdnBaseUrl: CDN,
+    });
+    const thread = Array.findFirst(
+      snapshot.channels,
+      ({ sourceChannelId }) => sourceChannelId === threadId,
+    );
+
+    expect(Option.getOrNull(thread)).toMatchObject({
+      name: "comp-review",
+      kind: "privateThread",
+      isPrivate: true,
+      sourceParentId: GENERAL_ID,
+      memberSourceIds: ["ada", "grace"],
+      membersUnknown: false,
+    });
+    expect(
+      Array.findFirst(snapshot.channels, ({ sourceChannelId }) => sourceChannelId === GENERAL_ID),
+    ).toEqual(Option.some(expect.objectContaining({ memberSourceIds: ["ada", "grace"] })));
+    expect(
+      Array.findFirst(snapshot.evidence, ({ sourceChannelId }) => sourceChannelId === GENERAL_ID),
+    ).toEqual(Option.some(expect.objectContaining({ recentMessageCount: 5 })));
   });
 });

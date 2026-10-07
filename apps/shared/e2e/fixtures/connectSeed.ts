@@ -6,8 +6,9 @@ import {
 } from "@reintersect/database";
 import { buildSortPath, deterministicUlid } from "@reintersect/database/ulid";
 import { LivePrismaLayer } from "@reintersect/effect/services";
+import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, Layer } from "effect";
+import { Array, Clock, Duration, Effect, Layer } from "effect";
 import {
   CONNECT_CIRCLE_NAME,
   CONNECT_CIRCLE_SLUG,
@@ -20,6 +21,7 @@ import {
   CONNECT_ENDED_POST_ID,
   CONNECT_ENDED_POST_TITLE,
   CONNECT_ENDED_TEAM_ID,
+  CONNECT_ENDED_VIEWER_TOKEN,
   CONNECT_HOST_PEER_ID,
   CONNECT_INTERNAL_REPLY_ID,
   CONNECT_INTERNAL_REPLY_TEXT,
@@ -29,10 +31,14 @@ import {
   CONNECT_THREAD_BODY,
   CONNECT_THREAD_ID,
   CONNECT_THREAD_TITLE,
+  CONNECT_VIEWER_EXTERNAL_ID,
+  CONNECT_VIEWER_NAME,
+  CONNECT_VIEWER_TOKEN,
   connectConversationId,
   connectConversationTitle,
   connectReplyId,
   connectReplyText,
+  connectSlackPeerId,
 } from "$e2e/fixtures/connectData";
 
 const SEEDED_AT_MS = Date.UTC(2026, 8, 1, 9, 0);
@@ -50,6 +56,8 @@ const ENDED_AT = new Date(SEEDED_AT_MS + 200 * HOUR_MS);
 const SEEDED_CONNECTION_IDS = [CONNECT_CONNECTION_ID, CONNECT_ENDED_CONNECTION_ID];
 
 const SEEDED_TEAM_IDS = [CONNECT_TEAM_ID, CONNECT_ENDED_TEAM_ID];
+
+const VIEWER_SESSION_TTL = Duration.days(30);
 
 interface SeedReply {
   readonly id: string;
@@ -79,6 +87,16 @@ interface SeedConnection {
   readonly teamId: string;
   readonly revokedAt: Date | null;
 }
+
+export interface SeedViewerSession {
+  readonly connectionId: string;
+  readonly token: string;
+}
+
+const SEEDED_VIEWER_SESSIONS: ReadonlyArray<SeedViewerSession> = [
+  { connectionId: CONNECT_CONNECTION_ID, token: CONNECT_VIEWER_TOKEN },
+  { connectionId: CONNECT_ENDED_CONNECTION_ID, token: CONNECT_ENDED_VIEWER_TOKEN },
+];
 
 const postRow = ({ id, teamId, title, body, createdAtMs, replyCount = 0 }: SeedPost) => ({
   id,
@@ -142,6 +160,7 @@ const clearConnect = Effect.gen(function* () {
 
   const connectionId = { in: SEEDED_CONNECTION_IDS };
 
+  yield* db.connectViewerSession.deleteMany({ where: { connectionId } });
   yield* db.connectDelivery.deleteMany({ where: { connectionId } });
   yield* db.connectObject.deleteMany({ where: { connectionId } });
   yield* db.teamConnectionPeer.deleteMany({ where: { connectionId } });
@@ -233,12 +252,13 @@ const createConnection = Effect.fn("e2e.shared.seedConnect.connection")(function
             createdAt: connectedAt,
           },
           {
-            id: `${id}-slack`,
+            id: connectSlackPeerId(id),
             kind: "slack",
             role: "peer",
             status: revokedAt === null ? "active" : "revoked",
-            slackChannelId: `C${id.replaceAll("-", "").toUpperCase()}`,
-            slackChannelName: "lumen-launch",
+            chatChannelId: `C${id.replaceAll("-", "").toUpperCase()}`,
+            chatChannelName: "lumen-launch",
+            chatChannelKind: "text",
             displayName: "Lumen",
             joinedAt: connectedAt,
             disconnectedAt: revokedAt,
@@ -247,6 +267,29 @@ const createConnection = Effect.fn("e2e.shared.seedConnect.connection")(function
         ],
       },
     },
+  });
+});
+
+const createViewerSessions = Effect.fn("e2e.shared.seedConnect.viewerSessions")(function* (
+  sessions: ReadonlyArray<SeedViewerSession>,
+) {
+  const db = yield* PrismaService;
+
+  const now = yield* Clock.currentTimeMillis;
+
+  yield* db.connectViewerSession.createMany({
+    data: Array.map(sessions, ({ connectionId, token }) => ({
+      tokenHash: hashSecret(token),
+      connectionId,
+      peerId: connectSlackPeerId(connectionId),
+      provider: "slack" as const,
+      externalUserId: CONNECT_VIEWER_EXTERNAL_ID,
+      displayName: CONNECT_VIEWER_NAME,
+      avatarUrl: null,
+      linkNonceHash: hashSecret(CONNECT_LINK_NONCE),
+      checkedAt: new Date(now),
+      expiresAt: new Date(now + Duration.toMillis(VIEWER_SESSION_TTL)),
+    })),
   });
 });
 
@@ -280,11 +323,21 @@ export const seedSharedConnect = () =>
           teamId: CONNECT_ENDED_TEAM_ID,
           revokedAt: ENDED_AT,
         }),
+        createViewerSessions(SEEDED_VIEWER_SESSIONS),
       ],
       { discard: true },
     ).pipe(
       Effect.ensuring(disconnect),
       Effect.withSpan("e2e.shared.seedConnect"),
+      Effect.provide(SeedLayer),
+    ),
+  );
+
+export const seedConnectViewerSession = (session: SeedViewerSession) =>
+  Effect.runPromise(
+    createViewerSessions([session]).pipe(
+      Effect.ensuring(disconnect),
+      Effect.withSpan("e2e.shared.seedConnect.viewerSession"),
       Effect.provide(SeedLayer),
     ),
   );

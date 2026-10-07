@@ -7,7 +7,7 @@ const FINISHED_RETENTION_DAYS = 14;
 
 const DEAD_RETENTION_DAYS = 90;
 
-const SLACK_EVENT_RETENTION_DAYS = 7;
+const CHAT_EVENT_RETENTION_DAYS = 7;
 
 const PRUNE_BATCH = 5000;
 
@@ -44,14 +44,14 @@ export const ConnectPrune = createJob({
           .deleteMany({ where: { AND: [expired, { id: { lte: id } }] } })
           .pipe(Effect.map(({ count }) => count)),
     });
-    const slackEvents = yield* db.connectSlackEvent.deleteMany({
-      where: { receivedAt: { lt: daysBefore(now, SLACK_EVENT_RETENTION_DAYS) } },
+    const chatEvents = yield* db.connectChatEvent.deleteMany({
+      where: { receivedAt: { lt: daysBefore(now, CHAT_EVENT_RETENTION_DAYS) } },
     });
 
-    yield* Effect.annotateCurrentSpan({ deliveries, slackEvents: slackEvents.count });
-    yield* Effect.logInfo("Pruned connect deliveries and Slack events", {
+    yield* Effect.annotateCurrentSpan({ deliveries, chatEvents: chatEvents.count });
+    yield* Effect.logInfo("Pruned connect deliveries and chat events", {
       deliveries,
-      slackEvents: slackEvents.count,
+      chatEvents: chatEvents.count,
       saturated: batch.length === PRUNE_BATCH,
     });
   }),

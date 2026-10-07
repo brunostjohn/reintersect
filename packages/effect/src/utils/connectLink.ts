@@ -9,7 +9,7 @@ export const mintConnectToken = () => randomBytes(CONNECT_SECRET_BYTES).toString
 const hmacKey = (nonce: string, data: string) =>
   createHmac("sha256", nonce).update(data).digest("base64url");
 
-const constantTimeEquals = (expected: string, actual: string) => {
+export const constantTimeEquals = (expected: string, actual: string) => {
   const expectedBuffer = Buffer.from(expected);
   const actualBuffer = Buffer.from(actual);
 

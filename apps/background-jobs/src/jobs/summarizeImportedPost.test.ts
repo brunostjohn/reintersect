@@ -197,14 +197,14 @@ describe("SummarizeImportedPost", () => {
       const db = yield* PrismaService;
 
       yield* seed;
-      yield* Ref.set(modelReplies, ["deploy stuck on the migration step"]);
+      yield* Ref.set(modelReplies, ["migration step blocking the deploy"]);
       const team = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
 
       yield* run;
       const post = yield* loadPost;
       const [request] = yield* Ref.get(modelRequests);
 
-      expect(post.title).toEqual(textDocument("deploy stuck on the migration step"));
+      expect(post.title).toEqual(textDocument("migration step blocking the deploy"));
       expect(post).toMatchObject({
         aiGeneratedTitle: "Stuck deploy",
         aiGeneratedSummary: "Kai asked about the stuck deploy.",
@@ -237,7 +237,7 @@ describe("SummarizeImportedPost", () => {
         where: { importId: IMPORT_ID },
         data: { provider: "discord" },
       });
-      yield* Ref.set(modelReplies, ["deploy stuck on the migration step"]);
+      yield* Ref.set(modelReplies, ["migration step blocking the deploy"]);
       vi.mocked(summarizePost).mockImplementationOnce(() =>
         Effect.map(FiberRef.get(AiPrivacyMode), (privacyMode) => ({
           contentSummary: `privacy mode ${privacyMode}`,
@@ -249,12 +249,30 @@ describe("SummarizeImportedPost", () => {
       const post = yield* loadPost;
       const generations = yield* posthog.getCapturedAiEvents;
 
-      expect(post.title).toEqual(textDocument("deploy stuck on the migration step"));
+      expect(post.title).toEqual(textDocument("migration step blocking the deploy"));
       expect(post.aiGeneratedSummary).toBe("privacy mode true");
       expect(generations).toHaveLength(1);
       expect(generations[0]?.properties).toMatchObject({ $ai_input_tokens: 300 });
       expect(generations[0]?.properties).not.toHaveProperty("$ai_input");
       expect(generations[0]?.properties).not.toHaveProperty("$ai_output_choices");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("asks again when the voiced title only repeats the first sentence", () =>
+    Effect.gen(function* () {
+      yield* seed;
+      yield* Ref.set(modelReplies, [
+        "deploy stuck on the migration step",
+        "migration step blocking the deploy",
+      ]);
+
+      yield* run;
+      const post = yield* loadPost;
+      const requests = yield* Ref.get(modelRequests);
+
+      expect(post.title).toEqual(textDocument("migration step blocking the deploy"));
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toContain("It repeated the first message");
     }).pipe(Effect.provide(testLayer)),
   );
 

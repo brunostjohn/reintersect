@@ -22,7 +22,7 @@ import type {
 import type {
   ConnectBurstStatePayload,
   ConnectCallMirrorPeoplePayload,
-  ConnectSlackEventPayload,
+  ConnectChatEventPayload as ConnectChatEventPayloadShape,
 } from "./connect";
 import type { EmojiColourMapPayload } from "./emojiColours";
 import type {
@@ -56,7 +56,7 @@ declare global {
     type SlackDetectedIntegrations = SlackDetectedIntegrationsPayload;
     type ConnectBurstState = ConnectBurstStatePayload;
     type ConnectCallMirrorPeople = ConnectCallMirrorPeoplePayload;
-    type SlackEventPayload = ConnectSlackEventPayload;
+    type ConnectChatEventPayload = ConnectChatEventPayloadShape;
   }
 }
 
@@ -147,6 +147,8 @@ export type {
   ConnectBurstStatePayload,
   ConnectCallMirrorPeoplePayload,
   ConnectCallMirrorPerson,
+  ConnectChatEventPayload,
+  ConnectDiscordEventPayload,
   ConnectSlackEventPayload,
 } from "./connect";
 export type { EmojiColourMapPayload } from "./emojiColours";

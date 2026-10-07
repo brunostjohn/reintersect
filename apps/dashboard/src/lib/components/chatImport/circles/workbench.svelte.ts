@@ -1,4 +1,4 @@
-import type { ChatImportProvider } from "$lib/components/chatImport/types";
+import type { ChatImportMethod, ChatImportProvider } from "$lib/components/chatImport/types";
 import type { CirclesDraft } from "./circlesDraft.svelte";
 import type { PickerRequest, WorkbenchStateOptions } from "./workbenchState.svelte";
 import { IsTabletOrBelow } from "@reintersect/ui";
@@ -6,7 +6,7 @@ import { Array, Match, Option } from "effect";
 import { createContext } from "svelte";
 import { evidenceLine } from "./evidenceCopy";
 import { PageScroll } from "./pageScroll.svelte";
-import { SOURCE_COPY } from "./sourceCopy";
+import { sourceCopyFor } from "./sourceCopy";
 import { WorkbenchActions } from "./workbenchActions";
 import { WorkbenchDnd } from "./workbenchDnd.svelte";
 import { WorkbenchState } from "./workbenchState.svelte";
@@ -15,6 +15,7 @@ import { navEntries, navSections, resolveView, viewKey } from "./workbenchView";
 export interface WorkbenchOptions {
   readonly draft: CirclesDraft;
   readonly provider: () => ChatImportProvider;
+  readonly method: () => ChatImportMethod;
   readonly editable: () => boolean;
   readonly windowDays: () => number;
   readonly connectNotes: () => boolean;
@@ -32,9 +33,11 @@ export class Workbench {
   readonly #isEditable: () => boolean;
   readonly #windowDaysOf: () => number;
   readonly #providerOf: () => ChatImportProvider;
+  readonly #methodOf: () => ChatImportMethod;
   readonly #showsConnectNotes: () => boolean;
   readonly #provider = $derived.by(() => this.#providerOf());
-  readonly #copy = $derived(SOURCE_COPY[this.#provider]);
+  readonly #method = $derived.by(() => this.#methodOf());
+  readonly #copy = $derived(sourceCopyFor(this.#provider, this.#method));
   readonly #editable = $derived.by(() => this.#isEditable());
   readonly #windowDays = $derived.by(() => this.#windowDaysOf());
   readonly #connectNotes = $derived.by(() => this.#showsConnectNotes());
@@ -44,13 +47,22 @@ export class Workbench {
       flagged: this.#editable ? this.draft.review.worthALook.total : 0,
       conversations: this.draft.overview.summary.conversations,
       staying: this.draft.overview.summary.staying,
+      threads: this.draft.overview.threads.length,
       pinnedFirst: this.#narrow.current,
     }),
   );
   readonly #entries = $derived(navEntries(this.#sections));
   readonly #view = $derived.by(() => resolveView(this.ui.view, this.#entries));
 
-  constructor({ draft, provider, editable, windowDays, connectNotes, initial }: WorkbenchOptions) {
+  constructor({
+    draft,
+    provider,
+    method,
+    editable,
+    windowDays,
+    connectNotes,
+    initial,
+  }: WorkbenchOptions) {
     this.draft = draft;
     this.ui = new WorkbenchState(initial);
     this.actions = new WorkbenchActions({ draft, workbench: this.ui, copy: () => this.#copy });
@@ -64,6 +76,7 @@ export class Workbench {
       drilled: () => this.drilled,
     });
     this.#providerOf = provider;
+    this.#methodOf = method;
     this.#isEditable = editable;
     this.#windowDaysOf = windowDays;
     this.#showsConnectNotes = connectNotes;

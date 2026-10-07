@@ -1,6 +1,6 @@
 import type { Config } from "@sveltejs/adapter-vercel";
 import type { PageLoad } from "./$types";
-import { joinInviteQuery, parseSlackOutcome } from "@reintersect/connect-svelte/join";
+import { joinInviteQuery, parseChatOutcome } from "@reintersect/connect-svelte/join";
 import { Option } from "effect";
 import { joinInviteStatus, joinPageHeaders } from "$lib/connectJoin/status";
 import { backendUrlFor } from "$lib/serviceOrigins";
@@ -19,6 +19,7 @@ export const load: PageLoad = async ({ fetch, parent, params, url, setHeaders })
   return {
     backendUrl,
     token,
-    slackOutcome: Option.getOrNull(parseSlackOutcome(url.searchParams.get("slack"))),
+    slackOutcome: Option.getOrNull(parseChatOutcome(url.searchParams.get("slack"))),
+    discordOutcome: Option.getOrNull(parseChatOutcome(url.searchParams.get("discord"))),
   };
 };

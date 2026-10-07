@@ -3,7 +3,7 @@ import { SHARED_ROBOTS, SHARED_STATUS_HEADER } from "$lib/constants";
 
 const SHARED_RESPONSE_HEADERS = {
   "x-robots-tag": SHARED_ROBOTS,
-  "referrer-policy": "no-referrer",
+  "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   // i18n-ignore: Permissions-Policy header value

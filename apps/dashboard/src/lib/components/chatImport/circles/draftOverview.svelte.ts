@@ -1,6 +1,14 @@
 import type { DraftModel } from "./draftModel.svelte";
-import type { CircleDraftGroup, DraftCircle, DraftSummary, ShownSkipReason } from "./types";
+import type {
+  CircleDraftGroup,
+  CircleLimitExcess,
+  DraftCircle,
+  DraftSummary,
+  DraftThread,
+  ShownSkipReason,
+} from "./types";
 import { CHAT_IMPORT_FOLDS_MAX, CHAT_IMPORT_GROUPS_MAX } from "@reintersect/zero";
+import { privateCircleAudience } from "@reintersect/zero/chatImport/privacy";
 import { Array, Option, pipe } from "effect";
 import {
   CHANNEL_NAME_ORDER,
@@ -9,7 +17,9 @@ import {
   SKIP_REASON_ORDER,
   skippedAs,
 } from "./circleDraftGroup";
-import { circlesConfirmation } from "./circlesConfirmation";
+import { effectiveVisibility, privateSourcesOf, unwidenedOf } from "./circlePrivacy";
+import { circlesConfirmation, threadConfirmedCircle } from "./circlesConfirmation";
+import { circlePrivateIds } from "./draftPrivacy";
 
 export class DraftOverview {
   readonly #model: DraftModel;
@@ -76,10 +86,18 @@ export class DraftOverview {
       stayingByReason: this.#leftByReason,
     }),
   );
-  readonly #excess = $derived({
-    circles: Math.max(0, this.#confirmed.length - CHAT_IMPORT_GROUPS_MAX),
-    folds: Math.max(0, this.#foldCount - CHAT_IMPORT_FOLDS_MAX),
-  });
+  readonly #threads = $derived.by(() =>
+    Array.map(
+      this.#model.threads,
+      (channel): DraftThread => ({
+        channel,
+        parent: this.#model.parentOf(channel),
+        circle: this.#model.threadCircle(channel.id),
+      }),
+    ),
+  );
+  readonly #threadCircles: number;
+  readonly #excess: CircleLimitExcess;
   readonly #unnamed = $derived(
     Array.filter(this.#confirmed, ({ name }) => name.trim().length === 0).length,
   );
@@ -89,6 +107,11 @@ export class DraftOverview {
 
   constructor(model: DraftModel) {
     this.#model = model;
+    this.#threadCircles = $derived(this.#model.threadCircles.length);
+    this.#excess = $derived({
+      circles: Math.max(0, this.#confirmed.length + this.#threadCircles - CHAT_IMPORT_GROUPS_MAX),
+      folds: Math.max(0, this.#foldCount - CHAT_IMPORT_FOLDS_MAX),
+    });
   }
 
   get circles() {
@@ -97,6 +120,14 @@ export class DraftOverview {
 
   get general() {
     return Array.findFirst(this.#circles, ({ isGeneral }) => isGeneral);
+  }
+
+  get generalToWiden() {
+    return Option.filter(this.general, ({ unwidened }) => Array.isNonEmptyReadonlyArray(unwidened));
+  }
+
+  get threads() {
+    return this.#threads;
   }
 
   get folds() {
@@ -112,7 +143,7 @@ export class DraftOverview {
   }
 
   get createCount() {
-    return this.#summary.circles;
+    return this.#summary.circles + this.#threadCircles;
   }
 
   get excess() {
@@ -133,12 +164,19 @@ export class DraftOverview {
 
   get confirmation() {
     return circlesConfirmation({
-      circles: Array.map(this.#confirmed, (circle) => ({
-        circle,
-        channelIds: Array.map(this.channelsIn(circle.key), ({ id }) => id),
-        foldIds: Array.map(this.foldsIn(circle.key), ({ id }) => id),
-      })),
-      channelIds: Array.fromIterable(this.#model.rows.keys()),
+      circles: [
+        ...Array.map(this.#confirmed, (circle) => ({
+          circle,
+          channelIds: Array.map(this.channelsIn(circle.key), ({ id }) => id),
+          foldIds: Array.map(this.foldsIn(circle.key), ({ id }) => id),
+          privateIds: circlePrivateIds(this.#model, circle.key),
+        })),
+        ...Array.map(this.#model.threadCircles, threadConfirmedCircle),
+      ],
+      channelIds: [
+        ...Array.fromIterable(this.#model.rows.keys()),
+        ...Array.map(this.#model.threads, ({ id }) => id),
+      ],
     });
   }
 
@@ -154,6 +192,13 @@ export class DraftOverview {
 
   peopleIn = (key: string) => this.#model.statsOf(key).memberCounts.size;
 
+  unwidenedIn = (key: string) =>
+    Option.match(this.#model.circle(key), {
+      onNone: () => [],
+      onSome: (group) =>
+        unwidenedOf(group, privateSourcesOf(this.channelsIn(key), this.foldsIn(key))),
+    });
+
   descriptionFor = (key: string) =>
     pipe(
       this.channelsIn(key),
@@ -168,11 +213,25 @@ export class DraftOverview {
       return Option.none();
     }
 
+    const folds = this.foldsIn(group.key);
+    const privateSources = privateSourcesOf(channels, folds);
+    const unwidened = unwidenedOf(group, privateSources);
+    const visibility = effectiveVisibility(group, unwidened.length);
+
     return Option.some({
       ...group,
+      visibility,
       channels,
-      folds: this.foldsIn(group.key),
-      people: this.peopleIn(group.key),
+      folds,
+      people:
+        visibility === "private"
+          ? privateCircleAudience({
+              widenedChannelIds: [...group.widened],
+              sources: [...channels, ...folds],
+            }).length
+          : this.peopleIn(group.key),
+      privateSources,
+      unwidened,
     });
   };
 

@@ -5,6 +5,7 @@ import type { ViewContext } from "./viewContext";
 import { CallSummarySchema } from "@reintersect/calls";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import {
+  CONNECT_CHAT_PEER_KINDS,
   CONNECT_RECEIVING_PEER_STATUSES,
   connectCallRecapPath,
   getPublicCallRecapPermalink,
@@ -19,11 +20,12 @@ const JOINABLE_STATUSES: ReadonlyArray<CallStatus> = ["scheduled", "live"];
 
 const DETACHED_VIEW_STATUSES: ReadonlyArray<ViewContext["status"]> = ["revoked", "disconnected"];
 
-const slackLive = ({ peers }: ViewContext) =>
+const chatPeerLive = ({ peers }: ViewContext) =>
   Array.some(
     peers,
     ({ kind, status }) =>
-      kind === "slack" && Array.contains(CONNECT_RECEIVING_PEER_STATUSES, status),
+      Array.contains<string>(CONNECT_CHAT_PEER_KINDS, kind) &&
+      Array.contains(CONNECT_RECEIVING_PEER_STATUSES, status),
   );
 
 const viewDetached = ({ status }: ViewContext) => Array.contains(DETACHED_VIEW_STATUSES, status);
@@ -80,7 +82,7 @@ const toViewCall = ({
     joinUrl: pipe(
       shareToken,
       Option.filter(
-        () => !detached && slackLive(context) && Array.contains(JOINABLE_STATUSES, facts.status),
+        () => !detached && chatPeerLive(context) && Array.contains(JOINABLE_STATUSES, facts.status),
       ),
       Option.map((token) => getPublicCallRecapPermalink({ origin: appUrl, token })),
       Option.getOrNull,
@@ -126,7 +128,7 @@ export const loadViewCalls = Effect.fn("connect.view.calls")(function* ({
     Option.liftPredicate(
       mirror.originCallId,
       () =>
-        slackLive(context) &&
+        chatPeerLive(context) &&
         !mirrorDetached({ context, mirror }) &&
         Array.contains(JOINABLE_STATUSES, mirror.status),
     ),

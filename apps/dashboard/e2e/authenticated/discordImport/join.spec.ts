@@ -45,6 +45,7 @@ const seedJoinableImport = async ({
   const circleOptions = {
     organizationId: fixture.workspace.id,
     ownerMemberId: fixture.owner.memberId,
+    visibility: "public" as const,
   };
   const [generalCircle, engineeringCircle] = await Promise.all([
     createCircle({ ...circleOptions, name: `General ${shortId()}` }),

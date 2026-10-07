@@ -5,22 +5,22 @@ import { SlackApiError, SlackPlatformCause } from "@reintersect/effect/errors";
 import { Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { slackConnectedNotice } from "./slackCopy";
-import { refreshConnectNotices } from "./slackNotices";
+import { refreshSlackConnectNotices } from "./slackNotices";
 import {
   connectSlackChannel,
-  EncryptionTestLayer,
   makeSlackFake,
   SLACK_BOT_TOKEN,
   SLACK_NOTICE_TS,
+  SlackConnectTestLayer,
   seedSlackInvite,
 } from "./slackTestFixtures";
 
 const ROTATED_URL = "https://share.reintersect.test/connect/rotated/key";
 
 const withSlack = (slack: ReturnType<typeof makeSlackFake>) =>
-  Layer.mergeAll(createServerTestLayer({ seed: true }), EncryptionTestLayer, slack.layer);
+  Layer.mergeAll(createServerTestLayer({ seed: true }), SlackConnectTestLayer, slack.layer);
 
-describe("refreshConnectNotices", () => {
+describe("refreshSlackConnectNotices", () => {
   it.effect("rewrites the pinned notice of live Slack channels with the rotated link", () => {
     const slack = makeSlackFake();
 
@@ -42,13 +42,13 @@ describe("refreshConnectNotices", () => {
           role: "peer",
           status: "disconnected",
           displayName: "Acme",
-          slackInstallationId: installationId,
-          slackChannelId: "C0FORMER",
-          slackNoticeTs: "1780000000.000100",
+          chatInstallationId: installationId,
+          chatChannelId: "C0FORMER",
+          chatNoticeMessageId: "1780000000.000100",
         },
       });
 
-      yield* refreshConnectNotices({ connectionId, readOnlyUrl: ROTATED_URL });
+      yield* refreshSlackConnectNotices({ connectionId, readOnlyUrl: ROTATED_URL });
 
       expect(slack.calls.filter(({ method }) => method === "updateMessage")).toStrictEqual([
         {
@@ -81,7 +81,7 @@ describe("refreshConnectNotices", () => {
       const { connectionId } = yield* connectSlackChannel("C0GENERAL", seedSlackInvite);
 
       const exit = yield* Effect.exit(
-        refreshConnectNotices({ connectionId, readOnlyUrl: ROTATED_URL }),
+        refreshSlackConnectNotices({ connectionId, readOnlyUrl: ROTATED_URL }),
       );
 
       expect(exit).toStrictEqual(Exit.void);

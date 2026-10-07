@@ -2,6 +2,7 @@ import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/
 import type { ApplyConnection, MirrorFollowUp, TargetCircle } from "#connect/reintersect/types";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { PrismaService } from "@reintersect/database";
+import { isConnectChatProvider } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Match, Option } from "effect";
 import { scheduleMirrorFileJobs } from "#connect/copies/attach";
@@ -69,7 +70,7 @@ const captureMirrored = Effect.fn("connect.captureMirrored")(function* ({
       .capture("connect_conversation_mirrored", {
         target_connection_id: connection.id,
         direction:
-          sourcePeer.kind === "slack" || targetPeer.id === connection.hostPeerId
+          isConnectChatProvider(sourcePeer.kind) || targetPeer.id === connection.hostPeerId
             ? "inbound"
             : "outbound",
         peer_kind: sourcePeer.kind,

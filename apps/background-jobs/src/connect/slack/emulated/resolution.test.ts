@@ -87,12 +87,18 @@ describe("Resolutions from the host circle into the emulator", () => {
     "posts one resolution reply with a check mark, then edits it when reopened",
     () =>
       Effect.gen(function* () {
+        const emulator = yield* SlackEmulator;
+
         const { postId, anchor } = yield* mirroredConversation;
 
         yield* decide(postId);
         yield* drainConnect;
 
         const resolved = yield* threadState(anchor);
+        const channelMessages = Array.filter(
+          yield* emulator.history(emulator.channels.launch),
+          ({ user }) => user === BOT,
+        );
 
         yield* reopen(postId);
         yield* drainConnect;
@@ -102,7 +108,12 @@ describe("Resolutions from the host circle into the emulator", () => {
 
         expect(resolved.reactions).toStrictEqual([{ name: "white_check_mark", users: [BOT] }]);
         expect(resolved.replies).toHaveLength(1);
-        expect(resolution).toMatchObject({ user: BOT, threadTs: Option.some(anchor) });
+        expect(resolution).toMatchObject({
+          user: BOT,
+          threadTs: Option.some(anchor),
+          replyBroadcast: false,
+        });
+        expect(Array.map(channelMessages, ({ ts }) => ts)).toEqual([anchor]);
         expect(JSON.stringify(resolution?.blocks)).toContain(DECISION.title);
         expect(JSON.stringify(resolution?.blocks)).toContain("#decision");
         expect(reopened.reactions).toStrictEqual([]);

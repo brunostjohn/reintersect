@@ -24,6 +24,7 @@ const PlannedUnitRows = Schema.Array(
       key: Schema.String,
       at: Schema.DateFromSelf,
       day: Schema.String,
+      privateSource: Schema.Boolean,
       sourceChannelId: Schema.String,
       teamId: Schema.String,
     }),
@@ -40,9 +41,12 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
       Prisma.sql`
         WITH "loose" AS (
           SELECT m."teamId", m."sourceChannelId", m."createdAt",
-            to_char(m."createdAt", 'YYYY-MM-DD') AS "day"
+            to_char(m."createdAt", 'YYYY-MM-DD') AS "day",
+            COALESCE(channel."isPrivate", true) AS "privateSource"
           FROM "ChatArchiveMessage" m
           JOIN "ChatImportPerson" author ON author."id" = m."authorId"
+          LEFT JOIN "ChatImportChannel" channel
+            ON channel."importId" = m."importId" AND channel."sourceChannelId" = m."sourceChannelId"
           WHERE m."importId" = ${importId}
             AND m."promotedAt" IS NULL
             AND NOT m."outsideWindow"
@@ -60,12 +64,13 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
         "units" AS (
           SELECT 'window' AS "kind",
             "teamId" || ':' || "sourceChannelId" || ':' || "day" AS "key",
-            max("createdAt") AS "at", "day", "sourceChannelId", "teamId"
+            max("createdAt") AS "at", "day", bool_or("privateSource") AS "privateSource",
+            "sourceChannelId", "teamId"
           FROM "loose"
           GROUP BY "teamId", "sourceChannelId", "day"
           HAVING count(*) >= ${CHAT_IMPORT_MEMORY_MIN_MESSAGES}
           UNION ALL
-          SELECT 'post', "postId", "createdAt", NULL, NULL, NULL
+          SELECT 'post', "postId", "createdAt", NULL, NULL, NULL, NULL
           FROM "ChatArchiveMessage"
           WHERE "importId" = ${importId} AND "postId" IS NOT NULL
         )
@@ -84,11 +89,11 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
           at: at.getTime(),
           postId: key,
         }),
-        window: ({ at, day, key, sourceChannelId, teamId }): SlackMemoryUnit => ({
+        window: ({ at, day, key, privateSource, sourceChannelId, teamId }): SlackMemoryUnit => ({
           kind: "window",
           key,
           at: at.getTime(),
-          window: { day, sourceChannelId, teamId },
+          window: { day, privateSource, sourceChannelId, teamId },
         }),
       }),
     ),

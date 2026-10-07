@@ -1,7 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import {
+  DiscordEmulator,
+  DiscordEmulatorTestLayer,
+} from "@reintersect/effect/test/discordEmulator";
 import { REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Effect, Option, TestClock } from "effect";
+import { Array, Effect, Layer, Option, TestClock } from "effect";
+import {
+  DISCORD_PEER_ID,
+  DISCORD_TEST_NOW,
+  DiscordDeliveryTestLayer,
+  INSTALLATION_ID,
+  setupDiscordConnection,
+} from "#connect/discord/testFixtures";
 import {
   CONNECTION_ID,
   connectTestLayer,
@@ -17,6 +28,8 @@ import { ConnectGoneSweep } from "#jobs/connectGoneSweep";
 
 const NOW = Date.parse("2026-09-28T12:00:00.000Z");
 
+const testLayer = Layer.mergeAll(connectTestLayer, DiscordEmulatorTestLayer);
+
 const daysAgo = (days: number) => new Date(NOW - days * 86_400_000);
 
 const setup = Effect.gen(function* () {
@@ -28,23 +41,24 @@ const revokeSlackInstallation = (revokedDaysAgo: number) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    yield* db.slackInstallation.create({
+    yield* db.connectChatInstallation.create({
       data: {
+        provider: "slack",
         id: "sweep-installation",
         organizationId: REINTERSECT_ORG_ID,
-        slackTeamId: "T123",
-        slackTeamName: "Acme",
+        externalWorkspaceId: "T123",
+        externalWorkspaceName: "Acme",
         appId: "A123",
         botId: "B123",
         botUserId: "U123",
-        installedBySlackUserId: "U999",
+        installedByExternalUserId: "U999",
         status: "revoked",
         revokedAt: daysAgo(revokedDaysAgo),
       },
     });
     yield* db.teamConnectionPeer.update({
       where: { id: SLACK_PEER_ID },
-      data: { slackInstallationId: "sweep-installation", status: "paused" },
+      data: { chatInstallationId: "sweep-installation", status: "paused" },
     });
   });
 
@@ -93,7 +107,7 @@ describe("ConnectGoneSweep", () => {
       expect(yield* states(HOST_PEER_ID)).toEqual(["pending"]);
       expect(invited.status, "a peer that never joined has no circle to lose").toBe("invited");
       expect(slack.status, "Slack peers never own a circle").toBe("active");
-    }).pipe(Effect.provide(connectTestLayer)),
+    }).pipe(Effect.provide(testLayer)),
   );
 
   it.effect("labels a peer whose workspace was deleted", () =>
@@ -111,7 +125,7 @@ describe("ConnectGoneSweep", () => {
       const target = yield* loadPeer(TARGET_PEER_ID);
 
       expect(target).toMatchObject({ status: "gone", statusReason: "workspace_deleted" });
-    }).pipe(Effect.provide(connectTestLayer)),
+    }).pipe(Effect.provide(testLayer)),
   );
 
   it.effect("revokes a Slack peer whose installation was revoked over 30 days ago", () =>
@@ -126,8 +140,11 @@ describe("ConnectGoneSweep", () => {
 
       expect(slack.status).toBe("revoked");
       expect(slack.pausedUntil).toBeNull();
+      expect(slack.rosterFrozenAt, "a revoked chat peer keeps its last roster").toEqual(
+        new Date(NOW),
+      );
       expect(yield* states(SLACK_PEER_ID)).toEqual(["cancelled"]);
-    }).pipe(Effect.provide(connectTestLayer)),
+    }).pipe(Effect.provide(testLayer)),
   );
 
   it.effect("keeps a Slack peer inside the 30-day reinstall window", () =>
@@ -142,6 +159,36 @@ describe("ConnectGoneSweep", () => {
 
       expect(slack.status).toBe("paused");
       expect(yield* states(SLACK_PEER_ID)).toEqual(["pending"]);
-    }).pipe(Effect.provide(connectTestLayer)),
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("releases a Discord peer whose installation was revoked over 30 days ago", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, guild, bot } = yield* setupDiscordConnection("launch");
+
+      yield* db.connectChatInstallation.update({
+        where: { id: INSTALLATION_ID },
+        data: { status: "revoked", revokedAt: new Date(DISCORD_TEST_NOW - 31 * 86_400_000) },
+      });
+      yield* db.teamConnectionPeer.update({
+        where: { id: DISCORD_PEER_ID },
+        data: { status: "paused", statusReason: "discord_bot_removed" },
+      });
+
+      yield* ConnectGoneSweep.run({}, Option.none());
+
+      const peer = yield* loadPeer(DISCORD_PEER_ID);
+      const members = yield* emulator.members(guild.id);
+
+      expect(peer).toMatchObject({ status: "revoked", rosterFrozenAt: new Date(DISCORD_TEST_NOW) });
+      expect(yield* emulator.webhooks(channel.id)).toEqual([]);
+      expect(
+        yield* db.connectChatPeerSecret.findUnique({ where: { peerId: DISCORD_PEER_ID } }),
+      ).toBeNull();
+      expect(Array.map(members, ({ userId }) => userId)).not.toContain(bot.userId);
+    }).pipe(Effect.provide(DiscordDeliveryTestLayer)),
   );
 });

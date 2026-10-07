@@ -1,6 +1,6 @@
 import type { ConnectObjectKind, ConnectReplica } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Match, Option } from "effect";
+import { Array, Effect, Match, Option } from "effect";
 import {
   CONNECT_PARENT_PENDING_CODE,
   CONNECT_PARENT_UNAVAILABLE_CODE,
@@ -89,6 +89,96 @@ export const ensureReplica = Effect.fn("connect.ensureReplica")(function* ({
   });
 });
 
+export interface ChatReplicaOptions {
+  readonly sourcePeerId: string;
+  readonly targetPeerId: string;
+  readonly originRowId: string;
+}
+
+export const chatReplica = Effect.fn("connect.chatReplica")(function* ({
+  sourcePeerId,
+  targetPeerId,
+  originRowId,
+}: ChatReplicaOptions) {
+  const db = yield* PrismaService;
+
+  const object = yield* findObject({ originPeerId: sourcePeerId, originRowId });
+  const replica = yield* Effect.transposeMapOption(object, ({ id }) =>
+    db.connectReplica.findUnique({
+      where: { objectId_peerId: { objectId: id, peerId: targetPeerId } },
+      select: {
+        id: true,
+        createdAt: true,
+        chatMessageId: true,
+        chatThreadId: true,
+        contentHash: true,
+        state: true,
+        object: { select: { rootObjectId: true } },
+      },
+    }),
+  );
+
+  return Option.flatMap(replica, Option.fromNullable);
+});
+
+interface ThreadObject {
+  readonly id: string;
+  readonly parentObjectId: string | null;
+}
+
+const descendantsOf = (
+  objects: ReadonlyArray<ThreadObject>,
+  parentId: string,
+): ReadonlyArray<string> =>
+  Array.flatMap(
+    Array.filter(objects, (object) => object.parentObjectId === parentId),
+    (object: ThreadObject): ReadonlyArray<string> =>
+      Array.prepend(descendantsOf(objects, object.id), object.id),
+  );
+
+export interface MirroredChatMessagesOptions {
+  readonly objectId: string;
+  readonly rootObjectId: string | null;
+  readonly targetPeerId: string;
+}
+
+export const mirroredChatMessages = Effect.fn("connect.mirroredChatMessages")(function* ({
+  objectId,
+  rootObjectId,
+  targetPeerId,
+}: MirroredChatMessagesOptions) {
+  const db = yield* PrismaService;
+
+  const thread = yield* db.connectObject.findMany({
+    where: { rootObjectId: rootObjectId ?? objectId },
+    select: { id: true, parentObjectId: true },
+  });
+  const replicas = yield* db.connectReplica.findMany({
+    where: {
+      objectId: { in: [objectId, ...descendantsOf(thread, objectId)] },
+      peerId: targetPeerId,
+      state: "live",
+      chatMessageId: { not: null },
+      object: { originPeerId: { not: targetPeerId } },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      chatMessageId: true,
+      chatThreadId: true,
+      object: { select: { kind: true } },
+    },
+  });
+
+  return Array.filterMap(replicas, ({ id, chatMessageId, chatThreadId, object }) =>
+    Option.map(Option.fromNullable(chatMessageId), (messageId) => ({
+      replicaId: id,
+      kind: object.kind,
+      location: { chatMessageId: messageId, chatThreadId },
+    })),
+  );
+});
+
 interface ParentDeliveryKey {
   readonly targetPeerId: string;
   readonly sourceRowId: string;
@@ -129,7 +219,7 @@ const failUntilParentPosted = Effect.fn("connect.failUntilParentPosted")(functio
 export interface MirroredRowOptions {
   readonly objectId: string;
   readonly targetPeerId: string;
-  readonly column: "postId" | "commentId" | "slackAnchor" | "slackTs";
+  readonly column: "postId" | "commentId" | "chatAnchor" | "chatMessageId";
 }
 
 const originDelivery = Effect.fn("connect.originDelivery")(function* ({
@@ -151,14 +241,14 @@ const originDelivery = Effect.fn("connect.originDelivery")(function* ({
 });
 
 const targetRowId = (
-  replica: Pick<ConnectReplica, "postId" | "commentId" | "slackTs" | "slackAnchorTs">,
+  replica: Pick<ConnectReplica, "postId" | "commentId" | "chatMessageId" | "chatAnchorId">,
   column: MirroredRowOptions["column"],
 ) =>
   Match.value(column).pipe(
     Match.when("postId", () => replica.postId),
     Match.when("commentId", () => replica.commentId),
-    Match.when("slackAnchor", () => replica.slackAnchorTs ?? replica.slackTs),
-    Match.when("slackTs", () => replica.slackTs),
+    Match.when("chatAnchor", () => replica.chatAnchorId ?? replica.chatMessageId),
+    Match.when("chatMessageId", () => replica.chatMessageId),
     Match.exhaustive,
     Option.fromNullable,
   );
@@ -178,8 +268,8 @@ export const mirroredRow = Effect.fn("connect.mirroredRow")(function* ({
         state: true,
         postId: true,
         commentId: true,
-        slackTs: true,
-        slackAnchorTs: true,
+        chatMessageId: true,
+        chatAnchorId: true,
       },
     })
     .pipe(Effect.map(Option.fromNullable));
@@ -198,7 +288,7 @@ export const mirroredRow = Effect.fn("connect.mirroredRow")(function* ({
   if (state !== "live") return Option.none<string>();
   if (Option.isSome(rowId)) return rowId;
 
-  if (column === "slackAnchor" || column === "slackTs") {
+  if (column === "chatAnchor" || column === "chatMessageId") {
     const parent = yield* originDelivery({ objectId, targetPeerId });
 
     yield* failUntilParentPosted(parent);

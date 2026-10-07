@@ -39,9 +39,9 @@ import {
   resolveAboutMember,
   resolveMemoryEvidence,
   resolveMemoryScope,
-  resolveSupersedeTarget,
 } from "./resolve";
 import { capCoreSalience, resolveSalience } from "./salience";
+import { resolveSupersedeTarget } from "./supersede";
 
 const newestObservedAt = (provenance: MemoryWrite["provenance"], fallback: Date) =>
   pipe(

@@ -22,9 +22,12 @@
   import { page } from "$app/state";
   import { connectTitleMeta } from "$lib/connectMeta";
   import { connectCallOgPath } from "$lib/connectOg";
+  import ConnectViewerGate from "$lib/connectViewer/ConnectViewerGate.svelte";
+  import { queryGateOutcome } from "$lib/connectViewer/gate";
+  import { viewerReturnTo } from "$lib/connectViewer/links";
   import { viewerStateMeta } from "$lib/connectViewer/meta";
   import { forgetViewerOpenedFrom } from "$lib/connectViewer/openedFrom";
-  import { viewerPageFailure } from "$lib/connectViewer/status";
+  import { isViewerGated, viewerPageFailure } from "$lib/connectViewer/status";
   import { recapMetaTags } from "$lib/recapMeta";
   import { readRecapView, recapViewUrl } from "$lib/recapPermalink";
   import { shareOriginFor } from "$lib/serviceOrigins";
@@ -38,24 +41,24 @@
   const view = $derived({ connectionId: data.connectionId, key: data.key });
   const path = $derived({ ...view, postId: data.postId, callId: data.callId });
   const recapQuery = createQuery(() => ({
-    ...viewerCallRecapQuery({ ...path, backendUrl: data.backendUrl, fetch }),
+    ...viewerCallRecapQuery({ ...path, apiUrl: data.apiUrl, fetch }),
     retryOnMount: false,
   }));
 
   const recap = $derived(recapQuery.data);
   const failure = $derived(viewerPageFailure([recapQuery]));
+  const gateOutcome = $derived(isViewerGated(failure) ? queryGateOutcome([recapQuery]) : null);
   const images = $derived(
     data.imagesOrigin === null ? PLAIN_RECAP_IMAGES : apolloRecapImages(data.imagesOrigin),
   );
   const shareOrigin = $derived(shareOriginFor(page.url));
   const conversationHref = $derived(connectConversationPath({ ...view, postId: data.postId }));
+  const statePage = $derived({
+    pagePath: connectCallRecapPath(path),
+    imagePath: connectCallOgPath(path),
+    shareOrigin,
+  });
   const meta = $derived.by(() => {
-    const statePage = {
-      pagePath: connectCallRecapPath(path),
-      imagePath: connectCallOgPath(path),
-      shareOrigin,
-    };
-
     if (failure === "invalid") return viewerStateMeta({ ...statePage, state: "linkInvalid" });
     if (failure === "missing") return viewerStateMeta({ ...statePage, state: "callMissing" });
 
@@ -72,10 +75,11 @@
   });
 
   $effect(() => {
+    if (gateOutcome !== null) return;
+
     void recordViewerOpen({
-      backendUrl: data.backendUrl,
+      apiUrl: data.apiUrl,
       fetch,
-      link: view,
       kind: "call",
       postId: data.postId,
       callId: data.callId,
@@ -89,14 +93,25 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090b">
 </svelte:head>
 
-<MetaTags {...meta} />
+{#if !gateOutcome}
+  <MetaTags {...meta} />
+{/if}
 
-{#if recap}
+{#if recap && !gateOutcome}
   <GuestRecapView {recap} {images} view={summaryView} onViewChange={changeView} />
 {:else}
   <GuestRecapFrame column>
     <div class="mx-auto flex w-full max-w-[46rem] flex-col px-4 pt-8 sm:px-6">
-      {#if failure === "invalid"}
+      {#if gateOutcome}
+        <ConnectViewerGate
+          {view}
+          apiUrl={data.apiUrl}
+          outcome={gateOutcome}
+          returnTo={viewerReturnTo({ path: statePage.pagePath, openedFrom })}
+          pagePath={statePage.pagePath}
+          imagePath={statePage.imagePath}
+        />
+      {:else if failure === "invalid"}
         <ViewerInvalid />
       {:else if failure === "missing"}
         <section

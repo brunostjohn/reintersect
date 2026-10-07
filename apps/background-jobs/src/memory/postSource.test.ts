@@ -31,6 +31,12 @@ import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memor
 import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { MEMORY_LINK_BLOCK_HEADER } from "#memory/sourceLinks";
 import { memoryWindowHash } from "#memory/watermark";
+import {
+  SLACK_MEMORY_IMPORT_ID,
+  SLACK_MEMORY_POST_ID,
+  seedSlackMemoryArchive,
+  seedSlackMemoryChannels,
+} from "#testFixtures/chatArchiveMemory";
 
 const FIRST_RUN_POST_ID = "memory-post-source-first";
 const SECOND_RUN_POST_ID = "memory-post-source-second";
@@ -241,6 +247,73 @@ const buildFirstWindow = Effect.fn("test.buildFirstWindow")(function* (postId: s
 
 describe("buildPostMemorySource", () => {
   it.effect(
+    "marks a post promoted from a private channel as a private source",
+    () =>
+      Effect.gen(function* () {
+        yield* seedSlackMemoryArchive;
+        yield* seedSlackMemoryChannels(["C_OPS"]);
+
+        const built = yield* buildFirstWindow(SLACK_MEMORY_POST_ID);
+
+        expect(built.source.mode.privateSource).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "marks a post folded from a private channel as a private source",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedSlackMemoryArchive;
+        yield* seedPost({ postId: FIRST_RUN_POST_ID, replies: [] });
+        yield* db.chatImportChannel.create({
+          data: {
+            importId: SLACK_MEMORY_IMPORT_ID,
+            sourceChannelId: "C_FOLDED",
+            name: "incident-42",
+            isPrivate: true,
+            decision: "fold",
+            foldedPostId: FIRST_RUN_POST_ID,
+          },
+        });
+
+        const built = yield* buildFirstWindow(FIRST_RUN_POST_ID);
+
+        expect(built.source.mode.privateSource).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves a post written in Reintersect open",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ postId: FIRST_RUN_POST_ID, replies: [] });
+
+        const built = yield* buildFirstWindow(FIRST_RUN_POST_ID);
+
+        expect(built.source.mode.privateSource).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves a post promoted from a public channel open",
+    () =>
+      Effect.gen(function* () {
+        yield* seedSlackMemoryArchive;
+        yield* seedSlackMemoryChannels([]);
+
+        const built = yield* buildFirstWindow(SLACK_MEMORY_POST_ID);
+
+        expect(built.source.mode.privateSource).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "reads a person's own role facts from member scope and nothing else private",
     () =>
       Effect.gen(function* () {
@@ -318,6 +391,7 @@ describe("buildPostMemorySource", () => {
         expect(built.source.mode).toEqual({
           personalExtraction: false,
           sourceKind: "circle_conversation",
+          privateSource: false,
         });
         expect(built.source.newMessages.map(({ handle }) => handle)).toEqual(["s1", "s2"]);
         expect(built.source.newMessages[0]?.text).toContain("Search rewrite ship date");

@@ -1,11 +1,16 @@
 import type { ConnectPeerStatus } from "@reintersect/effect/schema";
-import type { ConnectPeerKind } from "./types";
+import type { ChatChannel, ConnectPeerKind, ConnectSettingsPeer } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
-import { Array, Match } from "effect";
+import { CONNECT_RECEIVING_PEER_STATUSES, isConnectChatProvider } from "@reintersect/effect/schema";
+import { Array, Match, Option, String } from "effect";
 
 export const connectKindLabel = (kind: ConnectPeerKind) =>
-  kind === "slack" ? m.connect_settings_kind_slack() : m.connect_settings_kind_reintersect();
+  Match.value(kind).pipe(
+    Match.when("slack", () => m.connect_settings_kind_slack()),
+    Match.when("discord", () => m.connect_settings_kind_discord()),
+    Match.when("reintersect", () => m.connect_settings_kind_reintersect()),
+    Match.exhaustive,
+  );
 
 export const connectStatusLabel = (status: ConnectPeerStatus) =>
   Match.value(status).pipe(
@@ -20,3 +25,20 @@ export const connectStatusLabel = (status: ConnectPeerStatus) =>
 
 export const isLiveStatus = (status: ConnectPeerStatus) =>
   Array.contains(CONNECT_RECEIVING_PEER_STATUSES, status);
+
+export const chatChannelLabel = ({ name, kind }: ChatChannel) =>
+  Match.value(kind ?? "text").pipe(
+    Match.whenOr("text", "announcement", () => m.connect_settings_channel_text({ name })),
+    Match.when("forum", () => m.connect_settings_channel_forum({ name })),
+    Match.when("media", () => m.connect_settings_channel_media({ name })),
+    Match.exhaustive,
+  );
+
+type PeerChannel = Pick<ConnectSettingsPeer, "kind" | "chatChannelName" | "chatChannelKind">;
+
+export const peerChannelLabel = ({ kind, chatChannelName, chatChannelKind }: PeerChannel) =>
+  Option.fromNullable(chatChannelName).pipe(
+    Option.filter((name) => isConnectChatProvider(kind) && String.isNonEmpty(name)),
+    Option.map((name) => chatChannelLabel({ name, kind: chatChannelKind })),
+    Option.getOrUndefined,
+  );

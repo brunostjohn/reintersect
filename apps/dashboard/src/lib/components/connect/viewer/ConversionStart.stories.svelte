@@ -1,15 +1,16 @@
 <script module lang="ts">
   import ViewerStoryFrame from "@reintersect/connect-svelte/components/ViewerStoryFrame";
-  import {
-    ACTIVE_CIRCLE,
-    DISCONNECTED_CIRCLE,
-    STORY_HREF,
-  } from "@reintersect/connect-svelte/fixtures";
+  import { STORY_HREF } from "@reintersect/connect-svelte/fixtures";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, fn, userEvent, within } from "storybook/test";
   import ConversionStart from "./ConversionStart.svelte";
 
   const PHONE_VIEWPORT = { viewport: { value: "mobile2", isRotated: false } };
+  const INVITE = { hostWorkspaceName: "Acme", circleName: "Rocicorp" };
+  const LONG_INVITE = {
+    hostWorkspaceName: "Northwind Traders International Holdings",
+    circleName: "Quarterly planning with the Northwind and Acme platform teams",
+  };
   const noop = () => {};
   const onStart = fn();
 
@@ -42,11 +43,12 @@
 >
   <ViewerStoryFrame>
     <ConversionStart
-      circle={ACTIVE_CIRCLE}
+      invite={INVITE}
       failed={false}
       pending={false}
       failure={undefined}
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       {onStart}
     />
@@ -64,11 +66,12 @@
 >
   <ViewerStoryFrame>
     <ConversionStart
-      circle={ACTIVE_CIRCLE}
+      invite={INVITE}
       failed={false}
       pending
       failure={undefined}
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
@@ -86,25 +89,27 @@
 >
   <ViewerStoryFrame>
     <ConversionStart
-      circle={ACTIVE_CIRCLE}
+      invite={undefined}
       failed={false}
       pending={false}
       failure="ended"
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
   </ViewerStoryFrame>
 </Story>
 
-<Story asChild name="Disconnected circle">
+<Story asChild name="Long names">
   <ViewerStoryFrame>
     <ConversionStart
-      circle={DISCONNECTED_CIRCLE}
+      invite={LONG_INVITE}
       failed={false}
       pending={false}
       failure={undefined}
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
@@ -116,31 +121,49 @@
   name="Rate limited"
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("alert")).toBeVisible();
-    await expect(canvas.getByTestId("connect-conversion-google")).toBeEnabled();
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "This link has been used a lot in the last hour. Try again in a little while.",
+    );
+    await expect(canvas.getByRole("link", { name: "Try again" })).toHaveAttribute(
+      "href",
+      STORY_HREF,
+    );
+    await expect(canvas.queryByTestId("connect-conversion-google")).toBeNull();
   }}
 >
   <ViewerStoryFrame>
     <ConversionStart
-      circle={ACTIVE_CIRCLE}
+      invite={undefined}
       failed={false}
       pending={false}
       failure="rate_limited"
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
   </ViewerStoryFrame>
 </Story>
 
-<Story asChild name="Start fails">
+<Story
+  asChild
+  name="Start fails"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "Couldn't get you started. Try again.",
+    );
+    await expect(canvas.getByRole("link", { name: "Try again" })).toBeVisible();
+  }}
+>
   <ViewerStoryFrame>
     <ConversionStart
-      circle={ACTIVE_CIRCLE}
+      invite={undefined}
       failed={false}
       pending={false}
       failure="failed"
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
@@ -150,11 +173,12 @@
 <Story asChild name="Loading">
   <ViewerStoryFrame>
     <ConversionStart
-      circle={undefined}
+      invite={undefined}
       failed={false}
       pending={false}
       failure={undefined}
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
@@ -170,11 +194,12 @@
 >
   <ViewerStoryFrame>
     <ConversionStart
-      circle={undefined}
+      invite={undefined}
       failed
       pending={false}
       failure={undefined}
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />
@@ -184,11 +209,12 @@
 <Story asChild name="Phone width" globals={PHONE_VIEWPORT}>
   <ViewerStoryFrame>
     <ConversionStart
-      circle={ACTIVE_CIRCLE}
+      invite={INVITE}
       failed={false}
       pending={false}
       failure={undefined}
       backHref={STORY_HREF}
+      retryHref={STORY_HREF}
       onRetry={noop}
       onStart={noop}
     />

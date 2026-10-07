@@ -1,15 +1,19 @@
-import type { CallStatus } from "@reintersect/database/generatedClient";
+import type { CallStatus, ConnectPeerKind } from "@reintersect/database/generatedClient";
 import type { SlackToken } from "@reintersect/effect/services";
 import type { ApplyConnection } from "#connect/reintersect/types";
 import { PrismaService } from "@reintersect/database";
-import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
+import {
+  CONNECT_CHAT_PEER_KINDS,
+  CONNECT_RECEIVING_PEER_STATUSES,
+} from "@reintersect/effect/schema";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, Match, Option, pipe } from "effect";
 import { callDisplayTitle } from "#calls/display";
 import { loadApplyConnection } from "#connect/apply";
 import { callViewUrl } from "#connect/calls/links";
 import { renderCallSlackCard } from "#connect/calls/slackCard";
 import { loadCallSource } from "#connect/calls/source";
+import { retireOpenDiscordCallCards } from "#connect/discord/calls";
 import { updateBotMessage } from "#connect/slack/botMessage";
 import { slackBotToken } from "#connect/slack/token";
 
@@ -27,17 +31,17 @@ const loadSlackPeer = Effect.fn("connect.calls.retireCards.loadPeer")(function* 
 
   const peer = yield* db.teamConnectionPeer.findUnique({
     where: { id: slackPeerId },
-    select: { kind: true, connectionId: true, slackChannelId: true, slackInstallationId: true },
+    select: { kind: true, connectionId: true, chatChannelId: true, chatInstallationId: true },
   });
 
   return pipe(
     Option.fromNullable(peer),
     Option.filter(({ kind }) => kind === "slack"),
-    Option.flatMap(({ connectionId, slackChannelId, slackInstallationId }) =>
+    Option.flatMap(({ connectionId, chatChannelId, chatInstallationId }) =>
       Option.all({
         connectionId: Option.some(connectionId),
-        channelId: Option.fromNullable(slackChannelId),
-        installationId: Option.fromNullable(slackInstallationId),
+        channelId: Option.fromNullable(chatChannelId),
+        installationId: Option.fromNullable(chatInstallationId),
       }),
     ),
   );
@@ -49,7 +53,7 @@ interface RetireCardOptions {
   readonly channelId: string;
   readonly card: {
     readonly id: string;
-    readonly slackTs: string;
+    readonly ts: string;
     readonly contentHash: string | null;
     readonly originPeerId: string;
     readonly originCallId: string;
@@ -74,7 +78,7 @@ const retireCard = Effect.fn("connect.calls.retireCard")(function* ({
   yield* updateBotMessage({
     context: { token, channelId },
     replicaId: card.id,
-    ts: card.slackTs,
+    ts: card.ts,
     contentHash: card.contentHash,
     rendering: renderCallSlackCard({ call, title, viewUrl, joinable: false }),
   });
@@ -92,20 +96,20 @@ export const retireOpenCallCards = Effect.fn("connect.calls.retireOpenCallCards"
       where: {
         peerId: slackPeerId,
         state: "live",
-        slackTs: { not: null },
+        chatMessageId: { not: null },
         object: { kind: "call", originPeerId },
       },
       select: {
         id: true,
-        slackTs: true,
+        chatMessageId: true,
         contentHash: true,
         object: { select: { originPeerId: true, originRowId: true } },
       },
     });
-    const cards = Array.filterMap(replicas, ({ id, slackTs, contentHash, object }) =>
-      Option.map(Option.fromNullable(slackTs), (ts) => ({
+    const cards = Array.filterMap(replicas, ({ id, chatMessageId, contentHash, object }) =>
+      Option.map(Option.fromNullable(chatMessageId), (ts) => ({
         id,
-        slackTs: ts,
+        ts,
         contentHash,
         originPeerId: object.originPeerId,
         originCallId: object.originRowId,
@@ -141,6 +145,49 @@ export const retireOpenCallCards = Effect.fn("connect.calls.retireOpenCallCards"
     ),
 );
 
+interface RetireByKindOptions {
+  readonly kind: ConnectPeerKind;
+  readonly peerId: string;
+  readonly originPeerId?: string;
+}
+
+const retireByKind = ({ kind, peerId, originPeerId }: RetireByKindOptions) =>
+  Match.value(kind).pipe(
+    Match.when("slack", () => retireOpenCallCards({ slackPeerId: peerId, originPeerId })),
+    Match.when("discord", () =>
+      retireOpenDiscordCallCards({ discordPeerId: peerId, originPeerId }),
+    ),
+    Match.when("reintersect", () => Effect.void),
+    Match.exhaustive,
+  );
+
+export interface RetireOpenChatCallCardsOptions {
+  readonly chatPeerId: string;
+  readonly originPeerId?: string;
+}
+
+export const retireOpenChatCallCards = Effect.fn("connect.calls.retireOpenChatCallCards")(
+  function* ({ chatPeerId, originPeerId }: RetireOpenChatCallCardsOptions) {
+    const db = yield* PrismaService;
+
+    const peer = yield* db.teamConnectionPeer.findUnique({
+      where: { id: chatPeerId },
+      select: { kind: true },
+    });
+
+    yield* Effect.transposeMapOption(Option.fromNullable(peer), ({ kind }) =>
+      retireByKind({ kind, peerId: chatPeerId, originPeerId }),
+    );
+  },
+  (effect, options) =>
+    effect.pipe(
+      logAndIgnoreFailure({
+        label: "Could not retire the open call cards of a chat peer",
+        context: { ...options },
+      }),
+    ),
+);
+
 export interface RetireOriginCallCardsOptions {
   readonly connectionId: string;
   readonly originPeerId: string;
@@ -150,21 +197,25 @@ export const retireOriginCallCards = Effect.fn("connect.calls.retireOriginCallCa
   function* ({ connectionId, originPeerId }: RetireOriginCallCardsOptions) {
     const db = yield* PrismaService;
 
-    const slackPeers = yield* db.teamConnectionPeer.findMany({
-      where: { connectionId, kind: "slack", status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] } },
-      select: { id: true },
+    const chatPeers = yield* db.teamConnectionPeer.findMany({
+      where: {
+        connectionId,
+        kind: { in: [...CONNECT_CHAT_PEER_KINDS] },
+        status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] },
+      },
+      select: { id: true, kind: true },
     });
 
     yield* Effect.forEach(
-      slackPeers,
-      ({ id }) => retireOpenCallCards({ slackPeerId: id, originPeerId }),
+      chatPeers,
+      ({ id, kind }) => retireByKind({ kind, peerId: id, originPeerId }),
       { discard: true },
     );
   },
   (effect, options) =>
     effect.pipe(
       logAndIgnoreFailure({
-        label: "Could not retire the Slack call cards of a disconnected peer",
+        label: "Could not retire the chat call cards of a disconnected peer",
         context: { ...options },
       }),
     ),

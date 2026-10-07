@@ -4,11 +4,15 @@ import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { INVITER_SLOT, inviteSentenceParts, WORKSPACE_SLOT } from "./inviteSentence";
 import {
+  JOIN_DISCORD_OUTCOME_COPY,
   JOIN_SLACK_OUTCOME_COPY,
+  joinBeginFailureLine,
+  joinChatProviders,
   joinFailureCopy,
+  joinIntro,
   joinInvalidCopy,
   joinRequestFailureLine,
-  parseSlackOutcome,
+  parseChatOutcome,
 } from "./joinCopy";
 import { JoinRequestError } from "./joinRequests";
 
@@ -36,13 +40,36 @@ const line = (failure: { readonly _tag: string; readonly reason?: string }) =>
     alreadyConnected: m.connect_join_slack_already_connected,
   });
 
-describe("parseSlackOutcome", () => {
+describe("parseChatOutcome", () => {
   it.each(["denied", "failed", "expired"] as const)("accepts %s", (outcome) => {
-    expect(parseSlackOutcome(outcome)).toStrictEqual(Option.some(outcome));
+    expect(parseChatOutcome(outcome)).toStrictEqual(Option.some(outcome));
   });
 
   it.each([null, "", "toString", "granted"])("rejects %s", (value) => {
-    expect(parseSlackOutcome(value)).toStrictEqual(Option.none());
+    expect(parseChatOutcome(value)).toStrictEqual(Option.none());
+  });
+});
+
+describe("joinChatProviders", () => {
+  it("lists the chat paths the invite offers, Slack first", () => {
+    expect(joinChatProviders(["reintersect", "discord", "slack"])).toStrictEqual([
+      "slack",
+      "discord",
+    ]);
+    expect(joinChatProviders(["slack", "reintersect"])).toStrictEqual(["slack"]);
+  });
+});
+
+describe("joinIntro", () => {
+  it.each([
+    [["slack", "reintersect"], m.connect_join_intro()],
+    [["slack"], m.connect_join_intro_slack_only()],
+    [["slack", "discord", "reintersect"], m.connect_join_intro_chat()],
+    [["slack", "discord"], m.connect_join_intro_chat_only()],
+    [["discord", "reintersect"], m.connect_discord_join_intro()],
+    [["discord"], m.connect_discord_join_intro_only()],
+  ] as const)("names the tools %j offers", (paths, expected) => {
+    expect(joinIntro(paths)).toBe(expected);
   });
 });
 
@@ -66,6 +93,16 @@ describe("joinFailureCopy", () => {
     expect(line({ _tag: "ConnectSlackChannelUnavailableError", reason })).toBe(expected);
   });
 
+  it.each([
+    ["not_found", m.connect_discord_join_channel_not_found()],
+    ["missing_permissions", m.connect_discord_join_channel_missing_permissions()],
+    ["tag_required", m.connect_discord_join_channel_tag_required()],
+    ["webhook_limit", m.connect_discord_join_channel_webhook_limit()],
+    ["connected_elsewhere", m.connect_join_channel_connected_elsewhere()],
+  ])("maps the %s Discord channel reason", (reason, expected) => {
+    expect(line({ _tag: "ConnectDiscordChannelUnavailableError", reason })).toBe(expected);
+  });
+
   it("uses the caller's already-connected line", () => {
     expect(line({ _tag: "ConnectAlreadyConnectedError" })).toBe(
       m.connect_join_slack_already_connected(),
@@ -75,6 +112,7 @@ describe("joinFailureCopy", () => {
   it.each([
     ["SlackOAuthHandoffInvalidError", m.connect_join_slack_session_expired()],
     ["ConnectSlackInstallationRevokedError", m.connect_join_slack_revoked()],
+    ["ConnectDiscordInstallationRevokedError", m.connect_discord_join_revoked()],
     ["AlreadyExistsException", m.connect_join_reintersect_name_taken()],
     ["RateLimitError", m.connect_join_rate_limited()],
   ])("maps %s", (tag, expected) => {
@@ -122,9 +160,51 @@ describe("joinRequestFailureLine", () => {
   });
 });
 
+describe("joinBeginFailureLine", () => {
+  const disabled = new JoinRequestError({ status: 403, failure: { _tag: "ConnectDisabledError" } });
+  const connected = new JoinRequestError({
+    status: 409,
+    failure: { _tag: "ConnectAlreadyConnectedError" },
+  });
+
+  it("says Discord isn't available when the backend turned the path off", () => {
+    expect(joinBeginFailureLine({ provider: "discord", error: disabled })).toBe(
+      m.connect_discord_join_unavailable(),
+    );
+  });
+
+  it("uses the Discord lines for other Discord failures", () => {
+    expect(joinBeginFailureLine({ provider: "discord", error: connected })).toBe(
+      m.connect_discord_join_already_connected(),
+    );
+    expect(joinBeginFailureLine({ provider: "discord", error: new Error("Failed to fetch") })).toBe(
+      m.connect_discord_join_begin_failed(),
+    );
+  });
+
+  it("uses the Slack lines for Slack failures", () => {
+    expect(joinBeginFailureLine({ provider: "slack", error: connected })).toBe(
+      m.connect_join_slack_already_connected(),
+    );
+    expect(joinBeginFailureLine({ provider: "slack", error: disabled })).toBe(
+      m.connect_join_begin_failed(),
+    );
+  });
+});
+
 describe("JOIN_SLACK_OUTCOME_COPY", () => {
   it("points a timed-out install on the invite page back at Add to Slack", () => {
     expect(JOIN_SLACK_OUTCOME_COPY.expired()).toBe(m.connect_join_slack_expired_retry());
+  });
+});
+
+describe("JOIN_DISCORD_OUTCOME_COPY", () => {
+  it.each([
+    ["denied", m.connect_discord_join_denied()],
+    ["failed", m.connect_discord_join_failed()],
+    ["expired", m.connect_discord_join_expired_retry()],
+  ] as const)("explains a %s Discord install", (outcome, expected) => {
+    expect(JOIN_DISCORD_OUTCOME_COPY[outcome]()).toBe(expected);
   });
 });
 

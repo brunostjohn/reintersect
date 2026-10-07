@@ -72,6 +72,8 @@ export class WorkbenchState {
   #detailOpen = $state(false);
   #showAllReview = $state(false);
   #announcement = $state("");
+  #widening = $state<string | null>(null);
+  #widenOpen = $state(false);
 
   constructor({
     view,
@@ -107,6 +109,14 @@ export class WorkbenchState {
 
   get announcement() {
     return this.#announcement;
+  }
+
+  get widening() {
+    return this.#widening;
+  }
+
+  get widenOpen() {
+    return this.#widenOpen;
   }
 
   holdsChannel = (id: string) => {
@@ -149,5 +159,14 @@ export class WorkbenchState {
 
   announce = (text: string) => {
     this.#announcement = text;
+  };
+
+  askToWiden = (key: string) => {
+    this.#widening = key;
+    this.#widenOpen = true;
+  };
+
+  setWidenOpen = (open: boolean) => {
+    this.#widenOpen = open;
   };
 }

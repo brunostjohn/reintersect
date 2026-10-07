@@ -1,76 +1,76 @@
 <script lang="ts">
-  import type { ViewerLink } from "@reintersect/connect-svelte/types";
-  import type { ConversionMethod } from "$lib/components/connect/viewer/types";
+  import type { ConversionMethod, ViewerStartFailure } from "$lib/components/connect/viewer/types";
   import type { PageProps } from "./$types";
-  import ViewerInvalid from "@reintersect/connect-svelte/components/ViewerInvalid";
-  import { viewerQueryFailure } from "@reintersect/connect-svelte/failure";
-  import { viewerCircleQuery } from "@reintersect/connect-svelte/queries";
   import { m } from "@reintersect/copy/messages";
   import { connectViewUrl } from "@reintersect/effect/schema/permalinkUrls";
-  import { createMutation, createQuery } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
-  import { analytics } from "$lib/analytics";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { Effect, Match, Option } from "effect";
+  import { inviteInvalidReason } from "$lib/components/connect/join/joinErrors";
   import ConversionStart from "$lib/components/connect/viewer/ConversionStart.svelte";
-  import { viewerStartFailure } from "$lib/components/connect/viewer/conversionFailure";
   import { continueConversion } from "$lib/components/connect/viewer/conversionStart";
-  import { API_URL, SHARE_URL } from "$lib/constants";
+  import { SHARE_URL } from "$lib/constants";
   import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
 
   const { data }: PageProps = $props();
 
+  let started = $state(false);
+
   const link = $derived({ connectionId: data.connectionId, key: data.key });
   const viewerHref = $derived(connectViewUrl({ shareUrl: SHARE_URL, ...link }));
 
-  const circleQuery = createQuery(() => viewerCircleQuery({ backendUrl: API_URL, fetch, ...link }));
+  const inviteQuery = createQuery(() =>
+    eq.queryOptions({
+      queryKey: ["connectInvite", data.inviteToken],
+      enabled: data.inviteToken !== null,
+      retry: false,
+      queryFn: Effect.fnUntraced(function* () {
+        const client = yield* APIClient;
 
-  interface ConversionRequest {
-    readonly target: ViewerLink;
-    readonly method: ConversionMethod;
-  }
+        const token = yield* Option.fromNullable(data.inviteToken);
 
-  const start = createMutation(() =>
-    eq.mutationOptions({
-      mutationKey: ["connect-view", "start"],
-      mutationFn: ({ target }: ConversionRequest) =>
-        Effect.gen(function* () {
-          const client = yield* APIClient;
-
-          return yield* client.ConnectView.start({ path: target });
-        }),
-      onSuccess: ({ inviteToken }, { target, method }) => {
-        analytics.capture("connect_conversion_started", {
-          target_connection_id: target.connectionId,
-        });
-
-        return continueConversion({ inviteToken, method });
-      },
+        return yield* client.ConnectInvite.getConnectInvite({ path: { token } });
+      }),
     }),
   );
 
-  const startFailure = $derived(start.isError ? viewerStartFailure(start.error) : undefined);
-  const invalid = $derived(
-    (circleQuery.isError && viewerQueryFailure(circleQuery.error) === "invalid") ||
-      startFailure === "invalid",
-  );
+  const openInvite = $derived(inviteQuery.data?._tag === "open" ? inviteQuery.data : undefined);
+  const failure = $derived.by((): ViewerStartFailure | undefined => {
+    if (data.startFailure !== null) return data.startFailure;
+    if (data.inviteToken === null) return "failed";
+    if (Option.isSome(inviteInvalidReason(inviteQuery.error))) return "failed";
+
+    return inviteQuery.data?._tag === "closed"
+      ? Match.value(inviteQuery.data.reason).pipe(
+          Match.when("revoked", (): ViewerStartFailure => "ended"),
+          Match.orElse((): ViewerStartFailure => "failed"),
+        )
+      : undefined;
+  });
+
+  const start = (method: ConversionMethod) => {
+    const { inviteToken } = data;
+
+    if (inviteToken === null) return;
+
+    started = true;
+    void continueConversion({ inviteToken, method });
+  };
 
   useTitle((titleStore) => {
-    titleStore.title = circleQuery.data
-      ? m.connect_viewer_start_title({ workspace: circleQuery.data.hostWorkspaceName })
+    titleStore.title = openInvite
+      ? m.connect_viewer_start_title({ workspace: openInvite.hostWorkspaceName })
       : null;
   });
 </script>
 
-{#if invalid}
-  <ViewerInvalid />
-{:else}
-  <ConversionStart
-    circle={circleQuery.data}
-    failed={circleQuery.isError}
-    pending={start.isPending || start.isSuccess}
-    failure={startFailure}
-    backHref={viewerHref}
-    onRetry={() => void circleQuery.refetch()}
-    onStart={(method) => start.mutate({ target: link, method })}
-  />
-{/if}
+<ConversionStart
+  invite={openInvite}
+  failed={inviteQuery.isError}
+  pending={started}
+  {failure}
+  backHref={viewerHref}
+  retryHref={viewerHref}
+  onRetry={() => void inviteQuery.refetch()}
+  onStart={start}
+/>

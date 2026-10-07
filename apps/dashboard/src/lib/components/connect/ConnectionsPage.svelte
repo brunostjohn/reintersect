@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { ConnectSettingsOwnPeer, ConnectSettingsPeer } from "./types";
   import Plus from "@lucide/svelte/icons/plus";
+  import { chatPeerProvider } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
-  import { Array, Effect } from "effect";
+  import { Array, Effect, Option } from "effect";
   import { watch } from "runed";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
@@ -17,6 +18,7 @@
   import DisconnectDialog from "./DisconnectDialog.svelte";
   import PeerRow from "./PeerRow.svelte";
   import ReadOnlyLinkSection from "./ReadOnlyLinkSection.svelte";
+  import { useOfferedChatPaths } from "./useOfferedChatPaths.svelte";
 
   interface Props {
     slug: string;
@@ -33,6 +35,7 @@
   const connectionQuery = useZeroQuery(() =>
     teamId === undefined ? undefined : queries.connect.forCircle({ teamId }),
   );
+  const offered = useOfferedChatPaths(() => teamId);
 
   let dialogOpen = $state(false);
   let disconnectOpen = $state(false);
@@ -49,7 +52,7 @@
   const isHost = $derived(own?.role === "host");
   const canConnect = $derived(view === "empty" || isHost);
   const peers = $derived(Array.filter(own?.connection?.peers ?? [], (peer) => peer.id !== own?.id));
-  const hasSlackPeer = $derived(Array.some(peers, (peer) => peer.kind === "slack"));
+  const chatProvider = $derived(Option.getOrUndefined(chatPeerProvider(peers)));
   const connectOpen = $derived((dialogOpen || connectRequested) && canConnect);
 
   const retry = createMutation(() =>
@@ -90,7 +93,7 @@
 <CircleSettingsPage
   {slug}
   title={m.connect_settings_title()}
-  description={m.connect_settings_description()}
+  description={offered.copy.description()}
 >
   <div class="space-y-6">
     {#if canConnect && teamId !== undefined}
@@ -99,7 +102,7 @@
         onclick={() => (dialogOpen = true)}
       >
         <Plus />
-        {m.connect_settings_connect_action()}
+        {offered.copy.connectAction()}
       </Button>
     {/if}
 
@@ -138,7 +141,7 @@
       <div class="rounded-xl border border-dashed border-muted-foreground/30 px-4 py-8 text-center">
         <p class="text-sm font-medium">{m.connect_settings_empty_title()}</p>
         <p class="mx-auto mt-1 max-w-sm text-[13px] text-muted-foreground">
-          {m.connect_settings_empty_body()}
+          {offered.copy.emptyBody()}
         </p>
       </div>
     {:else if own}
@@ -164,8 +167,8 @@
         </ul>
       {/if}
 
-      {#if isHost && hasSlackPeer}
-        <ReadOnlyLinkSection connectionId={own.connectionId} />
+      {#if isHost && chatProvider}
+        <ReadOnlyLinkSection connectionId={own.connectionId} provider={chatProvider} />
       {/if}
     {/if}
   </div>

@@ -2,6 +2,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone, Sidebar } from "@reintersect/ui";
+  import { useDiscordConnectFlag } from "$lib/components/connect/useDiscordConnectFlag.svelte";
   import TeamsForm from "$lib/components/ui/sidebar/teams/TeamsForm.svelte";
 
   interface Props {
@@ -18,10 +19,15 @@
   const title = $derived(
     external ? m.connect_sidebar_create_external_title() : m.sidebar_circles_create_title(),
   );
+  const discordConnect = useDiscordConnectFlag();
+
+  const externalDescription = $derived(
+    discordConnect.flagValue === true
+      ? m.connect_sidebar_create_external_description_discord()
+      : m.connect_sidebar_create_external_description(),
+  );
   const description = $derived(
-    external
-      ? m.connect_sidebar_create_external_description()
-      : m.sidebar_circles_create_description(),
+    external ? externalDescription : m.sidebar_circles_create_description(),
   );
 </script>
 

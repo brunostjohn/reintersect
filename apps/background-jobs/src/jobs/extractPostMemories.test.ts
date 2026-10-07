@@ -27,6 +27,7 @@ import { MemoryFollowupsBestEffort } from "#memory/followups";
 import { extractPostMemoriesOnce } from "#memory/postExtraction";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { markDiscordOrigin } from "#testFixtures/discordOrigin";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const POST_ID = "memory-extraction-post";
@@ -39,10 +40,11 @@ const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
 const EDITED_AT = new Date("2026-09-14T10:00:00.000Z");
 
-const modelMocks = vi.hoisted(() => ({ calls: [] as string[] }));
+const modelMocks = vi.hoisted(() => ({ calls: [] as string[], privacyModes: [] as boolean[] }));
 
 vi.mock("#memory/model", async () => {
-  const { Effect: EffectRuntime } = await import("effect");
+  const { Effect: EffectRuntime, FiberRef: FiberRefRuntime } = await import("effect");
+  const { AiPrivacyMode } = await import("@reintersect/effect/services");
 
   const openRouterCall = (call: "initial" | "repair") => ({
     call,
@@ -66,8 +68,9 @@ vi.mock("#memory/model", async () => {
 
   return {
     extractMemories: () =>
-      EffectRuntime.sync(() => {
+      EffectRuntime.map(FiberRefRuntime.get(AiPrivacyMode), (privacyMode) => {
         modelMocks.calls.push("initial");
+        modelMocks.privacyModes.push(privacyMode);
 
         return {
           ...openRouterCall("initial"),
@@ -302,6 +305,7 @@ describe("ExtractPostMemories", () => {
         const extracted = events.find(({ event }) => event === "agent_memory_extracted");
 
         expect(modelMocks.calls).toEqual(["initial"]);
+        expect(modelMocks.privacyModes).toEqual([false]);
         expect(memories).toHaveLength(1);
         expect(memories[0]).toMatchObject({
           scopeKind: "circle",
@@ -339,6 +343,28 @@ describe("ExtractPostMemories", () => {
           coding_conversation: false,
           window_truncated: false,
         });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the prompt and answer out of AI traces when a reply came from Discord",
+    () =>
+      Effect.gen(function* () {
+        modelMocks.calls.length = 0;
+        modelMocks.privacyModes.length = 0;
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedPost();
+        yield* markDiscordOrigin({
+          key: "memory-discord-reply",
+          teamId: ALL_HANDS_TEAM_ID,
+          commentId: REPLY_ID,
+        });
+
+        yield* ExtractPostMemories.run({ postId: POST_ID }, Option.none());
+
+        expect(modelMocks.calls).toEqual(["initial"]);
+        expect(modelMocks.privacyModes).toEqual([true]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -1,11 +1,7 @@
-import { Effect, Schema } from "effect";
+import { makeChatConversionNoticeJob } from "#connect/chat/jobs";
 import { postConversionNotice } from "#connect/slack/conversionNotice";
-import { createJob } from "#lib/jobs/index";
 
-export const ConnectConversionSlackNotice = createJob({
-  id: "connect-conversion-slack-notice",
-  payload: Schema.Struct({ slackPeerId: Schema.String, convertedPeerId: Schema.String }),
-  run: Effect.fn("ConnectConversionSlackNoticeJob.run")(function* (target) {
-    yield* postConversionNotice(target);
-  }),
+export const ConnectConversionSlackNotice = makeChatConversionNoticeJob({
+  provider: "slack",
+  post: postConversionNotice,
 });

@@ -11,7 +11,7 @@
   import ViewerShell from "./ViewerShell.svelte";
   import { queryResources } from "./viewerContentStore.svelte";
   import { viewerCircleQuery, viewerConversationsQuery } from "./viewerQueries";
-  import { STORY_HREF, storyNavigate } from "./viewerStoryFixtures";
+  import { STORY_HREF, STORY_START, storyNavigate } from "./viewerStoryFixtures";
 
   interface Props {
     circle: ViewCircle;
@@ -22,7 +22,13 @@
 
   const { circle, pages, fetch, browser }: Props = $props();
 
-  const LINK = { backendUrl: "https://api.test", connectionId: "conn_story", key: "key_story" };
+  const BACKEND_URL = "https://api.test";
+
+  const LINK = {
+    apiUrl: "https://share.test/connect/conn_story/key_story/api",
+    connectionId: "conn_story",
+    key: "key_story",
+  };
 
   // svelte-ignore state_referenced_locally
   const client = new QueryClient({ defaultOptions: { queries: { enabled: browser } } });
@@ -57,12 +63,12 @@
 
 <div class="h-[600px] overflow-y-auto" style="overflow-y: auto" data-testid="viewer-scroller">
   <ViewerShell
-    backendUrl={LINK.backendUrl}
+    backendUrl={BACKEND_URL}
     circle={circleQuery.data}
     resources={sources}
     variant="circle"
     homeHref={STORY_HREF}
-    startHref={STORY_HREF}
+    start={STORY_START}
     navigate={storyNavigate}
   >
     <ViewerIndex

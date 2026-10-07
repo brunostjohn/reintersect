@@ -1,15 +1,16 @@
 <script lang="ts">
+  import type { ViewerStartForm } from "./types";
   import { m } from "@reintersect/copy/messages";
   import Button from "@reintersect/ui/components/Button";
   import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     workspace: string;
-    href: string;
+    start: ViewerStartForm;
     class?: string;
   }
 
-  const { workspace, href, class: className }: Props = $props();
+  const { workspace, start, class: className }: Props = $props();
 
   const AGENT_NOUN_PLURAL = "agents"; // i18n-ignore: the default agent noun, a link reader has no preference
 
@@ -31,11 +32,14 @@
       {m.connect_viewer_banner_title()}
     </p>
     <p class="text-pretty text-[13px] leading-[18px] text-muted-foreground">{story}</p>
-    <div
+    <form
+      method="POST"
+      action={start.action}
+      use:start.enhance
       class="mt-1.5 flex items-center gap-3 @xl:col-start-2 @xl:row-span-2 @xl:row-start-1 @xl:mt-0 @xl:flex-row-reverse"
     >
       <Button
-        {href}
+        type="submit"
         size="sm"
         class="relative shrink-0 bg-brand-600 text-white after:absolute after:-inset-1 hover:bg-brand-700"
         aria-label={m.connect_viewer_cta()}
@@ -45,6 +49,6 @@
         {m.connect_viewer_banner_action()}
       </Button>
       <p id={freeId} class="text-xs text-muted-foreground">{m.connect_viewer_banner_free()}</p>
-    </div>
+    </form>
   </div>
 </div>

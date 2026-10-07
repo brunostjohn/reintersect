@@ -5,6 +5,7 @@ import { Array, Option, pipe } from "effect";
 import { normalizeMemoryText } from "#store/contentHash";
 import { memoryValidationIssue } from "./invariants";
 import { clarificationRoleSlug } from "./normalize";
+import { isPrivateSource } from "./privateSource";
 import { MAX_CLARIFICATION_CANDIDATES, MAX_CLARIFICATIONS_PER_RUN } from "./schemas";
 import { containsSecretShape } from "./secrets";
 
@@ -83,6 +84,22 @@ const decodeClarification = ({
         code: "clarification_unknown_new_holder",
         path: [...path, "newHolder"],
         message: `"${item.newHolder}" is neither a person in this source nor a member of this workspace`,
+      }),
+    );
+  }
+
+  if (
+    isPrivateSource(context) &&
+    Array.some(
+      [item.newHolder, ...item.candidates],
+      (handle) => !context.sourceMemberHandles.has(handle),
+    )
+  ) {
+    return dropped(
+      memoryValidationIssue({
+        code: "clarification_private_source",
+        path,
+        message: "This source is private, so a clarification only involves people who appear in it",
       }),
     );
   }

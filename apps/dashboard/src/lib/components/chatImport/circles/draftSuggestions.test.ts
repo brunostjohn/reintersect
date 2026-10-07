@@ -16,6 +16,8 @@ const evidence = (sampled: number | null, bots: number | null, humans: number | 
 
 const row = (overrides: Partial<CircleDraftChannel> = {}): CircleDraftChannel => ({
   id: "c1",
+  sourceChannelId: "c1",
+  sourceParentId: null,
   kind: "text",
   name: "deploys",
   categoryName: null,

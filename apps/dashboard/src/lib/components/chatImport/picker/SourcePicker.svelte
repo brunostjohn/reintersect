@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { ChatImportProvider } from "$lib/components/chatImport/types";
+  import DiscordGlyph from "@reintersect/connect-svelte/components/DiscordGlyph";
   import { m } from "@reintersect/copy/messages";
-  import DiscordGlyph from "$lib/components/chatImport/brand/DiscordGlyph.svelte";
   import SlackGlyph from "$lib/components/chatImport/brand/SlackGlyph.svelte";
 
   interface ProviderRow {

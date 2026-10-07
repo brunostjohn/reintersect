@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { ChatImportProvider, ChatImportRow } from "$lib/components/chatImport/types";
+  import type {
+    ChatImportMethod,
+    ChatImportProvider,
+    ChatImportRow,
+  } from "$lib/components/chatImport/types";
   import type { CircleDraftChannel, CircleDraftGroupSource } from "./types";
   import { cn, Toaster, Tooltip } from "@reintersect/ui";
   import { untrack } from "svelte";
@@ -20,6 +24,7 @@
   interface Props {
     state?: CirclesStoryState;
     provider?: ChatImportProvider;
+    method?: ChatImportMethod;
     channels?: readonly CircleDraftChannel[];
     groups?: readonly CircleDraftGroupSource[];
     circlesStatus?: ChatImportRow["circlesStatus"];
@@ -28,6 +33,7 @@
   const {
     state = "populated",
     provider = "slack",
+    method = "oauth",
     channels = STORY_CHANNELS,
     groups = STORY_GROUPS,
     circlesStatus,
@@ -53,6 +59,7 @@
 
   const storyState = untrack(() => state);
   const storyProvider = untrack(() => provider);
+  const storyMethod = untrack(() => method);
   const storyChannels = untrack(() => channels);
   const storyGroups = untrack(() => groups);
   const settled = storyState === "populated" || storyState === "reviewing";
@@ -64,7 +71,7 @@
   const importRow = {
     id: STORY_IMPORT_ID,
     provider: storyProvider,
-    source: "oauth",
+    source: storyMethod,
     status: circlesFailed || storyState === "reconnect" ? "failed" : "active",
     wizardStep: reviewing ? "people" : "circles",
     organizationId: "organization-story",

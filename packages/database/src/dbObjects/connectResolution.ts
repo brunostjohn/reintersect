@@ -11,6 +11,7 @@ BEGIN
     WHERE "teamId" = NEW."teamId" AND "role" = 'host'
   ) THEN
     PERFORM connect_enqueue_coalesced(NEW."teamId", 'decision', NEW."id", NEW."id", 'slack');
+    PERFORM connect_enqueue_coalesced(NEW."teamId", 'decision', NEW."id", NEW."id", 'discord');
   END IF;
 
   RETURN NULL;

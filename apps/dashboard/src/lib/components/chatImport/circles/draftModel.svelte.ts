@@ -5,23 +5,30 @@ import type {
   CircleStats,
   CirclesDraftSource,
   DraftState,
+  ThreadCircle,
 } from "./types";
 import { Array, Option, pipe } from "effect";
 import { SvelteMap } from "svelte/reactivity";
 import { circleStats } from "./channelEvidence";
+import { draftChannelLabel } from "./channelKind";
 import {
   CHANNEL_NAME_ORDER,
   circleAt,
   circleKeyOf,
-  draftProposal,
   foldAt,
   placementKey,
   skippedAs,
 } from "./circleDraftGroup";
 import { DraftIndex } from "./draftIndex";
 import { StampedMemo } from "./draftMemo";
+import { draftProposal } from "./draftProposal";
+import { splitThreads, threadCircleFor } from "./privateThreads";
 
-const EMPTY_STATE: DraftState = { circles: new Map(), placements: new Map() };
+const EMPTY_STATE: DraftState = {
+  circles: new Map(),
+  placements: new Map(),
+  threadCircles: new Map(),
+};
 
 const sameOrder = (left: Iterable<string>, right: Iterable<string>) => {
   const leftKeys = Array.fromIterable(left);
@@ -36,10 +43,13 @@ const sameOrder = (left: Iterable<string>, right: Iterable<string>) => {
 export class DraftModel {
   readonly #index = new DraftIndex();
   readonly #circles = new SvelteMap<string, CircleDraftGroup>();
+  readonly #threadCircles = new SvelteMap<string, ThreadCircle>();
   readonly #lists = new StampedMemo<readonly CircleDraftChannel[]>();
   readonly #stats = new StampedMemo<CircleStats>();
 
   #rows = $state.raw<ReadonlyMap<string, CircleDraftChannel>>(new Map());
+  #threads = $state.raw<readonly CircleDraftChannel[]>([]);
+  #parents = $state.raw<ReadonlyMap<string, string>>(new Map());
   #proposal = $state.raw<DraftState>(EMPTY_STATE);
   #windowDays = $state(0);
 
@@ -58,6 +68,38 @@ export class DraftModel {
   get groups() {
     return Array.fromIterable(this.#circles.values());
   }
+
+  get threads() {
+    return this.#threads;
+  }
+
+  get threadCircles() {
+    return Array.fromIterable(this.#threadCircles.entries());
+  }
+
+  thread = (id: string) => Array.findFirst(this.#threads, (thread) => thread.id === id);
+
+  threadCircle = (id: string) => Option.fromNullable(this.#threadCircles.get(id));
+
+  parentOf = ({ sourceParentId }: CircleDraftChannel) =>
+    pipe(
+      Option.fromNullable(sourceParentId),
+      Option.flatMap((parentId) => Option.fromNullable(this.#parents.get(parentId))),
+    );
+
+  includeThread = (id: string) =>
+    Option.match(
+      Option.filter(this.thread(id), () => !this.#threadCircles.has(id)),
+      {
+        onNone: () => false,
+        onSome: (thread) => {
+          this.#threadCircles.set(id, threadCircleFor(thread));
+          return true;
+        },
+      },
+    );
+
+  excludeThread = (id: string) => this.#threadCircles.delete(id);
 
   channel = (id: string) => Option.fromNullable(this.#rows.get(id));
 
@@ -148,24 +190,39 @@ export class DraftModel {
   snapshot = (): DraftState => ({
     circles: new Map(this.#circles),
     placements: this.#index.snapshot(),
+    threadCircles: new Map(this.#threadCircles),
   });
 
-  restore = ({ circles, placements }: DraftState) => {
+  restore = ({ circles, placements, threadCircles }: DraftState) => {
     if (!sameOrder(this.#circles.keys(), circles.keys())) this.#circles.clear();
     for (const group of circles.values()) this.#circles.set(group.key, group);
     for (const [id, placement] of placements) {
       if (this.#rows.has(id)) this.#index.place(id, placement);
     }
+    this.#threadCircles.clear();
+    for (const [id, circle] of threadCircles) this.#threadCircles.set(id, circle);
   };
 
   sync = (source: CirclesDraftSource, reseed: boolean) => {
     const proposal = draftProposal(source);
+    const { channels, threads } = splitThreads(source.channels);
 
-    this.#rows = new Map(Array.map(source.channels, (channel) => [channel.id, channel] as const));
+    this.#rows = new Map(Array.map(channels, (channel) => [channel.id, channel] as const));
+    this.#threads = Array.sort(threads, CHANNEL_NAME_ORDER);
+    this.#parents = new Map(
+      Array.map(
+        channels,
+        (channel) => [channel.sourceChannelId, draftChannelLabel(channel)] as const,
+      ),
+    );
     this.#proposal = proposal;
     this.#windowDays = source.windowDays;
     for (const id of this.#index.ids()) {
       if (!this.#rows.has(id)) this.#index.remove(id);
+    }
+
+    for (const id of Array.fromIterable(this.#threadCircles.keys())) {
+      if (!Array.some(threads, (thread) => thread.id === id)) this.#threadCircles.delete(id);
     }
 
     if (reseed) this.restore(proposal);

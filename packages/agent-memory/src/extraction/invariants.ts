@@ -22,6 +22,7 @@ export const MEMORY_VALIDATION_SEVERITIES = {
   personal_scope: "repairable",
   circle_not_allowed: "repairable",
   repository_not_allowed: "repairable",
+  private_source_scope: "repairable",
   repository_kind: "repairable",
   tool_evidence_scope: "repairable",
   supersede_scope_mismatch: "repairable",
@@ -64,6 +65,7 @@ export const MEMORY_VALIDATION_SEVERITIES = {
   clarification_unknown_candidate: "normalisable",
   clarification_duplicate: "normalisable",
   clarification_run_cap: "normalisable",
+  clarification_private_source: "normalisable",
   memory_contains_secret_shape: "critical",
   clarification_contains_secret_shape: "critical",
 } as const satisfies Record<string, MemoryValidationSeverity>;

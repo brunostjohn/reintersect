@@ -28,14 +28,14 @@ export const slackTeamDomain = Effect.fn("connect.slack.teamDomain")(function* (
 ) {
   const db = yield* PrismaService;
 
-  const installation = yield* db.slackInstallation.findUnique({
+  const installation = yield* db.connectChatInstallation.findUnique({
     where: { id: installationId },
-    select: { slackTeamDomain: true },
+    select: { externalWorkspaceDomain: true },
   });
 
   return pipe(
     Option.fromNullable(installation),
-    Option.flatMap((row) => Option.fromNullable(row.slackTeamDomain)),
+    Option.flatMap((row) => Option.fromNullable(row.externalWorkspaceDomain)),
   );
 });
 
@@ -73,20 +73,20 @@ export const loadSlackMessageLinks = Effect.fn("connect.slack.messageLinks")(fun
     where: {
       peerId: targetPeerId,
       state: "live",
-      slackTs: { not: null },
+      chatMessageId: { not: null },
       objectId: { in: Array.map(sources, ({ objectId }) => objectId) },
     },
-    select: { objectId: true, slackTs: true, slackAnchorTs: true },
+    select: { objectId: true, chatMessageId: true, chatAnchorId: true },
   });
 
   const byObject = HashMap.fromIterable(
-    Array.filterMap(targets, ({ objectId, slackTs, slackAnchorTs }) =>
-      Option.map(Option.fromNullable(slackTs), (ts) => {
+    Array.filterMap(targets, ({ objectId, chatMessageId, chatAnchorId }) =>
+      Option.map(Option.fromNullable(chatMessageId), (ts) => {
         const link = slackPermalink({
           domain: teamDomain,
           channelId,
           ts,
-          threadTs: Option.fromNullable(slackAnchorTs),
+          threadTs: Option.fromNullable(chatAnchorId),
         });
 
         return [objectId, link] as const;

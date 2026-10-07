@@ -5,6 +5,7 @@ import type { PageLoad } from "./$types";
 import {
   viewerCircleQuery,
   viewerConversationQuery,
+  viewerGateQuery,
   viewerRepliesQuery,
 } from "@reintersect/connect-svelte/queries";
 import { QueryClient } from "@tanstack/svelte-query";
@@ -14,6 +15,7 @@ import {
   CONNECT_FIXTURE_IDS,
   circleWire,
   conversationWire,
+  gateWire,
   replyPageWire,
 } from "$lib/server/connectOgWireFixture";
 import { backendUrlFor } from "$lib/serviceOrigins";
@@ -29,7 +31,9 @@ const PAGE_ORIGIN = "https://shared.reintersect.test";
 
 const BACKEND_URL = backendUrlFor(new URL(PAGE_ORIGIN));
 
-const VIEW_PATH = new URL(`${BACKEND_URL}/connect/view/${connectionId}/${key}`).pathname;
+const API_URL = `${PAGE_ORIGIN}/connect/${connectionId}/${key}/api`;
+
+const VIEW_PATH = new URL(API_URL).pathname;
 
 const NO_STORE = { "cache-control": "private, no-store" };
 
@@ -90,7 +94,7 @@ const requested = (fetch: FakeFetch) =>
     })
     .sort();
 
-const ENDPOINT = { backendUrl: BACKEND_URL, fetch: globalThis.fetch, connectionId, key };
+const ENDPOINT = { apiUrl: API_URL, fetch: globalThis.fetch, connectionId, key };
 
 const cachedReplies = (queryClient: QueryClient, around: string | null) =>
   queryClient.getQueryData<InfiniteData<ViewReplyPage>>(
@@ -117,7 +121,15 @@ describe("the Connect conversation's universal load", () => {
     ).toEqual(conversationWire());
     expect(cachedReplies(queryClient, null)).toHaveLength(1);
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
-    expect(result).toEqual({ backendUrl: BACKEND_URL, connectionId, key, postId, replyId: null });
+    expect(result).toEqual({
+      apiUrl: API_URL,
+      backendUrl: BACKEND_URL,
+      connectionId,
+      key,
+      postId,
+      replyId: null,
+      viewerContent: true,
+    });
   });
 
   it("threads a reply permalink into the window around that reply", async () => {
@@ -145,6 +157,20 @@ describe("the Connect conversation's universal load", () => {
       expect(result).toMatchObject({ replyId: null });
     },
   );
+
+  it("loads the gate when a reader who left the channel opens a conversation", async () => {
+    const fetch = answering((url) =>
+      url.pathname === `${VIEW_PATH}/gate`
+        ? json(gateWire())
+        : json({ _tag: "ConnectViewNotOnRosterError", displayName: "Aaron Boodman" }, 403),
+    );
+    const { queryClient, result, setHeaders } = await loadConversation(fetch);
+
+    expect(requested(fetch)).toContain(`${VIEW_PATH}/gate?purpose=page`);
+    expect(queryClient.getQueryData(viewerGateQuery(ENDPOINT).queryKey)).toEqual(gateWire());
+    expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
+    expect(result).toMatchObject({ viewerContent: false });
+  });
 
   it("answers a real 404 for a conversation this link doesn't share", async () => {
     const { setHeaders } = await loadConversation(answering(healthy), { post: missingPostId });

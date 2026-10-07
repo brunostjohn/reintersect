@@ -1,17 +1,15 @@
 import type {
   CircleDraftChannel,
   CircleDraftGroup,
-  CircleDraftGroupSource,
   CirclePlacement,
   CircleSkipReason,
-  CirclesDraftSource,
-  DraftState,
   ShownSkipReason,
 } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { Array, HashSet, Option, Order, pipe } from "effect";
 import slugify from "slugify";
+import { NO_WIDENED } from "./circlePrivacy";
 
 export const SKIP_REASON_ORDER = [
   "archived",
@@ -83,18 +81,6 @@ export const skippedAs = (reason: ShownSkipReason): CirclePlacement => ({
   reason,
 });
 
-export const draftGroup = (group: CircleDraftGroupSource): CircleDraftGroup => ({
-  key: group.id,
-  name: group.name,
-  emoji: group.emoji,
-  included: true,
-  isGeneral: group.isGeneral,
-  reason: group.proposedReason,
-  existingTeamId: group.isGeneral ? group.teamId : null,
-  origin: "proposal",
-  visibility: "public",
-});
-
 export const newCircleGroup = (name: string): CircleDraftGroup => ({
   key: createId(),
   name: name.trim().slice(0, CIRCLE_NAME_MAX_LENGTH),
@@ -105,59 +91,5 @@ export const newCircleGroup = (name: string): CircleDraftGroup => ({
   existingTeamId: null,
   origin: "user",
   visibility: "public",
+  widened: NO_WIDENED,
 });
-
-const proposedKind = (channel: CircleDraftChannel) =>
-  channel.decision === "fold" && !channel.isGeneral ? ("fold" as const) : ("circle" as const);
-
-const seedPlacement = (
-  channel: CircleDraftChannel,
-  circles: ReadonlyMap<string, CircleDraftGroup>,
-): CirclePlacement =>
-  pipe(
-    Option.fromNullable(channel.groupId),
-    Option.filter((key) => circles.has(key)),
-    Option.match({
-      onNone: () => ({ kind: "skipped" as const, reason: shownSkipReason(channel.skipReason) }),
-      onSome: (key) => ({ kind: proposedKind(channel), key }),
-    }),
-  );
-
-export const draftProposal = ({ groups, channels }: CirclesDraftSource): DraftState => {
-  const circles = new Map(Array.map(groups, (group) => [group.id, draftGroup(group)] as const));
-  const seeded = Array.map(
-    channels,
-    (channel) => [channel.id, seedPlacement(channel, circles)] as const,
-  );
-  const ownKeys = new Set(
-    Array.filterMap(seeded, ([, placement]) =>
-      placement.kind === "circle" ? Option.some(placement.key) : Option.none(),
-    ),
-  );
-  const settled = Array.map(seeded, ([id, placement]): readonly [string, CirclePlacement] =>
-    placement.kind === "fold" && !ownKeys.has(placement.key)
-      ? [id, { kind: "circle", key: placement.key }]
-      : [id, placement],
-  );
-  const owned = Array.groupBy(
-    Array.filterMap(settled, ([, placement]) =>
-      placement.kind === "circle" ? Option.some(placement.key) : Option.none(),
-    ),
-    (key) => key,
-  );
-  const proposalOrder = Order.combineAll<CircleDraftGroup>([
-    Order.mapInput(Order.boolean, ({ isGeneral }) => !isGeneral),
-    Order.mapInput(Order.reverse(Order.number), ({ key }) => owned[key]?.length ?? 0),
-    Order.mapInput(Order.string, ({ name }) => name),
-  ]);
-
-  return {
-    circles: new Map(
-      Array.map(
-        Array.sort(circles.values(), proposalOrder),
-        (group) => [group.key, group] as const,
-      ),
-    ),
-    placements: new Map(settled),
-  };
-};

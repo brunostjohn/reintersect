@@ -16,6 +16,7 @@
   import { IMPORT_WIZARD_PATHS } from "$lib/components/onboarding/steps";
   import CirclesCreationFailed from "./CirclesCreationFailed.svelte";
   import CirclesWorkbench from "./CirclesWorkbench.svelte";
+  import { circleDisplayName } from "./circleDraftGroup";
   import {
     CIRCLES_CREATING_LINE,
     createCirclesLabel,
@@ -27,7 +28,8 @@
   import { CirclesDraft } from "./circlesDraft.svelte";
   import { circlesStepView, showsWorkbench } from "./circlesStepView";
   import { createBlockers } from "./createBlockers";
-  import { SOURCE_COPY } from "./sourceCopy";
+  import { sourceCopyFor } from "./sourceCopy";
+  import WidenDialog from "./WidenDialog.svelte";
   import WorkbenchFooter from "./WorkbenchFooter.svelte";
   import { dismissUndoToast } from "./workbenchActions";
 
@@ -57,17 +59,31 @@
   const exhausted = $derived(
     Option.exists(actions.proposalRetriesExhausted, (importId) => importId === row?.id),
   );
-  const copy = $derived(row ? SOURCE_COPY[row.provider] : undefined);
+  const copy = $derived(row ? sourceCopyFor(row.provider, row.source) : undefined);
   const blockers = $derived(copy ? createBlockers(draft.overview, copy) : []);
   const settingsSearch = $derived(
     page.url.searchParams.get("from") === "settings" ? "?from=settings" : "",
   );
 
-  const confirm = () => {
+  let wideningGeneral = $state(false);
+
+  const general = $derived(Option.getOrUndefined(draft.overview.general));
+
+  const submit = () => {
     if (!row) return;
 
     dismissUndoToast();
     actions.confirmCircles(row.id, draft.overview.confirmation);
+  };
+
+  const confirm = () => {
+    if (Option.isSome(draft.overview.generalToWiden)) wideningGeneral = true;
+    else submit();
+  };
+
+  const widenGeneral = () => {
+    if (general) draft.widen(general.key);
+    submit();
   };
 
   const retry = () => {
@@ -91,6 +107,7 @@
   <CirclesWorkbench
     {draft}
     provider={row.provider}
+    method={row.source}
     editable={view === "reviewing"}
     windowDays={row.windowDays}
     {connectNotes}
@@ -107,6 +124,15 @@
       {onBack}
       notes={blockers}
       bulkBarOpen={draft.selection.size > 0}
+    />
+
+    <WidenDialog
+      bind:open={wideningGeneral}
+      circle={general ? circleDisplayName(general) : ""}
+      channels={general?.privateSources ?? []}
+      general
+      note={copy?.widenNote}
+      onConfirm={widenGeneral}
     />
   {/if}
 {:else if view === "creating"}

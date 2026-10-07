@@ -32,13 +32,31 @@
 
     await userEvent.click(await body.findByRole("button", { name: "Paused" }));
   };
+
+  const hoverPausedChip = async () => {
+    const body = within(document.body);
+
+    await userEvent.hover(await body.findByRole("button", { name: "Paused" }));
+  };
 </script>
 
 <Story name="Slack peer" args={{ state: "slack" }} />
+<Story name="Discord peer" args={{ state: "discord" }} />
+<Story name="Paused Discord peer" args={{ state: "discord-paused" }} />
+<Story name="Discord paused while the subscription lapsed" args={{ state: "discord-lapsed" }} />
+<Story name="Revoked Discord peer" args={{ state: "discord-revoked" }} />
+<Story name="Long Discord server name" args={{ state: "discord-long-names" }} />
 <Story name="Reintersect peer" args={{ state: "reintersect" }} />
 <Story name="Paused" args={{ state: "paused" }} />
 <Story name="Disconnected" args={{ state: "disconnected" }} />
 <Story name="Slack peer card" args={{ state: "slack" }} play={hoverChip} />
+<Story name="Discord peer card" args={{ state: "discord" }} play={hoverChip} />
+<Story name="Paused Discord peer card" args={{ state: "discord-paused" }} play={hoverPausedChip} />
+<Story
+  name="Long Discord server name card"
+  args={{ state: "discord-long-names" }}
+  play={hoverChip}
+/>
 <Story name="Reintersect peer card" args={{ state: "reintersect" }} play={hoverChip} />
 <Story
   name="Paused card on a phone"

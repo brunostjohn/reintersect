@@ -10,6 +10,10 @@ import { refreshSnapshotCounts, upsertSnapshotChannels } from "#chatImport/chann
 import { DISCORD_EXPORT_ENTRY_MAX_BYTES } from "#chatImport/discord/archive/constants";
 import { archiveChannelActivity, archiveWindow } from "#chatImport/discord/archive/evidence";
 import { archiveAssets, resolveArchiveAsset } from "#chatImport/discord/archive/open";
+import {
+  privateThreadSnapshots,
+  withoutPrivateThreads,
+} from "#chatImport/discord/archive/privateThreads";
 import { recordDiscordIntegrations } from "#chatImport/discord/extras/integrations";
 import { matchDiscordMembers } from "#chatImport/discord/snapshot/members";
 import { upsertSnapshotPeople } from "#chatImport/people";
@@ -64,11 +68,14 @@ export const writeArchiveSnapshot = Effect.fn("chatImport.discord.writeArchiveSn
       nowMs,
       windowDays: imported.windowDays,
     });
-    const activity = yield* Effect.forEach(scan.channels, (channel) =>
-      readDceChannel({ archive, channel, maxEntryBytes: DISCORD_EXPORT_ENTRY_MAX_BYTES }).pipe(
-        Effect.map((read) => archiveChannelActivity({ channel, read, window })),
-      ),
+    const activity = yield* Effect.forEach(
+      Array.map(scan.channels, withoutPrivateThreads),
+      (channel) =>
+        readDceChannel({ archive, channel, maxEntryBytes: DISCORD_EXPORT_ENTRY_MAX_BYTES }).pipe(
+          Effect.map((read) => archiveChannelActivity({ channel, read, window })),
+        ),
     );
+    const privateThreads = privateThreadSnapshots(scan.channels, window);
     const emojiManifest = Record.fromEntries(
       Array.filterMap(scan.customEmoji, ({ name, imageUrl }) =>
         Option.map(
@@ -91,10 +98,13 @@ export const writeArchiveSnapshot = Effect.fn("chatImport.discord.writeArchiveSn
       where: { id: importId, sourceWorkspaceId: null },
       data: { sourceWorkspaceId: scan.guild.id },
     });
-    yield* upsertSnapshotChannels({ importId, channels: Array.map(activity, ({ row }) => row) });
+    yield* upsertSnapshotChannels({
+      importId,
+      channels: Array.map([...activity, ...privateThreads], ({ row }) => row),
+    });
     yield* writeActivityEvidence({
       importId,
-      evidence: Array.map(activity, ({ evidence }) => evidence),
+      evidence: Array.map([...activity, ...privateThreads], ({ evidence }) => evidence),
     });
     yield* recordDiscordIntegrations(importId);
     yield* writeActiveDays({

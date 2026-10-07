@@ -1,0 +1,23 @@
+{
+  "connect_roster_title_discord": "On Discord · {name}",
+  "connect_roster_title_slack": "On Slack · {name}",
+  "connect_roster_count": "{count, plural, one {{count} person} other {{count} people}}",
+  "connect_roster_search_placeholder": "Filter names…",
+  "connect_roster_search_label_discord": "Filter people on Discord",
+  "connect_roster_search_label_slack": "Filter people on Slack",
+  "connect_roster_list_label_discord": "People on Discord",
+  "connect_roster_list_label_slack": "People on Slack",
+  "connect_roster_loading": "Loading people",
+  "connect_roster_empty": "Nobody here yet",
+  "connect_roster_syncing_discord": "Syncing members from Discord",
+  "connect_roster_syncing_slack": "Syncing members from Slack",
+  "connect_roster_frozen": "This list stopped updating when the channel was disconnected on {date}.",
+  "connect_roster_load_failed": "Couldn't load this list.",
+  "connect_roster_header_count_discord": "{count, plural, one {{count} on Discord} other {{count} on Discord}}",
+  "connect_roster_header_count_slack": "{count, plural, one {{count} on Slack} other {{count} on Slack}}",
+  "connect_roster_channel": "#{name}",
+  "connect_roster_mention_label_discord": "{place} on Discord",
+  "connect_roster_mention_label_slack": "{place} on Slack",
+  "connect_roster_mention_failed": "Couldn't mention {name}. Try again.",
+  "connect_roster_sidebar_show_all": "{count, plural, one {Show {count} person} other {Show all {count} people}}"
+}

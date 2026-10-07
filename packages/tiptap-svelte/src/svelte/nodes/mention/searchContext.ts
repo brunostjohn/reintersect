@@ -21,6 +21,10 @@ export type MentionInstantFn = (
   options?: Pick<MentionSearchOptions, "types">,
 ) => MentionSuggestionItem[];
 
+export type MentionItemResolver = (
+  item: MentionSuggestionItem,
+) => Promise<MentionSuggestionItem | undefined> | undefined;
+
 export type MentionImageResolver = (image?: string | null) => string | undefined;
 
 export type MentionToolkitLogoResolver = (slug: string) => string | undefined;
@@ -58,6 +62,7 @@ export interface MentionAdapter {
   resolveLink?: MentionLinkResolver;
   search: MentionSearchFn;
   instant?: MentionInstantFn;
+  resolveItem?: MentionItemResolver;
   onSelect?: (item: MentionSuggestionItem, query: string) => void;
 }
 

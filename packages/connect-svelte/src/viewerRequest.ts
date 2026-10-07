@@ -1,5 +1,5 @@
 import type { HttpClientError, UrlParams } from "@effect/platform";
-import type { ViewerEndpoint, ViewerLink } from "./types";
+import type { ViewerEndpoint } from "./types";
 import { FetchHttpClient, HttpClient } from "@effect/platform";
 import { Array, Duration, Effect, Either, identity, Option, Schema } from "effect";
 import { resolveBackendUrl } from "./backendUrl";
@@ -9,23 +9,20 @@ const HTTP_OK = 200;
 
 const VIEWER_REQUEST_TIMEOUT = Duration.seconds(8);
 
-const ErrorBodySchema = Schema.Struct({ _tag: Schema.String });
+const ErrorBodySchema = Schema.Struct({
+  _tag: Schema.String,
+  displayName: Schema.optional(Schema.String),
+});
 
 type ViewerRequestFailure = ViewerRequestError | HttpClientError.HttpClientError;
 
-interface ViewerUrlOptions extends ViewerLink {
-  readonly backendUrl: string;
+interface ViewerUrlOptions {
+  readonly apiUrl: string;
   readonly path: ReadonlyArray<string>;
 }
 
-export const viewerUrl = ({ backendUrl, connectionId, key, path }: ViewerUrlOptions) =>
-  resolveBackendUrl(
-    backendUrl,
-    Array.join(
-      ["/connect/view", ...Array.map([connectionId, key, ...path], encodeURIComponent)],
-      "/",
-    ),
-  );
+export const viewerUrl = ({ apiUrl, path }: ViewerUrlOptions) =>
+  resolveBackendUrl(apiUrl, Array.join(Array.map(path, encodeURIComponent), "/"));
 
 interface ViewerGetOptions<A, I> {
   readonly url: string;
@@ -45,11 +42,13 @@ export const viewerGet = <A, I>({ url, urlParams = {}, schema }: ViewerGetOption
       const body = yield* response.json.pipe(
         Effect.catchTag("ResponseError", () => Effect.succeed(null)),
       );
-      const reason = Option.getOrNull(
-        Option.map(Schema.decodeUnknownOption(ErrorBodySchema)(body), ({ _tag }) => _tag),
-      );
+      const failure = Option.getOrUndefined(Schema.decodeUnknownOption(ErrorBodySchema)(body));
 
-      return yield* new ViewerRequestError({ status: response.status, reason });
+      return yield* new ViewerRequestError({
+        status: response.status,
+        reason: failure?._tag ?? null,
+        displayName: failure?.displayName,
+      });
     }
 
     const decoded = yield* Effect.flatMap(response.json, Schema.decodeUnknown(schema)).pipe(

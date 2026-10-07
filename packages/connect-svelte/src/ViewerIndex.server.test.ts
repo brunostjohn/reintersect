@@ -93,9 +93,9 @@ describe("ViewerIndex on the server", () => {
     expect(body).toContain(m.connect_viewer_reaction_label({ emoji: "👀", count: 3 }));
   });
 
-  it("renders one conversion banner with the only start link above the circle header", () => {
+  it("renders one conversion banner with the only start form above the circle header", () => {
     const body = renderBody();
-    const cta = body.match(/<a\b[^>]*data-testid="connect-viewer-cta"[^>]*>/gu) ?? [];
+    const cta = body.match(/<button\b[^>]*data-testid="connect-viewer-cta"[^>]*>/gu) ?? [];
 
     expect(body.match(/data-testid="connect-viewer-conversion-banner"/gu)).toHaveLength(1);
     expect(body).toContain(m.connect_viewer_banner_title());
@@ -106,7 +106,8 @@ describe("ViewerIndex on the server", () => {
       }),
     );
     expect(cta).toHaveLength(1);
-    expect(cta[0]).toContain('href="#"');
+    expect(cta[0]).toContain('type="submit"');
+    expect(body).toMatch(/<form\b[^>]*method="POST"[^>]*action="#"/u);
     expect(cta[0]).toContain(`aria-label="${m.connect_viewer_cta()}"`);
 
     const describedBy = cta[0]?.match(/aria-describedby="([^"]+)"/u)?.[1];

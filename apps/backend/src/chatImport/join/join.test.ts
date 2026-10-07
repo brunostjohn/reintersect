@@ -174,6 +174,7 @@ const seedJoin = Effect.fn("test.seedJoin")(function* () {
       position: 1,
       confirmed: true,
       teamId: designTeamId,
+      createSlug: "design",
       channels: {
         create: {
           importId,
@@ -193,6 +194,7 @@ const seedJoin = Effect.fn("test.seedJoin")(function* () {
       position: 2,
       confirmed: true,
       teamId: opsTeamId,
+      createSlug: "ops",
       channels: {
         create: { importId, sourceChannelId: "C3", name: "ops", memberSourceIds: ["D9"] },
       },
@@ -206,6 +208,7 @@ const seedJoin = Effect.fn("test.seedJoin")(function* () {
       position: 3,
       confirmed: true,
       teamId: randomTeamId,
+      createSlug: "random",
       channels: {
         create: { importId, sourceChannelId: "C4", name: "random", memberSourceIds: ["D9"] },
       },
@@ -529,6 +532,86 @@ describe("claimDiscordJoin", () => {
   );
 
   it.effect(
+    "adds the person to a private circle only when they could see every private source in it",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const seeded = yield* seedJoin();
+      const leadsTeamId = yield* seedTeam(seeded.organizationId, "private");
+      const offsiteTeamId = yield* seedTeam(seeded.organizationId, "private");
+
+      yield* db.chatImportGroup.create({
+        data: {
+          importId: seeded.importId,
+          name: "Leads",
+          emoji: "lock",
+          position: 4,
+          confirmed: true,
+          teamId: leadsTeamId,
+          createSlug: "leads",
+          channels: {
+            create: [
+              {
+                importId: seeded.importId,
+                sourceChannelId: "C5",
+                name: "lobby",
+                memberSourceIds: ["D1"],
+              },
+              {
+                importId: seeded.importId,
+                sourceChannelId: "C6",
+                name: "leads",
+                isPrivate: true,
+                memberSourceIds: ["D9"],
+              },
+            ],
+          },
+        },
+      });
+      yield* db.chatImportGroup.create({
+        data: {
+          importId: seeded.importId,
+          name: "Offsite",
+          emoji: "lock",
+          position: 5,
+          confirmed: true,
+          teamId: offsiteTeamId,
+          createSlug: "offsite",
+          channels: {
+            create: {
+              importId: seeded.importId,
+              sourceChannelId: "T1",
+              name: "offsite",
+              kind: "privateThread",
+              isPrivate: true,
+              sourceParentId: "C5",
+              memberSourceIds: ["D1"],
+            },
+          },
+        },
+      });
+
+      yield* claimDiscordJoin({ token: TOKEN }).pipe(
+        signedIn(seeded.joinerUserId, seeded.joinerEmail),
+      );
+
+      const member = yield* db.member.findFirstOrThrow({
+        where: { organizationId: seeded.organizationId, userId: seeded.joinerUserId },
+        select: { id: true },
+      });
+      const teams = yield* db.teamMember.findMany({
+        where: { memberId: member.id },
+        select: { teamId: true },
+      });
+
+      expect(new Set(teams.map(({ teamId }) => teamId))).toStrictEqual(
+        new Set([seeded.generalTeamId, seeded.designTeamId, offsiteTeamId]),
+      );
+    }, Effect.provide(createJoinTestLayer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "refuses someone who is not on the list or arrives after the link was turned off",
     Effect.fn(function* () {
       const db = yield* PrismaService;
@@ -567,7 +650,68 @@ describe("claimDiscordJoin", () => {
   );
 
   it.effect(
-    "hands a member their history without touching membership, even with the link off",
+    "never adds a joiner to an existing private circle or to a General group holding a private channel",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const seeded = yield* seedJoin();
+      const secretTeamId = yield* seedTeam(seeded.organizationId, "private");
+      const general = yield* db.chatImportGroup.findFirstOrThrow({
+        where: { importId: seeded.importId, isGeneral: true },
+        select: { id: true },
+      });
+
+      yield* db.chatImportGroup.create({
+        data: {
+          importId: seeded.importId,
+          name: "Secret",
+          emoji: "lock",
+          position: 6,
+          confirmed: true,
+          teamId: secretTeamId,
+          channels: {
+            create: {
+              importId: seeded.importId,
+              sourceChannelId: "C7",
+              name: "lobby-copy",
+              memberSourceIds: ["D1"],
+            },
+          },
+        },
+      });
+      yield* db.chatImportChannel.create({
+        data: {
+          importId: seeded.importId,
+          sourceChannelId: "C8",
+          name: "mods",
+          isPrivate: true,
+          memberSourceIds: ["D9"],
+          groupId: general.id,
+        },
+      });
+
+      yield* claimDiscordJoin({ token: TOKEN }).pipe(
+        signedIn(seeded.joinerUserId, seeded.joinerEmail),
+      );
+
+      const member = yield* db.member.findFirstOrThrow({
+        where: { organizationId: seeded.organizationId, userId: seeded.joinerUserId },
+        select: { id: true },
+      });
+      const teams = yield* db.teamMember.findMany({
+        where: { memberId: member.id },
+        select: { teamId: true },
+      });
+
+      expect(new Set(teams.map(({ teamId }) => teamId))).toStrictEqual(
+        new Set([seeded.designTeamId]),
+      );
+    }, Effect.provide(createJoinTestLayer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hands a member their history and the private circles it entitles them to, even with the link off",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const posthog = yield* PosthogTest;
@@ -593,7 +737,15 @@ describe("claimDiscordJoin", () => {
         (yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: seeded.postId } }))
           .authorId,
       ).toBe(member.id);
-      expect(yield* db.teamMember.count({ where: { memberId: member.id } })).toBe(0);
+      expect(
+        Array.map(
+          yield* db.teamMember.findMany({
+            where: { memberId: member.id },
+            select: { teamId: true },
+          }),
+          ({ teamId }) => teamId,
+        ),
+      ).toStrictEqual([seeded.designTeamId]);
       expect(
         yield* db.member.count({
           where: { organizationId: seeded.organizationId, userId: seeded.joinerUserId },

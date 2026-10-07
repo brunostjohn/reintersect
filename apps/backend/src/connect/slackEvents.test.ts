@@ -1,17 +1,23 @@
 import { createHmac } from "node:crypto";
 import { HttpServerRequest } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { SlackEventVerifier } from "@reintersect/effect/services";
-import { ConfigProvider, Effect, Layer, TestClock } from "effect";
+import {
+  applyRosterJoin,
+  CONNECT_ROSTER_SYNC_JOB_OPTIONS,
+  freezeRoster,
+} from "@reintersect/effect/services/connect";
+import { Array, ConfigProvider, Effect, Layer, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { chooseChannel } from "./slackChannels";
 import { handleSlackEvent } from "./slackEvents";
 import {
-  EncryptionTestLayer,
   installSlackFromInvite,
   makeSlackFake,
   SLACK_GRANT,
+  SlackConnectTestLayer,
   seedSlackInvite,
 } from "./slackTestFixtures";
 
@@ -32,7 +38,7 @@ const VerifierTestLayer = SlackEventVerifier.Default.pipe(
 
 const TestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
-  EncryptionTestLayer,
+  SlackConnectTestLayer,
   makeSlackFake().layer,
   VerifierTestLayer,
 );
@@ -126,12 +132,12 @@ const connectSlackChannel = Effect.gen(function* () {
     hostPeerId: seeded.hostPeerId,
     partnerPeerId: partner.id,
     slackPeerId: slackPeer.id,
-    installationId: slackPeer.slackInstallationId ?? "",
+    installationId: slackPeer.chatInstallationId ?? "",
   };
 });
 
 const storedPayloads = Effect.flatMap(PrismaService, (db) =>
-  db.connectSlackEvent.findMany({
+  db.connectChatEvent.findMany({
     orderBy: { id: "asc" },
     select: { id: true, payload: true },
   }),
@@ -169,10 +175,11 @@ describe("handleSlackEvent", () => {
       const { hostPeerId, partnerPeerId, slackPeerId, installationId } = yield* connectSlackChannel;
 
       const response = yield* send(callback({ eventId: "Ev0POST", event: message({}) }));
-      const stored = yield* db.connectSlackEvent.findUniqueOrThrow({ where: { id: "Ev0POST" } });
+      const stored = yield* db.connectChatEvent.findUniqueOrThrow({ where: { id: "Ev0POST" } });
 
       expect(response).toStrictEqual({ status: "ok" });
       expect(stored).toMatchObject({
+        provider: "slack",
         installationId,
         payload: { event_id: "Ev0POST", event: { type: "message", ts: POST_TS } },
       });
@@ -202,7 +209,7 @@ describe("handleSlackEvent", () => {
       const retried = yield* send(payload, { retryNumber: 1 });
 
       expect(retried).toStrictEqual({ status: "duplicate" });
-      expect(yield* db.connectSlackEvent.count({ where: { id: "Ev0RETRY" } })).toBe(1);
+      expect(yield* db.connectChatEvent.count({ where: { id: "Ev0RETRY" } })).toBe(1);
       expect(yield* deliveriesFor("Ev0RETRY")).toHaveLength(2);
     }).pipe(Effect.provide(TestLayer)),
   );
@@ -337,7 +344,7 @@ describe("handleSlackEvent", () => {
       expect(response).toStrictEqual({ status: "ok" });
       expect(retried).toStrictEqual({ status: "duplicate" });
       expect(
-        yield* db.connectSlackEvent.findMany({
+        yield* db.connectChatEvent.findMany({
           orderBy: { id: "asc" },
           select: { id: true, installationId: true, payload: true },
         }),
@@ -385,7 +392,7 @@ describe("handleSlackEvent", () => {
       expect(response).toStrictEqual({ status: "ok" });
       expect(yield* storedPayloads).toStrictEqual([{ id: "Ev0UNINSTALL", payload: null }]);
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({
+        yield* db.connectChatInstallation.findUniqueOrThrow({
           where: { id: installationId },
           include: { secret: true },
         }),
@@ -419,7 +426,184 @@ describe("handleSlackEvent", () => {
       );
 
       expect(response).toStrictEqual({ status: "ignored" });
-      expect(yield* db.connectSlackEvent.count({})).toBe(0);
+      expect(yield* db.connectChatEvent.count({})).toBe(0);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+const JOINED_AT = new Date(NOW_MS - 3_600_000);
+const LEFT_AT = new Date(NOW_MS + 999);
+
+const rosterSyncJobs = Effect.gen(function* () {
+  const jobs = yield* BackgroundJobsTest;
+
+  return Array.filter(
+    yield* jobs.getScheduledJobs,
+    ({ jobId }) => jobId === "connect-chat-roster-sync",
+  );
+});
+
+const seedRosterMember = (peerId: string, externalUserId: string, displayName: string) =>
+  applyRosterJoin({
+    peerId,
+    member: { externalUserId, displayName, avatarUrl: null, isBot: false },
+    at: JOINED_AT,
+  });
+
+const rosterRows = (peerId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.connectChannelMember.findMany({
+      where: { peerId },
+      orderBy: { externalUserId: "asc" },
+      select: {
+        externalUserId: true,
+        displayName: true,
+        avatarUrl: true,
+        state: true,
+        leftAt: true,
+      },
+    }),
+  );
+
+const rosterCount = (peerId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamConnectionPeer
+      .findUniqueOrThrow({ where: { id: peerId }, select: { rosterCount: true } })
+      .pipe(Effect.map((peer) => peer.rosterCount)),
+  );
+
+const membership = (type: string, fields: Readonly<Record<string, unknown>> = {}) => ({
+  type,
+  user: "U0VENDOR",
+  channel: CHANNEL,
+  channel_type: "C",
+  team: SLACK_GRANT.teamId,
+  ...fields,
+});
+
+const userChange = (profile: Readonly<Record<string, unknown>>, deleted = false) => ({
+  type: "user_change",
+  user: { id: "U0VENDOR", team_id: SLACK_GRANT.teamId, deleted, profile },
+});
+
+describe("handleSlackEvent roster events", () => {
+  it.effect("schedules a full roster sync once the channel is connected", () =>
+    Effect.gen(function* () {
+      const { slackPeerId } = yield* connectSlackChannel;
+
+      expect(yield* rosterSyncJobs).toMatchObject([
+        {
+          jobId: "connect-chat-roster-sync",
+          payload: { peerId: slackPeerId },
+          options: CONNECT_ROSTER_SYNC_JOB_OPTIONS,
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("queues a one-person refresh when someone joins the connected channel", () =>
+    Effect.gen(function* () {
+      const { slackPeerId } = yield* connectSlackChannel;
+      const joined = callback({ eventId: "Ev0JOIN", event: membership("member_joined_channel") });
+
+      const response = yield* send(joined);
+      const retried = yield* send(joined, { retryNumber: 1 });
+
+      yield* send(
+        callback({
+          eventId: "Ev0JOINELSEWHERE",
+          event: membership("member_joined_channel", { channel: "C0RANDOM" }),
+        }),
+      );
+
+      const refresh = {
+        jobId: "connect-chat-roster-sync",
+        payload: { peerId: slackPeerId, externalUserIds: ["U0VENDOR"] },
+        idempotencyKey: `${slackPeerId}-Ev0JOIN`,
+        options: CONNECT_ROSTER_SYNC_JOB_OPTIONS,
+      };
+
+      expect(response).toStrictEqual({ status: "ok" });
+      expect(retried).toStrictEqual({ status: "duplicate" });
+      expect(Array.drop(yield* rosterSyncJobs, 1)).toStrictEqual([refresh, refresh]);
+      expect(yield* deliveriesFor("Ev0JOIN")).toStrictEqual([]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("takes a leaver off the roster at once and keeps the count right", () =>
+    Effect.gen(function* () {
+      const { slackPeerId } = yield* connectSlackChannel;
+      const left = callback({ eventId: "Ev0LEFT", event: membership("member_left_channel") });
+
+      yield* seedRosterMember(slackPeerId, "U0VENDOR", "Vendor");
+      yield* seedRosterMember(slackPeerId, "U0STAYS", "Stays");
+      yield* send(left);
+      yield* send(left, { retryNumber: 1 });
+
+      expect(yield* rosterRows(slackPeerId)).toMatchObject([
+        { externalUserId: "U0STAYS", state: "present", leftAt: null },
+        { externalUserId: "U0VENDOR", state: "left", leftAt: LEFT_AT },
+      ]);
+      expect(yield* rosterCount(slackPeerId)).toBe(1);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("renames a person on user_change and removes a deactivated one", () =>
+    Effect.gen(function* () {
+      const { slackPeerId } = yield* connectSlackChannel;
+
+      yield* seedRosterMember(slackPeerId, "U0VENDOR", "Vendor");
+      yield* seedRosterMember(slackPeerId, "U0STAYS", "Stays");
+      yield* send(
+        callback({
+          eventId: "Ev0RENAME",
+          event: userChange({
+            display_name: "",
+            real_name: "Vera Vendor",
+            image_192: "https://avatars.slack-edge.com/vera_192.png",
+            image_72: "https://avatars.slack-edge.com/vera_72.png",
+          }),
+        }),
+      );
+
+      expect(yield* rosterRows(slackPeerId)).toMatchObject([
+        { externalUserId: "U0STAYS", displayName: "Stays", state: "present" },
+        {
+          externalUserId: "U0VENDOR",
+          displayName: "Vera Vendor",
+          avatarUrl: "https://avatars.slack-edge.com/vera_192.png",
+          state: "present",
+        },
+      ]);
+
+      yield* send(
+        callback({ eventId: "Ev0GONE", event: userChange({ real_name: "Vera Vendor" }, true) }),
+      );
+
+      expect(yield* rosterRows(slackPeerId)).toMatchObject([
+        { externalUserId: "U0STAYS", state: "present" },
+        { externalUserId: "U0VENDOR", displayName: "Vera Vendor", state: "left" },
+      ]);
+      expect(yield* rosterCount(slackPeerId)).toBe(1);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("leaves a frozen roster as it was", () =>
+    Effect.gen(function* () {
+      const { slackPeerId } = yield* connectSlackChannel;
+
+      yield* seedRosterMember(slackPeerId, "U0VENDOR", "Vendor");
+      yield* freezeRoster({ peerId: slackPeerId, at: new Date(NOW_MS) });
+      yield* send(callback({ eventId: "Ev0LEFT", event: membership("member_left_channel") }));
+      yield* send(
+        callback({ eventId: "Ev0RENAME", event: userChange({ real_name: "Vera Vendor" }) }),
+      );
+      yield* send(callback({ eventId: "Ev0JOIN", event: membership("member_joined_channel") }));
+
+      expect(yield* rosterRows(slackPeerId)).toMatchObject([
+        { externalUserId: "U0VENDOR", displayName: "Vendor", state: "present" },
+      ]);
+      expect(yield* rosterSyncJobs).toHaveLength(1);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

@@ -13,6 +13,7 @@ import {
 import {
   CONNECT_LANE_BATCH,
   CONNECT_LANE_LEASE,
+  CONNECT_LANE_SPACING,
   CONNECT_MAX_ATTEMPTS,
   ConnectAppliers,
   LaneOutcome,
@@ -122,6 +123,7 @@ export const drainLane = Effect.fn("connect.lane.drain")(function* ({
     take: CONNECT_LANE_BATCH,
   });
   const applier = appliers[targetPeer.kind];
+  const spacing = CONNECT_LANE_SPACING[targetPeer.kind];
 
   yield* Effect.annotateCurrentSpan({ batchSize: deliveries.length });
 
@@ -130,13 +132,19 @@ export const drainLane = Effect.fn("connect.lane.drain")(function* ({
     {
       while: ({ index, halt }) => Option.isNone(halt) && index < deliveries.length,
       body: ({ index }) =>
-        stepRow({
-          delivery: Array.unsafeGet(deliveries, index),
-          peers,
-          targetPeer,
-          applier,
-          owner,
-        }).pipe(Effect.map((halt) => ({ index: index + 1, halt }))),
+        Effect.sleep(spacing).pipe(
+          Effect.when(() => index > 0 && !Duration.isZero(spacing)),
+          Effect.zipRight(
+            stepRow({
+              delivery: Array.unsafeGet(deliveries, index),
+              peers,
+              targetPeer,
+              applier,
+              owner,
+            }),
+          ),
+          Effect.map((halt) => ({ index: index + 1, halt })),
+        ),
     },
   );
 

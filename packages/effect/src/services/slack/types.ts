@@ -156,7 +156,6 @@ export interface SlackBotMessageOptions extends SlackChannelOptions {
   readonly text: string;
   readonly blocks?: ReadonlyArray<SlackBlock>;
   readonly threadTs?: string;
-  readonly replyBroadcast?: boolean;
   readonly username?: string;
   readonly iconUrl?: string;
   readonly unfurl?: boolean;

@@ -144,16 +144,17 @@ const setup = Effect.gen(function* () {
     data: { teamId: HOST_TEAM_ID, memberId: BRUNO_MEMBER_ID, role: "owner" },
   });
 
-  yield* db.slackInstallation.create({
+  yield* db.connectChatInstallation.create({
     data: {
+      provider: "slack",
       id: INSTALLATION_ID,
       organizationId: REINTERSECT_ORG_ID,
-      slackTeamId: "T123",
-      slackTeamName: "Acme",
+      externalWorkspaceId: "T123",
+      externalWorkspaceName: "Acme",
       appId: "A123",
       botId: "B123",
       botUserId: "U_BOT",
-      installedBySlackUserId: "U123",
+      installedByExternalUserId: "U123",
       status: "active",
     },
   });
@@ -163,7 +164,7 @@ const setup = Effect.gen(function* () {
     token: Redacted.make("xoxb-test"),
   });
 
-  yield* db.slackInstallationSecret.create({
+  yield* db.connectChatInstallationSecret.create({
     data: { installationId: INSTALLATION_ID, tokenEnvelope },
   });
   yield* db.teamConnection.create({
@@ -193,8 +194,8 @@ const setup = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackInstallationId: INSTALLATION_ID,
-        slackChannelId: CHANNEL_ID,
+        chatInstallationId: INSTALLATION_ID,
+        chatChannelId: CHANNEL_ID,
         displayName: "#launch",
       },
     ],
@@ -331,8 +332,8 @@ const resolutionReplica = (postId: string) =>
     db.connectReplica.findFirstOrThrow({
       where: { peerId: SLACK_PEER_ID, object: { originRowId: `${postId}:resolution` } },
       select: {
-        slackTs: true,
-        slackAnchorTs: true,
+        chatMessageId: true,
+        chatAnchorId: true,
         object: { select: { kind: true, originPeerId: true } },
       },
     }),
@@ -397,8 +398,8 @@ describe("applyResolutionToSlack", () => {
         { channelId: CHANNEL_ID, ts: slackTs(1), name: "white_check_mark" },
       ]);
       expect(yield* resolutionReplica(postId)).toEqual({
-        slackTs: slackTs(2),
-        slackAnchorTs: slackTs(1),
+        chatMessageId: slackTs(2),
+        chatAnchorId: slackTs(1),
         object: { kind: "decision", originPeerId: HOST_PEER_ID },
       });
       expect(Array.map(events, ({ properties }) => properties)).toMatchObject([
@@ -542,8 +543,8 @@ describe("applyResolutionToSlack", () => {
           {
             objectId: object.id,
             peerId: SLACK_PEER_ID,
-            slackTs: SLACK_ANCHOR_TS,
-            slackAnchorTs: SLACK_ANCHOR_TS,
+            chatMessageId: SLACK_ANCHOR_TS,
+            chatAnchorId: SLACK_ANCHOR_TS,
           },
           { objectId: object.id, peerId: HOST_PEER_ID, postId },
         ],
@@ -666,8 +667,9 @@ describe("applyResolutionToSlack", () => {
       const interrupted = yield* Effect.flip(apply(delivery));
       const attempt = Option.getOrThrow(Array.last(yield* callsTo("postBotMessage")));
 
-      yield* db.connectSlackEvent.create({
+      yield* db.connectChatEvent.create({
         data: {
+          provider: "slack",
           id: "Ev0RESOLUTIONECHO",
           installationId: INSTALLATION_ID,
           payload: {
@@ -704,8 +706,8 @@ describe("applyResolutionToSlack", () => {
       expect(retried).toEqual(ApplyOutcome.delivered());
       expect(yield* callsTo("postBotMessage")).toHaveLength(2);
       expect(yield* resolutionReplica(postId)).toMatchObject({
-        slackTs: ECHO_TS,
-        slackAnchorTs: slackTs(1),
+        chatMessageId: ECHO_TS,
+        chatAnchorId: slackTs(1),
       });
       expect(yield* cardEvents).toHaveLength(1);
     }).pipe(Effect.provide(testLayer)),

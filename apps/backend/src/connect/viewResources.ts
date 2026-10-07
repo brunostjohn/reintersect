@@ -1,11 +1,12 @@
 import type { ConnectViewResources } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
+import type { ViewReplicaRow } from "./viewChat";
 import type { ViewContext } from "./viewContext";
 import type { ViewReactionRow } from "./viewReactions";
-import type { ViewReplicaRow } from "./viewSlack";
 import { referencedCallIds } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option, Record, String } from "effect";
 import { loadViewCalls } from "./viewCalls";
+import { viewChatContext } from "./viewChat";
 import { loadViewCustomEmoji } from "./viewCustomEmoji";
 import { loadViewDecisions } from "./viewDecisions";
 import { loadViewVideoResources, viewFileResources } from "./viewFileResources";
@@ -16,7 +17,6 @@ import { collectViewNodes, customEmojiIdsOf } from "./viewNodes";
 import { loadViewQuotes } from "./viewQuotes";
 import { reactionCustomEmojiIds, textReactionGroups } from "./viewReactions";
 import { viewReferences } from "./viewReferences";
-import { viewSlackContext } from "./viewSlack";
 import { loadViewReferenceWhy } from "./viewWhy";
 
 export interface ViewResourceItem {
@@ -89,6 +89,10 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
     { concurrency: 7 },
   );
 
+  const chat = Array.filterMap(items, ({ id, replica }) =>
+    Option.map(viewChatContext(replica), (origin) => [id, origin] as const),
+  );
+
   return {
     files: viewFileResources({
       context,
@@ -115,10 +119,11 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
       ),
     ),
     slack: Record.fromEntries(
-      Array.filterMap(items, ({ id, replica }) =>
-        Option.map(viewSlackContext(replica), (slack) => [id, slack] as const),
+      Array.filterMap(chat, ([id, { provider, originChannelName }]) =>
+        Option.liftPredicate([id, { originChannelName }] as const, () => provider === "slack"),
       ),
     ),
+    chat: Record.fromEntries(chat),
     screenStudio: viewScreenStudioMedia({ context, items }),
     calls,
   } satisfies ConnectViewResources;

@@ -1084,7 +1084,8 @@ Connected circles are described end to end in [Connect](/architecture/connect). 
 pieces live in `src/lib/components/connect/`, with copy split across
 `packages/copy/messages/en/connect-*.json` (`connect-settings`, `connect-sidebar`,
 `connect-authors`, `connect-composer`, `connect-viewer`, `connect-join`, `connect-conversion`,
-`connect-import`, `connect-calls`).
+`connect-import`, `connect-calls`, `connect-discord` for the Discord picker and `connect-roster`
+for rosters).
 
 - **Public route group.** `src/routes/connect/` resets the layout with `+layout@.svelte` (logo
   header, `max-w-3xl` column) and sets `ssr = false`. It runs outside `AuthGuard`, with no Zero and
@@ -1094,14 +1095,18 @@ pieces live in `src/lib/components/connect/`, with copy split across
   circle name form that calls `AcceptConnectInvite`; it captures `connect_join_path_chosen` with
   `path: "reintersect"` once the invite loads, and its Back link returns to the landing on the
   share app), `/connect/join/[token]/slack` (`ChannelPicker`, `ChannelPickerDone`; its "Open the
-  invite" link also goes to the share app) and `/connect/[connectionId]/[key]/start`
-  (`ConversionStart`: it reads the circle with the package's `viewerCircleQuery` against
-  `API_URL`, and both buttons call `client.ConnectView.start` and capture
-  `connect_conversion_started` once it succeeds; "Continue with Google" then starts Google sign-in
-  directly through `startGoogleSignIn`, "Continue with email" goes to
-  `/auth?connectInvite=<token>`, see `continueConversion` in `viewer/conversionStart.ts`;
-  `viewerStartFailure` in `viewer/conversionFailure.ts` maps the start failure to `invalid`,
-  `ended`, `rate_limited` or `failed`). Its back link opens the read-only viewer in the share app
+  invite" link also goes to the share app), `/connect/join/[token]/discord` (`DiscordChannelPicker`
+  with `DiscordChannelRow`, then `ChannelPickerDone`; see below) and
+  `/connect/[connectionId]/[key]/start` (`ConversionStart`). The share app's start action has
+  already minted the invite with the viewer's session, so the page reads `?connectInvite=<token>`
+  and `?failure=` (`CONNECT_START_INVITE_PARAM`, `CONNECT_START_FAILURE_PARAM` from
+  `@reintersect/connect-svelte/start`), loads the invite through `ConnectInvite.getConnectInvite`
+  for its title, and never calls `ConnectView.start` itself (the backend captures
+  `connect_conversion_started` when it mints the invite). "Continue with Google" starts Google sign-in directly through
+  `startGoogleSignIn`, "Continue with email" goes to `/auth?connectInvite=<token>`, see
+  `continueConversion` in `viewer/conversionStart.ts`. A `failure` parameter, a missing token or an
+  unusable invite shows `ended`, `rate_limited` or `failed`, whose retry goes back to the
+  read-only viewer). Its back link opens the read-only viewer in the share app
   (`SHARE_URL`). These pages must work in a plain mobile browser opened from the Slack app. The
   invite landing itself (`/connect/join/<token>`, and `/connect/join` for a timed-out Slack
   install) is served by the share app, so it unfurls; see
@@ -1109,7 +1114,42 @@ pieces live in `src/lib/components/connect/`, with copy split across
   the dashboard renders (`JoinPage`, `JoinInvalid`, and `joinInvalidCopy`,
   `JOIN_SLACK_TIMED_OUT_COPY` and `joinFailureCopy` from `@reintersect/connect-svelte/join`) come
   from the package; `joinErrors.ts` only unwraps the dashboard's `EffectQueryFailure` envelope
-  (`inviteInvalidReason`, `isSlackSessionExpired`, `joinFailureLine`).
+  (`inviteInvalidReason`, `isSlackSessionExpired`, `isDiscordSessionExpired`, `joinFailureLine`).
+  The Slack and Discord picker routes share `useJoinPicker` (`connect/join/joinPicker.svelte.ts`):
+  the invite query, the closed-invite copy, the "{their workspace} joins {circle}" context line,
+  the provider's timed-out copy and session-expiry check, its failure lines, the page title and
+  the one `connect_join_opened` capture. Each route keeps only its channels query, its choose
+  mutation and its picker.
+- **Discord channel picker.** `/connect/join/[token]/discord?install=<nonce>` is where the Discord
+  install lands (see [Connect: Discord install](/architecture/connect#discord-install)). It lists
+  the server's channels from `GET /connect/discord/install/:nonce/channels` (10-second
+  `staleTime`, refetched on focus) in `DiscordChannelPicker`: grouped by category, with kind icons
+  (text, announcement, forum, media), a lock on private channels, and each blocked row's fix hint
+  from `discordChannels.ts`, in priority order: connected elsewhere, the first missing permission
+  with a count of the rest (forums read "create posts" and "send messages in posts"), then a
+  required tag with no tag left to pick. Search is case-insensitive and ignores a leading `#`; a
+  forum that needs a tag shows a default-tag select, reset when the channel changes; a refresh
+  re-reads the list. Choosing calls `POST .../choose`, maps `ConnectDiscordChannelUnavailableError`
+  reasons to their lines, and ends on `ChannelPickerDone` with the Discord copy. A missing nonce or
+  `ConnectDiscordHandoffInvalidError` shows the timed-out copy with a link back to the invite. It
+  captures `connect_join_opened { path: "picker", provider: "discord" }`.
+- **Rosters.** The chat peer's channel members (see [Connect: Rosters](/architecture/connect#rosters))
+  show in three places, all over Zero `connect.roster` and the chat peers `chatRosterPeers`
+  (`roster/rosterPeers.ts`) picks, and copy in `connect-roster.json`. Circle settings › Members
+  (`CircleSettingsMembers`) renders `ChatRosterSections`, one `ChatRosterSection` per chat peer:
+  "On Slack · Acme" or "On Discord · Acme", the count, "Syncing members from Slack" until the first
+  sync, the date a frozen roster stopped updating, a search box (200 ms debounce) and the
+  virtualized `ChatRosterRows` (`RunesVirtualizer`, 44 px rows, 50 more rows within 12 of the end)
+  with loading, empty, no-match and error states. The circle sidebar (`TeamSidebar`) shows
+  `ChatRosterSidebar`, up to eight people of the live chat peer and "Show all N people" to the
+  Members page. The composers that write into a circle (`PostComposerRuntime`,
+  `CreateNewPostReply`, `EditPostEditor` and `EditCommentEditor`) call `provideRosterMentions`
+  (`src/lib/mentions/rosterMentions.ts`), which adds up to 20 roster matches to the mention menu
+  (ids `roster:<provider>:<peerId>:<externalUserId>`, minus people whose actor the menu already
+  lists, ranked by `matchPriority`) and, through the adapter's `resolveItem`, calls
+  `ConnectRPC.EnsureRosterActor` before inserting an ordinary person mention and captures
+  `connect_roster_mention_picked` with the provider from the id; a failure shows a toast. DM and agent composers
+  never add it.
 - **Read-only viewer.** The viewer itself (circle index and conversation behind the read-only
   link) lives in `@reintersect/connect-svelte` and is served by the share app at
   `/connect/<connectionId>/<key>` and `.../c/<postId>`; see
@@ -1125,10 +1165,11 @@ pieces live in `src/lib/components/connect/`, with copy split across
   `ConversionStart.stories.svelte` renders inside the package's `ViewerStoryFrame` with its
   fixtures.
 - **Bearer secrets in telemetry.** The join and invite tokens, the read-only and avatar keys, the
-  Slack install nonce and the `install` and `connectInvite` parameters are bearer secrets.
+  Slack and Discord install nonces and the `install` and `connectInvite` parameters are bearer secrets.
   `src/lib/analytics/bearerUrls.ts` owns the rule: `redactBearerText` rewrites paths to
   `/connect/join/:token`, `/connect/invite/:token`, `/connect/view/:connectionId/:key`,
-  `/connect/avatar/:actorId/:key`, `/connect/slack/install/:nonce`, `/connect/:connectionId/:key`
+  `/connect/avatar/:actorId/:key`, `/connect/slack/install/:nonce`,
+  `/connect/discord/install/:nonce`, `/connect/:connectionId/:key`
   and `.../c/:postId` (a secret segment ends at `/`, `?`, `#`, whitespace, a quote, `<`, `>` or
   any of `()[]{},;`, so a URL embedded in a message or JSON is cut cleanly) and drops the two
   parameters; `redactBearerValues` applies it to every string inside plain objects and arrays,
@@ -1167,12 +1208,18 @@ pieces live in `src/lib/components/connect/`, with copy split across
   is covered in [Connect: Conversion](/architecture/connect#conversion).
 - **Settings.** `/settings/circle/[slug]/connections` renders `ConnectionsPage` (peer rows, the
   read-only link section, `ConnectDialog` with the history picker, `DisconnectDialog`, retry for
-  dead deliveries) over Zero `connect.forCircle` and `ConnectRPC` (`connectRpc.ts`). The
-  read-only link is for the Slack side only (see
-  [Connect: Read-only links](/architecture/connect#read-only-links)), so the host sees the
-  read-only link section only while the connection has a Slack peer in any status, and only the
-  Slack peer's row menu offers "Copy read-only link"; Reintersect peer rows never do, and a
-  Reintersect-only connection shows no link at all. Both load the current link through
+  dead deliveries) over Zero `connect.forCircle` and `ConnectRPC` (`connectRpc.ts`).
+  `ConnectDialog` and `ConnectionsPage` read one `useOfferedChatPaths(teamId)`
+  (`useOfferedChatPaths.svelte.ts`) for the chat paths `offeredChatPaths` (`connectDialogPaths.ts`)
+  returns: Slack, and Discord while `useDiscordConnectFlag` is on, or only the provider of a live
+  chat peer the connection already has (`liveChatPeerProvider`). The page description, empty state,
+  connect button and history hint follow that set through `chatPathsCopy`: Slack, Discord, both,
+  or workspaces only. The read-only link is for the
+  chat side only (see [Connect: Read-only links](/architecture/connect#read-only-links)), so the
+  host sees the read-only link section only while the connection has a Slack or Discord peer in any
+  status, and only the chat peer's row menu offers "Copy read-only link"; Reintersect peer rows
+  never do, and a Reintersect-only connection shows no link at all. `PeerRow` and `peerLabels.ts`
+  name a Discord peer "Acme · Discord" with the monochrome `DiscordGlyph`. Both load the current link through
   `GetReadOnlyLink` (`readOnlyLinkQueryOptions` in `readOnlyLink.ts`), and rotating refreshes that
   query. `ConnectDialog` gets only the invite from `CreateConnection`. The circle settings overview
   shows the Connections row only while `useConnectFlag` is on.
@@ -1181,12 +1228,12 @@ pieces live in `src/lib/components/connect/`, with copy split across
   `connect.mine()`; `Teams.svelte` filters those circles out of Circles. Each row reuses
   `TeamsCollapsible` with `connectPeer`: `connectIdentity`
   (`@reintersect/connect-svelte/connectIdentity`) picks the counterpart through
-  `connectCounterpart` (`@reintersect/effect/schema/connect`), `ConnectPeerLogo` shows its workspace logo or Slack team
-  icon in the emoji slot, and the label is the counterpart's name with the local circle name after
+  `connectCounterpart` (`@reintersect/effect/schema/connect`), `ConnectPeerLogo` shows its workspace logo, Slack team
+  icon or Discord server icon in the emoji slot, and the label is the counterpart's name with the local circle name after
   it when they differ. After the name, `CircleListMarks` (`src/lib/components/connect/`) draws the
   one set of small muted marks every circle list uses (this sidebar, Settings › Your circles and the
-  phone settings index): the connection mark from `circleConnectionMark` (the Slack glyph or
-  Reintersect mark the Connected chip shows for a live connection, `CirclePause` when paused,
+  phone settings index): the connection mark from `circleConnectionMark` (the Slack or Discord
+  glyph, or the Reintersect mark, the Connected chip shows for a live connection, `CirclePause` when paused,
   `Unplug` for a read-only copy or an ended connection, `CircleDashed` before the first
   connection), then the Lock on a private circle, each with its label as `title` and screen-reader
   text. The settings lists read the connection from `connect.mine()` through `useMemberCircles`, so
@@ -1211,12 +1258,14 @@ pieces live in `src/lib/components/connect/`, with copy split across
   logo and a missing one leaves the initials, never a broken-image glyph. It owns the radius: it applies `rounded-[20%]` after any caller class, and the
   image and initials use `rounded-[inherit]`, so the corner scales with the tile (4px at 20px, 8px
   at 40px) and callers never pass a radius of their own. People avatars stay round.
-- **Circle page.** `TeamWrapper` shows `ConnectedChip` in the header (hover card with the peers and
-  the sharing rule), `ConnectedReadOnlyBanner` on a read-only copy, and `ConnectedWelcomeBanner`
+- **Circle page.** `TeamWrapper` shows `ConnectedChip` in the header (hover card with the peers,
+  the sharing rule and, with a live chat peer, "N on Slack" or "N on Discord" from its
+  `rosterCount`), `ConnectedReadOnlyBanner` on a read-only copy, and `ConnectedWelcomeBanner`
   after conversion. The banner's line follows the ended row, the circle's own one first, then the
   host's: `You disconnected from {workspace} on {date}.` for `disconnected_by_peer`,
-  `You chose to stay in Slack on {date}.` for `stayed_in_slack`,
-  `Nobody chose by {date}, so the conversation stayed in Slack.` for `transition_expired`,
+  `You chose to stay in Slack on {date}.` (or `On {date}, you chose to stay on Discord.`) for
+  `stayed_on_chat`, `Nobody chose by {date}, so the conversation stayed in Slack.` (or "on
+  Discord") for `transition_expired`,
   `Disconnected by {workspace} on {date}.` for any other `disconnected` reason,
   `{workspace} removed the shared circle on {date}.` when the host peer is `gone`, and
   `Your connection with {workspace} ended on {date}.` otherwise, each followed by "This copy is
@@ -1225,22 +1274,24 @@ pieces live in `src/lib/components/connect/`, with copy split across
   owners and admins see it while the import flagged a channel of the circle, the circle hosts the
   connection and no peer is live. Nothing stores an invite URL; the copy button mints one through `CreateInvite` on its first
   click and keeps showing it. Dismissing hides it for that circle in local storage.
-- **Conversion transition.** After a Slack peer's people convert, their new workspace's copy of the
-  circle keeps syncing alongside the Slack channel until its peer row's `transitionEndsAt` (see
+- **Conversion transition.** After a chat peer's people convert, their new workspace's copy of the
+  circle keeps syncing alongside the Slack or Discord channel until its peer row's `transitionEndsAt` (see
   [Connect: Conversion](/architecture/connect#conversion)). `TeamWrapper` mounts
   `ConversionTransitionBanner` in the banner slot above the circle banner image. It reads the
   circle's own peer through Zero `connect.forCircle` (`transitionEndsAt` and
-  `convertedFromPeer { displayName, slackChannelName }`) and the viewer's workspace role through
+  `convertedFromPeer { kind, displayName, chatChannelName }`) and the viewer's workspace role through
   `useOrgPermissions`, and renders only for workspace owners and admins while the copy is live and
   the deadline is ahead (`conversionTransition.svelte.ts`, pure rules in `conversionTransition.ts`).
   Members, the host workspace, a read-only copy and a copy with no transition see nothing. The
-  line names the channel (`#name`, or the Slack workspace when the channel name is missing) and the
+  line names the channel (`#name`, or the Slack workspace or Discord server when the channel name
+  is missing) and the
   deadline as an absolute date in the reader's locale; the deadline sentence turns foreground with
   an amber hourglass in the last 7 days and adds the time of day in the last 24 hours, and a timer
   moves the banner between those phases and hides it at the deadline without a reload. "Switch to
-  Reintersect" and "Stay in Slack" both open `ConversionChoiceDialog` (a `ResponsiveDialog`, so a
+  Reintersect" and "Stay in Slack" or "Stay on Discord" (`CONVERSION_COPY` per provider) both open `ConversionChoiceDialog` (a `ResponsiveDialog`, so a
   drawer on phones) with that option preselected in a two-row radio group that explains each
-  outcome and the default. Confirm calls `ConnectRPC.ChooseConversionPath({ peerId, choice })`:
+  outcome and the default. Confirm calls `ConnectRPC.ChooseConversionPath({ peerId, choice })`
+  with `choice` `reintersect` or `stay`:
   while it runs the confirm button shows a spinner and the dialog cannot be dismissed on desktop;
   success toasts and closes, and the banner leaves when Zero clears `transitionEndsAt`. Failures
   stay inline in the dialog (`conversionChoiceFailureLine`: closed, not an admin, connection gone,
@@ -1264,7 +1315,7 @@ pieces live in `src/lib/components/connect/`, with copy split across
   leaves read-only copies out of its circle list (`withoutReadOnlyCopies`).
 - **Conversations.** External authors resolve through the `external` arm of
   `src/lib/identity/actorIdentity.ts`: `externalAuthorSubtitle`
-  (`@reintersect/connect-svelte/externalAuthor`) renders `{workspace} · Slack` (or
+  (`@reintersect/connect-svelte/externalAuthor`) renders `{workspace} · Slack`, `{workspace} · Discord` (or
   the workspace alone for a Reintersect peer) under the name in `Author`, `Reply` and `Subreply`
   through `ExternalAuthorSubtitle`. The feed card (`MessageBoardPostPreview`) shows the same
   subtitle under the author's name and no separate origin label. A missing avatar renders
@@ -1357,13 +1408,17 @@ pieces live in `src/lib/components/connect/`, with copy split across
   in the normal reaction chips (see the `ReactionChip` notes above); there is no separate Slack
   reactions line. `AgentMemoryScopeNote` in `AgentRunsBlock` says the agent answered
   with the circle's memory only.
-- **Stories.** Every Connect component ships a story; `.storybook/portableStories.connect.test.ts`
+- **Stories.** Every Connect component ships a story, the roster ones (`ChatRosterSection`,
+  `ChatRosterSidebar`, `RosterHeaderCount`, `RosterComposer`, `RosterMentionSuggestion`) and the
+  Discord picker (`DiscordChannelPicker`, `DiscordChannelRow`) included; `.storybook/portableStories.connect.test.ts`
   renders the connections page, sidebar section, channel picker, composer actions and welcome
   banner as portable stories. The join page and invalid-invite stories live in the package
   (`Connect/Join/*`).
-- **Analytics.** `connect_invite_link_copied`, `connect_join_opened` (the channel picker),
-  `connect_join_path_chosen` (the Reintersect path; the backend captures the Slack path),
-  `connect_conversion_started` and `empty_state_shown { kind: "connections" }` are registered in
+- **Analytics.** `connect_invite_link_copied`, `connect_join_opened` (the Slack or Discord channel
+  picker, told apart by `provider`),
+  `connect_join_path_chosen` (the Reintersect path; the backend captures the Slack and Discord
+  paths), `connect_roster_mention_picked { provider, target_peer_id }`
+  (a roster person picked in a composer) and `empty_state_shown { kind: "connections" }` are registered in
   `src/lib/analytics/types.ts`. The invite path through onboarding completes the funnel with the
   existing `onboarding_step_completed` and `onboarding_completed` events.
 

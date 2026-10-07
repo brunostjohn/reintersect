@@ -5,13 +5,15 @@ export type WorkbenchView =
   | { readonly kind: "circle"; readonly key: string }
   | { readonly kind: "review" }
   | { readonly kind: "conversations" }
-  | { readonly kind: "staying" };
+  | { readonly kind: "staying" }
+  | { readonly kind: "threads" };
 
 export type NavEntry =
   | { readonly kind: "circle"; readonly circle: DraftCircle }
   | { readonly kind: "review"; readonly count: number }
   | { readonly kind: "conversations"; readonly count: number }
-  | { readonly kind: "staying"; readonly count: number };
+  | { readonly kind: "staying"; readonly count: number }
+  | { readonly kind: "threads"; readonly count: number };
 
 export type NavSlot = NavEntry | { readonly kind: "create" };
 
@@ -26,6 +28,7 @@ export interface NavSectionsOptions {
   readonly flagged: number;
   readonly conversations: number;
   readonly staying: number;
+  readonly threads: number;
   readonly pinnedFirst: boolean;
 }
 
@@ -51,6 +54,7 @@ export const navSections = ({
   flagged,
   conversations,
   staying,
+  threads,
   pinnedFirst,
 }: NavSectionsOptions): NavSections => {
   const [others, general] = Array.partition(circles, ({ isGeneral }) => isGeneral);
@@ -62,6 +66,7 @@ export const navSections = ({
   const destinations = [
     ...optional({ kind: "conversations", count: conversations }, conversations),
     ...optional({ kind: "staying", count: staying }, staying),
+    ...optional({ kind: "threads", count: threads }, threads),
   ];
 
   return {

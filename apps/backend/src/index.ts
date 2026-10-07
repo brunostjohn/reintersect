@@ -20,6 +20,7 @@ import {
   AttioService,
   Composio,
   Discord,
+  DiscordConnect,
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
@@ -51,11 +52,14 @@ import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { AppStreamIngest } from "#appStreams/ingest";
 import { ConnectAvatarApiLive } from "#connect/avatarApi";
+import { ConnectDiscordInteractionsApiLive } from "#connect/discord/interactionsApi";
+import { ConnectDiscordPublicApiLive } from "#connect/discord/publicApi";
 import { ConnectInviteApiLive, ConnectRPCLive } from "#connect/handlers";
 import { ConnectInviteClaimApiLive } from "#connect/inviteClaimApi";
 import { ConnectSlackEventsApiLive } from "#connect/slackEventsApi";
 import { ConnectSlackPublicApiLive } from "#connect/slackPublicApi";
 import { ConnectViewApiLive } from "#connect/viewApi";
+import { ConnectViewAuthApiLive } from "#connect/viewAuth/authApi";
 import { CorsMiddleware } from "#cors";
 import { drizzle } from "#db";
 import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
@@ -230,8 +234,11 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ConnectInviteClaimApiLive,
       ConnectAvatarApiLive,
       ConnectViewApiLive,
+      ConnectViewAuthApiLive,
       ConnectSlackPublicApiLive,
+      ConnectDiscordPublicApiLive,
       ConnectSlackEventsApiLive,
+      ConnectDiscordInteractionsApiLive,
     ),
   ),
 );
@@ -387,6 +394,7 @@ const LayersLive = Layer.mergeAll(
   AgentEnvironmentEncryption.Default,
   Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   Discord.Default,
+  DiscordConnect.Default,
   LinkFetcher.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   IntegrationsLive.pipe(
     Layer.provide(

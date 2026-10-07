@@ -161,7 +161,11 @@ export const buildChatArchiveMemorySource = Effect.fn("memory.chatArchiveSource"
     );
   const externalUrl = new URL(`/circles/${team.slug}/${provider}`, appUrl).toString();
   const source: MemoryExtractionSource = {
-    mode: { personalExtraction: false, sourceKind: "circle_conversation" },
+    mode: {
+      personalExtraction: false,
+      sourceKind: "circle_conversation",
+      privateSource: window.privateSource,
+    },
     currentDate,
     workspace: {
       name: team.org.name || UNNAMED_WORKSPACE,

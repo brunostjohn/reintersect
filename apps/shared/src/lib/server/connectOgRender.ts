@@ -1,5 +1,4 @@
 import type { ConnectCard, ConnectOgState } from "$lib/og/connectTypes";
-import type { RecapCard } from "$lib/og/types";
 import { Effect } from "effect";
 import { render } from "svelte/server";
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "$lib/constants";
@@ -7,7 +6,6 @@ import ConnectOgCard from "$lib/og/ConnectOgCard.svelte";
 import { connectStateCard } from "$lib/og/connectStateCard";
 import ErrorOgCard from "$lib/og/ErrorOgCard.svelte";
 import { makeOgAssetLoader } from "$lib/og/emoji";
-import RecapOgCard from "$lib/og/RecapOgCard.svelte";
 import { renderOgImage } from "$lib/og/renderOgImage";
 import { loadOgFonts } from "./ogFonts";
 
@@ -38,12 +36,6 @@ export const connectCardResponse = Effect.fn("shared.connect.og.card")(function*
   card: ConnectCard,
 ) {
   return yield* cardResponse(render(ConnectOgCard, { props: { card } }).body);
-});
-
-export const connectRecapCardResponse = Effect.fn("shared.connect.og.recapCard")(function* (
-  card: RecapCard,
-) {
-  return yield* cardResponse(render(RecapOgCard, { props: { card } }).body);
 });
 
 export const connectStateResponse = Effect.fn("shared.connect.og.state")(function* (

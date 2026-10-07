@@ -1,9 +1,10 @@
 import type { ChatImportChannelKind } from "@reintersect/chat-import";
 import type { DiscordChannel, DiscordGuild } from "@reintersect/effect/services";
-import type { ChannelMembers, SnapshotChannelRow } from "#chatImport/channels";
-import type { ImportedChannel } from "#chatImport/discord/snapshot/types";
+import type { SnapshotChannelRow } from "#chatImport/channels";
+import type { DiscordChannelAccess, ImportedChannel } from "#chatImport/discord/snapshot/types";
 import type { GuildPermissions, Viewer } from "#chatImport/discord/snapshot/visibility";
 import { snowflakeToMs } from "@reintersect/discord-export";
+import { isPrivateThreadKind } from "@reintersect/zero/chatImport/privacy";
 import { Array, HashMap, HashSet, Option, Order, pipe } from "effect";
 import { canViewChannel, everyoneCannotView } from "#chatImport/discord/snapshot/visibility";
 
@@ -18,7 +19,10 @@ const KIND_BY_TYPE = HashMap.fromIterable<number, ChatImportChannelKind>([
   [16, "media"],
   [2, "voice"],
   [13, "stage"],
+  [12, "privateThread"],
 ]);
+
+export const discordChannelKind = (type: number) => HashMap.get(KIND_BY_TYPE, type);
 
 export const THREAD_PARENT_KINDS = HashSet.fromIterable<ChatImportChannelKind>([
   "text",
@@ -37,7 +41,7 @@ const BY_POSITION = Order.mapInput(
 export const importedChannels = (channels: ReadonlyArray<DiscordChannel>) =>
   Array.filterMap(channels, (channel) =>
     Option.map(
-      HashMap.get(KIND_BY_TYPE, channel.type),
+      Option.filter(discordChannelKind(channel.type), (kind) => !isPrivateThreadKind(kind)),
       (kind) => ({ channel, kind }) satisfies ImportedChannel,
     ),
   );
@@ -76,45 +80,58 @@ export const generalChannelId = ({ guild, channels }: GeneralChannelOptions) =>
     ),
   );
 
-export const isPrivateChannel = (guildId: string, channel: DiscordChannel) =>
-  everyoneCannotView(guildId, channel.permissionOverwrites);
-
-interface ChannelMembersOptions {
+interface ChannelAccessOptions {
   readonly guild: GuildPermissions;
   readonly channel: DiscordChannel;
   readonly viewers: Option.Option<ReadonlyArray<Viewer>>;
   readonly authors: ReadonlyArray<string>;
 }
 
-export const channelMembers = ({ guild, channel, viewers, authors }: ChannelMembersOptions) =>
-  isPrivateChannel(guild.guildId, channel)
-    ? Option.match(viewers, {
-        onNone: () => ({ memberSourceIds: [], membersUnknown: true }),
-        onSome: (listed) => ({
-          memberSourceIds: Array.filterMap(listed, (viewer) =>
-            Option.liftPredicate(viewer.userId, () =>
-              canViewChannel({ guild, overwrites: channel.permissionOverwrites, viewer }),
-            ),
-          ),
-          membersUnknown: false,
-        }),
-      })
-    : { memberSourceIds: authors, membersUnknown: Array.isEmptyReadonlyArray(authors) };
+export const channelAccess = ({
+  guild,
+  channel,
+  viewers,
+  authors,
+}: ChannelAccessOptions): DiscordChannelAccess => {
+  const canView = (viewer: Viewer) =>
+    canViewChannel({ guild, overwrites: channel.permissionOverwrites, viewer });
+  const everyoneListedViews = Option.exists(
+    viewers,
+    (listed) => Array.isNonEmptyReadonlyArray(listed) && Array.every(listed, canView),
+  );
+
+  if (!everyoneCannotView(guild, channel.permissionOverwrites) || everyoneListedViews) {
+    return {
+      isPrivate: false,
+      memberSourceIds: authors,
+      membersUnknown: Array.isEmptyReadonlyArray(authors),
+    };
+  }
+
+  return Option.match(viewers, {
+    onNone: () => ({ isPrivate: true, memberSourceIds: [], membersUnknown: true }),
+    onSome: (listed) => ({
+      isPrivate: true,
+      memberSourceIds: Array.filterMap(listed, (viewer) =>
+        Option.liftPredicate(viewer.userId, () => canView(viewer)),
+      ),
+      membersUnknown: false,
+    }),
+  });
+};
 
 interface SnapshotChannelOptions {
   readonly imported: ImportedChannel;
-  readonly guildId: string;
   readonly categories: HashMap.HashMap<string, string>;
   readonly generalId: Option.Option<string>;
-  readonly members: ChannelMembers;
+  readonly access: DiscordChannelAccess;
 }
 
 export const toSnapshotChannel = ({
   imported: { channel, kind },
-  guildId,
   categories,
   generalId,
-  members: { memberSourceIds, membersUnknown },
+  access: { isPrivate, memberSourceIds, membersUnknown },
 }: SnapshotChannelOptions) =>
   ({
     sourceChannelId: channel.id,
@@ -125,7 +142,7 @@ export const toSnapshotChannel = ({
     memberSourceIds,
     membersUnknown,
     isArchived: false,
-    isPrivate: isPrivateChannel(guildId, channel),
+    isPrivate,
     isGeneral: Option.contains(generalId, channel.id),
     createdAt: new Date(snowflakeToMs(channel.id)),
     kind,

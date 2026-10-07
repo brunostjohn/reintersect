@@ -1,8 +1,9 @@
 import type { Config } from "@sveltejs/adapter-vercel";
 import type { PageLoad } from "./$types";
 import { viewerCallRecapQuery } from "@reintersect/connect-svelte/queries";
-import { settledViewerFailure, viewerPageHeaders } from "$lib/connectViewer/status";
-import { backendUrlFor } from "$lib/serviceOrigins";
+import { connectViewerApiUrl } from "$lib/connectViewer/links";
+import { settleViewerPage } from "$lib/connectViewer/status";
+import { publicOrigin } from "$lib/serviceOrigins";
 
 export const config = { isr: false } satisfies Config;
 
@@ -10,12 +11,13 @@ export const load: PageLoad = async ({ data, fetch, parent, params, url, setHead
   const { queryClient } = await parent();
 
   const { connectionId, key, postId, callId } = params;
-  const backendUrl = backendUrlFor(url);
-  const recap = viewerCallRecapQuery({ backendUrl, fetch, connectionId, key, postId, callId });
+  const apiUrl = connectViewerApiUrl({ origin: publicOrigin(url), connectionId, key });
+  const endpoint = { apiUrl, fetch, connectionId, key };
+  const recap = viewerCallRecapQuery({ ...endpoint, postId, callId });
 
   await queryClient.prefetchQuery({ ...recap, retry: false });
 
-  setHeaders(viewerPageHeaders(settledViewerFailure({ queryClient, queryKeys: [recap.queryKey] })));
+  await settleViewerPage({ queryClient, queryKeys: [recap.queryKey], endpoint, setHeaders });
 
-  return { ...data, backendUrl, connectionId, key, postId, callId };
+  return { ...data, apiUrl, connectionId, key, postId, callId };
 };

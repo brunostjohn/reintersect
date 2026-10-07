@@ -1008,7 +1008,7 @@ source under the call's team access predicate like a post.
 
 ### Invariants
 
-`extraction/invariants.ts` declares 53 validation codes across three severities. `repairable` issues
+`extraction/invariants.ts` declares 55 validation codes across three severities. `repairable` issues
 are the ones the repair prompt can fix (unknown handles, a scope the conversation is not allowed,
 a retired supersede target, a third-party attribution on the wrong kind). `normalisable` issues are
 fixed or dropped in place (a quote that is not verbatim, a `validUntil` in the past, a `dueOn` on a
@@ -1039,6 +1039,24 @@ memory is never lost to them:
 a memory rests on is found in a linked record's text and none in the message once that text is
 taken out, the memory came from the page, not from the person, and a shared page is context rather
 than a memory on its own.
+
+#### Private sources
+
+`mode.privateSource` marks a source whose readers are narrower than the workspace: a chat archive
+window from a private Slack or Discord channel (or one of unknown visibility, such as a Discord
+export), or a post promoted or folded from one. The worker sets it from `ChatImportChannel.isPrivate`,
+and a window or post whose channel has no import record counts as private. `extraction/privateSource.ts`
+holds the rule the resolvers share: a private source may only write member scope or the source's
+primary circle.
+
+| Code | What happens |
+| --- | --- |
+| `private_source_scope` | `resolveMemoryScope` refuses `workspace`, any circle other than the primary one, and any repository; `resolveSupersedeTarget` refuses to replace a memory outside those scopes. The code is `repairable`, so the model gets one repair pass to move the fact to member scope or the source's circle, and the memory is dropped when the repair does not. |
+| `clarification_private_source` | A clarification naming anyone who does not appear in the source is dropped. |
+
+The prompt's confidentiality guard still runs, but the decoder no longer trusts it alone for
+private sources. When the source's circle is not offered (a post's local firewall run), only member
+scope is left.
 
 ### Salience, entities and relations on the way in
 

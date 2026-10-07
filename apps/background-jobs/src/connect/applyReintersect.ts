@@ -16,6 +16,7 @@ import {
 } from "#connect/apply";
 import { applyCallDelivery } from "#connect/calls/reintersect";
 import { NO_COPIES } from "#connect/copies/types";
+import { DiscordOriginApplier } from "#connect/discord/applyDiscord";
 import { applyReactionToReintersect } from "#connect/reactions/reintersect";
 import { applyDecisionToReintersect, decisionCardFollowUp } from "#connect/reintersect/decision";
 import { runFollowUp } from "#connect/reintersect/followUps";
@@ -109,20 +110,26 @@ const applyDelivery = Effect.fn("connect.reintersect.apply")(function* ({
 export class ReintersectApplier extends Effect.Service<ReintersectApplier>()(
   "@reintersect/background-jobs/connect/ReintersectApplier",
   {
-    dependencies: [CircleTimelineWriter.Default, SlackOriginApplier.Default],
+    dependencies: [
+      CircleTimelineWriter.Default,
+      SlackOriginApplier.Default,
+      DiscordOriginApplier.Default,
+    ],
 
     effect: Effect.gen(function* () {
       const slackOrigin = yield* SlackOriginApplier;
+      const discordOrigin = yield* DiscordOriginApplier;
 
       const context = yield* Effect.context<
         PrismaService | CircleTimelineWriter | BackgroundJobs | AnalyticsService | S3Service
       >();
 
       const apply: ConnectApplier["apply"] = (options) =>
-        Effect.if(options.sourcePeer.kind === "slack", {
-          onTrue: () => slackOrigin.apply(options),
-          onFalse: () => applyDelivery(options),
-        }).pipe(
+        Match.value(options.sourcePeer.kind).pipe(
+          Match.when("slack", () => slackOrigin.apply(options)),
+          Match.when("discord", () => discordOrigin.apply(options)),
+          Match.when("reintersect", () => applyDelivery(options)),
+          Match.exhaustive,
           Effect.catchTags({
             ...prismaApplyFailures,
             CircleTimelinePostNotFoundError: retryable("timeline_parent_missing"),

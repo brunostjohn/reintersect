@@ -25,7 +25,10 @@ const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key"
 const TestLayer = Layer.mergeAll(
   OpenRouterStub,
   AiObservabilityTestLayer,
-  Layer.succeed(PrismaService, {} as never),
+  Layer.succeed(PrismaService, {
+    teamMessageBoardPost: { findFirst: () => Effect.succeed(null) },
+    teamMessageBoardPostComment: { findFirst: () => Effect.succeed(null) },
+  } as never),
 );
 
 const person = (id: string, firstName: string) => ({ id, user: { firstName, lastName: null } });

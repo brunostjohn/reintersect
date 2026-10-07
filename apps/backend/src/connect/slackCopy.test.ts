@@ -40,7 +40,7 @@ describe("Slack channel notices", () => {
         readOnlyUrl: READ_ONLY_URL,
       }),
     ).toBe(
-      `This channel is now connected to Acme's Launch partners circle on Reintersect. Each message here opens a conversation their team can see; reply in threads to keep it together. <${READ_ONLY_URL}|Follow along on Reintersect>`,
+      `This channel is now connected to Acme's Launch partners circle on Reintersect. Each message here opens a conversation their team can see; reply in threads to keep it together. To remove your own messages from Reintersect, use \`/reintersect forget-me\`. <${READ_ONLY_URL}|Follow along on Reintersect>`,
     );
   });
 });

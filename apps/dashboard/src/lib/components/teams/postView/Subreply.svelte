@@ -147,6 +147,7 @@
                 class="mt-1 pl-8"
                 commentId={reply.id}
                 postId={reply.postId}
+                {teamId}
                 originalContent={reply.content as JSONContent}
                 {editKey}
               />

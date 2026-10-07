@@ -6,12 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { editDrafts } from "$lib/stores/editDrafts.svelte";
 import PollEditStoryFrame from "./PollEditStoryFrame.svelte";
 
-const mocks = vi.hoisted(() => ({ toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toastError: vi.fn(), provideRosterMentions: vi.fn() }));
 vi.mock("svelte-sonner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("svelte-sonner")>()),
   toast: { error: mocks.toastError },
 }));
 vi.mock("$lib/utils", () => ({ dev: false }));
+vi.mock("$lib/mentions/rosterMentionScope.svelte", () => ({
+  provideRosterMentions: mocks.provideRosterMentions,
+}));
 vi.mock("@reintersect/tiptap-svelte", () => ({
   Tiptap: () => undefined,
   createTiptap: (config: { content: JSONContent }) => ({
@@ -32,6 +35,14 @@ afterEach(() => {
 
 for (const kind of ["post", "reply"] as const) {
   describe(`${kind} poll edit`, () => {
+    it("offers the roster of the circle the edited text belongs to", () => {
+      render(PollEditStoryFrame, { kind, scenario: "loading" });
+
+      const [teamId] = mocks.provideRosterMentions.mock.calls.at(-1) ?? [];
+
+      expect(teamId?.()).toBe("team-poll-story");
+    });
+
     it("preserves ordinary saves before a poll query completes", async () => {
       const confirm = vi.spyOn(editDrafts, "confirm");
       render(PollEditStoryFrame, { kind, scenario: "loading" });

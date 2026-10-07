@@ -324,6 +324,27 @@ describe("actorIdentity for external people", () => {
     });
   });
 
+  it("names the Discord server in the subtitle for a Discord person", () => {
+    const identity = actorIdentity(
+      {
+        id: "actor-discord",
+        kind: "external",
+        displayName: "Gavin Belson",
+        avatarUrl: null,
+        externalWorkspaceName: "Hooli",
+        sourcePeer: { kind: "discord", displayName: "Hooli", avatarUrl: null },
+      },
+      { fallbackId: "actor-discord", teamSlug: "eng" },
+    );
+
+    expect(identity).toMatchObject({
+      kind: "external",
+      subtitle: "Hooli · Discord",
+      workspaceName: "Hooli",
+      peerKind: "discord",
+    });
+  });
+
   it("uses the peer workspace name and initials for a Reintersect peer without a picture", () => {
     const identity = actorIdentity(
       {

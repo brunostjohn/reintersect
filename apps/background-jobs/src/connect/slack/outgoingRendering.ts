@@ -4,7 +4,8 @@ import type { Outgoing } from "#connect/slack/render";
 import type { SlackDeliveryContext } from "#connect/slack/types";
 import { shareUrl } from "@reintersect/effect/utils";
 import { sanitizeViewerDocument, tiptapToSlack } from "@reintersect/tiptap/server";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, HashMap, Option } from "effect";
+import { loadChatUserIds } from "#connect/chat/mentions";
 import { conversationViewUrl } from "#connect/slack/render";
 import { loadSlackRenderResources } from "#connect/slack/renderResources";
 import { loadSlackDocumentScope } from "#connect/slack/renderScope";
@@ -56,6 +57,10 @@ export const renderOutgoing = Effect.fn("connect.slack.renderOutgoing")(function
     scoped,
     viewUrl,
   });
+  const slackUserIds = yield* loadChatUserIds({
+    chatPeerId: context.targetPeer.id,
+    documents: [...Option.toArray(title), content],
+  });
   const options = {
     type: outgoing.kind === "post" ? "posts" : "comments",
     content,
@@ -63,6 +68,7 @@ export const renderOutgoing = Effect.fn("connect.slack.renderOutgoing")(function
     viewUrl,
     resources,
     glyphBaseUrl: SLACK_GLYPH_BASE_URL,
+    mentionUser: ({ id }) => HashMap.get(slackUserIds, id),
   } satisfies TiptapToSlackOptions;
 
   return { full: renderForSlack(options), safe: renderForSlack({ ...options, safeBlocks: true }) };

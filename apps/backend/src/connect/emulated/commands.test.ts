@@ -71,7 +71,7 @@ const botTokenOf = (installationId: string) =>
     const db = yield* PrismaService;
     const encryption = yield* AgentEnvironmentEncryption;
 
-    const secret = yield* db.slackInstallationSecret.findUniqueOrThrow({
+    const secret = yield* db.connectChatInstallationSecret.findUniqueOrThrow({
       where: { installationId },
     });
 
@@ -117,7 +117,7 @@ describe("Slack commands and interactions against the emulator", () => {
 
       const { peer } = yield* connectLaunchChannel;
       const channelId = emulator.channels.launch;
-      const installationId = peer.slackInstallationId ?? "";
+      const installationId = peer.chatInstallationId ?? "";
       const botToken = yield* botTokenOf(installationId);
       const confirm = yield* handleSlackCommand(
         yield* slashCommand({ channelId, userId: emulator.people.ada.id, text: "disconnect" }),
@@ -141,14 +141,14 @@ describe("Slack commands and interactions against the emulator", () => {
       expect(responses).toMatchObject([
         { id: "disconnect-ada", body: { response_type: "ephemeral", replace_original: true } },
       ]);
-      expect(fromBot.map(({ ts }) => ts)).toEqual([peer.slackNoticeTs, finalNotice.ts]);
+      expect(fromBot.map(({ ts }) => ts)).toEqual([peer.chatNoticeMessageId, finalNotice.ts]);
       expect(yield* emulator.pins(channelId)).toEqual([finalNotice.ts]);
       expect(yield* emulator.tokenActive(botToken)).toBe(false);
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),
-      ).toMatchObject({ status: "disconnected", slackNoticeTs: finalNotice.ts });
+      ).toMatchObject({ status: "disconnected", chatNoticeMessageId: finalNotice.ts });
       expect(
-        yield* db.slackInstallation.findUniqueOrThrow({ where: { id: installationId } }),
+        yield* db.connectChatInstallation.findUniqueOrThrow({ where: { id: installationId } }),
       ).toMatchObject({ status: "revoked" });
     }).pipe(Effect.provide(CommandsLayer)),
   );
@@ -160,7 +160,7 @@ describe("Slack commands and interactions against the emulator", () => {
 
       const { peer } = yield* connectLaunchChannel;
       const channelId = emulator.channels.launch;
-      const botToken = yield* botTokenOf(peer.slackInstallationId ?? "");
+      const botToken = yield* botTokenOf(peer.chatInstallationId ?? "");
 
       yield* clickDisconnect({
         userId: emulator.people.linus.id,
@@ -176,7 +176,7 @@ describe("Slack commands and interactions against the emulator", () => {
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: peer.id } }),
       ).toMatchObject({ status: "active" });
-      expect(yield* emulator.pins(channelId)).toEqual([peer.slackNoticeTs]);
+      expect(yield* emulator.pins(channelId)).toEqual([peer.chatNoticeMessageId]);
       expect(yield* emulator.tokenActive(botToken)).toBe(true);
     }).pipe(Effect.provide(CommandsLayer)),
   );

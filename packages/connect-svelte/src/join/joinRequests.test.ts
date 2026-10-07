@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/svelte-query";
 import { describe, expect, it, vi } from "vitest";
 import {
-  beginJoinSlackInstall,
+  beginJoinChatInstall,
   JoinInviteState,
   JoinRequestError,
   joinInviteQuery,
@@ -15,6 +15,8 @@ const TOKEN = "invite_token-1";
 const INVITE_URL = `https://api.reintersect.test/connect/invite/${TOKEN}`;
 
 const BEGIN_URL = "https://api.reintersect.test/connect/slack/install/begin";
+
+const DISCORD_BEGIN_URL = "https://api.reintersect.test/connect/discord/install/begin";
 
 const PARTIES = {
   connectionId: "connection-1",
@@ -127,10 +129,15 @@ describe("joinInviteQuery", () => {
   });
 });
 
-describe("beginJoinSlackInstall", () => {
+describe("beginJoinChatInstall for Slack", () => {
   it("posts the token without credentials and returns Slack's authorize URL", async () => {
     const fetch = fakeFetch(() => json({ authorizeUrl: "https://slack.com/oauth/v2/authorize" }));
-    const result = await beginJoinSlackInstall({ backendUrl: BACKEND_URL, fetch, token: TOKEN });
+    const result = await beginJoinChatInstall({
+      provider: "slack",
+      backendUrl: BACKEND_URL,
+      fetch,
+      token: TOKEN,
+    });
     const [input, init] = fetch.mock.calls[0] ?? [];
     const request = input instanceof Request ? input : new Request(requestUrl(input ?? ""), init);
 
@@ -142,7 +149,8 @@ describe("beginJoinSlackInstall", () => {
   });
 
   it("rejects with the backend's tagged failure", async () => {
-    const error = await beginJoinSlackInstall({
+    const error = await beginJoinChatInstall({
+      provider: "slack",
       backendUrl: BACKEND_URL,
       fetch: fakeFetch(() => json({ _tag: "ConnectInviteInvalidError", reason: "consumed" }, 404)),
       token: TOKEN,
@@ -156,7 +164,8 @@ describe("beginJoinSlackInstall", () => {
   });
 
   it("rejects without a failure when the body isn't a tagged error", async () => {
-    const error = await beginJoinSlackInstall({
+    const error = await beginJoinChatInstall({
+      provider: "slack",
       backendUrl: BACKEND_URL,
       fetch: fakeFetch(() => new Response("Bad gateway", { status: 502 })),
       token: TOKEN,
@@ -164,5 +173,39 @@ describe("beginJoinSlackInstall", () => {
 
     expect(error).toStrictEqual(new JoinRequestError({ status: 502, failure: null }));
     expect(joinRequestFailure(error)._tag).toBe("None");
+  });
+});
+
+describe("beginJoinChatInstall for Discord", () => {
+  it("posts the invite token without credentials and returns Discord's authorize URL", async () => {
+    const authorizeUrl = "https://discord.com/oauth2/authorize?client_id=1";
+    const fetch = fakeFetch(() => json({ authorizeUrl }));
+    const result = await beginJoinChatInstall({
+      provider: "discord",
+      backendUrl: BACKEND_URL,
+      fetch,
+      token: TOKEN,
+    });
+    const [input, init] = fetch.mock.calls[0] ?? [];
+    const request = input instanceof Request ? input : new Request(requestUrl(input ?? ""), init);
+
+    expect(result).toStrictEqual({ authorizeUrl });
+    expect(request.url).toBe(DISCORD_BEGIN_URL);
+    expect(request.method).toBe("POST");
+    expect(request.credentials).not.toBe("include");
+    expect(await request.clone().json()).toStrictEqual({ inviteToken: TOKEN });
+  });
+
+  it("rejects with the backend's tagged failure", async () => {
+    const error = await beginJoinChatInstall({
+      provider: "discord",
+      backendUrl: BACKEND_URL,
+      fetch: fakeFetch(() => json({ _tag: "ConnectDisabledError" }, 403)),
+      token: TOKEN,
+    }).catch((failure: unknown) => failure);
+
+    expect(error).toStrictEqual(
+      new JoinRequestError({ status: 403, failure: { _tag: "ConnectDisabledError" } }),
+    );
   });
 });

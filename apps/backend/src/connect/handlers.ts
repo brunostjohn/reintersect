@@ -1,6 +1,7 @@
 import { HttpApiBuilder } from "@effect/platform";
 import { Effect, Predicate } from "effect";
 import { Api } from "#api";
+import { refreshDiscordConnectNotices } from "#connect/discord/refresh";
 import { CurrentPaid } from "#middleware/paid/definition";
 import {
   assertCircleAdmin,
@@ -14,8 +15,9 @@ import { createInvite, readInvite } from "./invite";
 import { joinAsReintersectPeer } from "./join";
 import { loadReadOnlyUrl, rotateLink } from "./link";
 import { createHostConnection, disconnectPeer, retryDeadDeliveries } from "./peers";
+import { ensureRosterActor } from "./rosterActor";
 import { ConnectRPC } from "./rpc";
-import { refreshConnectNotices } from "./slackNotices";
+import { refreshSlackConnectNotices } from "./slackNotices";
 
 const isInfrastructureFailure = Predicate.isTagged("DbError");
 
@@ -66,7 +68,8 @@ export const ConnectRPCLive = ConnectRPC.toLayer({
 
       const rotated = yield* rotateLink({ connectionId, paid });
 
-      yield* refreshConnectNotices({ connectionId, readOnlyUrl: rotated.readOnlyUrl });
+      yield* refreshSlackConnectNotices({ connectionId, readOnlyUrl: rotated.readOnlyUrl });
+      yield* refreshDiscordConnectNotices({ connectionId, readOnlyUrl: rotated.readOnlyUrl });
 
       return rotated;
     }).pipe(logFailure("rotateLink")),
@@ -100,6 +103,12 @@ export const ConnectRPCLive = ConnectRPC.toLayer({
 
       return yield* chooseConversionPath({ paid, peerId, choice });
     }).pipe(logFailure("chooseConversionPath")),
+  EnsureRosterActor: ({ peerId, externalUserId }) =>
+    Effect.gen(function* () {
+      const paid = yield* CurrentPaid;
+
+      return yield* ensureRosterActor({ paid, peerId, externalUserId });
+    }).pipe(logFailure("ensureRosterActor")),
 });
 
 export const ConnectInviteApiLive = HttpApiBuilder.group(Api, "ConnectInvite", (handlers) =>

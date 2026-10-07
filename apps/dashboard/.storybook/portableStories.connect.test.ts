@@ -41,6 +41,17 @@ describe("Reintersect Connect stories", () => {
     ).not.toBeNull();
   });
 
+  it("names Slack and Discord on an unconnected circle while Discord is offered", async () => {
+    await renderStory(composed.connectionsPage.NotConnected);
+
+    expect(await screen.findByText(m.connect_settings_empty_body_chat())).not.toBeNull();
+    expect(screen.getByText(m.connect_settings_description_chat())).not.toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: m.connect_settings_connect_action_chat() }),
+    ).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: m.connect_settings_connect_action() })).toBeNull();
+  });
+
   it("filters channels by search and enables confirm once a channel is picked", async () => {
     await renderStory(composed.channelPicker.Populated);
 
@@ -87,11 +98,12 @@ describe("Reintersect Connect stories", () => {
   });
 
   it("lists connected circles under the other party's name and collapses", async () => {
-    await renderStory(composed.externalCollapsible.SlackReintersectAndDisconnectedPeers);
+    await renderStory(composed.externalCollapsible.SlackDiscordReintersectAndDisconnectedPeers);
 
     const trigger = screen.getByRole("button", { name: m.connect_sidebar_section_external() });
     const rocicorp = screen.getByRole("link", { name: /Rocicorp/ });
     expect(rocicorp.textContent).toContain("Vendor: Rocicorp");
+    expect(screen.getByRole("link", { name: /Hooli/ }).textContent).toContain("Hooli community");
     expect(screen.getByRole("link", { name: /Acme/ })).not.toBeNull();
     expect(screen.getByRole("link", { name: /Northwind/ }).textContent).toContain(
       m.connect_sidebar_disconnected(),
@@ -101,6 +113,7 @@ describe("Reintersect Connect stories", () => {
 
     await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
     await waitFor(() => expect(screen.queryByRole("link", { name: /Rocicorp/ })).toBeNull());
+    expect(screen.queryByRole("link", { name: /Hooli/ })).toBeNull();
 
     await fireEvent.click(trigger);
 

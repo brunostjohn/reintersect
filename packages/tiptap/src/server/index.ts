@@ -7,6 +7,7 @@ export type {
 } from "./types";
 export * from "./convert";
 export * from "./customEmoji";
+export * from "./discord";
 export { normalizeDocumentEmojis } from "./documentEmoji";
 export { mapDocumentText } from "./documentText";
 export { resolveEmojiShortcodes } from "./emojiShortcodes";

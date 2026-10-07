@@ -17,14 +17,23 @@ import {
 import { discordChannel, discordPerson } from "./discordPeopleStoryFixtures";
 
 describe("recentPosterIds", () => {
-  it("collects the authors of public channels and ignores private viewers", () => {
-    const ids = recentPosterIds([
-      discordChannel({ id: "general", name: "general", memberSourceIds: ["d-ada", "d-alan"] }),
-      discordChannel({ id: "design", name: "design", memberSourceIds: ["d-alan", "d-grace"] }),
-      discordChannel({ id: "mods", name: "mods", memberSourceIds: ["d-linus"], isPrivate: true }),
-    ]);
+  const channels = [
+    discordChannel({ id: "general", name: "general", memberSourceIds: ["d-ada", "d-alan"] }),
+    discordChannel({ id: "design", name: "design", memberSourceIds: ["d-alan", "d-grace"] }),
+    discordChannel({ id: "mods", name: "mods", memberSourceIds: ["d-linus"], isPrivate: true }),
+  ];
 
-    expect([...ids].sort()).toEqual(["d-ada", "d-alan", "d-grace"]);
+  it("collects the authors of public channels and ignores private viewers", () => {
+    expect([...recentPosterIds(channels, "oauth")].sort()).toEqual(["d-ada", "d-alan", "d-grace"]);
+  });
+
+  it("counts every channel's authors for an export, whose private channels list authors too", () => {
+    expect([...recentPosterIds(channels, "export")].sort()).toEqual([
+      "d-ada",
+      "d-alan",
+      "d-grace",
+      "d-linus",
+    ]);
   });
 });
 

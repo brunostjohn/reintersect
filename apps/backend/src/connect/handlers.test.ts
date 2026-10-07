@@ -6,9 +6,14 @@ import {
   ConnectCircleNotExternalError,
   ConnectPeerNotFoundError,
 } from "@reintersect/effect/errors";
-import { Effect, Exit, Layer } from "effect";
+import {
+  DiscordEmulator,
+  DiscordEmulatorTestLayer,
+} from "@reintersect/effect/test/discordEmulator";
+import { Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer } from "#__test__/index";
+import { connectDiscordChannel, seedDiscordGuild } from "#connect/discord/testFixtures";
 import { UnauthorizedError } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { ConnectRPCLive } from "./handlers";
@@ -30,12 +35,14 @@ const flagState = vi.hoisted(() => ({ enabled: true }));
 
 vi.mock("./flag", () => ({
   connectEnabled: () => Effect.succeed(flagState.enabled),
+  discordConnectEnabled: () => Effect.succeed(flagState.enabled),
 }));
 
 const TestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
   EncryptionTestLayer,
   makeSlackFake().layer,
+  DiscordEmulatorTestLayer,
 );
 
 const createConnectionHandler = ConnectRPC.accessHandler("CreateConnection").pipe(
@@ -47,6 +54,10 @@ const acceptInviteHandler = ConnectRPC.accessHandler("AcceptConnectInvite").pipe
 );
 
 const getReadOnlyLinkHandler = ConnectRPC.accessHandler("GetReadOnlyLink").pipe(
+  Effect.provide(ConnectRPCLive),
+);
+
+const rotateLinkHandler = ConnectRPC.accessHandler("RotateLink").pipe(
   Effect.provide(ConnectRPCLive),
 );
 
@@ -175,6 +186,33 @@ describe("ConnectRPC GetReadOnlyLink", () => {
           }),
         ),
       );
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("ConnectRPC RotateLink", () => {
+  it.effect("puts the rotated link on the connected Discord channel's notice", () =>
+    Effect.gen(function* () {
+      const emulator = yield* DiscordEmulator;
+
+      const { ada, guild, channels } = yield* seedDiscordGuild;
+      const { connectionId, token } = yield* seedInvite;
+      const peer = yield* connectDiscordChannel({
+        connectionId,
+        inviteToken: token,
+        installerId: ada.id,
+        guildId: guild.id,
+        channelId: channels.launch.id,
+      });
+      const rotate = yield* rotateLinkHandler.pipe(Effect.provideService(CurrentPaid, BRUNO_PAID));
+
+      const rotated = yield* rotate({ connectionId }, Headers.empty);
+
+      const notice = yield* emulator.message(channels.launch.id, peer.chatNoticeMessageId ?? "");
+
+      expect(Option.getOrNull(notice)?.components).toMatchObject([
+        { components: [{ url: rotated.readOnlyUrl }] },
+      ]);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

@@ -7,7 +7,7 @@ import {
   PrismaService,
   PrismaTransactionClientService,
 } from "@reintersect/database";
-import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
+import { AgentEnvironmentEncryption, DiscordConnect, Slack } from "@reintersect/effect/services";
 import { makeSlackStub, PosthogTest } from "@reintersect/effect/test";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -108,7 +108,7 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
 );
 
 const testLayer = SlackApplier.Default.pipe(
-  Layer.provideMerge(Layer.mergeAll(SlackStubLayer, EncryptionLayer)),
+  Layer.provideMerge(Layer.mergeAll(SlackStubLayer, EncryptionLayer, DiscordConnect.Default)),
   Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
   Layer.provideMerge(Layer.effect(SlackCalls, Ref.make<ReadonlyArray<SlackCall>>([]))),
   Layer.provideMerge(createAllDbsLayer({ seed: true })),
@@ -128,16 +128,17 @@ const setup = Effect.gen(function* () {
       orgId: REINTERSECT_ORG_ID,
     },
   });
-  yield* db.slackInstallation.create({
+  yield* db.connectChatInstallation.create({
     data: {
+      provider: "slack",
       id: INSTALLATION_ID,
       organizationId: REINTERSECT_ORG_ID,
-      slackTeamId: "T123",
-      slackTeamName: "Acme",
+      externalWorkspaceId: "T123",
+      externalWorkspaceName: "Acme",
       appId: "A123",
       botId: "B123",
       botUserId: "U_BOT",
-      installedBySlackUserId: "U123",
+      installedByExternalUserId: "U123",
       status: "active",
     },
   });
@@ -147,7 +148,7 @@ const setup = Effect.gen(function* () {
     token: Redacted.make("xoxb-test"),
   });
 
-  yield* db.slackInstallationSecret.create({
+  yield* db.connectChatInstallationSecret.create({
     data: { installationId: INSTALLATION_ID, tokenEnvelope },
   });
   yield* db.teamConnection.create({
@@ -177,8 +178,8 @@ const setup = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackInstallationId: INSTALLATION_ID,
-        slackChannelId: CHANNEL_ID,
+        chatInstallationId: INSTALLATION_ID,
+        chatChannelId: CHANNEL_ID,
         displayName: "#launch",
       },
     ],
@@ -272,7 +273,7 @@ const replicaOf = (originRowId: string) =>
   Effect.flatMap(PrismaService, (db) =>
     db.connectReplica.findFirst({
       where: { peerId: SLACK_PEER_ID, object: { originRowId } },
-      select: { slackTs: true, slackAnchorTs: true, state: true, contentHash: true },
+      select: { chatMessageId: true, chatAnchorId: true, state: true, contentHash: true },
     }),
   );
 
@@ -333,8 +334,8 @@ describe("applyCallToSlack", () => {
       expect(blockTexts(card)).toContain("/call/slack-call-share|Join the call>");
       expect(blockTexts(card)).toContain(`#call-${CALL_ID}|View in full>`);
       expect(yield* replicaOf(CALL_ID)).toMatchObject({
-        slackTs: slackTs(2),
-        slackAnchorTs: slackTs(1),
+        chatMessageId: slackTs(2),
+        chatAnchorId: slackTs(1),
         state: "live",
       });
       expect(Array.map(mirrored, ({ properties }) => properties)).toMatchObject([
@@ -444,7 +445,7 @@ describe("applyCallToSlack", () => {
       expect(blockTexts(message)).toContain("1 agreed · 1 next step · 1 topic");
       expect(blockTexts(message)).toContain(`/call/${CALL_ID}|View in full>`);
       expect(yield* replicaOf(callSummaryOriginRowId(CALL_ID))).toMatchObject({
-        slackTs: slackTs(3),
+        chatMessageId: slackTs(3),
         state: "live",
       });
       expect(summaries).toHaveLength(1);

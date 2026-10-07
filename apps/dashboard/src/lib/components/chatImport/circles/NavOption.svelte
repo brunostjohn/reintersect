@@ -1,6 +1,7 @@
 <script module lang="ts">
   import Archive from "@lucide/svelte/icons/archive";
   import Eye from "@lucide/svelte/icons/eye";
+  import MessageSquareLock from "@lucide/svelte/icons/message-square-lock";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import { m } from "@reintersect/copy/messages";
 
@@ -8,11 +9,13 @@
     review: Eye,
     conversations: MessagesSquare,
     staying: Archive,
+    threads: MessageSquareLock,
   } as const;
 </script>
 
 <script lang="ts">
   import type { NavEntry } from "./workbenchView";
+  import Globe from "@lucide/svelte/icons/globe";
   import Lock from "@lucide/svelte/icons/lock";
   import { cn } from "@reintersect/ui";
   import { Option } from "effect";
@@ -45,6 +48,7 @@
     review: m.chat_import_nav_worth_a_look(),
     conversations: m.chat_import_nav_conversations(),
     staying: workbench.copy.staysIn,
+    threads: m.chat_import_nav_private_threads(),
   });
 </script>
 
@@ -85,6 +89,9 @@
           {circleDisplayName(circle)}
         </span>
         {#if circle.isGeneral && workbench.editable}
+          <Globe class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span class="sr-only">{m.chat_import_general_always_included()}</span>
+        {:else if circle.visibility === "private"}
           <Lock class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
         {/if}
       </span>
@@ -96,7 +103,9 @@
         {:else}
           {m.chat_import_count_channels({ count: circle.channels.length })}
           <span aria-hidden="true">·</span>
-          {m.chat_import_count_people({ count: circle.people })}
+          {circle.visibility === "private"
+            ? m.chat_import_count_people_up_to({ count: circle.people })
+            : m.chat_import_count_people({ count: circle.people })}
         {/if}
         {#if circle.visibility === "private"}
           <span aria-hidden="true">·</span>

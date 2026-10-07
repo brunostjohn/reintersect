@@ -44,13 +44,16 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `connect-authors` | External authors from a connected workspace or Slack channel: subtitles and origin labels |
 | `connect-settings` | Circle settings Connections page: peer rows, the connect dialog, the read-only link and disconnect |
 | `connect-composer` | Replying in a connected circle: the sharing notice, the Internal toggle and marker, Slack reactions and the agent memory note |
-| `connect-viewer` | Public read-only viewer of a connected circle and the conversion start page |
+| `connect-viewer` | Read-only viewer of a connected circle, its Slack and Discord sign-in gate, and the conversion start page |
 | `connect-join` | Public join page and Slack channel picker opened by the other party from a connect invite link |
 | `connect-conversion` | Signing up from a connect invite: the sign-in line, the landing page that opens the connected circle and the one-time welcome banner |
 | `connect-og` | Open Graph sharing images for the Connect viewer and invite links: card lines, state cards and image alt text |
 | `connect-call-notify` | Notifications about calls in a connected circle: the call started by the other side and its summary being ready |
 | `connect-calls` | Calls in a connected circle: the card for a call another workspace hosts, joining it, its summary, and names shown as name · workspace |
-| `connect-slack` | The `/reintersect` slash command in a connected Slack channel: help, status, the read-only link and the disconnect confirmation (backend only) |
+| `connect-slack` | Slack-only bot copy in a connected Slack channel: the Slack wording of the `/reintersect` replies, the pinned connect and disconnect notices, and the resolution reply (backend and worker) |
+| `connect-discord` | Discord Connect: the bot's messages in a connected channel or forum (the pinned notice, the forum notice post, decision and call cards, the disconnected notice, the Discord-only `/reintersect` replies and command descriptions), the Discord path on the share-app join page, and the dashboard channel picker and its done page |
+| `connect-chat` | The `/reintersect` command copy shared by Slack and Discord: help, status, the read-only link, disconnect and forget-me (backend only) |
+| `connect-roster` | Channel rosters of a connected Slack channel or Discord server: the circle settings Members section, the count in the circle header card, and roster people in the mention picker |
 | `connect-import` | Slack Connect channels from a Slack import: the reconnect banner on the new circle and the partner invite message posted into each shared channel (the dashboard previews it) |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The

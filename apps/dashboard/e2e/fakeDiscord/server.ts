@@ -1,9 +1,22 @@
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
+import type { FakeDiscordConnect } from "./connectEmulator";
 import type { FakeDiscordPost, FakeDiscordReply, FakeDiscordState } from "./routes";
+import type { ConnectHttpOptions } from "./types";
 import { randomInt } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { msToSnowflake } from "@reintersect/discord-export";
 import { Option } from "effect";
+import { FAKE_DISCORD_GATEWAY_PATH } from "./connectClient";
+import { serveConnectControl } from "./connectControl";
+import { startDiscordConnectEmulator } from "./connectEmulator";
+import {
+  authorizeConnect,
+  forwardToEmulator,
+  isConnectApiRequest,
+  isConnectAuthorize,
+  proxyGatewayUpgrade,
+} from "./connectHttp";
 import { FAKE_DISCORD_INSTALLER, fakeDiscordGuildSummary } from "./guild";
 import { seedFakeDiscordHistory } from "./history";
 import { botRoute, NOT_FOUND } from "./routes";
@@ -162,8 +175,39 @@ const E2E_READERS: Readonly<Record<string, (state: FakeDiscordState) => unknown>
   "/__e2e/discord/left": (state) => state.leaves,
 };
 
-const handle = (state: FakeDiscordState, request: IncomingMessage, response: ServerResponse) => {
+const INTERNAL_ERROR: FakeDiscordReply = {
+  status: 500,
+  body: { message: "500: Internal Server Error", code: 0 },
+};
+
+const serveConnect = (options: ConnectHttpOptions) => {
+  const { request, response, url } = options;
+  const failed = () => send(response, INTERNAL_ERROR);
+
+  if (serveConnectControl(options)) return true;
+  if (isConnectAuthorize(url)) {
+    authorizeConnect(options).catch(failed);
+    return true;
+  }
+  if (isConnectApiRequest(request, url)) {
+    forwardToEmulator(options).catch(failed);
+    return true;
+  }
+
+  return false;
+};
+
+interface HandleOptions {
+  readonly state: FakeDiscordState;
+  readonly connect: FakeDiscordConnect;
+  readonly request: IncomingMessage;
+  readonly response: ServerResponse;
+}
+
+const handle = ({ state, connect, request, response }: HandleOptions) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
+
+  if (serveConnect({ connect, request, response, url })) return;
 
   const reader = E2E_READERS[url.pathname];
 
@@ -174,9 +218,7 @@ const handle = (state: FakeDiscordState, request: IncomingMessage, response: Ser
 
   readBody(request)
     .then((body) => send(response, apiRoute(state, request, url, body)))
-    .catch(() =>
-      send(response, { status: 500, body: { message: "500: Internal Server Error", code: 0 } }),
-    );
+    .catch(() => send(response, INTERNAL_ERROR));
 };
 
 const listen = (port: number) =>
@@ -200,15 +242,35 @@ export const startFakeDiscord = async (port: number) => {
     departed: new Set(),
   };
 
-  server.on("request", (request, response) => handle(state, request, response));
+  const connect = await startDiscordConnectEmulator();
+  const gatewaySockets = new Set<Duplex>();
+
+  server.on("request", (request, response) => handle({ state, connect, request, response }));
+  server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1");
+
+    if (pathname === FAKE_DISCORD_GATEWAY_PATH) {
+      gatewaySockets.add(socket);
+      socket.once("close", () => gatewaySockets.delete(socket));
+      proxyGatewayUpgrade({ connect, request, socket, head });
+      return;
+    }
+
+    socket.destroy();
+  });
 
   return {
     port: actualPort,
-    close: () =>
-      new Promise<void>((closed) => {
-        server.closeAllConnections();
+    close: async () => {
+      await new Promise<void>((closed) => {
         server.close(() => closed());
-      }),
+        server.closeAllConnections();
+        gatewaySockets.forEach((socket) => {
+          socket.destroy();
+        });
+      });
+      await connect.dispose();
+    },
   };
 };
 

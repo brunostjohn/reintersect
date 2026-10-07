@@ -5,6 +5,7 @@ import { ConnectViewDocumentSchema, ConnectViewResourcesSchema } from "./connect
 
 export * from "./connectViewAuthor";
 export * from "./connectViewCalls";
+export * from "./connectViewGate";
 export * from "./connectViewMedia";
 export * from "./connectViewOpened";
 export * from "./connectViewReactions";

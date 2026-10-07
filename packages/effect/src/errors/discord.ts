@@ -13,11 +13,43 @@ export const DiscordOperation = Schema.Literal(
   "members",
   "createMessage",
   "leaveGuild",
+  "exchangeIdentifyCode",
+  "guildRoles",
+  "guildMember",
+  "guildMembers",
+  "channel",
+  "gatewayBot",
+  "createWebhook",
+  "executeWebhook",
+  "editWebhookMessage",
+  "deleteWebhookMessage",
+  "deleteWebhook",
+  "startThreadFromMessage",
+  "modifyThread",
+  "createBotMessage",
+  "editBotMessage",
+  "deleteBotMessage",
+  "createForumPost",
+  "addOwnReaction",
+  "removeOwnReaction",
+  "pinMessage",
+  "unpinMessage",
+  "interactionCallback",
+  "editOriginalInteractionResponse",
+  "bulkOverwriteGlobalCommands",
 );
 
 export type DiscordOperation = Schema.Schema.Type<typeof DiscordOperation>;
 
-export const DiscordCredential = Schema.Literal("clientId", "clientSecret", "botToken");
+export const DiscordCredential = Schema.Literal(
+  "clientId",
+  "clientSecret",
+  "botToken",
+  "connectClientId",
+  "connectClientSecret",
+  "connectBotToken",
+  "connectPublicKey",
+);
 
 export type DiscordCredential = Schema.Schema.Type<typeof DiscordCredential>;
 
@@ -44,6 +76,7 @@ export class DiscordRequestError extends Schema.TaggedError<DiscordRequestError>
     reason: DiscordRequestReason,
     status: Schema.NullOr(Schema.Number),
     code: Schema.NullOr(Schema.Number),
+    retryAfterMs: Schema.optional(Schema.Number),
   },
 ) {}
 

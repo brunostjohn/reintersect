@@ -1,6 +1,6 @@
 <script module lang="ts">
+  import DiscordGlyph from "@reintersect/connect-svelte/components/DiscordGlyph";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import DiscordGlyph from "./DiscordGlyph.svelte";
   import SlackGlyph from "./SlackGlyph.svelte";
 
   const { Story } = defineMeta({

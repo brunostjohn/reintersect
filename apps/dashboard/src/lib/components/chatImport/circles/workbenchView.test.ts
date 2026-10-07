@@ -23,6 +23,9 @@ const circle = (key: string, overrides: Partial<DraftCircle> = {}): DraftCircle 
   channels: [],
   folds: [],
   people: 0,
+  widened: new Set(),
+  privateSources: [],
+  unwidened: [],
   ...overrides,
 });
 
@@ -35,12 +38,13 @@ describe("navSections", () => {
       flagged: 3,
       conversations: 2,
       staying: 9,
+      threads: 2,
       pinnedFirst: false,
     });
 
     expect(sections.top.map(entryKey)).toEqual(["circle:general", "review"]);
     expect(sections.circles.map(entryKey)).toEqual(["circle:platform", "circle:design"]);
-    expect(sections.bottom.map(entryKey)).toEqual(["conversations", "staying"]);
+    expect(sections.bottom.map(entryKey)).toEqual(["conversations", "staying", "threads"]);
   });
 
   it("pins every destination above the circles on the single-pane layout", () => {
@@ -49,6 +53,7 @@ describe("navSections", () => {
       flagged: 3,
       conversations: 2,
       staying: 9,
+      threads: 0,
       pinnedFirst: true,
     });
 
@@ -76,6 +81,7 @@ describe("navSections", () => {
       flagged: 0,
       conversations: 0,
       staying: 0,
+      threads: 0,
       pinnedFirst: false,
     });
 
@@ -94,6 +100,7 @@ describe("resolveView", () => {
       flagged: 0,
       conversations: 2,
       staying: 9,
+      threads: 0,
       pinnedFirst: false,
     }),
   );
@@ -120,6 +127,7 @@ describe("resolveView", () => {
         flagged: 3,
         conversations: 2,
         staying: 9,
+        threads: 0,
         pinnedFirst: false,
       }),
     );

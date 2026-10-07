@@ -25,6 +25,7 @@
     sealMentionPinnedItems,
     useReintersectMentioned,
   } from "$lib/mentions/reintersectMention.svelte";
+  import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -59,6 +60,7 @@
         live: selectedConnection.identity?.live,
       }),
   });
+  provideRosterMentions(() => selectedCircle?.id);
   const contentEditor = createTiptap({
     type: "posts",
     placeholder: "/ for commands",

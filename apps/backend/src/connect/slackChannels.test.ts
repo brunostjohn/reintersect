@@ -11,23 +11,24 @@ import {
   SlackPlatformCause,
   SlackRateLimitedError,
 } from "@reintersect/effect/errors";
+import { revokeChatInstallation } from "@reintersect/effect/services/connect";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
+import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";
 import { createInvite } from "./invite";
 import { readOnlyUrl } from "./link";
 import { chooseChannel, listInstallChannels } from "./slackChannels";
 import { slackConnectedNotice, slackDisconnectedNotice } from "./slackCopy";
-import { finalizeSlackPeerDisconnect, revokeInstallation } from "./slackLifecycle";
 import { beginSlackInstall } from "./slackOAuth";
 import {
   connectSlackChannel,
-  EncryptionTestLayer,
   installSlackFromInvite,
   makeSlackFake,
   SLACK_BOT_TOKEN,
   SLACK_NOTICE_TS,
   SLACK_TEAM_ICON_URL,
+  SlackConnectTestLayer,
   seedPendingDelivery,
   seedSandboxSlackInvite,
   seedSlackInvite,
@@ -37,7 +38,7 @@ import {
 const ServerLayer = createServerTestLayer({ seed: true });
 
 const withSlack = (slack: ReturnType<typeof makeSlackFake>) =>
-  Layer.mergeAll(ServerLayer, EncryptionTestLayer, slack.layer);
+  Layer.mergeAll(ServerLayer, SlackConnectTestLayer, slack.layer);
 
 const reinstallSlack = (connectionId: string) =>
   Effect.gen(function* () {
@@ -54,7 +55,7 @@ interface UninstallAndReinstallOptions {
 }
 
 const uninstallAndReinstall = ({ connectionId, installationId }: UninstallAndReinstallOptions) =>
-  revokeInstallation({ installationId, reason: "app_uninstalled" }).pipe(
+  revokeChatInstallation({ installationId, reason: "app_uninstalled" }).pipe(
     Effect.andThen(reinstallSlack(connectionId)),
   );
 
@@ -128,7 +129,11 @@ describe("listInstallChannels", () => {
       const { channels } = yield* listInstallChannels({ nonce });
       const taken = yield* Effect.exit(chooseChannel({ nonce, channelId: "C0GENERAL" }));
 
-      expect(yield* db.slackInstallation.count({ where: { slackTeamId: "T0ACME" } })).toBe(2);
+      expect(
+        yield* db.connectChatInstallation.count({
+          where: { provider: "slack", externalWorkspaceId: "T0ACME" },
+        }),
+      ).toBe(2);
       expect(channels.map(({ id }) => id)).toStrictEqual(["C0RANDOM", "G0SECRET"]);
       expect(taken).toStrictEqual(
         Exit.fail(new ConnectSlackChannelUnavailableError({ reason: "connected_elsewhere" })),
@@ -168,7 +173,7 @@ describe("chooseChannel", () => {
       });
       const peer = yield* db.teamConnectionPeer.findFirstOrThrow({
         where: { connectionId, kind: "slack" },
-        include: { slackInstallation: true },
+        include: { chatInstallation: true },
       });
 
       expect(chosen).toStrictEqual({ readOnlyUrl: link, channelName: "random" });
@@ -177,11 +182,12 @@ describe("chooseChannel", () => {
         status: "active",
         displayName: "Acme",
         avatarUrl: SLACK_TEAM_ICON_URL,
-        slackChannelId: "C0RANDOM",
-        slackChannelName: "random",
+        chatChannelId: "C0RANDOM",
+        chatChannelName: "random",
+        chatChannelKind: "text",
         teamId: null,
-        slackNoticeTs: SLACK_NOTICE_TS,
-        slackInstallation: { status: "active" },
+        chatNoticeMessageId: SLACK_NOTICE_TS,
+        chatInstallation: { status: "active" },
       });
       expect(yield* db.connectInvite.findUniqueOrThrow({ where: { id: token } })).toMatchObject({
         consumedByPeerId: peer.id,
@@ -195,7 +201,11 @@ describe("chooseChannel", () => {
         ),
       ).toMatchObject([
         {
-          payload: { peerId: peer.id, slackTeamId: peer.slackInstallation?.slackTeamId },
+          payload: {
+            peerId: peer.id,
+            provider: "slack",
+            sourceWorkspaceId: peer.chatInstallation?.externalWorkspaceId,
+          },
           idempotencyKey: peer.id,
         },
       ]);
@@ -216,10 +226,12 @@ describe("chooseChannel", () => {
 
       const captures = yield* posthog.getCapturedEvents;
 
-      expect(captures.filter(({ event }) => event === "connect_slack_installed")).toMatchObject([
+      expect(captures.filter(({ event }) => event === "connect_chat_installed")).toMatchObject([
         {
           properties: {
             target_connection_id: connectionId,
+            provider: "slack",
+            channel_kind: "text",
             private_channel: false,
             resumed: false,
           },
@@ -339,12 +351,12 @@ describe("chooseChannel", () => {
       expect(
         yield* db.teamConnectionPeer.findMany({
           where: { connectionId, kind: "slack" },
-          select: { status: true, slackChannelId: true },
-          orderBy: { slackChannelId: "asc" },
+          select: { status: true, chatChannelId: true },
+          orderBy: { chatChannelId: "asc" },
         }),
       ).toStrictEqual([
-        { status: "disconnected", slackChannelId: "C0GENERAL" },
-        { status: "active", slackChannelId: "C0RANDOM" },
+        { status: "disconnected", chatChannelId: "C0GENERAL" },
+        { status: "active", chatChannelId: "C0RANDOM" },
       ]);
     }).pipe(Effect.provide(withSlack(makeSlackFake()))),
   );
@@ -365,7 +377,7 @@ describe("chooseChannel", () => {
       yield* chooseChannel({ nonce, channelId: "C0GENERAL" });
 
       const peers = yield* db.teamConnectionPeer.findMany({
-        where: { connectionId: connected.connectionId, kind: "slack", slackChannelId: "C0GENERAL" },
+        where: { connectionId: connected.connectionId, kind: "slack", chatChannelId: "C0GENERAL" },
         select: { id: true, status: true },
       });
 
@@ -387,7 +399,10 @@ describe("chooseChannel", () => {
         where: { id: connected.peer.id },
         data: { status: "disconnected" },
       });
-      yield* finalizeSlackPeerDisconnect({ peerId: connected.peer.id, by: "host" });
+      yield* finalizeChatPeerDisconnect({
+        peer: { id: connected.peer.id, kind: "slack" },
+        by: "host",
+      });
 
       const { nonce } = yield* reinstallSlack(connected.connectionId);
 
@@ -395,7 +410,7 @@ describe("chooseChannel", () => {
 
       const peers = yield* db.teamConnectionPeer.findMany({
         where: { connectionId: connected.connectionId, kind: "slack" },
-        select: { status: true, slackNoticeTs: true },
+        select: { status: true, chatNoticeMessageId: true },
         orderBy: { status: "asc" },
       });
 
@@ -409,8 +424,8 @@ describe("chooseChannel", () => {
         { method: "unpinMessage", channelId: "C0GENERAL", ts: slackPostTs(1) },
       ]);
       expect(peers).toStrictEqual([
-        { status: "active", slackNoticeTs: slackPostTs(2) },
-        { status: "disconnected", slackNoticeTs: slackPostTs(1) },
+        { status: "active", chatNoticeMessageId: slackPostTs(2) },
+        { status: "disconnected", chatNoticeMessageId: slackPostTs(1) },
       ]);
     }).pipe(Effect.provide(withSlack(slack)));
   });
@@ -431,7 +446,7 @@ describe("chooseChannel", () => {
 
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: connected.peer.id } }),
-      ).toMatchObject({ status: "active", slackNoticeTs: slackPostTs(1) });
+      ).toMatchObject({ status: "active", chatNoticeMessageId: slackPostTs(1) });
       expect(slack.calls.filter(({ method }) => method === "pinMessage")).toStrictEqual([
         { method: "pinMessage", channelId: "C0GENERAL", ts: SLACK_NOTICE_TS },
         { method: "pinMessage", channelId: "C0GENERAL", ts: slackPostTs(1) },
@@ -462,7 +477,7 @@ describe("chooseChannel", () => {
       expect(
         yield* db.teamConnectionPeer.findMany({
           where: { connectionId: connected.connectionId, kind: "slack" },
-          include: { slackInstallation: true },
+          include: { chatInstallation: true },
         }),
       ).toMatchObject([
         {
@@ -470,8 +485,8 @@ describe("chooseChannel", () => {
           status: "active",
           statusReason: null,
           pausedUntil: null,
-          slackChannelId: "C0GENERAL",
-          slackInstallation: { status: "active", revokedAt: null },
+          chatChannelId: "C0GENERAL",
+          chatInstallation: { status: "active", revokedAt: null },
         },
       ]);
       expect(
@@ -489,11 +504,11 @@ describe("chooseChannel", () => {
       ]);
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({ where: { id: connected.peer.id } }),
-      ).toMatchObject({ slackNoticeTs: slackPostTs(1) });
+      ).toMatchObject({ chatNoticeMessageId: slackPostTs(1) });
 
       const captures = yield* posthog.getCapturedEvents;
 
-      expect(captures.filter(({ event }) => event === "connect_slack_installed")).toMatchObject([
+      expect(captures.filter(({ event }) => event === "connect_chat_installed")).toMatchObject([
         { properties: { resumed: false } },
         { properties: { resumed: true } },
       ]);
@@ -528,8 +543,8 @@ describe("chooseChannel", () => {
       });
 
       expect(replacement).toMatchObject({
-        slackChannelId: "C0RANDOM",
-        slackInstallationId: connected.installationId,
+        chatChannelId: "C0RANDOM",
+        chatInstallationId: connected.installationId,
       });
       expect(replacement.id).not.toBe(connected.peer.id);
       expect(
@@ -539,7 +554,8 @@ describe("chooseChannel", () => {
         statusReason: "replaced",
         pausedUntil: null,
         disconnectedAt: new Date(0),
-        slackChannelId: "C0GENERAL",
+        rosterFrozenAt: new Date(0),
+        chatChannelId: "C0GENERAL",
       });
       expect(
         yield* db.connectDelivery.findUniqueOrThrow({ where: { id: delivery.id } }),
@@ -562,7 +578,7 @@ describe("chooseChannel", () => {
           },
         },
       ]);
-      expect(captures.filter(({ event }) => event === "connect_slack_installed")).toMatchObject([
+      expect(captures.filter(({ event }) => event === "connect_chat_installed")).toMatchObject([
         { properties: { resumed: false } },
         { properties: { resumed: false } },
       ]);
@@ -614,12 +630,12 @@ describe("chooseChannel", () => {
       expect(
         yield* db.teamConnectionPeer.findFirstOrThrow({
           where: { connectionId, kind: "slack" },
-          include: { slackInstallation: true },
+          include: { chatInstallation: true },
         }),
       ).toMatchObject({
         status: "active",
-        slackNoticeTs: null,
-        slackInstallation: { status: "active" },
+        chatNoticeMessageId: null,
+        chatInstallation: { status: "active" },
       });
       expect(slack.calls.map(({ method }) => method)).not.toContain("pinMessage");
     }).pipe(Effect.provide(withSlack(slack)));

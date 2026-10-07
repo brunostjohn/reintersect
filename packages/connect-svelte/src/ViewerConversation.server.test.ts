@@ -163,6 +163,17 @@ describe("ViewerConversation on the server", () => {
     expect(body).not.toContain("run_internal");
   });
 
+  it("names the chat origin from the provider-neutral table before the Slack one", () => {
+    const resources = {
+      ...RICH_RESOURCES,
+      chat: { post_rich: { provider: "discord", originChannelName: "rocicorp-partners" } },
+    } satisfies ViewResources;
+    const body = renderBody({ pages: [replyPage(RICH_REPLIES, { resources })] });
+
+    expect(body).toContain(m.connect_viewer_discord_origin({ channel: "rocicorp-partners" }));
+    expect(body).not.toContain(m.connect_viewer_slack_origin({ channel: "rocicorp-partners" }));
+  });
+
   it("paints every reaction chip's tint and coloured outline into the HTML", () => {
     const body = renderBody();
     const party = emojiColourMapOf("🎉");
@@ -288,9 +299,9 @@ describe("ViewerConversation on the server", () => {
     expect(body).toMatch(new RegExp(`<img[^>]*src="${logo}"[^>]*alt=""`, "u"));
   });
 
-  it("renders one conversion banner above the conversation, with the only start link", () => {
+  it("renders one conversion banner above the conversation, with the only start form", () => {
     const body = renderBody();
-    const cta = body.match(/<a\b[^>]*data-testid="connect-viewer-cta"[^>]*>/gu) ?? [];
+    const cta = body.match(/<button\b[^>]*data-testid="connect-viewer-cta"[^>]*>/gu) ?? [];
 
     expect(body.match(/data-testid="connect-viewer-conversion-banner"/gu)).toHaveLength(1);
     expect(body).toContain(

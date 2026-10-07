@@ -60,6 +60,14 @@
       "types": "./src/services/recentActivity/schema.ts",
       "default": "./src/services/recentActivity/schema.ts"
     },
+    "./services/discordGateway": {
+      "types": "./src/services/discord/connect/gateway/runtime.ts",
+      "default": "./src/services/discord/connect/gateway/runtime.ts"
+    },
+    "./services/connect": {
+      "types": "./src/services/connect/index.ts",
+      "default": "./src/services/connect/index.ts"
+    },
     "./services/githubApp": {
       "types": "./src/services/workspaceIntegrations/adapters/github/app.ts",
       "default": "./src/services/workspaceIntegrations/adapters/github/app.ts"
@@ -184,6 +192,10 @@
       "types": "./src/testFixtures/slackEmulator.ts",
       "default": "./src/testFixtures/slackEmulator.ts"
     },
+    "./test/discordEmulator": {
+      "types": "./src/testFixtures/discordEmulator/index.ts",
+      "default": "./src/testFixtures/discordEmulator/index.ts"
+    },
     "./ai": {
       "types": "./src/ai/index.ts",
       "default": "./src/ai/index.ts"
@@ -304,6 +316,7 @@
     "@composio/vercel": "catalog:ai",
     "@deepgram/sdk": "catalog:",
     "@discordjs/rest": "catalog:",
+    "@discordjs/ws": "catalog:",
     "@linear/sdk": "catalog:",
     "@mozilla/readability": "catalog:",
     "@mux/mux-node": "catalog:",

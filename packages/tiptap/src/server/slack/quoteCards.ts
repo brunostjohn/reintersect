@@ -19,7 +19,7 @@ import { Array, Either, Match, Option, pipe, Record } from "effect";
 import { decodeQuoteAttrs } from "#isomorphic/index.ts";
 import { UNSHARED_CALL_QUOTE_TEXT, UNSHARED_QUOTE_TEXT } from "#server/sharedQuotes.ts";
 import { captionedQuote, flattenInline, quoteElements } from "./blocks.ts";
-import { elementsPlainText } from "./fallback.ts";
+import { elementsMrkdwn } from "./fallback.ts";
 import { boldText, joinDot } from "./format.ts";
 import { glyphLine, richTextBlock } from "./kit.ts";
 import { escapeMrkdwn, mrkdwnLink } from "./mrkdwn.ts";
@@ -49,7 +49,7 @@ const quoteCard = ({ context, node, eyebrow, fallbackLead }: QuoteCardOptions): 
     ],
     why: Option.none(),
     collapsed,
-    fallback: joinDot([fallbackLead, elementsPlainText(quoted.items)]),
+    fallback: joinDot([escapeMrkdwn(fallbackLead), elementsMrkdwn(quoted.items)]),
   };
 };
 
@@ -205,6 +205,6 @@ export const noticeCard = (context: SlackRenderContext, node: JSONContent) =>
       ],
       why: Option.none(),
       collapsed: quoteElements(flattenInline(node.content, context)).items,
-      fallback: notice,
+      fallback: escapeMrkdwn(notice),
     }),
   );

@@ -7,6 +7,8 @@ import {
   ConnectLinkInvalidError,
   RateLimitError,
 } from "@reintersect/effect/errors";
+import { PosthogTest } from "@reintersect/effect/test";
+import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, Duration, Effect, Exit, Layer, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import {
@@ -94,15 +96,41 @@ describe("startViewConversion", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("mints a separate invite for every start", () =>
+  it.effect("mints a separate invite for every start, and counts each one started", () =>
     Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
       const { connectionId, key } = yield* seedConnection;
 
       const first = yield* startViewConversion({ connectionId, key });
       const second = yield* startViewConversion({ connectionId, key });
+      const started = Array.filter(
+        yield* posthog.getCapturedEvents,
+        ({ event }) => event === "connect_conversion_started",
+      );
 
       expect(first.inviteToken).not.toBe(second.inviteToken);
       expect(yield* inviteCount(connectionId)).toBe(3);
+      expect(started).toHaveLength(2);
+      expect(started[0]).toMatchObject({
+        distinctId: `connect-view:${hashSecret(key)}`,
+        properties: { target_connection_id: connectionId },
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("still mints the invite when analytics is down", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      const { connectionId, key } = yield* seedConnection;
+
+      yield* posthog.failCaptures;
+
+      const { inviteToken } = yield* startViewConversion({ connectionId, key });
+
+      expect(inviteToken).toMatch(/\S/u);
+      expect(yield* inviteCount(connectionId)).toBe(2);
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -126,6 +154,7 @@ describe("startViewConversion", () => {
   it.effect("refuses a disconnected or revoked connection without minting", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
 
       const disconnected = yield* seedConnection;
       const revoked = yield* seedConnection;
@@ -147,6 +176,12 @@ describe("startViewConversion", () => {
       );
       expect(yield* inviteCount(disconnected.connectionId)).toBe(1);
       expect(yield* inviteCount(revoked.connectionId)).toBe(1);
+      expect(
+        Array.filter(
+          yield* posthog.getCapturedEvents,
+          ({ event }) => event === "connect_conversion_started",
+        ),
+      ).toEqual([]);
     }).pipe(Effect.provide(TestLayer)),
   );
 

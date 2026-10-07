@@ -11,6 +11,8 @@ import { PrismaService } from "@reintersect/database";
 import { SlackApiError, SlackPlatformCause } from "@reintersect/effect/errors";
 import {
   AgentEnvironmentEncryption,
+  DiscordConnect,
+  DiscordTransport,
   Slack,
   SlackEventVerifier,
 } from "@reintersect/effect/services";
@@ -230,6 +232,25 @@ export const EncryptionTestLayer = AgentEnvironmentEncryption.Default.pipe(
   ),
 );
 
+const OfflineDiscordConnectLayer = DiscordConnect.DefaultWithoutDependencies.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.succeed(
+        DiscordTransport,
+        DiscordTransport.make({
+          makeRequest: () => Promise.reject(new Error("Slack tests never reach Discord")),
+        }),
+      ),
+      Layer.setConfigProvider(ConfigProvider.fromMap(new Map())),
+    ),
+  ),
+);
+
+export const SlackConnectTestLayer = Layer.mergeAll(
+  EncryptionTestLayer,
+  OfflineDiscordConnectLayer,
+);
+
 interface HostSlackInviteOptions {
   readonly paid: Paid;
   readonly teamId: string;
@@ -292,7 +313,7 @@ export const connectSlackChannel = <E, R>(
       where: { connectionId: seeded.connectionId, kind: "slack" },
     });
 
-    return { ...seeded, peer, installationId: peer.slackInstallationId ?? "" };
+    return { ...seeded, peer, installationId: peer.chatInstallationId ?? "" };
   });
 
 export interface SeedPendingDeliveryOptions {

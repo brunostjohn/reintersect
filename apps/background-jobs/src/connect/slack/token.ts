@@ -9,7 +9,7 @@ export const slackBotToken = Effect.fn("connect.slack.botToken")(function* (
   const db = yield* PrismaService;
   const encryption = yield* AgentEnvironmentEncryption;
 
-  const secret = yield* db.slackInstallationSecret.findUnique({
+  const secret = yield* db.connectChatInstallationSecret.findUnique({
     where: { installationId },
     select: { tokenEnvelope: true },
   });

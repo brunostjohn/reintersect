@@ -117,6 +117,7 @@ interface WireThreadOptions {
   readonly name: string;
   readonly lastMessageId: string;
   readonly messageCount?: number;
+  readonly type?: number;
 }
 
 export const wireThread = ({
@@ -125,9 +126,10 @@ export const wireThread = ({
   name,
   lastMessageId,
   messageCount = 1,
+  type = 11,
 }: WireThreadOptions) => ({
   id,
-  type: 11,
+  type,
   parent_id: parentId,
   name,
   last_message_id: lastMessageId,

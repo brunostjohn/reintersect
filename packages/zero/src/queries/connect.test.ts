@@ -16,7 +16,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { connectCounterpart } from "@reintersect/effect/schema/connect";
 import { Array, Effect, Option, pipe } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runZQL } from "#__test__/index";
-import { connectQueries } from "#queries/connect";
+import { CONNECT_ROSTER_LIMIT_MAX, connectQueries } from "#queries/connect";
 import { eventQueries } from "#queries/events";
 import { postQueries } from "#queries/posts";
 
@@ -91,7 +91,7 @@ const seedConnections = Effect.fn("seedConnections")(function* () {
         role: "peer",
         status: "active",
         displayName: "Rocicorp",
-        slackChannelName: "reintersect-shared",
+        chatChannelName: "reintersect-shared",
         createdAt: new Date("2026-09-03T10:00:00.000Z"),
       },
       {
@@ -197,7 +197,7 @@ describe("connect.forCircle", () => {
           id: SLACK_PEER_ID,
           kind: "slack",
           displayName: "Rocicorp",
-          slackChannelName: "reintersect-shared",
+          chatChannelName: "reintersect-shared",
         });
         expect(host?.transitionEndsAt ?? null).toBeNull();
         expect(host?.convertedFromPeer ?? null).toBeNull();
@@ -260,6 +260,187 @@ describe("connect.externalPerson", () => {
       expect(outsider).toBeUndefined();
       expect(member).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+interface SeedRosterMember {
+  readonly peerId: string;
+  readonly externalUserId: string;
+  readonly displayName: string;
+  readonly state?: "present" | "left";
+  readonly forgottenAt?: Date;
+  readonly isBot?: boolean;
+}
+
+const FORGOTTEN_AT = new Date("2026-10-02T10:00:00.000Z");
+
+const ALL_HANDS_ROSTER: ReadonlyArray<SeedRosterMember> = [
+  { peerId: SLACK_PEER_ID, externalUserId: "U0GRACE", displayName: "Grace Hopper" },
+  { peerId: SLACK_PEER_ID, externalUserId: "U0ADA", displayName: "Ada Lovelace" },
+  { peerId: SLACK_PEER_ID, externalUserId: "U0PERCENT", displayName: "100% Ada_L" },
+  { peerId: SLACK_PEER_ID, externalUserId: "U0LINUS", displayName: "Linus", state: "left" },
+  { peerId: SLACK_PEER_ID, externalUserId: "U0GONE", displayName: "", forgottenAt: FORGOTTEN_AT },
+  { peerId: SLACK_PEER_ID, externalUserId: "B0BOT", displayName: "Adabot", isBot: true },
+  { peerId: OTHER_SLACK_PEER_ID, externalUserId: "U0PRIYA", displayName: "Priya" },
+  { peerId: OTHER_SLACK_PEER_ID, externalUserId: "U0ADA", displayName: "Ada elsewhere" },
+];
+
+const seedRoster = Effect.fn("seedRoster")(function* () {
+  const db = yield* PrismaService;
+
+  const seeded = yield* seedConnections();
+
+  yield* db.connectChannelMember.createMany({ data: [...ALL_HANDS_ROSTER] });
+
+  return seeded;
+});
+
+interface RosterArgs {
+  readonly teamId: string;
+  readonly peerId: string;
+  readonly search?: string;
+  readonly limit?: number;
+}
+
+const rosterNames = ({ limit = 50, ...args }: RosterArgs, ctx: typeof BRUNO_CTX) =>
+  runZQL(connectQueries.roster.fn({ args: { ...args, limit }, ctx })).pipe(
+    Effect.map(Array.map(({ displayName }) => displayName)),
+  );
+
+const ALL_HANDS_SLACK = { teamId: ALL_HANDS_TEAM_ID, peerId: SLACK_PEER_ID };
+
+describe("connect.roster", () => {
+  it.effect("lists the people present by name, without bots, leavers or forgotten people", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedRoster();
+
+      const host = yield* rosterNames(ALL_HANDS_SLACK, BRUNO_CTX);
+      const peer = yield* rosterNames({ teamId: SANDBOX_TEAM_ID, peerId: SLACK_PEER_ID }, sandbox);
+
+      expect(host).toEqual(["100% Ada_L", "Ada Lovelace", "Grace Hopper"]);
+      expect(peer).toEqual(host);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("searches names literally and stops at the limit", () =>
+    Effect.gen(function* () {
+      yield* seedRoster();
+
+      const ada = yield* rosterNames({ ...ALL_HANDS_SLACK, search: "ada" }, BRUNO_CTX);
+      const literal = yield* rosterNames({ ...ALL_HANDS_SLACK, search: "% Ada_" }, BRUNO_CTX);
+      const wildcard = yield* rosterNames({ ...ALL_HANDS_SLACK, search: "A_a" }, BRUNO_CTX);
+      const firstTwo = yield* rosterNames({ ...ALL_HANDS_SLACK, limit: 2 }, BRUNO_CTX);
+
+      expect(ada).toEqual(["100% Ada_L", "Ada Lovelace"]);
+      expect(literal).toEqual(["100% Ada_L"]);
+      expect(wildcard).toEqual([]);
+      expect(firstTwo).toEqual(["100% Ada_L", "Ada Lovelace"]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it("caps the page size the members list can ask for", () => {
+    const validate = (limit: number) =>
+      connectQueries.roster.validator?.["~standard"].validate({ ...ALL_HANDS_SLACK, limit });
+
+    expect(validate(CONNECT_ROSTER_LIMIT_MAX)).toEqual(
+      expect.objectContaining({
+        value: expect.objectContaining({ limit: CONNECT_ROSTER_LIMIT_MAX }),
+      }),
+    );
+    expect(validate(CONNECT_ROSTER_LIMIT_MAX + 1)).toEqual(
+      expect.objectContaining({ issues: expect.anything() }),
+    );
+    expect(validate(0)).toEqual(expect.objectContaining({ issues: expect.anything() }));
+  });
+
+  it.effect("shows a roster only through a circle on the same connection", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedRoster();
+      const otherSlack = { teamId: FABIA_TEAM_ID, peerId: OTHER_SLACK_PEER_ID };
+
+      const member = yield* rosterNames(otherSlack, FABIA_CTX);
+      const outsider = yield* rosterNames(otherSlack, BRUNO_CTX);
+      const otherConnection = yield* rosterNames(
+        { teamId: ALL_HANDS_TEAM_ID, peerId: OTHER_SLACK_PEER_ID },
+        BRUNO_CTX,
+      );
+      const otherWorkspace = yield* rosterNames(ALL_HANDS_SLACK, sandbox);
+      const hostPeerRoster = yield* rosterNames(
+        { teamId: ALL_HANDS_TEAM_ID, peerId: HOST_PEER_ID },
+        BRUNO_CTX,
+      );
+
+      expect(member).toEqual(["Ada elsewhere", "Priya"]);
+      expect(outsider).toEqual([]);
+      expect(otherConnection).toEqual([]);
+      expect(otherWorkspace).toEqual([]);
+      expect(hostPeerRoster).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides the roster from a removed circle member", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedRoster();
+      yield* db.teamMember.updateMany({
+        where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+        data: { disabled: true },
+      });
+
+      expect(yield* rosterNames(ALL_HANDS_SLACK, BRUNO_CTX)).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect.each(["disconnected", "revoked", "gone"] as const)(
+    "hides the roster once the caller's own peer or the chat peer is %s",
+    (status) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { sandbox } = yield* seedRoster();
+        const fromSandbox = { teamId: SANDBOX_TEAM_ID, peerId: SLACK_PEER_ID };
+
+        yield* db.teamConnectionPeer.update({ where: { id: SANDBOX_PEER_ID }, data: { status } });
+
+        const ownEnded = yield* rosterNames(fromSandbox, sandbox);
+        const hostStill = yield* rosterNames(ALL_HANDS_SLACK, BRUNO_CTX);
+
+        yield* db.teamConnectionPeer.update({ where: { id: SLACK_PEER_ID }, data: { status } });
+
+        const chatEnded = yield* rosterNames(ALL_HANDS_SLACK, BRUNO_CTX);
+
+        expect(ownEnded).toEqual([]);
+        expect(hostStill).toHaveLength(3);
+        expect(chatEnded).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect.each(["disconnected", "revoked", "gone"] as const)(
+    "keeps a roster frozen when the chat peer became %s, but only for a live circle",
+    (status) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { sandbox } = yield* seedRoster();
+        const fromSandbox = { teamId: SANDBOX_TEAM_ID, peerId: SLACK_PEER_ID };
+
+        yield* db.teamConnectionPeer.update({
+          where: { id: SLACK_PEER_ID },
+          data: { status, rosterFrozenAt: new Date("2026-10-01T10:00:00.000Z") },
+        });
+
+        const frozen = yield* rosterNames(ALL_HANDS_SLACK, BRUNO_CTX);
+        const frozenSearch = yield* rosterNames({ ...ALL_HANDS_SLACK, search: "grace" }, BRUNO_CTX);
+
+        yield* db.teamConnectionPeer.update({ where: { id: SANDBOX_PEER_ID }, data: { status } });
+
+        const ownEnded = yield* rosterNames(fromSandbox, sandbox);
+
+        expect(frozen).toEqual(["100% Ada_L", "Ada Lovelace", "Grace Hopper"]);
+        expect(frozenSearch).toEqual(["Grace Hopper"]);
+        expect(ownEnded).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });
 
@@ -414,21 +595,21 @@ const seedReplicas = Effect.fn("seedReplicas")(function* () {
         objectId: "objectdiscussionpost0001",
         peerId: SLACK_PEER_ID,
         postId: ALL_HANDS_DISCUSSION_POST_ID,
-        slackTs: "1759000000.000100",
+        chatMessageId: "1759000000.000100",
       },
       {
         id: "replicaretropost00000001",
         objectId: "objectretropost000000001",
         peerId: SLACK_PEER_ID,
         postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
-        slackTs: "1759000000.000200",
+        chatMessageId: "1759000000.000200",
       },
       {
         id: "replicadiscussionreply01",
         objectId: "objectdiscussionreply001",
         peerId: SLACK_PEER_ID,
         commentId: comment.id,
-        slackTs: "1759000000.000300",
+        chatMessageId: "1759000000.000300",
       },
     ],
   });

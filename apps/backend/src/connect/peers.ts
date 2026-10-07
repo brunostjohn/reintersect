@@ -11,13 +11,14 @@ import {
 } from "@reintersect/effect/errors";
 import { CONNECT_LIVE_PEER_STATUSES } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { freezeRoster } from "@reintersect/effect/services/connect";
 import { mintConnectToken } from "@reintersect/effect/utils";
-import { Clock, Effect, Option } from "effect";
+import { Clock, Effect, Match, Option } from "effect";
+import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";
 import { DbError } from "#errors/index";
 import { assertCircleExternal, assertCircleNotConnected } from "./access";
 import { cancelPendingDeliveries } from "./deliveries";
 import { createInvite } from "./invite";
-import { finalizeSlackPeerDisconnect } from "./slackLifecycle";
 import { loadWorkspaceIdentity } from "./workspace";
 
 const dbFailure = (message: string) => () => new DbError({ message });
@@ -141,6 +142,7 @@ export const markPeerDisconnected = Effect.fn("connect.markPeerDisconnected")(fu
         yield* cancelPendingDeliveries({ peerId, now: disconnectedAt }).pipe(
           Effect.when(() => count > 0),
         );
+        yield* freezeRoster({ peerId, at: disconnectedAt }).pipe(Effect.when(() => count > 0));
 
         return count > 0;
       }),
@@ -176,11 +178,9 @@ export const disconnectPeer = Effect.fn("connect.disconnectPeer")(function* ({
     reason: "manual",
   });
 
-  yield* finalizeSlackPeerDisconnect({ peerId, by }).pipe(
-    Effect.when(() => target.kind === "slack"),
-  );
-  yield* retireOriginCallCards({ connectionId, originPeerId: peerId }).pipe(
-    Effect.when(() => target.kind === "reintersect"),
+  yield* Match.value(target.kind).pipe(
+    Match.when("reintersect", () => retireOriginCallCards({ connectionId, originPeerId: peerId })),
+    Match.orElse((kind) => finalizeChatPeerDisconnect({ peer: { id: peerId, kind }, by })),
   );
 
   return { peerId };

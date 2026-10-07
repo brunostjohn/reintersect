@@ -5,6 +5,7 @@ import type {
 } from "#chatImport/discord/crawl/types";
 import { snowflakeToMs } from "@reintersect/discord-export";
 import { Discord } from "@reintersect/effect/services";
+import { isPrivateThreadKind } from "@reintersect/zero/chatImport/privacy";
 import { Array, Chunk, Effect, Option, pipe, Stream } from "effect";
 import {
   DISCORD_CRAWL_MESSAGES_PER_RUN,
@@ -12,6 +13,7 @@ import {
 } from "#chatImport/discord/crawl/constants";
 import { DiscordCrawlStep } from "#chatImport/discord/crawl/step";
 import {
+  type CrawlThread,
   hasThreadPhase,
   listChannelThreads,
   planThreadBatch,
@@ -68,15 +70,25 @@ export const crawlChannelMessages = Effect.fn("chatImport.discord.crawlChannelMe
   },
 );
 
+const ownThread = ({ sourceChannelId, name }: PlacedDiscordChannel): CrawlThread => ({
+  id: sourceChannelId,
+  name: Option.some(name),
+  messageCount: Option.none(),
+});
+
 export const crawlChannelThreads = Effect.fn("chatImport.discord.crawlChannelThreads")(function* ({
   context,
   channel,
   cursor,
 }: CrawlPhaseOptions) {
-  const threads = yield* listChannelThreads({
-    guildId: context.guildId,
-    channel,
-    sinceMs: channel.fold ? Option.none() : Option.some(context.window.startMs),
+  const threads = yield* Effect.if(isPrivateThreadKind(channel.kind), {
+    onTrue: () => Effect.succeed<ReadonlyArray<CrawlThread>>([ownThread(channel)]),
+    onFalse: () =>
+      listChannelThreads({
+        guildId: context.guildId,
+        channel,
+        sinceMs: channel.fold ? Option.none() : Option.some(context.window.startMs),
+      }),
   });
   const [batch, rest] = planThreadBatch(
     threadsAfter(threads, Option.fromNullable(cursor.threadCursor)),

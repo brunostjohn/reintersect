@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
   import type {
     ViewConversation,
     ViewerHashTarget,
@@ -33,7 +34,7 @@
     readonly mode?: StoryMode;
     readonly target?: ViewerHashTarget | null;
     readonly archived?: boolean;
-    readonly slack?: boolean;
+    readonly chatProvider?: ConnectChatProvider | null;
   }
 
   const scrollStory = (canvasElement: HTMLElement, edge: "start" | "end") => {
@@ -58,7 +59,7 @@
   mode = "seeded",
   target = null,
   archived = false,
-  slack = true,
+  chatProvider = "slack",
 }: ConversationStory)}
   <ViewerStoryFrame>
     <ViewerRepliesStoryHost
@@ -73,7 +74,7 @@
           {failure}
           {replies}
           {target}
-          {slack}
+          {chatProvider}
           {archived}
           onRetry={noop}
         />

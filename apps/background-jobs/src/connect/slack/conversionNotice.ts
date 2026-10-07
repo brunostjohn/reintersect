@@ -1,4 +1,5 @@
 import type { SlackToken } from "@reintersect/effect/services";
+import type { ChatConversionNoticeTarget } from "#connect/chat/types";
 import { PrismaService } from "@reintersect/database";
 import {
   CONNECT_CONVERSION_STATUS_REASONS,
@@ -20,15 +21,10 @@ class ConversionNoticeSkipped extends Schema.TaggedError<ConversionNoticeSkipped
 export const slackConversionNotice = (name: string) =>
   `This conversation moved to Reintersect. Ask ${escapeMrkdwn(name)} for access.`;
 
-export interface ConversionNoticeTarget {
-  readonly slackPeerId: string;
-  readonly convertedPeerId: string;
-}
-
 const loadNoticeTarget = Effect.fn("connect.slack.conversionNotice.load")(function* ({
-  slackPeerId,
+  chatPeerId,
   convertedPeerId,
-}: ConversionNoticeTarget) {
+}: ChatConversionNoticeTarget) {
   const db = yield* PrismaService;
 
   const converted = yield* db.teamConnectionPeer.findFirst({
@@ -36,7 +32,7 @@ const loadNoticeTarget = Effect.fn("connect.slack.conversionNotice.load")(functi
       id: convertedPeerId,
       convertedFromPeer: {
         is: {
-          id: slackPeerId,
+          id: chatPeerId,
           kind: "slack",
           status: "disconnected",
           statusReason: CONNECT_CONVERSION_STATUS_REASONS.converted,
@@ -48,9 +44,9 @@ const loadNoticeTarget = Effect.fn("connect.slack.conversionNotice.load")(functi
       organizationId: true,
       convertedFromPeer: {
         select: {
-          slackChannelId: true,
-          slackNoticeTs: true,
-          slackInstallation: { select: { id: true, slackTeamId: true, appId: true } },
+          chatChannelId: true,
+          chatNoticeMessageId: true,
+          chatInstallation: { select: { id: true, externalWorkspaceId: true, appId: true } },
         },
       },
     },
@@ -60,12 +56,12 @@ const loadNoticeTarget = Effect.fn("connect.slack.conversionNotice.load")(functi
     Option.fromNullable(converted),
     Option.flatMap(({ convertedFromPeer, displayName, organizationId }) =>
       Option.all({
-        channelId: Option.fromNullable(convertedFromPeer?.slackChannelId),
-        installation: Option.fromNullable(convertedFromPeer?.slackInstallation),
+        channelId: Option.fromNullable(convertedFromPeer?.chatChannelId),
+        installation: Option.fromNullable(convertedFromPeer?.chatInstallation),
       }).pipe(
         Option.map((slack) => ({
           ...slack,
-          connectNoticeTs: Option.fromNullable(convertedFromPeer?.slackNoticeTs),
+          connectNoticeTs: Option.fromNullable(convertedFromPeer?.chatNoticeMessageId),
           displayName,
           organizationId,
         })),
@@ -82,7 +78,7 @@ interface ReleaseSlackInstallationOptions {
   readonly slackPeerId: string;
   readonly installation: {
     readonly id: string;
-    readonly slackTeamId: string;
+    readonly externalWorkspaceId: string;
     readonly appId: string;
   };
   readonly token: SlackToken;
@@ -100,12 +96,16 @@ const releaseSlackInstallation = Effect.fn("connect.slack.conversionNotice.relea
     where: {
       id: { not: slackPeerId },
       status: { in: [...CONNECT_LIVE_PEER_STATUSES] },
-      slackInstallation: { slackTeamId: installation.slackTeamId, appId: installation.appId },
+      chatInstallation: {
+        provider: "slack",
+        externalWorkspaceId: installation.externalWorkspaceId,
+        appId: installation.appId,
+      },
     },
-    select: { slackInstallationId: true },
+    select: { chatInstallationId: true },
   });
 
-  if (Array.some(others, ({ slackInstallationId }) => slackInstallationId === installation.id)) {
+  if (Array.some(others, ({ chatInstallationId }) => chatInstallationId === installation.id)) {
     return;
   }
 
@@ -114,17 +114,17 @@ const releaseSlackInstallation = Effect.fn("connect.slack.conversionNotice.relea
   yield* slack.revokeToken(token).pipe(Effect.when(() => Array.isEmptyArray(others)));
   yield* db.$transaction(
     Effect.all([
-      db.slackInstallation.updateMany({
+      db.connectChatInstallation.updateMany({
         where: { id: installation.id, status: { not: "revoked" } },
         data: { status: "revoked", revokedAt },
       }),
-      db.slackInstallationSecret.deleteMany({ where: { installationId: installation.id } }),
+      db.connectChatInstallationSecret.deleteMany({ where: { installationId: installation.id } }),
     ]),
   );
 });
 
 export const postConversionNotice = Effect.fn("connect.slack.conversionNotice")(
-  function* (target: ConversionNoticeTarget) {
+  function* (target: ChatConversionNoticeTarget) {
     const db = yield* PrismaService;
     const slack = yield* Slack;
 
@@ -152,8 +152,8 @@ export const postConversionNotice = Effect.fn("connect.slack.conversionNotice")(
 
     yield* db.teamConnectionPeer
       .update({
-        where: { id: target.slackPeerId },
-        data: { slackNoticeTs: ts },
+        where: { id: target.chatPeerId },
+        data: { chatNoticeMessageId: ts },
         select: { id: true },
       })
       .pipe(
@@ -176,8 +176,8 @@ export const postConversionNotice = Effect.fn("connect.slack.conversionNotice")(
         context: { ...target },
       }),
     );
-    yield* retireOpenCallCards({ slackPeerId: target.slackPeerId });
-    yield* releaseSlackInstallation({ slackPeerId: target.slackPeerId, installation, token }).pipe(
+    yield* retireOpenCallCards({ slackPeerId: target.chatPeerId });
+    yield* releaseSlackInstallation({ slackPeerId: target.chatPeerId, installation, token }).pipe(
       logAndIgnoreFailure({
         label: "Could not release the Slack installation after a conversion",
         context: { ...target },

@@ -2,6 +2,7 @@ import { CallSummarySchema } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, withAiTrace } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { CALL_DEBRIEF_JOB_ID } from "./constants";
 import { draftCallDebrief } from "./draft";
@@ -64,6 +65,7 @@ export const writeCallDebrief = Effect.fn("call.debrief.write")(function* ({
       groups: { organization: call.organizationId, team: call.teamId },
       properties: { feature: "call_debrief", call_id: callId },
     }),
+    withDiscordContentPrivacy([call.postId]),
   );
   const debrief = draft.status === "drafted" ? draft.validation.debrief : Option.none();
 

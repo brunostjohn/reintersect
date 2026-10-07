@@ -37,7 +37,7 @@ const setup = Effect.gen(function* () {
   yield* seedConnection;
   yield* db.teamConnectionPeer.update({
     where: { id: SLACK_PEER_ID },
-    data: { slackChannelName: "launch" },
+    data: { chatChannelName: "launch" },
   });
   yield* db.teamConnectionPeer.update({
     where: { id: TARGET_PEER_ID },

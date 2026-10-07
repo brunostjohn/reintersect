@@ -39,7 +39,7 @@ const loadOpenTransition = Effect.fn("ConnectConversionReminderNotification.load
         organizationId: true,
         transitionEndsAt: true,
         team: { select: { id: true, slug: true, name: true, emoji: true } },
-        convertedFromPeer: { select: { displayName: true, slackChannelName: true } },
+        convertedFromPeer: { select: { displayName: true, chatChannelName: true } },
       },
     });
 
@@ -50,7 +50,7 @@ const loadOpenTransition = Effect.fn("ConnectConversionReminderNotification.load
           organizationId: Option.fromNullable(row.organizationId),
           endsAt: Option.fromNullable(row.transitionEndsAt),
           team: Option.fromNullable(row.team),
-          slackPeer: Option.fromNullable(row.convertedFromPeer),
+          chatPeer: Option.fromNullable(row.convertedFromPeer),
         }).pipe(
           Option.map((known) => ({
             ...known,
@@ -95,11 +95,11 @@ export const ConnectConversionReminderNotification = createNotification({
 
     if (Option.isNone(transition)) return;
 
-    const { connectionId, daysLeft, slackPeer, team } = transition.value;
+    const { connectionId, daysLeft, chatPeer, team } = transition.value;
     const channel = pipe(
-      Option.fromNullable(slackPeer.slackChannelName),
+      Option.fromNullable(chatPeer.chatChannelName),
       Option.map((name) => m.connect_conversion_transition_channel({ name })),
-      Option.getOrElse(() => slackPeer.displayName),
+      Option.getOrElse(() => chatPeer.displayName),
     );
 
     return {

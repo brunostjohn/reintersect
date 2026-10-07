@@ -1,21 +1,28 @@
 import type { HttpServerRequest } from "@effect/platform";
-import type { SlackChannelConnection, SlackReply } from "./types";
+import type { ChatChannelConnection } from "#connect/chat/commands/index";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, Slack, SlackEventVerifier } from "@reintersect/effect/services";
+import { Slack, SlackEventVerifier } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, Schema } from "effect";
-import { DbError } from "#errors/index";
-import { markPeerDisconnected } from "./peers";
-import { SLACK_DISCONNECT_CANCEL_ACTION, SLACK_DISCONNECT_CONFIRM_ACTION } from "./slackBlocks";
-import { loadSlackChannelPeer } from "./slackCommandChannel";
 import {
-  disconnectCancelledReply,
-  disconnectedReply,
-  disconnectFailedReply,
-  disconnectRefusedReply,
-  helpReply,
-} from "./slackCommandReplies";
-import { consumeSlackTeamBudget, SLACK_REQUEST_TIMEOUT, slackPayloadError } from "./slackCommands";
-import { finalizeSlackPeerDisconnect } from "./slackLifecycle";
+  ChatCommandReply,
+  cancelledReply,
+  captureChatDisconnected,
+  consumeChatWorkspaceBudget,
+  disconnectChatChannel,
+  forgetChatPerson,
+  liveChannel,
+  loadChatChannelPeer,
+} from "#connect/chat/commands/index";
+import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";
+import { DbError } from "#errors/index";
+import {
+  SLACK_DISCONNECT_CANCEL_ACTION,
+  SLACK_DISCONNECT_CONFIRM_ACTION,
+  SLACK_FORGET_CANCEL_ACTION,
+  SLACK_FORGET_CONFIRM_ACTION,
+} from "./slackBlocks";
+import { slackCommandReply } from "./slackCommandReplies";
+import { SLACK_REQUEST_TIMEOUT, slackPayloadError } from "./slackCommands";
 import { openSlackBotToken } from "./slackToken";
 
 const SlackInteractionFormSchema = Schema.Struct({ payload: Schema.parseJson() });
@@ -54,7 +61,10 @@ export const acceptSlackInteraction = Effect.fn("connect.slack.interaction")(fun
     return Option.none<SlackBlockActions>();
   }
 
-  const allowed = yield* consumeSlackTeamBudget(interaction.value.team.id);
+  const allowed = yield* consumeChatWorkspaceBudget({
+    provider: "slack",
+    workspaceId: interaction.value.team.id,
+  });
 
   if (!allowed) {
     yield* Effect.logWarning("Rate limited a Slack interaction", {
@@ -69,14 +79,14 @@ export const acceptSlackInteraction = Effect.fn("connect.slack.interaction")(fun
 
 const replyTo = Effect.fn("connect.slack.replyToInteraction")(function* (
   interaction: SlackBlockActions,
-  reply: SlackReply,
+  reply: ChatCommandReply,
 ) {
   const slack = yield* Slack;
 
   yield* slack
     .respond({
       responseUrl: interaction.response_url,
-      message: { ...reply, replaceOriginal: true },
+      message: { ...slackCommandReply(reply), replaceOriginal: true },
     })
     .pipe(
       Effect.catchTag("SlackApiError", (error) =>
@@ -86,7 +96,7 @@ const replyTo = Effect.fn("connect.slack.replyToInteraction")(function* (
 });
 
 interface MayDisconnectOptions {
-  readonly channel: SlackChannelConnection;
+  readonly channel: ChatChannelConnection;
   readonly slackTeamId: string;
   readonly slackUserId: string;
 }
@@ -96,17 +106,24 @@ const mayDisconnect = Effect.fn("connect.slack.mayDisconnect")(function* ({
   slackTeamId,
   slackUserId,
 }: MayDisconnectOptions) {
+  const db = yield* PrismaService;
   const slack = yield* Slack;
 
-  if (slackUserId === channel.installation.installedBySlackUserId) return true;
+  if (slackUserId === channel.installation.installedByExternalUserId) return true;
 
   const unknownUser = (error: { readonly _tag: string }) =>
     Effect.logWarning("Could not read the Slack user's role", { causeTag: error._tag }).pipe(
       Effect.as(Option.none()),
     );
+  const secret = yield* db.connectChatInstallationSecret
+    .findUnique({
+      where: { installationId: channel.installation.id },
+      select: { tokenEnvelope: true },
+    })
+    .pipe(Effect.mapError(() => new DbError({ message: "Failed to load the Slack bot token" })));
   const token = yield* openSlackBotToken({
     installationId: channel.installation.id,
-    envelope: channel.installation.tokenEnvelope,
+    envelope: Option.fromNullable(secret?.tokenEnvelope),
   });
   const user = yield* Effect.transposeMapOption(token, (opened) =>
     slack.userInfo({ token: opened, userId: slackUserId }),
@@ -125,98 +142,83 @@ const mayDisconnect = Effect.fn("connect.slack.mayDisconnect")(function* ({
   );
 });
 
-const captureDisconnected = Effect.fn("connect.slack.captureDisconnected")(
-  function* (channel: SlackChannelConnection) {
-    const db = yield* PrismaService;
-    const analytics = yield* AnalyticsService;
-
-    const creator = yield* Effect.transposeMapOption(channel.createdByMemberId, (id) =>
-      db.member
-        .findUnique({ where: { id }, select: { id: true, userId: true, organizationId: true } })
-        .pipe(
-          Effect.mapError(() => new DbError({ message: "Failed to load the connection creator" })),
-        ),
-    );
-
-    yield* Effect.transposeMapOption(Option.flatMap(creator, Option.fromNullable), (member) =>
-      analytics
-        .forSubject({
-          memberId: member.id,
-          userId: member.userId,
-          orgId: member.organizationId,
-          circleId: Option.getOrUndefined(channel.hostTeamId),
-        })
-        .capture("circle_connection_disconnected", {
-          $insert_id: `connect-slack-disconnected-${channel.peerId}`,
-          target_connection_id: channel.connectionId,
-          by: "peer",
-          peer_kind: "slack",
-          reason: "manual",
-        }),
-    );
-  },
-  Effect.catchTag("DbError", (error) =>
-    Effect.logWarning("Could not record the Slack disconnect", error),
-  ),
-);
-
 const confirmDisconnect = Effect.fn("connect.slack.confirmDisconnect")(function* (
   interaction: SlackBlockActions,
-  channel: SlackChannelConnection,
+  channel: ChatChannelConnection,
 ) {
-  if (channel.state === "ended") return yield* replyTo(interaction, disconnectedReply(channel));
-
-  const allowed = yield* mayDisconnect({
+  const outcome = yield* disconnectChatChannel({
     channel,
-    slackTeamId: interaction.team.id,
-    slackUserId: interaction.user.id,
+    allowed: mayDisconnect({
+      channel,
+      slackTeamId: interaction.team.id,
+      slackUserId: interaction.user.id,
+    }),
   });
 
-  if (!allowed) {
-    return yield* replyTo(
-      interaction,
-      disconnectRefusedReply(channel.installation.installedBySlackUserId),
-    );
-  }
+  yield* replyTo(interaction, outcome.reply);
 
-  const disconnected = yield* markPeerDisconnected({ peerId: channel.peerId, by: "peer" });
+  if (!outcome.disconnected) return;
 
-  yield* replyTo(interaction, disconnectedReply(channel));
-
-  if (!disconnected) return;
-
-  yield* captureDisconnected(channel);
-  yield* finalizeSlackPeerDisconnect({ peerId: channel.peerId, by: "peer" });
+  yield* captureChatDisconnected(channel);
+  yield* finalizeChatPeerDisconnect({
+    peer: { id: channel.peerId, kind: channel.provider },
+    by: "peer",
+  });
 });
+
+const confirmForget = Effect.fn("connect.slack.confirmForget")(function* (
+  interaction: SlackBlockActions,
+  channel: ChatChannelConnection,
+) {
+  const reply = yield* forgetChatPerson({
+    channel,
+    actor: { workspaceId: interaction.team.id, externalUserId: interaction.user.id },
+  });
+
+  yield* replyTo(interaction, reply);
+});
+
+const failureReply = (actionId: string) =>
+  Match.value(actionId).pipe(
+    Match.withReturnType<ChatCommandReply>(),
+    Match.whenOr(SLACK_FORGET_CONFIRM_ACTION, SLACK_FORGET_CANCEL_ACTION, () =>
+      ChatCommandReply.ForgetFailed(),
+    ),
+    Match.orElse(() => ChatCommandReply.DisconnectFailed()),
+  );
 
 export const answerSlackInteraction = Effect.fn("connect.slack.answerInteraction")(
   function* (interaction: SlackBlockActions) {
     const clicked = Array.headNonEmpty(interaction.actions);
-    const channel = yield* loadSlackChannelPeer({
+    const channel = yield* loadChatChannelPeer({
+      provider: "slack",
       peerId: clicked.value,
-      teamId: interaction.team.id,
+      workspaceId: interaction.team.id,
       appId: interaction.api_app_id,
       channelId: interaction.channel.id,
     });
-    const live = Option.filter(channel, ({ state }) => state === "live");
+    const help = () => replyTo(interaction, ChatCommandReply.Help({ channel }));
 
     yield* Effect.annotateCurrentSpan({ "slack.action": clicked.action_id });
 
     yield* Match.value(clicked.action_id).pipe(
       Match.when(SLACK_DISCONNECT_CONFIRM_ACTION, () =>
         Option.match(channel, {
-          onNone: () => replyTo(interaction, helpReply(channel)),
+          onNone: help,
           onSome: (found) => confirmDisconnect(interaction, found),
         }),
       ),
       Match.when(SLACK_DISCONNECT_CANCEL_ACTION, () =>
-        replyTo(
-          interaction,
-          Option.match(live, {
-            onNone: () => helpReply(channel),
-            onSome: () => disconnectCancelledReply(),
-          }),
-        ),
+        replyTo(interaction, cancelledReply(channel, ChatCommandReply.DisconnectCancelled())),
+      ),
+      Match.when(SLACK_FORGET_CONFIRM_ACTION, () =>
+        Option.match(liveChannel(channel), {
+          onNone: help,
+          onSome: (found) => confirmForget(interaction, found),
+        }),
+      ),
+      Match.when(SLACK_FORGET_CANCEL_ACTION, () =>
+        replyTo(interaction, cancelledReply(channel, ChatCommandReply.ForgetCancelled())),
       ),
       Match.orElse(() =>
         Effect.logInfo("Ignored an unknown Slack action", { actionId: clicked.action_id }),
@@ -227,7 +229,9 @@ export const answerSlackInteraction = Effect.fn("connect.slack.answerInteraction
     effect.pipe(
       Effect.catchTag("DbError", (error) =>
         Effect.logError("Failed to answer a Slack interaction", error).pipe(
-          Effect.andThen(replyTo(interaction, disconnectFailedReply())),
+          Effect.andThen(
+            replyTo(interaction, failureReply(Array.headNonEmpty(interaction.actions).action_id)),
+          ),
         ),
       ),
     ),

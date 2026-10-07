@@ -54,7 +54,7 @@ describe("connect circle OG image route", () => {
   });
 
   it.each([
-    { name: "the circle card", key: CONNECT_FIXTURE_IDS.key },
+    { name: "the generic sign-in card", key: CONNECT_FIXTURE_IDS.key },
     { name: "the link state card for a rotated key", key: CONNECT_FIXTURE_IDS.rotatedKey },
   ])("renders $name as a 1200 by 630 PNG kept privately for five minutes", async ({ key }) => {
     const response = await requestImage(key);

@@ -145,7 +145,7 @@ const loadSharedCalls = Effect.fn("connect.loadSharedCalls")(function* ({
     Option.flatMap(Option.fromNullable(target), ({ kind, team: targetTeam }) =>
       Match.value(kind).pipe(
         Match.withReturnType<Option.Option<SharedCallTarget>>(),
-        Match.when("slack", () =>
+        Match.whenOr("slack", "discord", () =>
           Option.as(Array.head(object.replicas), {
             callId: object.originRowId,
             postId,

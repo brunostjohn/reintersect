@@ -1,4 +1,4 @@
-import type { ChatImportPersonRow } from "$lib/components/chatImport/types";
+import type { ChatImportMethod, ChatImportPersonRow } from "$lib/components/chatImport/types";
 import type { PosterChannel } from "./types";
 import { Array, HashSet, Option } from "effect";
 import { isAlreadyHere } from "$lib/components/chatImport/people/personStatus";
@@ -14,9 +14,11 @@ const EMAIL_ADDRESS = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
 export const PERSON_ROW_HEIGHT = 48;
 
-export const recentPosterIds = (channels: readonly PosterChannel[]) =>
+export const recentPosterIds = (channels: readonly PosterChannel[], source: ChatImportMethod) =>
   HashSet.fromIterable(
-    Array.flatMap(channels, ({ isPrivate, memberSourceIds }) => (isPrivate ? [] : memberSourceIds)),
+    Array.flatMap(channels, ({ isPrivate, memberSourceIds }) =>
+      isPrivate && source === "oauth" ? [] : memberSourceIds,
+    ),
   );
 
 export const canBeAllowed = (person: DecisionFacts) =>

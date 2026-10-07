@@ -66,7 +66,11 @@ const FakeAppliers = Layer.effect(
         ),
     });
 
-    return { reintersect: applier("reintersect"), slack: applier("slack") };
+    return {
+      reintersect: applier("reintersect"),
+      slack: applier("slack"),
+      discord: applier("discord"),
+    };
   }),
 );
 
@@ -132,7 +136,7 @@ export const seedConnection = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackChannelId: "C123",
+        chatChannelId: "C123",
         displayName: "#launch",
       },
     ],

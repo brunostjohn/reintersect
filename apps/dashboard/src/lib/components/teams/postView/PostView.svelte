@@ -325,6 +325,7 @@
           <EditPostEditor
             originalContent={post.content as JSONContent}
             postId={post.id}
+            teamId={post.teamId}
             {titleEditKey}
             {contentEditKey}
           />

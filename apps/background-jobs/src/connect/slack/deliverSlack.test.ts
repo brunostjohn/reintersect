@@ -160,16 +160,17 @@ const setup = Effect.gen(function* () {
   });
 
   yield* db.user.update({ where: { id: bruno.userId }, data: { image: "avatars/bruno.png" } });
-  yield* db.slackInstallation.create({
+  yield* db.connectChatInstallation.create({
     data: {
+      provider: "slack",
       id: INSTALLATION_ID,
       organizationId: REINTERSECT_ORG_ID,
-      slackTeamId: "T123",
-      slackTeamName: "Acme",
+      externalWorkspaceId: "T123",
+      externalWorkspaceName: "Acme",
       appId: "A123",
       botId: "B123",
       botUserId: "U_BOT",
-      installedBySlackUserId: "U123",
+      installedByExternalUserId: "U123",
       status: "active",
     },
   });
@@ -179,7 +180,7 @@ const setup = Effect.gen(function* () {
     token: Redacted.make("xoxb-test"),
   });
 
-  yield* db.slackInstallationSecret.create({
+  yield* db.connectChatInstallationSecret.create({
     data: { installationId: INSTALLATION_ID, tokenEnvelope },
   });
   yield* db.teamConnection.create({
@@ -209,8 +210,8 @@ const setup = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackInstallationId: INSTALLATION_ID,
-        slackChannelId: CHANNEL_ID,
+        chatInstallationId: INSTALLATION_ID,
+        chatChannelId: CHANNEL_ID,
         displayName: "#launch",
       },
     ],
@@ -346,8 +347,9 @@ interface EchoOptions {
 
 const storeEcho = ({ eventId, ts, blocks, threadTs, channel = CHANNEL_ID }: EchoOptions) =>
   Effect.flatMap(PrismaService, (db) =>
-    db.connectSlackEvent.create({
+    db.connectChatEvent.create({
       data: {
+        provider: "slack",
         id: eventId,
         installationId: INSTALLATION_ID,
         payload: {
@@ -427,8 +429,8 @@ describe("SlackApplier", () => {
       expect(firstBlockId(posted)).toBe(`rei_mirror_${delivery.id}`);
       expect(origin.replica).toMatchObject({ postId: source.postId, state: "live" });
       expect(target.replica).toMatchObject({
-        slackTs: slackTs(1),
-        slackAnchorTs: slackTs(1),
+        chatMessageId: slackTs(1),
+        chatAnchorId: slackTs(1),
         state: "live",
         contentHash: expect.any(String),
       });
@@ -438,7 +440,7 @@ describe("SlackApplier", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("threads replies under the anchor and broadcasts only the first", () =>
+  it.effect("threads every reply under the anchor and never sends one to the channel", () =>
     Effect.gen(function* () {
       yield* setup;
 
@@ -466,11 +468,6 @@ describe("SlackApplier", () => {
         slackTs(1),
         slackTs(1),
       ]);
-      expect(Array.map(calls, ({ options }) => options.replyBroadcast)).toEqual([
-        undefined,
-        true,
-        false,
-      ]);
       expect(calls[2]?.options.text).toContain("Replying to");
       expect(Array.map(calls, firstBlockId)).toEqual(
         yield* Effect.forEach([source.postId, first.commentId, nested.commentId], markerFor),
@@ -480,8 +477,8 @@ describe("SlackApplier", () => {
         parentObjectId: firstReplica.object.id,
       });
       expect(nestedReplica.replica).toMatchObject({
-        slackTs: slackTs(3),
-        slackAnchorTs: slackTs(1),
+        chatMessageId: slackTs(3),
+        chatAnchorId: slackTs(1),
       });
     }).pipe(Effect.provide(testLayer)),
   );
@@ -526,8 +523,8 @@ describe("SlackApplier", () => {
           {
             objectId: object.id,
             peerId: SLACK_PEER_ID,
-            slackTs: anchorTs,
-            slackAnchorTs: anchorTs,
+            chatMessageId: anchorTs,
+            chatAnchorId: anchorTs,
           },
           { objectId: object.id, peerId: HOST_PEER_ID, postId: copy.postId },
         ],
@@ -538,7 +535,7 @@ describe("SlackApplier", () => {
       const posted = Option.getOrThrow(Array.last(yield* slackCalls));
 
       expect(outcome).toEqual(ApplyOutcome.delivered());
-      expect(posted.options).toMatchObject({ threadTs: anchorTs, replyBroadcast: true });
+      expect(posted.options).toMatchObject({ threadTs: anchorTs });
       expect(JSON.stringify(posted.options.blocks)).toContain(
         `/c/${copy.postId}|View in full on Reintersect>`,
       );
@@ -905,7 +902,7 @@ describe("SlackApplier", () => {
       const root = yield* replicaFor(source.postId, SLACK_PEER_ID);
 
       expect(held).toEqual(new ConnectApplyRetryableError({ code: CONNECT_PARENT_PENDING_CODE }));
-      expect(root.replica).toMatchObject({ slackTs: null, state: "live" });
+      expect(root.replica).toMatchObject({ chatMessageId: null, state: "live" });
       expect(yield* slackCalls).toHaveLength(1);
     }).pipe(Effect.provide(testLayer)),
   );
@@ -945,7 +942,7 @@ describe("SlackApplier", () => {
       );
       expect(rootOutcome).toEqual(ApplyOutcome.delivered());
       expect(replyOutcome).toEqual(ApplyOutcome.delivered());
-      expect(root.replica).toMatchObject({ slackTs: slackTs(2), state: "live" });
+      expect(root.replica).toMatchObject({ chatMessageId: slackTs(2), state: "live" });
       expect(Array.map(calls, ({ options }) => options.threadTs)).toEqual([
         undefined,
         undefined,
@@ -959,7 +956,9 @@ describe("SlackApplier", () => {
       const db = yield* PrismaService;
 
       yield* setup;
-      yield* db.slackInstallationSecret.delete({ where: { installationId: INSTALLATION_ID } });
+      yield* db.connectChatInstallationSecret.delete({
+        where: { installationId: INSTALLATION_ID },
+      });
 
       const source = yield* createSourcePost("Plan");
       const error = yield* Effect.flip(deliver(source.postId, "insert"));
@@ -1006,7 +1005,11 @@ describe("SlackApplier", () => {
       expect(yield* slackCalls).toHaveLength(1);
       expect(origin.object).toMatchObject({ retractedAt: null, rootObjectId: null });
       expect(origin.replica).toMatchObject({ postId: source.postId, state: "live" });
-      expect(target.replica).toMatchObject({ slackTs: null, slackAnchorTs: null, state: "live" });
+      expect(target.replica).toMatchObject({
+        chatMessageId: null,
+        chatAnchorId: null,
+        state: "live",
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -1036,8 +1039,8 @@ describe("SlackApplier", () => {
       expect(again).toEqual(ApplyOutcome.skipped({ reason: "already_applied" }));
       expect(yield* slackCalls).toHaveLength(1);
       expect(target.replica).toMatchObject({
-        slackTs: ECHO_TS,
-        slackAnchorTs: ECHO_TS,
+        chatMessageId: ECHO_TS,
+        chatAnchorId: ECHO_TS,
         state: "live",
       });
       expect(yield* mirroredEvents).toHaveLength(1);
@@ -1076,7 +1079,7 @@ describe("SlackApplier", () => {
       expect(attempt?.options.threadTs).toBe(slackTs(1));
       expect(retried).toEqual(ApplyOutcome.delivered());
       expect(yield* slackCalls).toHaveLength(2);
-      expect(target.replica).toMatchObject({ slackTs: ECHO_TS, slackAnchorTs: slackTs(1) });
+      expect(target.replica).toMatchObject({ chatMessageId: ECHO_TS, chatAnchorId: slackTs(1) });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -1116,7 +1119,7 @@ describe("SlackApplier", () => {
         `rei_mirror_${delivery.id}`,
         `rei_mirror_${delivery.id}`,
       ]);
-      expect(target.replica).toMatchObject({ slackTs: slackTs(2), slackAnchorTs: slackTs(2) });
+      expect(target.replica).toMatchObject({ chatMessageId: slackTs(2), chatAnchorId: slackTs(2) });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -1202,7 +1205,7 @@ describe("SlackApplier cards", () => {
         expect(safe).not.toContain("/slack/");
         expect(safe).toContain("Linear issue · PLT-482");
         expect(safe).toContain(`<${LINEAR_URL}|Lease renewal drops under load>`);
-        expect(target.replica).toMatchObject({ slackTs: slackTs(2), state: "live" });
+        expect(target.replica).toMatchObject({ chatMessageId: slackTs(2), state: "live" });
       }).pipe(Effect.provide(testLayer)),
   );
 
@@ -1211,9 +1214,9 @@ describe("SlackApplier cards", () => {
       const db = yield* PrismaService;
 
       yield* setup;
-      yield* db.slackInstallation.update({
+      yield* db.connectChatInstallation.update({
         where: { id: INSTALLATION_ID },
-        data: { slackTeamDomain: "acme" },
+        data: { externalWorkspaceDomain: "acme" },
       });
 
       const shared = yield* createSourcePost("Shipping on Thursday.");

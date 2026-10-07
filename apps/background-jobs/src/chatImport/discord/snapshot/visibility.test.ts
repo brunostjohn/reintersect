@@ -28,13 +28,25 @@ const staffAllowed = { id: "role-staff", type: 0, allow: VIEW, deny: "0" };
 
 describe("everyoneCannotView", () => {
   it("marks a channel private when @everyone is denied View Channel", () => {
-    expect(everyoneCannotView(GUILD_ID, [everyoneDenied])).toBe(true);
+    expect(everyoneCannotView(guild, [everyoneDenied])).toBe(true);
   });
 
   it("ignores role and member overwrites that only look like @everyone", () => {
-    expect(everyoneCannotView(GUILD_ID, [{ ...everyoneDenied, type: 1 }])).toBe(false);
-    expect(everyoneCannotView(GUILD_ID, [{ ...staffAllowed, deny: VIEW }])).toBe(false);
-    expect(everyoneCannotView(GUILD_ID, [])).toBe(false);
+    expect(everyoneCannotView(guild, [{ ...everyoneDenied, type: 1 }])).toBe(false);
+    expect(everyoneCannotView(guild, [{ ...staffAllowed, deny: VIEW }])).toBe(false);
+    expect(everyoneCannotView(guild, [])).toBe(false);
+  });
+
+  it("marks a channel private when the @everyone role itself can't view channels", () => {
+    const gated = guildPermissions(
+      discordGuild({
+        roles: [{ id: GUILD_ID, name: "@everyone", permissions: "0", position: 0, managed: false }],
+      }),
+    );
+
+    expect(everyoneCannotView(gated, [])).toBe(true);
+    expect(everyoneCannotView(gated, [staffAllowed])).toBe(true);
+    expect(everyoneCannotView(gated, [{ ...everyoneDenied, allow: VIEW, deny: "0" }])).toBe(false);
   });
 });
 

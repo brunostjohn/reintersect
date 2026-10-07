@@ -1,6 +1,7 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { CodingReviewScope } from "@reintersect/effect/codingReview";
 import type {
+  ConnectChatProvider,
   ConnectorResourceProviderValue,
   NotificationAnalyticsType,
   NotificationChannel,
@@ -998,13 +999,15 @@ export interface FrontendAnalyticsEventProperties {
   connect_join_opened: {
     target_connection_id: string;
     path: ConnectJoinSurface;
+    provider: ConnectChatProvider;
   };
   connect_join_path_chosen: {
     target_connection_id: string;
     path: "reintersect";
   };
-  connect_conversion_started: {
-    target_connection_id: string;
+  connect_roster_mention_picked: {
+    provider: ConnectChatProvider;
+    target_peer_id: string;
   };
 }
 

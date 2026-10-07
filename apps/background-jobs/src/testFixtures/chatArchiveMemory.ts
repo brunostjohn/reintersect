@@ -5,7 +5,7 @@ import {
   emptyContent,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 
 export const SLACK_MEMORY_IMPORT_ID = "slack-import-memory";
 export const SLACK_MEMORY_POST_ID = "slack-import-memory-post";
@@ -195,3 +195,15 @@ export const seedSlackMemoryArchive = Effect.gen(function* () {
     ],
   });
 });
+
+export const seedSlackMemoryChannels = (privateChannelIds: ReadonlyArray<string>) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.chatImportChannel.createMany({
+      data: Array.map(["C_OPS", "C_RANDOM"], (sourceChannelId) => ({
+        importId: SLACK_MEMORY_IMPORT_ID,
+        sourceChannelId,
+        name: sourceChannelId.toLowerCase(),
+        isPrivate: Array.contains(privateChannelIds, sourceChannelId),
+      })),
+    }),
+  );

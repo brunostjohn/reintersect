@@ -5,6 +5,7 @@ import {
   GROUPING_PROMPT_VERSION,
 } from "@reintersect/chat-import/grouping";
 import { PrismaService } from "@reintersect/database";
+import { PRIVATE_THREAD_KIND } from "@reintersect/zero/chatImport/privacy";
 import { Array, Clock, Duration, Effect, HashSet, Option, Order } from "effect";
 import { withImportAiPrivacy } from "#chatImport/aiPrivacy";
 import { CHAT_IMPORT_GROUPING_CAPS, chatImportGroupingConfig } from "#chatImport/grouping/config";
@@ -39,7 +40,7 @@ const loadGroupingInput = Effect.fn("chatImport.loadGroupingInput")(function* ({
   const [channels, people, shared] = yield* Effect.all(
     [
       db.chatImportChannel.findMany({
-        where: { importId },
+        where: { importId, kind: { not: PRIVATE_THREAD_KIND } },
         select: {
           sourceChannelId: true,
           name: true,

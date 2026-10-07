@@ -7,7 +7,7 @@ import {
   WORKSPACE_PEER_CIRCLE,
 } from "@reintersect/connect-svelte/fixtures";
 import { describe, expect, it } from "vitest";
-import { viewerConversationMeta, viewerIndexMeta, viewerStateMeta } from "./meta";
+import { viewerConversationMeta, viewerGateMeta, viewerIndexMeta, viewerStateMeta } from "./meta";
 
 const SHARE_ORIGIN = "https://shared.reintersect.com";
 
@@ -26,7 +26,7 @@ const REPLIES: ViewReplyPage = {
 };
 
 describe("viewerIndexMeta", () => {
-  it("unfurls the circle with its own card, named after the circle and never the key", () => {
+  it("names the circle for a signed-in reader and never the key", () => {
     const meta = viewerIndexMeta({ circle: ACTIVE_CIRCLE, view: VIEW, shareOrigin: SHARE_ORIGIN });
 
     expect(meta.title).toBe("Rocicorp");
@@ -39,7 +39,7 @@ describe("viewerIndexMeta", () => {
         width: 1200,
         height: 630,
         type: "image/png",
-        alt: "🤝 Rocicorp, shared by Acme on Reintersect",
+        alt: "Shared by Acme on Reintersect",
       },
     ]);
     expect(meta.twitter).toMatchObject({
@@ -76,11 +76,11 @@ describe("viewerConversationMeta", () => {
     expect(meta.openGraph.url).toBe(`${VIEW_URL}/c/post_1`);
     expect(meta.openGraph.images[0]).toMatchObject({
       url: `${VIEW_URL}/c/post_1/og.png`,
-      alt: `${CONVERSATION.title}, a conversation in 🤝 Rocicorp`,
+      alt: "Shared by Acme on Reintersect",
     });
   });
 
-  it("unfurls a reply permalink as that reply", () => {
+  it("describes a reply permalink from that reply", () => {
     const meta = viewerConversationMeta({
       circle: ACTIVE_CIRCLE,
       conversation: CONVERSATION,
@@ -94,7 +94,7 @@ describe("viewerConversationMeta", () => {
     expect(meta.openGraph.url).toBe(`${VIEW_URL}/c/post_1?reply=reply_2`);
     expect(meta.openGraph.images[0]).toMatchObject({
       url: `${VIEW_URL}/c/post_1/og.png?reply=reply_2`,
-      alt: `Aaron Boodman replied in ${CONVERSATION.title}`,
+      alt: "Shared by Acme on Reintersect",
     });
   });
 
@@ -110,6 +110,29 @@ describe("viewerConversationMeta", () => {
 
     expect(meta.openGraph.url).toBe(`${VIEW_URL}/c/post_1`);
     expect(meta.openGraph.images[0]?.url).toBe(`${VIEW_URL}/c/post_1/og.png`);
+  });
+});
+
+describe("viewerGateMeta", () => {
+  it("unfurls only the host and the sign-in line, never what the link shares", () => {
+    const meta = viewerGateMeta({
+      gate: {
+        hostWorkspaceName: "Acme",
+        hostWorkspaceLogoUrl: null,
+        provider: "discord",
+        state: "open",
+      },
+      pagePath: `/connect/${VIEW.connectionId}/${VIEW.key}/c/post_1`,
+      imagePath: `/connect/${VIEW.connectionId}/${VIEW.key}/c/post_1/og.png`,
+      shareOrigin: SHARE_ORIGIN,
+    });
+
+    expect(meta.title).toBe("Shared by Acme on Reintersect");
+    expect(meta.description).toBe("Sign in with Discord to view");
+    expect(meta.openGraph.images[0]).toMatchObject({
+      url: `${VIEW_URL}/c/post_1/og.png`,
+      alt: "Shared by Acme on Reintersect",
+    });
   });
 });
 

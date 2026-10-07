@@ -6,8 +6,9 @@
   import Link2 from "@lucide/svelte/icons/link-2";
   import Lock from "@lucide/svelte/icons/lock";
   import Unplug from "@lucide/svelte/icons/unplug";
-  import SlackGlyph from "@reintersect/connect-svelte/components/SlackGlyph";
+  import ChatPeerGlyph from "@reintersect/connect-svelte/components/ChatPeerGlyph";
   import { m } from "@reintersect/copy/messages";
+  import { isConnectChatProvider } from "@reintersect/effect/schema";
   import { ReintersectMark } from "@reintersect/ui";
 
   interface Props {
@@ -35,8 +36,8 @@
     {#if connection}
       {@const label = CONNECTION_LABELS[connection.state]()}
       <span class="flex shrink-0" title={label}>
-        {#if connection.state === "connected" && connection.kind === "slack"}
-          <SlackGlyph class={GLYPH_CLASS} />
+        {#if connection.state === "connected" && isConnectChatProvider(connection.kind)}
+          <ChatPeerGlyph provider={connection.kind} class={GLYPH_CLASS} />
         {:else if connection.state === "connected"}
           <ReintersectMark class={GLYPH_CLASS} />
         {:else if connection.state === "paused"}

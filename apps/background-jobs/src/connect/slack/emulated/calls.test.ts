@@ -128,13 +128,22 @@ describe("Calls from the host circle into the emulator", () => {
         yield* drainConnect;
 
         const [ended, summary] = yield* botThread(anchor);
+        const channelMessages = Array.filter(
+          yield* emulator.history(emulator.channels.launch),
+          ({ user }) => user === BOT,
+        );
 
-        expect(card).toMatchObject({ threadTs: Option.some(anchor), edited: false });
+        expect(Array.map(channelMessages, ({ ts }) => ts)).toEqual([anchor]);
+        expect(card).toMatchObject({
+          threadTs: Option.some(anchor),
+          replyBroadcast: false,
+          edited: false,
+        });
         expect(card?.text).toContain("Pricing sync");
         expect(JSON.stringify(card?.blocks)).toContain(`/call/${SHARE_TOKEN}`);
         expect(ended).toMatchObject({ ts: card?.ts, edited: true });
         expect(JSON.stringify(ended?.blocks)).not.toContain(`/call/${SHARE_TOKEN}|`);
-        expect(summary).toMatchObject({ threadTs: Option.some(anchor) });
+        expect(summary).toMatchObject({ threadTs: Option.some(anchor), replyBroadcast: false });
         expect(summary?.text).toContain(SUMMARY.headline);
         expect(JSON.stringify(summary?.blocks)).toContain("The page ships on Thursday.");
         expect(JSON.stringify(summary?.blocks)).toContain(`/call/${CALL_ID}`);

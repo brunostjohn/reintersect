@@ -1,5 +1,6 @@
 import { RateLimiter } from "@effect/experimental";
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
@@ -12,9 +13,9 @@ import { slackDate } from "./slackBlocks";
 import { handleSlackCommand } from "./slackCommands";
 import {
   connectSlackChannel,
-  EncryptionTestLayer,
   makeSlackFake,
   SLACK_GRANT,
+  SlackConnectTestLayer,
   SlackVerifierTestLayer,
   seedSlackInvite,
   signedSlackForm,
@@ -26,7 +27,7 @@ const CIRCLE_NAME = "Launch partners";
 
 const TestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
-  EncryptionTestLayer,
+  SlackConnectTestLayer,
   makeSlackFake().layer,
   SlackVerifierTestLayer,
   RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
@@ -86,15 +87,16 @@ const commandsUsed = Effect.gen(function* () {
   const captures = yield* posthog.getCapturedEvents;
 
   return captures
-    .filter(({ event }) => event === "connect_slack_command_used")
+    .filter(({ event }) => event === "connect_chat_command_used")
     .map(({ properties }) => properties);
 });
 
 const commandList = [
-  m.connect_slack_help_status(),
-  m.connect_slack_help_link(),
-  m.connect_slack_help_disconnect(),
-  m.connect_slack_help_help(),
+  m.connect_chat_help_status(),
+  m.connect_chat_help_link(),
+  m.connect_chat_help_disconnect(),
+  m.connect_chat_help_forget_me(),
+  m.connect_chat_help_help(),
 ].join("\n");
 
 describe("handleSlackCommand", () => {
@@ -119,13 +121,13 @@ describe("handleSlackCommand", () => {
 
       expect(help).toStrictEqual({
         response_type: "ephemeral",
-        text: `${m.connect_slack_connected(names)} ${m.connect_slack_connected_explainer()}`,
+        text: `${m.connect_chat_connected(names)} ${m.connect_chat_connected_explainer()}`,
         blocks: [
           {
             type: "section",
             text: {
               type: "mrkdwn",
-              text: `${m.connect_slack_connected(names)} ${m.connect_slack_connected_explainer()}`,
+              text: `${m.connect_chat_connected(names)} ${m.connect_chat_connected_explainer()}`,
             },
           },
           { type: "section", text: { type: "mrkdwn", text: commandList } },
@@ -134,15 +136,15 @@ describe("handleSlackCommand", () => {
       expect(empty).toStrictEqual(help);
       expect(unknown).toStrictEqual(help);
       expect(yield* commandsUsed).toMatchObject([
-        { target_connection_id: connectionId, command: "help" },
-        { target_connection_id: connectionId, command: "help" },
-        { target_connection_id: connectionId, command: "unknown" },
+        { target_connection_id: connectionId, provider: "slack", command: "help" },
+        { target_connection_id: connectionId, provider: "slack", command: "help" },
+        { target_connection_id: connectionId, provider: "slack", command: "unknown" },
       ]);
 
       const posthog = yield* PosthogTest;
 
       const [first] = (yield* posthog.getCapturedEvents).filter(
-        ({ event }) => event === "connect_slack_command_used",
+        ({ event }) => event === "connect_chat_command_used",
       );
 
       expect(first?.distinctId).toMatch(/^connect-slack:[0-9a-f]{64}$/);
@@ -170,21 +172,21 @@ describe("handleSlackCommand", () => {
       const shared = yield* command({ text: "STATUS" });
 
       expect(alone.blocks).toStrictEqual([
-        { type: "section", text: { type: "mrkdwn", text: m.connect_slack_connected(names) } },
+        { type: "section", text: { type: "mrkdwn", text: m.connect_chat_connected(names) } },
         {
           type: "section",
           text: {
             type: "mrkdwn",
-            text: m.connect_slack_status_active({ date: slackDate(new Date(NOW_MS)) }),
+            text: m.connect_chat_status_active({ date: slackDate(new Date(NOW_MS)) }),
           },
         },
-        { type: "section", text: { type: "mrkdwn", text: m.connect_slack_status_no_others() } },
+        { type: "section", text: { type: "mrkdwn", text: m.connect_chat_status_no_others() } },
         {
           type: "section",
-          text: { type: "mrkdwn", text: mrkdwnLink(link, m.connect_slack_link_label()) },
+          text: { type: "mrkdwn", text: mrkdwnLink(link, m.connect_chat_link_label()) },
         },
       ]);
-      expect(blockTexts(shared)).toContain(m.connect_slack_status_others({ count: 1 }));
+      expect(blockTexts(shared)).toContain(m.connect_chat_status_others({ count: 1 }));
       expect(yield* commandsUsed).toMatchObject([{ command: "status" }, { command: "status" }]);
     }).pipe(Effect.provide(TestLayer)),
   );
@@ -209,8 +211,8 @@ describe("handleSlackCommand", () => {
           type: "mrkdwn",
           text: [
             m.connect_slack_status_paused_app_removed(),
-            m.connect_slack_status_paused_deadline({ date: slackDate(pausedUntil) }),
-            m.connect_slack_status_paused_resume({ workspace: names.workspace }),
+            m.connect_chat_status_paused_deadline({ date: slackDate(pausedUntil) }),
+            m.connect_chat_status_paused_resume({ workspace: names.workspace }),
           ].join(" "),
         },
       });
@@ -232,12 +234,14 @@ describe("handleSlackCommand", () => {
       const status = yield* command({ text: "status" });
       const linked = yield* command({ text: "link" });
       const disconnect = yield* command({ text: "disconnect" });
+      const forget = yield* command({ text: "forget-me" });
 
       expect(status.text).toBe(
         m.connect_slack_ended({ ...names, date: slackDate(disconnectedAt) }),
       );
       expect(linked).toStrictEqual(status);
       expect(disconnect).toStrictEqual(status);
+      expect(forget).toStrictEqual(status);
       expect(blockTexts(status)).not.toContain(link);
       expect(blockTexts(status)).not.toContain(connectionId);
       expect(yield* commandsUsed).toStrictEqual([]);
@@ -254,7 +258,7 @@ describe("handleSlackCommand", () => {
         { type: "section", text: { type: "mrkdwn", text: m.connect_slack_link_intro(names) } },
         {
           type: "section",
-          text: { type: "mrkdwn", text: mrkdwnLink(link, m.connect_slack_link_label()) },
+          text: { type: "mrkdwn", text: mrkdwnLink(link, m.connect_chat_link_label()) },
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),
@@ -271,7 +275,7 @@ describe("handleSlackCommand", () => {
       expect(confirm.blocks).toStrictEqual([
         {
           type: "section",
-          text: { type: "mrkdwn", text: m.connect_slack_disconnect_confirm(names) },
+          text: { type: "mrkdwn", text: m.connect_chat_disconnect_confirm(names) },
         },
         {
           type: "section",
@@ -302,6 +306,51 @@ describe("handleSlackCommand", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("asks to confirm forget-me with buttons bound to this channel's peer", () =>
+    Effect.gen(function* () {
+      const jobs = yield* BackgroundJobsTest;
+
+      const { peer, connectionId } = yield* connectGeneral;
+
+      const confirm = yield* command({ text: "forget-me" });
+
+      expect(confirm).toStrictEqual({
+        response_type: "ephemeral",
+        text: m.connect_chat_forget_confirm(),
+        blocks: [
+          { type: "section", text: { type: "mrkdwn", text: m.connect_chat_forget_confirm() } },
+          { type: "section", text: { type: "mrkdwn", text: m.connect_chat_forget_effects() } },
+          {
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                action_id: "connect_forget_confirm",
+                text: { type: "plain_text", text: m.connect_chat_forget_button() },
+                value: peer.id,
+                style: "danger",
+              },
+              {
+                type: "button",
+                action_id: "connect_forget_cancel",
+                text: { type: "plain_text", text: m.common_actions_cancel() },
+                value: peer.id,
+              },
+            ],
+          },
+        ],
+      });
+      expect(yield* commandsUsed).toMatchObject([
+        { target_connection_id: connectionId, provider: "slack", command: "forget_me" },
+      ]);
+      expect(
+        (yield* jobs.getScheduledJobs).filter(
+          ({ jobId }) => jobId === "connect-chat-forget-person",
+        ),
+      ).toStrictEqual([]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("answers a channel that is not connected without recording usage", () =>
     Effect.gen(function* () {
       yield* connectGeneral;
@@ -311,9 +360,9 @@ describe("handleSlackCommand", () => {
 
       expect(status).toStrictEqual({
         response_type: "ephemeral",
-        text: m.connect_slack_not_connected(),
+        text: m.connect_chat_not_connected(),
         blocks: [
-          { type: "section", text: { type: "mrkdwn", text: m.connect_slack_not_connected() } },
+          { type: "section", text: { type: "mrkdwn", text: m.connect_chat_not_connected() } },
           { type: "section", text: { type: "mrkdwn", text: commandList } },
         ],
       });
@@ -331,7 +380,7 @@ describe("handleSlackCommand", () => {
       );
 
       expect(
-        answers.slice(0, 30).every(({ text }) => text === m.connect_slack_not_connected()),
+        answers.slice(0, 30).every(({ text }) => text === m.connect_chat_not_connected()),
       ).toBe(true);
       expect(answers.at(-1)).toStrictEqual({
         response_type: "ephemeral",

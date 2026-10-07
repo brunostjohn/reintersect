@@ -64,6 +64,7 @@ const confirmArgs = ({
         name: "Engineering",
         emoji: "🛠️",
         channelIds: Array.make(eng, alerts),
+        widenedChannelIds: [],
         target: {
           _tag: "create" as const,
           slug: "slack-engineering",
@@ -75,6 +76,7 @@ const confirmArgs = ({
         name: "All Hands",
         emoji: "📣",
         channelIds: Array.make(general),
+        widenedChannelIds: [],
         target: { _tag: "existing" as const, teamId: ALL_HANDS_TEAM_ID },
       },
     ],
@@ -288,9 +290,84 @@ describe("[zero.server] chatImport.confirmCircles", () => {
           merges: 0,
           circles_created_from_selection: 2,
           brought_back: 0,
+          private_channels: 0,
+          private_channels_widened: 0,
+          circles_widened: 0,
+          private_threads: 0,
+          private_threads_included: 0,
         });
         expect(confirmed[0]?.uuid).toEqual(expect.any(String));
         expect(captures.some(({ event }) => event === "circle_created")).toBe(false);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "captures the widened private channels and the private threads brought over",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [engineering] = args.groups;
+        const [, alerts = ""] = seeded.channelIds;
+        const thread = yield* db.chatImportChannel.create({
+          data: {
+            importId: seeded.importId,
+            sourceChannelId: "T_offsite",
+            name: "offsite",
+            kind: "privateThread",
+            isPrivate: true,
+            sourceParentId: "C_eng",
+            decision: "skip",
+            skipReason: "private",
+          },
+        });
+
+        yield* db.chatImportChannel.update({ where: { id: alerts }, data: { isPrivate: true } });
+
+        const result = yield* runMutator(chatImportServerMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: [
+              ...args.groups.map((group) =>
+                group.groupId === engineering?.groupId
+                  ? { ...group, widenedChannelIds: [alerts] }
+                  : group,
+              ),
+              {
+                groupId: createId(),
+                name: "Offsite",
+                emoji: "🔒",
+                channelIds: Array.make(thread.id),
+                widenedChannelIds: [],
+                target: {
+                  _tag: "create" as const,
+                  slug: "slack-offsite",
+                  visibility: "private" as const,
+                },
+              },
+            ],
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.succeed(undefined))).toBe(true);
+
+        const captures = yield* posthog.getCapturedEvents;
+        const confirmed = captures.filter(({ event }) => event === "import_circles_confirmed");
+
+        expect(confirmed[0]?.properties).toMatchObject({
+          private_channels: 1,
+          private_channels_widened: 1,
+          circles_widened: 1,
+          private_threads: 1,
+          private_threads_included: 1,
+        });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -322,6 +399,7 @@ describe("[zero.server] chatImport.confirmCircles", () => {
                 name: "Partner",
                 emoji: "🤝",
                 channelIds: Array.make(random),
+                widenedChannelIds: [],
                 target: {
                   _tag: "create" as const,
                   slug: "slack-partner",
@@ -506,6 +584,7 @@ describe("[zero.server] chatImport.confirmCircles", () => {
                   ids.designCrit,
                   ids.ops,
                 ),
+                widenedChannelIds: [],
                 target: {
                   _tag: "create" as const,
                   slug: "slack-eng",
@@ -517,6 +596,7 @@ describe("[zero.server] chatImport.confirmCircles", () => {
                 name: "Design",
                 emoji: "🎨",
                 channelIds: Array.make(ids.design),
+                widenedChannelIds: [],
                 target: {
                   _tag: "create" as const,
                   slug: "slack-design",
@@ -528,6 +608,7 @@ describe("[zero.server] chatImport.confirmCircles", () => {
                 name: "Feeds",
                 emoji: "📡",
                 channelIds: Array.make(ids.oldAlerts),
+                widenedChannelIds: [],
                 target: {
                   _tag: "create" as const,
                   slug: "slack-feeds",

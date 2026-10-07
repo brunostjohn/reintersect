@@ -7,7 +7,7 @@ import type {
 import type { ViewVisibility } from "./viewVisibility";
 import { PrismaService } from "@reintersect/database";
 import { ConnectLinkInvalidError } from "@reintersect/effect/errors";
-import { CONNECT_ENDED_PEER_STATUSES } from "@reintersect/effect/schema";
+import { CONNECT_CHAT_PEER_KINDS, CONNECT_ENDED_PEER_STATUSES } from "@reintersect/effect/schema";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, Duration, Effect, Match, Option, Order } from "effect";
 import { DbError } from "#errors/index";
@@ -30,9 +30,18 @@ const CONNECT_VIEW_BUDGETS = {
   opened: { scope: "view-opened", limit: CONNECT_VIEW_OPENED_RATE_LIMIT },
 } as const;
 
+export type ConnectViewBudget = keyof typeof CONNECT_VIEW_BUDGETS;
+
 export interface LoadViewContextOptions extends ConnectViewTarget {
-  readonly budget?: keyof typeof CONNECT_VIEW_BUDGETS;
+  readonly budget?: ConnectViewBudget;
 }
+
+export const consumeViewBudget = ({ connectionId, key, budget = "read" }: LoadViewContextOptions) =>
+  consumeConnectBudget({
+    key: `connect::${CONNECT_VIEW_BUDGETS[budget].scope}::${connectionId}::${hashSecret(key)}`,
+    limit: CONNECT_VIEW_BUDGETS[budget].limit,
+    window: CONNECT_VIEW_RATE_WINDOW,
+  });
 
 export const CONNECT_VIEW_INVALID_KEY_RATE_LIMIT = 60;
 
@@ -84,14 +93,16 @@ const latestEnd = (sides: ReadonlyArray<ViewLinkSide>) =>
   );
 
 export const viewLinkState = ({ connection, host, peers }: ViewLinkStateOptions) => {
-  const slackPeers = Array.filter(peers, ({ kind }) => kind === "slack");
+  const chatPeers = Array.filter(peers, ({ kind }) =>
+    Array.contains<string>(CONNECT_CHAT_PEER_KINDS, kind),
+  );
   const hostEnded = hasEnded(host);
-  const slackEnded = Array.isNonEmptyReadonlyArray(slackPeers) && Array.every(slackPeers, hasEnded);
+  const chatEnded = Array.isNonEmptyReadonlyArray(chatPeers) && Array.every(chatPeers, hasEnded);
   const ends = Array.getSomes([
     Option.filter(Option.fromNullable(connection.revokedAt), () => connection.status === "revoked"),
     Option.filter(Option.fromNullable(host.disconnectedAt), () => hostEnded),
     Option.flatMap(
-      Option.liftPredicate(slackPeers, () => slackEnded),
+      Option.liftPredicate(chatPeers, () => chatEnded),
       latestEnd,
     ),
   ]);
@@ -101,7 +112,7 @@ export const viewLinkState = ({ connection, host, peers }: ViewLinkStateOptions)
       Match.when("revoked", () => "revoked" as const),
       Match.when("paused", () => "paused" as const),
       Match.orElse(() =>
-        hostEnded || slackEnded ? ("disconnected" as const) : ("active" as const),
+        hostEnded || chatEnded ? ("disconnected" as const) : ("active" as const),
       ),
     ),
     endedAt: Array.match(ends, {
@@ -111,14 +122,17 @@ export const viewLinkState = ({ connection, host, peers }: ViewLinkStateOptions)
   };
 };
 
-export const rejectInvalidViewKey = Effect.fn("connect.view.rejectInvalidKey")(function* (
-  connectionId: string,
-) {
-  yield* consumeConnectBudget({
+export const consumeInvalidViewKeyBudget = (connectionId: string) =>
+  consumeConnectBudget({
     key: `connect::view-invalid::${connectionId}`,
     limit: CONNECT_VIEW_INVALID_KEY_RATE_LIMIT,
     window: CONNECT_VIEW_INVALID_KEY_RATE_WINDOW,
   });
+
+export const rejectInvalidViewKey = Effect.fn("connect.view.rejectInvalidKey")(function* (
+  connectionId: string,
+) {
+  yield* consumeInvalidViewKeyBudget(connectionId);
 
   return yield* new ConnectLinkInvalidError();
 });
@@ -126,7 +140,7 @@ export const rejectInvalidViewKey = Effect.fn("connect.view.rejectInvalidKey")(f
 export const loadViewContext = Effect.fn("connect.view.loadContext")(function* ({
   connectionId,
   key,
-  budget = "read",
+  budget,
 }: LoadViewContextOptions) {
   const db = yield* PrismaService;
 
@@ -134,13 +148,7 @@ export const loadViewContext = Effect.fn("connect.view.loadContext")(function* (
 
   if (!valid) return yield* rejectInvalidViewKey(connectionId);
 
-  const { scope, limit } = CONNECT_VIEW_BUDGETS[budget];
-
-  yield* consumeConnectBudget({
-    key: `connect::${scope}::${connectionId}::${hashSecret(key)}`,
-    limit,
-    window: CONNECT_VIEW_RATE_WINDOW,
-  });
+  yield* consumeViewBudget({ connectionId, key, budget });
 
   const hostPeer = yield* db.teamConnectionPeer
     .findFirst({

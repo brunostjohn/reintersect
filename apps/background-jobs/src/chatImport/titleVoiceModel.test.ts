@@ -104,6 +104,23 @@ describe("generateVoiceTitle", () => {
     }).pipe(Effect.provide(AiObservabilityTestLayer)),
   );
 
+  it.effect("asks again when the first title only repeats the first message", () =>
+    Effect.gen(function* () {
+      const { result, requests } = yield* generateWith([
+        titleJson("deploy is stuck on the migration step, can someone look"),
+        titleJson("migration step blocking the deploy"),
+      ]);
+
+      expect(Exit.isSuccess(result) && result.value).toMatchObject({
+        attempts: 2,
+        firstViolations: ["echo"],
+        violations: [],
+        title: Option.some("migration step blocking the deploy"),
+      });
+      expect(requests[1]).toContain("It repeated the first message");
+    }).pipe(Effect.provide(AiObservabilityTestLayer)),
+  );
+
   it.effect("gives up after the second broken title", () =>
     Effect.gen(function* () {
       const { result, requests } = yield* generateWith([

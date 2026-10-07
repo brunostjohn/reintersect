@@ -92,7 +92,7 @@ const stage = Effect.gen(function* () {
       installation: {
         id: "files-installation",
         botUserId: "UBOT",
-        slackTeamName: "Acme",
+        externalWorkspaceName: "Acme",
       },
       token: Redacted.make("xoxb-test"),
     },

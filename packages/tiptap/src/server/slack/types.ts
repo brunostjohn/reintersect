@@ -28,7 +28,17 @@ export interface SlackEmojiElement {
   readonly name: string;
 }
 
-export type SlackInlineElement = SlackTextElement | SlackLinkElement | SlackEmojiElement;
+export interface SlackUserElement {
+  readonly type: "user";
+  readonly user_id: string;
+  readonly style?: SlackTextStyle;
+}
+
+export type SlackInlineElement =
+  | SlackTextElement
+  | SlackLinkElement
+  | SlackEmojiElement
+  | SlackUserElement;
 
 export interface SlackRichTextSection {
   readonly type: "rich_text_section";
@@ -185,6 +195,7 @@ export interface TiptapToSlackOptions {
   readonly title?: JSONContent;
   readonly viewUrl: string;
   readonly mentionLabel?: (mention: MentionAttrs) => string;
+  readonly mentionUser?: (mention: MentionAttrs) => Option.Option<string>;
   readonly resources?: SlackRenderResources;
   readonly glyphBaseUrl?: string;
   readonly safeBlocks?: boolean;
@@ -200,6 +211,7 @@ export interface SlackRendering {
 export interface SlackRenderContext {
   readonly viewUrl: string;
   readonly mentionLabel: (mention: MentionAttrs) => string;
+  readonly mentionUser: (mention: MentionAttrs) => Option.Option<string>;
   readonly resources: SlackRenderResources;
   readonly glyph: (name: SlackGlyphName) => Option.Option<SlackImageElement>;
   readonly safeBlocks: boolean;

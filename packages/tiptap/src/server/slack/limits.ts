@@ -27,8 +27,17 @@ interface Clipped<A> {
 
 const clipStart = <A>(remaining: number): Clipped<A> => ({ items: [], remaining });
 
+const USER_MENTION_CHARS = 3;
+
 const inlineLength = (element: SlackInlineElement) =>
-  element.type === "emoji" ? 1 : element.text.length;
+  Match.value(element).pipe(
+    Match.discriminatorsExhaustive("type")({
+      text: ({ text }) => text.length,
+      link: ({ text }) => text.length,
+      emoji: () => 1,
+      user: ({ user_id }) => user_id.length + USER_MENTION_CHARS,
+    }),
+  );
 
 const inlinesLength = (elements: ReadonlyArray<SlackInlineElement>) =>
   Number.sumAll(Array.map(elements, inlineLength));
@@ -80,6 +89,10 @@ const clipInlines = (
       Match.when({ type: "emoji" }, (emoji) => ({
         items: [...acc.items, emoji],
         remaining: acc.remaining - 1,
+      })),
+      Match.when({ type: "user" }, (user) => ({
+        items: [...acc.items, user],
+        remaining: acc.remaining - inlineLength(user),
       })),
       Match.orElse((textual) => ({
         items: [...acc.items, { ...textual, text: clipText(textual.text, acc.remaining) }],
@@ -141,10 +154,11 @@ export const clipBlock = (block: SlackRichTextBlock, budget: number): SlackRichT
   ).items,
 });
 
-export const clipMrkdwn = (text: string, max: number) => {
-  const escaped = escapeMrkdwn(text);
+const PARTIAL_MRKDWN_TOKEN = /&[a-z]*$|<@?[A-Z0-9]*$/u;
 
-  return escaped.length <= max
-    ? escaped
-    : `${escaped.slice(0, max - 1).replace(/&[a-z]*$/, "")}${ELLIPSIS}`;
-};
+export const clipEscapedMrkdwn = (mrkdwn: string, max: number) =>
+  mrkdwn.length <= max
+    ? mrkdwn
+    : `${mrkdwn.slice(0, max - 1).replace(PARTIAL_MRKDWN_TOKEN, "")}${ELLIPSIS}`;
+
+export const clipMrkdwn = (text: string, max: number) => clipEscapedMrkdwn(escapeMrkdwn(text), max);

@@ -4,6 +4,7 @@ import { parseLinkUrl } from "@reintersect/effect/links";
 import { formatVideoTimestamp, videoMomentSearch } from "@reintersect/effect/schema/videoMoments";
 import { Array, Match, Option, pipe, Record, Schema } from "effect";
 import {
+  type MentionAttrs,
   mentionAttrsOption,
   standardEmojiName,
   VideoMomentAttrsSchema,
@@ -15,6 +16,8 @@ import { referenceTargetOf } from "./referenceTarget.ts";
 const STYLE_MARKS = ["bold", "italic", "strike", "code"] as const;
 
 const MAILTO_URL = /^mailto:[^\s@<>|]+@[^\s@<>|]+$/u;
+
+const SLACK_USER_ID = /^[UW][A-Z0-9]+$/u;
 
 export const rendered = <A>(
   items: ReadonlyArray<A>,
@@ -105,10 +108,25 @@ const emojiElement = (node: JSONContent) =>
     }),
   );
 
+const userElement = (userId: string): SlackInlineElement => ({ type: "user", user_id: userId });
+
+const slackUserOf = (attrs: MentionAttrs, context: SlackRenderContext) =>
+  pipe(
+    Option.liftPredicate(attrs, ({ itemType }) => itemType === "person"),
+    Option.flatMap(context.mentionUser),
+    Option.filter((userId) => SLACK_USER_ID.test(userId)),
+  );
+
 const mentionElement = (node: JSONContent, context: SlackRenderContext) =>
   Option.match(mentionAttrsOption(node.attrs), {
     onNone: () => collapsedInline("mention"),
-    onSome: (attrs) => rendered([textElement(context.mentionLabel(attrs))]),
+    onSome: (attrs) =>
+      rendered([
+        Option.match(slackUserOf(attrs, context), {
+          onNone: () => textElement(context.mentionLabel(attrs)),
+          onSome: userElement,
+        }),
+      ]),
   });
 
 const referenceChip = (node: JSONContent, context: SlackRenderContext) =>

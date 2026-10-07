@@ -6,6 +6,7 @@ import { FABIA_USER_ID, SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { ConnectConversionClosedError, ConnectPeerNotFoundError } from "@reintersect/effect/errors";
 import { CONNECT_CONVERSION_TRANSITION } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
+import { DiscordEmulatorTestLayer } from "@reintersect/effect/test/discordEmulator";
 import { Array, Duration, Effect, Exit, Layer, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { UnauthorizedError } from "#errors/index";
@@ -28,6 +29,7 @@ const TestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
   EncryptionTestLayer,
   makeSlackFake().layer,
+  DiscordEmulatorTestLayer,
 );
 
 const NOW = Date.parse("2026-09-28T12:00:00.000Z");
@@ -122,6 +124,15 @@ const noticeJobs = Effect.gen(function* () {
   );
 });
 
+const discordNoticeJobs = Effect.gen(function* () {
+  const jobs = yield* BackgroundJobsTest;
+
+  return Array.filter(
+    yield* jobs.getScheduledJobs,
+    ({ jobId }) => jobId === "connect-conversion-discord-notice",
+  );
+});
+
 describe("ConnectRPC ChooseConversionPath", () => {
   it.effect("switching to Reintersect ends the Slack peer and schedules its final notice", () =>
     Effect.gen(function* () {
@@ -143,12 +154,53 @@ describe("ConnectRPC ChooseConversionPath", () => {
       expect(yield* deliveryState(slackPeerId)).toBe("cancelled");
       expect(yield* deliveryState(peerId)).toBe("pending");
       expect(yield* noticeJobs).toMatchObject([
-        { payload: { slackPeerId, convertedPeerId: peerId }, idempotencyKey: slackPeerId },
+        {
+          payload: { chatPeerId: slackPeerId, convertedPeerId: peerId },
+          idempotencyKey: slackPeerId,
+        },
       ]);
       expect(yield* conversionCaptures).toMatchObject([
         {
-          properties: { target_connection_id: connectionId, choice: "reintersect", by: "admin" },
+          properties: {
+            target_connection_id: connectionId,
+            provider: "slack",
+            choice: "reintersect",
+            by: "admin",
+          },
         },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("switching to Reintersect from a Discord peer schedules the Discord notice", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { connectionId, slackPeerId, peerId, paid } = yield* seedTransition;
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: slackPeerId },
+        data: { kind: "discord" },
+      });
+
+      const choose = yield* chooseAs(paid);
+
+      expect(yield* choose({ peerId, choice: "reintersect" }, Headers.empty)).toStrictEqual({
+        choice: "reintersect",
+      });
+      expect(yield* peerState(slackPeerId)).toMatchObject({
+        status: "disconnected",
+        statusReason: "converted",
+      });
+      expect(yield* noticeJobs).toStrictEqual([]);
+      expect(yield* discordNoticeJobs).toMatchObject([
+        {
+          payload: { chatPeerId: slackPeerId, convertedPeerId: peerId },
+          idempotencyKey: slackPeerId,
+        },
+      ]);
+      expect(yield* conversionCaptures).toMatchObject([
+        { properties: { target_connection_id: connectionId, provider: "discord" } },
       ]);
     }).pipe(Effect.provide(TestLayer)),
   );
@@ -158,12 +210,12 @@ describe("ConnectRPC ChooseConversionPath", () => {
       const { connectionId, slackPeerId, peerId, paid } = yield* seedTransition;
       const choose = yield* chooseAs(paid);
 
-      expect(yield* choose({ peerId, choice: "slack" }, Headers.empty)).toStrictEqual({
-        choice: "slack",
+      expect(yield* choose({ peerId, choice: "stay" }, Headers.empty)).toStrictEqual({
+        choice: "stay",
       });
       expect(yield* peerState(peerId)).toStrictEqual({
         status: "disconnected",
-        statusReason: "stayed_in_slack",
+        statusReason: "stayed_on_chat",
         transitionEndsAt: null,
       });
       expect(yield* peerState(slackPeerId)).toMatchObject({ status: "active", statusReason: null });
@@ -171,7 +223,14 @@ describe("ConnectRPC ChooseConversionPath", () => {
       expect(yield* deliveryState(slackPeerId)).toBe("pending");
       expect(yield* noticeJobs).toStrictEqual([]);
       expect(yield* conversionCaptures).toMatchObject([
-        { properties: { target_connection_id: connectionId, choice: "slack", by: "admin" } },
+        {
+          properties: {
+            target_connection_id: connectionId,
+            provider: "slack",
+            choice: "stay",
+            by: "admin",
+          },
+        },
       ]);
     }).pipe(Effect.provide(TestLayer)),
   );
@@ -183,7 +242,7 @@ describe("ConnectRPC ChooseConversionPath", () => {
       const asMember = yield* chooseAs(yield* sandboxFabiaPaid);
       const asAdmin = yield* chooseAs(yield* sandboxBrunoPaid);
 
-      expect(yield* Effect.exit(asHost({ peerId, choice: "slack" }, Headers.empty))).toStrictEqual(
+      expect(yield* Effect.exit(asHost({ peerId, choice: "stay" }, Headers.empty))).toStrictEqual(
         Exit.fail(
           new UnauthorizedError({
             message: "Only the converted workspace can choose where the conversation continues",
@@ -200,7 +259,7 @@ describe("ConnectRPC ChooseConversionPath", () => {
         ),
       );
       expect(
-        yield* Effect.exit(asAdmin({ peerId: "missing-peer", choice: "slack" }, Headers.empty)),
+        yield* Effect.exit(asAdmin({ peerId: "missing-peer", choice: "stay" }, Headers.empty)),
       ).toStrictEqual(Exit.fail(new ConnectPeerNotFoundError()));
       expect(yield* peerState(peerId)).toMatchObject({
         status: "active",
@@ -216,7 +275,7 @@ describe("ConnectRPC ChooseConversionPath", () => {
       const first = yield* seedTransition;
       const choose = yield* chooseAs(first.paid);
 
-      yield* choose({ peerId: first.peerId, choice: "slack" }, Headers.empty);
+      yield* choose({ peerId: first.peerId, choice: "stay" }, Headers.empty);
 
       const repeated = yield* Effect.exit(
         choose({ peerId: first.peerId, choice: "reintersect" }, Headers.empty),

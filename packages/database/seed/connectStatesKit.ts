@@ -160,11 +160,23 @@ export const createConnection = (
 
 export const createSlackInstallation = async (
   tx: Prisma.TransactionClient,
-  { revokedAt, ...installation }: SeedSlackInstallation,
+  {
+    revokedAt,
+    slackTeamId,
+    slackTeamName,
+    slackTeamDomain,
+    installedBySlackUserId,
+    ...installation
+  }: SeedSlackInstallation,
 ) => {
-  await tx.slackInstallation.create({
+  await tx.connectChatInstallation.create({
     data: {
       ...installation,
+      provider: "slack",
+      externalWorkspaceId: slackTeamId,
+      externalWorkspaceName: slackTeamName,
+      externalWorkspaceDomain: slackTeamDomain,
+      installedByExternalUserId: installedBySlackUserId,
       organizationId: REINTERSECT_ORG_ID,
       appId: SLACK_CONNECT_APP_ID,
       botId: SLACK_CONNECT_BOT_USER_ID,
@@ -178,7 +190,7 @@ export const createSlackInstallation = async (
 
   if (revokedAt !== undefined) return;
 
-  await tx.slackInstallationSecret.create({
+  await tx.connectChatInstallationSecret.create({
     data: {
       installationId: installation.id,
       tokenEnvelope: FAKE_BOT_TOKEN_ENVELOPE,
@@ -217,8 +229,10 @@ export const createConnectRows = async (
   });
   await tx.connectReplica.createMany({
     data: Array.flatMap(objects, (object) =>
-      Array.map(object.replicas, (replica) => ({
+      Array.map(object.replicas, ({ slackTs: messageId, slackAnchorTs: anchorId, ...replica }) => ({
         ...replica,
+        chatMessageId: messageId,
+        chatAnchorId: anchorId,
         objectId: object.id,
         createdAt: object.createdAt,
         updatedAt: replica.updatedAt ?? object.createdAt,

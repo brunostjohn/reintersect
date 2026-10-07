@@ -3,14 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   connectCallOgPath,
   connectCircleLabel,
-  connectCircleOgAlt,
   connectCircleOgPath,
-  connectConversationOgAlt,
   connectConversationOgPath,
+  connectGateLine,
+  connectGateTitle,
   connectInviteOgAlt,
   connectInviteOgPath,
   connectInviteOgState,
-  connectReplyOgAlt,
   connectReplyParam,
   connectStateOgAlt,
 } from "./connectOg";
@@ -49,25 +48,22 @@ describe("connect sharing image paths", () => {
 describe("connect sharing image alt text", () => {
   const circle = { circleName: "Rocicorp", circleEmoji: "🤝", hostWorkspaceName: "Acme" };
 
-  it("names the circle with its emoji and who shared it", () => {
+  it("names the circle with its emoji", () => {
     expect(connectCircleLabel(circle)).toBe("🤝 Rocicorp");
     expect(connectCircleLabel({ circleName: " Rocicorp ", circleEmoji: null })).toBe("Rocicorp");
-    expect(connectCircleOgAlt(circle)).toBe("🤝 Rocicorp, shared by Acme on Reintersect");
   });
 
-  it("describes a conversation, a reply and an invite without any link secret", () => {
-    const alts = [
-      connectConversationOgAlt({ title: "Importer rollout", circle }),
-      connectReplyOgAlt({ authorName: "Aaron Boodman", title: "Importer rollout" }),
-      connectInviteOgAlt({ circleName: "Rocicorp", circleEmoji: "🤝", hostWorkspaceName: "Acme" }),
-    ];
+  it("describes an invite without any link secret", () => {
+    const alt = connectInviteOgAlt(circle);
 
-    expect(alts).toEqual([
-      "Importer rollout, a conversation in 🤝 Rocicorp",
-      "Aaron Boodman replied in Importer rollout",
-      "Invitation from Acme to connect with 🤝 Rocicorp",
-    ]);
-    expect(alts.join(" ")).not.toContain(VIEW.key);
+    expect(alt).toBe("Invitation from Acme to connect with 🤝 Rocicorp");
+    expect(alt).not.toContain(VIEW.key);
+  });
+
+  it("names only the host and the sign-in for a read-only link", () => {
+    expect(connectGateTitle("Acme")).toBe("Shared by Acme on Reintersect");
+    expect(connectGateLine("slack")).toBe("Sign in with Slack to view");
+    expect(connectGateLine("discord")).toBe("Sign in with Discord to view");
   });
 
   it("uses the state card's title for a link that no longer opens", () => {

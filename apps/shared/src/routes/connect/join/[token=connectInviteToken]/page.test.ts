@@ -86,6 +86,7 @@ describe("the join landing's universal load", () => {
       backendUrl: backendUrlFor(PAGE_URL),
       token: TOKEN,
       slackOutcome: null,
+      discordOutcome: null,
     });
   });
 
@@ -140,5 +141,20 @@ describe("the join landing's universal load", () => {
     const { result } = await loadJoin(fakeFetch(), "?slack=granted");
 
     expect(result).toMatchObject({ slackOutcome: null });
+  });
+
+  it.each(["denied", "failed"] as const)(
+    "passes the backend's ?discord=%s outcome to the page",
+    async (outcome) => {
+      const { result } = await loadJoin(fakeFetch(), `?discord=${outcome}`);
+
+      expect(result).toMatchObject({ slackOutcome: null, discordOutcome: outcome });
+    },
+  );
+
+  it("ignores a ?discord= value the backend never sends", async () => {
+    const { result } = await loadJoin(fakeFetch(), "?discord=granted");
+
+    expect(result).toMatchObject({ discordOutcome: null });
   });
 });

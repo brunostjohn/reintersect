@@ -1,9 +1,10 @@
 export interface ConnectBurstStatePayload {
-  readonly anchorTs: string;
-  readonly memberTs: ReadonlyArray<string>;
+  readonly anchorId: string;
+  readonly memberIds: ReadonlyArray<string>;
   readonly openUntil: string;
   readonly title: string;
   readonly acknowledged: boolean;
+  readonly titled?: boolean;
 }
 
 export interface ConnectCallMirrorPerson {
@@ -31,3 +32,12 @@ export interface ConnectSlackEventPayload {
   readonly event_time: number;
   readonly event: { readonly type: string; readonly [field: string]: unknown };
 }
+
+export interface ConnectDiscordEventPayload {
+  readonly type: "discord_dispatch";
+  readonly t: string;
+  readonly guild_id: string;
+  readonly d: { readonly [field: string]: unknown };
+}
+
+export type ConnectChatEventPayload = ConnectSlackEventPayload | ConnectDiscordEventPayload;

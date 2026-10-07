@@ -21,6 +21,7 @@ import {
 } from "./circleDraftGroup";
 import { DraftModel } from "./draftModel.svelte";
 import { DraftOverview } from "./draftOverview.svelte";
+import { visibilityChange, widenedCircle } from "./draftPrivacy";
 import { DraftReview } from "./draftReview.svelte";
 import { DraftSelection } from "./draftSelection";
 
@@ -226,19 +227,13 @@ export class CirclesDraft {
     );
 
   setVisibility = (key: string, visibility: CircleVisibility) =>
-    this.#edit(() =>
-      pipe(
-        this.#model.circle(key),
-        Option.filter((group) => group.origin === "user" && group.visibility !== visibility),
-        Option.match({
-          onNone: () => false,
-          onSome: (group) => {
-            this.#model.setCircle({ ...group, visibility });
-            return true;
-          },
-        }),
-      ),
-    );
+    this.#edit(() => this.#apply(visibilityChange({ model: this.#model, key, visibility })));
+
+  widen = (key: string) => this.#edit(() => this.#apply(widenedCircle(this.#model, key)));
+
+  bringThreadOver = (id: string) => this.#edit(() => this.#model.includeThread(id));
+
+  leaveThreadOut = (id: string) => this.#edit(() => this.#model.excludeThread(id));
 
   rename = (key: string, name: string) => {
     this.#updateCircle(key, (group) => ({ ...group, name: name.slice(0, CIRCLE_NAME_MAX_LENGTH) }));
@@ -282,6 +277,15 @@ export class CirclesDraft {
         this.#model.restore(state);
         Option.map(marks, this.review.restoreMarks);
         this.#undo = Option.none();
+        return true;
+      },
+    });
+
+  #apply = (change: Option.Option<CircleDraftGroup>) =>
+    Option.match(change, {
+      onNone: () => false,
+      onSome: (group) => {
+        this.#model.setCircle(group);
         return true;
       },
     });

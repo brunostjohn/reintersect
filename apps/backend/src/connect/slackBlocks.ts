@@ -5,6 +5,10 @@ export const SLACK_DISCONNECT_CONFIRM_ACTION = "connect_disconnect_confirm";
 
 export const SLACK_DISCONNECT_CANCEL_ACTION = "connect_disconnect_cancel";
 
+export const SLACK_FORGET_CONFIRM_ACTION = "connect_forget_confirm";
+
+export const SLACK_FORGET_CANCEL_ACTION = "connect_forget_cancel";
+
 const SLACK_DATE_FALLBACK = new Intl.DateTimeFormat("en-US", {
   month: "long",
   day: "numeric",

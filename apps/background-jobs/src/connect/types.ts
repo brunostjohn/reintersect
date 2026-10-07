@@ -1,4 +1,8 @@
-import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/generatedClient";
+import type {
+  ConnectDelivery,
+  ConnectPeerKind,
+  TeamConnectionPeer,
+} from "@reintersect/database/generatedClient";
 import { Context, Data, Duration, type Effect, type FiberMap, Schema, type Stream } from "effect";
 
 export const CONNECT_DRAIN_POLL_INTERVAL = Duration.seconds(5);
@@ -10,6 +14,12 @@ export const CONNECT_LANE_LEASE = Duration.minutes(5);
 export const CONNECT_LANE_BATCH = 50;
 
 export const CONNECT_LANE_CONCURRENCY = 8;
+
+export const CONNECT_LANE_SPACING: Readonly<Record<ConnectPeerKind, Duration.Duration>> = {
+  reintersect: Duration.zero,
+  slack: Duration.zero,
+  discord: Duration.millis(500),
+};
 
 export const CONNECT_LANE_SELECTION_LIMIT = 200;
 
@@ -81,7 +91,14 @@ export interface ConnectApplier {
 
 export class ConnectAppliers extends Context.Tag(
   "@reintersect/background-jobs/connect/ConnectAppliers",
-)<ConnectAppliers, { readonly reintersect: ConnectApplier; readonly slack: ConnectApplier }>() {}
+)<
+  ConnectAppliers,
+  {
+    readonly reintersect: ConnectApplier;
+    readonly slack: ConnectApplier;
+    readonly discord: ConnectApplier;
+  }
+>() {}
 
 export class ConnectWake extends Context.Tag("@reintersect/background-jobs/connect/ConnectWake")<
   ConnectWake,

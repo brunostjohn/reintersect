@@ -41,7 +41,7 @@ export const findSlackMessageReplica = Effect.fn("connect.slack.findMessageRepli
 
   const replica = yield* db.connectReplica.findUnique({
     where: { objectId_peerId: key },
-    select: { id: true, slackTs: true, slackAnchorTs: true, contentHash: true, state: true },
+    select: { id: true, chatMessageId: true, chatAnchorId: true, contentHash: true, state: true },
   });
 
   return Option.fromNullable(replica);
@@ -101,7 +101,7 @@ export interface UpsertBotMessageOptions {
 
 interface MessageReplica {
   readonly id: string;
-  readonly slackTs: string | null;
+  readonly chatMessageId: string | null;
   readonly contentHash: string | null;
 }
 
@@ -110,7 +110,7 @@ const postedMessage = Effect.fn("connect.slack.postedBotMessage")(function* (
   key: ReplicaKey,
   replica: MessageReplica,
 ) {
-  if (replica.slackTs !== null) return Option.some({ ...replica, ts: replica.slackTs });
+  if (replica.chatMessageId !== null) return Option.some({ ...replica, ts: replica.chatMessageId });
 
   const adopted = yield* adoptEcho({
     delivery: context.delivery,
@@ -124,7 +124,7 @@ const postedMessage = Effect.fn("connect.slack.postedBotMessage")(function* (
   const refreshed = yield* findSlackMessageReplica(key);
 
   return Option.flatMap(refreshed, (row) =>
-    Option.map(Option.fromNullable(row.slackTs), (ts) => ({ ...row, ts })),
+    Option.map(Option.fromNullable(row.chatMessageId), (ts) => ({ ...row, ts })),
   );
 });
 
@@ -170,8 +170,8 @@ export const upsertBotMessage = Effect.fn("connect.slack.upsertBotMessage")(func
   yield* db.connectReplica.update({
     where: { id: pending.id },
     data: {
-      slackTs: message.ts,
-      slackAnchorTs: threadTs,
+      chatMessageId: message.ts,
+      chatAnchorId: threadTs,
       contentHash: rendering.hash,
       state: "live",
     },

@@ -73,7 +73,7 @@ describe("connect invites", () => {
             key: deriveAvatarKey({ nonce, actorId: BRUNO_MEMBER_ID }),
           }),
         },
-        paths: ["slack", "reintersect"],
+        paths: ["slack", "discord", "reintersect"],
       });
       expect(info.hostWorkspaceLogoUrl).toContain("reintersect-logo.png");
       expect(info._tag === "open" ? DateTime.toEpochMillis(info.expiresAt) : null).toBe(
@@ -106,6 +106,27 @@ describe("connect invites", () => {
         _tag: "open",
         hostWorkspaceName: "Reintersect",
         invitedBy: null,
+        paths: ["slack", "discord", "reintersect"],
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("leaves Discord out when nobody from the host created the connection or invite", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { connectionId } = yield* seedConnection;
+
+      yield* db.teamConnection.update({
+        where: { id: connectionId },
+        data: { createdByMemberId: null },
+      });
+
+      const { token } = yield* createInvite({ connectionId, memberId: null });
+
+      expect(yield* readInvite(token)).toMatchObject({
+        _tag: "open",
+        paths: ["slack", "reintersect"],
       });
     }).pipe(Effect.provide(TestLayer)),
   );

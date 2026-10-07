@@ -1,4 +1,4 @@
-import { FileSystem } from "@effect/platform";
+import { FileSystem, HttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaClientService, PrismaService } from "@reintersect/database";
 import {
@@ -36,6 +36,7 @@ const stubs = (drainStarted: Deferred.Deferred<void>) =>
     Layer.succeed(Slack, {} as never),
     Layer.succeed(AgentEnvironmentEncryption, {} as never),
     Layer.succeed(S3Service, {} as never),
+    Layer.succeed(HttpClient.HttpClient, {} as never),
     FileSystem.layerNoop({}),
   );
 

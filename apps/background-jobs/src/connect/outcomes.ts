@@ -1,7 +1,7 @@
 import type { ConnectObjectKind } from "@reintersect/database/generatedClient";
 import type { LaneHaltReason, LaneRow } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
-import { CONNECT_PEER_PAUSE } from "@reintersect/effect/schema";
+import { CONNECT_PEER_PAUSE, isConnectChatProvider } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Duration, Effect, Metric, MetricBoundaries, Option, Random } from "effect";
 import { clamp } from "effect/Number";
@@ -34,7 +34,7 @@ const CARD_OBJECT_KINDS: ReadonlySet<ConnectObjectKind> = new Set([
 ]);
 
 const mayHavePosted = ({ delivery, targetPeer }: LaneRow) =>
-  targetPeer.kind === "slack" &&
+  isConnectChatProvider(targetPeer.kind) &&
   delivery.op !== "delete" &&
   delivery.objectKind !== "reaction" &&
   (delivery.op === "insert" || CARD_OBJECT_KINDS.has(delivery.objectKind));

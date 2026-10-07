@@ -7,8 +7,9 @@ import {
 } from "@reintersect/connect-svelte/queries";
 import { Option } from "effect";
 import { connectReplyParam } from "$lib/connectOg";
-import { settledViewerFailure, viewerPageHeaders } from "$lib/connectViewer/status";
-import { backendUrlFor } from "$lib/serviceOrigins";
+import { connectViewerApiUrl } from "$lib/connectViewer/links";
+import { settleViewerPage, showsViewerContent } from "$lib/connectViewer/status";
+import { backendUrlFor, publicOrigin } from "$lib/serviceOrigins";
 
 export const config = { isr: false } satisfies Config;
 
@@ -18,7 +19,8 @@ export const load: PageLoad = async ({ fetch, parent, params, url, setHeaders })
   const { connectionId, key, postId } = params;
   const replyId = Option.getOrNull(connectReplyParam(url.searchParams));
   const backendUrl = backendUrlFor(url);
-  const endpoint = { backendUrl, fetch, connectionId, key };
+  const apiUrl = connectViewerApiUrl({ origin: publicOrigin(url), connectionId, key });
+  const endpoint = { apiUrl, fetch, connectionId, key };
   const circle = viewerCircleQuery(endpoint);
   const conversation = viewerConversationQuery({ ...endpoint, postId });
   const replies = viewerRepliesQuery({ ...endpoint, postId, around: replyId });
@@ -29,9 +31,20 @@ export const load: PageLoad = async ({ fetch, parent, params, url, setHeaders })
     queryClient.prefetchInfiniteQuery({ ...replies, retry: false }),
   ]);
 
-  setHeaders(
-    viewerPageHeaders(settledViewerFailure({ queryClient, queryKeys: [conversation.queryKey] })),
-  );
+  const failure = await settleViewerPage({
+    queryClient,
+    queryKeys: [conversation.queryKey],
+    endpoint,
+    setHeaders,
+  });
 
-  return { backendUrl, connectionId, key, postId, replyId };
+  return {
+    apiUrl,
+    backendUrl,
+    connectionId,
+    key,
+    postId,
+    replyId,
+    viewerContent: showsViewerContent(failure),
+  };
 };

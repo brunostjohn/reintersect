@@ -135,7 +135,7 @@ model Organization {
   circleAgentModels         CircleAgentWorkspaceModel[]
   circleAgentProvider       ModelProvider?
   connectPeers              TeamConnectionPeer[]                   @relation("TeamConnectionPeerOrganization")
-  slackInstallations        SlackInstallation[]                    @relation("SlackInstallationOrganization")
+  connectChatInstallations  ConnectChatInstallation[]              @relation("ConnectChatInstallationOrganization")
   callMirrors               ConnectCallMirror[]                    @relation("ConnectCallMirrorOrganization")
 
   @@unique([slug])

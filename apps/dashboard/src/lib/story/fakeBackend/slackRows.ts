@@ -239,6 +239,7 @@ export const groupRow = ({ id, importId, seed, position }: GroupRowOptions): Sla
   confirmed: false,
   createSlug: null,
   createVisibility: null,
+  widenedChannelIds: [],
   teamId: seed.isGeneral ? GENERAL_TEAM_ID : null,
   promotionCompletedAt: null,
   createdAt: STORY_NOW,

@@ -42,10 +42,12 @@ const requestImage = ({
     url: new URL(`https://shared.example.com/connect/c/og.png${search}`),
   } as unknown as RequestEvent);
 
-const repliesRequests = () =>
-  backend.mock.calls.filter(([input]) =>
-    new URL(input instanceof Request ? input.url : input).pathname.endsWith("/replies"),
-  );
+const viewRequests = () =>
+  backend.mock.calls.flatMap(([input]) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+
+    return url.pathname.startsWith("/connect/view/") ? [`${url.pathname}${url.search}`] : [];
+  });
 
 beforeEach(() => {
   backend.mockClear();
@@ -62,9 +64,8 @@ describe("connect conversation OG image route", () => {
   });
 
   it.each([
-    { name: "the conversation card", options: {} },
+    { name: "the generic sign-in card", options: {} },
     { name: "a reply permalink", options: { search: `?reply=${CONNECT_FIXTURE_IDS.replyId}` } },
-    { name: "a missing conversation", options: { postId: CONNECT_FIXTURE_IDS.missingPostId } },
     { name: "a rotated key", options: { key: CONNECT_FIXTURE_IDS.rotatedKey } },
   ])("renders $name as a private 1200 by 630 PNG", async ({ options }) => {
     const response = await requestImage(options);
@@ -78,14 +79,12 @@ describe("connect conversation OG image route", () => {
     expect([header.getUint32(16), header.getUint32(20)]).toEqual([1200, 630]);
   });
 
-  it("asks for the reply only when ?reply= is a well formed id", async () => {
-    await requestImage({ search: "?reply=not%20an%20id" });
-
-    expect(repliesRequests()).toHaveLength(0);
-
+  it("reads only the gate, never the conversation or the reply", async () => {
     await requestImage({ search: `?reply=${CONNECT_FIXTURE_IDS.replyId}` });
 
-    expect(repliesRequests()).toHaveLength(1);
+    expect(viewRequests()).toEqual([
+      `/connect/view/${CONNECT_FIXTURE_IDS.connectionId}/${CONNECT_FIXTURE_IDS.key}/gate?purpose=og`,
+    ]);
   });
 
   it("answers an empty 503 when the backend is down", async () => {

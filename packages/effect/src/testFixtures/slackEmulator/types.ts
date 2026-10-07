@@ -90,6 +90,11 @@ export interface SlackEmulatorAuthorizeOptions {
   readonly person: SlackEmulatorPersonName;
 }
 
+export interface SlackEmulatorSignInOptions {
+  readonly authorizeUrl: string;
+  readonly userId: string;
+}
+
 export interface SlackEmulatorAuthorization {
   readonly code: string;
   readonly state: string;

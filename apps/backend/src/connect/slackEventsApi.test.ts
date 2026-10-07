@@ -10,9 +10,9 @@ import { ConnectSlackEventsApi } from "#api";
 import { ConnectSlackEventsApiLive } from "./slackEventsApi";
 import {
   connectSlackChannel,
-  EncryptionTestLayer,
   makeSlackFake,
   SLACK_GRANT,
+  SlackConnectTestLayer,
   SlackSigningConfigLayer,
   seedSlackInvite,
   signedSlackFormRequest,
@@ -25,7 +25,7 @@ const RESPONSE_URL = "https://hooks.slack.com/actions/T0ACME/1/abc";
 const withSlack = (slack: ReturnType<typeof makeSlackFake>) =>
   Layer.mergeAll(
     createServerTestLayer({ seed: true }),
-    EncryptionTestLayer,
+    SlackConnectTestLayer,
     slack.layer,
     RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
   );
@@ -88,7 +88,7 @@ describe("ConnectSlackEventsApiLive", () => {
       expect(answered.status).toBe(200);
       expect(body).toMatchObject({
         response_type: "ephemeral",
-        text: `${m.connect_slack_connected(names)} ${m.connect_slack_connected_explainer()}`,
+        text: `${m.connect_chat_connected(names)} ${m.connect_chat_connected_explainer()}`,
       });
       expect(forged.status).toBe(401);
     }).pipe(Effect.scoped, Effect.provide(withSlack(slack)));
@@ -122,7 +122,7 @@ describe("ConnectSlackEventsApiLive", () => {
       expect(responded).toMatchObject([
         {
           responseUrl: RESPONSE_URL,
-          message: { text: m.connect_slack_disconnect_cancelled(), replaceOriginal: true },
+          message: { text: m.connect_chat_disconnect_cancelled(), replaceOriginal: true },
         },
       ]);
     }).pipe(Effect.scoped, Effect.provide(withSlack(slack)));

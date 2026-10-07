@@ -1,6 +1,9 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
+  import { queries } from "@reintersect/zero";
+  import ChatRosterSections from "$lib/components/connect/roster/ChatRosterSections.svelte";
   import { MembersTable } from "$lib/components/teams/membersTable";
+  import { useZeroQuery } from "$lib/components/zero";
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
 
   interface Props {
@@ -8,6 +11,11 @@
   }
 
   const { slug }: Props = $props();
+
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
+  const teamId = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current.id : undefined,
+  );
 </script>
 
 <CircleSettingsPage
@@ -16,4 +24,7 @@
   description={m.settings_circle_members_description()}
 >
   <MembersTable {slug} />
+  {#if teamId}
+    <ChatRosterSections {teamId} class="mt-12" />
+  {/if}
 </CircleSettingsPage>

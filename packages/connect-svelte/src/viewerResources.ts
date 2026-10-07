@@ -1,5 +1,5 @@
-import type { ViewResources, ViewVideoResource } from "./types";
-import { Array, Record } from "effect";
+import type { ViewChatContext, ViewResources, ViewVideoResource } from "./types";
+import { Array, Option, Record } from "effect";
 
 export const EMPTY_VIEWER_RESOURCES: ViewResources = {
   files: {},
@@ -12,6 +12,7 @@ export const EMPTY_VIEWER_RESOURCES: ViewResources = {
   decisions: {},
   textReactions: {},
   slack: {},
+  chat: {},
   screenStudio: {},
   calls: {},
 };
@@ -30,9 +31,18 @@ const mergePage = (merged: ViewResources, page: ViewResources): ViewResources =>
   decisions: { ...merged.decisions, ...page.decisions },
   textReactions: { ...merged.textReactions, ...page.textReactions },
   slack: { ...merged.slack, ...page.slack },
+  chat: { ...merged.chat, ...page.chat },
   screenStudio: { ...merged.screenStudio, ...page.screenStudio },
   calls: { ...merged.calls, ...page.calls },
 });
 
 export const mergeViewerResources = (pages: ReadonlyArray<ViewResources>) =>
   Array.reduce(pages, EMPTY_VIEWER_RESOURCES, mergePage);
+
+export const viewerChatContext = (resources: ViewResources, itemId: string) =>
+  Option.orElse(Record.get(resources.chat ?? {}, itemId), () =>
+    Option.map(
+      Record.get(resources.slack, itemId),
+      ({ originChannelName }): ViewChatContext => ({ provider: "slack", originChannelName }),
+    ),
+  );

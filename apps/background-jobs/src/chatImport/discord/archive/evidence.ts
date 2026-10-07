@@ -14,6 +14,8 @@ import { POST_KINDS } from "#chatImport/discord/snapshot/channels";
 
 const DAY_MS = Duration.toMillis(Duration.days(1));
 
+const UNKNOWN_VISIBILITY_IS_PRIVATE = true;
+
 interface ArchiveWindowOptions {
   readonly newestMessageMs: number | null;
   readonly nowMs: number;
@@ -90,6 +92,7 @@ export const archiveChannelActivity = ({
   return {
     row: {
       ...channel.snapshot,
+      isPrivate: UNKNOWN_VISIBILITY_IS_PRIVATE,
       memberSourceIds: authors,
       memberCount: Array.isNonEmptyReadonlyArray(authors) ? authors.length : null,
       membersUnknown: Array.isEmptyReadonlyArray(authors),

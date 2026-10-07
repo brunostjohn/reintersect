@@ -18,10 +18,16 @@
   interface Props {
     resources?: ViewResources;
     circle?: ViewCircle;
+    headerEnd?: Snippet;
     children: Snippet;
   }
 
-  const { resources = EMPTY_VIEWER_RESOURCES, circle = ACTIVE_CIRCLE, children }: Props = $props();
+  const {
+    resources = EMPTY_VIEWER_RESOURCES,
+    circle = ACTIVE_CIRCLE,
+    headerEnd,
+    children,
+  }: Props = $props();
 
   const loaded: ViewerResourceSource = {
     get pages() {
@@ -52,8 +58,11 @@
     data-testid="connect-viewer-story-scroller"
   >
     <div class="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pb-12 pt-5 sm:px-6 sm:pt-8">
-      <header class="flex h-8 items-center">
-        <ReintersectWordmark class="h-[18px] w-auto" />
+      <header class="flex h-8 items-center gap-4">
+        <ReintersectWordmark class="h-[18px] w-auto shrink-0" />
+        {#if headerEnd}
+          <div class="min-w-0 flex-1">{@render headerEnd()}</div>
+        {/if}
       </header>
       <main class="flex flex-1 flex-col pt-6 sm:pt-8">
         {@render children()}

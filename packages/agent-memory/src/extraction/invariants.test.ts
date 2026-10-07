@@ -57,6 +57,7 @@ const codeCases: ReadonlyArray<CodeCase> = [
     severity: "repairable",
     path: [...PATH, "scope", "repositoryHandle"],
   },
+  { code: "private_source_scope", severity: "repairable", path: [...PATH, "scope"] },
   { code: "repository_kind", severity: "repairable", path: [...PATH, "kind"] },
   { code: "tool_evidence_scope", severity: "repairable", path: [...PATH, "scope"] },
   { code: "supersede_scope_mismatch", severity: "repairable", path: [...PATH, "supersedes"] },
@@ -136,6 +137,11 @@ const codeCases: ReadonlyArray<CodeCase> = [
   },
   { code: "clarification_duplicate", severity: "normalisable", path: [...CLARIFICATION_PATH] },
   { code: "clarification_run_cap", severity: "normalisable", path: [...CLARIFICATION_PATH] },
+  {
+    code: "clarification_private_source",
+    severity: "normalisable",
+    path: [...CLARIFICATION_PATH],
+  },
   {
     code: "clarification_contains_secret_shape",
     severity: "critical",

@@ -24,6 +24,7 @@ const NO_RESOURCES = {
   decisions: {},
   textReactions: {},
   slack: {},
+  chat: {},
   screenStudio: {},
   calls: {},
 };

@@ -1,4 +1,7 @@
-import type { ConnectInviteClosedReason } from "@reintersect/effect/schema/connect";
+import type {
+  ConnectChatProvider,
+  ConnectInviteClosedReason,
+} from "@reintersect/effect/schema/connect";
 import type { ConnectOgState } from "$lib/og/connectTypes";
 import { m } from "@reintersect/copy/messages";
 import {
@@ -67,28 +70,6 @@ export interface ConnectCircleAltSource extends ConnectCircleName {
 export const connectCircleLabel = ({ circleName, circleEmoji }: ConnectCircleName) =>
   Array.join(Array.filter([circleEmoji?.trim() ?? "", circleName.trim()], String.isNonEmpty), " ");
 
-export const connectCircleOgAlt = (circle: ConnectCircleAltSource) =>
-  m.connect_og_circle_alt({
-    circle: connectCircleLabel(circle),
-    workspace: circle.hostWorkspaceName,
-  });
-
-export interface ConnectConversationOgAltOptions {
-  readonly title: string;
-  readonly circle: ConnectCircleName;
-}
-
-export const connectConversationOgAlt = ({ title, circle }: ConnectConversationOgAltOptions) =>
-  m.connect_og_conversation_alt({ title, circle: connectCircleLabel(circle) });
-
-export interface ConnectReplyOgAltOptions {
-  readonly authorName: string;
-  readonly title: string;
-}
-
-export const connectReplyOgAlt = ({ authorName, title }: ConnectReplyOgAltOptions) =>
-  m.connect_og_reply_alt({ name: authorName, title });
-
 export const connectInviteOgAlt = (invite: ConnectCircleAltSource) =>
   m.connect_og_invite_alt({
     workspace: invite.hostWorkspaceName,
@@ -105,3 +86,12 @@ export const connectInviteOgState = Match.type<ConnectInviteClosedReason | "unkn
 );
 
 export const connectStateOgAlt = (state: ConnectOgState) => connectStateCard(state).title;
+
+export const connectGateLine = Match.type<ConnectChatProvider>().pipe(
+  Match.when("slack", () => m.connect_og_gate_slack()),
+  Match.when("discord", () => m.connect_og_gate_discord()),
+  Match.exhaustive,
+);
+
+export const connectGateTitle = (hostWorkspaceName: string) =>
+  m.connect_og_circle_shared({ host: hostWorkspaceName });

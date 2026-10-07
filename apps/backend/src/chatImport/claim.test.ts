@@ -9,6 +9,7 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { Array, Cause, Effect, Exit, Layer } from "effect";
 import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE, claimChatImportPerson } from "./claim";
@@ -54,6 +55,7 @@ const countedPrismaClientLayer = Layer.effect(
 const testLayer = Layer.mergeAll(
   PrismaService.Default.pipe(Layer.provide(countedPrismaClientLayer)),
   BackgroundJobsTestLayer,
+  RedisTestLayer,
 );
 
 const textDocument = (text: string) => ({
@@ -159,6 +161,74 @@ describe("claimChatImportPerson", () => {
       expect(scheduled[0]?.payload).toMatchObject({
         postIds: expect.arrayContaining([post.id, otherPost.id]),
       });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("adds the joining member to the import's circles their channels entitle them to", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const person = yield* seedImportedPerson({
+        organizationId: REINTERSECT_ORG_ID,
+        email: "fabia@acme.test",
+      });
+      const circle = (name: string, visibility: "public" | "private", createSlug: string | null) =>
+        db.team
+          .create({
+            data: {
+              name,
+              emoji: "🔒",
+              slug: `claim-${name}`,
+              orgId: REINTERSECT_ORG_ID,
+              visibility,
+            },
+          })
+          .pipe(
+            Effect.tap((team) =>
+              db.chatImportGroup.create({
+                data: {
+                  importId: person.importId,
+                  name,
+                  emoji: "🔒",
+                  position: 0,
+                  confirmed: true,
+                  teamId: team.id,
+                  createSlug,
+                  channels: {
+                    create: {
+                      importId: person.importId,
+                      sourceChannelId: `C_${name}`,
+                      name,
+                      isPrivate: name !== "open",
+                      memberSourceIds: name === "elsewhere" ? ["U_OTHER"] : ["U_FABIA"],
+                    },
+                  },
+                },
+              }),
+            ),
+          );
+      const leads = yield* circle("leads", "private", "leads");
+      const open = yield* circle("open", "public", "open");
+      const elsewhere = yield* circle("elsewhere", "private", "elsewhere");
+      const existing = yield* circle("existing", "private", null);
+
+      yield* claimChatImportPerson({
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        email: "fabia@acme.test",
+      });
+
+      const joined = yield* db.teamMember.findMany({
+        where: {
+          memberId: FABIA_MEMBER_ID,
+          teamId: { in: [leads.id, open.id, elsewhere.id, existing.id] },
+        },
+        select: { teamId: true },
+      });
+
+      expect(new Set(Array.map(joined, ({ teamId }) => teamId))).toStrictEqual(
+        new Set([leads.id, open.id]),
+      );
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -389,6 +459,7 @@ describe("claimChatImportPerson", () => {
         "TeamMessageBoardPost.updateManyAndReturn",
         "TeamMessageBoardPostComment.updateManyAndReturn",
         "ChatImportPerson.updateMany",
+        "ChatImportGroup.findMany",
         "ChatImportDirectMessage.count",
       ]);
       expect(

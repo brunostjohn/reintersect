@@ -9,7 +9,8 @@ import {
 } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Clock, Data, Effect, Equal, Layer, Option, Schema } from "effect";
-import { refreshSlackReferenceCards } from "#connect/slack/referenceRefresh";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
+import { refreshChatReferenceCards } from "#connect/chat/referenceRefresh";
 import { referenceContextHostKey } from "#exports/memorySync";
 import { createJob } from "#lib/jobs/index";
 import { REFERENCE_CONTEXT_PROMPT_VERSION } from "#referenceContext/contextualisePrompt";
@@ -111,13 +112,13 @@ const WriteReferenceContextJob = createJob({
       select: { line: true, quote: true, status: true },
     });
 
-    const outcome = yield* decideReferenceContext(input);
+    const outcome = yield* decideReferenceContext(input).pipe(withDiscordContentPrivacy([postId]));
     const attempts = prior?.recordRevision === currentRevision ? { increment: 1 } : 1;
     const commitWithSlackRefresh = <A, E, R>(write: Effect.Effect<A, E, R>, after: StoredLine) =>
       db.$transaction(
         write.pipe(
           Effect.zipRight(
-            refreshSlackReferenceCards({ commentId, postId }).pipe(
+            refreshChatReferenceCards({ commentId, postId }).pipe(
               Effect.when(
                 () =>
                   host.connected &&

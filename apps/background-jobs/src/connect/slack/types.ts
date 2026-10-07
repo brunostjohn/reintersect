@@ -1,14 +1,7 @@
-import type { ConnectBurstStatePayload } from "@reintersect/database";
 import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/generatedClient";
 import type { SlackToken } from "@reintersect/effect/services";
-import type { JSONContent } from "@tiptap/core";
-import type { TitleVoiceInput } from "#chatImport/types";
-import type { ApplyConnection, ApplyContext, MirrorResult } from "#connect/reintersect/types";
+import type { ApplyConnection, ApplyContext } from "#connect/reintersect/types";
 import { Data, Duration, type Option } from "effect";
-
-export const SLACK_BURST_WINDOW = Duration.minutes(10);
-
-export const SLACK_TITLE_SETTLE = Duration.minutes(2);
 
 export const SLACK_FOLLOW_REACTION = "eyes";
 
@@ -29,7 +22,7 @@ export const SLACK_INBOUND_SUBTYPES: ReadonlyArray<string> = [
 export interface SlackOriginInstallation {
   readonly id: string;
   readonly botUserId: string;
-  readonly slackTeamName: string;
+  readonly externalWorkspaceName: string;
 }
 
 export interface SlackOrigin {
@@ -59,11 +52,16 @@ export interface SlackDeliveryContext {
   readonly token: SlackToken;
 }
 
+export interface SlackRosterTarget {
+  readonly peerId: string;
+  readonly channelId: string;
+  readonly token: SlackToken;
+}
+
 export interface SlackThread {
   readonly rootObjectId: string;
   readonly parentObjectId: string;
   readonly anchorTs: string;
-  readonly broadcast: boolean;
 }
 
 export interface InboundMessage {
@@ -74,78 +72,6 @@ export interface InboundMessage {
   readonly blocks: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly fileIds: ReadonlyArray<string>;
   readonly createdAt: Date;
-}
-
-export interface ConvertedInbound {
-  readonly body: ReadonlyArray<JSONContent>;
-  readonly plainText: string;
-  readonly hash: string;
-}
-
-export interface StagedAttachment {
-  readonly node: JSONContent;
-  readonly fileUploadId: Option.Option<string>;
-}
-
-export type Placement = Data.TaggedEnum<{
-  Conversation: {
-    readonly objectId: string;
-    readonly anchorTs: string;
-    readonly title: string;
-    readonly opened: boolean;
-  };
-  Reply: {
-    readonly objectId: string;
-    readonly rootObjectId: string;
-    readonly anchorTs: string;
-    readonly joinedBurst: boolean;
-  };
-  Unplaced: { readonly reason: string };
-}>;
-
-export const Placement = Data.taggedEnum<Placement>();
-
-export interface PlaceMessageOptions {
-  readonly context: SlackApplyContext;
-  readonly message: InboundMessage;
-  readonly provisionalTitle: string;
-}
-
-export type BurstFollowUp = Data.TaggedEnum<{
-  Opened: {
-    readonly anchorObjectId: string;
-    readonly anchorTs: string;
-    readonly acknowledge: boolean;
-    readonly retitle: boolean;
-  };
-  Joined: { readonly anchorObjectId: string };
-}>;
-
-export const BurstFollowUp = Data.taggedEnum<BurstFollowUp>();
-
-export interface SlackApplyResult {
-  readonly mirror: MirrorResult;
-  readonly burst: Option.Option<BurstFollowUp>;
-}
-
-export interface SlackTitleAnchor {
-  readonly slackPeerId: string;
-  readonly channelName: string;
-  readonly replicaId: string;
-  readonly state: ConnectBurstStatePayload;
-  readonly sourcePostId: Option.Option<string>;
-}
-
-export interface SlackTitleSource {
-  readonly postId: string;
-  readonly teamId: string;
-  readonly orgId: string;
-  readonly input: TitleVoiceInput;
-}
-
-export interface GeneratedSlackTitle {
-  readonly text: string;
-  readonly document: JSONContent;
 }
 
 export interface SlackReaction {

@@ -37,8 +37,13 @@ export {
   type RetireOpenCallCardsOptions,
   type RetireOriginCallCardsOptions,
   retireOpenCallCards,
+  retireOpenChatCallCards,
   retireOriginCallCards,
 } from "#connect/calls/retireCards";
+export {
+  type ScheduleChatConversionNoticeOptions,
+  scheduleChatConversionNotice,
+} from "#connect/chat/conversionNotice";
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";

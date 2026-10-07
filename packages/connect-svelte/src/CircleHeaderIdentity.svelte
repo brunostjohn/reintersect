@@ -18,6 +18,7 @@
     manageHref?: string;
     onmanage?: (event: MouseEvent) => void;
     sectionLabel?: string | null;
+    rosterCount?: number;
     class?: string;
   }
 
@@ -31,6 +32,7 @@
     manageHref,
     onmanage,
     sectionLabel,
+    rosterCount,
     class: className,
   }: Props = $props();
 
@@ -116,6 +118,7 @@
           ownPeerId={connection.ownPeerId}
           peers={connection.peers}
           {status}
+          {rosterCount}
           class={CONNECTION_LINE_CENTRE_CLASS}
         />
       {:else if notConnected && manageHref !== undefined}

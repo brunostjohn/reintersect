@@ -17,6 +17,7 @@ export const SlackOperation = Schema.Literal(
   "imageDownload",
   "connectAuthorize",
   "connectOauthAccess",
+  "connectOpenIdUserInfo",
   "chatUpdate",
   "chatDelete",
   "conversationsJoin",

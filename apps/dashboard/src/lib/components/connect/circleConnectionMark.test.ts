@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { circleConnectionMark } from "./circleConnectionMark";
 import {
   STORY_DISCONNECTED_CIRCLE,
+  STORY_DISCORD_CIRCLE,
   STORY_REINTERSECT_CIRCLE,
   STORY_SLACK_CIRCLE,
 } from "./connectStoryFixtures";
@@ -17,6 +18,9 @@ describe("circleConnectionMark", () => {
     expect(
       circleConnectionMark({ connection: connectIdentity(STORY_SLACK_CIRCLE.connectPeer) }),
     ).toEqual({ state: "connected", kind: "slack" });
+    expect(
+      circleConnectionMark({ connection: connectIdentity(STORY_DISCORD_CIRCLE.connectPeer) }),
+    ).toEqual({ state: "connected", kind: "discord" });
     expect(
       circleConnectionMark({ connection: connectIdentity(STORY_REINTERSECT_CIRCLE.connectPeer) }),
     ).toEqual({ state: "connected", kind: "reintersect" });

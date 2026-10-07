@@ -75,6 +75,13 @@ export const ChooseConversionPathSuccess = Schema.Struct({
   choice: ConnectConversionChoiceSchema,
 });
 
+export const EnsureRosterActorPayload = Schema.Struct({
+  peerId: ConnectIdSchema,
+  externalUserId: ConnectIdSchema,
+});
+
+export const EnsureRosterActorSuccess = Schema.Struct({ actorId: Schema.String });
+
 const CONNECT_ACCESS_ERRORS = [
   ConnectDisabledError,
   ConnectConnectionNotFoundError,
@@ -142,5 +149,10 @@ export class ConnectRPC extends RpcGroup.make(
       ConnectConversionClosedError,
       DbError,
     ),
+  }),
+  Rpc.make("EnsureRosterActor", {
+    payload: EnsureRosterActorPayload,
+    success: EnsureRosterActorSuccess,
+    error: Schema.Union(ConnectPeerNotFoundError, DbError),
   }),
 ).middleware(PaidRpcMiddleware) {}

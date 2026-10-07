@@ -11,9 +11,10 @@ import {
 } from "@reintersect/effect/utils";
 import { Array, Clock, DateTime, Duration, Effect, Option, pipe, String } from "effect";
 import { DbError } from "#errors/index";
+import { discordConnectEnabled } from "./flag";
 import { workspaceLogoUrl } from "./workspace";
 
-const CONNECT_JOIN_PATHS = ["slack", "reintersect"] as const;
+const CONNECT_JOIN_PATHS = ["slack", "discord", "reintersect"] as const;
 
 const USABLE_INVITE_FAILURE = {
   expired: "expired",
@@ -102,13 +103,30 @@ const loadInvite = Effect.fn("connect.loadInvite")(function* (token: string) {
         createdByMember: {
           select: {
             id: true,
-            user: { select: { name: true, firstName: true, lastName: true, image: true } },
+            user: {
+              select: {
+                id: true,
+                email: true,
+                name: true,
+                firstName: true,
+                lastName: true,
+                image: true,
+              },
+            },
           },
         },
         connection: {
           include: {
             secret: { select: { linkNonce: true } },
             peers: { where: { role: "host" }, include: { team: true, organization: true } },
+            createdByMember: {
+              select: {
+                id: true,
+                userId: true,
+                organizationId: true,
+                user: { select: { id: true, email: true } },
+              },
+            },
           },
         },
       },
@@ -128,6 +146,30 @@ const loadInvite = Effect.fn("connect.loadInvite")(function* (token: string) {
 
   return { invite, hostPeer, status: inviteStatus({ invite, hostTeam: hostPeer.team, now }) };
 });
+
+interface InviteCreator {
+  readonly user: { readonly id: string; readonly email: string };
+}
+
+export interface DiscordPathEnabledOptions {
+  readonly invite: {
+    readonly createdByMember: InviteCreator | null;
+    readonly connection: { readonly createdByMember: InviteCreator | null };
+  };
+  readonly hostPeer: { readonly organizationId: string | null };
+}
+
+export const discordPathEnabled = ({ invite, hostPeer }: DiscordPathEnabledOptions) =>
+  discordConnectEnabled(
+    Option.all({
+      org: Option.map(Option.fromNullable(hostPeer.organizationId), (id) => ({ id })),
+      user: pipe(
+        Option.fromNullable(invite.createdByMember),
+        Option.orElse(() => Option.fromNullable(invite.connection.createdByMember)),
+        Option.map(({ user }) => user),
+      ),
+    }),
+  );
 
 export const loadUsableInvite = Effect.fn("connect.loadUsableInvite")(function* (token: string) {
   const { invite, hostPeer, status } = yield* loadInvite(token);
@@ -207,13 +249,15 @@ export const readInvite = Effect.fn("connect.readInvite")(function* (token: stri
     return { _tag: "closed", reason: status.reason, ...parties } satisfies ConnectInviteInfo;
   }
 
+  const discordEnabled = yield* discordPathEnabled({ invite, hostPeer });
+
   return {
     _tag: "open",
     ...parties,
     circleName: status.hostTeam.name,
     circleEmoji: status.hostTeam.emoji,
     expiresAt: DateTime.unsafeFromDate(invite.expiresAt),
-    paths: CONNECT_JOIN_PATHS,
+    paths: Array.filter(CONNECT_JOIN_PATHS, (path) => path !== "discord" || discordEnabled),
   } satisfies ConnectInviteInfo;
 });
 

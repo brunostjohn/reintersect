@@ -7,6 +7,8 @@ import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import {
   ConfirmSlackCirclesArgsSchema,
   chatImportClientMutators,
+  isPrivateThreadKind,
+  privacyCounts,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, HashMap, HashSet, Option, Predicate, pipe } from "effect";
 import { CHAT_IMPORT_JOB_ATTEMPTS, CHAT_IMPORT_JOB_BACKOFF } from "#chatImport/jobOptions";
@@ -108,7 +110,7 @@ export const chatImportServerMutators = {
 
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
 
-      const { proposalChannels, proposalGroups, skippedChannels } =
+      const { proposalChannels, proposalGroups, skippedChannels, privacy } =
         yield* chatImportClientMutators.confirmCircles.effect({
           args: { importId, createdAt, groups, folds, skippedChannelIds },
           ctx,
@@ -161,6 +163,9 @@ export const chatImportServerMutators = {
             Predicate.isNotNullable(activityProbedAt),
           ).length,
           ...reviewChanges({ proposalChannels, proposalGroups, groups, folds }),
+          ...privacyCounts(privacy),
+          private_threads: Array.filter(proposalChannels, ({ kind }) => isPrivateThreadKind(kind))
+            .length,
         }),
       );
     }),

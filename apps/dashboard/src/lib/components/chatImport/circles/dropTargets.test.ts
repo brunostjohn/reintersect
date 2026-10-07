@@ -14,13 +14,16 @@ const CIRCLE: DraftCircle = {
   existingTeamId: null,
   origin: "proposal",
   visibility: "public",
+  widened: new Set(),
   channels: [],
   folds: [],
   people: 0,
+  privateSources: [],
+  unwidened: [],
 };
 
 describe("dropTargetOf", () => {
-  it("takes drops on circles, Conversations and Stays in Slack, never on Worth a look", () => {
+  it("takes drops on circles, Conversations and Stays in Slack, never on Worth a look or threads", () => {
     expect(dropTargetOf({ kind: "circle", circle: CIRCLE })).toEqual(
       Option.some({ kind: "circle", key: "design" }),
     );
@@ -29,6 +32,7 @@ describe("dropTargetOf", () => {
     );
     expect(dropTargetOf({ kind: "staying", count: 4 })).toEqual(Option.some({ kind: "staying" }));
     expect(Option.isNone(dropTargetOf({ kind: "review", count: 3 }))).toBe(true);
+    expect(Option.isNone(dropTargetOf({ kind: "threads", count: 2 }))).toBe(true);
   });
 
   it("keys a target the same way as its left pane entry", () => {

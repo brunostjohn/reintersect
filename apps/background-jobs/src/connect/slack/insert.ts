@@ -5,10 +5,11 @@ import type { SlackDeliveryContext } from "#connect/slack/types";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Slack } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
+import { chatReplica } from "#connect/replicas";
 import { slackAuthor } from "#connect/slack/names";
 import { isInvalidBlocks, renderOutgoing } from "#connect/slack/outgoingRendering";
 import { adoptEcho, prepareMirror, withMirrorMarker } from "#connect/slack/reconcile";
-import { slackReplica, slackThread } from "#connect/slack/threads";
+import { slackThread } from "#connect/slack/threads";
 import { ApplyOutcome, CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
 
 const captureMirrored = Effect.fn("connect.slack.captureMirrored")(function* (
@@ -51,13 +52,13 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
   const slack = yield* Slack;
 
   const { delivery, sourcePeer, targetPeer, connection } = context;
-  const existing = yield* slackReplica({
+  const existing = yield* chatReplica({
     sourcePeerId: sourcePeer.id,
     targetPeerId: targetPeer.id,
     originRowId: outgoing.originRowId,
   });
 
-  if (Option.exists(existing, ({ slackTs }) => slackTs !== null)) {
+  if (Option.exists(existing, ({ chatMessageId }) => chatMessageId !== null)) {
     return ApplyOutcome.skipped({ reason: "already_applied" });
   }
 
@@ -102,7 +103,6 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
         text: rendering.text,
         blocks: withMirrorMarker(rendering.blocks, delivery.id),
         threadTs: Option.getOrUndefined(threadTs),
-        replyBroadcast: Option.getOrUndefined(Option.map(thread, ({ broadcast }) => broadcast)),
         username: author.username,
         iconUrl: author.iconUrl,
         unfurl: false,
@@ -121,8 +121,8 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
   yield* db.connectReplica.update({
     where: { id: pending.id },
     data: {
-      slackTs: posted.ts,
-      slackAnchorTs: Option.getOrElse(threadTs, () => posted.ts),
+      chatMessageId: posted.ts,
+      chatAnchorId: Option.getOrElse(threadTs, () => posted.ts),
       contentHash: posted.hash,
       state: "live",
     },

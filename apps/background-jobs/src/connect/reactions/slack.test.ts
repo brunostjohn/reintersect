@@ -170,16 +170,17 @@ const seedSlackConnection = Effect.gen(function* () {
     data: { teamId: HOST_TEAM_ID, memberId: AUSTIN_MEMBER_ID, role: "member" },
   });
 
-  yield* db.slackInstallation.create({
+  yield* db.connectChatInstallation.create({
     data: {
+      provider: "slack",
       id: INSTALLATION_ID,
       organizationId: REINTERSECT_ORG_ID,
-      slackTeamId: "T123",
-      slackTeamName: "Acme",
+      externalWorkspaceId: "T123",
+      externalWorkspaceName: "Acme",
       appId: "A123",
       botId: "B123",
       botUserId: BOT_USER_ID,
-      installedBySlackUserId: "U123",
+      installedByExternalUserId: "U123",
       status: "active",
     },
   });
@@ -189,7 +190,7 @@ const seedSlackConnection = Effect.gen(function* () {
     token: Redacted.make("xoxb-test"),
   });
 
-  yield* db.slackInstallationSecret.create({
+  yield* db.connectChatInstallationSecret.create({
     data: { installationId: INSTALLATION_ID, tokenEnvelope },
   });
   yield* db.teamConnection.create({
@@ -219,8 +220,8 @@ const seedSlackConnection = Effect.gen(function* () {
         kind: "slack",
         role: "peer",
         status: "active",
-        slackInstallationId: INSTALLATION_ID,
-        slackChannelId: CHANNEL_ID,
+        chatInstallationId: INSTALLATION_ID,
+        chatChannelId: CHANNEL_ID,
         displayName: "#launch",
       },
     ],
@@ -286,11 +287,11 @@ const acknowledgedSlackConversation = Effect.gen(function* () {
       {
         objectId: object.id,
         peerId: SLACK_PEER_ID,
-        slackTs: SLACK_ANCHOR_TS,
-        slackAnchorTs: SLACK_ANCHOR_TS,
+        chatMessageId: SLACK_ANCHOR_TS,
+        chatAnchorId: SLACK_ANCHOR_TS,
         burstState: {
-          anchorTs: SLACK_ANCHOR_TS,
-          memberTs: [SLACK_ANCHOR_TS],
+          anchorId: SLACK_ANCHOR_TS,
+          memberIds: [SLACK_ANCHOR_TS],
           openUntil: new Date(NOW - 10 * 60_000).toISOString(),
           title: "Shipping on Thursday.",
           acknowledged: true,

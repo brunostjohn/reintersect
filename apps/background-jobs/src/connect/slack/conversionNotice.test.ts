@@ -27,7 +27,7 @@ const CONVERTED_PEER_ID = "conversion-notice-converted";
 const INSTALLATION_ID = "conversion-notice-installation";
 const CHANNEL_ID = "C123";
 const NOTICE_TS = "1790000000.000900";
-const TARGET = { slackPeerId: SLACK_PEER_ID, convertedPeerId: CONVERTED_PEER_ID };
+const TARGET = { chatPeerId: SLACK_PEER_ID, convertedPeerId: CONVERTED_PEER_ID };
 
 interface SlackCall {
   readonly method: string;
@@ -102,16 +102,17 @@ const setup = Effect.gen(function* () {
       orgId: REINTERSECT_ORG_ID,
     },
   });
-  yield* db.slackInstallation.create({
+  yield* db.connectChatInstallation.create({
     data: {
+      provider: "slack",
       id: INSTALLATION_ID,
       organizationId: REINTERSECT_ORG_ID,
-      slackTeamId: "T123",
-      slackTeamName: "Acme",
+      externalWorkspaceId: "T123",
+      externalWorkspaceName: "Acme",
       appId: "A123",
       botId: "B123",
       botUserId: "U_BOT",
-      installedBySlackUserId: "U123",
+      installedByExternalUserId: "U123",
       status: "active",
     },
   });
@@ -121,7 +122,7 @@ const setup = Effect.gen(function* () {
     token: Redacted.make("xoxb-test"),
   });
 
-  yield* db.slackInstallationSecret.create({
+  yield* db.connectChatInstallationSecret.create({
     data: { installationId: INSTALLATION_ID, tokenEnvelope },
   });
   yield* db.teamConnection.create({
@@ -151,8 +152,8 @@ const setup = Effect.gen(function* () {
         role: "peer",
         status: "disconnected",
         statusReason: "converted",
-        slackInstallationId: INSTALLATION_ID,
-        slackChannelId: CHANNEL_ID,
+        chatInstallationId: INSTALLATION_ID,
+        chatChannelId: CHANNEL_ID,
         displayName: "Acme",
       },
     ],
@@ -176,7 +177,7 @@ const slackCalls = Effect.flatMap(SlackCalls, Ref.get);
 const installationState = Effect.gen(function* () {
   const db = yield* PrismaService;
 
-  return yield* db.slackInstallation.findUniqueOrThrow({
+  return yield* db.connectChatInstallation.findUniqueOrThrow({
     where: { id: INSTALLATION_ID },
     select: { status: true, secret: { select: { installationId: true } } },
   });
@@ -214,7 +215,7 @@ describe("postConversionNotice", () => {
       yield* setup;
       yield* db.teamConnectionPeer.update({
         where: { id: SLACK_PEER_ID },
-        data: { slackNoticeTs: "1780000000.000100" },
+        data: { chatNoticeMessageId: "1780000000.000100" },
       });
       yield* postConversionNotice(TARGET);
 
@@ -227,9 +228,9 @@ describe("postConversionNotice", () => {
       expect(
         yield* db.teamConnectionPeer.findUniqueOrThrow({
           where: { id: SLACK_PEER_ID },
-          select: { slackNoticeTs: true },
+          select: { chatNoticeMessageId: true },
         }),
-      ).toStrictEqual({ slackNoticeTs: NOTICE_TS });
+      ).toStrictEqual({ chatNoticeMessageId: NOTICE_TS });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -245,8 +246,8 @@ describe("postConversionNotice", () => {
           kind: "slack",
           role: "peer",
           status: "active",
-          slackInstallationId: INSTALLATION_ID,
-          slackChannelId: "C999",
+          chatInstallationId: INSTALLATION_ID,
+          chatChannelId: "C999",
           displayName: "Acme",
         },
       });

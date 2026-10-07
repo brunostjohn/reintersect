@@ -1,7 +1,8 @@
 import type { ViewResources, ViewVideoResource } from "./types";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { ENDED_CALL, LIVE_CALL } from "./viewerCallFixtures";
-import { EMPTY_VIEWER_RESOURCES, mergeViewerResources } from "./viewerResources";
+import { EMPTY_VIEWER_RESOURCES, mergeViewerResources, viewerChatContext } from "./viewerResources";
 import { AARON } from "./viewerStoryFixtures";
 
 const video = (expiresAt: number | null): ViewVideoResource => ({
@@ -31,6 +32,7 @@ describe("mergeViewerResources", () => {
       page({
         mentions: { "person:m1": { kind: "person", name: "Mara", avatarUrl: null } },
         slack: { post_1: { originChannelName: "partners" } },
+        chat: { post_1: { provider: "slack", originChannelName: "partners" } },
       }),
       page({
         mentions: {
@@ -43,6 +45,7 @@ describe("mergeViewerResources", () => {
             createdAt: "2026-09-01T12:00:00.000Z",
           },
         },
+        chat: { reply_2: { provider: "discord", originChannelName: "help" } },
         textReactions: {
           reply_1: [
             {
@@ -57,6 +60,10 @@ describe("mergeViewerResources", () => {
 
     expect(Object.keys(merged.mentions)).toEqual(["person:m1", "post:p2"]);
     expect(merged.slack.post_1?.originChannelName).toBe("partners");
+    expect(merged.chat).toEqual({
+      post_1: { provider: "slack", originChannelName: "partners" },
+      reply_2: { provider: "discord", originChannelName: "help" },
+    });
     expect(merged.textReactions.reply_1).toHaveLength(1);
   });
 
@@ -147,5 +154,48 @@ describe("mergeViewerResources", () => {
       post_1: { [ref]: postWhy },
       reply_1: { [ref]: replyWhy },
     });
+  });
+});
+
+describe("viewerChatContext", () => {
+  const { chat: _chat, ...withoutChat } = EMPTY_VIEWER_RESOURCES;
+
+  it("reads the chat origin a current backend sends", () => {
+    const resources = page({
+      chat: { reply_1: { provider: "discord", originChannelName: "help" } },
+    });
+
+    expect(viewerChatContext(resources, "reply_1")).toEqual(
+      Option.some({ provider: "discord", originChannelName: "help" }),
+    );
+  });
+
+  it("falls back to the Slack origin from a backend deployed before chat", () => {
+    const slackOnly: ViewResources = {
+      ...withoutChat,
+      slack: { post_1: { originChannelName: "partners" } },
+    };
+
+    expect(viewerChatContext(slackOnly, "post_1")).toEqual(
+      Option.some({ provider: "slack", originChannelName: "partners" }),
+    );
+    expect(viewerChatContext(mergeViewerResources([slackOnly]), "post_1")).toEqual(
+      Option.some({ provider: "slack", originChannelName: "partners" }),
+    );
+  });
+
+  it("prefers the chat origin when a response carries both", () => {
+    const resources = page({
+      slack: { post_1: { originChannelName: "partners" } },
+      chat: { post_1: { provider: "slack", originChannelName: "partners-renamed" } },
+    });
+
+    expect(viewerChatContext(resources, "post_1")).toEqual(
+      Option.some({ provider: "slack", originChannelName: "partners-renamed" }),
+    );
+  });
+
+  it("names no origin for an item that came from Reintersect", () => {
+    expect(viewerChatContext(page({}), "post_1")).toEqual(Option.none());
   });
 });

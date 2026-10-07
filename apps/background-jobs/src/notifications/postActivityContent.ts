@@ -5,6 +5,7 @@ import { getReplyPermalink } from "@reintersect/effect/schema";
 import { actorIdentity, appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { inline, notificationText, text } from "#lib/notifications/notificationText";
 import { generateHeading, summarizeReplies } from "#notifications/postActivitySummary";
 import { filterPostActivityDigestEvents } from "#notifications/postDigestEvents";
@@ -163,6 +164,7 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
       titleMarkdown,
       contentMarkdown,
     }).pipe(
+      withDiscordContentPrivacy([post.id]),
       Effect.catchAll(() =>
         Effect.logWarning("Failed to summarize post activity notification", { postId }).pipe(
           Effect.as(deterministicBody),

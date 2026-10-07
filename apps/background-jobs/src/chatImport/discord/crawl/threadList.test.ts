@@ -60,11 +60,10 @@ describe("threadsAfter", () => {
 describe("channel phases", () => {
   it("crawls messages and threads by channel kind", () => {
     expect(
-      Array.map(["text", "announcement", "forum", "media", "voice", "stage"] as const, (kind) => [
-        kind,
-        hasMessagesPhase(kind),
-        hasThreadPhase(kind),
-      ]),
+      Array.map(
+        ["text", "announcement", "forum", "media", "voice", "stage", "privateThread"] as const,
+        (kind) => [kind, hasMessagesPhase(kind), hasThreadPhase(kind)],
+      ),
     ).toEqual([
       ["text", true, true],
       ["announcement", true, true],
@@ -72,6 +71,7 @@ describe("channel phases", () => {
       ["media", false, true],
       ["voice", true, false],
       ["stage", true, false],
+      ["privateThread", false, true],
     ]);
   });
 });

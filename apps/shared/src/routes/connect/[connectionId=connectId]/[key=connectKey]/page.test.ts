@@ -2,7 +2,11 @@ import type { ViewConversationPage } from "@reintersect/connect-svelte/types";
 import type { InfiniteData } from "@tanstack/svelte-query";
 import type { Mock } from "vitest";
 import type { PageLoad } from "./$types";
-import { viewerCircleQuery, viewerConversationsQuery } from "@reintersect/connect-svelte/queries";
+import {
+  viewerCircleQuery,
+  viewerConversationsQuery,
+  viewerGateQuery,
+} from "@reintersect/connect-svelte/queries";
 import { QueryClient } from "@tanstack/svelte-query";
 import { describe, expect, it, vi } from "vitest";
 import { SHARED_STATUS_HEADER } from "$lib/constants";
@@ -10,6 +14,7 @@ import {
   CONNECT_FIXTURE_IDS,
   circleWire,
   conversationPageWire,
+  gateWire,
 } from "$lib/server/connectOgWireFixture";
 import { backendUrlFor } from "$lib/serviceOrigins";
 import { config, load } from "./+page";
@@ -24,7 +29,9 @@ const PAGE_URL = new URL(`https://shared.reintersect.test/connect/${connectionId
 
 const BACKEND_URL = backendUrlFor(PAGE_URL);
 
-const VIEW_PATH = new URL(`${BACKEND_URL}/connect/view/${connectionId}/${key}`).pathname;
+const API_URL = `${PAGE_URL.origin}/connect/${connectionId}/${key}/api`;
+
+const VIEW_PATH = new URL(API_URL).pathname;
 
 const NO_STORE = { "cache-control": "private, no-store" };
 
@@ -65,7 +72,12 @@ const requested = (fetch: FakeFetch) =>
     return `${url.pathname}${url.search}`;
   });
 
-const ENDPOINT = { backendUrl: BACKEND_URL, fetch: globalThis.fetch, connectionId, key };
+const ENDPOINT = { apiUrl: API_URL, fetch: globalThis.fetch, connectionId, key };
+
+const signedOut = (url: URL) =>
+  url.pathname === `${VIEW_PATH}/gate`
+    ? json(gateWire())
+    : json({ _tag: "ConnectViewSignInRequiredError" }, 401);
 
 describe("the Connect circle index's universal load", () => {
   it("never lets Vercel cache the page, since the key is a bearer secret", () => {
@@ -89,15 +101,37 @@ describe("the Connect circle index's universal load", () => {
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
   });
 
-  it("hands the page the backend it fetched from and the link, never a fetched body", async () => {
+  it("reads through the same-origin viewer API and hands the page the link, never a body", async () => {
     const { result } = await loadIndex(answering(healthy));
 
-    expect(result).toEqual({ backendUrl: BACKEND_URL, connectionId, key });
+    expect(result).toEqual({
+      apiUrl: API_URL,
+      backendUrl: BACKEND_URL,
+      connectionId,
+      key,
+      viewerContent: true,
+    });
+  });
+
+  it("loads the sign-in gate, and answers 200 so link previews still render", async () => {
+    const fetch = answering(signedOut);
+    const { queryClient, result, setHeaders } = await loadIndex(fetch);
+
+    expect(requested(fetch).sort()).toEqual([
+      `${VIEW_PATH}/circle`,
+      `${VIEW_PATH}/conversations?limit=25`,
+      `${VIEW_PATH}/gate?purpose=page`,
+    ]);
+    expect(queryClient.getQueryData(viewerGateQuery(ENDPOINT).queryKey)).toEqual(gateWire());
+    expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
+    expect(result).toMatchObject({ viewerContent: false });
   });
 
   it("answers a real 404 for a rotated key", async () => {
     const fetch = answering(() => json({ _tag: "ConnectLinkInvalidError" }, 404));
-    const { setHeaders } = await loadIndex(fetch, rotatedKey);
+    const { result, setHeaders } = await loadIndex(fetch, rotatedKey);
+
+    expect(result).toMatchObject({ viewerContent: false });
 
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith({
       ...NO_STORE,

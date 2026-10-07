@@ -37,6 +37,7 @@
     sealMentionPinnedItems,
     useReintersectMentioned,
   } from "$lib/mentions/reintersectMention.svelte";
+  import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
   import { useSendKeyPreferences } from "$lib/preferences";
   import FloatingReplyComposer from "./FloatingReplyComposer.svelte";
   import { POST_FLOATING_SURFACE_CLASS } from "./postFloatingSurface";
@@ -97,6 +98,7 @@
     targetReply: () => target.row?.reply,
     controller: () => tiptap,
   });
+  provideRosterMentions(() => post.teamId);
   const tiptap = createTiptap({
     type: "comments",
     placeholder: () => threadPlaceholder.placeholder,

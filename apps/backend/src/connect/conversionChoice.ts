@@ -1,13 +1,16 @@
 import type { ConnectConversionChoice } from "@reintersect/effect/schema";
 import type { Paid } from "#middleware/paid/definition";
-import { BackgroundJobs } from "@reintersect/background-jobs";
-import { retireOriginCallCards } from "@reintersect/background-jobs/services";
+import {
+  retireOriginCallCards,
+  scheduleChatConversionNotice,
+} from "@reintersect/background-jobs/services";
 import { activeSessionMemberWhere, PrismaService } from "@reintersect/database";
 import { ConnectConversionClosedError, ConnectPeerNotFoundError } from "@reintersect/effect/errors";
 import {
   CONNECT_CONVERSION_STATUS_REASONS,
   CONNECT_LIVE_PEER_STATUSES,
   type ConnectPeerStatus,
+  isConnectChatProvider,
 } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -19,13 +22,8 @@ const WORKSPACE_ADMIN_ROLES = ["owner", "admin"];
 
 const CHOICE_STATUS_REASONS = {
   reintersect: CONNECT_CONVERSION_STATUS_REASONS.converted,
-  slack: CONNECT_CONVERSION_STATUS_REASONS.stayedInSlack,
+  stay: CONNECT_CONVERSION_STATUS_REASONS.stayedOnChat,
 } as const satisfies Record<ConnectConversionChoice, string>;
-
-const NOTICE_RETRY = {
-  attempts: 5,
-  backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
-} as const;
 
 const dbFailure = (message: string) => () => new DbError({ message });
 
@@ -45,7 +43,7 @@ const loadConvertedPeer = Effect.fn("connect.conversion.loadPeer")(function* (pe
         teamId: true,
         organizationId: true,
         transitionEndsAt: true,
-        convertedFromPeer: { select: { id: true, status: true } },
+        convertedFromPeer: { select: { id: true, kind: true, status: true } },
       },
     })
     .pipe(Effect.mapError(dbFailure("Failed to load the connection peer")));
@@ -95,20 +93,20 @@ const assertWorkspaceAdmin = Effect.fn("connect.conversion.assertWorkspaceAdmin"
 
 interface ResolveChoiceOptions {
   readonly peerId: string;
-  readonly slackPeerId: string;
+  readonly chatPeerId: string;
   readonly choice: ConnectConversionChoice;
   readonly now: Date;
 }
 
 const resolveChoice = Effect.fn("connect.conversion.resolveChoice")(function* ({
   peerId,
-  slackPeerId,
+  chatPeerId,
   choice,
   now,
 }: ResolveChoiceOptions) {
   const db = yield* PrismaService;
 
-  const endedPeerId = choice === "reintersect" ? slackPeerId : peerId;
+  const endedPeerId = choice === "reintersect" ? chatPeerId : peerId;
 
   return yield* db
     .$transaction(
@@ -155,14 +153,13 @@ export const chooseConversionPath = Effect.fn("connect.conversion.choosePath")(f
   choice,
 }: ChooseConversionPathOptions) {
   const analytics = yield* AnalyticsService;
-  const schedule = yield* BackgroundJobs;
 
   const peer = yield* loadConvertedPeer(peerId);
 
   yield* assertWorkspaceAdmin({ paid, organizationId: peer.organizationId });
 
   const now = new Date(yield* Clock.currentTimeMillis);
-  const slackPeer = yield* pipe(
+  const chatPeer = yield* pipe(
     Option.fromNullable(peer.convertedFromPeer),
     Option.filter(
       (source) =>
@@ -171,10 +168,16 @@ export const chooseConversionPath = Effect.fn("connect.conversion.choosePath")(f
         isLive(source.status) &&
         Option.exists(Option.fromNullable(peer.transitionEndsAt), (endsAt) => endsAt > now),
     ),
+    Option.flatMap(({ id, kind }) =>
+      Option.map(Option.liftPredicate(kind, isConnectChatProvider), (provider) => ({
+        id,
+        provider,
+      })),
+    ),
     Effect.catchTag("NoSuchElementException", () => new ConnectConversionClosedError()),
   );
 
-  const resolved = yield* resolveChoice({ peerId, slackPeerId: slackPeer.id, choice, now });
+  const resolved = yield* resolveChoice({ peerId, chatPeerId: chatPeer.id, choice, now });
 
   if (Option.isNone(resolved)) return yield* new ConnectConversionClosedError();
 
@@ -183,22 +186,23 @@ export const chooseConversionPath = Effect.fn("connect.conversion.choosePath")(f
     .sessionFromAuth(paid, { circleId: peer.teamId ?? undefined })
     .capture("connect_conversion_path_chosen", {
       target_connection_id: peer.connectionId,
+      provider: chatPeer.provider,
       choice,
       by: "admin",
     });
-  yield* schedule("connect-conversion-slack-notice", {
-    payload: { slackPeerId: slackPeer.id, convertedPeerId: peerId },
-    idempotencyKey: slackPeer.id,
-    ...NOTICE_RETRY,
+  yield* scheduleChatConversionNotice({
+    provider: chatPeer.provider,
+    chatPeerId: chatPeer.id,
+    convertedPeerId: peerId,
   }).pipe(
     logAndIgnoreFailure({
-      label: "Could not schedule the Slack conversion notice",
-      context: { peerId: slackPeer.id },
+      label: "Could not schedule the conversion notice",
+      context: { peerId: chatPeer.id, provider: chatPeer.provider },
     }),
     Effect.when(() => choice === "reintersect" && resolved.value),
   );
   yield* retireOriginCallCards({ connectionId: peer.connectionId, originPeerId: peerId }).pipe(
-    Effect.when(() => choice === "slack" && resolved.value),
+    Effect.when(() => choice === "stay" && resolved.value),
   );
 
   return { choice };

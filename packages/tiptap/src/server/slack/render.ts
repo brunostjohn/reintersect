@@ -12,7 +12,7 @@ import { flattenInline } from "./blocks.ts";
 import { slackGlyphResolver } from "./glyphs.ts";
 import { textElement, withBold } from "./inline.ts";
 import { richSection, richTextBlock } from "./kit.ts";
-import { clipMrkdwn, SLACK_FALLBACK_TEXT_CHARS } from "./limits.ts";
+import { clipEscapedMrkdwn, SLACK_FALLBACK_TEXT_CHARS } from "./limits.ts";
 import { mrkdwnLink } from "./mrkdwn.ts";
 import { nodePiece, SlackPiece } from "./pieces.ts";
 import { EMPTY_PLAN, flushPlan, placePiece } from "./plan.ts";
@@ -31,6 +31,8 @@ export const EMPTY_SLACK_RESOURCES: SlackRenderResources = {
 
 const defaultMentionLabel = ({ itemType, text }: MentionAttrs) =>
   Array.contains(AT_MENTION_TYPES, itemType) ? `@${text ?? ""}` : (text ?? "");
+
+const noSlackUser = () => Option.none<string>();
 
 const titlePiece = (title: JSONContent | undefined, context: SlackRenderContext) =>
   pipe(
@@ -65,6 +67,7 @@ export const tiptapToSlack = ({
   title,
   viewUrl,
   mentionLabel = defaultMentionLabel,
+  mentionUser = noSlackUser,
   resources = EMPTY_SLACK_RESOURCES,
   glyphBaseUrl,
   safeBlocks = false,
@@ -72,6 +75,7 @@ export const tiptapToSlack = ({
   const context: SlackRenderContext = {
     viewUrl,
     mentionLabel,
+    mentionUser,
     resources,
     glyph: slackGlyphResolver({ baseUrl: glyphBaseUrl, images: !safeBlocks }),
     safeBlocks,
@@ -90,7 +94,7 @@ export const tiptapToSlack = ({
     : EMPTY_TEXT;
 
   return {
-    text: clipMrkdwn(fallback, SLACK_FALLBACK_TEXT_CHARS),
+    text: clipEscapedMrkdwn(fallback, SLACK_FALLBACK_TEXT_CHARS),
     blocks: [
       ...blocks,
       footerBlock(

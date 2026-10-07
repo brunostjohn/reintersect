@@ -45,19 +45,19 @@ const assertBaseSeed = async (db: PrismaClient) => {
 const resetConnectStates = async (tx: Prisma.TransactionClient) => {
   await tx.connectDelivery.deleteMany({ where: { connectionId: OWNED } });
   await tx.connectObject.deleteMany({ where: { connectionId: OWNED } });
-  await tx.slackImport.deleteMany({ where: { id: OWNED } });
+  await tx.chatImport.deleteMany({ where: { id: OWNED } });
   await tx.team.deleteMany({ where: { id: OWNED } });
   await tx.actor.deleteMany({
     where: { OR: [{ id: OWNED }, { sourcePeer: { is: { connectionId: OWNED } } }] },
   });
   await tx.teamConnectionPeer.deleteMany({ where: { connectionId: OWNED } });
   await tx.teamConnection.deleteMany({ where: { id: OWNED } });
-  await tx.slackInstallation.deleteMany({ where: { id: OWNED } });
+  await tx.connectChatInstallation.deleteMany({ where: { id: OWNED } });
 };
 
-const slackConnectionIds = async (tx: Prisma.TransactionClient) => {
+const chatConnectionIds = async (tx: Prisma.TransactionClient) => {
   const peers = await tx.teamConnectionPeer.findMany({
-    where: { connectionId: OWNED, kind: "slack" },
+    where: { connectionId: OWNED, kind: { in: ["slack", "discord"] } },
     select: { connectionId: true },
   });
 
@@ -90,12 +90,12 @@ export const seedConnectStates = async (db: PrismaClient) => {
         await seedPiedPiper(context),
         await seedVandelayImports(context),
       ];
-      const withSlack = await slackConnectionIds(tx);
+      const withChat = await chatConnectionIds(tx);
 
       return Array.map(summaries, (summary) => ({
         ...summary,
         hasViewer: Option.exists(Option.fromNullable(summary.connection), ({ connectionId }) =>
-          Array.contains(withSlack, connectionId),
+          Array.contains(withChat, connectionId),
         ),
       }));
     },

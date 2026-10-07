@@ -1,51 +1,88 @@
 <script lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
   import type { JoinPath } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import Button from "@reintersect/ui/components/Button";
-  import SlackGlyph from "#SlackGlyph.svelte";
+  import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
+  import ChatPeerGlyph from "#ChatPeerGlyph.svelte";
+  import { joinChatProviders } from "./joinCopy";
 
   interface Props {
     paths: ReadonlyArray<JoinPath>;
     reintersectHref: string;
-    slackPending?: boolean;
-    onaddtoslack: () => void;
+    pending?: ConnectChatProvider | null;
+    onadd: (provider: ConnectChatProvider) => void;
   }
 
-  const { paths, reintersectHref, slackPending = false, onaddtoslack }: Props = $props();
+  interface ChatAction {
+    readonly add: () => string;
+    readonly opening: () => string;
+    readonly hint: () => string;
+  }
 
-  const offersSlack = $derived(paths.includes("slack"));
+  const { paths, reintersectHref, pending = null, onadd }: Props = $props();
+
+  const SIGNAL_CLASS =
+    "bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/60 disabled:text-white/80";
+
+  const CHAT_ACTIONS: Record<ConnectChatProvider, ChatAction> = {
+    slack: {
+      add: m.connect_join_add_to_slack,
+      opening: m.connect_join_opening_slack,
+      hint: m.connect_join_admin_approval,
+    },
+    discord: {
+      add: m.connect_discord_join_add,
+      opening: m.connect_discord_join_opening,
+      hint: m.connect_discord_join_two_factor,
+    },
+  };
+
+  const chatProviders = $derived(joinChatProviders(paths));
   const offersReintersect = $derived(paths.includes("reintersect"));
+  const chatVariant = $derived(offersReintersect ? "outline" : "default");
+  const chatClass = $derived(
+    offersReintersect || chatProviders.length > 1 ? undefined : SIGNAL_CLASS,
+  );
 </script>
 
 <div class="flex flex-col gap-4">
-  <div class="flex flex-col gap-3 sm:flex-row">
-    {#if offersSlack}
+  <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+    {#if offersReintersect}
       <Button
-        class="bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/60 disabled:text-white/80"
-        disabled={slackPending}
-        onclick={onaddtoslack}
-        data-testid="connect-join-add-to-slack"
+        class={SIGNAL_CLASS}
+        href={reintersectHref}
+        data-testid="connect-join-use-reintersect"
       >
-        {#if slackPending}
+        <ReintersectMark />
+        {m.connect_join_add_to_reintersect()}
+      </Button>
+    {/if}
+    {#each chatProviders as provider (provider)}
+      <Button
+        variant={chatVariant}
+        class={chatClass}
+        disabled={pending !== null}
+        onclick={() => onadd(provider)}
+        data-testid={`connect-join-add-to-${provider}`}
+      >
+        {#if pending === provider}
           <LoaderCircle class="animate-spin" aria-hidden="true" />
-          {m.connect_join_opening_slack()}
+          {CHAT_ACTIONS[provider].opening()}
         {:else}
-          <SlackGlyph />
-          {m.connect_join_add_to_slack()}
+          <ChatPeerGlyph {provider} />
+          {CHAT_ACTIONS[provider].add()}
         {/if}
       </Button>
-    {/if}
-    {#if offersReintersect}
-      <Button variant="outline" href={reintersectHref} data-testid="connect-join-use-reintersect">
-        {m.connect_join_use_reintersect()}
-      </Button>
-    {/if}
+    {/each}
   </div>
-  {#if offersSlack}
+  {#if chatProviders.length > 0}
     <div class="flex flex-col gap-1">
       <p class="text-[13px] font-medium">{m.connect_join_footer()}</p>
-      <p class="text-xs text-muted-foreground">{m.connect_join_admin_approval()}</p>
+      {#each chatProviders as provider (provider)}
+        <p class="text-xs text-muted-foreground">{CHAT_ACTIONS[provider].hint()}</p>
+      {/each}
     </div>
   {/if}
 </div>

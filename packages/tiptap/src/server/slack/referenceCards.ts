@@ -280,6 +280,6 @@ export const referenceCard = (context: SlackRenderContext, target: ReferenceTarg
       whyLine(context, why),
     ),
     collapsed: lineForm(line),
-    fallback: cardFallback(target, line),
+    fallback: escapeMrkdwn(cardFallback(target, line)),
   };
 };

@@ -134,8 +134,8 @@ const rocicorpObjects = ({ at, ts }: ReturnType<typeof rocicorpClock>) => [
     ts: ts.rc,
     createdAt: at.rc,
     burstState: {
-      anchorTs: ts.rc,
-      memberTs: [ts.rc, ts.rcSecond, ts.rcThird],
+      anchorId: ts.rc,
+      memberIds: [ts.rc, ts.rcSecond, ts.rcThird],
       openUntil: later(at.rc, { minutes: 10 }).toISOString(),
       title: "Heads up: zero-cache 0.24 is cutting a release candidate tomorrow",
       acknowledged: true,

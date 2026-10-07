@@ -1,7 +1,12 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CirclesPanelStoryHarness from "./CirclesPanelStoryHarness.svelte";
-import { STORY_OVER_LIMIT_CHANNELS, STORY_OVER_LIMIT_GROUPS } from "./circlesStoryFixtures";
+import {
+  STORY_CHANNELS,
+  STORY_GROUPS,
+  STORY_OVER_LIMIT_CHANNELS,
+  STORY_OVER_LIMIT_GROUPS,
+} from "./circlesStoryFixtures";
 import { stubRowViewport } from "./workbenchTestHarness";
 
 vi.mock("$app/state", () => ({
@@ -67,6 +72,29 @@ describe("CirclesPanel", () => {
       "disabled",
       false,
     );
+  });
+
+  it("asks before opening a private channel in General to everyone", async () => {
+    const generalId = STORY_GROUPS[0]?.id ?? null;
+
+    render(CirclesPanelStoryHarness, {
+      state: "populated",
+      channels: STORY_CHANNELS.map((channel) =>
+        channel.name === "legal" ? { ...channel, groupId: generalId } : channel,
+      ),
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: /^Create \d circles$/ }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+
+    expect(
+      dialog.getByRole("heading", { name: "Open these channels to everyone?" }),
+    ).not.toBeNull();
+    expect(dialog.getByText("#legal")).not.toBeNull();
+
+    await fireEvent.click(dialog.getByRole("button", { name: "Go back" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("takes the undo toast down when Create is pressed", async () => {

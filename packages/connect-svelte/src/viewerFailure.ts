@@ -1,11 +1,19 @@
 import type { ViewerQueryFailure } from "./types";
 import { Match, Schema } from "effect";
 
+const HTTP_UNAUTHORIZED = 401;
+
+const HTTP_FORBIDDEN = 403;
+
 const HTTP_NOT_FOUND = 404;
 
 export class ViewerRequestError extends Schema.TaggedError<ViewerRequestError>()(
   "ViewerRequestError",
-  { status: Schema.Number, reason: Schema.NullOr(Schema.String) },
+  {
+    status: Schema.Number,
+    reason: Schema.NullOr(Schema.String),
+    displayName: Schema.optional(Schema.String),
+  },
 ) {}
 
 export class ViewerTimeoutError extends Schema.TaggedError<ViewerTimeoutError>()(
@@ -13,12 +21,20 @@ export class ViewerTimeoutError extends Schema.TaggedError<ViewerTimeoutError>()
   { timeoutMs: Schema.Number },
 ) {}
 
-const notFoundReason = (error: unknown) =>
-  error instanceof ViewerRequestError && error.status === HTTP_NOT_FOUND ? error.reason : null;
+const requestFailure = Match.type<ViewerRequestError>().pipe(
+  Match.withReturnType<ViewerQueryFailure>(),
+  Match.when({ status: HTTP_NOT_FOUND, reason: "ConnectLinkInvalidError" }, () => "invalid"),
+  Match.when({ status: HTTP_NOT_FOUND, reason: "NotFoundError" }, () => "missing"),
+  Match.when(
+    { status: HTTP_UNAUTHORIZED, reason: "ConnectViewSignInRequiredError" },
+    () => "signIn",
+  ),
+  Match.when({ status: HTTP_FORBIDDEN, reason: "ConnectViewNotOnRosterError" }, () => "notMember"),
+  Match.orElse(() => "failed"),
+);
 
 export const viewerQueryFailure = (error: unknown) =>
-  Match.value(notFoundReason(error)).pipe(
-    Match.when("ConnectLinkInvalidError", (): ViewerQueryFailure => "invalid"),
-    Match.when("NotFoundError", (): ViewerQueryFailure => "missing"),
-    Match.orElse((): ViewerQueryFailure => "failed"),
-  );
+  error instanceof ViewerRequestError ? requestFailure(error) : ("failed" as const);
+
+export const viewerSignedInAs = (error: unknown) =>
+  error instanceof ViewerRequestError ? (error.displayName ?? null) : null;

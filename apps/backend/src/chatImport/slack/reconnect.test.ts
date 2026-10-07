@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import { ConnectPeerNotFoundError } from "@reintersect/effect/errors";
 import { PosthogTest } from "@reintersect/effect/test";
+import { DiscordEmulatorTestLayer } from "@reintersect/effect/test/discordEmulator";
 import { Array, Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { ConnectRPCLive } from "#connect/handlers";
@@ -36,6 +37,7 @@ const RpcTestLayer = Layer.mergeAll(
   createServerTestLayer({ seed: true }),
   EncryptionTestLayer,
   makeSlackFake().layer,
+  DiscordEmulatorTestLayer,
 );
 
 const createInviteHandler = ConnectRPC.accessHandler("CreateInvite").pipe(

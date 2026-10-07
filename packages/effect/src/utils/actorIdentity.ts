@@ -36,7 +36,7 @@ interface ActorAppStreamSource extends AppStreamAvatarSource {
 
 export type ActorIdentityKind = "member" | "app" | "imported" | "agent" | "external";
 
-export type ActorPeerKind = "reintersect" | "slack";
+export type ActorPeerKind = "reintersect" | "slack" | "discord";
 
 interface ActorSourcePeerSource {
   readonly kind: ActorPeerKind;

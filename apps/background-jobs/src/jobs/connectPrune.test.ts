@@ -49,30 +49,41 @@ describe("ConnectPrune", () => {
       yield* finishAs({ sourceRowId: "cancelled-old", state: "cancelled", days: 20 });
       yield* finishAs({ sourceRowId: "dead-recent", state: "dead", days: 30 });
       yield* finishAs({ sourceRowId: "dead-old", state: "dead", days: 91 });
-      yield* db.slackInstallation.create({
+      yield* db.connectChatInstallation.create({
         data: {
+          provider: "slack",
           id: "prune-installation",
           organizationId: REINTERSECT_ORG_ID,
-          slackTeamId: "T123",
-          slackTeamName: "Acme",
+          externalWorkspaceId: "T123",
+          externalWorkspaceName: "Acme",
           appId: "A123",
           botId: "B123",
           botUserId: "U123",
-          installedBySlackUserId: "U999",
+          installedByExternalUserId: "U999",
           status: "active",
         },
       });
-      yield* db.connectSlackEvent.createMany({
+      yield* db.connectChatEvent.createMany({
         data: [
-          { id: "Ev-old", installationId: "prune-installation", receivedAt: daysAgo(8) },
-          { id: "Ev-recent", installationId: "prune-installation", receivedAt: daysAgo(1) },
+          {
+            id: "Ev-old",
+            provider: "slack",
+            installationId: "prune-installation",
+            receivedAt: daysAgo(8),
+          },
+          {
+            id: "Ev-recent",
+            provider: "slack",
+            installationId: "prune-installation",
+            receivedAt: daysAgo(1),
+          },
         ],
       });
 
       yield* ConnectPrune.run({}, Option.none());
 
       const rows = yield* deliveryStates(TARGET_PEER_ID);
-      const events = yield* db.connectSlackEvent.findMany({ select: { id: true } });
+      const events = yield* db.connectChatEvent.findMany({ select: { id: true } });
 
       expect(Array.map(rows, ({ sourceRowId }) => sourceRowId)).toEqual([
         "delivered-recent",

@@ -2,13 +2,16 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Match, Option, Predicate, pipe, Schema } from "effect";
 import { builder } from "#builder";
+import { isPrivateThreadKind } from "#chatImport/privacy";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { isAdminOrOwner } from "#helpers/index";
+import { confirmGroupPrivacy } from "#mutations/chatImportPrivacy";
 
 export const CHAT_IMPORT_GROUP_NAME_MAX_LENGTH = 80;
 export const CHAT_IMPORT_GROUPS_MAX = 200;
 export const CHAT_IMPORT_FOLDS_MAX = 200;
+export const CHAT_IMPORT_WIDENED_CHANNELS_MAX = 1000;
 
 const CIRCLE_SLUG_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
@@ -90,6 +93,9 @@ const SlackCircleGroupSchema = Schema.Struct({
   ),
   emoji: Schema.Trim.pipe(Schema.nonEmptyString()),
   channelIds: Schema.NonEmptyArray(Schema.String),
+  widenedChannelIds: Schema.Array(Schema.String).pipe(
+    Schema.maxItems(CHAT_IMPORT_WIDENED_CHANNELS_MAX),
+  ),
   target: SlackCircleTargetSchema,
 });
 
@@ -104,12 +110,8 @@ export const ConfirmSlackCirclesArgsSchema = Schema.Struct({
 });
 
 const circleTargetColumns = Match.type<typeof SlackCircleTargetSchema.Type>().pipe(
-  Match.tag("existing", ({ teamId }) => ({ teamId, createSlug: null, createVisibility: null })),
-  Match.tag("create", ({ slug, visibility }) => ({
-    teamId: null,
-    createSlug: slug,
-    createVisibility: visibility,
-  })),
+  Match.tag("existing", ({ teamId }) => ({ teamId, createSlug: null })),
+  Match.tag("create", ({ slug }) => ({ teamId: null, createSlug: slug })),
   Match.exhaustive,
 );
 
@@ -266,19 +268,11 @@ export const chatImportClientMutators = {
           ({ reconnectAfterImport }) => reconnectAfterImport,
         );
 
-      const confirmedGroups = Array.map(groups, ({ groupId, name, emoji, target }, position) => ({
-        id: groupId,
-        importId,
-        name,
-        emoji,
-        position,
-        confirmed: true,
-        ...circleTargetColumns(target),
-        updatedAt: createdAt,
-      }));
       const existingTeamIds = pipe(
-        confirmedGroups,
-        Array.filterMap(({ teamId }) => Option.fromNullable(teamId)),
+        groups,
+        Array.filterMap(({ target }) =>
+          target._tag === "existing" ? Option.some(target.teamId) : Option.none(),
+        ),
         Array.dedupe,
       );
       const workspaceTeams = yield* tx.run(
@@ -288,6 +282,37 @@ export const chatImportClientMutators = {
       yield* Effect.fail(
         new NotAllowedException({ message: "That Circle isn't in this Workspace." }),
       ).pipe(Effect.when(() => workspaceTeams.length !== existingTeamIds.length));
+
+      const privacy = yield* confirmGroupPrivacy({
+        generalGroupIds: pipe(
+          existingGroups,
+          Array.filter(({ isGeneral }) => isGeneral),
+          Array.map(({ id }) => id),
+          HashSet.fromIterable,
+        ),
+        groups,
+        folds,
+        channelsById,
+        teams: workspaceTeams,
+      });
+      const confirmedGroups = Array.map(
+        Array.zip(groups, privacy),
+        (
+          [{ groupId, name, emoji, target }, { widenedChannelIds, createVisibility }],
+          position,
+        ) => ({
+          id: groupId,
+          importId,
+          name,
+          emoji,
+          position,
+          confirmed: true,
+          ...circleTargetColumns(target),
+          createVisibility,
+          widenedChannelIds: [...widenedChannelIds],
+          updatedAt: createdAt,
+        }),
+      );
 
       const importGroups = yield* tx.run(builder.chatImportGroup.where("importId", "=", importId));
 
@@ -309,6 +334,10 @@ export const chatImportClientMutators = {
         Array.map((channel) => ({
           id: channel.id,
           skipReason: Match.value(channel.skipReason).pipe(
+            Match.when(
+              () => isPrivateThreadKind(channel.kind),
+              () => "private" as const,
+            ),
             Match.when(Match.is("archived", "empty"), (proposed) => proposed),
             Match.when(
               () => provenInactive(channel, activityWindow),
@@ -370,7 +399,12 @@ export const chatImportClientMutators = {
         updatedAt: createdAt,
       });
 
-      return { proposalChannels: importChannels, proposalGroups: importGroups, skippedChannels };
+      return {
+        proposalChannels: importChannels,
+        proposalGroups: importGroups,
+        skippedChannels,
+        privacy,
+      };
     }),
   ),
 };

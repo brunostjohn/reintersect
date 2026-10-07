@@ -14,10 +14,12 @@
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
+  import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     postId: string;
+    teamId: string;
     originalContent: JSONContent;
     titleEditKey: string;
     contentEditKey: string;
@@ -26,6 +28,7 @@
 
   const {
     postId,
+    teamId,
     originalContent,
     titleEditKey,
     contentEditKey,
@@ -47,6 +50,7 @@
     onContentChangeSync: () => debouncedTitleUpdate(),
     onEscapeEnd: () => contentEditor.focus("start"),
   });
+  provideRosterMentions(() => teamId);
   // svelte-ignore state_referenced_locally -- these props select create-time editor content
   const contentEditor = createTiptap({
     type: "posts",

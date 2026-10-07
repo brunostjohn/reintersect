@@ -4,12 +4,18 @@
   import LinkIcon from "@lucide/svelte/icons/link";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Unplug from "@lucide/svelte/icons/unplug";
+  import ChatPeerGlyph from "@reintersect/connect-svelte/components/ChatPeerGlyph";
   import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
-  import SlackGlyph from "@reintersect/connect-svelte/components/SlackGlyph";
   import { m } from "@reintersect/copy/messages";
+  import { isConnectChatProvider } from "@reintersect/effect/schema";
   import { Button, cn, DropdownContextMenu, useTimestamp } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
-  import { connectKindLabel, connectStatusLabel, isLiveStatus } from "./peerLabels";
+  import {
+    connectKindLabel,
+    connectStatusLabel,
+    isLiveStatus,
+    peerChannelLabel,
+  } from "./peerLabels";
   import { copyReadOnlyLink, readOnlyLinkQueryOptions } from "./readOnlyLink";
 
   interface Props {
@@ -40,7 +46,9 @@
   const lastActive = $derived(new Date(peer.updatedAt));
   const lastActiveTimestamp = useTimestamp(() => ({ time: lastActive }));
 
-  const offersReadOnlyLink = $derived(manageable && peer.kind === "slack");
+  const chatProvider = $derived(isConnectChatProvider(peer.kind) ? peer.kind : undefined);
+  const channel = $derived(peerChannelLabel(peer));
+  const offersReadOnlyLink = $derived(manageable && chatProvider !== undefined);
   const readOnlyLink = createQuery(() =>
     readOnlyLinkQueryOptions({ connectionId: peer.connectionId, enabled: offersReadOnlyLink }),
   );
@@ -66,11 +74,15 @@
             class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-muted-foreground"
           >
             <span class="inline-flex items-center gap-1">
-              {#if peer.kind === "slack"}
-                <SlackGlyph class="size-3.5 shrink-0" />
+              {#if chatProvider}
+                <ChatPeerGlyph provider={chatProvider} class="size-3.5 shrink-0" />
               {/if}
               {connectKindLabel(peer.kind)}
             </span>
+            {#if channel}
+              <span aria-hidden="true">·</span>
+              <span class="min-w-0 max-w-full truncate" title={channel}>{channel}</span>
+            {/if}
             <span aria-hidden="true">·</span>
             <span class="whitespace-nowrap">{connectedOn}</span>
             {#if live}

@@ -16,8 +16,10 @@ const DAY_MS = 24 * HOUR_MS;
 const ENDS_AT = Date.UTC(2026, 9, 30, 14, 30);
 
 const SLACK_SOURCE: ConversionSourcePeer = {
+  kind: "slack",
   displayName: "Rocicorp",
-  slackChannelName: "launch-planning",
+  chatChannelName: "launch-planning",
+  chatChannelKind: "text",
 };
 
 const peerState = (
@@ -58,14 +60,55 @@ describe("pendingConversion", () => {
       Option.some({
         peerId: "copy",
         endsAt: ENDS_AT,
+        provider: "slack",
         channel: m.connect_conversion_transition_channel({ name: "launch-planning" }),
       }),
     );
   });
 
+  it("carries the Discord provider for a copy converted from a Discord channel", () => {
+    const own = convertedCopy({
+      convertedFromPeer: {
+        kind: "discord",
+        displayName: "Rocicorp",
+        chatChannelName: "launch",
+        chatChannelKind: "text",
+      },
+    });
+
+    expect(Option.map(pendingConversion(own), ({ provider }) => provider)).toEqual(
+      Option.some("discord"),
+    );
+  });
+
+  it.each([
+    ["text", m.connect_conversion_transition_channel({ name: "launch" })],
+    ["announcement", m.connect_conversion_transition_channel({ name: "launch" })],
+    ["forum", m.connect_conversion_transition_channel_forum({ name: "launch" })],
+    ["media", m.connect_conversion_transition_channel_media({ name: "launch" })],
+  ] as const)("names a Discord %s channel by its kind", (chatChannelKind, channel) => {
+    const own = convertedCopy({
+      convertedFromPeer: {
+        kind: "discord",
+        displayName: "Rocicorp",
+        chatChannelName: "launch",
+        chatChannelKind,
+      },
+    });
+
+    expect(Option.map(pendingConversion(own), (pending) => pending.channel)).toEqual(
+      Option.some(channel),
+    );
+  });
+
   it("names the Slack workspace when the channel name is missing", () => {
     const own = convertedCopy({
-      convertedFromPeer: { displayName: "Rocicorp", slackChannelName: null },
+      convertedFromPeer: {
+        kind: "slack",
+        displayName: "Rocicorp",
+        chatChannelName: null,
+        chatChannelKind: null,
+      },
     });
 
     expect(Option.map(pendingConversion(own), ({ channel }) => channel)).toEqual(
@@ -79,6 +122,19 @@ describe("pendingConversion", () => {
 
   it("offers nothing without the Slack peer it converted from", () => {
     const own = { ...convertedCopy(), convertedFromPeer: undefined };
+
+    expect(pendingConversion(own)).toEqual(Option.none());
+  });
+
+  it("offers nothing when the copy came from a Reintersect peer", () => {
+    const own = convertedCopy({
+      convertedFromPeer: {
+        kind: "reintersect",
+        displayName: "Rocicorp",
+        chatChannelName: null,
+        chatChannelKind: null,
+      },
+    });
 
     expect(pendingConversion(own)).toEqual(Option.none());
   });

@@ -7,6 +7,9 @@ const BEARER_KEY_ROOTS = [
   "connectInvite",
   "connectJoinViewer",
   "connectSlackChannels",
+  "connectDiscordChannels",
+  "discordJoin",
+  "discordJoinPreview",
   "invite",
   "workspaceInvite",
   "authenticatedInvite",
@@ -17,6 +20,8 @@ const EXPECTED_BEARER_FAILURES = [
   "ConnectInviteInvalidError",
   "ConnectConversionUnavailableError",
   "ConnectAlreadyConnectedError",
+  "ConnectDiscordHandoffInvalidError",
+  "SlackOAuthHandoffInvalidError",
   "RateLimitError",
   "NotFoundError",
 ] as const;

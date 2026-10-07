@@ -11,6 +11,7 @@ import {
 } from "@reintersect/decisions";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
 import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { decisionSummaryText } from "#decisions/decisionText";
@@ -69,6 +70,7 @@ export const ComposePostDecision = createJob({
     const preparedComposition = prepareDecisionComposition(extraction, preparedConversation);
     const compositionOption = yield* loadOrGenerateComposition(run, preparedComposition).pipe(
       withDecisionRunTraceContext(run),
+      withDiscordContentPrivacy([run.postId]),
     );
 
     if (Option.isNone(compositionOption)) return;

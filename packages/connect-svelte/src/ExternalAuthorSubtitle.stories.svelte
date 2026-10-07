@@ -30,6 +30,15 @@
 />
 
 <Story
+  name="Discord peer chip"
+  args={{ workspaceName: "Hooli", peerKind: "discord" }}
+  play={async ({ canvasElement }) => {
+  await expect(within(canvasElement).getByText("Hooli · Discord")).toBeInTheDocument();
+  await expect(canvasElement.querySelector("svg.lucide-discord")).not.toBeNull();
+}}
+/>
+
+<Story
   name="Reintersect peer chip"
   args={{ workspaceName: "Acme", peerKind: "reintersect" }}
   play={async ({ canvasElement }) => {
@@ -86,6 +95,27 @@
     <ExternalAuthorSubtitle
       workspaceName="Rocicorp Engineering and Partnerships Shared Workspace"
       peerKind="slack"
+    />
+  </div>
+</Story>
+
+<Story asChild name="Long Discord server name">
+  <div class="flex w-48 p-6">
+    <ExternalAuthorSubtitle
+      workspaceName="Hooli Developer Relations, Community and Partnerships Server"
+      peerKind="discord"
+    />
+  </div>
+</Story>
+
+<Story asChild name="Discord role subtitle">
+  <div class="flex flex-col gap-1 p-6">
+    <p class="text-sm leading-none tracking-tighter sm:text-base">Gavin Belson posted</p>
+    <ExternalAuthorSubtitle
+      workspaceName="Hooli"
+      peerKind="discord"
+      variant="subtitle"
+      class="tracking-tighter"
     />
   </div>
 </Story>

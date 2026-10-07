@@ -31,7 +31,7 @@ export interface PostChannelNoticeOptions {
   readonly token: SlackToken;
   readonly peerId: string;
   readonly channelId: string;
-  readonly installation: { readonly slackTeamId: string; readonly appId: string };
+  readonly installation: { readonly externalWorkspaceId: string; readonly appId: string };
   readonly text: string;
 }
 
@@ -45,16 +45,20 @@ const loadChannelNotices = Effect.fn("connect.slack.loadChannelNotices")(functio
     .findMany({
       where: {
         kind: "slack",
-        slackChannelId: channelId,
-        slackNoticeTs: { not: null },
-        slackInstallation: { slackTeamId: installation.slackTeamId, appId: installation.appId },
+        chatChannelId: channelId,
+        chatNoticeMessageId: { not: null },
+        chatInstallation: {
+          provider: "slack",
+          externalWorkspaceId: installation.externalWorkspaceId,
+          appId: installation.appId,
+        },
       },
-      select: { slackNoticeTs: true },
+      select: { chatNoticeMessageId: true },
     })
     .pipe(Effect.mapError(dbFailure("Failed to load the channel notices")));
 
   return Array.dedupe(
-    Array.filterMap(peers, ({ slackNoticeTs }) => Option.fromNullable(slackNoticeTs)),
+    Array.filterMap(peers, ({ chatNoticeMessageId }) => Option.fromNullable(chatNoticeMessageId)),
   );
 });
 
@@ -72,7 +76,7 @@ export const postChannelNotice = Effect.fn("connect.slack.channelNotice")(functi
   const { ts } = yield* slack.postBotMessage({ token, channelId, text });
 
   yield* db.teamConnectionPeer
-    .update({ where: { id: peerId }, data: { slackNoticeTs: ts }, select: { id: true } })
+    .update({ where: { id: peerId }, data: { chatNoticeMessageId: ts }, select: { id: true } })
     .pipe(Effect.mapError(dbFailure("Failed to store the channel notice")));
   yield* slack.pinMessage({ token, channelId, ts });
   yield* Effect.forEach(
@@ -111,13 +115,13 @@ const refreshNotice = Effect.fn("connect.slack.refreshNotice")(function* ({
   );
 });
 
-export interface RefreshConnectNoticesOptions {
+export interface RefreshSlackConnectNoticesOptions {
   readonly connectionId: string;
   readonly readOnlyUrl: string;
 }
 
-export const refreshConnectNotices = Effect.fn("connect.slack.refreshNotices")(
-  function* ({ connectionId, readOnlyUrl }: RefreshConnectNoticesOptions) {
+export const refreshSlackConnectNotices = Effect.fn("connect.slack.refreshNotices")(
+  function* ({ connectionId, readOnlyUrl }: RefreshSlackConnectNoticesOptions) {
     const db = yield* PrismaService;
 
     const host = yield* db.teamConnectionPeer
@@ -139,12 +143,12 @@ export const refreshConnectNotices = Effect.fn("connect.slack.refreshNotices")(
           connectionId,
           kind: "slack",
           status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] },
-          slackNoticeTs: { not: null },
+          chatNoticeMessageId: { not: null },
         },
         select: {
-          slackChannelId: true,
-          slackNoticeTs: true,
-          slackInstallation: { select: { id: true, secret: { select: { tokenEnvelope: true } } } },
+          chatChannelId: true,
+          chatNoticeMessageId: true,
+          chatInstallation: { select: { id: true, secret: { select: { tokenEnvelope: true } } } },
         },
       })
       .pipe(Effect.mapError(dbFailure("Failed to load the connected Slack channels")));
@@ -157,9 +161,9 @@ export const refreshConnectNotices = Effect.fn("connect.slack.refreshNotices")(
     yield* Effect.forEach(
       Array.filterMap(peers, (peer) =>
         Option.all({
-          channelId: Option.fromNullable(peer.slackChannelId),
-          ts: Option.fromNullable(peer.slackNoticeTs),
-          installation: Option.fromNullable(peer.slackInstallation),
+          channelId: Option.fromNullable(peer.chatChannelId),
+          ts: Option.fromNullable(peer.chatNoticeMessageId),
+          installation: Option.fromNullable(peer.chatInstallation),
         }),
       ),
       ({ channelId, ts, installation }) =>

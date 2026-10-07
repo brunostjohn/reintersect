@@ -46,7 +46,7 @@
       Match.when("exclude", () => actions.setIncluded(circle.key, false)),
       Match.when("include", () => actions.setIncluded(circle.key, true)),
       Match.when("makePrivate", () => actions.setVisibility(circle.key, "private")),
-      Match.when("makePublic", () => actions.setVisibility(circle.key, "public")),
+      Match.when("makePublic", () => actions.makePublic(circle.key)),
       Match.when("remove", () => actions.removeCircle(circle.key)),
       Match.exhaustive,
     );

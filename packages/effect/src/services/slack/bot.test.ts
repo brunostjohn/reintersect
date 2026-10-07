@@ -12,7 +12,7 @@ import {
   SlackRequestCause,
   SlackTokenInvalidError,
 } from "#errors/slack";
-import { SLACK_CONNECT_BOT_SCOPES } from "./bot";
+import { SLACK_CONNECT_BOT_SCOPES, SLACK_CONNECT_OPENID_SCOPES } from "./bot";
 import { classifyDeliveryFailure } from "./calls";
 import { Slack } from "./service";
 
@@ -91,7 +91,6 @@ describe("Slack bot calls", () => {
         text: "Launch",
         blocks,
         threadTs: "1699999999.000100",
-        replyBroadcast: true,
         username: "Ada Lovelace",
         iconUrl: "https://api.test/connect/avatar/a1/key",
       });
@@ -102,7 +101,7 @@ describe("Slack bot calls", () => {
       expect(sent[0]?.params.get("username")).toBe("Ada Lovelace");
       expect(sent[0]?.params.get("icon_url")).toBe("https://api.test/connect/avatar/a1/key");
       expect(sent[0]?.params.get("thread_ts")).toBe("1699999999.000100");
-      expect(sent[0]?.params.get("reply_broadcast")).toBe("true");
+      expect(sent[0]?.params.has("reply_broadcast")).toBe(false);
       expect(sent[0]?.params.get("unfurl_links")).toBe("false");
       expect(sent[0]?.params.get("unfurl_media")).toBe("false");
       expect(JSON.parse(sent[0]?.params.get("blocks") ?? "null")).toEqual(blocks);
@@ -635,6 +634,209 @@ describe("Slack Connect OAuth", () => {
       );
       const exchange = yield* Effect.exit(
         slack.connectExchangeCode({ code: "code-1", redirectUri: "https://api.test/cb" }),
+      );
+
+      expect(authorize).toStrictEqual(notConfigured("connectAuthorize"));
+      expect(exchange).toStrictEqual(notConfigured("connectOauthAccess"));
+      expect(sent).toEqual([]);
+    }).pipe(Effect.provide(slackLayer(unusedHttpClient, [])));
+  });
+});
+
+const idToken = (claims: Readonly<Record<string, unknown>>) =>
+  ["header", Buffer.from(JSON.stringify(claims)).toString("base64url"), "signature"].join(".");
+
+describe("Sign in with Slack for the Connect viewer", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.effect("asks for the OpenID scopes without a team hint", () =>
+    Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const url = new URL(
+        yield* slack.connectOpenIdAuthorizeUrl({
+          state: "state-1",
+          nonce: "nonce-1",
+          redirectUri: "https://api.test/connect/view/auth/slack/callback",
+        }),
+      );
+
+      expect(url.origin + url.pathname).toBe("https://slack.com/openid/connect/authorize");
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        response_type: "code",
+        client_id: "connect-client",
+        scope: "openid profile",
+        redirect_uri: "https://api.test/connect/view/auth/slack/callback",
+        state: "state-1",
+        nonce: "nonce-1",
+      });
+      expect(SLACK_CONNECT_OPENID_SCOPES).toEqual(["openid", "profile"]);
+    }).pipe(Effect.provide(slackLayer())),
+  );
+
+  it.effect("exchanges a code for the person's Slack identity", () => {
+    const sent = stubSlackApi([
+      () =>
+        json({
+          ok: true,
+          access_token: "xoxp-openid",
+          token_type: "Bearer",
+          id_token: idToken({ nonce: "nonce-1" }),
+        }),
+      () =>
+        json({
+          ok: true,
+          sub: "U1",
+          "https://slack.com/user_id": "U1",
+          "https://slack.com/team_id": "T1",
+          name: "Ada Lovelace",
+          picture: "https://avatars.slack-edge.com/ada.png",
+        }),
+      () => json({ ok: true, revoked: true }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const identity = yield* slack.connectOpenIdExchange({
+        code: "code-1",
+        redirectUri: "https://api.test/cb",
+      });
+
+      expect(identity).toStrictEqual({
+        userId: "U1",
+        teamId: "T1",
+        name: Option.some("Ada Lovelace"),
+        picture: Option.some("https://avatars.slack-edge.com/ada.png"),
+        nonce: Option.some("nonce-1"),
+      });
+      expect(sent[0]?.url).toBe("https://slack.com/api/openid.connect.token");
+      expect(Object.fromEntries(sent[0]?.params ?? [])).toEqual({
+        client_id: "connect-client",
+        client_secret: "connect-secret",
+        code: "code-1",
+        redirect_uri: "https://api.test/cb",
+        grant_type: "authorization_code",
+      });
+      expect(sent[1]?.url).toBe("https://slack.com/api/openid.connect.userInfo");
+      expect(sent[2]?.url).toBe("https://slack.com/api/auth.revoke");
+      expect(sent[2]?.params.get("token")).toBe("xoxp-openid");
+      expect(sent).toHaveLength(3);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("still signs the person in when Slack won't revoke the sign-in token", () => {
+    const sent = stubSlackApi([
+      () => json({ ok: true, access_token: "xoxp-openid", id_token: idToken({}) }),
+      () =>
+        json({ ok: true, "https://slack.com/user_id": "U1", "https://slack.com/team_id": "T1" }),
+      () => json({ ok: false, error: "internal_error" }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const identity = yield* slack.connectOpenIdExchange({
+        code: "code-1",
+        redirectUri: "https://api.test/cb",
+      });
+
+      expect(identity.userId).toBe("U1");
+      expect(sent[2]?.url).toBe("https://slack.com/api/auth.revoke");
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("returns no name, picture or nonce when Slack leaves them out", () => {
+    stubSlackApi([
+      () => json({ ok: true, access_token: "xoxp-openid", id_token: "not-a-jwt" }),
+      () =>
+        json({
+          ok: true,
+          "https://slack.com/user_id": "U1",
+          "https://slack.com/team_id": "T1",
+          name: "",
+          picture: null,
+        }),
+      () => json({ ok: true, revoked: true }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const identity = yield* slack.connectOpenIdExchange({
+        code: "code-1",
+        redirectUri: "https://api.test/cb",
+      });
+
+      expect(identity).toStrictEqual({
+        userId: "U1",
+        teamId: "T1",
+        name: Option.none(),
+        picture: Option.none(),
+        nonce: Option.none(),
+      });
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("surfaces a refused code and never asks for the profile", () => {
+    const sent = stubSlackApi([() => json({ ok: false, error: "invalid_code" })]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const exit = yield* Effect.exit(
+        slack.connectOpenIdExchange({ code: "code-1", redirectUri: "https://api.test/cb" }),
+      );
+
+      expect(exit).toStrictEqual(platformFailure("connectOauthAccess", "invalid_code"));
+      expect(sent).toHaveLength(1);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("reports a revoked sign-in token as an invalid token on the profile read", () => {
+    const sent = stubSlackApi([
+      () => json({ ok: true, access_token: "xoxp-openid", id_token: idToken({}) }),
+      () => json({ ok: false, error: "token_revoked" }),
+      () => json({ ok: false, error: "token_revoked" }),
+    ]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const exit = yield* Effect.exit(
+        slack.connectOpenIdExchange({ code: "code-1", redirectUri: "https://api.test/cb" }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new SlackTokenInvalidError({ operation: "connectOpenIdUserInfo", code: "token_revoked" }),
+        ),
+      );
+      expect(sent.map(({ url }) => url)).toEqual([
+        "https://slack.com/api/openid.connect.token",
+        "https://slack.com/api/openid.connect.userInfo",
+        "https://slack.com/api/auth.revoke",
+      ]);
+    }).pipe(Effect.provide(slackLayer()));
+  });
+
+  it.effect("refuses to sign in while the Connect client is unset", () => {
+    const sent = stubSlackApi([]);
+
+    return Effect.gen(function* () {
+      const slack = yield* Slack;
+
+      const authorize = yield* Effect.exit(
+        slack.connectOpenIdAuthorizeUrl({
+          state: "state-1",
+          nonce: "nonce-1",
+          redirectUri: "https://api.test/cb",
+        }),
+      );
+      const exchange = yield* Effect.exit(
+        slack.connectOpenIdExchange({ code: "code-1", redirectUri: "https://api.test/cb" }),
       );
 
       expect(authorize).toStrictEqual(notConfigured("connectAuthorize"));

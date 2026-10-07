@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import {
   connectConversationPath,
@@ -11,6 +12,7 @@ import {
   CONNECT_ENDED_CONNECTION_ID,
   CONNECT_ENDED_KEY,
   CONNECT_ENDED_POST_TITLE,
+  CONNECT_ENDED_VIEWER_TOKEN,
   CONNECT_INTERNAL_REPLY_TEXT,
   CONNECT_KEY,
   CONNECT_PERMALINK_REPLY,
@@ -18,10 +20,14 @@ import {
   CONNECT_THREAD_BODY,
   CONNECT_THREAD_ID,
   CONNECT_THREAD_TITLE,
+  CONNECT_VIEWER_NAME,
+  CONNECT_VIEWER_TOKEN,
   connectConversationTitle,
   connectReplyId,
   connectReplyText,
 } from "$e2e/fixtures/connectData";
+import { seedConnectViewerSession } from "$e2e/fixtures/connectSeed";
+import { connectViewerCookie, connectViewerCookieName } from "$e2e/fixtures/connectViewerCookie";
 
 const VIEW = { connectionId: CONNECT_CONNECTION_ID, key: CONNECT_KEY };
 
@@ -33,11 +39,16 @@ const ENDED_VIEW = { connectionId: CONNECT_ENDED_CONNECTION_ID, key: CONNECT_END
 
 const CTA_NAME = "Bring your team to Reintersect";
 
-const VIEWER_API_PATH = /\/connect\/view\//u;
+const startForm = (page: Page) =>
+  page.locator("form", { has: page.getByRole("button", { name: CTA_NAME }) });
 
-const OPENED_PATH = /\/connect\/view\/[^?]+\/opened$/u;
+const VIEWER_API_PATH = /^\/connect\/[^/]+\/[^/]+\/api\//u;
 
-const OLDER_PAGE_REQUEST = /\/connect\/view\/[^?]+\/conversations\?(?:.*&)?cursor=/u;
+const BACKEND_VIEW_PATH = /\/connect\/view\//u;
+
+const OPENED_PATH = /^\/connect\/[^/]+\/[^/]+\/api\/opened$/u;
+
+const OLDER_PAGE_REQUEST = /\/connect\/[^/]+\/[^/]+\/api\/conversations\?(?:.*&)?cursor=/u;
 
 const ogImage = (page: Page) => page.locator('meta[property="og:image"]');
 
@@ -47,6 +58,7 @@ const viewerRequests = (page: Page) => {
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
 
+    if (BACKEND_VIEW_PATH.test(pathname)) requested.push(request.url());
     if (VIEWER_API_PATH.test(pathname) && !OPENED_PATH.test(pathname)) {
       requested.push(request.url());
     }
@@ -68,6 +80,21 @@ const openedViews = (page: Page) => {
 };
 
 test.describe("Connect read-only viewer", () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await context.addCookies([
+      connectViewerCookie({
+        baseURL,
+        connectionId: CONNECT_CONNECTION_ID,
+        token: CONNECT_VIEWER_TOKEN,
+      }),
+      connectViewerCookie({
+        baseURL,
+        connectionId: CONNECT_ENDED_CONNECTION_ID,
+        token: CONNECT_ENDED_VIEWER_TOKEN,
+      }),
+    ]);
+  });
+
   test.describe("without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 
@@ -79,7 +106,7 @@ test.describe("Connect read-only viewer", () => {
       expect(response?.headers()).toMatchObject({
         "cache-control": "private, no-store",
         "x-robots-tag": "noindex, nofollow, noarchive",
-        "referrer-policy": "no-referrer",
+        "referrer-policy": "same-origin",
       });
       await expect(page).toHaveTitle(CONNECT_CIRCLE_NAME);
       await expect(page.getByTestId("connect-viewer-scroller")).toHaveAttribute(
@@ -92,10 +119,8 @@ test.describe("Connect read-only viewer", () => {
         "content",
         new RegExp(`${connectViewPath(VIEW)}/og\\.png$`, "u"),
       );
-      await expect(page.getByRole("link", { name: CTA_NAME })).toHaveAttribute(
-        "href",
-        new RegExp(`${connectViewPath(VIEW)}/start$`, "u"),
-      );
+      await expect(startForm(page)).toHaveAttribute("action", `${connectViewPath(VIEW)}?/start`);
+      await expect(startForm(page)).toHaveAttribute("method", "POST");
       await expect(page.getByTestId("connect-viewer-conversion-banner")).toBeVisible();
     });
 
@@ -110,10 +135,8 @@ test.describe("Connect read-only viewer", () => {
       await expect(conversation).toContainText(CONNECT_THREAD_BODY);
       await expect(conversation).toContainText(connectReplyText(1));
       await expect(conversation).not.toContainText(CONNECT_INTERNAL_REPLY_TEXT);
-      await expect(page.getByRole("link", { name: CTA_NAME })).toHaveAttribute(
-        "href",
-        new RegExp(`${connectViewPath(VIEW)}/start$`, "u"),
-      );
+      await expect(startForm(page)).toHaveAttribute("action", `${connectViewPath(VIEW)}?/start`);
+      await expect(startForm(page)).toHaveAttribute("method", "POST");
     });
 
     test("a reply permalink lands on the reply before any script runs", async ({ page }) => {
@@ -222,7 +245,7 @@ test.describe("Connect read-only viewer", () => {
     expect(response?.status()).toBe(200);
     await expect(page.getByTestId("connect-viewer-disconnected")).toBeVisible();
     await expect(page.getByTestId("connect-viewer-index")).toContainText(CONNECT_ENDED_POST_TITLE);
-    await expect(page.getByRole("link", { name: CTA_NAME })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: CTA_NAME })).toHaveCount(0);
   });
 
   test("a conversation the link doesn't share answers 404", async ({ page }) => {
@@ -244,5 +267,42 @@ test.describe("Connect read-only viewer", () => {
     await expect(page.getByTestId("connect-viewer-invalid")).toBeVisible();
     await expect(page.getByTestId("connect-viewer")).toHaveCount(0);
     expect(requested).toEqual([]);
+  });
+});
+
+test.describe("Connect viewer sign-out", () => {
+  test("signing out ends the session and leaves the reader at the gate", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const token = `e2e-sign-out-${randomUUID()}`;
+
+    await seedConnectViewerSession({ connectionId: CONNECT_CONNECTION_ID, token });
+    await context.addCookies([
+      connectViewerCookie({ baseURL, connectionId: CONNECT_CONNECTION_ID, token }),
+    ]);
+    await page.goto(connectViewPath(VIEW), { waitUntil: "networkidle" });
+
+    const account = page.getByTestId("connect-viewer-account");
+
+    await expect(account).toContainText(`Signed in as ${CONNECT_VIEWER_NAME}`);
+    await account.getByRole("button", { name: "Sign out" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`${connectViewPath(VIEW)}$`, "u"));
+    await expect(page.getByTestId("connect-viewer-gate")).toBeVisible();
+    await expect(page.getByTestId("connect-viewer-index")).toHaveCount(0);
+    expect(
+      (await context.cookies()).filter(
+        ({ name }) => name === connectViewerCookieName(CONNECT_CONNECTION_ID),
+      ),
+    ).toEqual([]);
+
+    await context.addCookies([
+      connectViewerCookie({ baseURL, connectionId: CONNECT_CONNECTION_ID, token }),
+    ]);
+    await page.goto(connectViewPath(VIEW));
+
+    await expect(page.getByTestId("connect-viewer-gate")).toBeVisible();
   });
 });

@@ -1,6 +1,7 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
   import ConnectionsPlayground from "./ConnectionsPlayground.svelte";
   import { STORY_READ_ONLY_URL } from "./connectSettingsStoryFixtures";
   import ReadOnlyLinkSection from "./ReadOnlyLinkSection.svelte";
@@ -22,7 +23,7 @@
 >
   <ConnectionsPlayground>
     <div class="mx-auto mt-8 max-w-[624px]">
-      <ReadOnlyLinkSection connectionId="connection-story" />
+      <ReadOnlyLinkSection connectionId="connection-story" provider="slack" />
     </div>
   </ConnectionsPlayground>
 </Story>
@@ -37,7 +38,7 @@
 >
   <ConnectionsPlayground linkPending>
     <div class="mx-auto mt-8 max-w-[624px]">
-      <ReadOnlyLinkSection connectionId="connection-story" />
+      <ReadOnlyLinkSection connectionId="connection-story" provider="slack" />
     </div>
   </ConnectionsPlayground>
 </Story>
@@ -52,7 +53,40 @@
 >
   <ConnectionsPlayground failing>
     <div class="mx-auto mt-8 max-w-[624px]">
-      <ReadOnlyLinkSection connectionId="connection-story" />
+      <ReadOnlyLinkSection connectionId="connection-story" provider="slack" />
+    </div>
+  </ConnectionsPlayground>
+</Story>
+
+<Story
+  name="Discord link loaded"
+  play={async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText(STORY_READ_ONLY_URL)).toBeInTheDocument();
+  await expect(canvas.getByText(m.connect_settings_read_only_body_discord())).toBeVisible();
+}}
+>
+  <ConnectionsPlayground>
+    <div class="mx-auto mt-8 max-w-[624px]">
+      <ReadOnlyLinkSection connectionId="connection-story" provider="discord" />
+    </div>
+  </ConnectionsPlayground>
+</Story>
+
+<Story
+  name="Discord rotate confirmation"
+  play={async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(canvas.getByRole("button", { name: m.connect_settings_rotate() }));
+  const body = within(canvasElement.ownerDocument.body);
+  await expect(
+    await body.findByText(m.connect_settings_rotate_confirm_body_discord()),
+  ).toBeInTheDocument();
+}}
+>
+  <ConnectionsPlayground>
+    <div class="mx-auto mt-8 max-w-[624px]">
+      <ReadOnlyLinkSection connectionId="connection-story" provider="discord" />
     </div>
   </ConnectionsPlayground>
 </Story>

@@ -9,8 +9,6 @@ const ADMINISTRATOR = 8n;
 
 const VIEW_CHANNEL = 1024n;
 
-const ROLE_OVERWRITE = 0;
-
 const MEMBER_OVERWRITE = 1;
 
 interface RoleGrants {
@@ -77,15 +75,6 @@ export const isAdministrator = (guild: GuildPermissions, viewer: Viewer) =>
   Option.contains(guild.ownerId, viewer.userId) ||
   Array.some(roleGrantsOf(guild, viewer), ({ administrator }) => administrator);
 
-export const everyoneCannotView = (
-  guildId: string,
-  overwrites: ReadonlyArray<DiscordPermissionOverwrite>,
-) =>
-  Array.some(
-    overwrites,
-    ({ id, type, deny }) => type === ROLE_OVERWRITE && id === guildId && grants(deny, VIEW_CHANNEL),
-  );
-
 interface CanViewChannelOptions {
   readonly guild: GuildPermissions;
   readonly overwrites: ReadonlyArray<DiscordPermissionOverwrite>;
@@ -113,3 +102,10 @@ export const canViewChannel = ({ guild, overwrites, viewer }: CanViewChannelOpti
     applyViewChange,
   );
 };
+
+const EVERYONE: Viewer = { userId: "", roleIds: [] };
+
+export const everyoneCannotView = (
+  guild: GuildPermissions,
+  overwrites: ReadonlyArray<DiscordPermissionOverwrite>,
+) => !canViewChannel({ guild, overwrites, viewer: EVERYONE });

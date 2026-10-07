@@ -19,10 +19,7 @@ const announceOrder = Order.combine(
 
 const announceChannels = (world: FlowWorld) =>
   Array.sort(
-    Array.filter(
-      world.slack.channels,
-      (channel) => Array.contains(ANNOUNCE_KINDS, channel.kind) && !channel.isPrivate,
-    ),
+    Array.filter(world.slack.channels, (channel) => Array.contains(ANNOUNCE_KINDS, channel.kind)),
     announceOrder,
   );
 

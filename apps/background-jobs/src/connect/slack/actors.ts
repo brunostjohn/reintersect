@@ -49,7 +49,7 @@ export const resolveSlackActor = Effect.fn("connect.slack.resolveActor")(functio
   const saveProfile = ({ externalEmail, ...shown }: SlackActorProfile) => {
     const profile = {
       ...shown,
-      externalWorkspaceName: slack.installation.slackTeamName,
+      externalWorkspaceName: slack.installation.externalWorkspaceName,
       profileRefreshedAt: new Date(now),
     };
 
@@ -109,25 +109,5 @@ export const resolveSlackActor = Effect.fn("connect.slack.resolveActor")(functio
       SlackTokenInvalidError: unresolved,
       SlackRateLimitedError: unresolved,
     }),
-  );
-});
-
-export const mentionedPeople = Effect.fn("connect.slack.mentionedPeople")(function* (
-  sourcePeerId: string,
-  slackUserIds: ReadonlyArray<string>,
-) {
-  const db = yield* PrismaService;
-
-  const actors = yield* db.actor.findMany({
-    where: { sourcePeerId, externalUserId: { in: Array.fromIterable(slackUserIds) } },
-    select: { externalUserId: true, displayName: true },
-  });
-
-  return new Map(
-    Array.filterMap(actors, ({ externalUserId, displayName }) =>
-      Option.all([Option.fromNullable(externalUserId), Option.fromNullable(displayName)]).pipe(
-        Option.map(([id, name]) => [id, { displayName: name }] as const),
-      ),
-    ),
   );
 });

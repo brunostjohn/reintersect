@@ -53,6 +53,7 @@
   const draft = new DiscordPeopleDraft({
     people: () => people,
     channels: () => row.channels,
+    source: () => row.source,
     failedIds: () => failedIds,
   });
 

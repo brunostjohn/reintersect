@@ -230,6 +230,7 @@ export {
   type MentionDataAdapter,
   MentionErrorCard,
   type MentionImageResolver,
+  type MentionItemResolver,
   type MentionLinkResolver,
   type MentionMemoryEntity,
   type MentionMemoryFact,
@@ -253,6 +254,7 @@ export {
   setMentionPinnedItems,
   useMentionAdapter,
   useMentionDataAdapter,
+  useOptionalMentionAdapter,
   useOptionalMentionPinnedItems,
 } from "./nodes/mention";
 export {

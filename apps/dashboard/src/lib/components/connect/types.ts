@@ -2,13 +2,21 @@ import type {
   ConnectPeerIdentity,
   OwnConnectPeer,
 } from "@reintersect/connect-svelte/connectIdentity";
-import type { ConnectPeerStatus } from "@reintersect/effect/schema";
+import type { ConnectChatChannelKind } from "@reintersect/database/zero";
+import type { ConnectChatProvider, ConnectPeerStatus } from "@reintersect/effect/schema";
 
 export type ConnectPeerKind = ConnectPeerIdentity["kind"];
+
+export interface ChatChannel {
+  readonly name: string;
+  readonly kind: ConnectChatChannelKind | null;
+}
 
 export interface ConnectSettingsPeer extends ConnectPeerIdentity {
   readonly connectionId: string;
   readonly status: ConnectPeerStatus;
+  readonly chatChannelName: string | null;
+  readonly chatChannelKind: ConnectChatChannelKind | null;
   readonly joinedAt: number | null;
   readonly createdAt: number;
   readonly updatedAt: number;
@@ -48,8 +56,10 @@ export interface ConnectInternalChoice {
 export type ConversionPhase = "open" | "soon" | "lastDay" | "closed";
 
 export interface ConversionSourcePeer {
+  readonly kind: ConnectPeerKind;
   readonly displayName: string;
-  readonly slackChannelName: string | null;
+  readonly chatChannelName: string | null;
+  readonly chatChannelKind: ConnectChatChannelKind | null;
 }
 
 export interface ConversionOwnPeer extends OwnConnectPeer {
@@ -60,5 +70,22 @@ export interface ConversionOwnPeer extends OwnConnectPeer {
 export interface PendingConversion {
   readonly peerId: string;
   readonly endsAt: number;
+  readonly provider: ConnectChatProvider;
   readonly channel: string;
+}
+
+interface ConversionChannelInputs {
+  readonly channel: string;
+}
+
+export interface ConversionCopy {
+  readonly title: (inputs: ConversionChannelInputs) => string;
+  readonly fallback: () => string;
+  readonly stay: () => string;
+  readonly description: (inputs: ConversionChannelInputs) => string;
+  readonly switchBody: (inputs: ConversionChannelInputs) => string;
+  readonly stayBody: (inputs: ConversionChannelInputs) => string;
+  readonly defaultNote: (inputs: { readonly deadline: string }) => string;
+  readonly switched: (inputs: ConversionChannelInputs) => string;
+  readonly stayed: () => string;
 }

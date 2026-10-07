@@ -13,8 +13,16 @@
       statusReason: null,
     },
   ) => [
-    { id: "peer-host", role: "host" as const, ...host },
-    { id: "peer-own", role: "peer" as const, ...own },
+    { id: "peer-host", kind: "reintersect" as const, role: "host" as const, ...host },
+    { id: "peer-own", kind: "reintersect" as const, role: "peer" as const, ...own },
+  ];
+
+  const convertedPeers = (
+    own: { status: string; statusReason: string | null },
+    chat: "slack" | "discord",
+  ) => [
+    ...peers(own),
+    { id: "peer-chat", kind: chat, role: "peer" as const, status: "active", statusReason: null },
   ];
 
   const { Story } = defineMeta({
@@ -76,7 +84,24 @@
     workspace="Northwind"
     since={ENDED_AT}
     ownPeerId="peer-own"
-    peers={peers({ status: "disconnected", statusReason: "stayed_in_slack" })}
+    peers={convertedPeers({ status: "disconnected", statusReason: "stayed_on_chat" }, "slack")}
+  />
+</Story>
+
+<Story
+  asChild
+  name="Copy when you stayed on Discord"
+  play={async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status")).toHaveTextContent(
+      /^On .+, you chose to stay on Discord\. This copy is read-only\.$/,
+    );
+  }}
+>
+  <ConnectedReadOnlyBanner
+    workspace="Northwind"
+    since={ENDED_AT}
+    ownPeerId="peer-own"
+    peers={convertedPeers({ status: "disconnected", statusReason: "stayed_on_chat" }, "discord")}
   />
 </Story>
 
@@ -93,7 +118,7 @@
     workspace="Northwind"
     since={ENDED_AT}
     ownPeerId="peer-own"
-    peers={peers({ status: "disconnected", statusReason: "transition_expired" })}
+    peers={convertedPeers({ status: "disconnected", statusReason: "transition_expired" }, "slack")}
   />
 </Story>
 

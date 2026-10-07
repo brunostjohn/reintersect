@@ -247,6 +247,39 @@ the worker posts with the sealed bot token stored per installation and reads non
 | `SLACK_CONNECT_SIGNING_SECRET` | Signing secret that `SlackEventVerifier` checks on `POST /connect/slack/events`. Unset answers 503 to Slack instead of failing boot. |
 | `SLACK_CONNECT_REDIRECT_URI` | Optional OAuth redirect override. Defaults to `{backendUrl}/connect/slack/oauth/callback`; the E2E stack sets it explicitly. |
 
+The same Slack app signs viewers in to the read-only link with OpenID Connect (`openid profile`),
+so `SLACK_CONNECT_CLIENT_ID` and `SLACK_CONNECT_CLIENT_SECRET` also back
+`{backendUrl}/connect/view/auth/slack/callback`, which each app lists as a redirect URL.
+
+The "Reintersect Connect" Discord app (one per environment: "Reintersect Connect (Dev)",
+"(Staging)" and the production one) is separate from the import's Discord app, so the import keeps
+its own bot. `DiscordConnect` in `@reintersect/effect/services` reads every value with
+`Config.option`: a missing one fails only the call that needs it, with `DiscordNotConfiguredError`
+(`credential` `connectClientId`, `connectClientSecret`, `connectBotToken` or `connectPublicKey`),
+so a process without them still boots. See [Connect: Discord peer](/architecture/connect#discord-peer).
+
+| Variable | Use |
+| --- | --- |
+| `DISCORD_CONNECT_CLIENT_ID` | Backend and worker. The application id: the install and identify authorize URLs, the interaction response routes and command registration. |
+| `DISCORD_CONNECT_CLIENT_SECRET` | Backend, redacted. The OAuth code exchange for the bot install and for viewer sign-in (`identify`). |
+| `DISCORD_CONNECT_BOT_TOKEN` | Backend and worker, redacted. Every bot call (channel reads, webhooks, threads, reactions, pins, notices, leaving a server) and the worker's Gateway connection. Without it the worker logs "Discord gateway off: no Connect bot token" and opens no Gateway. One token serves every server, so Discord peers keep no per-installation token. |
+| `DISCORD_CONNECT_PUBLIC_KEY` | Backend. The hex Ed25519 key `DiscordInteractionVerifier` checks on `POST /connect/discord/interactions`. The verifier reads it as required; without it the route answers 503 "Discord interactions are not configured" instead of failing boot. |
+| `DISCORD_GATEWAY_URL` | Worker, optional. Overrides the Gateway URL that `GET /gateway/bot` returns, for the Discord emulator in tests. Never set in deployed environments. |
+
+`DISCORD_API_BASE_URL` and `DISCORD_CDN_BASE_URL` (below) apply to both Discord apps. The OAuth
+redirects are derived from `backendUrl`, not configured: `{backendUrl}/connect/discord/oauth/callback`
+for the bot install and `{backendUrl}/connect/view/auth/discord/callback` for viewer sign-in, and
+each Discord app lists both. The Interactions Endpoint URL is `{backendUrl}/connect/discord/interactions`
+(locally through the stack's ngrok tunnel; see the `dev-stacks` skill).
+
+The four `DISCORD_CONNECT_*` values live in Infisical `dev`, `staging` and `prod`. For the deployed
+stages they are also Railway shared variables in the staging and production environments, bound on
+the Backend and Worker services as `${{shared.DISCORD_CONNECT_CLIENT_ID}}` and so on, written with
+`skipDeploys` so the binding itself redeploys nothing. Infisical does not sync to Railway, so a
+rotated token or secret is written to both, then the Backend and Worker are redeployed. Resetting
+the bot token in the Developer Portal disconnects the live Gateway until the worker restarts with
+the new value.
+
 ## Chat import
 
 The chat import reads one OAuth application per provider and environment. The Slack names predate

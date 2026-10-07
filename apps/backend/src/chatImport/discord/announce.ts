@@ -59,7 +59,7 @@ export const announceDiscordImport = Effect.fn("chatImport.discord.announce")(fu
   const channel = yield* db.chatImportChannel
     .findFirst({
       where: { id: channelId, importId },
-      select: { sourceChannelId: true, kind: true, isPrivate: true },
+      select: { sourceChannelId: true, kind: true },
     })
     .pipe(
       Effect.mapError(dbFailure("Failed to load the announcement channel")),
@@ -67,7 +67,7 @@ export const announceDiscordImport = Effect.fn("chatImport.discord.announce")(fu
     );
 
   if (Option.isNone(channel)) return yield* new DiscordAnnounceChannelGoneError();
-  if (channel.value.isPrivate || !Array.contains(ANNOUNCE_CHANNEL_KINDS, channel.value.kind)) {
+  if (!Array.contains(ANNOUNCE_CHANNEL_KINDS, channel.value.kind)) {
     return yield* new ChatImportStateError({ expected: "announcement channel" });
   }
 

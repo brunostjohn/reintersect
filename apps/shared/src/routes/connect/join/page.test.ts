@@ -22,17 +22,20 @@ describe("the join landing without a token", () => {
     expect(config).toStrictEqual({ isr: false });
   });
 
-  it("explains a timed-out Slack install with a 200", () => {
-    const { setHeaders, result } = loadLanding("?slack=expired");
+  it.each([
+    ["?slack=expired", "slack"],
+    ["?discord=expired", "discord"],
+  ] as const)("explains a timed-out install for %s with a 200", (search, timedOut) => {
+    const { setHeaders, result } = loadLanding(search);
 
-    expect(result).toStrictEqual({ slackTimedOut: true });
+    expect(result).toStrictEqual({ timedOut });
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
   });
 
-  it.each(["", "?slack=granted"])("answers 404 for %j", (search) => {
+  it.each(["", "?slack=granted", "?discord=granted"])("answers 404 for %j", (search) => {
     const { setHeaders, result } = loadLanding(search);
 
-    expect(result).toStrictEqual({ slackTimedOut: false });
+    expect(result).toStrictEqual({ timedOut: null });
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith({
       ...NO_STORE,
       [SHARED_STATUS_HEADER]: "404",

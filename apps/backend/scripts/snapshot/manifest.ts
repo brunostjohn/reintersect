@@ -153,9 +153,12 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "TeamConnectionSecret",
   "ConnectInvite",
   "ConnectDelivery",
-  "SlackInstallation",
-  "SlackInstallationSecret",
-  "ConnectSlackEvent",
+  "ConnectChatInstallation",
+  "ConnectChatInstallationSecret",
+  "ConnectChatEvent",
+  "ConnectChatPeerSecret",
+  "ConnectViewerSession",
+  "ConnectChannelMember",
   "ConnectLaneLease",
 ]);
 
@@ -208,7 +211,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: {
       teamId: `(CASE WHEN "teamId" IN (${TEAMS}) THEN "teamId" END)`,
       organizationId: `(CASE WHEN "organizationId" = $1 THEN "organizationId" END)`,
-      slackInstallationId: "NULL",
+      chatInstallationId: "NULL",
     },
   },
   {

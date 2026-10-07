@@ -75,6 +75,16 @@ interface DecryptSlackConnectBotTokenOptions {
   readonly envelope: string;
 }
 
+interface EncryptDiscordConnectWebhookTokenOptions {
+  readonly peerId: string;
+  readonly token: Redacted.Redacted<string>;
+}
+
+interface DecryptDiscordConnectWebhookTokenOptions {
+  readonly peerId: string;
+  readonly envelope: string;
+}
+
 const aad = (parts: ReadonlyArray<string>) => Buffer.from(JSON.stringify(parts));
 
 const parseKey = (encoded: string) =>
@@ -248,6 +258,18 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
           decryptValue({
             key,
             aad: aad(["slack-connect-bot-v1", options.installationId]),
+            envelope: options.envelope,
+          }).pipe(Effect.map(Redacted.make)),
+        encryptDiscordConnectWebhookToken: (options: EncryptDiscordConnectWebhookTokenOptions) =>
+          encryptValue({
+            key,
+            aad: aad(["discord-connect-webhook-v1", options.peerId]),
+            value: Redacted.value(options.token),
+          }),
+        decryptDiscordConnectWebhookToken: (options: DecryptDiscordConnectWebhookTokenOptions) =>
+          decryptValue({
+            key,
+            aad: aad(["discord-connect-webhook-v1", options.peerId]),
             envelope: options.envelope,
           }).pipe(Effect.map(Redacted.make)),
       };

@@ -20,8 +20,8 @@ describe("Slack install against the emulator", () => {
 
       const invite = yield* seedSlackInvite;
       const nonce = yield* installFromInvite(invite.token);
-      const installation = yield* db.slackInstallation.findFirstOrThrow({
-        where: { slackTeamId: SLACK_EMULATOR_TEAM.id },
+      const installation = yield* db.connectChatInstallation.findFirstOrThrow({
+        where: { externalWorkspaceId: SLACK_EMULATOR_TEAM.id },
         include: { secret: true },
       });
       const token = yield* encryption.decryptSlackConnectBotToken({
@@ -31,12 +31,13 @@ describe("Slack install against the emulator", () => {
 
       expect(nonce).not.toBe("");
       expect(installation).toMatchObject({
+        provider: "slack",
         status: "pendingChannel",
-        slackTeamName: SLACK_EMULATOR_TEAM.name,
-        slackTeamDomain: SLACK_EMULATOR_TEAM.domain,
+        externalWorkspaceName: SLACK_EMULATOR_TEAM.name,
+        externalWorkspaceDomain: SLACK_EMULATOR_TEAM.domain,
         appId: SLACK_EMULATOR_CONNECT_APP.appId,
         botUserId: SLACK_EMULATOR_CONNECT_APP.botUserId,
-        installedBySlackUserId: emulator.people.ada.id,
+        installedByExternalUserId: emulator.people.ada.id,
       });
       expect(yield* emulator.tokenActive(Redacted.value(token))).toBe(true);
     }).pipe(Effect.provide(EmulatedConnectLayer)),
@@ -68,17 +69,17 @@ describe("Slack install against the emulator", () => {
       const notice = Option.getOrThrow(
         Array.findFirst(history, ({ user }) => user === SLACK_EMULATOR_CONNECT_APP.botUserId),
       );
-      const installation = yield* db.slackInstallation.findFirstOrThrow({
-        where: { slackTeamId: SLACK_EMULATOR_TEAM.id },
+      const installation = yield* db.connectChatInstallation.findFirstOrThrow({
+        where: { externalWorkspaceId: SLACK_EMULATOR_TEAM.id },
       });
 
       expect(connected.channelName).toBe("launch");
       expect(connected.peer).toMatchObject({
         status: "active",
-        slackChannelId: channelId,
-        slackChannelName: "launch",
-        slackNoticeTs: notice.ts,
-        slackInstallationId: installation.id,
+        chatChannelId: channelId,
+        chatChannelName: "launch",
+        chatNoticeMessageId: notice.ts,
+        chatInstallationId: installation.id,
       });
       expect(installation.status).toBe("active");
       expect(yield* emulator.members(channelId)).toContain(SLACK_EMULATOR_CONNECT_APP.botUserId);

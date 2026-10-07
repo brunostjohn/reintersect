@@ -1,8 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { Cookies, HttpApp, HttpServerResponse } from "@effect/platform";
-import { RedisClientService } from "@reintersect/effect/services";
 import { backendUrl } from "@reintersect/effect/utils";
 import { Duration, Effect, Option, Schema } from "effect";
+import { dropOneTime, putOneTime, readOneTime } from "#connect/oneTimeStore";
 import { loadUsableInvite } from "./invite";
 
 export const CONNECT_INVITE_COOKIE = "reintersect_connect_invite";
@@ -16,18 +15,16 @@ const COOKIE_OPTIONS = {
   path: "/",
 } as const;
 
-const ConnectInviteClaimSchema = Schema.parseJson(Schema.Struct({ token: Schema.String }));
-
-const claimKey = (nonce: string) => `reintersect::connect::invite-claim::{${nonce}}`;
+const inviteClaimStore = {
+  name: "invite-claim",
+  schema: Schema.Struct({ token: Schema.String }),
+  ttl: CONNECT_INVITE_CLAIM_TTL,
+};
 
 export const claimConnectInvite = Effect.fn("connect.inviteClaim.claim")(function* (token: string) {
-  const redis = yield* RedisClientService;
-
   yield* loadUsableInvite(token);
 
-  const nonce = randomBytes(32).toString("base64url");
-
-  yield* redis.set(claimKey(nonce), { token }, { expire: CONNECT_INVITE_CLAIM_TTL });
+  const nonce = yield* putOneTime({ store: inviteClaimStore, value: { token } });
 
   yield* HttpApp.appendPreResponseHandler((_request, response) =>
     HttpServerResponse.setCookie(response, CONNECT_INVITE_COOKIE, nonce, {
@@ -50,14 +47,7 @@ export const connectInviteClaimNonce = (cookieHeader: string | null | undefined)
 export const readConnectInviteClaim = Effect.fn("connect.inviteClaim.read")(function* (
   nonce: string,
 ) {
-  const redis = yield* RedisClientService;
-
-  const raw = yield* redis.get(claimKey(nonce));
-
-  const claim = Option.flatMap(
-    Option.fromNullable(raw),
-    Schema.decodeUnknownOption(ConnectInviteClaimSchema),
-  );
+  const claim = yield* readOneTime({ store: inviteClaimStore, id: nonce });
 
   if (Option.isNone(claim)) return Option.none<string>();
 
@@ -82,9 +72,7 @@ export const hasUsableConnectInviteClaim = Effect.fn("connect.inviteClaim.allows
 export const dropConnectInviteClaim = Effect.fn("connect.inviteClaim.drop")(function* (
   nonce: string,
 ) {
-  const redis = yield* RedisClientService;
-
-  yield* redis.delete(claimKey(nonce));
+  yield* dropOneTime({ store: inviteClaimStore, id: nonce });
 
   yield* HttpApp.appendPreResponseHandler((_request, response) =>
     Effect.succeed(

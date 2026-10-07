@@ -49,11 +49,17 @@ import {
   ConnectAlreadyConnectedError,
   ConnectCircleReadOnlyError,
   ConnectConversionUnavailableError,
+  ConnectDisabledError,
+  ConnectDiscordChannelUnavailableError,
+  ConnectDiscordHandoffInvalidError,
+  ConnectDiscordInstallationRevokedError,
   ConnectInviteInvalidError,
   ConnectLinkInvalidError,
   ConnectSlackChannelUnavailableError,
   ConnectSlackInstallationRevokedError,
   ConnectViewItemNotFoundError,
+  ConnectViewNotOnRosterError,
+  ConnectViewSignInRequiredError,
   GenericError,
   InvalidTiptapContentError,
   MeilisearchError,
@@ -79,15 +85,24 @@ import {
   CallRelationshipsSchema,
   CircleRelationshipsQuerySchema,
   CircleRelationshipsSchema,
+  ConnectChatProviderSchema,
   ConnectInviteInfoSchema,
   ConnectViewCallRecapSchema,
   ConnectViewCircleSchema,
   ConnectViewConversationPageSchema,
   ConnectViewConversationSchema,
+  ConnectViewGatePurposeSchema,
+  ConnectViewGateSchema,
+  ConnectViewHandoffSchema,
   ConnectViewOpenedSchema,
   ConnectViewReplyPageSchema,
+  ConnectViewSessionSchema,
+  ConnectViewSignInBindingSchema,
   ConnectViewStartSchema,
   Cuid2Schema,
+  DiscordChooseChannelPayloadSchema,
+  DiscordInstallChannelsSchema,
+  DiscordInteractionAckSchema,
   ModelProviderSchema,
   ReasoningEffort,
   SlackCommandResponseSchema,
@@ -811,20 +826,26 @@ export const ConnectViewApi = HttpApiGroup.make("ConnectView")
   .add(
     HttpApiEndpoint.get("circle", "/connect/view/:connectionId/:key/circle")
       .setPath(ConnectViewPathSchema)
-      .addSuccess(ConnectViewCircleSchema),
+      .addSuccess(ConnectViewCircleSchema)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.get("conversations", "/connect/view/:connectionId/:key/conversations")
       .setPath(ConnectViewPathSchema)
       .setUrlParams(ConnectViewIndexParamsSchema)
       .addSuccess(ConnectViewConversationPageSchema)
-      .addError(ConnectViewItemNotFoundError),
+      .addError(ConnectViewItemNotFoundError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.get("conversation", "/connect/view/:connectionId/:key/conversations/:postId")
       .setPath(ConnectViewConversationPathSchema)
       .addSuccess(ConnectViewConversationSchema)
-      .addError(NotFoundError),
+      .addError(NotFoundError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.get("replies", "/connect/view/:connectionId/:key/conversations/:postId/replies")
@@ -832,7 +853,9 @@ export const ConnectViewApi = HttpApiGroup.make("ConnectView")
       .setUrlParams(ConnectViewReplyParamsSchema)
       .addSuccess(ConnectViewReplyPageSchema)
       .addError(NotFoundError)
-      .addError(ConnectViewItemNotFoundError),
+      .addError(ConnectViewItemNotFoundError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.get(
@@ -841,19 +864,25 @@ export const ConnectViewApi = HttpApiGroup.make("ConnectView")
     )
       .setPath(ConnectViewCallPathSchema)
       .addSuccess(ConnectViewCallRecapSchema)
-      .addError(NotFoundError),
+      .addError(NotFoundError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.post("start", "/connect/view/:connectionId/:key/start")
       .setPath(ConnectViewPathSchema)
       .addSuccess(ConnectViewStartSchema)
-      .addError(ConnectConversionUnavailableError),
+      .addError(ConnectConversionUnavailableError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.post("opened", "/connect/view/:connectionId/:key/opened")
       .setPath(ConnectViewPathSchema)
       .setPayload(ConnectViewOpenedSchema)
-      .addError(NotFoundError),
+      .addError(NotFoundError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
   )
   .add(
     HttpApiEndpoint.get("asset", "/connect/asset/:connectionId/:key/:fileId")
@@ -894,6 +923,50 @@ export const ConnectViewApi = HttpApiGroup.make("ConnectView")
   .addError(DbError)
   .addError(HttpApiError.ServiceUnavailable);
 
+const ConnectRedirect = Schema.Undefined.annotations({ jsonSchema: { type: "undefined" } });
+
+const ConnectOAuthCallbackParams = Schema.Struct({
+  code: Schema.OptionFromUndefinedOr(Schema.String),
+  state: Schema.OptionFromUndefinedOr(Schema.String),
+  error: Schema.OptionFromUndefinedOr(Schema.String),
+});
+
+export const ConnectViewAuthApi = HttpApiGroup.make("ConnectViewAuth")
+  .add(
+    HttpApiEndpoint.get("gate", "/connect/view/:connectionId/:key/gate")
+      .setPath(ConnectViewPathSchema)
+      .setUrlParams(Schema.Struct({ purpose: ConnectViewGatePurposeSchema }))
+      .addSuccess(ConnectViewGateSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("beginSignIn", "/connect/view/:connectionId/:key/auth/begin")
+      .setPath(ConnectViewPathSchema)
+      .setUrlParams(Schema.Struct({ binding: ConnectViewSignInBindingSchema }))
+      .addSuccess(ConnectRedirect),
+  )
+  .add(
+    HttpApiEndpoint.get("completeSignIn", "/connect/view/auth/:provider/callback")
+      .setPath(Schema.Struct({ provider: ConnectChatProviderSchema }))
+      .setUrlParams(ConnectOAuthCallbackParams)
+      .addSuccess(ConnectRedirect),
+  )
+  .add(
+    HttpApiEndpoint.post("redeemHandoff", "/connect/view/auth/handoff")
+      .setPayload(ConnectViewHandoffSchema)
+      .addSuccess(ConnectViewSessionSchema)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
+  )
+  .add(
+    HttpApiEndpoint.post("signOut", "/connect/view/:connectionId/:key/auth/signout").setPath(
+      ConnectViewPathSchema,
+    ),
+  )
+  .addError(ConnectLinkInvalidError, { status: 404 })
+  .addError(RateLimitError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable);
+
 const ConnectAvatarPathSegment = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128));
 
 export const ConnectAvatarApi = HttpApiGroup.make("ConnectAvatar").add(
@@ -927,14 +1000,8 @@ const SlackInstallChannelSchema = Schema.Struct({
 export const ConnectSlackPublicApi = HttpApiGroup.make("ConnectSlackPublic")
   .add(
     HttpApiEndpoint.get("connectSlackOAuthCallback", "/connect/slack/oauth/callback")
-      .setUrlParams(
-        Schema.Struct({
-          code: Schema.OptionFromUndefinedOr(Schema.String),
-          state: Schema.OptionFromUndefinedOr(Schema.String),
-          error: Schema.OptionFromUndefinedOr(Schema.String),
-        }),
-      )
-      .addSuccess(Schema.Undefined.annotations({ jsonSchema: { type: "undefined" } }))
+      .setUrlParams(ConnectOAuthCallbackParams)
+      .addSuccess(ConnectRedirect)
       .addError(HttpApiError.HttpApiDecodeError),
   )
   .add(
@@ -980,6 +1047,49 @@ export const ConnectSlackPublicApi = HttpApiGroup.make("ConnectSlackPublic")
       .addError(HttpApiError.ServiceUnavailable),
   );
 
+export const ConnectDiscordPublicApi = HttpApiGroup.make("ConnectDiscordPublic")
+  .add(
+    HttpApiEndpoint.get("connectDiscordOAuthCallback", "/connect/discord/oauth/callback")
+      .setUrlParams(ConnectOAuthCallbackParams)
+      .addSuccess(ConnectRedirect)
+      .addError(HttpApiError.HttpApiDecodeError),
+  )
+  .add(
+    HttpApiEndpoint.post("beginConnectDiscordInstall", "/connect/discord/install/begin")
+      .setPayload(Schema.Struct({ inviteToken: ConnectInviteTokenSchema }))
+      .addSuccess(Schema.Struct({ authorizeUrl: Schema.String }))
+      .addError(ConnectInviteInvalidError, { status: 404 })
+      .addError(ConnectDisabledError, { status: 403 })
+      .addError(ConnectAlreadyConnectedError, { status: 409 })
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(HttpApiError.ServiceUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.get("listConnectDiscordChannels", "/connect/discord/install/:nonce/channels")
+      .setPath(ConnectInstallNoncePath)
+      .addSuccess(DiscordInstallChannelsSchema)
+      .addError(ConnectDiscordHandoffInvalidError)
+      .addError(ConnectDiscordInstallationRevokedError)
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(HttpApiError.ServiceUnavailable),
+  )
+  .add(
+    HttpApiEndpoint.post("chooseConnectDiscordChannel", "/connect/discord/install/:nonce/choose")
+      .setPath(ConnectInstallNoncePath)
+      .setPayload(DiscordChooseChannelPayloadSchema)
+      .addSuccess(Schema.Struct({ readOnlyUrl: Schema.String, channelName: Schema.String }))
+      .addError(ConnectDiscordHandoffInvalidError)
+      .addError(ConnectDiscordInstallationRevokedError)
+      .addError(ConnectInviteInvalidError, { status: 404 })
+      .addError(ConnectDiscordChannelUnavailableError)
+      .addError(ConnectAlreadyConnectedError, { status: 409 })
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(HttpApiError.ServiceUnavailable),
+  );
+
 export const ConnectSlackEventsApi = HttpApiGroup.make("ConnectSlackEvents")
   .add(
     HttpApiEndpoint.post("connectSlackEvents", "/connect/slack/events")
@@ -1002,6 +1112,14 @@ export const ConnectSlackEventsApi = HttpApiGroup.make("ConnectSlackEvents")
       .addError(WebhookPayloadError)
       .addError(HttpApiError.ServiceUnavailable),
   );
+
+export const ConnectDiscordInteractionsApi = HttpApiGroup.make("ConnectDiscordInteractions").add(
+  HttpApiEndpoint.post("connectDiscordInteractions", "/connect/discord/interactions")
+    .addSuccess(DiscordInteractionAckSchema)
+    .addError(WebhookSignatureError)
+    .addError(WebhookPayloadError)
+    .addError(HttpApiError.ServiceUnavailable),
+);
 
 const ChatStreamUrlParams = Schema.Struct({
   wait: Schema.optional(Schema.String),
@@ -1854,8 +1972,11 @@ export const Api = HttpApi.make("Api")
   .add(ConnectInviteApi)
   .add(ConnectInviteClaimApi)
   .add(ConnectViewApi)
+  .add(ConnectViewAuthApi)
   .add(ConnectSlackPublicApi)
+  .add(ConnectDiscordPublicApi)
   .add(ConnectSlackEventsApi)
+  .add(ConnectDiscordInteractionsApi)
   .add(ConnectAvatarApi)
   .add(ChatApi)
   .add(ChatTasksApi)
@@ -1891,6 +2012,7 @@ export const ClientApi = HttpApi.make("Api")
   .add(ConnectInviteClaimApi)
   .add(ConnectViewApi)
   .add(ConnectSlackPublicApi)
+  .add(ConnectDiscordPublicApi)
   .add(ChatApi)
   .add(ChatTasksApi)
   .add(SearchApi)

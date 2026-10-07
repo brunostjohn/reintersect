@@ -203,6 +203,42 @@ export class WorkbenchActions {
     );
   };
 
+  makePublic = (key: string) => {
+    if (Array.isEmptyReadonlyArray(this.#draft.overview.unwidenedIn(key))) {
+      return this.setVisibility(key, "public");
+    }
+
+    this.#workbench.askToWiden(key);
+    return true;
+  };
+
+  widen = (key: string) => {
+    const circle = this.circleName(key);
+
+    return this.#commit(
+      () => this.#draft.widen(key),
+      () => m.chat_import_made_public({ circle }),
+    );
+  };
+
+  bringThreadOver = (id: string) => {
+    const thread = this.#threadName(id);
+
+    return this.#commit(
+      () => this.#draft.bringThreadOver(id),
+      () => m.chat_import_private_thread_brought_over({ thread }),
+    );
+  };
+
+  leaveThreadOut = (id: string) => {
+    const thread = this.#threadName(id);
+
+    return this.#commit(
+      () => this.#draft.leaveThreadOut(id),
+      () => m.chat_import_private_thread_left_out_done({ thread }),
+    );
+  };
+
   reset = () =>
     this.#commit(
       () => this.#draft.resetToProposal(),
@@ -275,6 +311,12 @@ export class WorkbenchActions {
       },
     );
   };
+
+  #threadName = (id: string) =>
+    Option.match(
+      Array.findFirst(this.#draft.overview.threads, ({ channel }) => channel.id === id),
+      { onNone: () => "", onSome: ({ channel }) => channel.name },
+    );
 
   #foldedOne = (id: string) =>
     m.chat_import_folded_one({ channel: this.channelName(id), circle: this.#placedIn(id) });

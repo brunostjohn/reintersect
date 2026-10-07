@@ -91,7 +91,7 @@ const windowUnit = (channel: string, day: string, at: string) => ({
   kind: "window",
   key: `${BRUNO_TEAM_ID}:${channel}:${day}`,
   at: Date.parse(at),
-  window: { day, sourceChannelId: channel, teamId: BRUNO_TEAM_ID },
+  window: { day, privateSource: true, sourceChannelId: channel, teamId: BRUNO_TEAM_ID },
 });
 
 const seedEdgeCases = Effect.gen(function* () {

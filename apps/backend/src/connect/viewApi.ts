@@ -1,6 +1,9 @@
+import type { HttpServerRequest } from "@effect/platform";
+import type { ConnectViewBudget, ConnectViewTarget } from "./viewContext";
 import { HttpApiBuilder } from "@effect/platform";
-import { Layer, Option, pipe } from "effect";
+import { Effect, Layer, Option, pipe } from "effect";
 import { Api } from "#api";
+import { requireViewerSession } from "#connect/viewAuth/session";
 import { ScreenStudioShares } from "#routes/screenStudio/shares";
 import { loadViewConversation } from "./view";
 import { serveViewAsset } from "./viewAsset";
@@ -20,34 +23,67 @@ const INDEX_DIRECTIONS = {
   newer: "backward",
 } as const satisfies Record<"older" | "newer", ViewWindowDirection>;
 
+interface SignedInRequest {
+  readonly path: ConnectViewTarget;
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly budget?: ConnectViewBudget;
+}
+
+const signedIn = ({ path: { connectionId, key }, request, budget }: SignedInRequest) =>
+  requireViewerSession({
+    connectionId,
+    key,
+    authorization: request.headers.authorization,
+    budget,
+  });
+
 export const ConnectViewApiLive = HttpApiBuilder.group(Api, "ConnectView", (handlers) =>
   handlers
-    .handle("circle", ({ path }) => loadViewCircle(path))
-    .handle("conversations", ({ path, urlParams: { direction, limit, ...params } }) =>
-      loadViewConversations({
-        ...path,
-        request: viewWindowRequest({
-          ...params,
-          direction: pipe(
-            Option.fromNullable(direction),
-            Option.map((indexDirection) => INDEX_DIRECTIONS[indexDirection]),
-            Option.getOrUndefined,
-          ),
+    .handle("circle", ({ path, request }) =>
+      Effect.zipRight(signedIn({ path, request }), loadViewCircle(path)),
+    )
+    .handle("conversations", ({ path, request, urlParams: { direction, limit, ...params } }) =>
+      Effect.zipRight(
+        signedIn({ path, request }),
+        loadViewConversations({
+          ...path,
+          request: viewWindowRequest({
+            ...params,
+            direction: pipe(
+              Option.fromNullable(direction),
+              Option.map((indexDirection) => INDEX_DIRECTIONS[indexDirection]),
+              Option.getOrUndefined,
+            ),
+          }),
+          limit: limit ?? CONNECT_VIEW_DEFAULT_PAGE_SIZE,
         }),
-        limit: limit ?? CONNECT_VIEW_DEFAULT_PAGE_SIZE,
-      }),
+      ),
     )
-    .handle("conversation", ({ path }) => loadViewConversation(path))
-    .handle("replies", ({ path, urlParams: { limit, ...params } }) =>
-      loadViewReplies({
-        ...path,
-        request: viewWindowRequest(params),
-        limit: limit ?? CONNECT_VIEW_DEFAULT_PAGE_SIZE,
-      }),
+    .handle("conversation", ({ path, request }) =>
+      Effect.zipRight(signedIn({ path, request }), loadViewConversation(path)),
     )
-    .handle("callRecap", ({ path }) => loadViewCallRecap(path))
-    .handle("start", ({ path }) => startViewConversion(path))
-    .handle("opened", ({ path, payload }) => recordViewOpened({ ...path, opened: payload }))
+    .handle("replies", ({ path, request, urlParams: { limit, ...params } }) =>
+      Effect.zipRight(
+        signedIn({ path, request }),
+        loadViewReplies({
+          ...path,
+          request: viewWindowRequest(params),
+          limit: limit ?? CONNECT_VIEW_DEFAULT_PAGE_SIZE,
+        }),
+      ),
+    )
+    .handle("callRecap", ({ path, request }) =>
+      Effect.zipRight(signedIn({ path, request }), loadViewCallRecap(path)),
+    )
+    .handle("start", ({ path, request }) =>
+      Effect.zipRight(signedIn({ path, request }), startViewConversion(path)),
+    )
+    .handle("opened", ({ path, request, payload }) =>
+      Effect.zipRight(
+        signedIn({ path, request, budget: "opened" }),
+        recordViewOpened({ ...path, opened: payload }),
+      ),
+    )
     .handle("asset", ({ path }) => serveViewAsset(path))
     .handle("screenStudio", ({ path }) => serveViewScreenStudio(path))
     .handle("linkImage", ({ path }) => serveViewLinkImage(path)),

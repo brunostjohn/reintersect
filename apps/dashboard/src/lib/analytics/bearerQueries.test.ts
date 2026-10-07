@@ -15,6 +15,24 @@ describe("bearerKeyRoot", () => {
     expect(bearerKeyRoot(["invite", "invite-1"])).toEqual(Option.some("invite"));
   });
 
+  it("covers both chat channel pickers, whose keys carry the install nonce", () => {
+    expect(bearerKeyRoot(["connectSlackChannels", "NONCE123"])).toEqual(
+      Option.some("connectSlackChannels"),
+    );
+    expect(bearerKeyRoot(["connectDiscordChannels", "NONCE123"])).toEqual(
+      Option.some("connectDiscordChannels"),
+    );
+    expect(isBearerKey(["connect", "chooseDiscordChannel"])).toBe(true);
+  });
+
+  it("covers the Discord import join link, whose keys carry the join token", () => {
+    expect(bearerKeyRoot(["discordJoin", "join-token-1"])).toEqual(Option.some("discordJoin"));
+    expect(bearerKeyRoot(["discordJoinPreview", "join-token-1", "user-1"])).toEqual(
+      Option.some("discordJoinPreview"),
+    );
+    expect(isBearerKey(["discordJoin", "claim"])).toBe(true);
+  });
+
   it("ignores ordinary and missing keys", () => {
     expect(bearerKeyRoot(["authContext"])).toEqual(Option.none());
     expect(bearerKeyRoot([])).toEqual(Option.none());
@@ -29,6 +47,8 @@ describe("isExpectedBearerFailure", () => {
     "ConnectInviteInvalidError",
     "ConnectConversionUnavailableError",
     "ConnectAlreadyConnectedError",
+    "ConnectDiscordHandoffInvalidError",
+    "SlackOAuthHandoffInvalidError",
     "RateLimitError",
     "NotFoundError",
   ])("treats %s as expected", (tag) => {

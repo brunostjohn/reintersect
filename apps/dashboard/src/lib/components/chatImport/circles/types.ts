@@ -13,6 +13,8 @@ export type ShownSkipReason = (typeof SKIP_REASON_ORDER)[number];
 export type CircleDraftChannel = Pick<
   ChatImportChannelRow,
   | "id"
+  | "sourceChannelId"
+  | "sourceParentId"
   | "kind"
   | "name"
   | "categoryName"
@@ -42,7 +44,7 @@ export type CircleDraftChannel = Pick<
 
 export type CircleDraftGroupSource = Pick<
   ChatImportGroupRow,
-  "id" | "name" | "emoji" | "isGeneral" | "proposedReason" | "teamId"
+  "id" | "name" | "emoji" | "isGeneral" | "proposedReason" | "teamId" | "createVisibility"
 >;
 
 export interface CirclesDraftSource {
@@ -71,6 +73,19 @@ export interface CircleDraftGroup {
   readonly existingTeamId: string | null;
   readonly origin: CircleOrigin;
   readonly visibility: CircleVisibility;
+  readonly widened: ReadonlySet<string>;
+}
+
+export interface ThreadCircle {
+  readonly key: string;
+  readonly name: string;
+  readonly emoji: string;
+}
+
+export interface DraftThread {
+  readonly channel: CircleDraftChannel;
+  readonly parent: Option.Option<string>;
+  readonly circle: Option.Option<ThreadCircle>;
 }
 
 export type CirclePlacement =
@@ -81,6 +96,7 @@ export type CirclePlacement =
 export interface DraftState {
   readonly circles: ReadonlyMap<string, CircleDraftGroup>;
   readonly placements: ReadonlyMap<string, CirclePlacement>;
+  readonly threadCircles: ReadonlyMap<string, ThreadCircle>;
 }
 
 export interface ReviewMarks {
@@ -97,6 +113,8 @@ export interface DraftCircle extends CircleDraftGroup {
   readonly channels: readonly CircleDraftChannel[];
   readonly folds: readonly CircleDraftChannel[];
   readonly people: number;
+  readonly privateSources: readonly CircleDraftChannel[];
+  readonly unwidened: readonly CircleDraftChannel[];
 }
 
 export interface DraftFoldGroup {
@@ -176,6 +194,7 @@ export interface ConfirmedCircle {
   readonly circle: CircleDraftGroup;
   readonly channelIds: readonly string[];
   readonly foldIds: readonly string[];
+  readonly privateIds: readonly string[];
 }
 
 export type ConfirmedGroup = CirclesConfirmation["groups"][number];

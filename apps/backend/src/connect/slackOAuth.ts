@@ -6,14 +6,11 @@ import { AgentEnvironmentEncryption, AnalyticsService, Slack } from "@reintersec
 import { appUrl, backendUrl, shareUrl } from "@reintersect/effect/utils";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Clock, Config, Effect, Option, pipe, Schema, String } from "effect";
+import { assertNoLiveChatPeer } from "#connect/chat/activation";
+import { chatInstallHandoffStore, chatInstallStateStore } from "#connect/chat/installSession";
+import { putOneTime, takeOneTime } from "#connect/oneTimeStore";
 import { DbError } from "#errors/index";
 import { loadUsableInvite } from "./invite";
-import {
-  putSlackInstallHandoff,
-  putSlackInstallState,
-  takeSlackInstallState,
-} from "./slackInstallSession";
-import { assertNoActiveSlackPeer } from "./slackLifecycle";
 
 const slackConnectRedirectUri = Config.string("SLACK_CONNECT_REDIRECT_URI").pipe(
   Config.withDefault(new URL("/connect/slack/oauth/callback", backendUrl).toString()),
@@ -71,10 +68,13 @@ export const beginSlackInstall = Effect.fn("connect.slack.beginInstall")(functio
 
   const { connection, hostPeer } = yield* loadUsableInvite(token);
 
-  yield* assertNoActiveSlackPeer(connection.id);
+  yield* assertNoLiveChatPeer(connection.id);
 
   const redirectUri = yield* slackConnectRedirectUri;
-  const state = yield* putSlackInstallState({ inviteToken: token, connectionId: connection.id });
+  const state = yield* putOneTime({
+    store: chatInstallStateStore("slack"),
+    value: { inviteToken: token, connectionId: connection.id },
+  });
   const authorizeUrl = yield* slack.connectAuthorizeUrl({ state, redirectUri });
 
   yield* analytics
@@ -119,9 +119,15 @@ const persistInstallation = Effect.fn("connect.slack.persistInstallation")(funct
   const db = yield* PrismaService;
   const encryption = yield* AgentEnvironmentEncryption;
 
-  const existing = yield* db.slackInstallation
+  const existing = yield* db.connectChatInstallation
     .findUnique({
-      where: { organizationId_slackTeamId: { organizationId, slackTeamId: grant.teamId } },
+      where: {
+        organizationId_provider_externalWorkspaceId: {
+          organizationId,
+          provider: "slack",
+          externalWorkspaceId: grant.teamId,
+        },
+      },
       select: { id: true },
     })
     .pipe(Effect.mapError(dbFailure("Failed to load the Slack installation")));
@@ -137,17 +143,17 @@ const persistInstallation = Effect.fn("connect.slack.persistInstallation")(funct
   });
   const rotatedAt = new Date(yield* Clock.currentTimeMillis);
   const fields = {
-    slackTeamName: pipe(
+    externalWorkspaceName: pipe(
       Option.liftPredicate(grant.teamName, String.isNonEmpty),
       Option.orElse(() => Option.map(team, ({ name }) => name)),
       Option.getOrElse(() => grant.teamId),
     ),
-    slackTeamDomain: pipe(
+    externalWorkspaceDomain: pipe(
       team,
       Option.map(({ domain }) => domain),
       Option.getOrNull,
     ),
-    slackTeamIconUrl: pipe(
+    externalWorkspaceIconUrl: pipe(
       team,
       Option.flatMap(({ iconUrl }) => iconUrl),
       Option.getOrNull,
@@ -157,28 +163,29 @@ const persistInstallation = Effect.fn("connect.slack.persistInstallation")(funct
     botId: grant.botUserId,
     botUserId: grant.botUserId,
     scopes: [...grant.scopes],
-    installedBySlackUserId: grant.installedBySlackUserId,
+    installedByExternalUserId: grant.installedBySlackUserId,
   };
 
   yield* db
     .$transaction(
       Effect.gen(function* () {
-        yield* db.slackInstallation.upsert({
+        yield* db.connectChatInstallation.upsert({
           where: { id: installationId },
           create: {
             id: installationId,
+            provider: "slack",
             organizationId,
-            slackTeamId: grant.teamId,
+            externalWorkspaceId: grant.teamId,
             status: "pendingChannel",
             ...fields,
           },
           update: fields,
         });
-        yield* db.slackInstallation.updateMany({
+        yield* db.connectChatInstallation.updateMany({
           where: { id: installationId, status: "revoked" },
           data: { status: "pendingChannel", revokedAt: null },
         });
-        yield* db.slackInstallationSecret.upsert({
+        yield* db.connectChatInstallationSecret.upsert({
           where: { installationId },
           create: { installationId, tokenEnvelope, rotatedAt },
           update: { tokenEnvelope, rotatedAt },
@@ -224,7 +231,10 @@ const install = Effect.fn("connect.slack.install")(function* ({
 
   yield* Effect.annotateCurrentSpan("connect.slack_installation.id", installationId);
 
-  return yield* putSlackInstallHandoff({ installationId, inviteToken });
+  return yield* putOneTime({
+    store: chatInstallHandoffStore("slack"),
+    value: { installationId, inviteToken, installerUserId: grant.installedBySlackUserId },
+  });
 });
 
 export interface CompleteSlackInstallOptions {
@@ -238,7 +248,9 @@ export const completeSlackInstall = Effect.fn("connect.slack.completeInstall")(f
   code,
   error,
 }: CompleteSlackInstallOptions) {
-  const session = yield* Effect.transposeMapOption(state, takeSlackInstallState).pipe(
+  const session = yield* Effect.transposeMapOption(state, (id) =>
+    takeOneTime({ store: chatInstallStateStore("slack"), id }),
+  ).pipe(
     Effect.map(Option.flatten),
     Effect.catchTag("RedisError", () => Effect.succeedNone),
   );

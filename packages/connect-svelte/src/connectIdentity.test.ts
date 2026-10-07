@@ -1,6 +1,7 @@
 import type { ConnectPeerState, OwnConnectPeer } from "./connectIdentity";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { connectIdentity, withoutReadOnlyCopies } from "./connectIdentity";
+import { chatPeerProvider, connectIdentity, withoutReadOnlyCopies } from "./connectIdentity";
 
 const CREATED_AT = Date.UTC(2026, 8, 1);
 const ENDED_AT = Date.UTC(2026, 8, 20);
@@ -121,5 +122,30 @@ describe("withoutReadOnlyCopies", () => {
       "live-copy",
       undefined,
     ]);
+  });
+});
+
+describe("chatPeerProvider", () => {
+  it("names the live chat channel over an ended one", () => {
+    const peers = [
+      { kind: "reintersect", status: "active" },
+      { kind: "slack", status: "revoked" },
+      { kind: "discord", status: "paused" },
+    ];
+
+    expect(chatPeerProvider(peers)).toEqual(Option.some("discord"));
+  });
+
+  it("falls back to the newest chat channel once every one has ended", () => {
+    const peers = [
+      { kind: "slack", status: "revoked" },
+      { kind: "discord", status: "disconnected" },
+    ];
+
+    expect(chatPeerProvider(peers)).toEqual(Option.some("discord"));
+  });
+
+  it("names nothing on a connection between Reintersect workspaces", () => {
+    expect(chatPeerProvider([{ kind: "reintersect", status: "active" }])).toEqual(Option.none());
   });
 });

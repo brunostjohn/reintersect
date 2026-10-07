@@ -1,6 +1,7 @@
 import type {
   ViewCircle,
   ViewConversation,
+  ViewGate,
   ViewReply,
   ViewReplyPage,
 } from "@reintersect/connect-svelte/types";
@@ -15,11 +16,10 @@ import { connectViewPath } from "@reintersect/effect/schema/permalinkUrls";
 import { Array, Match, Option, pipe, String } from "effect";
 import { connectMetaTags } from "$lib/connectMeta";
 import {
-  connectCircleOgAlt,
   connectCircleOgPath,
-  connectConversationOgAlt,
   connectConversationOgPath,
-  connectReplyOgAlt,
+  connectGateLine,
+  connectGateTitle,
   connectStateOgAlt,
 } from "$lib/connectOg";
 import { connectExcerpt } from "$lib/og/connectExcerpt";
@@ -57,7 +57,7 @@ export const viewerIndexMeta = ({ circle, view, shareOrigin }: ViewerIndexMetaOp
     shareOrigin,
     pagePath: connectViewPath(view),
     imagePath: connectCircleOgPath(view),
-    imageAlt: connectCircleOgAlt(circle),
+    imageAlt: connectGateTitle(circle.hostWorkspaceName),
   });
 
 const permalinkReply = (pages: ReadonlyArray<ViewReplyPage>, replyId: string | null) =>
@@ -96,10 +96,6 @@ export const viewerConversationMeta = ({
   );
   const fallback = circle === undefined ? title : sharedBy(circle);
   const permalinkId = Option.map(reply, ({ id }) => id);
-  const imageAlt = Option.match(reply, {
-    onNone: () => (circle === undefined ? title : connectConversationOgAlt({ title, circle })),
-    onSome: ({ author }) => connectReplyOgAlt({ authorName: author.name, title }),
-  });
 
   return connectMetaTags({
     title,
@@ -108,7 +104,7 @@ export const viewerConversationMeta = ({
     shareOrigin,
     pagePath: connectConversationPagePath({ ...path, replyId: Option.getOrNull(permalinkId) }),
     imagePath: connectConversationOgPath({ ...path, replyId: permalinkId }),
-    imageAlt,
+    imageAlt: circle === undefined ? title : connectGateTitle(circle.hostWorkspaceName),
   });
 };
 
@@ -147,3 +143,22 @@ export const viewerStateMeta = ({ state, ...page }: ViewerStateMetaOptions) =>
     type: "website",
     imageAlt: connectStateOgAlt(state),
   });
+
+export interface ViewerGateMetaOptions {
+  readonly gate: ViewGate;
+  readonly pagePath: string;
+  readonly imagePath: string;
+  readonly shareOrigin: string;
+}
+
+export const viewerGateMeta = ({ gate, ...page }: ViewerGateMetaOptions) => {
+  const title = connectGateTitle(gate.hostWorkspaceName);
+
+  return connectMetaTags({
+    ...page,
+    title,
+    description: connectGateLine(gate.provider),
+    type: "website",
+    imageAlt: title,
+  });
+};

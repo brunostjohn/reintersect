@@ -38,9 +38,9 @@ const disconnectedPeer = {
   displayName: "Acme",
 } as const;
 
-const stayedInSlackCopy = {
+const stayedOnChatCopy = {
   ...disconnectedPeer,
-  statusReason: "stayed_in_slack",
+  statusReason: "stayed_on_chat",
 } as const;
 
 const copyOfGoneHost = [
@@ -157,7 +157,7 @@ describe("poll closure persistence", () => {
 
   it.effect.each([
     { case: "a disconnected peer's copy", peers: [disconnectedPeer] },
-    { case: "a copy that stayed in Slack", peers: [stayedInSlackCopy] },
+    { case: "a copy that stayed on chat", peers: [stayedOnChatCopy] },
     { case: "a copy whose host circle is gone", peers: copyOfGoneHost },
   ])("closes a due poll in $case, which members can no longer close", ({ peers }) =>
     Effect.gen(function* () {

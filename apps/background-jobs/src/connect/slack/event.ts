@@ -50,7 +50,7 @@ export const loadSlackEvent = Effect.fn("connect.slack.loadEvent")(function* (
   const db = yield* PrismaService;
 
   const row = yield* Effect.transposeMapOption(Option.fromNullable(externalEventId), (id) =>
-    db.connectSlackEvent.findUnique({ where: { id }, select: { payload: true } }),
+    db.connectChatEvent.findUnique({ where: { id }, select: { payload: true } }),
   );
   const payload = Option.flatMap(row, (found) => Option.fromNullable(found?.payload));
 

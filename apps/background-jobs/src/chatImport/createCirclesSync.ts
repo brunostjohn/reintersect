@@ -54,25 +54,20 @@ export const syncCreatedCircles = Effect.fn("chatImport.syncCreatedCircles")(fun
       context: { importId, circles: circles.length },
     }),
   );
-  yield* Effect.if(
-    Array.some(circles, ({ visibility }) => visibility === "public"),
-    {
-      onTrue: () =>
-        db.member
-          .findMany({
-            where: { organizationId: orgId, deactivated: false },
-            select: { id: true },
-          })
-          .pipe(Effect.map(Array.map(({ id }) => id))),
-      onFalse: () => Effect.succeed(Array.empty<string>()),
-    },
-  ).pipe(
-    Effect.flatMap((memberIds) => evictMeilisearchTokens(Array.append(memberIds, owner.id))),
-    logAndIgnoreFailure({
-      label: "Failed to invalidate search tokens for imported Slack circles",
-      context: { importId, circles: circles.length },
-    }),
-  );
+  yield* db.teamMember
+    .findMany({
+      where: { teamId: { in: Array.map(circles, ({ teamId }) => teamId) } },
+      select: { memberId: true },
+      distinct: ["memberId"],
+    })
+    .pipe(
+      Effect.map(Array.map(({ memberId }) => memberId)),
+      Effect.flatMap((memberIds) => evictMeilisearchTokens(Array.append(memberIds, owner.id))),
+      logAndIgnoreFailure({
+        label: "Failed to invalidate search tokens for imported Slack circles",
+        context: { importId, circles: circles.length },
+      }),
+    );
   yield* Effect.forEach(
     circles,
     ({ teamId, name, slug, visibility }) =>

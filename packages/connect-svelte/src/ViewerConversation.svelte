@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
   import type { VideoMomentSearch } from "@reintersect/effect/schema/videoMoments";
   import type {
     ViewConversation,
@@ -16,6 +17,7 @@
   import { untrack } from "svelte";
   import ViewerAvatar from "./ViewerAvatar.svelte";
   import ViewerCallsBlock from "./ViewerCallsBlock.svelte";
+  import ViewerChatLines from "./ViewerChatLines.svelte";
   import ViewerComposerSlot from "./ViewerComposerSlot.svelte";
   import ViewerContent from "./ViewerContent.svelte";
   import ViewerConversationSkeleton from "./ViewerConversationSkeleton.svelte";
@@ -25,7 +27,6 @@
   import ViewerPostAuthor from "./ViewerPostAuthor.svelte";
   import ViewerReactions from "./ViewerReactions.svelte";
   import ViewerReplyRow from "./ViewerReplyRow.svelte";
-  import ViewerSlackLines from "./ViewerSlackLines.svelte";
   import ViewerVirtualList from "./ViewerVirtualList.svelte";
   import { useViewerContent } from "./viewerContentStore.svelte";
   import { anchorMissing, replyRowId, replyRun } from "./viewerPages";
@@ -36,7 +37,7 @@
     failure: ViewerQueryFailure | null;
     replies: ViewerPagesQuery<ViewReplyPage>;
     target: ViewerHashTarget | null;
-    slack: boolean;
+    chatProvider: ConnectChatProvider | null;
     archived: boolean;
     videoMoment?: VideoMomentSearch | null;
     onVideoMomentSeek?: () => void;
@@ -48,7 +49,7 @@
     failure,
     replies,
     target,
-    slack,
+    chatProvider,
     archived,
     videoMoment = null,
     onVideoMomentSeek,
@@ -155,7 +156,7 @@
       </div>
     {/if}
     {#if composerVisible}
-      <ViewerComposerSlot {slack} />
+      <ViewerComposerSlot provider={chatProvider} />
     {/if}
   </section>
 {/snippet}
@@ -182,7 +183,7 @@
       imageColumn={POST_IMAGE_COLUMN}
       class="post-body-content text-base"
     />
-    <ViewerSlackLines itemId={conversation.id} class="-mt-3" />
+    <ViewerChatLines itemId={conversation.id} class="-mt-3" />
     <ViewerCallsBlock callIds={conversation.callIds} />
     <ViewerReactions reactions={conversation.reactions} />
   </div>

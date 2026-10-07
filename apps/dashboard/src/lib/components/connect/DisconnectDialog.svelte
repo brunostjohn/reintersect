@@ -4,7 +4,7 @@
   import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
+  import { Effect, Match } from "effect";
   import { toast } from "svelte-sonner";
   import { eq } from "$lib/effect";
   import { ConnectRPCClient } from "./connectRpc";
@@ -37,9 +37,18 @@
   );
 
   const body = $derived(
-    peer.kind === "slack"
-      ? m.connect_settings_disconnect_body_slack({ workspace: peer.displayName })
-      : m.connect_settings_disconnect_body_reintersect({ workspace: peer.displayName }),
+    Match.value(peer.kind).pipe(
+      Match.when("slack", () =>
+        m.connect_settings_disconnect_body_slack({ workspace: peer.displayName }),
+      ),
+      Match.when("discord", () =>
+        m.connect_settings_disconnect_body_discord({ workspace: peer.displayName }),
+      ),
+      Match.when("reintersect", () =>
+        m.connect_settings_disconnect_body_reintersect({ workspace: peer.displayName }),
+      ),
+      Match.exhaustive,
+    ),
   );
 </script>
 

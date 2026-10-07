@@ -26,7 +26,7 @@
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("3 conversations")).toBeVisible();
-    await expect(canvas.queryByRole("link", { name: /Bring your team/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Bring your team/ })).toBeNull();
   }}
 >
   <ViewerStoryFrame><ViewerCircleHeader circle={ACTIVE_CIRCLE} /></ViewerStoryFrame>

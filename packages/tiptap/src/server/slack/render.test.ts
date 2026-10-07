@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
-import { HashMap, HashSet } from "effect";
+import { HashMap, HashSet, Option } from "effect";
 import {
   documentNode,
   headingNode,
@@ -402,6 +402,85 @@ describe("tiptapToSlack", () => {
       ],
     });
     expect(result.text).toBe("😎\n\nHello🎉");
+  });
+
+  it("renders a person with a Slack user id as a real Slack mention", () => {
+    const content = documentNode([
+      paragraphNode([
+        textNode("Over to "),
+        personMentionNode("actor_grace", "Grace Hopper"),
+        textNode(", cc "),
+        personMentionNode("member_1", "Ada Lovelace"),
+        textNode(" and "),
+        personMentionNode("actor_forged", "Mallory"),
+        textNode(" in "),
+        circleMention,
+        textNode(" <!channel> <@U999>"),
+      ]),
+    ]);
+    const userIds: Record<string, string> = {
+      actor_grace: "U0GRACE",
+      actor_forged: "!channel",
+      [circleMention.attrs?.id]: "U0CIRCLE",
+    };
+    const result = tiptapToSlack({
+      type: "comments",
+      content,
+      viewUrl: VIEW_URL,
+      mentionUser: ({ id }) => Option.fromNullable(userIds[id]),
+    });
+
+    expect(result.blocks[0]).toEqual({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [
+            text("Over to "),
+            { type: "user", user_id: "U0GRACE" },
+            text(", cc "),
+            text("@Ada Lovelace"),
+            text(" and "),
+            text("@Mallory"),
+            text(" in "),
+            text("Design"),
+            text(" <!channel> <@U999>"),
+          ],
+        },
+      ],
+    });
+    expect(result.text).toBe(
+      "Over to <@U0GRACE>, cc @Ada Lovelace and @Mallory in Design &lt;!channel&gt; &lt;@U999&gt;",
+    );
+  });
+
+  it("keeps a Slack mention bold in a title and never splits it when clipping the fallback", () => {
+    const content = documentNode([
+      paragraphNode([
+        textNode("x".repeat(SLACK_FALLBACK_TEXT_CHARS - 18)),
+        personMentionNode("actor_grace", "Grace Hopper"),
+      ]),
+    ]);
+    const result = tiptapToSlack({
+      type: "comments",
+      title: documentNode([paragraphNode([personMentionNode("actor_grace", "Grace Hopper")])]),
+      content,
+      viewUrl: VIEW_URL,
+      mentionUser: () => Option.some("U0GRACE"),
+    });
+
+    const [titleLine] = result.blocks[0]?.type === "rich_text" ? result.blocks[0].elements : [];
+
+    expect(titleLine).toMatchObject({
+      type: "rich_text_section",
+      elements: expect.arrayContaining([
+        { type: "user", user_id: "U0GRACE", style: { bold: true } },
+        { type: "user", user_id: "U0GRACE" },
+      ]),
+    });
+    expect(result.text.startsWith("<@U0GRACE>\n\nxxx")).toBe(true);
+    expect(result.text.length).toBeLessThanOrEqual(SLACK_FALLBACK_TEXT_CHARS);
+    expect(result.text.endsWith("x…")).toBe(true);
   });
 
   it("renders emoji by shortcode and custom emoji as text", () => {

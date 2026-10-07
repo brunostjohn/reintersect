@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   connectAvatarPath,
   connectAvatarUrl,
+  constantTimeEquals,
   deriveAvatarKey,
   deriveConnectKey,
   mintConnectToken,
@@ -28,6 +29,14 @@ describe("mintConnectToken", () => {
     }
 
     expect(tokens[0]).not.toBe(tokens[1]);
+  });
+});
+
+describe("constantTimeEquals", () => {
+  it("matches only identical secrets, including ones of a different length", () => {
+    expect(constantTimeEquals("same-secret", "same-secret")).toBe(true);
+    expect(constantTimeEquals("same-secret", "same-secreT")).toBe(false);
+    expect(constantTimeEquals("same-secret", "same-secret-longer")).toBe(false);
   });
 });
 

@@ -91,10 +91,12 @@ const makeTestLayer = ({ firstReplyContent, title }: PostActivityTestContent) =>
   return Layer.mergeAll(
     Layer.succeed(PrismaService, {
       teamMessageBoardPost: {
+        findFirst: () => Effect.succeed(null),
         findUnique: () => Effect.succeed({ team: { orgId: "org-1" } }),
         findUniqueOrThrow: () => Effect.succeed(testPost),
       },
       teamMessageBoardPostComment: {
+        findFirst: () => Effect.succeed(null),
         findFirstOrThrow: () =>
           Effect.succeed({ ...replies[0], content: firstReplyContent, post: testPost }),
         findMany: ({ select }: { select?: { event?: unknown } }) =>

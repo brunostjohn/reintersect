@@ -112,11 +112,11 @@ class StubResizeObserver {
   readonly disconnect = vi.fn();
 }
 
-const createFocusedEditor = () => {
+const createFocusedEditor = (mentionAdapter: MentionAdapter = adapter) => {
   const onInserted = vi.fn<NonNullable<MentionPinnedItems["onInserted"]>>();
   const element = document.createElement("div");
   const contexts = new Map<unknown, unknown>([
-    [MENTION_ADAPTER_KEY, adapter],
+    [MENTION_ADAPTER_KEY, mentionAdapter],
     [ZERO_CONTEXT_KEY, { context: { memberId: "member-self" } }],
     [PINNED_ITEMS_KEY, { items: [REINTERSECT], onInserted }],
   ]);
@@ -213,5 +213,120 @@ describe("typed Reintersect mention with the suggestion list", () => {
     ]);
     expect(onInserted).toHaveBeenCalledTimes(1);
     expect(onInserted).toHaveBeenCalledWith(REINTERSECT, "picked");
+  });
+});
+
+describe("an item the adapter resolves before it is inserted", () => {
+  const ADA = { id: "pick-ada", type: "person" as const, text: "Ada Lovelace" };
+  const ADA_ITEM = `[data-mention-id="${ADA.id}"]`;
+
+  const deferred = <T>() => {
+    const handle: { resolve?: (value: T) => void } = {};
+    const promise = new Promise<T>((resolve) => {
+      handle.resolve = resolve;
+    });
+
+    return { promise, resolve: (value: T) => handle.resolve?.(value) };
+  };
+
+  const resolvingAdapter = (resolveItem: MentionAdapter["resolveItem"]) => {
+    const onSelect = vi.fn<NonNullable<MentionAdapter["onSelect"]>>();
+    const mentionAdapter: MentionAdapter = {
+      getDefaultItems: () => ({ items: [], loading: false }),
+      instant: () => [ADA],
+      search: () => Promise.resolve([ADA]),
+      resolveItem,
+      onSelect,
+    };
+
+    return { mentionAdapter, onSelect };
+  };
+
+  const mentionIds = (editor: Editor) =>
+    findChildren(editor.state.doc, (node) => node.type.name === "mention").map(
+      ({ node }) => node.attrs.id,
+    );
+
+  it("holds the picked item until it resolves, then inserts the resolved item once", async () => {
+    const pending = deferred<typeof ADA | undefined>();
+    const resolveItem = vi.fn(() => pending.promise);
+    const { mentionAdapter, onSelect } = resolvingAdapter(resolveItem);
+    const { editor } = createFocusedEditor(mentionAdapter);
+
+    typeText(editor, "@ada");
+    await settleSuggestion();
+    pressEnter(editor);
+    await settleSuggestion();
+    pressEnter(editor);
+    await settleSuggestion();
+
+    expect(resolveItem).toHaveBeenCalledOnce();
+    expect(resolveItem).toHaveBeenCalledWith(ADA);
+    expect(mentionCount(editor)).toBe(0);
+    expect(document.querySelector(ADA_ITEM)?.getAttribute("aria-busy")).toBe("true");
+
+    pending.resolve({ ...ADA, id: "resolved-ada" });
+    await settleSuggestion();
+
+    expect(mentionIds(editor)).toEqual(["resolved-ada"]);
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelect).toHaveBeenCalledWith(ADA, "ada");
+  });
+
+  it("inserts nothing when the resolver gives up and lets the item be picked again", async () => {
+    const resolveItem = vi.fn(() => Promise.resolve(undefined));
+    const { mentionAdapter, onSelect } = resolvingAdapter(resolveItem);
+    const { editor } = createFocusedEditor(mentionAdapter);
+
+    typeText(editor, "@ada");
+    await settleSuggestion();
+    pressEnter(editor);
+    await settleSuggestion();
+
+    expect(mentionCount(editor)).toBe(0);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(document.querySelector(ADA_ITEM)?.hasAttribute("aria-busy")).toBe(false);
+
+    pressEnter(editor);
+    await settleSuggestion();
+
+    expect(resolveItem).toHaveBeenCalledTimes(2);
+  });
+
+  it("inserts the picked item straight away when the resolver passes on it", async () => {
+    const resolveItem = vi.fn(() => undefined);
+    const { mentionAdapter } = resolvingAdapter(resolveItem);
+    const { editor } = createFocusedEditor(mentionAdapter);
+
+    typeText(editor, "@ada");
+    await settleSuggestion();
+    pressEnter(editor);
+    await settleSuggestion();
+
+    expect(resolveItem).toHaveBeenCalledWith(ADA);
+    expect(mentionIds(editor)).toEqual([ADA.id]);
+  });
+
+  it("drops a late resolution once the suggestion list has closed", async () => {
+    const pending = deferred<typeof ADA | undefined>();
+    const { mentionAdapter, onSelect } = resolvingAdapter(() => pending.promise);
+    const { editor } = createFocusedEditor(mentionAdapter);
+
+    typeText(editor, "@ada");
+    await settleSuggestion();
+    pressEnter(editor);
+    await settleSuggestion();
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" }),
+    );
+    await settleSuggestion();
+
+    expect(document.querySelector(SUGGESTION_LIST)).toBeNull();
+
+    pending.resolve({ ...ADA, id: "resolved-ada" });
+    await settleSuggestion();
+
+    expect(mentionCount(editor)).toBe(0);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

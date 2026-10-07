@@ -15,6 +15,7 @@ import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { profileName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { promotedFromPrivateSource } from "#memory/archivePrivacy";
 import { withCircleBookmarks } from "#memory/circleBookmarkSource";
 import { withCustomEmojiLegend } from "#memory/customEmojiSource";
 import {
@@ -152,13 +153,14 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       })),
     ),
   ];
-  const [attachments, links, firewall] = yield* Effect.all(
+  const [attachments, links, firewall, privateSource] = yield* Effect.all(
     [
       loadPostAttachments({ contents: newContents, organizationId }),
       loadPostLinks({ contents: newContents, organizationId, postId: post.id }),
       loadPostFirewall(post, events),
+      promotedFromPrivateSource(post.id),
     ],
-    { concurrency: 3 },
+    { concurrency: 4 },
   );
   const root = yield* postEntry({
     attachments: attachmentsFor(attachments, post.id),
@@ -289,7 +291,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       ]
     : [];
   const windowSource: MemoryExtractionSource = {
-    mode: { personalExtraction: false, sourceKind: "circle_conversation" },
+    mode: { personalExtraction: false, sourceKind: "circle_conversation", privateSource },
     currentDate,
     workspace: {
       name: post.team.org.name || UNNAMED_WORKSPACE,

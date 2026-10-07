@@ -171,7 +171,7 @@ describe("runDiscordExportInspect", () => {
           categoryName: "Text Channels",
           sourceParentId: ARCHIVE_IDS.category,
           isGeneral: true,
-          isPrivate: false,
+          isPrivate: true,
           memberSourceIds: [ada.id, grace.id],
           membersUnknown: false,
           activeDaysInWindow: 3,

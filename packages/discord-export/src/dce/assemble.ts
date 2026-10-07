@@ -36,6 +36,11 @@ const archiveThreads = (threadFiles: ReadonlyArray<DcePlacedSummary>) =>
       (files): DceArchiveThread => ({
         ...Array.headNonEmpty(files).thread,
         ...fileTotals(Array.map(files, ({ summary }) => summary)),
+        humanAuthorIds: pipe(
+          Array.flatMap(files, ({ summary }) => summary.humanAuthorIds),
+          Array.dedupe,
+          Array.sort(SNOWFLAKE_ORDER),
+        ),
       }),
     ),
     Array.sort(THREAD_ORDER),

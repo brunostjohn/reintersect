@@ -86,6 +86,51 @@ describe("MentionSuggestionState", () => {
     expect(state.typeFilter).toBe("circle");
   });
 
+  it("keeps a held item selected and swallows navigation until it is released", () => {
+    const state = new MentionSuggestionState();
+    const circle = { id: "circle-1", type: "circle" as const, text: "Frens" };
+    const select = vi.fn();
+    const key = (name: string) =>
+      ({
+        key: name,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      }) as unknown as KeyboardEvent;
+
+    state.resetResults([person, circle]);
+
+    const [listedPerson, listedCircle] = state.items;
+    const activeId = () => state.items[state.activeIndex]?.id;
+
+    if (!(listedPerson && listedCircle)) throw new Error("expected two listed items");
+
+    state.hold(listedCircle);
+
+    expect(activeId()).toBe(circle.id);
+    expect(state.isHeld(circle)).toBe(true);
+    expect(state.isHeld(person)).toBe(false);
+
+    const down = key("ArrowDown");
+
+    expect(state.handleKeyDown(down, [null], select)).toBe(true);
+    expect(state.handleKeyDown(key("Enter"), [null], select)).toBe(true);
+    expect(state.handleKeyDown(key("Tab"), [null, "person"], select)).toBe(true);
+    expect(state.handleKeyDown(key("Escape"), [null], select)).toBe(false);
+    expect(down.preventDefault).toHaveBeenCalledOnce();
+
+    state.setActiveItem(listedPerson);
+
+    expect(activeId()).toBe(circle.id);
+    expect(state.typeFilter).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+
+    state.release();
+    state.setActiveItem(listedPerson);
+
+    expect(state.isHeld(circle)).toBe(false);
+    expect(activeId()).toBe(person.id);
+  });
+
   it("keeps the highlighted item when refreshed results still contain it", () => {
     const state = new MentionSuggestionState();
     const people = Array.from({ length: 4 }, (_, index) => ({

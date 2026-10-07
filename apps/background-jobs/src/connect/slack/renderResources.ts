@@ -6,21 +6,24 @@ import type {
   ViewerCallTarget,
 } from "@reintersect/tiptap/server";
 import type { JSONContent } from "@tiptap/core";
+import type { ChatRenderScope } from "#connect/chat/renderResources";
+import type { ChatScopeDecision } from "#connect/chat/renderScope";
 import type { Outgoing } from "#connect/slack/render";
-import type { SlackScopeContext, SlackScopeDecision } from "#connect/slack/renderScope";
+import type { SlackScopeContext } from "#connect/slack/renderScope";
 import { connectViewReferenceKey } from "@reintersect/effect/schema";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, Record } from "effect";
 import { callRecapUrl } from "#connect/calls/links";
 import { callStatusLine, slackCallTime } from "#connect/calls/slackCard";
 import { loadCallSource, visibleSummary } from "#connect/calls/source";
+import { loadFileResources } from "#connect/chat/renderFiles";
+import { loadWebReferenceResources, referenceAttrsOf } from "#connect/chat/renderReferences";
+import { chatDecisionResource } from "#connect/chat/renderResources";
 import { decisionRationale } from "#connect/decisionCard";
-import { loadFileResources } from "#connect/slack/renderFiles";
 import { loadQuoteResources } from "#connect/slack/renderQuotes";
 import {
   externalReferenceAttrsOf,
-  loadReferenceResources,
-  referenceAttrsOf,
+  loadConversationReferenceResources,
 } from "#connect/slack/renderReferences";
 import { slackCardUrl } from "#connect/slack/renderScope";
 import { loadSharedReferenceWhy } from "#referenceContext/sharedWhy";
@@ -35,7 +38,7 @@ const EMPTY_REFERENCE: SlackReferenceResource = {
   settledAt: null,
 };
 
-const decisionResources = (rows: ReadonlyArray<SlackScopeDecision>) =>
+const decisionResources = (rows: ReadonlyArray<ChatScopeDecision>) =>
   Record.fromEntries(
     Array.map(
       rows,
@@ -43,8 +46,7 @@ const decisionResources = (rows: ReadonlyArray<SlackScopeDecision>) =>
         [
           row.id,
           {
-            title: row.titleText.trim(),
-            status: row.post.currentDecisionId === row.id ? "current" : "superseded",
+            ...chatDecisionResource(row),
             outcome: decisionRationale(row.summaryText),
             owners: Array.map(row.participants, ({ member }) => userDisplayName(member.user)),
             decidedAt: Math.floor(row.createdAt.getTime() / MS_PER_SECOND),
@@ -85,9 +87,7 @@ const callResource = Effect.fn("connect.slack.callResource")(function* ({
   ] as const;
 });
 
-export interface SlackRenderScope {
-  readonly scope: { readonly calls: HashMap.HashMap<string, ViewerCallTarget> };
-  readonly decisions: ReadonlyArray<SlackScopeDecision>;
+export interface SlackRenderScope extends ChatRenderScope {
   readonly slackLinks: HashMap.HashMap<string, string>;
 }
 
@@ -109,24 +109,35 @@ export const loadSlackRenderResources = Effect.fn("connect.slack.renderResources
   viewUrl,
 }: SlackRenderResourcesOptions) {
   const shown = referenceAttrsOf(documents);
-  const references = yield* loadReferenceResources({
+  const web = yield* loadWebReferenceResources({
     context,
     itemId: outgoing.originRowId,
     references: shown,
   });
+  const conversations = yield* loadConversationReferenceResources(shown);
   const whys = yield* loadSharedReferenceWhy({
     commentId: outgoing.kind === "reply" ? outgoing.originRowId : null,
     postId: outgoing.rootPostId,
     references: externalReferenceAttrsOf(sourceDocuments),
   });
   const quotes = yield* loadQuoteResources({ context, documents, slackLinks: scoped.slackLinks });
-  const files = yield* loadFileResources({ context, outgoing, documents, viewUrl });
+  const files = yield* loadFileResources({
+    context,
+    outgoing,
+    documents,
+    viewUrl,
+    cardUrl: slackCardUrl,
+  });
   const calls = yield* Effect.forEach(
     HashMap.values(scoped.scope.calls),
     (target) => callResource({ context, target }),
     { concurrency: 4 },
   );
 
+  const references = {
+    ...Record.map(web, (preview) => ({ ...preview, settledAt: null })),
+    ...conversations,
+  };
   const withWhy = Record.fromEntries(
     Array.filterMap(shown, (attrs) => {
       const key = connectViewReferenceKey(attrs);

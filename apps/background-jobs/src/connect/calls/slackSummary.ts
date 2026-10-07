@@ -216,8 +216,8 @@ const removeSummaryMessage = Effect.fn("connect.calls.removeSlackSummary")(funct
   const slack = yield* Slack;
 
   const existing = yield* findSlackMessageReplica({ objectId, peerId: context.targetPeer.id });
-  const posted = Option.flatMap(existing, ({ id, slackTs }) =>
-    Option.map(Option.fromNullable(slackTs), (ts) => ({ id, ts })),
+  const posted = Option.flatMap(existing, ({ id, chatMessageId }) =>
+    Option.map(Option.fromNullable(chatMessageId), (ts) => ({ id, ts })),
   );
 
   if (Option.isNone(posted)) return ApplyOutcome.skipped({ reason: "not_mirrored" });
@@ -246,7 +246,9 @@ export const applyCallSummaryToSlack = Effect.fn("connect.calls.applySummaryToSl
   const anchor = pipe(
     card,
     Option.filter(({ state }) => state === "live"),
-    Option.flatMap(({ slackAnchorTs, slackTs }) => Option.fromNullable(slackAnchorTs ?? slackTs)),
+    Option.flatMap(({ chatAnchorId, chatMessageId }) =>
+      Option.fromNullable(chatAnchorId ?? chatMessageId),
+    ),
   );
 
   if (Option.isNone(callObject) || Option.isNone(anchor)) {
