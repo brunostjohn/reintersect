@@ -11,6 +11,25 @@ Vitest is used for unit tests. Effect tests use `@effect/vitest`. Playwright is 
 the backend, worker, and Zero pools exhausted the unit-test runner's memory. Keep package
 concurrency at one unless runner memory measurements support increasing it.
 
+## Node runtime
+
+Development and CI use Node.js `24.21.0`, pinned in `.nvmrc`, `reintersect.toml`, and the
+GitHub Actions workflows. Keep these pins aligned. The pinned `@rocicorp/zero-sqlite3` supports
+Node 22 and 24, so upgrading to Node 26 also requires a compatible SQLite dependency.
+The sandbox image has its own separately released runtime.
+
+Node 24's V8 can crash while reclaiming WebAssembly import wrappers shared by Vitest worker
+threads. The observed `jit_page_->allocations_.erase(addr) == 1` and `jit_page.has_value()` native
+failures are distinct from JavaScript heap exhaustion. See the
+[Node report](https://github.com/nodejs/node/issues/66366) and
+[V8 fix](https://github.com/v8/v8/commit/9b8ca54d5a).
+
+Backend, background-jobs, and Zero use Vitest's `forks` pool to isolate PGlite's WebAssembly
+allocation and cleanup in separate processes. Node 24.21.0 alone does not contain the upstream
+fix. Keep package concurrency at one, and measure aggregate memory and runner time before
+increasing worker counts. Reconsider the pool only after a supported runtime includes the fix
+and repeated PGlite suite runs verify it.
+
 ## Test files
 
 - Unit tests are colocated with source as `feature.test.ts`.

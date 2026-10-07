@@ -13,7 +13,7 @@ export default defineConfig({
     },
   },
   test: {
-    pool: "threads",
+    pool: "forks",
     maxWorkers,
     isolate: true,
     watch: false,

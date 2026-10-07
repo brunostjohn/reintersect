@@ -19,7 +19,7 @@ export default defineConfig({
       resolve(__dirname, "../../packages/effect/src/testFixtures/redis/globalSetup.ts"),
     ],
     hookTimeout: 120_000,
-    pool: "threads",
+    pool: "forks",
     maxWorkers,
     minWorkers: 1,
     isolate: true,
