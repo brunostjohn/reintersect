@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { ALL_HANDS_MENTION_VISUAL_COMMENT_ID } from "@reintersect/database/seedIds";
 import { shortId, seededTest as test } from "$e2e/fixtures";
+import { waitForHydratedTarget } from "$e2e/fixtures/virtualLists";
 
 test.describe("seeded mentions", () => {
   test("keeps reply drafts scoped to the post when navigating through a mention", async ({
@@ -107,6 +108,7 @@ test.describe("seeded mentions", () => {
       `/circles/all-hands/conversation/mentions-all-hands-launch-retro#reply-${ALL_HANDS_MENTION_VISUAL_COMMENT_ID}`,
       { waitUntil: "load" },
     );
+    await waitForHydratedTarget(adminPage);
 
     const circleMention = adminPage.getByLabel("Circle mention: Fabia Only", { exact: true });
     const postMention = adminPage.getByLabel(

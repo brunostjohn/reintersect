@@ -25,13 +25,13 @@ const profiles = [
   },
 ] as const;
 
-const readableViewportIndexes = (page: Page) =>
-  page.evaluate(() => {
+const readableViewportIndexes = (page: Page, advanceToIndex?: number) =>
+  page.evaluate((targetIndex) => {
     const main = document.getElementById("main-content");
     if (main === null) throw new Error("main-content missing");
 
     const bounds = main.getBoundingClientRect();
-    return [...main.querySelectorAll("[data-vrow-index]")]
+    const indexes = [...main.querySelectorAll("[data-vrow-index]")]
       .filter((wrapper) => {
         const rect = wrapper.getBoundingClientRect();
         const card = wrapper.querySelector("[data-permalink-ring]");
@@ -43,14 +43,18 @@ const readableViewportIndexes = (page: Page) =>
         );
       })
       .map((wrapper) => Number(wrapper.getAttribute("data-vrow-index")));
-  });
+
+    if (targetIndex !== undefined && Math.max(-1, ...indexes) < targetIndex) {
+      main.scrollBy({ top: main.clientHeight / 2, behavior: "instant" });
+    }
+    return indexes;
+  }, advanceToIndex);
 
 const scrollPastIndex = async (page: Page, index: number) => {
   await expect(async () => {
-    await page.locator("#main-content").evaluate((main) => {
-      main.scrollBy({ top: main.clientHeight / 2, behavior: "instant" });
-    });
-    expect(Math.max(-1, ...(await readableViewportIndexes(page)))).toBeGreaterThanOrEqual(index);
+    expect(Math.max(-1, ...(await readableViewportIndexes(page, index)))).toBeGreaterThanOrEqual(
+      index,
+    );
   }).toPass({ timeout: 30_000, intervals: [200] });
 };
 

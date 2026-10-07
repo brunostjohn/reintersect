@@ -31,6 +31,10 @@ const TEXT_SEGMENTS: TextSegmentRow[] = [
 
 const COPIED_TEXT = "First answer.\n\nSecond answer.";
 
+vi.mock("$lib/components/agents/hooks/useCopyConversation.svelte", () => ({
+  useCopyConversation: () => ({ isPending: false, isSuccess: false, fork: vi.fn() }),
+}));
+
 vi.mock("$lib/components/zero", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/components/zero")>()),
   useZero: () => ({ mutate: vi.fn(), current: { run } }),

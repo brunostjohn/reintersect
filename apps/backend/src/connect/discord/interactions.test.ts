@@ -256,7 +256,8 @@ describe("answerDiscordInteraction commands", () => {
         command: "help",
       });
       expect(used?.distinctId).toMatch(/^connect-discord:[0-9a-f]{64}$/);
-      expect(JSON.stringify(used)).not.toContain(grace.id);
+      expect(used?.properties?.user_id).toBe(used?.distinctId);
+      expect(JSON.stringify(used)).not.toContain(JSON.stringify(grace.id));
     }).pipe(Effect.provide(InteractionsTestLayer)),
   );
 

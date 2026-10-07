@@ -47,6 +47,7 @@ vi.mock("$lib/components/zero", async () => {
 
   return {
     useZero: () => ({ mutate: vi.fn() }),
+    useZeroMutation: () => ({ isPending: false, mutate: vi.fn() }),
     useZeroQuery: (getQuery: () => unknown) => {
       const requested = getQuery();
       if (requested === CONVERSATIONS_PAGE_QUERY)
