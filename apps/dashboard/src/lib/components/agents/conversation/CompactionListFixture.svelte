@@ -9,12 +9,21 @@
     children: Snippet<
       [AgentEventRow, number, AgentEventRow | null | undefined, AgentEventRow | null | undefined]
     >;
+    listSkeleton?: Snippet;
+    showListSkeleton?: boolean;
     controller?: ZeroVirtualListController<AgentEventRow>;
   }
 
   const SPAN_SIZE = 640;
 
-  let { tailRows, getRowKey, children, controller = $bindable() }: Props = $props();
+  let {
+    tailRows,
+    getRowKey,
+    children,
+    listSkeleton,
+    showListSkeleton = false,
+    controller = $bindable(),
+  }: Props = $props();
 
   $effect.pre(() => {
     controller = {
@@ -29,6 +38,10 @@
     } as unknown as ZeroVirtualListController<AgentEventRow>;
   });
 </script>
+
+{#if showListSkeleton}
+  {@render listSkeleton?.()}
+{/if}
 
 {#each tailRows as event, index (event.id)}
   <div data-vrow-key={getRowKey(event)}>

@@ -3,6 +3,7 @@ import type { AgentEventRow, AgentStartRow } from "$lib/components/agents/model"
 import type { TurnView } from "$lib/components/agents/turns";
 import type { GetPageQuery } from "$lib/components/zero";
 import type { ConversationCore } from "./conversationCore.svelte";
+import { m } from "@reintersect/copy/messages";
 import {
   TRANSCRIPT_FOOTER_ANCHOR,
   transcriptChildSortPath,
@@ -16,9 +17,10 @@ import { agentEventKey, agentTurnEndKey, compareAgentRows } from "$lib/component
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 import AgentMessageList from "./AgentMessageList.svelte";
 
-const { listProps, permalink } = vi.hoisted(() => ({
+const { listProps, permalink, listState } = vi.hoisted(() => ({
   listProps: { current: undefined as Record<string, unknown> | undefined },
   permalink: { id: null as string | null },
+  listState: { showSkeleton: false },
 }));
 
 vi.mock("$lib/components/zero", async () => {
@@ -31,7 +33,7 @@ vi.mock("$lib/components/zero", async () => {
     ZeroVirtualListTailed: (anchor: unknown, props: Record<string, unknown>) => {
       listProps.current = props;
 
-      return Fixture(anchor, props);
+      return Fixture(anchor, Object.assign(props, { showListSkeleton: listState.showSkeleton }));
     },
   };
 });
@@ -190,12 +192,14 @@ const queryIdentity = (request: unknown) => {
 
 beforeEach(() => {
   permalink.id = null;
+  listState.showSkeleton = false;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   vi.setSystemTime(NOW);
 });
 
 afterEach(() => {
   cleanup();
+  listState.showSkeleton = false;
   vi.useRealTimers();
 });
 
@@ -402,6 +406,16 @@ describe("AgentMessageList virtual list contract", () => {
     const { firstEventPage } = getAgentConversationOpenQueries({ conversationId: "conversation1" });
 
     expect(queryIdentity(query)).toBe(queryIdentity(firstEventPage));
+  });
+
+  it("renders message skeletons while the initial transcript loads", async () => {
+    listState.showSkeleton = true;
+    renderList({ rows: [] });
+    await tick();
+
+    expect(screen.getByRole("status").getAttribute("aria-label")).toBe(m.common_status_loading());
+    expect(screen.getByRole("status").querySelectorAll(".shimmer-block")).toHaveLength(8);
+    expect(screen.getByRole("status").querySelector("svg")).toBeNull();
   });
 
   it("holds a persisted live row for the run and retires rows that will never reach it", async () => {

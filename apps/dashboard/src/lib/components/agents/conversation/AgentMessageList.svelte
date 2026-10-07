@@ -9,6 +9,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { transcriptSegmentKey } from "@reintersect/database/agentTranscript";
+  import { Skeleton } from "@reintersect/ui";
   import {
     AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
     getAgentConversationEventPageQuery,
@@ -186,6 +187,31 @@
     <div class="flex justify-center py-4">
       <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
     </div>
+  {/snippet}
+
+  {#snippet listSkeleton()}
+    <div
+      role="status"
+      class="mx-auto w-full max-w-3xl space-y-12 py-4 md:px-[var(--agent-row-inset,1.5rem)]"
+      aria-label={m.common_status_loading()}
+    >
+      {#each [0, 1] as turn (turn)}
+        <div aria-hidden="true" class="space-y-8">
+          <Skeleton class="ml-auto h-11 w-3/5 rounded-3xl" />
+          <div class="space-y-3">
+            <Skeleton class="h-4 w-4/5" />
+            <Skeleton class="h-4 w-full" />
+            <Skeleton class="h-4 w-2/3" />
+          </div>
+        </div>
+      {/each}
+    </div>
+  {/snippet}
+
+  {#snippet error()}
+    <p role="alert" class="p-8 text-center text-muted-foreground">
+      {m.agents_messages_load_failed()}
+    </p>
   {/snippet}
 
   {#snippet permalinkNotFound()}

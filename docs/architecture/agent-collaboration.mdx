@@ -122,6 +122,23 @@ non-matching identity next to the widened filter.
   `MAX_COPY_EVENTS` events, or over `MAX_COPY_ROWS` (10,000) rows, are refused with the same "too
   large to copy" error. The row count is every root event plus twice each copied assistant
   message's segments and items, since each segment brings a child event and each item a detail.
+  **Branch into new chat** on a completed Reintersect assistant reply supplies
+  `throughAssistantMessageId` to the same mutator. The server resolves that reply's root event
+  within the accessible source conversation and copies only roots through its inclusive
+  `sortPath`. Missing, unfinished, or waiting-on-user replies cannot be fork points. Copy limits
+  apply to the selected history, so an early fork can succeed even when the full chat is too
+  large. Forks retain transcript attachments and stored tool outputs, but omit conversation-wide
+  summaries and artifact collections because those records have no reliable message boundary.
+  Counts, last-response metadata, and the multiple-author flag reflect the selected history.
+  The existing post-commit `agent_conversation_copied` event distinguishes `copy_scope: "full"`
+  from `"through_message"`. Navigation waits for server acceptance; the source remains unchanged.
+  The fork action stays visible with a spinner while copying, shows a green check for one second
+  after acceptance, then opens the new chat. Destination queries warm during the copy; the
+  shared transcript shows message skeletons until its initial page is ready, for all agent chats
+  and subagent transcripts. Full-chat copies show
+  a pending toast and open immediately after acceptance. Both paths show a success toast after
+  navigation confirms that the new chat is open. If navigation is canceled, the toast confirms
+  creation and offers an Open action for the existing copy instead of creating another one.
 - **Pending-prompt lifecycle.** Any member with write access may answer or reject the model's
   pending question or access request. Rejection is durable: `ai.rejectClientTool` flips the
   pending part to its canonical cancellation (builders hoisted to
