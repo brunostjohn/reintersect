@@ -9,6 +9,13 @@ User-visible strings in the components the product renders (dialog close labels,
 
 `packages/ui` is the shared Svelte component library. It uses Svelte 5, bits-ui, shadcn-style components, Storybook, and the shared Tailwind config.
 
+### Emoji picker
+
+`EmojiPicker` accepts `anchoredHeader` for composer media panels. In this mode search
+and categories stay above the scrolling virtualized results, with search first.
+Other picker consumers keep their existing layout. `EmojiSearch` is exported from
+`@reintersect/ui/emojiPicker` and accepts a `placeholder` for the shared GIF search field.
+
 ### Scrollbar visibility
 
 Scrolling containers should keep a scrollbar visible while content overflows, including when idle

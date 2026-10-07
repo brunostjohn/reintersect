@@ -16,6 +16,7 @@
     PickerCell,
   } from "#lib/components/emojiPicker/types.js";
   import { Debounced } from "runed";
+  import { flushSync } from "svelte";
   import { crossfade, fade } from "svelte/transition";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
   import EmojiCategoryButton from "#lib/components/emojiPicker/EmojiCategoryButton.svelte";
@@ -65,6 +66,7 @@
     emojiIndex?: FuseIndex<Emoji>;
     renderInCard?: boolean;
     fullWidth?: boolean;
+    anchoredHeader?: boolean;
     onSelect?: (emoji: Emoji) => void;
     customEmoji?: CustomEmojiPickerProps;
   }
@@ -74,6 +76,7 @@
     emojiIndex,
     renderInCard = false,
     fullWidth = false,
+    anchoredHeader = false,
     onSelect: onSelectProp,
     customEmoji,
   }: Props = $props();
@@ -143,7 +146,9 @@
   const pickerRows = $derived(createPickerRows(pickerSections, columnCount));
   const headerRowIndexes = $derived(getHeaderRowIndexes(pickerRows));
 
-  const stickySectionTop = $derived(virtualizerStartMargin || FALLBACK_STICKY_SECTION_TOP);
+  const stickySectionTop = $derived(
+    virtualizerStartMargin || (anchoredHeader ? 0 : FALLBACK_STICKY_SECTION_TOP),
+  );
   const stickyRowOffset = $derived(scrollOffset);
   const stickySection = $derived.by(() => {
     if (!virtualizer) return null;
@@ -161,7 +166,7 @@
   $effect(() => {
     if (!virtualizerContainer) return;
 
-    virtualizerStartMargin = virtualizerContainer.offsetTop;
+    virtualizerStartMargin = anchoredHeader ? 0 : virtualizerContainer.offsetTop;
   });
 
   $effect(() => {
@@ -177,6 +182,11 @@
       return isSearchEmpty ? activeCategoryId : null;
     },
     scrollToCategory: (id: PickerCategoryId) => {
+      flushSync(() => {
+        searchValue = "";
+        debouncedSearchValue.setImmediately("");
+      });
+
       const sectionId = id === "custom" ? firstCustomSectionId(pickerRows) : id;
       if (sectionId === null) return;
 
@@ -215,8 +225,18 @@
 {/if}
 
 {#snippet picker()}
-  <div class={pickerWidthClass}>
-    <div class="flex w-full justify-around border-b">
+  <div
+    class={cn(
+      pickerWidthClass,
+      anchoredHeader && "flex h-[22.25rem] max-h-full min-h-0 flex-1 flex-col",
+    )}
+  >
+    {#if anchoredHeader}
+      <div class="shrink-0">
+        <EmojiSearch bind:value={searchValue} />
+      </div>
+    {/if}
+    <div class={cn("flex w-full justify-around border-b", anchoredHeader && "h-9 shrink-0")}>
       {#if customEmoji}
         <EmojiCategoryButton id="custom" {transition} {isSearchEmpty} />
       {/if}
@@ -224,32 +244,40 @@
         <EmojiCategoryButton id={category.id} {transition} {isSearchEmpty} />
       {/each}
     </div>
-    <div class="relative">
+    <div class={cn("relative", anchoredHeader && "min-h-0 flex-1")}>
       <div
         class={cn(
-          "relative flex h-80 max-h-80 flex-col overflow-y-auto overflow-x-hidden",
+          "relative flex flex-col overflow-y-auto overflow-x-hidden",
+          anchoredHeader ? "h-full max-h-full min-h-0" : "h-80 max-h-80",
           pickerWidthClass
         )}
         bind:this={scrollDiv}
         bind:clientWidth={viewportWidth}
       >
-        <div class="pointer-events-none sticky top-0 z-20 h-0 overflow-visible" aria-hidden="true">
+        {#if !anchoredHeader}
           <div
-            class="h-[5.5rem] min-h-[5.5rem] w-full bg-background/70 backdrop-blur-md backdrop-saturate-150"
-          ></div>
-        </div>
-        <EmojiSearch bind:value={searchValue} />
+            class="pointer-events-none sticky top-0 z-20 h-0 overflow-visible"
+            aria-hidden="true"
+          >
+            <div
+              class="h-[5.5rem] min-h-[5.5rem] w-full bg-background/70 backdrop-blur-md backdrop-saturate-150"
+            ></div>
+          </div>
+          <div class="sticky top-0 z-30">
+            <EmojiSearch bind:value={searchValue} />
+          </div>
+        {/if}
         {#if stickySection}
           <div
             class="pointer-events-none sticky z-40 h-0 overflow-visible"
             style={`top: ${stickySectionTop}px;`}
           >
             <div
-              class="relative overflow-hidden"
-              style={`height: ${SECTION_HEADER_HEIGHT + STICKY_SECTION_HANDOFF_LEAD}px;`}
+              class={cn("relative overflow-hidden", anchoredHeader && "bg-background")}
+              style:height={anchoredHeader ? undefined : `${SECTION_HEADER_HEIGHT + STICKY_SECTION_HANDOFF_LEAD}px`}
             >
               <p
-                class="pointer-events-none absolute left-0 top-0 px-[1rem] py-1 text-sm font-medium text-muted-foreground"
+                class={cn("pointer-events-none left-0 top-0 px-[1rem] py-1 text-sm font-medium text-muted-foreground", anchoredHeader ? "relative" : "absolute")}
                 style={`transform: translateY(${stickySection.pushOffset}px);`}
               >
                 {stickySection.label}

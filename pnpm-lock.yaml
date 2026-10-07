@@ -2391,6 +2391,9 @@ importers:
       '@effect/rpc':
         specifier: 0.76.2
         version: 0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 0.30.0(effect@3.22.1)(vitest@4.1.0)
       '@electron-toolkit/preload':
         specifier: ^3.0.2
         version: 3.0.2(electron@39.2.7(supports-color@10.2.2))

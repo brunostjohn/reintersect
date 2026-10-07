@@ -38,6 +38,7 @@
       <button
         {..._triggerProps}
         type="button"
+        aria-current={active && isSearchEmpty ? "true" : undefined}
         class="group relative flex size-9 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         onclick={handleClick}
       >

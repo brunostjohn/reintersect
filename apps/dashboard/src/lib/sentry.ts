@@ -15,6 +15,7 @@ import {
   redactBearerText,
   redactBearerValues,
 } from "$lib/analytics/bearerUrls";
+import { filterReplayEvent, isKlipyRequest } from "$lib/analytics/klipyTelemetry";
 import { API_URL } from "$lib/constants";
 import { cowsay } from "$lib/logger";
 import { dev } from "$lib/utils";
@@ -24,7 +25,7 @@ const startsOnBearerPage = browser && carriesBearerSecret(window.location.href);
 
 const replay = startsOnBearerPage
   ? undefined
-  : replayIntegration({ beforeAddRecordingEvent: redactBearerValues });
+  : replayIntegration({ beforeAddRecordingEvent: filterReplayEvent });
 
 const bearerRedactionIntegration = {
   // i18n-ignore: Sentry integration identifier, never rendered
@@ -75,6 +76,8 @@ export const sentryOptions: BrowserOptions = {
   },
   beforeSendTransaction: redactBearerValues,
   beforeBreadcrumb: (breadcrumb) => {
+    if (isKlipyRequest(breadcrumb.data?.url)) return null;
+
     if (entersBearerPage(breadcrumb)) void replay?.stop();
 
     return redactBreadcrumb(breadcrumb);
@@ -88,7 +91,7 @@ export const sentryOptions: BrowserOptions = {
     extraErrorDataIntegration(),
     ...Array.fromNullable(replay),
     browserSessionIntegration(),
-    browserTracingIntegration(),
+    browserTracingIntegration({ shouldCreateSpanForRequest: (url) => !isKlipyRequest(url) }),
 
     featureFlagsIntegration(),
     bearerRedactionIntegration,

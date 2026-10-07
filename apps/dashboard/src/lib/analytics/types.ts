@@ -216,6 +216,7 @@ export type VideoUploadFailureCategory =
 export type VideoUploadSizeBucket = "lt_100mb" | "lt_500mb" | "lt_1gb" | "lt_2gb";
 
 export interface FrontendAnalyticsEventProperties {
+  gif_inserted: { provider: "klipy" };
   image_link_paste_completed: {
     source: "direct" | "giphy" | "tenor" | "klipy";
     result: "inserted" | "fallback";

@@ -122,6 +122,10 @@
   <Tooltip.Provider> <EmojiPicker /> </Tooltip.Provider>
 </Story>
 
+<Story name="Anchored header" asChild>
+  <Tooltip.Provider> <EmojiPicker anchoredHeader /> </Tooltip.Provider>
+</Story>
+
 <Story name="In Card" asChild>
   <Tooltip.Provider> <EmojiPicker renderInCard /> </Tooltip.Provider>
 </Story>

@@ -86,6 +86,7 @@
     "@effect/platform": "catalog:effect",
     "@effect/platform-browser": "catalog:effect",
     "@effect/rpc": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@electron-toolkit/preload": "^3.0.2",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",
