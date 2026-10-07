@@ -23,6 +23,7 @@ model MemberAgentConversation {
   assistantSegments       MemberAgentConversationAssistantSegment[]
   assistantItems          MemberAgentConversationAssistantItem[]
   assistantItemDetails    MemberAgentConversationAssistantItemDetail[]
+  assistantItemOutputs    MemberAgentConversationAssistantItemOutput[]
   systemEvents            MemberAgentConversationSystemEvent[]
   eventCount              Int                                          @default(0)
   messageCount            Int                                          @default(0)
@@ -123,6 +124,7 @@ enum AgentTaskKind {
   RepositorySetup
   Subagent
   BackgroundCommand
+  Monitor
 }
 
 enum AgentTaskState {
@@ -233,6 +235,7 @@ model MemberAgentConversationCodingRepository {
   defaultBranch          String
   baseSha                String
   branchName             String?
+  branchHanded           Boolean                                  @default(false)
   publishedHeadSha       String?
   publishedSourceHeadSha String?
   pullRequestNumber      Int?
@@ -367,6 +370,7 @@ model MemberAgentConversationTask {
   continuationConsumedAt DateTime?
   subagentConversationId String?                                  @unique(map: "AgentTask_subagentConversationId_key")
   subagentConversation   MemberAgentConversation?                 @relation("AgentTaskSubagentConversation", fields: [subagentConversationId], references: [id], onDelete: SetNull, map: "AgentTask_subagentConversationId_fkey")
+  harnessAgentId         String?
   startedAt              DateTime
   finishedAt             DateTime?
   createdAt              DateTime                                 @default(now())
@@ -378,6 +382,7 @@ model MemberAgentConversationTask {
   @@index([continuationState, finishedAt], map: "AgentTask_continuationState_finishedAt_idx")
   @@index([repositoryId, kind, state], map: "AgentTask_repositoryId_kind_state_idx")
   @@index([initiatedByMemberId], map: "AgentTask_initiatedByMemberId_idx")
+  @@index([conversationId, harnessAgentId], map: "AgentTask_conversationId_harnessAgentId_idx")
 }
 
 model MemberAgentConversationPanelTab {
@@ -702,6 +707,7 @@ model MemberAgentConversationAssistantItem {
   /// [AgentTranscriptItemPreview]
   preview            Json
   detail             MemberAgentConversationAssistantItemDetail?
+  output             MemberAgentConversationAssistantItemOutput?
 
   @@unique([assistantMessageId, partIndex], map: "AssistantItem_assistantMessageId_partIndex_key")
   @@index([segmentId, partIndex])
@@ -716,6 +722,17 @@ model MemberAgentConversationAssistantItemDetail {
   conversation   MemberAgentConversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   /// [AgentTranscriptPart]
   part           Json
+
+  @@index([conversationId])
+}
+
+model MemberAgentConversationAssistantItemOutput {
+  itemId         String                               @id
+  item           MemberAgentConversationAssistantItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   MemberAgentConversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  output         Json
+  createdAt      DateTime                             @default(now())
 
   @@index([conversationId])
 }

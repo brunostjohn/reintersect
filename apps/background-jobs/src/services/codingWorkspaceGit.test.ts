@@ -10,6 +10,7 @@ import {
 import { S3TestLayer } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
+import { CodingActionableError, CodingProtectedBranchError } from "#ai/tools/coding/errors";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -17,13 +18,12 @@ import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandbo
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
-import {
-  commit,
-  salvage,
-  submitDraftPullRequest,
-  withAgentAttribution,
-} from "./codingWorkspaceGit";
+import { publishOpenedRepositories } from "./codingWorkspaceAutoPublish";
+import { commit } from "./codingWorkspaceGit";
 import { repositoryPublicationIsCurrent } from "./codingWorkspaceHelpers";
+import { closePullRequest, markPullRequestReady } from "./codingWorkspacePullRequestLifecycle";
+import { salvage } from "./codingWorkspaceSalvage";
+import { submitDraftPullRequest, withAgentAttribution } from "./codingWorkspaceSubmit";
 import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
 interface CommandResponse {
@@ -34,8 +34,23 @@ interface CommandResponse {
 
 type CommandRouter = (command: string) => CommandResponse | undefined;
 
-const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
-  ({
+const commandSandbox = (route: CommandRouter, commands: Array<string> = []) => {
+  const executeCommand = ({ command }: { readonly command: string }) => {
+    commands.push(command);
+    const response = route(command) ?? {};
+    const stdout = response.stdout ?? "";
+    const stderr = response.stderr ?? "";
+
+    return Effect.succeed({
+      commandId: `command-${commands.length}`,
+      exitCode: response.exitCode ?? 0,
+      output: `${stdout}${stderr}`,
+      stderr,
+      stdout,
+    });
+  };
+
+  return {
     id: "vercel-sandbox-1",
     runtimeSession: Effect.succeed({
       id: "vercel-session-1",
@@ -48,21 +63,16 @@ const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
     extendTimeout: () => Effect.void,
     writeFile: () => Effect.void,
     writeFiles: () => Effect.void,
-    executeCommand: ({ command }: { readonly command: string }) => {
-      commands.push(command);
-      const response = route(command) ?? {};
-      const stdout = response.stdout ?? "";
-      const stderr = response.stderr ?? "";
-
-      return Effect.succeed({
-        commandId: `command-${commands.length}`,
-        exitCode: response.exitCode ?? 0,
-        output: `${stdout}${stderr}`,
-        stderr,
-        stdout,
-      });
-    },
-  }) as unknown as VercelSandboxInstance;
+    executeCommand,
+    runCommand: ({
+      command,
+      args = [],
+    }: {
+      readonly command: string;
+      readonly args?: ReadonlyArray<string>;
+    }) => executeCommand({ command: [command, ...args].join(" ") }),
+  } as unknown as VercelSandboxInstance;
+};
 
 const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
 const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
@@ -94,6 +104,7 @@ const repositoryRow = {
   defaultBranch: "main",
   baseSha: "base-sha",
   branchName: "reintersect/fix-command-streaming",
+  branchHanded: false,
   publishedHeadSha: null,
   publishedSourceHeadSha: null,
   pullRequestNumber: null,
@@ -102,8 +113,11 @@ const repositoryRow = {
   configurationOfferedAt: null,
 };
 
-const prismaLayer = (repository: Record<string, unknown> = repositoryRow) =>
+const prismaLayer = (repository: Record<string, unknown> = repositoryRow, runningCommands = 0) =>
   Layer.succeed(PrismaService, {
+    memberAgentConversationCodingCommand: {
+      count: () => Effect.succeed(runningCommands),
+    },
     memberAgentConversation: {
       findFirst: () => Effect.succeed({ id: "conversation-1", memberId: "member-1" }),
     },
@@ -465,20 +479,36 @@ describe("commit", () => {
   );
 });
 
+const publishedRoute = routed((command) => {
+  if (command.includes("git status --porcelain")) return { stdout: "" };
+  if (command.includes("git rev-parse")) return { stdout: "head-sha\n" };
+  if (command.includes("git rev-list --no-walk")) return { stdout: "base-sha\nhead-sha\n" };
+
+  return undefined;
+});
+
+const pushedTarget = {
+  repository: {
+    repositoryId: "123",
+    owner: "acme",
+    name: "widget",
+    fullName: "acme/widget",
+    defaultBranch: "main",
+    private: true,
+  },
+  installationId: "installation-1",
+  remoteHead: Option.some("head-sha"),
+  baseHead: Option.none(),
+};
+
 describe("submitDraftPullRequest", () => {
   it.effect("sends the resolved repository id to GitHub for a workDir selector", () => {
     const accesses: Array<string> = [];
     const bases: Array<string> = [];
+    const targets: Array<string> = [];
     const touched = touchedRepositories();
     const layer = Layer.mergeAll(
-      workspaceLayer(
-        routed((command) => {
-          if (command.includes("git rev-parse HEAD")) return { stdout: "head-sha\n" };
-          if (command.includes("git rev-list")) return { stdout: "" };
-
-          return undefined;
-        }),
-      ),
+      workspaceLayer(publishedRoute),
       Layer.succeed(CodingTouchedRepositories, touched),
       Layer.succeed(GithubCoding, {
         accessRepository: ({ repositoryId }: { readonly repositoryId: string }) =>
@@ -493,9 +523,18 @@ describe("submitDraftPullRequest", () => {
           Effect.sync(() => {
             bases.push(repositoryId);
 
-            return { baseSha: "base-sha", configurationPresent: false };
+            return {
+              repository: { fullName: "acme/widget" },
+              baseSha: "base-sha",
+              configurationPresent: false,
+            };
           }),
-        publishBranch: () => Effect.succeed("remote-head"),
+        pushTarget: ({ repositoryId }: { readonly repositoryId: string }) =>
+          Effect.sync(() => {
+            targets.push(repositoryId);
+
+            return pushedTarget;
+          }),
         submitDraftPullRequest: () =>
           Effect.succeed({
             repository: "acme/widget",
@@ -518,6 +557,7 @@ describe("submitDraftPullRequest", () => {
       });
 
       expect(bases).toEqual(["123"]);
+      expect(targets).toEqual(["123"]);
       expect(new Set(accesses)).toStrictEqual(new Set(["123"]));
       expect(result.workspaceConfigurationOffer).toMatchObject({ repositoryId: "123" });
       expect((yield* Ref.get(touched)).get("conversation-1")).toStrictEqual(new Set(["123"]));
@@ -575,7 +615,7 @@ describe("salvage", () => {
     );
 
     return Effect.gen(function* () {
-      yield* salvage();
+      yield* salvage;
 
       expect(commands.some((command) => command.includes("git commit"))).toBe(false);
       expect(commands.some((command) => command.includes("git add -A"))).toBe(false);
@@ -602,7 +642,7 @@ describe("salvage", () => {
     );
 
     return Effect.gen(function* () {
-      yield* salvage();
+      yield* salvage;
 
       const commitCommand = commands.find((command) => command.includes(" commit -m "));
       expect(commitCommand).toContain("GIT_AUTHOR_NAME='Ada Lovelace'");
@@ -624,23 +664,19 @@ describe("salvage", () => {
       pullRequestState: "merged",
     };
     const layer = Layer.mergeAll(
-      workspaceLayer(
-        routed((command) => {
-          if (command.includes("git status --porcelain")) return { stdout: "" };
-          if (command.includes("git rev-parse HEAD")) return { stdout: "head-sha\n" };
-          if (command.includes("git rev-list")) return { stdout: "" };
-          return undefined;
-        }),
-        commands,
-      ),
+      workspaceLayer(publishedRoute, commands),
       prismaLayer(mergedRepositoryRow),
       Layer.succeed(GithubCoding, {
         accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
         agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
         sandboxCredential: () => Effect.succeed(Option.none()),
         inspectDefaultBranch: () =>
-          Effect.succeed({ baseSha: "base-sha", configurationPresent: true }),
-        publishBranch: () => Effect.succeed("remote-head"),
+          Effect.succeed({
+            repository: { fullName: "acme/widget" },
+            baseSha: "base-sha",
+            configurationPresent: true,
+          }),
+        pushTarget: () => Effect.succeed(pushedTarget),
         submitDraftPullRequest: (options: Record<string, unknown>) =>
           Effect.sync(() => {
             submissions.push(options);
@@ -660,15 +696,424 @@ describe("salvage", () => {
     );
 
     return Effect.gen(function* () {
-      yield* salvage();
+      yield* salvage;
 
       expect(submissions).toHaveLength(1);
       expect(submissions[0]).toMatchObject({
         branch: "reintersect/fix-command-streaming",
         pullRequestNumber: 42,
-        publishedHeadSha: "remote-head",
+        publishedHeadSha: "head-sha",
       });
       expect(commands.some((command) => command.includes("git commit"))).toBe(false);
+      expect(commands.some((command) => command.startsWith("git push"))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+});
+
+describe("commit staging", () => {
+  const commitOptions = { repositoryId: "123", message: "fix(agent): keep output visible" };
+
+  it.effect("refuses to stage a new file named like a secret and names it", () => {
+    const commands: Array<string> = [];
+    const layer = workspaceLayer(
+      routed((command) =>
+        command.startsWith("git ls-files --others")
+          ? { stdout: ".gh_env\u0000src/new.ts\u0000.env.example\u0000" }
+          : undefined,
+      ),
+      commands,
+    );
+
+    return Effect.gen(function* () {
+      const error = yield* commit(commitOptions).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingActionableError",
+        code: "SECRET_FILES",
+        message: expect.stringContaining(".gh_env"),
+      });
+      expect(error).toMatchObject({ message: expect.not.stringContaining(".env.example") });
+      expect(commands.some((command) => command.includes("git add -A"))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("refuses to stage a new file whose contents look like a token", () => {
+    const commands: Array<string> = [];
+    const layer = workspaceLayer(
+      routed((command) => {
+        if (command.includes("xargs -0 -r grep")) return { stdout: "notes/handoff.txt\n" };
+        if (command.startsWith("git ls-files --others")) {
+          return { stdout: "notes/handoff.txt\u0000src/new.ts\u0000" };
+        }
+
+        return undefined;
+      }),
+      commands,
+    );
+
+    return Effect.gen(function* () {
+      const error = yield* commit(commitOptions).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        code: "SECRET_FILES",
+        message: expect.stringContaining("notes/handoff.txt"),
+        suggestedRecovery: expect.stringContaining(".gitignore"),
+      });
+      expect(commands.some((command) => command.includes("git add -A"))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+});
+
+describe("publishOpenedRepositories", () => {
+  const touchedRoute = (dirty: boolean) => {
+    const replies: ReadonlyArray<readonly [string, string]> = [
+      ["git status --porcelain", dirty ? " M src/a.ts\n" : ""],
+      ["git log -1 --format=%s", "feat(agent): add the parser\n"],
+      [
+        "git show -s --format=",
+        "commit-sha\tAda Lovelace\tada@example.com\t2026-09-02T10:15:30+02:00\n",
+      ],
+      ["git rev-list --no-walk", "base-sha\nhead-sha\n"],
+      ["git rev-parse", "head-sha\n"],
+    ];
+
+    return routed((command) => {
+      const reply = replies.find(([fragment]) => command.includes(fragment));
+
+      return reply === undefined ? undefined : { stdout: reply[1] };
+    });
+  };
+
+  const githubLayer = (submissions: Array<Record<string, unknown>>) =>
+    Layer.succeed(GithubCoding, {
+      accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
+      agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+      sandboxCredential: () => Effect.succeed(Option.none()),
+      inspectDefaultBranch: () =>
+        Effect.succeed({
+          repository: { fullName: "acme/widget" },
+          baseSha: "base-sha",
+          configurationPresent: true,
+        }),
+      pushTarget: () => Effect.succeed(pushedTarget),
+      submitDraftPullRequest: (options: Record<string, unknown>) =>
+        Effect.sync(() => {
+          submissions.push(options);
+
+          return {
+            repository: "acme/widget",
+            number: 42,
+            title: "feat(agent): add the parser",
+            url: "https://github.com/acme/widget/pull/42",
+            draft: true,
+            state: "open",
+            branch: "reintersect/fix-command-streaming",
+            status: "updated",
+          };
+        }),
+    } as unknown as GithubCoding);
+
+  it.effect("commits what the turn left and updates the draft without rewriting it", () => {
+    const commands: Array<string> = [];
+    const submissions: Array<Record<string, unknown>> = [];
+    const layer = Layer.mergeAll(
+      workspaceLayer(touchedRoute(true), commands),
+      prismaLayer({ ...repositoryRow, pullRequestNumber: 42, publishedSourceHeadSha: "older-sha" }),
+      githubLayer(submissions),
+    );
+
+    return Effect.gen(function* () {
+      const published = yield* publishOpenedRepositories;
+
+      expect(published).toStrictEqual([
+        {
+          repository: "acme/widget",
+          number: 42,
+          url: "https://github.com/acme/widget/pull/42",
+          status: "updated",
+          committed: true,
+        },
+      ]);
+      expect(commands.find((command) => command.includes(" commit -m "))).toContain(
+        "chore(agent): save the changes left at the end of the turn",
+      );
+      expect(submissions[0]).toMatchObject({
+        title: "feat(agent): add the parser",
+        updateContent: false,
+      });
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect(
+    "publishes work the harness committed with its own tools though no tool touched it",
+    () => {
+      const commands: Array<string> = [];
+      const submissions: Array<Record<string, unknown>> = [];
+      const touched = touchedRepositories();
+      const layer = Layer.mergeAll(
+        workspaceLayer(touchedRoute(false), commands),
+        Layer.succeed(CodingTouchedRepositories, touched),
+        prismaLayer(repositoryRow),
+        githubLayer(submissions),
+      );
+
+      return Effect.gen(function* () {
+        const untouched = (yield* Ref.get(touched)).get("conversation-1");
+        const published = yield* publishOpenedRepositories;
+
+        expect(untouched).toBeUndefined();
+        expect(published).toStrictEqual([
+          {
+            repository: "acme/widget",
+            number: 42,
+            url: "https://github.com/acme/widget/pull/42",
+            status: "updated",
+            committed: false,
+          },
+        ]);
+        expect(commands.some((command) => command.includes(" commit -m "))).toBe(false);
+        expect(submissions).toHaveLength(1);
+      }).pipe(Effect.scoped, Effect.provide(layer));
+    },
+  );
+
+  it.effect("leaves a repository whose work is already published alone", () => {
+    const commands: Array<string> = [];
+    const submissions: Array<Record<string, unknown>> = [];
+    const layer = Layer.mergeAll(
+      workspaceLayer(touchedRoute(false), commands),
+      prismaLayer({
+        ...repositoryRow,
+        pullRequestNumber: 42,
+        publishedSourceHeadSha: "head-sha",
+        pullRequestState: "draft",
+      }),
+      githubLayer(submissions),
+    );
+
+    return Effect.gen(function* () {
+      expect(yield* publishOpenedRepositories).toStrictEqual([]);
+      expect(submissions).toStrictEqual([]);
+      expect(commands.some((command) => command.includes(" commit -m "))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("names running foreground commands instead of publishing half-finished work", () => {
+    const submissions: Array<Record<string, unknown>> = [];
+    const layer = Layer.mergeAll(
+      workspaceLayer(touchedRoute(true)),
+      prismaLayer(repositoryRow, 1),
+      githubLayer(submissions),
+    );
+
+    return Effect.gen(function* () {
+      const error = yield* publishOpenedRepositories.pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingPublishFailedError",
+        reason: "commands_running",
+      });
+      expect(submissions).toStrictEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("classifies a push the remote refused", () => {
+    const layer = Layer.mergeAll(
+      workspaceLayer(touchedRoute(true)),
+      prismaLayer({ ...repositoryRow, pullRequestNumber: 42, publishedSourceHeadSha: "older-sha" }),
+      Layer.succeed(GithubCoding, {
+        accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
+        agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+        sandboxCredential: () => Effect.succeed(Option.none()),
+        inspectDefaultBranch: () =>
+          Effect.succeed({
+            repository: { fullName: "acme/widget" },
+            baseSha: "base-sha",
+            configurationPresent: true,
+          }),
+        pushTarget: () =>
+          Effect.fail(
+            new CodingProtectedBranchError({
+              branch: "reintersect/fix-command-streaming",
+              repository: "acme/widget",
+              message: "A GitHub ruleset protects this branch.",
+            }),
+          ),
+      } as unknown as GithubCoding),
+    );
+
+    return Effect.gen(function* () {
+      const error = yield* publishOpenedRepositories.pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingPublishFailedError",
+        reason: "protected",
+        repository: "acme/widget",
+        message: "A GitHub ruleset protects this branch.",
+      });
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("reports a secret file the push refused as a failed commit naming the file", () => {
+    const layer = Layer.mergeAll(
+      workspaceLayer(touchedRoute(true)),
+      prismaLayer({ ...repositoryRow, pullRequestNumber: 42, publishedSourceHeadSha: "older-sha" }),
+      Layer.succeed(GithubCoding, {
+        accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
+        agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+        sandboxCredential: () => Effect.succeed(Option.none()),
+        inspectDefaultBranch: () =>
+          Effect.succeed({
+            repository: { fullName: "acme/widget" },
+            baseSha: "base-sha",
+            configurationPresent: true,
+          }),
+        pushTarget: () =>
+          Effect.fail(
+            new CodingActionableError({
+              code: "SECRET_FILES",
+              path: ".env",
+              message: "Reintersect won't publish files that look like secrets: .env.",
+            }),
+          ),
+      } as unknown as GithubCoding),
+    );
+
+    return Effect.gen(function* () {
+      const error = yield* publishOpenedRepositories.pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingPublishFailedError",
+        reason: "commit_failed",
+        repository: "acme/widget",
+        file: ".env",
+      });
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+});
+
+describe("pull request lifecycle", () => {
+  interface Recorded {
+    readonly event: string;
+    readonly properties: Record<string, unknown>;
+  }
+
+  const lifecycleLayer = (
+    repositoryOverrides: Record<string, unknown>,
+    calls: Array<Record<string, unknown>>,
+    events: Array<Recorded>,
+  ) =>
+    Layer.mergeAll(
+      workspaceLayer(baseRoute),
+      prismaLayer({ ...repositoryRow, ...repositoryOverrides }),
+      Layer.succeed(GithubCoding, {
+        accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
+        sandboxCredential: () => Effect.succeed(Option.none()),
+        markPullRequestReady: (options: Record<string, unknown>) =>
+          Effect.sync(() => {
+            calls.push({ op: "ready", ...options });
+
+            return {
+              number: 42,
+              url: "https://github.com/acme/widget/pull/42",
+              branch: "reintersect/fix-command-streaming",
+              state: "open",
+              alreadyReady: false,
+            };
+          }),
+        closePullRequest: (options: Record<string, unknown>) =>
+          Effect.sync(() => {
+            calls.push({ op: "close", ...options });
+
+            return {
+              number: 42,
+              url: "https://github.com/acme/widget/pull/42",
+              branch: "reintersect/fix-command-streaming",
+              state: "closed",
+              alreadyClosed: false,
+            };
+          }),
+      } as unknown as GithubCoding),
+      Layer.succeed(AnalyticsService, {
+        forSubject: () => ({
+          capture: (event: string, properties: Record<string, unknown>) =>
+            Effect.sync(() => {
+              events.push({ event, properties });
+            }),
+        }),
+      } as unknown as AnalyticsService),
+    );
+
+  it.effect("marks only this task's own pull request ready and records it", () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const events: Array<Recorded> = [];
+
+    return Effect.gen(function* () {
+      const ready = yield* markPullRequestReady({});
+
+      expect(ready).toStrictEqual({
+        repository: "acme/widget",
+        number: 42,
+        url: "https://github.com/acme/widget/pull/42",
+        branch: "reintersect/fix-command-streaming",
+        draft: false,
+        alreadyReady: false,
+      });
+      expect(calls).toMatchObject([{ op: "ready", repositoryId: "123", pullRequestNumber: 42 }]);
+      expect(events).toStrictEqual([
+        {
+          event: "agent_coding_pull_request_marked_ready",
+          properties: {
+            conversation_id: "conversation-1",
+            repository_id: "123",
+            pull_request_number: 42,
+            already_ready: false,
+          },
+        },
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        lifecycleLayer({ pullRequestNumber: 42, pullRequestState: "draft" }, calls, events),
+      ),
+    );
+  });
+
+  it.effect("closes this task's own pull request with the person's reason", () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const events: Array<Recorded> = [];
+
+    return Effect.gen(function* () {
+      const closed = yield* closePullRequest({ comment: "Superseded by #43." });
+
+      expect(closed).toMatchObject({ number: 42, state: "closed", alreadyClosed: false });
+      expect(calls).toMatchObject([
+        { op: "close", pullRequestNumber: 42, comment: Option.some("Superseded by #43.") },
+      ]);
+      expect(events).toMatchObject([
+        {
+          event: "agent_coding_pull_request_closed",
+          properties: { pull_request_number: 42, already_closed: false, with_comment: true },
+        },
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        lifecycleLayer({ pullRequestNumber: 42, pullRequestState: "draft" }, calls, events),
+      ),
+    );
+  });
+
+  it.effect("refuses to touch any pull request when the task has none of its own", () => {
+    const calls: Array<Record<string, unknown>> = [];
+
+    return Effect.gen(function* () {
+      const ready = yield* markPullRequestReady({}).pipe(Effect.flip);
+      const closed = yield* closePullRequest({}).pipe(Effect.flip);
+
+      expect(ready).toMatchObject({ code: "NO_PULL_REQUEST" });
+      expect(closed).toMatchObject({ code: "NO_PULL_REQUEST" });
+      expect(calls).toStrictEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(lifecycleLayer({}, calls, [])));
   });
 });

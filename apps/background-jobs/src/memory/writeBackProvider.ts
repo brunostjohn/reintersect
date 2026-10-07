@@ -9,11 +9,7 @@ import {
 } from "@reintersect/effect/services";
 import { Effect, Match, Option, Schema } from "effect";
 import { CodingGithubUnavailableError } from "#ai/tools/coding/errors";
-import {
-  recordGithubAuthFailure,
-  recordLinearAuthFailure,
-  recordLinearAuthRecovery,
-} from "#memory/connectorAuthHealth";
+import { recordGithubAuthFailure, recordLinearAuthFailure } from "#memory/connectorAuthHealth";
 import { GithubCoding } from "#services/githubCoding";
 import { createGithubIssueComment, updateGithubIssueComment } from "#services/githubIssueComments";
 
@@ -88,7 +84,10 @@ const linearAccess = Effect.fn("memory.writeBack.linearAccess")(function* ({
     provider: "Linear",
   });
   const specifics = Option.flatMap(
-    Option.filter(integration, ({ status }) => status === "Active"),
+    Option.filter(
+      integration,
+      ({ refreshFailedAt, status }) => status === "Active" && refreshFailedAt === null,
+    ),
     (row) => Option.fromNullable(row.linearProviderSpecifics),
   );
   const issueId = Option.map(Option.fromNullable(event.linear), (linear) => linear.issueId);
@@ -152,7 +151,6 @@ const onLinear = <A, R>(
 
     return yield* comment(access).pipe(
       Effect.tapError((error) => recordLinearAuthFailure({ error, organizationId })),
-      Effect.tap(() => recordLinearAuthRecovery(organizationId)),
     );
   });
 

@@ -105,6 +105,22 @@ describe("activity rows", () => {
     expect(taskName(task({ id: "c", kind: "RepositorySetup" }))).toBe("Repository setup");
   });
 
+  it("names a monitor by what it watches and shows its events like a background command", () => {
+    const monitor = task({ id: "m", kind: "Monitor", description: "Dev server errors" });
+
+    expect(taskName(monitor)).toBe("Watching dev server errors");
+    expect(taskName(task({ id: "n", kind: "Monitor", description: "PR 1948 checks" }))).toBe(
+      "Watching PR 1948 checks",
+    );
+    expect(taskName(task({ id: "o", kind: "Monitor" }))).toBe("Monitor");
+    expect(activityRowAction(monitor)).toBe("toggleOutput");
+    expect(taskOutputTarget(monitor)).toStrictEqual({
+      kind: "taskOutput",
+      conversationId: "conversation-fixture",
+      taskId: "m",
+    });
+  });
+
   it("shows the latest activity while running and the summary once finished", () => {
     const running = task({ id: "a", kind: "Subagent", activity: "Reading billing.ts\nmore" });
     const finished = task({

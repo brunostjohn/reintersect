@@ -68,6 +68,7 @@ export const STORY_TASK_IDS = {
   pythonCommand: "task-python",
   repositorySetup: "task-setup-billing",
   lint: "task-lint",
+  prChecks: "task-pr-checks",
 } as const;
 
 export const STORY_COMMAND_ID = "command-python";
@@ -96,6 +97,41 @@ export const CLAUDE_CODE_TASKS: ReadonlyArray<ConversationTask> = [
     description: "Map where invoices are created",
     summary: "Invoices are created in two places: the checkout webhook and the monthly job.",
     ...finished("Completed", 12 * MINUTE_MS, 3 * MINUTE_MS + 12 * SECOND_MS),
+  }),
+];
+
+export const MONITOR_TASKS: ReadonlyArray<ConversationTask> = [
+  conversationTask({
+    id: STORY_TASK_IDS.prChecks,
+    kind: "Monitor",
+    toolCallId: "toolu_pr_checks",
+    description: "PR 1948 CI checks",
+    activity: "test (2/4): pending",
+    ...running(6 * MINUTE_MS),
+  }),
+  conversationTask({
+    id: "task-staging-deploy",
+    kind: "Monitor",
+    toolCallId: "toolu_staging_deploy",
+    description: "Staging deploy logs",
+    summary: "Deploy 7ea77ac is healthy",
+    ...finished("Completed", 25 * MINUTE_MS, 4 * MINUTE_MS),
+  }),
+  conversationTask({
+    id: "task-e2e-shard",
+    kind: "Monitor",
+    toolCallId: "toolu_e2e_shard",
+    description: "E2E shard 3 retries",
+    summary: "gh: HTTP 401: Bad credentials",
+    ...finished("Failed", 40 * MINUTE_MS, 12 * SECOND_MS),
+  }),
+  conversationTask({
+    id: "task-review-wait",
+    kind: "Monitor",
+    toolCallId: "toolu_review_wait",
+    description: "Adversarial review to finish",
+    summary: "Timed out after 30 minutes",
+    ...finished("Cancelled", 70 * MINUTE_MS, 30 * MINUTE_MS),
   }),
 ];
 
@@ -198,6 +234,14 @@ const PYTHON_LINES = [
   ">>> ",
 ];
 
+const PR_CHECK_LINES = [
+  "lint: pending, typecheck: pending, test (1/4): pending, test (2/4): pending\r\n",
+  "lint: pass\r\n",
+  "typecheck: pass\r\n",
+  "test (1/4): pass\r\n",
+  "test (2/4): pending\r\n",
+];
+
 const outputChunks = (lines: ReadonlyArray<string>): ReadonlyArray<TaskOutputChunk> =>
   Array.map(lines, (content, index) => ({ cursor: index + 1, stream: "Stdout", content }));
 
@@ -232,6 +276,10 @@ export const ACTIVITY_OUTPUT_SCRIPTS: FakeActivityScripts = {
     [`command:${FIXTURE_CONVERSATION_ID}:command-lint`]: {
       kind: "chunks",
       chunks: outputChunks(["> eslint .\r\n", "\r\n", "No problems found.\r\n"]),
+    },
+    [`task:${FIXTURE_CONVERSATION_ID}:${STORY_TASK_IDS.prChecks}`]: {
+      kind: "chunks",
+      chunks: outputChunks(PR_CHECK_LINES),
     },
   },
 };

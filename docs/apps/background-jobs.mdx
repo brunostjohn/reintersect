@@ -33,6 +33,9 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
 | `src/circleAgent` | Reintersect's turn inside circle conversations: turn state and action ledger, context, prompt, tools, loop, reply writes, typing, and the `CircleAgentScheduling` tag. See [Circle agent](/architecture/circle-agent). |
 | `src/ai/transcript` | The per-turn transcript writer: `writer.ts` (`makeTranscriptWriter`), `stepRows.ts` (incremental step rows over a frozen prefix cache), `diffRows.ts` (the fingerprint diff), `writeDiff.ts` (`writeTranscriptDiff`, the one-transaction write), `storedRows.ts` (`loadAssistantTranscriptRows` and the stored fingerprints), the tier-row insert helper `createTranscriptRows`, and `stampStreamCursors`. See [Agent transcript writer](#agent-transcript-writer). |
+| `src/ai/runAgent.ts`, `agentToolsets.ts`, `agentModelStream.ts`, `agentReplyTurn.ts`, `types.ts` | The Reintersect agent's turn. `runAgent` loads the turn, builds the runtimes, and owns the reply stream and its settlement; `makeAgentToolsets` assembles the toolkits, the Composio, coding, and execute tools, and the `toModelOutput` overrides (`ViewAsset`, `RenderAssetPage`, `LookupEmoji`, `ReadFile`, `BrowserScreenshot`); `openAgentModelStream` opens one `streamText` attempt with its step preparation, steer injection, and telemetry; `replyAgentTurn` runs `runAgentStream` over those attempts, marks a failed account, sends the execute declaration nudge, and checks that touched repositories were published. `types.ts` holds the shared `AgentTurn` shape. |
+| `src/ai/agentTurnContext.ts` | The turn's loaded context, including `openComposioTools`, which opens the member's personal and the workspace's Composio tool-router sessions. |
+| `src/jobs/forceReleaseStuckGenerations.ts`, `stuckGenerationResume.ts`, `stuckGenerationSignals.ts` | The stuck-generation sweep (the lock decision and the cleanup), the one-time resume of a dead turn, and the dead-turn event and silent-turn warning. See [Generation heartbeat and recovery](#generation-heartbeat-and-recovery). |
 | `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience. |
 | `src/ai/harness` | The Claude Code and Codex runtime: turn resource, prompt, stream, release, controls, and the fixture harness. See [Claude Code and Codex turns](#claude-code-and-codex-turns). |
 | `src/ai/harness/activity` | The activity recorder that turns Claude Code's task events into task rows, subagent transcripts, and background command output. |
@@ -963,19 +966,55 @@ once more at worker startup through `StuckGenerationSweepLive`, a `Layer.effectD
 conversations with `ongoingStreamId` set, newest-updated last, and calls a stream dead when its
 heartbeat key is missing or when `updatedAt` is older than six hours. The six-hour rule is kept as a
 backstop for a key that outlives its run; a Redis read failure counts as alive, so a Redis outage
-cannot reap the whole table. For each dead stream the job clears `ongoingStreamId` and
-`generationRequestedAt` without `hasError` and without pausing the queue, interrupts the dead fiber,
-clears any Claude Code or Codex credential rules left on the conversation's sandbox
-(`clearHarnessCredentialRules`, which skips `reintersect` conversations and `Expired` sandboxes and
-never resumes a stopped VM), revokes the conversation's memory recall token
-(`HarnessSessions.revokeRecallToken`), force releases the conversation mutex, returns claimed queued
-messages and coding continuations to `Pending`, and deletes orphaned pending compactions. A dead
-harness turn never ran its release, so without those steps its credential rule would stay installed
-and its recall token would stay valid until it expired.
+cannot reap the whole table.
 
-It then resumes the turn once. The latest event's assistant message is resumable when it carries no
+For each dead stream the job first reads the conversation lock's current lease (`mutex.lease`) and
+the dead turn's details (`loadDeadTurn`). It then clears `ongoingStreamId`, only while it still
+names the dead stream, without `hasError` and without pausing the queue; a conversation another
+sweep already cleared is skipped. It leaves `generationRequestedAt` alone: the dead run cleared it
+when it claimed the row, so a value there belongs to a newer request (a send, a queue drain, or a
+coding continuation that has taken the lock but not claimed yet), and that run's claim needs it.
+It captures the dead turn's `agent_turn_failed` (below), interrupts the dead fiber, and only then
+decides who owns the conversation. It never breaks a live turn's lock:
+
+- When the lock still carries exactly the lease the job read (the same acquisition, unlock id, and
+  expiry), that lease belonged to the dead run, and `breakIfHeldBy` breaks it.
+- When the lock is free, or was just broken that way, the job takes it with `unsafeLock`.
+- When any other lease holds it, because a live run renewed, adopted, or took the lock since the
+  read, or when reading, breaking, or taking the lock fails, the job stops there. It logs "Left a
+  stuck generation to the live run holding its lock" and leaves the claims, the credential rules,
+  and the recall token to the run that holds the lock, so two generations never run on one
+  conversation.
+
+Holding the lock, the job clears any Claude Code or Codex credential rules left on the
+conversation's sandbox (`clearHarnessCredentialRules`, which skips `reintersect` conversations and
+`Expired` sandboxes and never resumes a stopped VM), revokes the conversation's memory recall token
+(`HarnessSessions.revokeRecallToken`), returns claimed queued messages and coding continuations to
+`Pending`, and deletes orphaned pending compactions. A dead harness turn never ran its release, so
+without those steps its credential rule would stay installed and its recall token would stay valid
+until it expired.
+
+The dead turn's event (`stuckGenerationSignals.ts`) is `agent_turn_failed` with
+`outcome: "worker_restart"`, captured for the member who requested the turn
+(`generationRequestedBy`, else the conversation's member) with the model, the agent kind, the
+conversation purpose, `duration_ms` since `generationRequestedAt`, and `turn_trigger`:
+`queued_message` when a queued message is claimed under the dead stream, `coding_continuation` when
+a task continuation is, and `user` otherwise. Its `$insert_id` is `agent-turn-failed-<streamId>`, so
+one death is counted once. A conversation whose row has no model records nothing.
+
+The sweep also checks the streams that are alive. For each selected conversation whose stream is
+not dead, is still the row's `ongoingStreamId`, and has no `Running` `Monitor` or `Subagent` task
+(a turn held open on purpose writes nothing while it waits), `warnSilentGenerations` takes the
+newer of `generationRequestedAt` and the latest assistant message's `updatedAt`. When that is ten
+minutes old or more (`SILENT_GENERATION_THRESHOLD`), it logs the warning "A live agent turn has
+written nothing for N minutes" with the conversation, the stream, the agent kind, and the minutes.
+It only logs: the turn keeps running and nothing is released.
+
+The resume lives in `stuckGenerationResume.ts` (`loadResumeCandidate`, `resumeStuckGeneration`);
+the job file keeps the sweep, the lock decision, and the cleanup. It resumes the turn once. The
+latest event's assistant message is resumable when it carries no
 `metadata.recovery`, no `metadata.timing.finishedAt`, and either no `metadata.traceId` or one equal
-to the dead stream. The job takes the conversation mutex with `unsafeLock`, stamps
+to the dead stream. Still holding the conversation mutex, the job stamps
 `metadata.recovery = { resumedFromStreamId, at }` on that message, passes the lock to a fresh
 `unlockId`, stages `generationRequestedAt`/`generationRequestedById` and clears `hasError`, then
 schedules `run-generation` through `GenerationScheduler.resumeGeneration` with the stored model, the
@@ -987,14 +1026,35 @@ under its own id from its history. A placeholder that died before its first step
 parts and is left out of the history, so it is resumed with its own id as the placeholder id
 instead: the run keeps it out of the history without reporting it as invalid, reuses its event and
 pending rows, and streams into it in place rather than leaving it behind as an orphan. A scheduling
-failure rolls the staged request back and force releases the lock.
+failure rolls the staged request back and unlocks both the job's own lock and the passed one.
 
 The marker is stamped before the job is enqueued, so one death gets at most one resume. Anything
-that cannot be resumed falls through to the old behaviour: `hasError`, `queuePausedAt`, a sandbox
-stop and a continuation schedule, which is the error card with Try again. That is what a person
-sees on a second death, on a reply that already finished, on a conversation with no reply to
-continue, and when a newer run already holds the conversation lock. On a first death they see the
-spinner for up to a minute and then the same reply carrying on.
+that cannot be resumed falls through to the old behaviour: `hasError`, `queuePausedAt`, the lock
+released, a sandbox stop and a continuation schedule, which is the error card with Try again. That
+is what a person sees on a second death, on a reply that already finished, and on a conversation
+with no reply to continue. When a live run holds the conversation lock, they see that run. On a
+first death they see the spinner for up to a minute and then the same reply carrying on.
+
+`resume-limited-agent-turn` (`ResumeLimitedAgentTurn`) picks up a harness reply that stopped
+because every connected account reached its limit. The harness turn schedules it through the
+`AgentTurnResumeScheduling` tag (`agentTurnResumeScheduler.ts`, merged into `JobSchedulingLive`)
+for a minute after the earliest reset, only when that reset is under five hours away, keyed by the
+conversation and the failed stream. A member can also ask for it from the card (Resume when
+available, the `ai.resumeWhenAvailable` mutator). Both paths build the request with
+`limitedTurnResumeJob` (`agentTurnResumeScheduling.ts`, exported for the backend): the payload,
+the `<conversationId>-<failedStreamId>` idempotency key, the delay, three attempts and a jittered
+exponential backoff. The job fails while agent writes are paused, so BullMQ retries it. On every
+attempt it checks that nothing moved past the reply: the member still exists and is not
+deactivated, the conversation is idle (`ongoingStreamId` and `generationRequestedAt` both null) and
+writable by that member (`agentConversationWritableBy`), its latest top-level event is still that
+reply, and the reply still has an `error` segment holding the failed `provider-usage-limit` card. A
+reply someone already continued, or a member who lost access, is skipped with an info log. It then
+takes the conversation lock with `unsafeLock`; a lock another job holds (a sandbox stop or wake, a
+queued compaction) fails the attempt with `LimitedTurnResumeBusyError`, so the backoff retries it
+instead of dropping the resume. Holding the lock, it passes it to a fresh `unlockId`, stages the
+request, and schedules `run-generation` through `GenerationScheduler.resumeGeneration` with no
+placeholder id, the payload Continue uses. A failure there rolls the staged request back and
+unlocks both locks.
 
 ## Claude Code and Codex turns
 
@@ -1020,9 +1080,11 @@ their payload, and `runGeneration` refuses a payload that disagrees with the row
 | `fixtureHarness*.ts`, `harnessFixtureTurn.ts`, `__fixtures__/` | The scripted fixture harness and the captured Claude Code and Codex part streams (`.ndjson`) its tests replay. `harnessFixtureMessage.ts` folds a capture into a UI message for tests. |
 
 `omitHarnessInlineMedia` (`harnessInlineMedia.ts`) is the first stage of `harnessUIStream`. It
-replaces every base64 image or PDF payload in a `tool-result` output or a `raw` value with
-`{ omitted: true, mediaType, bytes }` before redaction, so neither the persisted message nor the
-subagent conversations the activity recorder writes from `raw` parts ever hold the bytes (the
+replaces every base64 image or PDF payload in a `tool-result` output or a `raw` value, including a
+whole-string `data:` URL such as a Codex `view_image` result and the `stdout` of a Claude Code
+`Bash` result marked `isImage: true`, with `{ omitted: true, mediaType, bytes }` before redaction,
+so neither the persisted message nor the subagent conversations the activity recorder writes from
+`raw` parts ever hold the bytes (the
 matching rules are under
 [AI: Inline media, Codex plans, and command actions](/architecture/ai#inline-media-codex-plans-and-command-actions)).
 
@@ -1075,15 +1137,23 @@ is written as an `error` segment by the same writer.
 
 `makeHarnessActivityRecorder` (`activity/`) is created per turn with the conversation, a `Ref` to
 the current reply's assistant message id, a sandbox file reader, and the turn's redaction secrets.
-Its `onRaw` receives every Claude Code `raw` part and decodes the ones it tracks: `system` events
-`task_started`, `task_progress`, `task_updated`, and `task_notification`, and `assistant` or `user`
-messages carrying `parent_tool_use_id`, which belong to a subagent. `task_started` opens a task row
-when `harnessTaskKind` recognises it: `task_type: "local_agent"` (or only a `subagent_type`) is a
-`Subagent`, and `local_bash` with `is_backgrounded` is a `BackgroundCommand`; ambient and
-`skip_transcript` tasks are ignored. Rows are keyed by the harness's `toolCallId`, unique per
-conversation, and carry the `assistantMessageId` that is current when the task starts. The `Ref` is
-the turn's `currentReplyMessageId`, which a steer split advances, so a task started after a split
-names the new segment's message.
+Its `onRaw` receives every `raw` part from either bridge and decodes the ones it tracks: `system`
+events `task_started`, `task_progress`, `task_updated`, and `task_notification`; `assistant` or
+`user` messages carrying `parent_tool_use_id`, which belong to a Claude Code subagent; the Claude
+Code bridge's `reintersect_harness_wait`; and the Codex bridge's `reintersect_codex_child`,
+`reintersect_codex_child_status`, and `reintersect_codex_child_snapshot`. Its `onToolCall` sees the
+main stream's tool calls: it remembers each `Monitor` call's id and description, and it routes a
+`SendMessage` ([Messages from the main agent](#messages-from-the-main-agent)). `task_started`
+opens a task row when `harnessTaskKind` recognises it: a `monitor_mcp` task, or a `local_bash` task
+whose `tool_use_id` is a `Monitor` call the recorder saw (in the main stream or inside a subagent),
+is a `Monitor` titled with the Monitor's own description; `task_type: "local_agent"` (or only a
+`subagent_type`) is a `Subagent`; and any other `local_bash` with `is_backgrounded` is a
+`BackgroundCommand`. Ambient and `skip_transcript` tasks are ignored, and a `local_bash` task of
+either kind gets an output file to poll. Rows are keyed by the harness's `toolCallId`, unique per
+conversation, and carry the `assistantMessageId` that is current when the task starts. A
+`Subagent` row also stores the harness's agent id (the `task_id`, which for Codex is the child
+thread id) as `harnessAgentId`. The `Ref` is the turn's `currentReplyMessageId`, which a steer
+split advances, so a task started after a split names the new segment's message.
 
 A flusher fiber writes buffered changes every 500 ms: the task's `activity` line (at most 80
 characters, written at most once a second) and each subagent's transcript. Subagent messages become
@@ -1100,9 +1170,9 @@ link a second one.
 From then on `harnessSubagentTranscript.ts` streams the part list into that reply through
 `makeTranscriptWriter`, the same writer the chat's own replies use, so the subagent lands as tier
 rows step by step. A task whose row already names a child conversation, because a later turn picked
-the subagent up again, reopens that reply with its stored parts first. Codex reports subagents only
-as task events, so a Codex subagent never gets a child conversation. A poller fiber reads each
-background command's output file every 2 seconds (Claude writes it to
+the subagent up again, reopens that reply with its stored parts first. Codex subagents get child
+conversations the same way ([Codex subagents](#codex-subagents)). A poller fiber reads each
+background command's or shell monitor's output file every 2 seconds (Claude writes it to
 `/tmp/claude-1000/-reintersect-sandbox/<session_id>/tasks/<task_id>.output`, or to the
 `output_file` a notification names), redacts it, and appends `MemberAgentConversationTaskOutputChunk`
 rows, stopping at 1 MB with a truncation line. Task end statuses map `completed` to `Completed`,
@@ -1124,6 +1194,81 @@ dashboard reads the rows and the subagent conversations through Zero and backgro
 through the backend task route. Child conversations stay out of search reindexing and agent memory:
 the agent conversation and agent message reindex pages and both memory backfills only read
 conversations without a parent.
+
+#### Messages from the main agent
+
+What the main agent tells a subagent is part of the subagent's transcript, written as a main agent
+message (`mainAgentMessagePart` from
+[`@reintersect/database/agentTranscript`](/packages/database#main-agent-messages)) that the dashboard
+labels as coming from the main agent. A subagent's `task_started` `prompt` opens its part list
+this way. A Claude Code `SendMessage` call whose input `to` names a subagent appends its `message`,
+redacted against the turn's exact secrets, to that subagent's transcript. The recorder's
+`onToolResult` (`harnessSendMessage.ts`) then watches that call's final result: when it is a
+`tool-error` or answers `success: false`, the message never arrived, so the last main agent message
+with that text is removed from the recipient's part list, the whole list is rewritten, and a child
+conversation that already ended is sealed again.
+
+`findAgentTask` resolves a subagent by its agent id first: the tracked task whose `taskId` is that
+id, and only otherwise the task under the call's own `toolCallId` while it has no agent id yet.
+When the subagent is not tracked in this turn, `adoptAgentTask` finds its row by `harnessAgentId`
+(the newest `Subagent` row with that id in the conversation, looked up at most once per agent per
+turn) and tracks it under the key `<toolCallId>:<agentId>`, with the call id as an alias. One call
+that names several subagents, such as a Codex `wait_agent`, therefore adopts each of them apart
+instead of folding them into one task, and a subagent messaged in a later turn keeps writing into
+its own child conversation. A subagent that runs again in a later turn (its `task_started` arrives
+again, or a Codex child goes `active`) has the agent id linked onto its row if the row had none,
+and an ended row moves back to `Running` with `finishedAt` cleared.
+
+A subagent's part list is redacted again each time it is written or sealed
+(`redactTranscriptParts` in `harnessRedaction.ts`), on the whole accumulated list rather than on
+each raw event: the `text`, `input`, `output`, and `errorText` of every part get the turn's
+exact-value pass, command tools (`bash`, `exec`, `exec_command`) also get the pattern pass of
+`redactSecrets`, and a text or reasoning part still streaming holds back a tail that could be the
+start of a secret, the same rules the main stream follows.
+
+#### Codex subagents
+
+The Codex bridge reports a spawned agent in the Claude Code shape: a `task_started` with
+`task_type: "local_agent"`, the child thread id as `task_id`, and the `Agent` call as
+`tool_use_id`, then a `task_notification` whose `summary` is the child's last reply. The child
+thread's own notifications arrive as `reintersect_codex_child` events (`parentToolCallId`,
+`childThreadId`, `method`, `params`), and `harnessCodexChild.ts` transcribes `turn/started`,
+`item/started`, `item/completed`, and the agent message and reasoning summary deltas into the
+subagent's part list through `harnessCodexItems.ts`:
+
+| Codex item | Part |
+| --- | --- |
+| `agentMessage` | Text |
+| `reasoning` | Reasoning, from the summary or else the content |
+| `commandExecution` | `tool-bash` with the command and its `commandActions`, and the exit code and aggregated output |
+| `fileChange` | One `fileChange` `dynamic-tool` part per file, once the change is no longer in progress |
+| `mcpToolCall` | A `dynamic-tool` part named `mcp__<server>__<tool>` |
+| `dynamicToolCall` | A part for our own host tool |
+| `webSearch` | `tool-webSearch` |
+| `collabAgentToolCall` | The same `Agent`, `send_input`, `wait_agent`, `close_agent`, or `resume_agent` part the main thread gets |
+| `userMessage` | A main agent message: what the main agent sent the child |
+
+Every child event finds its task by `childThreadId` first and by `parentToolCallId` only as a
+fallback (`findAgentTask`), because a later collab call names a child it did not spawn.
+`reintersect_codex_child_status` follows the child thread. `active` resumes its task. `idle`,
+`systemError`, or `notLoaded` ends a child whose end the bridge does not report itself (one adopted
+from an earlier turn) as `Completed`, with its last reply as the summary, or as `Failed` for
+`systemError`. After each child run the bridge sends `reintersect_codex_child_snapshot` with the
+thread's stored turns. The recorder replaces the live part list with them and reseals a transcript
+that already ended, unless the snapshot is marked `truncated`, in which case it keeps the live
+transcript.
+
+#### Waits on background work
+
+The Claude Code bridge holds a turn open while a monitor or a background agent runs and reports the
+hold as `reintersect_harness_wait` events
+([AI: Background work and subagents](/architecture/ai#background-work-and-subagents)).
+`harnessTurnWait.ts` turns them into product analytics. The first `waiting` event captures
+`agent_turn_wait_started` with the sorted `hold_kinds` (`monitor`, `agent`, `workflow`). The `done`
+event captures `agent_turn_wait_ended` with every kind the wait held, the `reason` (`settled`,
+`limit`, `stopped`, or `ended`), `duration_ms`, and `woke`, which is true when a `resumed` event
+showed the model running again during the wait. A turn that reconciles while still waiting ends the
+wait as `interrupted`. Both events dedupe per stream, and an end at the `limit` is also logged.
 
 ### Session backup job
 
@@ -1184,6 +1329,7 @@ and lowercased, picks a script by the first keyword it contains:
 | `unauthorized` | A turn failure the classifier reads as rejected credentials |
 | `ask me` | A question |
 | `subagent` | A subagent with a transcript (Claude Code only) |
+| `monitor` | A `Monitor` call whose task holds the turn with `reintersect_harness_wait` events, then a wake reply once the task notifies (Claude Code only) |
 | `background` | A background command with output (Claude Code only) |
 | `web search` | A web search step |
 | `make a plan` | A Codex plan: an `update_plan` call in progress, a shell read and a search plus listing that carry `commandActions`, then the plan completed (Codex only) |
@@ -1192,9 +1338,9 @@ and lowercased, picks a script by the first keyword it contains:
 | anything else | An echo of the prompt |
 
 A keyword a profile has no script for falls through to the next one. Claude Code has no plan
-script, and Codex has no subagent, background, or compaction script. Codex end-to-end runs also need
-an `OpenAICodex` fixture credential: `connectFixtureModelAuth({ userId, provider: "OpenAICodex" })`
-from `e2e/fixtures/agentChat.ts`.
+script, and Codex has no subagent, monitor, background, or compaction script. Codex end-to-end runs
+also need an `OpenAICodex` fixture credential:
+`connectFixtureModelAuth({ userId, provider: "OpenAICodex" })` from `e2e/fixtures/agentChat.ts`.
 
 The turn tests (`harnessTurnStream.test.ts` and its neighbours, through
 `harnessTurnTestSupport.ts`) run the fixture harness against the test database and read the reply
@@ -1448,7 +1594,7 @@ The jobs behind [web and Reintersect references](/architecture/references) and t
 | `crawl-web-page` | `{ normalizedUrl, trigger, requestedBy?, force? }` | The only egress to the open web. Concurrency 4, two attempts with a 30 second backoff, deduplicated per url. Reuses a fresh, terminal, or exhausted page; otherwise fetches through `LinkFetcher`, reads the body through Firecrawl or Readability (PDFs through `assets/pdfText.ts`), stores the image and the host's favicon and schedules their transforms, records the crawl or its closed failure, fans the page out to every workspace record, then schedules the `links` sync and a context refresh for each. When the content hash changed it derives the page's sections (`webPages/deriveWebPageParts.ts`) and queues `summarize-web-page`; a failure there is logged and left to the nightly sweep. Captures `web_reference_resolved`. `WebPageCrawlSchedulerLive` in `src/services/webPageCrawlScheduler.ts` enqueues it for the backend and the worker. |
 | `transform-image` (`link`, `favicon`) | `{ target: { _tag: "link", webPageId } }` or `{ _tag: "favicon", faviconId }` | Renders the page image and favicon ladders; see [Image transforms](#image-transforms). |
 | `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set, schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone, and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` stays behind `memoryExtras`. |
-| `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/runAgent.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
+| `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/finalizeAssistantResponse.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
 | `write-reference-context` | `{ postId, commentId, externalRef }` | Concurrency 4, three attempts, a ten second delay, deduplicated per post, host, and ref for 30 seconds. Upserts the `ReferenceContext` row, runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. In a connected circle it reads only shared material and sets `crossable` on the line it writes, and when the line a host message shows changes (or a web page's row is first decided) it queues a coalesced Slack edit through `refreshSlackReferenceCards` in the same transaction as the row write; see [the why-line firewall](/architecture/external-references#the-block). Captures `reference_context_written` or `reference_context_failed`. |
 | `refresh-reference-contexts` | `{ organizationId, externalRef }` | Delayed and deduplicated per ref. Re-queues up to 50 context rows of the ref that are pending or at an older record revision. Scheduled from `memory/connectorResourceResolve.ts`, `connectorResourceFetch.ts`, the backend's `resolveAndPersist`, and the crawl's fan-out. |
 | `sync-link-to-meilisearch` | `{ organizationId, externalRef }` | Concurrency 2. Builds the record's `links` document from `jobs/meilisearch/linkDocuments.ts`, retries once without the thumbnail after an embedding failure, and deletes the document when nothing readable shares the link, the crawl failed, or the record is gone. |
@@ -1502,9 +1648,9 @@ results and errors report absolute `/reintersect/sandbox/...` paths that the mod
 unchanged. Git and pull request tools keep `repositoryId` as an optional selector that accepts the
 GitHub repository ID or any path inside that repository's `workDir`. Omitting it selects the only
 open repository; several open repositories fail with `REPOSITORY_AMBIGUOUS` and the `acceptedForms`
-the model may send, and none open fails with `REPOSITORY_NOT_OPEN`. Managed Git operations use the
-workspace installation token from the worker; agent-run git and gh authenticate through the
-per-command sandbox credential described below.
+the model may send, and none open fails with `REPOSITORY_NOT_OPEN`. Managed Git operations that
+reach GitHub use one-shot credentials described under publication below; agent-run git and gh
+authenticate through the per-command sandbox credential described below.
 
 `codingWorkspacePaths.filePath` owns path resolution for file tools and native image/PDF output.
 The `readFileModelOutput` adapter returns safe tool errors when native conversion fails instead of
@@ -1687,24 +1833,113 @@ reopens the running sandbox once because background sandbox access does not cach
 `previousNumber`. When the repository already stores a pull request the tool streams one
 preliminary `updated` chunk from stored state before the final result. A reviewer's ready for
 review, or a retargeted base, is preserved: the update patches only the title and the body and
-never sends `state` or `draft`. Discovery matches any open pull request on the branch whatever its
-draft flag or base, so a readied or retargeted pull request is reused instead of a duplicate being
-opened. A closed or merged pull request receives a new draft when the published branch tip is not
-the one that pull request last carried; otherwise it is left untouched and only its stored row is
-refreshed. The stored `pullRequestState` follows GitHub: `draft`, `open`, `closed`, or `merged`,
-and publication counts as current for any of them, so a clean tree whose head is already published
-ends the turn without a new pull request. Publication replays every unpublished local commit
-(`publishedSourceHeadSha`, or the clone base, up to `HEAD`) as its own GitHub Git Data commit with
-the local message, author, committer, original timestamps, and the commit-to-commit tree delta,
-then moves the branch ref once, without force. A commit whose tree matches the previous one is
-skipped. One limit remains: when GitHub deleted the head branch after a merge, the Git Data ref move
-fails and the agent has to open a new branch.
+never sends `state` or `draft`; a pull request someone else opened keeps its title and body too,
+and an optional `base` creates a stacked pull request or retargets the existing one. Discovery
+matches any open pull request on the branch whatever its draft flag or base, so a readied or
+retargeted pull request is reused instead of a duplicate being opened. A closed or merged pull
+request receives a new draft when the published branch tip is not the one that pull request last
+carried; otherwise it is left untouched and only its stored row is refreshed. The stored
+`pullRequestState` follows GitHub: `draft`, `open`, `closed`, or `merged`, and publication counts
+as current for any of them, so a clean tree whose head is already published ends the turn without
+a new pull request.
+
+Publication is a real `git push` that the worker runs in the sandbox (`codingWorkspacePush.ts`):
+
+- **Claim.** It pushes only to the repository row's `branchName`: a `reintersect/` branch
+  OpenRepository created, or a branch the member handed over with `continueBranch` or `pullRequest`
+  (`branchHanded`). Never the default branch, never a branch a ruleset protects. Before recording a
+  handed claim, `codingWorkspaceHandedNaming.ts` reads the conversation's user messages from the
+  database, renders them the way the model sees them, and requires one to name the branch, or for a
+  pull request its number (`#1940`, `PR 1940`), its URL, or its branch. Otherwise OpenRepository
+  refuses with `BRANCH_REJECTED` and tells the agent to ask the person. The claim records GitHub's
+  tip from the API, and the checkout uses that SHA.
+- **Lease.** GitHub's tip is read through the API, recorded as `refs/remotes/origin/<branch>` with a
+  matching fetch refspec, and used as `--force-with-lease=refs/heads/<branch>:<tip>`. The refspec is
+  `<checked head sha>:refs/heads/<branch>` with `--no-verify`, `--no-follow-tags`, and
+  `--recurse-submodules=no`, to the repository URL rather than `origin`.
+- **Moved branch.** A tip equal to the stored `publishedHeadSha` may be force-pushed (rebase, amend,
+  squash); a tip someone else pushed is adopted when HEAD builds on it, and refused otherwise with
+  `BRANCH_MOVED` and fetch-and-rebase recovery. A handed branch starts with `publishedHeadSha` at its
+  tip, so it gets the same force-with-lease rule.
+- **Attribution.** The commits being pushed are `HEAD --not` the tips the worker read from the GitHub
+  API (the stored base, the default branch head, the base branch head, and the branch tip), never the
+  sandbox's own `refs/remotes/origin/*`, which the agent can write. When the default or base head is
+  missing locally it is fetched first. Each of those commits must have a conversation member as
+  author, the Reintersect bot as committer, and the bot's `Co-authored-by` trailer, or the push is
+  refused with `COMMIT_ATTRIBUTION_MISSING`. A commit someone else wrote keeps its author when
+  `git patch-id --stable` matches it to a commit already on the branch on GitHub, so a rebased
+  handed branch passes; its committer and trailer are still checked. The recovery text never tells
+  the agent to re-author another person's commit.
+- **Secret files.** The push is refused with `SECRET_FILES`, naming the file, when a pushed commit
+  adds a path the staging guard's `secretLookingPath` flags. Commits matched to the remote branch by
+  patch-id are skipped.
+- **Credential.** Each push mints a fresh installation token for that one repository with
+  `contents: write`, plus `workflows: write` only when the pushed range touches `.github/workflows`.
+  The token reaches git only through a request transformation on a random placeholder, installed
+  through the harness turn's sandbox session (the coding context's `pushRules`) or, with no harness
+  turn running, a session of its own. The rule is withdrawn atomically
+  (`withdrawRequestTransformations`) and the token is revoked with `DELETE /installation/token` after
+  every push, on success, failure, or interruption.
+- **Isolation.** The push runs `/usr/bin/git` directly, not through a login shell, with
+  `isolatedGitEnvironment` from `codingWorkspaceGitIsolation.ts`: `GIT_CONFIG_GLOBAL=/dev/null`,
+  `GIT_TERMINAL_PROMPT=0`, `GIT_ALLOW_PROTOCOL=https`, a fixed `PATH`, `core.hooksPath=/dev/null`,
+  `core.fsmonitor=false`, `core.alternateRefsCommand=true`, empty `credential.helper` and
+  `core.askPass`, all passed as `GIT_CONFIG_*` variables, and URL-scoped overrides that clear the
+  proxy and `curloptResolve`, keep TLS verification on, and reset then set the one extra header. A
+  60-second timeout and a 1000 bytes per second floor over 20 seconds keep the placeholder window
+  short.
+
+Every other worker Git call that reaches GitHub (the default-branch clone, `ls-remote` for free
+branch names, the handed-branch fetch, sandbox restore, the configuration worktree clone, and the
+pre-push fetch of a missing head) goes through `codingWorkspaceReadCredential.ts`: it mints a
+`contents: read` token for that one repository, passes it only as a header scoped to the
+`https://github.com/<owner>/<name>.git` URL under the same isolation, and revokes it in an
+`acquireUseRelease` release. The handed-branch fetch and the checkout that can run repository hooks
+are separate commands, and the checkout carries no credential. The handed fetch takes the branch
+and the default branch shallowly, then deepens in steps until the handed tip shares history with
+the default branch, and the checkout is `checkout -B <branch> <tip>` at the SHA the claim
+recorded. The patch-id comparison reads at most the 1000 newest commits already on the branch.
+
+Pushes record `agent_coding_branch_pushed` (outcome, adopted, created, forced, handed, workflows,
+commits pushed, auto-published) or `agent_coding_branch_push_refused` with a closed reason
+(`pushRefusalReason` in `codingWorkspacePushAnalytics.ts`): `moved` (`BRANCH_MOVED`),
+`attribution` (`COMMIT_ATTRIBUTION_MISSING`), `protected` (`PROTECTED_BRANCH` or a ruleset caught
+before the push), `workflows` (`WORKFLOWS_PERMISSION_MISSING`), `rejected` (`PUSH_REJECTED`),
+`secret_files` (`SECRET_FILES`), `github` (GitHub unavailable), or `environment` for anything else.
+An auto-published execute turn's `CodingPublishFailedError` uses the same reasons, except that a
+`SECRET_FILES` refusal, from the commit or the push, is `commit_failed` with the `file` the error
+card names. The
+Git Data replay in `githubCodingGitData.ts` now serves only the workspace configuration pull
+request.
+
+`MarkPullRequestReady` undrafts the task's own pull request through GraphQL
+`markPullRequestReadyForReview`, and `ClosePullRequest` closes it with an optional comment. Both act
+only on the pull request the repository row stores, and record
+`agent_coding_pull_request_marked_ready` or `agent_coding_pull_request_closed`.
+
+Shell commits get the same attribution. Each turn's sandbox lease installs chaining hooks under
+`/reintersect/sandbox/.reintersect/git-hooks` and sets `GIT_AUTHOR_*` (the member),
+`GIT_COMMITTER_*` (the bot), `REINTERSECT_GIT_TRAILER`, and `core.hooksPath` through
+`GIT_CONFIG_*` in the harness environment and every Reintersect-agent command. The hooks run the
+repository's own hook from its `core.hooksPath` (husky included) or `.git/hooks` after
+`prepare-commit-msg` appends the trailer when it is missing; `reference-transaction` and
+`post-index-change` are not chained. CommitChanges keeps add-all but refuses new files named like
+secrets or holding a token or private key (`SECRET_FILES`).
+
+When a harness execute turn ends with unpublished work, `assertHarnessRepositoriesPublished` commits
+the leftovers, pushes, and opens or updates the draft without rewriting its title or body, then
+returns what it published. It checks every repository opened in the conversation's sandbox, not only
+the ones Reintersect's tools touched, because Claude Code and Codex edit and commit with their own
+tools; a repository whose head and tree are already published, or still at its base, is skipped.
+Chat turns still check only touched repositories. A failure is a `CodingPublishFailedError` with a
+closed reason instead of a defect: semantic errors are matched by tag, and anything else is
+`environment`.
 
 ### Agent tasks and continuations
 
 `MemberAgentConversationTask` is the one row for background work a conversation owns, whatever
-started it. `AgentTaskKind` is `Command` or `RepositorySetup`, plus `Subagent` and
-`BackgroundCommand` for the Claude Code tasks the
+started it. `AgentTaskKind` is `Command` or `RepositorySetup`, plus `Subagent`, `BackgroundCommand`,
+and `Monitor` for the Claude Code and Codex tasks the
 [activity recorder](#activity-recorder) writes; `AgentTaskState` is `Running`,
 `Completed`, `Failed`, `Cancelled`, or `Lost`. `Lost` is the state nothing reported: a job that died
 without a terminal transition, or a command whose sandbox was rebuilt underneath it. It reads as a
@@ -1825,11 +2060,11 @@ Because `contents` is read only, the sandbox credential cannot `git push` and ca
 create, close, reopen, and retarget pull requests and mark them ready, because `pull_requests` is
 write: those actions are forbidden by the coding prompt, not by the token's scope. That prompt
 paragraph is appended only when the workspace GitHub integration is active, so a conversation
-without one never promises an authenticated gh. Publication stays on `CommitChanges` and
-`SubmitDraftPullRequest`, which run from the worker against the Git Data API with the full
-installation token. The connected-apps GitHub guard in `docs/architecture/ai.mdx` covers the other
-direction: while coding tools are active, connected GitHub tools keep reads and an explicit
-allowlist of collaboration writes and reject everything else.
+without one never promises an authenticated gh. Publication stays on `SubmitDraftPullRequest`,
+whose worker-run push uses its own one-shot `contents: write` credential. The connected-apps GitHub
+guard in `docs/architecture/ai.mdx` covers the other direction: while coding tools are active,
+connected GitHub tools keep reads and an explicit allowlist of collaboration writes and reject
+everything else.
 
 Every worker call to the GitHub REST API goes through `services/githubCodingRequests.ts`, and a
 non-2xx answer carries why. `githubRejectionOf({ body, status })` classifies it into the closed
@@ -1839,7 +2074,10 @@ revoked, expired or suspended-installation flavour of 403 are `unauthorized`, an
 `unavailable`. `githubFailure(operation)` runs that same classification over an
 `HttpClientError.ResponseError` and leaves every other failure without a rejection, so the
 repository open paths, the `reintersect.toml` check and the repository list report what GitHub
-answered instead of a flat outage.
+answered instead of a flat outage. The error message also carries
+`GitHub replied <status>: <message>` from GitHub's error body (redacted, at most 600 characters),
+and the recovery says to wait out a rate limit or that an unchanged retry of another 4xx will not
+help.
 
 The two optional fields on that error answer different questions. `code` names a state found
 before the request: `GITHUB_NOT_CONNECTED` means the workspace has no active GitHub connection to
@@ -1999,7 +2237,14 @@ daemon state directory when the payload exceeds 32 KB. `browserOp` runs the op f
 means the daemon is not running, so `ensureBrowserDaemon` starts
 `node <image.runtime.browserDaemon> /reintersect/sandbox/.reintersect/browser` with
 `ownership: "background"`, pings it on a jittered 250 ms schedule bounded to 20 retries, and the op
-runs once more. A timed-out op pings the daemon; a ping that also times out means a wedged event
+runs once more. The daemon starts in the member's time zone: `requestBrowser` hands `browserOp` a
+lookup of `Member.timeZone` for the conversation's attribution member (the current member when
+there is none), which runs only when `ensureBrowserDaemon` actually starts a daemon and becomes
+`REINTERSECT_BROWSER_TIMEZONE`. A member without a time zone, or a lookup that fails with
+`PrismaConnectionError` (logged as a warning), starts the daemon without the variable, and the
+daemon then uses UTC, as it does for a zone it cannot resolve
+([sandbox image](/operations/sandbox-image)). A daemon keeps its zone until it exits.
+A timed-out op pings the daemon; a ping that also times out means a wedged event
 loop, so the worker kills the pid from `daemon.pid`, removes the socket, and restarts it. The daemon
 exits after five idle minutes. No state lives in the worker.
 
@@ -2277,11 +2522,20 @@ A file whose derivative has parts gets `<name>.txt`: the parts joined with `[pag
 `# <fileName>: <summaryShort>` (`services/codingWorkspaceAttachmentText.ts`, shared with
 `DownloadAsset`). `manifest.json` is rewritten as
 `[{ id, fileName, path, mimeType, fileSize, kind, pageCount, renderedPageCount, summaryShort, textPath }]`.
+A video uploaded to Mux (bucket `mux`) has no stored object, so it is never copied
+(`services/codingWorkspaceMaterializeVideos.ts`). It is placed without a raw file: its transcript
+reaches `<name>.txt` through the same parts path (the derivation's `[moment m:ss]` segments), the
+derivative's poster thumbnail is copied from `aphrodite` to `<name>.thumbnail.jpg` once it exists,
+and its manifest entry has `path: null`, `kind: "video"`, and a `video` object with `rawFile: false`,
+`durationMs`, `transcript` (`ready`, `processing`, or `unavailable`), `thumbnailPath`, and a
+`note` that says there is no raw file, where the transcript is, and that `ViewAsset` and
+`DownloadAsset` reach the video by id.
 The work is incremental: `.materialized.json` in the folder records each placed id, its name, and
-its sidecar path plus the manifest digest, so later calls place only new files, retry sidecars for
-files whose parts arrived since, and write nothing when the manifest is unchanged. A rebuilt sandbox
-loses the folder and the state file together and starts over. A failed copy skips that file until
-the next lease; any other failure is logged and never fails the turn.
+its sidecar paths (text and thumbnail) plus the manifest digest, so later calls place only new
+files, retry sidecars for files whose parts or thumbnail arrived since, and write nothing when the
+manifest is unchanged. A rebuilt sandbox loses the folder and the state file together and starts
+over; a state file that no longer decodes is treated the same way. A failed copy skips that file
+until the next lease; any other failure is logged and never fails the turn.
 
 The same call mirrors web references into `/reintersect/references/`
 (`services/codingWorkspaceMaterializeReferences.ts`). `listMaterializedReferences` in

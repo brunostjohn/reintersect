@@ -12,6 +12,7 @@
   import CheckCircleIcon from "@lucide/svelte/icons/circle-check";
   import CircleHelpIcon from "@lucide/svelte/icons/circle-help";
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
+  import EyeIcon from "@lucide/svelte/icons/eye";
   import FileCodeIcon from "@lucide/svelte/icons/file-code";
   import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
   import FolderSearchIcon from "@lucide/svelte/icons/folder-search";
@@ -65,6 +66,8 @@
     <PlugZapIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "dot"}
     <CircleIcon class="size-2 shrink-0 fill-current" />
+  {:else if activity.icon.type === "eye"}
+    <EyeIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "file"}
     <FileCodeIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "folderOpen"}

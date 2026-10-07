@@ -177,6 +177,7 @@ const fixture = (options: FixtureOptions = {}) =>
             wrapper,
             image: SANDBOX_IMAGE_MANIFEST,
             githubCredential: () => Effect.succeed(Option.none()),
+            shellGit: Effect.succeed({}),
           },
         ],
       ]),

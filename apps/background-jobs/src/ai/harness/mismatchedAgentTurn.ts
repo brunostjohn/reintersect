@@ -49,6 +49,7 @@ export const finishMismatchedAgentTurn = Effect.fn("ai.harness.finishMismatchedA
     });
 
     yield* streamHarnessReply({
+      agent: options.conversationType,
       chatId,
       streamId: options.streamId,
       memberId,
@@ -57,7 +58,12 @@ export const finishMismatchedAgentTurn = Effect.fn("ai.harness.finishMismatchedA
       reply,
       turnResult: options.turnResult,
       streamEnd: options.streamEnd,
-      execute: ({ writer }) => writeFailedTurnCard(writer, internalCard()),
+      execute: ({ writer }) =>
+        writeFailedTurnCard(
+          writer,
+          internalCard({ agent: options.conversationType, reason: "wrong-agent" }),
+        ),
     });
   },
+  Effect.scoped,
 );

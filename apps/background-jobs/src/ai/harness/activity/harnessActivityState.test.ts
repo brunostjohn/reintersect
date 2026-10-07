@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, HashMap, Option } from "effect";
 import {
   attachSubagentConversation,
+  findAgentTask,
   markTranscriptUnavailable,
   markTranscriptWritten,
   newTaskState,
@@ -60,6 +61,39 @@ const subagentOf = (tasks: HarnessTasks) =>
     parts: transcript.parts,
     written: Option.map(subagentConversation, ({ writtenRevision }) => writtenRevision),
   }));
+
+const agentTask = (toolCallId: string, taskId: Option.Option<string>) =>
+  newTaskState({
+    toolCallId,
+    taskId,
+    rowId: `row-${toolCallId}`,
+    kind: "Subagent",
+    output: Option.none(),
+  });
+
+const rowOf = (tasks: HarnessTasks, lookup: Parameters<typeof findAgentTask>[1]) =>
+  Option.map(findAgentTask(tasks, lookup), ({ rowId }) => rowId);
+
+describe("findAgentTask", () => {
+  it("finds a child by its thread before the call it came back under", () => {
+    const tasks = HashMap.make(["wait-1", agentTask("wait-1", Option.some("thread-a"))]);
+
+    expect(rowOf(tasks, { toolCallId: "wait-1", agentId: "thread-b" })).toStrictEqual(
+      Option.none(),
+    );
+    expect(rowOf(tasks, { toolCallId: "wait-1", agentId: "thread-a" })).toStrictEqual(
+      Option.some("row-wait-1"),
+    );
+  });
+
+  it("falls back to the call for a task that has no agent yet", () => {
+    const tasks = HashMap.make(["toolu_a", agentTask("toolu_a", Option.none())]);
+
+    expect(rowOf(tasks, { toolCallId: "toolu_a", agentId: "task-a" })).toStrictEqual(
+      Option.some("row-toolu_a"),
+    );
+  });
+});
 
 describe("transcriptsBehind", () => {
   it("lists subagents whose parts changed since their last write", () => {

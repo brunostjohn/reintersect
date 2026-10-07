@@ -52,11 +52,13 @@ import { SearchFilesLive } from "./searchHandlers";
 import { AwaitTasksLive, CheckTasksLive } from "./taskHandlers";
 import {
   type CheckPullRequest,
+  type ClosePullRequest,
   CodingToolkit,
   type CommitChanges,
   type GetWorkStatus,
   type GitDiff,
   type GitStatus,
+  type MarkPullRequestReady,
   type OpenRepository,
   type PublishFiles,
   type SubmitDraftPullRequest,
@@ -150,7 +152,7 @@ export const OpenRepositoryStreamLive = Effect.fn("ai.OpenRepositoryStreamLive")
           repositoryId: input.repositoryId,
           fullName: selected.fullName,
           defaultBranch: selected.defaultBranch,
-          branch: input.branchName,
+          branch: input.branchName ?? input.continueBranch ?? selected.defaultBranch,
           workDir: "",
           cacheBypassed: input.bypassCache ?? false,
           cache: [],
@@ -250,6 +252,22 @@ export const SubmitDraftPullRequestStreamLive = Effect.fn("ai.SubmitDraftPullReq
     return toolStream(queue);
   },
 );
+
+export const MarkPullRequestReadyLive = Effect.fn("ai.MarkPullRequestReadyLive")(function* (
+  input: Tool.Parameters<typeof MarkPullRequestReady>,
+) {
+  const workspace = yield* CodingWorkspace;
+
+  return yield* workspace.markPullRequestReady(input);
+});
+
+export const ClosePullRequestLive = Effect.fn("ai.ClosePullRequestLive")(function* (
+  input: Tool.Parameters<typeof ClosePullRequest>,
+) {
+  const workspace = yield* CodingWorkspace;
+
+  return yield* workspace.closePullRequest(input);
+});
 
 export const CheckPullRequestLive = Effect.fn("ai.CheckPullRequestLive")(function* (
   input: Tool.Parameters<typeof CheckPullRequest>,
@@ -385,6 +403,8 @@ export const CodingToolkitLive = CodingToolkit.toLayer(
     CommitChanges: (input) => normalizeCodingToolFailure(CommitChangesLive(input)),
     SubmitDraftPullRequest: (input) =>
       normalizeCodingToolFailure(SubmitDraftPullRequestLive(input)),
+    MarkPullRequestReady: (input) => normalizeCodingToolFailure(MarkPullRequestReadyLive(input)),
+    ClosePullRequest: (input) => normalizeCodingToolFailure(ClosePullRequestLive(input)),
     CheckPullRequest: (input) => normalizeCodingToolFailure(CheckPullRequestLive(input)),
     SubmitWorkspaceConfigurationPullRequest: (input) =>
       normalizeCodingToolFailure(SubmitWorkspaceConfigurationPullRequestLive(input)),

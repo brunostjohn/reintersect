@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "d5ff2983c224",
+  "manifestHash": "89ae24b5f71d",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -32,7 +32,7 @@
     "version": "1.57.0",
     "browsersPath": "/opt/playwright/browsers",
     "packagePath": "/opt/playwright/lib/node_modules/playwright",
-    "launchArgs": []
+    "launchArgs": ["--font-render-hinting=none"]
   },
   "cdp": {
     "version": "0.34.0",

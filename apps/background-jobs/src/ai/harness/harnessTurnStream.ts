@@ -4,7 +4,7 @@ import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { ToolSet, UIMessageStreamWriter } from "ai";
 import type { TurnUser } from "#ai/agentTurnContext";
 import type { DeclarationSegmentResult, ExecuteSignals } from "#ai/executeDeclaration";
-import type { ReadSandboxFile } from "#ai/harness/activity/index";
+import type { HarnessActivityRecorder, ReadSandboxFile } from "#ai/harness/activity/index";
 import type { SteerBoundarySignal } from "#ai/splitSteerSegments";
 import type { CodingConversationContextValue } from "#ai/tools/coding/context";
 import type { TranscriptWriter } from "#ai/transcript/index";
@@ -14,16 +14,16 @@ import type { HarnessReplyStreamOptions, HarnessTurnServices } from "./harnessRe
 import type { HarnessTurn, OpenHarnessTurnError } from "./types";
 import { toUIMessageStream } from "@reintersect/effect/ai";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Deferred, Effect, Option, Ref, Runtime, Scope, Stream } from "effect";
+import { Deferred, Effect, Match, Option, Ref, Runtime, Scope, Stream } from "effect";
 import { priorReplyFailure } from "#ai/agentError";
 import { runAgentStream } from "#ai/agentStream";
 import { observeExecuteSignals } from "#ai/executeDeclaration";
 import { makeHarnessActivityRecorder, markHarnessTasksLost } from "#ai/harness/activity/index";
-import { splitSteerSegments } from "#ai/splitSteerSegments";
+import { segmentRelativeChunk, splitSteerSegments } from "#ai/splitSteerSegments";
 import { makeMessageTiming, recordStreamTiming } from "#ai/streamTiming";
 import { streamErrorMessage } from "#ai/toolErrorText";
 import { claimSteersIncludedInContext } from "#exports/services/messageQueue";
-import { markHarnessAccount } from "./harnessCredentials";
+import { makeHarnessAccountSwap } from "./harnessAccountSwap";
 import { assertHarnessRepositoriesPublished, declareHarnessOutcome } from "./harnessExecute";
 import { recordHarnessPromptDelivery } from "./harnessPrompt";
 import { streamHarnessReply } from "./harnessReplyStream";
@@ -36,6 +36,7 @@ import {
   HarnessNothingToSendError,
   sandboxWentAway,
 } from "./harnessTurnFailure";
+import { CONTINUE_PROMPT } from "./harnessTurnInput";
 import { abortUnfinishedHarnessTurn } from "./harnessTurnRelease";
 
 const NOTHING_TO_SEND = "There was no new message to send to the agent.";
@@ -45,7 +46,8 @@ export interface OpenedHarnessTurn {
   readonly readSandboxFile: ReadSandboxFile<unknown>;
 }
 
-export interface StreamHarnessTurnOptions extends Omit<HarnessReplyStreamOptions, "execute"> {
+export interface StreamHarnessTurnOptions
+  extends Omit<HarnessReplyStreamOptions, "execute" | "agent"> {
   readonly kind: HarnessKind;
   readonly user: TurnUser;
   readonly modelProvider: ModelProvider;
@@ -68,18 +70,18 @@ type HarnessFullStream = Effect.Effect.Success<
   ReturnType<HarnessTurn["agent"]["stream"]>
 >["fullStream"];
 
-interface ReplyChunksOptions {
-  readonly turn: HarnessTurn;
-  readonly fullStream: HarnessFullStream;
-  readonly onRaw: (rawValue: unknown) => Effect.Effect<void, never, HarnessTurnServices>;
-  readonly messageId: string;
-  readonly originalMessages?: AgentUIMessage[];
-  readonly segmentReset?: Ref.Ref<boolean>;
-}
+type HarnessAccountSwap = Effect.Effect.Success<ReturnType<typeof makeHarnessAccountSwap>>;
 
 interface TurnParts {
   readonly turn: HarnessTurn;
-  readonly onRaw: (rawValue: unknown) => Effect.Effect<void, never, HarnessTurnServices>;
+  readonly recorder: HarnessActivityRecorder;
+  readonly swap: HarnessAccountSwap;
+}
+
+interface ReplyChunksOptions extends TurnParts {
+  readonly fullStream: HarnessFullStream;
+  readonly messageId: string;
+  readonly originalMessages?: AgentUIMessage[];
 }
 
 interface MainStreamOptions extends TurnParts {
@@ -98,10 +100,8 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
 
   const { chatId, streamId, reply, prompt, user } = options;
   const meta = yield* makeMessageTiming(options.uiMessages, reply.startedAt);
-  const boundary = {
-    boundary: yield* Ref.make(Option.none<SteerBoundarySignal>()),
-    segmentReset: yield* Ref.make(false),
-  };
+  const boundary = { boundary: yield* Ref.make(Option.none<SteerBoundarySignal>()) };
+  const segmentStepOffset = yield* Ref.make(0);
   const signals: ExecuteSignals = {
     declared: yield* Ref.make(false),
     awaitingClient: yield* Ref.make(false),
@@ -116,13 +116,21 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
   const noteSandboxGone = (error: unknown) =>
     Ref.set(sandboxGone, true).pipe(Effect.when(() => sandboxWentAway(error)));
 
-  const replyChunks = ({ turn, fullStream, onRaw, ...message }: ReplyChunksOptions) =>
+  const replyChunks = ({ turn, fullStream, recorder, swap, ...message }: ReplyChunksOptions) =>
     toUIMessageStream<ToolSet, AgentUIMessage>({
       stream: harnessUIStream({
-        stream: fullStream,
+        stream: fullStream.pipe(
+          Stream.tap((part) =>
+            Match.value(part).pipe(
+              Match.when({ type: "tool-call" }, recorder.onToolCall),
+              Match.when({ type: Match.is("tool-result", "tool-error") }, recorder.onToolResult),
+              Match.orElse(() => Effect.void),
+            ),
+          ),
+        ),
         provider: turn.provider,
         secrets: turn.secrets,
-        onRaw,
+        onRaw: (raw) => swap.observe(raw).pipe(Effect.zipRight(recorder.onRaw(raw))),
         onCompaction: recordHarnessCompaction({
           conversationId: chatId,
           kind: options.kind,
@@ -138,17 +146,28 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
       onError: streamErrorMessage,
       originalMessages: message.originalMessages,
       generateMessageId: () => message.messageId,
-      messageMetadata: ({ part }) =>
-        Runtime.runSync(runtime)(
-          recordStreamTiming({ part, meta, segmentReset: message.segmentReset }),
-        ),
+      messageMetadata: ({ part }) => Runtime.runSync(runtime)(recordStreamTiming({ part, meta })),
       runtime,
     });
 
+  const continuationChunks = ({ turn, recorder, swap }: TurnParts) =>
+    Effect.gen(function* () {
+      const result = yield* turn.agent.stream({ session: turn.session, prompt: CONTINUE_PROMPT });
+
+      return yield* replyChunks({
+        turn,
+        fullStream: result.fullStream,
+        recorder,
+        swap,
+        messageId: yield* Ref.get(options.currentReplyMessageId),
+      });
+    });
+
   const mainStream =
-    ({ turn, onRaw, transcript }: MainStreamOptions) =>
+    ({ turn, recorder, swap, transcript }: MainStreamOptions) =>
     () =>
       Effect.gen(function* () {
+        const attemptScope = yield* Effect.scope;
         const stepStarted = yield* Deferred.make<void>();
 
         const result = yield* turn.agent.stream({ session: turn.session, prompt: prompt.text });
@@ -158,11 +177,17 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
         const chunks = yield* replyChunks({
           turn,
           fullStream: result.fullStream,
-          onRaw,
+          recorder,
+          swap,
           messageId: reply.replyMessageId,
           originalMessages: options.uiMessages,
-          segmentReset: boundary.segmentReset,
         });
+        const continued = swap.continueAcross(
+          chunks,
+          continuationChunks({ turn, recorder, swap }).pipe(
+            Effect.provideService(Scope.Scope, attemptScope),
+          ),
+        );
 
         yield* steerHarnessTurn({
           conversationId: chatId,
@@ -173,9 +198,9 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
           commitInitiator: options.commitInitiator,
           state: steer,
           stepStarted,
-        }).pipe(Effect.provide(runtime.context));
+        }).pipe(Effect.provideService(Scope.Scope, attemptScope), Effect.provide(runtime.context));
 
-        return splitSteerSegments(observeExecuteSignals(signals)(chunks), {
+        return splitSteerSegments(observeExecuteSignals(signals)(continued), {
           chatId,
           modelProvider: options.modelProvider,
           modelId: options.modelId,
@@ -184,6 +209,7 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
           currentReplyMessageId: options.currentReplyMessageId,
           seedMessage: reply.seedMessage,
           writer: transcript,
+          segmentStepOffset,
         }).pipe(
           Stream.tap((chunk) =>
             Deferred.succeed(stepStarted, undefined).pipe(
@@ -195,22 +221,24 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
       });
 
   const followUp =
-    ({ turn, onRaw, writer }: FollowUpOptions) =>
+    ({ turn, recorder, swap, writer }: FollowUpOptions) =>
     (text: string) =>
       Effect.gen(function* () {
         const declared = yield* Ref.make(false);
+        const stepOffset = yield* Ref.get(segmentStepOffset);
 
         const result = yield* turn.agent.stream({ session: turn.session, prompt: text });
         const chunks = yield* replyChunks({
           turn,
           fullStream: result.fullStream,
-          onRaw,
+          recorder,
+          swap,
           messageId: yield* Ref.get(options.currentReplyMessageId),
         });
 
         yield* Stream.runForEach(
           observeExecuteSignals({ declared, awaitingClient: yield* Ref.make(false) })(chunks),
-          (chunk) => Effect.sync(() => writer.write(chunk)),
+          (chunk) => Effect.sync(() => writer.write(segmentRelativeChunk(chunk, stepOffset))),
         );
 
         return (yield* Ref.get(declared)) ? ("declared" as const) : ("undeclared" as const);
@@ -226,6 +254,7 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
 
   yield* streamHarnessReply({
     ...options,
+    agent: options.kind,
     execute: ({ writer, transcript }) =>
       Effect.gen(function* () {
         if (!prompt.hasInput)
@@ -234,12 +263,26 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
         const { turn, readSandboxFile } = yield* options.openTurn;
         const recorder = yield* makeHarnessActivityRecorder({
           conversationId: chatId,
+          streamId,
+          agentKind: options.kind,
+          user,
           assistantMessageId: options.currentReplyMessageId,
           readSandboxFile: (path, fromByte) =>
             readSandboxFile(path, fromByte).pipe(Effect.tapError(noteSandboxGone)),
           secrets: turn.secrets,
         });
-        const parts = { turn, onRaw: recorder.onRaw };
+        const swap = yield* makeHarnessAccountSwap({
+          turn,
+          kind: options.kind,
+          user,
+          conversationId: chatId,
+          streamId,
+          modelId: options.modelId,
+          writer,
+          replyMessageId: options.currentReplyMessageId,
+          priorFailure: Option.fromNullable(priorReplyFailure(reply.seedMessage)),
+        });
+        const parts = { turn, recorder, swap };
 
         yield* Effect.addFinalizer(() =>
           abortUnfinishedHarnessTurn({ turn, conversationId: chatId }),
@@ -264,31 +307,16 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
         yield* Effect.addFinalizer(() => releaseHarnessSteers(chatId, streamId));
 
         const end = yield* runAgentStream({
+          agent: options.kind,
           writer,
           provider: turn.provider,
+          conversationId: chatId,
+          streamId,
           priorFailure: priorReplyFailure(reply.seedMessage),
           retryLimit: 0,
           openStream: mainStream({ ...parts, transcript }),
         }).pipe(
-          Effect.tap((ended) =>
-            Option.match(
-              Option.all({
-                accountRowId: turn.accountRowId,
-                cause: ended._tag === "failed" ? ended.providerCause : Option.none(),
-              }),
-              {
-                onNone: () => Effect.void,
-                onSome: ({ accountRowId, cause }) =>
-                  markHarnessAccount({
-                    userId: user.userId,
-                    kind: options.kind,
-                    accountRowId,
-                    modelId: options.modelId,
-                    cause,
-                  }),
-              },
-            ),
-          ),
+          Effect.tap(swap.settle),
           Effect.tap((ended) =>
             declareHarnessOutcome({
               purpose: options.purpose,
@@ -299,10 +327,15 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
               followUp: followUp({ ...parts, writer }),
             }),
           ),
-          capHarnessTurn(writer),
+          capHarnessTurn({ writer, agent: options.kind }),
         );
 
-        yield* assertHarnessRepositoriesPublished({ user, coding: options.coding });
+        yield* assertHarnessRepositoriesPublished({
+          user,
+          coding: options.coding,
+          writer,
+          provider: turn.provider,
+        });
 
         return end;
       }).pipe(
@@ -319,7 +352,13 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
             Effect.when(() => sandboxWentAway(error)),
           ),
         ),
-        endFailedHarnessTurn({ writer, provider: options.modelProvider, conversationId: chatId }),
+        endFailedHarnessTurn({
+          writer,
+          agent: options.kind,
+          provider: options.modelProvider,
+          conversationId: chatId,
+          streamId,
+        }),
         Effect.provideService(Scope.Scope, scope),
       ),
   });

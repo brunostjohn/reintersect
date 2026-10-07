@@ -1,8 +1,11 @@
+import type { Tool } from "ai";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { createCodex } from "@ai-sdk/harness-codex";
+import { asSchema } from "ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { harnessBootstraps } from "./bootstrap";
 
@@ -17,21 +20,54 @@ interface ScriptStep {
   readonly echoPrompt?: true;
 }
 
+interface RawValue {
+  readonly type?: string;
+  readonly subtype?: string;
+  readonly status?: string;
+  readonly summary?: string;
+  readonly method?: string;
+  readonly parentToolCallId?: string;
+  readonly childThreadId?: string;
+}
+
 interface BridgeEvent {
   readonly type: string;
   readonly delta?: string;
+  readonly toolCallId?: string;
   readonly toolName?: string;
-  readonly rawValue?: { readonly subtype?: string; readonly status?: string };
+  readonly nativeName?: string;
+  readonly input?: string;
+  readonly result?: unknown;
+  readonly rawValue?: RawValue;
   readonly at: number;
+}
+
+interface CollabState {
+  readonly status: string;
+  readonly message: string | null;
+}
+
+interface CollabCall {
+  readonly id: string;
+  readonly tool: string;
+  readonly phase: "started" | "completed";
+  readonly receivers: ReadonlyArray<string>;
+  readonly prompt?: string;
+  readonly states?: Readonly<Record<string, CollabState>>;
 }
 
 const THREAD_ID = "thread-parent";
 
+const CHILD_THREAD_ID = "thread-child";
+
 const FAKE_APP_SERVER = `
 const turns = JSON.parse(process.env.FAKE_CODEX_SCRIPT ?? "[]");
+const pages = JSON.parse(process.env.FAKE_CODEX_TURN_PAGES ?? "[]");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const padded = (turn) => ({ ...turn, items: turn.items.map((item) => item.padBytes ? { type: "agentMessage", id: item.id, text: "x".repeat(item.padBytes) } : item) });
 let started = 0;
+let reads = 0;
 const play = async (steps, turnId, prompt) => {
   for (const step of steps) {
     if (step.delayMs) await sleep(step.delayMs);
@@ -63,6 +99,11 @@ process.stdin.on("data", (chunk) => {
       write({ id: message.id, result: { turn: { id: turnId } } });
       write({ method: "turn/started", params: { threadId: "${THREAD_ID}", turn: { id: turnId } } });
       void play(turns[started - 1] ?? [], turnId, prompt);
+    } else if (message.method === "thread/turns/list") {
+      const page = pages[Math.min(reads, pages.length - 1)];
+      reads += 1;
+      if (page === undefined) write({ id: message.id, error: { code: -32600, message: "thread not found" } });
+      else write({ id: message.id, result: { data: page.map(padded), nextCursor: null, backwardsCursor: null } });
     } else {
       write({ id: message.id, result: {} });
     }
@@ -126,6 +167,28 @@ const turnCompleted = (turnId: string) => ({
     method: "turn/completed",
     params: { threadId: THREAD_ID, turn: { id: turnId, status: "completed" } },
   },
+});
+
+const collabCall = ({ id, tool, phase, receivers, prompt, states }: CollabCall) =>
+  item(
+    "turn-1",
+    {
+      type: "collabAgentToolCall",
+      id,
+      tool,
+      status: phase === "started" ? "inProgress" : "completed",
+      senderThreadId: THREAD_ID,
+      receiverThreadIds: receivers,
+      prompt: prompt ?? null,
+      model: null,
+      reasoningEffort: null,
+      agentsStates: states ?? {},
+    },
+    `item/${phase}`,
+  );
+
+const childNotification = (method: string, params: Record<string, unknown>) => ({
+  notification: { method, params: { threadId: CHILD_THREAD_ID, ...params } },
 });
 
 const running: Array<ChildProcess> = [];
@@ -229,6 +292,32 @@ const taskEvents = (events: ReadonlyArray<BridgeEvent>) =>
     type === "raw" && rawValue?.subtype ? [`${rawValue.subtype}:${rawValue.status ?? ""}`] : [],
   );
 
+const rawOf = (events: ReadonlyArray<BridgeEvent>, rawType: string) =>
+  events.flatMap(({ rawValue }) => (rawValue?.type === rawType ? [rawValue] : []));
+
+const rawIndex = (events: ReadonlyArray<BridgeEvent>, rawType: string) =>
+  events.findIndex(({ rawValue }) => rawValue?.type === rawType);
+
+const SPAWN = { id: "spawn-1", tool: "spawnAgent", prompt: "Research the auth flow" } as const;
+
+const SPAWN_CHILD = { parentToolCallId: SPAWN.id, childThreadId: CHILD_THREAD_ID };
+
+const CHILD_DONE = { [CHILD_THREAD_ID]: { status: "completed", message: "pong" } };
+
+const WEEKLY_WINDOW = { usedPercent: 100, windowMinutes: 10_080, resetsAt: 1_791_626_749 };
+
+const SESSION_WINDOW = { usedPercent: 40, windowMinutes: 300, resetsAt: 1_791_300_000 };
+
+const RATE_LIMITS = {
+  limitId: "codex",
+  limitName: null,
+  primary: { usedPercent: 100, windowDurationMins: 10_080, resetsAt: 1_791_626_749 },
+  secondary: { usedPercent: 40, windowDurationMins: 300, resetsAt: 1_791_300_000 },
+  credits: { hasCredits: false, unlimited: false, balance: null },
+  planType: "pro",
+  rateLimitReachedType: "rate_limit_reached",
+};
+
 describe("Codex bridge", () => {
   it("ends with the turn when no background agent is running", async () => {
     const events = await runTurn([[agentMessage("turn-1", "Done."), turnCompleted("turn-1")]]);
@@ -305,5 +394,343 @@ describe("Codex bridge", () => {
     expect(typesOf(events)).not.toContain("error");
     expect(typesOf(events).at(-1)).toBe("finish");
     expect(events.at(-1)?.at ?? 0).toBeGreaterThanOrEqual(300);
+  }, 30_000);
+
+  it("declares the collab tools as Codex builtins that accept the bridge input", async () => {
+    const builtins: Readonly<Record<string, Tool>> = createCodex().builtinTools;
+    const inputs = {
+      Agent: { description: "Research the auth flow", prompt: "Research the auth flow" },
+      send_input: { target: CHILD_THREAD_ID, message: "Check the tests too" },
+      wait_agent: { targets: [CHILD_THREAD_ID] },
+      close_agent: { target: CHILD_THREAD_ID },
+      resume_agent: { target: CHILD_THREAD_ID },
+    };
+
+    const validations = await Promise.all(
+      Object.entries(inputs).map(async ([name, input]) => {
+        const result = await asSchema(builtins[name]?.inputSchema).validate?.(input);
+        return [name, result?.success] as const;
+      }),
+    );
+
+    expect(Object.fromEntries(validations)).toStrictEqual({
+      Agent: true,
+      send_input: true,
+      wait_agent: true,
+      close_agent: true,
+      resume_agent: true,
+    });
+  });
+
+  it("reports Codex collab tools as builtin tool parts", async () => {
+    const events = await runTurn([
+      [
+        collabCall({ ...SPAWN, phase: "started", receivers: [] }),
+        collabCall({ ...SPAWN, phase: "completed", receivers: [CHILD_THREAD_ID] }),
+        collabCall({ id: "wait-1", tool: "wait", phase: "started", receivers: [CHILD_THREAD_ID] }),
+        collabCall({
+          id: "wait-1",
+          tool: "wait",
+          phase: "completed",
+          receivers: [CHILD_THREAD_ID],
+          states: CHILD_DONE,
+        }),
+        collabCall({
+          id: "send-1",
+          tool: "sendInput",
+          phase: "completed",
+          receivers: [CHILD_THREAD_ID],
+          prompt: "Check the tests too",
+          states: CHILD_DONE,
+        }),
+        collabCall({
+          id: "close-1",
+          tool: "closeAgent",
+          phase: "completed",
+          receivers: [CHILD_THREAD_ID],
+          states: CHILD_DONE,
+        }),
+        collabCall({
+          id: "resume-1",
+          tool: "resumeAgent",
+          phase: "completed",
+          receivers: [CHILD_THREAD_ID],
+          states: { [CHILD_THREAD_ID]: { status: "pendingInit", message: null } },
+        }),
+        turnCompleted("turn-1"),
+      ],
+    ]);
+
+    const calls = events.flatMap(({ type, toolCallId, toolName, nativeName, input }) =>
+      type === "tool-call"
+        ? [{ toolCallId, toolName, nativeName, input: JSON.parse(input ?? "null") }]
+        : [],
+    );
+    const results = events.flatMap(({ type, toolCallId, result }) =>
+      type === "tool-result" ? [{ toolCallId, result }] : [],
+    );
+    const finished = { agentId: CHILD_THREAD_ID, status: "completed", message: "pong" };
+
+    expect(calls).toStrictEqual([
+      {
+        toolCallId: "spawn-1",
+        toolName: "Agent",
+        nativeName: "spawn_agent",
+        input: { description: "Research the auth flow", prompt: "Research the auth flow" },
+      },
+      {
+        toolCallId: "wait-1",
+        toolName: "wait_agent",
+        nativeName: "wait_agent",
+        input: { targets: [CHILD_THREAD_ID] },
+      },
+      {
+        toolCallId: "send-1",
+        toolName: "send_input",
+        nativeName: "send_input",
+        input: { target: CHILD_THREAD_ID, message: "Check the tests too" },
+      },
+      {
+        toolCallId: "close-1",
+        toolName: "close_agent",
+        nativeName: "close_agent",
+        input: { target: CHILD_THREAD_ID },
+      },
+      {
+        toolCallId: "resume-1",
+        toolName: "resume_agent",
+        nativeName: "resume_agent",
+        input: { target: CHILD_THREAD_ID },
+      },
+    ]);
+    expect(results).toStrictEqual([
+      {
+        toolCallId: "spawn-1",
+        result: { status: "async_launched", isAsync: true, agentId: CHILD_THREAD_ID },
+      },
+      { toolCallId: "wait-1", result: { timedOut: false, agents: [finished] } },
+      { toolCallId: "send-1", result: { agents: [finished] } },
+      { toolCallId: "close-1", result: { agents: [finished] } },
+      {
+        toolCallId: "resume-1",
+        result: { agents: [{ agentId: CHILD_THREAD_ID, status: "pendingInit" }] },
+      },
+    ]);
+    expect(typesOf(events).at(-1)).toBe("finish");
+  }, 30_000);
+
+  it("forwards child-thread notifications raw, including ones sent before the spawn", async () => {
+    const childTurn = { turnId: "child-turn-1" };
+    const events = await runTurn([
+      [
+        collabCall({ ...SPAWN, phase: "started", receivers: [] }),
+        childStatus("active"),
+        childNotification("turn/started", { turn: { id: "child-turn-1", status: "inProgress" } }),
+        childNotification("item/completed", {
+          ...childTurn,
+          item: { type: "userMessage", id: "child-input", content: [] },
+        }),
+        collabCall({ ...SPAWN, phase: "completed", receivers: [CHILD_THREAD_ID] }),
+        childNotification("item/agentMessage/delta", {
+          ...childTurn,
+          itemId: "reply",
+          delta: "po",
+        }),
+        childNotification("item/agentMessage/delta", {
+          ...childTurn,
+          itemId: "reply",
+          delta: "ng",
+        }),
+        childNotification("item/completed", {
+          ...childTurn,
+          item: { type: "agentMessage", id: "reply", text: "pong" },
+        }),
+        childNotification("warning", { message: "Child warning" }),
+        childNotification("turn/completed", { turn: { id: "child-turn-1", status: "completed" } }),
+        childStatus("idle"),
+        agentMessage("turn-1", "Started a helper."),
+        turnCompleted("turn-1"),
+      ],
+    ]);
+
+    const children = rawOf(events, "reintersect_codex_child");
+    const taskStartedAt = events.findIndex(({ rawValue }) => rawValue?.subtype === "task_started");
+    const notification = rawOf(events, "system").find(
+      ({ subtype }) => subtype === "task_notification",
+    );
+
+    expect(children.map(({ method }) => method)).toStrictEqual([
+      "turn/started",
+      "item/completed",
+      "item/agentMessage/delta",
+      "item/agentMessage/delta",
+      "item/completed",
+      "warning",
+      "turn/completed",
+    ]);
+    expect(
+      children.every(
+        ({ parentToolCallId, childThreadId }) =>
+          parentToolCallId === "spawn-1" && childThreadId === CHILD_THREAD_ID,
+      ),
+    ).toBe(true);
+    expect(
+      rawOf(events, "reintersect_codex_child_status").map(({ status }) => status),
+    ).toStrictEqual(["active", "idle"]);
+    expect(taskStartedAt).toBeGreaterThanOrEqual(0);
+    expect(rawIndex(events, "reintersect_codex_child_status")).toBeGreaterThan(taskStartedAt);
+    expect(rawIndex(events, "reintersect_codex_child")).toBeGreaterThan(taskStartedAt);
+    expect(notification?.summary).toBe("pong");
+    expect(texts(events)).toBe("Started a helper.");
+    expect(
+      events.flatMap(({ type, toolName }) => (type === "tool-call" ? [toolName] : [])),
+    ).toStrictEqual(["Agent"]);
+    expect(typesOf(events).at(-1)).toBe("finish");
+  }, 30_000);
+
+  it("forwards rate-limit snapshots and a structured usage limit before the error", async () => {
+    const snapshot = {
+      notification: { method: "account/rateLimits/updated", params: { rateLimits: RATE_LIMITS } },
+    };
+    const jittered = {
+      notification: {
+        method: "account/rateLimits/updated",
+        params: {
+          rateLimits: {
+            ...RATE_LIMITS,
+            primary: { ...RATE_LIMITS.primary, resetsAt: RATE_LIMITS.primary.resetsAt + 1 },
+          },
+        },
+      },
+    };
+    const error = {
+      message: "You've hit your usage limit.",
+      codexErrorInfo: "usageLimitExceeded",
+      additionalDetails: null,
+    };
+    const events = await runTurn([
+      [
+        snapshot,
+        jittered,
+        {
+          notification: {
+            method: "error",
+            params: { threadId: THREAD_ID, turnId: "turn-1", willRetry: false, error },
+          },
+        },
+      ],
+    ]);
+
+    expect(rawOf(events, "reintersect_codex_rate_limits")).toStrictEqual([
+      {
+        type: "reintersect_codex_rate_limits",
+        limitId: "codex",
+        planType: "pro",
+        rateLimitReachedType: "rate_limit_reached",
+        hasCredits: false,
+        primary: WEEKLY_WINDOW,
+        secondary: SESSION_WINDOW,
+        session: SESSION_WINDOW,
+        weekly: WEEKLY_WINDOW,
+      },
+    ]);
+    expect(rawOf(events, "reintersect_codex_limit")).toStrictEqual([
+      {
+        type: "reintersect_codex_limit",
+        kind: "usage_limit",
+        willRetry: false,
+        resetsAt: WEEKLY_WINDOW.resetsAt + 1,
+        windowMinutes: WEEKLY_WINDOW.windowMinutes,
+        usedPercent: 100,
+        planType: "pro",
+        limitId: "codex",
+        rateLimitReachedType: "rate_limit_reached",
+      },
+    ]);
+    expect(rawIndex(events, "reintersect_codex_limit")).toBeLessThan(
+      typesOf(events).indexOf("error"),
+    );
+    expect(typesOf(events).at(-1)).toBe("error");
+  }, 30_000);
+
+  it("reports a rate limit from a failed turn that sent no error notification", async () => {
+    const events = await runTurn([
+      [
+        {
+          notification: {
+            method: "turn/completed",
+            params: {
+              threadId: THREAD_ID,
+              turn: {
+                id: "turn-1",
+                status: "failed",
+                error: { message: "Rate limited.", codexErrorInfo: "rateLimitExceeded" },
+              },
+            },
+          },
+        },
+      ],
+    ]);
+
+    expect(rawOf(events, "reintersect_codex_limit")).toStrictEqual([
+      { type: "reintersect_codex_limit", kind: "rate_limit", willRetry: false },
+    ]);
+    expect(typesOf(events).at(-1)).toBe("error");
+  }, 30_000);
+
+  it("emits a capped final snapshot each time a child finishes", async () => {
+    const childTurn = (id: string, items: ReadonlyArray<Record<string, unknown>>) => ({
+      id,
+      status: "completed",
+      itemsView: "full",
+      items,
+    });
+    const reply = { type: "agentMessage", id: "reply", text: "pong" };
+    const oversized = { id: "oversized", padBytes: 600_000 };
+    const pages = [
+      [childTurn("child-turn-2", [reply]), childTurn("child-turn-1", [oversized])],
+      [childTurn("child-turn-1", [oversized, reply])],
+    ];
+    const snapshot = { type: "reintersect_codex_child_snapshot", ...SPAWN_CHILD, truncated: true };
+    const events = await runTurn(
+      [
+        [
+          collabCall({ ...SPAWN, phase: "completed", receivers: [CHILD_THREAD_ID] }),
+          childStatus("active"),
+          childStatus("idle"),
+          { delayMs: 100, ...childStatus("active") },
+          childStatus("idle"),
+          agentMessage("turn-1", "Started a helper."),
+          turnCompleted("turn-1"),
+        ],
+      ],
+      { FAKE_CODEX_TURN_PAGES: JSON.stringify(pages) },
+    );
+
+    expect(rawOf(events, "reintersect_codex_child_snapshot")).toStrictEqual([
+      { ...snapshot, turns: [childTurn("child-turn-2", [reply])] },
+      { ...snapshot, turns: [childTurn("child-turn-1", [reply])] },
+    ]);
+    expect(rawIndex(events, "reintersect_codex_child_snapshot")).toBeLessThan(
+      typesOf(events).indexOf("finish"),
+    );
+    expect(typesOf(events).at(-1)).toBe("finish");
+  }, 30_000);
+
+  it("skips the final snapshot when Codex cannot read the child", async () => {
+    const events = await runTurn([
+      [
+        collabCall({ ...SPAWN, phase: "completed", receivers: [CHILD_THREAD_ID] }),
+        childStatus("active"),
+        childStatus("idle"),
+        agentMessage("turn-1", "Started a helper."),
+        turnCompleted("turn-1"),
+      ],
+    ]);
+
+    expect(rawOf(events, "reintersect_codex_child_snapshot")).toStrictEqual([]);
+    expect(taskEvents(events)).toStrictEqual(["task_started:", "task_notification:completed"]);
+    expect(typesOf(events)).not.toContain("error");
+    expect(typesOf(events).at(-1)).toBe("finish");
   }, 30_000);
 });

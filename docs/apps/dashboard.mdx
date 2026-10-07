@@ -2072,12 +2072,29 @@ the miss path, the viewer refresh, the Linear issue search, the GitHub search, t
 destinations and the insertion event.
 
 `resolve(target)` calls `ResolveExternalReference` through `IntegrationsRPCClient`, which persists
-the record before answering; the answer reaches the editor through Zero. It runs through
-`queryClient.fetchQuery` with `gcTime: 0` and `staleTime: 0`, so concurrent callers share one
-request and nothing is cached in the browser afterwards. The result carries each caller's
-fragment back through `referenceNavigationDetails`, which is what keeps a pasted comment permalink
-pointing at its comment. The workspace guard captures `auth.orgId` at call time and rejects with
-`ExternalReferenceDisconnected("Workspace changed.")` when the answer lands in another workspace.
+the record before answering; the answer reaches the editor through Zero. Answers are cached for the
+session, so twenty chips of one link, or the same link scrolled past again, cost one request. The
+adapter, which the `(app)` layout's `TipTapContextProvider` creates once, builds one Effect `Cache`
+(`makeResolveCache` in `src/lib/externalReferences/resolveCache.ts`, 512 entries) the first time it
+resolves, keyed by a `ResolveRequest` whose `cacheKey` is the provider scope and the target's
+`externalRef`. Concurrent callers of one key share one request, and
+each answer lives for as long as its outcome deserves:
+
+| Outcome | Kept for |
+| --- | --- |
+| A ready answer | 10 minutes |
+| A `web` answer whose `crawlStatus` is `pending` | 30 seconds, so a finished crawl is asked for again |
+| A failure | 5 seconds |
+| `ExternalReferenceRateLimited` | Not cached; the provider cooldown covers it |
+
+The scope carries the connection identity (below), so relinking or disconnecting a provider moves
+every resolve to a fresh key. Each call still goes through `queryClient.fetchQuery` keyed by the
+cache key and the target's url, with `gcTime: 0` and `staleTime: 0`, and checks the provider
+cooldown before it reads the cache. The result carries each caller's fragment back through
+`referenceNavigationDetails`, which is what keeps a pasted comment permalink pointing at its
+comment. The workspace guard captures `auth.orgId` in the request and rejects with
+`ExternalReferenceDisconnected("Workspace changed.")` when the workspace changed before the call or
+the answer lands in another workspace.
 `requestRefresh(target)` runs `RefreshExternalReference` on `ReintersectClientRuntime` rather than
 through TanStack, because a refresh has no result worth caching, and it answers `Promise<void>`
 whatever happens. A `cooling` answer records its `retryAt` in the provider's
@@ -2092,9 +2109,10 @@ refresh reaches the chip when the worker writes the record and Zero delivers the
 [the per-record sync job](/apps/background-jobs) for the thirty second floor behind them.
 
 `scopeKey(provider)` still carries the workspace, the member and the reactive workspace/personal
-connection identity for that provider. The TanStack search keys, the paste enrichment guard and the
-rate-limit cooldown are partitioned by it, so relinking or disconnecting a provider discards the
-old scope's cooldown and cannot be populated by an old in-flight result. A rate limit is stored
+connection identity for that provider. The TanStack search keys, the resolve cache, the paste
+enrichment guard and the rate-limit cooldown are partitioned by it, so relinking or disconnecting a
+provider discards the old scope's cooldown and cached answers and cannot be populated by an old
+in-flight result. A rate limit is stored
 under `["externalReferenceCooldown", scope]` with a day-long `gcTime` and checked before the
 resolve, the search and the refresh RPC; the longest observed deadline wins. A cooldown recorded
 while the connection was changing is dropped, because `recordCooldown` writes only when the scope
@@ -2604,6 +2622,42 @@ The normaliser reaches the segment rows in two places:
   `CodingToolActivity`, and the harness steps receive a canonical full part without knowing the
   conversation is a harness one.
 
+  Some Zero details carry a reduced output instead of the full one: every `ExecuteConnectorTools`
+  call, and any other tool output over 256 KB, marked `{ outputStored: true, bytes }`
+  (see [chainItemDetail](/packages/zero)). `useItemDetail` fetches the full output from
+  `GET /chat/:id/items/:itemId/output` once the item opens, caches it per item for the session in
+  an unpersisted TanStack query, and restores it into the part before the projection runs, so a
+  harness `bash` projects back into a `RunCommand`. Until it arrives the detail's `part` is
+  undefined and its `status` is `loading` (or `error`, with `retry` refetching the output), so every
+  consumer that knows nothing about stored outputs keeps its usual busy and failure states.
+  `detail.stored` holds the reduced part meanwhile, projected like any other, and three consumers
+  render it at once:
+
+  - the generic harness tool step (`HarnessToolActivity`, through
+    `useHarnessStepDetail({ summarizes: true })`), which is where a Claude Code or Codex
+    `ExecuteConnectorTools` call lands;
+  - the native `MultiExecutePart`, whose search rows and connected-apps row each expand onto their
+    own calls (`multiExecuteRowScope`), the last row also carrying the output's own error or
+    preview;
+  - `CommandActivity`, which fills the terminal with the start of stdout decoded from the stored
+    preview (`storedCommandText`).
+
+  The summary (`StoredOutputSummary`) titles each call by its app's name, resolved from the tool
+  slug through `useToolProviders` and `presentToolProvider` (or `Call {position}`,
+  `agents_activity_stored_output_call`, when no provider is known), and lists whether it worked,
+  its item count, error, a 2 KB preview and its search sources. While the full output loads, the
+  row label shimmers and the trigger is `aria-busy`. If the fetch fails, `StoredOutputState` puts a
+  short line with Try again under the summary instead of the row-level failure; pressing it moves
+  focus to the row's trigger before the button goes away.
+  Once the output arrives, the row swaps to the output code block, which renders as plaintext above
+  256 KB so highlighting never stalls the page. `Conversation.svelte` provides the fetch with
+  `provideStoredItemOutputs()`. Without it, as in stories and tests that do not opt in,
+  `stored.status` is undefined and the detail reads `ready` with only the summary, never fetching.
+
+  The `role="status"` regions here and in the turn's waiting line are mounted empty and filled 100 ms
+  later (`useIdleArmed`), because a screen reader only announces a change to a live region that
+  already existed.
+
 The view parts have their own types. `AllParts`, `PartByType`, `ChainPart`, and `IndexedChainPart`
 (`parts/types.ts`) preserve the SDK's part envelope, including `type`, `state`, and `toolCallId`,
 but treat `input`, `output`, and custom `data` as `DeepPartial` payloads that may be undefined.
@@ -2632,8 +2686,10 @@ projected item detail may be either, so `project` returns `ItemDetailPart`
 | `TodoWrite`, `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate`, Codex's `update_plan` | The todo step (`harness/harnessTodos.ts`) |
 | `webSearch` | A web search step with its sources |
 | `WebFetch` | A web page read: the page as host and path, expanding to the prompt and the summary |
-| `Agent`, `Task` | A subagent step |
-| `ExitPlanMode`, `Skill`, `Monitor` | Their own steps: the proposed plan, the skill used, and what the monitor watches (`HarnessDetailStep.svelte`) |
+| `Agent` (Claude Code and Codex), `Task` | A subagent step |
+| `SendMessage`, Codex's `send_input`, `wait_agent`, `close_agent` and `resume_agent` | A subagent call step (`harness/AgentCallStep.svelte`) |
+| `ExitPlanMode`, `Skill` | Their own steps: the proposed plan and the skill used (`HarnessDetailStep.svelte`) |
+| `Monitor` | A monitor step (`harness/MonitorStep.svelte`): a watching, watched, failed, or stopped line from its `Monitor` task row, expanding to the watched command or URL, any error, and the task's actions. Without a task row it renders as a `HarnessDetailStep` showing what the monitor watches. |
 | Anything else | `HarnessToolActivity`, so nothing is silently dropped |
 
 Steps that are not coding shapes become `harness-step` parts rendered by
@@ -2646,9 +2702,24 @@ stays a plain step. The group's header reads each subagent's task row, or the pr
 while no row has synced, so it renders without any detail; each nested `SubagentStep` loads its
 own brief and result when it is opened.
 
+A subagent call step (`kind: "agentCall"`, built in `harness/harnessAgentCalls.ts`) is the main
+agent messaging, waiting on, closing, or resuming a subagent it already started. It names the
+subagent from its task row: `ConversationActivity.agentTask` looks the agent id up in the same task
+rows by `MemberAgentConversationTask.harnessAgentId`, newest `Subagent` row first, and a match also
+gives the row Open for that subagent's tab. Claude Code's candidates are `output.pin.id`, then
+`output.resumedAgentId`, then `input.to`; Codex's are `input.target`, or each of `input.targets`
+for a wait. Until a row matches, the step says "a subagent" and has no Open; it never shows a raw
+agent id. A `SendMessage` that settles as `output-available` with `success: false` reads as not
+delivered, with the CLI's reason under the message. A wait on two or more subagents counts them
+instead of naming one and expands to a list of each subagent's state, the start of its reply, and
+its own Open (`AgentCallAgents.svelte`); a single wait shows the reply. A wait that reports
+`timedOut` says it timed out. These rows only render the stored parts, so they add no analytics
+event.
+
 The harness steps load their detail through `useHarnessStepDetail`
 (`harness/harnessStepDetail.svelte.ts`), which `SubagentStep`, `BackgroundCommandStep`,
-`HarnessToolActivity`, and `HarnessDetailStep` share. A step renders from its preview. When the
+`AgentCallStep`, `MonitorStep`, `HarnessToolActivity`, and `HarnessDetailStep` share. A step
+renders from its preview. When the
 preview's `hasDetail` is true, opening the step loads the item detail (prefetch intent warms it
 first), and the projected `harness-step` replaces the preview once it arrives. The hook
 returns the `part` and `step` to render, `pending` while the detail has not loaded, `open`, `busy`
@@ -2728,12 +2799,12 @@ keeps a ticking clock.
 The context is enabled only when the agent has the `activity` capability and, for a Reintersect
 conversation, the `agent-harnesses` flag (`useAgentHarnessesFlag`, on in development) is on. With
 the flag off, a Reintersect conversation has no Activity tab and runs neither task query. A Claude
-Code conversation keeps it whatever the flag says, and Codex has no `activity` capability.
+Code or Codex conversation keeps it whatever the flag says.
 
 `ConversationActivity` takes both task queries from
 `getAgentConversationOpenQueries({ conversationId, activity: true })`, so they share their query
 hashes with the conversation prefetch. `useAgentConversationPrefetch` asks for them only for a
-Claude Code conversation: it passes `activity` when the row's `conversationType` is not
+Claude Code or Codex conversation: it passes `activity` when the row's `conversationType` is not
 `reintersect` and that agent has the `activity` capability. A Reintersect conversation's task
 queries depend on the flag, which the prefetch does not read, so they are not warmed and load when
 the conversation opens.
@@ -2744,16 +2815,30 @@ child conversation (rendering below). A background command row shows its output 
 `GET /chat/:id/tasks/:taskId/output` (a Reintersect command row from the command output route),
 polling once a second while the task is running and the view is showing, and reading once
 otherwise. A subagent or background command counts as running only while its turn is live, so its
-feed stops polling when the turn ends.
+feed stops polling when the turn ends. A `Monitor` row (eye icon) is titled
+`Watching {description}` in sentence case and shows its output in place the same way a background
+command does.
+
+While a Claude Code or Codex turn is held open by a monitor or a subagent, the turn footer
+(`rows/TurnFooterRow.svelte`) shows a quiet waiting line (`rows/TurnWaitingStatus.svelte`) with Stop
+for members who can write. `turnWaitingHolders` (`activity/turnWaiting.ts`) returns the `Running`
+`Monitor` and `Subagent` tasks while the turn is live and the conversation is working, and nothing
+while any of the turn's live parts is still open (streaming text or reasoning, a tool waiting on
+input, or a preliminary result). The line reveals after 3 seconds, or after 15 seconds while the
+newest live step is a settled tool result (`turnBetweenSteps`), because the model usually starts its
+next step by then. It reads `Waiting for {holder}`, or `Waiting for {holder} and {count} more` for
+several holders. The holder is `a subagent to {task}` for a subagent and the monitor's own
+description for a monitor, each falling back to an unnamed form ("a subagent", "a monitor"). The
+line uses the first holder's task icon and is a polite live region mounted empty.
 Opening the Activity tab or a subagent tab, from the menu, a transcript step, or the Activity tab
 itself, captures `agent_activity_opened`. `openSubagent` and `openCommandTerminal` reuse an open tab
 for the same target, and at the eight-tab limit a new subagent tab replaces the least recently used
 subagent tab (`planTabOpen`); any other kind shows the limit toast instead.
 
 The subagent tab (`panel/activity/SubagentTab.svelte`) renders the subagent the same way the agent
-chat renders a conversation. A Claude Code subagent's transcript is a child agent conversation
-(`MemberAgentConversation.parentId` is the chat it ran in), which the task row names in
-`subagentConversationId`. The tab reads its task through `queries.ai.conversationTask` rather than
+chat renders a conversation. A Claude Code or Codex subagent's transcript is a child agent
+conversation (`MemberAgentConversation.parentId` is the chat it ran in), which the task row names
+in `subagentConversationId`. The tab reads its task through `queries.ai.conversationTask` rather than
 the Activity tab's 50 newest, so a saved tab keeps working however many tasks follow it, and it
 shows the missing state only once that query completes empty. The tab mounts `AgentMessageList`
 for that conversation once the chat is known to be a harness conversation, so it opens at
@@ -2771,10 +2856,17 @@ passes `permalinks={false}` so the page's `#agent-…` and asset hashes only dri
 transcript lines up with the tab's header, provides its own
 conversation disclosure scope, and clears the composer send context so a suggestion in the
 subagent's text cannot send into the chat's composer. A subagent with no child conversation yet
-shows nothing while it runs, and "Nothing was recorded" once it finishes (a Codex subagent never
-gets one). The header keeps the task's description, state, elapsed time, latest activity line and,
+shows nothing while it runs, and "Nothing was recorded" once it finishes. The header keeps the
+task's description, state, elapsed time, latest activity line and,
 for a failed subagent, its error, which scrolls within a capped height so a long error cannot
 squeeze the transcript out of view.
+
+What the main agent told the subagent, its brief and any later message, is a text part marked
+`providerMetadata.reintersect.author: "mainAgent"` that folds into its own text segment.
+`TextSegmentRow` checks it with `isMainAgentMessagePart` and renders
+`harness/MainAgentMessage.svelte` instead of the subagent's own text: a quiet bordered block headed
+"From the main agent", so the brief never reads as the subagent's words. An empty one renders
+nothing.
 
 ### Command terminal tab
 
@@ -3626,6 +3718,40 @@ chip loads) and captures `call_relationship_shown { surface: "schedule", ... }` 
 Notifications for the call workflows (`call-moved`, `call-nudge`, `call-reminder`, `call-scheduled`,
 `call-started`, `call-summary-ready`) render their body with `whitespace-pre-line` and up to three lines in
 `NotificationItem`, so the reminder's "Last time" line shows under the circle and time.
+
+## Agent error cards
+
+A reply's `data-agentError` parts render through `parts/AgentErrorCard.svelte`, a presentational
+card whose rules live in `parts/agentErrorPresentation.ts`. The worker writes the title and detail
+from the copy catalog, so the card shows them as they arrive and waits for a title and phase before
+appearing.
+
+- **Notes.** `account-switched` (`Continued on <account>`) and `draft-published` ("Opened draft PR
+  #42 in acme/widget with the unpublished work") are one quiet line with the title alone and an
+  icon (`isAgentNote`). Other `recovered` parts read `<title>. Recovered.`
+- **Failures.** A failed card offers Try again (Continue, or Regenerate per `errorRecovery`), Start
+  fresh session for `session-unrecoverable`, and Reconnect for credentials and billing.
+  `session-start`, `stream-failed`, and `publish-failed` continue the reply like any other failure.
+- **Usage limits.** While a `provider-usage-limit` card's `resetsAt` is ahead and no other account
+  is ready (`accountReadyFor` over `queries.ai.modelProviders`), Try again is hidden. The card offers
+  Add account (the provider connection dialog) and, when the worker stamped `failedStreamId` and no
+  resume is scheduled, Resume when available. A card with a future `nextAttemptAt` is a calm status
+  (clock icon, no alert role) that reads "Picks back up at 3:41 PM", "Picks back up tomorrow at 3:41 PM", or the
+  weekday and date in the member's local time (`formatResumeAt`). The card wakes itself at the
+  reset and at the planned resume (`nextClockTick`), so Try again comes back without a reload. It
+  also re-arms when another account frees up: `AgentLimitErrorCard` keeps its own clock and wakes
+  at the next `limitedUntil`, session reset, or weekly reset among the provider's accounts
+  (`nextAccountTick`), so `accountReadyFor` turns true the moment one of them is usable. While the
+  accounts query is still loading or has failed, the card counts an account as maybe ready and
+  keeps Try again, rather than hiding it on missing data.
+
+`rows/DataSegmentRow.svelte` renders transcript error segments through `parts/AgentErrorSegment.svelte`,
+which keeps Zero out of every other card: only a failed usage-limit card with a reset mounts
+`parts/AgentLimitErrorCard.svelte`, which reads the member's accounts and declares the
+`ai.resumeWhenAvailable` mutation (optimistic, toast only on failure, no pending label). The
+mutation sets `nextAttemptAt` on the segment, so the card flips to the scheduled state from the
+synced row. Stories: "Dashboard/Agents/Agent error card" covers every kind and state, and
+"Dashboard/Agents/Agent limit error card" fakes Zero for the accounts query and the resume.
 
 ## Agent stream recovery
 

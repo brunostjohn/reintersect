@@ -1,7 +1,12 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { Array, Effect, Option, Schema } from "effect";
 import { shellQuote } from "./codingWorkspaceHelpers";
-import { ATTACHMENTS_FOLDER, MANIFEST_NAME, STATE_NAME } from "./codingWorkspaceMaterializeNames";
+import {
+  ATTACHMENTS_FOLDER,
+  MANIFEST_NAME,
+  STATE_NAME,
+  THUMBNAIL_SUFFIX,
+} from "./codingWorkspaceMaterializeNames";
 
 const STATE_PATH = `${ATTACHMENTS_FOLDER}/${STATE_NAME}`;
 const MANIFEST_PATH = `${ATTACHMENTS_FOLDER}/${MANIFEST_NAME}`;
@@ -10,6 +15,7 @@ const MaterializedEntry = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   textPath: Schema.NullOr(Schema.String),
+  thumbnailPath: Schema.NullOr(Schema.String),
 });
 
 const MaterializedState = Schema.Struct({
@@ -34,10 +40,17 @@ export interface MaterializedText {
   readonly content: string;
 }
 
+export interface MaterializedThumbnail {
+  readonly id: string;
+  readonly path: string;
+  readonly content: Uint8Array;
+}
+
 export interface WriteMaterializedOptions {
   readonly sandbox: VercelSandboxInstance;
   readonly removed: ReadonlyArray<MaterializedEntry>;
   readonly texts: ReadonlyArray<MaterializedText>;
+  readonly thumbnails: ReadonlyArray<MaterializedThumbnail>;
   readonly manifest: string;
   readonly state: MaterializedState;
 }
@@ -74,7 +87,7 @@ const pruneRemoved = Effect.fn("codingWorkspaceMaterialize.pruneRemoved")(functi
   if (removed.length === 0) return;
 
   const paths = Array.flatMap(removed, ({ name }) =>
-    Array.map([name, `${name}.txt`, `${name}.pages`], (path) =>
+    Array.map([name, `${name}.txt`, `${name}.pages`, `${name}${THUMBNAIL_SUFFIX}`], (path) =>
       shellQuote(`${ATTACHMENTS_FOLDER}/${path}`),
     ),
   );
@@ -91,13 +104,14 @@ export const writeMaterialized = Effect.fn("codingWorkspaceMaterialize.write")(f
   sandbox,
   removed,
   texts,
+  thumbnails,
   manifest,
   state,
 }: WriteMaterializedOptions) {
+  const sidecars = Array.map([...texts, ...thumbnails], ({ path, content }) => ({ path, content }));
+
   yield* pruneRemoved(removed, sandbox);
-  yield* sandbox
-    .writeFiles(Array.map(texts, ({ path, content }) => ({ path, content })))
-    .pipe(Effect.when(() => texts.length > 0));
+  yield* sandbox.writeFiles(sidecars).pipe(Effect.when(() => sidecars.length > 0));
   yield* sandbox.writeFiles([{ path: MANIFEST_PATH, content: manifest }]);
   yield* sandbox.writeFiles([{ path: STATE_PATH, content: JSON.stringify(state) }]);
 });

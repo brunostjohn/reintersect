@@ -10,6 +10,7 @@ import type {
   ViewPart,
 } from "$lib/components/agents/parts/types";
 import type {
+  HarnessAgentAction,
   HarnessChainItemsOptions,
   HarnessItemOptions,
   HarnessStep,
@@ -20,6 +21,7 @@ import { DYNAMIC_TOOL_PART_TYPE } from "@reintersect/database/agentTranscript";
 import { HARNESS_MODEL_PROVIDER } from "@reintersect/effect/schema";
 import { Array, Match, Option, pipe, Schema, Struct } from "effect";
 import { getCodingToolPart } from "$lib/components/agents/parts/codingActivity";
+import { codexAgentStep, sendMessageStep } from "./harnessAgentCalls";
 import { applyPatchPart, fileChangePart } from "./harnessCodexFiles";
 import { isItemPreview } from "./harnessCodingPart";
 import { commandParts } from "./harnessCommands";
@@ -57,6 +59,13 @@ interface HarnessSource {
 const TOOL_PART_PREFIX = "tool-";
 
 const FILE_CHANGE_TOOL_NAME = "fileChange";
+
+const CODEX_AGENT_ACTIONS = {
+  send_input: "message",
+  wait_agent: "wait",
+  close_agent: "close",
+  resume_agent: "resume",
+} as const satisfies Record<string, HarnessAgentAction>;
 
 const SETTLED_STATES: ReadonlySet<string> = new Set([
   "output-available",
@@ -141,6 +150,10 @@ const builtinParts = (context: HarnessToolContext, name: string) => {
     Match.when("webSearch", () => stepOf(context, webSearchStep(part))),
     Match.when("WebFetch", () => stepOf(context, webPageStep(part))),
     Match.when(Match.is("Agent", "Task"), () => stepOf(context, subagentStep(part))),
+    Match.when("SendMessage", () => stepOf(context, sendMessageStep(part))),
+    Match.when(Match.is(...Struct.keys(CODEX_AGENT_ACTIONS)), (call) =>
+      stepOf(context, codexAgentStep(part, CODEX_AGENT_ACTIONS[call])),
+    ),
     Match.when("Skill", () => stepOf(context, skillStep(part))),
     Match.when("ExitPlanMode", () => stepOf(context, planStep(part))),
     Match.when("Monitor", () => stepOf(context, monitorStep(part))),

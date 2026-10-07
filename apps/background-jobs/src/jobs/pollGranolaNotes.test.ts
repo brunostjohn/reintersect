@@ -2,7 +2,7 @@ import type { ScheduledJob } from "#exports/services/jobScheduling";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { GranolaClient } from "@reintersect/effect/services";
+import { AnalyticsService, GranolaClient } from "@reintersect/effect/services";
 import { PosthogTestLayer } from "@reintersect/effect/test";
 import { Array, Effect, Layer, Logger, Option, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
@@ -36,6 +36,7 @@ interface IntegrationRow {
   };
   readonly id: string;
   readonly organizationId: string;
+  readonly refreshFailedAt: Date | null;
   readonly status: string;
 }
 
@@ -43,8 +44,18 @@ interface DueQuery {
   readonly where: {
     readonly granolaProviderSpecifics?: { readonly is?: { readonly webhookId?: string | null } };
     readonly provider?: string;
+    readonly refreshFailedAt?: null;
     readonly status?: string;
   };
+}
+
+interface StampCall {
+  readonly where: { readonly organizationId: string; readonly provider: string };
+}
+
+interface Capture {
+  readonly event: string;
+  readonly properties: Record<string, unknown>;
 }
 
 interface UpdateCall {
@@ -74,11 +85,13 @@ const integration = (
   granolaProviderSpecifics: { accessToken, pollCursorAt, webhookId },
   id,
   organizationId,
+  refreshFailedAt: null,
   status: "Active",
 });
 
 const matchesDueFilter = (row: IntegrationRow, { where }: DueQuery) =>
   row.status === where.status &&
+  (where.refreshFailedAt === undefined || row.refreshFailedAt === null) &&
   (where.granolaProviderSpecifics?.is?.webhookId !== null ||
     row.granolaProviderSpecifics.webhookId === null);
 
@@ -123,9 +136,11 @@ interface HarnessOptions {
 }
 
 const harness = ({ reply, rows }: HarnessOptions) => {
+  const captures: Array<Capture> = [];
   const logs: Array<CapturedLog> = [];
   const queries: Array<DueQuery> = [];
   const recorded: Array<RecordedRequest> = [];
+  const stamps: Array<StampCall> = [];
   const updates: Array<UpdateCall> = [];
 
   const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -155,8 +170,22 @@ const harness = ({ reply, rows }: HarnessOptions) => {
 
           return Effect.succeed({});
         },
+        updateMany: (call: StampCall) => {
+          stamps.push(call);
+
+          return Effect.succeed({ count: 1 });
+        },
       },
+      member: { findFirst: () => Effect.succeed({ id: "member-owner", userId: "user-owner" }) },
     } as unknown as PrismaService),
+    Layer.succeed(AnalyticsService, {
+      forSubject: () => ({
+        capture: (event: string, properties: Record<string, unknown>) =>
+          Effect.sync(() => {
+            captures.push({ event, properties });
+          }),
+      }),
+    } as never),
     Logger.replace(
       Logger.defaultLogger,
       Logger.make(({ logLevel, message }) => {
@@ -165,7 +194,7 @@ const harness = ({ reply, rows }: HarnessOptions) => {
     ),
   );
 
-  return { fetch, layer, logs, queries, recorded, updates };
+  return { captures, fetch, layer, logs, queries, recorded, stamps, updates };
 };
 
 const sweep = Effect.gen(function* () {
@@ -203,6 +232,7 @@ describe("PollGranolaNotes", () => {
       expect(queries[0]?.where).toStrictEqual({
         provider: "Granola",
         status: "Active",
+        refreshFailedAt: null,
         granolaProviderSpecifics: { is: { webhookId: null } },
       });
       expect(searchParam(recorded[0], "updated_after")).toBe("2026-09-17T11:50:00.000Z");
@@ -281,36 +311,87 @@ describe("PollGranolaNotes", () => {
     }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
   });
 
-  it.effect("keeps sweeping after one workspace key is rejected", () => {
-    const { fetch, layer, logs, recorded, updates } = harness({
-      reply: (request) =>
-        request.authorization === `Bearer ${API_KEY}`
-          ? new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })
-          : notesPage([note("not_9", "2026-09-17T11:57:00.000Z")], null),
+  it.effect(
+    "keeps sweeping after one workspace key is rejected and marks it for reconnection",
+    () => {
+      const { captures, fetch, layer, logs, recorded, stamps, updates } = harness({
+        reply: (request) =>
+          request.authorization === `Bearer ${API_KEY}`
+            ? new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })
+            : notesPage([note("not_9", "2026-09-17T11:57:00.000Z")], null),
+        rows: [
+          integration("integration-rejected", POLLED_ORGANIZATION_ID, API_KEY, null),
+          integration("integration-other", OTHER_ORGANIZATION_ID, OTHER_API_KEY, null),
+        ],
+      });
+
+      return Effect.gen(function* () {
+        const scheduled = yield* sweep;
+
+        expect(recorded).toHaveLength(2);
+        expect(pointersOf(scheduled)).toStrictEqual([
+          {
+            event: pointer("not_9", "2026-09-17T11:57:00.000Z"),
+            organizationId: OTHER_ORGANIZATION_ID,
+          },
+        ]);
+        expect(updates.map(({ where }) => where.id)).toStrictEqual(["integration-other"]);
+
+        const warnings = logs.filter(({ level }) => level === "WARN");
+
+        expect(warnings).toHaveLength(1);
+        expect(JSON.stringify(warnings)).toContain("integration-rejected");
+        expect(JSON.stringify(warnings)).toContain(POLLED_ORGANIZATION_ID);
+        expect(JSON.stringify(logs)).not.toContain(API_KEY);
+        expect(stamps).toMatchObject([
+          { where: { organizationId: POLLED_ORGANIZATION_ID, provider: "Granola" } },
+        ]);
+        expect(captures).toStrictEqual([
+          {
+            event: "connection_refresh_failed",
+            properties: {
+              toolkit_slug: "granola",
+              scope: "workspace",
+              reason: "reauthentication_required",
+            },
+          },
+        ]);
+      }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+    },
+  );
+
+  it.effect("leaves a workspace that needs reconnecting alone until it reconnects", () => {
+    const { fetch, layer, recorded, stamps } = harness({
+      reply: () => notesPage([note("not_1", "2026-09-17T11:55:00.000Z")], null),
       rows: [
-        integration("integration-rejected", POLLED_ORGANIZATION_ID, API_KEY, null),
-        integration("integration-other", OTHER_ORGANIZATION_ID, OTHER_API_KEY, null),
+        {
+          ...integration("integration-refused", POLLED_ORGANIZATION_ID, API_KEY, null),
+          refreshFailedAt: new Date("2026-09-17T10:00:00.000Z"),
+        },
       ],
     });
 
     return Effect.gen(function* () {
-      const scheduled = yield* sweep;
+      expect(yield* sweep).toStrictEqual([]);
+      expect(yield* sweep).toStrictEqual([]);
+      expect(recorded).toStrictEqual([]);
+      expect(stamps).toStrictEqual([]);
+    }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+  });
+
+  it.effect("keeps polling a workspace whose read failed for a transient reason", () => {
+    const { captures, fetch, layer, recorded, stamps } = harness({
+      reply: () => new Response(JSON.stringify({ error: "unavailable" }), { status: 503 }),
+      rows: [integration("integration-polled", POLLED_ORGANIZATION_ID, API_KEY, null)],
+    });
+
+    return Effect.gen(function* () {
+      yield* sweep;
+      yield* sweep;
 
       expect(recorded).toHaveLength(2);
-      expect(pointersOf(scheduled)).toStrictEqual([
-        {
-          event: pointer("not_9", "2026-09-17T11:57:00.000Z"),
-          organizationId: OTHER_ORGANIZATION_ID,
-        },
-      ]);
-      expect(updates.map(({ where }) => where.id)).toStrictEqual(["integration-other"]);
-
-      const warnings = logs.filter(({ level }) => level === "WARN");
-
-      expect(warnings).toHaveLength(1);
-      expect(JSON.stringify(warnings)).toContain("integration-rejected");
-      expect(JSON.stringify(warnings)).toContain(POLLED_ORGANIZATION_ID);
-      expect(JSON.stringify(logs)).not.toContain(API_KEY);
+      expect(stamps).toStrictEqual([]);
+      expect(captures).toStrictEqual([]);
     }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
   });
 

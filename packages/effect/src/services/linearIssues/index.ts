@@ -37,6 +37,7 @@ import {
   readLinearProjectDetails,
   readLinearTeamCycleDetails,
 } from "./entities";
+import { LINEAR_RECONNECT_MESSAGE } from "./errors";
 import { readLinearHttpResponse } from "./http";
 import { LINEAR_MATERIAL_QUERY, LinearMaterialResponse, readLinearIssueMaterial } from "./material";
 import { LinearIssueResponse, parseLinearIssueUrl, readLinearIssueDetails } from "./response";
@@ -127,13 +128,12 @@ export class LinearIssues extends Effect.Service<LinearIssues>()("LinearIssues",
 
       if (
         integration.status !== "Active" ||
+        integration.refreshFailedAt !== null ||
         !auth ||
         auth.revokedAt ||
         !integration.accountExternalId
       ) {
-        return yield* new ExternalReferenceDisconnected({
-          message: "Reconnect Linear to this workspace",
-        });
+        return yield* new ExternalReferenceDisconnected({ message: LINEAR_RECONNECT_MESSAGE });
       }
       if (auth.expiresAt && auth.expiresAt.getTime() <= now) {
         return yield* new ExternalReferenceUnavailable({

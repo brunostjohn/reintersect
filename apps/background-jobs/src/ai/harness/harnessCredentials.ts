@@ -8,8 +8,9 @@ import {
 import {
   credentialRefreshes,
   failoverDecision,
-  markFailedAccount,
+  markBoundAccount,
   modelFamily,
+  readBinding,
   selectAccount,
   UserModelCredentialsProvider,
   writeBinding,
@@ -27,6 +28,7 @@ import {
   Ref,
   Schedule,
   Stream,
+  SubscriptionRef,
 } from "effect";
 
 export const HARNESS_CREDENTIAL_ROTATION_INTERVAL = Duration.seconds(60);
@@ -124,10 +126,53 @@ export const resolveHarnessCredentials = Effect.fn("harness.resolveCredentials")
   return yield* readHarnessCredentials({ userId, kind, accountRowId: selected.value.id });
 });
 
+export interface MarkHarnessAccountOptions extends ReadHarnessCredentialsOptions {
+  readonly modelId: string;
+  readonly cause: AIProviderCause;
+}
+
+interface MarkBoundHarnessAccountOptions extends MarkHarnessAccountOptions {
+  readonly conversationId: Option.Option<string>;
+}
+
+const markBoundHarnessAccount = Effect.fn("harness.markAccount")(function* ({
+  userId,
+  kind,
+  accountRowId,
+  modelId,
+  cause,
+  conversationId,
+}: MarkBoundHarnessAccountOptions) {
+  const now = yield* Clock.currentTimeMillis;
+
+  const provider = HARNESS_PROVIDERS[kind];
+
+  yield* Effect.transposeMapOption(failoverDecision(cause, now), (decision) =>
+    markBoundAccount({
+      userId,
+      provider,
+      accountId: accountRowId,
+      affinityKey: conversationId,
+      family: modelFamily(provider, modelId),
+      decision,
+    }),
+  );
+});
+
+export const markHarnessAccount = (options: MarkHarnessAccountOptions) =>
+  markBoundHarnessAccount({ ...options, conversationId: Option.none() });
+
+type HarnessCredentials = Effect.Effect.Success<ReturnType<typeof readHarnessCredentials>>;
+
 export interface KeepCredentialFreshOptions<E> extends ReadHarnessCredentialsOptions {
   readonly conversationId: string;
   readonly current: Ref.Ref<Redacted.Redacted<string>>;
   readonly reissue: (next: Redacted.Redacted<string>) => Effect.Effect<void, E>;
+}
+
+export interface MarkCurrentHarnessAccountOptions {
+  readonly modelId: string;
+  readonly cause: AIProviderCause;
 }
 
 export const keepCredentialFresh = Effect.fn("harness.keepCredentialFresh")(function* <E>({
@@ -138,15 +183,18 @@ export const keepCredentialFresh = Effect.fn("harness.keepCredentialFresh")(func
   current,
   reissue,
 }: KeepCredentialFreshOptions<E>) {
-  const rotate = Effect.gen(function* () {
-    yield* writeBinding({
-      userId,
-      provider: HARNESS_PROVIDERS[kind],
-      affinityKey: conversationId,
-      accountId: accountRowId,
-    });
+  const account = yield* SubscriptionRef.make(accountRowId);
+  const lock = yield* Effect.makeSemaphore(1);
 
-    const { accessToken } = yield* readHarnessCredentials({ userId, kind, accountRowId });
+  const provider = HARNESS_PROVIDERS[kind];
+  const binding = { userId, provider, affinityKey: conversationId };
+
+  const rotate = Effect.gen(function* () {
+    const rowId = yield* SubscriptionRef.get(account);
+
+    yield* readBinding(binding);
+
+    const { accessToken } = yield* readHarnessCredentials({ userId, kind, accountRowId: rowId });
     const previous = yield* Ref.get(current);
 
     if (Equal.equals(accessToken, previous)) return;
@@ -154,49 +202,74 @@ export const keepCredentialFresh = Effect.fn("harness.keepCredentialFresh")(func
     yield* reissue(accessToken);
     yield* Ref.set(current, accessToken);
   }).pipe(
+    lock.withPermits(1),
     logAndIgnoreFailure({ label: "Failed to rotate the harness credential", context: { kind } }),
     Effect.withSpan("harness.rotateCredential", { attributes: { "harness.kind": kind } }),
   );
 
+  const switchAccount = Effect.fn("harness.switchCredentialAccount")(function* (
+    nextAccountRowId: string,
+    retarget: (credentials: HarnessCredentials) => Effect.Effect<void, E>,
+  ) {
+    const credentials = yield* readHarnessCredentials({
+      userId,
+      kind,
+      accountRowId: nextAccountRowId,
+    });
+
+    yield* reissue(credentials.accessToken).pipe(
+      Effect.zipRight(Ref.set(current, credentials.accessToken)),
+      Effect.zipRight(SubscriptionRef.set(account, nextAccountRowId)),
+      Effect.zipRight(retarget(credentials)),
+      Effect.zipRight(writeBinding({ ...binding, accountId: nextAccountRowId })),
+      Effect.uninterruptible,
+    );
+    yield* Effect.annotateCurrentSpan({
+      "harness.kind": kind,
+      "model_accounts.account_id": nextAccountRowId,
+    });
+
+    return credentials;
+  }, lock.withPermits(1));
+
+  const markCurrent = ({ modelId, cause }: MarkCurrentHarnessAccountOptions) =>
+    SubscriptionRef.get(account).pipe(
+      Effect.flatMap((rowId) =>
+        markBoundHarnessAccount({
+          userId,
+          kind,
+          accountRowId: rowId,
+          modelId,
+          cause,
+          conversationId: Option.some(conversationId),
+        }),
+      ),
+    );
+
   const ticks = Stream.fromSchedule(
     Schedule.jittered(Schedule.spaced(HARNESS_CREDENTIAL_ROTATION_INTERVAL)),
   );
-  const refreshes = credentialRefreshes(accountRowId).pipe(
-    Stream.catchAll((cause) =>
-      Stream.fromEffect(
-        Effect.logWarning("Stopped listening for harness credential refreshes", { cause, kind }),
-      ).pipe(Stream.drain),
+  const refreshes = account.changes.pipe(
+    Stream.flatMap(
+      (rowId) =>
+        credentialRefreshes(rowId).pipe(
+          Stream.catchAll((cause) =>
+            Stream.fromEffect(
+              Effect.logWarning("Stopped listening for harness credential refreshes", {
+                cause,
+                kind,
+              }),
+            ).pipe(Stream.drain),
+          ),
+        ),
+      { switch: true },
     ),
   );
 
-  return yield* Stream.merge(ticks, refreshes).pipe(
+  yield* Stream.merge(ticks, refreshes).pipe(
     Stream.runForEach(() => rotate),
     Effect.forkScoped,
   );
-});
 
-export interface MarkHarnessAccountOptions extends ReadHarnessCredentialsOptions {
-  readonly modelId: string;
-  readonly cause: AIProviderCause;
-}
-
-export const markHarnessAccount = Effect.fn("harness.markAccount")(function* ({
-  userId,
-  kind,
-  accountRowId,
-  modelId,
-  cause,
-}: MarkHarnessAccountOptions) {
-  const now = yield* Clock.currentTimeMillis;
-
-  yield* Option.match(failoverDecision(cause, now), {
-    onNone: () => Effect.void,
-    onSome: (decision) =>
-      markFailedAccount({
-        userId,
-        accountId: accountRowId,
-        family: modelFamily(HARNESS_PROVIDERS[kind], modelId),
-        decision,
-      }),
-  });
+  return { currentAccount: SubscriptionRef.get(account), switchAccount, markCurrent };
 });

@@ -18,6 +18,7 @@ import {
   millisUntil,
   numericHeader,
   projectProviderFailure,
+  providerFailureText,
   retryAfterMillis,
   statusAtLeast,
 } from "./types";
@@ -206,11 +207,17 @@ export const classifyAnthropicFailure = (failure: ProviderFailure, now: number) 
     });
   }
 
+  const providerMessage = providerFailureText(failure);
+
   return new AIProviderRequestRejectedCause({
     provider,
     status,
     providerErrorType: type,
+    providerMessage,
     originalError,
-    message: "Anthropic rejected the request",
+    message: Option.match(providerMessage, {
+      onNone: () => "Anthropic rejected the request",
+      onSome: (text) => `Anthropic rejected the request: ${text}`,
+    }),
   });
 };

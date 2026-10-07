@@ -28,6 +28,16 @@
 />
 <Story name="Reintersect session" args={{ scenario: "reintersect" }} />
 <Story name="Twelve tasks" args={{ scenario: "many" }} />
+<Story name="Monitors" args={{ scenario: "monitors" }} />
+<Story
+  name="Monitor with events open"
+  args={{ scenario: "monitors", expandedTaskId: STORY_TASK_IDS.prChecks }}
+/>
+<Story
+  name="Monitors on a phone"
+  args={{ scenario: "monitors", phone: true }}
+  globals={{ viewport: { value: "phone390", isRotated: false } }}
+/>
 <Story name="Failed to load" args={{ scenario: "failed" }} />
 <Story name="Loading" args={{ scenario: "loading" }} />
 <Story

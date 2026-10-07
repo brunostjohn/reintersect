@@ -5,7 +5,7 @@ import type {
 import type { NetworkPolicy, Sandbox as SdkSandbox } from "@vercel/sandbox";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Redacted, Ref } from "effect";
+import { Effect, HashMap, Logger, Option, Redacted, Ref, Schedule } from "effect";
 import { HarnessCredentialBrokerError, VercelSandboxOperationFailedError } from "./errors";
 import { VercelSandboxInstance } from "./sandbox";
 
@@ -34,6 +34,16 @@ interface FileWrite {
   readonly content: Uint8Array;
   readonly path: string;
 }
+
+const PUSH_RULE = {
+  match: {
+    host: "github.com",
+    headers: [{ key: { exact: "authorization" }, value: { exact: "Basic push-placeholder" } }],
+  },
+  transform: { headers: { authorization: "Basic push-token" } },
+};
+
+const isPushRule = (rule: HarnessV1RequestTransformation) => rule.match.host === "github.com";
 
 const credentialRule = (credential: string) => ({
   match: {
@@ -321,4 +331,199 @@ describe("VercelSandboxInstance.harnessSession", () => {
       expect(policies).toHaveLength(1);
     }),
   );
+
+  it.effect("withdraws only the matching transformations from the policy", () =>
+    Effect.gen(function* () {
+      const { native, policies } = makeNativeSandbox();
+      const {
+        installedTransformations,
+        reissueCredential,
+        session,
+        withdrawRequestTransformations,
+      } = yield* openHarnessSession(native);
+
+      yield* addTransformations(session, [credentialRule(REAL), ACCOUNT_RULE, PUSH_RULE]);
+      yield* withdrawRequestTransformations(isPushRule);
+
+      expect(yield* installedTransformations).toEqual([credentialRule(REAL), ACCOUNT_RULE]);
+      expect(policies).toHaveLength(2);
+      expect(policies.at(-1)).toMatchObject({
+        allow: { "*": [], "api.anthropic.com": [{}], "chatgpt.com": [{}] },
+      });
+      expect(JSON.stringify(policies.at(-1))).not.toContain("github.com");
+
+      yield* reissueCredential(Redacted.make(NEXT));
+
+      expect(yield* installedTransformations).toEqual([credentialRule(NEXT), ACCOUNT_RULE]);
+    }),
+  );
+
+  it.effect("leaves the policy alone when no transformation matches", () =>
+    Effect.gen(function* () {
+      const { native, policies } = makeNativeSandbox();
+      const { installedTransformations, session, withdrawRequestTransformations } =
+        yield* openHarnessSession(native);
+
+      yield* addTransformations(session, [credentialRule(REAL)]);
+      yield* withdrawRequestTransformations(isPushRule);
+
+      expect(yield* installedTransformations).toEqual([credentialRule(REAL)]);
+      expect(policies).toHaveLength(1);
+    }),
+  );
+
+  it.effect("keeps a concurrent addition while it withdraws a rule", () =>
+    Effect.gen(function* () {
+      const { native, policies } = makeNativeSandbox();
+      const { installedTransformations, session, withdrawRequestTransformations } =
+        yield* openHarnessSession(native);
+
+      yield* addTransformations(session, [credentialRule(REAL), PUSH_RULE]);
+      yield* Effect.all(
+        [withdrawRequestTransformations(isPushRule), addTransformations(session, [ACCOUNT_RULE])],
+        { concurrency: "unbounded", discard: true },
+      );
+
+      expect(yield* installedTransformations).toEqual([credentialRule(REAL), ACCOUNT_RULE]);
+      expect(policies.at(-1)).toMatchObject({
+        allow: { "api.anthropic.com": [{}], "chatgpt.com": [{}] },
+      });
+      expect(JSON.stringify(policies.at(-1))).not.toContain("github.com");
+    }),
+  );
+
+  it.effect("keeps its record and hides the values when the sandbox refuses a withdrawal", () =>
+    Effect.gen(function* () {
+      const { native } = makeNativeSandbox();
+      const updates: Array<NetworkPolicy> = [];
+      const refusing = {
+        ...native,
+        update: ({ networkPolicy }: { readonly networkPolicy: NetworkPolicy }) => {
+          updates.push(networkPolicy);
+
+          return updates.length === 1
+            ? Promise.resolve()
+            : Promise.reject(new Error(`Rejected policy: Bearer ${REAL}`));
+        },
+      } as unknown as SdkSandbox;
+      const { installedTransformations, session, withdrawRequestTransformations } =
+        yield* openHarnessSession(refusing);
+
+      yield* addTransformations(session, [credentialRule(REAL), PUSH_RULE]);
+
+      const error = yield* Effect.flip(withdrawRequestTransformations(isPushRule));
+
+      expect(error).toBeInstanceOf(HarnessCredentialBrokerError);
+      expect(`${String(error)} ${JSON.stringify(error)}`).not.toContain(REAL);
+      expect(yield* installedTransformations).toEqual([credentialRule(REAL), PUSH_RULE]);
+    }),
+  );
+
+  it.live("hands the harness its bridge stderr and logs a redacted copy for the turn", () => {
+    const logged: Array<{ readonly message: unknown; readonly conversationId: unknown }> = [];
+    const collect = Logger.make(({ annotations, message }) => {
+      logged.push({
+        message,
+        conversationId: Option.getOrUndefined(HashMap.get(annotations, "conversationId")),
+      });
+    });
+
+    return Effect.gen(function* () {
+      const { native } = makeNativeSandbox();
+      const crashing = {
+        ...native,
+        runCommand: () =>
+          Promise.resolve({
+            cmdId: "bridge",
+            exitCode: null,
+            logs: () => [{ stream: "stderr", data: `listen EADDRINUSE 0.0.0.0:3198 ${REAL}\n` }],
+            wait: () => Promise.resolve({ exitCode: 1 }),
+          }),
+      } as unknown as SdkSandbox;
+      const instance = new VercelSandboxInstance({
+        created: false,
+        credentials: { projectId: "project", teamId: "team", token: "token" },
+        id: "sandbox",
+        leaseCommitted: yield* Ref.make(true),
+        sandbox: yield* Ref.make(crashing),
+      });
+      const { session } = yield* instance.harnessSession({
+        credential: Redacted.make(REAL),
+        environment: HARNESS_ENVIRONMENT,
+        workingDirectory: "/vercel/sandbox/workspace",
+        logAnnotations: { conversationId: "conversation-1" },
+      });
+
+      const spawned = yield* Effect.promise(() =>
+        Promise.resolve(session.spawn({ command: "node bridge.mjs" })),
+      );
+      const forwarded = yield* Effect.promise(() => new Response(spawned.stderr).text());
+
+      yield* Effect.sync(() => logged.length).pipe(
+        Effect.repeat({ schedule: Schedule.spaced("5 millis"), until: (count) => count >= 1 }),
+        Effect.timeout("2 seconds"),
+      );
+
+      expect(forwarded).toBe(`listen EADDRINUSE 0.0.0.0:3198 ${REAL}\n`);
+      expect(JSON.stringify(logged)).not.toContain(REAL);
+      expect(logged).toContainEqual({
+        message: [
+          "The harness bridge wrote to stderr",
+          { line: "listen EADDRINUSE 0.0.0.0:3198 [Redacted]" },
+        ],
+        conversationId: "conversation-1",
+      });
+    }).pipe(Effect.provide(Logger.replace(Logger.defaultLogger, collect)));
+  });
+
+  it.live("redacts the configured secret values from the bridge stderr it logs", () => {
+    const logged: Array<unknown> = [];
+    const collect = Logger.make(({ message }) => {
+      logged.push(message);
+    });
+    const configured = "postgres://agent:hunter22@db.internal/app";
+
+    return Effect.gen(function* () {
+      const { native } = makeNativeSandbox();
+      const crashing = {
+        ...native,
+        runCommand: () =>
+          Promise.resolve({
+            cmdId: "bridge",
+            exitCode: null,
+            logs: () => [{ stream: "stderr", data: `could not reach ${configured}\n` }],
+            wait: () => Promise.resolve({ exitCode: 1 }),
+          }),
+      } as unknown as SdkSandbox;
+      const instance = new VercelSandboxInstance({
+        created: false,
+        credentials: { projectId: "project", teamId: "team", token: "token" },
+        id: "sandbox",
+        leaseCommitted: yield* Ref.make(true),
+        sandbox: yield* Ref.make(crashing),
+      });
+      const { session } = yield* instance.harnessSession({
+        credential: Redacted.make(REAL),
+        environment: { ...HARNESS_ENVIRONMENT, DATABASE_URL: configured },
+        workingDirectory: "/vercel/sandbox/workspace",
+        sensitiveValues: [configured],
+      });
+
+      const spawned = yield* Effect.promise(() =>
+        Promise.resolve(session.spawn({ command: "node bridge.mjs" })),
+      );
+
+      yield* Effect.promise(() => new Response(spawned.stderr).text());
+      yield* Effect.sync(() => logged.length).pipe(
+        Effect.repeat({ schedule: Schedule.spaced("5 millis"), until: (count) => count >= 1 }),
+        Effect.timeout("2 seconds"),
+      );
+
+      expect(JSON.stringify(logged)).not.toContain("hunter22");
+      expect(logged).toContainEqual([
+        "The harness bridge wrote to stderr",
+        { line: "could not reach [Redacted]" },
+      ]);
+    }).pipe(Effect.provide(Logger.replace(Logger.defaultLogger, collect)));
+  });
 });

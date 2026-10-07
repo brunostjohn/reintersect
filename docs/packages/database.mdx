@@ -204,9 +204,9 @@ delete, so deleting a `VideoAsset` removes its cues and reactions. `VideoAsset` 
 
 `MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background
 work a conversation owns, whatever started it. `kind` is `AgentTaskKind` (`Command`,
-`RepositorySetup`, or, for harness conversations, `Subagent` and `BackgroundCommand`); `state` is
-`AgentTaskState` (`Running`, `Completed`, `Failed`, `Cancelled`, or `Lost`). It links optionally
-to the command it wraps (`commandId`, unique, `SetNull`), to the repository it set up
+`RepositorySetup`, or, for harness conversations, `Subagent`, `BackgroundCommand`, and `Monitor`);
+`state` is `AgentTaskState` (`Running`, `Completed`, `Failed`, `Cancelled`, or `Lost`). It links
+optionally to the command it wraps (`commandId`, unique, `SetNull`), to the repository it set up
 (`repositoryId`), and to the member who started it (`initiatedByMemberId`, relation
 `AgentTaskInitiatedBy`), and it stores a bounded `summary`, `startedAt`, and `finishedAt`. Indexes
 cover `(conversationId, state)`, `(continuationState, finishedAt)`, `(repositoryId, kind, state)`,
@@ -272,7 +272,10 @@ ordering. Both sort fields are required, so null placement does not change store
 Harness tasks are keyed by the harness's tool call: `toolCallId` is unique per conversation
 (`AgentTask_conversationId_toolCallId_key`; rows without one never collide), `assistantMessageId`
 names the assistant message that was current when the task started (after a steer split, the new
-segment's message), and `activity` holds its latest one-line progress. A Claude Code subagent's
+segment's message), and `activity` holds its latest one-line progress. `harnessAgentId` is the
+harness's own id for a `Subagent` (Claude Code's agent id, or a Codex child thread id), indexed with
+the conversation (`AgentTask_conversationId_harnessAgentId_idx`), so a call that messages, waits
+on, or resumes a subagent in a later turn finds its row. A Claude Code or Codex subagent's
 transcript is a child agent conversation: `subagentConversationId` (unique, `SetNull`) points at a
 `MemberAgentConversation` whose `parentId` is the chat the subagent ran in, holding one assistant
 reply in the transcript tiers like any other agent chat. Its transcript is readable exactly when its
@@ -321,7 +324,8 @@ tier rows are canonical; the message's `message` JSON keeps only the reply's met
 | --- | --- | --- |
 | `MemberAgentConversationAssistantSegment` | Outline | One segment of the reply. `anchor` is the index of its first part (the footer uses `TRANSCRIPT_FOOTER_ANCHOR`), `kind` is `MemberAgentConversationAssistantSegmentKind` (`chain`, `text`, `error`, `update`, `outcome`, `footer`), plus `complete`, `firstStepIndex` and `lastStepIndex`. A text or data segment stores its full `part` (`AgentTranscriptPart`); a chain stores a `summary` (`AgentTranscriptChainSummary`). Unique on `(assistantMessageId, anchor)`. |
 | `MemberAgentConversationAssistantItem` | Chain item | One non-closing part, with id `transcriptItemId(messageId, partIndex)`: `partIndex`, `stepIndex`, `type`, `toolCallId`, `hidden`, and a slim `preview` (`AgentTranscriptItemPreview`). `segmentId` is `SetNull`. Unique on `(assistantMessageId, partIndex)`, indexed on `(segmentId, partIndex)` and, without uniqueness, on `(assistantMessageId, toolCallId)`. |
-| `MemberAgentConversationAssistantItemDetail` | Item detail | The full `part` of one item, keyed 1:1 by `itemId`, with `conversationId` for Zero access filtering. |
+| `MemberAgentConversationAssistantItemDetail` | Item detail | The `part` of one item, keyed 1:1 by `itemId`, with `conversationId` for Zero access filtering. A part whose output is stored apart keeps a reduced `output` here ([Stored tool outputs](#stored-tool-outputs)). |
+| `MemberAgentConversationAssistantItemOutput` | Stored output | The full `output` of one tool part, keyed 1:1 by `itemId`, with `conversationId` (indexed) and `createdAt`. Listed in the Zero generator's `excludeTables`, so it never reaches the zero-cache replica or a client. Deleting the item or the conversation deletes it. |
 
 The outline reaches the timeline as child events. `MemberAgentConversationEvent.parentId` (relation
 `AgentEventChildren`, indexed) puts a child one level under its assistant turn event, and the unique
@@ -406,7 +410,8 @@ Its projections fill the JSON columns:
   dedupes their `connectedSlugs` in first-seen order, sums their `questionCount` and counts
   `subagentCount` and `webSearchCount`, with the same exported `summarizeFacts(items)` helper that
   `summarizeChain` uses. `lastText` is the last text segment's text, trimmed and capped at 280
-  characters with `…`, or `null` when the reply has no text segment. `lastSegment` is a
+  characters with `…`, or `null` when the reply has no text segment. A
+  [main agent message](#main-agent-messages) is never the `lastText`. `lastSegment` is a
   `PersistedSegmentSummary` of the last outline segment before the footer: its `anchor`, `kind`,
   `complete` and step range, and for a chain a `summary` with the chain's own `startedAt` and its
   `chainOrdinal`.
@@ -447,32 +452,100 @@ values or `null` and no Prisma types or dates:
   with the previous ones exactly and returns `create` (segments paired with their events, items and
   details), `update` (segments, items and details; events never change), `removeSegmentIds`,
   `removeItemIds`, and the next `fingerprints`. Deleting a segment cascades to its event and deleting
-  an item cascades to its detail.
+  an item cascades to its detail and stored output.
 
 `@reintersect/database/agentTranscript/prisma` (`src/agentTranscript/prisma.ts`) holds the Prisma
 adapters and stays out of that barrel because it loads the Prisma client:
 
 - `toPrismaSegmentCreate` and `toPrismaSegmentUpdate` write a `null` part or summary as
   `Prisma.DbNull`. `toPrismaItemUpdate` and `toPrismaDetailUpdate` pick the columns a re-fold can
-  change. Item, detail and event rows are already valid `createMany` inputs.
+  change, and `toPrismaOutputUpsert` upserts a stored output by `itemId`. Item, detail, output and
+  event rows are already valid `createMany` inputs.
 - `transcriptMessageData({ message, rows, seededAt })` builds an assistant message row for a direct
   Prisma write: the `{ id, role: "assistant", metadata, parts: [] }` shell (`metadata` only when
   present), the message columns from `rows`, and `completedAt` from `metadata.timing.finishedAt`,
   falling back to `seededAt`.
 - `insertTranscriptRows({ tx, rows })` is a plain async helper over a `Prisma.TransactionClient`
   that inserts the rows of any number of replies with `createMany`: segments, then child events,
-  items and details, the order their foreign keys need. It skips no duplicates, so seeds, load
-  generators and Playwright fixtures use it for fresh rows; the worker's transcript writer and the
-  backfill insert with `skipDuplicates` instead.
+  items, details and stored outputs, the order their foreign keys need. Each detail goes through
+  `storedItemDetail` first. It skips no duplicates, so seeds, load generators and Playwright
+  fixtures use it for fresh rows; the worker's transcript writer and the backfill insert with
+  `skipDuplicates` instead.
 - `assistantTranscriptInclude` loads a message's segments by anchor and its items by part index with
-  their detail. `assistantTextInclude` loads only its text segments.
+  their detail and stored output. `assistantTextInclude` loads only its text segments.
 - `assembleAssistantMessageRow(row)` rebuilds the full `UIMessage` from a message loaded with
-  `assistantTranscriptInclude`. It returns an `Either` that fails with
-  `AssistantTranscriptIncompleteError`, naming the message and item ids, when an item has no detail.
-  `assistantTextParts(row)` returns the text parts of a message loaded with `assistantTextInclude`.
+  `assistantTranscriptInclude`, putting each stored output back with `restoredDetailPart`, so every
+  reader of that include sees the parts exactly as the stream produced them. A row without `output`
+  (a hand-built row or a Zero read) assembles with the reduced parts. It returns an `Either` that
+  fails with `AssistantTranscriptIncompleteError`, naming the message and item ids, when an item has
+  no detail. `assistantTextParts(row)` returns the text parts of a message loaded with
+  `assistantTextInclude`.
 
 `transcriptMessageData`, `insertTranscriptRows` and `toPrismaSegmentCreate` live in
 `src/agentTranscript/prismaWrite.ts` and are re-exported from the same entrypoint.
+
+### Stored tool outputs
+
+Connector results made the detail tier heavy: one `tool-ExecuteConnectorTools` detail reached
+5.7 MB, and every detail row sits in the zero-cache replica and loads whole when a member expands
+the step. The full output of those parts now lives in `MemberAgentConversationAssistantItemOutput`,
+which Zero never syncs, and the synced detail keeps a reduced `output` that the dashboard renders.
+
+The rows `transcriptRows` and the worker's step rows build still hold the full parts, and their
+fingerprints are taken over the full parts. The split happens only where a detail is written to
+Postgres. `storedItemDetail(detail)` (`src/agentTranscript/storedOutputs.ts`) returns
+`{ detail, output }`: the detail to write and an `Option` of the `TranscriptItemOutputRow`
+(`itemId`, `conversationId`, `output`). A part is split when it is a tool or `dynamic-tool` part in
+`output-available` with a non-null output that is not already reduced, and either:
+
+- it runs `ExecuteConnectorTools` (`tool-ExecuteConnectorTools`, which is also how the Claude Code
+  and Codex host tool arrives, or the `mcp__harness-tools__ExecuteConnectorTools` name), whatever
+  its size; or
+- its output serializes to more than `TOOL_OUTPUT_INLINE_MAX_BYTES` (256 KB, UTF-8).
+
+Every reduced output carries the `StoredToolOutputMarker` `{ outputStored: true, bytes }`, where
+`bytes` is the UTF-8 size of the full output's JSON, and `isStoredToolOutput(output)` recognizes
+it. A connector output becomes a `StoredConnectorOutput`, built by `connectorOutputSummary`
+(`src/agentTranscript/connectorOutput.ts`):
+
+- `successful` and `error` from the top level, when present.
+- `data.total_count`, `success_count` and `error_count`, when present.
+- `data.results`, one `StoredConnectorCall` per result: `index`, `tool_slug`, `successful` (false
+  when the result or its response carries an error or the response reports `successful: false`),
+  the `error` message, `itemCount` (the length of `response.data` when it is an array, or of its
+  only array field), a `preview` of `response.data` (or the whole response) and, when the response
+  reads as a web search result, `response: { data: { citations } }` with each source's `url`,
+  `title` and `publishedDate`.
+
+Previews and error messages are capped at `TOOL_OUTPUT_PREVIEW_MAX_LENGTH` (2,048 characters, with
+`…`). The reduced output keeps the multi-execute shape, so the existing renderers, the item preview
+and the transcript summary read it as before: tool slugs come from the input, which is never
+reduced, and web search sources and `citations` come from the kept responses. A connector output
+that arrives as JSON text, as a Claude Code subagent's host tool result does, is parsed before it is
+summarized; one that is not a multi-execute result at all, and any other oversize output, becomes a
+`StoredToolOutputPreview`, `{ preview, outputStored: true, bytes }`, previewing the string or the
+JSON.
+
+The worker's writer (`createTranscriptRows` and `writeTranscriptDiff` in
+`apps/background-jobs/src/ai/transcript`) and `insertTranscriptRows` write the reduced detail and the
+output row in the same transaction: new outputs with `createMany` (`skipDuplicates` in the worker),
+changed ones with `toPrismaOutputUpsert`. A connector call usually reaches `output-available` as a
+detail update, so the upsert is the common path. Stored outputs are never removed by a rewrite; they
+go with their item. `restoredDetailPart(part, output)` puts the stored output back into a reduced
+part, and only into one that carries the marker, so a stray row never overwrites an inline output.
+`assembleAssistantMessageRow` and the writer's stored fingerprints both restore, so model replay,
+compaction, memory, reference binding and transcript revisions all read the full output, and a
+continued reply diffs cleanly against its stored rows.
+
+Rows written before this change keep their full output inline and have no output row; every reader
+handles both, and nothing was backfilled. The Zero mutators that write details (conversation copy,
+transcript upgrade, circle chat answers, client tool results) cannot reach the unsynced table, so
+they write details as they are given. Conversation copy reads the reduced details through Zero, so
+its server mutator defers `copyStoredOutputs` (`apps/backend/src/mutations/server/ai`) until after
+the commit: it matches each copied item whose detail carries the marker to its source item by
+`toolCallId` and copies the stored output rows in chunks of 10, so a copied conversation replays
+the full outputs too. The dashboard fetches a stored output on demand through
+`GET /chat/:id/items/:itemId/output` ([backend](/apps/backend#stored-tool-outputs)).
 
 ### Harness parts in the transcript
 
@@ -481,10 +554,10 @@ A Claude Code or Codex reply is persisted raw: its tool parts keep the CLI's own
 `fileChange`) instead of the Reintersect coding tool names
 ([AI: A harness turn, start to release](/architecture/ai#a-harness-turn-start-to-release)). The
 fold, the preview projection and the summaries therefore know those names
-(`src/agentTranscript/harnessTools.ts`, `codexPatch.ts`, `previewHarness.ts` and
-`previewHarnessFiles.ts`). The rules read the part alone, not the conversation's type, and the
-dashboard's live fold runs the same `foldStep` and `projectItemPreview`, so a live step and its
-persisted row agree.
+(`src/agentTranscript/harnessTools.ts`, `codexPatch.ts`, `previewHarness.ts`,
+`previewHarnessFiles.ts` and `previewHarnessAgents.ts`). The rules read the part alone, not the
+conversation's type, and the dashboard's live fold runs the same `foldStep` and
+`projectItemPreview`, so a live step and its persisted row agree.
 
 `harnessToolName(part)` is the name every rule keys on: the part type without its `tool-` prefix,
 or a `dynamic-tool` part's `toolName`, as an `Option`. Text, reasoning, `data-agentError`, host
@@ -504,7 +577,7 @@ are checked in this order:
 | A `read` of Claude's own output (`readsOwnOutput`): a `file_path` under `/tmp/claude-…/` that is a task output file (`…/tasks/….output`) or a tool result file (`…/tool-results/…`) | Never. `isQuietHarnessPart` covers this row and the one above. |
 | `read` or `fileChange` in `input-streaming` | Not yet. The own-output rule and the coverage rule below need the complete input. |
 | Any other `dynamic-tool` part | Yes, unless it is a covered `fileChange` (below). |
-| A name in `HARNESS_CHAIN_TOOL_NAMES`: `read`, `write`, `edit`, `bash`, `glob`, `grep`, `webSearch`, `Agent`, `Task`, `WebFetch`, `Skill`, `NotebookEdit`, `ExitPlanMode`, `Monitor`, `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate`, `LSP`, `apply_patch`, `update_plan`, `view_image` | Yes. |
+| A name in `HARNESS_CHAIN_TOOL_NAMES`: `read`, `write`, `edit`, `bash`, `glob`, `grep`, `webSearch`, `Agent`, `Task`, `SendMessage`, `send_input`, `wait_agent`, `close_agent`, `resume_agent`, `WebFetch`, `Skill`, `NotebookEdit`, `ExitPlanMode`, `Monitor`, `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate`, `LSP`, `apply_patch`, `update_plan`, `view_image` | Yes. |
 | Any other `tool-` part with `providerExecuted: true` | Yes, so a CLI tool we have not named still shows. Host tools are not provider-executed, so they stay under our own rules. |
 | Anything else | No. |
 
@@ -550,6 +623,10 @@ characters, and `hasDetail` is `false` only when the preview holds everything th
 | `webSearch` | `query` | `type`, `query`, and `sources`, a list of `{ url, title }` found up to four levels deep in the output, deduplicated by URL, without URLs over 2048 characters: the first 10, with `sourcesTruncated: true` beyond that |
 | `WebFetch` | `url`, `prompt` | `{}` |
 | `Agent`, `Task` | `description`, `subagent_type`, `run_in_background` | `status`, `isAsync`, `agentId`. No prompt or result. |
+| `SendMessage` (Claude Code) | `to`, `summary`, `message` | `success`, `message`, `resumedAgentId`, and `pin.id` |
+| `send_input` (Codex) | `target`, `message` | `agents` (below) |
+| `wait_agent` (Codex) | `targets`: the first 10, with `targetsTruncated: true` beyond that | `timedOut` and `agents` (below) |
+| `close_agent`, `resume_agent` (Codex) | `target` | `agents` (below) |
 | `update_plan` | `explanation` and `plan` (`step`, `status`) | `{}` |
 | `TaskList`, `TaskCreate`, `TaskGet`, `TaskUpdate` | `{}` | `tasks` (`subject`, `status`, `activeForm`): the first 20, with `tasksTruncated: true` beyond that |
 | `ExitPlanMode` | `plan` | `plan` |
@@ -562,7 +639,7 @@ The last row's preview is `{ type, toolName, toolCallId, state, errorText, hasDe
 `{ type, hidden: true, hasDetail: true }`. An input or output is only present when the part has
 one, so `{}` above means the key exists and is empty.
 
-Three rows derive fields rather than copy them:
+Four rows derive fields rather than copy them:
 
 - **`bash`.** `commandActions` are kept only when the unwrapped command is shorter than
   `PREVIEW_COMMAND_MAX_LENGTH` (512, the length a preview truncates at). The dashboard turns a
@@ -577,6 +654,11 @@ Three rows derive fields rather than copy them:
   for `edit_mode: "insert"`.
 - **`apply_patch`.** `additions` and `deletions` count the `+` and `-` lines of each file's
   section. A non-zero `exitCode` is how a reader tells a failed patch from an applied one.
+- **Codex agent calls.** `agents` is each subagent's `{ agentId, status, message }`, the first 10
+  with `agentsTruncated: true` beyond that, and each `message` (the subagent's reply) cut to 200
+  characters. `HARNESS_AGENT_PAYLOADS` in `previewHarnessAgents.ts` holds these decoders and the
+  `Agent`, `Task` and `SendMessage` ones, so the dashboard can name the subagent a call targets and
+  show the start of its reply without loading the detail.
 
 One change outside the harness payloads serves the same turns: a pending `multiChoice` preview keeps
 each question's `multiSelect` flag, so a multi-select question from Claude Code or Codex renders as
@@ -587,7 +669,8 @@ multi-select before its detail loads.
 `summarizeFacts(items)`, exported and shared by `summarizeChain` and `summarizeTranscript`, counts
 two more facts over the visible items:
 
-- `subagentCount`: the `tool-Agent` and `tool-Task` calls.
+- `subagentCount`: the `tool-Agent` and `tool-Task` calls, Codex's spawns included. The calls that
+  message, wait on, close, or resume a subagent are visible items but do not count.
 - `webSearchCount`: the `tool-webSearch` calls, the CLI's own web search.
 
 Both are optional on `TranscriptFacts` and left out when zero, so the summary of a chain without
@@ -595,6 +678,20 @@ them is unchanged. They appear on each chain's `summary` and on the message's
 `transcriptSummary.facts`. `latestActivity` accepts a settled `dynamic-tool` part as well as a
 `tool-` part, so an MCP call or an uncovered `fileChange` can be the latest activity; its preview
 is the same slim preview as the item's.
+
+#### Main agent messages
+
+A subagent's child conversation also holds what the main agent told it: the brief it started with
+and every later message, written by the worker's activity recorder
+([Background jobs](/apps/background-jobs#messages-from-the-main-agent)). Each one is an ordinary
+text part marked with its author, so it folds, persists and syncs like any other text segment
+(`mainAgentMessage.ts`):
+
+- `mainAgentMessagePart(text)` builds the part:
+  `{ type: "text", text, state: "done", providerMetadata: { reintersect: { author: "mainAgent" } } }`.
+- `isMainAgentMessagePart(part)` is the matching `Schema.is` guard, which the dashboard's text row
+  uses to label the message and `summarizeTranscript` uses to keep it out of `lastText`.
+- `MAIN_AGENT_MESSAGE_AUTHOR` is the `"mainAgent"` literal.
 
 #### Harness helpers
 

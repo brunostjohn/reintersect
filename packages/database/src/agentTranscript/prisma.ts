@@ -1,12 +1,14 @@
 import type { UIMessage } from "ai";
 import type {
   TranscriptItemDetailRow,
+  TranscriptItemOutputRow,
   TranscriptItemRow,
   TranscriptSegmentRow,
 } from "#agentTranscript/types";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { isTextUIPart } from "ai";
 import { Array, Either, Option, Order, pipe, Schema } from "effect";
+import { restoredDetailPart } from "#agentTranscript/storedOutputs";
 
 export {
   type InsertTranscriptRowsOptions,
@@ -58,9 +60,20 @@ export const toPrismaItemUpdate = ({
 export const toPrismaDetailUpdate = ({ part }: TranscriptItemDetailRow) =>
   ({ part }) satisfies Prisma.MemberAgentConversationAssistantItemDetailUncheckedUpdateInput;
 
+export const toPrismaOutputUpsert = (row: TranscriptItemOutputRow) =>
+  ({
+    select: { itemId: true },
+    where: { itemId: row.itemId },
+    create: row,
+    update: { output: row.output },
+  }) satisfies Prisma.MemberAgentConversationAssistantItemOutputUpsertArgs;
+
 export const assistantTranscriptInclude = {
   segments: { orderBy: { anchor: "asc" } },
-  items: { orderBy: { partIndex: "asc" }, include: { detail: true } },
+  items: {
+    orderBy: { partIndex: "asc" },
+    include: { detail: true, output: { select: { output: true } } },
+  },
 } satisfies Prisma.MemberAgentConversationAssistantMessageInclude;
 
 export const assistantTextInclude = {
@@ -74,16 +87,26 @@ export interface AssistantTranscriptMessageRow {
   items: ReadonlyArray<
     Pick<TranscriptItemRow, "id" | "partIndex"> & {
       detail: Pick<TranscriptItemDetailRow, "part"> | null;
+      output?: Pick<TranscriptItemOutputRow, "output"> | null;
     }
   >;
 }
 
 export const assembleAssistantMessageRow = (row: AssistantTranscriptMessageRow) => {
-  const [missingItemIds, itemParts] = Array.partitionMap(row.items, ({ id, partIndex, detail }) =>
-    Option.match(Option.fromNullable(detail), {
-      onNone: () => Either.left(id),
-      onSome: ({ part }) => Either.right({ partIndex, part }),
-    }),
+  const [missingItemIds, itemParts] = Array.partitionMap(
+    row.items,
+    ({ id, partIndex, detail, output }) =>
+      Option.match(Option.fromNullable(detail), {
+        onNone: () => Either.left(id),
+        onSome: ({ part }) =>
+          Either.right({
+            partIndex,
+            part: restoredDetailPart(
+              part,
+              Option.map(Option.fromNullable(output), (stored) => stored.output),
+            ),
+          }),
+      }),
   );
   const segmentParts = Array.filterMap(row.segments, ({ anchor, part }) =>
     Option.map(Option.fromNullable(part), (closer) => ({ partIndex: anchor, part: closer })),

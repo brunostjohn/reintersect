@@ -705,6 +705,130 @@ describe("plan and task previews", () => {
   });
 });
 
+describe("subagent messaging previews", () => {
+  it("keeps who Claude messaged, what it said and whether it was delivered", () => {
+    expect(
+      previewTool(
+        harness("SendMessage", {
+          input: { to: "abaab2e3eec37b986", summary: "Check the tests", message: "m".repeat(900) },
+          output: {
+            success: true,
+            message: "Message queued for delivery to abaab2e3eec37b986 at its next tool round.",
+            pin: { id: "abaab2e3eec37b986" },
+          },
+        }),
+      ),
+    ).toStrictEqual({
+      type: "tool-SendMessage",
+      toolCallId: "SendMessage-1",
+      state: "output-available",
+      providerExecuted: true,
+      input: {
+        to: "abaab2e3eec37b986",
+        summary: "Check the tests",
+        message: `${"m".repeat(511)}…`,
+      },
+      output: {
+        success: true,
+        message: "Message queued for delivery to abaab2e3eec37b986 at its next tool round.",
+        pin: { id: "abaab2e3eec37b986" },
+      },
+      hasDetail: true,
+    });
+  });
+
+  it("keeps a send that never reached the subagent", () => {
+    expect(
+      previewTool(
+        harness("SendMessage", {
+          input: { to: "abaab2e3eec37b986", message: "Stop." },
+          output: { success: false, message: "Agent was stopped by the user." },
+        }),
+      ),
+    ).toMatchObject({
+      input: { to: "abaab2e3eec37b986", message: "Stop." },
+      output: { success: false, message: "Agent was stopped by the user." },
+      hasDetail: false,
+    });
+  });
+
+  it("keeps Codex's target, message and each agent's state", () => {
+    const agents = [{ agentId: "thread-1", status: "completed", message: "pong" }];
+
+    expect(
+      [
+        harness("send_input", {
+          input: { target: "thread-1", message: "ping" },
+          output: { agents },
+        }),
+        harness("wait_agent", {
+          input: { targets: ["thread-1"] },
+          output: { timedOut: false, agents },
+        }),
+        harness("close_agent", { input: { target: "thread-1" }, output: { agents } }),
+        harness("resume_agent", {
+          input: { target: "thread-1" },
+          output: { agents: [{ agentId: "thread-1", status: "pendingInit" }] },
+        }),
+      ].map((part) => {
+        const { input, output, hasDetail } = previewTool(part);
+
+        return { input, output, hasDetail };
+      }),
+    ).toStrictEqual([
+      { input: { target: "thread-1", message: "ping" }, output: { agents }, hasDetail: false },
+      { input: { targets: ["thread-1"] }, output: { timedOut: false, agents }, hasDetail: false },
+      { input: { target: "thread-1" }, output: { agents }, hasDetail: false },
+      {
+        input: { target: "thread-1" },
+        output: { agents: [{ agentId: "thread-1", status: "pendingInit" }] },
+        hasDetail: false,
+      },
+    ]);
+  });
+
+  it("caps a long wait's agents and their replies", () => {
+    const agents = Array.from({ length: 12 }, (_unused, index) => ({
+      agentId: `thread-${index}`,
+      status: "completed",
+      message: "r".repeat(1000),
+    }));
+    const kept = agents.slice(0, 10);
+    const { input, output } = previewTool(
+      harness("wait_agent", {
+        input: { targets: agents.map(({ agentId }) => agentId) },
+        output: { timedOut: false, agents },
+      }),
+    );
+
+    expect(input).toStrictEqual({
+      targets: kept.map(({ agentId }) => agentId),
+      targetsTruncated: true,
+    });
+    expect(output).toStrictEqual({
+      timedOut: false,
+      agents: kept.map((agent) => ({ ...agent, message: `${"r".repeat(199)}…` })),
+      agentsTruncated: true,
+    });
+  });
+
+  it("keeps a Codex spawn's description and agent id like Claude's", () => {
+    expect(
+      previewTool(
+        harness("Agent", {
+          input: { description: "Reply pong", prompt: "Reply pong", reasoningEffort: "medium" },
+          output: { status: "async_launched", isAsync: true, agentId: "thread-1" },
+        }),
+      ),
+    ).toMatchObject({
+      type: "tool-Agent",
+      input: { description: "Reply pong" },
+      output: { status: "async_launched", isAsync: true, agentId: "thread-1" },
+      hasDetail: true,
+    });
+  });
+});
+
 describe("dynamic and unknown harness tools", () => {
   it("keeps an MCP tool's name and nothing else", () => {
     expect(

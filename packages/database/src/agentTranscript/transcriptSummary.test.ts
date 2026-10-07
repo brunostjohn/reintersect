@@ -11,6 +11,7 @@ import {
   pendingConnectMessage,
 } from "#agentFixtures/index";
 import { foldAssistantTranscript } from "./fold.ts";
+import { mainAgentMessagePart } from "./mainAgentMessage.ts";
 import { projectItemPreview } from "./preview.ts";
 import { summarizeTranscript } from "./transcriptSummary.ts";
 
@@ -448,6 +449,21 @@ describe("summarizeTranscript", () => {
 
   it("keeps the last text reply trimmed, even when a chain follows it", () => {
     expect(summarize(FACTS_TURN).lastText).toBe("Sent the summary.");
+  });
+
+  it("never takes the main agent's message to a subagent as the subagent's last reply", () => {
+    const replied = summarize(
+      parts(
+        mainAgentMessagePart("Count the files."),
+        { type: "step-start" },
+        { type: "text", state: "done", text: "There are 3." },
+        mainAgentMessagePart("Now count the folders."),
+      ),
+    );
+    const unanswered = summarize(parts(mainAgentMessagePart("Count the files.")));
+
+    expect(replied.lastText).toBe("There are 3.");
+    expect(unanswered.lastText).toBeNull();
   });
 
   it("caps the last text reply at 280 characters", () => {

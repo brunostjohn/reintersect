@@ -360,12 +360,26 @@ turn, and `rows/AgentRow.svelte` dispatches on `classifyAgentRow` (`model/agentR
   `useChainItemDetail` reads `getAgentChainItemDetailQuery` for one item only while that item's own
   disclosure is open (or auto-opens), and `useChainItemDetailPrefetch` arms on its trigger. A live
   item renders its streamed part and fetches nothing. Never widen either query to warm a whole turn.
+- **Stored outputs.** A detail whose output is marked stored (`isStoredToolOutput`: every
+  `ExecuteConnectorTools` call and any tool output over 256 KB) gets exactly one more fetch, the
+  full output from `GET /chat/:id/items/:itemId/output`, made by `useItemDetail` only while the
+  item is open, cached per item for the session in an unpersisted TanStack query, and restored into
+  the part. Until it lands, the detail is `loading` and `detail.stored` holds the reduced part for
+  the summary. `Conversation.svelte` provides the loader with `provideStoredItemOutputs()`; any
+  surface that renders chain rows outside its tree must call it too. Without it the detail reports
+  `ready` with only the reduced summary (`stored.status` undefined) and the full output never
+  loads. Do not sync full outputs through Zero to avoid the fetch.
 - **Row heights.**
   - No row renders 0px. `TurnHeadRow` is an 8px (`h-2`) spacer that also hosts the permalink ring,
     a held error segment keeps `h-2`, and a chain without items still renders its label line.
-  - `estimateRowSize={estimateAgentRowSize}` prices unmeasured rows per kind: turn head 8, user 96,
-    chain 52 plus 28 per item while incomplete, text 24 per 85 characters plus 16, error, update and
-    outcome 96, footer 60, compaction 36. Update it when a row's layout changes.
+  - `estimateRowSize={estimateAgentRowSize}` (`model/agentRowLayout.ts`) prices unmeasured rows per
+    kind: turn head 8, user 96; a chain's header 28 at anchor 0 and 44 otherwise, plus 12 and 28 per
+    item while it is the live turn's open chain, and 8 for an incomplete chain with no items; text
+    24 per 85 characters plus 16, plus 58 for a main agent message's chrome; a quiet note (a
+    `recovered` `data-agentError`) 32 and any other error, update or outcome row 96; footer 96, 56
+    when compact, 8 when another reply continues below, plus 36 for reactions on a settled turn;
+    compaction 36; execute kickoff card 116, plus 56 with its note. Update it when a row's layout
+    changes.
   - `itemSize` stays 96 (`AGENT_MESSAGE_ITEM_SIZE`), at or below the mean pitch, because the paging
     cap still reads `pageSize × itemSize`; raising it toward a whole turn's height makes paging
     chain.

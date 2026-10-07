@@ -1,4 +1,4 @@
-import type { ItemDetailScope } from "./types";
+import type { ItemDetailScope, StoredItemOutputSummary } from "./types";
 import { transcriptItemId } from "@reintersect/database/agentTranscript";
 import { getContext, setContext } from "svelte";
 import { useItemDetail } from "./useItemDetail.svelte";
@@ -9,6 +9,7 @@ const ITEM_DETAIL_SCOPE_KEY = Symbol("agent-item-detail-scope");
 const DETACHED_ITEM_DETAIL = {
   part: undefined,
   status: "idle",
+  stored: undefined,
   retry: () => undefined,
 } as const;
 
@@ -42,6 +43,11 @@ export const useChainItemDetail = (getOptions: () => ChainItemDetailOptions) => 
   const part = $derived(
     project === undefined || detail.part === undefined ? detail.part : project(detail.part),
   );
+  const stored = $derived<StoredItemOutputSummary | undefined>(
+    project === undefined || detail.stored === undefined
+      ? detail.stored
+      : { ...detail.stored, part: project(detail.stored.part) },
+  );
 
   return {
     get part() {
@@ -49,6 +55,9 @@ export const useChainItemDetail = (getOptions: () => ChainItemDetailOptions) => 
     },
     get status() {
       return detail.status;
+    },
+    get stored() {
+      return stored;
     },
     retry: detail.retry,
   };

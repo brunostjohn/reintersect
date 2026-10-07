@@ -28,6 +28,7 @@ import { useZeroQuery } from "$lib/components/zero";
 import { eq, IntegrationsRPCClient, ReintersectClientRuntime } from "$lib/effect";
 import { useOrgPermissions } from "$lib/hooks";
 import { APP_ORIGINS, SHARE_ORIGINS } from "./origins";
+import { makeResolveCache, ResolveRequest } from "./resolveCache";
 
 const ExternalReferenceQueryFailure = Schema.Struct({
   _tag: Schema.Literal("EffectQueryFailure"),
@@ -182,13 +183,14 @@ export const useExternalReferences = () => {
     (client, args: ReferenceSearchArgs<GithubSearchFilter>) => client.SearchGithub(args),
   );
 
-  const resolveReference: ExternalReferenceAdapter["resolve"] = (target) => {
-    const { orgId } = auth;
-    const scope = scopeKey(target.provider);
-    const options = eq.queryOptions({
-      queryKey: ["externalReferenceResolve", orgId, target.provider, externalRefOfTarget(target)],
-      queryFn: () =>
-        Effect.gen(function* () {
+  const resolutions = Effect.runSync(
+    Effect.cached(
+      makeResolveCache(
+        Effect.fn("externalReferences.resolve", { root: true })(function* ({
+          orgId,
+          scope,
+          target,
+        }: ResolveRequest) {
           const client = yield* IntegrationsRPCClient;
 
           if (orgId !== auth.orgId) {
@@ -196,7 +198,6 @@ export const useExternalReferences = () => {
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
           }
 
-          yield* checkCooldown(scope);
           const details = yield* client
             .ResolveExternalReference({ target })
             .pipe(
@@ -216,6 +217,24 @@ export const useExternalReferences = () => {
               message: "Unexpected reference provider.",
             });
           }
+
+          return details;
+        }),
+      ),
+    ),
+  );
+
+  const resolveReference: ExternalReferenceAdapter["resolve"] = (target) => {
+    const scope = scopeKey(target.provider);
+    const request = new ResolveRequest({ orgId: auth.orgId, scope, target });
+    const options = eq.queryOptions({
+      queryKey: ["externalReferenceResolve", request.cacheKey, target.url ?? null],
+      queryFn: () =>
+        Effect.gen(function* () {
+          const cache = yield* resolutions;
+
+          yield* checkCooldown(scope);
+          const details = yield* cache.get(request);
 
           return referenceNavigationDetails(details, target.url);
         }),

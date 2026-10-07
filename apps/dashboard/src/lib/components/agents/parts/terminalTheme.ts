@@ -47,8 +47,15 @@ interface ColorChannels {
   alpha: number;
 }
 
-export const TERMINAL_FONT_FAMILY =
-  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
+interface TerminalFontReflowOptions {
+  readonly terminal: Pick<Terminal, "options">;
+  readonly reflow: () => void;
+}
+
+// i18n-ignore: CSS font family name, not copy
+const TERMINAL_FONT_FACE = "'Geist Mono Variable'";
+
+export const TERMINAL_FONT_FAMILY = `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, ${TERMINAL_FONT_FACE}, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace`;
 export const TERMINAL_SURFACE_ALPHA_THRESHOLD = 0.5;
 export const TERMINAL_DARK_LUMINANCE_THRESHOLD = 0.35;
 
@@ -213,4 +220,25 @@ export const applyTerminalTheme = ({ terminal, node, applied }: ApplyTerminalThe
   if (signature !== applied) terminal.options.theme = theme;
 
   return signature;
+};
+
+export const reflowWhenTerminalFontLoads = ({ terminal, reflow }: TerminalFontReflowOptions) => {
+  // i18n-ignore: CSS font shorthand, not copy
+  const font = `${terminal.options.fontSize}px ${TERMINAL_FONT_FACE}`;
+
+  if (!("fonts" in document) || document.fonts.check(font)) return { dispose: () => undefined };
+
+  const { fonts } = document;
+  const remeasure = () => {
+    if (!fonts.check(font)) return;
+
+    fonts.removeEventListener("loadingdone", remeasure);
+    terminal.options.fontFamily = "monospace";
+    terminal.options.fontFamily = TERMINAL_FONT_FAMILY;
+    reflow();
+  };
+
+  fonts.addEventListener("loadingdone", remeasure);
+
+  return { dispose: () => fonts.removeEventListener("loadingdone", remeasure) };
 };

@@ -2,6 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
+import {
+  BRUNO_MEMBER_ID,
+  brunoContext,
+  createAllDbsLayer,
+  seedConversation,
+} from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import {
@@ -38,7 +44,10 @@ const USER_MESSAGES = [
   { id: "message-1", createdAt: at(1), content: textDocument("What did we settle on?") },
   { id: "message-3", createdAt: at(3), content: textDocument("And the rollback?") },
   { id: "message-5", createdAt: at(5), content: textDocument("Thanks.") },
-].map((row) => ({ ...row, author: author("Ada", "Lovelace") }));
+].map((row) => ({
+  ...row,
+  author: { user: { firstName: "Ada", lastName: "Lovelace", name: null } },
+}));
 
 const ASSISTANT_MESSAGES = [
   {
@@ -429,6 +438,41 @@ describe("ReadConversation", () => {
     );
   });
 
+  it.effect("says an id that matches nothing looks cut short when it is too short", () => {
+    const { layer } = agentLayer(null);
+
+    return ReadConversationLive({ conversationId: "k47vkayl" }).pipe(
+      Effect.flip,
+      Effect.tap((error) =>
+        Effect.sync(() => {
+          expect(error).toMatchObject({
+            _tag: "ConversationNotFoundError",
+            conversationId: "k47vkayl",
+            guidance: expect.stringContaining("looks cut short"),
+          });
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("says it reads every kind of conversation when a full id matches nothing", () => {
+    const { layer } = agentLayer(null);
+
+    return ReadConversationLive({ conversationId: "k47vkayl295kfid9kx1ha3up" }).pipe(
+      Effect.flip,
+      Effect.tap((error) =>
+        Effect.sync(() => {
+          expect(error).toMatchObject({
+            _tag: "ConversationNotFoundError",
+            guidance: expect.stringContaining("ReadConversation opens all three"),
+          });
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
   it.effect("centres the window on the message a hit points at", () => {
     const { layer } = agentLayer(AGENT_CONVERSATION);
 
@@ -610,4 +654,40 @@ describe("ReadConversation", () => {
       Effect.provide(layer),
     );
   });
+});
+
+describe("ReadConversation against the database", () => {
+  it.effect("names the member who wrote each message in an agent chat", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const conversationId = yield* seedConversation({
+        memberId: BRUNO_MEMBER_ID,
+        lastMessageAt: at(1),
+      });
+      yield* db.memberAgentConversationUserMessage.create({
+        data: {
+          id: "read-conversation-message",
+          conversationId,
+          authorId: BRUNO_MEMBER_ID,
+          content: textDocument("What did we settle on?"),
+          createdAt: at(1),
+        },
+      });
+
+      const conversation = yield* ReadConversationLive({ conversationId }).pipe(
+        Effect.provideService(CurrentUser, brunoContext),
+      );
+
+      expect(conversation.messages).toStrictEqual([
+        {
+          messageId: "agent_read-conversation-message",
+          role: "person",
+          authorName: "Bruno St John",
+          createdAt: at(1),
+          text: "What did we settle on?",
+        },
+      ]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
 });

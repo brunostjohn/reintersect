@@ -84,6 +84,8 @@ The server loggers sanitize structured values before they reach Axiom or local c
 
 AI telemetry must keep `recordInputs` and `recordOutputs` set to `false`. Do not put AI prompts, generated text, HTTP request bodies, signed URLs, or complete MCP results in spans or logs. Prompt and completion bodies reach exactly one destination: the PostHog LLM analytics events described below, which are captured through `PosthogService` rather than through the span exporters, so Axiom and Sentry never see them.
 
+`patches/@effect__ai@0.37.0.patch` stops `Toolkit.handle` from annotating each tool span with the call's parameters, which carried file bodies and reply text into Axiom; the span carries only the tool name. The harness bridge's stderr reaches the worker logs line by line, redacted with `redactSecrets`, cut at 500 characters, and throttled to 60 lines a minute ([AI: Bridge logs and tool spans](/architecture/ai#bridge-logs-and-tool-spans)).
+
 ## LLM analytics
 
 Every model call emits PostHog AI observability events through `AiObservability`
@@ -116,7 +118,14 @@ output, emitted by the AI SDK telemetry hook. Each tool span also carries `tool_
 own dynamic-tool flag), `tool_connector` (true for the Composio tool names), the bounded
 `tool_input`, and either `tool_output` or `tool_error_code`. Those four are scalars produced by
 `boundedToolState` (redaction, key blanking, 300-character strings, a 2 KB budget), so privacy mode
-keeps them even though it drops `$ai_input_state` and `$ai_output_state`. Work that happens between
+keeps them even though it drops `$ai_input_state` and `$ai_output_state`. A Claude Code or Codex
+turn has no AI SDK telemetry hook around its tools, so the worker spans them itself
+([AI: Bridge logs and tool spans](/architecture/ai#bridge-logs-and-tool-spans)). Each is a
+`$ai_span` named after the tool, with the tool call id as its span id, its latency, and
+`tool_source`: `host` for our tools the CLI calls through the bridge, `builtin` for the CLI's own
+provider-executed tools. Both carry `tool_connector` and either a redacted error (tag and message
+through `redactedCaptureError`) or `cancelled`. They carry no input or output at all: no
+`$ai_input_state`, `$ai_output_state`, `tool_input` or `tool_output`. Work that happens between
 model steps is spanned explicitly: `compact_context` wraps the summarizer (its model call is the
 `context_compaction` generation nested under it), `execute_declaration` wraps the one-step outcome
 nudge that closes an execute run (its model call is the `agent_declaration` generation),
@@ -283,9 +292,14 @@ could not use it. `model_id` on a subscription write is `<provider>:<modelId>`, 
 `summaryModel` stores on the profile row.
 
 `agent_turn_failed` carries a closed `outcome`: `cancelled` for an interrupted turn, `failed` for
-any other job failure, `history_invalid` when the stored history could not be validated at all, and
+any other job failure, `history_invalid` when the stored history could not be validated at all,
 `provider_error` when the stream ended on a classified provider failure (the cause tag travels as
-`provider_cause`, `unclassified` when nothing classified it). A `provider_error` turn records no
+`provider_cause`, `unclassified` when nothing classified it), and `worker_restart` when the turn's
+worker died mid-turn. The job never sees that last one, so `force-release-stuck-generations`
+captures it when it reaps the dead stream, with `$insert_id` `agent-turn-failed-<streamId>`
+([Generation heartbeat and recovery](/apps/background-jobs#generation-heartbeat-and-recovery)).
+A worker that dies while a harness turn waits on a monitor or a background agent also leaves no
+`agent_turn_wait_ended`. A `provider_error` turn records no
 `agent_turn_completed`, so turn success rate now excludes the turns that only produced an error
 card. `agent_history_event_skipped` names each conversation event dropped from a model load
 (`event_kind`, `reason`, `load_purpose`); it carries no text and dedupes per event id.

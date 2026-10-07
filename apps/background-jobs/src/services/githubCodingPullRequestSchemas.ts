@@ -8,6 +8,7 @@ export const GithubUserSchema = Schema.Struct({
 
 export const PullRequestSchema = Schema.Struct({
   number: Schema.Number,
+  node_id: Schema.optional(Schema.String),
   title: Schema.String,
   html_url: Schema.String,
   draft: Schema.Boolean,
@@ -18,6 +19,7 @@ export const PullRequestSchema = Schema.Struct({
     ref: Schema.String,
     sha: Schema.String,
     label: Schema.optional(Schema.String),
+    repo: Schema.optional(Schema.NullOr(Schema.Struct({ full_name: Schema.String }))),
   }),
   base: Schema.Struct({ ref: Schema.String }),
 });

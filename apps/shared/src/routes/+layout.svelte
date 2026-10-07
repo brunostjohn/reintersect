@@ -1,4 +1,8 @@
 <script lang="ts">
+  import "@fontsource-variable/geist/wght.css";
+  import "@fontsource-variable/geist/wght-italic.css";
+  import "@fontsource-variable/geist-mono/wght.css";
+  import "@fontsource-variable/geist-mono/wght-italic.css";
   import "@reintersect/tailwind-config/styles.css";
   import "$lib/app.css";
   import type { Snippet } from "svelte";

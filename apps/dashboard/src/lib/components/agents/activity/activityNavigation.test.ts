@@ -60,4 +60,20 @@ describe("taskActions", () => {
       taskActions({ navigation, task: { id: "setup", kind: "RepositorySetup" }, attachable: true }),
     ).toStrictEqual([]);
   });
+
+  it("shows a monitor's events and never offers a terminal or a subagent", () => {
+    const showOutput = vi.fn();
+    const navigation = { openSubagent: vi.fn(), showOutput, attachTerminal: vi.fn() };
+    const actions = taskActions({
+      navigation,
+      task: { id: "watch", kind: "Monitor" },
+      attachable: true,
+    });
+
+    expect(keysOf(actions)).toStrictEqual(["showOutput"]);
+
+    actions[0]?.run();
+
+    expect(showOutput).toHaveBeenCalledWith("watch");
+  });
 });

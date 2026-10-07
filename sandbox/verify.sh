@@ -51,7 +51,12 @@ record() {
 check() {
   name="$1"
   shift
-  if "$@" >/dev/null 2>&1; then record "$name" 0; else record "$name" 1; fi
+  if output="$("$@" 2>&1 >/dev/null)"; then
+    record "$name" 0
+  else
+    record "$name" 1
+    printf '%s\n' "$output" | tail -n 5 | while IFS= read -r line; do log "  $name: $line"; done
+  fi
 }
 
 detect_version() {
@@ -439,6 +444,8 @@ const daemon = spawn("node", [`${runtimeDir}/browser-daemon.mjs`, stateDir], {
     REINTERSECT_CDP_PACKAGE_PATH: manifest.cdp.packagePath,
     REINTERSECT_BROWSER_LAUNCH_ARGS: JSON.stringify(manifest.playwright.launchArgs),
     REINTERSECT_BROWSER_IDLE_MS: "5000",
+    REINTERSECT_BROWSER_LOCALE: "en-GB",
+    REINTERSECT_BROWSER_TIMEZONE: "Europe/Dublin",
     REINTERSECT_PREVIEW_PROXY_ROOT: mode === "proxy" ? root : "",
   },
 });
@@ -494,6 +501,7 @@ if (mode === "basic") {
   const shot = await op("screenshot", "screenshot", { fileName: "verify.png" });
 
   if (readFileSync(shot.path).subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail("not a png");
+  if (shot.width !== 2560 || shot.height !== 1600) fail(`screenshot is ${shot.width}x${shot.height}`);
 
   const script = await op("script", "evalScript", {
     script: `async ({ page, cdp, CDP }) => {
@@ -507,6 +515,64 @@ if (mode === "basic") {
   if (script.value !== JSON.stringify({ title: "clicked", value: 42, cdp: "function" })) {
     fail(`script returned ${script.value}`);
   }
+
+  const samples = {
+    dashboard: [
+      `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", "Geist Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"`,
+      "Reintersect",
+    ],
+    system: ["system-ui", "Reintersect"],
+    web: [
+      `-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"`,
+      "Reintersect",
+    ],
+    mono: [
+      `ui-monospace, SFMono-Regular, "SF Mono", Menlo, "Geist Mono Variable", Monaco, Consolas, "Liberation Mono", "Courier New", monospace`,
+      "Reintersect",
+    ],
+    emoji: ["system-ui", "\u{1F642}\u{1F44D}"],
+  };
+  const fontsPage = Object.entries(samples)
+    .map(([id, [stack, text]]) => `<p id="${id}" style='font-family: ${stack}'>${text}</p>`)
+    .join("");
+
+  await op("fonts-page", "navigate", { url: `data:text/html;charset=utf-8,${encodeURIComponent(fontsPage)}` });
+
+  const rendering = await op("rendering", "evalScript", {
+    script: `async ({ page, cdp }) => {
+      const session = await cdp();
+      await session.send("DOM.enable");
+      await session.send("CSS.enable");
+      const { root } = await session.send("DOM.getDocument");
+      const fonts = {};
+      for (const id of ${JSON.stringify(Object.keys(samples))}) {
+        const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#" + id });
+        const { fonts: used } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
+        fonts[id] = used.map((font) => font.familyName).join(",");
+      }
+      const environment = await page.evaluate(() => ({
+        devicePixelRatio,
+        language: navigator.language,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }));
+      return { fonts, ...environment };
+    }`,
+    timeoutMs: 15_000,
+  });
+  const expected = {
+    fonts: {
+      dashboard: "SF Pro Text",
+      system: "SF Pro Text",
+      web: "SF Pro Text",
+      mono: "SF Mono",
+      emoji: "Apple Color Emoji",
+    },
+    devicePixelRatio: 2,
+    language: "en-GB",
+    timeZone: "Europe/Dublin",
+  };
+
+  if (rendering.value !== JSON.stringify(expected)) fail(`rendering returned ${rendering.value}`);
   await op("close", "close");
   await awaitExit();
   process.exit(0);
@@ -621,6 +687,26 @@ PYTHON
   is_png "$PILLOW_SCREENSHOT"
 }
 
+resolves_to() {
+  expected="$1"
+  shift
+  for family in "$@"; do
+    [ "$(fc-match -f '%{family[0]}' "$family")" = "$expected" ] || return 1
+  done
+}
+
+fonts_resolve_like_a_mac() {
+  resolves_to 'SF Pro Text' 'sans\-serif' sans 'system\-ui' 'ui\-sans\-serif' '\-apple\-system' \
+    BlinkMacSystemFont 'SF Pro' 'SF Pro Text' 'SF UI Text' '.SF NS' '.SF NS Text' 'Segoe UI' &&
+    resolves_to 'SF Pro Display' 'SF Pro Display' 'SF UI Display' '.SF NS Display' &&
+    resolves_to 'SF Mono' 'ui\-monospace' 'SFMono\-Regular' 'SF Mono' Menlo Monaco Consolas &&
+    resolves_to 'Apple Color Emoji' emoji 'Noto Color Emoji' 'Segoe UI Emoji' &&
+    resolves_to 'Liberation Sans' Arial &&
+    resolves_to Carlito Calibri &&
+    resolves_to Caladea Cambria &&
+    [ "$(fc-match -f '%{hintstyle} %{rgba}' sans)" = '0 5' ]
+}
+
 python_document_libraries_import() {
   python3 -c 'import docx, markdown, odf, openpyxl, pandas, pdfplumber, pptx, pypdf, pytesseract, reportlab, xlsxwriter'
 }
@@ -728,6 +814,7 @@ check tool-htop htop --version
 check tool-strace strace -V
 
 check fonts-pillow-truetype pillow_renders_truetype_text
+check fonts-aliases fonts_resolve_like_a_mac
 check python-document-libraries python_document_libraries_import
 check documents-docx-to-pdf docx_converts_to_pdf
 check banner banner_is_login_shell_only

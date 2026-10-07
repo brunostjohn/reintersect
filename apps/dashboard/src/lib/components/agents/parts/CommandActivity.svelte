@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CodingToolPart, CommandOutput, CommandOutputChunk } from "./codingActivity";
-  import { Array, Order } from "effect";
+  import { Array, Option, Order } from "effect";
   import { untrack } from "svelte";
   import { useDisclosure } from "$lib/components/agents/disclosure";
   import { API_URL } from "$lib/constants";
@@ -22,6 +22,8 @@
   import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import PartActivity from "./PartActivity.svelte";
   import StepDetailFailure from "./StepDetailFailure.svelte";
+  import StoredOutputState from "./StoredOutputState.svelte";
+  import { storedCommandText } from "./storedCommandPreview";
 
   interface Props {
     part: CodingToolPart;
@@ -93,7 +95,17 @@
   let seenCommandId = $state<string>();
   let liveOutput = $state<CommandOutput>();
   let loadedChunks = $state<CommandOutputChunk[]>([]);
-  const shownOutput = $derived(getCommandOutput(shownPart));
+  const previewText = $derived(
+    Option.getOrUndefined(
+      Option.flatMap(Option.fromNullable(detail.stored?.preview), storedCommandText),
+    ),
+  );
+  const commandOutput = $derived(getCommandOutput(shownPart));
+  const shownOutput = $derived(
+    commandOutput === undefined || previewText === undefined
+      ? commandOutput
+      : { ...commandOutput, output: previewText },
+  );
   const chunks = $derived(mergeChunks(shownOutput?.outputChunks ?? [], loadedChunks));
   const output = $derived(resolveCommandOutput(shownOutput, liveOutput));
   const running = $derived(output !== undefined && isCommandRunning(output.status));
@@ -120,8 +132,10 @@
   let nowMs = $state(Date.now());
   const detailLoading = $derived(detail.status === "loading");
   const detailFailed = $derived(detail.status === "error");
-  const open = $derived(wantOpen && !(detailLoading || detailFailed));
-  const failureShown = $derived(wantOpen && detailFailed);
+  const summarized = $derived(detail.stored !== undefined);
+  const storedStatus = $derived(wantOpen ? detail.stored?.status : undefined);
+  const open = $derived(wantOpen && (summarized || !(detailLoading || detailFailed)));
+  const failureShown = $derived(wantOpen && detailFailed && !summarized);
 
   $effect(() => {
     if (!initialOutput || initialOutput.commandId === untrack(() => seenCommandId)) return;
@@ -212,6 +226,9 @@
 {#snippet detailContent()}
   {#if output}
     <CommandTerminal {output} {chunks} {elapsedMs} {conversationId} {onStop} {onSendInput} />
+    {#if storedStatus}
+      <StoredOutputState status={storedStatus} onRetry={detail.retry} class="mt-2" />
+    {/if}
   {:else if launchErrorText}
     <div
       class="bg-muted/30 rounded-md border px-3 py-2 text-xs"
@@ -241,6 +258,6 @@
   busy={wantOpen && detailLoading}
   triggerAttachment={detailIntent.attach}
 >
-  <PartActivity {activity} {shimmer} />
+  <PartActivity {activity} shimmer={shimmer || storedStatus === "loading"} />
 </ChainStep>
 <StepDetailFailure failed={failureShown} {isLast} onRetry={detail.retry} />

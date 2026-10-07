@@ -78,6 +78,11 @@ const RECALL_ENVIRONMENT = recallEnvironment("harness-session-1");
 const GITHUB_TOKEN = "real-github-token";
 const GITHUB_PLACEHOLDER = githubPlaceholder("harness-session-1");
 const GITHUB_ENVIRONMENT = { GH_TOKEN: GITHUB_PLACEHOLDER, GITHUB_TOKEN: GITHUB_PLACEHOLDER };
+const SHELL_GIT_ENVIRONMENT = {
+  GIT_AUTHOR_NAME: "Ada Lovelace",
+  GIT_AUTHOR_EMAIL: "ada@example.com",
+  GIT_CONFIG_COUNT: "1",
+};
 const TOOL_SPECS: HarnessToolSpecsPayload = [
   { name: "SearchReintersect", description: "Search the workspace.", inputSchema: {} },
 ];
@@ -160,6 +165,7 @@ interface FixtureOptions {
   readonly sandboxUnavailable?: boolean;
   readonly row?: SessionRow | null;
   readonly bridgeAlive?: boolean;
+  readonly staleBridges?: number;
   readonly installed?: ReadonlyArray<HarnessV1RequestTransformation>;
   readonly detachFails?: boolean;
   readonly clearFails?: boolean;
@@ -174,6 +180,12 @@ interface MintRequest {
 }
 
 const rejects = (message: string) => () => Promise.reject(new Error(message));
+
+const sandboxCommandCall = (command: string) => {
+  if (command.includes("kill -KILL")) return "reapBridges";
+  if (command.includes("/dev/tcp/")) return "probePort";
+  return "probeBridge";
+};
 
 const fixture = (options: FixtureOptions = {}) => {
   const calls: Array<string> = [];
@@ -244,6 +256,7 @@ const fixture = (options: FixtureOptions = {}) => {
       return options.installed ?? [CREDENTIAL_RULE];
     }),
     reissueCredential: () => Effect.void,
+    withdrawRequestTransformations: () => Effect.void,
     session: networkSession,
   };
 
@@ -267,21 +280,27 @@ const fixture = (options: FixtureOptions = {}) => {
       }),
     executeCommand: ({ command }: { readonly command: string }) =>
       Effect.sync(() => {
-        calls.push("probeBridge");
+        const call = sandboxCommandCall(command);
+
+        calls.push(call);
         commands.push(command);
 
         return {
           commandId: "command-1",
-          exitCode: options.bridgeAlive === true ? 0 : 1,
+          exitCode: call === "probeBridge" && options.bridgeAlive !== true ? 1 : 0,
           output: "",
           stderr: "",
-          stdout: "",
+          stdout: call === "reapBridges" ? String(options.staleBridges ?? 0) : "",
         };
       }),
     extendTimeout: () => Effect.sync(() => calls.push("extendTimeout")),
   } as unknown as VercelSandboxInstance;
 
-  const lease = { wrapper, row: { id: "sandbox-1" } } as unknown as CodingSandboxLease;
+  const lease = {
+    wrapper,
+    row: { id: "sandbox-1" },
+    shellGit: Effect.succeed(SHELL_GIT_ENVIRONMENT),
+  } as unknown as CodingSandboxLease;
 
   const layer = Layer.mergeAll(
     Layer.succeed(PosthogService, {
@@ -413,6 +432,7 @@ const fixture = (options: FixtureOptions = {}) => {
     commands,
     created,
     environments,
+    harnessSandbox,
     issued,
     layer,
     minted,
@@ -478,6 +498,8 @@ describe("openHarnessTurn", () => {
         "environment",
         "harnessSession",
         "build",
+        "reapBridges",
+        "probePort",
         "createSession",
         "installedTransformations",
         "issueRecallToken",
@@ -501,6 +523,7 @@ describe("openHarnessTurn", () => {
       expect(opened.turn.accountRowId).toStrictEqual(Option.some(BOUND_ACCOUNT.id));
       expect(opened.turn.row.harnessSessionId).toBe("harness-session-1");
       expect(opened.turn.session.sessionId).toBe("harness-session-1");
+      expect(opened.turn.harnessSandbox).toBe(test.harnessSandbox);
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -578,6 +601,7 @@ describe("openHarnessTurn", () => {
           DATABASE_URL: "postgres://secret-database",
           GREETING: "hello",
           CODEX_HOME: "/reintersect/.reintersect-harness/codex",
+          ...SHELL_GIT_ENVIRONMENT,
           ...GITHUB_ENVIRONMENT,
           ...RECALL_ENVIRONMENT,
         },
@@ -603,6 +627,7 @@ describe("openHarnessTurn", () => {
         {
           GREETING: "hello",
           CLAUDE_CONFIG_DIR: "/reintersect/.reintersect-harness/claudeCode",
+          ...SHELL_GIT_ENVIRONMENT,
           ...GITHUB_ENVIRONMENT,
           ...RECALL_ENVIRONMENT,
         },
@@ -620,10 +645,25 @@ describe("openHarnessTurn", () => {
         {
           DATABASE_URL: "postgres://secret-database",
           CLAUDE_CONFIG_DIR: "/reintersect/.reintersect-harness/claudeCode",
+          ...SHELL_GIT_ENVIRONMENT,
           ...GITHUB_ENVIRONMENT,
           ...RECALL_ENVIRONMENT,
         },
       ]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("gives shell commits the turn's attribution unless the member set their own", () => {
+    const test = fixture({ values: { GIT_AUTHOR_NAME: "Member Override" } });
+
+    return Effect.gen(function* () {
+      yield* Effect.scoped(openHarnessTurn(OPTIONS));
+
+      expect(test.environments[0]).toMatchObject({
+        GIT_AUTHOR_NAME: "Member Override",
+        GIT_AUTHOR_EMAIL: SHELL_GIT_ENVIRONMENT.GIT_AUTHOR_EMAIL,
+        GIT_CONFIG_COUNT: "1",
+      });
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -754,6 +794,8 @@ describe("openHarnessTurn", () => {
         "pgrep -f '[.]harness-bootstrap/claude-code/[b]ridge[.]mjs'",
       ]);
       expect(test.calls.indexOf("probeBridge")).toBeLessThan(test.calls.indexOf("createSession"));
+      expect(test.calls).not.toContain("reapBridges");
+      expect(test.calls).not.toContain("probePort");
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -773,6 +815,41 @@ describe("openHarnessTurn", () => {
             sandboxCredentialEnvironment: { CLAUDE_CODE_OAUTH_TOKEN: STORED_PLACEHOLDER },
           },
         },
+      ]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("kills a bridge orphaned by a killed worker before the first spawn", () => {
+    const test = fixture({ staleBridges: 2 });
+
+    return Effect.gen(function* () {
+      yield* Effect.scoped(openHarnessTurn(OPTIONS));
+
+      const reap = test.calls.indexOf("reapBridges");
+
+      expect(test.calls.slice(reap, reap + 3)).toStrictEqual([
+        "reapBridges",
+        "probePort",
+        "createSession",
+      ]);
+      expect(test.calls).not.toContain("probeBridge");
+      expect(test.started).toStrictEqual([undefined]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("kills stale bridges before respawning when the stored bridge is gone", () => {
+    const test = fixture({ row: sessionRow(STORED_STATE), bridgeAlive: false, staleBridges: 1 });
+
+    return Effect.gen(function* () {
+      yield* Effect.scoped(openHarnessTurn(OPTIONS));
+
+      const probe = test.calls.indexOf("probeBridge");
+
+      expect(test.calls.slice(probe, probe + 4)).toStrictEqual([
+        "probeBridge",
+        "reapBridges",
+        "probePort",
+        "createSession",
       ]);
     }).pipe(Effect.provide(test.layer));
   });

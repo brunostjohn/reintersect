@@ -10,9 +10,10 @@ import {
 } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
-import { RedisClientService, VercelSandbox } from "@reintersect/effect/services";
+import { AnalyticsService, RedisClientService, VercelSandbox } from "@reintersect/effect/services";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Duration, Effect, Layer, Option } from "effect";
+import { Array, Duration, Effect, Layer, Logger, Option, TestClock } from "effect";
 import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";
 import { makeTranscriptWriter } from "#ai/transcript/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
@@ -25,6 +26,7 @@ const STREAM_ID = "stream-stuck";
 const ASSISTANT_MESSAGE_ID = "assistant-message-stuck";
 const OWNER_MEMBER_ID = "member-owner";
 const REQUESTER_MEMBER_ID = "member-requester";
+const REQUESTER_USER_ID = "user-requester";
 const MODEL_ID = "gpt-5.5";
 
 const SANDBOX_NAME = "sandbox-stuck";
@@ -47,27 +49,58 @@ const partialMessage = (metadata: Record<string, unknown>) => ({
   metadata,
 });
 
+interface ObservedLease {
+  readonly acquisitionId: string;
+  readonly leaseUntil: number;
+  readonly unlockId: string;
+}
+
+const DEAD_LEASE: ObservedLease = {
+  acquisitionId: "acquisition-dead",
+  leaseUntil: 30_000,
+  unlockId: "unlock-dead",
+};
+
+interface CapturedAnalytics {
+  readonly subject: unknown;
+  readonly event: string;
+  readonly properties: unknown;
+}
+
 interface ForceReleaseFixtureOptions {
+  readonly breakOutcome?: "broken" | "held" | "unlocked";
   readonly clearedCount?: number;
   readonly harnessSandbox?: string | null;
   readonly heartbeatAlive?: boolean;
   readonly lockHeld?: boolean;
+  readonly observedLease?: Option.Option<ObservedLease>;
+  readonly onClear?: Effect.Effect<void, never, RedisClientService>;
   readonly persistedParts?: number;
+  readonly queuedClaimCount?: number;
   readonly reply?: Record<string, unknown> | null;
   readonly revokeFails?: boolean;
+  readonly transcriptWrittenAt?: Date;
   readonly updatedAt?: Date;
+  readonly waitHoldTasks?: ReadonlyArray<{ readonly id: string }>;
 }
 
 const forceReleaseFixture = ({
+  breakOutcome = "broken",
   clearedCount = 1,
   harnessSandbox = SANDBOX_NAME,
   heartbeatAlive = false,
   lockHeld = false,
+  observedLease = Option.some(DEAD_LEASE),
+  onClear = Effect.void,
   persistedParts = 3,
+  queuedClaimCount = 0,
   reply = partialMessage({ timing: { startedAt: 0, steps: [] }, traceId: STREAM_ID }),
   revokeFails = false,
+  transcriptWrittenAt = new Date(0),
   updatedAt = new Date(0),
+  waitHoldTasks = [],
 }: ForceReleaseFixtureOptions = {}) => {
+  const analytics: CapturedAnalytics[] = [];
   const sandboxLookups: Array<Record<string, unknown>> = [];
   const clearedSandboxes: string[] = [];
   const selections: Array<Record<string, unknown>> = [];
@@ -81,6 +114,7 @@ const forceReleaseFixture = ({
   const heartbeatReads: string[] = [];
   const interrupted: string[] = [];
   const forceReleased: string[] = [];
+  const brokenLeases: ObservedLease[] = [];
   const passedLocks: string[] = [];
   const resumed: ResumeGenerationOptions[] = [];
   const sandboxStops: string[] = [];
@@ -102,13 +136,21 @@ const forceReleaseFixture = ({
         },
         findUnique: () =>
           Effect.succeed({
+            assistantMessages: [{ updatedAt: transcriptWrittenAt }],
             conversationType: "codex",
             deletedAt: null,
+            generationRequestedAt: new Date(0),
+            generationRequestedBy: { id: REQUESTER_MEMBER_ID, userId: REQUESTER_USER_ID },
             generationRequestedById: REQUESTER_MEMBER_ID,
+            member: { id: OWNER_MEMBER_ID, userId: "user-owner" },
             memberId: OWNER_MEMBER_ID,
             modelId: MODEL_ID,
             modelProvider: ModelProvider.OpenAICodex,
+            ongoingStreamId: STREAM_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            purpose: "execute",
             reasoningEffort: null,
+            tasks: waitHoldTasks,
           }),
         update: (request: Record<string, unknown>) => {
           conversationWrites.push(request);
@@ -120,7 +162,7 @@ const forceReleaseFixture = ({
           conversationUpdates.push(request);
           calls.push("clear");
 
-          return Effect.succeed({ count: clearedCount });
+          return onClear.pipe(Effect.as({ count: clearedCount }));
         },
       },
       memberAgentConversationCodingSandbox: {
@@ -141,6 +183,7 @@ const forceReleaseFixture = ({
         },
       },
       memberAgentConversationQueuedMessage: {
+        count: () => Effect.succeed(queuedClaimCount),
         updateMany: (request: Record<string, unknown>) => {
           queuedMessageUpdates.push(request);
           calls.push("releaseQueuedClaims");
@@ -149,6 +192,7 @@ const forceReleaseFixture = ({
         },
       },
       memberAgentConversationTask: {
+        count: () => Effect.succeed(0),
         updateMany: (request: Record<string, unknown>) => {
           taskUpdates.push(request);
           calls.push("releaseContinuationClaims");
@@ -201,17 +245,32 @@ const forceReleaseFixture = ({
         }),
       }),
       synchronizedMutex: (id: string) => ({
+        breakIfHeldBy: (lease: ObservedLease) =>
+          Effect.sync(() => {
+            calls.push("breakIfHeld");
+
+            if (breakOutcome === "broken") brokenLeases.push(lease);
+
+            return breakOutcome;
+          }),
         forceRelease: Effect.sync(() => {
           forceReleased.push(id);
           calls.push("forceRelease");
         }),
         isLocked: Effect.succeed(true),
+        lease: Effect.sync(() => {
+          calls.push("observeLock");
+
+          return observedLease;
+        }),
         passLock: (unlockId: string) =>
           Effect.sync(() => {
             passedLocks.push(unlockId);
             calls.push("passLock");
           }),
-        unlock: Effect.void,
+        unlock: Effect.sync(() => {
+          calls.push("unlock");
+        }),
         unsafeLock: lockHeld
           ? Effect.fail(new MutexLockAlreadyHeldError({ id, message: "held" }))
           : Effect.sync(() => {
@@ -257,10 +316,20 @@ const forceReleaseFixture = ({
               calls.push("revokeRecallToken");
             }),
     } as unknown as HarnessSessions),
+    Layer.succeed(AnalyticsService, {
+      forSubject: (subject: unknown) => ({
+        capture: (event: string, properties: unknown) =>
+          Effect.sync(() => {
+            analytics.push({ subject, event, properties });
+          }),
+      }),
+    } as unknown as AnalyticsService),
   );
 
   return {
+    analytics,
     assistantMessageUpdates,
+    brokenLeases,
     calls,
     clearedSandboxes,
     continuationSchedules,
@@ -324,11 +393,12 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.conversationUpdates).toStrictEqual([
         {
           where: { id: CONVERSATION_ID, ongoingStreamId: STREAM_ID },
-          data: { ongoingStreamId: null, generationRequestedAt: null },
+          data: { ongoingStreamId: null },
         },
       ]);
       expect(fixture.interrupted).toStrictEqual([STREAM_ID]);
-      expect(fixture.forceReleased).toStrictEqual([CONVERSATION_ID]);
+      expect(fixture.brokenLeases).toStrictEqual([DEAD_LEASE]);
+      expect(fixture.forceReleased).toStrictEqual([]);
       expect(fixture.queuedMessageUpdates).toStrictEqual([
         {
           where: { conversationId: CONVERSATION_ID, status: "Claimed" },
@@ -397,15 +467,16 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.sandboxStops).toStrictEqual([]);
       expect(fixture.continuationSchedules).toStrictEqual([]);
       expect(fixture.calls).toStrictEqual([
+        "observeLock",
         "clear",
         "interrupt",
+        "breakIfHeld",
+        "lock",
         "clearCredentialRules",
         "revokeRecallToken",
-        "forceRelease",
         "releaseQueuedClaims",
         "releaseContinuationClaims",
         "deleteCompactions",
-        "lock",
         "markResumed",
         "passLock",
         "stageRequest",
@@ -446,8 +517,11 @@ describe("ForceReleaseStuckGenerations", () => {
         },
       ]);
       expect(fixture.clearedSandboxes).toStrictEqual([SANDBOX_NAME]);
+      expect(fixture.calls.indexOf("clearCredentialRules")).toBeGreaterThan(
+        fixture.calls.indexOf("lock"),
+      );
       expect(fixture.calls.indexOf("clearCredentialRules")).toBeLessThan(
-        fixture.calls.indexOf("forceRelease"),
+        fixture.calls.indexOf("passLock"),
       );
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -463,7 +537,7 @@ describe("ForceReleaseStuckGenerations", () => {
         fixture.calls.indexOf("clearCredentialRules"),
       );
       expect(fixture.calls.indexOf("revokeRecallToken")).toBeLessThan(
-        fixture.calls.indexOf("forceRelease"),
+        fixture.calls.indexOf("passLock"),
       );
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -475,7 +549,24 @@ describe("ForceReleaseStuckGenerations", () => {
       yield* ForceReleaseStuckGenerations.run({}, Option.none());
 
       expect(fixture.revokedTokens).toStrictEqual([]);
-      expect(fixture.forceReleased).toStrictEqual([CONVERSATION_ID]);
+      expect(fixture.brokenLeases).toStrictEqual([DEAD_LEASE]);
+      expect(fixture.resumed).toHaveLength(1);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("takes the open lock without breaking anything when no lease held it", () => {
+    const fixture = forceReleaseFixture({ observedLease: Option.none() });
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.calls).not.toContain("breakIfHeld");
+      expect(fixture.calls.slice(0, 4)).toStrictEqual([
+        "observeLock",
+        "clear",
+        "interrupt",
+        "lock",
+      ]);
       expect(fixture.resumed).toHaveLength(1);
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -508,7 +599,7 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.conversationUpdates).toStrictEqual([
         {
           where: { id: CONVERSATION_ID, ongoingStreamId: STREAM_ID },
-          data: { ongoingStreamId: null, generationRequestedAt: null },
+          data: { ongoingStreamId: null },
         },
         {
           where: { id: CONVERSATION_ID, ongoingStreamId: null },
@@ -517,6 +608,12 @@ describe("ForceReleaseStuckGenerations", () => {
       ]);
       expect(fixture.sandboxStops).toStrictEqual([CONVERSATION_ID]);
       expect(fixture.continuationSchedules).toStrictEqual([CONVERSATION_ID]);
+      expect(fixture.calls.slice(-4)).toStrictEqual([
+        "clear",
+        "unlock",
+        "scheduleSandboxStop",
+        "scheduleContinuations",
+      ]);
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -563,7 +660,7 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.heartbeatReads).toStrictEqual([]);
       expect(fixture.conversationUpdates[0]).toStrictEqual({
         where: { id: CONVERSATION_ID, ongoingStreamId: STREAM_ID },
-        data: { ongoingStreamId: null, generationRequestedAt: null },
+        data: { ongoingStreamId: null },
       });
       expect(fixture.resumed).toHaveLength(1);
     }).pipe(Effect.provide(fixture.layer));
@@ -578,37 +675,302 @@ describe("ForceReleaseStuckGenerations", () => {
       expect(fixture.conversationUpdates).toStrictEqual([
         {
           where: { id: CONVERSATION_ID, ongoingStreamId: STREAM_ID },
-          data: { ongoingStreamId: null, generationRequestedAt: null },
+          data: { ongoingStreamId: null },
         },
       ]);
       expect(fixture.interrupted).toStrictEqual([]);
       expect(fixture.forceReleased).toStrictEqual([]);
+      expect(fixture.brokenLeases).toStrictEqual([]);
       expect(fixture.revokedTokens).toStrictEqual([]);
       expect(fixture.queuedMessageUpdates).toStrictEqual([]);
       expect(fixture.taskUpdates).toStrictEqual([]);
       expect(fixture.systemEventDeletes).toStrictEqual([]);
       expect(fixture.resumed).toStrictEqual([]);
       expect(fixture.sandboxStops).toStrictEqual([]);
+      expect(fixture.calls).toStrictEqual(["observeLock", "clear"]);
     }).pipe(Effect.provide(fixture.layer));
   });
 
-  it.effect("skips the resume when a fresh run already holds the conversation lock", () => {
-    const fixture = forceReleaseFixture({ lockHeld: true });
+  it.effect(
+    "leaves a live run's lock, claims and staged request alone when another lease holds it",
+    () => {
+      const fixture = forceReleaseFixture({ breakOutcome: "held" });
+
+      return Effect.gen(function* () {
+        yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+        expect(fixture.calls).toStrictEqual(["observeLock", "clear", "interrupt", "breakIfHeld"]);
+        expect(fixture.conversationUpdates).toStrictEqual([
+          {
+            where: { id: CONVERSATION_ID, ongoingStreamId: STREAM_ID },
+            data: { ongoingStreamId: null },
+          },
+        ]);
+        expect(fixture.interrupted).toStrictEqual([STREAM_ID]);
+        expect(fixture.brokenLeases).toStrictEqual([]);
+        expect(fixture.forceReleased).toStrictEqual([]);
+        expect(fixture.clearedSandboxes).toStrictEqual([]);
+        expect(fixture.revokedTokens).toStrictEqual([]);
+        expect(fixture.queuedMessageUpdates).toStrictEqual([]);
+        expect(fixture.taskUpdates).toStrictEqual([]);
+        expect(fixture.systemEventDeletes).toStrictEqual([]);
+        expect(fixture.resumed).toStrictEqual([]);
+        expect(fixture.sandboxStops).toStrictEqual([]);
+        expect(fixture.continuationSchedules).toStrictEqual([]);
+      }).pipe(Effect.provide(fixture.layer));
+    },
+  );
+
+  it.effect("leaves the conversation to a fresh run that took the lock first", () => {
+    const fixture = forceReleaseFixture({ breakOutcome: "unlocked", lockHeld: true });
 
     return Effect.gen(function* () {
       yield* ForceReleaseStuckGenerations.run({}, Option.none());
 
+      expect(fixture.calls).toStrictEqual(["observeLock", "clear", "interrupt", "breakIfHeld"]);
       expect(fixture.resumed).toStrictEqual([]);
       expect(fixture.assistantMessageUpdates).toStrictEqual([]);
-      expect(fixture.conversationUpdates[1]).toStrictEqual({
-        where: { id: CONVERSATION_ID, ongoingStreamId: null },
-        data: { hasError: true, queuePausedAt: new Date(0) },
-      });
+      expect(fixture.queuedMessageUpdates).toStrictEqual([]);
+      expect(fixture.taskUpdates).toStrictEqual([]);
+      expect(fixture.clearedSandboxes).toStrictEqual([]);
+      expect(fixture.revokedTokens).toStrictEqual([]);
+      expect(fixture.conversationUpdates).toHaveLength(1);
     }).pipe(Effect.provide(fixture.layer));
   });
 });
 
+const SILENT_MINUTES = 11;
+
+const collectWarnings = (warnings: Array<unknown>) =>
+  Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message }) => {
+      if (logLevel.label === "WARN") warnings.push(message);
+    }),
+  );
+
+describe("ForceReleaseStuckGenerations signals", () => {
+  it.effect("records one worker restart failure for the dead turn it releases", () => {
+    const fixture = forceReleaseFixture();
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.analytics).toStrictEqual([
+        {
+          subject: {
+            memberId: REQUESTER_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: REQUESTER_USER_ID,
+          },
+          event: "agent_turn_failed",
+          properties: {
+            conversation_id: CONVERSATION_ID,
+            stream_id: STREAM_ID,
+            model_id: MODEL_ID,
+            model_provider: ModelProvider.OpenAICodex,
+            agent_kind: "codex",
+            duration_ms: 0,
+            outcome: "worker_restart",
+            conversation_purpose: "execute",
+            turn_trigger: "user",
+            $insert_id: `agent-turn-failed-${STREAM_ID}`,
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("names the queued message that started the dead turn", () => {
+    const fixture = forceReleaseFixture({ queuedClaimCount: 1 });
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.analytics).toMatchObject([
+        { properties: { outcome: "worker_restart", turn_trigger: "queued_message" } },
+      ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("records nothing when another release already cleared the turn", () => {
+    const fixture = forceReleaseFixture({ clearedCount: 0 });
+
+    return Effect.gen(function* () {
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(fixture.analytics).toStrictEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("warns when a live turn has written nothing past the threshold", () => {
+    const fixture = forceReleaseFixture({ heartbeatAlive: true });
+    const warnings: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(Duration.toMillis(Duration.minutes(SILENT_MINUTES)));
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(warnings).toStrictEqual([
+        [
+          `A live agent turn has written nothing for ${SILENT_MINUTES} minutes`,
+          {
+            conversationId: CONVERSATION_ID,
+            streamId: STREAM_ID,
+            agentKind: "codex",
+            minutes: SILENT_MINUTES,
+          },
+        ],
+      ]);
+      expect(fixture.conversationUpdates).toStrictEqual([]);
+      expect(fixture.analytics).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, collectWarnings(warnings))));
+  });
+
+  it.effect("stays quiet while a live turn holds for a monitor or background agent", () => {
+    const fixture = forceReleaseFixture({
+      heartbeatAlive: true,
+      waitHoldTasks: [{ id: "task-monitor" }],
+    });
+    const warnings: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(Duration.toMillis(Duration.minutes(SILENT_MINUTES)));
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(warnings).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, collectWarnings(warnings))));
+  });
+
+  it.effect("stays quiet while a live turn wrote within the threshold", () => {
+    const fixture = forceReleaseFixture({
+      heartbeatAlive: true,
+      transcriptWrittenAt: new Date(Duration.toMillis(Duration.minutes(SILENT_MINUTES - 2))),
+    });
+    const warnings: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(Duration.toMillis(Duration.minutes(SILENT_MINUTES)));
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(warnings).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, collectWarnings(warnings))));
+  });
+
+  it.effect("never warns about a dead turn, which it releases instead", () => {
+    const fixture = forceReleaseFixture();
+    const warnings: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(Duration.toMillis(Duration.minutes(SILENT_MINUTES)));
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      expect(
+        Array.filter(warnings, (warning) =>
+          String(Array.ensure(warning)[0]).startsWith("A live agent turn"),
+        ),
+      ).toStrictEqual([]);
+      expect(fixture.analytics).toHaveLength(1);
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, collectWarnings(warnings))));
+  });
+});
+
+const CONTINUATION_UNLOCK_ID = "unlock-continuation";
+
+describe("ForceReleaseStuckGenerations against the real conversation lock", () => {
+  it.effect(
+    "never breaks a continuation that took the lock after the dead turn's lease ran out",
+    () => {
+      const fixture = forceReleaseFixture({
+        onClear: Effect.flatMap(RedisClientService, (redis) =>
+          redis
+            .synchronizedMutex(CONVERSATION_ID, { unlockId: CONTINUATION_UNLOCK_ID })
+            .unsafeLock.pipe(Effect.orDie),
+        ),
+      });
+
+      return Effect.gen(function* () {
+        const redis = yield* RedisClientService;
+
+        yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+        const continuation = redis.synchronizedMutex(CONVERSATION_ID, {
+          unlockId: CONTINUATION_UNLOCK_ID,
+        });
+
+        expect(Option.map(yield* continuation.lease, ({ unlockId }) => unlockId)).toStrictEqual(
+          Option.some(CONTINUATION_UNLOCK_ID),
+        );
+        yield* continuation.renew;
+        expect(fixture.resumed).toStrictEqual([]);
+        expect(fixture.assistantMessageUpdates).toStrictEqual([]);
+        expect(fixture.queuedMessageUpdates).toStrictEqual([]);
+        expect(fixture.taskUpdates).toStrictEqual([]);
+        expect(fixture.systemEventDeletes).toStrictEqual([]);
+        expect(fixture.clearedSandboxes).toStrictEqual([]);
+        expect(fixture.revokedTokens).toStrictEqual([]);
+        expect(fixture.conversationUpdates).toStrictEqual([
+          {
+            where: { id: CONVERSATION_ID, ongoingStreamId: STREAM_ID },
+            data: { ongoingStreamId: null },
+          },
+        ]);
+      }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, RedisTestLayer)));
+    },
+  );
+
+  it.effect("never breaks a continuation that replaced the dead turn's lease mid-sweep", () => {
+    const fixture = forceReleaseFixture({
+      onClear: Effect.flatMap(RedisClientService, (redis) =>
+        Effect.all([
+          redis.synchronizedMutex(CONVERSATION_ID, { unlockId: DEAD_LEASE.unlockId }).unlock,
+          redis.synchronizedMutex(CONVERSATION_ID, { unlockId: CONTINUATION_UNLOCK_ID }).unsafeLock,
+        ]).pipe(Effect.asVoid, Effect.orDie),
+      ),
+    });
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+
+      yield* redis.synchronizedMutex(CONVERSATION_ID, { unlockId: DEAD_LEASE.unlockId }).unsafeLock;
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      const continuation = redis.synchronizedMutex(CONVERSATION_ID, {
+        unlockId: CONTINUATION_UNLOCK_ID,
+      });
+
+      yield* continuation.renew;
+      expect(fixture.resumed).toStrictEqual([]);
+      expect(fixture.queuedMessageUpdates).toStrictEqual([]);
+      expect(fixture.taskUpdates).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, RedisTestLayer)));
+  });
+
+  it.effect("breaks the lease a dead turn still holds and passes the lock to its resume", () => {
+    const fixture = forceReleaseFixture();
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const dead = redis.synchronizedMutex(CONVERSATION_ID, { unlockId: DEAD_LEASE.unlockId });
+
+      yield* dead.unsafeLock;
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      const [resumed] = fixture.resumed;
+      const resumedLock = redis.synchronizedMutex(CONVERSATION_ID, {
+        unlockId: resumed?.unlockId ?? "",
+      });
+
+      expect(fixture.resumed).toHaveLength(1);
+      expect((yield* dead.renew.pipe(Effect.flip))._tag).toBe("MutexLockNotOwnedError");
+      yield* resumedLock.renew;
+      yield* resumedLock.unlock;
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, RedisTestLayer)));
+  });
+});
+
 const EARLIER_STREAM_ID = "stream-earlier";
+const FRESH_STREAM_ID = "stream-fresh";
 
 const RESUMED_STEP = {
   id: ASSISTANT_MESSAGE_ID,
@@ -720,6 +1082,32 @@ describe("ForceReleaseStuckGenerations over stored replies", () => {
       expect(
         yield* db.memberAgentConversation.findUniqueOrThrow({ where: { id: CONVERSATION_ID } }),
       ).toMatchObject({ ongoingStreamId: null, hasError: true });
+    }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, createAllDbsLayer({ seed: true }))));
+  });
+
+  it.effect("keeps a fresh run's staged request so its claim still succeeds", () => {
+    const fixture = forceReleaseFixture({ breakOutcome: "held" });
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedStuckReply;
+      yield* db.memberAgentConversation.update({
+        where: { id: CONVERSATION_ID },
+        data: { generationRequestedAt: new Date(0) },
+      });
+      yield* ForceReleaseStuckGenerations.run({}, Option.none());
+
+      const claimed = yield* db.memberAgentConversation.updateMany({
+        where: {
+          id: CONVERSATION_ID,
+          OR: [{ ongoingStreamId: FRESH_STREAM_ID }, { generationRequestedAt: { not: null } }],
+        },
+        data: { ongoingStreamId: FRESH_STREAM_ID, generationRequestedAt: null },
+      });
+
+      expect(claimed.count).toBe(1);
+      expect(resumedHere(fixture.resumed)).toStrictEqual([]);
     }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, createAllDbsLayer({ seed: true }))));
   });
 

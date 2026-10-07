@@ -1,13 +1,59 @@
 import { IntegrationProvider, PrismaService } from "@reintersect/database";
-import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
+import {
+  Integrations,
+  RECONNECT_ONLY_PROVIDERS,
+  WorkspaceIntegrations,
+} from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Either, Option, Schema } from "effect";
+import { Notifications } from "#exports/services/notifications";
 import { createJob } from "#lib/jobs/index";
 
 const TOKENLESS_PROVIDER = IntegrationProvider.Granola;
 
 const SWEEP_HORIZON = Duration.hours(2);
 const REFRESH_CONCURRENCY = 8;
+
+const LOST_ACCESS_LOOKBACK = Duration.days(30);
+
+const noticeLostWorkspaceAccess = Effect.fn("RefreshIntegrationTokensJob.noticeLostAccess")(
+  function* (now: number) {
+    const db = yield* PrismaService;
+    const notify = yield* Notifications;
+
+    const lost = yield* db.workspaceIntegration.findMany({
+      where: {
+        provider: { in: [...RECONNECT_ONLY_PROVIDERS] },
+        status: "Active",
+        refreshFailedAt: { gte: new Date(now - Duration.toMillis(LOST_ACCESS_LOOKBACK)) },
+      },
+      select: { id: true, refreshFailedAt: true },
+    });
+    const notices = Array.filterMap(lost, ({ id, refreshFailedAt }) =>
+      Option.map(Option.fromNullable(refreshFailedAt), (failedAt) => ({
+        integrationId: id,
+        failedAt: failedAt.getTime(),
+      })),
+    );
+
+    yield* Effect.forEach(
+      notices,
+      (payload) =>
+        notify("workspace-integration-needs-reconnect", {
+          payload,
+          idempotencyKey: `${payload.integrationId}-${payload.failedAt}`,
+        }).pipe(
+          logAndIgnoreFailure({
+            label: "RefreshIntegrationTokensJob.noticeLostAccess",
+            context: { integrationId: payload.integrationId },
+          }),
+        ),
+      { discard: true },
+    );
+
+    return notices.length;
+  },
+);
 
 export const RefreshIntegrationTokens = createJob({
   id: "refresh-integration-tokens",
@@ -87,9 +133,12 @@ export const RefreshIntegrationTokens = createJob({
       { concurrency: REFRESH_CONCURRENCY, discard: true },
     );
 
+    const lostAccess = yield* noticeLostWorkspaceAccess(now);
+
     yield* Effect.logInfo("Refreshed integration tokens close to expiry", {
       due: due.length,
       dueWorkspace: dueWorkspace.length,
+      lostAccess,
     });
   }),
 });

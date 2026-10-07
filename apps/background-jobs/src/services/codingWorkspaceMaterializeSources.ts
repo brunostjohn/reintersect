@@ -15,7 +15,8 @@ const MATERIALIZED_FILE_SELECT = {
   objectUrl: true,
   pageCount: true,
   renderedPageCount: true,
-  derivative: { select: { summaryShort: true, partCount: true } },
+  derivative: { select: { summaryShort: true, partCount: true, thumbnailKey: true } },
+  videoAsset: { select: { durationMs: true, status: true, transcriptStatus: true } },
 } satisfies Prisma.FileUploadSelect;
 
 export type MaterializedFile = Prisma.FileUploadGetPayload<{

@@ -1,5 +1,6 @@
 import type { AgentEventRow, AgentSegmentRow } from "./agentRow";
-import { Array, Match, Option } from "effect";
+import { isMainAgentMessagePart } from "@reintersect/database/agentTranscript";
+import { Array, Match, Option, Schema } from "effect";
 import { isSegmentEventRow, segmentText } from "./agentRow";
 import { toCompactionRow } from "./compactionRow";
 import { toExecuteKickoffRow } from "./executeKickoffRow";
@@ -14,7 +15,9 @@ const DORMANT_CHAIN_PX = 8;
 const TEXT_LINE_ESTIMATE_PX = 24;
 const TEXT_ROW_PADDING_PX = 16;
 const TEXT_LINE_CHARS = 85;
+const MAIN_AGENT_CHROME_PX = 66;
 const DATA_ROW_ESTIMATE_PX = 96;
+const QUIET_NOTE_PX = 32;
 const FOOTER_PX = 96;
 const COMPACT_FOOTER_PX = 56;
 const CONTINUING_FOOTER_PX = 8;
@@ -41,6 +44,13 @@ interface FooterLookahead {
   next: RootKind | undefined;
   compacted: boolean;
 }
+
+const isQuietNote = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("data-agentError"),
+    data: Schema.Struct({ phase: Schema.Literal("recovered") }),
+  }),
+);
 
 const isLiveChain = (segment: AgentSegmentRow, { activeMessageId }: AgentRowEstimateContext) =>
   !segment.complete &&
@@ -76,10 +86,11 @@ const estimateSegmentSize = (segment: AgentSegmentRow, context: AgentRowEstimate
       "text",
       () =>
         TEXT_LINE_ESTIMATE_PX * Math.ceil(segmentText(segment).length / TEXT_LINE_CHARS) +
-        TEXT_ROW_PADDING_PX,
+        TEXT_ROW_PADDING_PX +
+        (isMainAgentMessagePart(segment.part) ? MAIN_AGENT_CHROME_PX : 0),
     ),
     Match.when("footer", () => estimateFooter(segment, context)),
-    Match.orElse(() => DATA_ROW_ESTIMATE_PX),
+    Match.orElse(() => (isQuietNote(segment.part) ? QUIET_NOTE_PX : DATA_ROW_ESTIMATE_PX)),
   );
 
 export const estimateAgentRowSize = (event: AgentEventRow, context: AgentRowEstimateContext) => {

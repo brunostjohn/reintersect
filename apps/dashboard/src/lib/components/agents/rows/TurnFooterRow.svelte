@@ -4,11 +4,21 @@
   import type { TurnView } from "$lib/components/agents/turns";
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import { cn } from "@reintersect/ui";
+  import { useConversationActivity } from "$lib/components/agents/activity/conversationActivity.svelte";
+  import {
+    turnBetweenSteps,
+    turnPartOpen,
+    turnWaitingHolders,
+  } from "$lib/components/agents/activity/turnWaiting";
   import AgentMessageReactions from "$lib/components/agents/messages/AgentMessageReactions.svelte";
   import AssistantMessageActions from "$lib/components/agents/messages/AssistantMessageActions.svelte";
   import MessageAttachments from "$lib/components/agents/messages/MessageAttachments.svelte";
   import { assistantTranscriptSummary, messageAttachmentViews } from "$lib/components/agents/model";
   import { useRowInteractive } from "$lib/hooks";
+  import TurnWaitingStatus from "./TurnWaitingStatus.svelte";
+
+  const WAITING_REVEAL_DELAY_MS = 3000;
+  const STEP_GAP_REVEAL_DELAY_MS = 15_000;
 
   interface Props {
     core: ConversationListCore;
@@ -34,6 +44,7 @@
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
+  const conversationActivity = useConversationActivity();
 
   const conversationId = $derived(core.conversationId);
   const message = $derived(turn.message ?? row.assistantSegment.assistantMessage ?? undefined);
@@ -49,6 +60,35 @@
         }),
   );
   const reactionsShown = $derived(turn.settled && !continuesBelow && message !== undefined);
+  const actionsShown = $derived(actions && !continuesBelow);
+
+  const waitingHolders = $derived(
+    turnWaitingHolders({
+      turnLive: turn.turnActive && core.turnPhase === "working",
+      partOpen: () => turnPartOpen({ turn, tailRows: core.turns.tailRows }),
+      tasks: conversationActivity?.tasks ?? [],
+    }),
+  );
+  const holding = $derived(waitingHolders.length > 0);
+  const betweenSteps = $derived(
+    holding && turnBetweenSteps({ turn, tailRows: core.turns.tailRows }),
+  );
+  const canStop = $derived(core.canWrite && core.generation !== undefined);
+  let waitingRevealed = $state(false);
+
+  $effect(() => {
+    if (!holding) return;
+
+    const delay = betweenSteps ? STEP_GAP_REVEAL_DELAY_MS : WAITING_REVEAL_DELAY_MS;
+    const timer = setTimeout(() => (waitingRevealed = true), delay);
+
+    return () => {
+      clearTimeout(timer);
+      waitingRevealed = false;
+    };
+  });
+
+  const stopTurn = () => void core.generation?.stop();
 </script>
 
 <div
@@ -73,7 +113,17 @@
     />
   {/if}
 
-  {#if actions && !continuesBelow}
+  {#if waitingRevealed && holding}
+    <div class={cn("w-full", actionsShown ? "relative h-0" : "mt-2")}>
+      <TurnWaitingStatus
+        holders={waitingHolders}
+        onStop={canStop ? stopTurn : undefined}
+        class={actionsShown ? "absolute inset-x-0 top-4 z-10" : undefined}
+      />
+    </div>
+  {/if}
+
+  {#if actionsShown}
     <AssistantMessageActions
       {core}
       {turn}

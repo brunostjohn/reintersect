@@ -17,10 +17,10 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 
 | Block | Contents |
 | --- | --- |
-| apt | every apt package in one index refresh: ripgrep, `fd-find`, `bat`, ShellCheck, htop, strace, gh, jq, tmux, git-lfs, util-linux, `e2fsprogs` for `chattr` and `lsattr`, ImageMagick, ffmpeg, curl, CA certificates, gnupg, xz-utils, `docker.io`, `docker-compose-v2` with the sandbox account in the `docker` group, dbus, avahi-daemon, avahi-utils, libnss-mdns, fontconfig, DejaVu, Liberation 2, Noto (core and colour emoji). Ubuntu ships the first two as `fdfind` and `batcat`, so the block also symlinks `/usr/local/bin/fd` and `/usr/local/bin/bat` and asserts both answer `--version`; it also asserts `chattr` and `lsattr` resolve |
+| apt | every apt package in one index refresh: ripgrep, `fd-find`, `bat`, ShellCheck, htop, strace, gh, jq, tmux, git-lfs, util-linux, `e2fsprogs` for `chattr` and `lsattr`, ImageMagick, ffmpeg, curl, CA certificates, gnupg, xz-utils, `docker.io`, `docker-compose-v2` with the sandbox account in the `docker` group, dbus, avahi-daemon, avahi-utils, libnss-mdns, fontconfig, DejaVu, Liberation 2, Noto (core and colour emoji), Inter, and the Carlito and Caladea metric clones of Calibri and Cambria. Ubuntu ships the first two as `fdfind` and `batcat`, so the block also symlinks `/usr/local/bin/fd` and `/usr/local/bin/bat` and asserts both answer `--version`; it also asserts `chattr` and `lsattr` resolve |
 | yq | `yq` at `/opt/reintersect/bin/yq`, pinned and checksum-verified |
 | mdns | `mdns4_minimal` in `/etc/nsswitch.conf` and the avahi daemon settings |
-| fonts | Inter, downloaded and checksum-verified when apt has no `fonts-inter`, then `fc-cache` |
+| fonts | `fc-cache`, then asserts Inter, DejaVu Sans Mono, Liberation Sans, Carlito, Caladea and Noto Color Emoji are all installed. See [Fonts and screenshot rendering](#fonts-and-screenshot-rendering) |
 | documents | poppler-utils (`pdftotext`, `pdftoppm`, `pdfinfo`, `pdftocairo`), qpdf, Ghostscript (`gs`), pandoc, Tesseract with `tesseract-ocr-eng`, and headless LibreOffice (`libreoffice-core`, `-writer`, `-calc`, `-impress`) reached as `soffice`. It runs its own `apt-get update` and cleanup so LibreOffice and pandoc stay out of the apt block's layer; it asserts every binary resolves |
 | python | Pillow plus pinned document libraries in the image's Python 3.14: pypdf, pdfplumber, python-docx, openpyxl, XlsxWriter, python-pptx, ReportLab, odfpy, pandas, Markdown, and pytesseract. The block imports every module before the layer commits |
 | playwright | Playwright and Chromium with its system dependencies under `/opt/playwright`, plus `chrome-remote-interface` and `devtools-protocol` for browser scripts |
@@ -31,6 +31,7 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | runtime modules | `es-module-lexer` at `ES_MODULE_LEXER_VERSION`, installed with npm into `/opt/reintersect/runtime/node_modules`, root-owned and world-readable, asserting the installed version. It runs before the runtime scripts are copied, so editing a script does not reinstall it, and that `COPY` excludes every `node_modules`, so nothing from a developer checkout replaces the baked install |
 | harness | the Claude Code and Codex bootstraps, installed as `reintersect` from `sandbox/harness/` with their bootstrap markers, so a harness session never installs a CLI. See [Harness CLIs and memory hooks](#harness-clis-and-memory-hooks) |
 | agent plugin | the Reintersect agent plugin bundle at `/opt/reintersect/agent-plugin/reintersect-agent.mjs`, pinned by `AGENT_PLUGIN_VERSION` and checksum-verified against `AGENT_PLUGIN_SHA256` |
+| apple fonts | copies SF Pro, SF Mono and Apple Color Emoji from the `apple-fonts` build stage into `/usr/share/fonts/apple/`, installs `fonts/local.conf`, runs `fc-cache`, and asserts SF Pro Text, SF Pro Display, SF Mono and Apple Color Emoji are installed. See [Apple fonts](#apple-fonts) |
 | manifest | writes `/etc/reintersect/image.json` |
 
 For documents, reach for LibreOffice when the output must keep the layout of an Office or
@@ -57,6 +58,100 @@ the worker only refreshes the index when that first install fails.
 `DEBIAN_FRONTEND=noninteractive` and the pinned versions
 are build `ARG`s, which a heredoc `RUN` reads as ordinary environment variables, so no block
 exports them itself.
+
+## Fonts and screenshot rendering
+
+Sandbox browser screenshots should read like the page on a member's Mac, not like a stock Linux
+desktop. Bruno's call is to bake Apple's own SF Pro, SF Mono and Apple Color Emoji into the image,
+so the sandbox renders what macOS renders. He accepts the licence risk because the image lives
+only in Reintersect's private registry and is never redistributed. No font file is committed:
+the `apple-fonts` build stage downloads each one at build time against a pinned sha256.
+
+### Apple fonts
+
+| Font | Source | Pin |
+| --- | --- | --- |
+| SF Pro (Text, Display, Rounded) | `https://devimages-cdn.apple.com/design/resources/download/SF-Pro.dmg` | `SF_PRO_SHA256` |
+| SF Mono | `https://devimages-cdn.apple.com/design/resources/download/SF-Mono.dmg` | `SF_MONO_SHA256` |
+| Apple Color Emoji | `AppleColorEmoji-Linux.ttf` from the `samuelngs/apple-emoji-ttf` GitHub release named by `APPLE_EMOJI_RELEASE`, currently `macos-26-20260722-484daf4e` | `APPLE_EMOJI_SHA256`, currently `e37c7af6265ac4a0af6d57bc65e86109a776d9966e8343334557f63da482516f` |
+
+The stage starts from the same pinned Ubuntu 26.04 base and installs `7zip`, `libarchive-tools`
+and `python3`, none of which reach the final image. For each DMG, `7z` unpacks the disk image
+(HFS+ or APFS, descending into a partition image when the first pass finds no package), `bsdtar`
+unpacks the flat `.pkg` (a xar archive), and each `Payload` goes through `bsdtar` as gzip'd cpio,
+or through Python's `lzma` first when it is `pbzx`. Every `.otf` lands in `/out/sf`; the variable
+`SF-Pro.ttf` and `SF-Pro-Italic.ttf` are left out. The stage fails the build with an
+`apple-fonts:` line on a digest mismatch (printing the actual digest), on anything other than
+exactly one package, on a missing `Payload` or `.otf`, and when `SF-Pro-Text-Regular.otf`,
+`SF-Pro-Display-Regular.otf` or `SF-Mono-Regular.otf` is absent.
+
+The final stage copies `/out/emoji` and `/out/sf` into `/usr/share/fonts/apple/` as two layers
+beside the `local.conf` `COPY`, so bumping a pin rebuilds only the final layers. It then runs
+`fc-cache` and asserts that SF Pro Text, SF Pro Display, SF Mono and Apple Color Emoji are
+installed. The SF Pro OTFs come to about 214 MB (Text 87 MB, Display 86 MB, Rounded 41 MB in the
+June 2025 package), SF Mono to a few MB, and Apple Color Emoji to 116 MB, so the image grows by
+roughly 330 MB uncompressed. The emoji bitmaps barely compress.
+
+To bump a pin:
+
+- Apple replaces both DMGs in place at the same URL, so a new upload fails the build with
+  `has sha256 <new>, expected <old>`. Confirm the new release is wanted, then set `SF_PRO_SHA256`
+  or `SF_MONO_SHA256` to the printed digest, or compute it with
+  `curl -fsSL <url> | sha256sum`.
+- For emoji, read `gh api repos/samuelngs/apple-emoji-ttf/releases/latest`, set
+  `APPLE_EMOJI_RELEASE` to its tag and `APPLE_EMOJI_SHA256` to the `digest` GitHub reports for
+  the `AppleColorEmoji-Linux.ttf` asset.
+
+### Aliases
+
+`sandbox/fonts/local.conf` is copied to `/etc/fonts/local.conf` with the other late `COPY` lines,
+so tuning it rebuilds only the final layers, and a config-only change needs no `fc-cache`.
+Ubuntu's `51-local.conf` loads it ahead of `60-latin.conf` and `60-generic.conf`, so its
+`<prefer>` aliases come before the Noto defaults.
+
+| Requested family | Resolves to |
+| --- | --- |
+| `sans`, `sans-serif`, `system-ui`, `ui-sans-serif`, `-apple-system`, `BlinkMacSystemFont`, `SF Pro`, `SF UI Text`, `.SF NS`, `.SF NS Text`, `Segoe UI` | SF Pro Text |
+| `SF UI Display`, `.SF NS Display` | SF Pro Display |
+| `ui-monospace`, `SFMono-Regular`, Menlo, Monaco, Consolas | SF Mono |
+| `emoji`, which carries Chromium's colour emoji fallback, `Noto Color Emoji`, `Segoe UI Emoji` | Apple Color Emoji |
+| Arial, Helvetica, Times New Roman, Courier New | unchanged: fontconfig's metric-compatible substitutes such as Liberation 2, so layout widths stay right |
+| Calibri, Cambria | Carlito and Caladea, through fontconfig's own metric aliases |
+
+`SF Pro Text`, `SF Pro Display`, `SF Pro Rounded` and `SF Mono` are the families the OTFs
+declare, so a page that names one gets it directly.
+
+- Headless Chromium has no desktop settings, so it resolves CSS `system-ui` through fontconfig's
+  `sans`. The `sans` and `sans-serif` aliases are what turn `system-ui` into SF Pro Text. A named
+  family such as `BlinkMacSystemFont` accepts a substitute only when `<prefer>` puts it first,
+  which is why every name is aliased rather than left to fontconfig's weak fallback. Chromium
+  skips `ui-sans-serif` as a generic, so it too arrives as a plain family name.
+- macOS switches SF Pro between Text and Display by point size. Chromium does not pass the text
+  size to fontconfig when it matches a family, so no fontconfig rule can make that switch: every
+  alias lands on SF Pro Text, which is what macOS uses at body and UI sizes, and large headings
+  set slightly looser than on a Mac. A page that names `SF Pro Display` gets it.
+- `Geist Variable` and `Geist Mono Variable` are deliberately not aliased. The dashboard stack
+  starts with `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro"` and
+  its mono stack with `ui-monospace, SFMono-Regular, "SF Mono", Menlo`, so the sandbox renders the
+  dashboard in real SF Pro and SF Mono, as a Mac does. Geist is the webfont other platforms load,
+  and an alias would hide a page that failed to load it.
+- Apple Color Emoji comes first through the `emoji` alias. Noto Color Emoji stays installed and
+  still covers anything Apple's font lacks, because fontconfig's fallback sorts it next. Inter and
+  DejaVu also stay installed as fallbacks.
+- Text renders with grayscale antialiasing and no hinting (`hinting` false, `hintstyle`
+  `hintnone`, `rgba` `none`, `lcdfilter` `lcdnone`), as macOS does. Chromium also launches with
+  `--font-render-hinting=none`, recorded in the manifest's `playwright.launchArgs`, which pins the
+  headless shell's full-hinting default wherever fontconfig expresses nothing.
+- There is no CJK package: WenQuanYi Zen Hei and IPAGothic from Playwright's dependencies cover
+  it.
+- SF Pro, SF Mono and Apple Color Emoji are licensed by Apple for Apple platforms. Never copy them
+  out of the image, publish them, or commit them. The manifest's `fonts` list, which the coding
+  prompt quotes, still names only the free fonts, so the agent is not invited to set its own
+  documents and images in Apple's fonts. Segoe UI, Consolas, Calibri, Helvetica and the Microsoft
+  core fonts are not in the image at all.
+
+`fonts-aliases` in verify checks the aliases with `fc-match` and the render settings, and
+`runtime-browser` checks what Chromium actually picks. See [Boot and verify](#boot-and-verify).
 
 ## The `reintersect` account
 
@@ -187,7 +282,7 @@ sandbox that uses it:
 | --- | --- |
 | `runtime-scripts` | every `.mjs` file, including the three `preview-*.mjs` gateway modules, passes `node --check`, the three `.sh` files pass `bash -n`, and the Python parses with `ast.parse` |
 | `runtime-preview-gateway` | the gateway starts on loopback with a control socket in front of a fake Vite app: a request without the secret gets `403`; a routed request reaches the app with `X-Forwarded-Proto: https`, its public Host and no `X-Reintersect-Preview-*` header, and returns `rei-app` server timing; three server-sent events arrive incrementally; a WebSocket echo comes back; a closed port answers `503` with `{"error":"waiting_for_server"}`; the same `curl --unix-socket` `/warm` command the worker sends gets `202`, after which `GET /status` reports a `done` warm covering all three modules; and a direct `warmPreview` call crawls the entry and its static import |
-| `runtime-browser` | the daemon starts with a 5 second idle timeout, answers `ping`, navigates a `data:text/html` page whose snapshot carries `[ref=`, clicks by ref, writes a screenshot with the PNG magic number, runs an `evalScript` that reads `page.title()` and a `cdp()` `Runtime.evaluate` with `CDP` loaded, closes, then exits on idle and removes its socket |
+| `runtime-browser` | the daemon starts with a 5 second idle timeout and `en-GB` and `Europe/Dublin` as its locale and time zone, answers `ping`, navigates a `data:text/html` page whose snapshot carries `[ref=`, clicks by ref, writes a default screenshot that carries the PNG magic number and measures 2560 by 1600, runs an `evalScript` that reads `page.title()` and a `cdp()` `Runtime.evaluate` with `CDP` loaded, then loads a page with the dashboard, `system-ui`, GitHub-style and dashboard mono font stacks plus a `system-ui` line of emoji, and asserts through `CSS.getPlatformFontsForNode` that the first three render in SF Pro Text, the mono stack in SF Mono and the emoji in Apple Color Emoji, with `devicePixelRatio` 2, `navigator.language` `en-GB` and the `Europe/Dublin` time zone; it then closes, exits on idle and removes its socket |
 | `runtime-browser-proxy` | through the public-origin proxy, a page served as `https://3000-verify.verify.reintersect.test/` sees `X-Forwarded-Proto: https` and its real Host, receives three server-sent events incrementally, and gets a WebSocket echo back; `SIGTERM` then shuts the daemon down cleanly |
 | `banner` | `/etc/motd` exists and non-interactive login shells stay silent |
 
@@ -340,7 +435,24 @@ The worker passes these environment variables:
 | `REINTERSECT_CDP_PACKAGE_PATH` | the `chrome-remote-interface` directory, from `cdp.packagePath`; the daemon tolerates an empty value for local runs, scripts then see `CDP: undefined` |
 | `REINTERSECT_BROWSER_LAUNCH_ARGS` | a JSON array, from `playwright.launchArgs` |
 | `REINTERSECT_PREVIEW_PROXY_ROOT` | the public preview domain; when empty the origin proxy does not start |
+| `REINTERSECT_BROWSER_LOCALE` | a locale as a BCP 47 tag, such as `en-GB`; `en-US` when unset or invalid. The daemon reads it, but the worker does not set it yet, so contexts use `en-US` |
+| `REINTERSECT_BROWSER_TIMEZONE` | the attribution member's IANA time zone from `Member.timeZone`, such as `Europe/Dublin`, set only when the member has one; `UTC` when unset or invalid |
 | `REINTERSECT_BROWSER_IDLE_MS` | overrides the 5 minute idle timeout, for tests and `verify.sh` |
+
+### Context and screenshots
+
+Every browser context, including the one `BrowserClose` recreates after the last tab closes, is a
+1280 by 800 CSS-pixel viewport at `deviceScaleFactor` 2 in the light color scheme, with the locale
+and time zone above. The daemon canonicalizes both with `Intl` before handing them to Playwright,
+so a bad value falls back to the default instead of failing the launch. They are read when the
+daemon starts, so a daemon keeps the locale and time zone of the member whose tool call started
+it until it idles out.
+
+`BrowserScreenshot` captures at device scale by default, so a viewport shot is 2560 by 1600 and an
+element shot is twice its CSS size; `scale: "css"` asks for one pixel per CSS pixel. A `fullPage`
+capture always uses CSS scale: Chromium caps a capture near 16,384 pixels and a 2x full page
+quickly grows past 10 MB. The published attachment keeps the full resolution, and the copy the
+model reads is downscaled with `magick` to 1568 pixels on its long edge.
 
 ### Lifecycle
 
@@ -559,10 +671,10 @@ during the smoke step.
 It no longer creates the workspace state directories: the image owns them, and `identity-state-directories`
 proves it.
 
-`/opt/reintersect/verify.sh` is the acceptance suite, 60 checks. It runs as `reintersect`, prints
+`/opt/reintersect/verify.sh` is the acceptance suite, 61 checks. It runs as `reintersect`, prints
 `ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
 the absence of `/vercel`, every tool version the manifest records, the presence of the extra
-command-line tools, a Pillow TrueType render, the document libraries and a docx to PDF round trip, the login banner, the five baked-runtime checks
+command-line tools, a Pillow TrueType render, the font aliases and render settings, the document libraries and a docx to PDF round trip, the login banner, the five baked-runtime checks
 above, the prebaked harness CLIs and their markers, the agent plugin bundle, the memory hook
 wrapper and its hook configs, one boot status line, the runtime lock, the Docker engine, an mDNS
 publish and resolve, and a Unix socket round trip under the workspace state directory. The
@@ -575,7 +687,7 @@ attribute, which is the Docker case above, the check prints `warn runtime-immuta
 failing, so the local loop and CI stay green while the smoke step on a real sandbox proves the
 lock.
 
-Thirty-three of those checks belong to the account, the baked directories, and the toolchain this
+Thirty-four of those checks belong to the account, the baked directories, and the toolchain this
 image adds:
 
 | Check | What it proves |
@@ -604,6 +716,7 @@ image adds:
 | `tool-pandoc` | `pandoc --version` matches the manifest |
 | `tool-tesseract` | `tesseract --version` matches the manifest |
 | `tool-libreoffice` | `soffice --headless --version` matches the manifest |
+| `fonts-aliases` | `fc-match` resolves the system UI names to SF Pro Text, the SF Display names to SF Pro Display, the Apple and Microsoft mono names to SF Mono, the emoji names to Apple Color Emoji, Arial to Liberation Sans, Calibri to Carlito and Cambria to Caladea, and `sans` renders with `hintstyle` 0 and `rgba` 5 (none). The CLI reads a bare `-` as a size separator, so hyphenated names are passed escaped, such as `'\-apple\-system'` |
 | `python-document-libraries` | one `python3 -c` imports every document library |
 | `documents-docx-to-pdf` | python-docx writes a one-line docx, `soffice --headless --convert-to pdf` converts it with a throwaway profile, and `pdftotext` reads the line back |
 | `harness-claude-code` | the prebaked `claude --version` in the Claude Code bootstrap's `node_modules/.bin` matches the pin in its `package.json` and `harness.claudeCode` in the manifest |
@@ -638,7 +751,7 @@ The local runs mount an anonymous volume at `/var/lib/docker` so the nested Dock
 overlay2; without it a Docker-in-Docker `docker run` fails to mount its snapshot.
 
 Editing a provisioning block invalidates that block and every block after it, so a change high in
-the order still rebuilds Playwright. Changing only `boot.sh`, `verify.sh`, or a `scripts/` entry
+the order still rebuilds Playwright. Changing only `boot.sh`, `verify.sh`, `fonts/local.conf`, or a `scripts/` entry
 rebuilds just the final layers. A regenerated `sandbox/harness/` or an agent plugin bump rebuilds
 from the harness or agent plugin block onwards, all of which sit after Playwright.
 
@@ -768,9 +881,12 @@ bun at `major.minor` so ordinary drift does not churn the committed file.
 
 `playwright install --with-deps` is run with `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`
 because Playwright has no dependency list for Ubuntu 26.04 yet. The same variable is baked into
-the image so runtime installs behave consistently. Chromium launches with no extra arguments, so
-the manifest records `playwright.launchArgs: []`, and `runtime-browser` launches through that
-same value, which is what proves a plain launch still works.
+the image so runtime installs behave consistently. Chromium's only extra argument is
+`--font-render-hinting=none` (see [Fonts and screenshot rendering](#fonts-and-screenshot-rendering)),
+so the manifest records `playwright.launchArgs: ["--font-render-hinting=none"]`. The worker reads
+that value from the live sandbox's manifest, so changing the flags ships with the image and needs no
+worker deploy, and `runtime-browser` launches through the same value, which is what proves the
+launch still works.
 
 The Playwright layer is the largest in the image at roughly 750 MB uncompressed. It stays alone
 in its layer so the zstd-compressed result keeps clear of the 500 MB per-layer registry limit.

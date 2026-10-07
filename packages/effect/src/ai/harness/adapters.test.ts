@@ -75,7 +75,8 @@ describe("HarnessAdaptersLive", () => {
         env: {
           BRIDGE_CHANNEL_TOKEN: "",
           CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
-          HARNESS_BACKGROUND_WAIT_CEILING_MS: "3600000",
+          CLAUDE_CODE_BG_TASKS_REPORT_RUNNING: "1",
+          HARNESS_BACKGROUND_WAIT_CEILING_MS: "1800000",
         },
       });
       expect(built.harness.harnessId).toBe("claude-code");

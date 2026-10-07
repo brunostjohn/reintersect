@@ -54,6 +54,18 @@ describe("fixtureHarnessSandboxSession", () => {
     }),
   );
 
+  it.effect("withdraws only the transformations that match", () =>
+    Effect.gen(function* () {
+      const sandbox = yield* fixtureHarnessSandboxSession();
+      const add = sandbox.session.addRequestTransformations;
+
+      yield* Effect.promise(() => Promise.resolve(add?.([credentialRule(ORIGINAL), ACCOUNT_RULE])));
+      yield* sandbox.withdrawRequestTransformations((rule) => rule.match.host === "chatgpt.com");
+
+      expect(yield* sandbox.installedTransformations).toEqual([credentialRule(ORIGINAL)]);
+    }),
+  );
+
   it.effect("reissues the credential into every rule that carries it", () =>
     Effect.gen(function* () {
       const sandbox = yield* fixtureHarnessSandboxSession();

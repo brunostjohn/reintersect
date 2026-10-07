@@ -61,6 +61,25 @@ export interface HarnessMonitorStep {
   readonly description?: string;
 }
 
+export type HarnessAgentAction = "message" | "wait" | "close" | "resume";
+
+export interface HarnessAgentTarget {
+  readonly agentIds: ReadonlyArray<string>;
+  readonly status?: string;
+  readonly reply?: string;
+}
+
+export interface HarnessAgentCallStep {
+  readonly kind: "agentCall";
+  readonly action: HarnessAgentAction;
+  readonly targets: ReadonlyArray<HarnessAgentTarget>;
+  readonly truncated: boolean;
+  readonly message?: string;
+  readonly undelivered: boolean;
+  readonly reason?: string;
+  readonly timedOut: boolean;
+}
+
 export type HarnessStep =
   | HarnessWebSearchStep
   | HarnessSubagentStep
@@ -69,7 +88,8 @@ export type HarnessStep =
   | HarnessWebPageStep
   | HarnessPlanStep
   | HarnessSkillStep
-  | HarnessMonitorStep;
+  | HarnessMonitorStep
+  | HarnessAgentCallStep;
 
 export type HarnessDetailStep =
   | HarnessWebPageStep

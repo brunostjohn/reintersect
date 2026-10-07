@@ -163,7 +163,7 @@
 
   <diffs-container
     {@attach diffView}
-    class="bg-muted/70 block text-sm leading-[1.6] [--diffs-font-size:0.875rem] [--diffs-gap-block:0.75rem] [--diffs-gap-inline:0.75rem] [--diffs-line-height:1.4rem]"
+    class="bg-muted/70 block text-sm leading-[1.6] [--diffs-font-family:theme(fontFamily.mono)] [--diffs-font-size:0.875rem] [--diffs-gap-block:0.75rem] [--diffs-gap-inline:0.75rem] [--diffs-header-font-family:theme(fontFamily.sans)] [--diffs-line-height:1.4rem]"
     data-file-diff={path}
     style="--diffs-light-bg: hsl(var(--muted)); --diffs-dark-bg: hsl(var(--muted));"
   ></diffs-container>

@@ -13,12 +13,20 @@
     ACTIVITY_OUTPUT_SCRIPTS,
     CLAUDE_CODE_TASKS,
     MANY_TASKS,
+    MONITOR_TASKS,
     REINTERSECT_TASKS,
     storyCommandRow,
   } from "./activityStoryFixtures";
   import { fakeActivityTransports } from "./fakeTaskChunkTransport";
 
-  type Scenario = "empty" | "claudeCode" | "reintersect" | "many" | "failed" | "loading";
+  type Scenario =
+    | "empty"
+    | "claudeCode"
+    | "reintersect"
+    | "many"
+    | "monitors"
+    | "failed"
+    | "loading";
 
   interface Props {
     scenario?: Scenario;
@@ -33,6 +41,7 @@
     claudeCode: CLAUDE_CODE_TASKS,
     reintersect: REINTERSECT_TASKS,
     many: MANY_TASKS,
+    monitors: MONITOR_TASKS,
     failed: [],
     loading: [],
   };

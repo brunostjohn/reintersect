@@ -20,6 +20,7 @@ export const NotificationAnalyticsTypeSchema = Schema.Literal(
   "poll-closed",
   "new-post-reply",
   "new-post-subreply",
+  "workspace-integration-needs-reconnect",
   "unknown",
 );
 

@@ -50,6 +50,7 @@ import { AssetViewContext } from "#ai/tools/viewAsset";
 import { viewAssetModelOutput } from "#ai/viewAssetModelOutput";
 import { BROWSER_TOOL_NAMES } from "#exports/ai/codingToolNames";
 import { HARNESS_IMAGE_MODALITIES, sandboxImageResult, withSandboxImages } from "./harnessImages";
+import { spanHarnessHostTools } from "./harnessToolSpans";
 
 type HarnessToolServices =
   | AgentReferenceScheduler
@@ -98,6 +99,8 @@ export const HARNESS_CODING_TOOL_NAMES = [
   "ListPreviews",
   "ShowPreview",
   "StopPreview",
+  "MarkPullRequestReady",
+  "ClosePullRequest",
   ...BROWSER_TOOL_NAMES,
 ] as const satisfies ReadonlyArray<CodingToolName>;
 
@@ -253,7 +256,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     }),
   ]);
 
-  return Record.filter(
+  const tools = Record.filter(
     {
       ...turnContext.composioTools,
       ...clientTools,
@@ -315,4 +318,6 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     },
     (_candidate, name) => HashSet.has(allowed, name),
   );
+
+  return yield* spanHarnessHostTools(tools);
 });

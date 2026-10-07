@@ -1,8 +1,14 @@
 import type { ConversationActivityInputs, ConversationTask, TaskLookupOptions } from "./types";
 import { getAgentConversationOpenQueries } from "@reintersect/zero";
+import { Array, Option } from "effect";
 import { getContext, setContext } from "svelte";
 import { useZeroQuery } from "$lib/components/zero";
-import { mergeConversationTasks, tasksById, tasksByToolCallId } from "./conversationTasks";
+import {
+  mergeConversationTasks,
+  tasksByHarnessAgentId,
+  tasksById,
+  tasksByToolCallId,
+} from "./conversationTasks";
 
 const CONVERSATION_ACTIVITY_KEY = Symbol("agent-conversation-activity");
 
@@ -18,6 +24,7 @@ export class ConversationActivity {
   readonly #tasks: ReadonlyArray<ConversationTask>;
   readonly #byId: ReadonlyMap<string, ConversationTask>;
   readonly #byToolCallId: ReadonlyMap<string, ConversationTask>;
+  readonly #byHarnessAgentId: ReadonlyMap<string, ConversationTask>;
 
   constructor(inputs: () => ConversationActivityInputs) {
     this.#inputs = inputs;
@@ -41,6 +48,7 @@ export class ConversationActivity {
     );
     this.#byId = $derived(tasksById(this.#tasks));
     this.#byToolCallId = $derived(tasksByToolCallId(this.#tasks));
+    this.#byHarnessAgentId = $derived(tasksByHarnessAgentId(this.#tasks));
   }
 
   get tasks() {
@@ -76,6 +84,14 @@ export class ConversationActivity {
     const task = this.#byToolCallId.get(toolCallId);
 
     return task?.kind === kind ? task : undefined;
+  }
+
+  agentTask(agentIds: ReadonlyArray<string>) {
+    return Option.getOrUndefined(
+      Array.findFirst(agentIds, (agentId) =>
+        Option.fromNullable(this.#byHarnessAgentId.get(agentId)),
+      ),
+    );
   }
 }
 

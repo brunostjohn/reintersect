@@ -318,7 +318,9 @@ describe("CODING_GITHUB_ACCESS_PROMPT", () => {
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("`gh pr view <number> --comments`");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("never run `gh pr create`");
     expect(CODING_GITHUB_ACCESS_PROMPT).toContain("Never print, echo, or persist `GH_TOKEN`");
-    expect(CODING_GITHUB_ACCESS_PROMPT).toContain("never\n`git push`");
+    expect(CODING_GITHUB_ACCESS_PROMPT.replace(/\s+/g, " ")).toContain(
+      "The credential cannot push, so publication stays on `SubmitDraftPullRequest`",
+    );
   });
 
   it("describes the credential scope that the mint actually grants", () => {

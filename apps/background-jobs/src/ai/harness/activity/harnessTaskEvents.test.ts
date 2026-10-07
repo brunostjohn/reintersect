@@ -1,12 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, HashMap, Option, Schema } from "effect";
 import { loadRawValues } from "./activityTestFixtures";
 import {
   HarnessTaskEvent,
   harnessTaskKind,
+  monitorDescription,
   TaskStartedEvent,
   taskEndState,
 } from "./harnessTaskEvents";
+
+const NO_MONITORS = HashMap.empty<string, Option.Option<string>>();
+
+const MONITORED = HashMap.make(["toolu_1", Option.some("PR checks")]);
 
 const decode = (rawValue: unknown) => Schema.decodeUnknownOption(HarnessTaskEvent)(rawValue);
 
@@ -39,8 +44,62 @@ describe("HarnessTaskEvent", () => {
         "SubagentMessage",
         "TaskUpdated",
         "TaskNotification",
+        "TaskStarted",
+        "HarnessWait",
+        "TaskUpdated",
+        "TaskNotification",
+        "HarnessWait",
+        "HarnessWait",
       ]);
     }),
+  );
+
+  it("decodes the bridge's wait signal and drops kinds it does not hold for", () => {
+    const task = { taskId: "b1", toolUseId: "toolu_1", kind: "monitor", description: "PR checks" };
+
+    expect(
+      Option.map(
+        decode({ type: "reintersect_harness_wait", state: "done", tasks: [task], reason: "limit" }),
+        ({ _tag }) => _tag,
+      ),
+    ).toStrictEqual(Option.some("HarnessWait"));
+    expect(
+      decode({
+        type: "reintersect_harness_wait",
+        state: "waiting",
+        tasks: [{ ...task, kind: "teammate" }],
+      }),
+    ).toStrictEqual(Option.none());
+  });
+
+  it.effect(
+    "decodes a Codex child's events, statuses and snapshots and Claude's spawn prompt",
+    () =>
+      Effect.gen(function* () {
+        const codex = yield* loadRawValues("codexSubagent");
+        const claude = yield* loadRawValues("claudeActivity");
+
+        const tags = Array.filterMap(codex, (rawValue) =>
+          Option.map(decode(rawValue), (event) => event._tag),
+        );
+        const prompts = Array.filterMap(claude, (rawValue) =>
+          Option.flatMap(decode(rawValue), (event) =>
+            event._tag === "TaskStarted" ? Option.fromNullable(event.prompt) : Option.none(),
+          ),
+        );
+
+        expect(Array.dedupe(tags)).toStrictEqual([
+          "TaskStarted",
+          "CodexChildStatus",
+          "CodexChild",
+          "TaskNotification",
+          "CodexChildSnapshot",
+        ]);
+        expect(tags).toHaveLength(26);
+        expect(prompts).toStrictEqual([
+          "List the files in the current directory (/reintersect/sandbox) and report how many there are.",
+        ]);
+      }),
   );
 
   it.effect("ignores every raw value of a Codex turn", () =>
@@ -79,7 +138,7 @@ describe("HarnessTaskEvent", () => {
 
     expect(events.map(({ _tag }) => _tag)).toStrictEqual(["TaskStarted", "TaskNotification"]);
     expect(
-      events[0]?._tag === "TaskStarted" ? harnessTaskKind(events[0]) : Option.none(),
+      events[0]?._tag === "TaskStarted" ? harnessTaskKind(events[0], NO_MONITORS) : Option.none(),
     ).toStrictEqual(Option.some("Subagent"));
   });
 
@@ -118,22 +177,49 @@ describe("HarnessTaskEvent", () => {
 
 describe("harnessTaskKind", () => {
   it("tracks agents and background shells only", () => {
-    expect(harnessTaskKind(started({ task_type: "local_agent" }))).toStrictEqual(
-      Option.some("Subagent"),
+    const kindOf = (fields: Record<string, unknown>) =>
+      harnessTaskKind(started(fields), NO_MONITORS);
+
+    expect(kindOf({ task_type: "local_agent" })).toStrictEqual(Option.some("Subagent"));
+    expect(kindOf({ subagent_type: "general-purpose" })).toStrictEqual(Option.some("Subagent"));
+    expect(kindOf({ task_type: "local_bash", is_backgrounded: true })).toStrictEqual(
+      Option.some("BackgroundCommand"),
     );
-    expect(harnessTaskKind(started({ subagent_type: "general-purpose" }))).toStrictEqual(
-      Option.some("Subagent"),
-    );
-    expect(
-      harnessTaskKind(started({ task_type: "local_bash", is_backgrounded: true })),
-    ).toStrictEqual(Option.some("BackgroundCommand"));
-    expect(
-      harnessTaskKind(started({ task_type: "local_bash", is_backgrounded: false })),
-    ).toStrictEqual(Option.none());
-    expect(harnessTaskKind(started({ task_type: "mcp_task" }))).toStrictEqual(Option.none());
-    expect(harnessTaskKind(started({ task_type: "local_agent", ambient: true }))).toStrictEqual(
+    expect(kindOf({ task_type: "local_bash", is_backgrounded: false })).toStrictEqual(
       Option.none(),
     );
+    expect(kindOf({ task_type: "mcp_task" })).toStrictEqual(Option.none());
+    expect(kindOf({ task_type: "local_agent", ambient: true })).toStrictEqual(Option.none());
+  });
+
+  it("tracks a shell started by a Monitor call as a Monitor", () => {
+    const kindOf = (fields: Record<string, unknown>) => harnessTaskKind(started(fields), MONITORED);
+
+    expect(kindOf({ task_type: "local_bash", is_backgrounded: true })).toStrictEqual(
+      Option.some("Monitor"),
+    );
+    expect(kindOf({ task_type: "local_bash" })).toStrictEqual(Option.some("Monitor"));
+    expect(kindOf({ task_type: "monitor_mcp", tool_use_id: "toolu_other" })).toStrictEqual(
+      Option.some("Monitor"),
+    );
+    expect(
+      kindOf({ task_type: "local_bash", is_backgrounded: true, tool_use_id: "toolu_other" }),
+    ).toStrictEqual(Option.some("BackgroundCommand"));
+    expect(kindOf({ task_type: "local_bash", skip_transcript: true })).toStrictEqual(Option.none());
+  });
+});
+
+describe("monitorDescription", () => {
+  it("reads the Monitor's own description from an object or JSON input", () => {
+    expect(monitorDescription({ description: "PR checks", command: "gh pr checks" })).toStrictEqual(
+      Option.some("PR checks"),
+    );
+    expect(monitorDescription(JSON.stringify({ description: "Build log" }))).toStrictEqual(
+      Option.some("Build log"),
+    );
+    expect(monitorDescription({ description: " " })).toStrictEqual(Option.none());
+    expect(monitorDescription({ command: "tail -f build.log" })).toStrictEqual(Option.none());
+    expect(monitorDescription("not json")).toStrictEqual(Option.none());
   });
 });
 

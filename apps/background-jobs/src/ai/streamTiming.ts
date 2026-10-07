@@ -16,7 +16,6 @@ export interface MessageStreamMetadata {
 interface RecordStreamTimingOptions {
   part: TextStreamPart<ToolSet>;
   meta: Ref.Ref<MessageStreamMetadata>;
-  segmentReset?: Ref.Ref<boolean>;
 }
 
 const openStep = (current: AgentMessageTiming, startedAt: number): AgentMessageTiming => ({
@@ -132,23 +131,11 @@ const recordToolTiming = Effect.fnUntraced(function* (
 export const recordStreamTiming = Effect.fnUntraced(function* ({
   part,
   meta,
-  segmentReset,
 }: RecordStreamTimingOptions) {
   if (part.type === "start") return asMetadata(yield* Ref.get(meta));
 
   if (part.type === "start-step") {
     const startedAt = yield* Clock.currentTimeMillis;
-    const resetForNewSegment =
-      segmentReset !== undefined && (yield* Ref.getAndSet(segmentReset, false));
-
-    if (resetForNewSegment) {
-      return asMetadata(
-        yield* Ref.updateAndGet(meta, () => ({
-          timing: { startedAt, steps: [{ startedAt, finishedAt: startedAt }] },
-          usage: undefined,
-        })),
-      );
-    }
 
     return asMetadata(
       yield* Ref.updateAndGet(meta, (current) => ({

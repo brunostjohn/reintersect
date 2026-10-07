@@ -5,6 +5,7 @@ export * from "./disabled";
 export * from "./messages";
 export * from "./outcome";
 export * from "./payloadBudget";
+export * from "./redactedError";
 export * from "./service";
 export * from "./toolState";
 export * from "./tools";

@@ -50,7 +50,9 @@
   const latest = $derived(taskLatestLine(task, phase));
   const KindIcon = $derived(TASK_KIND_ICONS[task.kind]);
   const monoName = $derived(task.kind === "Command");
-  const monoLine = $derived(task.kind === "Command" || task.kind === "BackgroundCommand");
+  const monoLine = $derived(
+    task.kind === "Command" || task.kind === "BackgroundCommand" || task.kind === "Monitor",
+  );
   const attachCandidate = $derived(
     task.kind === "Command" && task.state === "Running" && task.commandId !== null,
   );

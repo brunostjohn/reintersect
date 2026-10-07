@@ -35,6 +35,7 @@ import { codingReview, codingReviewFile, codingReviewPatches } from "#routes/cha
 import { codingReviewEvents } from "#routes/chatCodingReviewEvents";
 import { wakeCodingSandbox } from "#routes/chatCodingSandbox";
 import { lockChatGeneration } from "#routes/chatGenerationLock";
+import { agentItemOutput } from "#routes/chatItemOutput";
 import { recordChatParticipation } from "#routes/chatParticipation";
 import * as ChatStream from "#routes/chatStreamConfiguration";
 import { filterResumeStream } from "#routes/chatStreamResume";
@@ -430,6 +431,9 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
       codingReviewEvents(id, urlParams),
     )
     .handle("agentSessionReset", ({ path: { id } }) => resetAgentSession(id))
+    .handle("chatItemOutput", ({ path: { id, itemId } }) =>
+      agentItemOutput({ conversationId: id, itemId }),
+    )
     .handle(
       "stopGeneration",
       Effect.fn("chat.stop.route")(function* ({ path: { id } }) {

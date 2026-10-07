@@ -213,7 +213,7 @@
 
 <div
   {@attach mount}
-  class="h-full min-h-0 overflow-y-auto overscroll-contain text-[13px]"
+  class="h-full min-h-0 overflow-y-auto overscroll-contain text-[13px] [--diffs-font-family:theme(fontFamily.mono)] [--diffs-header-font-family:theme(fontFamily.sans)]"
   data-review-scroller
 ></div>
 

@@ -11,6 +11,7 @@ import { Array, Option, pipe, Schema } from "effect";
 import { assembleAssistantParts } from "#agentTranscript/assemble";
 import { summarizeFacts } from "#agentTranscript/chainSummary";
 import { isDynamicToolPart } from "#agentTranscript/harnessTools";
+import { isMainAgentMessagePart } from "#agentTranscript/mainAgentMessage";
 import {
   isChainPart,
   isToolPart,
@@ -101,7 +102,7 @@ const activityOf = ({ partIndex, stepIndex, segmentAnchor, part }: TranscriptIte
   );
 
 const textOf = (segment: TranscriptSegment) => {
-  if (segment.kind !== "text") return Option.none();
+  if (segment.kind !== "text" || isMainAgentMessagePart(segment.part)) return Option.none();
 
   return Option.map(Schema.decodeUnknownOption(TextPart)(segment.part), ({ text }) =>
     truncatePreviewText(text.trim(), LAST_TEXT_MAX_LENGTH),

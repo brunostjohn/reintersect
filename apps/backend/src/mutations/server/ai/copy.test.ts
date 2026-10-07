@@ -8,7 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { transcriptRows } from "@reintersect/database/agentTranscript";
+import { storedItemDetail, transcriptRows } from "@reintersect/database/agentTranscript";
 import {
   assembleAssistantMessageRow,
   assistantTranscriptInclude,
@@ -28,6 +28,32 @@ import {
 } from "#mutations/server/ai/copy";
 
 const ATTACHMENT_FILE_NAME = "brief.pdf";
+
+const CONNECTOR_OUTPUT = {
+  successful: true,
+  error: null,
+  data: {
+    results: [
+      {
+        tool_slug: "LINEAR_LIST_ISSUES",
+        index: 0,
+        error: null,
+        response: { successful: true, data: { issues: [{ id: "REI-1" }, { id: "REI-2" }] } },
+      },
+    ],
+    total_count: 1,
+    success_count: 1,
+    error_count: 0,
+  },
+};
+
+const CONNECTOR_CALL = {
+  type: "tool-ExecuteConnectorTools",
+  toolCallId: "call-execute",
+  state: "output-available",
+  input: { tools: [{ tool_slug: "LINEAR_LIST_ISSUES", arguments: { limit: 2 } }] },
+  output: CONNECTOR_OUTPUT,
+};
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -88,7 +114,15 @@ const seedAssistantMessage = Effect.fn("test.seedAssistantMessage")(function* ({
   });
   yield* db.memberAgentConversationEvent.createMany({ data: rows.events });
   yield* db.memberAgentConversationAssistantItem.createMany({ data: rows.items });
-  yield* db.memberAgentConversationAssistantItemDetail.createMany({ data: rows.details });
+
+  const stored = rows.details.map(storedItemDetail);
+
+  yield* db.memberAgentConversationAssistantItemDetail.createMany({
+    data: stored.map(({ detail }) => detail),
+  });
+  yield* db.memberAgentConversationAssistantItemOutput.createMany({
+    data: stored.flatMap(({ output }) => Option.toArray(output)),
+  });
 
   return rows;
 });
@@ -101,6 +135,7 @@ interface SeedSourceOptions {
   readonly attachmentCount?: number;
   readonly attachmentBytes?: number;
   readonly extraSteps?: number;
+  readonly connectorCall?: boolean;
 }
 
 const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function* ({
@@ -111,6 +146,7 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
   attachmentCount = 0,
   attachmentBytes = 1024,
   extraSteps = 0,
+  connectorCall = false,
 }: SeedSourceOptions = {}) {
   const db = yield* PrismaService;
   const conversationId = createId();
@@ -192,6 +228,7 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
     },
     parts: [
       { type: "step-start" },
+      ...(connectorCall ? [CONNECTOR_CALL] : []),
       { type: "text", text: "Here you go.", state: "done" },
       ...(pendingConnection
         ? [
@@ -378,6 +415,37 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(copy.sharedWithMembers).toStrictEqual([]);
         expect(copy.summaries).toHaveLength(1);
         expect(copy.artifacts).toHaveLength(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "copies a stored tool output so the copy replays the full output",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const source = yield* seedSourceConversation({ connectorCall: true });
+        const args = copyArgs(source.conversationId);
+
+        yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: fabiaContext });
+
+        const copy = yield* readCopy(args.newConversationId);
+        const copiedAssistant = yield* Option.fromNullable(copy.events[1]?.assistantMessage);
+        const copiedTranscript = yield* assembleAssistantMessageRow(copiedAssistant);
+        const copiedOutputs = yield* db.memberAgentConversationAssistantItemOutput.findMany({
+          where: { conversationId: args.newConversationId },
+          select: { itemId: true, output: true },
+        });
+        const copiedDetail = yield* db.memberAgentConversationAssistantItemDetail.findUniqueOrThrow(
+          { where: { itemId: `${copiedAssistant.id}:1` } },
+        );
+
+        expect(copiedOutputs).toStrictEqual([
+          { itemId: `${copiedAssistant.id}:1`, output: CONNECTOR_OUTPUT },
+        ]);
+        expect(copiedDetail.part).toMatchObject({ output: { outputStored: true } });
+        expect(copiedTranscript.parts).toStrictEqual(source.assistantMessage.parts);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

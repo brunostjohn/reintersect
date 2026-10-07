@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import {
   applyTerminalTheme,
+  reflowWhenTerminalFontLoads,
   resolveTerminalTheme,
   TERMINAL_FONT_FAMILY,
 } from "$lib/components/agents/parts/terminalTheme";
@@ -54,6 +55,7 @@ export class TerminalSurface {
       terminal.onData(options.onData),
       terminal.onBinary(options.onBinary),
       terminal.onResize(options.onResize),
+      reflowWhenTerminalFontLoads({ terminal, reflow: () => this.scheduleFit() }),
     ];
     this.#observer = new ResizeObserver(() => this.scheduleFit());
     if (fixed === undefined) this.#observer.observe(node);

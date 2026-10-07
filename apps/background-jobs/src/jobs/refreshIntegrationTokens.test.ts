@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { IntegrationProviderError, IntegrationRedisCause } from "@reintersect/effect/errors";
 import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { Array, type Context, Duration, Effect, Layer, Option, Order } from "effect";
+import { Notifications } from "#exports/services/notifications";
 import { RefreshIntegrationTokens } from "./refreshIntegrationTokens";
 
 interface DueRow {
@@ -28,18 +29,34 @@ interface DueQuery {
   readonly OR: readonly [{ tokenExpiresAt: null }, { tokenExpiresAt: { lte: Date } }];
 }
 
+interface LostWorkspaceRow {
+  readonly id: string;
+  readonly refreshFailedAt: Date;
+}
+
+interface WorkspaceQuery {
+  readonly where?: { readonly refreshFailedAt?: { readonly gte?: Date } | null };
+}
+
+interface Notice {
+  readonly id: string;
+  readonly options: unknown;
+}
+
 interface HarnessOptions {
   readonly due?: readonly DueRow[];
   readonly dueWorkspace?: readonly DueWorkspaceRow[];
   readonly failingMembers?: readonly string[];
+  readonly lostWorkspace?: readonly LostWorkspaceRow[];
 }
 
 interface Harness {
-  readonly layer: Layer.Layer<Integrations | WorkspaceIntegrations | PrismaService>;
+  readonly layer: Layer.Layer<Integrations | WorkspaceIntegrations | PrismaService | Notifications>;
   readonly refreshed: string[];
   readonly refreshedWorkspaces: string[];
   readonly horizons: Duration.Duration[];
   readonly credentialReads: string[];
+  readonly notices: Notice[];
   readonly queries: Record<string, unknown>[];
   readonly workspaceQueries: Record<string, unknown>[];
 }
@@ -48,11 +65,13 @@ const harness = ({
   due = [],
   dueWorkspace = [],
   failingMembers = [],
+  lostWorkspace = [],
 }: HarnessOptions = {}): Harness => {
   const refreshed: string[] = [];
   const refreshedWorkspaces: string[] = [];
   const horizons: Duration.Duration[] = [];
   const credentialReads: string[] = [];
+  const notices: Notice[] = [];
   const queries: Record<string, unknown>[] = [];
   const workspaceQueries: Record<string, unknown>[] = [];
 
@@ -69,10 +88,18 @@ const harness = ({
         findMany: (args: Record<string, unknown>) => {
           workspaceQueries.push(args);
 
-          return Effect.succeed(dueWorkspace);
+          return Effect.succeed(
+            (args as WorkspaceQuery).where?.refreshFailedAt?.gte === undefined
+              ? dueWorkspace
+              : lostWorkspace,
+          );
         },
       },
     } as unknown as PrismaService),
+    Layer.succeed(Notifications, ((id: string, options: unknown) =>
+      Effect.sync(() => {
+        notices.push({ id, options });
+      })) as never),
     Layer.succeed(WorkspaceIntegrations, {
       ensureFreshForOrg: ({ orgId, providers }: EnsureFreshForOrgOptions) => {
         refreshedWorkspaces.push(`${providers?.join(",") ?? "all"}:${orgId}`);
@@ -107,6 +134,7 @@ const harness = ({
     refreshedWorkspaces,
     horizons,
     credentialReads,
+    notices,
     queries,
     workspaceQueries,
   };
@@ -250,6 +278,37 @@ describe("RefreshIntegrationTokens", () => {
       yield* RefreshIntegrationTokens.run({}, Option.none()).pipe(Effect.provide(layer));
 
       expect(refreshed).toStrictEqual([]);
+    }),
+  );
+
+  it.effect(
+    "queues one reconnect notice per lost Linear or Granola connection, keyed to the loss",
+    Effect.fn(function* () {
+      const failedAt = new Date("2026-10-02T09:00:00.000Z");
+      const { layer, notices, workspaceQueries } = harness({
+        lostWorkspace: [{ id: "integration_linear", refreshFailedAt: failedAt }],
+      });
+
+      yield* RefreshIntegrationTokens.run({}, Option.none()).pipe(Effect.provide(layer));
+      yield* RefreshIntegrationTokens.run({}, Option.none()).pipe(Effect.provide(layer));
+
+      const notice = {
+        id: "workspace-integration-needs-reconnect",
+        options: {
+          payload: { integrationId: "integration_linear", failedAt: failedAt.getTime() },
+          idempotencyKey: `integration_linear-${failedAt.getTime()}`,
+        },
+      };
+      const lostQuery = workspaceQueries.find(
+        (query) => (query as WorkspaceQuery).where?.refreshFailedAt?.gte !== undefined,
+      );
+
+      expect(notices).toStrictEqual([notice, notice]);
+      expect(lostQuery?.where).toMatchObject({
+        provider: { in: ["Linear", "Granola"] },
+        status: "Active",
+        refreshFailedAt: { gte: expect.any(Date) },
+      });
     }),
   );
 });

@@ -211,6 +211,13 @@
   "agents_panel_activity_kind_background_command": "Background command",
   "agents_panel_activity_kind_command": "Command",
   "agents_panel_activity_kind_repository_setup": "Repository setup",
+  "agents_panel_activity_kind_monitor": "Monitor",
+  "agents_panel_activity_watching": "Watching {description}",
+  "agents_waiting_for": "Waiting for {holder}",
+  "agents_waiting_for_more": "{count, plural, one {Waiting for {holder} and {count} more} other {Waiting for {holder} and {count} more}}",
+  "agents_waiting_subagent": "a subagent to {task}",
+  "agents_waiting_subagent_unnamed": "a subagent",
+  "agents_waiting_monitor_unnamed": "a monitor",
   "agents_panel_activity_open_subagent": "Open subagent: {name}",
   "agents_panel_activity_toggle_output": "Output: {name}",
   "agents_panel_activity_open_terminal": "Open in terminal: {name}",
@@ -343,5 +350,9 @@
   "agents_mdx_asset_ref_open": "Open {fileName}",
   "agents_mdx_asset_ref_open_page": "Open {fileName} at page {page}",
   "agents_mdx_asset_ref_play": "Play {fileName} at {time}",
-  "agents_mdx_asset_ref_unresolved": "Unavailable file"
+  "agents_mdx_asset_ref_unresolved": "Unavailable file",
+  "agents_account_switch_continued_on": "Continued on {account}",
+  "agents_account_switch_account_with_plan": "{account} ({plan})",
+  "agents_account_limits_resume_all": "Every {vendor} account you connected is at its limit. Reintersect picks this reply back up when the first one resets.",
+  "agents_account_limits_resume_one": "Your {vendor} plan is at its limit. Reintersect picks this reply back up when it resets."
 }

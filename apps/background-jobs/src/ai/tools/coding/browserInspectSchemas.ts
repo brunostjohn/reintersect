@@ -28,7 +28,7 @@ export const BrowserScreenshotParameters = {
     Schema.Literal("css", "device").pipe(
       Schema.annotations({
         description:
-          "css (default) captures one pixel per CSS pixel; device keeps the pixel ratio.",
+          "device (default) keeps the 2x pixel ratio; css captures one pixel per CSS pixel. fullPage always captures at css.",
       }),
     ),
   ),

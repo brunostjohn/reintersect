@@ -1,3 +1,4 @@
+import type { AgentTaskKind } from "@reintersect/database/browser";
 import type { TaskPhase } from "./types";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,6 +7,7 @@ import {
   runningTasks,
   taskElapsedMs,
   taskPhase,
+  tasksByHarnessAgentId,
   tasksById,
   tasksByToolCallId,
 } from "./conversationTasks";
@@ -54,6 +56,18 @@ describe("runningTasks", () => {
   it("is empty when nothing runs", () => {
     expect(runningTasks(TASKS.filter(({ state }) => state !== "Running"))).toStrictEqual([]);
   });
+
+  it("counts a running monitor", () => {
+    const monitor = conversationTask({ id: "watch", kind: "Monitor", startedAt: 100 });
+
+    expect(runningTasks([...TASKS, monitor]).map(({ id }) => id)).toStrictEqual([
+      "watch",
+      "setup",
+      "server",
+      "agent-a",
+      "agent-b",
+    ]);
+  });
 });
 
 describe("mergeConversationTasks", () => {
@@ -91,6 +105,21 @@ describe("task lookups", () => {
     expect(byToolCallId.get("toolu_server")?.id).toBe("server");
     expect(byToolCallId.size).toBe(3);
   });
+
+  it("finds the newest subagent row for a harness agent id and skips other kinds", () => {
+    const agentRow = (id: string, startedAt: number) =>
+      conversationTask({ id, kind: "Subagent", harnessAgentId: "agent-1", startedAt });
+    const byAgentId = tasksByHarnessAgentId([
+      agentRow("first-run", 1000),
+      agentRow("resumed-run", 9000),
+      conversationTask({ id: "server", kind: "BackgroundCommand", harnessAgentId: "agent-2" }),
+      ...TASKS,
+    ]);
+
+    expect(byAgentId.get("agent-1")?.id).toBe("resumed-run");
+    expect(byAgentId.has("agent-2")).toBe(false);
+    expect(byAgentId.size).toBe(1);
+  });
 });
 
 describe("taskPhase", () => {
@@ -106,11 +135,12 @@ describe("taskPhase", () => {
   });
 
   it("freezes only the tasks that end with the turn", () => {
-    const running = (kind: "Subagent" | "BackgroundCommand" | "Command" | "RepositorySetup") =>
+    const running = (kind: AgentTaskKind) =>
       taskPhase({ task: { state: "Running", kind }, turnLive: false });
 
     expect(running("Subagent")).toBe("stillRunning");
     expect(running("BackgroundCommand")).toBe("stillRunning");
+    expect(running("Monitor")).toBe("stillRunning");
     expect(running("Command")).toBe("running");
     expect(running("RepositorySetup")).toBe("running");
   });

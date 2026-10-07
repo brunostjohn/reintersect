@@ -1,9 +1,11 @@
+import type { UIMessage } from "ai";
 import type { HarnessStreamPart } from "./harnessStream";
 import {
   redactExactValues,
   redactSecrets,
   trailingSecretPrefixLength,
 } from "@reintersect/effect/utils";
+import { getToolName, isToolUIPart } from "ai";
 import { Array, HashMap, HashSet, Match, Option, Predicate, Record, Stream } from "effect";
 
 type DeltaPart = Extract<
@@ -29,9 +31,13 @@ type Redacted = readonly [PendingDeltas, ReadonlyArray<HarnessStreamPart>];
 
 type Withheld = readonly [HashSet.HashSet<string>, ReadonlyArray<HarnessStreamPart>];
 
+type TranscriptPart = UIMessage["parts"][number];
+
 const COMMAND_TOOL_NAMES = HashSet.make("bash", "exec", "exec_command");
 
 const NUL = "\u0000";
+
+const CONTENT_FIELDS: ReadonlySet<string> = new Set(["text", "input", "output", "errorText"]);
 
 const scrubbers = (secrets: ReadonlyArray<string>): Scrubbers => ({
   exact: (text) => redactExactValues(text, secrets).replaceAll(NUL, ""),
@@ -179,3 +185,38 @@ export const redactHarnessParts = (secrets: ReadonlyArray<string>) => {
       Stream.flattenIterables,
     );
 };
+
+const redactContent = <P extends Record.ReadonlyRecord<string, unknown>>(
+  part: P,
+  scrub: Scrub,
+): P => ({
+  ...part,
+  ...Record.filterMap(part, (value, field) =>
+    CONTENT_FIELDS.has(field) ? Option.some(redactValue(value, scrub)) : Option.none(),
+  ),
+});
+
+const redactTranscriptPart = (secrets: ReadonlyArray<string>) => {
+  const scrub = scrubbers(secrets);
+
+  return (part: TranscriptPart): TranscriptPart => {
+    if ((part.type === "text" || part.type === "reasoning") && part.state === "streaming") {
+      const text = scrub.exact(part.text);
+
+      return {
+        ...part,
+        text: text.slice(0, text.length - trailingSecretPrefixLength(text, secrets)),
+      };
+    }
+
+    return redactContent(
+      part,
+      isToolUIPart(part) ? toolScrub(scrub, getToolName(part)) : scrub.exact,
+    );
+  };
+};
+
+export const redactTranscriptParts = (
+  parts: ReadonlyArray<TranscriptPart>,
+  secrets: ReadonlyArray<string>,
+) => Array.map(parts, redactTranscriptPart(secrets));

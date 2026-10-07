@@ -54,6 +54,7 @@ import {
   StartBackfillRun,
 } from "#rpcs/index";
 import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
+import { AgentTurnResumeSchedulerLive } from "#services/agentTurnResumeScheduler";
 import { CallDebriefSchedulerLive } from "#services/callDebriefScheduler";
 import { CallDoItSchedulerLive } from "#services/callDoItScheduler";
 import {
@@ -115,6 +116,7 @@ const allJobs = Array.map(
 ) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
   AgentReferenceSchedulerLive,
+  AgentTurnResumeSchedulerLive,
   BackfillSchedulingLive,
   CallDebriefSchedulerLive,
   CallDoItSchedulerLive,

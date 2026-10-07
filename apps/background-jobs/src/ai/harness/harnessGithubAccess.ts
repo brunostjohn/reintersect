@@ -1,9 +1,24 @@
+import type { HarnessV1RequestTransformation } from "@ai-sdk/harness";
 import type { HarnessSandboxSession } from "@reintersect/effect/services";
 import { createHash } from "node:crypto";
-import { createCredentialRequestTransformation } from "@ai-sdk/harness/utils";
+import {
+  createCredentialRequestTransformation,
+  generateSandboxCredentialPlaceholder,
+} from "@ai-sdk/harness/utils";
 import { HarnessCredentialBrokerError } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Duration, Effect, Option, Record, Schedule, Stream } from "effect";
+import {
+  Array,
+  Duration,
+  Effect,
+  Equal,
+  Option,
+  Record,
+  Redacted,
+  Schedule,
+  Stream,
+  Utils,
+} from "effect";
 import { openedRepositories } from "#services/codingWorkspaceRepositoryResolution";
 import { GithubCoding } from "#services/githubCoding";
 
@@ -13,6 +28,7 @@ const GITHUB_API_URL = "https://api.github.com";
 const GITHUB_GIT_URL = "https://github.com";
 const GITHUB_GIT_USER = "x-access-token";
 const GITHUB_RULE_FAILED = "The sandbox could not install the GitHub credential rule";
+const GITHUB_PUSH_RULE_FAILED = "The sandbox could not install the push credential rule";
 
 export const GITHUB_TOKEN_VARIABLES = ["GH_TOKEN", "GITHUB_TOKEN"] as const;
 
@@ -50,6 +66,54 @@ export const githubCredentialRules = ({ placeholder, token }: GithubCredentialRu
     transformHeaders: { authorization: gitBasic(token) },
   }),
 ];
+
+export const githubPushPlaceholder = Effect.sync(generateSandboxCredentialPlaceholder);
+
+export const githubPushHeader = (placeholder: string) => `Authorization: ${gitBasic(placeholder)}`;
+
+const githubPushRule = ({ placeholder, token }: GithubCredentialRulesOptions) =>
+  createCredentialRequestTransformation({
+    matchUrl: GITHUB_GIT_URL,
+    matchHeaders: { authorization: gitBasic(placeholder) },
+    transformHeaders: { authorization: gitBasic(token) },
+  });
+
+const isGithubPushRule = (placeholder: string) => {
+  const { match } = githubPushRule({ placeholder, token: placeholder });
+
+  return (rule: HarnessV1RequestTransformation) =>
+    Utils.structuralRegion(() => Equal.equals(rule.match, match));
+};
+
+export interface GithubPushRuleOptions {
+  readonly harnessSandbox: HarnessSandboxSession;
+  readonly placeholder: string;
+}
+
+export interface InstallGithubPushRuleOptions extends GithubPushRuleOptions {
+  readonly token: Redacted.Redacted<string>;
+}
+
+export const installGithubPushRule = Effect.fn("harness.installGithubPushRule")(function* ({
+  harnessSandbox,
+  placeholder,
+  token,
+}: InstallGithubPushRuleOptions) {
+  const add = yield* Effect.fromNullable(harnessSandbox.session.addRequestTransformations).pipe(
+    Effect.mapError(() => new HarnessCredentialBrokerError({ message: GITHUB_PUSH_RULE_FAILED })),
+  );
+
+  yield* Effect.tryPromise({
+    try: () =>
+      Promise.resolve(add([githubPushRule({ placeholder, token: Redacted.value(token) })])),
+    catch: () => new HarnessCredentialBrokerError({ message: GITHUB_PUSH_RULE_FAILED }),
+  });
+});
+
+export const withdrawGithubPushRule = Effect.fn("harness.withdrawGithubPushRule")(
+  ({ harnessSandbox, placeholder }: GithubPushRuleOptions) =>
+    harnessSandbox.withdrawRequestTransformations(isGithubPushRule(placeholder)),
+);
 
 export interface BrokerGithubAccessOptions {
   readonly harnessSandbox: HarnessSandboxSession;

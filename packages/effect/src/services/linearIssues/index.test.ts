@@ -105,6 +105,7 @@ interface FixtureOptions {
   readonly onPersonalRead?: (args: unknown) => void;
   readonly filter?: "all" | "assigned" | "active";
   readonly expiresAt?: Date;
+  readonly refreshFailedAt?: Date;
   readonly stall?: boolean;
   readonly connected?: boolean;
   readonly organizationId?: string;
@@ -187,6 +188,7 @@ const fixture = (options: FixtureOptions = {}) => {
               : {
                   status: "Active",
                   accountExternalId: "linear_org_1",
+                  refreshFailedAt: options.refreshFailedAt ?? null,
                   linearProviderSpecifics: {
                     accessToken: "workspace-token",
                     expiresAt: options.expiresAt ?? null,
@@ -1045,6 +1047,29 @@ describe("LinearIssues", () => {
       expect(error.message).toContain("refreshing");
     }),
   );
+  it.effect("tells the caller to reconnect in Settings once Linear rejected the refresh", () =>
+    Effect.gen(function* () {
+      const requests: Array<string> = [];
+      const options = {
+        expiresAt: new Date(-1),
+        refreshFailedAt: new Date("2026-10-01T08:00:00.000Z"),
+        onRequest: (request: HttpClientRequest.HttpClientRequest) => requests.push(request.url),
+      };
+
+      const resolveError = yield* resolve(options).pipe(Effect.flip);
+      const searchError = yield* search("demo", options).pipe(Effect.flip);
+
+      expect(resolveError).toMatchObject({
+        _tag: "ExternalReferenceDisconnected",
+        message: "The Linear connection needs to be reconnected in Settings",
+      });
+      expect(searchError).toMatchObject({
+        _tag: "ExternalReferenceDisconnected",
+        message: "The Linear connection needs to be reconnected in Settings",
+      });
+      expect(requests).toStrictEqual([]);
+    }),
+  );
   it.effect("refreshes and reads only the caller workspace then returns canonical details", () =>
     Effect.gen(function* () {
       const result = yield* resolve({
@@ -1195,7 +1220,10 @@ describe("LinearIssues", () => {
       const unauthorized = yield* resolve({ status: 401 }).pipe(Effect.flip);
       const unavailable = yield* resolve({ status: 429 }).pipe(Effect.flip);
 
-      expect(unauthorized._tag).toBe("ExternalReferenceDisconnected");
+      expect(unauthorized).toMatchObject({
+        _tag: "ExternalReferenceDisconnected",
+        message: "The Linear connection needs to be reconnected in Settings",
+      });
       expect(unavailable._tag).toBe("ExternalReferenceRateLimited");
     }),
   );

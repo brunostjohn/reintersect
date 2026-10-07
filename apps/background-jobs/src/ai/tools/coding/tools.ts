@@ -41,9 +41,11 @@ import {
 import { CreateFile, DeleteFile, EditFile } from "./fileTools";
 import {
   CheckPullRequest,
+  ClosePullRequest,
   CommitChanges,
   GitDiff,
   GitStatus,
+  MarkPullRequestReady,
   SubmitDraftPullRequest,
   SubmitWorkspaceConfigurationPullRequest,
 } from "./gitTools";
@@ -102,9 +104,11 @@ export {
 export { CreateFile, DeleteFile, EditFile } from "./fileTools";
 export {
   CheckPullRequest,
+  ClosePullRequest,
   CommitChanges,
   GitDiff,
   GitStatus,
+  MarkPullRequestReady,
   SubmitDraftPullRequest,
   SubmitWorkspaceConfigurationPullRequest,
 } from "./gitTools";
@@ -175,6 +179,8 @@ export const CodingToolkit = Toolkit.make(
   GitDiff,
   CommitChanges,
   SubmitDraftPullRequest,
+  MarkPullRequestReady,
+  ClosePullRequest,
   CheckPullRequest,
   SubmitWorkspaceConfigurationPullRequest,
 );

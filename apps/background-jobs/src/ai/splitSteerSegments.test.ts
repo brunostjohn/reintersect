@@ -1,5 +1,5 @@
 import type { InferUIMessageChunk } from "ai";
-import type { AgentUIMessage } from "#exports/ai/index";
+import type { AgentMessageTiming, AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaConnectionError, PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
@@ -13,6 +13,7 @@ import { stampStreamCursors, TranscriptSealFailure } from "#ai/transcript/index"
 import {
   armSegmentBoundary,
   disarmSegmentBoundary,
+  type SegmentBoundaryReason,
   type SteerBoundarySignal,
   splitSteerSegments,
 } from "./splitSteerSegments";
@@ -157,6 +158,119 @@ const makeSplit = (fixture: ReturnType<typeof prismaFixture>) =>
 
 const typesOf = (chunks: ReadonlyArray<{ readonly type: string }>) =>
   Array.map(chunks, ({ type }) => type);
+
+interface ArmBetweenOptions {
+  readonly boundary: Ref.Ref<Option.Option<SteerBoundarySignal>>;
+  readonly before: ReadonlyArray<UIChunk>;
+  readonly after: ReadonlyArray<UIChunk>;
+  readonly reason?: SegmentBoundaryReason;
+}
+
+const armBetween = ({ boundary, before, after, reason = "steer" }: ArmBetweenOptions) =>
+  Stream.concat(
+    Stream.fromIterable(before),
+    Stream.fromIterableEffect(
+      Ref.set(
+        boundary,
+        Option.some<SteerBoundarySignal>({
+          nextSegmentId: "assistant-b",
+          startedAt: 1000,
+          triggeredById: "member-2",
+          reason,
+        }),
+      ).pipe(Effect.as(after)),
+    ),
+  );
+
+const timingChunk = (timing: AgentMessageTiming) =>
+  ({ type: "message-metadata", messageMetadata: { timing } }) as UIChunk;
+
+const step = (startedAt: number, finishedAt: number) => ({ startedAt, finishedAt });
+
+const segmentTimingsAfter = (chunks: ReadonlyArray<UIChunk>, boundaryIndex: number) =>
+  Array.filterMap(chunks.slice(boundaryIndex + 1), (chunk) =>
+    chunk.type === "message-metadata"
+      ? Option.fromNullable(chunk.messageMetadata.timing)
+      : Option.none(),
+  );
+
+interface DeferredSplitCase {
+  readonly name: string;
+  readonly reason: SegmentBoundaryReason;
+  readonly opened: ReadonlyArray<UIChunk>;
+  readonly closing: ReadonlyArray<UIChunk>;
+  readonly closedBy: string;
+}
+
+const DEFERRED_SPLITS: ReadonlyArray<DeferredSplitCase> = [
+  {
+    name: "an open text part",
+    reason: "steer",
+    opened: [
+      { type: "text-start", id: "t1" } as UIChunk,
+      { type: "text-delta", id: "t1", delta: "still " } as UIChunk,
+    ],
+    closing: [
+      { type: "text-delta", id: "t1", delta: "talking" } as UIChunk,
+      { type: "text-end", id: "t1" } as UIChunk,
+    ],
+    closedBy: "text-end",
+  },
+  {
+    name: "open reasoning",
+    reason: "compaction",
+    opened: [
+      { type: "reasoning-start", id: "r1" } as UIChunk,
+      { type: "reasoning-delta", id: "r1", delta: "still thinking" } as UIChunk,
+    ],
+    closing: [{ type: "reasoning-end", id: "r1" } as UIChunk],
+    closedBy: "reasoning-end",
+  },
+  {
+    name: "a tool input that is still streaming",
+    reason: "steer",
+    opened: [{ type: "tool-input-start", toolCallId: "call-1", toolName: "Bash" } as UIChunk],
+    closing: [
+      { type: "tool-input-delta", toolCallId: "call-1", inputTextDelta: "{}" } as UIChunk,
+      {
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "Bash",
+        input: {},
+      } as UIChunk,
+      { type: "tool-output-available", toolCallId: "call-1", output: { stdout: "" } } as UIChunk,
+    ],
+    closedBy: "tool-output-available",
+  },
+  {
+    name: "a tool call still waiting for its output",
+    reason: "steer",
+    opened: [
+      {
+        type: "tool-input-available",
+        toolCallId: "call-2",
+        toolName: "Bash",
+        input: {},
+      } as UIChunk,
+    ],
+    closing: [
+      {
+        type: "tool-output-available",
+        toolCallId: "call-2",
+        output: { stdout: "" },
+        preliminary: true,
+      } as UIChunk,
+      { type: "finish-step" } as UIChunk,
+      { type: "start-step" } as UIChunk,
+      {
+        type: "tool-output-available",
+        toolCallId: "call-2",
+        output: { stdout: "done" },
+      } as UIChunk,
+    ],
+    closedBy: "tool-output-available",
+  },
+];
 
 describe("splitSteerSegments", () => {
   it.effect("seals the segment and opens the next one at the armed step boundary", () => {
@@ -351,21 +465,159 @@ describe("splitSteerSegments", () => {
   });
 });
 
+describe("splitSteerSegments at a clean boundary", () => {
+  Array.forEach(DEFERRED_SPLITS, ({ name, reason, opened, closing, closedBy }) =>
+    it.effect(
+      `holds a ${reason} split while ${name} is open and splits at the next clean step`,
+      () => {
+        const fixture = prismaFixture();
+
+        return Effect.gen(function* () {
+          const { boundary, currentReplyMessageId, options } = yield* makeSplit(fixture);
+
+          const output = yield* splitSteerSegments(
+            armBetween({
+              boundary,
+              reason,
+              before: [
+                { type: "start", messageId: "assistant-a" } as UIChunk,
+                { type: "start-step" } as UIChunk,
+                ...opened,
+              ],
+              after: [
+                { type: "finish-step" } as UIChunk,
+                { type: "start-step" } as UIChunk,
+                ...closing,
+                { type: "finish-step" } as UIChunk,
+                ...segmentB,
+              ],
+            }),
+            options,
+          ).pipe(Stream.runCollect);
+
+          const types = typesOf(Chunk.toReadonlyArray(output));
+          const boundaryIndex = types.indexOf("finish");
+          const held = types.slice(0, boundaryIndex);
+
+          expect(types.slice(boundaryIndex, boundaryIndex + 3)).toStrictEqual([
+            "finish",
+            "start",
+            "start-step",
+          ]);
+          expect(held.filter((type) => type === "start-step")).toHaveLength(
+            2 + typesOf(closing).filter((type) => type === "start-step").length,
+          );
+          expect(held.lastIndexOf(closedBy)).toBeGreaterThan(held.lastIndexOf("start-step"));
+          expect(fixture.seals).toHaveLength(1);
+          expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-b");
+          expect(Option.isNone(yield* Ref.get(boundary))).toBe(true);
+        }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+      },
+    ),
+  );
+
+  it.effect("measures the next segment from its own first step", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, options } = yield* makeSplit(fixture);
+      const segmentStepOffset = yield* Ref.make(0);
+
+      const output = yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: [
+            {
+              type: "start",
+              messageId: "assistant-a",
+              messageMetadata: { timing: { startedAt: 100, steps: [] } },
+            } as UIChunk,
+            { type: "start-step" } as UIChunk,
+            timingChunk({ startedAt: 100, steps: [step(100, 100)] }),
+            ...textChunks("t1", "first thoughts"),
+            { type: "finish-step" } as UIChunk,
+            timingChunk({
+              startedAt: 100,
+              steps: [step(100, 200)],
+              tools: { "call-a": step(150, 180) },
+            }),
+          ],
+          after: [
+            { type: "start-step" } as UIChunk,
+            timingChunk({ startedAt: 100, steps: [step(100, 200), step(300, 300)] }),
+            ...textChunks("t2", "answer after the steer"),
+            { type: "finish-step" } as UIChunk,
+            timingChunk({
+              startedAt: 100,
+              steps: [step(100, 200), step(300, 400)],
+              tools: { "call-a": step(150, 180), "call-b": step(320, 350) },
+            }),
+            { type: "finish" } as UIChunk,
+          ],
+        }),
+        { ...options, segmentStepOffset },
+      ).pipe(Stream.runCollect);
+
+      const chunks = Chunk.toReadonlyArray(output);
+
+      expect(segmentTimingsAfter(chunks, typesOf(chunks).indexOf("finish"))).toStrictEqual([
+        { startedAt: 300, steps: [step(300, 300)] },
+        { startedAt: 300, steps: [step(300, 400)], tools: { "call-b": step(320, 350) } },
+      ]);
+      expect(fixture.seals[0]?.metadata?.timing?.steps).toStrictEqual([step(100, 200)]);
+      expect(yield* Ref.get(segmentStepOffset)).toBe(1);
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves timing alone when the stream already restarted it at the split", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, options } = yield* makeSplit(fixture);
+      const segmentStepOffset = yield* Ref.make(0);
+
+      const output = yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: [
+            ...segmentA.slice(0, 2),
+            timingChunk({ startedAt: 100, steps: [step(100, 100)] }),
+            ...segmentA.slice(2),
+          ],
+          after: [
+            { type: "start-step" } as UIChunk,
+            timingChunk({ startedAt: 300, steps: [step(300, 300)] }),
+            ...textChunks("t2", "answer after the steer"),
+            { type: "finish-step" } as UIChunk,
+            timingChunk({ startedAt: 300, steps: [step(300, 400)] }),
+          ],
+        }),
+        { ...options, segmentStepOffset },
+      ).pipe(Stream.runCollect);
+
+      const chunks = Chunk.toReadonlyArray(output);
+
+      expect(segmentTimingsAfter(chunks, typesOf(chunks).indexOf("finish"))).toStrictEqual([
+        { startedAt: 300, steps: [step(300, 300)] },
+        { startedAt: 300, steps: [step(300, 400)] },
+      ]);
+      expect(yield* Ref.get(segmentStepOffset)).toBe(0);
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+});
+
 describe("armSegmentBoundary", () => {
   it.effect("gives a compaction and a steer in one step the same boundary", () =>
     Effect.gen(function* () {
       const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
-      const segmentReset = yield* Ref.make(false);
 
       const compactionSegmentId = yield* armSegmentBoundary({
         boundary,
-        segmentReset,
         reason: "compaction",
         triggeredById: "member-1",
       });
       const steerSegmentId = yield* armSegmentBoundary({
         boundary,
-        segmentReset,
         reason: "steer",
         triggeredById: "member-2",
       });
@@ -374,25 +626,54 @@ describe("armSegmentBoundary", () => {
 
       expect(steerSegmentId).toBe(compactionSegmentId);
       expect(Option.getOrThrow(armed).reason).toBe("compaction");
-      expect(yield* Ref.get(segmentReset)).toBe(true);
     }),
   );
 
-  it.effect("clears the boundary and the segment reset when it is disarmed", () =>
+  it.effect("clears the boundary when it is disarmed", () =>
     Effect.gen(function* () {
       const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
-      const segmentReset = yield* Ref.make(false);
 
-      yield* armSegmentBoundary({
-        boundary,
-        segmentReset,
-        reason: "compaction",
-        triggeredById: "member-1",
-      });
-      yield* disarmSegmentBoundary({ boundary, segmentReset });
+      yield* armSegmentBoundary({ boundary, reason: "compaction", triggeredById: "member-1" });
+      yield* disarmSegmentBoundary({ boundary });
 
       expect(Option.isNone(yield* Ref.get(boundary))).toBe(true);
-      expect(yield* Ref.get(segmentReset)).toBe(false);
     }),
   );
+
+  it.effect("keeps a held boundary armed so disarming it cancels the split", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, currentReplyMessageId, options } = yield* makeSplit(fixture);
+
+      const held = armBetween({
+        boundary,
+        before: [
+          { type: "start", messageId: "assistant-a" } as UIChunk,
+          { type: "start-step" } as UIChunk,
+          { type: "text-start", id: "t1" } as UIChunk,
+        ],
+        after: [{ type: "finish-step" } as UIChunk, { type: "start-step" } as UIChunk],
+      });
+      const disarmed = Stream.fromIterableEffect(
+        disarmSegmentBoundary({ boundary }).pipe(
+          Effect.as([
+            { type: "text-end", id: "t1" } as UIChunk,
+            { type: "finish-step" } as UIChunk,
+            ...segmentB,
+          ]),
+        ),
+      );
+
+      const output = yield* splitSteerSegments(Stream.concat(held, disarmed), options).pipe(
+        Stream.runCollect,
+      );
+
+      expect(
+        typesOf(Chunk.toReadonlyArray(output)).filter((type) => type === "start"),
+      ).toHaveLength(1);
+      expect(fixture.seals).toHaveLength(0);
+      expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-a");
+    }).pipe(Effect.provide(fixture.layer));
+  });
 });

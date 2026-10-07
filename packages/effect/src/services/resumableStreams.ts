@@ -1,7 +1,7 @@
 import type { InferUIMessageChunk, UIMessage } from "ai";
 import type { AiGenerationError } from "#errors/index";
 import { createId } from "@paralleldrive/cuid2";
-import { Effect, Either, Option, pipe, Schema, Stream } from "effect";
+import { Cause, Effect, Either, identity, Option, pipe, Ref, Schema, Stream } from "effect";
 import { createResumableStreamContext } from "resumable-stream/generic";
 import {
   ResumableStreamNotFoundError,
@@ -13,10 +13,82 @@ import {
   ResumableStreamsOpaqueInStreamCause,
   ResumableStreamsParseError,
   ResumableStreamsStreamAlreadyDoneError,
-  ResumableStreamsStringifyError,
 } from "#errors/resumableStreams";
 import { RedisClientService } from "#services/redis";
 import { frameNdjson, ndjsonLines } from "#utils/streamTransforms";
+
+const serialisedLine = (streamId: string) => (chunk: unknown) =>
+  Either.match(
+    Either.try(() => frameNdjson(JSON.stringify(chunk))),
+    {
+      onLeft: (error) =>
+        Effect.logError("Dropping a resumable stream chunk that could not be serialised", {
+          streamId,
+          error: String(error),
+        }).pipe(
+          Effect.withSpan("resumableStreams.dropChunk", {
+            attributes: { "resumable_stream.id": streamId },
+          }),
+          Effect.as(Option.none<string>()),
+        ),
+      onRight: (line) => Effect.succeed(Option.some(line)),
+    },
+  );
+
+interface ResumableSourceOptions<T, E> {
+  readonly stream: Stream.Stream<T, E>;
+  readonly streamId: string;
+  readonly failure: Ref.Ref<Option.Option<Cause.Cause<E>>>;
+}
+
+const resumableSource = <T, E>({ stream, streamId, failure }: ResumableSourceOptions<T, E>) =>
+  stream.pipe(
+    Stream.mapEffect(serialisedLine(streamId)),
+    Stream.filterMap(identity),
+    Stream.catchAllCause((cause) =>
+      Stream.execute(
+        Ref.set(failure, Option.some(cause)).pipe(
+          Effect.zipRight(
+            Effect.logError("A resumable stream's source failed, so the stream was closed early", {
+              streamId,
+              error: Cause.pretty(cause),
+            }),
+          ),
+          Effect.withSpan("resumableStreams.sourceFailed", {
+            attributes: { "resumable_stream.id": streamId },
+          }),
+        ),
+      ),
+    ),
+  );
+
+const sourceFailureOf = <E>(failure: Ref.Ref<Option.Option<Cause.Cause<E>>>) =>
+  Stream.execute(
+    Effect.flatMap(Ref.get(failure), (recorded) =>
+      Option.match(recorded, {
+        onNone: () => Effect.void,
+        onSome: (cause) => Effect.failCause(cause),
+      }),
+    ),
+  );
+
+const parsedChunks = <T>(stream: Stream.Stream<string, ResumableStreamsError>) =>
+  pipe(
+    stream,
+    ndjsonLines,
+    Stream.mapEffect((chunk) =>
+      Effect.try({
+        try: () => JSON.parse(chunk) as T,
+        catch: (error) =>
+          new ResumableStreamsError({
+            cause: new ResumableStreamsParseError({
+              message: "Error parsing chunk",
+              originalError: Option.some(error),
+            }),
+          }),
+      }),
+    ),
+  );
 
 export class ResumableStreams extends Effect.Service<ResumableStreams>()(
   "@reintersect/effect/resumableStreams/ResumableStreams",
@@ -238,7 +310,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           streamId: string = createId(),
           skipCharacters?: number,
         ) {
-          const readableStream = Stream.toReadableStream(stream);
+          const readableStream = yield* Stream.toReadableStreamEffect(stream);
 
           const nativeStream = yield* Effect.tryPromise({
             try: () =>
@@ -276,7 +348,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           streamId: string = createId(),
           skipCharacters?: number,
         ) {
-          const readableStream = Stream.toReadableStream(stream);
+          const readableStream = yield* Stream.toReadableStreamEffect(stream);
 
           const nativeStream = yield* Effect.tryPromise({
             try: () => context.resumableStream(streamId, () => readableStream, skipCharacters),
@@ -314,116 +386,37 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
         get: Effect.fn("resumableStreams.forType.get")(function* (streamId: string) {
           const stream = yield* basics.get(streamId);
 
-          return pipe(
-            stream,
-            ndjsonLines,
-            Stream.mapEffect((chunk) =>
-              Effect.try({
-                try: () => JSON.parse(chunk) as T,
-                catch: (error) =>
-                  new ResumableStreamsError({
-                    cause: new ResumableStreamsParseError({
-                      message: "Error parsing chunk",
-                      originalError: Option.some(error),
-                    }),
-                  }),
-              }),
-            ),
-          );
+          return parsedChunks<T>(stream);
         }),
         create: Effect.fn("resumableStreams.forType.create")(function* (
           stream: Stream.Stream<T, E>,
           streamId: string = createId(),
           skipCharacters?: number,
         ) {
-          const mappedStream = pipe(
-            stream,
-            Stream.mapEffect((chunk) =>
-              Effect.try({
-                try: () => frameNdjson(JSON.stringify(chunk)),
-                catch: (error) =>
-                  new ResumableStreamsError({
-                    cause: new ResumableStreamsStringifyError({
-                      message: "Error stringifying chunk",
-                      originalError: Option.some(error),
-                    }),
-                  }),
-              }),
-            ),
-            Stream.tapError((error) =>
-              Effect.logError("Dropping a resumable stream chunk that could not be serialised", {
-                streamId,
-                error,
-              }),
-            ),
-            Stream.either,
-            Stream.filterMap(Either.getRight),
+          const failure = yield* Ref.make(Option.none<Cause.Cause<E>>());
+
+          const nativeStream = yield* basics.create(
+            resumableSource({ stream, streamId, failure }),
+            streamId,
+            skipCharacters,
           );
 
-          const nativeStream = yield* basics.create(mappedStream, streamId, skipCharacters);
-
-          return nativeStream.pipe(
-            ndjsonLines,
-            Stream.mapEffect((chunk) =>
-              Effect.try({
-                try: () => JSON.parse(chunk) as T,
-                catch: (error) =>
-                  new ResumableStreamsError({
-                    cause: new ResumableStreamsParseError({
-                      message: "Error parsing chunk",
-                      originalError: Option.some(error),
-                    }),
-                  }),
-              }),
-            ),
-          );
+          return Stream.concat(parsedChunks<T>(nativeStream), sourceFailureOf(failure));
         }),
         getOrCreate: Effect.fn("resumableStreams.forType.getOrCreate")(function* (
           stream: Stream.Stream<T, E>,
           streamId: string = createId(),
           skipCharacters?: number,
         ) {
-          const mappedStream = pipe(
-            stream,
-            Stream.mapEffect((chunk) =>
-              Effect.try({
-                try: () => frameNdjson(JSON.stringify(chunk)),
-                catch: (error) =>
-                  new ResumableStreamsError({
-                    cause: new ResumableStreamsStringifyError({
-                      message: "Error stringifying chunk",
-                      originalError: Option.some(error),
-                    }),
-                  }),
-              }),
-            ),
-            Stream.tapError((error) =>
-              Effect.logError("Dropping a resumable stream chunk that could not be serialised", {
-                streamId,
-                error,
-              }),
-            ),
-            Stream.either,
-            Stream.filterMap(Either.getRight),
+          const failure = yield* Ref.make(Option.none<Cause.Cause<E>>());
+
+          const nativeStream = yield* basics.getOrCreate(
+            resumableSource({ stream, streamId, failure }),
+            streamId,
+            skipCharacters,
           );
 
-          const nativeStream = yield* basics.getOrCreate(mappedStream, streamId, skipCharacters);
-
-          return nativeStream.pipe(
-            ndjsonLines,
-            Stream.mapEffect((chunk) =>
-              Effect.try({
-                try: () => JSON.parse(chunk) as T,
-                catch: (error) =>
-                  new ResumableStreamsError({
-                    cause: new ResumableStreamsParseError({
-                      message: "Error parsing chunk",
-                      originalError: Option.some(error),
-                    }),
-                  }),
-              }),
-            ),
-          );
+          return Stream.concat(parsedChunks<T>(nativeStream), sourceFailureOf(failure));
         }),
       });
 

@@ -639,6 +639,8 @@ function createClaudeStreamEventState() {
 	};
 }
 const UNRECOVERABLE_API_RETRY_STATUSES = /* @__PURE__ */ new Set([403, 404]);
+const ACCOUNT_FAILURE_STATUSES = /* @__PURE__ */ new Set([401, 403]);
+const ACCOUNT_FAILURE_TEXT = /authentication_failed|authentication_error|oauth token|invalid api key|run \/login|usage limit|hit your (?:[\w-]+ )?limit|(?:session|weekly|5-hour|five-hour) limit/i;
 const HOST_TOOL_PREFIX = "mcp__harness-tools__";
 const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
 	"background_tasks_changed",
@@ -685,7 +687,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
 			});
 			return;
 		}
-		if (type === "tool_progress" || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
+		if (type === "tool_progress" || type === "rate_limit_event" || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
 			emit({
 				type: "raw",
 				rawValue: msg
@@ -1388,7 +1390,7 @@ async function runTurn(start, turn) {
 	let gracefulAbort;
 	let hardAbortTimer;
 	const onHostAbort = () => {
-		if (gracefulAbort) gracefulAbort();
+		if (gracefulAbort && !backgroundWait.isWaiting()) gracefulAbort();
 		else abortCtl.abort();
 	};
 	if (turn.abortSignal.aborted) abortCtl.abort();
@@ -1440,7 +1442,24 @@ async function runTurn(start, turn) {
 	const queryInput = createQueryInput({
 		initialUserMessage: start.prompt,
 		userMessages: turn.experimental_userMessages,
-		abortSignal: abortCtl.signal
+		abortSignal: abortCtl.signal,
+		onUserMessage: () => backgroundWait.update()
+	});
+	let closedByBridge = false;
+	const closeFromBridge = () => {
+		closedByBridge = true;
+		queryInput.close();
+		Promise.resolve().then(() => q.return?.(void 0)).catch(() => abortCtl.abort());
+	};
+	const backgroundWait = createBackgroundWait({
+		queryInput,
+		limitMs: backgroundWaitLimitMs(start.env),
+		emit,
+		onLimit: () => {
+			turn.emitWarning({ message: "Stopped waiting for background tasks after the wait ceiling." });
+			closeFromBridge();
+		},
+		onSettled: closeFromBridge
 	});
 	const skillsOption = toClaudeSkillsOption(start.skills);
 	const nativeTools = resolveNativeTools(start.builtinToolFiltering);
@@ -1501,6 +1520,7 @@ async function runTurn(start, turn) {
 			...permissionOptions,
 			mcpServers,
 			cwd: workdir,
+			abortController: abortCtl,
 			abortSignal: abortCtl.signal
 		}
 	});
@@ -1533,18 +1553,10 @@ async function runTurn(start, turn) {
 		onCompactionBoundary: (boundary) => compaction.onBoundary(boundary),
 		toCommonName
 	});
-	let ceilingReached = false;
-	const sessionIdle = createSessionIdleGate({
-		ceilingMs: backgroundWaitCeilingMs(start.env),
-		onCeiling: () => {
-			ceilingReached = true;
-			turn.emitWarning({ message: "Stopped waiting for background tasks after the wait ceiling." });
-			queryInput.close();
-			Promise.resolve().then(() => q.return?.(void 0)).catch(() => abortCtl.abort());
-		}
-	});
-	const failResult = (message) => {
-		if (!queryInput.hasObservedResult) {
+	let limitRejected = false;
+	const failsAccount = (message, status) => limitRejected || ACCOUNT_FAILURE_STATUSES.has(status) || ACCOUNT_FAILURE_TEXT.test(message ?? "") || ACCOUNT_FAILURE_TEXT.test(streamEventState.observedTerminalError ?? "");
+	const failResult = (message, status) => {
+		if (!queryInput.hasObservedResult || failsAccount(message, status)) {
 			emitTerminalError(message);
 			return false;
 		}
@@ -1554,17 +1566,18 @@ async function runTurn(start, turn) {
 	};
 	try {
 		for await (const msg of q) {
-			if (abortCtl.signal.aborted || ceilingReached) break;
+			if (abortCtl.signal.aborted || closedByBridge) break;
 			const type = msg.type;
 			if (type === "command_lifecycle") queryInput.handleLifecycle(msg);
-			if (type === "system" && msg.subtype === "session_state_changed") sessionIdle.observe(msg.state);
+			backgroundWait.observe(msg);
 			const sessionId = msg.session_id;
 			if (typeof sessionId === "string" && sessionId.length > 0) lastClaudeSessionId = sessionId;
+			if (type === "rate_limit_event") limitRejected = msg.rate_limit_info?.status === "rejected";
 			emitStreamEvent(msg);
 			if (type === "result") {
 				if (msg.subtype === "success") {
 					if (msg.is_error) {
-						if (failResult(msg.result?.trim() || streamEventState.observedTerminalError || (typeof msg.api_error_status === "number" ? `Claude Code reported an API error (HTTP ${msg.api_error_status})` : "Claude Code reported a failed result"))) break;
+						if (failResult(msg.result?.trim() || streamEventState.observedTerminalError || (typeof msg.api_error_status === "number" ? `Claude Code reported an API error (HTTP ${msg.api_error_status})` : "Claude Code reported a failed result"), msg.api_error_status)) break;
 						continue;
 					}
 					if (!msg.result?.trim?.() && streamEventState.observedTerminalError) {
@@ -1597,21 +1610,25 @@ async function runTurn(start, turn) {
 						usage: streamEventState.pendingStepUsage ?? harnessUsage
 					});
 					queryInput.observeResult();
-					if (!queryInput.hasActiveUserMessages() && sessionIdle.settled()) {
+					limitRejected = false;
+					if (backgroundWait.canClose()) {
+						backgroundWait.finish("settled");
 						queryInput.close();
 						break;
 					}
-					if (!queryInput.hasActiveUserMessages()) sessionIdle.awaitIdle();
+					backgroundWait.update();
 				} else if (failResult((Array.isArray(msg.errors) ? msg.errors.join("\n") : void 0) || streamEventState.observedTerminalError || msg.result || "Unknown error")) break;
 				continue;
 			}
-			if (queryInput.hasObservedResult && !queryInput.hasActiveUserMessages() && sessionIdle.settled()) {
+			if (backgroundWait.canClose()) {
+				backgroundWait.finish("settled");
 				queryInput.close();
 				break;
 			}
+			backgroundWait.update();
 		}
 	} catch (err) {
-		if (!ceilingReached) {
+		if (!closedByBridge) {
 			if (!turn.abortSignal.aborted && !(abortCtl.signal.aborted && emittedTerminalError)) turn.emitError({
 				error: err,
 				message: "claude-code turn failed"
@@ -1619,7 +1636,7 @@ async function runTurn(start, turn) {
 			return;
 		}
 	} finally {
-		sessionIdle.dispose();
+		backgroundWait.finish(turn.abortSignal.aborted ? "stopped" : "ended");
 		gracefulAbort = void 0;
 		if (hardAbortTimer != null) clearTimeout(hardAbortTimer);
 		turn.abortSignal.removeEventListener("abort", onHostAbort);
@@ -1643,34 +1660,153 @@ async function runTurn(start, turn) {
 		} } } : {}
 	});
 }
-const DEFAULT_BACKGROUND_WAIT_CEILING_MS = 36e5;
-function backgroundWaitCeilingMs(env) {
+const DEFAULT_BACKGROUND_WAIT_LIMIT_MS = 18e5;
+const BACKGROUND_WAIT_SETTLE_MS = 3e3;
+const HARNESS_WAIT_RAW_TYPE = "reintersect_harness_wait";
+const HOLD_TASK_KINDS = /* @__PURE__ */ new Map([
+	["local_agent", "agent"],
+	["local_workflow", "workflow"],
+	["monitor_mcp", "monitor"]
+]);
+function backgroundWaitLimitMs(env) {
 	const configured = Number(env?.HARNESS_BACKGROUND_WAIT_CEILING_MS);
-	return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_BACKGROUND_WAIT_CEILING_MS;
+	return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_BACKGROUND_WAIT_LIMIT_MS;
 }
-function createSessionIdleGate({ ceilingMs, onCeiling }) {
-	let reported = false;
-	let idle = false;
-	let timer;
-	const dispose = () => {
-		if (timer != null) clearTimeout(timer);
-		timer = void 0;
+function opensModelTurn(msg) {
+	if (msg.type === "system") return msg.subtype === "init" || msg.subtype === "session_state_changed" && msg.state === "running";
+	return (msg.type === "assistant" || msg.type === "stream_event") && msg.parent_tool_use_id == null;
+}
+function createBackgroundWait({ queryInput, limitMs, emit, onLimit, onSettled }) {
+	const monitorToolUseIds = /* @__PURE__ */ new Set();
+	const startedTasks = /* @__PURE__ */ new Map();
+	let liveTasks = [];
+	let reportsState = false;
+	let sessionState;
+	let modelActive = true;
+	let pendingWake = false;
+	let waitingKey;
+	let waited = false;
+	let finished = false;
+	let limitTimer;
+	let settleTimer;
+	const holdKind = (task) => {
+		const started = startedTasks.get(task.task_id);
+		if (started?.hidden) return void 0;
+		if (task.task_type === "local_bash") return started != null && monitorToolUseIds.has(started.toolUseId) ? "monitor" : void 0;
+		return HOLD_TASK_KINDS.get(task.task_type);
+	};
+	const holdTasks = () => liveTasks.flatMap((task) => {
+		const kind = holdKind(task);
+		if (kind == null) return [];
+		const toolUseId = startedTasks.get(task.task_id)?.toolUseId;
+		return [{
+			taskId: task.task_id,
+			...typeof toolUseId === "string" ? { toolUseId } : {},
+			kind,
+			description: typeof task.description === "string" ? task.description : ""
+		}];
+	});
+	const emitWait = ({ state, tasks, reason }) => emit({
+		type: "raw",
+		rawValue: {
+			type: HARNESS_WAIT_RAW_TYPE,
+			state,
+			tasks,
+			...reason != null ? { reason } : {}
+		}
+	});
+	const clearLimit = () => {
+		if (limitTimer != null) clearTimeout(limitTimer);
+		limitTimer = void 0;
+	};
+	const clearSettle = () => {
+		if (settleTimer != null) clearTimeout(settleTimer);
+		settleTimer = void 0;
+	};
+	const isWaiting = () => !finished && queryInput.hasObservedResult && !modelActive && !queryInput.hasActiveUserMessages();
+	const isDrained = () => isWaiting() && holdTasks().length === 0;
+	const finish = (reason) => {
+		clearLimit();
+		clearSettle();
+		if (finished) return;
+		finished = true;
+		if (waited) emitWait({
+			state: "done",
+			tasks: holdTasks(),
+			reason
+		});
 	};
 	return {
-		observe(state) {
-			reported = true;
-			idle = state === "idle";
+		observe(msg) {
+			if (msg.type === "assistant" && Array.isArray(msg.message?.content)) {
+				for (const block of msg.message.content) if (block.type === "tool_use" && block.name === "Monitor" && typeof block.id === "string") monitorToolUseIds.add(block.id);
+			}
+			if (msg.type === "system" && msg.subtype === "task_started" && typeof msg.task_id === "string") startedTasks.set(msg.task_id, {
+				toolUseId: msg.tool_use_id,
+				hidden: msg.skip_transcript === true
+			});
+			if (msg.type === "system" && msg.subtype === "background_tasks_changed" && Array.isArray(msg.tasks)) {
+				const liveIds = new Set(msg.tasks.map((task) => task.task_id));
+				if (holdTasks().some((task) => !liveIds.has(task.taskId))) pendingWake = true;
+				liveTasks = msg.tasks;
+			}
+			if (msg.type === "system" && msg.subtype === "session_state_changed") {
+				reportsState = true;
+				sessionState = msg.state;
+			}
+			if (msg.type === "result") modelActive = false;
+			else if (opensModelTurn(msg)) {
+				modelActive = true;
+				pendingWake = false;
+			}
 		},
-		settled: () => !reported || idle,
-		awaitIdle() {
-			if (idle || timer != null) return;
-			timer = setTimeout(() => onCeiling(), ceilingMs);
-			timer.unref?.();
+		isWaiting,
+		canClose: () => isDrained() && !pendingWake && (!reportsState || sessionState === "idle"),
+		update() {
+			if (finished) return;
+			if (!isWaiting()) {
+				clearLimit();
+				clearSettle();
+				if (waitingKey === void 0) return;
+				waitingKey = void 0;
+				emitWait({
+					state: "resumed",
+					tasks: holdTasks()
+				});
+				return;
+			}
+			clearLimit();
+			limitTimer = setTimeout(() => {
+				finish("limit");
+				onLimit();
+			}, limitMs);
+			limitTimer.unref?.();
+			const tasks = holdTasks();
+			if (tasks.length > 0) {
+				clearSettle();
+				const key = JSON.stringify(tasks);
+				if (key === waitingKey) return;
+				waitingKey = key;
+				waited = true;
+				emitWait({
+					state: "waiting",
+					tasks
+				});
+				return;
+			}
+			if (settleTimer != null) return;
+			settleTimer = setTimeout(() => {
+				settleTimer = void 0;
+				if (!isDrained()) return;
+				finish("settled");
+				onSettled();
+			}, BACKGROUND_WAIT_SETTLE_MS);
+			settleTimer.unref?.();
 		},
-		dispose
+		finish
 	};
 }
-function createQueryInput({ initialUserMessage, userMessages, abortSignal }) {
+function createQueryInput({ initialUserMessage, userMessages, abortSignal, onUserMessage }) {
 	let closed = false;
 	let observedResult = false;
 	const submittedMessages = /* @__PURE__ */ new Map();
@@ -1739,6 +1875,7 @@ function createQueryInput({ initialUserMessage, userMessages, abortSignal }) {
 					done: true
 				};
 				submittedMessages.set(nextMessage.value.messageId, nextMessage.value);
+				onUserMessage?.();
 				return {
 					value: toUserMessage({
 						text: nextMessage.value.text,

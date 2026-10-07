@@ -19,7 +19,7 @@ describe("capHarnessTurn", () => {
       const written: Array<unknown> = [];
 
       const fiber = yield* Effect.never.pipe(
-        capHarnessTurn(collectingWriter(written)),
+        capHarnessTurn({ writer: collectingWriter(written), agent: "claudeCode" }),
         Effect.fork,
       );
 
@@ -29,7 +29,11 @@ describe("capHarnessTurn", () => {
       expect(written).toMatchObject([
         {
           type: "data-agentError",
-          data: { kind: "internal", detail: expect.stringContaining("four hours") },
+          data: {
+            kind: "internal",
+            title: "Claude Code couldn't finish this reply",
+            detail: "Claude Code was still working after four hours, so the turn was stopped.",
+          },
         },
       ]);
     }),
@@ -41,7 +45,7 @@ describe("capHarnessTurn", () => {
 
       const fiber = yield* Effect.succeed({ _tag: "completed" } as const).pipe(
         Effect.delay(Duration.hours(3)),
-        capHarnessTurn(collectingWriter(written)),
+        capHarnessTurn({ writer: collectingWriter(written), agent: "claudeCode" }),
         Effect.fork,
       );
 

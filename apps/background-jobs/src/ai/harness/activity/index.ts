@@ -1,6 +1,7 @@
 export type {
   HarnessActivityRecorder,
   HarnessActivityRecorderOptions,
+  HarnessToolCall,
   ReadSandboxFile,
   ReconcileHarnessTasksOptions,
   SandboxFileSlice,

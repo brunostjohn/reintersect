@@ -14,7 +14,7 @@ interface EndTaskOptions {
   readonly summary: Option.Option<string>;
 }
 
-const endTask = (context: HarnessActivityContext, options: EndTaskOptions) =>
+export const endTask = (context: HarnessActivityContext, options: EndTaskOptions) =>
   Effect.gen(function* () {
     const { conversationId } = context.options;
     const { toolCallId, state, finishedAt, summary } = options;
@@ -38,11 +38,11 @@ const endTask = (context: HarnessActivityContext, options: EndTaskOptions) =>
 
     if (Option.isNone(ending)) return;
 
-    const { rowId, kind } = ending.value;
+    const { rowId, kind, output } = ending.value;
 
     yield* readTaskOutput(context, { toolCallId, final: true }).pipe(
       context.outputLock.withPermits(1),
-      Effect.when(() => kind === "BackgroundCommand"),
+      Effect.when(() => Option.isSome(output)),
     );
     yield* sealSubagentTranscript(context, { toolCallId, finishedAt }).pipe(
       Effect.when(() => kind === "Subagent"),
@@ -83,16 +83,16 @@ export const recordTaskNotification = (
     const outputFile = Option.filter(Option.fromNullable(event.output_file), String.isNonEmpty);
     const state = Option.filter(taskEndState(event.status), () => Option.isNone(task.value.end));
 
-    yield* Option.match(outputFile, {
-      onNone: () => Effect.void,
-      onSome: (path) =>
-        updateTask(context, {
-          toolCallId,
-          update: (current) => ({
-            ...current,
-            output: Option.map(current.output, (output) => ({ ...output, path })),
-          }),
+    yield* updateTask(context, {
+      toolCallId,
+      update: (current) => ({
+        ...current,
+        output: Option.match(outputFile, {
+          onNone: () => current.output,
+          onSome: (path) => Option.map(current.output, (output) => ({ ...output, path })),
         }),
+        codex: Option.map(current.codex, (codex) => ({ ...codex, notifies: false })),
+      }),
     });
 
     if (Option.isSome(state)) {

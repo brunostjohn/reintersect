@@ -1,7 +1,9 @@
+import type { HarnessSandboxSession } from "@reintersect/effect/services";
 import type { BuildHarnessToolsetOptions } from "./harnessTools";
 import { describe, expect, it } from "@effect/vitest";
 import { jsonSchema, tool } from "ai";
-import { Array, Effect, Predicate, pipe, type Scope } from "effect";
+import { Array, Effect, Option, Predicate, pipe, Ref, type Scope } from "effect";
+import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
   CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
   FullReintersectToolkit,
@@ -9,6 +11,7 @@ import {
   MEMORY_TOOL_NAMES,
 } from "#ai/tools/reintersectToolkit";
 import { CODING_TOOL_NAMES } from "#exports/ai/codingToolNames";
+import { CodingWorkspace } from "#services/codingWorkspace";
 import {
   buildHarnessToolset,
   HARNESS_CLIENT_TOOL_NAMES,
@@ -25,6 +28,7 @@ interface AssembleOptions {
   readonly purpose: BuildHarnessToolsetOptions["purpose"];
   readonly flags: boolean;
   readonly connectedCircle?: boolean;
+  readonly pushRules?: Ref.Ref<Option.Option<HarnessSandboxSession>>;
 }
 
 const connectorTool = tool({
@@ -33,7 +37,13 @@ const connectorTool = tool({
   execute: () => "ok",
 });
 
-const assemble = ({ kind, purpose, flags, connectedCircle = false }: AssembleOptions) =>
+const assemble = ({
+  kind,
+  purpose,
+  flags,
+  connectedCircle = false,
+  pushRules = Ref.unsafeMake(Option.none<HarnessSandboxSession>()),
+}: AssembleOptions) =>
   buildHarnessToolset({
     kind,
     purpose,
@@ -50,10 +60,24 @@ const assemble = ({ kind, purpose, flags, connectedCircle = false }: AssembleOpt
       sessions: { personal: {} as never, workspace: {} as never },
     },
     memory: { connectedCircle } as never,
-    coding: { conversationId: "conversation-1" },
+    coding: { conversationId: "conversation-1", pushRules },
   }) as Effect.Effect<Toolset, never, Scope.Scope>;
 
 const namesOf = (tools: Toolset) => Object.keys(tools).sort();
+
+const COMMIT_RESULT = {
+  repository: "acme/widget",
+  sha: "commit-sha",
+  message: "fix(agent): keep output visible",
+  author: { name: "Ada Lovelace", email: "ada@example.com" },
+  committedAt: "2026-10-06T10:00:00Z",
+  filesChanged: 0,
+  additions: 0,
+  deletions: 0,
+  files: [],
+  filesTruncated: false,
+  hookOutputTruncated: false,
+};
 
 const ALLOWED_NAMES = [
   ...HARNESS_KNOWLEDGE_TOOL_NAMES,
@@ -198,6 +222,48 @@ describe("buildHarnessToolset", () => {
 
         expect(Predicate.hasProperty(started, Symbol.asyncIterator)).toBe(true);
       }
+    }),
+  );
+
+  it.scoped("hands coding tools the turn's sandbox session for pushes once the turn opens", () =>
+    Effect.gen(function* () {
+      const harnessSandbox = { session: {} } as unknown as HarnessSandboxSession;
+      const pushRules = yield* Ref.make(Option.none<HarnessSandboxSession>());
+      const seen: Array<Option.Option<HarnessSandboxSession>> = [];
+      const workspace = {
+        commit: () =>
+          CodingConversationContext.pipe(
+            Effect.flatMap((context) =>
+              Option.match(Option.fromNullable(context.pushRules), {
+                onNone: () => Effect.succeedNone,
+                onSome: Ref.get,
+              }),
+            ),
+            Effect.tap((shared) => Effect.sync(() => seen.push(shared))),
+            Effect.as(COMMIT_RESULT),
+          ),
+      } as unknown as CodingWorkspace;
+      const tools = yield* assemble({
+        kind: "claudeCode",
+        purpose: "chat",
+        flags: false,
+        pushRules,
+      }).pipe(Effect.provideService(CodingWorkspace, workspace));
+      const commit = () => {
+        const execute: unknown = tools.CommitChanges?.execute;
+
+        return Predicate.isFunction(execute)
+          ? Effect.promise(() =>
+              execute({ message: COMMIT_RESULT.message }, { toolCallId: "call-1", messages: [] }),
+            )
+          : Effect.die("CommitChanges has no execute function");
+      };
+
+      yield* commit();
+      yield* Ref.set(pushRules, Option.some(harnessSandbox));
+      yield* commit();
+
+      expect(seen).toStrictEqual([Option.none(), Option.some(harnessSandbox)]);
     }),
   );
 });

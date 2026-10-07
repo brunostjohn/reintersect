@@ -16,6 +16,7 @@ const ACTIONS_BY_KIND: Readonly<Record<AgentTaskKind, ReadonlyArray<TaskActionKe
   BackgroundCommand: ["showOutput"],
   Command: ["showOutput", "attachTerminal"],
   RepositorySetup: [],
+  Monitor: ["showOutput"],
 };
 
 export const provideActivityNavigation = (navigation: ActivityNavigation) =>

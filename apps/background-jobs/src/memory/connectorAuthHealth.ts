@@ -6,7 +6,6 @@ import type {
 import type { CodingGithubUnavailableError } from "#ai/tools/coding/errors";
 import { isIntegrationProvider } from "@reintersect/effect/schema";
 import {
-  clearWorkspaceRefreshFailure,
   isUnauthenticatedRejection,
   recordWorkspaceRefreshFailure,
   UNAUTHENTICATED_REFRESH_REASON,
@@ -41,11 +40,6 @@ export const recordLinearAuthFailure = ({
     organizationId,
     provider: "Linear",
   }).pipe(Effect.when(() => isUnauthenticatedRejection(error)));
-
-export const recordLinearAuthRecovery = (organizationId: string) =>
-  clearWorkspaceRefreshFailure({ orgId: organizationId, provider: "Linear" }).pipe(
-    logAndIgnoreFailure({ label: "memory.connectorAuthHealth.linearRecovery" }),
-  );
 
 export interface RecordGithubAuthFailureOptions {
   readonly error: CodingGithubUnavailableError;

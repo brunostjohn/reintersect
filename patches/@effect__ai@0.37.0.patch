@@ -1,3 +1,17 @@
+diff --git a/dist/cjs/Toolkit.js b/dist/cjs/Toolkit.js
+index 90837cd5c194ee17515c77b75e89d8717b53b6d3..c1e373a2ecc16cb2b4f04fc92962c9d2d76ca89f 100644
+--- a/dist/cjs/Toolkit.js
++++ b/dist/cjs/Toolkit.js
+@@ -114,8 +114,7 @@ const Proto = {
+         captureStackTrace: false
+       })(function* (name, params) {
+         yield* Effect.annotateCurrentSpan({
+-          tool: name,
+-          parameters: params
++          tool: name
+         });
+         const tool = tools[name];
+         if (Predicate.isUndefined(tool)) {
 diff --git a/dist/dts/McpSchema.d.ts b/dist/dts/McpSchema.d.ts
 index de920d2337c2dfec684c9f777704db7d50b03309..9d6372d2b93482e59a4e92da16160c98330e3feb 100644
 --- a/dist/dts/McpSchema.d.ts
@@ -140,3 +154,30 @@ index 0e450c1a11591c0f4d981a98f0df941ba1c1255a..685741f836542e3ba43d56f2d68aa720
  }) {}
  /**
   * The server's response to a tools/list request from the client.
+diff --git a/dist/esm/Toolkit.js b/dist/esm/Toolkit.js
+index 8fc3cda8d731febf0642663539a942e481aa4ed0..7148d22c3c321b97ab0cd1013c46ecc2d5f2f176 100644
+--- a/dist/esm/Toolkit.js
++++ b/dist/esm/Toolkit.js
+@@ -106,8 +106,7 @@ const Proto = {
+         captureStackTrace: false
+       })(function* (name, params) {
+         yield* Effect.annotateCurrentSpan({
+-          tool: name,
+-          parameters: params
++          tool: name
+         });
+         const tool = tools[name];
+         if (Predicate.isUndefined(tool)) {
+diff --git a/src/Toolkit.ts b/src/Toolkit.ts
+index b2f46bce14102911e7e5bcefd7b40f8b8c9643f7..01ce510bfa9732efa7a9d4e01cef69150942f8b3 100644
+--- a/src/Toolkit.ts
++++ b/src/Toolkit.ts
+@@ -299,7 +299,7 @@ const Proto = {
+       }
+       const handle = Effect.fn("Toolkit.handle", { captureStackTrace: false })(
+         function*(name: string, params: unknown) {
+-          yield* Effect.annotateCurrentSpan({ tool: name, parameters: params })
++          yield* Effect.annotateCurrentSpan({ tool: name })
+           const tool = tools[name]
+           if (Predicate.isUndefined(tool)) {
+             const toolNames = Object.keys(tools).join(",")

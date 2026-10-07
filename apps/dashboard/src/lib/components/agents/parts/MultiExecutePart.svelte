@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MultiExecuteRow } from "$lib/components/agents/parts/activity";
   import type { ChainPartProps } from "./types";
+  import { nestedDisclosureKey } from "$lib/components/agents/disclosure";
   import {
     getConnectedAppsActivity,
     getMultiExecuteActivity,
@@ -9,15 +10,24 @@
     getToolUsage,
     getWebSearchActivity,
   } from "$lib/components/agents/parts/activity";
-  import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
-  import PartActivity from "$lib/components/agents/parts/PartActivity.svelte";
   import { useToolProviders } from "$lib/components/agents/parts/useToolProviders.svelte";
-  import WebSearchSources from "./WebSearchSources.svelte";
+  import MultiExecuteStep from "./MultiExecuteStep.svelte";
+  import { multiExecuteRowScope } from "./multiExecuteDetail";
   import { getWebSearchCalls } from "./webSearchSources";
 
-  const { part, isLast, shimmer }: ChainPartProps<"tool-ExecuteConnectorTools"> = $props();
+  const NO_SOURCES: ReadonlyArray<never> = [];
+
+  interface Props extends ChainPartProps<"tool-ExecuteConnectorTools"> {
+    partIndex: number;
+    disclosureKey?: string;
+  }
+
+  const { part, partIndex, isLast, shimmer, disclosureKey }: Props = $props();
 
   const toolSlugs = $derived(getMultiExecuteToolSlugs(part));
+  const toolCount = $derived(
+    part.state === "input-streaming" ? 0 : (part.input?.tools ?? []).length,
+  );
   const toolProviders = useToolProviders(() => toolSlugs);
   const usage = $derived(getToolUsage(toolProviders.entries));
   const calls = $derived(getWebSearchCalls(part, toolProviders.entries));
@@ -48,12 +58,14 @@
 
 {#each rows as row, index (rowKey(row))}
   {@const rowIsLast = index === rows.length - 1}
-  <ChainStep isLast={rowIsLast && isLast}>
-    <PartActivity activity={activityOf(row)} shimmer={shimmer && rowIsLast} />
-    {#if row.kind === "webSearch" && row.call.sources.length > 0}
-      <div class="col-start-2 mt-1.5">
-        <WebSearchSources sources={row.call.sources} />
-      </div>
-    {/if}
-  </ChainStep>
+  <MultiExecuteStep
+    {part}
+    {partIndex}
+    activity={activityOf(row)}
+    calls={multiExecuteRowScope({ rows, index, toolCount })}
+    sources={row.kind === "webSearch" ? row.call.sources : NO_SOURCES}
+    isLast={rowIsLast && isLast}
+    shimmer={shimmer && rowIsLast}
+    disclosureKey={nestedDisclosureKey(disclosureKey, rowKey(row))}
+  />
 {/each}

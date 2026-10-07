@@ -18,7 +18,7 @@ import {
   textSegment,
 } from "$lib/components/agents/parts/codingLabels";
 import { ELLIPSIS, ongoingLabel, settledLabel } from "$lib/components/agents/parts/sentence";
-import { activityOf, DECLINED, GLOBE_ICON, TERMINAL_ICON } from "./harnessStepPhase";
+import { activityOf, DECLINED, EYE_ICON, GLOBE_ICON } from "./harnessStepPhase";
 
 export interface StepSection {
   readonly label?: string;
@@ -150,12 +150,10 @@ const monitorSubject = ({ command, url, description }: HarnessMonitorStep) =>
     Option.map(Option.fromNullable(description), phraseSegment),
   ]);
 
-const monitorActivity = (phase: StepPhase, step: HarnessMonitorStep) => {
-  const icon = step.command === undefined && step.url !== undefined ? GLOBE_ICON : TERMINAL_ICON;
-
-  return Option.match(monitorSubject(step), {
+const monitorActivity = (phase: StepPhase, step: HarnessMonitorStep) =>
+  Option.match(monitorSubject(step), {
     onNone: () =>
-      phrased(phase, icon, {
+      phrased(phase, EYE_ICON, {
         running: m.agents_activity_monitor_starting(),
         settled: m.agents_activity_monitor_started(),
         failed: m.agents_activity_monitor_failed(),
@@ -164,7 +162,7 @@ const monitorActivity = (phase: StepPhase, step: HarnessMonitorStep) => {
     onSome: (subject) =>
       subjected({
         phase,
-        icon,
+        icon: EYE_ICON,
         leads: {
           running: m.agents_activity_monitor_starting_lead(),
           settled: m.agents_activity_monitor_started_lead(),
@@ -175,7 +173,6 @@ const monitorActivity = (phase: StepPhase, step: HarnessMonitorStep) => {
         subject,
       }),
   });
-};
 
 export const getDetailStepActivity = (phase: StepPhase, step: HarnessDetailStep) =>
   Match.value(step).pipe(

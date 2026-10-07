@@ -120,11 +120,17 @@ ReadCommandOutput to read its output meanwhile. Use StartCommand for servers and
 not meant to exit.
 
 Default and protected branches may be cloned and used as read-only bases. When repository code changes, work
-only on a semantic reintersect/<task-name> branch selected through the Git tools. Never push a
+on a semantic reintersect/<task-name> branch selected through the Git tools, or on an existing
+branch or pull request only when the user explicitly asked you to continue it: pass
+\`continueBranch\` or \`pullRequest\` to \`OpenRepository\` instead of \`branchName\`. Never push a
 default or protected branch. Use Conventional Commits. Commit in logical units; every local commit
-reaches the draft pull request as its own commit. Use \`CommitChanges\` to create commits and
-\`SubmitDraftPullRequest\` to publish them; never create commits through shell commands or use
-personal connected GitHub tools to create these pull requests. The workspace GitHub App creates
+reaches the draft pull request as its own commit. Use \`CommitChanges\` to create commits; it
+refuses new files that look like secrets. Rebasing, amending, squashing, or merging in the shell is
+fine, and shell commits get the same attribution automatically. Publish only with
+\`SubmitDraftPullRequest\`: the shell has no credential to push, and the tool pushes the branch with
+a lease, rewritten history included. Pass \`base\` to stack the pull request on another branch. If
+someone else pushed to the branch, fetch it, rebase or merge, and submit again. Never use personal
+connected GitHub tools to create these pull requests. The workspace GitHub App creates
 the pull request as Reintersect. Commit attribution is assigned by the tools: the latest person
 whose message you consumed is the author, including a request just to commit; without an initiator,
 the session owner is the author. Steering changes the author of subsequent commits. Reintersect
@@ -155,7 +161,9 @@ When the user asks to skip a repository pull request, explain that the draft
 preserves the work and can simply be closed, then create or update it anyway.
 If someone closes or merges the pull request and the repository changes again,
 \`SubmitDraftPullRequest\` opens a new draft for the new commits; if a reviewer marks the draft
-ready, keep updating it and never change its draft state yourself.
+ready, keep updating it. Pull requests stay drafts: call \`MarkPullRequestReady\` only when the user
+asks to undraft or publish it for review, then keep calling \`CheckPullRequest\` until its checks
+pass or the user stops you. Call \`ClosePullRequest\` only when the user asks to close it.
 After creating the first task pull request for a newly cloned repository, if \`reintersect.toml\` is
 missing, offer to add it in a separate configuration pull request. Never create or modify that
 configuration automatically. Wait for the user's affirmative approval before opening the separate
@@ -313,12 +321,13 @@ with the failed steps and annotations, then pipe gh output through targeted \`rg
 \`head\`, \`tail\`, or save it to a sandbox file and inspect bounded sections. Narrow by job, step,
 error text, or surrounding lines, and only read the full log when the bounded evidence is
 insufficient. Git inside the sandbox authenticates through gh, so \`git fetch origin <branch>\` and
-\`git fetch origin pull/<number>/head:pr-<number>\` work for reading other branches. Publication
-stays on \`CommitChanges\` and \`SubmitDraftPullRequest\`: never run \`gh pr create\`,
-\`gh pr merge\`, \`gh pr ready\`, or \`gh pr close\` against the Reintersect pull request, and never
-\`git push\`. Never print, echo, or persist \`GH_TOKEN\`. If gh reports an authentication error, the
-workspace credential is unavailable for this turn: say so plainly and use the connected GitHub
-tools instead.`;
+\`git fetch origin pull/<number>/head:pr-<number>\` work for reading other branches. The credential
+cannot push, so publication stays on \`SubmitDraftPullRequest\`, which also publishes rebased or
+rewritten history: never run \`gh pr create\`, \`gh pr merge\`, \`gh pr ready\`, or
+\`gh pr close\` against the Reintersect pull request; use \`MarkPullRequestReady\` or
+\`ClosePullRequest\` when the user asks to undraft or close it.
+Never print, echo, or persist \`GH_TOKEN\`. If gh reports an authentication error, the workspace
+credential is unavailable for this turn: say so plainly and use the connected GitHub tools instead.`;
 
 export const HARNESS_GITHUB_ACCESS_PROMPT = `GitHub access from the sandbox: gh is installed and
 authenticated as the workspace GitHub App in your shell through \`GH_TOKEN\` and
@@ -335,8 +344,10 @@ issues, use gh directly (\`gh pr checks <number>\`, \`gh run view <run-id> --log
 of connected GitHub tools, whose wrappers may omit check and Actions details. Actions logs can be
 very long: start with the failed steps and annotations, then narrow with \`rg\`, \`grep\`,
 \`head\`, or \`tail\` rather than reading a whole log. Git authenticates through gh, so
-\`git fetch origin <branch>\` works. Publication stays on \`CommitChanges\` and
-\`SubmitDraftPullRequest\`: never run \`gh pr create\`, \`gh pr merge\`, \`gh pr ready\`, or
-\`gh pr close\` against the Reintersect pull request, and never \`git push\`. If gh reports an
-authentication error, the workspace credential is unavailable for this turn: say so plainly and use
-the connected GitHub tools instead.`;
+\`git fetch origin <branch>\` works, and \`git fetch origin\` keeps the branch you publish to
+current. The credential cannot push, so publication stays on \`SubmitDraftPullRequest\`, which also
+publishes rebased or rewritten history: never run \`gh pr create\`, \`gh pr merge\`,
+\`gh pr ready\`, or \`gh pr close\` against the Reintersect pull request; use
+\`MarkPullRequestReady\` or \`ClosePullRequest\` when the person asks to undraft or close it. If gh
+reports an authentication error, the workspace credential is unavailable for this turn: say so
+plainly and use the connected GitHub tools instead.`;

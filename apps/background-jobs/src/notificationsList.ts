@@ -30,6 +30,7 @@ import {
   PostActivityNotification,
   PostDecidedNotification,
 } from "#notifications/index";
+import { WorkspaceIntegrationNeedsReconnectNotification } from "#notifications/workspaceIntegrationNeedsReconnect";
 
 export const notifications = [
   AddedToCircleNotification,
@@ -57,6 +58,7 @@ export const notifications = [
   PostActivityNotification,
   PostDecidedNotification,
   PollClosedNotification,
+  WorkspaceIntegrationNeedsReconnectNotification,
 ] as const;
 
 export type NotificationIds = (typeof notifications)[number]["id"];

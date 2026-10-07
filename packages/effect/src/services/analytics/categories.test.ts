@@ -30,6 +30,12 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
     BackendAnalyticsEventProperties["agent_turn_failed"]["provider_cause"]
   >();
   expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_turn_wait_ended"]["reason"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["agent_turn_wait_ended"]["hold_kinds"][number]
+  >();
+  expectTypeOf<string>().not.toExtend<
     BackendAnalyticsEventProperties["agent_task_outcome_recorded"]["outcome"]
   >();
   expectTypeOf<string>().not.toExtend<

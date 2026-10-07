@@ -142,16 +142,20 @@ const killWedgedDaemon = (lease: CodingSandboxLease) =>
 interface EnsureBrowserDaemonOptions {
   readonly lease: CodingSandboxLease;
   readonly previewRoot: string;
+  readonly timeZone: Effect.Effect<Option.Option<string>>;
 }
 
 export const ensureBrowserDaemon = Effect.fn("codingBrowser.ensure")(function* ({
   lease,
   previewRoot,
+  timeZone,
 }: EnsureBrowserDaemonOptions) {
   const { browserClient: client, browserDaemon: daemon } = lease.image.runtime;
   const probe = yield* runClient({ lease, client, request: PING });
 
   if (isHealthy(probe)) return "running" as const;
+
+  const zone = yield* timeZone;
 
   yield* Effect.when(killWedgedDaemon(lease), () => probe._tag === "TimedOut");
   yield* Effect.scoped(
@@ -164,6 +168,10 @@ export const ensureBrowserDaemon = Effect.fn("codingBrowser.ensure")(function* (
         REINTERSECT_BROWSER_LAUNCH_ARGS: JSON.stringify(lease.image.playwright.launchArgs),
         REINTERSECT_PREVIEW_PROXY_ROOT: previewRoot,
         PLAYWRIGHT_BROWSERS_PATH: lease.image.playwright.browsersPath,
+        ...Option.match(zone, {
+          onNone: () => ({}),
+          onSome: (value) => ({ REINTERSECT_BROWSER_TIMEZONE: value }),
+        }),
       },
       ownership: "background",
     }),
@@ -189,11 +197,13 @@ export const ensureBrowserDaemon = Effect.fn("codingBrowser.ensure")(function* (
 interface BrowserOpOptions {
   readonly lease: CodingSandboxLease;
   readonly request: BrowserRequest;
+  readonly timeZone: Effect.Effect<Option.Option<string>>;
 }
 
 export const browserOp = Effect.fn("codingBrowser.op")(function* ({
   lease,
   request,
+  timeZone,
 }: BrowserOpOptions) {
   const { root: previewRoot } = yield* previewPublicConfiguration;
   const client = lease.image.runtime.browserClient;
@@ -202,7 +212,7 @@ export const browserOp = Effect.fn("codingBrowser.op")(function* ({
   const first = yield* runClient({ lease, client, request });
   const outcome =
     first._tag === "NotRunning"
-      ? yield* ensureBrowserDaemon({ lease, previewRoot }).pipe(
+      ? yield* ensureBrowserDaemon({ lease, previewRoot, timeZone }).pipe(
           Effect.andThen(runClient({ lease, client, request })),
         )
       : first;
@@ -228,7 +238,7 @@ export const browserOp = Effect.fn("codingBrowser.op")(function* ({
           }),
         ),
       TimedOut: () =>
-        ensureBrowserDaemon({ lease, previewRoot }).pipe(
+        ensureBrowserDaemon({ lease, previewRoot, timeZone }).pipe(
           Effect.flatMap((state) =>
             Effect.fail(
               browserFailure({

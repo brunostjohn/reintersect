@@ -5,7 +5,7 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import { COMPACTION_SYSTEM_EVENT_KIND, ConversationType } from "@reintersect/database";
 import { AnalyticsService, withAiSpan } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Array, Cause, Config, Effect, Either, Match, Option, Ref } from "effect";
+import { Array, Cause, Config, Effect, Either, Option, Ref } from "effect";
 import { systemEventToMarkdown } from "#ai/eventsToUiMessages";
 import { agentTaskSnapshots } from "#exports/services/agentTasks";
 import { abandonReasonOf } from "./abandonReason";
@@ -28,7 +28,11 @@ export type CompactedMessages = readonly ModelMessage[];
 
 export type CompactionRunState =
   | { readonly _tag: "untried" }
-  | { readonly _tag: "compacted"; readonly replacement: CompactedMessages }
+  | {
+      readonly _tag: "compacted";
+      readonly replacement: CompactedMessages;
+      readonly rearmed: boolean;
+    }
   | { readonly _tag: "failed" };
 
 export const makeCompactionState = Ref.make<CompactionRunState>({ _tag: "untried" });
@@ -113,11 +117,8 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
   const existing = yield* Ref.get(state);
 
   if (existing._tag === "failed") return Option.none<CompactedMessages>();
-  if (existing._tag === "compacted") {
-    return stepNumber === 0 ? Option.some(existing.replacement) : Option.none<CompactedMessages>();
-  }
+  if (existing._tag === "compacted" && stepNumber === 0) return Option.some(existing.replacement);
   if (contextWindow === undefined) return Option.none<CompactedMessages>();
-  if (hasUnansweredToolCall(messages)) return Option.none<CompactedMessages>();
 
   const threshold = yield* AGENT_COMPACTION_THRESHOLD;
   const tokensBefore = estimateContextTokens({
@@ -126,7 +127,15 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
     lastStepUsage: options.lastStepUsage,
   });
 
-  if (tokensBefore < contextWindow * threshold) return Option.none<CompactedMessages>();
+  if (tokensBefore < contextWindow * threshold) {
+    yield* Ref.update(state, (current) =>
+      current._tag === "compacted" ? { ...current, rearmed: true } : current,
+    );
+
+    return Option.none<CompactedMessages>();
+  }
+  if (existing._tag === "compacted" && !existing.rearmed) return Option.none<CompactedMessages>();
+  if (hasUnansweredToolCall(messages)) return Option.none<CompactedMessages>();
 
   const splitsAssistantMessage = stepNumber > 0;
   const abandonSegment = Effect.when(placement.abandonSegment, () => splitsAssistantMessage);
@@ -134,12 +143,7 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
     ? yield* placement.beginSegment
     : placement.assistantMessageId;
 
-  const settleInterrupted = Ref.update(state, (current) =>
-    Match.value(current).pipe(
-      Match.when({ _tag: "untried" }, (): CompactionRunState => ({ _tag: "failed" })),
-      Match.orElse((settled) => settled),
-    ),
-  );
+  const settleInterrupted = Ref.set<CompactionRunState>(state, { _tag: "failed" });
 
   const begun = yield* beginCompactionEvent({
     conversationId: options.conversationId,
@@ -305,7 +309,7 @@ export const maybeCompactContext = Effect.fn("ai.compaction.maybeCompact")(funct
     summaryMessage(renderCompactionBody({ ...checkpoint.right, runningTasks })),
   ];
 
-  yield* Ref.set<CompactionRunState>(state, { _tag: "compacted", replacement });
+  yield* Ref.set<CompactionRunState>(state, { _tag: "compacted", replacement, rearmed: false });
 
   return Option.some(replacement);
 });

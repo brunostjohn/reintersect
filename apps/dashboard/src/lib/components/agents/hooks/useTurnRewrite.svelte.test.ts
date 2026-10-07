@@ -1,4 +1,5 @@
-import type { AgentErrorKind, AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { AgentErrorKind } from "@reintersect/database/agentFixtures";
 import type { AgentChat } from "$lib/components/agents/live";
 import { agentErrorData } from "@reintersect/database/agentFixtures";
 import { GenericError } from "@reintersect/effect/errors";

@@ -2144,9 +2144,10 @@ circles, re-checked against indexable calls, and linked to the recap at the best
 through `ServerZero.runMutator` with `source: "agent"`. See
 [Circle agent](/architecture/circle-agent#tools).
 
-**The relay.** `runAgent.ts` schedules `relay-call-do-it { conversationId, assistantMessageId }`
-through the `CallDoItScheduling` tag when an `execute` run ends (three attempts, exponential backoff
-from 2 seconds with jitter, deduplicated per assistant message); a failed enqueue is logged. The job
+**The relay.** `finalizeAssistantResponse.ts` schedules
+`relay-call-do-it { conversationId, assistantMessageId }` through the `CallDoItScheduling` tag
+when an `execute` run ends (three attempts, exponential backoff from 2 seconds with jitter,
+deduplicated per assistant message); a failed enqueue is logged. The job
 (`jobs/relayCallDoIt.ts`) exits unless the execute system event carries `call`, the call is still
 `live` and `::doits` still holds a `running` entry for that echo and conversation. It then sets the
 state to `done` with `summary` the first 280 characters of the assistant's text

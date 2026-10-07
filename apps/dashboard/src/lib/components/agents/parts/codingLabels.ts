@@ -1,5 +1,6 @@
 import type { CodingToolName, CodingToolPart, RepositorySetupState } from "./codingActivity";
 import { m } from "@reintersect/copy/messages";
+import { Option, Schema } from "effect";
 import {
   describePullRequestChecks,
   displayInputPath,
@@ -63,7 +64,9 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
   if (
     name === "SubmitDraftPullRequest" ||
     name === "SubmitWorkspaceConfigurationPullRequest" ||
-    name === "CheckPullRequest"
+    name === "CheckPullRequest" ||
+    name === "MarkPullRequestReady" ||
+    name === "ClosePullRequest"
   ) {
     return { type: "pullRequest" };
   }
@@ -127,6 +130,8 @@ const TOOL_ACTIONS: Record<CodingToolName, string> = {
   ListRepositories: m.agents_activity_coding_action_list_repositories(),
   OpenRepository: m.agents_activity_coding_action_open_repository(),
   CheckPullRequest: m.agents_activity_coding_action_check_pull_request(),
+  MarkPullRequestReady: m.agents_activity_coding_action_mark_pull_request_ready(),
+  ClosePullRequest: m.agents_activity_coding_action_close_pull_request(),
   GetWorkStatus: m.agents_activity_coding_action_get_work_status(),
 };
 
@@ -417,6 +422,24 @@ const pullRequestStatusLabel = ({ part, settled }: CodingLabelContext): CodingLa
   ];
 };
 
+const PullRequestNumberOutput = Schema.Struct({ number: Schema.Number });
+
+interface PullRequestLifecycleLabelOptions {
+  ongoing: string;
+  lead: string;
+  suffix: string;
+}
+
+const pullRequestLifecycleLabel =
+  ({ ongoing, lead, suffix }: PullRequestLifecycleLabelOptions) =>
+  ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
+    const pullRequest = Schema.decodeUnknownOption(PullRequestNumberOutput)(part.output);
+
+    if (!settled || Option.isNone(pullRequest)) return [textSegment(ongoingLabel(ongoing))];
+
+    return [textSegment(lead), subjectSegment(`#${pullRequest.value.number}`), textSegment(suffix)];
+  };
+
 export interface RepositorySetupLabelOptions {
   fullName: string | undefined;
   state: RepositorySetupState | undefined;
@@ -619,6 +642,16 @@ const CODING_ACTIVITY_LABELS: Record<
   CommitChanges: commitLabel,
   SubmitDraftPullRequest: pullRequestLabel,
   CheckPullRequest: pullRequestStatusLabel,
+  MarkPullRequestReady: pullRequestLifecycleLabel({
+    ongoing: m.agents_activity_coding_marking_pull_request_ready(),
+    lead: m.agents_activity_coding_marked_pull_request_ready_lead(),
+    suffix: m.agents_activity_coding_marked_pull_request_ready_suffix(),
+  }),
+  ClosePullRequest: pullRequestLifecycleLabel({
+    ongoing: m.agents_activity_coding_closing_pull_request(),
+    lead: m.agents_activity_coding_closed_pull_request_lead(),
+    suffix: ".",
+  }),
   SubmitWorkspaceConfigurationPullRequest: pullRequestLabel,
   GetWorkStatus: ({ settled }) => [
     textSegment(

@@ -104,6 +104,15 @@
     data: { callId: "call-partner-sync", postId: "post-partner-launch" },
   });
 
+  const INTEGRATION_RECONNECT = storyNotification({
+    id: "notification-integration-reconnect",
+    subject: "Linear needs reconnecting",
+    body: "Reintersect lost access to Linear. Reconnect it in workspace settings so links and agents can read it again.",
+    createdAt: TODAY,
+    workflow: "workspace-integration-needs-reconnect",
+    data: { integrationId: "integration-linear", provider: "linear" },
+  });
+
   const paragraph = (...content: ReadonlyArray<Record<string, unknown>>) => ({
     type: "doc",
     content: [{ type: "paragraph", content }],
@@ -544,6 +553,16 @@
     <NotificationItemPlayground>
       <div class={FRAME}>
         <NotificationItem notification={CALL_RECAP_SEND} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Integration needs reconnecting">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={INTEGRATION_RECONNECT} />
       </div>
     </NotificationItemPlayground>
   </NotificationItemStoryFrame>

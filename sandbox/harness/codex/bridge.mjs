@@ -823,12 +823,82 @@ function describeSubagent(prompt) {
 function subagentNotification(finished) {
 	return ["Background agents you started have finished:", ...finished.map(({ description, status, message }) => `- ${description} (${status})${message ? `: ${message}` : ""}`), "Review their results and continue."].join("\n");
 }
-function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")) }) {
+const COLLAB_TOOLS = {
+	spawnAgent: {
+		toolName: "Agent",
+		nativeName: "spawn_agent",
+		failure: "Codex could not start the background agent."
+	},
+	sendInput: {
+		toolName: "send_input",
+		nativeName: "send_input",
+		failure: "Codex could not message the background agent."
+	},
+	wait: {
+		toolName: "wait_agent",
+		nativeName: "wait_agent",
+		failure: "Codex stopped waiting for the background agents."
+	},
+	closeAgent: {
+		toolName: "close_agent",
+		nativeName: "close_agent",
+		failure: "Codex could not close the background agent."
+	},
+	resumeAgent: {
+		toolName: "resume_agent",
+		nativeName: "resume_agent",
+		failure: "Codex could not resume the background agent."
+	}
+};
+const COLLAB_FINAL_STATUSES = /* @__PURE__ */ new Set([
+	"completed",
+	"errored",
+	"interrupted",
+	"shutdown",
+	"notFound"
+]);
+const CHILD_FORWARDED_METHODS = /* @__PURE__ */ new Set([
+	"turn/started",
+	"turn/completed",
+	"item/started",
+	"item/completed",
+	"item/agentMessage/delta",
+	"item/reasoning/summaryTextDelta",
+	"turn/plan/updated",
+	"thread/tokenUsage/updated",
+	"error",
+	"warning"
+]);
+const MAX_PENDING_CHILD_NOTIFICATIONS = 256;
+const CHILD_FINAL_STATUSES = /* @__PURE__ */ new Set([
+	"idle",
+	"systemError",
+	"notLoaded"
+]);
+const MAX_CHILD_SNAPSHOT_TURNS = 50;
+const MAX_CHILD_SNAPSHOT_BYTES = 512 * 1024;
+const CHILD_SNAPSHOT_DRAIN_MS = 3e3;
+const SESSION_WINDOW_MINUTES = 300;
+const WEEKLY_WINDOW_MINUTES = 10080;
+const LIMIT_ERROR_KINDS = {
+	usageLimitExceeded: "usage_limit",
+	rateLimitExceeded: "rate_limit"
+};
+function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")), readThreadTurns = () => Promise.reject(/* @__PURE__ */ new Error("Codex app-server is not running.")) }) {
 	let activeThreadId;
 	let activeTurnId;
 	let settled = false;
+	let completed = false;
 	const subagents = /* @__PURE__ */ new Map();
 	const threadStatuses = /* @__PURE__ */ new Map();
+	const childThreads = /* @__PURE__ */ new Map();
+	const childReplies = /* @__PURE__ */ new Map();
+	const activeChildRuns = /* @__PURE__ */ new Set();
+	const pendingChildSnapshots = /* @__PURE__ */ new Set();
+	let pendingChildNotifications = [];
+	let latestRateLimits;
+	let lastRateLimitsKey;
+	const reportedLimits = /* @__PURE__ */ new Set();
 	let turnOpen = true;
 	let ceilingReached = false;
 	let deferredResult;
@@ -852,7 +922,22 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 		settled = true;
 		clearTimeout(graceTimer);
 		clearTimeout(ceilingTimer);
-		resolveCompletion(result);
+		const complete = () => {
+			completed = true;
+			resolveCompletion(result);
+		};
+		if (pendingChildSnapshots.size === 0) {
+			complete();
+			return;
+		}
+		let drainTimer;
+		Promise.race([Promise.allSettled([...pendingChildSnapshots]), new Promise((resolve) => {
+			drainTimer = setTimeout(resolve, CHILD_SNAPSHOT_DRAIN_MS);
+			drainTimer.unref?.();
+		})]).finally(() => {
+			clearTimeout(drainTimer);
+			complete();
+		});
 	};
 	const hasRunningSubagents = () => [...subagents.values()].some((subagent) => !subagent.finished);
 	const waitingForBackground = () => !settled && !turnOpen && deferredResult != null;
@@ -904,6 +989,97 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 		type: "raw",
 		value
 	});
+	const snapshotChild = ({ threadId, parentToolCallId }) => {
+		if (settled) return;
+		const snapshot = readThreadTurns(threadId).then((response) => {
+			if (completed) return;
+			emitTask({
+				type: "reintersect_codex_child_snapshot",
+				parentToolCallId,
+				childThreadId: threadId,
+				...capChildTurns(asRecord$2(response))
+			});
+		}).catch((error) => {
+			emitWarning({ message: `Could not read the final transcript of background agent ${threadId}: ${error?.message ?? String(error)}` });
+		}).finally(() => {
+			pendingChildSnapshots.delete(snapshot);
+		});
+		pendingChildSnapshots.add(snapshot);
+	};
+	const forwardChild = ({ threadId, method, params }) => {
+		const parentToolCallId = childThreads.get(threadId);
+		if (method === "thread/status/changed") {
+			const status = asRecord$2(params.status)?.type;
+			emitTask({
+				type: "reintersect_codex_child_status",
+				parentToolCallId,
+				childThreadId: threadId,
+				status: typeof status === "string" ? status : "unknown"
+			});
+			if (status === "active") activeChildRuns.add(threadId);
+			else if (CHILD_FINAL_STATUSES.has(status) && activeChildRuns.delete(threadId)) snapshotChild({
+				threadId,
+				parentToolCallId
+			});
+			return;
+		}
+		emitTask({
+			type: "reintersect_codex_child",
+			parentToolCallId,
+			childThreadId: threadId,
+			method,
+			params
+		});
+	};
+	const attachChild = ({ threadId, toolCallId }) => {
+		if (threadId === activeThreadId || childThreads.has(threadId)) return;
+		childThreads.set(threadId, toolCallId);
+		const buffered = pendingChildNotifications.filter((entry) => entry.threadId === threadId);
+		pendingChildNotifications = pendingChildNotifications.filter((entry) => entry.threadId !== threadId);
+		for (const entry of buffered) forwardChild(entry);
+	};
+	const routeChildNotification = ({ method, params }) => {
+		const threadId = params?.threadId;
+		if (typeof threadId !== "string" || activeThreadId == null || threadId === activeThreadId) return false;
+		if (method !== "thread/status/changed" && !CHILD_FORWARDED_METHODS.has(method)) return true;
+		const item = asRecord$2(params.item);
+		if (method === "item/completed" && item?.type === "agentMessage" && typeof item.text === "string" && item.text.length > 0) childReplies.set(threadId, item.text);
+		const entry = {
+			threadId,
+			method,
+			params
+		};
+		if (childThreads.has(threadId)) {
+			forwardChild(entry);
+			return true;
+		}
+		pendingChildNotifications = [...pendingChildNotifications, entry].slice(-MAX_PENDING_CHILD_NOTIFICATIONS);
+		return true;
+	};
+	const observeRateLimits = (params) => {
+		const snapshot = normalizeRateLimits(asRecord$2(params.rateLimits));
+		if (snapshot == null) return;
+		latestRateLimits = snapshot;
+		const key = rateLimitsKey(snapshot);
+		if (key === lastRateLimitsKey) return;
+		lastRateLimitsKey = key;
+		emitTask({
+			type: "reintersect_codex_rate_limits",
+			...snapshot
+		});
+	};
+	const reportLimit = ({ errorInfo, willRetry }) => {
+		const kind = limitErrorKind(errorInfo);
+		const key = `${kind}:${willRetry}`;
+		if (kind == null || reportedLimits.has(key)) return;
+		reportedLimits.add(key);
+		emitTask({
+			type: "reintersect_codex_limit",
+			kind,
+			willRetry,
+			...limitDetails(latestRateLimits)
+		});
+	};
 	const trackSubagent = ({ threadId, toolCallId, description }) => {
 		if (subagents.has(threadId)) return;
 		const seen = threadStatuses.get(threadId);
@@ -923,13 +1099,18 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 			is_backgrounded: true,
 			session_id: activeThreadId ?? threadId
 		});
+		attachChild({
+			threadId,
+			toolCallId
+		});
 		if (seen?.status === "systemError") finishSubagent({
 			threadId,
 			status: "failed"
 		});
 		else if (seen?.status === "idle" && seen.sawActive) finishSubagent({
 			threadId,
-			status: "completed"
+			status: "completed",
+			message: childReplies.get(threadId)
 		});
 	};
 	const finishSubagent = ({ threadId, status, message }) => {
@@ -959,6 +1140,10 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 				threadId,
 				toolCallId: item.id,
 				description: describeSubagent(item.prompt)
+			});
+			else if (typeof item.id === "string") for (const threadId of receivers) attachChild({
+				threadId,
+				toolCallId: item.id
 			});
 			for (const [threadId, state] of Object.entries(asRecord$2(item.agentsStates) ?? {})) {
 				const record = asRecord$2(state);
@@ -1094,6 +1279,14 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 				if (typeof thread?.id === "string") announceThread(thread.id);
 				return;
 			}
+			if (notification.method === "account/rateLimits/updated" && params != null) {
+				observeRateLimits(params);
+				return;
+			}
+			if (routeChildNotification({
+				method: notification.method,
+				params
+			}) && notification.method !== "thread/status/changed") return;
 			if (notification.method === "turn/started") {
 				const turn = asRecord$2(params?.turn);
 				if (params?.threadId === activeThreadId && typeof turn?.id === "string") {
@@ -1119,7 +1312,8 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 				});
 				else if (statusType === "idle" && subagent.sawActive) finishSubagent({
 					threadId: params.threadId,
-					status: "completed"
+					status: "completed",
+					message: childReplies.get(params.threadId)
 				});
 				return;
 			}
@@ -1236,6 +1430,10 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 				})) return;
 				const error = asRecord$2(params.error);
 				const message = typeof error?.message === "string" ? error.message : "Codex app-server reported an error.";
+				reportLimit({
+					errorInfo: error?.codexErrorInfo,
+					willRetry: params.willRetry === true
+				});
 				if (params.willRetry === true) emitWarning({ message });
 				else emitError({
 					error: message,
@@ -1257,6 +1455,10 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 				const turn = asRecord$2(params.turn);
 				const status = typeof turn?.status === "string" ? turn.status : "failed";
 				const turnError = asRecord$2(turn?.error);
+				if (status !== "completed") reportLimit({
+					errorInfo: turnError?.codexErrorInfo,
+					willRetry: false
+				});
 				if (status === "completed") for (const [callId, call] of nativeToolCalls) {
 					if (call.resultEmitted) continue;
 					emitNativeToolResult({
@@ -1300,12 +1502,17 @@ function normalizeNativeToolCall({ item }) {
 }
 function normalizeItem({ item, textByItem, reasoningByItem }) {
 	if (item.type === "collabAgentToolCall") {
-		if (item.tool !== "spawnAgent") return;
+		if (!Object.prototype.hasOwnProperty.call(COLLAB_TOOLS, item.tool)) return;
 		return {
 			type: "collab_agent",
 			id: typeof item.id === "string" ? item.id : void 0,
+			tool: item.tool,
 			prompt: typeof item.prompt === "string" ? item.prompt : "",
-			status: item.status === "completed" ? "completed" : item.status === "inProgress" ? "in_progress" : "failed"
+			model: typeof item.model === "string" && item.model.length > 0 ? item.model : void 0,
+			reasoning_effort: typeof item.reasoningEffort === "string" && item.reasoningEffort.length > 0 ? item.reasoningEffort : void 0,
+			receivers: stringArray(item.receiverThreadIds),
+			agents: normalizeCollabAgents(item.agentsStates),
+			status: normalizeCommandStatus(item.status)
 		};
 	}
 	const id = typeof item.id === "string" ? item.id : void 0;
@@ -1422,6 +1629,146 @@ function normalizePlanStepStatus(value) {
 	if (value === "pending") return "pending";
 	if (value === "inProgress") return "in_progress";
 	if (value === "completed") return "completed";
+}
+function normalizeCollabAgents(value) {
+	return Object.entries(asRecord$2(value) ?? {}).flatMap(([agentId, state]) => {
+		const record = asRecord$2(state);
+		if (typeof record?.status !== "string") return [];
+		return [{
+			agentId,
+			status: record.status,
+			...typeof record.message === "string" ? { message: record.message } : {}
+		}];
+	});
+}
+function collabToolInput(item) {
+	const target = item.receivers?.[0];
+	const targetInput = target == null ? {} : { target };
+	if (item.tool === "spawnAgent") return {
+		description: describeSubagent(item.prompt),
+		prompt: item.prompt ?? "",
+		...item.model == null ? {} : { model: item.model },
+		...item.reasoning_effort == null ? {} : { reasoningEffort: item.reasoning_effort }
+	};
+	if (item.tool === "sendInput") return {
+		...targetInput,
+		message: item.prompt ?? ""
+	};
+	if (item.tool === "wait") return { targets: item.receivers ?? [] };
+	return targetInput;
+}
+function collabToolOutput(item) {
+	const agents = item.agents ?? [];
+	if (item.tool === "spawnAgent") return {
+		status: "async_launched",
+		isAsync: true,
+		...item.receivers?.[0] == null ? {} : { agentId: item.receivers[0] }
+	};
+	if (item.tool === "wait") return {
+		timedOut: !agents.some((agent) => COLLAB_FINAL_STATUSES.has(agent.status)),
+		agents
+	};
+	return { agents };
+}
+function normalizeRateLimitWindow(value) {
+	const window = asRecord$2(value);
+	if (typeof window?.usedPercent !== "number") return null;
+	return {
+		usedPercent: window.usedPercent,
+		windowMinutes: typeof window.windowDurationMins === "number" ? window.windowDurationMins : null,
+		resetsAt: typeof window.resetsAt === "number" ? window.resetsAt : null
+	};
+}
+function normalizeRateLimits(value) {
+	if (value == null) return;
+	const primary = normalizeRateLimitWindow(value.primary);
+	const secondary = normalizeRateLimitWindow(value.secondary);
+	const spanning = (minutes) => [primary, secondary].find((window) => window?.windowMinutes === minutes) ?? null;
+	const hasCredits = asRecord$2(value.credits)?.hasCredits;
+	return {
+		limitId: typeof value.limitId === "string" ? value.limitId : null,
+		planType: typeof value.planType === "string" ? value.planType : null,
+		rateLimitReachedType: typeof value.rateLimitReachedType === "string" ? value.rateLimitReachedType : null,
+		hasCredits: typeof hasCredits === "boolean" ? hasCredits : null,
+		primary,
+		secondary,
+		session: spanning(SESSION_WINDOW_MINUTES),
+		weekly: spanning(WEEKLY_WINDOW_MINUTES)
+	};
+}
+function serializedBytes(value) {
+	return Buffer.byteLength(JSON.stringify(value) ?? "");
+}
+function dropOldestUntilFits({ entries, baseBytes }) {
+	const sizes = entries.map((entry) => serializedBytes(entry) + 1);
+	const total = sizes.reduce((sum, size) => sum + size, baseBytes);
+	const firstKept = sizes.reduce((state, size) => state.total > MAX_CHILD_SNAPSHOT_BYTES ? {
+		index: state.index + 1,
+		total: state.total - size
+	} : state, {
+		index: 0,
+		total
+	});
+	return entries.slice(firstKept.index);
+}
+function capChildTurns(response) {
+	const turns = Array.isArray(response?.data) ? response.data.toReversed() : [];
+	const moreTurns = typeof response?.nextCursor === "string" && response.nextCursor.length > 0;
+	const kept = dropOldestUntilFits({
+		entries: turns,
+		baseBytes: 2
+	});
+	const newest = asRecord$2(turns.at(-1));
+	if (kept.length > 0 || newest == null) return {
+		turns: kept,
+		...moreTurns || kept.length < turns.length ? { truncated: true } : {}
+	};
+	return {
+		turns: [{
+			...newest,
+			items: dropOldestUntilFits({
+				entries: Array.isArray(newest.items) ? newest.items : [],
+				baseBytes: serializedBytes({
+					...newest,
+					items: []
+				}) + 2
+			})
+		}],
+		truncated: true
+	};
+}
+function rateLimitsKey(snapshot) {
+	const windowKey = (window) => window == null ? null : [
+		window.usedPercent,
+		window.windowMinutes,
+		window.resetsAt == null ? null : Math.round(window.resetsAt / 60)
+	];
+	return JSON.stringify([
+		snapshot.limitId,
+		snapshot.planType,
+		snapshot.rateLimitReachedType,
+		snapshot.hasCredits,
+		windowKey(snapshot.primary),
+		windowKey(snapshot.secondary)
+	]);
+}
+function limitErrorKind(errorInfo) {
+	if (typeof errorInfo === "string") return Object.prototype.hasOwnProperty.call(LIMIT_ERROR_KINDS, errorInfo) ? LIMIT_ERROR_KINDS[errorInfo] : void 0;
+	const statusCodes = Object.values(asRecord$2(errorInfo) ?? {}).map((detail) => asRecord$2(detail)?.httpStatusCode);
+	if (statusCodes.includes(429)) return "rate_limit";
+}
+function limitDetails(snapshot) {
+	if (snapshot == null) return {};
+	const exhausted = [snapshot.primary, snapshot.secondary].filter((window) => window != null && window.usedPercent >= 100);
+	const binding = exhausted.reduce((latest, window) => latest == null || (window.resetsAt ?? 0) > (latest.resetsAt ?? 0) ? window : latest, void 0);
+	return {
+		...binding?.resetsAt == null ? {} : { resetsAt: binding.resetsAt },
+		...binding?.windowMinutes == null ? {} : { windowMinutes: binding.windowMinutes },
+		...binding == null ? {} : { usedPercent: binding.usedPercent },
+		...snapshot.planType == null ? {} : { planType: snapshot.planType },
+		...snapshot.limitId == null ? {} : { limitId: snapshot.limitId },
+		...snapshot.rateLimitReachedType == null ? {} : { rateLimitReachedType: snapshot.rateLimitReachedType }
+	};
 }
 function matchesActiveTurn({ params, activeThreadId, activeTurnId }) {
 	const nestedTurn = asRecord$2(params.turn);
@@ -1592,12 +1939,14 @@ function createCodexAppServerRuntime() {
 		};
 		if (client != null && !isDeepStrictEqual(loadedConfig, processConfig)) await close();
 		let startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("The Codex turn has not started."));
+		let readThreadTurns = () => Promise.reject(/* @__PURE__ */ new Error("The Codex turn has not started."));
 		const handler = createAppServerEventHandler({
 			stepTracker: options.stepTracker,
 			emitStreamEvent: options.emitStreamEvent,
 			emitWarning: turn.emitWarning,
 			emitError: turn.emitError,
-			startFollowUp: (text) => startFollowUp(text)
+			startFollowUp: (text) => startFollowUp(text),
+			readThreadTurns: (threadId) => readThreadTurns(threadId)
 		});
 		const dynamicTools = createDynamicTools(start.tools ?? []);
 		let rejectProtocolFailure = () => {};
@@ -1657,6 +2006,15 @@ function createCodexAppServerRuntime() {
 			initialized = true;
 		}
 		const runningClient = client;
+		readThreadTurns = (threadId) => runningClient.request({
+			method: "thread/turns/list",
+			params: {
+				threadId,
+				itemsView: "full",
+				sortDirection: "desc",
+				limit: MAX_CHILD_SNAPSHOT_TURNS
+			}
+		});
 		const clientFailure = runningClient.waitUntilFailure();
 		const exitFailure = runningClient.waitUntilExit().then(({ code, signal }) => {
 			throw new Error(`Codex app-server exited before the turn completed (code ${code ?? "null"}, signal ${signal ?? "null"}).`);
@@ -2045,7 +2403,7 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
 	const textByItem = /* @__PURE__ */ new Map();
 	const reasoningByItem = /* @__PURE__ */ new Map();
 	const emittedWebSearchToolCalls = /* @__PURE__ */ new Set();
-	const emittedAgentToolCalls = /* @__PURE__ */ new Set();
+	const emittedCollabToolCalls = /* @__PURE__ */ new Set();
 	return (event) => {
 		if (event.type === "raw") {
 			send({
@@ -2161,25 +2519,23 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
 			return;
 		}
 		if (item.type === "collab_agent") {
-			if (!emittedAgentToolCalls.has(id)) {
-				emittedAgentToolCalls.add(id);
+			const tool = COLLAB_TOOLS[item.tool];
+			if (!emittedCollabToolCalls.has(id)) {
+				emittedCollabToolCalls.add(id);
 				send({
 					type: "tool-call",
 					toolCallId: id,
-					toolName: "Agent",
-					nativeName: "spawn_agent",
-					input: JSON.stringify({
-						description: describeSubagent(item.prompt),
-						prompt: item.prompt ?? ""
-					}),
+					toolName: tool.toolName,
+					nativeName: tool.nativeName,
+					input: JSON.stringify(collabToolInput(item)),
 					providerExecuted: true
 				});
 			}
 			if (event.type === "item.completed") send({
 				type: "tool-result",
 				toolCallId: id,
-				toolName: "Agent",
-				result: item.status === "failed" ? "Codex could not start the background agent." : "Started a background agent. Its result arrives when it finishes.",
+				toolName: tool.toolName,
+				result: item.status === "failed" ? tool.failure : collabToolOutput(item),
 				...item.status === "failed" ? { isError: true } : {}
 			});
 			observeStep();

@@ -161,10 +161,12 @@ own REST calls, future webhooks) has to own the flow. See `IntegrationsRPC` belo
 
 `src/routes/connections.ts` implements it. Three constraints hold there:
 
-- **The Composio `userId` is the workspace member id**, matching the tool-router session opened in
-  `apps/background-jobs/src/ai/runAgent.ts`. The two must not drift or an agent will see a different
-  set of connections than the settings page shows. Owned providers keep the same mapping, so an owned
-  connection appears in `connectedAccounts.list({ userIds: [member.id] })` like any other.
+- **The Composio `userId` is the workspace member id**, matching the personal tool-router session
+  that `openComposioTools` opens in `apps/background-jobs/src/ai/agentTurnContext.ts` (its
+  workspace session uses `composioWorkspaceUserId`). The two must not drift or an agent will see a
+  different set of connections than the settings page shows. Owned providers keep the same mapping,
+  so an owned connection appears in `connectedAccounts.list({ userIds: [member.id] })` like any
+  other.
 - **`BeginConnection` and `RemoveConnection` divert owned toolkit slugs.** `providerFromSlug` in
   `src/routes/integrations.utils.ts` decides. Begin returns our authorize URL with a non-null
   `ownedProvider` and a null `connectedAccountId`. There is nothing to poll, because the browser
@@ -262,9 +264,12 @@ A web target resolves through `WebReferences`, which answers from the global pag
 `crawl-web-page` rather than fetching anything in the backend, and a Reintersect target through
 `ReintersectReferences`, which reads the conversation, decision, or agent chat under the caller's
 access and answers restricted details otherwise. The handler passes the caller as `requestedBy` and
-`trigger: "hover"`. Because hovering is the one way a member can ask for many unknown pages, a web
-resolve first spends a token from `RateLimiter` under `external-reference::resolve::web::<memberId>`,
-120 an hour per member, and answers `ExternalReferenceRateLimited` once the bucket is empty. When a
+`trigger: "viewer"`, because the dashboard resolves a chip when it renders. A web resolve spends a
+token from `RateLimiter` under `external-reference::resolve::web::<memberId>`, 120 an hour per
+member, only when `webReferenceStartsCrawl` says it will seed a new page or queue a recrawl. A page
+crawled inside the week, a failed page that is terminal, out of attempts, or inside its retry window,
+and a page whose first crawl is still pending cost nothing. Once the bucket is empty it answers
+`ExternalReferenceRateLimited`. When a
 write changes a record's revision, `resolveAndPersist` queues `refresh-reference-contexts` through
 `scheduleReferenceContextRefresh` in `agentMemorySync.ts`. See
 [Web and Reintersect references](/architecture/references).
@@ -626,8 +631,10 @@ the task runs. A subagent's transcript has no route of its own: it is a child ag
 read through Zero like any other agent chat (see the subagent tab in the dashboard docs).
 
 `agentConversationAccessibleBy` and `agentConversationWritableBy` only ever match a conversation
-without a parent, so no backend route reads, sends into, stops or shares a subagent's child
-conversation. Its transcript is read only through the Zero transcript queries.
+without a parent, so no backend route sends into, stops or shares a subagent's child conversation.
+Its transcript is read through the Zero transcript queries; the one backend read of a child
+conversation is a stored tool output ([Stored tool outputs](#stored-tool-outputs)), which follows
+the same parent rule.
 
 `POST /chat/:id/agent-session/reset` (chat HttpApi group, paid, `src/routes/chatAgentSession.ts`)
 backs the `session-unrecoverable` error card's Start fresh session action. It answers `NotFound`
@@ -655,6 +662,29 @@ joined), and a `subagent` tab needs a `Subagent` task in that conversation
 (`readableConversationTaskById`); anything else fails with `NotAllowedException`. The override on
 `remove` kills the tmux session only for a closed `terminal` tab; closing a `commandTerminal` tab
 leaves its command running.
+
+## Stored tool outputs
+
+`GET /chat/:id/items/:itemId/output` (chat HttpApi group `chatItemOutput`, paid,
+`src/routes/chatItemOutput.ts`) returns one transcript item's full tool output from
+`MemberAgentConversationAssistantItemOutput`, the table Zero never syncs
+([Stored tool outputs](/packages/database#stored-tool-outputs)). `itemId` is the item id,
+`transcriptItemId(messageId, partIndex)`, and `id` is the conversation that holds it. It answers
+`{ output }` (`AgentItemOutputSchema` in `src/schema/agentItemOutputs.ts`), where `output` is the
+JSON exactly as the agent received it, as `Cache-Control: private, no-store`, so no cache keeps one
+member's output for another. `output` is the recursive `AgentItemOutputJson` schema (a string, a
+JSON number, a boolean, null, or an array or string-keyed record of the same), declared with
+`Schema.suspend`, so the route encodes any JSON value exactly and the OpenAPI document describes
+that recursive shape instead of an opaque declaration.
+
+The output is readable exactly when the conversation's transcript is, the same rule as the Zero
+`chainItemDetail` query: the conversation is not deleted, and either it is a root conversation the
+caller owns or holds a `read` or `readWrite` share for (directly or through a circle they belong
+to), or it is a subagent's child conversation whose undeleted parent passes that test. Anything
+else answers `NotFound`, the same as an item in another conversation or an item whose output is
+still inline. The dashboard asks only when the synced detail's `output` carries `outputStored: true`;
+an older row keeps its full output in the detail itself. The output can be several megabytes and is
+sent whole in one JSON response.
 
 ## Search answer
 

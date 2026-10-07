@@ -57,3 +57,23 @@ export const writeBinding = Effect.fn("ModelAccounts.writeBinding")(function* ({
         ),
   });
 });
+
+export const clearBinding = Effect.fn("ModelAccounts.clearBinding")(function* ({
+  accountId,
+  ...binding
+}: WriteBindingOptions) {
+  const redis = yield* Effect.serviceOption(RedisClientService);
+
+  const key = bindingKey(binding);
+
+  yield* Option.match(redis, {
+    onNone: () => Effect.void,
+    onSome: (client) =>
+      client.get(key).pipe(
+        Effect.flatMap((bound) => Effect.when(client.delete(key), () => bound === accountId)),
+        Effect.catchTag("RedisError", (error) =>
+          Effect.logWarning("Failed to clear the model account binding", error),
+        ),
+      ),
+  });
+});

@@ -101,6 +101,81 @@ describe("Redis synchronization against a real server", () => {
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
+  it.live("breaks a lease only while the holder it observed still holds it unrenewed", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const id = `mutex-break-held-${createId()}`;
+      const dead = redis.synchronizedMutex(id, { unlockId: "dead" });
+      const sweeper = redis.synchronizedMutex(id, { unlockId: "sweeper" });
+
+      yield* dead.unsafeLock;
+
+      const observed = Option.getOrThrow(yield* sweeper.lease);
+
+      expect(observed.unlockId).toBe("dead");
+      expect(yield* sweeper.breakIfHeldBy(observed)).toBe("broken");
+      expect(yield* sweeper.isLocked).toBe(false);
+      expect((yield* dead.renew.pipe(Effect.flip))._tag).toBe("MutexLockNotOwnedError");
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.live("leaves a lock alone once another owner took it after the observation", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const id = `mutex-break-held-other-${createId()}`;
+      const dead = redis.synchronizedMutex(id, { unlockId: "dead" });
+      const live = redis.synchronizedMutex(id, { unlockId: "live" });
+      const sweeper = redis.synchronizedMutex(id, { unlockId: "sweeper" });
+
+      yield* dead.unsafeLock;
+
+      const observed = Option.getOrThrow(yield* sweeper.lease);
+
+      yield* dead.unlock;
+      yield* live.unsafeLock;
+
+      expect(yield* sweeper.breakIfHeldBy(observed)).toBe("held");
+
+      yield* live.renew;
+      yield* live.unlock;
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.live("leaves a lock alone when its holder renewed the lease after the observation", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const id = `mutex-break-held-renewed-${createId()}`;
+      const holder = redis.synchronizedMutex(id, { unlockId: "holder" });
+      const sweeper = redis.synchronizedMutex(id, { unlockId: "sweeper" });
+
+      yield* holder.unsafeLock;
+
+      const observed = Option.getOrThrow(yield* sweeper.lease);
+
+      yield* Effect.sleep("20 millis");
+      yield* holder.renew;
+
+      expect(yield* sweeper.breakIfHeldBy(observed)).toBe("held");
+      expect(yield* sweeper.isLocked).toBe(true);
+
+      yield* holder.unlock;
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.live("reports an open mutex as unlocked without recreating its stream", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const id = `mutex-break-held-open-${createId()}`;
+      const sweeper = redis.synchronizedMutex(id, { unlockId: "sweeper" });
+
+      expect(yield* sweeper.lease).toStrictEqual(Option.none());
+      expect(
+        yield* sweeper.breakIfHeldBy({ acquisitionId: "gone", leaseUntil: 1, unlockId: "gone" }),
+      ).toBe("unlocked");
+      expect(yield* runRedisCommand((connection) => connection.exists(mutexKey(id)))).toBe(0);
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
   it.live("does not extend the key when isLocked probes it", () =>
     Effect.gen(function* () {
       const redis = yield* RedisClientService;

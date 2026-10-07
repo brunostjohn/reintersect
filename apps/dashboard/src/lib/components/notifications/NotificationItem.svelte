@@ -12,6 +12,7 @@
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import Phone from "@lucide/svelte/icons/phone";
   import Share2 from "@lucide/svelte/icons/share-2";
+  import Unplug from "@lucide/svelte/icons/unplug";
 
   export const workflowIdToIconMap = {
     "agent-conversation-initiated": Bot,
@@ -33,6 +34,7 @@
     "new-direct-message": MessageSquare,
     "new-post-activity": MessageCircleReply,
     "post-decided": Gavel,
+    "workspace-integration-needs-reconnect": Unplug,
   } as Record<string, typeof Bell>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;

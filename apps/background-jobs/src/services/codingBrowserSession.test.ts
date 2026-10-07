@@ -5,7 +5,7 @@ import type {
 import type { CodingSandboxLease } from "./codingWorkspaceTypes";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Fiber, TestClock } from "effect";
+import { ConfigProvider, Effect, Fiber, Option, TestClock } from "effect";
 import {
   BROWSER_SOCKET_PATH,
   BROWSER_STATE_DIR,
@@ -37,12 +37,19 @@ const PONG = answered({ ok: true, browserVersion: "143", tabs: 0, startedAt: 0, 
 interface FixtureOptions {
   readonly runs: ReadonlyArray<VercelSandboxCommandResult>;
   readonly files?: Readonly<Record<string, string>>;
+  readonly zone?: Option.Option<string>;
 }
 
-const fixture = ({ runs, files = {} }: FixtureOptions) => {
+const fixture = ({ runs, files = {}, zone = Option.none() }: FixtureOptions) => {
   const commands: Array<VercelSandboxCommandOptions> = [];
   const started: Array<VercelSandboxCommandOptions> = [];
   const shell: Array<string> = [];
+  const lookups: Array<Option.Option<string>> = [];
+  const timeZone = Effect.sync(() => {
+    lookups.push(zone);
+
+    return zone;
+  });
   const lease = {
     row: { id: "sandbox-row" },
     image: {
@@ -78,7 +85,7 @@ const fixture = ({ runs, files = {} }: FixtureOptions) => {
         JSON.parse(Buffer.from(options.args?.[2] ?? "", "base64").toString("utf8")).op as string,
     );
 
-  return { lease, commands, started, shell, ops };
+  return { lease, commands, started, shell, ops, timeZone, lookups };
 };
 
 const withPreviewRoot = Effect.withConfigProvider(
@@ -92,7 +99,11 @@ describe("browserOp", () => {
     const test = fixture({ runs: [answered({ url: "http://127.0.0.1:5173/" })] });
 
     return Effect.gen(function* () {
-      const result = yield* browserOp({ lease: test.lease, request: CLICK });
+      const result = yield* browserOp({
+        lease: test.lease,
+        request: CLICK,
+        timeZone: test.timeZone,
+      });
 
       expect(result).toStrictEqual({ url: "http://127.0.0.1:5173/" });
       expect(test.commands).toHaveLength(1);
@@ -103,6 +114,7 @@ describe("browserOp", () => {
       });
       expect(test.ops()).toStrictEqual(["click"]);
       expect(test.started).toStrictEqual([]);
+      expect(test.lookups).toStrictEqual([]);
     }).pipe(withPreviewRoot);
   });
 
@@ -110,7 +122,9 @@ describe("browserOp", () => {
     const test = fixture({ runs: [notRunning, notRunning, notRunning, PONG, answered({ ok: 1 })] });
 
     return Effect.gen(function* () {
-      const fiber = yield* Effect.fork(browserOp({ lease: test.lease, request: CLICK }));
+      const fiber = yield* Effect.fork(
+        browserOp({ lease: test.lease, request: CLICK, timeZone: test.timeZone }),
+      );
       yield* TestClock.adjust("1 minute");
       const result = yield* Fiber.join(fiber);
 
@@ -131,6 +145,31 @@ describe("browserOp", () => {
           PLAYWRIGHT_BROWSERS_PATH: SANDBOX_IMAGE_MANIFEST.playwright.browsersPath,
         },
       });
+      expect(test.started[0]?.environment).not.toHaveProperty("REINTERSECT_BROWSER_TIMEZONE");
+      expect(test.started[0]?.environment).not.toHaveProperty("REINTERSECT_BROWSER_LOCALE");
+    }).pipe(withPreviewRoot);
+  });
+
+  it.scoped("starts the daemon in the member's time zone", () => {
+    const test = fixture({
+      runs: [notRunning, notRunning, PONG, answered({ ok: 1 })],
+      zone: Option.some("Europe/Dublin"),
+    });
+
+    return Effect.gen(function* () {
+      const fiber = yield* Effect.fork(
+        browserOp({ lease: test.lease, request: CLICK, timeZone: test.timeZone }),
+      );
+      yield* TestClock.adjust("1 minute");
+      const result = yield* Fiber.join(fiber);
+
+      expect(result).toStrictEqual({ ok: 1 });
+      expect(test.lookups).toHaveLength(1);
+      expect(test.started).toHaveLength(1);
+      expect(test.started[0]?.environment).toMatchObject({
+        REINTERSECT_BROWSER_TIMEZONE: "Europe/Dublin",
+      });
+      expect(test.started[0]?.environment).not.toHaveProperty("REINTERSECT_BROWSER_LOCALE");
     }).pipe(withPreviewRoot);
   });
 
@@ -139,7 +178,7 @@ describe("browserOp", () => {
 
     return Effect.gen(function* () {
       const fiber = yield* Effect.fork(
-        browserOp({ lease: test.lease, request: CLICK }).pipe(Effect.flip),
+        browserOp({ lease: test.lease, request: CLICK, timeZone: test.timeZone }).pipe(Effect.flip),
       );
       yield* TestClock.adjust("5 minutes");
       const error = yield* Fiber.join(fiber);
@@ -157,7 +196,7 @@ describe("browserOp", () => {
 
     return Effect.gen(function* () {
       const fiber = yield* Effect.fork(
-        browserOp({ lease: test.lease, request: CLICK }).pipe(Effect.flip),
+        browserOp({ lease: test.lease, request: CLICK, timeZone: test.timeZone }).pipe(Effect.flip),
       );
       yield* TestClock.adjust("1 minute");
       const error = yield* Fiber.join(fiber);
@@ -181,7 +220,11 @@ describe("browserOp", () => {
     });
 
     return Effect.gen(function* () {
-      const result = yield* browserOp({ lease: test.lease, request: CLICK });
+      const result = yield* browserOp({
+        lease: test.lease,
+        request: CLICK,
+        timeZone: test.timeZone,
+      });
 
       expect(result).toStrictEqual({ snapshot: "big" });
     }).pipe(withPreviewRoot);
@@ -191,7 +234,11 @@ describe("browserOp", () => {
     const test = fixture({ runs: [rejected("STALE_REF", "Ref e3 not found")] });
 
     return Effect.gen(function* () {
-      const error = yield* browserOp({ lease: test.lease, request: CLICK }).pipe(Effect.flip);
+      const error = yield* browserOp({
+        lease: test.lease,
+        request: CLICK,
+        timeZone: test.timeZone,
+      }).pipe(Effect.flip);
 
       expect(error).toMatchObject({
         code: "BROWSER_FAILED",

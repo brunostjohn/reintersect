@@ -1,6 +1,10 @@
 import type { ConversationTask, TaskPhase } from "$lib/components/agents/activity/types";
 import type { PartActivity } from "$lib/components/agents/parts/activity";
-import type { HarnessBackgroundCommandStep, HarnessSubagentStep } from "./types";
+import type {
+  HarnessBackgroundCommandStep,
+  HarnessMonitorStep,
+  HarnessSubagentStep,
+} from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Match, Option, pipe } from "effect";
 import { ALERT_ICON, BAN_ICON } from "$lib/components/agents/parts/activity";
@@ -11,7 +15,7 @@ import {
 } from "$lib/components/agents/parts/codingLabels";
 import { ELLIPSIS, ongoingLabel } from "$lib/components/agents/parts/sentence";
 import { sentenceCase } from "./harnessStepActivity";
-import { activityOf, SUBAGENT_ICON, TERMINAL_ICON } from "./harnessStepPhase";
+import { activityOf, EYE_ICON, SUBAGENT_ICON, TERMINAL_ICON } from "./harnessStepPhase";
 
 interface SubagentTaskActivityOptions {
   readonly step: HarnessSubagentStep;
@@ -21,6 +25,12 @@ interface SubagentTaskActivityOptions {
 
 interface BackgroundCommandTaskActivityOptions {
   readonly step: HarnessBackgroundCommandStep;
+  readonly phase: TaskPhase;
+}
+
+interface MonitorTaskActivityOptions {
+  readonly step: HarnessMonitorStep;
+  readonly task: Pick<ConversationTask, "description">;
   readonly phase: TaskPhase;
 }
 
@@ -148,3 +158,50 @@ export const getBackgroundCommandTaskActivity = ({
     Match.exhaustive,
   );
 };
+
+const filled = (text: string | undefined) =>
+  Option.filter(Option.fromNullable(text?.trim()), (value) => value !== "");
+
+const monitorTaskSubject = ({ step, task }: Omit<MonitorTaskActivityOptions, "phase">) =>
+  Option.firstSomeOf([
+    Option.map(
+      Option.orElse(filled(task.description), () => filled(step.description)),
+      (description) => phraseSegment(sentenceCase(description)),
+    ),
+    Option.map(filled(step.command), subjectSegment),
+    Option.map(filled(step.url), subjectSegment),
+  ]);
+
+export const getMonitorTaskActivity = ({ step, task, phase }: MonitorTaskActivityOptions) =>
+  Option.map(monitorTaskSubject({ step, task }), (subject) => {
+    const sentence = (lead: string, tail: string) => [
+      textSegment(lead),
+      subject,
+      textSegment(tail),
+    ];
+
+    return Match.value(phase).pipe(
+      Match.when("running", () =>
+        activityOf(EYE_ICON, sentence(m.agents_activity_monitor_watching_lead(), ELLIPSIS)),
+      ),
+      Match.when("stillRunning", () =>
+        activityOf(EYE_ICON, sentence(m.agents_activity_monitor_still_watching_lead(), ".")),
+      ),
+      Match.when("completed", () =>
+        activityOf(EYE_ICON, sentence(m.agents_activity_monitor_watched_lead(), ".")),
+      ),
+      Match.when("failed", () =>
+        activityOf(ALERT_ICON, sentence(m.agents_activity_monitor_failed_lead(), ".")),
+      ),
+      Match.when("cancelled", () =>
+        activityOf(BAN_ICON, sentence(m.agents_activity_monitor_stopped_lead(), ".")),
+      ),
+      Match.when("lost", () =>
+        activityOf(
+          ALERT_ICON,
+          sentence(m.agents_activity_monitor_watching_lead(), m.agents_activity_task_lost_tail()),
+        ),
+      ),
+      Match.exhaustive,
+    );
+  });

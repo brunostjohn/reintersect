@@ -1,15 +1,17 @@
 import type {
   TranscriptItemDetailRow,
+  TranscriptItemOutputRow,
   TranscriptItemRow,
   TranscriptPart,
   TranscriptRows,
   TranscriptSegmentEventRow,
 } from "./types.ts";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { Either } from "effect";
+import { Either, Option } from "effect";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   ASSISTANT_VARIANTS,
+  multiExecutePart,
   pendingChoiceMessage,
   pendingConnectMessage,
 } from "#agentFixtures/index";
@@ -24,10 +26,12 @@ import {
   type assistantTranscriptInclude,
   toPrismaDetailUpdate,
   toPrismaItemUpdate,
+  toPrismaOutputUpsert,
   toPrismaSegmentCreate,
   toPrismaSegmentUpdate,
 } from "./prisma.ts";
 import { transcriptRows } from "./rows.ts";
+import { storedItemDetail } from "./storedOutputs.ts";
 
 const parts = (...values: unknown[]) => values as TranscriptPart[];
 
@@ -235,6 +239,44 @@ describe("assembleAssistantMessageRow", () => {
     });
   });
 
+  it("puts a stored tool output back and replays an old inline output whole", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      multiExecutePart({ state: "output-available", spread: "spread", ordinal: 1 }),
+      { type: "text", state: "done", text: "Sent it everywhere." },
+    );
+    const inline = loadedRow(rowsOf(messageParts));
+    const stored = {
+      ...inline,
+      items: inline.items.map((item) =>
+        Option.match(Option.fromNullable(item.detail), {
+          onNone: () => item,
+          onSome: (detail) => {
+            const split = storedItemDetail(detail);
+
+            return {
+              ...item,
+              detail: split.detail,
+              output: Option.getOrNull(Option.map(split.output, ({ output }) => ({ output }))),
+            };
+          },
+        }),
+      ),
+    };
+    const executeItem = stored.items.find(({ partIndex }) => partIndex === 1);
+
+    expect(executeItem).toMatchObject({
+      detail: { part: { output: { outputStored: true } } },
+      output: { output: plain((messageParts[1] as { output: unknown }).output) },
+    });
+    expect(Either.getOrThrow(assembleAssistantMessageRow(inline))).toStrictEqual(
+      plain({ ...shellOf(undefined), parts: messageParts }),
+    );
+    expect(Either.getOrThrow(assembleAssistantMessageRow(stored))).toStrictEqual(
+      plain({ ...shellOf(undefined), parts: messageParts }),
+    );
+  });
+
   it("accepts a message loaded with the transcript include", () => {
     expectTypeOf<
       Prisma.MemberAgentConversationAssistantMessageGetPayload<{
@@ -313,9 +355,25 @@ describe("prisma row adapters", () => {
     expect(toPrismaDetailUpdate(detail)).toStrictEqual({ part: detail.part });
   });
 
-  it("writes item, detail and event rows to Prisma unchanged", () => {
+  it("upserts a stored output by its item", () => {
+    const row = {
+      itemId: `${MESSAGE_ID}:1`,
+      conversationId: CONVERSATION_ID,
+      output: { ok: true },
+    };
+
+    expect(toPrismaOutputUpsert(row)).toStrictEqual({
+      select: { itemId: true },
+      where: { itemId: row.itemId },
+      create: row,
+      update: { output: row.output },
+    });
+  });
+
+  it("writes item, detail, output and event rows to Prisma unchanged", () => {
     expectTypeOf<TranscriptItemRow>().toExtend<Prisma.MemberAgentConversationAssistantItemCreateManyInput>();
     expectTypeOf<TranscriptItemDetailRow>().toExtend<Prisma.MemberAgentConversationAssistantItemDetailCreateManyInput>();
+    expectTypeOf<TranscriptItemOutputRow>().toExtend<Prisma.MemberAgentConversationAssistantItemOutputCreateManyInput>();
     expectTypeOf<TranscriptSegmentEventRow>().toExtend<Prisma.MemberAgentConversationEventCreateManyInput>();
   });
 });

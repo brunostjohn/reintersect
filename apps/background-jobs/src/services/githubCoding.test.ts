@@ -1,3 +1,4 @@
+import type { HandedBranchTarget } from "./githubCodingBranches";
 import type { GithubTreeEntry } from "./githubCodingGitData";
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
@@ -16,12 +17,12 @@ import {
 } from "@reintersect/effect/errors";
 import { RedisClientService, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
-import { ConfigProvider, type Context, Effect, Either, Layer, Option } from "effect";
+import { ConfigProvider, type Context, Effect, Either, Layer, Option, Redacted } from "effect";
+import { GithubCoding } from "./githubCoding";
 import {
-  GithubCoding,
   SANDBOX_GITHUB_PERMISSIONS,
   SANDBOX_GITHUB_READ_PERMISSIONS,
-} from "./githubCoding";
+} from "./githubCodingInstallation";
 import {
   ANNOTATION_LIMIT,
   ANNOTATION_MESSAGE_CHAR_LIMIT,
@@ -113,6 +114,7 @@ interface GithubResponseOptions {
   readonly treeShas?: ReadonlyArray<string>;
   readonly mintStatus?: number;
   readonly listStatuses?: ReadonlyArray<number>;
+  readonly graphql?: Record<string, unknown>;
 }
 
 interface TestLayerOptions extends GithubResponseOptions {
@@ -180,6 +182,24 @@ const githubResponse = (
   if (options.pullRequestStatus !== undefined) {
     const status = pullRequestStatusResponse(request, options.pullRequestStatus);
     if (status !== undefined) return status;
+  }
+  if (request.url.endsWith("/graphql")) {
+    return jsonResponse(
+      request,
+      options.graphql ?? {
+        data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } },
+      },
+    );
+  }
+  if (request.url.endsWith("/issues/42/comments")) {
+    return jsonResponse(request, { id: 9001 });
+  }
+  if (
+    request.method === "PATCH" &&
+    request.url.endsWith("/pulls/42") &&
+    jsonBody(request).state === "closed"
+  ) {
+    return jsonResponse(request, { ...existingPullRequest, state: "closed" });
   }
   if (request.url.endsWith("/access_tokens")) {
     return options.mintStatus === undefined
@@ -1694,5 +1714,394 @@ describe("listRepositories", () => {
     }).pipe(
       Effect.provide(testLayer(pullRequest(), [], { refreshRefusedWith: 503, refreshFailures })),
     );
+  });
+});
+
+describe("push access", () => {
+  const pushTargetFor = (branch: string) =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+
+      return yield* github.pushTarget({
+        orgId: "org-1",
+        repositoryId: "123",
+        branch,
+        handed: false,
+        base: Option.none(),
+      });
+    });
+
+  it.effect("rejects the default branch before checking rules or reading the branch", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const error = yield* pushTargetFor("main").pipe(Effect.flip);
+
+      expect(error._tag).toBe("CodingProtectedBranchError");
+      expect(requests.some(({ url }) => url.includes("/rules/branches/"))).toBe(false);
+      expect(requests.some(({ url }) => url.includes("/git/ref/"))).toBe(false);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
+  it.effect("rejects a claimed branch that a ruleset protects", () =>
+    Effect.gen(function* () {
+      const error = yield* pushTargetFor("reintersect/fix-command-streaming").pipe(Effect.flip);
+
+      expect(error._tag).toBe("CodingProtectedBranchError");
+    }).pipe(
+      Effect.provide(
+        testLayer(pullRequest(), [], { protectedRules: [{ type: "non_fast_forward" }] }),
+      ),
+    ),
+  );
+
+  it.effect("reads GitHub's tip of the claimed branch", () =>
+    Effect.gen(function* () {
+      const target = yield* pushTargetFor("reintersect/fix-command-streaming");
+
+      expect(target).toMatchObject({
+        installationId: "installation-1",
+        repository: { fullName: "acme/widget", defaultBranch: "main" },
+      });
+      expect(Option.getOrNull(target.remoteHead)).toBe("moved-remote-head");
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { remoteHeadSha: "moved-remote-head" }))),
+  );
+
+  it.effect("reports no tip when GitHub has no claimed branch yet", () =>
+    Effect.gen(function* () {
+      const target = yield* pushTargetFor("reintersect/fix-command-streaming");
+
+      expect(Option.isNone(target.remoteHead)).toBe(true);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { branchExists: false }))),
+  );
+
+  it.effect("mints a single-repository contents token as the App", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.pushCredential({
+        installationId: "installation-1",
+        repositoryId: "123",
+        workflows: false,
+      });
+      const mint = requests.find(isPost("POST", "/app/installations/installation-1/access_tokens"));
+
+      expect(Redacted.value(credential.token)).toBe("ghs_sandbox");
+      expect(requestBody(requests, isPost("POST", "/access_tokens"))).toStrictEqual({
+        permissions: { contents: "write" },
+        repository_ids: [123],
+      });
+      expect(mint?.headers.authorization?.startsWith("Bearer ")).toBe(true);
+      expect(mint?.headers.authorization).not.toBe("Bearer test-token");
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
+  it.effect("adds the workflows permission only when the push needs it", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+
+      yield* github.pushCredential({
+        installationId: "installation-1",
+        repositoryId: "123",
+        workflows: true,
+      });
+
+      expect(requestBody(requests, isPost("POST", "/access_tokens"))).toStrictEqual({
+        permissions: { contents: "write", workflows: "write" },
+        repository_ids: [123],
+      });
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
+  it.effect("surfaces GitHub's reason when it won't issue the push credential", () =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github
+        .pushCredential({ installationId: "installation-1", repositoryId: "123", workflows: true })
+        .pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "issue a credential for this push",
+        message:
+          "GitHub couldn't issue a credential for this push. GitHub replied 422: GitHub rejected the permissions.",
+      });
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { mintStatus: 422 }))),
+  );
+
+  it.effect("mints a single-repository read-only token for fetching as the App", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const credential = yield* github.readCredential({
+        installationId: "installation-1",
+        repositoryId: "123",
+      });
+
+      expect(Redacted.value(credential.token)).toBe("ghs_sandbox");
+      expect(requestBody(requests, isPost("POST", "/access_tokens"))).toStrictEqual({
+        permissions: { contents: "read" },
+        repository_ids: [123],
+      });
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
+  it.effect("revokes the push credential with the credential itself", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+
+      yield* github.revokeCredential(Redacted.make("ghs_push"));
+
+      const revoke = requests.find(isPost("DELETE", "/installation/token"));
+
+      expect(revoke?.url).toBe("https://api.github.com/installation/token");
+      expect(revoke?.headers.authorization).toBe("Bearer ghs_push");
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+});
+
+const handedPullRequest = (overrides: Record<string, unknown> = {}) =>
+  pullRequest({
+    node_id: "PR_node",
+    head: {
+      ref: "reintersect/fix-command-streaming",
+      sha: "previous-remote-head",
+      repo: { full_name: "acme/widget" },
+    },
+    ...overrides,
+  });
+
+describe("handed branches", () => {
+  const handedBranchFor = (target: HandedBranchTarget) =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+
+      return yield* github.handedBranch({ orgId: "org-1", repositoryId: "123", target });
+    });
+
+  it.effect("continues an open pull request from this repository at its branch tip", () =>
+    Effect.gen(function* () {
+      const handed = yield* handedBranchFor({ _tag: "PullRequest", number: 42 });
+
+      expect(handed.branch).toBe("reintersect/fix-command-streaming");
+      expect(handed.tip).toBe("previous-remote-head");
+      expect(Option.map(handed.pullRequest, ({ number }) => number)).toStrictEqual(Option.some(42));
+    }).pipe(Effect.provide(testLayer(handedPullRequest()))),
+  );
+
+  it.effect("continues a named branch at GitHub's tip", () =>
+    Effect.gen(function* () {
+      const handed = yield* handedBranchFor({
+        _tag: "Branch",
+        branch: "reintersect/fix-command-streaming",
+      });
+
+      expect(handed.tip).toBe("moved-remote-head");
+      expect(Option.isNone(handed.pullRequest)).toBe(true);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { remoteHeadSha: "moved-remote-head" }))),
+  );
+
+  it.effect("refuses a fork's pull request, a closed one, and the default branch", () =>
+    Effect.gen(function* () {
+      const fork = yield* handedBranchFor({ _tag: "PullRequest", number: 42 }).pipe(
+        Effect.flip,
+        Effect.provide(
+          testLayer(
+            handedPullRequest({
+              head: { ref: "patch-1", sha: "fork-sha", repo: { full_name: "someone/widget" } },
+            }),
+          ),
+        ),
+      );
+      const closed = yield* handedBranchFor({ _tag: "PullRequest", number: 42 }).pipe(
+        Effect.flip,
+        Effect.provide(testLayer(handedPullRequest({ state: "closed" }))),
+      );
+      const main = yield* handedBranchFor({ _tag: "Branch", branch: "main" }).pipe(
+        Effect.flip,
+        Effect.provide(testLayer(pullRequest())),
+      );
+
+      expect(fork).toMatchObject({
+        _tag: "CodingBranchRejectedError",
+        message: expect.stringContaining("fork"),
+      });
+      expect(closed).toMatchObject({ _tag: "CodingBranchRejectedError" });
+      expect(main._tag).toBe("CodingProtectedBranchError");
+    }),
+  );
+
+  it.effect("refuses a branch GitHub doesn't have", () =>
+    Effect.gen(function* () {
+      const error = yield* handedBranchFor({
+        _tag: "Branch",
+        branch: "reintersect/fix-command-streaming",
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "CodingBranchRejectedError" });
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { branchExists: false }))),
+  );
+});
+
+describe("pull request lifecycle", () => {
+  it.effect("marks a draft ready through GraphQL with the pull request's node id", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const ready = yield* github.markPullRequestReady({
+        orgId: "org-1",
+        repositoryId: "123",
+        pullRequestNumber: 42,
+      });
+
+      expect(ready).toMatchObject({ number: 42, alreadyReady: false });
+      expect(requestBody(requests, ({ url }) => url.endsWith("/graphql"))).toMatchObject({
+        variables: { id: "PR_node" },
+      });
+    }).pipe(Effect.provide(testLayer(handedPullRequest(), requests)));
+  });
+
+  it.effect("leaves a pull request that is already ready alone", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const ready = yield* github.markPullRequestReady({
+        orgId: "org-1",
+        repositoryId: "123",
+        pullRequestNumber: 42,
+      });
+
+      expect(ready.alreadyReady).toBe(true);
+      expect(requests.some(({ url }) => url.endsWith("/graphql"))).toBe(false);
+    }).pipe(Effect.provide(testLayer(handedPullRequest({ draft: false }), requests)));
+  });
+
+  it.effect("surfaces GitHub's GraphQL error text", () =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github
+        .markPullRequestReady({ orgId: "org-1", repositoryId: "123", pullRequestNumber: 42 })
+        .pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        message: expect.stringContaining("Resource not accessible by integration"),
+      });
+    }).pipe(
+      Effect.provide(
+        testLayer(handedPullRequest(), [], {
+          graphql: { data: null, errors: [{ message: "Resource not accessible by integration" }] },
+        }),
+      ),
+    ),
+  );
+
+  it.effect("closes the pull request after leaving the person's reason as a comment", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const closed = yield* github.closePullRequest({
+        orgId: "org-1",
+        repositoryId: "123",
+        pullRequestNumber: 42,
+        comment: Option.some("Superseded by #43."),
+      });
+
+      expect(closed).toMatchObject({ number: 42, state: "closed", alreadyClosed: false });
+      expect(requestBody(requests, ({ url }) => url.endsWith("/issues/42/comments"))).toEqual({
+        body: "Superseded by #43.",
+      });
+      expect(
+        requestBody(requests, ({ method, url }) => method === "PATCH" && url.endsWith("/pulls/42")),
+      ).toEqual({ state: "closed" });
+    }).pipe(Effect.provide(testLayer(handedPullRequest(), requests)));
+  });
+
+  it.effect("doesn't touch a pull request that is already closed", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const closed = yield* github.closePullRequest({
+        orgId: "org-1",
+        repositoryId: "123",
+        pullRequestNumber: 42,
+        comment: Option.some("No longer needed."),
+      });
+
+      expect(closed.alreadyClosed).toBe(true);
+      expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
+      expect(requests.some(({ url }) => url.includes("/comments"))).toBe(false);
+    }).pipe(Effect.provide(testLayer(handedPullRequest({ state: "closed" }), requests)));
+  });
+});
+
+describe("submitting to a stacked base or someone else's pull request", () => {
+  it.effect("opens the draft against the requested base", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+
+      yield* github.submitDraftPullRequest({
+        orgId: "org-1",
+        repository,
+        branch: "reintersect/fix-command-streaming",
+        title: "Fix command streaming",
+        body: "Keeps command output visible.",
+        pullRequestNumber: null,
+        publishedHeadSha: "previous-remote-head",
+        base: "feature/parent",
+      });
+
+      expect(requestBody(requests, isPost("POST", "/pulls"))).toMatchObject({
+        base: "feature/parent",
+        draft: true,
+      });
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests, { existingDrafts: [] })));
+  });
+
+  it.effect("keeps the title and body of a pull request a person opened", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const result = yield* submitStored(pullRequest({ user: { id: 4, login: "octocat" } }), {
+        requests,
+      });
+
+      expect(result).toMatchObject({ number: 42, status: "updated" });
+      expect(requests.some(isStoredPatch)).toBe(false);
+    });
+  });
+
+  it.effect("retargets an existing pull request when a new base is passed", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+
+      yield* github.submitDraftPullRequest({
+        orgId: "org-1",
+        repository,
+        branch: "reintersect/fix-command-streaming",
+        title: "Fix command streaming",
+        body: "Keeps command output visible.",
+        pullRequestNumber: 42,
+        publishedHeadSha: "previous-remote-head",
+        base: "feature/parent",
+        updateContent: false,
+      });
+
+      expect(requestBody(requests, isStoredPatch)).toStrictEqual({ base: "feature/parent" });
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
   });
 });

@@ -8,16 +8,19 @@
     MessageReaction,
   } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
+  import type { WaitingScenario } from "./turnWaitingStoryFixtures";
   import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
   import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
+  import ActivityStoryProvider from "$lib/components/agents/activity/ActivityStoryProvider.svelte";
   import { UNKNOWN } from "$lib/components/agents/storyZero";
   import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import TurnFooterRow from "./TurnFooterRow.svelte";
+  import { scenarioTailRows, scenarioTasks } from "./turnWaitingStoryFixtures";
 
   type TextSegmentsState = "loading" | "error" | "empty" | "populated";
 
@@ -31,6 +34,8 @@
     attachments?: boolean;
     continuesBelow?: boolean;
     compact?: boolean;
+    waiting?: WaitingScenario;
+    readOnly?: boolean;
   }
 
   const {
@@ -41,6 +46,8 @@
     attachments = false,
     continuesBelow = false,
     compact = false,
+    waiting = "none",
+    readOnly = false,
   }: Props = $props();
 
   const STORY_SESSION = {
@@ -174,10 +181,16 @@ Reorder them from the panel if something needs to jump ahead.`;
     reactionsEnabled: true,
     feedbackApi: { clear: () => Promise.resolve(), set: () => Promise.resolve() },
     turnRewrite: { regenerate: () => undefined },
-    turns: { lastAssistantMessageId: MESSAGE_ID },
+    turns: {
+      lastAssistantMessageId: MESSAGE_ID,
+      tailRows: scenarioTailRows(waiting, MESSAGE_ID),
+    },
+    turnPhase: settled ? "settled" : "working",
     turnSettled: settled,
     latestTurnCompacted: false,
     capabilities: AGENT_CAPABILITIES.reintersect,
+    canWrite: !readOnly,
+    generation: { stop: () => Promise.resolve() },
   } as unknown as ConversationCore);
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -209,7 +222,13 @@ Reorder them from the panel if something needs to jump ahead.`;
         <p class="whitespace-pre-line text-sm leading-relaxed">{ANSWER}</p>
       </div>
 
-      <TurnFooterRow {core} {turn} {row} {compact} {continuesBelow} />
+      {#if waiting === "none"}
+        <TurnFooterRow {core} {turn} {row} {compact} {continuesBelow} />
+      {:else}
+        <ActivityStoryProvider tasks={scenarioTasks(waiting, MESSAGE_ID)} turnLive={!settled}>
+          <TurnFooterRow {core} {turn} {row} {compact} {continuesBelow} />
+        </ActivityStoryProvider>
+      {/if}
     </main>
   </Tooltip.Provider>
 </QueryClientProvider>

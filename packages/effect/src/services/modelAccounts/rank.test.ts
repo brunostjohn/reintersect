@@ -2,6 +2,7 @@ import type { AccountScopedLimit, ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { Array, HashSet, Option } from "effect";
 import {
+  blockedUntil,
   earliestLimited,
   headroomScore,
   pickByHeadroom,
@@ -108,6 +109,27 @@ describe("usableAccounts", () => {
     ]);
     expect(usableFor(Option.some("haiku"))).toEqual(ids(accounts));
     expect(usableFor(Option.none())).toEqual(ids(accounts));
+  });
+
+  it("drops an account whose session or weekly window is full until that window resets", () => {
+    const accounts = [
+      account({ id: "weekly-full", weekly: usage(100, LATER) }),
+      account({ id: "session-full", session: usage(100, FUTURE), weekly: usage(40, LATER) }),
+      account({ id: "full-without-reset", weekly: usage(100) }),
+      account({ id: "full-but-reset", weekly: usage(100, PAST) }),
+      account({ id: "full-on-extra-usage", weekly: usage(100, LATER), usingExtraUsage: true }),
+      account({ id: "nearly-full", session: usage(99, FUTURE), weekly: usage(99, LATER) }),
+    ];
+
+    const usable = usableAccounts({
+      accounts,
+      now: NOW,
+      exclude: HashSet.empty(),
+      supportsModel: () => true,
+      family: Option.none(),
+    });
+
+    expect(ids(usable)).toEqual(["full-but-reset", "full-on-extra-usage", "nearly-full"]);
   });
 });
 
@@ -266,6 +288,19 @@ describe("earliestLimited", () => {
     expect(earliestFor(Option.none())).toEqual(Option.some("family-blocked-longer"));
   });
 
+  it("orders a full account by the reset of its full window", () => {
+    const picked = earliestLimited({
+      accounts: [
+        account({ id: "weekly-full", weekly: usage(100, LATER) }),
+        account({ id: "limited-sooner", limitedUntil: Option.some(FUTURE) }),
+      ],
+      exclude: HashSet.empty(),
+      family: Option.none(),
+    });
+
+    expect(pickedId(picked)).toEqual(Option.some("limited-sooner"));
+  });
+
   it("skips excluded and refresh-failed accounts", () => {
     const picked = earliestLimited({
       accounts: [
@@ -292,5 +327,28 @@ describe("earliestLimited", () => {
     });
 
     expect(picked).toEqual(Option.none());
+  });
+});
+
+describe("blockedUntil", () => {
+  it("takes the latest of the account limit, the family limit and full windows", () => {
+    const blocked = account({
+      limitedUntil: Option.some(PAST),
+      weekly: usage(100, FUTURE),
+      scoped: [fableLimit({ usedPercent: Option.some(100), resetsAt: Option.some(LATER) })],
+    });
+
+    expect(blockedUntil(blocked, FABLE)).toEqual(Option.some(LATER));
+    expect(blockedUntil(blocked, Option.none())).toEqual(Option.some(FUTURE));
+  });
+
+  it("ignores a family window below full and windows covered by extra usage", () => {
+    const covered = account({
+      usingExtraUsage: true,
+      weekly: usage(100, LATER),
+      scoped: [fableLimit({ usedPercent: Option.some(99), resetsAt: Option.some(LATER) })],
+    });
+
+    expect(blockedUntil(covered, FABLE)).toEqual(Option.none());
   });
 });

@@ -1,3 +1,4 @@
+import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import type { UIMessageStreamWriter } from "ai";
 import type { AgentStreamEnd } from "#ai/agentStream";
 import type { AgentUIMessage } from "#exports/ai/index";
@@ -13,8 +14,13 @@ export class HarnessTurnTimedOutError extends Schema.TaggedError<HarnessTurnTime
   { message: Schema.String },
 ) {}
 
+export interface CapHarnessTurnOptions {
+  readonly writer: UIMessageStreamWriter<AgentUIMessage>;
+  readonly agent: HarnessKind;
+}
+
 export const capHarnessTurn =
-  (writer: UIMessageStreamWriter<AgentUIMessage>) =>
+  ({ writer, agent }: CapHarnessTurnOptions) =>
   <R>(turn: Effect.Effect<AgentStreamEnd, never, R>) =>
     turn.pipe(
       Effect.timeoutFail({
@@ -23,7 +29,7 @@ export const capHarnessTurn =
       }),
       Effect.catchTag("HarnessTurnTimedOutError", (error) =>
         Effect.logWarning("The agent turn reached its time cap", { message: error.message }).pipe(
-          Effect.zipRight(writeFailedTurnCard(writer, internalCard(error.message))),
+          Effect.zipRight(writeFailedTurnCard(writer, internalCard({ agent, reason: "time-cap" }))),
         ),
       ),
     );

@@ -85,6 +85,7 @@ export const AgentTaskKindLiteral = Schema.Literal(
   "repositorySetup",
   "subagent",
   "backgroundCommand",
+  "monitor",
 );
 
 export const AgentTaskStateLiteral = Schema.Literal(
@@ -167,6 +168,13 @@ export const OpenedRepository = Schema.Struct({
   branch: Schema.String,
   workDir: Schema.String,
   alreadyOpen: Schema.optional(Schema.Boolean),
+  continued: Schema.optional(
+    Schema.Struct({
+      branch: Schema.String,
+      pullRequestNumber: Schema.optional(Schema.Int),
+      pullRequestUrl: Schema.optional(Schema.String),
+    }),
+  ),
   cacheBypassed: Schema.Boolean,
   cache: Schema.Array(
     Schema.Struct({
@@ -206,6 +214,24 @@ export const PullRequestResult = Schema.Struct({
       path: Schema.Literal("reintersect.toml"),
     }),
   ),
+});
+
+export const PullRequestReadyResult = Schema.Struct({
+  repository: Schema.String,
+  number: Schema.Int,
+  url: Schema.String,
+  branch: Schema.String,
+  draft: Schema.Boolean,
+  alreadyReady: Schema.Boolean,
+});
+
+export const PullRequestClosedResult = Schema.Struct({
+  repository: Schema.String,
+  number: Schema.Int,
+  url: Schema.String,
+  branch: Schema.String,
+  state: Schema.Literal("closed", "merged"),
+  alreadyClosed: Schema.Boolean,
 });
 
 export const WorkspaceConfigurationPullRequestResult = Schema.Struct({
@@ -372,6 +398,8 @@ export type RepositoryListing = Schema.Schema.Type<typeof RepositoryListing>;
 export type RepositorySetupStatus = Schema.Schema.Type<typeof RepositorySetupStatus>;
 export type OpenedRepository = Schema.Schema.Type<typeof OpenedRepository>;
 export type PullRequestResult = Schema.Schema.Type<typeof PullRequestResult>;
+export type PullRequestReadyResult = Schema.Schema.Type<typeof PullRequestReadyResult>;
+export type PullRequestClosedResult = Schema.Schema.Type<typeof PullRequestClosedResult>;
 export type WorkspaceConfigurationPullRequestResult = Schema.Schema.Type<
   typeof WorkspaceConfigurationPullRequestResult
 >;

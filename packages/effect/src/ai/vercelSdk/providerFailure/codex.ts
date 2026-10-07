@@ -1,7 +1,7 @@
 import type { AIProviderLimitWindow } from "#errors/index";
 import type { ProviderFailure } from "./types";
 import { ModelProvider } from "@reintersect/database";
-import { Array, Option } from "effect";
+import { Array, Option, Order, pipe, Schema } from "effect";
 import {
   AIProviderBillingCause,
   AIProviderCredentialsRejectedCause,
@@ -18,12 +18,17 @@ import {
   millisUntil,
   numericHeader,
   projectProviderFailure,
+  providerFailureText,
   retryAfterMillis,
   statusAtLeast,
 } from "./types";
 
 const FIVE_HOUR_WINDOW_MINUTES = 300;
 const SEVEN_DAY_WINDOW_MINUTES = 10_080;
+const FULL_PERCENT = 100;
+const CODEX_SLOTS = ["primary", "secondary"] as const;
+
+type CodexSlot = (typeof CODEX_SLOTS)[number];
 
 const USAGE_LIMIT_REACHED = "usage_limit_reached";
 const RATE_LIMIT_REACHED = "rate_limit_reached";
@@ -47,8 +52,39 @@ const reachedType = (failure: ProviderFailure) =>
     ),
   );
 
+const CodexErrorBody = Schema.parseJson(
+  Schema.Struct({ error: Schema.Struct({ resets_at: Schema.Number }) }),
+);
+
+const slotWindow = (failure: ProviderFailure, slot: CodexSlot) => ({
+  minutes: numericHeader(failure, `x-codex-${slot}-window-minutes`),
+  usedPercent: numericHeader(failure, `x-codex-${slot}-used-percent`),
+  resetsAt: numericHeader(failure, `x-codex-${slot}-reset-at`),
+});
+
+type SlotWindow = ReturnType<typeof slotWindow>;
+
+const byReset = Order.mapInput(
+  Option.getOrder(Order.number),
+  (window: SlotWindow) => window.resetsAt,
+);
+
+const exhaustedWindow = (failure: ProviderFailure) =>
+  pipe(
+    CODEX_SLOTS,
+    Array.map((slot) => slotWindow(failure, slot)),
+    Array.filter(({ usedPercent }) => Option.exists(usedPercent, (used) => used >= FULL_PERCENT)),
+    Array.match({
+      onEmpty: () => Option.none<SlotWindow>(),
+      onNonEmpty: (windows) => Option.some(Array.max(windows, byReset)),
+    }),
+  );
+
 const windowOf = (failure: ProviderFailure): AIProviderLimitWindow => {
-  const minutes = numericHeader(failure, "x-codex-primary-window-minutes");
+  const minutes = exhaustedWindow(failure).pipe(
+    Option.flatMap((window) => window.minutes),
+    Option.orElse(() => numericHeader(failure, "x-codex-primary-window-minutes")),
+  );
 
   if (Option.contains(minutes, FIVE_HOUR_WINDOW_MINUTES)) return "five-hour";
   if (Option.contains(minutes, SEVEN_DAY_WINDOW_MINUTES)) return "seven-day";
@@ -57,7 +93,10 @@ const windowOf = (failure: ProviderFailure): AIProviderLimitWindow => {
 };
 
 const resetsAt = (failure: ProviderFailure) =>
-  numericHeader(failure, "x-codex-primary-reset-at").pipe(
+  Schema.decodeUnknownOption(CodexErrorBody)(failure.error.responseBody ?? "").pipe(
+    Option.map(({ error }) => error.resets_at),
+    Option.orElse(() => Option.flatMap(exhaustedWindow(failure), (window) => window.resetsAt)),
+    Option.orElse(() => numericHeader(failure, "x-codex-primary-reset-at")),
     Option.orElse(() => numericHeader(failure, "x-codex-secondary-reset-at")),
   );
 
@@ -76,6 +115,7 @@ export const classifyCodexFailure = (failure: ProviderFailure, now: number) => {
       provider,
       status,
       providerErrorType: policy,
+      providerMessage: providerFailureText(failure),
       originalError,
       message: "OpenAI declined the request under its content policy",
     });
@@ -153,6 +193,7 @@ export const classifyCodexFailure = (failure: ProviderFailure, now: number) => {
     provider,
     status,
     providerErrorType: reached,
+    providerMessage: providerFailureText(failure),
     originalError,
     message: "OpenAI rejected the request",
   });

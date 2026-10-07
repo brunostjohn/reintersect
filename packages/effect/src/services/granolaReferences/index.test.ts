@@ -83,7 +83,7 @@ const share = (location: string | null) =>
   new Response("", { status: 302, ...(location === null ? {} : { headers: { location } }) });
 
 interface FixtureOptions {
-  readonly connection?: "missing" | "inactive" | "revoked";
+  readonly connection?: "missing" | "inactive" | "revoked" | "lostAccess";
   readonly knownNote?: boolean;
   readonly onRequest?: (url: string) => void;
   readonly reply?: (request: HttpClientRequest.HttpClientRequest) => Response;
@@ -100,6 +100,8 @@ const defaultReply = (request: HttpClientRequest.HttpClientRequest) => {
 const fixture = (options: FixtureOptions) => {
   const integration = {
     status: options.connection === "inactive" ? "Disconnected" : "Active",
+    refreshFailedAt:
+      options.connection === "lostAccess" ? new Date("2026-10-01T08:00:00.000Z") : null,
     granolaProviderSpecifics: {
       accessToken: "grn_workspace_key",
       revokedAt: options.connection === "revoked" ? new Date(0) : null,
@@ -308,6 +310,35 @@ describe("Granola reference resolution", () => {
       expectFailure(missing, "ExternalReferenceDisconnected");
       expectFailure(inactive, "ExternalReferenceDisconnected");
       expectFailure(revoked, "ExternalReferenceDisconnected");
+    }),
+  );
+
+  it.effect("asks for a reconnect without calling Granola once the key was refused", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+      const exit = yield* resolve(NOTE_TARGET, {
+        connection: "lostAccess",
+        onRequest: (url) => urls.push(url),
+      }).pipe(Effect.exit);
+
+      expectFailure(exit, "ExternalReferenceDisconnected");
+      expect(failureOf(exit)).toMatchObject({
+        message: "The Granola connection needs to be reconnected in Settings",
+      });
+      expect(urls).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("tells the caller to reconnect when Granola refuses the workspace key", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolve(NOTE_TARGET, {
+        reply: () => json({ message: "Unauthorized" }, 401),
+      }).pipe(Effect.exit);
+
+      expectFailure(exit, "ExternalReferenceDisconnected");
+      expect(failureOf(exit)).toMatchObject({
+        message: "The Granola connection needs to be reconnected in Settings",
+      });
     }),
   );
 

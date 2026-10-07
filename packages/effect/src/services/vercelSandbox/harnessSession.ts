@@ -2,7 +2,10 @@ import type {
   HarnessV1NetworkSandboxSession,
   HarnessV1RequestTransformation,
 } from "@ai-sdk/harness";
-import type { Experimental_SandboxSession } from "@ai-sdk/provider-utils";
+import type {
+  Experimental_SandboxProcess,
+  Experimental_SandboxSession,
+} from "@ai-sdk/provider-utils";
 import type { Sandbox as SdkSandbox } from "@vercel/sandbox";
 import type { HarnessSandboxSession, HarnessSandboxSessionOptions } from "./types";
 import { Buffer } from "node:buffer";
@@ -17,6 +20,7 @@ import {
   HashSet,
   identity,
   Option,
+  Predicate,
   Record,
   Redacted,
   Ref,
@@ -24,11 +28,13 @@ import {
   Stream,
   Utils,
 } from "effect";
+import { SECRET_KEY_NAME } from "#utils/redactSecrets";
 import {
   HarnessCredentialBrokerError,
   toVercelSandboxError,
   type VercelSandboxError,
 } from "./errors";
+import { watchBridgeStderr } from "./harnessStderr";
 
 type Transformations = ReadonlyArray<HarnessV1RequestTransformation>;
 type SandboxProcessOptions = Parameters<Experimental_SandboxSession["run"]>[0];
@@ -36,6 +42,7 @@ type SandboxProcessOptions = Parameters<Experimental_SandboxSession["run"]>[0];
 const CREDENTIAL_REJECTED = "A model credential cannot be sent into the shared sandbox";
 const CREDENTIAL_RULE_MISSING = "No request transformation carries the current model credential";
 const CREDENTIAL_RULE_FAILED = "The sandbox could not replace the model credential rule";
+const RULE_WITHDRAW_FAILED = "The sandbox could not withdraw the request transformations";
 const BROKERING_UNSUPPORTED = "The sandbox session cannot transform outbound requests";
 
 const headerNames = ({ transform }: HarnessV1RequestTransformation) =>
@@ -138,6 +145,35 @@ export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession
     );
   };
 
+  const watchStderr =
+    (environment: Readonly<Record<string, string>>) => (spawned: Experimental_SandboxProcess) =>
+      Effect.gen(function* () {
+        const credentials = yield* Ref.get(knownCredentials);
+        const [forwarded, watched] = yield* Effect.sync(() => spawned.stderr.tee());
+
+        yield* Effect.forkDaemon(
+          watchBridgeStderr({
+            stderr: watched,
+            sensitiveValues: [
+              ...Array.map(credentials, Redacted.value),
+              ...(options.sensitiveValues ?? []),
+              ...Record.values(
+                Record.filter(environment, (_value, name) => SECRET_KEY_NAME.test(name)),
+              ),
+            ],
+            annotations: options.logAnnotations ?? {},
+          }),
+        );
+
+        return {
+          ...spawned,
+          stdout: spawned.stdout,
+          stderr: forwarded,
+          wait: () => spawned.wait(),
+          kill: () => spawned.kill(),
+        } satisfies Experimental_SandboxProcess;
+      });
+
   const guard = (surface: Experimental_SandboxSession): Experimental_SandboxSession => ({
     description: surface.description,
     readFile: (request) =>
@@ -180,7 +216,11 @@ export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession
       ),
     spawn: (request) =>
       withEnvironment(request).pipe(
-        Effect.flatMap((guarded) => sdkCall("spawn", () => surface.spawn(guarded))),
+        Effect.flatMap((guarded) =>
+          sdkCall("spawn", () => surface.spawn(guarded)).pipe(
+            Effect.flatMap(watchStderr(guarded.env)),
+          ),
+        ),
         toPromise("vercelSandbox.harnessSession.spawn"),
       ),
   });
@@ -248,9 +288,25 @@ export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession
     yield* Ref.update(knownCredentials, Array.append(next));
   }, mutations.withPermits(1));
 
+  const withdrawRequestTransformations = Effect.fn(
+    "vercelSandbox.harnessSession.withdrawRequestTransformations",
+  )(function* (predicate: Predicate.Predicate<HarnessV1RequestTransformation>) {
+    const recorded = yield* Ref.get(installed);
+
+    const kept = Array.filter(recorded, Predicate.not(predicate));
+    if (kept.length === recorded.length) return;
+
+    yield* Effect.tryPromise({
+      try: () => brokering.set(kept),
+      catch: () => new HarnessCredentialBrokerError({ message: RULE_WITHDRAW_FAILED }),
+    });
+    yield* Ref.set(installed, kept);
+  }, mutations.withPermits(1));
+
   return {
     installedTransformations: Ref.get(installed),
     reissueCredential,
+    withdrawRequestTransformations,
     session,
   } satisfies HarnessSandboxSession;
 });

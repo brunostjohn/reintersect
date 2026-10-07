@@ -26,7 +26,12 @@ export const CodingErrorCode = Schema.Literal(
   "REPOSITORY_AMBIGUOUS",
   "COMMAND_NOT_FOUND",
   "BRANCH_REJECTED",
+  "BRANCH_MOVED",
   "PROTECTED_BRANCH",
+  "COMMIT_ATTRIBUTION_MISSING",
+  "SECRET_FILES",
+  "WORKFLOWS_PERMISSION_MISSING",
+  "PUSH_REJECTED",
   "GITHUB_UNAVAILABLE",
   "GITHUB_NOT_CONNECTED",
   "INTERNAL_FAILURE",
@@ -147,6 +152,30 @@ export class CodingGithubUnavailableError extends Schema.TaggedError<CodingGithu
 export class CodingTurnIncompleteError extends Schema.TaggedError<CodingTurnIncompleteError>()(
   "CodingTurnIncompleteError",
   { message: Schema.String },
+) {}
+
+export const CodingPublishFailure = Schema.Literal(
+  "unpublished",
+  "commands_running",
+  "commit_failed",
+  "moved",
+  "attribution",
+  "protected",
+  "workflows",
+  "rejected",
+  "github",
+  "environment",
+);
+export type CodingPublishFailure = Schema.Schema.Type<typeof CodingPublishFailure>;
+
+export class CodingPublishFailedError extends Schema.TaggedError<CodingPublishFailedError>()(
+  "CodingPublishFailedError",
+  {
+    reason: CodingPublishFailure,
+    repository: Schema.optional(Schema.String),
+    file: Schema.optional(Schema.String),
+    message: Schema.String,
+  },
 ) {}
 
 export const CodingSemanticFailure = Schema.Union(

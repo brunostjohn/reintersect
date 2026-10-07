@@ -485,6 +485,41 @@ describe("summarizeChain over harness turns", () => {
     expect(summary).not.toHaveProperty("webSearchCount");
   });
 
+  it("counts Codex's Agent spawns like Claude's and leaves its messaging tools out", () => {
+    const [summary] = summariesOf({
+      name: "harness.codexSubagents",
+      parts: parts(
+        { type: "step-start" },
+        ...["exec-1", "exec-2"].map((toolCallId) => ({
+          type: "tool-Agent",
+          toolCallId,
+          state: "output-available",
+          providerExecuted: true,
+          input: { description: "Reply pong", prompt: "Reply pong", reasoningEffort: "medium" },
+          output: { status: "async_launched", isAsync: true, agentId: `thread-${toolCallId}` },
+        })),
+        {
+          type: "tool-send_input",
+          toolCallId: "exec-3",
+          state: "output-available",
+          providerExecuted: true,
+          input: { target: "thread-exec-1", message: "Now reply ping" },
+          output: { agents: [{ agentId: "thread-exec-1", status: "completed" }] },
+        },
+        {
+          type: "tool-wait_agent",
+          toolCallId: "exec-4",
+          state: "output-available",
+          providerExecuted: true,
+          input: { targets: ["thread-exec-1"] },
+          output: { timedOut: false, agents: [{ agentId: "thread-exec-1", status: "completed" }] },
+        },
+      ),
+    });
+
+    expect(summary).toMatchObject({ itemCount: 4, subagentCount: 2 });
+  });
+
   it.each([
     { name: "harness.claudeTurn", parts: parts(...HARNESS_CLAUDE_TURN_PARTS), chains: 3 },
     { name: "harness.codexTurn", parts: parts(...HARNESS_CODEX_TURN_PARTS), chains: 1 },

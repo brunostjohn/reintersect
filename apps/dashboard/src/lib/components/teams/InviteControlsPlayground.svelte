@@ -21,7 +21,7 @@
 
   const session = { memberId: "member-story", orgId: "org-story", userId: "user-story" };
   const circle = { id: "circle-story", slug: "design", visibility: "private" };
-  const membership = { teamId: circle.id, role };
+  const membership = $derived({ teamId: circle.id, role });
   let favourited = $state(false);
   let notificationMode = $state<TeamNotificationMode>("all");
   const details = $derived({ type: fixtureState === "loading" ? "unknown" : "complete" });

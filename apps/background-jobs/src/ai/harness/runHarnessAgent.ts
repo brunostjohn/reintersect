@@ -1,5 +1,6 @@
 import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import type { AgentConversationPurpose } from "@reintersect/effect/schema";
+import type { HarnessSandboxSession } from "@reintersect/effect/services";
 import type { ClientToolResult } from "#ai/clientTools/index";
 import type { CreateAgentOptions } from "#ai/runAgent";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
@@ -91,11 +92,15 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     reasoningEffort: options.reasoningEffortToUse,
   });
   const currentReplyMessageId = yield* Ref.make(reply.replyMessageId);
+  const pushRules = yield* Ref.make(Option.none<HarnessSandboxSession>());
+
   const coding = {
     conversationId: chatId,
     attributionMemberId: commitInitiator,
     triggeringUserMessageId,
     assistantMessageId: currentReplyMessageId,
+    pushRules,
+    autoPublish: purpose === "execute",
   };
 
   yield* startCodingTurn({
@@ -208,6 +213,10 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
       instructionsForNewSession: instructions,
       toolSpecsForNewSession: frozen.specs,
       streamId: options.streamId,
-    }),
+      attributionMemberId: commitInitiator,
+    }).pipe(
+      Effect.tap(({ turn }) => Ref.set(pushRules, Option.some(turn.harnessSandbox))),
+      Effect.zipLeft(Effect.addFinalizer(() => Ref.set(pushRules, Option.none()))),
+    ),
   });
 }, Effect.scoped);

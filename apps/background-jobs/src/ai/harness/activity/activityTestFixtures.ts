@@ -1,11 +1,14 @@
-import type { ReadSandboxFile } from "./types";
+import type { AnalyticsService } from "@reintersect/effect/services";
+import type { PosthogTest } from "@reintersect/effect/test";
+import type { HarnessActivityRecorder, HarnessActivityTurn, ReadSandboxFile } from "./types";
 import { Buffer } from "node:buffer";
 import { fileURLToPath } from "node:url";
 import { FileSystem } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { PrismaConnectionError, PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { Array, Effect, Layer, pipe, Schema } from "effect";
+import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { Array, Effect, Layer, Option, pipe, Schema } from "effect";
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -15,6 +18,7 @@ export type ActivityOperation =
   | "task.upsert"
   | "task.updateMany"
   | "task.findUnique"
+  | "task.findFirst"
   | "outputChunk.createMany";
 
 interface Upsert {
@@ -32,12 +36,16 @@ interface Write {
   readonly data: Row;
 }
 
+interface Find {
+  readonly where: Where;
+}
+
 interface CreateMany {
   readonly data: ReadonlyArray<Row>;
 }
 
 export interface ActivityTestDatabase {
-  readonly layer: Layer.Layer<PrismaService>;
+  readonly layer: Layer.Layer<PrismaService | AnalyticsService | PosthogTest>;
   readonly tasks: () => ReadonlyArray<Row>;
   readonly task: (toolCallId: string) => Row | undefined;
   readonly outputChunks: (taskId: string) => ReadonlyArray<Row>;
@@ -117,6 +125,7 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
             summary: null,
             activity: null,
             finishedAt: null,
+            harnessAgentId: null,
             ...create,
           };
 
@@ -134,6 +143,16 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
           return { count: hits.length };
         }),
       findUnique: () => attempt("task.findUnique", () => null),
+      findFirst: ({ where }: Find) =>
+        attempt("task.findFirst", () =>
+          Option.match(
+            Array.findLast(tasks, (task) => matches(task, where)),
+            {
+              onNone: () => null,
+              onSome: ({ id, state, finishedAt }) => ({ id, state, finishedAt }),
+            },
+          ),
+        ),
     },
     memberAgentConversationTaskOutputChunk: {
       createMany: ({ data }: CreateMany) =>
@@ -147,7 +166,7 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
   };
 
   return {
-    layer: Layer.succeed(PrismaService, prisma as never),
+    layer: Layer.merge(Layer.succeed(PrismaService, prisma as never), AnalyticsTestLayer),
     tasks: () => [...tasks],
     task: (toolCallId) => tasks.find((row) => row.toolCallId === toolCallId),
     outputChunks: (taskId) =>
@@ -165,26 +184,60 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
   };
 };
 
+export const ACTIVITY_TEST_TURN = {
+  streamId: "stream-1",
+  agentKind: "claudeCode",
+  user: { userId: "user-1", memberId: "member-1", orgId: "org-1" },
+} satisfies Pick<HarnessActivityTurn, "streamId" | "agentKind" | "user">;
+
 const FIXTURES_DIRECTORY = fileURLToPath(new URL("../__fixtures__", import.meta.url));
 
 const FixturePart = Schema.parseJson(
   Schema.Struct({ type: Schema.String, rawValue: Schema.optional(Schema.Unknown) }),
 );
 
-export const loadRawValues = (name: string) =>
+const ReplayedPart = Schema.parseJson(
+  Schema.Union(
+    Schema.Struct({ type: Schema.Literal("raw"), rawValue: Schema.Unknown }),
+    Schema.Struct({
+      type: Schema.Literal("tool-call"),
+      toolCallId: Schema.String,
+      toolName: Schema.String,
+      input: Schema.Unknown,
+    }),
+  ),
+);
+
+const fixtureLines = (name: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
     const text = yield* fs.readFileString(`${FIXTURES_DIRECTORY}/${name}.ndjson`);
 
-    return pipe(
-      text.split("\n"),
-      Array.filter((line) => line.length > 0),
+    return Array.filter(text.split("\n"), (line) => line.length > 0);
+  }).pipe(Effect.provide(BunContext.layer));
+
+export const loadRawValues = (name: string) =>
+  Effect.map(fixtureLines(name), (lines) =>
+    pipe(
+      lines,
       Array.map((line) => Schema.decodeUnknownSync(FixturePart)(line)),
       Array.filter((part) => part.type === "raw"),
       Array.map((part) => part.rawValue),
+    ),
+  );
+
+export const replayFixture = (recorder: HarnessActivityRecorder, name: string) =>
+  Effect.gen(function* () {
+    const lines = yield* fixtureLines(name);
+    const parts = Array.filterMap(lines, (line) => Schema.decodeUnknownOption(ReplayedPart)(line));
+
+    yield* Effect.forEach(
+      parts,
+      (part) => (part.type === "raw" ? recorder.onRaw(part.rawValue) : recorder.onToolCall(part)),
+      { discard: true },
     );
-  }).pipe(Effect.provide(BunContext.layer));
+  });
 
 interface SandboxRead {
   readonly path: string;

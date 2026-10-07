@@ -37,6 +37,7 @@ export interface ConversationListCore {
   readonly latestTurnCompacted: boolean;
   readonly reactionsEnabled: boolean;
   readonly canWrite: boolean;
+  readonly generation?: Pick<ConversationCore["generation"], "stop">;
   readonly hasMultipleParticipants: boolean;
   readonly selfAuthor: ConversationCore["selfAuthor"];
   readonly feedbackApi: MessageFeedbackApi | undefined;

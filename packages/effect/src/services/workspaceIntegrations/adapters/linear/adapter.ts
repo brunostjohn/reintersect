@@ -65,6 +65,14 @@ const markLinearRevoked = Effect.fn("workspaceIntegrations.linear.markRevoked")(
   return { reconciled: integrations.length };
 });
 
+const linearRefreshDue = (row: WorkspaceIntegrationRow, horizon?: Duration.Duration) =>
+  Effect.transposeMapOption(
+    Option.fromNullable(row.linearProviderSpecifics).pipe(
+      Option.filter(() => row.refreshFailedAt === null),
+    ),
+    (specifics) => linearTokenNeedsRefresh(specifics, horizon),
+  ).pipe(Effect.map(Option.getOrElse(() => false)));
+
 export const LinearWorkspaceAdapter = {
   buildAuthorizeUrl: buildLinearAppAuthorizeUrl,
 
@@ -100,10 +108,7 @@ export const LinearWorkspaceAdapter = {
     return { integration, accessToken: token.accessToken };
   }),
 
-  needsRefresh: (row: WorkspaceIntegrationRow, horizon?: Duration.Duration) =>
-    Effect.transposeMapOption(Option.fromNullable(row.linearProviderSpecifics), (specifics) =>
-      linearTokenNeedsRefresh(specifics, horizon),
-    ).pipe(Effect.map(Option.getOrElse(() => false))),
+  needsRefresh: linearRefreshDue,
 
   refreshUnderLock: Effect.fn("workspaceIntegrations.linear.refreshUnderLock")(function* ({
     orgId,
@@ -118,7 +123,7 @@ export const LinearWorkspaceAdapter = {
 
     if (specifics === null) return yield* refreshContended();
 
-    const due = yield* linearTokenNeedsRefresh(specifics, horizon);
+    const due = yield* linearRefreshDue(row, horizon);
 
     if (!due) return notRefreshed(row);
 

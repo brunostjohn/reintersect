@@ -149,6 +149,100 @@ describe("AgentErrorCard", () => {
     expect(screen.queryByRole("button", { name: "Start fresh session" })).toBeNull();
   });
 
+  it("renders an account switch and an opened draft as a quiet line with the title alone", async () => {
+    const { rerender } = render(AgentErrorCard, {
+      props: {
+        data: error({
+          kind: "account-switched",
+          phase: "recovered",
+          title: "Continued on b@example.com",
+        }),
+      },
+    });
+
+    expect(screen.getByTestId("agent-note").textContent?.trim()).toBe("Continued on b@example.com");
+    expect(screen.queryByText(/Recovered/)).toBeNull();
+
+    await rerender({
+      data: error({
+        kind: "draft-published",
+        phase: "recovered",
+        title: "Opened draft PR #42 in acme/widget with the unpublished work",
+      }),
+    });
+
+    expect(screen.getByTestId("agent-note").textContent?.trim()).toBe(
+      "Opened draft PR #42 in acme/widget with the unpublished work",
+    );
+    expect(screen.queryByTestId("agent-error-card")).toBeNull();
+  });
+
+  it("swaps Try again for Resume when available while every account waits on its reset", async () => {
+    const onResumeWhenAvailable = vi.fn();
+    const resetsAt = Math.floor(Date.now() / 1000) + 9 * 3600;
+
+    render(AgentErrorCard, {
+      props: {
+        data: error({
+          kind: "provider-usage-limit",
+          retryable: false,
+          resetsAt,
+          failedStreamId: "stream-1",
+        }),
+        onRetry: vi.fn(),
+        onResumeWhenAvailable,
+      },
+    });
+
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Add account/ })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Resume when available/ }));
+    expect(onResumeWhenAvailable).toHaveBeenCalledOnce();
+  });
+
+  it("shows when a scheduled resume picks back up, as a calm status", () => {
+    const resetsAt = Math.floor(Date.now() / 1000) + 2 * 3600;
+
+    render(AgentErrorCard, {
+      props: {
+        data: error({
+          kind: "provider-usage-limit",
+          retryable: false,
+          resetsAt,
+          nextAttemptAt: (resetsAt + 60) * 1000,
+          failedStreamId: "stream-1",
+        }),
+        onRetry: vi.fn(),
+        onResumeWhenAvailable: vi.fn(),
+      },
+    });
+
+    expect(screen.getByTestId("agent-error-card").getAttribute("role")).toBe("status");
+    expect(screen.getByTestId("agent-error-resumes-at").textContent).toMatch(/Picks back up/);
+    expect(screen.queryByText(/Resets in/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Resume when available/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+  });
+
+  it("brings Try again back when another account is ready", () => {
+    render(AgentErrorCard, {
+      props: {
+        data: error({
+          kind: "provider-usage-limit",
+          retryable: false,
+          resetsAt: Math.floor(Date.now() / 1000) + 9 * 3600,
+          failedStreamId: "stream-1",
+        }),
+        accountReady: true,
+        onRetry: vi.fn(),
+        onResumeWhenAvailable: vi.fn(),
+      },
+    });
+
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Resume when available/ })).toBeNull();
+  });
+
   it("counts down to the provider's reset when it gave one", () => {
     const resetsAt = Math.floor(Date.now() / 1000) + 7200;
 

@@ -188,32 +188,51 @@ describe("extractSummary", () => {
 });
 
 describe("summarizeCompaction on the live request", () => {
-  it.effect("sends the untouched history, the request last, and the loop's own settings", () =>
+  it.effect(
+    "sends the untouched history, the request last, and the loop's settings at medium",
+    () =>
+      Effect.gen(function* () {
+        mocks.state.reply = "<analysis>notes</analysis>\n<summary>\nThe summary.\n</summary>";
+
+        const summary = yield* summarize(
+          { live: liveRequest(ModelProvider.OpenAICodex) },
+          conversation,
+        );
+        const call = lastCall();
+        const prompt = call?.prompt ?? [];
+
+        expect(summary).toBe("The summary.");
+        expect(prompt.map((message) => message.role)).toStrictEqual([
+          "system",
+          "user",
+          "assistant",
+          "tool",
+          "user",
+        ]);
+        expect(JSON.stringify(prompt)).toContain('"type":"tool-call"');
+        expect(JSON.stringify(prompt)).not.toContain("tool_call name=");
+        expect(JSON.stringify(prompt)).toContain("thinking hard");
+        expect(lastPromptText()).toBe(compactionRequestMessage(COMPILED_PROMPT));
+        expect(call?.reasoning).toBe("medium");
+        expect(call?.maxOutputTokens).toBeUndefined();
+        expect(call?.providerOptions).toStrictEqual({ openai: { promptCacheKey: "chat-1" } });
+      }),
+  );
+
+  it.effect("caps the chat's reasoning effort at medium and keeps a lower one", () =>
     Effect.gen(function* () {
-      mocks.state.reply = "<analysis>notes</analysis>\n<summary>\nThe summary.\n</summary>";
+      mocks.state.reply = "<summary>\nThe summary.\n</summary>";
 
-      const summary = yield* summarize(
-        { live: liveRequest(ModelProvider.OpenAICodex) },
-        conversation,
+      const efforts = yield* Effect.forEach(
+        ["low", "medium", "high", "xhigh", undefined] as const,
+        (reasoning) =>
+          summarize(
+            { live: { ...liveRequest(ModelProvider.OpenAICodex), reasoning } },
+            conversation,
+          ).pipe(Effect.map(() => lastCall()?.reasoning)),
       );
-      const call = lastCall();
-      const prompt = call?.prompt ?? [];
 
-      expect(summary).toBe("The summary.");
-      expect(prompt.map((message) => message.role)).toStrictEqual([
-        "system",
-        "user",
-        "assistant",
-        "tool",
-        "user",
-      ]);
-      expect(JSON.stringify(prompt)).toContain('"type":"tool-call"');
-      expect(JSON.stringify(prompt)).not.toContain("tool_call name=");
-      expect(JSON.stringify(prompt)).toContain("thinking hard");
-      expect(lastPromptText()).toBe(compactionRequestMessage(COMPILED_PROMPT));
-      expect(call?.reasoning).toBe("high");
-      expect(call?.maxOutputTokens).toBeUndefined();
-      expect(call?.providerOptions).toStrictEqual({ openai: { promptCacheKey: "chat-1" } });
+      expect(efforts).toStrictEqual(["low", "medium", "medium", "medium", "medium"]);
     }),
   );
 
@@ -244,7 +263,7 @@ describe("summarizeCompaction on the live request", () => {
     }),
   );
 
-  it.effect("preserves the live Claude request's native max effort during compaction", () =>
+  it.effect("drops the live Claude request's native max effort to medium during compaction", () =>
     Effect.gen(function* () {
       mocks.state.reply = "<summary>\nThe summary.\n</summary>";
 
@@ -263,10 +282,10 @@ describe("summarizeCompaction on the live request", () => {
       );
       const call = lastCall();
 
-      expect(call?.reasoning).toBeUndefined();
+      expect(call?.reasoning).toBe("medium");
       expect(call?.providerOptions).toStrictEqual({
         openai: { promptCacheKey: "chat-1" },
-        anthropic: { effort: "max", thinking: { type: "adaptive" } },
+        anthropic: {},
       });
       expect(call?.toolChoice).toStrictEqual({ type: "auto" });
     }),
@@ -328,17 +347,15 @@ describe("summarizeCompaction on the detached request", () => {
     }),
   );
 
-  it.effect("forwards native max effort to detached Claude compaction", () =>
+  it.effect("runs detached Claude compaction of a max-effort chat at medium", () =>
     Effect.gen(function* () {
       mocks.state.reply = "<summary>\nThe recap.\n</summary>";
 
       yield* summarize({ detached: { ...detachedRequest, reasoningEffort: "max" } }, conversation);
       const call = lastCall();
 
-      expect(call?.reasoning).toBeUndefined();
-      expect(call?.providerOptions).toStrictEqual({
-        anthropic: { effort: "max", thinking: { type: "adaptive" } },
-      });
+      expect(call?.reasoning).toBe("medium");
+      expect(call?.providerOptions).toStrictEqual({});
     }),
   );
 

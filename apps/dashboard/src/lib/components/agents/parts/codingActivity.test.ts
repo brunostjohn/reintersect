@@ -180,6 +180,52 @@ describe("coding activity", () => {
     expect(getCodingActivityLabel(failed)).toBe("Couldn't download the attachment. Try again.");
   });
 
+  it("labels marking a pull request ready and closing it", () => {
+    const pullRequest = {
+      repository: "org/repo",
+      number: 42,
+      url: "https://github.com/org/repo/pull/42",
+      branch: "reintersect/add-coding-tools",
+    };
+    const marking = codingPart({
+      type: "tool-MarkPullRequestReady",
+      state: "input-available",
+      toolCallId: "ready",
+      input: {},
+    });
+    const marked = codingPart({
+      type: "tool-MarkPullRequestReady",
+      state: "output-available",
+      toolCallId: "ready",
+      input: {},
+      output: { ...pullRequest, draft: false, alreadyReady: false },
+    });
+    const closing = codingPart({
+      type: "tool-ClosePullRequest",
+      state: "input-available",
+      toolCallId: "close",
+      input: {},
+    });
+    const closed = codingPart({
+      type: "tool-ClosePullRequest",
+      state: "output-available",
+      toolCallId: "close",
+      input: {},
+      output: { ...pullRequest, state: "closed", alreadyClosed: false },
+    });
+
+    expect(getCodingActivityIcon("MarkPullRequestReady")).toEqual({ type: "pullRequest" });
+    expect(getCodingActivityIcon("ClosePullRequest")).toEqual({ type: "pullRequest" });
+    expect(getCodingActivityLabel(marking)).toBe("Marking the pull request ready for review…");
+    expect(getCodingActivityLabelParts(marked)).toEqual([
+      { kind: "text", text: "Marked pull request " },
+      { kind: "subject", text: "#42" },
+      { kind: "text", text: " ready for review." },
+    ]);
+    expect(getCodingActivityLabel(closing)).toBe("Closing the pull request…");
+    expect(getCodingActivityLabel(closed)).toBe("Closed pull request #42.");
+  });
+
   it("renders compact read and search labels from persisted inputs", () => {
     const read = getCodingToolPart(
       part({

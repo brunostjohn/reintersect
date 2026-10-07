@@ -97,7 +97,8 @@ describe("plan, skill and monitor steps", () => {
     expect(labelOf({ kind: "monitor", url: "wss://example.test/feed" })).toBe(
       "Started watching wss://example.test/feed.",
     );
-    expect(activityOf({ kind: "monitor", url: "wss://example.test/feed" }).icon.type).toBe("globe");
+    expect(activityOf({ kind: "monitor", url: "wss://example.test/feed" }).icon.type).toBe("eye");
+    expect(activityOf({ kind: "monitor", command: "tail -f dev.log" }).icon.type).toBe("eye");
     expect(labelOf({ kind: "monitor", description: "deploy errors" }, STOPPED)).toBe(
       "Stopped watching deploy errors.",
     );

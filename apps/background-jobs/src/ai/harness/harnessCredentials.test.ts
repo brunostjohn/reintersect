@@ -13,17 +13,21 @@ import {
   UserModelCredentialsRefreshContendedCause,
 } from "@reintersect/effect/errors";
 import {
+  BINDING_TTL,
+  bindingKey,
   publishCredentialsRefreshed,
   readBinding,
   UserModelCredentialsProvider,
   writeBinding,
 } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import {
   Cause,
+  Deferred,
   Duration,
   Effect,
   Exit,
+  Fiber,
   Layer,
   Option,
   Random,
@@ -144,8 +148,25 @@ const CODEX_BINDING = {
   affinityKey: CONVERSATION_ID,
 } as const;
 
+const CLAUDE_BINDING = { ...CODEX_BINDING, provider: "AnthropicClaudeCode" } as const;
+
 const TICK = Duration.seconds(60);
 const UNJITTERED = Random.fixed([0.5]);
+const TTL_TOLERANCE_MILLIS = 2000;
+const RESET_SECONDS = Date.parse("2026-10-09T17:00:00Z") / 1000;
+
+const usageLimitCause = (resetsAt: Option.Option<number>) =>
+  new AIProviderUsageLimitReachedCause({
+    provider: "AnthropicClaudeCode",
+    window: "unknown",
+    scope: "account",
+    planType: Option.none(),
+    resetsAt,
+    promoMessage: Option.none(),
+    accountsExhausted: Option.none(),
+    originalError: Option.none(),
+    message: "limit",
+  });
 
 describe("resolveHarnessCredentials", () => {
   it.effect("reads the account bound to the conversation and its ChatGPT account id", () => {
@@ -343,13 +364,15 @@ describe("keepCredentialFresh", () => {
     },
   );
 
-  it.scoped("keeps the conversation bound to the turn's account while it runs", () => {
+  it.scoped("keeps the conversation's binding alive while the turn runs", () => {
     const fixture = credentialsFixture({ replies: [account("token-1")] });
 
     return Effect.gen(function* () {
       const current = yield* Ref.make(Redacted.make("token-1"));
+      const key = bindingKey(CODEX_BINDING);
 
-      yield* writeBinding({ ...CODEX_BINDING, accountId: "codex-other" });
+      yield* writeBinding({ ...CODEX_BINDING, accountId: "codex-b" });
+      yield* runRedisCommand((redis) => redis.pexpire(key, 60_000));
       yield* keepCredentialFresh({
         userId: "user-1",
         kind: "codex",
@@ -362,7 +385,10 @@ describe("keepCredentialFresh", () => {
       yield* TestClock.adjust(TICK);
       yield* Effect.yieldNow();
 
+      const ttl = yield* runRedisCommand((redis) => redis.pttl(key));
+
       expect(yield* readBinding(CODEX_BINDING)).toStrictEqual(Option.some("codex-b"));
+      expect(ttl).toBeGreaterThan(Duration.toMillis(BINDING_TTL) - TTL_TOLERANCE_MILLIS);
       expect(fixture.requested).toStrictEqual([
         { provider: "OpenAICodex", accountRowId: "codex-b" },
       ]);
@@ -370,6 +396,216 @@ describe("keepCredentialFresh", () => {
       Effect.withRandom(UNJITTERED),
       Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)),
     );
+  });
+
+  it.scoped("never binds the conversation back once its binding is cleared", () => {
+    const fixture = credentialsFixture({ replies: [account("token-1")] });
+
+    return Effect.gen(function* () {
+      const current = yield* Ref.make(Redacted.make("token-1"));
+
+      yield* keepCredentialFresh({
+        userId: "user-1",
+        kind: "codex",
+        accountRowId: "codex-b",
+        conversationId: CONVERSATION_ID,
+        current,
+        reissue: () => Effect.void,
+      });
+
+      yield* TestClock.adjust(TICK);
+      yield* Effect.yieldNow();
+
+      expect(yield* readBinding(CODEX_BINDING)).toStrictEqual(Option.none());
+    }).pipe(
+      Effect.withRandom(UNJITTERED),
+      Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)),
+    );
+  });
+
+  it.scoped("follows a switch to another account for the refresh loop and the binding", () => {
+    const fixture = credentialsFixture({ replies: [account("token-b"), account("token-b-2")] });
+
+    return Effect.gen(function* () {
+      const reissued: Array<string> = [];
+      const current = yield* Ref.make(Redacted.make("token-a"));
+
+      yield* writeBinding({ ...CLAUDE_BINDING, accountId: "claude-a" });
+
+      const credential = yield* keepCredentialFresh({
+        userId: "user-1",
+        kind: "claudeCode",
+        accountRowId: "claude-a",
+        conversationId: CONVERSATION_ID,
+        current,
+        reissue: (next) => Effect.sync(() => reissued.push(Redacted.value(next))),
+      });
+      const switched = yield* credential.switchAccount("claude-b", () => Effect.void);
+
+      expect(switched.accountRowId).toBe("claude-b");
+      expect(reissued).toStrictEqual(["token-b"]);
+      expect(Redacted.value(yield* Ref.get(current))).toBe("token-b");
+      expect(yield* credential.currentAccount).toBe("claude-b");
+      expect(yield* readBinding(CLAUDE_BINDING)).toStrictEqual(Option.some("claude-b"));
+
+      yield* TestClock.adjust(TICK);
+      yield* Effect.yieldNow();
+
+      expect(reissued).toStrictEqual(["token-b", "token-b-2"]);
+      expect(fixture.requested).toStrictEqual([
+        { provider: "AnthropicClaudeCode", accountRowId: "claude-b" },
+        { provider: "AnthropicClaudeCode", accountRowId: "claude-b" },
+      ]);
+    }).pipe(
+      Effect.withRandom(UNJITTERED),
+      Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)),
+    );
+  });
+
+  it.scoped(
+    "stays on the current account when the switched-to credential cannot be installed",
+    () => {
+      const fixture = credentialsFixture({ replies: [account("token-b")] });
+
+      return Effect.gen(function* () {
+        const current = yield* Ref.make(Redacted.make("token-a"));
+
+        yield* writeBinding({ ...CLAUDE_BINDING, accountId: "claude-a" });
+
+        const credential = yield* keepCredentialFresh({
+          userId: "user-1",
+          kind: "claudeCode",
+          accountRowId: "claude-a",
+          conversationId: CONVERSATION_ID,
+          current,
+          reissue: () => Effect.fail("broker rejected the rule"),
+        });
+        const exit = yield* credential
+          .switchAccount("claude-b", () => Effect.void)
+          .pipe(Effect.exit);
+
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(yield* credential.currentAccount).toBe("claude-a");
+        expect(Redacted.value(yield* Ref.get(current))).toBe("token-a");
+        expect(yield* readBinding(CLAUDE_BINDING)).toStrictEqual(Option.some("claude-a"));
+      }).pipe(Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)));
+    },
+  );
+
+  it.scoped("points the switched credential at its account before a rotation can run", () => {
+    const fixture = credentialsFixture({
+      replies: [account("token-b", "chatgpt-b"), account("token-b-2", "chatgpt-b")],
+    });
+
+    return Effect.gen(function* () {
+      const steps: Array<string> = [];
+      const current = yield* Ref.make(Redacted.make("token-a"));
+      const retargeting = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const rotated = yield* Deferred.make<void>();
+
+      const credential = yield* keepCredentialFresh({
+        userId: "user-1",
+        kind: "codex",
+        accountRowId: "codex-a",
+        conversationId: CONVERSATION_ID,
+        current,
+        reissue: (next) =>
+          Effect.sync(() => steps.push(`reissue ${Redacted.value(next)}`)).pipe(
+            Effect.zipRight(
+              Deferred.succeed(rotated, undefined).pipe(
+                Effect.when(() => Redacted.value(next) === "token-b-2"),
+              ),
+            ),
+            Effect.asVoid,
+          ),
+      });
+      const switching = yield* credential
+        .switchAccount("codex-b", (switched) =>
+          Deferred.succeed(retargeting, undefined).pipe(
+            Effect.zipRight(Deferred.await(release)),
+            Effect.zipRight(
+              Effect.sync(() =>
+                steps.push(`retarget ${Option.getOrElse(switched.accountId, () => "none")}`),
+              ),
+            ),
+          ),
+        )
+        .pipe(Effect.fork);
+
+      yield* Deferred.await(retargeting);
+      yield* TestClock.adjust(TICK);
+      yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+
+      expect(fixture.requested).toHaveLength(1);
+      expect(steps).toStrictEqual(["reissue token-b"]);
+
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(switching);
+      yield* Deferred.await(rotated);
+
+      expect(steps).toStrictEqual(["reissue token-b", "retarget chatgpt-b", "reissue token-b-2"]);
+    }).pipe(
+      Effect.withRandom(UNJITTERED),
+      Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)),
+    );
+  });
+
+  it.scoped("fails the switch and leaves the binding alone when the retarget fails", () => {
+    const fixture = credentialsFixture({ replies: [account("token-b", "chatgpt-b")] });
+
+    return Effect.gen(function* () {
+      const current = yield* Ref.make(Redacted.make("token-a"));
+
+      yield* writeBinding({ ...CODEX_BINDING, accountId: "codex-a" });
+
+      const credential = yield* keepCredentialFresh<string>({
+        userId: "user-1",
+        kind: "codex",
+        accountRowId: "codex-a",
+        conversationId: CONVERSATION_ID,
+        current,
+        reissue: () => Effect.void,
+      });
+      const exit = yield* credential
+        .switchAccount("codex-b", () => Effect.fail("no rule carries the token"))
+        .pipe(Effect.exit);
+
+      expect(exit).toStrictEqual(Exit.fail("no rule carries the token"));
+      expect(yield* readBinding(CODEX_BINDING)).toStrictEqual(Option.some("codex-a"));
+    }).pipe(Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)));
+  });
+
+  it.scoped("marks the current account and clears the conversation's binding to it", () => {
+    const fixture = credentialsFixture({ replies: [account("token-b")] });
+
+    return Effect.gen(function* () {
+      const current = yield* Ref.make(Redacted.make("token-a"));
+      const credential = yield* keepCredentialFresh({
+        userId: "user-1",
+        kind: "claudeCode",
+        accountRowId: "claude-a",
+        conversationId: CONVERSATION_ID,
+        current,
+        reissue: () => Effect.void,
+      });
+
+      yield* credential.switchAccount("claude-b", () => Effect.void);
+      yield* credential.markCurrent({
+        modelId: "claude-opus-5-5",
+        cause: usageLimitCause(Option.some(RESET_SECONDS)),
+      });
+
+      expect(fixture.limited).toStrictEqual([
+        {
+          userId: "user-1",
+          accountId: "claude-b",
+          until: new Date(RESET_SECONDS * 1000),
+          family: Option.none(),
+        },
+      ]);
+      expect(yield* readBinding(CLAUDE_BINDING)).toStrictEqual(Option.none());
+    }).pipe(Effect.provide(Layer.merge(fixture.layer, RedisTestLayer)));
   });
 
   it.live("reissues as soon as another process refreshes the account", () => {
@@ -466,6 +702,23 @@ describe("markHarnessAccount", () => {
         family: Option.none(),
       });
       expect(fixture.revoked).toHaveLength(0);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps the real reset a signal already marked instead of the short fallback", () => {
+    const fixture = credentialsFixture({
+      accounts: [
+        modelAccount("claude-b", "AnthropicClaudeCode", {
+          limitedUntil: Option.some(new Date(RESET_SECONDS * 1000)),
+        }),
+      ],
+      replies: [],
+    });
+
+    return Effect.gen(function* () {
+      yield* mark(usageLimitCause(Option.none()));
+
+      expect(fixture.limited).toHaveLength(0);
     }).pipe(Effect.provide(fixture.layer));
   });
 

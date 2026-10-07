@@ -21,6 +21,13 @@ import {
   captureCacheBypassChanged,
   captureRepositoryOpened,
 } from "./codingWorkspaceCacheAnalytics";
+import {
+  claimHandedBranch,
+  continuedField,
+  continueOpenRepository,
+  missingBranchChoice,
+  resolveRepositoryClaim,
+} from "./codingWorkspaceHandedBranch";
 import { environmentFailure, fileChangeSet, shellQuote } from "./codingWorkspaceHelpers";
 import {
   claimRepositoryBranch,
@@ -233,12 +240,17 @@ export const listRepositories = Effect.fn("codingWorkspace.listRepositories")(fu
 });
 
 export const openRepository = Effect.fn("codingWorkspace.openRepository")(function* (
-  { repositoryId, branchName, bypassCache, async: setupAsync = true }: OpenRepositoryOptions,
+  {
+    repositoryId,
+    branchName,
+    continueBranch,
+    pullRequest,
+    bypassCache,
+    async: setupAsync = true,
+  }: OpenRepositoryOptions,
   onSetupProgress?: (setup: RepositorySetupStatus) => Effect.Effect<void>,
 ) {
   const db = yield* PrismaService;
-  const github = yield* GithubCoding;
-  const currentUser = yield* CurrentUser;
   const { conversationId } = yield* CodingConversationContext;
 
   const { row, wrapper } = yield* sandbox();
@@ -254,10 +266,16 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
   if (existing !== null) {
     yield* assertRepositoryAccess(repositoryId);
 
-    const cacheBypassed = bypassCache ?? existing.cacheBypassed;
+    const claimed = yield* continueOpenRepository({
+      existing,
+      continueBranch,
+      pullRequest,
+      wrapper,
+    });
+    const cacheBypassed = bypassCache ?? claimed.cacheBypassed;
     if (bypassCache !== undefined) {
       const updated = yield* db.memberAgentConversationCodingRepository.updateMany({
-        where: { id: existing.id, cacheBypassed: { not: bypassCache } },
+        where: { id: claimed.id, cacheBypassed: { not: bypassCache } },
         data: { cacheBypassed: bypassCache },
       });
       if (updated.count > 0) {
@@ -267,16 +285,17 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
 
     const opened = {
       repositoryId,
-      fullName: `${existing.owner}/${existing.name}`,
-      defaultBranch: existing.defaultBranch,
-      branch: existing.branchName ?? branchName,
-      workDir: redactSecrets(existing.localPath),
+      fullName: `${claimed.owner}/${claimed.name}`,
+      defaultBranch: claimed.defaultBranch,
+      branch: claimed.branchName ?? branchName ?? claimed.defaultBranch,
+      workDir: redactSecrets(claimed.localPath),
       alreadyOpen: true,
+      ...continuedField(claimed),
       cacheBypassed,
       cache: [],
     } satisfies OpenedRepository;
     const latestSetup = yield* db.memberAgentConversationTask.findFirst({
-      where: { repositoryId: existing.id, kind: "RepositorySetup" },
+      where: { repositoryId: claimed.id, kind: "RepositorySetup" },
       orderBy: { startedAt: "desc" },
       select: { id: true, state: true },
     });
@@ -290,22 +309,40 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       cacheBypassed,
       onSetupProgress,
       opened,
-      repository: existing,
+      repository: claimed,
       setupAsync,
       wrapper,
     });
   }
 
-  const access = yield* github.accessRepository({ orgId: currentUser.orgId, repositoryId });
+  const { access, handed } = yield* resolveRepositoryClaim({
+    repositoryId,
+    continueBranch,
+    pullRequest,
+  });
+  const plan = yield* Option.match(handed, {
+    onSome: (handedOne) => Effect.succeed({ _tag: "Handed" as const, handed: handedOne }),
+    onNone: () =>
+      Option.match(Option.fromNullable(branchName), {
+        onNone: () => Effect.fail(missingBranchChoice),
+        onSome: (requested) => Effect.succeed({ _tag: "Created" as const, branchName: requested }),
+      }),
+  });
   const localPath = `${REPOSITORIES_PATH}/${access.repository.owner}-${access.repository.name}`;
-  yield* cloneRepository({ access, localPath, wrapper });
-  const created = yield* claimRepositoryBranch({
+  const claim = {
     access,
-    branchName,
     bypassCache: bypassCache ?? false,
     localPath,
     sandboxId: row.id,
     wrapper,
+  };
+
+  yield* cloneRepository({ access, localPath, wrapper });
+
+  const created = yield* Match.valueTags(plan, {
+    Handed: ({ handed: handedOne }) => claimHandedBranch({ ...claim, handed: handedOne }),
+    Created: ({ branchName: requested }) =>
+      claimRepositoryBranch({ ...claim, branchName: requested }),
   });
 
   yield* captureCacheBypassChanged({ conversationId, repositoryId, cacheBypassed: true }).pipe(
@@ -319,8 +356,9 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       repositoryId,
       fullName: access.repository.fullName,
       defaultBranch: created.defaultBranch,
-      branch: created.branchName ?? branchName,
+      branch: created.branchName ?? created.defaultBranch,
       workDir: redactSecrets(localPath),
+      ...continuedField(created),
       cacheBypassed: created.cacheBypassed,
       cache: [],
     },

@@ -176,3 +176,65 @@ describe("executeJson", () => {
     }),
   );
 });
+
+describe("executeJson replies", () => {
+  it.effect("surfaces GitHub's own message and status instead of a generic retry hint", () =>
+    Effect.gen(function* () {
+      const error = yield* run(
+        replyingClient({
+          body: JSON.stringify({
+            message: "Validation Failed",
+            errors: [
+              { resource: "Issue", code: "custom", message: "Body is too long" },
+              "Title is missing",
+            ],
+          }),
+          status: 422,
+        }),
+      );
+
+      expect(error.message).toBe(
+        "GitHub couldn't read the issue. GitHub replied 422: Validation Failed Body is too long Title is missing",
+      );
+      expect(error.suggestedRecovery).toContain("retrying it unchanged won't help");
+    }),
+  );
+
+  it.effect("tells the agent to wait out a rate limit", () =>
+    Effect.gen(function* () {
+      const error = yield* run(replyingClient({ body: RATE_LIMITED, status: 403 }));
+
+      expect(error.message).toContain("GitHub replied 403: API rate limit exceeded");
+      expect(error.suggestedRecovery).toContain("Wait a few minutes");
+    }),
+  );
+
+  it.effect("keeps the connection recovery for a rejected credential", () =>
+    Effect.gen(function* () {
+      const error = yield* run(replyingClient({ body: BAD_CREDENTIALS, status: 401 }));
+
+      expect(error.message).toBe(
+        "GitHub couldn't read the issue. GitHub replied 401: Bad credentials",
+      );
+      expect(error.suggestedRecovery).toBeUndefined();
+    }),
+  );
+
+  it.effect("names the status alone when GitHub's body isn't an error object", () =>
+    Effect.gen(function* () {
+      const error = yield* run(replyingClient({ body: "<html>Bad gateway</html>", status: 502 }));
+
+      expect(error.message).toBe("GitHub couldn't read the issue. GitHub replied 502.");
+      expect(error.suggestedRecovery).toBeUndefined();
+    }),
+  );
+
+  it.effect("carries the reply through githubFailure", () =>
+    Effect.gen(function* () {
+      const error = yield* wrapped(replyingClient({ body: RATE_LIMITED, status: 429 }));
+
+      expect(error.message).toContain("GitHub replied 429: API rate limit exceeded");
+      expect(error.suggestedRecovery).toContain("Wait a few minutes");
+    }),
+  );
+});

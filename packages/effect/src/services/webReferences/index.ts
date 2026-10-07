@@ -24,6 +24,32 @@ const resolutionOf = (page: WebPageRow, now: Date) => {
   };
 };
 
+const unreadableAsUnavailable = <A, E extends { readonly _tag: string }, R>(
+  read: Effect.Effect<A, E, R>,
+) =>
+  read.pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning("Could not read the saved web page", { cause: error._tag }),
+    ),
+    Effect.mapError(
+      () => new ExternalReferenceUnavailable({ message: "Unable to read the saved page" }),
+    ),
+  );
+
+export const webReferenceStartsCrawl = Effect.fn("WebReferences.startsCrawl")(function* (
+  normalizedUrl: string,
+) {
+  const pages = yield* WebPages;
+
+  const page = yield* unreadableAsUnavailable(pages.read(normalizedUrl));
+  const now = new Date(yield* Clock.currentTimeMillis);
+
+  return Option.match(page, {
+    onNone: () => true,
+    onSome: (row) => row.status !== "Pending" && resolutionOf(row, now).schedule,
+  });
+});
+
 export class WebReferences extends Effect.Service<WebReferences>()("WebReferences", {
   effect: Effect.gen(function* () {
     const pages = yield* WebPages;
@@ -39,16 +65,18 @@ export class WebReferences extends Effect.Service<WebReferences>()("WebReference
         const page = yield* pages.read(target.identifier).pipe(
           Effect.flatMap(
             Option.match({
-              onNone: () => pages.seed({ normalizedUrl: target.identifier, url: target.url }),
+              onNone: () =>
+                pages
+                  .seed({ normalizedUrl: target.identifier, url: target.url })
+                  .pipe(
+                    Effect.catchTag("PrismaUniqueConstraintError", () =>
+                      pages.read(target.identifier).pipe(Effect.flatten),
+                    ),
+                  ),
               onSome: Effect.succeed,
             }),
           ),
-          Effect.tapError((error) =>
-            Effect.logWarning("Could not read the saved web page", { cause: error._tag }),
-          ),
-          Effect.mapError(
-            () => new ExternalReferenceUnavailable({ message: "Unable to read the saved page" }),
-          ),
+          unreadableAsUnavailable,
         );
         const now = new Date(yield* Clock.currentTimeMillis);
         const resolution = resolutionOf(page, now);

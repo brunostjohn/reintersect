@@ -80,6 +80,7 @@ export class AIProviderRequestRejectedCause extends Schema.TaggedError<AIProvide
     provider: ModelProviderSchema,
     status: Schema.Option(Schema.Number),
     providerErrorType: Schema.Option(Schema.String),
+    providerMessage: Schema.Option(Schema.String),
     originalError: Schema.Option(Schema.Unknown),
     message: Schema.String,
   },

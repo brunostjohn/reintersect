@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import type { WorkspaceConfigurationPullRequestResult } from "#ai/tools/coding/schemas";
 import type { GithubPublishCommit } from "./githubCodingGitData";
+import type { RepositoryCredentialOptions } from "./githubCodingTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -24,7 +25,6 @@ import {
 import { GithubCoding } from "#services/githubCoding";
 import { commitAttributionProperties } from "./codingCommitAnalytics";
 import { attributedCommitCommand, resolveCommitAttribution } from "./codingCommitAttribution";
-import { withAgentAttribution } from "./codingWorkspaceGit";
 import {
   fileChangeSet,
   hash,
@@ -33,7 +33,9 @@ import {
   visibleErrorMessage,
 } from "./codingWorkspaceHelpers";
 import { unpublishedCommits } from "./codingWorkspacePublication";
+import { cloneWithReadCredential } from "./codingWorkspaceReadCredential";
 import { sandbox } from "./codingWorkspaceSandbox";
+import { withAgentAttribution } from "./codingWorkspaceSubmit";
 import { type RepositoryOptions, SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
 
 const WORKSPACE_CONFIGURATION_COMMIT = "chore(agent): configure workspace setup";
@@ -127,7 +129,7 @@ const serializeProposedConfiguration = Effect.fn("codingWorkspace.serializePropo
 
 const prepareConfigurationWorktree = Effect.fn("codingWorkspace.prepareConfigurationWorktree")(
   function* (options: {
-    readonly accessToken: string;
+    readonly credential: RepositoryCredentialOptions;
     readonly baseSha: string;
     readonly defaultBranch: string;
     readonly repository: string;
@@ -135,13 +137,12 @@ const prepareConfigurationWorktree = Effect.fn("codingWorkspace.prepareConfigura
     readonly sourcePath: string;
     readonly worktreePath: string;
   }) {
-    const cloned = yield* options.sandbox.gitClone({
-      url: `https://github.com/${options.repository}.git`,
-      path: options.sourcePath,
+    const cloned = yield* cloneWithReadCredential({
+      sandbox: options.sandbox,
+      credential: options.credential,
+      fullName: options.repository,
       branch: options.defaultBranch,
-      depth: 1,
-      username: "x-access-token",
-      password: options.accessToken,
+      path: options.sourcePath,
     });
     if (cloned.exitCode !== 0) {
       return yield* new CodingCommitRejectedError({
@@ -393,7 +394,10 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
     () =>
       Effect.gen(function* () {
         yield* prepareConfigurationWorktree({
-          accessToken: remoteBase.accessToken,
+          credential: {
+            installationId: remoteBase.installationId,
+            repositoryId: remoteBase.repository.repositoryId,
+          },
           baseSha: remoteBase.baseSha,
           defaultBranch: remoteBase.repository.defaultBranch,
           repository: remoteBase.repository.fullName,

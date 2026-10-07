@@ -1,6 +1,7 @@
 import type { AIProviderLimitScope } from "#errors/index";
+import type { MarkLimitedOptions, ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
-import { Duration, Option } from "effect";
+import { Duration, Effect, Layer, Option, TestClock } from "effect";
 import {
   AIProviderBillingCause,
   AIProviderCredentialsRejectedCause,
@@ -10,10 +11,52 @@ import {
   AIProviderUnavailableCause,
   AIProviderUsageLimitReachedCause,
 } from "#errors/index";
-import { AccountFailover, failoverDecision } from "#services/modelAccounts/failover";
+import { readBinding, writeBinding } from "#services/modelAccounts/binding";
+import {
+  AccountFailover,
+  failoverDecision,
+  markBoundAccount,
+  markBoundAccountAfterFailure,
+  usageLimitUntil,
+} from "#services/modelAccounts/failover";
+import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
+import { RedisTestLayer } from "#testFixtures/redis";
 
 const NOW = Date.parse("2026-09-30T12:00:00Z");
 const RESET_SECONDS = Date.parse("2026-09-30T17:00:00Z") / 1000;
+const RESET = new Date(RESET_SECONDS * 1000);
+const LATER = new Date("2026-10-02T12:00:00Z");
+
+const BINDING = {
+  userId: "user-1",
+  provider: "AnthropicClaudeCode",
+  affinityKey: "conversation-1",
+} as const;
+
+const modelAccount = (id: string, overrides?: Partial<ModelAccount>): ModelAccount => ({
+  id,
+  provider: "AnthropicClaudeCode",
+  createdAt: new Date("2026-01-01T00:00:00Z"),
+  refreshFailedAt: Option.none(),
+  limitedUntil: Option.none(),
+  session: Option.none(),
+  weekly: Option.none(),
+  usingExtraUsage: false,
+  usageObservedAt: Option.none(),
+  kind: Option.none(),
+  scoped: [],
+  ...overrides,
+});
+
+const marksFixture = (accounts: readonly ModelAccount[]) => {
+  const limited: Array<MarkLimitedOptions> = [];
+  const layer = Layer.succeed(UserModelCredentialsProvider, {
+    listAccounts: () => Effect.succeed(accounts),
+    markLimited: (options: MarkLimitedOptions) => Effect.sync(() => limited.push(options)),
+  } as unknown as typeof UserModelCredentialsProvider.Service);
+
+  return { limited, layer: Layer.merge(layer, RedisTestLayer) };
+};
 
 const limitAt = (millis: number) => Option.some(AccountFailover.Limit({ until: new Date(millis) }));
 
@@ -131,11 +174,161 @@ describe("failoverDecision", () => {
         ...shared,
         status: Option.some(400),
         providerErrorType: Option.some("invalid_request_error"),
+        providerMessage: Option.none(),
       }),
     ];
 
     for (const cause of causes) {
       expect(failoverDecision(cause, NOW)).toEqual(Option.none());
     }
+  });
+});
+
+describe("usageLimitUntil", () => {
+  it("keeps a known reset and falls back to fifteen minutes", () => {
+    expect(usageLimitUntil(Option.some(RESET), NOW)).toEqual(RESET);
+    expect(usageLimitUntil(Option.none(), NOW)).toEqual(
+      new Date(NOW + Duration.toMillis(Duration.minutes(15))),
+    );
+  });
+});
+
+describe("markBoundAccount", () => {
+  const mark = (decision: AccountFailover, family = Option.none<string>()) =>
+    markBoundAccount({
+      userId: BINDING.userId,
+      provider: BINDING.provider,
+      accountId: "account-a",
+      affinityKey: Option.some(BINDING.affinityKey),
+      family,
+      decision,
+    });
+
+  it.effect("marks the account and clears the conversation's binding to it", () => {
+    const fixture = marksFixture([modelAccount("account-a")]);
+
+    return Effect.gen(function* () {
+      yield* writeBinding({ ...BINDING, accountId: "account-a" });
+      yield* mark(AccountFailover.Limit({ until: RESET }));
+
+      expect(fixture.limited).toEqual([
+        { userId: "user-1", accountId: "account-a", until: RESET, family: Option.none() },
+      ]);
+      expect(yield* readBinding(BINDING)).toEqual(Option.none());
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves a binding that already moved to another account", () => {
+    const fixture = marksFixture([modelAccount("account-a")]);
+
+    return Effect.gen(function* () {
+      yield* writeBinding({ ...BINDING, accountId: "account-b" });
+      yield* mark(AccountFailover.Limit({ until: RESET }));
+
+      expect(yield* readBinding(BINDING)).toEqual(Option.some("account-b"));
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("never shortens a longer limit the account already carries", () => {
+    const fixture = marksFixture([modelAccount("account-a", { limitedUntil: Option.some(LATER) })]);
+
+    return Effect.gen(function* () {
+      yield* writeBinding({ ...BINDING, accountId: "account-a" });
+      yield* mark(AccountFailover.Limit({ until: RESET }));
+
+      expect(fixture.limited).toEqual([]);
+      expect(yield* readBinding(BINDING)).toEqual(Option.none());
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("extends a shorter limit and limits only the family for a model limit", () => {
+    const fixture = marksFixture([
+      modelAccount("account-a", {
+        scoped: [
+          {
+            family: "fable",
+            label: "Fable",
+            usedPercent: Option.none(),
+            resetsAt: Option.none(),
+            limitedUntil: Option.some(RESET),
+          },
+        ],
+      }),
+    ]);
+
+    return Effect.gen(function* () {
+      yield* mark(AccountFailover.LimitModel({ until: LATER }), Option.some("fable"));
+      yield* mark(AccountFailover.LimitModel({ until: RESET }), Option.some("fable"));
+
+      expect(fixture.limited).toEqual([
+        { userId: "user-1", accountId: "account-a", until: LATER, family: Option.some("fable") },
+      ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps the binding for a skip-once failure", () => {
+    const fixture = marksFixture([modelAccount("account-a")]);
+
+    return Effect.gen(function* () {
+      yield* writeBinding({ ...BINDING, accountId: "account-a" });
+      yield* mark(AccountFailover.SkipOnce());
+
+      expect(fixture.limited).toEqual([]);
+      expect(yield* readBinding(BINDING)).toEqual(Option.some("account-a"));
+    }).pipe(Effect.provide(fixture.layer));
+  });
+});
+
+describe("markBoundAccountAfterFailure", () => {
+  const afterFailure = (cause: Parameters<typeof failoverDecision>[0]) =>
+    markBoundAccountAfterFailure({
+      userId: BINDING.userId,
+      provider: BINDING.provider,
+      modelId: "claude-fable-5-1",
+      affinityKey: BINDING.affinityKey,
+      cause,
+    });
+
+  it.effect("marks the bound account when a limit arrives after the response started", () => {
+    const fixture = marksFixture([modelAccount("account-a"), modelAccount("account-b")]);
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+      yield* writeBinding({ ...BINDING, accountId: "account-b" });
+      yield* afterFailure(usageLimitReached(RESET_SECONDS, "model"));
+
+      expect(fixture.limited).toEqual([
+        { userId: "user-1", accountId: "account-b", until: RESET, family: Option.some("fable") },
+      ]);
+      expect(yield* readBinding(BINDING)).toEqual(Option.none());
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves the account alone for a failure that does not move accounts", () => {
+    const fixture = marksFixture([modelAccount("account-a")]);
+
+    return Effect.gen(function* () {
+      yield* writeBinding({ ...BINDING, accountId: "account-a" });
+      yield* afterFailure(
+        new AIProviderOverloadedCause({
+          ...shared,
+          status: Option.some(529),
+          retryAfterMillis: Option.none(),
+        }),
+      );
+
+      expect(fixture.limited).toEqual([]);
+      expect(yield* readBinding(BINDING)).toEqual(Option.some("account-a"));
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("does nothing when the conversation is not bound", () => {
+    const fixture = marksFixture([modelAccount("account-a")]);
+
+    return Effect.gen(function* () {
+      yield* afterFailure(usageLimitReached(RESET_SECONDS));
+
+      expect(fixture.limited).toEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
   });
 });

@@ -1,9 +1,13 @@
 import type { Prisma } from "@reintersect/database";
-import type { ConnectorResourceOutcome } from "#memory/connectorResourceResolve";
+import type {
+  ConnectorProviderIdentity,
+  ConnectorResourceOutcome,
+} from "#memory/connectorResourceResolve";
 import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { WEB_PAGE_MAX_ATTEMPTS } from "@reintersect/effect/links";
 import { GRANOLA_SHARE_URL_PREFIX } from "@reintersect/effect/schema";
+import { RECONNECT_ONLY_PROVIDERS } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, HashSet, Record, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import {
@@ -29,6 +33,25 @@ const granolaWithoutShareUrl = (syncedBefore: Date): Prisma.ConnectorResourceWhe
     { NOT: { url: { startsWith: GRANOLA_SHARE_URL_PREFIX } } },
     { url: { startsWith: GRANOLA_NOTE_ID_URL_PREFIX } },
   ],
+});
+
+const awaitingReconnect = Effect.fn("jobs.resolveConnectorResources.awaitingReconnect")(function* (
+  candidates: ReadonlyArray<ConnectorProviderIdentity>,
+) {
+  const db = yield* PrismaService;
+
+  if (Array.isEmptyReadonlyArray(candidates)) return HashSet.empty<string>();
+
+  const lost = yield* db.workspaceIntegration.findMany({
+    where: {
+      organizationId: { in: Array.dedupe(Array.map(candidates, (one) => one.organizationId)) },
+      provider: { in: [...RECONNECT_ONLY_PROVIDERS] },
+      refreshFailedAt: { not: null },
+    },
+    select: { organizationId: true, provider: true },
+  });
+
+  return HashSet.fromIterable(Array.map(lost, connectorResourceProviderKey));
 });
 
 interface ResolveRun {
@@ -86,7 +109,7 @@ export const ResolveConnectorResources = createJob({
     const start: ResolveRun = {
       cooling: yield* connectorProviderCooldowns({ candidates: due, now }),
       outcomes: [],
-      refused: HashSet.empty<string>(),
+      refused: yield* awaitingReconnect(due),
     };
     const reconciled = yield* Effect.reduce(due, start, (run, candidate) =>
       Effect.gen(function* () {

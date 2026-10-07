@@ -30,9 +30,14 @@ const SUBAGENT_SUMMARY =
 const BACKGROUND_COMMAND = "for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 5; done";
 const BACKGROUND_DESCRIPTION = "Run background tick loop";
 
+const MONITOR_COMMAND = "until grep -q 'tick 8' /tmp/ticks.log; do sleep 1; done; echo 'tick 8'";
+const MONITOR_DESCRIPTION = "tick loop completion";
+
 const subagentTaskId = ({ turn }: FixtureScriptContext) => `afixture${turn}`;
 
 const backgroundTaskId = ({ turn }: FixtureScriptContext) => `bfixture${turn}`;
+
+const monitorTaskId = ({ turn }: FixtureScriptContext) => `bmonitor${turn}`;
 
 const subagentMessage = (
   context: FixtureScriptContext,
@@ -266,6 +271,89 @@ export const claudeBackgroundCommand: FixtureScript = (context) => {
     }),
     claudeMessageStop(context, "summary"),
     claudeFinishStep(18_081, 117),
+    claudeFinish(context),
+  ];
+};
+
+const monitorLaunch = (context: FixtureScriptContext) => ({
+  index: 1,
+  toolName: "Monitor",
+  nativeName: "Monitor",
+  input: { description: MONITOR_DESCRIPTION, command: MONITOR_COMMAND, timeout_ms: 300_000 },
+  result: { taskId: monitorTaskId(context) },
+  streamed: false,
+});
+
+const harnessWait = (fields: Readonly<Record<string, unknown>>) =>
+  claudeRaw({ type: "reintersect_harness_wait", ...fields });
+
+export const claudeMonitor: FixtureScript = (context) => {
+  const taskId = monitorTaskId(context);
+  const launch = monitorLaunch(context);
+  const toolUseId = claudeToolCallId(context, launch.index);
+  const monitorTask = {
+    task_id: taskId,
+    task_type: "local_bash",
+    description: MONITOR_DESCRIPTION,
+  };
+
+  return [
+    streamStart(context),
+    ...claudeToolCall(context, launch),
+    claudeSystemEvent(context, {
+      label: "tasks-started",
+      fields: { subtype: "background_tasks_changed", tasks: [monitorTask] },
+    }),
+    claudeSystemEvent(context, {
+      label: "task-started",
+      fields: {
+        subtype: "task_started",
+        task_id: taskId,
+        tool_use_id: toolUseId,
+        description: MONITOR_DESCRIPTION,
+        is_backgrounded: true,
+        task_type: "local_bash",
+      },
+    }),
+    claudeToolResult(context, launch),
+    FixtureStep.Text({
+      id: claudeTextId(context, 1),
+      text: "I'm watching the tick loop and will report back when it finishes.",
+    }),
+    claudeMessageStop(context, "watching"),
+    claudeFinishStep(16_992, 24),
+    harnessWait({
+      state: "waiting",
+      tasks: [{ taskId, toolUseId, kind: "monitor", description: MONITOR_DESCRIPTION }],
+    }),
+    FixtureStep.Pause({ duration: FIXTURE_ACTIVITY_PAUSE }),
+    claudeSystemEvent(context, {
+      label: "tasks-finished",
+      fields: { subtype: "background_tasks_changed", tasks: [] },
+    }),
+    claudeSystemEvent(context, {
+      label: "task-updated",
+      fields: { subtype: "task_updated", task_id: taskId, patch: { status: "completed" } },
+    }),
+    claudeSystemEvent(context, {
+      label: "task-notification",
+      fields: {
+        subtype: "task_notification",
+        task_id: taskId,
+        tool_use_id: toolUseId,
+        status: "completed",
+        output_file: claudeOutputFile(context, taskId),
+        summary: "tick 8",
+      },
+    }),
+    harnessWait({ state: "resumed", tasks: [] }),
+    FixtureStep.Text({
+      id: claudeTextId(context, 2),
+      text: "The tick loop finished at `tick 8`.",
+    }),
+    claudeMessageStop(context, "summary"),
+    claudeFinishStep(18_081, 117),
+    harnessWait({ state: "done", tasks: [], reason: "settled" }),
     claudeFinish(context),
   ];
 };

@@ -1,8 +1,8 @@
+import type { ConversationType } from "@reintersect/database";
 import type { AgentConversationPurpose } from "@reintersect/effect/schema";
 import type { AgentTurnResult } from "@reintersect/effect/services";
 import type { UIMessageStreamWriter } from "ai";
 import type { AgentStreamEnd } from "#ai/agentStream";
-import type { PersistAssistantResponseFailure } from "#ai/persistAssistantResponse";
 import type { prepareReplyMessage } from "#ai/replyMessage";
 import type { TranscriptWriter } from "#ai/transcript/index";
 import type { AgentUIMessage } from "#exports/ai/index";
@@ -15,9 +15,8 @@ import type { PageRender } from "#services/pageRender";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import { createUIMessageStream } from "@reintersect/effect/ai";
 import { RedisClientService, ResumableStreams } from "@reintersect/effect/services";
-import { Deferred, Effect, Option, Ref, Stream } from "effect";
-import { clientToolsSink } from "#ai/clientTools/sink";
-import { finalizeAssistantResponse } from "#ai/finalizeAssistantResponse";
+import { Effect, Option, Ref } from "effect";
+import { makeReplySettlement } from "#ai/replySettlement";
 import { streamErrorMessage } from "#ai/toolErrorText";
 import { makeTranscriptWriter, stampStreamCursors } from "#ai/transcript/index";
 
@@ -38,6 +37,7 @@ export interface HarnessReplyWriter {
 }
 
 export interface HarnessReplyStreamOptions {
+  readonly agent: ConversationType;
   readonly chatId: string;
   readonly streamId: string;
   readonly memberId: string;
@@ -60,7 +60,18 @@ export const streamHarnessReply = Effect.fn("ai.harness.streamReply")(function* 
 
   const { chatId, streamId, reply } = options;
   const transcript = yield* makeTranscriptWriter({ conversationId: chatId, streamId });
-  const persisted = yield* Deferred.make<void, PersistAssistantResponseFailure>();
+  const settlement = yield* makeReplySettlement({
+    agent: options.agent,
+    chatId,
+    streamId,
+    memberId: options.memberId,
+    purpose: options.purpose,
+    replyMessageId: reply.replyMessageId,
+    seedMessage: reply.seedMessage,
+    turnResult: options.turnResult,
+    streamEnd: options.streamEnd,
+    transcript,
+  });
 
   yield* Effect.when(
     transcript.reopen(reply.replyMessageId),
@@ -73,19 +84,10 @@ export const streamHarnessReply = Effect.fn("ai.harness.streamReply")(function* 
     onError: streamErrorMessage,
     execute: (writer) =>
       options
-        .execute({ writer, transcript })
+        .execute({ writer: settlement.following(writer), transcript })
         .pipe(Effect.flatMap((end) => Ref.set(options.streamEnd, Option.some(end)))),
-    onStepEnd: (event) => transcript.step(event.responseMessage),
-    onEnd: ({ responseMessage }) =>
-      finalizeAssistantResponse({
-        responseMessage,
-        chatId,
-        streamId,
-        memberId: options.memberId,
-        purpose: options.purpose,
-        turnResult: options.turnResult,
-        writer: transcript,
-      }).pipe(Effect.intoDeferred(persisted), Effect.asVoid),
+    onStepEnd: settlement.onStepEnd,
+    onEnd: settlement.onEnd,
     runtime,
   });
   const oneShot = redis.oneShot(streamId);
@@ -94,6 +96,5 @@ export const streamHarnessReply = Effect.fn("ai.harness.streamReply")(function* 
     .create(stampStreamCursors({ stream, seed: reply.seed }), streamId);
 
   yield* oneShot.send;
-  yield* Stream.run(resumableStream, clientToolsSink);
-  yield* Deferred.await(persisted);
+  yield* settlement.settle(resumableStream);
 });

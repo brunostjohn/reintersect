@@ -629,7 +629,7 @@ change.
 | `HARNESS_MODEL_PROVIDER` | `claudeCode` to `AnthropicClaudeCode`, `codex` to `OpenAICodex`. |
 | `lockedModelProvider(conversationType)` | `Option` of the provider a harness conversation is locked to; `none` for `reintersect`. |
 | `conversationTypeAllowsProvider(conversationType, modelProvider)` | Whether a model of that provider may run the conversation. |
-| `AgentCapabilities`, `AGENT_CAPABILITIES` | Per agent: `edit`, `regenerate`, `compact`, `steer`, `copy`, `subagents`, `activity`. Claude Code lacks `edit`, `regenerate`, and `copy`; Codex also lacks `compact`, `subagents`, and `activity`. An unsupported option is hidden in the dashboard, never shown disabled. |
+| `AgentCapabilities`, `AGENT_CAPABILITIES` | Per agent: `edit`, `regenerate`, `compact`, `steer`, `copy`, `subagents`, `activity`. Claude Code lacks `edit`, `regenerate`, and `copy`; Codex also lacks `compact`; the Reintersect agent lacks `subagents`. An unsupported option is hidden in the dashboard, never shown disabled. |
 
 `MultiChoiceOutput` in `schema/agentClientTools.ts` gained a `{ selected: "replies", replies }`
 answer for multi-select questions, next to `reply`, `userTyped`, and `skipped`.
@@ -1192,8 +1192,9 @@ only inside `interactiveSocketUrl`, and never log, annotate or capture it. The f
 (`readFile`, `readBinaryFile`, `writeFile`, `writeFiles`, `deleteFile`) live in `sandboxFiles.ts`
 and are bound onto the instance in its constructor.
 
-`harnessSession({ workingDirectory, environment, credential })` (`harnessSession.ts`) wraps the
-native sandbox in the `HarnessV1NetworkSandboxSession` that harness agents need. `stop` and
+`harnessSession({ workingDirectory, environment, credential, logAnnotations?, sensitiveValues? })`
+(`harnessSession.ts`) wraps the native sandbox in the `HarnessV1NetworkSandboxSession` that harness
+agents need. `stop` and
 `destroy` do nothing because our services own the sandbox lifecycle; `defaultWorkingDirectory` is
 the configured workspace; `run` and `spawn`, including on `restricted()`, merge the configured
 environment under each call's own; installed request transformations are recorded and exposed as
@@ -1204,6 +1205,19 @@ carried the current one and re-adds them through the same policy manager, which 
 with the same match and header names. The recorded rules hold the real token: never log them. The
 wrapper reads the native sandbox once, so call `ensurePorts([HARNESS_BRIDGE_PORT])` before it, and
 the sandbox must already have a running session.
+
+`spawn` tees each spawned process's stderr, the harness bridge's included. The SDK reads one
+branch as before, and `watchBridgeStderr` (`harnessStderr.ts`, internal to the package) reads the
+other in a daemon fiber. It logs each non-empty line as the warning "The harness bridge wrote to
+stderr", annotated with `logAnnotations` (the worker passes `conversationId` and `streamId`). Each
+line goes through `redactSecrets` with the session's known credentials, current and rotated away,
+the `sensitiveValues` option (the worker passes the configured coding variables it already redacts
+from the stream), and the spawn environment's values whose names look secret (`SECRET_KEY_NAME`),
+and is cut at
+`HARNESS_STDERR_LINE_CHARS` (500). Logging is throttled to `HARNESS_STDERR_LINES_PER_MINUTE` (60);
+lines over that budget are dropped. When the stream ends, the last `HARNESS_STDERR_TAIL_LINES` (20)
+lines, dropped ones included, are logged once as `stderrTail` under "The harness bridge closed its
+stderr". A failure to read the stream is logged and ignored.
 
 The installed rules live in the sandbox's network policy (an allow map whose hosts carry
 transformation rules), not in the wrapper, and survive the turn because re-acquisition keeps the
@@ -1622,6 +1636,22 @@ mutex stream retains its most recent transitions rather than growing for the lif
 When a lease expires without a release, because the owner died, waiters stagger their retry so they
 do not all wake on the same millisecond.
 
+`lease` is an observation too. It answers the holder's `MutexLease` (`acquisitionId`, `unlockId`,
+and `leaseUntil`, from `mutex/protocol.ts`), or `None` when the lock is free or its lease has
+expired. Two operations break a lock this handle does not own:
+
+| Operation | Transition | Behavior |
+| --- | --- | --- |
+| `forceRelease` | `break` | Clears the lock whoever holds it. |
+| `breakIfHeldBy(lease)` | `break-held` | Clears the lock only while its state matches that lease exactly: the same acquisition, unlock id, and `leaseUntil`. Answers a `MutexBreakOutcome`: `broken`, `unlocked` when the lock was already free, or `held` when another lease holds it, including the same owner after a renewal moved its expiry. |
+
+A break appends an ordinary release event, so waiters wake; `unlocked` and `held` write nothing. The
+transition script is `mutex-transition:v2`, which carries the held lease's expiry as an argument.
+To release only a lock you know is dead, read its `lease` first, decide, and then break with that
+lease: a live owner renews every 20 seconds, which moves its expiry, so a lease read before that
+renewal no longer matches. The stuck-generation sweep works this way
+([Generation heartbeat and recovery](/apps/background-jobs#generation-heartbeat-and-recovery)).
+
 One-shot sends and fiber interrupts wait up to five seconds for the first semantic acknowledgement,
 then retain the terminal stream for another five seconds. A one-shot acknowledgement means an
 awaiter observed the signal. An interrupt acknowledgement is written only after
@@ -1807,6 +1837,17 @@ serializes into `TOOL_INPUT_BUDGET_BYTES` / `TOOL_OUTPUT_BUDGET_BYTES` (2 KB eac
 or `tool_error_code`, so a file body or a token never reaches PostHog while the shape of the call
 stays readable. `tool_dynamic` keeps its SDK meaning and `tool_connector` names the calls that go
 through `CONNECTOR_TOOL_NAMES`, supplied by `isConnectorTool` on `PostHogTelemetryOptions`.
+
+`redactedError.ts`, exported from `@reintersect/effect/services`, is the error text the worker logs
+and captures. None of it carries an unredacted message:
+
+| Export | Behavior |
+| --- | --- |
+| `redactErrorText(text)` | `redactSecrets`, then a cut at `REDACTED_ERROR_TEXT_CHARS` (300) with `…` appended. |
+| `providerErrorText(text)` | Whitespace collapsed to single spaces and trimmed, then `redactSecrets` and a cut that ends in `…` within 300 characters; `None` when nothing is left. It fills `providerMessage` on `AIProviderRequestRejectedCause`. |
+| `redactedCaptureError(error)` | `captureErrorFromUnknown` with its message passed through `redactErrorText`: the error a harness tool span captures. |
+| `originalErrorLines(cause)` | For a value whose `originalError` is an `Option` (the `AIProviderCause` leaves), the last `ERROR_DETAIL_LINES` (20) non-empty lines of that error's message, each through `redactErrorText`; empty otherwise. |
+| `failureLogFields(cause)` | `{ errorTag, errorMessage, errorDetail }` from the two above, which the worker spreads into its failure logs (`runAgentStream`, `endFailedHarnessTurn`). |
 
 Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. Custom emoji events are `custom_emoji_added` (with
 `has_meaning`), `custom_emoji_renamed`, `custom_emoji_removed`, and `custom_emoji_meaning_set`
@@ -2006,6 +2047,13 @@ account runs out.
   of the two windows, where a window whose reset has passed counts as 0, plus 1000 when the account
   is using extra usage, so a paid-overage account ranks behind every account with plan headroom.
   `pickByHeadroom` takes the lowest score; ties go to the oldest `createdAt`, then `id`.
+  `blockedUntil(account, family)`, exported from `@reintersect/effect/services`, is the one answer
+  to when a limited account is free again: the latest of the account's `limitedUntil`, its model
+  family's `limitedUntil`, the family's `resetsAt` when that family's `usedPercent` is at 100, and
+  the reset of every session or weekly window at 100 percent (unless the account is using extra
+  usage). `earliestLimited` sorts by it, and the worker's harness turn uses the same function for
+  the reset its usage-limit card and scheduled resume name, so the card, the resume, and the
+  selector cannot disagree.
 - `binding.ts` stores the chosen account id at
   `reintersect::{model-account}::${userId}::${provider}::${affinityKey}` for one hour, refreshed on
   every read that hits, so the binding slides with activity and outlives every prompt cache in use.
@@ -2015,7 +2063,7 @@ account runs out.
 - `selectAccount({ userId, provider, modelId, affinityKey, exclude })` lists the accounts and reuses
   the bound one while it is usable, except that it rebinds when the bound account is using extra
   usage while another usable account is not. Otherwise it picks by headroom. When nothing is usable
-  because of limits, it returns the account with the earliest `limitedUntil` and lets the provider
+  because of limits, it returns the account with the earliest `blockedUntil` and lets the provider
   have the final say. A choice that differs from the binding is written back. The span carries the
   provider, the account and usable counts, and the reason (`bound`, `headroom`,
   `earliest-limited`, or `none`).
@@ -2068,7 +2116,10 @@ on a usage or rate limit, it carries `x-reintersect-exhausted-accounts: <count>`
 read that header into `accountsExhausted` on `AIProviderUsageLimitReachedCause`, and the worker's
 error card names the account count and the soonest reset. A user with no account at all fails with
 `ModelCredentialsMissingError`, and an aborted request stops at once with the failure in hand.
-Failover is invisible to the member, so it is recorded on the span (`model_accounts.attempts`,
+`AIProviderRequestRejectedCause` also carries `providerMessage`, the provider's own error text
+from both classifiers and `classifyHarnessFailure`, passed through `providerErrorText`
+(`services/aiObservability/redactedError.ts`): whitespace collapsed, secrets redacted, and capped at
+300 characters, so the worker's card can show what the provider said. Failover is invisible to the member, so it is recorded on the span (`model_accounts.attempts`,
 `model_accounts.failover_causes`) and in one log line per move, not in product analytics.
 
 **Pinned sends.** `createClaudeCode` and `createCodex` take an optional `accountId`, which reaches
@@ -2430,9 +2481,24 @@ library computes. `harness:image` runs on its own too, with no network.
 | Plans | A `turn/plan/updated` notification for the active turn becomes a provider-executed `update_plan` call with input `{ explanation?, plan: [{ step, status }] }` (`inProgress` becomes `in_progress`, unknown statuses are dropped) and the result `Plan updated`. `update_plan` joins `CODEX_BUILTIN_TOOLS` as a read-only tool. |
 | Command actions | Each shell call's `bash` input carries Codex's `commandActions` when there are any: `read`, `listFiles`, `search`, or `unknown`, each with its `command` and the optional `name`, `path`, and `query`. The `bash` input schema accepts them. |
 | Reasoning separators | A reasoning summary delta whose `summaryIndex` differs from the previous one starts with a blank line, so the streamed text matches the completed summary instead of running the parts together and repeating the tail. |
+| Subagent tools | `CODEX_BUILTIN_TOOLS` gains `Agent` (Codex's `spawn_agent`), `send_input`, `wait_agent`, `close_agent`, and `resume_agent`, so a collab call persists as a provider-executed part with a readable input and output instead of an invalid dynamic tool. |
+| Child threads | Child thread notifications become `raw` parts: `reintersect_codex_child`, `reintersect_codex_child_status`, and a capped `reintersect_codex_child_snapshot` of the thread's turns after each child run. A spawn and its end are also reported as `task_started` and `task_notification`. |
+| Background wait | A completed turn with subagents still running stays open until they finish, then starts a follow-up turn naming them when Codex does not, up to `HARNESS_BACKGROUND_WAIT_CEILING_MS` (one hour by default). |
+| Limits | `account/rateLimits/updated` becomes a `reintersect_codex_rate_limits` raw part whenever the snapshot changes (`limitId`, `planType`, `rateLimitReachedType`, `hasCredits`, the `primary` and `secondary` windows, and the five-hour `session` and weekly `weekly` windows). A usage or rate limit error, or a 429 status, becomes one `reintersect_codex_limit` raw part per kind and retry flag (`kind` `usage_limit` or `rate_limit`, `willRetry`, the plan and limit ids, and the reset, length, and usage of the exhausted window that resets last). |
 
 The worker side of each change is under
-[AI: Inline media, Codex plans, and command actions](/architecture/ai#inline-media-codex-plans-and-command-actions).
+[AI: Inline media, Codex plans, and command actions](/architecture/ai#inline-media-codex-plans-and-command-actions),
+[AI: Background work and subagents](/architecture/ai#background-work-and-subagents), and
+[AI: Credentials stay outside the sandbox](/architecture/ai#credentials-stay-outside-the-sandbox).
+
+`patches/@ai-sdk__harness-claude-code@1.0.138.patch` changes the Claude Code adapter's bridge. It
+holds a turn open while a monitor, a background agent, or a workflow runs and reports the hold as
+`reintersect_harness_wait` raw parts, forwards `rate_limit_event` raw, passes the SDK an
+`abortController` so Stop kills the CLI, and treats a `401` API retry as recoverable. A failed
+background task becomes a warning. A failed result after the turn's first result fails the turn
+when it is about the account (a rejected `rate_limit_event`, HTTP 401 or 403, or login or
+usage-limit text) and is a warning otherwise
+([AI: Background work and subagents](/architecture/ai#background-work-and-subagents)).
 
 After any adapter patch or adapter version change, run
 `pnpm --filter @reintersect/effect harness:bootstrap` again. The sandbox never runs the installed
@@ -2763,7 +2829,7 @@ These services back [Web and Reintersect references](/architecture/references).
 | `services/linkFetch` | `LinkFetcher`: `fetchPage(url)` answers `{ finalUrl, contentType, kind: "html" \| "pdf" \| "other", html?, bytes?, truncated }` with `ReintersectBot/1.0`, an 8 second timeout, 3 manual redirects with the SSRF guard (`ssrfGuard.ts`, resolving through `LinkDnsResolver`) on every hop, HTML truncated at 1 MiB, and a PDF over 10 MiB refused; `fetchImage(url, { maxBytes })`. `htmlMeta.ts` reads the title, description, site name, Open Graph type, canonical url, dates, author, language, image, and icon candidates, plus `video` (the first https `og:video:secure_url`, `og:video`, or `og:video:url`, else `null`), and `charset.ts` sniffs `<meta charset>`. Failures are the tagged `Link*Error` leaves in `errors/linkFetch.ts`. |
 | `services/webContent` | `Firecrawl`, configured by `Config.option(Config.redacted("FIRECRAWL_API_KEY"))` and answering a not-configured cause when the key is unset; `extractMainText({ html, url })` over `@mozilla/readability` and `linkedom`; `capWebText` at `WEB_PAGE_BODY_MAX_CHARS` (20,000); `markdownToText`. |
 | `services/webPages` | `WebPages` over Prisma: `read(normalizedUrl)`, `seed({ normalizedUrl, url, title?, publishedAt? })` which never overwrites an existing row, `recordCrawl`, `recordFailure`, `readContent(webPageId)` (the body with its `summaryShort` and `summaryText`), and `fanOut(webPageId)`, which rewrites every workspace record of the page in one `updateMany` and returns `{ organizationId, externalRef }` for each. `webReferenceDetailsOfPage` and `webPageContentHash` are the pure halves. |
-| `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. The worker provides the scheduler and exports it for the backend. |
+| `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. A seed that loses a concurrent unique-constraint race re-reads the row the other view saved. `webReferenceStartsCrawl(normalizedUrl)` answers whether a resolve would start a crawl (a missing row, or a stale or retryable row that is not already `Pending`), so the backend charges its lookup budget only then. The worker provides the scheduler and exports it for the backend. |
 | `services/reintersectReferences` | `ReintersectReferences.resolve({ orgId, target, session? })` reads a conversation, decision, agent chat, or call (`call.ts`: the call's title, else the conversation's title, else "Call", with `postId` and `circleId`; a call whose circle the session cannot open answers the restricted shape; a call gone from the organization, or whose link names another conversation than the call's own, is `ExternalReferenceNotFound`) under `teamAccessibleBy` and `agentConversationAccessibleBy`, answering `access: "full"` details or `access: "restricted"` with ids and the neutral label. A conversation's title text comes from the `ReferenceDocumentText` tag, which the backend and the worker provide with the tiptap projection. |
 
 `utils/linkThumbnailToken.ts` signs the `/link/thumb/:webPageId/:token` url with
@@ -3068,6 +3134,30 @@ JSON documents that `JSON.parse` rejects, so a resume fails for any stream past 
 `frameNdjson` on the encode side and `ndjsonLines` on the decode side keep the concatenated backlog
 parseable, and make the empty backlog a fresh listener receives decode to zero chunks rather than
 throwing. Do not write to the transport from a typed layer without framing.
+
+**A failed source still closes the transport, then fails the reader.** The library hangs (with an
+unhandled rejection) if its input stream errors, and treats a normal end as done. `forType.create`
+and `getOrCreate` therefore end the transport input normally when the source fails, so Redis marks
+the stream done and every listener gets its end, and record the cause. The stream they return fails
+with that same cause once the transport has drained: a typed source error such as
+`AiGenerationError` stays typed, and a defect stays a defect. The worker uses that failure to stop
+the turn instead of reading a silent, finished stream. A chunk that `JSON.stringify` cannot encode
+is dropped on its own with a logged error, and the stream continues.
+
+The transport input runs on the caller's runtime (`Stream.toReadableStreamEffect`), not the default
+one, so its logs reach the worker's tracer. They run in short spans of their own
+(`resumableStreams.sourceFailed`, `resumableStreams.dropChunk`) because the `create` span has ended
+by then, and the source failure log carries `Cause.pretty`.
+
+`createUIMessageStream` (`src/ai/vercelSdk/createUIMessageStream.ts`) is the usual source. It
+requires a `Scope` and forks `execute` into it (`Effect.forkScoped`), because the AI SDK calls
+`execute` as soon as the stream is built: the producer dies with the caller's scope even when the
+stream is never run, for example when creating the resumable stream fails. It also interrupts the
+producer, waiting for its finalizers, whenever its output stream ends. A normal end finds the
+producer already finished. A consumer failure (for example
+`processUIMessageStream` throwing on a chunk for a part it no longer has) stops the agent instead
+of letting it run on with nowhere to write. The failure's `AiMessageStreamOpaqueCause` message
+carries the `UIMessageStreamError` text.
 
 The library is pub/sub only: a dropped Redis subscription loses messages silently, and a worker
 restart orphans the backlog while the conversation row still carries `ongoingStreamId`. Treat a

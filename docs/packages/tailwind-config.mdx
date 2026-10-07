@@ -15,7 +15,25 @@ The package is `@reintersect/tailwind-config`. It exports the shared Tailwind co
 | Light accent | `#9068F7` |
 | Dark accent | `#C2B5FD` |
 
-The Tailwind config defines the full `brand.50` through `brand.950` scale. `styles.css` defines light/dark CSS variables and imports Instrument Serif. The shared config also includes Geist Sans usage, `tailwindcss-animate`, a custom `desktop:` variant, and `.drag` / `.no-drag` utilities for desktop shells. The dashboard's active window drag region lives in `DesktopTitlebarDragStrip.svelte`; keep `.no-drag` for future interactive elements that must sit inside a drag region.
+The Tailwind config defines the full `brand.50` through `brand.950` scale. `styles.css` defines light/dark CSS variables. The shared config also includes the font stacks below, `tailwindcss-animate`, a custom `desktop:` variant, and `.drag` / `.no-drag` utilities for desktop shells. The dashboard's active window drag region lives in `DesktopTitlebarDragStrip.svelte`; keep `.no-drag` for future interactive elements that must sit inside a drag region.
+
+## Fonts
+
+| Family | Stack |
+| --- | --- |
+| `sans` | `-apple-system`, `BlinkMacSystemFont`, `SF Pro Text`, `SF Pro Display`, `SF Pro`, `Geist Variable`, then the Tailwind defaults (`ui-sans-serif`, `system-ui`, emoji with `Apple Color Emoji` first) |
+| `mono` | `ui-monospace`, `SFMono-Regular`, `SF Mono`, `Menlo`, `Geist Mono Variable`, `Monaco`, `Consolas`, `Liberation Mono`, `Courier New`, `monospace` |
+| `serif` | `Instrument Serif`, then the Tailwind defaults |
+
+Apple devices keep SF Pro, and SF Mono where the browser reaches it or Menlo where it does not
+(Chrome on a Mac). Every other platform falls through to Geist and Geist Mono. `system-ui` and
+`ui-sans-serif` stay after Geist, because on Windows they resolve to Segoe UI and would skip it.
+The config only names the families: each app loads the faces itself.
+The dashboard and share app root layouts, and the Storybook previews of the dashboard, the share
+app, `packages/ui` and `packages/connect-svelte`, import `@fontsource-variable/geist` and
+`@fontsource-variable/geist-mono` (`wght.css` and `wght-italic.css`), with no preload. Landing
+overrides `sans` with its own `Geist Variable` stack. Code that cannot read the theme, such as the
+xterm `TERMINAL_FONT_FAMILY` in the dashboard, repeats the `mono` order.
 
 ## Shimmer utilities
 

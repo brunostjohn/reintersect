@@ -455,7 +455,7 @@ eval:
 the conversation memory context (with `emojiCircleIds` set to this circle), an asset context whose
 `inputModalities` come from the route's model, the turn scope (`CircleAgentToolTurn`) and the write
 ledger provided. It sets `toModelOutput` on `ViewAsset` (`viewAssetModelOutput`, with the circle
-audience) and `LookupEmoji` (`lookupEmojiModelOutput`), as `ai/runAgent.ts` does, so a model that
+audience) and `LookupEmoji` (`lookupEmojiModelOutput`), as `ai/agentToolsets.ts` does, so a model that
 takes images receives the pixels. It merges the connection, call and outcome tools, filters the
 result through an allow-list computed from the capabilities and mode (outcome tools must also be on
 the closed list `CIRCLE_AGENT_OUTCOME_TOOL_NAMES`), times the reads (`toolTimeout.ts`), and then

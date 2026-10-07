@@ -1,11 +1,10 @@
-import type { ReadSandboxFile } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { mainAgentMessagePart } from "@reintersect/database/agentTranscript";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Option, Ref, Schedule, Schema } from "effect";
-import { loadAssistantTranscriptRows } from "#ai/transcript/index";
+import { Effect, Option, Schedule, Schema } from "effect";
 import { loadRawValues } from "./activityTestFixtures";
-import { makeHarnessActivityRecorder } from "./harnessActivityRecorder";
+import { harnessRecorderFor, seedHarnessConversation, subagentOf } from "./subagentTestFixtures";
 
 const TEST_LAYER = createAllDbsLayer({ seed: true });
 
@@ -18,38 +17,10 @@ class TranscriptBehindError extends Schema.TaggedError<TranscriptBehindError>()(
   {},
 ) {}
 
-class SandboxFileMissingError extends Schema.TaggedError<SandboxFileMissingError>()(
-  "SandboxFileMissingError",
-  { path: Schema.String },
-) {}
-
-const NO_SANDBOX_FILES: ReadSandboxFile<SandboxFileMissingError> = (path) =>
-  Effect.fail(new SandboxFileMissingError({ path }));
-
-const seedConversation = Effect.gen(function* () {
-  const db = yield* PrismaService;
-
-  return yield* db.memberAgentConversation.create({
-    data: {
-      memberId: BRUNO_MEMBER_ID,
-      organizationId: REINTERSECT_ORG_ID,
-      conversationType: "claudeCode",
-      modelProvider: "AnthropicClaudeCode",
-      modelId: "claude-opus-5-5",
-    },
-    select: { id: true },
-  });
-});
+const seedConversation = seedHarnessConversation("claudeCode");
 
 const recorderFor = (conversationId: string) =>
-  Effect.gen(function* () {
-    return yield* makeHarnessActivityRecorder({
-      conversationId,
-      assistantMessageId: yield* Ref.make("assistant-1"),
-      readSandboxFile: NO_SANDBOX_FILES,
-      secrets: [],
-    });
-  });
+  harnessRecorderFor({ conversationId, agentKind: "claudeCode" });
 
 const started = (toolUseId: string, taskId: string) => ({
   type: "system",
@@ -80,49 +51,17 @@ const said = (toolUseId: string, id: string, text: string) => ({
   message: { id, role: "assistant", content: [{ type: "text", text }] },
 });
 
-const subagentOf = (conversationId: string, toolCallId: string) =>
-  Effect.gen(function* () {
-    const db = yield* PrismaService;
+const sendMessage = (toolCallId: string, to: string, message: string) => ({
+  toolCallId,
+  toolName: "SendMessage",
+  input: { to, summary: "Follow up", message },
+});
 
-    const task = yield* db.memberAgentConversationTask.findUniqueOrThrow({
-      where: { conversationId_toolCallId: { conversationId, toolCallId } },
-      select: {
-        state: true,
-        subagentConversation: {
-          select: {
-            id: true,
-            parentId: true,
-            memberId: true,
-            organizationId: true,
-            conversationType: true,
-            title: true,
-            modelId: true,
-            assistantMessages: { select: { id: true, completedAt: true } },
-          },
-        },
-      },
-    });
-    const child = Option.fromNullable(task.subagentConversation);
+const BRIEF = "Check the docs too.";
 
-    if (Option.isNone(child)) return { state: task.state, child, texts: [], completed: false };
+const BRIEF_CALL = sendMessage("toolu_send", "task-a", BRIEF);
 
-    const [message] = child.value.assistantMessages;
-
-    if (message === undefined) throw new Error("The subagent conversation has no reply");
-
-    const stored = yield* loadAssistantTranscriptRows({
-      conversationId: child.value.id,
-      messageId: message.id,
-    });
-
-    return {
-      state: task.state,
-      child,
-      parts: stored.message.parts.map(({ type }) => type),
-      texts: stored.message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])),
-      completed: message.completedAt !== null,
-    };
-  });
+const STOPPED = { success: false, message: "Agent was stopped by the user." };
 
 describe("subagent transcripts", () => {
   it.scoped("writes a subagent into a child conversation of its chat and seals it at the end", () =>
@@ -148,7 +87,19 @@ describe("subagent transcripts", () => {
           assistantMessages: [{ id: expect.any(String), completedAt: expect.any(Date) }],
         }),
       );
-      expect(subagent.parts).toStrictEqual(["step-start", "tool-bash", "step-start", "text"]);
+      expect(subagent.parts).toStrictEqual([
+        "text",
+        "step-start",
+        "tool-bash",
+        "step-start",
+        "text",
+      ]);
+      expect(subagent.harnessAgentId).toBe("a621105fc80f33c9a");
+      expect(subagent.first).toStrictEqual(
+        mainAgentMessagePart(
+          "List the files in the current directory (/reintersect/sandbox) and report how many there are.",
+        ),
+      );
       expect(subagent.completed).toBe(true);
 
       yield* recorder.reconcile({ sandboxAlive: true });
@@ -287,6 +238,166 @@ describe("subagent transcripts", () => {
         state: "Completed",
         child: Option.none(),
       });
+    }).pipe(Effect.provide(TEST_LAYER)),
+  );
+
+  it.scoped("writes the main agent's message to a running subagent where it lands", () =>
+    Effect.gen(function* () {
+      const { id: conversationId } = yield* seedConversation;
+      const recorder = yield* harnessRecorderFor({
+        conversationId,
+        agentKind: "claudeCode",
+        secrets: ["sk-secret"],
+      });
+
+      yield* recorder.onRaw(started("toolu_a", "task-a"));
+      yield* recorder.onRaw(said("toolu_a", "msg_1", "Reading the code."));
+      yield* recorder.onToolCall(
+        sendMessage("toolu_send", "task-a", "Use sk-secret for the tests."),
+      );
+      yield* recorder.onRaw(said("toolu_a", "msg_1", "Still reading."));
+      yield* recorder.onRaw(said("toolu_a", "msg_2", "Tests pass."));
+      yield* recorder.onRaw(completed("task-a"));
+
+      expect(yield* subagentOf(conversationId, "toolu_a")).toMatchObject({
+        parts: ["step-start", "text", "text", "step-start", "text", "step-start", "text"],
+        texts: [
+          "Reading the code.",
+          "Use [Redacted] for the tests.",
+          "Still reading.",
+          "Tests pass.",
+        ],
+        fromMainAgent: ["Use [Redacted] for the tests."],
+      });
+    }).pipe(Effect.provide(TEST_LAYER)),
+  );
+
+  it.scoped.each([
+    {
+      outcome: "delivered",
+      result: { ...BRIEF_CALL, type: "tool-result" as const, output: { success: true } },
+      fromMainAgent: [BRIEF],
+    },
+    {
+      outcome: "refused",
+      result: { ...BRIEF_CALL, type: "tool-result" as const, output: STOPPED },
+      fromMainAgent: [],
+    },
+    {
+      outcome: "failed",
+      result: { ...BRIEF_CALL, type: "tool-error" as const },
+      fromMainAgent: [],
+    },
+  ])(
+    "keeps the main agent's message only when the send was $outcome",
+    ({ result, fromMainAgent }) =>
+      Effect.gen(function* () {
+        const { id: conversationId } = yield* seedConversation;
+        const recorder = yield* recorderFor(conversationId);
+
+        yield* recorder.onRaw(started("toolu_a", "task-a"));
+        yield* recorder.onRaw(said("toolu_a", "msg_1", "Reading the code."));
+        yield* recorder.onToolCall(BRIEF_CALL);
+        yield* recorder.onToolResult(result);
+        yield* recorder.onRaw(said("toolu_a", "msg_2", "Tests pass."));
+        yield* recorder.onRaw(completed("task-a"));
+
+        expect(yield* subagentOf(conversationId, "toolu_a")).toMatchObject({
+          texts: ["Reading the code.", ...fromMainAgent, "Tests pass."],
+          fromMainAgent,
+        });
+      }).pipe(Effect.provide(TEST_LAYER)),
+  );
+
+  it.scoped(
+    "leaves a finished subagent's conversation sealed when a later message is refused",
+    () =>
+      Effect.gen(function* () {
+        const { id: conversationId } = yield* seedConversation;
+        const firstTurn = yield* recorderFor(conversationId);
+
+        yield* firstTurn.onRaw(started("toolu_a", "task-a"));
+        yield* firstTurn.onRaw(said("toolu_a", "msg_1", "Before."));
+        yield* firstTurn.onRaw(completed("task-a"));
+        yield* firstTurn.reconcile({ sandboxAlive: true });
+
+        const laterTurn = yield* recorderFor(conversationId);
+
+        yield* laterTurn.onToolCall(BRIEF_CALL);
+        yield* laterTurn.onToolResult({ ...BRIEF_CALL, type: "tool-result", output: STOPPED });
+
+        const refused = yield* subagentOf(conversationId, "toolu_a");
+
+        yield* laterTurn.reconcile({ sandboxAlive: true });
+
+        const untouched = {
+          state: "Completed",
+          texts: ["Before."],
+          fromMainAgent: [],
+          completed: true,
+        };
+
+        expect(refused).toMatchObject(untouched);
+        expect(yield* subagentOf(conversationId, "toolu_a")).toMatchObject(untouched);
+      }).pipe(Effect.provide(TEST_LAYER)),
+  );
+
+  it.scoped.each(["toolu_send", "toolu_a"])(
+    "reopens a finished subagent's conversation when a later turn messages it (run tagged %s)",
+    (resumedToolUseId) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { id: conversationId } = yield* seedConversation;
+        const firstTurn = yield* recorderFor(conversationId);
+
+        yield* firstTurn.onRaw(started("toolu_a", "task-a"));
+        yield* firstTurn.onRaw(said("toolu_a", "msg_1", "Before."));
+        yield* firstTurn.onRaw(completed("task-a"));
+        yield* firstTurn.reconcile({ sandboxAlive: true });
+
+        const laterTurn = yield* recorderFor(conversationId);
+
+        yield* laterTurn.onToolCall(sendMessage("toolu_send", "task-a", "Now check the docs."));
+        yield* laterTurn.onRaw(started(resumedToolUseId, "task-a"));
+
+        const resumed = yield* subagentOf(conversationId, "toolu_a");
+
+        yield* laterTurn.onRaw(said(resumedToolUseId, "msg_2", "The docs are fine."));
+        yield* laterTurn.onRaw(completed("task-a"));
+        yield* laterTurn.reconcile({ sandboxAlive: true });
+
+        const tasks = yield* db.memberAgentConversationTask.count({ where: { conversationId } });
+        const children = yield* db.memberAgentConversation.count({
+          where: { parentId: conversationId },
+        });
+
+        expect(resumed.state).toBe("Running");
+        expect(tasks).toBe(1);
+        expect(children).toBe(1);
+        expect(yield* subagentOf(conversationId, "toolu_a")).toMatchObject({
+          state: "Completed",
+          harnessAgentId: "task-a",
+          texts: ["Before.", "Now check the docs.", "The docs are fine."],
+          fromMainAgent: ["Now check the docs."],
+          completed: true,
+        });
+      }).pipe(Effect.provide(TEST_LAYER)),
+  );
+
+  it.scoped("leaves messages to an agent it never recorded out of every transcript", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { id: conversationId } = yield* seedConversation;
+      const recorder = yield* recorderFor(conversationId);
+
+      yield* recorder.onToolCall(sendMessage("toolu_send", "researcher", "Hello?"));
+      yield* recorder.reconcile({ sandboxAlive: true });
+
+      const tasks = yield* db.memberAgentConversationTask.count({ where: { conversationId } });
+
+      expect(tasks).toBe(0);
     }).pipe(Effect.provide(TEST_LAYER)),
   );
 });

@@ -19,6 +19,7 @@ const INSTALLATION_TOKEN = "ghs_installation_token";
 const REPOSITORY_ID = "123456789";
 const LINEAR_TEAM_ID = "9b6449c5-9323-4a80-a850-28c7e00c2f6d";
 const LINEAR_ACCESS_TOKEN = "lin_workspace_token";
+const LINEAR_LOST_ACCESS_AT = new Date("2026-09-21T10:00:00.000Z");
 const SINCE = new Date("2026-08-01T00:00:00.000Z");
 
 const PULL_REQUEST = {
@@ -189,7 +190,7 @@ const seedLinearIntegration = Effect.fn("test.seedLinearIntegration")(function* 
       provider: "Linear",
       installedByMemberId: BRUNO_MEMBER_ID,
       status: "Active",
-      refreshFailedAt: lostAccess ? new Date("2026-09-21T10:00:00.000Z") : null,
+      refreshFailedAt: lostAccess ? LINEAR_LOST_ACCESS_AT : null,
       linearProviderSpecifics: {
         create: { accessToken: LINEAR_ACCESS_TOKEN, refreshToken: "lin_refresh", scope: "read" },
       },
@@ -353,19 +354,26 @@ describe("readProviderPage", () => {
   );
 
   it.effect(
-    "lifts lost access from Linear once a page comes back",
+    "skips a Linear connection that needs a reconnect and keeps its mark",
     () =>
       Effect.gen(function* () {
         const sent: Array<SentRequest> = [];
 
         yield* seedLinearIntegration(true);
 
-        const page = yield* readProviderPage(linearOptions).pipe(
-          Effect.provide(providerLayer({ reply: () => jsonResponse(LINEAR_PAGE), sent })),
+        const exit = yield* Effect.exit(
+          readProviderPage(linearOptions).pipe(
+            Effect.provide(providerLayer({ reply: () => jsonResponse(LINEAR_PAGE), sent })),
+          ),
         );
 
-        expect(page.events).toStrictEqual([]);
-        expect(yield* linearRefreshFailedAt()).toBeNull();
+        expect(sent).toHaveLength(0);
+        expect(
+          Exit.isFailure(exit) ? Cause.failureOption(exit.cause) : Option.none(),
+        ).toMatchObject({
+          value: { _tag: "ConnectorNotConnectedError", provider: "Linear" },
+        });
+        expect(yield* linearRefreshFailedAt()).toStrictEqual(LINEAR_LOST_ACCESS_AT);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

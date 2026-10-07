@@ -1,3 +1,4 @@
+import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import type { UIMessageChunk, UIMessageStreamWriter } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { OpenHarnessTurnError } from "./types";
@@ -17,8 +18,8 @@ import {
   HarnessCredentialBrokerError,
   VercelSandboxNotFoundError,
 } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
-import { CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
+import { Effect, Logger, Option } from "effect";
+import { CodingPublishFailedError, CodingRepositoryNotFoundError } from "#ai/tools/coding/errors";
 import {
   endFailedHarnessTurn,
   HarnessNothingToSendError,
@@ -35,7 +36,10 @@ const createSessionFailure = (message: string) =>
     }),
   });
 
-const endWith = (error: OpenHarnessTurnError | HarnessNothingToSendError) =>
+const endWith = (
+  error: OpenHarnessTurnError | HarnessNothingToSendError,
+  agent: HarnessKind = "claudeCode",
+) =>
   Effect.gen(function* () {
     const chunks: Array<UIMessageChunk> = [];
     const writer = {
@@ -43,7 +47,13 @@ const endWith = (error: OpenHarnessTurnError | HarnessNothingToSendError) =>
     } as unknown as UIMessageStreamWriter<AgentUIMessage>;
 
     const end = yield* Effect.fail(error).pipe(
-      endFailedHarnessTurn({ writer, provider: PROVIDER, conversationId: "conversation-1" }),
+      endFailedHarnessTurn({
+        writer,
+        agent,
+        provider: PROVIDER,
+        conversationId: "conversation-1",
+        streamId: "stream-1",
+      }),
     );
 
     return { end, chunks };
@@ -82,31 +92,127 @@ describe("endFailedHarnessTurn", () => {
     }),
   );
 
-  it.effect("shows the internal card with the reason for sandbox and rollout failures", () =>
+  it.effect("names the agent and why its session couldn't start", () =>
     Effect.gen(function* () {
-      const failures = [
+      const sandbox = yield* endWith(
         new HarnessSandboxUnavailableError({
           message: "The agent's sandbox could not be started.",
         }),
+      );
+      const disabled = yield* endWith(
         new HarnessDisabledError({ message: "This agent is not available for this member yet." }),
-        new HarnessNothingToSendError({ message: "Nothing new." }),
-      ];
-
-      const cards = yield* Effect.forEach(failures, (failure) =>
-        endWith(failure).pipe(Effect.map(({ chunks }) => chunks[0])),
+        "codex",
+      );
+      const broker = yield* endWith(new HarnessCredentialBrokerError({ message: "token leak" }));
+      const gone = yield* endWith(
+        new VercelSandboxNotFoundError({ message: "Missing.", operation: "command.run" }),
       );
 
-      expect(cards).toStrictEqual(
-        failures.map((failure) => ({
+      expect(sandbox.chunks).toStrictEqual([
+        {
           type: "data-agentError",
           id: "agent-error",
-          data: expect.objectContaining({
-            kind: "internal",
-            provider: null,
-            detail: failure.message,
-          }),
-        })),
+          data: {
+            kind: "session-start",
+            phase: "failed",
+            provider: PROVIDER,
+            title: "Claude Code couldn't start its session",
+            detail: "Its workspace didn't come up. Try again in a moment.",
+            retryable: true,
+          },
+        },
+      ]);
+      expect(disabled.chunks[0]).toMatchObject({
+        data: {
+          kind: "session-start",
+          title: "Codex couldn't start its session",
+          detail: "Codex isn't turned on for you yet.",
+          retryable: false,
+        },
+      });
+      expect(broker.chunks[0]).toMatchObject({
+        data: {
+          kind: "session-start",
+          detail: "Reintersect couldn't hand it your Anthropic sign-in. Try again in a moment.",
+        },
+      });
+      expect(gone.chunks[0]).toMatchObject({
+        data: { kind: "session-start", detail: expect.stringContaining("workspace") },
+      });
+      expect(broker.chunks[0]).not.toMatchObject({
+        data: { detail: expect.stringContaining("token leak") },
+      });
+    }),
+  );
+
+  it.effect("says there was nothing to send without the internal message", () =>
+    Effect.gen(function* () {
+      const { chunks } = yield* endWith(new HarnessNothingToSendError({ message: "Nothing new." }));
+
+      expect(chunks[0]).toMatchObject({
+        data: {
+          kind: "internal",
+          provider: null,
+          title: "Claude Code couldn't finish this reply",
+          detail: "There was no new message to send to Claude Code.",
+        },
+      });
+    }),
+  );
+
+  it.effect("ends a failed publish with its own card naming the file or the reason", () =>
+    Effect.gen(function* () {
+      const secret = yield* endWith(
+        new CodingPublishFailedError({
+          reason: "commit_failed",
+          repository: "acme/widget",
+          file: ".env.local",
+          message: "Nothing was committed.",
+        }),
       );
+      const moved = yield* endWith(
+        new CodingPublishFailedError({
+          reason: "moved",
+          repository: "acme/widget",
+          message: "The branch moved.",
+        }),
+        "codex",
+      );
+      const running = yield* endWith(
+        new CodingPublishFailedError({ reason: "commands_running", message: "Still running." }),
+      );
+
+      expect(secret.chunks).toStrictEqual([
+        {
+          type: "data-agentError",
+          id: "agent-error",
+          data: {
+            kind: "publish-failed",
+            phase: "failed",
+            provider: PROVIDER,
+            title: "Claude Code couldn't publish its work",
+            detail:
+              ".env.local looks like it holds a secret, so nothing in acme/widget was published. Remove it or add it to .gitignore, then try again.",
+            retryable: false,
+          },
+        },
+      ]);
+      expect(secret.end).toStrictEqual({
+        _tag: "failed",
+        attempt: 1,
+        providerCause: Option.none(),
+      });
+      expect(moved.chunks[0]).toMatchObject({
+        data: {
+          title: "Codex couldn't publish its work",
+          detail: "The branch in acme/widget moved on GitHub, so the push was refused.",
+        },
+      });
+      expect(running.chunks[0]).toMatchObject({
+        data: {
+          detail: "Commands were still running when the reply ended, so nothing was published.",
+        },
+      });
     }),
   );
 
@@ -120,6 +226,7 @@ describe("endFailedHarnessTurn", () => {
           provider: ModelProvider.OpenAICodex,
           message: "The backup could not be downloaded.",
         }),
+        "codex",
       );
 
       expect(claude.chunks).toStrictEqual([
@@ -130,7 +237,7 @@ describe("endFailedHarnessTurn", () => {
             kind: "session-unrecoverable",
             phase: "failed",
             provider: PROVIDER,
-            title: "Couldn't restore Claude Code's session",
+            title: "Claude Code couldn't restore its session",
             detail:
               "Claude Code's workspace was replaced and its earlier session couldn't be restored. A fresh session keeps this conversation, but Claude Code starts without its earlier working memory.",
             retryable: false,
@@ -146,7 +253,7 @@ describe("endFailedHarnessTurn", () => {
         data: {
           kind: "session-unrecoverable",
           provider: ModelProvider.OpenAICodex,
-          title: "Couldn't restore Codex's session",
+          title: "Codex couldn't restore its session",
         },
       });
       expect(codex.chunks[0]).not.toMatchObject({
@@ -155,18 +262,21 @@ describe("endFailedHarnessTurn", () => {
     }),
   );
 
-  it.effect("keeps broker and infrastructure failures generic", () =>
+  it.effect("keeps infrastructure failures generic but names the agent", () =>
     Effect.gen(function* () {
-      const broker = yield* endWith(new HarnessCredentialBrokerError({ message: "token leak" }));
-      const infrastructure = yield* endWith(
+      const { chunks, end } = yield* endWith(
         new CodingRepositoryNotFoundError({ repositoryId: "repo-1", message: "Gone." }),
       );
 
-      for (const { chunks, end } of [broker, infrastructure]) {
-        expect(chunks[0]).toMatchObject({ data: { kind: "internal", provider: null } });
-        expect(chunks[0]).not.toMatchObject({ data: { detail: expect.anything() } });
-        expect(end).toStrictEqual({ _tag: "failed", attempt: 1, providerCause: Option.none() });
-      }
+      expect(chunks[0]).toMatchObject({
+        data: {
+          kind: "internal",
+          provider: null,
+          title: "Claude Code couldn't finish this reply",
+        },
+      });
+      expect(chunks[0]).not.toMatchObject({ data: { detail: expect.anything() } });
+      expect(end).toStrictEqual({ _tag: "failed", attempt: 1, providerCause: Option.none() });
     }),
   );
 
@@ -187,10 +297,48 @@ describe("endFailedHarnessTurn", () => {
       );
 
       expect(limited.chunks[0]).toMatchObject({ data: { kind: "provider-rate-limit" } });
-      expect(opaque.chunks[0]).toMatchObject({ data: { kind: "internal" } });
+      expect(opaque.chunks[0]).toMatchObject({
+        data: {
+          kind: "session-start",
+          detail: "Its session closed before it could reply. Try again.",
+        },
+      });
       expect(overloaded.chunks[0]).toMatchObject({ data: { kind: "provider-overloaded" } });
     }),
   );
+});
+
+describe("endFailedHarnessTurn logging", () => {
+  it.effect("logs the turn ids and the redacted startup failure", () => {
+    const logged: Array<unknown> = [];
+    const collect = Logger.make(({ message }) => {
+      logged.push(message);
+    });
+
+    return Effect.gen(function* () {
+      yield* endWith(
+        createSessionFailure(
+          "claude-code bridge exited before becoming ready.\n\nstderr:\n[harness:claude-code:error] listen EADDRINUSE: address already in use 0.0.0.0:3198 token=ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        ),
+      );
+
+      expect(logged).toContainEqual([
+        "The agent turn ended before it streamed",
+        {
+          conversationId: "conversation-1",
+          streamId: "stream-1",
+          failure: "AiGenerationError:AIHarnessAgentCreateSessionErrorCause",
+          errorTag: "AIHarnessAgentCreateSessionErrorCause",
+          errorMessage: "Failed to create session",
+          errorDetail: [
+            "claude-code bridge exited before becoming ready.",
+            "stderr:",
+            "[harness:claude-code:error] listen EADDRINUSE: address already in use 0.0.0.0:3198 token=[Redacted]",
+          ],
+        },
+      ]);
+    }).pipe(Effect.provide(Logger.replace(Logger.defaultLogger, collect)));
+  });
 });
 
 describe("sandboxWentAway", () => {

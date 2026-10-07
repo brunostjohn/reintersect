@@ -101,7 +101,7 @@
   {:else if part.type === "tool-multiChoice"}
     <MultiChoicePart {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
   {:else if part.type === "tool-ExecuteConnectorTools"}
-    <MultiExecutePart {part} {isLast} {shimmer} />
+    <MultiExecutePart {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
   {:else if codingPart}
     <CodingToolActivity
       part={codingPart}

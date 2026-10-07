@@ -22,6 +22,7 @@
 
 <Story name="Running and streaming" args={{ scenario: "running" }} />
 <Story name="Completed" args={{ scenario: "completed" }} />
+<Story name="With messages from the main agent" args={{ scenario: "messaged" }} />
 <Story name="Failed" args={{ scenario: "failed" }} />
 <Story name="Failed with a long error" args={{ scenario: "failedLong" }} />
 <Story name="Stopped mid-step" args={{ scenario: "frozen" }} />

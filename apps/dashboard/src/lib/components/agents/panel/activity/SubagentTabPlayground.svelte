@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConversationTask } from "$lib/components/agents/activity/types";
   import type { AllParts } from "$lib/components/agents/parts/types";
+  import { mainAgentMessagePart } from "@reintersect/database/agentTranscript";
   import { cn, setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext, untrack } from "svelte";
@@ -27,6 +28,7 @@
   type Scenario =
     | "running"
     | "completed"
+    | "messaged"
     | "failed"
     | "failedLong"
     | "frozen"
@@ -60,6 +62,20 @@
     userId: "user-story",
   };
 
+  const MESSAGED_PARTS: ReadonlyArray<AllParts> = [
+    mainAgentMessagePart(
+      "Audit the billing webhook retries. List every place a delivery is retried.",
+    ),
+    ...SUBAGENT_PARTS,
+    mainAgentMessagePart("Also check what happens when the retry cap is hit. Does it dead-letter?"),
+    { type: "step-start" },
+    {
+      type: "text",
+      text: "When the cap is hit the job moves the delivery to the dead-letter queue and logs it.",
+      state: "done",
+    },
+  ];
+
   const LONG_FAILURE = Array.from(
     { length: 24 },
     (_, index) =>
@@ -70,6 +86,7 @@
     running: { state: "Running", activity: "Reading src/billing/webhooks.ts" },
     long: { state: "Completed", finishedAt: NOW - 2 * MINUTE_MS },
     completed: { state: "Completed", finishedAt: NOW - 2 * MINUTE_MS },
+    messaged: { state: "Completed", finishedAt: NOW - 2 * MINUTE_MS },
     failed: {
       state: "Failed",
       finishedAt: NOW - 3 * MINUTE_MS,
@@ -91,6 +108,7 @@
     running: { parts: UNFINISHED_SUBAGENT_PARTS, settled: false },
     long: { parts: LONG_SUBAGENT_PARTS, settled: true },
     completed: { parts: SUBAGENT_PARTS, settled: true },
+    messaged: { parts: MESSAGED_PARTS, settled: true },
     failed: { parts: SUBAGENT_PARTS.slice(0, 6), settled: true },
     failedLong: { parts: SUBAGENT_PARTS.slice(0, 6), settled: true },
     frozen: { parts: UNFINISHED_SUBAGENT_PARTS, settled: true },

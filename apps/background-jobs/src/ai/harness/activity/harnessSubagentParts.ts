@@ -1,6 +1,10 @@
 import type { SubagentMessageEvent } from "./harnessTaskEvents";
 import type { HarnessSubagentTranscript, SubagentPart, SubagentToolCall } from "./types";
-import { Array, HashMap, Match, Option, Predicate, pipe, Schema } from "effect";
+import {
+  isMainAgentMessagePart,
+  mainAgentMessagePart,
+} from "@reintersect/database/agentTranscript";
+import { Array, HashMap, Match, Option, Predicate, pipe, Schema, String } from "effect";
 import {
   INPUT_AVAILABLE,
   resultOutcome,
@@ -76,7 +80,7 @@ const contentBlocks = (content: SubagentMessageEvent["message"]["content"]) =>
 
 const ESCAPED_NUL = /(?<!\\)((?:\\\\)*)\\u0000/gu;
 
-const withoutNul = (parts: ReadonlyArray<SubagentPart>): ReadonlyArray<SubagentPart> =>
+export const withoutNul = (parts: ReadonlyArray<SubagentPart>): ReadonlyArray<SubagentPart> =>
   JSON.parse(JSON.stringify(parts).replace(ESCAPED_NUL, "$1"));
 
 const toolCallIdOf = (part: SubagentPart) =>
@@ -104,10 +108,47 @@ const startsStep = (transcript: HarnessSubagentTranscript, message: SubagentMess
 export const emptySubagentTranscript = (): HarnessSubagentTranscript => ({
   parts: [],
   revision: 0,
+  replacedRevision: 0,
   unavailable: false,
   calls: HashMap.empty(),
   lastMessageId: Option.none(),
 });
+
+const mainAgentParts = (text: string) => withoutNul([mainAgentMessagePart(text)]);
+
+export const appendMainAgentMessage = (
+  transcript: HarnessSubagentTranscript,
+  text: string,
+): HarnessSubagentTranscript =>
+  String.isEmpty(String.trim(text))
+    ? transcript
+    : {
+        ...transcript,
+        parts: [...transcript.parts, ...mainAgentParts(text)],
+        revision: transcript.revision + 1,
+        lastMessageId: Option.none(),
+      };
+
+export const dropMainAgentMessage = (transcript: HarnessSubagentTranscript, text: string) =>
+  pipe(
+    Array.findFirst(mainAgentParts(text), isMainAgentMessagePart),
+    Option.flatMap((sent) =>
+      Array.findLastIndex(
+        transcript.parts,
+        (part) => isMainAgentMessagePart(part) && part.text === sent.text,
+      ),
+    ),
+    Option.map((index): HarnessSubagentTranscript => {
+      const revision = transcript.revision + 1;
+
+      return {
+        ...transcript,
+        parts: Array.remove(transcript.parts, index),
+        revision,
+        replacedRevision: revision,
+      };
+    }),
+  );
 
 export const transcribeSubagentMessage = (
   transcript: HarnessSubagentTranscript,

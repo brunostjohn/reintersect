@@ -438,7 +438,12 @@ export type AgentErrorKind =
   | "provider-rejected"
   | "provider-declined"
   | "provider-unavailable"
+  | "session-start"
   | "session-unrecoverable"
+  | "stream-failed"
+  | "publish-failed"
+  | "account-switched"
+  | "draft-published"
   | "internal";
 
 export type AgentErrorPhase = "retrying" | "recovered" | "failed";
@@ -453,6 +458,7 @@ export interface AgentErrorData {
   attempt?: number;
   maxAttempts?: number;
   nextAttemptAt?: number;
+  failedStreamId?: string;
   retryable: boolean;
 }
 

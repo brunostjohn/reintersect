@@ -1,13 +1,21 @@
-import type { AgentUIMessageChunk } from "./harnessTurnTestSupport";
+import type { AgentUIMessageChunk, OpenTurn } from "./harnessTurnTestSupport";
+import type { HarnessCredentialHandle } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { assistantTranscriptInclude } from "@reintersect/database/agentTranscript/prisma";
-import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
+import {
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database/seedIds";
 import { HarnessSandboxUnavailableError } from "@reintersect/effect/errors";
+import { UserModelCredentialsProvider } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
-import { Effect, Option, Ref } from "effect";
+import { Deferred, Duration, Effect, Layer, Option, Redacted, Ref } from "effect";
 import { eventsToModelMessages } from "#ai/eventsToModelMessages";
+import { CodingWorkspace } from "#services/codingWorkspace";
 import { appendUserMessage } from "./harnessTestFixtures";
+import { CONTINUE_PROMPT } from "./harnessTurnInput";
 import {
   CONVERSATION_ID,
   cursorsForSteps,
@@ -25,6 +33,54 @@ import {
 } from "./harnessTurnTestSupport";
 
 const SECRET = "hunter2-workspace-secret";
+
+const connectedClaudeAccount = (id: string) => ({
+  id,
+  provider: "AnthropicClaudeCode",
+  createdAt: new Date(0),
+  refreshFailedAt: Option.none(),
+  limitedUntil: Option.none(),
+  session: Option.none(),
+  weekly: Option.none(),
+  usingExtraUsage: false,
+  usageObservedAt: Option.none(),
+  kind: Option.none(),
+  scoped: [],
+});
+
+const TWO_CLAUDE_ACCOUNTS = Layer.succeed(UserModelCredentialsProvider, {
+  listAccounts: () =>
+    Effect.succeed([connectedClaudeAccount("claude-a"), connectedClaudeAccount("claude-b")]),
+  recordUsage: () => Effect.void,
+  markLimited: () => Effect.void,
+  markRevoked: () => Effect.void,
+} as never);
+
+const switchingTurn =
+  (prompts: Array<string>, switched: Array<string>): OpenTurn =>
+  (options) =>
+    Effect.gen(function* () {
+      const opened = yield* fixtureTurn({ prompts })(options);
+      const current = yield* Ref.make("claude-a");
+      const credential = {
+        currentAccount: Ref.get(current),
+        switchAccount: (accountRowId: string) =>
+          Ref.set(current, accountRowId).pipe(
+            Effect.zipRight(Effect.sync(() => switched.push(accountRowId))),
+            Effect.as({
+              accountRowId,
+              accessToken: Redacted.make(`token-${accountRowId}`),
+              accountId: Option.none(),
+            }),
+          ),
+        markCurrent: () => Effect.void,
+      } as unknown as HarnessCredentialHandle;
+
+      return {
+        ...opened,
+        turn: { ...opened.turn, accountRowId: Option.some("claude-a"), credential },
+      };
+    });
 
 const loadHistory = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -57,6 +113,46 @@ const loadHistory = Effect.gen(function* () {
     codingEnabled: true,
   });
 });
+
+const LATE_STEER = "Also check the logs";
+
+const STEER_WINDOW = Duration.millis(2500);
+
+const queueLateSteer = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const eventId = yield* appendUserMessage({
+    conversationId: CONVERSATION_ID,
+    text: LATE_STEER,
+    authorId: FABIA_MEMBER_ID,
+  });
+  const row = yield* db.memberAgentConversationQueuedMessage.create({
+    data: {
+      conversationId: CONVERSATION_ID,
+      authorId: FABIA_MEMBER_ID,
+      kind: "Steer",
+      status: "Pending",
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: LATE_STEER }] }],
+      },
+      position: "a0",
+      eventId,
+    },
+  });
+
+  return row.id;
+});
+
+const steerAfterTheAttempt = (queued: Deferred.Deferred<string>) =>
+  Layer.succeed(CodingWorkspace, {
+    assertTouchedRepositoriesPublished: () =>
+      queueLateSteer.pipe(
+        Effect.flatMap((rowId) => Deferred.succeed(queued, rowId)),
+        Effect.zipRight(Effect.sleep(STEER_WINDOW)),
+        Effect.orDie,
+      ),
+  } as unknown as CodingWorkspace);
 
 describe("streamHarnessTurn", () => {
   it.live(
@@ -191,6 +287,36 @@ describe("streamHarnessTurn", () => {
   );
 
   it.live(
+    "switches to another connected account and continues the same reply when a login is rejected",
+    () =>
+      Effect.gen(function* () {
+        const prompts: Array<string> = [];
+        const switched: Array<string> = [];
+
+        yield* seedTurnConversation("claudeCode");
+        yield* appendUserMessage({
+          conversationId: CONVERSATION_ID,
+          text: "This will be unauthorized",
+        });
+
+        const turn = yield* runTurn({
+          kind: "claudeCode",
+          openTurn: switchingTurn(prompts, switched),
+        }).pipe(Effect.provide(TWO_CLAUDE_ACCOUNTS));
+
+        expect(prompts).toHaveLength(2);
+        expect(prompts[1]).toBe(CONTINUE_PROMPT);
+        expect(switched).toStrictEqual(["claude-b"]);
+        expect(turn.end).toStrictEqual(Option.some({ _tag: "completed" }));
+        expect(errorCard(turn.message)).toMatchObject({
+          data: { kind: "account-switched", phase: "recovered" },
+        });
+        expect(turn.replies).toHaveLength(1);
+      }).pipe(Effect.provide(TurnTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
     "ends a turn whose sandbox is gone with its card, marks running tasks lost, and keeps the cursor",
     () =>
       Effect.gen(function* () {
@@ -217,7 +343,11 @@ describe("streamHarnessTurn", () => {
         expect(turn.message.parts).toStrictEqual([
           expect.objectContaining({
             type: "data-agentError",
-            data: expect.objectContaining({ kind: "internal", detail: "The sandbox is gone." }),
+            data: expect.objectContaining({
+              kind: "session-start",
+              title: "Codex couldn't start its session",
+              detail: "Its workspace didn't come up. Try again in a moment.",
+            }),
           }),
         ]);
         expect(turn.end).toMatchObject(Option.some({ _tag: "failed" }));
@@ -316,6 +446,78 @@ describe("streamHarnessTurn", () => {
         expect(tasks.map(({ kind }) => kind)).toContain("Subagent");
         expect(tasks.filter(({ state }) => state === "Running")).toStrictEqual([]);
         expect(turn.end).toStrictEqual(Option.some({ _tag: "completed" }));
+      }).pipe(Effect.provide(TurnTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "records a Monitor the agent starts as a Monitor task and captures the wait it held",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* seedTurnConversation("claudeCode");
+        yield* appendUserMessage({
+          conversationId: CONVERSATION_ID,
+          text: "Use a monitor to wait for the tick loop",
+        });
+
+        const turn = yield* runTurn({ kind: "claudeCode", openTurn: fixtureTurn() });
+        const tasks = yield* db.memberAgentConversationTask.findMany({
+          where: { conversationId: CONVERSATION_ID },
+          select: { kind: true, description: true, state: true },
+        });
+        const waits = (yield* posthog.getCapturedEvents).filter(({ event }) =>
+          event.startsWith("agent_turn_wait_"),
+        );
+
+        expect(tasks).toStrictEqual([
+          { kind: "Monitor", description: "tick loop completion", state: "Completed" },
+        ]);
+        expect(waits).toMatchObject([
+          {
+            event: "agent_turn_wait_started",
+            properties: { conversation_id: CONVERSATION_ID, hold_kinds: ["monitor"] },
+          },
+          {
+            event: "agent_turn_wait_ended",
+            properties: { agent_kind: "claudeCode", reason: "settled", woke: true },
+          },
+        ]);
+        expect(turn.end).toStrictEqual(Option.some({ _tag: "completed" }));
+      }).pipe(Effect.provide(TurnTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "stops claiming steers once the agent's attempt has ended",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* seedTurnConversation("claudeCode");
+        yield* appendUserMessage({ conversationId: CONVERSATION_ID, text: "Hello" });
+
+        const queued = yield* Deferred.make<string>();
+        const turn = yield* runTurn({ kind: "claudeCode", openTurn: fixtureTurn() }).pipe(
+          Effect.provide(steerAfterTheAttempt(queued)),
+        );
+        const rowId = yield* Deferred.await(queued);
+        const injected = (yield* posthog.getCapturedEvents).filter(
+          ({ event, properties }) =>
+            event === "$ai_span" && properties?.$ai_span_name === "steer_injected",
+        );
+
+        expect(turn.end).toStrictEqual(Option.some({ _tag: "completed" }));
+        expect(injected).toStrictEqual([]);
+        expect(
+          yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
+            where: { id: rowId },
+            select: { status: true, claimId: true },
+          }),
+        ).toStrictEqual({ status: "Pending", claimId: null });
       }).pipe(Effect.provide(TurnTestLayer)),
     { timeout: 60_000 },
   );

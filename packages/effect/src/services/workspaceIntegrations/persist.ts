@@ -135,6 +135,11 @@ export const updateWorkspaceSpecifics = Effect.fn("workspaceIntegrations.persist
 
 export const UNAUTHENTICATED_REFRESH_REASON = "unauthenticated";
 
+export const RECONNECT_ONLY_PROVIDERS = [
+  "Linear",
+  "Granola",
+] as const satisfies ReadonlyArray<IntegrationProvider>;
+
 const REAUTHENTICATION_REASONS: ReadonlyArray<string> = [
   "IntegrationProviderRejectedGrantCause",
   UNAUTHENTICATED_REFRESH_REASON,

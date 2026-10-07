@@ -4,7 +4,12 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { untrack } from "svelte";
 import { TerminalHoverBand } from "./terminalHoverBand.svelte";
-import { applyTerminalTheme, resolveTerminalTheme, TERMINAL_FONT_FAMILY } from "./terminalTheme";
+import {
+  applyTerminalTheme,
+  reflowWhenTerminalFontLoads,
+  resolveTerminalTheme,
+  TERMINAL_FONT_FAMILY,
+} from "./terminalTheme";
 import { createTerminalWriter } from "./terminalWriter";
 
 const RESIZE_EPSILON_PX = 0.5;
@@ -82,6 +87,14 @@ export class TerminalSession {
           this.#hover.refresh();
         }),
         terminal.onResize(() => this.#hover.clear()),
+        reflowWhenTerminalFontLoads({
+          terminal,
+          reflow: () => {
+            this.#hover.invalidate();
+            this.#fit();
+            this.#measure();
+          },
+        }),
       ];
 
       const observer = new ResizeObserver((entries) => {

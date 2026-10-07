@@ -142,11 +142,11 @@ const MonitorInput = Schema.Struct({
   ws: Schema.optional(Schema.Struct({ url: Schema.String })),
 });
 
-const settledOutput = (part: HarnessToolPart) =>
+export const settledOutput = (part: HarnessToolPart) =>
   part.state === "output-available" ? Option.some(part.output) : Option.none();
 
-const nonBlank = (text: string | undefined) =>
-  text === undefined || text.trim() === "" ? undefined : text;
+export const nonBlank = (text: string | null | undefined) =>
+  Predicate.isNullable(text) || text.trim() === "" ? undefined : text;
 
 const fetchedSummary = (output: unknown) =>
   Match.value(output).pipe(

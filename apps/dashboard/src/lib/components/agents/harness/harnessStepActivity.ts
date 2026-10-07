@@ -16,6 +16,7 @@ import {
   textSegment,
 } from "$lib/components/agents/parts/codingLabels";
 import { ELLIPSIS, lowerFirst, ongoingLabel } from "$lib/components/agents/parts/sentence";
+import { agentCallPhase, getAgentCallActivity } from "./agentCallActivity";
 import { getDetailStepActivity } from "./harnessDetailActivity";
 import {
   activityOf,
@@ -200,6 +201,8 @@ export const getHarnessStepActivity = (part: HarnessStepPart) =>
       plan: (step) => getDetailStepActivity(phaseOf(part), step),
       skill: (step) => getDetailStepActivity(phaseOf(part), step),
       monitor: (step) => getDetailStepActivity(phaseOf(part), step),
+      agentCall: (step) =>
+        getAgentCallActivity({ step, phase: agentCallPhase(part, step), name: Option.none() }),
     }),
   );
 

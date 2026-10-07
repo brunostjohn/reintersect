@@ -1,3 +1,5 @@
+import type { ProviderOptions } from "@ai-sdk/provider-utils";
+import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { ModelMessage } from "ai";
 import type { DetachedCompactionRequest, SummarizeCompactionSource } from "./types";
 import { ModelProvider } from "@reintersect/database";
@@ -8,7 +10,7 @@ import {
   streamText,
 } from "@reintersect/effect/ai";
 import { PosthogService, UserModelCredentials } from "@reintersect/effect/services";
-import { Array, Effect, Match, Option, pipe, Schema } from "effect";
+import { Array, Effect, Match, Option, pipe, Schema, Struct } from "effect";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
 import { withTrailingCacheBreakpoint } from "#ai/cacheBreakpoints";
 import { createFixtureAdapter } from "#ai/fixtureModel";
@@ -19,6 +21,8 @@ const COMPACTION_PROMPT_NAME = "context-compaction";
 const COMPACTION_PROPERTIES = { purpose: "compaction" } as const;
 const SUMMARY_BLOCK = /<summary>([\s\S]*?)<\/summary>/g;
 const ANALYSIS_BLOCK = /<analysis>[\s\S]*?<\/analysis>/g;
+const COMPACTION_REASONING_CEILING = "medium" as const;
+const CompactionReasoningEffort = Schema.Literal("low", COMPACTION_REASONING_CEILING);
 
 export class CompactionSummaryEmptyError extends Schema.TaggedError<CompactionSummaryEmptyError>()(
   "CompactionSummaryEmptyError",
@@ -41,6 +45,22 @@ export const extractSummary = (text: string) => {
   return summary.trim();
 };
 
+const compactionReasoningEffort = (effort: ReasoningEffort | undefined) =>
+  pipe(
+    Option.fromNullable(effort),
+    Option.filter(Schema.is(CompactionReasoningEffort)),
+    Option.getOrElse(() => COMPACTION_REASONING_CEILING),
+  );
+
+const withoutNativeEffort = (providerOptions: ProviderOptions | undefined) =>
+  Option.match(Option.fromNullable(providerOptions?.anthropic), {
+    onNone: () => providerOptions,
+    onSome: (anthropic) => ({
+      ...providerOptions,
+      anthropic: Struct.omit(anthropic, "effort", "thinking"),
+    }),
+  });
+
 const detachedAdapter = Effect.fn("ai.compaction.detachedAdapter")(function* ({
   conversationId,
   modelProvider,
@@ -57,7 +77,7 @@ const detachedAdapter = Effect.fn("ai.compaction.detachedAdapter")(function* ({
       Match.value(modelProvider).pipe(
         Match.when(Match.is(ModelProvider.OpenAICodex), () =>
           createCodex(userId, {
-            reasoningEffort: reasoningEffort ?? model.defaultReasoningEffort ?? "medium",
+            reasoningEffort: compactionReasoningEffort(reasoningEffort),
             reasoningSummary: "detailed",
             sessionId: conversationId,
             model,
@@ -114,8 +134,8 @@ export const summarizeCompaction = Effect.fn("ai.compaction.summarize")(function
         instructions: live.instructions,
         tools: live.tools,
         toolOrder: [],
-        reasoning: live.reasoning === "max" ? undefined : live.reasoning,
-        providerOptions: live.providerOptions,
+        reasoning: compactionReasoningEffort(live.reasoning),
+        providerOptions: withoutNativeEffort(live.providerOptions),
         toolChoice: live.modelProvider === ModelProvider.OpenAICodex ? "none" : undefined,
         messages: [...withTrailingCacheBreakpoint([...messages, request])],
         telemetry,
@@ -125,6 +145,7 @@ export const summarizeCompaction = Effect.fn("ai.compaction.summarize")(function
     }
 
     const { detached } = source;
+    const reasoning = compactionReasoningEffort(detached.reasoningEffort);
 
     const adapter = yield* detachedAdapter(detached);
 
@@ -134,10 +155,10 @@ export const summarizeCompaction = Effect.fn("ai.compaction.summarize")(function
         ...prepareCompactionHistory({ messages, contextWindow: detached.model.contextWindow }),
         request,
       ],
-      reasoning: detached.reasoningEffort === "max" ? undefined : detached.reasoningEffort,
+      reasoning,
       providerOptions:
         detached.modelProvider === ModelProvider.AnthropicClaudeCode
-          ? claudeCodeProviderOptions(detached.reasoningEffort)
+          ? claudeCodeProviderOptions(reasoning)
           : undefined,
       telemetry,
     });

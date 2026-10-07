@@ -8,7 +8,9 @@ import { Duration, Effect, Fiber, Option, Ref, Schema, type Scope } from "effect
 import { MutexLockNotOwnedError } from "#errors/redisSynchronization";
 import { makeRedisMutexAcquisition } from "./acquisition";
 import {
+  MutexBreakOutcomeSchema,
   MutexEventSchema,
+  type MutexLease,
   type MutexTransitionOptions,
   MutexTransitionResultSchema,
 } from "./protocol";
@@ -50,16 +52,18 @@ export const makeRedisMutex = ({
     action,
     acquisitionId = "",
     nextUnlockId = "",
+    heldLease,
   }: MutexTransitionOptions) {
     const result = yield* adapter.atomicTransition({
       arguments: [
         action,
         createId(),
-        unlockId,
-        acquisitionId,
+        heldLease?.unlockId ?? unlockId,
+        heldLease?.acquisitionId ?? acquisitionId,
         nextUnlockId,
         String(Duration.toMillis(MUTEX_LEASE_DURATION)),
         String(Duration.toMillis(SYNCHRONIZATION_RETENTION_DURATION)),
+        String(heldLease?.leaseUntil ?? ""),
       ],
       mailboxId,
       script: MUTEX_TRANSITION_SCRIPT,
@@ -181,7 +185,25 @@ export const makeRedisMutex = ({
     Effect.map((result) => result.state.status === "locked"),
   );
 
+  const currentLease = transition({ action: "probe" }).pipe(
+    Effect.map(({ state }) =>
+      state.status === "locked"
+        ? Option.some<MutexLease>({
+            acquisitionId: state.acquisitionId,
+            leaseUntil: state.leaseUntil,
+            unlockId: state.unlockId,
+          })
+        : Option.none<MutexLease>(),
+    ),
+  );
+
   const forceRelease = transition({ action: "break" }).pipe(Effect.asVoid);
+
+  const breakIfHeldBy = Effect.fn("RedisMutex.breakIfHeldBy")((heldLease: MutexLease) =>
+    transition({ action: "break-held", heldLease }).pipe(
+      Effect.flatMap(({ reason }) => Schema.decodeUnknown(MutexBreakOutcomeSchema)(reason)),
+    ),
+  );
 
   return {
     id,
@@ -192,9 +214,11 @@ export const makeRedisMutex = ({
     unsafeLock: acquisition.unsafeAcquire,
     unsafeAwaitLock: acquisition.unsafeAcquireWhenAvailable,
     isLocked,
+    lease: currentLease,
     renew,
     unlock,
     forceRelease,
+    breakIfHeldBy,
     passLock,
   };
 };

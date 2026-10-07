@@ -255,6 +255,55 @@ export interface TranscriptItemDetailRow {
   part: TranscriptPart;
 }
 
+export interface TranscriptItemOutputRow {
+  itemId: string;
+  conversationId: string;
+  output: unknown;
+}
+
+export interface StoredTranscriptItemDetail {
+  detail: TranscriptItemDetailRow;
+  output: Option.Option<TranscriptItemOutputRow>;
+}
+
+export interface StoredToolOutputMarker {
+  outputStored: true;
+  bytes: number;
+}
+
+export interface StoredToolOutputPreview extends StoredToolOutputMarker {
+  preview: string;
+}
+
+export interface StoredWebSearchSource {
+  url: string;
+  title?: string;
+  publishedDate?: string;
+}
+
+export interface StoredConnectorCall {
+  index: number;
+  tool_slug?: string;
+  successful: boolean;
+  error?: string;
+  itemCount?: number;
+  preview?: string;
+  response?: { data: { citations: ReadonlyArray<StoredWebSearchSource> } };
+}
+
+export interface StoredConnectorOutput extends StoredToolOutputMarker {
+  successful?: boolean;
+  error?: string;
+  data: {
+    results: ReadonlyArray<StoredConnectorCall>;
+    total_count?: number;
+    success_count?: number;
+    error_count?: number;
+  };
+}
+
+export type StoredToolOutput = StoredConnectorOutput | StoredToolOutputPreview;
+
 export interface TranscriptMessageColumns {
   persistedSteps: number;
   persistedParts: number;

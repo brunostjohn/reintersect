@@ -16,6 +16,7 @@ import {
 
 const BODY = "**Reintersect context**\n\n- Thread: [Digest windows](https://app.test/x) (by Bruno)";
 const LINEAR_COMMENT = { id: "comment-1", url: "https://linear.app/reintersect/issue/ABC-123#c1" };
+const LOST_ACCESS_AT = new Date("2026-09-21T10:00:00.000Z");
 const GITHUB_COMMENT = {
   id: 9001,
   html_url: "https://github.com/reintersect/reintersect/pull/12#issuecomment-9001",
@@ -108,7 +109,7 @@ const seedLinearIntegration = Effect.fn("test.seedLinearIntegration")(function* 
       organizationId: REINTERSECT_ORG_ID,
       provider: "Linear",
       installedByMemberId: BRUNO_MEMBER_ID,
-      refreshFailedAt: lostAccess ? new Date("2026-09-21T10:00:00.000Z") : null,
+      refreshFailedAt: lostAccess ? LOST_ACCESS_AT : null,
       linearProviderSpecifics: {
         create: { accessToken: "workspace-token", refreshToken: "refresh-token", scope },
       },
@@ -385,27 +386,39 @@ describe("postWriteBackComment on a rejected GitHub credential", () => {
   );
 });
 
-describe("postWriteBackComment after Linear answers again", () => {
+describe("Linear write-back on a connection that needs a reconnect", () => {
   it.effect(
-    "lifts lost access once the comment lands",
+    "skips the comment and keeps the mark",
     () => {
       const requests: Array<HttpClientRequest.HttpClientRequest> = [];
 
       return Effect.gen(function* () {
         yield* seedLinearIntegration({ lostAccess: true, scope: "read,write,comments:create" });
 
-        const posted = yield* post(issueEvent);
+        const error = yield* post(issueEvent).pipe(Effect.flip);
 
-        expect(posted).toEqual(LINEAR_COMMENT);
-        expect(yield* refreshFailedAt()).toBeNull();
-      }).pipe(
-        Effect.provide(
-          providerLayer({
-            payload: { data: { commentCreate: { success: true, comment: LINEAR_COMMENT } } },
-            requests,
-          }),
-        ),
-      );
+        expect(error).toMatchObject({ _tag: "WriteBackSkippedError", reason: "not_connected" });
+        expect(requests).toHaveLength(0);
+        expect(yield* refreshFailedAt()).toStrictEqual(LOST_ACCESS_AT);
+      }).pipe(Effect.provide(providerLayer({ payload: {}, requests })));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips an edit and keeps the mark",
+    () => {
+      const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+      return Effect.gen(function* () {
+        yield* seedLinearIntegration({ lostAccess: true, scope: "read,write,comments:create" });
+
+        const error = yield* edit(issueEvent).pipe(Effect.flip);
+
+        expect(error).toMatchObject({ _tag: "WriteBackSkippedError", reason: "not_connected" });
+        expect(requests).toHaveLength(0);
+        expect(yield* refreshFailedAt()).toStrictEqual(LOST_ACCESS_AT);
+      }).pipe(Effect.provide(providerLayer({ payload: {}, requests })));
     },
     { timeout: 60_000 },
   );

@@ -1,4 +1,6 @@
+import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import type { AssistantMessageRow, MessageAttachment } from "$lib/components/agents/model";
+import { mainAgentMessagePart } from "@reintersect/database/agentTranscript";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STORY_MESSAGE_ID, storyCore, storySegmentRow, storyTurn } from "./segmentRowStoryFixtures";
@@ -109,5 +111,40 @@ describe("TextSegmentRow malformed data", () => {
 
     expect(row).not.toBeNull();
     expect(row?.textContent?.trim()).toBe("");
+  });
+});
+
+describe("TextSegmentRow with a message from the main agent", () => {
+  const renderText = (part: TranscriptPart) =>
+    render(Harness, {
+      core: storyCore,
+      turn: storyTurn(),
+      row: storySegmentRow({ kind: "text", anchor: 0, part }),
+    });
+
+  it("attributes the main agent's message instead of passing it off as the subagent's", async () => {
+    const view = renderText(mainAgentMessagePart("Count the files."));
+
+    await screen.findByText("Count the files.");
+
+    const block = view.container.querySelector("[data-main-agent-message]");
+
+    expect(block?.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(screen.getByText("From the main agent")).toBeTruthy();
+  });
+
+  it("leaves the subagent's own text unattributed", async () => {
+    const view = renderText({ type: "text", text: "There are 3.", state: "done" });
+
+    await screen.findByText("There are 3.");
+
+    expect(view.container.querySelector("[data-main-agent-message]")).toBeNull();
+  });
+
+  it("shows nothing for an empty message from the main agent", () => {
+    const view = renderText(mainAgentMessagePart("   "));
+
+    expect(view.container.querySelector("[data-main-agent-message]")).toBeNull();
+    expect(screen.queryByText("From the main agent")).toBeNull();
   });
 });

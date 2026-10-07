@@ -14,6 +14,7 @@ export interface SelectAccountOptions {
   readonly modelId: Option.Option<string>;
   readonly affinityKey: Option.Option<string>;
   readonly exclude: HashSet.HashSet<string>;
+  readonly usableOnly?: boolean;
 }
 
 type SelectionReason = "bound" | "headroom" | "earliest-limited";
@@ -61,6 +62,7 @@ export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* 
   modelId,
   affinityKey,
   exclude,
+  usableOnly = false,
 }: SelectAccountOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
@@ -91,7 +93,7 @@ export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* 
           family,
         }),
         selection("earliest-limited"),
-      ),
+      ).pipe(Option.filter(() => !usableOnly)),
     ),
   );
 
@@ -114,6 +116,11 @@ export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* 
       onNone: () => "none",
       onSome: ({ reason }) => reason,
     }),
+    "model_accounts.account_id": Option.match(chosen, {
+      onNone: () => "none",
+      onSome: ({ account }) => account.id,
+    }),
+    "model_accounts.excluded": HashSet.size(exclude),
   });
 
   return Option.map(chosen, ({ account }) => account);

@@ -1,4 +1,4 @@
-import type { TranscriptWebSearchSource } from "#agentTranscript/types";
+import type { StoredWebSearchSource, TranscriptWebSearchSource } from "#agentTranscript/types";
 import { Array, Option, pipe, Schema } from "effect";
 
 const WEB_SEARCH_SLUG_PREFIX = "COMPOSIO_SEARCH_";
@@ -47,6 +47,12 @@ const hostnameOf = (url: string) =>
 
 export const isWebSearchSlug = (toolSlug: string) =>
   toolSlug.startsWith(WEB_SEARCH_SLUG_PREFIX) && toolSlug !== TOOL_SEARCH_SLUG;
+
+export const webSearchResponseSources = (response: unknown) =>
+  Option.map(
+    Schema.decodeUnknownOption(WebSearchResponse)(response),
+    ({ data }): ReadonlyArray<StoredWebSearchSource> => data.sources,
+  );
 
 export const webSearchSourcesOf = (response: unknown) =>
   pipe(

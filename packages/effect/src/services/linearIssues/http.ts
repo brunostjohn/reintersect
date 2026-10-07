@@ -7,7 +7,7 @@ import {
   ExternalReferenceRateLimited,
   ExternalReferenceUnavailable,
 } from "#schema/externalReferences/index";
-import { LinearGraphQLErrors, linearGraphQLFailure } from "./errors";
+import { LINEAR_RECONNECT_MESSAGE, LinearGraphQLErrors, linearGraphQLFailure } from "./errors";
 
 const RATE_LIMIT_BUCKETS = ["requests", "endpoint-requests", "complexity"] as const;
 const RATE_LIMIT_FALLBACK_MS = 30_000;
@@ -37,9 +37,7 @@ export const readLinearHttpResponse = Effect.fn("linearIssues.readHttpResponse")
   response: HttpClientResponse.HttpClientResponse,
 ) {
   if (response.status === 401)
-    return yield* new ExternalReferenceDisconnected({
-      message: "Linear access is unavailable; reconnect the workspace",
-    });
+    return yield* new ExternalReferenceDisconnected({ message: LINEAR_RECONNECT_MESSAGE });
   if (response.status === 403)
     return yield* new ExternalReferenceNotFound({
       message: "Issue was not found or is inaccessible",

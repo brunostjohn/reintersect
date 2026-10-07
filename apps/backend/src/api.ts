@@ -141,6 +141,7 @@ import {
   VideoUploadNotReceivedError,
   VideoUploadRejectedError,
 } from "#routes/videos/errors";
+import { AgentItemOutputSchema } from "#schema/agentItemOutputs";
 import { AgentTaskChunksQuerySchema, AgentTaskOutputPageSchema } from "#schema/agentTasks";
 import {
   CallContextSchema,
@@ -1192,6 +1193,15 @@ export const ChatApi = HttpApiGroup.make("Chat")
       .addError(UnauthorizedError)
       .addError(NotFoundError)
       .addError(NotAllowedError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("chatItemOutput", "/chat/:id/items/:itemId/output")
+      .setPath(Schema.Struct({ id: Schema.String, itemId: Schema.String }))
+      .addSuccess(AgentItemOutputSchema)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(NotFoundError)
       .middleware(PaidMiddleware),
   );
 

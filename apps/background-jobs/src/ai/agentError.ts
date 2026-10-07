@@ -10,6 +10,7 @@ import type {
   AgentErrorPhase,
   AgentUIMessage,
 } from "#exports/ai/index";
+import { m } from "@reintersect/copy/messages";
 import { ModelProvider } from "@reintersect/database";
 import { Array, Match, Option, pipe } from "effect";
 import { isAgentErrorPart } from "#exports/ai/index";
@@ -20,42 +21,36 @@ export interface ToAgentErrorDataOptions {
   readonly attempt?: number;
   readonly maxAttempts?: number;
   readonly nextAttemptAt?: number;
+  readonly failedStreamId?: string;
 }
 
-const vendorName = (provider: ModelProvider) =>
+export const vendorName = (provider: ModelProvider) =>
   provider === ModelProvider.AnthropicClaudeCode ? "Anthropic" : "OpenAI";
 
 const modelName = (provider: ModelProvider) =>
   provider === ModelProvider.AnthropicClaudeCode ? "Claude" : "Codex";
 
-const agentName = (provider: ModelProvider) =>
-  provider === ModelProvider.AnthropicClaudeCode ? "Claude Code" : "Codex";
-
-const settingsHint = "Reconnect it in Settings → Agents to keep using agents.";
-
 const windowName = (window: AIProviderLimitWindow) =>
   Match.value(window).pipe(
-    Match.when("five-hour", () => "five-hour"),
-    Match.when("seven-day", () => "weekly"),
-    Match.when("seven-day-opus", () => "weekly Opus"),
-    Match.when("seven-day-sonnet", () => "weekly Sonnet"),
-    Match.when("overage", () => "overage"),
-    Match.when("unknown", () => undefined),
+    Match.when("five-hour", () => Option.some(m.agents_errors_window_five_hour())),
+    Match.when("seven-day", () => Option.some(m.agents_errors_window_weekly())),
+    Match.when("seven-day-opus", () => Option.some(m.agents_errors_window_weekly_opus())),
+    Match.when("seven-day-sonnet", () => Option.some(m.agents_errors_window_weekly_sonnet())),
+    Match.when("overage", () => Option.some(m.agents_errors_window_overage())),
+    Match.when("unknown", () => Option.none<string>()),
     Match.exhaustive,
   );
 
-const limitSentence = (vendor: string, window: AIProviderLimitWindow) => {
-  const name = windowName(window);
+const allowanceSentence = (vendor: string, window: AIProviderLimitWindow) =>
+  Option.match(windowName(window), {
+    onNone: () => m.agents_errors_allowance_used({ vendor }),
+    onSome: (name) => m.agents_errors_allowance_used_window({ vendor, window: name }),
+  });
 
-  return name === undefined
-    ? `You've used up your ${vendor} plan's allowance.`
-    : `You've used up your ${vendor} plan's ${name} allowance.`;
-};
-
-const resetSentence = (resetsAt: Option.Option<number>) =>
+const resetSentences = (vendor: string, resetsAt: Option.Option<number>) =>
   Option.match(resetsAt, {
-    onNone: () => "It will reset once the provider's window rolls over.",
-    onSome: () => "It resets at the time shown above.",
+    onNone: () => [m.agents_errors_reset_unknown({ vendor })],
+    onSome: (): ReadonlyArray<string> => [],
   });
 
 const accountLimitCopy = ({
@@ -64,37 +59,60 @@ const accountLimitCopy = ({
   resetsAt,
   promoMessage,
   accountsExhausted,
-}: AIProviderUsageLimitReachedCause) =>
-  Option.match(accountsExhausted, {
+}: AIProviderUsageLimitReachedCause) => {
+  const vendor = vendorName(provider);
+
+  return Option.match(accountsExhausted, {
     onNone: () => ({
-      title: `${vendorName(provider)} usage limit reached`,
-      detail: Option.getOrElse(
-        promoMessage,
-        () =>
-          `${limitSentence(vendorName(provider), window)} ${resetSentence(resetsAt)} This is a limit on your ${vendorName(provider)} plan, not on Reintersect.`,
+      title: m.agents_errors_usage_limit_title({ vendor }),
+      detail: Option.getOrElse(promoMessage, () =>
+        [
+          allowanceSentence(vendor, window),
+          ...resetSentences(vendor, resetsAt),
+          m.agents_errors_usage_limit_not_reintersect({ vendor }),
+        ].join(" "),
       ),
     }),
     onSome: (count) => ({
-      title: `All ${count} ${vendorName(provider)} accounts reached their limits`,
-      detail: `Every ${vendorName(provider)} account you connected is at its plan limit. ${resetSentence(resetsAt)} Add another account in Settings or wait for a reset.`,
+      title: m.agents_errors_usage_limit_all_title({ count, vendor }),
+      detail: m.agents_errors_usage_limit_all_detail({ vendor }),
     }),
   });
+};
 
-const modelLimitCopy = ({
-  provider,
-  resetsAt,
-  accountsExhausted,
-}: AIProviderUsageLimitReachedCause) =>
-  Option.match(accountsExhausted, {
+const modelLimitCopy = ({ provider, accountsExhausted }: AIProviderUsageLimitReachedCause) => {
+  const vendor = vendorName(provider);
+
+  return Option.match(accountsExhausted, {
     onNone: () => ({
-      title: `${vendorName(provider)} limit reached for this model`,
-      detail: `This account has used its weekly allowance for this model. Other models still work on it. ${resetSentence(resetsAt)} Switch models or wait for the reset.`,
+      title: m.agents_errors_model_limit_title({ vendor }),
+      detail: m.agents_errors_model_limit_detail(),
     }),
     onSome: (count) => ({
-      title: `All ${count} ${vendorName(provider)} accounts reached their limit for this model`,
-      detail: `Every ${vendorName(provider)} account you connected has used its weekly allowance for this model. Other models still work on them. ${resetSentence(resetsAt)} Switch models or wait for the reset.`,
+      title: m.agents_errors_model_limit_all_title({ count, vendor }),
+      detail: m.agents_errors_model_limit_all_detail({ vendor }),
     }),
   });
+};
+
+interface RejectedDetailOptions {
+  readonly vendor: string;
+  readonly providerErrorType: Option.Option<string>;
+  readonly providerMessage: Option.Option<string>;
+}
+
+const rejectedDetail = ({ vendor, providerErrorType, providerMessage }: RejectedDetailOptions) =>
+  pipe(
+    Option.map(providerMessage, (message) =>
+      m.agents_errors_rejected_message_detail({ vendor, message }),
+    ),
+    Option.orElse(() =>
+      Option.map(providerErrorType, (type) =>
+        m.agents_errors_rejected_type_detail({ vendor, type }),
+      ),
+    ),
+    Option.getOrElse(() => m.agents_errors_rejected_detail({ vendor })),
+  );
 
 interface Copy {
   readonly kind: AgentErrorKind;
@@ -104,24 +122,29 @@ interface Copy {
   readonly resetsAt?: number;
 }
 
-const copyFor = (cause: AIProviderCause): Copy =>
-  Match.value(cause).pipe(
-    Match.tag("AIProviderOverloadedCause", ({ provider }) => ({
+const copyFor = (cause: AIProviderCause): Copy => {
+  const vendor = vendorName(cause.provider);
+
+  return Match.value(cause).pipe(
+    Match.tag("AIProviderOverloadedCause", () => ({
       kind: "provider-overloaded" as const,
-      title: `${vendorName(provider)} is overloaded`,
-      detail: `${vendorName(provider)} is turning requests away because its servers are at capacity. Nothing is wrong with your account.`,
+      title: m.agents_errors_overloaded_title({ vendor }),
+      detail: m.agents_errors_overloaded_detail({ vendor }),
       retryable: true,
     })),
-    Match.tag("AIProviderUnavailableCause", ({ provider }) => ({
+    Match.tag("AIProviderUnavailableCause", () => ({
       kind: "provider-unavailable" as const,
-      title: `${vendorName(provider)} couldn't complete the request`,
-      detail: `${vendorName(provider)} failed to serve this request. Nothing is wrong with your account.`,
+      title: m.agents_errors_unavailable_title({ vendor }),
+      detail: m.agents_errors_unavailable_detail({ vendor }),
       retryable: true,
     })),
-    Match.tag("AIProviderRateLimitedCause", ({ provider, window, resetsAt }) => ({
+    Match.tag("AIProviderRateLimitedCause", ({ window, resetsAt }) => ({
       kind: "provider-rate-limit" as const,
-      title: `${vendorName(provider)} is rate limiting you`,
-      detail: `${vendorName(provider)} is throttling requests on this account. ${limitSentence(vendorName(provider), window)}`,
+      title: m.agents_errors_rate_limited_title({ vendor }),
+      detail: [
+        m.agents_errors_rate_limited_detail({ vendor }),
+        allowanceSentence(vendor, window),
+      ].join(" "),
       retryable: true,
       resetsAt: Option.getOrUndefined(resetsAt),
     })),
@@ -131,31 +154,29 @@ const copyFor = (cause: AIProviderCause): Copy =>
       retryable: false,
       resetsAt: Option.getOrUndefined(usageLimit.resetsAt),
     })),
-    Match.tag("AIProviderCredentialsRejectedCause", ({ provider, revoked }) => ({
+    Match.tag("AIProviderCredentialsRejectedCause", ({ revoked }) => ({
       kind: "provider-credentials" as const,
-      title: `${vendorName(provider)} rejected your connection`,
+      title: m.agents_errors_credentials_title({ vendor }),
       detail: revoked
-        ? `${vendorName(provider)} revoked the token Reintersect had for this account. ${settingsHint}`
-        : `${vendorName(provider)} would not accept the stored credentials. ${settingsHint}`,
+        ? m.agents_errors_credentials_revoked_detail({ vendor })
+        : m.agents_errors_credentials_detail({ vendor }),
       retryable: false,
     })),
-    Match.tag("AIProviderBillingCause", ({ provider }) => ({
+    Match.tag("AIProviderBillingCause", () => ({
       kind: "provider-billing" as const,
-      title: `${vendorName(provider)} needs billing attention`,
-      detail: `${vendorName(provider)} will not serve this request until the account's plan or credits are sorted out on their side.`,
+      title: m.agents_errors_billing_title({ vendor }),
+      detail: m.agents_errors_billing_detail({ vendor }),
       retryable: false,
     })),
-    Match.tag("AIProviderRequestRejectedCause", ({ provider, providerErrorType }) => ({
+    Match.tag("AIProviderRequestRejectedCause", ({ providerErrorType, providerMessage }) => ({
       kind: "provider-rejected" as const,
-      title: `${vendorName(provider)} rejected the request`,
-      detail: Option.match(providerErrorType, {
-        onNone: () => `${vendorName(provider)} refused this request.`,
-        onSome: (type) => `${vendorName(provider)} refused this request (${type}).`,
-      }),
+      title: m.agents_errors_rejected_title({ vendor }),
+      detail: rejectedDetail({ vendor, providerErrorType, providerMessage }),
       retryable: false,
     })),
     Match.exhaustive,
   );
+};
 
 export const toAgentErrorData = ({
   cause,
@@ -163,6 +184,7 @@ export const toAgentErrorData = ({
   attempt,
   maxAttempts,
   nextAttemptAt,
+  failedStreamId,
 }: ToAgentErrorDataOptions): AgentErrorData => {
   const copy = copyFor(cause);
 
@@ -176,9 +198,26 @@ export const toAgentErrorData = ({
     ...(attempt !== undefined && { attempt }),
     ...(maxAttempts !== undefined && { maxAttempts }),
     ...(nextAttemptAt !== undefined && { nextAttemptAt }),
+    ...(failedStreamId !== undefined && { failedStreamId }),
     retryable: copy.retryable,
   };
 };
+
+export interface ScheduledResumeAgentErrorOptions {
+  readonly cause: AIProviderUsageLimitReachedCause;
+  readonly resumeAt: number;
+}
+
+export const scheduledResumeAgentError = ({
+  cause,
+  resumeAt,
+}: ScheduledResumeAgentErrorOptions): AgentErrorData => ({
+  ...toAgentErrorData({ cause, phase: "failed", attempt: 1, nextAttemptAt: resumeAt }),
+  detail: Option.match(cause.accountsExhausted, {
+    onNone: () => m.agents_account_limits_resume_one({ vendor: vendorName(cause.provider) }),
+    onSome: () => m.agents_account_limits_resume_all({ vendor: vendorName(cause.provider) }),
+  }),
+});
 
 export const endedInFailure = (message: AgentUIMessage) =>
   message.parts.some((part) => isAgentErrorPart(part) && part.data.phase === "failed");
@@ -198,25 +237,7 @@ export const declinedAgentError = (provider: ModelProvider): AgentErrorData => (
   kind: "provider-declined",
   phase: "failed",
   provider,
-  title: `${modelName(provider)} declined this request`,
-  detail: `${vendorName(provider)}'s safety checks stopped this reply. Try a different model or rephrase.`,
+  title: m.agents_errors_declined_title({ model: modelName(provider) }),
+  detail: m.agents_errors_declined_detail({ vendor: vendorName(provider) }),
   retryable: false,
-});
-
-export const sessionUnrecoverableAgentError = (provider: ModelProvider): AgentErrorData => ({
-  kind: "session-unrecoverable",
-  phase: "failed",
-  provider,
-  title: `Couldn't restore ${agentName(provider)}'s session`,
-  detail: `${agentName(provider)}'s workspace was replaced and its earlier session couldn't be restored. A fresh session keeps this conversation, but ${agentName(provider)} starts without its earlier working memory.`,
-  retryable: false,
-});
-
-export const internalAgentError = (detail?: string): AgentErrorData => ({
-  kind: "internal",
-  phase: "failed",
-  provider: null,
-  title: "Reintersect couldn't finish this response",
-  ...(detail !== undefined && { detail }),
-  retryable: true,
 });

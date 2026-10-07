@@ -5,6 +5,7 @@ import { aiCopyServerMutators } from "./copy.ts";
 import { aiExecuteServerMutators } from "./execute.ts";
 import { aiFeedbackServerMutators } from "./feedback.ts";
 import { aiGenerationServerMutators } from "./generation.ts";
+import { aiLimitResumeServerMutators } from "./limitResume.ts";
 import { aiLimitScheduleServerMutators } from "./limitSchedule.ts";
 import { aiQueueServerMutators } from "./queue.ts";
 import { aiReactionServerMutators } from "./reactions.ts";
@@ -23,6 +24,7 @@ export const aiServerMutators = {
   ...aiExecuteServerMutators,
   ...aiCompactionServerMutators,
   ...aiLimitScheduleServerMutators,
+  ...aiLimitResumeServerMutators,
   ...aiTranscriptUpgradeServerMutators,
 };
 
@@ -33,6 +35,7 @@ export { aiCopyServerMutators } from "./copy.ts";
 export { aiExecuteServerMutators } from "./execute.ts";
 export { aiFeedbackServerMutators } from "./feedback.ts";
 export { aiGenerationServerMutators } from "./generation.ts";
+export { aiLimitResumeServerMutators } from "./limitResume.ts";
 export { aiLimitScheduleServerMutators } from "./limitSchedule.ts";
 export { aiQueueServerMutators } from "./queue.ts";
 export { aiReactionServerMutators } from "./reactions.ts";

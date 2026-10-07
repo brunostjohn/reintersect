@@ -10,6 +10,7 @@ import {
   AIProviderUsageLimitReachedCause,
   AiMessageStreamOpaqueCause,
 } from "#errors/index";
+import { providerErrorText } from "#services/aiObservability/redactedError";
 
 const STATUS = /\b(?:HTTP|API Error:?|status:?)\s+(\d{3})\b/i;
 const OVERLOADED = /overloaded|at capacity/i;
@@ -126,6 +127,7 @@ const classify = (failure: HarnessFailure) => {
           provider,
           status,
           providerErrorType: candidate.rejectionCode,
+          providerMessage: providerErrorText(candidate.text),
           originalError,
           message: "The harness reported the request as rejected",
         }),

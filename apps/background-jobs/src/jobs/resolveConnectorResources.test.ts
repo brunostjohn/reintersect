@@ -666,4 +666,48 @@ describe("ResolveConnectorResources", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+  it.effect(
+    "leaves a Granola connection that needs reconnecting alone until it reconnects",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const granolaWhere = {
+          organizationId_provider: { organizationId: REINTERSECT_ORG_ID, provider: "Granola" },
+        } as const;
+
+        yield* TestClock.setTime(NOW.getTime());
+        yield* seedGranolaIntegration();
+        yield* seedGranolaPlaceholder();
+        yield* db.workspaceIntegration.update({
+          where: granolaWhere,
+          data: { refreshFailedAt: new Date(NOW.getTime() - 60 * 60 * 1000) },
+        });
+
+        const fetched = answers(granolaNoteBody);
+
+        yield* run(REINTERSECT_ORG_ID);
+        yield* run(REINTERSECT_ORG_ID);
+
+        expect(fetched.mock.calls).toHaveLength(0);
+        expect(yield* records()).toMatchObject([
+          { externalRef: GRANOLA_REF, resolveAttempts: 2, syncedAt: null },
+        ]);
+
+        yield* db.workspaceIntegration.update({
+          where: granolaWhere,
+          data: { refreshFailedAt: null },
+        });
+        yield* run(REINTERSECT_ORG_ID);
+
+        expect(fetched.mock.calls).toHaveLength(1);
+        expect(
+          yield* db.connectorResource.findFirstOrThrow({
+            where: { externalRef: GRANOLA_REF },
+            select: { syncedAt: true },
+          }),
+        ).toStrictEqual({ syncedAt: NOW });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
 });

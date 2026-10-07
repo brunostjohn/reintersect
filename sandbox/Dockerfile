@@ -128,6 +128,124 @@ RUN mkdir -p ~/.global/npm ~/.global/pnpm && \
 
 ENV PATH="/vercel/.local/bin:/vercel/.global/pnpm/bin:/vercel/.global/npm/bin:${PATH}"
 
+FROM ubuntu:26.04@sha256:da6fc2be547864451aa253836dd926da33623312df4a9a243e35dc877c378a78 AS apple-fonts
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends 7zip ca-certificates curl libarchive-tools python3 && \
+    rm -rf /var/lib/apt/lists/*
+
+ARG APPLE_EMOJI_RELEASE=macos-26-20260722-484daf4e
+ARG APPLE_EMOJI_SHA256=e37c7af6265ac4a0af6d57bc65e86109a776d9966e8343334557f63da482516f
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+url="https://github.com/samuelngs/apple-emoji-ttf/releases/download/${APPLE_EMOJI_RELEASE:?}/AppleColorEmoji-Linux.ttf"
+font=/out/emoji/AppleColorEmoji.ttf
+
+install -d -m 755 /out/emoji
+curl --fail --silent --show-error --location "$url" --output "$font"
+actual="$(sha256sum "$font" | cut -d ' ' -f 1)"
+if [ "$actual" != "${APPLE_EMOJI_SHA256:?}" ]; then
+  printf 'apple-fonts: %s has sha256 %s, expected %s\n' "$url" "$actual" "$APPLE_EMOJI_SHA256" >&2
+  exit 1
+fi
+chmod 644 "$font"
+EOF
+
+ARG SF_PRO_SHA256=968ab3b8b1f92c2d8af61eb0680f5c2224c4e78d59b986bf004502a7fc012918
+ARG SF_MONO_SHA256=6d4a0b78e3aacd06f913f642cead1c7db4af34ed48856d7171a2e0b55d9a7945
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+  printf 'apple-fonts: %s\n' "$1" >&2
+  exit 1
+}
+
+unpack_payload() {
+  if [ "$(head -c 4 "$1" | LC_ALL=C tr -d '\0')" = pbzx ]; then
+    python3 - "$1" <<'PYTHON' | bsdtar -xf - -C "$2"
+import lzma
+import struct
+import sys
+
+with open(sys.argv[1], "rb") as source:
+    source.read(12)
+    while header := source.read(16):
+        _, length = struct.unpack(">QQ", header)
+        chunk = source.read(length)
+        sys.stdout.buffer.write(lzma.decompress(chunk) if chunk.startswith(b"\xfd7zXZ") else chunk)
+PYTHON
+  else
+    bsdtar -xf "$1" -C "$2"
+  fi
+}
+
+find_packages() {
+  find "$1" -type f -name '*.pkg'
+}
+
+unpack_dmg() {
+  dmg="$1"
+  work="$(mktemp -d)"
+  status=0
+
+  7z x -y -bd -bso0 -o"$work/dmg" "$dmg" || status=$?
+  [ "$status" -le 1 ] || fail "7z could not unpack $dmg (exit $status)"
+
+  mapfile -t packages < <(find_packages "$work/dmg")
+  if [ "${#packages[@]}" -eq 0 ]; then
+    mapfile -t volumes < <(find "$work/dmg" -type f \( -name '*.hfs' -o -name '*.hfsx' -o -name '*.apfs' \))
+    for volume in "${volumes[@]}"; do
+      7z x -y -bd -bso0 -o"$work/volume" "$volume" || [ "$?" -le 1 ] || fail "7z could not unpack $volume"
+    done
+    mapfile -t packages < <(find_packages "$work")
+  fi
+  [ "${#packages[@]}" -eq 1 ] || fail "expected one .pkg in $dmg, found ${#packages[@]}"
+
+  install -d "$work/pkg" "$work/root"
+  bsdtar -xf "${packages[0]}" -C "$work/pkg"
+  mapfile -t payloads < <(find "$work/pkg" -type f -name Payload)
+  [ "${#payloads[@]}" -gt 0 ] || fail "no Payload in ${packages[0]}"
+  for payload in "${payloads[@]}"; do
+    unpack_payload "$payload" "$work/root"
+  done
+
+  mapfile -t fonts < <(find "$work/root" -type f -name '*.otf')
+  [ "${#fonts[@]}" -gt 0 ] || fail "no .otf files in $dmg"
+  install -m 644 -t /out/sf "${fonts[@]}"
+  rm -rf "$work"
+}
+
+install -d -m 755 /out/sf /tmp/apple-fonts
+mismatches=0
+while read -r name expected; do
+  url="https://devimages-cdn.apple.com/design/resources/download/${name}.dmg"
+  curl --fail --silent --show-error --location "$url" --output "/tmp/apple-fonts/${name}.dmg"
+  actual="$(sha256sum "/tmp/apple-fonts/${name}.dmg" | cut -d ' ' -f 1)"
+  if [ "$actual" != "$expected" ]; then
+    printf 'apple-fonts: %s has sha256 %s, expected %s\n' "$url" "$actual" "$expected" >&2
+    mismatches=$((mismatches + 1))
+  fi
+done <<PINS
+SF-Pro ${SF_PRO_SHA256:?}
+SF-Mono ${SF_MONO_SHA256:?}
+PINS
+[ "$mismatches" -eq 0 ] || exit 1
+
+unpack_dmg /tmp/apple-fonts/SF-Pro.dmg
+unpack_dmg /tmp/apple-fonts/SF-Mono.dmg
+rm -rf /tmp/apple-fonts
+
+for file in SF-Pro-Text-Regular.otf SF-Pro-Display-Regular.otf SF-Mono-Regular.otf; do
+  test -f "/out/sf/$file" || fail "$file is missing from the Apple packages"
+done
+EOF
+
 FROM ${SANDBOX_BASE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -160,7 +278,10 @@ apt-get install -y --no-install-recommends \
   fd-find \
   ffmpeg \
   fontconfig \
+  fonts-crosextra-caladea \
+  fonts-crosextra-carlito \
   fonts-dejavu-core \
+  fonts-inter \
   fonts-liberation2 \
   fonts-noto-color-emoji \
   fonts-noto-core \
@@ -177,12 +298,6 @@ apt-get install -y --no-install-recommends \
   tmux \
   util-linux \
   xz-utils
-
-if apt-cache show fonts-inter >/dev/null 2>&1; then
-  apt-get install -y --no-install-recommends fonts-inter
-else
-  apt-get install -y --no-install-recommends unzip
-fi
 
 usermod -aG docker ubuntu
 
@@ -217,33 +332,13 @@ RUN <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-INTER_RELEASE="v4.1"
-INTER_ARCHIVE_SHA256="9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
-
-if ! dpkg-query --show fonts-inter >/dev/null 2>&1; then
-  archive="/tmp/inter.zip"
-  curl --fail --silent --show-error --location \
-    "https://github.com/rsms/inter/releases/download/${INTER_RELEASE}/Inter-${INTER_RELEASE#v}.zip" \
-    --output "$archive"
-  printf '%s  %s\n' "$INTER_ARCHIVE_SHA256" "$archive" | sha256sum --check --status
-  rm -rf /tmp/inter
-  unzip -q "$archive" -d /tmp/inter
-  install -d -m 755 /usr/local/share/fonts/inter
-  install -m 644 \
-    /tmp/inter/InterVariable.ttf \
-    /tmp/inter/InterVariable-Italic.ttf \
-    /tmp/inter/extras/ttf/Inter-Regular.ttf \
-    /tmp/inter/extras/ttf/Inter-Italic.ttf \
-    /tmp/inter/extras/ttf/Inter-Medium.ttf \
-    /tmp/inter/extras/ttf/Inter-SemiBold.ttf \
-    /tmp/inter/extras/ttf/Inter-Bold.ttf \
-    /tmp/inter/extras/ttf/Inter-BoldItalic.ttf \
-    /usr/local/share/fonts/inter/
-  rm -rf "$archive" /tmp/inter
-fi
-
 fc-cache -f
-fc-list : family | tr ',' '\n' | sort -u | grep -iE '^(dejavu sans|noto sans|inter|noto color emoji)$'
+
+families="$(fc-list : family | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | sort -u)"
+
+for family in "Inter" "DejaVu Sans Mono" "Liberation Sans" "Carlito" "Caladea" "Noto Color Emoji"; do
+  grep -qxF "$family" <<<"$families"
+done
 EOF
 
 RUN <<'EOF'
@@ -533,6 +628,22 @@ RUN install -d -m 755 /etc/claude-code /etc/codex
 COPY --chmod=644 runtime/claude-code-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=644 runtime/codex-hooks.json /etc/codex/hooks.json
 COPY --chmod=644 runtime/codex-config.toml /etc/codex/config.toml
+COPY --from=apple-fonts /out/emoji/ /usr/share/fonts/apple/
+COPY --from=apple-fonts /out/sf/ /usr/share/fonts/apple/
+COPY --chmod=644 fonts/local.conf /etc/fonts/local.conf
+
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+fc-cache -f
+
+families="$(fc-list : family | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | sort -u)"
+
+for family in "SF Pro Text" "SF Pro Display" "SF Mono" "Apple Color Emoji"; do
+  grep -qxF "$family" <<<"$families"
+done
+EOF
 
 ARG MANIFEST_HASH
 ARG IMAGE_TAG
@@ -647,7 +758,7 @@ jq -n \
       version: $playwright,
       browsersPath: "/opt/playwright/browsers",
       packagePath: "/opt/playwright/lib/node_modules/playwright",
-      launchArgs: []
+      launchArgs: ["--font-render-hinting=none"]
     },
     cdp: {
       version: $cdp,

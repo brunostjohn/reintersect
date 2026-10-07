@@ -1,5 +1,6 @@
 import { APICallError } from "ai";
 import { Array, Option, pipe, Record } from "effect";
+import { providerErrorText } from "#services/aiObservability/redactedError";
 
 export const UNIFIED_RESET_CAP_MILLIS = 21_600_000;
 
@@ -40,6 +41,9 @@ export const projectProviderFailure = (failure: ProviderFailure) => ({
     Record.fromEntries,
   ),
 });
+
+export const providerFailureText = (failure: ProviderFailure) =>
+  providerErrorText(failure.error.message);
 
 export const header = (failure: ProviderFailure, name: string) =>
   Option.fromNullable(failure.headers.get(name)).pipe(

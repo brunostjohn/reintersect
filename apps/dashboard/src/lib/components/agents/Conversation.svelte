@@ -34,6 +34,7 @@
     paneGroupContentWidth,
   } from "$lib/components/agents/panel/paneMotion.svelte";
   import { provideReviewComments } from "$lib/components/agents/panel/review";
+  import { provideStoredItemOutputs } from "$lib/components/agents/parts/itemDetail";
   import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
   import { useAgentHarnessesFlag, useTitle } from "$lib/hooks";
   import { PANEL_MAX_PERCENT, PANEL_MIN_PERCENT } from "$lib/preferences";
@@ -78,6 +79,7 @@
 
   setComposerSendContext(core.composerSend);
   provideConversationDisclosure(() => core.conversationId);
+  provideStoredItemOutputs();
 
   const agentHarnesses = useAgentHarnessesFlag();
   const activityEnabled = $derived(

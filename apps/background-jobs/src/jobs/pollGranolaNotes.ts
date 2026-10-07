@@ -7,6 +7,7 @@ import { GRANOLA_POLL_INTERVAL, GranolaClient } from "@reintersect/effect/servic
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Option, Order, Redacted, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
+import { recordConnectorAuthFailure } from "#memory/connectorAuthHealth";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 
@@ -91,10 +92,24 @@ const pollGranolaIntegration = Effect.fn("memory.pollGranolaNotes.integration")(
     Option.fromNullable(specifics.value.pollCursorAt),
     () => new Date(now - Duration.toMillis(GRANOLA_POLL_INTERVAL)),
   );
+  const refused = recordConnectorAuthFailure({ organizationId, provider: "Granola" }).pipe(
+    Effect.andThen(
+      Effect.logWarning("Stopped polling a Granola workspace that refused its key", {
+        integrationId: integration.id,
+        organizationId,
+      }),
+    ),
+    Effect.as(Array.empty<GranolaNoteSummary>()),
+  );
   const notes = yield* readPolledNotes({
     apiKey: Redacted.make(specifics.value.accessToken),
     updatedAfter: since.toISOString(),
-  });
+  }).pipe(
+    Effect.catchTags({
+      GranolaUnauthorizedError: () => refused,
+      GranolaForbiddenError: () => refused,
+    }),
+  );
 
   if (!Array.isNonEmptyReadonlyArray(notes)) return;
 
@@ -127,6 +142,7 @@ export const PollGranolaNotes = createJob({
       where: {
         provider: IntegrationProvider.Granola,
         status: "Active",
+        refreshFailedAt: null,
         granolaProviderSpecifics: { is: { webhookId: null } },
       },
       select: DUE_INTEGRATION_SELECT,

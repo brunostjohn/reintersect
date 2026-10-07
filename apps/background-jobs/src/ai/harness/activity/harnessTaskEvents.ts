@@ -1,5 +1,7 @@
-import type { HarnessTaskEndState, HarnessTaskKind } from "./types";
-import { Option, pipe, Record, Schema } from "effect";
+import type { HarnessMonitorCalls, HarnessTaskEndState, HarnessTaskKind } from "./types";
+import { HashMap, Option, pipe, Record, Schema, String } from "effect";
+
+export const MONITOR_TOOL_NAME = "Monitor";
 
 const OptionalString = Schema.optionalWith(Schema.String, { nullable: true });
 
@@ -20,6 +22,7 @@ export const TaskStartedEvent = Schema.Struct({
   is_backgrounded: OptionalBoolean,
   skip_transcript: OptionalBoolean,
   ambient: OptionalBoolean,
+  prompt: OptionalString,
   session_id: Schema.String,
 }).pipe(Schema.attachPropertySignature("_tag", "TaskStarted"));
 
@@ -62,12 +65,55 @@ export const SubagentMessageEvent = Schema.Struct({
 
 export type SubagentMessageEvent = typeof SubagentMessageEvent.Type;
 
+const HarnessWaitEvent = Schema.Struct({
+  type: Schema.Literal("reintersect_harness_wait"),
+  state: Schema.Literal("waiting", "resumed", "done"),
+  tasks: Schema.Array(
+    Schema.Struct({
+      taskId: Schema.String,
+      toolUseId: Schema.optional(Schema.String),
+      kind: Schema.Literal("monitor", "agent", "workflow"),
+      description: Schema.String,
+    }),
+  ),
+  reason: Schema.optional(Schema.Literal("settled", "limit", "stopped", "ended")),
+}).pipe(Schema.attachPropertySignature("_tag", "HarnessWait"));
+
+const CodexChild = {
+  parentToolCallId: Schema.String,
+  childThreadId: Schema.String,
+};
+
+const CodexChildEvent = Schema.Struct({
+  type: Schema.Literal("reintersect_codex_child"),
+  ...CodexChild,
+  method: Schema.String,
+  params: Schema.Unknown,
+}).pipe(Schema.attachPropertySignature("_tag", "CodexChild"));
+
+const CodexChildStatusEvent = Schema.Struct({
+  type: Schema.Literal("reintersect_codex_child_status"),
+  ...CodexChild,
+  status: Schema.String,
+}).pipe(Schema.attachPropertySignature("_tag", "CodexChildStatus"));
+
+const CodexChildSnapshotEvent = Schema.Struct({
+  type: Schema.Literal("reintersect_codex_child_snapshot"),
+  ...CodexChild,
+  turns: Schema.Array(Schema.Unknown),
+  truncated: OptionalBoolean,
+}).pipe(Schema.attachPropertySignature("_tag", "CodexChildSnapshot"));
+
 export const HarnessTaskEvent = Schema.Union(
   TaskStartedEvent,
   TaskProgressEvent,
   TaskUpdatedEvent,
   TaskNotificationEvent,
   SubagentMessageEvent,
+  HarnessWaitEvent,
+  CodexChildEvent,
+  CodexChildStatusEvent,
+  CodexChildSnapshotEvent,
 );
 
 export type HarnessTaskEvent = typeof HarnessTaskEvent.Type;
@@ -90,10 +136,29 @@ export const taskEndState = (status: string | undefined) =>
     Option.flatMap((value) => Record.get(END_STATES, value)),
   );
 
-export const harnessTaskKind = (event: TaskStartedEvent) => {
+const MonitorInput = Schema.Struct({ description: Schema.optional(Schema.String) });
+
+const MonitorToolInput = Schema.Union(MonitorInput, Schema.parseJson(MonitorInput));
+
+export const monitorDescription = (input: unknown) =>
+  pipe(
+    Schema.decodeUnknownOption(MonitorToolInput)(input),
+    Option.flatMap(({ description }) => Option.fromNullable(description)),
+    Option.filter((description) => String.isNonEmpty(String.trim(description))),
+  );
+
+const startedByMonitor = (event: TaskStartedEvent, monitorCalls: HarnessMonitorCalls) =>
+  event.task_type === "monitor_mcp" ||
+  (event.task_type === "local_bash" &&
+    Option.exists(Option.fromNullable(event.tool_use_id), (toolUseId) =>
+      HashMap.has(monitorCalls, toolUseId),
+    ));
+
+export const harnessTaskKind = (event: TaskStartedEvent, monitorCalls: HarnessMonitorCalls) => {
   if (event.skip_transcript === true || event.ambient === true) {
     return Option.none<HarnessTaskKind>();
   }
+  if (startedByMonitor(event, monitorCalls)) return Option.some<HarnessTaskKind>("Monitor");
   if (event.task_type === "local_agent") return Option.some<HarnessTaskKind>("Subagent");
   if (event.task_type === undefined && event.subagent_type !== undefined) {
     return Option.some<HarnessTaskKind>("Subagent");

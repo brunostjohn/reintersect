@@ -11,6 +11,7 @@ import { decodeWorkspaceConfiguration } from "#services/codingWorkspaceConfigura
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { listPreviews, showPreview, stopPreview } from "./codingPreviewRegistry";
+import { publishOpenedRepositories } from "./codingWorkspaceAutoPublish";
 import {
   commandResult,
   readCommandOutput,
@@ -20,20 +21,22 @@ import {
 import { command, startCommand } from "./codingWorkspaceCommands";
 import { submitWorkspaceConfigurationPullRequest } from "./codingWorkspaceConfigurationPullRequest";
 import { deleteFile, readFile, writeFile } from "./codingWorkspaceFiles";
-import {
-  assertRepositoriesPublished,
-  commit,
-  salvage,
-  submitDraftPullRequest,
-} from "./codingWorkspaceGit";
+import { commit } from "./codingWorkspaceGit";
 import { filePath } from "./codingWorkspacePaths";
 import { startPreview } from "./codingWorkspacePreviews";
+import { closePullRequest, markPullRequestReady } from "./codingWorkspacePullRequestLifecycle";
 import { checkPullRequest } from "./codingWorkspacePullRequests";
 import { diff, listRepositories, openRepository } from "./codingWorkspaceRepositories";
 import { repository } from "./codingWorkspaceRepositoryResolution";
 import { runRepositorySetup } from "./codingWorkspaceRepositorySetup";
+import {
+  assertOpenedRepositoriesPublished,
+  assertRepositoriesPublished,
+  salvage,
+} from "./codingWorkspaceSalvage";
 import { sandbox } from "./codingWorkspaceSandbox";
 import { workStatus } from "./codingWorkspaceStatus";
+import { submitDraftPullRequest } from "./codingWorkspaceSubmit";
 import {
   CodingRepositoryAccessCache,
   type CodingSandboxLease,
@@ -223,6 +226,10 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
           withServices(submitDraftPullRequest(options)),
         checkPullRequest: (options: Parameters<typeof checkPullRequest>[0]) =>
           withServices(checkPullRequest(options)),
+        markPullRequestReady: (options: Parameters<typeof markPullRequestReady>[0]) =>
+          withServices(markPullRequestReady(options)),
+        closePullRequest: (options: Parameters<typeof closePullRequest>[0]) =>
+          withServices(closePullRequest(options)),
         workStatus: () => withServices(workStatus()),
         taskSnapshots: (options?: TaskSnapshotOptions) => withServices(taskSnapshots(options)),
         startPreview: (options: Parameters<typeof startPreview>[0]) =>
@@ -234,6 +241,8 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         submitWorkspaceConfigurationPullRequest: (
           options: Parameters<typeof submitWorkspaceConfigurationPullRequest>[0],
         ) => withServices(submitWorkspaceConfigurationPullRequest(options)),
+        publishOpenedRepositories: () => withServices(publishOpenedRepositories),
+        assertOpenedRepositoriesPublished: () => withServices(assertOpenedRepositoriesPublished),
         assertTouchedRepositoriesPublished: () =>
           Effect.gen(function* () {
             const { conversationId } = yield* CodingConversationContext;
@@ -269,7 +278,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
             Effect.zipRight(dropSandboxLease(conversationId)),
             Effect.zipRight(dropRepositoryAccess(conversationId)),
           ),
-        salvage: () => withServices(salvage()),
+        salvage: () => withServices(salvage),
       };
     }),
   },

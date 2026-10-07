@@ -35,7 +35,8 @@ row that points at the page in one `updateMany` and returns which rows moved.
 `WebReferences.resolve` in [`@reintersect/effect`](/packages/effect) reads the global row, seeds a
 pending one when the url is new, and asks the `WebPageCrawlScheduler` for a crawl when the row is due.
 The backend and the bind jobs call it; neither ever fetches a page. The worker provides the scheduler,
-so `crawl-web-page` is the single point where Reintersect talks to the open web.
+so `crawl-web-page` is the single point where Reintersect talks to the open web. When two first views
+of a new url race, the seed that loses the unique constraint re-reads the row the other one saved.
 
 | Global row | Answer | Crawl scheduled |
 | --- | --- | --- |
@@ -48,9 +49,12 @@ so `crawl-web-page` is the single point where Reintersect talks to the open web.
 | `Failed`, transient, fetched within the last hour or after 4 attempts | failed details | no |
 | `Failed`, transient, otherwise | failed details | yes |
 
-Hovering an unknown link is the one path a member can drive directly, so `ResolveExternalReference`
+Viewing an unknown link is the one path a member can drive directly, so `ResolveExternalReference`
 for a web target spends a token from a per-member bucket, `external-reference::resolve::web::<memberId>`,
-at 120 lookups an hour, and answers `ExternalReferenceRateLimited` past it. `RefreshExternalReference`
+at 120 lookups an hour, but only when the resolve seeds a new page or queues a recrawl of a `Ready` or
+`Failed` row (`webReferenceStartsCrawl`). A row that needs no crawl, or a `Pending` row whose first
+crawl is already queued, costs nothing. Past the limit it answers `ExternalReferenceRateLimited`.
+`RefreshExternalReference`
 for a web target spends a token from the same bucket before it seeds a page or queues a crawl, and
 answers from the global row without a provider call: `fresh` for a ready page inside
 seven days, `cooling` for a page that failed within the last hour, failed for good, or ran out of

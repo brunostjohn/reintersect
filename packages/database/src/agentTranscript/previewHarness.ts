@@ -15,6 +15,7 @@ import {
   slimPayload,
   truncatePreviewText,
 } from "#agentTranscript/previewFields";
+import { HARNESS_AGENT_PAYLOADS } from "#agentTranscript/previewHarnessAgents";
 import { HARNESS_FILE_PAYLOADS } from "#agentTranscript/previewHarnessFiles";
 import { unwrapShellCommand } from "#agentTranscript/shellCommand";
 
@@ -91,18 +92,6 @@ const WebSearchOutput = Schema.Struct({ type: OptionalText, query: OptionalText 
 const SearchSource = Schema.Struct({ url: Schema.String, title: Schema.optional(Schema.String) });
 
 const WebFetchInput = Schema.Struct({ url: OptionalText, prompt: OptionalText });
-
-const SubagentInput = Schema.Struct({
-  description: OptionalText,
-  subagent_type: OptionalText,
-  run_in_background: OptionalFlag,
-});
-
-const SubagentOutput = Schema.Struct({
-  status: OptionalText,
-  isAsync: OptionalFlag,
-  agentId: OptionalText,
-});
 
 const PlanUpdateInput = Schema.Struct({
   explanation: OptionalText,
@@ -196,11 +185,6 @@ const searchPayload = slimPayload(
   Schema.decodeUnknownOption(SearchOutput),
 );
 
-const subagentPayload = slimPayload(
-  Schema.decodeUnknownOption(SubagentInput),
-  Schema.decodeUnknownOption(SubagentOutput),
-);
-
 const taskListPayload = slimPayload(omitted, taskListOutput);
 
 const HARNESS_PAYLOADS: Record.ReadonlyRecord<
@@ -215,8 +199,7 @@ const HARNESS_PAYLOADS: Record.ReadonlyRecord<
   ...HARNESS_FILE_PAYLOADS,
   webSearch: slimPayload(Schema.decodeUnknownOption(WebSearchInput), webSearchOutput),
   WebFetch: slimPayload(Schema.decodeUnknownOption(WebFetchInput), omitted),
-  Agent: subagentPayload,
-  Task: subagentPayload,
+  ...HARNESS_AGENT_PAYLOADS,
   update_plan: slimPayload(Schema.decodeUnknownOption(PlanUpdateInput), omitted),
   TaskList: taskListPayload,
   TaskCreate: taskListPayload,

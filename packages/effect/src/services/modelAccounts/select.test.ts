@@ -226,6 +226,55 @@ describe("selectAccount", () => {
     ),
   );
 
+  it.effect("rebinds a conversation off an account whose weekly window is full", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW.getTime());
+      yield* writeBinding({ ...BINDING, accountId: "weekly-full" });
+
+      expect(yield* select()).toEqual(Option.some("other"));
+      expect(yield* readBinding(BINDING)).toEqual(Option.some("other"));
+    }).pipe(
+      Effect.provide(
+        withRedis([
+          account("weekly-full", {
+            weekly: Option.some({ usedPercent: 100, resetsAt: Option.some(LATER) }),
+          }),
+          account("other", { session: sessionUsed(90) }),
+        ]),
+      ),
+    ),
+  );
+
+  it.effect("picks only a usable account outside the tried ones when asked to", () => {
+    const selectUsable = (exclude: HashSet.HashSet<string>) =>
+      selectAccount({
+        userId: BINDING.userId,
+        provider: PROVIDER,
+        modelId: Option.some(MODEL_ID),
+        affinityKey: Option.some(BINDING.affinityKey),
+        exclude,
+        usableOnly: true,
+      }).pipe(Effect.map((selected) => Option.map(selected, ({ id }) => id)));
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(NOW.getTime());
+      yield* writeBinding({ ...BINDING, accountId: "tried" });
+
+      expect(yield* selectUsable(HashSet.make("tried"))).toEqual(Option.some("fresh"));
+      expect(yield* readBinding(BINDING)).toEqual(Option.some("fresh"));
+      expect(yield* selectUsable(HashSet.make("tried", "fresh"))).toEqual(Option.none());
+      expect(yield* select(HashSet.make("tried", "fresh"))).toEqual(Option.some("limited"));
+    }).pipe(
+      Effect.provide(
+        withRedis([
+          account("tried", { session: sessionUsed(10) }),
+          account("fresh", { session: sessionUsed(50) }),
+          account("limited", { limitedUntil: Option.some(SOON) }),
+        ]),
+      ),
+    );
+  });
+
   it.effect("returns none without accounts", () =>
     Effect.gen(function* () {
       expect(yield* select()).toEqual(Option.none());

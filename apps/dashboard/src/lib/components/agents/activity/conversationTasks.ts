@@ -1,17 +1,19 @@
 import type { AgentTaskKind } from "@reintersect/database/browser";
 import type { ConversationTask, TaskElapsedOptions, TaskPhase, TaskPhaseOptions } from "./types";
-import { Array, Match, Option, Order } from "effect";
+import { Array, Match, Option, Order, pipe } from "effect";
 
 const RUNNING_KINDS: ReadonlySet<AgentTaskKind> = new Set<AgentTaskKind>([
   "Subagent",
   "BackgroundCommand",
   "Command",
   "RepositorySetup",
+  "Monitor",
 ]);
 
 const TURN_BOUND_KINDS: ReadonlySet<AgentTaskKind> = new Set<AgentTaskKind>([
   "Subagent",
   "BackgroundCommand",
+  "Monitor",
 ]);
 
 const OLDEST_FIRST = Order.combine(
@@ -39,6 +41,17 @@ export const tasksByToolCallId = (tasks: ReadonlyArray<ConversationTask>) =>
   new Map(
     Array.filterMap(tasks, (task) =>
       Option.map(Option.fromNullable(task.toolCallId), (toolCallId) => [toolCallId, task] as const),
+    ),
+  );
+
+export const tasksByHarnessAgentId = (tasks: ReadonlyArray<ConversationTask>) =>
+  new Map(
+    Array.filterMap(Array.sort(tasks, OLDEST_FIRST), (task) =>
+      pipe(
+        Option.liftPredicate(task, ({ kind }) => kind === "Subagent"),
+        Option.flatMapNullable(({ harnessAgentId }) => harnessAgentId),
+        Option.map((agentId) => [agentId, task] as const),
+      ),
     ),
   );
 

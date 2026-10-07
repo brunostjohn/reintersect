@@ -2,10 +2,13 @@ import type { Tool } from "@effect/ai";
 import type { BrowserOp } from "#services/codingBrowserProtocol";
 import type { BrowserNetworkRequestResult } from "./browserInspectSchemas";
 import type { BrowserFind, BrowserNetworkRequest, BrowserWaitFor } from "./tools";
-import { Effect, Predicate, Schema } from "effect";
+import { PrismaService } from "@reintersect/database";
+import { CurrentUser } from "@reintersect/effect/services";
+import { Effect, Option, Predicate, Ref, Schema } from "effect";
 import { browserOp } from "#services/codingBrowserSession";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { BrowserActionResult, BrowserFindResult } from "./browserSchemas";
+import { CodingConversationContext } from "./context";
 import { CodingActionableError } from "./errors";
 
 interface RequestBrowserOptions<A, I> {
@@ -22,9 +25,28 @@ export const requestBrowser = Effect.fn("ai.requestBrowser")(function* <A, I>({
   timeoutMs,
 }: RequestBrowserOptions<A, I>) {
   const workspace = yield* CodingWorkspace;
+  const db = yield* PrismaService;
+  const { memberId, orgId } = yield* CurrentUser;
+  const { attributionMemberId } = yield* CodingConversationContext;
 
   const lease = yield* workspace.sandbox();
-  const value = yield* browserOp({ lease, request: { op, params, timeoutMs } });
+  const timeZone = Effect.gen(function* () {
+    const attributed =
+      attributionMemberId === undefined ? undefined : yield* Ref.get(attributionMemberId);
+    const member = yield* db.member.findFirst({
+      where: { id: attributed ?? memberId, organizationId: orgId },
+      select: { timeZone: true },
+    });
+
+    return Option.fromNullable(member?.timeZone);
+  }).pipe(
+    Effect.catchTag("PrismaConnectionError", (error) =>
+      Effect.logWarning("The browser could not read the member time zone", {
+        message: error.message,
+      }).pipe(Effect.as(Option.none<string>())),
+    ),
+  );
+  const value = yield* browserOp({ lease, request: { op, params, timeoutMs }, timeZone });
 
   return yield* Schema.decodeUnknown(result)(value).pipe(
     Effect.catchTag("ParseError", (error) =>

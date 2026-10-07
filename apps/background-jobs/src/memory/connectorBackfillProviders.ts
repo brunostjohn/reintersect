@@ -22,7 +22,6 @@ import { Array, Effect, Match, Option, pipe, Redacted, Schema } from "effect";
 import {
   recordGithubAdapterAuthFailure,
   recordLinearAuthFailure,
-  recordLinearAuthRecovery,
 } from "#memory/connectorAuthHealth";
 import { GithubCoding } from "#services/githubCoding";
 
@@ -241,7 +240,7 @@ const linearPage = Effect.fn("memory.connectorBackfill.linearPage")(function* ({
   });
   const accessToken = pipe(
     integration,
-    Option.filter(({ status }) => status === "Active"),
+    Option.filter(({ refreshFailedAt, status }) => status === "Active" && refreshFailedAt === null),
     Option.flatMapNullable((row) => row.linearProviderSpecifics?.accessToken),
     Option.map(Redacted.make),
   );
@@ -254,10 +253,7 @@ const linearPage = Effect.fn("memory.connectorBackfill.linearPage")(function* ({
     after: Option.getOrUndefined(Option.map(cursorTagged(cursor, "linear"), ({ after }) => after)),
     since: sinceAt,
     teamId: externalId,
-  }).pipe(
-    Effect.tapError((error) => recordLinearAuthFailure({ error, organizationId })),
-    Effect.tap(() => recordLinearAuthRecovery(organizationId)),
-  );
+  }).pipe(Effect.tapError((error) => recordLinearAuthFailure({ error, organizationId })));
 
   const uncovered = uncoveredBy(covered);
   const result: ConnectorBackfillPage = {

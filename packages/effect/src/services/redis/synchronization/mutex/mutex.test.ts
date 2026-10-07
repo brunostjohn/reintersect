@@ -630,6 +630,76 @@ describe("RedisMutex cancellation", () => {
     }),
   );
 
+  it.effect("reads the lease that holds the lock without claiming it", () =>
+    Effect.gen(function* () {
+      const results = yield* Ref.make([lockedResult, unlockedResult]);
+      const calls = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]);
+
+      const adapter: RedisSynchronizationAdapter = {
+        atomicTransition: ({ arguments: args }) =>
+          Ref.update(calls, (current) => [...current, args]).pipe(
+            Effect.zipRight(
+              Ref.modify(results, ([next = unlockedResult, ...rest]) => [next, rest] as const),
+            ),
+          ),
+        mailbox: () => makeMailbox(),
+      };
+      const mutex = makeRedisMutex({ adapter, id: "mutex", unlockId: "sweeper" });
+
+      expect(yield* mutex.lease).toStrictEqual(
+        Option.some({ acquisitionId: "acquisition", leaseUntil: 61_000, unlockId: "owner" }),
+      );
+      expect(yield* mutex.lease).toStrictEqual(Option.none());
+      expect((yield* Ref.get(calls)).map((args) => args[0])).toStrictEqual(["probe", "probe"]);
+    }),
+  );
+
+  it.effect("names the observed lease when it breaks the lock only if that lease holds it", () =>
+    Effect.gen(function* () {
+      const calls = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]);
+      const adapter: RedisSynchronizationAdapter = {
+        atomicTransition: ({ arguments: args }) =>
+          Ref.update(calls, (current) => [...current, args]).pipe(
+            Effect.as(JSON.stringify({ ...JSON.parse(unlockedResult), reason: "broken" })),
+          ),
+        mailbox: () => makeMailbox(),
+      };
+      const mutex = makeRedisMutex({ adapter, id: "mutex", unlockId: "sweeper" });
+
+      const outcome = yield* mutex.breakIfHeldBy({
+        acquisitionId: "acquisition-dead",
+        leaseUntil: 61_000,
+        unlockId: "dead-run",
+      });
+      const [transition] = yield* Ref.get(calls);
+
+      expect(outcome).toBe("broken");
+      expect(transition?.[0]).toBe("break-held");
+      expect(transition?.slice(2, 5)).toStrictEqual(["dead-run", "acquisition-dead", ""]);
+      expect(transition?.[7]).toBe("61000");
+    }),
+  );
+
+  it.effect("reports a lock held by another lease as held and an open one as unlocked", () =>
+    Effect.gen(function* () {
+      const reasons = yield* Ref.make(["held", "unlocked"]);
+      const adapter: RedisSynchronizationAdapter = {
+        atomicTransition: () =>
+          Ref.modify(reasons, ([reason = "unlocked", ...rest]) => [reason, rest] as const).pipe(
+            Effect.map((reason) =>
+              JSON.stringify({ ...JSON.parse(lockedResult), accepted: false, reason }),
+            ),
+          ),
+        mailbox: () => makeMailbox(),
+      };
+      const mutex = makeRedisMutex({ adapter, id: "mutex", unlockId: "sweeper" });
+      const observed = { acquisitionId: "acquisition-dead", leaseUntil: 1, unlockId: "dead-run" };
+
+      expect(yield* mutex.breakIfHeldBy(observed)).toBe("held");
+      expect(yield* mutex.breakIfHeldBy(observed)).toBe("unlocked");
+    }),
+  );
+
   it.effect("serializes an explicit unlock behind an in-flight scoped renewal", () =>
     assertIntentionalTransitionIsSerialized("release"),
   );

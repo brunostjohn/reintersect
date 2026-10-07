@@ -9,13 +9,30 @@ import {
   provideTestAiTrace,
 } from "@reintersect/effect/test";
 import { APICallError, RetryError } from "ai";
-import { Duration, Effect, Exit, Fiber, Option, Ref, Scope, Stream, TestClock } from "effect";
+import {
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Logger,
+  Option,
+  Ref,
+  Scope,
+  Stream,
+  TestClock,
+} from "effect";
 import { expect } from "vitest";
 import { AGENT_STREAM_MAX_RETRIES, failOnProviderErrorParts, runAgentStream } from "./agentStream";
 
 type Chunk = InferUIMessageChunk<AgentUIMessage>;
 
 const RETRY_WINDOW = Duration.minutes(1);
+
+const TURN = {
+  agent: "reintersect",
+  conversationId: "conversation-1",
+  streamId: "stream-1",
+} as const;
 
 const providerFailure = (status: number, headers?: Record<string, string>) =>
   new AiGenerationError({
@@ -88,6 +105,7 @@ const scenario = ({
 
     const fiber = yield* Effect.fork(
       runAgentStream({
+        ...TURN,
         writer,
         provider: ModelProvider.AnthropicClaudeCode,
         retryLimit,
@@ -189,6 +207,7 @@ it.effect("does not retry a reached usage limit, it reports it", () =>
       kind: "provider-usage-limit",
       phase: "failed",
       retryable: false,
+      failedStreamId: "stream-1",
     });
     expect(end).toMatchObject({ _tag: "failed", attempt: 1 });
     expect(
@@ -283,6 +302,7 @@ const continuationScenario = (stream: Stream.Stream<Chunk, AiGenerationError>) =
     const writes: Chunk[] = [];
 
     yield* runAgentStream({
+      ...TURN,
       writer: collectingWriter(writes),
       provider: ModelProvider.OpenAICodex,
       priorFailure: priorBillingFailure,
@@ -346,7 +366,7 @@ const errorPartScenario = (error: unknown) =>
       });
 
     const fiber = yield* Effect.fork(
-      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
+      runAgentStream({ ...TURN, writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
     );
 
     yield* TestClock.adjust(RETRY_WINDOW);
@@ -399,7 +419,7 @@ it.effect("still retries when only protocol chunks preceded the failure", () =>
       });
 
     const fiber = yield* Effect.fork(
-      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
+      runAgentStream({ ...TURN, writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
     );
 
     yield* TestClock.adjust(RETRY_WINDOW);
@@ -430,7 +450,7 @@ const chunkScenario = (chunks: readonly Chunk[]) =>
       });
 
     const fiber = yield* Effect.fork(
-      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
+      runAgentStream({ ...TURN, writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
     );
 
     yield* TestClock.adjust(RETRY_WINDOW);
@@ -487,9 +507,12 @@ it.effect("releases an in-flight attempt when the turn scope closes", () =>
     const turnScope = yield* Scope.make();
 
     const fiber = yield* Effect.fork(
-      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }).pipe(
-        Effect.provideService(Scope.Scope, turnScope),
-      ),
+      runAgentStream({
+        ...TURN,
+        writer,
+        provider: ModelProvider.AnthropicClaudeCode,
+        openStream,
+      }).pipe(Effect.provideService(Scope.Scope, turnScope)),
     );
 
     yield* Effect.yieldNow();
@@ -502,3 +525,29 @@ it.effect("releases an in-flight attempt when the turn scope closes", () =>
     yield* Fiber.interrupt(fiber);
   }).pipe(provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer)),
 );
+
+it.effect("logs a final failure with the turn ids and the safe cause text", () => {
+  const logged: Array<unknown> = [];
+  const collect = Logger.make(({ message }) => {
+    logged.push(message);
+  });
+
+  return Effect.gen(function* () {
+    yield* scenario({
+      failures: [providerFailure(400)],
+      succeedAfterFailures: false,
+      retryLimit: 0,
+    });
+
+    expect(logged).toContainEqual([
+      "Agent stream failed",
+      expect.objectContaining({
+        conversationId: TURN.conversationId,
+        streamId: TURN.streamId,
+        errorTag: "AiMessageStreamOpaqueCause",
+        errorMessage: "stream failed",
+        errorDetail: ["call failed"],
+      }),
+    ]);
+  }).pipe(Effect.provide(Logger.replace(Logger.defaultLogger, collect)));
+});

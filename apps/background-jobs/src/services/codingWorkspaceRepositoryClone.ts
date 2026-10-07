@@ -1,16 +1,22 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
-import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { GithubCoding } from "#services/githubCoding";
+import { repositoryGitUrl, runIsolatedGit } from "./codingWorkspaceGitIsolation";
 import { environmentFailure, shellQuote } from "./codingWorkspaceHelpers";
+import { cloneWithReadCredential, withReadCredential } from "./codingWorkspaceReadCredential";
 import { SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
 
 export const REPOSITORIES_PATH = `${SANDBOX_WORKSPACE_DIR}/repositories`;
 const GIT_IDENTITY_COMMAND = `printf '%s\\n%s\\n' "$(git config --global --get user.name)" "$(git config --global --get user.email)"`;
 
 export type RepositoryAccess = Effect.Effect.Success<ReturnType<GithubCoding["accessRepository"]>>;
+
+export const repositoryCredential = (access: RepositoryAccess) => ({
+  installationId: access.installationId,
+  repositoryId: access.repository.repositoryId,
+});
 
 export const configureGitIdentity = Effect.fn("codingWorkspace.configureGitIdentity")(function* (
   wrapper: VercelSandboxInstance,
@@ -44,16 +50,13 @@ export const cloneRepository = Effect.fn("codingWorkspace.cloneRepository")(func
     Effect.catchTag("VercelSandboxFileNotFoundError", () => Effect.void),
     environmentFailure("clear an incomplete repository clone"),
   );
-  const cloned = yield* wrapper
-    .gitClone({
-      url: `https://github.com/${access.repository.fullName}.git`,
-      path: localPath,
-      branch: access.repository.defaultBranch,
-      depth: 1,
-      username: "x-access-token",
-      password: access.accessToken,
-    })
-    .pipe(environmentFailure("clone the repository"));
+  const cloned = yield* cloneWithReadCredential({
+    sandbox: wrapper,
+    credential: repositoryCredential(access),
+    fullName: access.repository.fullName,
+    branch: access.repository.defaultBranch,
+    path: localPath,
+  });
   if (cloned.exitCode !== 0) {
     return yield* new CodingEnvironmentUnavailableError({
       message: "The coding environment couldn't clone the repository.",
@@ -80,18 +83,16 @@ export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryB
 }: ClaimRepositoryBranchOptions) {
   const db = yield* PrismaService;
 
-  const authentication = Buffer.from(`x-access-token:${access.accessToken}`).toString("base64");
-  const remoteBranchList = yield* wrapper
-    .executeCommand({
+  const url = repositoryGitUrl(access.repository.fullName);
+  const remoteBranchList = yield* withReadCredential(repositoryCredential(access), (header) =>
+    runIsolatedGit({
+      sandbox: wrapper,
       cwd: localPath,
-      command: "git ls-remote --heads origin 'refs/heads/reintersect/*'",
-      environment: {
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: "http.extraHeader",
-        GIT_CONFIG_VALUE_0: `Authorization: Basic ${authentication}`,
-      },
-    })
-    .pipe(environmentFailure("list the branches already in use"));
+      url,
+      header,
+      args: ["ls-remote", "--heads", url, "refs/heads/reintersect/*"],
+    }).pipe(environmentFailure("list the branches already in use")),
+  );
   if (remoteBranchList.exitCode !== 0) {
     return yield* new CodingEnvironmentUnavailableError({
       message: "The coding environment couldn't list the branches already in use.",

@@ -10,6 +10,13 @@ export type {
   PersistedSegmentSummary,
   ShellFlag,
   ShellRead,
+  StoredConnectorCall,
+  StoredConnectorOutput,
+  StoredToolOutput,
+  StoredToolOutputMarker,
+  StoredToolOutputPreview,
+  StoredTranscriptItemDetail,
+  StoredWebSearchSource,
   TranscriptChainSegment,
   TranscriptChainSummary,
   TranscriptCloserKind,
@@ -20,6 +27,7 @@ export type {
   TranscriptHiddenItemPreview,
   TranscriptItem,
   TranscriptItemDetailRow,
+  TranscriptItemOutputRow,
   TranscriptItemPreview,
   TranscriptItemRow,
   TranscriptLatestActivity,
@@ -68,6 +76,7 @@ export {
   RETIRED_CODING_TOOL_NAMES,
   type RetiredCodingToolName,
 } from "#agentTranscript/codingToolNames";
+export { TOOL_OUTPUT_PREVIEW_MAX_LENGTH } from "#agentTranscript/connectorOutput";
 export {
   contentLines,
   diffLineStats,
@@ -98,6 +107,11 @@ export {
   transcriptSegmentKey,
 } from "#agentTranscript/keys";
 export {
+  isMainAgentMessagePart,
+  MAIN_AGENT_MESSAGE_AUTHOR,
+  mainAgentMessagePart,
+} from "#agentTranscript/mainAgentMessage";
+export {
   getReasoningHeading,
   isChainPart,
   isErrorPart,
@@ -124,6 +138,12 @@ export {
 } from "#agentTranscript/rows";
 export { commandReads, unwrapShellCommand } from "#agentTranscript/shellCommand";
 export { parseShellReads } from "#agentTranscript/shellReads";
+export {
+  isStoredToolOutput,
+  restoredDetailPart,
+  storedItemDetail,
+  TOOL_OUTPUT_INLINE_MAX_BYTES,
+} from "#agentTranscript/storedOutputs";
 export {
   type SummarizeTranscriptOptions,
   summarizeTranscript,

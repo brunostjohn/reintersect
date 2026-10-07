@@ -355,6 +355,7 @@ describe("McpToolRegistration", () => {
       const { registered, layer } = buildRegistration({
         prisma: {
           teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
+          memberAgentConversation: { findFirst: () => Effect.succeed(null) },
         } as unknown as PrismaService,
       });
 

@@ -4,6 +4,7 @@ import { RedisError, RedisGetCause } from "#errors/index";
 import {
   BINDING_TTL,
   bindingKey,
+  clearBinding,
   readBinding,
   writeBinding,
 } from "#services/modelAccounts/binding";
@@ -91,10 +92,27 @@ describe("model account binding", () => {
   it.effect("swallows Redis failures", () =>
     Effect.gen(function* () {
       const written = yield* Effect.exit(writeBinding({ ...BINDING, accountId: "account-a" }));
+      const cleared = yield* Effect.exit(clearBinding({ ...BINDING, accountId: "account-a" }));
+
       const bound = yield* readBinding(BINDING);
 
       expect(Exit.isSuccess(written)).toBe(true);
+      expect(Exit.isSuccess(cleared)).toBe(true);
       expect(bound).toEqual(Option.none());
     }).pipe(Effect.provide(FailingRedisLayer)),
+  );
+
+  it.effect("clears a binding only while it still points at the account", () =>
+    Effect.gen(function* () {
+      const other = { ...BINDING, affinityKey: "conversation-2" };
+
+      yield* writeBinding({ ...BINDING, accountId: "account-a" });
+      yield* writeBinding({ ...other, accountId: "account-b" });
+      yield* clearBinding({ ...BINDING, accountId: "account-a" });
+      yield* clearBinding({ ...other, accountId: "account-a" });
+
+      expect(yield* readBinding(BINDING)).toEqual(Option.none());
+      expect(yield* readBinding(other)).toEqual(Option.some("account-b"));
+    }).pipe(Effect.provide(RedisTestLayer)),
   );
 });

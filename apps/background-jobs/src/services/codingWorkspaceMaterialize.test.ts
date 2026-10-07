@@ -18,9 +18,19 @@ interface AttachmentRow {
   readonly source: "user" | "assistant";
   readonly partCount?: number;
   readonly summaryShort?: string;
+  readonly video?: {
+    readonly thumbnailKey: string | null;
+    readonly transcriptStatus: "Ready" | "Pending" | "None" | "Failed";
+  };
 }
 
 const MOUNT = "/mnt/reintersect-attachments";
+
+const uploadMimeType = (row: AttachmentRow) => {
+  if (row.video !== undefined) return "video/mp4";
+
+  return row.fileName.endsWith(".pdf") ? "application/pdf" : "text/markdown";
+};
 
 const attachmentRecord = (row: AttachmentRow) => {
   const message = { createdAt: new Date(row.messageAt) };
@@ -32,15 +42,41 @@ const attachmentRecord = (row: AttachmentRow) => {
     fileUpload: {
       id: row.id,
       fileName: row.fileName,
-      mimeType: row.fileName.endsWith(".pdf") ? "application/pdf" : "text/markdown",
+      mimeType: uploadMimeType(row),
       fileSize: 3,
-      bucket: "agent-attachments",
+      bucket: row.video === undefined ? "agent-attachments" : "mux",
       objectUrl: row.objectUrl,
       pageCount: row.fileName.endsWith(".pdf") ? 2 : null,
       renderedPageCount: 0,
-      derivative: { summaryShort: row.summaryShort ?? "", partCount: row.partCount ?? 0 },
+      derivative: {
+        summaryShort: row.summaryShort ?? "",
+        partCount: row.partCount ?? 0,
+        thumbnailKey: row.video?.thumbnailKey ?? null,
+      },
+      videoAsset:
+        row.video === undefined
+          ? null
+          : {
+              durationMs: 83_000,
+              status: "Ready",
+              transcriptStatus: row.video.transcriptStatus,
+            },
     },
   };
+};
+
+interface PartRow {
+  readonly kind: string;
+  readonly label: string;
+  readonly text: string;
+}
+
+const PARTS_BY_UPLOAD: Partial<Record<string, ReadonlyArray<PartRow>>> = {
+  upload1abcdef: [
+    { kind: "Page", label: "1", text: "Revenue grew." },
+    { kind: "Page", label: "2", text: "Costs fell." },
+  ],
+  video1abcdef: [{ kind: "Segment", label: "0:00", text: "[0:00] Welcome to the demo." }],
 };
 
 type SandboxFiles = Map<string, string | Uint8Array>;
@@ -212,14 +248,7 @@ const fixture = ({
       },
       fileUploadPart: {
         findMany: ({ where }: { readonly where: { readonly fileUploadId: string } }) =>
-          Effect.succeed(
-            where.fileUploadId === "upload1abcdef"
-              ? [
-                  { kind: "Page", label: "1", text: "Revenue grew." },
-                  { kind: "Page", label: "2", text: "Costs fell." },
-                ]
-              : [],
-          ),
+          Effect.succeed(PARTS_BY_UPLOAD[where.fileUploadId] ?? []),
       },
       referenceOccurrence: {
         findMany: () => Effect.sync(() => references.map(referenceRecord)),
@@ -268,11 +297,13 @@ const fixture = ({
     Layer.succeed(S3Service, {
       agentAttachmentsBucket: "agent-attachments",
       readFile: ({ key }: { readonly key: string }) =>
-        Effect.sync(() => {
-          reads.push(key);
+        failingReads.includes(key)
+          ? Effect.fail(new S3Error({ cause: new MissingObjectCause({ message: "gone" }) }))
+          : Effect.sync(() => {
+              reads.push(key);
 
-          return new Uint8Array([4, 5, 6]);
-        }),
+              return new Uint8Array([4, 5, 6]);
+            }),
       readAgentAttachment: (key: string) =>
         failingReads.includes(key)
           ? Effect.fail(new S3Error({ cause: new MissingObjectCause({ message: "gone" }) }))
@@ -318,6 +349,22 @@ const COPIED: AttachmentRow = {
   messageAt: 1,
   position: 1,
   source: "user",
+};
+const VIDEO: AttachmentRow = {
+  id: "video1abcdef",
+  fileName: "demo.mp4",
+  objectUrl: "mux-upload-1",
+  messageAt: 3,
+  position: 0,
+  source: "user",
+  partCount: 1,
+  summaryShort: "Product demo",
+  video: { thumbnailKey: "org-1/thumbs/video1abcdef.jpg", transcriptStatus: "Ready" },
+};
+const PROCESSING_VIDEO: AttachmentRow = {
+  ...VIDEO,
+  partCount: 0,
+  video: { thumbnailKey: null, transcriptStatus: "Pending" },
 };
 const MOUNTED = [
   `${MOUNT}/message-1/upload1abcdef-report.pdf`,
@@ -489,7 +536,7 @@ describe("CodingWorkspaceMaterialize", () => {
       yield* test.ensure;
 
       expect(test.commands.at(-1)).toBe(
-        "rm -rf -- '/reintersect/attachments/report.pdf' '/reintersect/attachments/report.pdf.txt' '/reintersect/attachments/report.pdf.pages'",
+        "rm -rf -- '/reintersect/attachments/report.pdf' '/reintersect/attachments/report.pdf.txt' '/reintersect/attachments/report.pdf.pages' '/reintersect/attachments/report.pdf.thumbnail.jpg'",
       );
       expect([...test.files.keys()].filter((path) => path.includes("/report.pdf"))).toStrictEqual(
         [],
@@ -552,6 +599,119 @@ describe("CodingWorkspaceMaterialize", () => {
 
       expect(test.files.has("/reintersect/references/Pricing.txt")).toBe(false);
       expect(manifestOf(test.files)).toStrictEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("writes a Mux video's transcript and thumbnail and says it has no raw file", () => {
+    const test = fixture({ rows: [VIDEO], mounted: [] });
+
+    return Effect.gen(function* () {
+      yield* test.ensure;
+
+      expect(test.files.has("/reintersect/attachments/demo.mp4")).toBe(false);
+      expect(test.files.get("/reintersect/attachments/demo.mp4.txt")).toBe(
+        "# demo.mp4: Product demo\n\n[moment 0:00]\n[0:00] Welcome to the demo.\n",
+      );
+      expect(test.files.get("/reintersect/attachments/demo.mp4.thumbnail.jpg")).toEqual(
+        new Uint8Array([4, 5, 6]),
+      );
+      expect(test.reads).toEqual(["org-1/thumbs/video1abcdef.jpg"]);
+      expect(manifestOf(test.files)).toStrictEqual([
+        {
+          id: VIDEO.id,
+          fileName: "demo.mp4",
+          path: null,
+          mimeType: "video/mp4",
+          fileSize: 3,
+          kind: "video",
+          pageCount: null,
+          renderedPageCount: 0,
+          summaryShort: "Product demo",
+          textPath: "/reintersect/attachments/demo.mp4.txt",
+          video: {
+            rawFile: false,
+            durationMs: 83_000,
+            transcript: "ready",
+            thumbnailPath: "/reintersect/attachments/demo.mp4.thumbnail.jpg",
+            note: expect.stringContaining(
+              "no raw file for it and path is null. Its transcript, with [moment m:ss] markers, is at /reintersect/attachments/demo.mp4.txt.",
+            ),
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect(
+    "lists a processing video and adds its transcript and thumbnail once they exist",
+    () => {
+      const rows = [PROCESSING_VIDEO];
+      const test = fixture({ rows, mounted: [] });
+
+      return Effect.gen(function* () {
+        yield* test.ensure;
+
+        expect(manifestOf(test.files)[0]).toMatchObject({
+          path: null,
+          textPath: null,
+          video: {
+            transcript: "processing",
+            thumbnailPath: null,
+            note: expect.stringContaining(
+              "will appear at /reintersect/attachments/demo.mp4.txt on a later turn",
+            ),
+          },
+        });
+        expect(test.reads).toEqual([]);
+
+        rows.splice(0, 1, VIDEO);
+        yield* test.ensure;
+
+        expect(test.files.has("/reintersect/attachments/demo.mp4.txt")).toBe(true);
+        expect(test.files.has("/reintersect/attachments/demo.mp4.thumbnail.jpg")).toBe(true);
+        expect(manifestOf(test.files)[0]).toMatchObject({
+          textPath: "/reintersect/attachments/demo.mp4.txt",
+          video: {
+            transcript: "ready",
+            thumbnailPath: "/reintersect/attachments/demo.mp4.thumbnail.jpg",
+          },
+        });
+
+        const writes = test.writes.length;
+
+        yield* test.ensure;
+
+        expect(test.writes).toHaveLength(writes);
+        expect(test.reads).toEqual(["org-1/thumbs/video1abcdef.jpg"]);
+      }).pipe(Effect.provide(test.layer));
+    },
+  );
+
+  it.effect("says a video has no transcript and skips a thumbnail that is gone", () => {
+    const test = fixture({
+      rows: [
+        {
+          ...VIDEO,
+          partCount: 0,
+          video: { thumbnailKey: "org-1/thumbs/gone.jpg", transcriptStatus: "Failed" },
+        },
+      ],
+      mounted: [],
+      failingReads: ["org-1/thumbs/gone.jpg"],
+    });
+
+    return Effect.gen(function* () {
+      yield* test.ensure;
+
+      expect(test.files.has("/reintersect/attachments/demo.mp4.thumbnail.jpg")).toBe(false);
+      expect(manifestOf(test.files)[0]).toMatchObject({
+        textPath: null,
+        video: {
+          transcript: "unavailable",
+          thumbnailPath: null,
+          note: expect.stringContaining("It has no transcript."),
+        },
+      });
     }).pipe(Effect.provide(test.layer));
   });
 });

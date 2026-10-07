@@ -10,7 +10,7 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { externalActorRow, memberActorRow } from "#testFixtures/actors";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
-import { GetConversationLive } from "./getConversation";
+import { GetConversationLive } from "./getConversationLive";
 
 const SUBJECT = {
   memberId: "member-1",
@@ -563,6 +563,52 @@ describe("GetConversation", () => {
       });
       expect(JSON.stringify(error)).not.toContain("database credentials leaked");
     }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("points an agent chat id at ReadConversation instead of a bare not found", () => {
+    const findAgentChat = vi.fn((_: unknown) => Effect.succeed({ id: "agent-chat-1" }));
+    const layer = (agentChat: { id: string } | null) =>
+      Layer.mergeAll(
+        Layer.succeed(CurrentUser, SUBJECT),
+        ENGAGEMENT_SERVICES,
+        Layer.succeed(PrismaService, {
+          teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
+          memberAgentConversation: {
+            findFirst: (args: unknown) =>
+              findAgentChat(args).pipe(Effect.map((found) => (agentChat === null ? null : found))),
+          },
+        } as never),
+      );
+
+    return Effect.gen(function* () {
+      const agentChat = yield* GetConversationLive({ conversationId: "agent-chat-1" }).pipe(
+        Effect.flip,
+        Effect.provide(layer({ id: "agent-chat-1" })),
+      );
+      const missing = yield* GetConversationLive({ conversationId: "missing-1" }).pipe(
+        Effect.flip,
+        Effect.provide(layer(null)),
+      );
+
+      expect(agentChat).toMatchObject({
+        _tag: "ConversationNotFoundError",
+        conversationId: "agent-chat-1",
+        guidance: expect.stringContaining("Read it with ReadConversation"),
+      });
+      expect(missing).toMatchObject({
+        _tag: "ConversationNotFoundError",
+        guidance: expect.stringContaining("was not found or is not accessible"),
+      });
+      expect(findAgentChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: "agent-chat-1",
+            deletedAt: null,
+            organizationId: SUBJECT.orgId,
+          }),
+        }),
+      );
+    });
   });
 
   it.effect("rejects a reply cursor outside the authorized conversation", () => {

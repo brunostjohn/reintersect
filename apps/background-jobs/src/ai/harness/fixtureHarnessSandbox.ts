@@ -5,7 +5,18 @@ import type {
 import type { HarnessSandboxSession } from "@reintersect/effect/services";
 import { HARNESS_BRIDGE_PORT } from "@reintersect/effect/previewUrls";
 import { HarnessCredentialBrokerError } from "@reintersect/effect/services";
-import { Array, Effect, Equal, Option, Record, Redacted, Ref, Runtime, Utils } from "effect";
+import {
+  Array,
+  Effect,
+  Equal,
+  Option,
+  Predicate,
+  Record,
+  Redacted,
+  Ref,
+  Runtime,
+  Utils,
+} from "effect";
 import { SANDBOX_WORKSPACE_DIR } from "#services/codingWorkspaceTypes";
 
 type Transformations = ReadonlyArray<HarnessV1RequestTransformation>;
@@ -116,9 +127,14 @@ export const fixtureHarnessSandboxSession = Effect.fn("fixtureHarness.sandboxSes
     yield* Ref.set(currentCredential, next);
   });
 
+  const withdrawRequestTransformations = (
+    predicate: Predicate.Predicate<HarnessV1RequestTransformation>,
+  ) => Ref.update(installed, Array.filter(Predicate.not(predicate)));
+
   return {
     installedTransformations: Ref.get(installed),
     reissueCredential,
+    withdrawRequestTransformations,
     session,
   } satisfies HarnessSandboxSession;
 });

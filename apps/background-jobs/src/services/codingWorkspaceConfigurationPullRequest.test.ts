@@ -11,7 +11,7 @@ import {
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
 import { S3TestLayer } from "@reintersect/effect/test";
-import { ConfigProvider, Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
@@ -156,7 +156,7 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
   const inspectDefaultBranch = vi.fn(() =>
     Effect.succeed({
       repository: REPOSITORY,
-      accessToken: "installation-token",
+      installationId: "installation-1",
       baseSha: BASE_SHA,
       configurationPresent: false,
     }),
@@ -213,8 +213,8 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
     commitLease: Effect.void,
     extendTimeout: () => Effect.void,
     executeCommand,
-    gitClone: () =>
-      Effect.succeed({ commandId: "clone", exitCode: 0, output: "", stderr: "", stdout: "" }),
+    runCommand: () =>
+      Effect.succeed({ commandId: "git", exitCode: 0, output: "", stderr: "", stdout: "" }),
     writeFile: () => Effect.void,
     deleteFile: () => Effect.void,
   } as unknown as VercelSandboxInstance;
@@ -322,6 +322,8 @@ const makeFixture = (submissionStatus?: "created" | "updated" | "recreated") => 
       inspectDefaultBranch,
       selectConfigurationBranch: () => Effect.succeed(BRANCH_NAME),
       sandboxCredential: () => Effect.succeed(Option.none()),
+      readCredential: () => Effect.succeed({ token: Redacted.make("ghs_read") }),
+      revokeCredential: () => Effect.void,
       publishBranch,
       submitDraftPullRequest,
     } as never),

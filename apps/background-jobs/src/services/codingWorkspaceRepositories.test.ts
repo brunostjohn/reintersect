@@ -9,7 +9,7 @@ import {
   VercelSandbox,
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
-import { ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, Option, Redacted, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
   CodingActionableError,
@@ -152,11 +152,11 @@ const openFixture = (options: FixtureOptions = {}) => {
     extendTimeout: () => Effect.void,
     writeFile: ({ path }: { readonly path: string }) => options.writeFile?.(path) ?? Effect.void,
     writeFiles: () => Effect.void,
-    gitClone: ({ url }: { readonly url: string }) =>
+    runCommand: ({ args = [] }: { readonly args?: ReadonlyArray<string> }) =>
       Effect.sync(() => {
-        clones.push(url);
+        if (args[0] === "clone") clones.push(args[args.indexOf("--") + 1] ?? "");
 
-        return { commandId: "clone", exitCode: 0, output: "", stderr: "", stdout: "" };
+        return { commandId: "git", exitCode: 0, output: "", stderr: "", stdout: "" };
       }),
     executeCommand: ({ command }: { readonly command: string }) => {
       commands.push(command);
@@ -207,6 +207,8 @@ const openFixture = (options: FixtureOptions = {}) => {
             });
       }),
     sandboxCredential: () => Effect.succeed(Option.none()),
+    readCredential: () => Effect.succeed({ token: Redacted.make("ghs_read") }),
+    revokeCredential: () => Effect.void,
   } as unknown as GithubCoding;
   const accessCacheLayer =
     options.accessCache === undefined

@@ -12,7 +12,7 @@ import {
   AGENT_TASK_SUMMARY_LIMIT,
 } from "#exports/services/agentTasks";
 
-const HARNESS_TASK_KINDS: HarnessTaskKind[] = ["Subagent", "BackgroundCommand"];
+const HARNESS_TASK_KINDS: HarnessTaskKind[] = ["Subagent", "BackgroundCommand", "Monitor"];
 
 interface UpsertHarnessTaskOptions {
   readonly conversationId: string;
@@ -20,6 +20,7 @@ interface UpsertHarnessTaskOptions {
   readonly toolCallId: string;
   readonly kind: HarnessTaskKind;
   readonly description: string;
+  readonly harnessAgentId: Option.Option<string>;
 }
 
 export const upsertHarnessTask = Effect.fn("harness.activity.upsertTask")(function* ({
@@ -28,6 +29,7 @@ export const upsertHarnessTask = Effect.fn("harness.activity.upsertTask")(functi
   toolCallId,
   kind,
   description,
+  harnessAgentId,
 }: UpsertHarnessTaskOptions) {
   const db = yield* PrismaService;
 
@@ -37,6 +39,10 @@ export const upsertHarnessTask = Effect.fn("harness.activity.upsertTask")(functi
   });
 
   const startedAt = new Date(yield* Clock.currentTimeMillis);
+  const agent = Option.match(harnessAgentId, {
+    onNone: () => ({}),
+    onSome: (id) => ({ harnessAgentId: id }),
+  });
   const row = yield* db.memberAgentConversationTask.upsert({
     where: { conversationId_toolCallId: { conversationId, toolCallId } },
     create: {
@@ -46,8 +52,9 @@ export const upsertHarnessTask = Effect.fn("harness.activity.upsertTask")(functi
       kind,
       description: description.slice(0, AGENT_TASK_DESCRIPTION_LIMIT),
       startedAt,
+      ...agent,
     },
-    update: {},
+    update: agent,
     select: { id: true },
   });
 

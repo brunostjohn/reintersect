@@ -11,6 +11,28 @@ import {
   SNAPSHOT_MAX_CHARS,
 } from "./browser-protocol.mjs";
 
+const DEFAULT_LOCALE = "en-US";
+const DEFAULT_TIMEZONE = "UTC";
+const DEVICE_SCALE_FACTOR = 2;
+
+const contextLocale = (value) => {
+  try {
+    return Intl.getCanonicalLocales(value)[0] ?? DEFAULT_LOCALE;
+  } catch {
+    return DEFAULT_LOCALE;
+  }
+};
+
+const contextTimezone = (value) => {
+  if (!value) return DEFAULT_TIMEZONE;
+
+  try {
+    return new Intl.DateTimeFormat(DEFAULT_LOCALE, { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+};
+
 const pushCapped = (list, entry, cap) => {
   list.push(entry);
   if (list.length > cap) list.splice(0, list.length - cap);
@@ -120,7 +142,10 @@ export const tabForPage = (session, page) => {
 export const openContext = async (session) => {
   const context = await session.browser.newContext({
     viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: DEVICE_SCALE_FACTOR,
     colorScheme: "light",
+    locale: contextLocale(process.env.REINTERSECT_BROWSER_LOCALE),
+    timezoneId: contextTimezone(process.env.REINTERSECT_BROWSER_TIMEZONE),
   });
 
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);

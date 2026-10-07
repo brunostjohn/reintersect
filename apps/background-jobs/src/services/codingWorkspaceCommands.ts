@@ -156,6 +156,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   const githubCredential = yield* lease.githubCredential(
     repositories.map(({ githubRepositoryId }) => githubRepositoryId),
   );
+  const shellGit = yield* lease.shellGit;
   const environment = Option.match(githubCredential, {
     onNone: () => configured,
     onSome: ({ accessToken }) =>
@@ -180,6 +181,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
     ],
     environment: {
       ...previewEnvironment,
+      ...shellGit,
       ...environment.values,
       REINTERSECT_SENSITIVE_VALUES: Buffer.from(
         JSON.stringify(environment.sensitiveValues),

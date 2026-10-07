@@ -198,7 +198,7 @@ afterEach(() => queryClient.clear());
 afterAll(() => mocks.dispose());
 
 describe("the reference miss path", () => {
-  it("reads nothing on setup and asks the provider once per resolution", async () => {
+  it("reads nothing on setup and asks the provider once per reference", async () => {
     const adapter = setup();
     expect(mocks.read).not.toHaveBeenCalled();
 
@@ -208,9 +208,8 @@ describe("the reference miss path", () => {
     ]);
     expect(mocks.read).toHaveBeenCalledTimes(1);
 
-    await adapter.resolve(target);
-    expect(mocks.read).toHaveBeenCalledTimes(2);
-    expect(mocks.read.mock.calls.map(([input]) => input)).toEqual([{ target }, { target }]);
+    expect(await adapter.resolve(target)).toEqual(details);
+    expect(mocks.read.mock.calls.map(([input]) => input)).toEqual([{ target }]);
   });
 
   it("keeps no reference details in the browser cache once a resolution settles", async () => {
@@ -224,19 +223,16 @@ describe("the reference miss path", () => {
     );
   });
 
-  it("preserves each caller's fragment on the persisted details", async () => {
+  it("shares one read across concurrent callers and keeps each caller's fragment", async () => {
     const adapter = setup();
-    const first = await adapter.resolve({
-      ...target,
-      url: `${details.url}/old-title?source=copy#comment-one`,
-    });
-    const second = await adapter.resolve({
-      ...target,
-      url: `${details.url}/new-title#comment-two`,
-    });
+    const [first, second] = await Promise.all([
+      adapter.resolve({ ...target, url: `${details.url}/old-title?source=copy#comment-one` }),
+      adapter.resolve({ ...target, url: `${details.url}/new-title#comment-two` }),
+    ]);
 
     expect(first.url).toBe(`${details.url}#comment-one`);
     expect(second.url).toBe(`${details.url}#comment-two`);
+    expect(mocks.read).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a resolution whose answer lands after the workspace changed", async () => {
@@ -286,6 +282,70 @@ describe("the reference miss path", () => {
     mocks.read.mockRejectedValue(new Error("Unexpected defect"));
 
     await expect(adapter.resolve(target)).rejects.toMatchObject({ _tag: "EffectQueryDefect" });
+  });
+});
+
+describe("the session resolve cache", () => {
+  const page = {
+    provider: "web" as const,
+    kind: "page" as const,
+    identifier: "https://example.com/draft",
+    url: "https://example.com/draft",
+  };
+  const pageDetails = { ...page, title: "A draft", description: null, siteName: "Example" };
+
+  const advance = (milliseconds: number) => vi.setSystemTime(Date.now() + milliseconds);
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps a ready reference for 10 minutes before asking again", async () => {
+    const adapter = setup();
+    await adapter.resolve(target);
+
+    advance(9 * 60_000);
+    expect(await adapter.resolve(target)).toEqual(details);
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+
+    advance(2 * 60_000);
+    expect(await adapter.resolve(target)).toEqual(details);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again for a page whose crawl is pending once 30 seconds pass", async () => {
+    const adapter = setup();
+    mocks.read
+      .mockResolvedValueOnce({ ...pageDetails, crawlStatus: "pending" })
+      .mockResolvedValueOnce({ ...pageDetails, crawlStatus: "ready" });
+
+    expect(await adapter.resolve(page)).toMatchObject({ crawlStatus: "pending" });
+    advance(29_000);
+    expect(await adapter.resolve(page)).toMatchObject({ crawlStatus: "pending" });
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+
+    advance(2000);
+    expect(await adapter.resolve(page)).toMatchObject({ crawlStatus: "ready" });
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again after a failure once the 5 second backoff passes", async () => {
+    const adapter = setup();
+    mocks.read.mockRejectedValueOnce(
+      new ExternalReferenceUnavailable({ message: "Temporary failure" }),
+    );
+
+    await expect(adapter.resolve(target)).rejects.toMatchObject({
+      _tag: "ExternalReferenceUnavailable",
+    });
+    advance(4000);
+    await expect(adapter.resolve(target)).rejects.toMatchObject({
+      _tag: "ExternalReferenceUnavailable",
+    });
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+
+    advance(2000);
+    expect(await adapter.resolve(target)).toEqual(details);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -692,6 +752,11 @@ describe("web and Reintersect references", () => {
 
   it("resolves a web page and records a rate limit against the member's web scope", async () => {
     const adapter = setup();
+    const other = {
+      ...web,
+      identifier: "https://example.com/other",
+      url: "https://example.com/other",
+    };
     const webDetails = {
       ...web,
       title: "A post",
@@ -705,11 +770,11 @@ describe("web and Reintersect references", () => {
     mocks.read.mockResolvedValueOnce(webDetails).mockRejectedValueOnce(failure);
 
     expect(await adapter.resolve(web)).toMatchObject({ provider: "web", url: web.url });
-    await expect(adapter.resolve(web)).rejects.toEqual(failure);
+    await expect(adapter.resolve(other)).rejects.toEqual(failure);
     expect(
       queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey("web")]),
     ).toEqual(failure);
-    await expect(adapter.resolve(web)).rejects.toEqual(failure);
+    await expect(adapter.resolve(other)).rejects.toEqual(failure);
     expect(mocks.read).toHaveBeenCalledTimes(2);
     expect(await adapter.resolve(target)).toEqual(details);
   });

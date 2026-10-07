@@ -5,6 +5,7 @@ import { aiCopyClientMutators } from "./copy.ts";
 import { aiExecuteClientMutators } from "./execute.ts";
 import { aiFeedbackClientMutators } from "./feedback.ts";
 import { aiGenerationClientMutators } from "./generation.ts";
+import { aiLimitResumeClientMutators } from "./limitResume.ts";
 import { aiLimitScheduleClientMutators } from "./limitSchedule.ts";
 import { aiQueueClientMutators } from "./queue.ts";
 import { aiReactionClientMutators } from "./reactions.ts";
@@ -25,6 +26,7 @@ export const aiClientMutators = {
   ...aiExecuteClientMutators,
   ...aiCompactionClientMutators,
   ...aiLimitScheduleClientMutators,
+  ...aiLimitResumeClientMutators,
   ...aiTranscriptUpgradeClientMutators,
 };
 
@@ -69,6 +71,7 @@ export {
   stampSharedReply,
   upsertParticipant,
 } from "./generation.ts";
+export { ResumeWhenAvailableArgsSchema } from "./limitResume.ts";
 export { LimitScheduleArgsSchema } from "./limitSchedule.ts";
 export { MAX_COPY_EVENTS, StoredJsonValue, settledCopiedAssistantMessage } from "./messageParts.ts";
 export {

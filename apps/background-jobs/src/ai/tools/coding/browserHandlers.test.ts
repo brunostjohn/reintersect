@@ -1,13 +1,20 @@
 import type { VercelSandboxCommandOptions } from "@reintersect/effect/services";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Layer } from "effect";
+import { ConfigProvider, Effect, Layer, Ref } from "effect";
 import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { publishFixture } from "#testFixtures/publish";
-import { BrowserFindLive, BrowserNetworkRequestLive, BrowserWaitForLive } from "./browserHandlers";
+import {
+  BrowserFindLive,
+  BrowserNetworkRequestLive,
+  BrowserWaitForLive,
+  requestBrowser,
+} from "./browserHandlers";
 import { BrowserOpenPreviewLive } from "./browserPreviewHandlers";
+import { BrowserActionResult } from "./browserSchemas";
 import { RunPlaywrightScriptLive } from "./browserScriptHandlers";
+import { CodingConversationContext } from "./context";
 
 const PREVIEW_ROW = {
   id: "preview-1",
@@ -89,6 +96,83 @@ const fixture = ({ result = PAGE, preview = PREVIEW_ROW }: FixtureOptions = {}) 
 
 const withPreviewRoot = (root: string) =>
   Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["PREVIEW_PROXY_ROOT", root]])));
+
+interface DaemonStartOptions {
+  readonly timeZone: string | null;
+  readonly attributionMemberId?: string;
+}
+
+const daemonStartFixture = ({ timeZone, attributionMemberId }: DaemonStartOptions) => {
+  const pong = { ok: true, browserVersion: "143", tabs: 0, startedAt: 0, idleMs: 0 };
+  const replies = [
+    { exitCode: 3, result: null },
+    { exitCode: 3, result: null },
+    { exitCode: 0, result: pong },
+    { exitCode: 0, result: PAGE },
+  ];
+  const calls: Array<VercelSandboxCommandOptions> = [];
+  const started: Array<VercelSandboxCommandOptions> = [];
+  const shell: Array<string> = [];
+  const lookups: Array<unknown> = [];
+  const wrapper = {
+    runCommand: (options: VercelSandboxCommandOptions) =>
+      Effect.sync(() => {
+        calls.push(options);
+        const { exitCode, result } = replies[calls.length - 1] ?? { exitCode: 0, result: PAGE };
+
+        return {
+          commandId: "client",
+          exitCode,
+          output: "",
+          stderr: "",
+          stdout: exitCode === 0 ? JSON.stringify({ id: "request", ok: true, result }) : "",
+        };
+      }),
+    startCommand: (options: VercelSandboxCommandOptions) =>
+      Effect.sync(() => {
+        started.push(options);
+
+        return {};
+      }),
+    executeCommand: ({ command }: { readonly command: string }) =>
+      Effect.sync(() => {
+        shell.push(command);
+
+        return { commandId: "shell", exitCode: 0, output: "", stderr: "", stdout: "" };
+      }),
+  };
+  const image = {
+    ...SANDBOX_IMAGE_MANIFEST,
+    runtime: {
+      browserDaemon: "/opt/reintersect/runtime/browser-daemon.mjs",
+      browserClient: "/opt/reintersect/runtime/browser-client.mjs",
+    },
+  };
+  const publish = publishFixture({
+    prisma: {
+      member: {
+        findFirst: (args: unknown) =>
+          Effect.sync(() => {
+            lookups.push(args);
+
+            return { timeZone };
+          }),
+      },
+    },
+  });
+  const layer = Layer.mergeAll(
+    publish.layer,
+    Layer.succeed(CodingConversationContext, {
+      conversationId: "conversation",
+      attributionMemberId: Ref.unsafeMake<string | undefined>(attributionMemberId),
+    }),
+    Layer.succeed(CodingWorkspace, {
+      sandbox: () => Effect.succeed({ row: { id: "sandbox-row" }, wrapper, image }),
+    } as unknown as CodingWorkspace),
+  );
+
+  return { layer, started, shell, lookups };
+};
 
 describe("BrowserOpenPreview", () => {
   it.scoped("opens the conversation's preview over loopback and normalises the path", () => {
@@ -230,6 +314,41 @@ describe("browser action handlers", () => {
       }).pipe(Effect.flip);
 
       expect(error).toMatchObject({ code: "BROWSER_FAILED" });
+    }).pipe(Effect.provide(test.layer), withPreviewRoot(""));
+  });
+});
+
+describe("browser daemon time zone", () => {
+  it.scoped("starts the daemon in the attribution member's time zone", () => {
+    const test = daemonStartFixture({
+      timeZone: "Europe/Dublin",
+      attributionMemberId: "collaborator",
+    });
+
+    return Effect.gen(function* () {
+      yield* requestBrowser({ op: "click", params: { ref: "e3" }, result: BrowserActionResult });
+
+      expect(test.lookups).toStrictEqual([
+        { where: { id: "collaborator", organizationId: "org" }, select: { timeZone: true } },
+      ]);
+      expect(test.started[0]?.environment).toMatchObject({
+        REINTERSECT_BROWSER_TIMEZONE: "Europe/Dublin",
+      });
+    }).pipe(Effect.provide(test.layer), withPreviewRoot(""));
+  });
+
+  it.scoped("leaves the time zone unset when the member has none", () => {
+    const test = daemonStartFixture({ timeZone: null });
+
+    return Effect.gen(function* () {
+      yield* requestBrowser({ op: "click", params: { ref: "e3" }, result: BrowserActionResult });
+
+      expect(test.lookups).toStrictEqual([
+        { where: { id: "member", organizationId: "org" }, select: { timeZone: true } },
+      ]);
+      expect(test.shell).toStrictEqual([]);
+      expect(test.started).toHaveLength(1);
+      expect(test.started[0]?.environment).not.toHaveProperty("REINTERSECT_BROWSER_TIMEZONE");
     }).pipe(Effect.provide(test.layer), withPreviewRoot(""));
   });
 });

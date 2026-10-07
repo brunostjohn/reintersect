@@ -67,16 +67,17 @@ export const screenshotOp = async (session, params) => {
     ? params.fileName
     : invalid("fileName must be a plain .png or .jpeg file name");
   const type = params.type === "jpeg" ? "jpeg" : "png";
+  const fullPage = params.ref === undefined && params.fullPage === true;
   const dir = `${session.stateDir}/${BROWSER_SCREENSHOT_DIR}`;
   const path = `${dir}/${fileName}`;
   const options = {
     type,
-    scale: params.scale === "device" ? "device" : "css",
+    scale: fullPage || params.scale === "css" ? "css" : "device",
     ...(type === "jpeg" ? { quality: 90 } : {}),
   };
   const buffer =
     params.ref === undefined
-      ? await page.screenshot({ ...options, fullPage: params.fullPage === true })
+      ? await page.screenshot({ ...options, fullPage })
       : await (await refLocator(page, { ref: params.ref, element: params.element })).screenshot(
           options,
         );

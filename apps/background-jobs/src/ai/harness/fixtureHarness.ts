@@ -79,6 +79,7 @@ const SCENARIO_KEYWORDS: ReadonlyArray<ScenarioKeyword> = [
   { scenario: "failure", keyword: /\bunauthorized\b/ },
   { scenario: "question", keyword: /\bask me\b/ },
   { scenario: "subagent", keyword: /\bsubagent/ },
+  { scenario: "monitor", keyword: /\bmonitor\b/ },
   { scenario: "background", keyword: /\bbackground\b/ },
   { scenario: "webSearch", keyword: /\bweb search\b/ },
   { scenario: "plan", keyword: /\bmake a plan\b/ },

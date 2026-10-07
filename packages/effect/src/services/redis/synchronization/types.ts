@@ -1,10 +1,11 @@
-import type { Effect, Fiber, Mailbox, ParseResult, Schema, Scope } from "effect";
+import type { Effect, Fiber, Mailbox, Option, ParseResult, Schema, Scope } from "effect";
 import type { RedisError } from "#errors/redis";
 import type {
   MutexLockAlreadyHeldError,
   MutexLockNotOwnedError,
 } from "#errors/redisSynchronization";
 import type { RedisStreamAtomicTransition } from "#services/redis/streamTypes";
+import type { MutexBreakOutcome, MutexLease } from "#services/redis/synchronization/mutex/protocol";
 
 export type RedisSynchronizationFailure = RedisError | ParseResult.ParseError;
 
@@ -41,9 +42,13 @@ export interface RedisMutex {
   readonly unsafeLock: Effect.Effect<void, RedisSynchronizationFailure | MutexLockAlreadyHeldError>;
   readonly unsafeAwaitLock: Effect.Effect<void, RedisSynchronizationFailure>;
   readonly isLocked: Effect.Effect<boolean, RedisSynchronizationFailure>;
+  readonly lease: Effect.Effect<Option.Option<MutexLease>, RedisSynchronizationFailure>;
   readonly renew: Effect.Effect<void, RedisSynchronizationFailure | MutexLockNotOwnedError>;
   readonly unlock: Effect.Effect<void, RedisSynchronizationFailure | MutexLockNotOwnedError>;
   readonly forceRelease: Effect.Effect<void, RedisSynchronizationFailure>;
+  readonly breakIfHeldBy: (
+    lease: MutexLease,
+  ) => Effect.Effect<MutexBreakOutcome, RedisSynchronizationFailure>;
   readonly passLock: (
     unlockId: string,
   ) => Effect.Effect<void, RedisSynchronizationFailure | MutexLockNotOwnedError>;

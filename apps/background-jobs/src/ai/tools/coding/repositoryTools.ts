@@ -41,12 +41,22 @@ export const OpenRepository = Tool.make("OpenRepository", {
         }),
       ),
     ),
-    branchName: Schema.String.pipe(
-      Schema.pattern(/^reintersect\/[a-z0-9]+(?:-[a-z0-9]+){2,6}$/),
-      Schema.annotations({
-        description:
-          "A concise semantic branch such as reintersect/add-live-command-streaming. Never use conversation IDs, timestamps, or random hashes.",
-      }),
+    branchName: Schema.optional(
+      Schema.String.pipe(
+        Schema.pattern(/^reintersect\/[a-z0-9]+(?:-[a-z0-9]+){2,6}$/),
+        Schema.annotations({
+          description:
+            "A concise semantic branch for new work, such as reintersect/add-live-command-streaming. Never use conversation IDs, timestamps, or random hashes. Required unless continueBranch or pullRequest is set.",
+        }),
+      ),
+    ),
+    continueBranch: optionalArgument(
+      Schema.String.pipe(Schema.minLength(1), Schema.maxLength(255)),
+      "An existing branch in this repository to keep working on. Set it only when the person explicitly asked you to continue that branch; the tool refuses a branch no one in this conversation named in a message. Never the default branch.",
+    ),
+    pullRequest: optionalArgument(
+      Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500)),
+      "An open pull request to keep working on, as its number or its GitHub URL. Set it only when the person explicitly asked you to continue that pull request; the tool refuses one that no one in this conversation named, by number, link, or branch, in a message. Its branch must live in this repository, not a fork.",
     ),
     async: Schema.optional(
       Schema.Boolean.pipe(
@@ -58,7 +68,7 @@ export const OpenRepository = Tool.make("OpenRepository", {
     ),
   },
   description:
-    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. Repository setup is asynchronous by default: setup.state is running while a background task finishes it, and completed once setup has run inline. Reopening an already-open repository keeps its existing branch regardless of the requested branchName and reports alreadyOpen: true. Default and protected branches are valid read-only bases but can never be published to. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
+    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. To continue an existing branch or pull request the person explicitly handed you, pass continueBranch or pullRequest instead of branchName: the tool fetches enough history to rebase or merge, checks the branch out, and publishes to it from then on (continued in the result). Repository setup is asynchronous by default: setup.state is running while a background task finishes it, and completed once setup has run inline. Reopening an already-open repository keeps its existing branch regardless of the requested branchName and reports alreadyOpen: true; reopening it with continueBranch or pullRequest switches to that branch once the current branch's work is published. Default and protected branches are valid read-only bases but can never be published to. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
   success: OpenedRepository,
   failure: CodingToolFailure,
 })

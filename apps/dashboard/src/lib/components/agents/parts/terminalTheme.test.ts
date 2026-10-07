@@ -1,11 +1,47 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  reflowWhenTerminalFontLoads,
   resolveTerminalSurface,
   resolveTerminalTheme,
   TERMINAL_ANSI_PALETTE,
+  TERMINAL_FONT_FAMILY,
   toXtermColor,
 } from "./terminalTheme";
+
+class FakeFontFaceSet extends EventTarget {
+  available = false;
+  readonly checked: string[] = [];
+
+  check(font: string) {
+    this.checked.push(font);
+
+    return this.available;
+  }
+}
+
+const installFonts = () => {
+  const fonts = new FakeFontFaceSet();
+
+  Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+
+  return fonts;
+};
+
+const recordingTerminal = () => {
+  const assigned: string[] = [];
+  const options = {
+    fontSize: 12,
+    get fontFamily() {
+      return assigned.at(-1) ?? TERMINAL_FONT_FAMILY;
+    },
+    set fontFamily(value: string) {
+      assigned.push(value);
+    },
+  };
+
+  return { terminal: { options }, assigned };
+};
 
 const mountTranslucentChild = (surfaceBackground: string) => {
   const surface = document.createElement("div");
@@ -105,5 +141,67 @@ describe("resolveTerminalTheme", () => {
     expect(theme.selectionBackground).toBe(TERMINAL_ANSI_PALETTE.dark.selection);
     expect(theme).toMatchObject(TERMINAL_ANSI_PALETTE.dark.ansi);
     expect(Object.keys(TERMINAL_ANSI_PALETTE.dark.ansi)).toHaveLength(16);
+  });
+});
+
+describe("reflowWhenTerminalFontLoads", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, "fonts");
+  });
+
+  it("re-measures and reflows once the terminal font finishes loading", () => {
+    const fonts = installFonts();
+    const { terminal, assigned } = recordingTerminal();
+    const reflow = vi.fn();
+
+    reflowWhenTerminalFontLoads({ terminal, reflow });
+    fonts.dispatchEvent(new Event("loadingdone"));
+
+    expect(fonts.checked[0]).toBe("12px 'Geist Mono Variable'");
+    expect(assigned).toEqual([]);
+    expect(reflow).not.toHaveBeenCalled();
+
+    fonts.available = true;
+    fonts.dispatchEvent(new Event("loadingdone"));
+    fonts.dispatchEvent(new Event("loadingdone"));
+
+    expect(assigned).toEqual(["monospace", TERMINAL_FONT_FAMILY]);
+    expect(reflow).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the terminal alone when its font is already available", () => {
+    const fonts = installFonts();
+    const { terminal, assigned } = recordingTerminal();
+    const reflow = vi.fn();
+
+    fonts.available = true;
+    reflowWhenTerminalFontLoads({ terminal, reflow });
+    fonts.dispatchEvent(new Event("loadingdone"));
+
+    expect(assigned).toEqual([]);
+    expect(reflow).not.toHaveBeenCalled();
+  });
+
+  it("stops listening once disposed", () => {
+    const fonts = installFonts();
+    const { terminal, assigned } = recordingTerminal();
+    const reflow = vi.fn();
+
+    reflowWhenTerminalFontLoads({ terminal, reflow }).dispose();
+    fonts.available = true;
+    fonts.dispatchEvent(new Event("loadingdone"));
+
+    expect(assigned).toEqual([]);
+    expect(reflow).not.toHaveBeenCalled();
+  });
+
+  it("does nothing where the document has no font loading API", () => {
+    const { terminal, assigned } = recordingTerminal();
+    const reflow = vi.fn();
+
+    reflowWhenTerminalFontLoads({ terminal, reflow }).dispose();
+
+    expect(assigned).toEqual([]);
+    expect(reflow).not.toHaveBeenCalled();
   });
 });

@@ -3,12 +3,16 @@ import {
   type IdGenerator,
   type InferUIMessageChunk,
   type UIMessage,
+  UIMessageStreamError,
   type UIMessageStreamOnEndCallback,
   type UIMessageStreamOnStepEndCallback,
   type UIMessageStreamWriter,
 } from "ai";
-import { Effect, Option, Runtime, Stream } from "effect";
+import { Deferred, Effect, Fiber, Option, Runtime, Stream } from "effect";
 import { AiGenerationError, AiMessageStreamOpaqueCause } from "#errors/index";
+
+const streamFailureDetail = (error: unknown) =>
+  UIMessageStreamError.isInstance(error) ? `: ${error.message}` : "";
 
 export interface CreateUIMessageStreamOptions<UI_MESSAGE extends UIMessage, R> {
   execute: (writer: UIMessageStreamWriter<UI_MESSAGE>) => Effect.Effect<void, never, R>;
@@ -38,8 +42,17 @@ export const createUIMessageStream = Effect.fn("ai.createUIMessageStream")(funct
 }: CreateUIMessageStreamOptions<UI_MESSAGE, R>) {
   const run = Runtime.runPromise(runtime);
 
+  const writerReady = yield* Deferred.make<UIMessageStreamWriter<UI_MESSAGE>>();
+
+  const producer = yield* Deferred.await(writerReady).pipe(
+    Effect.flatMap(execute),
+    Effect.provide(runtime),
+    Effect.forkScoped,
+  );
+
   const nativeStream = createUIMessageStreamVercel<UI_MESSAGE>({
-    execute: ({ writer }) => run(execute(writer)),
+    execute: ({ writer }) =>
+      Deferred.succeed(writerReady, writer).pipe(Effect.zipRight(Fiber.join(producer)), run),
     onError,
     originalMessages,
     generateId,
@@ -54,9 +67,9 @@ export const createUIMessageStream = Effect.fn("ai.createUIMessageStream")(funct
         ? error
         : new AiGenerationError({
             cause: new AiMessageStreamOpaqueCause({
-              message: "Error reading AI message stream",
+              message: `Error reading AI message stream${streamFailureDetail(error)}`,
               originalError: Option.some(error),
             }),
           }),
-  });
+  }).pipe(Stream.ensuring(Fiber.interrupt(producer)));
 });

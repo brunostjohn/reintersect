@@ -1228,8 +1228,24 @@ const refreshTarget = (target: typeof WEB_TARGET | typeof REINTERSECT_TARGET) =>
     return (yield* handler({ target }, Headers.empty)) as RefreshAnswer;
   });
 
+const CRAWL_STARTING_PAGES = [
+  { name: "a page no one has saved", webPage: null },
+  {
+    name: "a page older than a week",
+    webPage: webPageRow({ fetchedAt: new Date(REFRESH_NOW.getTime() - 8 * 24 * HOUR_MS) }),
+  },
+];
+
+const CRAWLED_OR_PENDING_PAGES = [
+  { name: "a page crawled inside the week", webPage: webPageRow({}) },
+  {
+    name: "a page whose first crawl is still pending",
+    webPage: webPageRow({ status: "Pending", fetchedAt: null, attempts: 0 }),
+  },
+];
+
 describe("integrations.resolveExternalReference for web and Reintersect", () => {
-  it.effect("resolves and persists a web link for the member who hovered it", () => {
+  it.effect("resolves and persists a web link for the member viewing it", () => {
     const calls: Parameters<WebReferences["resolve"]>[0][] = [];
     const upserts: UpsertCall[] = [];
 
@@ -1238,7 +1254,7 @@ describe("integrations.resolveExternalReference for web and Reintersect", () => 
 
       expect(result).toStrictEqual(WEB_DETAILS);
       expect(calls).toStrictEqual([
-        { orgId: "org_1", target: WEB_TARGET, requestedBy: MEMBER_SESSION, trigger: "hover" },
+        { orgId: "org_1", target: WEB_TARGET, requestedBy: MEMBER_SESSION, trigger: "viewer" },
       ]);
       expect(upserts).toHaveLength(1);
       expect(upserts[0]?.create).toMatchObject({
@@ -1258,27 +1274,54 @@ describe("integrations.resolveExternalReference for web and Reintersect", () => 
     );
   });
 
-  it.effect("refuses the 121st web lookup a member makes inside an hour", () => {
+  it.effect.each(CRAWL_STARTING_PAGES)(
+    "refuses the 121st lookup inside an hour that starts a crawl of $name",
+    ({ webPage }) => {
+      const calls: Parameters<WebReferences["resolve"]>[0][] = [];
+
+      return Effect.gen(function* () {
+        yield* TestClock.setTime(REFRESH_NOW.getTime());
+        yield* Effect.forEach(Array.range(1, 120), () => resolveTarget(WEB_TARGET), {
+          discard: true,
+        });
+
+        const exit = yield* Effect.exit(resolveTarget(WEB_TARGET));
+        const failure = Exit.isFailure(exit)
+          ? Option.getOrUndefined(Cause.failureOption(exit.cause))
+          : undefined;
+
+        expect(failure).toBeInstanceOf(ExternalReferenceRateLimited);
+        expect(failure).toMatchObject({
+          message: "Too many link lookups. Try again in a few minutes.",
+        });
+        expect((failure as ExternalReferenceRateLimited).retryAt).toBeGreaterThan(0);
+        expect(calls).toHaveLength(120);
+      }).pipe(
+        withReferences({
+          webPage,
+          resolveWeb: (call) => {
+            calls.push(call);
+
+            return Effect.succeed(WEB_DETAILS);
+          },
+        }),
+      );
+    },
+  );
+
+  it.effect.each(CRAWLED_OR_PENDING_PAGES)("charges no lookup to resolve $name", ({ webPage }) => {
     const calls: Parameters<WebReferences["resolve"]>[0][] = [];
 
     return Effect.gen(function* () {
-      yield* Effect.forEach(Array.range(1, 120), () => resolveTarget(WEB_TARGET), {
+      yield* TestClock.setTime(REFRESH_NOW.getTime());
+      yield* Effect.forEach(Array.range(1, 121), () => resolveTarget(WEB_TARGET), {
         discard: true,
       });
 
-      const exit = yield* Effect.exit(resolveTarget(WEB_TARGET));
-      const failure = Exit.isFailure(exit)
-        ? Option.getOrUndefined(Cause.failureOption(exit.cause))
-        : undefined;
-
-      expect(failure).toBeInstanceOf(ExternalReferenceRateLimited);
-      expect(failure).toMatchObject({
-        message: "Too many link lookups. Try again in a few minutes.",
-      });
-      expect((failure as ExternalReferenceRateLimited).retryAt).toBeGreaterThan(0);
-      expect(calls).toHaveLength(120);
+      expect(calls).toHaveLength(121);
     }).pipe(
       withReferences({
+        webPage,
         resolveWeb: (call) => {
           calls.push(call);
 

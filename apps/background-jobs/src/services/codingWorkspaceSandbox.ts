@@ -1,5 +1,4 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
-import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { SANDBOX_EXPOSED_PORTS } from "@reintersect/effect/previewUrls";
 import {
@@ -29,10 +28,12 @@ import {
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
 import { CodingWorkspaceMaterialize } from "#services/codingWorkspaceMaterialize";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
+import { prepareShellGit } from "#services/codingWorkspaceShellGit";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
 import { environmentFailure, shellQuote } from "./codingWorkspaceHelpers";
-import { configureGitIdentity, REPOSITORIES_PATH } from "./codingWorkspaceRepositoryClone";
+import { configureGitIdentity } from "./codingWorkspaceRepositoryClone";
+import { restoreRepositories } from "./codingWorkspaceRestore";
 import { synchronizeCodingRuntimeSession } from "./codingWorkspaceSession";
 import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
 
@@ -48,109 +49,6 @@ const BOOT_DAEMON_STOPPED = /\b(?:dbus|avahi|docker)=0\b/;
 
 const credentialKey = (repositoryIds: ReadonlyArray<string>) =>
   pipe(repositoryIds, Array.dedupe, Array.sort(Order.string), Array.join(","));
-
-const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositories")(function* (
-  sandboxId: string,
-  wrapper: VercelSandboxInstance,
-  setup: CodingWorkspaceSetup,
-) {
-  const db = yield* PrismaService;
-  const github = yield* GithubCoding;
-  const { orgId } = yield* CurrentUser;
-
-  const repositories = yield* db.memberAgentConversationCodingRepository.findMany({
-    where: { sandboxId },
-  });
-
-  yield* Effect.forEach(
-    repositories,
-    (repository) =>
-      Effect.gen(function* () {
-        const access = yield* github.accessRepository({
-          orgId,
-          repositoryId: repository.githubRepositoryId,
-        });
-        const localPath = `${REPOSITORIES_PATH}/${repository.owner}-${repository.name}`;
-        const branch = repository.branchName;
-        const cleared = yield* wrapper.executeCommand({
-          command: `rm -rf -- ${shellQuote(localPath)}`,
-        });
-        if (cleared.exitCode !== 0) {
-          return yield* new CodingEnvironmentUnavailableError({
-            message: "The coding environment couldn't clear a repository before restoring it.",
-          });
-        }
-        const cloned = yield* wrapper
-          .gitClone({
-            url: `https://github.com/${repository.owner}/${repository.name}.git`,
-            path: localPath,
-            branch: repository.defaultBranch,
-            depth: 1,
-            username: "x-access-token",
-            password: access.accessToken,
-          })
-          .pipe(environmentFailure("restore a repository"));
-        if (cloned.exitCode !== 0) {
-          return yield* new CodingEnvironmentUnavailableError({
-            message: "The coding environment couldn't clone a repository again.",
-          });
-        }
-        yield* setup
-          .prepare({
-            repositoryId: repository.githubRepositoryId,
-            repositoryPath: localPath,
-            sandbox: wrapper,
-            workspaceId: orgId,
-          })
-          .pipe(environmentFailure("set up a restored repository"));
-        if (branch !== null) {
-          const authentication = Buffer.from(`x-access-token:${access.accessToken}`).toString(
-            "base64",
-          );
-          const fetched = yield* branch === repository.defaultBranch
-            ? Effect.succeed({ exitCode: 1 })
-            : wrapper
-                .executeCommand({
-                  cwd: localPath,
-                  command: `git fetch --depth=1 origin ${shellQuote(branch)} && git checkout -B ${shellQuote(branch)} FETCH_HEAD`,
-                  environment: {
-                    GIT_CONFIG_COUNT: "1",
-                    GIT_CONFIG_KEY_0: "http.extraHeader",
-                    GIT_CONFIG_VALUE_0: `Authorization: Basic ${authentication}`,
-                  },
-                })
-                .pipe(environmentFailure("restore the branch for this task"));
-          const restored = yield* fetched.exitCode === 0
-            ? Effect.succeed(fetched)
-            : wrapper
-                .executeCommand({
-                  cwd: localPath,
-                  command: `git checkout -B ${shellQuote(branch)}`,
-                })
-                .pipe(environmentFailure("restore the branch for this task"));
-          if (restored.exitCode !== 0) {
-            return yield* new CodingEnvironmentUnavailableError({
-              message: "The coding environment couldn't restore the branch for this task.",
-            });
-          }
-        }
-        const sanitizedRemote = yield* wrapper.executeCommand({
-          cwd: localPath,
-          command: `git remote set-url origin ${shellQuote(`https://github.com/${repository.owner}/${repository.name}.git`)}`,
-        });
-        if (sanitizedRemote.exitCode !== 0) {
-          return yield* new CodingEnvironmentUnavailableError({
-            message: "The coding environment couldn't reset the repository's GitHub remote.",
-          });
-        }
-        yield* db.memberAgentConversationCodingRepository.update({
-          where: { id: repository.id },
-          data: { localPath },
-        });
-      }),
-    { concurrency: 2, discard: true },
-  );
-});
 
 const bootSandboxImage = Effect.fn("codingWorkspace.bootSandboxImage")(function* (
   wrapper: VercelSandboxInstance,
@@ -383,7 +281,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
         },
       });
       yield* markHarnessTasksLost(conversationId);
-      yield* restoreRepositories(row.id, wrapper, setup);
+      yield* restoreRepositories({ sandboxId: row.id, wrapper, setup });
       yield* appendConversationSystemEvent({
         conversationId,
         kind: "coding-sandbox-rebuilt",
@@ -415,11 +313,13 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   );
   const githubCredential = (repositoryIds: ReadonlyArray<string>) =>
     mintCredential(credentialKey(repositoryIds));
+  const shellGit = yield* Effect.cached(prepareShellGit(wrapper));
   const lease: CodingSandboxLease = {
     row: currentRow,
     wrapper,
     image: imageManifest,
     githubCredential,
+    shellGit,
   };
   yield* Option.match(leaseCache, {
     onNone: () => Effect.void,

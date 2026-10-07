@@ -526,6 +526,37 @@ export interface BackendAnalyticsEventProperties {
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
   };
+  agent_turn_wait_started: {
+    conversation_id: string;
+    stream_id: string;
+    agent_kind: ConversationType;
+    hold_kinds: readonly AgentTurnWaitHoldKind[];
+  };
+  agent_turn_wait_ended: {
+    conversation_id: string;
+    stream_id: string;
+    agent_kind: ConversationType;
+    hold_kinds: readonly AgentTurnWaitHoldKind[];
+    reason: AgentTurnWaitEndReason;
+    duration_ms: number;
+    woke: boolean;
+  };
+  agent_account_switched: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    reason: "limit" | "warning" | "revoked";
+    scope: "account" | "model";
+    attempt: number;
+    accounts_available: number;
+    from_account_id: string;
+    to_account_id: string;
+  };
+  agent_turn_resume_scheduled: {
+    conversation_id: string;
+    agent_kind: ConversationType;
+    resets_in_ms: number;
+    requested_by: "automatic" | "member";
+  };
   circle_agent_turn_completed: {
     turn_id: string;
     post_id: string;
@@ -687,6 +718,31 @@ export interface BackendAnalyticsEventProperties {
       salvage: boolean;
     };
   agent_coding_pull_request_merged: CodingPullRequestProperties;
+  agent_coding_pull_request_marked_ready: CodingPullRequestProperties & {
+    already_ready: boolean;
+  };
+  agent_coding_pull_request_closed: CodingPullRequestProperties & {
+    already_closed: boolean;
+    with_comment: boolean;
+  };
+  agent_coding_branch_pushed: {
+    conversation_id: string;
+    repository_id: string;
+    outcome: AgentCodingBranchPushOutcome;
+    adopted: boolean;
+    created: boolean;
+    forced: boolean;
+    handed: boolean;
+    workflows: boolean;
+    commits_pushed: number;
+    auto_published: boolean;
+  };
+  agent_coding_branch_push_refused: {
+    conversation_id: string;
+    repository_id: string;
+    reason: AgentCodingBranchPushRefusal;
+    auto_published: boolean;
+  };
   agent_coding_configuration_pull_request_opened: CodingPullRequestProperties &
     CodingCommitAttributionProperties;
   agent_coding_preview_activated: PreviewOutcomeProperties;
@@ -1745,6 +1801,18 @@ interface CodingPullRequestProperties {
 
 export type AgentCodingPullRequestOutcome = "created" | "updated" | "recreated";
 
+export type AgentCodingBranchPushOutcome = "pushed" | "up_to_date";
+
+export type AgentCodingBranchPushRefusal =
+  | "moved"
+  | "attribution"
+  | "protected"
+  | "workflows"
+  | "rejected"
+  | "secret_files"
+  | "github"
+  | "environment";
+
 export type CodingCommandOutcome =
   | "completed"
   | "failed"
@@ -1776,6 +1844,10 @@ export type AgentCodingWakeFailureReason =
 export type AgentTaskOutcome = "complete" | "failed" | "no_declaration" | "undeclared_after_nudge";
 
 export type AgentHarnessSessionResetReason = "backup_missing" | "backup_unreadable";
+
+export type AgentTurnWaitHoldKind = "monitor" | "agent" | "workflow";
+
+export type AgentTurnWaitEndReason = "settled" | "limit" | "stopped" | "ended" | "interrupted";
 
 export type AgentMemoryScopeKind = "member" | "circle" | "workspace" | "repository";
 
@@ -1857,7 +1929,12 @@ export type AgentInitiationTrigger =
 
 export type AgentTurnResult = "answered" | "declined";
 
-export type AgentTurnFailureOutcome = "cancelled" | "failed" | "history_invalid" | "provider_error";
+export type AgentTurnFailureOutcome =
+  | "cancelled"
+  | "failed"
+  | "history_invalid"
+  | "provider_error"
+  | "worker_restart";
 
 export type CircleAgentTrigger = "explicit" | "implicit" | "checkBack";
 

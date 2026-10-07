@@ -1,5 +1,10 @@
 import type { Chat } from "@ai-sdk/svelte";
-import type { AgentDataParts, AgentUIMessage, AllTools } from "@reintersect/background-jobs/ai";
+import type {
+  AgentDataParts,
+  AgentUIMessage,
+  AllTools,
+  WebSearchSource,
+} from "@reintersect/background-jobs/ai";
 import type { ClientToolName, ClientTools } from "@reintersect/background-jobs/ai/clientTools";
 import type { DeepPartial, UIMessagePart } from "ai";
 import type { HarnessNormalizedPart } from "$lib/components/agents/harness/types";
@@ -65,6 +70,34 @@ export type PartProps<T extends AllPartNames> = {
   renderedFrom: "chat" | "zero";
   messages: AgentUIMessage[];
 };
+
+export interface StoredConnectorCallView {
+  readonly index: number;
+  readonly toolSlug: string | undefined;
+  readonly successful: boolean;
+  readonly error: string | undefined;
+  readonly itemCount: number | undefined;
+  readonly preview: string | undefined;
+  readonly sources: ReadonlyArray<WebSearchSource>;
+}
+
+export interface StoredConnectorOutputView {
+  readonly kind: "connector";
+  readonly error: string | undefined;
+  readonly calls: ReadonlyArray<StoredConnectorCallView>;
+}
+
+export interface StoredPreviewOutputView {
+  readonly kind: "preview";
+  readonly preview: string;
+}
+
+export type StoredToolOutputView = StoredConnectorOutputView | StoredPreviewOutputView;
+
+export interface MultiExecuteScope {
+  readonly indices: ReadonlySet<number> | undefined;
+  readonly whole: boolean;
+}
 
 export type ClientToolProps<T extends ClientToolName> = {
   input: ClientTools[T]["input"];

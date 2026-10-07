@@ -52,6 +52,8 @@ export const CODING_TOOL_NAMES = [
   "PublishFiles",
   "CommitChanges",
   "SubmitDraftPullRequest",
+  "MarkPullRequestReady",
+  "ClosePullRequest",
   "CheckPullRequest",
   "SubmitWorkspaceConfigurationPullRequest",
 ] as const;

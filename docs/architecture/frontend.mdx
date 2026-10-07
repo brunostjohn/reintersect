@@ -163,7 +163,7 @@ Do not reintroduce `<svelte:window onkeydown={...} />` for app shortcuts — glo
 
 ## Styling
 
-`config/tailwind-config` provides the shared preset. Brand colors are purple-based (`brand.50` through `brand.950`) with primary `#773AED`, shared CSS variables, Geist Sans, Instrument Serif, and custom `desktop:` variant for Electron styles.
+`config/tailwind-config` provides the shared preset. Brand colors are purple-based (`brand.50` through `brand.950`) with primary `#773AED`, shared CSS variables, Instrument Serif, and custom `desktop:` variant for Electron styles. Its `sans` and `mono` stacks name SF Pro and the Apple mono fonts (SF Mono, Menlo) first, then Geist Sans and Geist Mono, which the dashboard and share app load from fontsource in their root layouts; see the [Tailwind config package](/packages/tailwind-config) for the full stacks.
 
 Dashboard, landing, and memo import the shared CSS in root layouts. Their local stylesheets only
 add app-specific global styles.

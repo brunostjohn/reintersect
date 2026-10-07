@@ -100,13 +100,18 @@ History is not truncated. It is checkpointed. When a run's context usage crosses
 `prepareStep` and asks the run's own model to summarize its own context, the way Codex CLI and
 Claude Code compact: `summarizeCompaction` reuses the loop's live request (the same adapter
 instance, the same system instruction object, the same tool definitions with `execute` stripped so
-nothing can run, the same reasoning effort and provider options) and appends one user message,
+nothing can run, the same provider options) and appends one user message,
 `compactionRequestMessage` wrapping the `context-compaction` prompt (PostHog, `COMPACTION_PROMPT`
 as the fallback), which opens with a text-only guard. The request therefore differs from the
 previous step only by that appended message, so the provider can serve the whole prefix from the
 prompt cache; Codex additionally sets `toolChoice: "none"`, which is cache-safe there, while
 Anthropic must not (a `tool_choice` change invalidates the messages cache) and relies on the
-guard. Summarizing with the run's model means the summarizer sees exactly what the working model
+guard. The one deliberate difference is reasoning effort: `compactionReasoningEffort` caps it at
+`medium` (a `low` chat stays `low`, anything higher or unset runs at `medium`), and the live path
+drops the Anthropic `effort` and `thinking` provider options that a `max` chat carries, because a
+compaction at `high` or `xhigh` took three to six minutes. Codex keeps its prompt cache across the
+change; on Anthropic a top-level effort change invalidates the messages cache, so a Claude
+compaction of a chat above `medium` re-reads its prefix uncached. Summarizing with the run's model means the summarizer sees exactly what the working model
 saw and the transcript fits the window by construction, so no cheaper sibling with a smaller
 window is ever involved. The manual path has no live request: it sends `prepareCompactionHistory`
 (`history.ts`, reasoning dropped, tool calls and results rewritten as `<tool_call>` /
@@ -118,10 +123,15 @@ with an `<analysis>` block and a `<summary>` block; `extractSummary` keeps the s
 the history still lacks its result (`hasUnansweredToolCall`): the in-turn check returns early
 before any checkpoint exists and the manual job abandons, because the live request replays the
 history as-is and the SDK rejects an unpaired tool call. The summarizer has no wall-clock timeout
-(see [No timeouts on model calls](#no-timeouts-on-model-calls)) and a run tries at most once: the
-run-scoped state is `untried`, `compacted`, or `failed`, a `compacted` replacement is replayed only
-on a step-zero stream retry, and a `failed` run never retries within the same generation, so a
-failing provider costs one attempt rather than one attempt per step. An attempt that is interrupted rather than failed settles the same way: the
+(see [No timeouts on model calls](#no-timeouts-on-model-calls)). The run-scoped state is
+`untried`, `compacted`, or `failed`. A `compacted` replacement is replayed only on a step-zero
+stream retry. A run can compact more than once: after a checkpoint the state is `compacted` with
+`rearmed: false`, the first later step whose context is back under the threshold sets `rearmed`,
+and a step that crosses the threshold again compacts again (never while a tool call is open), so a
+long turn re-compacts instead of overflowing the window. A checkpoint that leaves the context over
+the threshold never re-arms, so the run cannot compact on every step. Any failed attempt, first or
+later, moves the run to `failed`, which never retries within the same generation, so a failing
+provider costs one attempt rather than one attempt per step. An attempt that is interrupted rather than failed settles the same way: the
 `catchAllCause` re-raises interrupt-only causes and an `Effect.onInterrupt` finalizer marks the run
 `failed`, abandons the pending event and captures `reason: "interrupted"`, so an aborted attempt
 cannot be retried by the next `prepareStep`. A database failure while the pending event is being
@@ -159,10 +169,11 @@ splits that message exactly like a steer. `maybeCompactContext` calls `armSegmen
 (`splitSteerSegments.ts`, `reason: "compaction"`) before creating the event and hands the freshly
 minted next-segment id to `beginCompactionEvent` as the placement message: no placeholder event
 carries that id yet, so the placement falls back to `appendSortPath` and the checkpoint lands after
-message A. At the next `start-step` the splitter settles A and inserts B's placeholder after the
-checkpoint, giving the transcript order A, `[Compacted context]`, B, and the next load's
-`sortPath >=` window keeps B while dropping the summarized A. A steer and a compaction in the same
-`prepareStep` share one boundary (the arming helper reuses an already-armed id), and the span the
+message A. At the next clean `start-step` (no text, reasoning, streaming tool input, or pending
+tool output still open) the splitter settles A and inserts B's placeholder after the checkpoint,
+giving the transcript order A, `[Compacted context]`, B, and the next load's `sortPath >=` window
+keeps B while dropping the summarized A. A steer and a compaction armed before that split share one
+boundary (the arming helper reuses an already-armed id until the split clears it), and the span the
 splitter captures is named for the reason that armed it (`steer_segment` / `compaction_segment`).
 When the summarizer fails after arming, `disarmSegmentBoundary` clears the boundary so no empty
 split is emitted.
@@ -496,7 +507,7 @@ characters either side of the first match) when the index returns nothing or fai
 returns `{ fileName, page, pageCount, delivery: "native" | "unsupported", note? }`; a page past the
 known count fails with `AssetPageOutOfRangeError`, a file kind without rendered pages or a model
 without image input comes back `unsupported`, and the image itself reaches the model through the
-`toModelOutput` override in `runAgent.ts` (`renderAssetPageModelOutput`), the same shape as
+`toModelOutput` override in `agentToolsets.ts` (`renderAssetPageModelOutput`), the same shape as
 `BrowserScreenshot`. All three tools are read-only and live on `AgentOnlyReintersectToolkit`, so
 they never reach MCP. The dashboard renders them as chain steps (`parts/assetActivity.ts`), for
 example "Viewed pages 3–5 of report.pdf." A reply cites a place with the inline
@@ -668,8 +679,8 @@ Each result carries the `reference` it answers, `id`, `name`, `description` (`me
 its name when the caller can see it, else `null`), `removed`, and `delivery`. `delivery` is `native`
 only when the turn's model lists `image` in its input modalities. Otherwise it is `text` with the
 note that the model cannot view images. For `native` entries, `lookupEmojiModelOutput` (wired as
-`toModelOutput` in `runAgent.ts`) reads the 128 px `webp` rung through `readEmojiModelImage`, or the
-original before the ladder exists, and re-encodes the first frame as PNG for animated or unknown
+`toModelOutput` in `agentToolsets.ts`) reads the 128 px `webp` rung through `readEmojiModelImage`, or
+the original before the ladder exists, and re-encodes the first frame as PNG for animated or unknown
 formats. Each image is attached as its own native file part, in result order. When one image cannot
 be read, only that entry falls back to `text` with a note to rely on the description; when none
 can, the output is plain JSON. The images are visible only in the turn that looked them up: later
@@ -1576,8 +1587,13 @@ every call refuses. The taps are attached to both write-back comment calls per p
 Linear and GitHub pages of the history import, and to the sandbox GitHub credential mint. Stamping
 is best effort: a failure to write it is logged
 and dropped, it never replaces the original error, and `recordWorkspaceRefreshFailure` only writes
-where `refreshFailedAt` is still null, so a repeated refusal does not re-report. Reconnecting clears
-the stamp.
+where `refreshFailedAt` is still null, so a repeated refusal does not re-report. A Linear
+connection carrying the stamp counts as not connected: the history import's Linear page and the
+Linear write-back both require `status: "Active"` and a null `refreshFailedAt`, so before calling
+Linear the import fails with `ConnectorNotConnectedError` and the write-back is skipped with
+`WriteBackSkippedError` (`not_connected`). A successful call never clears the stamp;
+only a reconnect or a successful token refresh does (`upsertWorkspaceIntegration` and
+`updateWorkspaceSpecifics` write `refreshFailedAt: null`).
 
 **Answer hints.** A reply earns a hint only when it asks something memory could settle.
 `looksLikeQuestion` (`@reintersect/effect/questionGrammar`) first removes what a chip renders as
@@ -1897,7 +1913,11 @@ trackers, dashboards, or repositories. `loadAccessibleCircleBookmarks`
 `GetConversation` reads one exact Conversation, its current formal Decision when present, and by
 default its first replies page. A reply id returned by `SearchReintersect` can be passed as the
 inclusive `replyCursor` to open that matched reply directly; continuation cursors likewise point to
-the first unseen reply.
+the first unseen reply. `ai/tools/getConversation.ts` declares the tool and its schemas,
+`getConversationLive.ts` runs it (`GetConversationLive`), and `conversationReplies.ts` holds what
+other readers share with it: `resolveReply`, `REPLY_SELECT`, and the `ConversationNotFoundError`
+and `InvalidConversationReplyCursorError` leaves. `ReadConversation` imports `resolveReply` and
+`ConversationNotFoundError` from there.
 
 ### Write path
 
@@ -2507,8 +2527,16 @@ unavailable. Anthropic and Codex have separate rule tables because they report l
   `anthropic-ratelimit-unified-status: rejected` (and no overage headroom) is a reached usage limit,
   and `anthropic-ratelimit-unified-reset` is an absolute epoch-second reset capped at six hours.
 - Codex: `x-codex-rate-limit-reached-type` distinguishes `rate_limit_reached` from the
-  `*_usage_limit_reached` and `*_credits_depleted` variants, with `x-codex-primary-reset-at` and
-  `x-codex-primary-window-minutes` describing the window.
+  `*_usage_limit_reached` and `*_credits_depleted` variants. The reset is the body's
+  `error.resets_at`, else the reset of the window that is actually full (the primary or secondary
+  slot whose `used-percent` reached 100, the later one when both did), else the primary and then
+  the secondary `reset-at`. A full weekly window is therefore never marked only until the
+  five-hour reset.
+- An Anthropic request rejection (such as an `invalid_request_error` for a prompt that is too long)
+  keeps the provider's own reason in its `message` as `Anthropic rejected the request: <reason>`.
+  The reason is the `APICallError` message, which the AI SDK reads from the response body's
+  `error.message`, collapsed to one line and capped at 300 characters; the request body is never
+  read.
 
 ### Retry policy
 
@@ -2575,12 +2603,33 @@ Three bounds stay on purpose:
 Failures reach the client as a `data-agentError` part on the assistant message
 (`AgentErrorData` in `apps/background-jobs/src/exports/ai/index.ts`). The part is reconciled under
 one stable id, so a single part moves through `retrying` → `recovered` or `failed` rather than
-stacking one per attempt. Because the seal persists it as the reply's `error` segment, the history
-keeps the record after a reload. All user-facing copy lives in `apps/background-jobs/src/ai/agentError.ts`,
-which names the provider when the provider is at fault and names Reintersect when we are. When
+stacking one per attempt. The only other agent error parts are notes, which keep their own ids so
+each stays where it happened: a harness turn's account switch (`account-switched`,
+`agent-error-account-<n>`) and an execute turn's auto-published draft PR (`draft-published`,
+`agent-error-published-<n>`). Both use phase `recovered` and the dashboard renders them as one quiet
+line, the title alone. Because the seal persists it as the reply's `error` segment, the history
+keeps the record after a reload.
+
+The worker composes every title and detail from `packages/copy/messages/en/agents-errors.json`
+(`m.agents_errors_*`), never from literals. `apps/background-jobs/src/ai/agentError.ts` turns an
+`AIProviderCause` into a card that names the vendor (Anthropic or OpenAI), because the vendor is at
+fault. `agentErrorCards.ts` builds the cards that name the agent instead, using the conversation
+type (Reintersect, Claude Code, or Codex) and a closed reason:
+
+| Kind | Title | Written by |
+| --- | --- | --- |
+| `session-start` | "Claude Code couldn't start its session", with the reason: workspace, sign-in handoff, harness turned off, or the session closing before it replied | `endFailedHarnessTurn` |
+| `session-unrecoverable` | "Codex couldn't restore its session" | `endFailedHarnessTurn` |
+| `stream-failed` | "Codex's reply stream stopped", with Try again, which continues the reply | the reply seal (`replySettlement.ts`) when the stream consumer dies or the reply never saves |
+| `publish-failed` | "Claude Code couldn't publish its work", naming the secret-looking file or the reason (`CodingPublishFailedError.reason`) and the repository | `endFailedHarnessTurn` |
+| `internal` | "Claude Code couldn't finish this reply", with an optional closed reason (interrupted, the four-hour cap, nothing to send, a turn queued for another agent) | everything else |
+
+A rejected request keeps the provider's own words: `AIProviderRequestRejectedCause.providerMessage`
+holds the provider's error text with secrets redacted and capped at 300 characters
+(`providerErrorText` in `@reintersect/effect`), and the card shows it as "OpenAI said: …". When
 failover exhausted two or more accounts, the usage-limit cause carries `accountsExhausted` and the
 card reads "All N Anthropic accounts reached their limits" (or OpenAI), with the soonest reset and
-a pointer to add another account in Settings.
+a pointer to add another account.
 
 A model refusal is not a transport failure. Anthropic answers with HTTP 200 and
 `stop_reason: "refusal"`, which the AI SDK reports as `finishReason: "content-filter"`.
@@ -2625,6 +2674,24 @@ outranks the persisted copy, and lets `endedInFailure` clear `hasError` on persi
 continuation runs, the trailing message hides its `failed` card; a second failure replaces the part
 again. The server override captures `agent_reply_continued` after the transaction commits.
 
+A usage-limit card whose reset is still ahead hides Try again until the reset passes or the member
+has another usable account for that provider (`accountReadyFor` reads `ai.modelProviders`; an
+account counts when it is connected, not `limitedUntil` a future time, and not at 100% of a window
+without extra usage). It offers Add account instead, and Resume when available when the card has no
+`nextAttemptAt` yet. `failedStreamId` on the card is the stream that hit the limit; `runAgentStream`
+stamps it on every failed provider card. Resume when available calls `ai.resumeWhenAvailable`
+(`packages/zero/src/mutations/ai/limitResume.ts`, server override in
+`apps/backend/src/mutations/server/ai/limitResume.ts`). The mutator checks write access and that the
+reply is the latest event from the Zero context, finds the reply's failed usage-limit segment, and
+sets `nextAttemptAt` to a minute after `resetsAt` on that segment's part, so the card turns into the
+scheduled state optimistically. The server override then schedules `resume-limited-agent-turn` after
+the commit with the shared `limitedTurnResumeJob` request (idempotency key
+`<conversationId>-<failedStreamId>`, so it collapses with an auto-resume of the same failure) and
+captures `agent_turn_resume_scheduled` with `requested_by: "member"`. A card that already has
+`nextAttemptAt` makes the mutator a no-op. A scheduled card renders `Picks back up at <time>` in the
+member's local time as a calm status, and the dashboard wakes the card at the reset and at the
+planned resume.
+
 A Claude Code or Codex turn whose earlier session cannot be restored into a replaced sandbox
 (`HarnessSessionRestoreError`, see [Session backup and restore](#session-backup-and-restore)) ends
 with a `session-unrecoverable` card instead of the internal one. Its only action, Start fresh
@@ -2636,12 +2703,16 @@ way, because the session row still points at the lost session.
 A worker that dies mid-turn continues the same reply without anyone pressing anything.
 `run-generation` refreshes a Redis heartbeat for its stream while it runs, and
 `force-release-stuck-generations` sweeps every minute and once at worker startup for conversations
-whose `ongoingStreamId` is set but whose heartbeat has lapsed. It releases the lifecycle without
-`hasError`, then enqueues exactly the payload `continueGeneration` sends: the conversation's stored
-model, a fresh `streamId`, no user message and no placeholder id, so `prepareReplyMessage` picks up
-the partial reply under its own id. The resume is recorded as `metadata.recovery` on that assistant
-message, so a second death, a reply that already finished, or a conversation with nothing to
-continue falls through to `hasError` with the queue paused and the error card with Try again.
+whose `ongoingStreamId` is set but whose heartbeat has lapsed. It clears `ongoingStreamId` without
+`hasError` (a staged `generationRequestedAt` belongs to a newer request, so it stays) and records
+the death as `agent_turn_failed` with `outcome: "worker_restart"`. It breaks the conversation lock
+only while the lock still holds the dead run's lease and leaves a live run's lock and claims
+alone. Holding the lock, it enqueues exactly the payload `continueGeneration`
+sends: the conversation's stored model, a fresh `streamId`, no user message and no placeholder id,
+so `prepareReplyMessage` picks up the partial reply under its own id. The resume is recorded as
+`metadata.recovery` on that assistant message, so a second death, a reply that already finished,
+or a conversation with nothing to continue falls through to `hasError` with the queue paused and
+the error card with Try again.
 See [Generation heartbeat and recovery](/apps/background-jobs#generation-heartbeat-and-recovery).
 
 Pre-flight failures are typed too: `validateModelSelection` fails with
@@ -2699,8 +2770,16 @@ under [Claude Code and Codex in the dashboard](/apps/dashboard#claude-code-and-c
    credential rotation and a
    keep-alive that, every 10 minutes, extends the sandbox session to 35 minutes and touches the
    coding turn so the idle stop job cannot stop the sandbox under a long turn. The stored resume
-   state keeps its `bridge` entry only when `pgrep` still finds the bridge process; otherwise the
-   adapter spawns a new bridge and resumes from the CLI's own files.
+   state keeps its `bridge` entry only when `pgrep` still finds the bridge process (`bridgeAlive`);
+   otherwise the adapter spawns a new bridge and resumes from the CLI's own files. Before it does,
+   `reapStaleBridges` (`harnessBridgeProcesses.ts`) clears the port. A deploy kills the worker but
+   leaves the old bridge and its CLI running in the persistent sandbox, still listening on 3198, so
+   the new bridge would die with `EADDRINUSE`. The reaper finds every process running either
+   kind's `bridge.mjs` plus whatever listens on the port and, under sudo, kills each one's process
+   group with `SIGKILL` (or the process and its children when it leads no group). It records
+   `harness.bridges_killed` on its span, logs the count when it killed anything, then polls on a
+   jittered 250 ms schedule for up to 10 seconds until a connect to `127.0.0.1:3198` fails. A
+   failure is logged and the turn goes on. A turn that reattaches to a live bridge skips the reaper.
 3. **The prompt is a cursor.** `buildHarnessPrompt` (`harnessPrompt.ts`) renders every user message
    and non-compaction system event after the row's `deliveredThrough` `sortPath`, the same way the
    Reintersect agent sees them. A context block (`harnessContext.ts`: the prompt suffix without the
@@ -2763,8 +2842,13 @@ every `raw` value and replaces each base64 payload with `{ omitted: true, mediaT
 where `bytes` is the decoded size. A payload is a base64 string under a `base64` key, or under
 `data`, `blob`, or `image_data` when the same object names its media type (`mediaType`,
 `media_type`, `mimeType`, or a `type` such as `image/png`). A payload nested in an object of
-`type: "pdf"` is `application/pdf`, and one with no known type is `application/octet-stream`. The
-CLI's own history keeps the media; only what we stream, store, and record loses it.
+`type: "pdf"` is `application/pdf`, and one with no known type is `application/octet-stream`. Any
+string that is a whole `data:<mime>;base64,...` URL is a payload too, wherever it sits, and takes
+its media type from the URL; this covers the `input_image.image_url` in a Codex `view_image`
+function call output. A Claude Code `Bash` result marked `isImage: true` carries its image as
+`stdout`, which is replaced the same way. A data URL inside longer text, such as HTML or a log line,
+stays as the tool printed it. The CLI's own history keeps the media; only what we stream, store,
+and record loses it.
 
 Codex has no `TodoWrite`. Its app server announces plan changes as `turn/plan/updated`, and our
 patch to the Codex bridge turns each one into a provider-executed `update_plan` call with input
@@ -2798,6 +2882,105 @@ shell command that only reads, lists, or searches as those steps, from Codex's `
 a conservative parser that leaves anything with side effects as a command. A tool still unfinished
 once its turn is no longer live reads Stopped instead of running forever. The full mapping is under
 [Harness steps in the transcript](/apps/dashboard#harness-steps-in-the-transcript).
+
+### Background work and subagents
+
+**Claude Code holds the turn for work that can wake the model.** Claude Code reports `idle` while a
+Monitor runs, because a Monitor is a `local_bash` task, so a bridge that ended the query on `idle`
+would let the SDK kill the CLI and its Monitor before the Monitor's event could wake the model.
+Our Claude Code bridge patch (`patches/@ai-sdk__harness-claude-code@1.0.138.patch`) tracks the
+tasks that can wake the model from `background_tasks_changed`: `local_agent` (kind `agent`),
+`local_workflow` (`workflow`), `monitor_mcp` (`monitor`), and a `local_bash` task started by a
+`Monitor` tool call (`monitor`); `skip_transcript` tasks do not count. After a result the bridge
+closes the query once none of those tasks is live, no finished task is still due to wake the
+model, and the CLI reports `idle` (when it reports session state at all). While the turn waits with
+no task held, it also closes after three quiet seconds. `HarnessAdapters` sets
+`CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for those `idle` reports,
+`CLAUDE_CODE_BG_TASKS_REPORT_RUNNING=1`, so the CLI lists running background agents in
+`background_tasks_changed`, and `HARNESS_BACKGROUND_WAIT_CEILING_MS` to 30 minutes. The ceiling is
+rolling: every message from the CLI while the turn waits restarts it, so a hold ends only after 30
+quiet minutes, with a warning. The patch also passes the SDK an `abortController`, so Stop kills
+the CLI, and a Stop while the turn waits aborts at once instead of gracefully. A failed background
+task becomes a warning. A failed result after the turn's first result, from a wake turn, fails the
+turn when it is about the account: a `rate_limit_event` with status `rejected` since the last good
+result, HTTP 401 or 403, or text that reads as a login or usage-limit failure
+(`authentication_failed`, `invalid api key`, `run /login`, `usage limit`, `hit your limit`, a
+session, weekly, or five-hour limit). That error reaches the worker's account failover like any
+turn failure, so a limit hit while a monitor wakes the model swaps accounts or ends with the
+usage-limit card. Any other failed follow-up becomes a warning and closes the query, keeping the
+answer the turn already gave.
+
+The bridge reports the hold as `raw` parts of type `reintersect_harness_wait` with a `state`, the
+held `tasks` (`taskId`, `toolUseId` when known, `kind`, `description`), and a `reason` on the last
+one:
+
+| `state` | When |
+| --- | --- |
+| `waiting` | The turn is waiting and the set of held tasks changed |
+| `resumed` | The wait pauses because the model runs again or a steer arrives |
+| `done` | The turn closes after it waited, with `reason` `settled`, `limit`, `stopped`, or `ended` |
+
+The worker turns them into `agent_turn_wait_started` and `agent_turn_wait_ended`
+([Background jobs](/apps/background-jobs#waits-on-background-work)) and records each Monitor as a
+`Monitor` task row. The patch forwards Claude's `rate_limit_event` as a `raw` part too, for
+[account swaps](#credentials-stay-outside-the-sandbox).
+
+**Codex subagents are tools and child threads.** Codex starts subagents with its collab tools. Our
+Codex bridge patch declares them as builtin tools, so they persist as real parts instead of invalid
+dynamic tools: `spawn_agent` as `Agent`, and `send_input`, `wait_agent`, `close_agent`, and
+`resume_agent` under their own names. An `Agent` call's input is the `description` (the prompt's
+first line, at most 80 characters), `prompt`, `model`, and `reasoningEffort`, and its output is
+`{ status: "async_launched", isAsync: true, agentId }` with the child thread id. The others take a
+`target`, a `message`, or a wait's `targets`, and answer the agents' states, with `timedOut` on a
+wait.
+
+The app server already sends each child thread's notifications on the bridge's connection. The
+bridge forwards them as `raw` parts:
+
+- `reintersect_codex_child` (`parentToolCallId`, `childThreadId`, `method`, `params`) for the
+  child's turn, item, delta, plan, token usage, error, and warning notifications. Until the spawn,
+  or a later collab call, names the child, the bridge buffers its latest 256 notifications.
+- `reintersect_codex_child_status` for each `thread/status/changed` of a child.
+- `reintersect_codex_child_snapshot` when a child run ends: the thread's stored turns, newest kept,
+  cut to 50 turns and 512 KB and marked `truncated` when anything was dropped. A completing turn
+  waits up to three seconds for snapshots still in flight.
+
+The bridge also reports each spawn as a `task_started` and each end as a `task_notification` whose
+summary is the child's last reply. When the main turn completes with subagents still running, it
+keeps the turn open; once they have all finished and Codex has not started a turn on its own, it
+starts a follow-up turn listing them, after a 1.5 second grace and at most three times. That wait
+ends after `HARNESS_BACKGROUND_WAIT_CEILING_MS`, which the worker does not set for Codex, so the
+bridge's one hour default applies, counted from the first completion with subagents running. A
+steer sent while the turn waits is delivered as the next prompt. The worker writes each child into
+a child agent conversation ([Background jobs](/apps/background-jobs#codex-subagents)), the same way
+it writes Claude Code subagents.
+
+### Bridge logs and tool spans
+
+`openHarnessTurn` passes `logAnnotations` (`conversationId`, `streamId`) to the harness sandbox
+session, which tees the stderr of every process it spawns, the bridge included, into
+`watchBridgeStderr` (`harnessStderr.ts` in `@reintersect/effect`). That daemon fiber logs each
+non-empty line as the warning "The harness bridge wrote to stderr" with the annotations, so the
+bridge's own output reaches Axiom. Each line is redacted with `redactSecrets` against the session's
+credentials, the forwarded environment variables' sensitive values (`sensitiveValues`, the same
+ones the turn redacts from the stream), and the environment's secret-named values, and cut at 500
+characters. At most 60 lines a minute are logged and the rest are dropped. When the stream closes,
+the last 20 lines, dropped ones included, are logged once as `stderrTail`.
+
+A turn that ends before it streams logs `failureLogFields(cause)` beside its failure tag: the
+`errorTag`, a redacted `errorMessage`, and `errorDetail`, the last 20 non-empty lines of the
+original error's message, each redacted and cut at 300 characters. `runAgentStream` logs the same
+fields, with the conversation and stream ids, when a stream attempt fails, for every agent.
+
+Every harness tool call is a `$ai_span` in the turn's trace, named after the tool with the call id
+as its span id, its latency, and either a redacted error or `cancelled`. It never carries the
+tool's input or output. `spanHarnessHostTools` wraps the `execute` of each host tool
+`buildHarnessToolset` returns (`tool_source: "host"`), settling a streaming tool when its stream
+ends. `observeHarnessBuiltinToolSpans` runs inside `harnessUIStream` and opens a span on each
+provider-executed `tool-call`, settling it on the final `tool-result` or on a `tool-error`
+(`tool_source: "builtin"`). Both set `tool_connector` from `isConnectorToolName`. A built-in call
+that never settles records nothing
+([Observability](/operations/observability#llm-analytics)).
 
 ### Credentials stay outside the sandbox
 
@@ -2833,10 +3016,70 @@ cleared at turn start (`clearCredentialRules` on the lease), when `createSession
 (`CodingSandboxRuntime.stopSandbox` clears before it stops), and for every conversation
 `force-release-stuck-generations` reaps (`clearHarnessCredentialRules`).
 
-A harness turn never fails over mid-turn, because the CLI fetches through the Vercel transformation
-and never through the Claude or Codex fetch wrapper. When the turn's main stream ends failed with a
-provider cause, `markHarnessAccount` applies the wrapper's `failoverDecision` to the bound account
-through the shared `markFailedAccount` (`modelAccounts/failover.ts` in `@reintersect/effect`):
+A harness turn moves between accounts itself (`harnessAccountSwap.ts`), because the CLI fetches
+through the Vercel transformation and never through the Claude or Codex fetch wrapper.
+`openHarnessTurn` keeps the handle `keepCredentialFresh` returns (`currentAccount`,
+`switchAccount`, `markCurrent`) on the turn, and `streamHarnessTurn` builds one swap per turn
+around it:
+
+- **Signals.** Every raw bridge event goes through `observeHarnessAccountSignal` for the current
+  account (Claude's `rate_limit_event`, the Codex bridge's rate-limit and limit events). A
+  `Limited` decision scoped to the whole account or to the turn's own model family moves the turn
+  at once: the signal has already marked the account, `selectAccount` picks the next usable account
+  with every account the turn tried excluded (and rebinds the conversation), and `switchAccount`
+  swaps the token inside the installed rules. A limit on another family, such as a Sonnet subagent
+  under an Opus turn, only marks that family. Each account is acted on once. For 30 seconds after
+  a swap, a late event from the previous account's in-flight request must not be read as the new
+  account's, so the swap remembers that account's reset times: the ones its signals carried this
+  turn and the session, weekly, and family resets stored on its row. In that window a signal with
+  no reset time, or whose reset times all belong to the previous account, is ignored; one that
+  carries a reset the previous account never had is the new account's and is acted on at once.
+- **Early switch (Claude only).** On `SwitchEarly` (an `allowed_warning`, or 95% of an account
+  window) the turn swaps live, without a new prompt, and only when the best other usable account
+  has used less (`headroomScore`) than the current one. The warning fires at 75% of the weekly
+  window, so it is checked once per account per turn.
+- **Turn-end failures.** When the CLI's turn fails with a usage limit or a rejected or revoked
+  login (`classifyHarnessFailure`), the current account is marked through `markCurrent` and the next
+  one is installed. A failure right after a signal-driven swap belongs to the previous account, so
+  the turn continues without marking again.
+- **Continuing.** After a swap the main stream does not end: `continueAcross` sends
+  `CONTINUE_PROMPT` into the same CLI session with `turn.agent.stream` and splices its chunks into
+  the same reply, through the same splitter, transcript, recorder, and steer loop. The CLI keeps the
+  work it already did, because a limit stops it at an API-call boundary.
+- **Note.** A swap writes a quiet `data-agentError` part with kind `account-switched` and phase
+  `recovered` under its own id (`agent-error-account-<n>`), titled `Continued on <account>`, where
+  the account is the email or workspace name plus the plan, as Settings shows them. The dashboard
+  shows the title alone on one line. An early switch writes it at once. A swap for a limit, live
+  from a signal or after a turn-end failure, writes it only when the turn actually continues on the
+  new account, so a turn that ends without continuing never claims it did. The sealed reply keeps
+  these notes (see [Agent collaboration](/architecture/agent-collaboration)). The worker captures
+  `agent_account_switched` with the reason
+  (`limit`, `warning`, or `revoked`), scope, attempt, usable accounts, and both account row ids.
+- **Cap.** A turn swaps at most once per connected account and never back to one it tried.
+
+When no other account is usable, the turn ends with the usage-limit card. Its cause carries the
+earliest reset across the member's accounts, and `accountsExhausted` when two or more accounts are
+blocked. If that reset is under five hours away, the worker schedules `resume-limited-agent-turn`
+through `AgentTurnResumeScheduling` for a minute after it, captures `agent_turn_resume_scheduled`
+with `requested_by: "automatic"`, and rewrites the card with `nextAttemptAt` set to the resume
+time and a detail saying the reply picks back up on its own. The job continues the reply only when
+nothing newer happened: the conversation is idle, its latest top-level event is still that reply,
+the reply still carries the failed usage-limit card, and the member is active and can still write
+to the conversation. It then takes the conversation lock and schedules a continue generation like
+the dashboard's Continue. A lock another job holds at that moment fails the attempt, so BullMQ
+retries it with backoff instead of dropping the resume. A
+reply an auto-resume already retried (its prior card has `nextAttemptAt`) is not scheduled again. A
+later reset leaves the card with `resetsAt` and no `nextAttemptAt`, which is what "Resume when
+available" keys off (see [Recovery](#recovery)).
+
+Codex also needs `ChatGPT-Account-ID` to follow the token. The CLI keeps sending the header the
+thread started with, because the app server applies `http_headers` only at thread start or resume,
+so after a Codex swap `rewriteChatgptAccount` installs a copy of the credential rule whose transform
+also sets `ChatGPT-Account-ID` to the new account, then withdraws the plain rule. Later rotations
+swap the token inside that rule. Codex never swaps early.
+
+Marking follows the wrapper's `failoverDecision` through the shared `markFailedAccount`
+(`modelAccounts/failover.ts` in `@reintersect/effect`):
 
 - a usage limit, or a rate limit too long to retry in place, marks the account limited until the
   reported reset, only for the model's family when the provider scoped the limit to one model;
@@ -2844,8 +3087,7 @@ through the shared `markFailedAccount` (`modelAccounts/failover.ts` in `@reinter
 - a skip-once cause (a rejected but not revoked login, or a billing failure) leaves the account
   alone, and an overloaded, unavailable, or rejected request marks nothing.
 
-The turn itself ends with the provider's card. The next turn then rebinds through `selectAccount`.
-A fixture turn has no account row and marks nothing.
+A fixture turn has no account handle, so it swaps nothing and marks nothing.
 
 The bridge environment carries the workspace environment variables, plus personal ones in a private
 conversation, the same set coding commands get. Names that would reroute harness authentication are
@@ -2885,11 +3127,12 @@ failed store or rule install is logged and the turn goes on without recall. Rele
 rule with the others and then revokes the token (`revokeRecallToken`). Every other path that clears
 the rules revokes it too, logging a failure: the idle stop job and sandbox teardown just before
 `CodingSandboxRuntime.stopSandbox`, and `force-release-stuck-generations` right after
-`clearHarnessCredentialRules`, while the dead turn still holds the lock. The backend restricts the
-token to `RecallForCodingSession` ([Agent recall tokens](/architecture/mcp#agent-recall-tokens)),
-so the session captures nothing, and the hooks' requests never appear in the transcript; the
-placeholder joins the turn's redaction set. A fixture turn brokers nothing. A local dev stack's
-`.local` backend is unreachable from a Vercel sandbox, so recall only works on deployed stages.
+`clearHarnessCredentialRules`, once the sweep holds the conversation lock (it leaves both to a live
+run that holds the lock instead). The backend restricts the token to `RecallForCodingSession`
+([Agent recall tokens](/architecture/mcp#agent-recall-tokens)), so the session captures nothing,
+and the hooks' requests never appear in the transcript; the placeholder joins the turn's redaction
+set. A fixture turn brokers nothing. A local dev stack's `.local` backend is unreachable from a
+Vercel sandbox, so recall only works on deployed stages.
 
 ### GitHub in harness sessions
 
@@ -2952,7 +3195,7 @@ The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToo
 | Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
 | Memory | `MEMORY_TOOL_NAMES` when memory is available, `MEMORY_EXTRAS_TOOL_NAMES` when memory extras are on |
 | Private conversations only | `GetRecentActivity` |
-| Repositories and publishing | `ListRepositories`, `OpenRepository`, `CommitChanges`, `SubmitDraftPullRequest`, `CheckPullRequest`, `DownloadAsset`, `PublishFiles` |
+| Repositories and publishing | `ListRepositories`, `OpenRepository`, `CommitChanges`, `SubmitDraftPullRequest`, `CheckPullRequest`, `MarkPullRequestReady`, `ClosePullRequest`, `DownloadAsset`, `PublishFiles` |
 | Previews and browser | `StartPreview`, `ListPreviews`, `ShowPreview`, `StopPreview`, and `BROWSER_TOOL_NAMES` |
 | Connected apps | The turn's Composio tools |
 | Client tools | `createConnection`; Codex also gets `multiChoice` |
@@ -2964,9 +3207,18 @@ Tool results reach the CLI as JSON text, so the image-returning tools (`ViewAsse
 (`harnessImages.ts`). Object results keep the tool's fields at the top level beside `images`
 and `note`, because the dashboard renders the same result and expects fields such as `fileName`
 and `page` there. The image note is appended to any existing tool note. Only non-object results
-are wrapped as `result`. The prompt's sandbox section (`HARNESS_SANDBOX_SECTION`) tells the CLI its
-shell cannot push, so code leaves only through `CommitChanges` and `SubmitDraftPullRequest`, and the
-turn ends with the same `assertTouchedRepositoriesPublished` check the Reintersect agent runs.
+are wrapped as `result`. The prompt's sandbox section (`HARNESS_SANDBOX_SECTION`) tells the CLI
+to use git freely in its shell, that attribution is automatic, and that its shell cannot push, so
+code leaves only through `SubmitDraftPullRequest`; handed branches, `MarkPullRequestReady`, and
+`ClosePullRequest` are only for when the person asks. Publication itself is a real `git push` from
+the sandbox under a one-shot credential, and a handed branch is only claimed when a member named it
+in the conversation
+([Background jobs: coding sandbox runtime](/apps/background-jobs#coding-sandbox-runtime)). An
+execute turn that ends with unpublished work is published by the worker
+(`assertHarnessRepositoriesPublished`), which covers every repository opened in the
+conversation's sandbox rather than only the ones our tools touched, because the CLIs edit and
+commit with their own tools; it then checks them with `assertOpenedRepositoriesPublished`. A chat
+turn runs the same `assertTouchedRepositoriesPublished` check the Reintersect agent runs.
 
 ### Questions become the next prompt
 
@@ -2989,10 +3241,11 @@ question card gained multi-select for every agent: a `multiSelect` question answ
 
 ### Steer, compaction, execute declaration, and continue
 
-- **Steer.** After the turn's first `start-step`, a turn-scoped fiber claims pending steer rows every
-  second (`claimPendingSteers`) and hands each one to `agent.steer` with a 30-second timeout. An
-  accepted steer is consumed and arms the segment boundary the Reintersect agent uses, so the reply
-  splits around the steer bubble. A refused steer is released, steering stops for the rest of the
+- **Steer.** After the turn's first `start-step`, a fiber forked into the stream attempt's scope
+  claims pending steer rows every second (`claimPendingSteers`) and hands each one to `agent.steer`
+  with a 30-second timeout; it ends with the attempt. An accepted steer is consumed and arms the
+  segment boundary the Reintersect agent uses, so the reply splits around the steer bubble at the
+  next clean step. A refused steer is released, steering stops for the rest of the
   turn, and the row goes out with the next prompt, because the delivery cursor only advances over
   steers that landed in an unbroken run. A steer whose user event landed before the prompt was
   built is already in the prompt: `streamHarnessTurn` claims it with `{streamId}-context` (the
@@ -3065,27 +3318,28 @@ model runs the scripted fixture harness instead
 
 ### Known limits
 
-- Harness shells cannot fetch or push private repositories; publishing goes through our tools.
+- Harness shells fetch through the brokered GitHub token
+  ([GitHub in harness sessions](#github-in-harness-sessions)), which only has `contents: read`, so
+  they cannot push; publishing goes through our tools.
 - Forwarded environment variables are fixed when the bridge starts and change only after it
   respawns. Redaction is ours alone, so the model provider sees their raw values in tool output.
 - Tool results reach the CLI as JSON text; image tools answer with a sandbox path.
 - Codex background terminals are not tracked as tasks: Codex keeps them running across turns and
   never reports when they exit. Codex cannot compact on request. Its plans and subagents reach us
   only through our bridge patch, which has to be re-created on every adapter bump.
-- A turn stays open while background agents run. The Claude Code bridge waits for the CLI's
-  `session_state_changed: idle` (enabled with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`), so a
-  finished background agent re-invokes the model inside the same turn. The Codex bridge waits until
-  every subagent it saw spawn reports back and, if Codex does not start a turn on its own, starts one
-  with their results. Both stop waiting after `HARNESS_BACKGROUND_WAIT_CEILING_MS` (one hour), and a
-  steer sent while waiting is delivered as the next prompt. Claude Code background shells still end
-  with the turn. Rows still running when it ends are settled `Cancelled`, or `Lost` when the sandbox
-  went away.
+- A turn stays open while monitors and background agents run
+  ([Background work and subagents](#background-work-and-subagents)), but only up to the wait
+  ceiling: 30 quiet minutes for Claude Code, one hour for Codex. Claude Code background shells that
+  are not monitors still end with the turn. Rows still running when it ends are settled
+  `Cancelled`, or `Lost` when the sandbox went away.
 - A foreground `bash` the CLI moves to the background mid-run is not tracked as a task.
 - A conversation keeps the tool set and instructions it started with.
 - `classifyHarnessFailure` matches bridge error text, so a message it has not seen becomes an
   internal error card.
 - A bridge token minted during a turn is only known at detach, so it joins the redaction set from
-  the next turn on. Raw subagent parts get the exact-value pass only.
+  the next turn on. Raw subagent events get the exact-value pass as they arrive; the stored
+  subagent transcript is redacted again on every write, with the pattern pass for command tools
+  ([Background jobs](/apps/background-jobs#messages-from-the-main-agent)).
 - `HarnessSessions.recordBackup` matches the row by `conversationId` alone, so a backup that
   finishes just after Start fresh session can attach the discarded session's archive to the new
   row.

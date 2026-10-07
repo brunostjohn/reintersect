@@ -86,5 +86,6 @@ export const openFixtureHarnessTurn = Effect.fn("harness.openFixtureTurn")(funct
     row,
     provider: HARNESS_PROVIDERS[kind],
     accountRowId: Option.none(),
+    harnessSandbox,
   } satisfies HarnessTurn;
 });

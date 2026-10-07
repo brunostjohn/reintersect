@@ -24,6 +24,24 @@ const toolResult = (output: unknown): HarnessStreamPart => ({
   providerExecuted: true,
 });
 
+const codexViewImage = (output: unknown): HarnessStreamPart => ({
+  type: "tool-result",
+  toolCallId: "call_view_1",
+  toolName: "view_image",
+  input: { path: "/reintersect/sandbox/chart.png" },
+  output,
+  providerExecuted: true,
+});
+
+const bashResult = (stdout: string, isImage: boolean): HarnessStreamPart => ({
+  type: "tool-result",
+  toolCallId: "toolu_bash",
+  toolName: "bash",
+  input: { command: "cat chart.png | base64" },
+  output: { stdout, stderr: "", interrupted: false, isImage },
+  providerExecuted: true,
+});
+
 const omit = (parts: ReadonlyArray<HarnessStreamPart>) =>
   pipe(
     Stream.fromIterable(parts),
@@ -161,6 +179,66 @@ describe("omitHarnessInlineMedia", () => {
           tool_use_result: { file: { base64: omitted("image/png", IMAGE_BYTES) } },
         },
       });
+    }),
+  );
+
+  it.effect("omits the data URL a Codex view_image function call output carries", () =>
+    Effect.gen(function* () {
+      const [part] = yield* omit([
+        codexViewImage([{ type: "input_image", image_url: `data:image/png;base64,${IMAGE}` }]),
+      ]);
+
+      expect(JSON.stringify(part)).not.toContain(IMAGE.slice(0, 64));
+      expect(outputOf(part)).toStrictEqual([
+        { type: "input_image", image_url: omitted("image/png", IMAGE_BYTES) },
+      ]);
+    }),
+  );
+
+  it.effect("omits a whole data URL wherever it sits, parameters and all", () =>
+    Effect.gen(function* () {
+      const [whole, nested] = yield* omit([
+        codexViewImage(`data:image/webp;base64,${FOUR_BYTES}`),
+        toolResult({ preview: { src: `data:image/svg+xml;charset=utf-8;base64,${FOUR_BYTES}` } }),
+      ]);
+
+      expect(outputOf(whole)).toStrictEqual(omitted("image/webp", 4));
+      expect(outputOf(nested)).toStrictEqual({ preview: { src: omitted("image/svg+xml", 4) } });
+    }),
+  );
+
+  it.effect("omits the image a Claude Bash command printed as its stdout", () =>
+    Effect.gen(function* () {
+      const [dataUrl, bare] = yield* omit([
+        bashResult(`data:image/jpeg;base64,${IMAGE}\n`, true),
+        bashResult(FOUR_BYTES, true),
+      ]);
+
+      expect(outputOf(dataUrl)).toStrictEqual({
+        stdout: omitted("image/jpeg", IMAGE_BYTES),
+        stderr: "",
+        interrupted: false,
+        isImage: true,
+      });
+      expect(outputOf(bare)).toStrictEqual({
+        stdout: omitted("application/octet-stream", 4),
+        stderr: "",
+        interrupted: false,
+        isImage: true,
+      });
+    }),
+  );
+
+  it.effect("leaves a data URL inside longer text and plain command output alone", () =>
+    Effect.gen(function* () {
+      const parts: ReadonlyArray<HarnessStreamPart> = [
+        bashResult(FOUR_BYTES, false),
+        bashResult(`<img src="data:image/png;base64,${FOUR_BYTES}">`, false),
+        codexViewImage([{ type: "input_text", text: `See data:image/png;base64,${FOUR_BYTES}` }]),
+        codexViewImage("data:text/plain,hello"),
+      ];
+
+      expect(yield* omit(parts)).toStrictEqual(parts);
     }),
   );
 

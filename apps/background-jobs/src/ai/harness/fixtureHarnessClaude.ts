@@ -2,7 +2,11 @@ import type { FixtureProfile, FixtureScript } from "./fixtureHarnessSteps";
 import type { HarnessQuestionsInput } from "./harnessQuestions";
 import { claudeCode } from "@ai-sdk/harness-claude-code";
 import { Array, Option } from "effect";
-import { claudeBackgroundCommand, claudeSubagent } from "./fixtureHarnessClaudeActivity";
+import {
+  claudeBackgroundCommand,
+  claudeMonitor,
+  claudeSubagent,
+} from "./fixtureHarnessClaudeActivity";
 import {
   claudeBashResult,
   claudeFinish,
@@ -271,6 +275,7 @@ export const CLAUDE_FIXTURE_PROFILE = {
     webSearch,
     question: askQuestions,
     subagent: claudeSubagent,
+    monitor: claudeMonitor,
     background: claudeBackgroundCommand,
     compaction,
     failure,

@@ -209,7 +209,14 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
 - A steer splits the assistant message in-stream. `claimPendingSteers` moves rows
   `Pending → Claimed` with claim id `{streamId}-inject`; `prepareStep` arms a boundary signal and
   `splitSteerSegments` splices a synthetic `finish` plus `start` into the UI stream at the next
-  `start-step`, persisting segment A before emitting. `persistAssistantSegment` first seals A's
+  clean `start-step`, persisting segment A before emitting. Clean means no text or reasoning part,
+  streaming tool input, or tool call waiting for its output is open: the UI parser drops its open
+  parts when the message id changes, so a chunk for one of them after the split would throw. The
+  boundary stays armed until that step, and a second steer or a compaction in the meantime shares
+  it. Step timing accumulates across the whole run, and the splitter rewrites each later segment's
+  `metadata.timing` relative to that segment's first step. It publishes the step offset through
+  `segmentStepOffset`, so the execute declaration and the harness outcome follow-up, which write
+  after the main stream, rebase their timing the same way. `persistAssistantSegment` first seals A's
   transcript (`writer.seal` writes A's settled tier rows and `completedAt`), then in one transaction
   upserts A's event and inserts segment B's placeholder message, its event, and its pending tier
   rows (`pendingTurnRows`: the anchor-0 chain and the footer, with their child events), so the
@@ -223,10 +230,25 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   claim suffixes when the run ends (success or failure: an injected steer is in the transcript
   either way) and releases them on a `responseAlreadyPersisted` replay so the drain can answer them
   as a fresh turn.
-- A Claude Code or Codex turn has no `prepareStep`. A turn-scoped fiber claims steer rows once a
-  second after the first `start-step` and hands each to the CLI's own steer; an accepted steer arms
-  the same boundary, and a refused one is released and goes out with the next prompt (see
+- A Claude Code or Codex turn has no `prepareStep`. A fiber forked into the stream attempt's scope
+  claims steer rows once a second after the first `start-step` and hands each to the CLI's own
+  steer, so the polling ends with the attempt and never outlives the agent's stream. An accepted
+  steer arms the same boundary, which splits at the next clean step: Codex infers a step end when
+  a tool item completes, so reasoning or a parallel tool call can still be open there and the split
+  waits. A refused steer is released and goes out with the next prompt (see
   [Steer, compaction, execute declaration, and continue](/architecture/ai#steer-compaction-execute-declaration-and-continue)).
+- A dead reply stream ends the turn instead of leaving it streaming. When the consumer that folds
+  the UI stream fails, the resumable stream is still marked done and its reader fails with that
+  error, `createUIMessageStream` interrupts the producer, and `makeReplySettlement`
+  (`replySettlement.ts`, shared by the native and harness paths) seals the current segment with
+  its last saved step, its step timing, and an `internal` error card whose Continue resumes. The
+  seal replaces only the reply's own error card (`AGENT_ERROR_PART_ID`): the `recovered` notes the
+  stream already showed, such as `Continued on <account>` and an auto-published draft pull
+  request, stay in the sealed reply, so a reload matches what streamed.
+  Sealing clears `ongoingStreamId`, and the run's finalizers release the lock and abort the
+  harness turn. A reply whose `onEnd` never fires is sealed the same way after
+  `REPLY_PERSIST_TIMEOUT`, and a reply whose producer failed keeps that failure's own text (such
+  as an unpublished coding change) as the card's detail.
 - A mid-run compaction arms the same boundary through `armSegmentBoundary`, so it splits the
   assistant message the same way and the checkpoint lands between A and B (see
   [Context compaction](/architecture/ai#context-compaction)). Arming is idempotent per
@@ -258,17 +280,25 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   `ongoingStreamId` outlived a ten minute `updatedAt` to `reapDeadRun` in `services/queuedRunReaping.ts`,
   which owns the probe-and-clear rule the blocked drain uses: mutex free means the run is dead, so
   the lifecycle is cleared, the turn is marked failed, the queue is paused, and the claims are
-  released. `force-release-stuck-generations` runs nightly at 21:10 for the case that rule cannot
-  see, a hung but alive fiber that keeps renewing its lease: for every run stuck longer than six
-  hours it interrupts the stream, breaks the mutex through the mutex handle's `forceRelease` (a
-  Lua `break` transition that clears the lock whatever its owner and announces an ordinary release
-  so waiters wake), clears the conversation into the same failed state, and then releases the
-  conversation's claimed queue rows and its claimed task continuations (every
-  `MemberAgentConversationTask` the dead run held in `Claimed` goes back to `Pending`, whether it
-  wrapped a command or a repository setup, so the next continuation adopts it), deletes orphaned
-  pending compaction events, schedules the sandbox stop, and reschedules that conversation's
-  continuations. Each cleanup step is logged and ignored on its own so one
-  failure cannot strand the rest.
+  released. `force-release-stuck-generations` runs every minute and once at worker startup. It
+  calls a run dead when its generation heartbeat has lapsed, or, as a backstop for a key that
+  outlives its run, when the conversation's `updatedAt` is six hours old. For each dead run it
+  clears `ongoingStreamId` without `hasError` (leaving a newer request's staged
+  `generationRequestedAt`), records `agent_turn_failed` with
+  `outcome: "worker_restart"`, and interrupts the stream. It never breaks a live turn's lock: it
+  reads the lock's lease before it clears the row, breaks the lock afterwards only through
+  `breakIfHeldBy` with that exact lease (a Lua `break-held` transition that clears the lock only
+  while the acquisition, unlock id, and expiry still match, and announces an ordinary release so
+  waiters wake), and takes a free lock with `unsafeLock`. When another run holds the lock, it leaves
+  the lock, the claims, and the cleanup to that run. Holding the lock, it clears the harness
+  credential rules and recall token, releases the conversation's claimed queue rows and its claimed
+  task continuations (every `MemberAgentConversationTask` the dead run held in `Claimed` goes back
+  to `Pending`, whether it wrapped a command or a repository setup, so the next continuation adopts
+  it), deletes orphaned pending compaction events, and resumes the turn once. A turn it cannot
+  resume goes into the same failed state, and the job releases the lock, schedules the sandbox
+  stop, and reschedules that conversation's continuations. Each cleanup step is logged and ignored
+  on its own so one failure cannot strand the rest
+  ([Generation heartbeat and recovery](/apps/background-jobs#generation-heartbeat-and-recovery)).
 - A cancelled or failed turn stamps `queuePausedAt` on the conversation and the drain refuses to
   run while it is set; the next successful turn clears it. "Send now" on a queued row steers it
   into an active run or, when idle, fires it as the next turn under the clicker's

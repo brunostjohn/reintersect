@@ -1,9 +1,17 @@
 import type { AgentErrorData } from "@reintersect/background-jobs/ai";
+import type { ConnectedProviderRecord } from "$lib/components/ui/settings/parts/agents/providerRow";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
+  accountReadyFor,
   errorActions,
   errorRecovery,
   formatResetIn,
+  formatResumeAt,
+  isAgentNote,
+  nextAccountTick,
+  nextClockTick,
+  resumeScheduled,
   retryProgress,
 } from "./agentErrorPresentation";
 
@@ -18,68 +26,232 @@ const error = (overrides: Partial<AgentErrorData> = {}): AgentErrorData => ({
   ...overrides,
 });
 
+const CLOCK = { nowMs: NOW_SECONDS * 1000, accountReady: false };
+
+const ACTIONS = {
+  retry: false,
+  reconnect: false,
+  freshSession: false,
+  resumeLater: false,
+  addAccount: false,
+};
+
 describe("errorActions", () => {
   it("offers a retry on any failed message", () => {
-    expect(errorActions(error())).toEqual({
-      retry: true,
-      reconnect: false,
-      freshSession: false,
-    });
+    expect(errorActions(error(), CLOCK)).toEqual({ ...ACTIONS, retry: true });
   });
 
   it("still offers a retry the worker would not have taken itself", () => {
-    expect(errorActions(error({ kind: "provider-usage-limit", retryable: false }))).toEqual({
+    expect(errorActions(error({ kind: "provider-usage-limit", retryable: false }), CLOCK)).toEqual({
+      ...ACTIONS,
       retry: true,
-      reconnect: false,
-      freshSession: false,
     });
-    expect(errorActions(error({ kind: "provider-rejected", retryable: false }))).toEqual({
+    expect(errorActions(error({ kind: "provider-rejected", retryable: false }), CLOCK)).toEqual({
+      ...ACTIONS,
       retry: true,
-      reconnect: false,
-      freshSession: false,
     });
   });
 
   it("offers nothing while a retry is already in flight", () => {
-    expect(errorActions(error({ phase: "retrying" }))).toEqual({
-      retry: false,
-      reconnect: false,
-      freshSession: false,
-    });
+    expect(errorActions(error({ phase: "retrying" }), CLOCK)).toEqual(ACTIONS);
   });
 
   it("offers nothing on a recovered error", () => {
-    expect(errorActions(error({ phase: "recovered" }))).toEqual({
-      retry: false,
-      reconnect: false,
-      freshSession: false,
-    });
+    expect(errorActions(error({ phase: "recovered" }), CLOCK)).toEqual(ACTIONS);
   });
 
   it("adds a route to settings for credential and billing failures", () => {
-    expect(errorActions(error({ kind: "provider-credentials", retryable: false }))).toEqual({
+    expect(errorActions(error({ kind: "provider-credentials", retryable: false }), CLOCK)).toEqual({
+      ...ACTIONS,
       retry: true,
       reconnect: true,
-      freshSession: false,
     });
-    expect(errorActions(error({ kind: "provider-billing", retryable: false }))).toEqual({
+    expect(errorActions(error({ kind: "provider-billing", retryable: false }), CLOCK)).toEqual({
+      ...ACTIONS,
       retry: true,
       reconnect: true,
-      freshSession: false,
     });
   });
 
   it("offers only a fresh session when the earlier session could not be restored", () => {
-    expect(errorActions(error({ kind: "session-unrecoverable", retryable: false }))).toEqual({
-      retry: false,
-      reconnect: false,
-      freshSession: true,
+    expect(errorActions(error({ kind: "session-unrecoverable", retryable: false }), CLOCK)).toEqual(
+      { ...ACTIONS, freshSession: true },
+    );
+    expect(
+      errorActions(error({ kind: "session-unrecoverable", phase: "recovered" }), CLOCK),
+    ).toEqual(ACTIONS);
+  });
+
+  it("hides the retry on a limit until it resets, and offers to resume later instead", () => {
+    const limited = error({
+      kind: "provider-usage-limit",
+      retryable: false,
+      resetsAt: NOW_SECONDS + 9 * 3600,
+      failedStreamId: "stream-1",
     });
-    expect(errorActions(error({ kind: "session-unrecoverable", phase: "recovered" }))).toEqual({
-      retry: false,
-      reconnect: false,
-      freshSession: false,
+
+    expect(errorActions(limited, CLOCK)).toEqual({
+      ...ACTIONS,
+      resumeLater: true,
+      addAccount: true,
     });
+    expect(errorActions({ ...limited, nextAttemptAt: 1 }, CLOCK)).toEqual({
+      ...ACTIONS,
+      addAccount: true,
+    });
+    expect(
+      errorActions(
+        error({ kind: "provider-usage-limit", retryable: false, resetsAt: NOW_SECONDS + 60 }),
+        CLOCK,
+      ),
+    ).toEqual({ ...ACTIONS, addAccount: true });
+  });
+
+  it("brings the retry back once the limit resets or another account is ready", () => {
+    const limited = error({
+      kind: "provider-usage-limit",
+      retryable: false,
+      resetsAt: NOW_SECONDS + 60,
+      failedStreamId: "stream-1",
+    });
+
+    expect(errorActions(limited, { ...CLOCK, nowMs: (NOW_SECONDS + 61) * 1000 })).toEqual({
+      ...ACTIONS,
+      retry: true,
+    });
+    expect(errorActions(limited, { ...CLOCK, accountReady: true })).toEqual({
+      ...ACTIONS,
+      retry: true,
+    });
+  });
+});
+
+describe("isAgentNote", () => {
+  it("treats account switches and opened drafts as quiet notes", () => {
+    expect(isAgentNote(error({ kind: "account-switched", phase: "recovered" }))).toBe(true);
+    expect(isAgentNote(error({ kind: "draft-published", phase: "recovered" }))).toBe(true);
+    expect(isAgentNote(error({ phase: "recovered" }))).toBe(false);
+    expect(isAgentNote({})).toBe(false);
+  });
+});
+
+describe("resumeScheduled", () => {
+  it("is scheduled only while the planned resume is still ahead", () => {
+    const scheduled = error({
+      kind: "provider-usage-limit",
+      nextAttemptAt: NOW_SECONDS * 1000 + 1,
+    });
+
+    expect(resumeScheduled(scheduled, NOW_SECONDS * 1000)).toBe(true);
+    expect(resumeScheduled(scheduled, NOW_SECONDS * 1000 + 2)).toBe(false);
+    expect(resumeScheduled(error({ nextAttemptAt: NOW_SECONDS * 1000 + 1 }), 0)).toBe(false);
+  });
+});
+
+describe("nextClockTick", () => {
+  it("wakes at the nearest reset or planned resume, capped at a day", () => {
+    const nowMs = NOW_SECONDS * 1000;
+
+    expect(
+      nextClockTick({ resetsAt: NOW_SECONDS + 60, nextAttemptAt: nowMs + 120_000 }, nowMs),
+    ).toStrictEqual(Option.some(60_000));
+    expect(nextClockTick({ resetsAt: NOW_SECONDS + 7 * 86_400 }, nowMs)).toStrictEqual(
+      Option.some(86_400_000),
+    );
+    expect(nextClockTick({ resetsAt: NOW_SECONDS - 1 }, nowMs)).toStrictEqual(Option.none());
+  });
+});
+
+describe("accountReadyFor", () => {
+  const nowMs = NOW_SECONDS * 1000;
+  const account = (fields: Partial<ConnectedProviderRecord> = {}): ConnectedProviderRecord => ({
+    id: "account-1",
+    provider: "AnthropicClaudeCode",
+    ...fields,
+  });
+
+  it("finds a connected account for the provider that isn't limited", () => {
+    expect(accountReadyFor({ provider: "AnthropicClaudeCode", accounts: [account()], nowMs })).toBe(
+      true,
+    );
+    expect(
+      accountReadyFor({
+        provider: "AnthropicClaudeCode",
+        accounts: [account({ limitedUntil: nowMs - 1 })],
+        nowMs,
+      }),
+    ).toBe(true);
+  });
+
+  it("ignores limited, full, disconnected and other-provider accounts", () => {
+    const accounts = [
+      account({ limitedUntil: nowMs + 60_000 }),
+      account({ weeklyUsedPercent: 100, weeklyResetsAt: nowMs + 60_000 }),
+      account({ refreshFailedAt: nowMs - 1 }),
+      account({ provider: "OpenAICodex" }),
+    ];
+
+    expect(accountReadyFor({ provider: "AnthropicClaudeCode", accounts, nowMs })).toBe(false);
+    expect(
+      accountReadyFor({
+        provider: "AnthropicClaudeCode",
+        accounts: [
+          account({ weeklyUsedPercent: 100, weeklyResetsAt: nowMs + 1, usingExtraUsage: true }),
+        ],
+        nowMs,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("nextAccountTick", () => {
+  const nowMs = NOW_SECONDS * 1000;
+  const account = (fields: Partial<ConnectedProviderRecord>): ConnectedProviderRecord => ({
+    id: "account-1",
+    provider: "AnthropicClaudeCode",
+    ...fields,
+  });
+
+  it("wakes when the provider's next account limit or usage window lifts", () => {
+    expect(
+      nextAccountTick({
+        provider: "AnthropicClaudeCode",
+        accounts: [
+          account({ limitedUntil: nowMs + 90_000 }),
+          account({ sessionUsedPercent: 100, sessionResetsAt: new Date(nowMs + 30_000) }),
+          account({ provider: "OpenAICodex", limitedUntil: nowMs + 1000 }),
+          account({ limitedUntil: nowMs - 1 }),
+        ],
+        nowMs,
+      }),
+    ).toStrictEqual(Option.some(30_000));
+  });
+
+  it("stays asleep when nothing for the provider lifts later", () => {
+    expect(
+      nextAccountTick({
+        provider: "AnthropicClaudeCode",
+        accounts: [account({ limitedUntil: nowMs - 1 })],
+        nowMs,
+      }),
+    ).toStrictEqual(Option.none());
+  });
+});
+
+describe("formatResumeAt", () => {
+  const timeOf = (ms: number) =>
+    new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(ms);
+
+  it("says when the reply picks back up, by day when it isn't today", () => {
+    const now = new Date(2026, 9, 6, 9, 0).getTime();
+    const today = new Date(2026, 9, 6, 15, 41).getTime();
+    const tomorrow = new Date(2026, 9, 7, 8, 5).getTime();
+    const later = new Date(2026, 9, 9, 8, 5).getTime();
+
+    expect(formatResumeAt(today, now)).toBe(`Picks back up at ${timeOf(today)}`);
+    expect(formatResumeAt(tomorrow, now)).toBe(`Picks back up tomorrow at ${timeOf(tomorrow)}`);
+    expect(formatResumeAt(later, now)).toMatch(/^Picks back up .+ at /);
+    expect(formatResumeAt(later, now).endsWith(timeOf(later))).toBe(true);
   });
 });
 

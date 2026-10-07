@@ -7,8 +7,10 @@ import type {
   HarnessTaskState,
   HarnessTasks,
   OpenedSubagentConversation,
+  SubagentPart,
 } from "./types";
-import { Array, Duration, HashMap, Option, pipe } from "effect";
+import { Array, Duration, HashMap, HashSet, Option, pipe } from "effect";
+import { codexChildParts, withStoredCodexParts } from "./harnessCodexTranscript";
 import { appendSubagentPart, emptySubagentTranscript } from "./harnessSubagentParts";
 
 type Taken<A> = readonly [ReadonlyArray<A>, HarnessTasks];
@@ -29,20 +31,55 @@ const written = (line: string, now: number): HarnessTaskActivity => ({
 
 interface TaskLookup {
   readonly toolCallId?: string | undefined;
-  readonly taskId: string;
+  readonly taskId?: string | undefined;
 }
+
+const firstTask = (tasks: HarnessTasks, matches: (task: HarnessTaskState) => boolean) =>
+  Option.map(HashMap.findFirst(tasks, matches), ([, task]) => task);
 
 export const findTask = (tasks: HarnessTasks, { toolCallId, taskId }: TaskLookup) =>
   pipe(
     Option.fromNullable(toolCallId),
-    Option.flatMap((key) => HashMap.get(tasks, key)),
+    Option.flatMap((key) =>
+      Option.orElse(HashMap.get(tasks, key), () =>
+        firstTask(tasks, ({ aliases }) => HashSet.has(aliases, key)),
+      ),
+    ),
     Option.orElse(() =>
-      Option.map(
-        HashMap.findFirst(tasks, (task) => Option.contains(task.taskId, taskId)),
-        ([, task]) => task,
+      Option.flatMap(Option.fromNullable(taskId), (id) =>
+        firstTask(tasks, (task) => Option.contains(task.taskId, id)),
       ),
     ),
   );
+
+interface AgentTaskLookup {
+  readonly toolCallId: string;
+  readonly agentId: string;
+}
+
+export const findAgentTask = (tasks: HarnessTasks, { toolCallId, agentId }: AgentTaskLookup) =>
+  Option.orElse(
+    firstTask(tasks, (task) => Option.contains(task.taskId, agentId)),
+    () => Option.filter(findTask(tasks, { toolCallId }), ({ taskId }) => Option.isNone(taskId)),
+  );
+
+export const findTaskByRow = (tasks: HarnessTasks, rowId: string) =>
+  firstTask(tasks, (task) => task.rowId === rowId);
+
+interface AliasTaskOptions {
+  readonly toolCallId: string;
+  readonly alias: string;
+}
+
+export const aliasTask =
+  ({ toolCallId, alias }: AliasTaskOptions) =>
+  (tasks: HarnessTasks) =>
+    alias === toolCallId
+      ? tasks
+      : HashMap.modify(tasks, toolCallId, (task) => ({
+          ...task,
+          aliases: HashSet.add(task.aliases, alias),
+        }));
 
 interface NewTaskStateOptions {
   readonly toolCallId: string;
@@ -54,9 +91,11 @@ interface NewTaskStateOptions {
 
 export const newTaskState = (options: NewTaskStateOptions): HarnessTaskState => ({
   ...options,
+  aliases: HashSet.empty(),
   end: Option.none(),
   activity: { writtenAt: Option.none(), pending: Option.none(), last: Option.none() },
   transcript: emptySubagentTranscript(),
+  codex: Option.none(),
   subagentConversation: Option.none(),
 });
 
@@ -146,15 +185,31 @@ interface AttachSubagentConversationOptions {
   readonly writer: TranscriptWriter;
 }
 
+const withStoredParts = (task: HarnessTaskState, stored: ReadonlyArray<SubagentPart>) =>
+  Option.match(task.codex, {
+    onNone: () => ({
+      ...task,
+      transcript: {
+        ...task.transcript,
+        parts: Array.reduce(task.transcript.parts, stored, appendSubagentPart),
+      },
+    }),
+    onSome: (codex) => {
+      const continued = withStoredCodexParts(codex, stored);
+
+      return {
+        ...task,
+        codex: Option.some(continued),
+        transcript: { ...task.transcript, parts: codexChildParts(continued) },
+      };
+    },
+  });
+
 export const attachSubagentConversation =
   ({ toolCallId, opened, writer }: AttachSubagentConversationOptions) =>
   (tasks: HarnessTasks) =>
     HashMap.modify(tasks, toolCallId, (task) => ({
-      ...task,
-      transcript: {
-        ...task.transcript,
-        parts: Array.reduce(task.transcript.parts, opened.storedParts, appendSubagentPart),
-      },
+      ...withStoredParts(task, opened.storedParts),
       subagentConversation: Option.some({
         conversationId: opened.conversationId,
         messageId: opened.messageId,

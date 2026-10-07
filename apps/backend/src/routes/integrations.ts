@@ -16,6 +16,7 @@ import {
   readLinearTeams,
   readWorkspaceIntegration,
   WorkspaceIntegrations,
+  webReferenceStartsCrawl,
 } from "@reintersect/effect/services";
 import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
 import { Array, Clock, Effect, Match, Option } from "effect";
@@ -210,10 +211,13 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
         const auth = yield* CurrentOrgAndMember;
 
         return yield* observeExternalReferenceRequest(
-          consumeWebResolveBudget(auth.member.id).pipe(
+          webReferenceStartsCrawl(target.identifier).pipe(
+            Effect.flatMap((startsCrawl) =>
+              consumeWebResolveBudget(auth.member.id).pipe(Effect.when(() => startsCrawl)),
+            ),
             Effect.when(() => target.provider === "web"),
             Effect.zipRight(
-              resolveAndPersist({ session: activitySessionOf(auth), target, trigger: "hover" }),
+              resolveAndPersist({ session: activitySessionOf(auth), target, trigger: "viewer" }),
             ),
             Effect.map(({ details }) => details),
           ),

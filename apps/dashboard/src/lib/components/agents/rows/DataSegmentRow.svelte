@@ -10,7 +10,7 @@
     toTaskOutcome,
   } from "$lib/components/agents/messages/executeParts";
   import { isErrorPart } from "$lib/components/agents/messages/messageSegments";
-  import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
+  import AgentErrorSegment from "$lib/components/agents/parts/AgentErrorSegment.svelte";
   import ProgressUpdate from "$lib/components/agents/parts/ProgressUpdate.svelte";
   import TaskOutcomeCard from "$lib/components/agents/parts/TaskOutcomeCard.svelte";
   import { provideSegmentContexts, SEGMENT_ROW_CLASS } from "./segmentRow.svelte";
@@ -48,8 +48,10 @@
 <div class={SEGMENT_ROW_CLASS}>
   {#if errorData !== undefined}
     {#if !heldError}
-      <AgentErrorCard
+      <AgentErrorSegment
         data={errorData}
+        conversationId={core.conversationId}
+        assistantMessageId={turn.messageId}
         canWrite={core.canWrite}
         onRetry={canRetry && retryError !== undefined
           ? () => core.turnRewrite.retryReply(turn.messageId, retryError)

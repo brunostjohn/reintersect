@@ -15,6 +15,7 @@ export type PartActivityIcon =
   | { type: "check" }
   | { type: "connection" }
   | { type: "dot" }
+  | { type: "eye" }
   | { type: "file" }
   | { type: "folderOpen" }
   | { type: "folderSearch" }

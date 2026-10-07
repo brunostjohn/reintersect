@@ -1,8 +1,14 @@
 import type { TaskPhase } from "$lib/components/agents/activity/types";
-import type { HarnessBackgroundCommandStep, HarnessSubagentStep } from "./types";
+import type {
+  HarnessBackgroundCommandStep,
+  HarnessMonitorStep,
+  HarnessSubagentStep,
+} from "./types";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   getBackgroundCommandTaskActivity,
+  getMonitorTaskActivity,
   getSubagentTaskActivity,
   subagentDescription,
 } from "./taskStepActivity";
@@ -76,5 +82,51 @@ describe("background command wording from its task row", () => {
     expect(activity.labelParts?.find(({ kind }) => kind === "subject")?.text).toBe(
       "pnpm dev --port 5173",
     );
+  });
+});
+
+describe("monitor wording from its task row", () => {
+  const MONITOR: HarnessMonitorStep = {
+    kind: "monitor",
+    command: "gh pr checks 1948 --watch",
+    description: "PR 1948 checks",
+  };
+
+  const monitorLabel = (phase: TaskPhase, step = MONITOR, description = "") =>
+    Option.getOrUndefined(getMonitorTaskActivity({ step, task: { description }, phase }));
+
+  it.each([
+    ["running", "Watching PR 1948 checks…", "eye"],
+    ["stillRunning", "Still watching PR 1948 checks.", "eye"],
+    ["completed", "Watched PR 1948 checks.", "eye"],
+    ["failed", "Couldn't watch PR 1948 checks.", "alert"],
+    ["cancelled", "Stopped watching PR 1948 checks.", "ban"],
+    ["lost", "Watching PR 1948 checks stopped with the sandbox.", "alert"],
+  ] as const)("reads a %s row as %s", (phase, label, icon) => {
+    const activity = monitorLabel(phase);
+
+    expect(activity?.label).toBe(label);
+    expect(activity?.icon.type).toBe(icon);
+  });
+
+  it("prefers the row's description and reads it mid-sentence", () => {
+    expect(monitorLabel("running", MONITOR, "Dev server errors")?.label).toBe(
+      "Watching dev server errors…",
+    );
+  });
+
+  it("falls back to the command, then the socket, as the subject", () => {
+    const command = monitorLabel("running", { kind: "monitor", command: "tail -f dev.log" });
+    const socket = monitorLabel("completed", { kind: "monitor", url: "wss://example.test/feed" });
+
+    expect(command?.label).toBe("Watching tail -f dev.log…");
+    expect(command?.labelParts?.find(({ kind }) => kind === "subject")?.text).toBe(
+      "tail -f dev.log",
+    );
+    expect(socket?.label).toBe("Watched wss://example.test/feed.");
+  });
+
+  it("has no wording of its own when there is nothing to name", () => {
+    expect(monitorLabel("running", { kind: "monitor", description: " " })).toBeUndefined();
   });
 });

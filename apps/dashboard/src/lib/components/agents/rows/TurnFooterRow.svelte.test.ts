@@ -6,6 +6,7 @@ import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript"
 import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { conversationTask } from "$lib/components/agents/activity/taskFixtures";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import TurnFooterRowHarness from "./TurnFooterRowHarness.test.svelte";
@@ -54,6 +55,16 @@ vi.mock("@reintersect/ui", async (importOriginal) => ({
 }));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+
+const { activityTasks } = vi.hoisted(() => ({ activityTasks: { current: [] as unknown[] } }));
+
+vi.mock("$lib/components/agents/activity/conversationActivity.svelte", () => ({
+  useConversationActivity: () => ({
+    get tasks() {
+      return activityTasks.current;
+    },
+  }),
+}));
 
 const SUMMARY = {
   partCount: 3,
@@ -397,5 +408,162 @@ describe("TurnFooterRow spacing", () => {
     expect(container.firstElementChild?.classList.contains("pb-2")).toBe(true);
     expect(screen.queryByRole("button", { name: "Copy reply" })).toBeNull();
     expect(screen.queryByText("🎉")).toBeNull();
+  });
+});
+
+describe("TurnFooterRow while the turn waits on background work", () => {
+  const WAITING = "Waiting for PR 1948 checks";
+
+  const monitor = conversationTask({
+    id: "watch",
+    kind: "Monitor",
+    description: "PR 1948 checks",
+    assistantMessageId: "an-earlier-reply",
+    startedAt: 1,
+  });
+
+  interface WaitingFooterOptions {
+    readonly turn?: TurnView;
+    readonly canWrite?: boolean;
+    readonly tailRows?: ReadonlyArray<unknown>;
+  }
+
+  const renderWaiting = ({
+    turn = turnFixture({ turnActive: true, settled: false }),
+    canWrite = true,
+    tailRows = [],
+  }: WaitingFooterOptions = {}) => {
+    const stop = vi.fn(() => Promise.resolve());
+    const core = {
+      ...coreFixture(turn.settled),
+      turnPhase: turn.settled ? "settled" : "working",
+      canWrite,
+      generation: { stop },
+      turns: { lastAssistantMessageId: "assistant1", tailRows },
+    } as unknown as ConversationCore;
+    const view = render(TurnFooterRowHarness, {
+      props: { core, turn, row: footerRow() },
+      context: new Map([
+        [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-me" }],
+      ]),
+    });
+
+    return { ...view, stop };
+  };
+
+  afterEach(() => {
+    activityTasks.current = [];
+    vi.useRealTimers();
+  });
+
+  it("names what it waits for after a short settle and stops the turn", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    const { container, stop } = renderWaiting();
+
+    expect(screen.queryByText(WAITING)).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    expect(container.firstElementChild?.lastElementChild?.hasAttribute("inert")).toBe(true);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("mounts its live region empty and fills it so the first message is read out", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    const { container } = renderWaiting();
+    const liveRegion = () => container.querySelector("[data-turn-waiting] [role='status']");
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(liveRegion()?.textContent).toBe("");
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(liveRegion()?.textContent).toBe(WAITING);
+  });
+
+  it("holds back through the pause after a tool result while the model answers", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    const settledTool = { type: "tool-bash", state: "output-available", output: {} };
+
+    renderWaiting({
+      turn: turnFixture({
+        turnActive: true,
+        settled: false,
+        liveItems: (anchor: number) =>
+          anchor === 3
+            ? [{ key: "item-3", partIndex: 3, stepIndex: 1, hidden: false, part: settledTool }]
+            : [],
+      } as unknown as Partial<TurnView>),
+      tailRows: [
+        {
+          assistantSegment: {
+            assistantMessageId: "assistant1",
+            kind: "chain",
+            anchor: 3,
+            part: null,
+          },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(screen.queryByText(WAITING)).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    expect(screen.getByText(WAITING)).toBeTruthy();
+  });
+
+  it("hides Stop from someone who can only read", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    renderWaiting({ canWrite: false });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  });
+
+  it("stays quiet while the reply still streams", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    renderWaiting({
+      tailRows: [
+        {
+          assistantSegment: {
+            assistantMessageId: "assistant1",
+            kind: "text",
+            anchor: 3,
+            part: { type: "text", text: "CI is", state: "streaming" },
+          },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(screen.queryByText(WAITING)).toBeNull();
+  });
+
+  it("stays quiet once the turn has settled", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    renderWaiting({ turn: turnFixture() });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(screen.queryByText(WAITING)).toBeNull();
   });
 });

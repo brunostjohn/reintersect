@@ -1,7 +1,10 @@
-import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
-import type { VercelSandboxInstance } from "@reintersect/effect/services";
+import type { MemberAgentConversationCodingSandbox, PrismaService } from "@reintersect/database";
+import type { CurrentUser, VercelSandboxInstance } from "@reintersect/effect/services";
 import type { Effect, Option, Ref } from "effect";
+import type { CodingConversationContext } from "#ai/tools/coding/context";
 import type { SandboxImageManifest } from "#services/codingSandboxImage";
+import type { GithubCoding } from "#services/githubCoding";
+import type { GithubPullRequest } from "./githubCodingPullRequestSchemas";
 import { Context } from "effect";
 
 export const SANDBOX_WORKSPACE_DIR = "/reintersect/sandbox";
@@ -13,6 +16,12 @@ export interface SandboxGithubCredential {
   readonly expiresAt: Date;
 }
 
+export interface HandedBranch {
+  readonly branch: string;
+  readonly tip: string;
+  readonly pullRequest: Option.Option<GithubPullRequest>;
+}
+
 export interface CodingSandboxLease {
   readonly row: MemberAgentConversationCodingSandbox;
   readonly wrapper: VercelSandboxInstance;
@@ -20,6 +29,11 @@ export interface CodingSandboxLease {
   readonly githubCredential: (
     repositoryIds: ReadonlyArray<string>,
   ) => Effect.Effect<Option.Option<SandboxGithubCredential>>;
+  readonly shellGit: Effect.Effect<
+    Readonly<Record<string, string>>,
+    never,
+    PrismaService | GithubCoding | CurrentUser | CodingConversationContext
+  >;
 }
 
 export class CodingSandboxLeaseCache extends Context.Tag(
@@ -41,7 +55,9 @@ export interface RepositoryOptions {
 export interface OpenRepositoryOptions extends RepositoryOptions {
   readonly repositoryId: string;
   readonly bypassCache?: boolean;
-  readonly branchName: string;
+  readonly branchName?: string;
+  readonly continueBranch?: string;
+  readonly pullRequest?: string;
   readonly async?: boolean;
 }
 

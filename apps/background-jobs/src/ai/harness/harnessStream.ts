@@ -7,6 +7,7 @@ import { Effect, Match, Option, Schema, Stream } from "effect";
 import { omitHarnessInlineMedia } from "./harnessInlineMedia";
 import { presentHarnessQuestions } from "./harnessQuestionStream";
 import { redactHarnessParts } from "./harnessRedaction";
+import { observeHarnessBuiltinToolSpans } from "./harnessToolSpans";
 
 export type HarnessStreamPart = TextStreamPart<ToolSet>;
 
@@ -115,6 +116,7 @@ export const harnessUIStream = <E, R, RRaw, RCompaction, RTodos>({
     redactHarnessParts(secrets),
     settleCompactionTurn,
     routeHarnessSideChannels(sideChannels),
+    observeHarnessBuiltinToolSpans,
     presentHarnessQuestions,
     failOnHarnessErrors(provider),
   );

@@ -2,7 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import type { ExecutionLedgerEntry } from "#ai/executionResources";
 import { Tool } from "@effect/ai";
-import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import { assistantTextInclude } from "@reintersect/database/agentTranscript/prisma";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import {
@@ -24,10 +24,11 @@ import {
   messageWindow,
   rawMessageId,
 } from "#ai/tools/conversationAccess";
-import { ConversationNotFoundError, resolveReply } from "#ai/tools/getConversation";
+import { ConversationNotFoundError, resolveReply } from "#ai/tools/conversationReplies";
 import {
   EntityId,
   formatActorName,
+  formatDisplayName,
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
@@ -48,8 +49,13 @@ import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 40;
+const CONVERSATION_ID_MIN_LENGTH = 24;
 
-const AUTHOR_SELECT = { select: ACTOR_IDENTITY_SELECT } as const;
+const ACTOR_AUTHOR_SELECT = { select: ACTOR_IDENTITY_SELECT } satisfies Prisma.ActorDefaultArgs;
+
+const MEMBER_AUTHOR_SELECT = {
+  select: { user: { select: { firstName: true, lastName: true, name: true } } },
+} satisfies Prisma.MemberDefaultArgs;
 
 export const ReadConversation = Tool.make("ReadConversation", {
   description:
@@ -129,6 +135,11 @@ const ledgerDescription = (value: string | null) => {
 const oneLineLedger = (entries: ReadonlyArray<ExecutionLedgerEntry>) =>
   Array.map(entries, (entry) => ({ ...entry, description: ledgerDescription(entry.description) }));
 
+const notFoundGuidance = (conversationId: string) =>
+  conversationId.length < CONVERSATION_ID_MIN_LENGTH
+    ? `Conversation id ${conversationId} is only ${conversationId.length} characters, so it looks cut short. Pass the whole conversationId exactly as the SearchConversations hit gave it.`
+    : `No agent chat, call, or Circle conversation you can read has the id ${conversationId}. ReadConversation opens all three, so pass the conversationId from a SearchConversations hit, not a messageId.`;
+
 interface MessageIndexEntry {
   readonly createdAt: Date;
   readonly id: string;
@@ -193,7 +204,7 @@ const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function* ({
       [
         db.memberAgentConversationUserMessage.findMany({
           where: { id: { in: pageIds } },
-          select: { author: AUTHOR_SELECT, content: true, createdAt: true, id: true },
+          select: { author: MEMBER_AUTHOR_SELECT, content: true, createdAt: true, id: true },
         }),
         db.memberAgentConversationAssistantMessage.findMany({
           where: { id: { in: pageIds } },
@@ -208,7 +219,7 @@ const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function* ({
       Effect.map(userMessageText(row.content as JSONContent), (text) => ({
         messageId: agentMessageDocumentId(row.id),
         role: "person" as const,
-        authorName: formatActorName(row.author),
+        authorName: formatDisplayName(row.author.user),
         createdAt: row.createdAt,
         text,
       })),
@@ -248,7 +259,7 @@ const postWindow = Effect.fn("ai.ReadConversation.postWindow")(function* ({
     db.teamMessageBoardPost.findFirst({
       where: { id: conversationId, team: activeCircleWhere(user) },
       select: {
-        author: AUTHOR_SELECT,
+        author: ACTOR_AUTHOR_SELECT,
         comments: {
           select: { createdAt: true, id: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -263,7 +274,7 @@ const postWindow = Effect.fn("ai.ReadConversation.postWindow")(function* ({
   ).pipe(Effect.map(Option.fromNullable));
 
   if (Option.isNone(found)) {
-    const guidance = `Conversation ${conversationId} was not found or is not readable. Use a conversationId from a SearchConversations hit.`;
+    const guidance = notFoundGuidance(conversationId);
 
     return yield* new ConversationNotFoundError({ conversationId, guidance, message: guidance });
   }
@@ -281,7 +292,7 @@ const postWindow = Effect.fn("ai.ReadConversation.postWindow")(function* ({
     db.teamMessageBoardPostComment.findMany({
       where: { id: { in: replyIds } },
       select: {
-        author: AUTHOR_SELECT,
+        author: ACTOR_AUTHOR_SELECT,
         content: true,
         createdAt: true,
         id: true,

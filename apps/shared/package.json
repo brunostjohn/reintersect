@@ -57,6 +57,8 @@
   },
   "dependencies": {
     "@effect/platform": "catalog:effect",
+    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource/geist": "catalog:",
     "@lucide/svelte": "catalog:",
     "@reintersect/backend": "workspace:*",

@@ -33,6 +33,8 @@ const MATERIAL_BUDGET: Duration.DurationInput = "30 seconds";
 
 const NOTE_MISSING = "This Granola note is no longer available";
 
+const GRANOLA_RECONNECT_MESSAGE = "The Granola connection needs to be reconnected in Settings";
+
 const GRANOLA_OWNER_NAME_LIMIT = 256;
 
 const ownerName = (note: GranolaNote) =>
@@ -44,9 +46,9 @@ const granolaReferenceFailure = (error: GranolaError, now: number) =>
       GranolaBadRequestError: () =>
         new ExternalReferenceInvalidTarget({ message: "Invalid Granola reference" }),
       GranolaUnauthorizedError: () =>
-        new ExternalReferenceDisconnected({ message: "Reconnect Granola to this workspace" }),
+        new ExternalReferenceDisconnected({ message: GRANOLA_RECONNECT_MESSAGE }),
       GranolaForbiddenError: () =>
-        new ExternalReferenceDisconnected({ message: "Reconnect Granola to this workspace" }),
+        new ExternalReferenceDisconnected({ message: GRANOLA_RECONNECT_MESSAGE }),
       GranolaNotFoundError: () => new ExternalReferenceNotFound({ message: NOTE_MISSING }),
       GranolaRateLimitedError: () =>
         new ExternalReferenceRateLimited({
@@ -113,10 +115,13 @@ export class GranolaReferences extends Effect.Service<GranolaReferences>()("Gran
       const auth = integration.granolaProviderSpecifics;
       const now = yield* Clock.currentTimeMillis;
 
-      if (integration.status !== "Active" || !auth || auth.revokedAt)
-        return yield* new ExternalReferenceDisconnected({
-          message: "Reconnect Granola to this workspace",
-        });
+      if (
+        integration.status !== "Active" ||
+        integration.refreshFailedAt !== null ||
+        !auth ||
+        auth.revokedAt
+      )
+        return yield* new ExternalReferenceDisconnected({ message: GRANOLA_RECONNECT_MESSAGE });
 
       const known = yield* knownGranolaTarget({ organizationId: orgId, target: validated }).pipe(
         Effect.provideService(PrismaService, db),

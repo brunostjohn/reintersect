@@ -6,6 +6,7 @@ import type {
 } from "./types";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Effect, HashMap, Match, Option, Ref } from "effect";
+import { redactTranscriptParts } from "#ai/harness/harnessRedaction";
 import { makeTranscriptWriter } from "#ai/transcript/index";
 import { bestEffort } from "./harnessActivityFlush";
 import {
@@ -102,10 +103,13 @@ const writeSubagentTranscript = (context: HarnessActivityContext, toolCallId: st
 
     if (Option.isNone(conversation) || Option.isNone(task)) return;
 
-    const { writer, messageId, sealed } = conversation.value;
-    const { parts, revision } = task.value.transcript;
+    const { writer, messageId, sealed, writtenRevision } = conversation.value;
+    const { revision, replacedRevision } = task.value.transcript;
+    const parts = redactTranscriptParts(task.value.transcript.parts, context.options.secrets);
 
-    yield* writer.reopen(messageId).pipe(Effect.when(() => sealed));
+    yield* writer
+      .reopen(messageId)
+      .pipe(Effect.when(() => sealed || replacedRevision > writtenRevision));
     yield* writer.step(
       subagentMessage({ conversation: conversation.value, parts, finishedAt: Option.none() }),
     );
@@ -146,7 +150,8 @@ const sealOne = (context: HarnessActivityContext, { toolCallId, finishedAt }: Se
 
     if (Option.isNone(task) || Option.isNone(conversation)) return;
 
-    const { parts, revision } = task.value.transcript;
+    const { revision } = task.value.transcript;
+    const parts = redactTranscriptParts(task.value.transcript.parts, context.options.secrets);
 
     yield* conversation.value.writer
       .seal(

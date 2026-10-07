@@ -1,10 +1,11 @@
 import type { WebPageRow } from "#services/webPages/index";
 import type { ScheduleWebPageCrawlOptions } from "./types";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, Layer, Option, TestClock } from "effect";
+import { PrismaUniqueConstraintError } from "@reintersect/database";
+import { Deferred, Effect, Exit, Layer, Option, Ref, TestClock } from "effect";
 import { ExternalReferenceNotFound } from "#schema/externalReferences/index";
 import { WebPages } from "#services/webPages/index";
-import { WebReferences } from "./index";
+import { WebReferences, webReferenceStartsCrawl } from "./index";
 import { WebPageCrawlScheduler } from "./scheduler";
 
 const NOW = new Date("2026-09-25T12:00:00.000Z");
@@ -261,6 +262,129 @@ describe("WebReferences.resolve", () => {
 
       expect(detailsOf(exit)).toMatchObject({ crawlStatus: "failed", webPageId: "web_page_1" });
       expect(crawls).toStrictEqual([]);
+    }),
+  );
+});
+
+const DUPLICATE_SAVE = new PrismaUniqueConstraintError({
+  cause: new Error("P2002") as never,
+  operation: "upsert",
+  model: "WebPage",
+});
+
+const racingFirstViews = (recorded: Recorded) =>
+  Effect.gen(function* () {
+    const saved = yield* Ref.make(Option.none<WebPageRow>());
+    const reads = yield* Ref.make(0);
+    const bothRead = yield* Deferred.make<void>();
+
+    const pages = Layer.mergeAll(
+      Layer.succeed(
+        WebPages,
+        WebPages.make({
+          read: () =>
+            Ref.get(saved).pipe(
+              Effect.tap(() =>
+                Ref.updateAndGet(reads, (count) => count + 1).pipe(
+                  Effect.flatMap((count) =>
+                    Deferred.succeed(bothRead, undefined).pipe(Effect.when(() => count === 2)),
+                  ),
+                  Effect.zipRight(Deferred.await(bothRead)),
+                ),
+              ),
+            ),
+          seed: (options) =>
+            Effect.sync(() => recorded.seeds.push(options)).pipe(
+              Effect.zipRight(Ref.getAndSet(saved, Option.some(PAGE))),
+              Effect.flatMap(
+                Option.match({
+                  onNone: () => Effect.succeed(PAGE),
+                  onSome: () => Effect.fail(DUPLICATE_SAVE),
+                }),
+              ),
+            ),
+          recordCrawl: () => Effect.die("Unexpected crawl write"),
+          recordFailure: () => Effect.die("Unexpected failure write"),
+          readContent: () => Effect.die("Unexpected body read"),
+          fanOut: () => Effect.die("Unexpected fan out"),
+        }),
+      ),
+      Layer.succeed(WebPageCrawlScheduler, {
+        scheduleCrawl: (options) => Effect.sync(() => recorded.crawls.push(options)),
+      }),
+    );
+
+    return { pages, reads };
+  });
+
+describe("WebReferences.resolve for concurrent first views", () => {
+  it.effect("hands the view that loses the save the row the other view saved", () =>
+    Effect.gen(function* () {
+      const recorded: Recorded = { crawls: [], seeds: [] };
+      const { pages, reads } = yield* racingFirstViews(recorded);
+      const view = Effect.flatMap(WebReferences, (references) =>
+        references.resolve({
+          orgId: "org_1",
+          target: TARGET,
+          trigger: "hover",
+          requestedBy: REQUESTER,
+        }),
+      );
+
+      yield* TestClock.setTime(NOW.getTime());
+
+      const views = yield* Effect.all([view, view], { concurrency: 2 }).pipe(
+        Effect.provide(WebReferences.Default.pipe(Layer.provide(pages))),
+      );
+
+      expect(views.map(({ webPageId }) => webPageId)).toStrictEqual(["web_page_1", "web_page_1"]);
+      expect(recorded.seeds).toHaveLength(2);
+      expect(yield* Ref.get(reads)).toBe(3);
+    }),
+  );
+});
+
+interface StartsCrawlCase {
+  readonly name: string;
+  readonly stored: WebPageRow | null;
+  readonly starts: boolean;
+}
+
+const STARTS_CRAWL_CASES: ReadonlyArray<StartsCrawlCase> = [
+  { name: "a page it has never seen", stored: null, starts: true },
+  { name: "a page whose first crawl is still pending", stored: PAGE, starts: false },
+  {
+    name: "a ready page inside the week",
+    stored: { ...PAGE, status: "Ready", fetchedAt: hoursAgo(24) },
+    starts: false,
+  },
+  {
+    name: "a ready page older than a week",
+    stored: { ...PAGE, status: "Ready", fetchedAt: hoursAgo(24 * 8) },
+    starts: true,
+  },
+  {
+    name: "a transient failure past its retry window",
+    stored: { ...PAGE, status: "Failed", failure: "timeout", attempts: 1, fetchedAt: hoursAgo(2) },
+    starts: true,
+  },
+  {
+    name: "a blocked page",
+    stored: { ...PAGE, status: "Failed", failure: "blocked", attempts: 1, fetchedAt: hoursAgo(48) },
+    starts: false,
+  },
+];
+
+describe("webReferenceStartsCrawl", () => {
+  it.effect.each(STARTS_CRAWL_CASES)("answers $starts for $name", ({ starts, stored }) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW.getTime());
+
+      const answer = yield* webReferenceStartsCrawl(TARGET.identifier).pipe(
+        Effect.provide(fixture(stored, { crawls: [], seeds: [] })),
+      );
+
+      expect(answer).toBe(starts);
     }),
   );
 });

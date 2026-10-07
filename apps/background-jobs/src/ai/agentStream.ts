@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@reintersect/database";
+import type { ConversationType, ModelProvider } from "@reintersect/database";
 import type { InferUIMessageChunk, UIMessageStreamWriter } from "ai";
 import type { AgentErrorData, AgentUIMessage } from "#exports/ai/index";
 import {
@@ -12,7 +12,7 @@ import {
   AiGenerationError,
   AiMessageStreamOpaqueCause,
 } from "@reintersect/effect/errors";
-import { type AiObservability, withAiSpan } from "@reintersect/effect/services";
+import { type AiObservability, failureLogFields, withAiSpan } from "@reintersect/effect/services";
 import { RetryError } from "ai";
 import {
   Cause,
@@ -28,7 +28,8 @@ import {
   Stream,
 } from "effect";
 import { AGENT_ERROR_PART_ID } from "#exports/ai/index";
-import { declinedAgentError, internalAgentError, toAgentErrorData } from "./agentError";
+import { declinedAgentError, toAgentErrorData } from "./agentError";
+import { internalAgentError } from "./agentErrorCards";
 
 export const AGENT_STREAM_MAX_RETRIES = 3;
 
@@ -47,6 +48,11 @@ class AgentStreamAttemptFailure extends Schema.TaggedError<AgentStreamAttemptFai
     attempt: Schema.Number,
     alreadyEmitted: Schema.Boolean,
     providerCause: Schema.OptionFromSelf(AIProviderCause),
+    failure: Schema.Struct({
+      errorTag: Schema.UndefinedOr(Schema.String),
+      errorMessage: Schema.String,
+      errorDetail: Schema.Array(Schema.String),
+    }),
     message: Schema.String,
   },
 ) {}
@@ -140,6 +146,9 @@ export type AgentStreamEnd =
     };
 
 export interface RunAgentStreamOptions {
+  readonly agent: ConversationType;
+  readonly conversationId: string;
+  readonly streamId: string;
   readonly writer: UIMessageStreamWriter<AgentUIMessage>;
   readonly provider: ModelProvider;
   readonly priorFailure?: AgentErrorData;
@@ -166,6 +175,9 @@ const writeErrorPart = (writer: UIMessageStreamWriter<AgentUIMessage>, data: Age
   Effect.sync(() => writer.write({ type: "data-agentError", id: AGENT_ERROR_PART_ID, data }));
 
 export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
+  agent,
+  conversationId,
+  streamId,
   writer,
   provider,
   priorFailure,
@@ -220,6 +232,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
             alreadyEmitted,
             providerCause,
             retryable,
+            failure: failureLogFields(error.cause),
             message: attemptFailureMessage({ attemptNumber, retryable, providerCause }),
           });
         }),
@@ -254,19 +267,32 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
         ),
     });
 
-  const announceFailure = ({ providerCause, attempt: attemptNumber }: AgentStreamAttemptFailure) =>
+  const announceFailure = ({
+    providerCause,
+    failure,
+    attempt: attemptNumber,
+  }: AgentStreamAttemptFailure) =>
     writeErrorPart(
       writer,
       Option.match(providerCause, {
-        onNone: () => internalAgentError("An internal error interrupted this response."),
-        onSome: (cause) => toAgentErrorData({ cause, phase: "failed", attempt: attemptNumber }),
+        onNone: () => internalAgentError({ agent, reason: "interrupted" }),
+        onSome: (cause) =>
+          toAgentErrorData({
+            cause,
+            phase: "failed",
+            attempt: attemptNumber,
+            failedStreamId: streamId,
+          }),
       }),
     ).pipe(
       Effect.zipRight(
         Effect.logError("Agent stream failed", {
+          conversationId,
+          streamId,
           provider,
           attempt: attemptNumber,
           providerCause: Option.getOrUndefined(providerCause)?._tag,
+          ...failure,
         }),
       ),
       Effect.as<AgentStreamEnd>({ _tag: "failed", attempt: attemptNumber, providerCause }),

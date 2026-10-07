@@ -6,6 +6,7 @@ import type {
   FooterLayout,
 } from "$lib/components/agents/model/agentRowLayout";
 import {
+  mainAgentMessagePart,
   TRANSCRIPT_FOOTER_ANCHOR,
   transcriptChildSortPath,
   transcriptSegmentKey,
@@ -340,6 +341,44 @@ describe("estimateAgentRowSize", () => {
     expect(estimateAgentRowSize(text(0), SETTLED)).toBe(16);
     expect(estimateAgentRowSize(text(85), SETTLED)).toBe(24 + 16);
     expect(estimateAgentRowSize(text(86), SETTLED)).toBe(48 + 16);
+  });
+
+  it("adds the frame and label around a message from the main agent", () => {
+    const brief = segmentEvent({
+      kind: "text",
+      anchor: 2,
+      part: mainAgentMessagePart("x".repeat(85)),
+    });
+
+    expect(estimateAgentRowSize(brief, SETTLED)).toBe(24 + 16 + 66);
+  });
+
+  it("prices a quiet agent note as one line and a failure as a card", () => {
+    const error = (data: Record<string, unknown>) =>
+      segmentEvent({ kind: "error", anchor: 1, part: { type: "data-agentError", data } });
+
+    expect(
+      estimateAgentRowSize(
+        error({
+          kind: "account-switched",
+          phase: "recovered",
+          title: "Continued on another account",
+        }),
+        SETTLED,
+      ),
+    ).toBe(32);
+    expect(
+      estimateAgentRowSize(
+        error({ kind: "draft-published", phase: "recovered", title: "Opened draft PR #12" }),
+        SETTLED,
+      ),
+    ).toBe(32);
+    expect(
+      estimateAgentRowSize(
+        error({ kind: "provider-overloaded", phase: "failed", title: "Anthropic is overloaded" }),
+        SETTLED,
+      ),
+    ).toBe(96);
   });
 });
 

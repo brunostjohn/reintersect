@@ -98,6 +98,7 @@ export * from "./removeNotifications";
 export * from "./removePostDecisionNotifications";
 export * from "./removeWorkspaceMemberNotifications";
 export * from "./resolveConnectorResources";
+export * from "./resumeLimitedAgentTurn";
 export * from "./retractMemories";
 export * from "./revalidatePublicRecaps";
 export * from "./revokePersonalCommandEnvironments";

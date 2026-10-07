@@ -334,6 +334,8 @@
   "devDependencies": {
     "@chromatic-com/storybook": "^4.0.1",
     "@exodus/schemasafe": "catalog:",
+    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
     "@internationalized/date": "catalog:",
     "@lucide/svelte": "catalog:",
     "@reintersect/tailwind-config": "workspace:*",

@@ -2,6 +2,7 @@ import type { TranscriptRowsOptions } from "#agentTranscript/rows";
 import type { TranscriptRows, TranscriptSegmentRow } from "#agentTranscript/types";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Option, pipe, Schema } from "effect";
+import { storedItemDetail } from "#agentTranscript/storedOutputs";
 
 const FinishedMetadata = Schema.Struct({
   timing: Schema.Struct({ finishedAt: Schema.Number }),
@@ -47,6 +48,11 @@ export interface InsertTranscriptRowsOptions {
 }
 
 export const insertTranscriptRows = async ({ tx, rows }: InsertTranscriptRowsOptions) => {
+  const stored = Array.map(
+    Array.flatMap(rows, ({ details }) => details),
+    storedItemDetail,
+  );
+
   await tx.memberAgentConversationAssistantSegment.createMany({
     data: Array.flatMap(rows, ({ segments }) => Array.map(segments, toPrismaSegmentCreate)),
   });
@@ -57,6 +63,9 @@ export const insertTranscriptRows = async ({ tx, rows }: InsertTranscriptRowsOpt
     data: Array.flatMap(rows, ({ items }) => items),
   });
   await tx.memberAgentConversationAssistantItemDetail.createMany({
-    data: Array.flatMap(rows, ({ details }) => details),
+    data: Array.map(stored, ({ detail }) => detail),
+  });
+  await tx.memberAgentConversationAssistantItemOutput.createMany({
+    data: Array.getSomes(Array.map(stored, ({ output }) => output)),
   });
 };

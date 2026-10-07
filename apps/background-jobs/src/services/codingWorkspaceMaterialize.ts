@@ -11,6 +11,12 @@ import { ATTACHMENTS_FOLDER, assignMaterializedNames } from "./codingWorkspaceMa
 import { materializeReferences } from "./codingWorkspaceMaterializeReferences";
 import { listMaterializedFiles, type MaterializedFile } from "./codingWorkspaceMaterializeSources";
 import {
+  isMuxHostedVideo,
+  readVideoThumbnail,
+  videoManifestFields,
+  videoThumbnailPath,
+} from "./codingWorkspaceMaterializeVideos";
+import {
   CodingWorkspaceMaterializeError,
   ensureEmptyFolder,
   type MaterializedEntry,
@@ -24,6 +30,11 @@ export interface EnsureMaterializedOptions {
   readonly conversationId: string;
   readonly organizationId: string;
   readonly sandbox: VercelSandboxInstance;
+}
+
+interface PlacedEntry {
+  readonly file: MaterializedFile;
+  readonly entry: MaterializedEntry;
 }
 
 export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMaterialize>()(
@@ -98,14 +109,30 @@ export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMa
         renderedPageCount: file.renderedPageCount,
         summaryShort: file.derivative?.summaryShort || null,
         textPath: entry.textPath,
+        ...(isMuxHostedVideo(file) ? videoManifestFields(file, entry) : {}),
       });
 
-      const loadTexts = (
-        entries: ReadonlyArray<{
-          readonly file: AttachmentFile;
-          readonly entry: MaterializedEntry;
-        }>,
-      ) =>
+      const loadThumbnails = (entries: ReadonlyArray<PlacedEntry>) =>
+        Effect.forEach(
+          Array.filter(
+            entries,
+            ({ file, entry }) => isMuxHostedVideo(file) && entry.thumbnailPath === null,
+          ),
+          ({ file, entry }) =>
+            readVideoThumbnail(file).pipe(
+              Effect.provideService(S3Service, s3),
+              Effect.map(
+                Option.map((content) => ({
+                  id: file.id,
+                  path: videoThumbnailPath(entry.name),
+                  content,
+                })),
+              ),
+            ),
+          { concurrency: 4 },
+        ).pipe(Effect.map(Array.getSomes));
+
+      const loadTexts = (entries: ReadonlyArray<PlacedEntry>) =>
         Effect.forEach(
           Array.filter(
             entries,
@@ -156,17 +183,22 @@ export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMa
           Array.filter(files, (file) => !HashMap.has(known, file.id)),
           Array.map(kept, ({ name }) => name),
         );
-        const linked = yield* linkMounted(pending, options);
+        const [stored, videos] = Array.partition(pending, isMuxHostedVideo);
+        const linked = yield* linkMounted(stored, options);
         const copied = yield* Effect.forEach(
           Array.filter(
-            pending,
+            stored,
             (file) =>
               !Array.contains(linked, file.id) && file.fileSize <= MAX_MATERIALIZED_COPY_BYTES,
           ),
           (file) => copyFile(file, options.sandbox),
           { concurrency: 2 },
         );
-        const placed = HashSet.fromIterable([...linked, ...Array.getSomes(copied)]);
+        const placed = HashSet.fromIterable([
+          ...linked,
+          ...Array.getSomes(copied),
+          ...Array.map(videos, ({ id }) => id),
+        ]);
         const entries = Array.filterMap(files, (file) =>
           Option.orElse(
             Option.map(HashMap.get(known, file.id), (entry) => ({ file, entry })),
@@ -175,18 +207,26 @@ export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMa
                 Option.filter(() => HashSet.has(placed, file.id)),
                 Option.map(({ name }) => ({
                   file,
-                  entry: { id: file.id, name, textPath: null },
+                  entry: { id: file.id, name, textPath: null, thumbnailPath: null },
                 })),
               ),
           ),
         );
         const texts = yield* loadTexts(entries);
+        const thumbnails = yield* loadThumbnails(entries);
         const textPaths = HashMap.fromIterable(Array.map(texts, ({ id, path }) => [id, path]));
+        const thumbnailPaths = HashMap.fromIterable(
+          Array.map(thumbnails, ({ id, path }) => [id, path]),
+        );
         const finalEntries = Array.map(entries, ({ file, entry }) => ({
           file,
           entry: {
             ...entry,
             textPath: Option.getOrElse(HashMap.get(textPaths, file.id), () => entry.textPath),
+            thumbnailPath: Option.getOrElse(
+              HashMap.get(thumbnailPaths, file.id),
+              () => entry.thumbnailPath,
+            ),
           },
         }));
         const manifest = `${JSON.stringify(
@@ -202,6 +242,7 @@ export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMa
         if (
           HashSet.size(placed) === 0 &&
           texts.length === 0 &&
+          thumbnails.length === 0 &&
           removed.length === 0 &&
           manifestDigest === state.manifestDigest
         )
@@ -216,6 +257,7 @@ export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMa
           sandbox: options.sandbox,
           removed,
           texts,
+          thumbnails,
           manifest,
           state: nextState,
         });
@@ -224,6 +266,8 @@ export class CodingWorkspaceMaterialize extends Effect.Service<CodingWorkspaceMa
           "attachments.added": HashSet.size(placed),
           "attachments.removed": removed.length,
           "attachments.texts": texts.length,
+          "attachments.videos": videos.length,
+          "attachments.thumbnails": thumbnails.length,
         });
       });
 

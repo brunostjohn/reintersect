@@ -5,6 +5,7 @@ export const REFERENCES_FOLDER = "/reintersect/references";
 export const OUTPUT_FOLDER = "/reintersect/out";
 export const MANIFEST_NAME = "manifest.json";
 export const STATE_NAME = ".materialized.json";
+export const THUMBNAIL_SUFFIX = ".thumbnail.jpg";
 
 const RESERVED_NAMES = [MANIFEST_NAME, STATE_NAME];
 
@@ -31,7 +32,7 @@ const withIdSuffix = (name: string, id: string) => {
   return `${name.slice(0, dot)}${suffix}${name.slice(dot)}`;
 };
 
-const occupied = (name: string) => [name, `${name}.txt`];
+const occupied = (name: string) => [name, `${name}.txt`, `${name}${THUMBNAIL_SUFFIX}`];
 
 export const assignMaterializedNames = <File extends NameableFile>(
   files: ReadonlyArray<File>,
@@ -45,7 +46,7 @@ export const assignMaterializedNames = <File extends NameableFile>(
     },
     ({ taken, named }, file) => {
       const base = materializedName(file.fileName);
-      const free = !(HashSet.has(taken, base) || HashSet.has(taken, `${base}.txt`));
+      const free = !Array.some(occupied(base), (candidate) => HashSet.has(taken, candidate));
       const name = free ? base : withIdSuffix(base, file.id);
 
       return {

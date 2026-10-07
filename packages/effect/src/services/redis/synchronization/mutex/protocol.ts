@@ -15,6 +15,10 @@ export const MutexStateSchema = Schema.Union(
   }),
 );
 export type MutexState = Schema.Schema.Type<typeof MutexStateSchema>;
+export type MutexLease = Omit<Extract<MutexState, { readonly status: "locked" }>, "status">;
+
+export const MutexBreakOutcomeSchema = Schema.Literal("broken", "held", "unlocked");
+export type MutexBreakOutcome = Schema.Schema.Type<typeof MutexBreakOutcomeSchema>;
 
 export const MutexEventSchema = Schema.Struct({
   type: Schema.Literal("acquire", "renew", "pass", "release"),
@@ -35,7 +39,8 @@ export const MutexTransitionResultSchema = Schema.Struct({
 export type MutexTransitionResult = Schema.Schema.Type<typeof MutexTransitionResultSchema>;
 
 export interface MutexTransitionOptions {
-  readonly action: "acquire" | "break" | "renew" | "pass" | "release" | "probe";
+  readonly action: "acquire" | "break" | "break-held" | "renew" | "pass" | "release" | "probe";
   readonly acquisitionId?: string;
   readonly nextUnlockId?: string;
+  readonly heldLease?: MutexLease;
 }

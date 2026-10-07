@@ -20,6 +20,7 @@ export const conversationTask = (fields: TaskFixtureFields): ConversationTask =>
   continuationClaimedAt: null,
   continuationConsumedAt: null,
   subagentConversationId: null,
+  harnessAgentId: null,
   startedAt: 0,
   finishedAt: null,
   createdAt: fields.startedAt ?? 0,

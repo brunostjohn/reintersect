@@ -20,6 +20,7 @@ export type FixtureScenario =
   | "plan"
   | "question"
   | "subagent"
+  | "monitor"
   | "background"
   | "compaction"
   | "failure"

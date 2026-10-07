@@ -1,8 +1,10 @@
 import type { TranscriptRowDiff, WriteTranscriptDiffOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { storedItemDetail } from "@reintersect/database/agentTranscript";
 import {
   toPrismaDetailUpdate,
   toPrismaItemUpdate,
+  toPrismaOutputUpsert,
   toPrismaSegmentUpdate,
 } from "@reintersect/database/agentTranscript/prisma";
 import { Array, Effect, Match, Option } from "effect";
@@ -79,13 +81,21 @@ export const writeTranscriptDiff = Effect.fn("ai.transcript.writeDiff")(function
     { discard: true },
   );
   yield* Effect.forEach(
-    update.details,
-    (row) =>
-      db.memberAgentConversationAssistantItemDetail.update({
-        select: { itemId: true },
-        where: { itemId: row.itemId },
-        data: toPrismaDetailUpdate(row),
-      }),
+    Array.map(update.details, storedItemDetail),
+    ({ detail, output }) =>
+      db.memberAgentConversationAssistantItemDetail
+        .update({
+          select: { itemId: true },
+          where: { itemId: detail.itemId },
+          data: toPrismaDetailUpdate(detail),
+        })
+        .pipe(
+          Effect.zipRight(
+            Effect.transposeMapOption(output, (row) =>
+              db.memberAgentConversationAssistantItemOutput.upsert(toPrismaOutputUpsert(row)),
+            ),
+          ),
+        ),
     { discard: true },
   );
 

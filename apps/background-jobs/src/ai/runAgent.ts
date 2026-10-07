@@ -1,4 +1,3 @@
-import type { ToolEffectContext } from "@reintersect/effect/ai";
 import type {
   AgentConversationPurpose,
   ModelDetails,
@@ -8,14 +7,12 @@ import type { AgentTurnResult, AiPromptRef } from "@reintersect/effect/services"
 import type { Instructions, ModelMessage, UIMessage } from "ai";
 import type { AgentStreamEnd } from "#ai/agentStream";
 import type { DeclarationSegmentResult, ExecuteSignals } from "#ai/executeDeclaration";
+import type {
+  AgentMemoryToolContextValue,
+  AgentTurnMemoryRecord,
+} from "#ai/tools/conversationContext";
+import type { AgentTurn, AgentTurnServices } from "#ai/types";
 import type { AgentUIMessage } from "#exports/ai/index";
-import type { LayersProvidedByMainLive } from "#layers";
-import type { MemoryScheduling } from "#memory/scheduling";
-import type { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
-import type { CallDoItScheduling } from "#services/callDoItScheduling";
-import type { PageRender } from "#services/pageRender";
-import type { SearchSyncScheduler } from "#services/searchSync";
-import type { PersistAssistantResponseFailure } from "./persistAssistantResponse";
 import { ModelProvider } from "@reintersect/database";
 import {
   claudeCodeProviderOptions,
@@ -23,105 +20,29 @@ import {
   createClaudeCode,
   createCodex,
   createUIMessageStream,
-  effectStreamToolToAiSdkTool,
-  effectToolkitToAiSdkToolset,
-  streamText,
-  toUIMessageStream,
 } from "@reintersect/effect/ai";
 import {
   CurrentAiTrace,
-  CurrentUser,
-  childTraceContext,
   currentAiTrace,
   RedisClientService,
   ResumableStreams,
   UserModelCredentials,
 } from "@reintersect/effect/services";
-import { hasToolCall, isLoopFinished } from "ai";
-import { Deferred, Effect, Match, Option, Ref, Runtime, Scope, Stream, Struct } from "effect";
-import { AgentComposioSessions } from "#ai/agentSession";
-import { clientToolsSink } from "#ai/clientTools/sink";
-import {
-  type CompactedMessages,
-  type LiveCompactionRequest,
-  makeCompactionState,
-  maybeCompactContext,
-  summarizeCompaction,
-} from "#ai/compaction/index";
-import { declareOutcome, observeExecuteSignals } from "#ai/executeDeclaration";
+import { Effect, Match, Option, Ref, Runtime, Scope } from "effect";
+import { replyAgentTurn } from "#ai/agentReplyTurn";
+import { makeAgentToolsets } from "#ai/agentToolsets";
+import { makeCompactionState } from "#ai/compaction/index";
 import { createFixtureAdapter } from "#ai/fixtureModel";
-import { makeMemoryBlockState, maybeMemoryBlock, maybeRepositoryTopUp } from "#ai/memoryBlock";
-import { withMemoryBlock } from "#ai/memoryBlockQuery";
-import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
-import { CodingConversationContext } from "#ai/tools/coding/context";
-import { CodingTurnIncompleteError } from "#ai/tools/coding/errors";
-import {
-  CodingToolkitLive,
-  normalizeCodingToolFailure,
-  OpenRepositoryStreamLive,
-  runCommandStream,
-  SubmitDraftPullRequestStreamLive,
-} from "#ai/tools/coding/handlers";
-import { awaitTasksStream } from "#ai/tools/coding/taskHandlers";
-import {
-  AwaitTasks,
-  CodingToolkit,
-  OpenRepository,
-  RunCommand,
-  SubmitDraftPullRequest,
-} from "#ai/tools/coding/tools";
-import {
-  AgentConversationContext,
-  type AgentMemoryToolContextValue,
-  type AgentTurnMemoryRecord,
-} from "#ai/tools/conversationContext";
-import {
-  ExecuteToolkit,
-  ExecuteToolkitLive,
-  FullReintersectToolkit,
-  FullReintersectToolkitLive,
-  PrivateConversationToolkit,
-  PrivateConversationToolkitLive,
-  withheldAgentToolNames,
-} from "#ai/tools/reintersectToolkit";
-import { AssetViewContext } from "#ai/tools/viewAsset";
+import { makeMemoryBlockState } from "#ai/memoryBlock";
 import { makeTranscriptWriter, stampStreamCursors } from "#ai/transcript/index";
-import { releaseSteerInjectClaims } from "#exports/services/messageQueue";
-import { CodingWorkspace } from "#services/codingWorkspace";
-import { priorReplyFailure } from "./agentError";
 import { routeAgentInstructions } from "./agentInstructions";
-import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
-import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { loadAgentTurnContext } from "./agentTurnContext";
-import { definitionOnly, withTrailingCacheBreakpoint } from "./cacheBreakpoints";
-import { clientTools } from "./clientTools";
+import { definitionOnly } from "./cacheBreakpoints";
 import { startCodingTurn } from "./codingTurnLifecycle";
-import { finalizeAssistantResponse } from "./finalizeAssistantResponse";
-import { lookupEmojiModelOutput } from "./lookupEmojiModelOutput";
-import { readFileModelOutput } from "./readFileModelOutput";
-import { renderAssetPageModelOutput } from "./renderAssetPageModelOutput";
 import { prepareReplyMessage } from "./replyMessage";
-import { sanitizeCodingUIStream } from "./sanitizeCodingUIStream";
-import {
-  armSegmentBoundary,
-  disarmSegmentBoundary,
-  type SteerBoundarySignal,
-  splitSteerSegments,
-} from "./splitSteerSegments";
-import { claimSteeredInjection, type SteeredInjection } from "./steeredMessages";
-import { makeMessageTiming, recordStreamTiming } from "./streamTiming";
+import { makeReplySettlement } from "./replySettlement";
+import { makeMessageTiming } from "./streamTiming";
 import { streamErrorMessage } from "./toolErrorText";
-import { viewAssetModelOutput } from "./viewAssetModelOutput";
-
-const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
-
-type AgentTurnServices =
-  | AgentReferenceScheduler
-  | CallDoItScheduling
-  | LayersProvidedByMainLive
-  | MemoryScheduling
-  | PageRender
-  | SearchSyncScheduler;
 
 export interface CreateAgentOptions {
   codingEnabled: boolean;
@@ -186,12 +107,11 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const redis = yield* RedisClientService;
   const runtime = yield* Effect.runtime<AgentTurnServices>();
   const scope = yield* Effect.scope;
-  const codingWorkspace = yield* CodingWorkspace;
-  const codingToolSemaphore = yield* Effect.makeSemaphore(1);
-  const todoSemaphore = yield* Effect.makeSemaphore(1);
 
   const commitInitiator = yield* Ref.make(attributionMemberId);
   const trace = yield* currentAiTrace;
+  const user = { memberId, orgId, userId };
+  const agentMessages = uiMessages as AgentUIMessage[];
 
   const {
     replyMessageId,
@@ -201,7 +121,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   } = yield* prepareReplyMessage({
     chatId,
     memberId,
-    uiMessages: uiMessages as AgentUIMessage[],
+    uiMessages: agentMessages,
     assistantMessageId,
     startedAt,
     modelProvider,
@@ -219,51 +139,40 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   yield* startCodingTurn({
     conversationId: chatId,
     repositoryIds: continuationRepositoryIds,
-    user: { memberId, orgId, userId },
+    user,
     codingContext: codingConversationContext,
   }).pipe(Effect.when(() => codingEnabled));
 
-  const {
-    memoryAvailable,
-    memoryExtrasAvailable,
-    privateConversation,
-    sensitiveValues,
-    promptSuffix,
-    memory,
-    sessions,
-    composioTools,
-  } = yield* loadAgentTurnContext({
+  const turnContext = yield* loadAgentTurnContext({
     codingEnabled,
     chatId,
     continuationRepositoryIds,
     contextMessages: modelMessages,
     initiatedFromPostId,
     purpose,
-    user: { memberId, orgId, userId },
+    user,
     runtime,
   });
 
   const memoryState = yield* makeMemoryBlockState;
-  const memoryScopes = yield* Ref.make(memory.allowedScopes);
+  const memoryScopes = yield* Ref.make(turnContext.memory.allowedScopes);
 
   const memoryToolContext: AgentMemoryToolContextValue = {
     allowedScopes: memoryScopes,
-    privateConversation,
-    participantMemberIds: memory.participantMemberIds,
+    privateConversation: turnContext.privateConversation,
+    participantMemberIds: turnContext.memory.participantMemberIds,
     triggeringUserMessageId,
     assistantMessageId: currentReplyMessageId,
     attributionMemberId: commitInitiator,
     record: memoryRecord,
-    sensitiveValues,
+    sensitiveValues: turnContext.sensitiveValues,
     codingEnabled,
-    connectedCircle: memory.connectedCircle,
-    repositories: memory.repositories,
+    connectedCircle: turnContext.memory.connectedCircle,
+    repositories: turnContext.memory.repositories,
   };
-  const memorySubject = { memberId, orgId, userId };
-  const resumable = rs.forAI<AgentUIMessage>();
   const providerInstructions = routeAgentInstructions(
     modelProvider,
-    `${compiledPrompt}${promptSuffix}`,
+    `${compiledPrompt}${turnContext.promptSuffix}`,
   );
 
   const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
@@ -293,232 +202,27 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     },
   );
 
-  const withToolTrace =
-    (toolCallId: string) =>
-    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Option.match(trace, {
-        onNone: () => effect,
-        onSome: (current) =>
-          Effect.provideService(effect, CurrentAiTrace, childTraceContext(current, toolCallId)),
-      });
-
   const turnRuntime: Runtime.Runtime<AgentTurnServices> = Option.match(trace, {
     onNone: () => runtime,
     onSome: (current) => Runtime.provideService(runtime, CurrentAiTrace, current),
   });
 
-  const tools = yield* effectToolkitToAiSdkToolset({
-    toolkit: FullReintersectToolkit,
-    transformToolEffect: (effect, { toolCallId }) =>
-      effect.pipe(
-        Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-        Effect.provideService(AgentComposioSessions, sessions),
-        Effect.provideService(AgentConversationContext, {
-          conversationId: chatId,
-          todoSemaphore,
-          memory: memoryToolContext,
-        }),
-        Effect.provideService(AssetViewContext, {
-          codingEnabled,
-          inputModalities: modelDetails.inputModalities ?? [],
-        }),
-        withToolTrace(toolCallId),
-      ),
+  const toolsets = yield* makeAgentToolsets({
+    user,
+    chatId,
+    purpose,
+    codingEnabled,
+    modelDetails,
+    turnContext,
+    memoryToolContext,
+    codingConversationContext,
+    trace,
     runtime,
-  }).pipe(Effect.provide(FullReintersectToolkitLive));
-  const scopedTools = Struct.omit(
-    tools,
-    ...withheldAgentToolNames({
-      memoryAvailable,
-      memoryExtrasAvailable,
-      connectedCircle: memory.connectedCircle,
-    }),
-  );
-  const turnTools = {
-    ...scopedTools,
-    ViewAsset: {
-      ...tools.ViewAsset,
-      toModelOutput: ({
-        input,
-        output,
-      }: Parameters<NonNullable<typeof tools.ViewAsset.toModelOutput>>[0]) =>
-        viewAssetModelOutput({
-          codingEnabled,
-          inputModalities: modelDetails.inputModalities ?? [],
-          input,
-          output,
-        }).pipe(
-          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-          Runtime.runPromise(turnRuntime),
-        ),
-    },
-    RenderAssetPage: {
-      ...tools.RenderAssetPage,
-      toModelOutput: ({
-        input,
-        output,
-      }: Parameters<NonNullable<typeof tools.RenderAssetPage.toModelOutput>>[0]) =>
-        renderAssetPageModelOutput({
-          input,
-          inputModalities: modelDetails.inputModalities ?? [],
-          output,
-        }).pipe(
-          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-          Runtime.runPromise(turnRuntime),
-        ),
-    },
-    LookupEmoji: {
-      ...tools.LookupEmoji,
-      toModelOutput: ({
-        output,
-      }: Parameters<NonNullable<typeof tools.LookupEmoji.toModelOutput>>[0]) =>
-        lookupEmojiModelOutput(output).pipe(
-          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-          Runtime.runPromise(turnRuntime),
-        ),
-    },
-  };
-
-  const executeTools = yield* Effect.if(purpose === "execute", {
-    onTrue: () =>
-      effectToolkitToAiSdkToolset({
-        toolkit: ExecuteToolkit,
-        transformToolEffect: (effect, { toolCallId }) =>
-          effect.pipe(
-            Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-            Effect.provideService(AgentComposioSessions, sessions),
-            withToolTrace(toolCallId),
-          ),
-        runtime,
-      }).pipe(Effect.provide(ExecuteToolkitLive)),
-    onFalse: () => Effect.succeed({}),
+    turnRuntime,
   });
 
-  const privateConversationTools = yield* Effect.if(privateConversation, {
-    onTrue: () =>
-      effectToolkitToAiSdkToolset({
-        toolkit: PrivateConversationToolkit,
-        transformToolEffect: (effect, { toolCallId }) =>
-          effect.pipe(
-            Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-            withToolTrace(toolCallId),
-          ),
-        runtime,
-      }).pipe(Effect.provide(PrivateConversationToolkitLive)),
-    onFalse: () => Effect.succeed({}),
-  });
-
-  const codingTools = yield* effectToolkitToAiSdkToolset({
-    toolkit: CodingToolkit,
-    transformToolEffect: (effect, { toolCallId }) =>
-      codingToolSemaphore.withPermits(1)(
-        effect.pipe(
-          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-          Effect.provideService(CodingConversationContext, codingConversationContext),
-          Effect.provideService(Scope.Scope, scope),
-          withToolTrace(toolCallId),
-        ),
-      ),
-    runtime,
-  }).pipe(Effect.provide(CodingToolkitLive));
-  const codingToolsForModel = {
-    ...codingTools,
-    ReadFile: {
-      ...codingTools.ReadFile,
-      toModelOutput: ({
-        input,
-        output,
-      }: Parameters<NonNullable<typeof codingTools.ReadFile.toModelOutput>>[0]) =>
-        readFileModelOutput({
-          input,
-          output,
-          inputModalities: modelDetails.inputModalities ?? [],
-        }).pipe(
-          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-          Effect.provideService(CodingConversationContext, codingConversationContext),
-          Effect.provideService(Scope.Scope, scope),
-          Runtime.runPromise(turnRuntime),
-        ),
-    },
-    BrowserScreenshot: {
-      ...codingTools.BrowserScreenshot,
-      toModelOutput: ({
-        output,
-      }: Parameters<NonNullable<typeof codingTools.BrowserScreenshot.toModelOutput>>[0]) =>
-        browserScreenshotModelOutput({
-          output,
-          inputModalities: modelDetails.inputModalities ?? [],
-        }).pipe(
-          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-          Effect.provideService(CodingConversationContext, codingConversationContext),
-          Effect.provideService(Scope.Scope, scope),
-          Runtime.runPromise(turnRuntime),
-        ),
-    },
-  };
-
-  const transformTaskToolEffect = <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-    { toolCallId }: ToolEffectContext,
-  ) =>
-    effect.pipe(
-      Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-      Effect.provideService(CodingConversationContext, codingConversationContext),
-      Effect.provideService(Scope.Scope, scope),
-      withToolTrace(toolCallId),
-    );
-  const transformCodingToolEffect = <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-    context: ToolEffectContext,
-  ) => codingToolSemaphore.withPermits(1)(transformTaskToolEffect(effect, context));
-  const streamingRunCommand = effectStreamToolToAiSdkTool({
-    tool: RunCommand,
-    handle: (input) =>
-      normalizeCodingToolFailure(runCommandStream(input)).pipe(
-        Effect.map((results) =>
-          results.pipe(
-            Stream.catchAll((failure) =>
-              Stream.fromEffect(normalizeCodingToolFailure(Effect.fail(failure))),
-            ),
-            Stream.provideService(CodingConversationContext, codingConversationContext),
-            Stream.provideContext(runtime.context),
-          ),
-        ),
-      ),
-    runtime,
-    transformToolEffect: transformCodingToolEffect,
-  });
-  const streamingOpenRepository = effectStreamToolToAiSdkTool({
-    tool: OpenRepository,
-    handle: OpenRepositoryStreamLive,
-    runtime,
-    transformToolEffect: transformCodingToolEffect,
-  });
-  const streamingAwaitTasks = effectStreamToolToAiSdkTool({
-    tool: AwaitTasks,
-    handle: (input) =>
-      normalizeCodingToolFailure(awaitTasksStream(input)).pipe(
-        Effect.map((snapshots) =>
-          snapshots.pipe(
-            Stream.catchAll((failure) =>
-              Stream.fromEffect(normalizeCodingToolFailure(Effect.fail(failure))),
-            ),
-            Stream.provideService(CodingConversationContext, codingConversationContext),
-            Stream.provideContext(runtime.context),
-          ),
-        ),
-      ),
-    runtime,
-    transformToolEffect: transformTaskToolEffect,
-  });
-  const streamingSubmitDraftPullRequest = effectStreamToolToAiSdkTool({
-    tool: SubmitDraftPullRequest,
-    handle: SubmitDraftPullRequestStreamLive,
-    runtime,
-    transformToolEffect: transformCodingToolEffect,
-  });
-
-  const meta = yield* makeMessageTiming(uiMessages as AgentUIMessage[], replyStartedAt);
+  const meta = yield* makeMessageTiming(agentMessages, replyStartedAt);
+  const segmentStepOffset = yield* Ref.make(0);
   const compactionState = yield* makeCompactionState;
   const executeSignals: ExecuteSignals = {
     declared: yield* Ref.make(false),
@@ -527,20 +231,6 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const lastPreparedMessages = yield* Ref.make<readonly ModelMessage[]>(modelMessages);
   const declarationContext = yield* Ref.make<readonly ModelMessage[]>(modelMessages);
 
-  const agentTools = {
-    ...composioTools,
-    ...clientTools,
-    ...turnTools,
-    ...executeTools,
-    ...privateConversationTools,
-    ...(codingEnabled && {
-      ...codingToolsForModel,
-      OpenRepository: streamingOpenRepository,
-      RunCommand: streamingRunCommand,
-      AwaitTasks: streamingAwaitTasks,
-      SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
-    }),
-  };
   const instructions: Instructions | undefined =
     providerInstructions.stream === undefined
       ? undefined
@@ -557,298 +247,98 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       : {}),
   };
 
-  const liveCompactionRequest: LiveCompactionRequest = {
-    modelProvider,
-    model: adapter(modelId),
-    modelId,
-    instructions,
-    tools: definitionOnly(agentTools),
-    reasoning,
-    providerOptions,
-  };
-
   const transcript = yield* makeTranscriptWriter({ conversationId: chatId, streamId });
 
   yield* Effect.when(transcript.reopen(replyMessageId), () => seedMessage !== undefined);
 
-  const openModelStream = (attempt: number) =>
-    Effect.gen(function* () {
-      const telemetryIntegrations = yield* agentTelemetryIntegrations({
+  const turn: AgentTurn = {
+    user,
+    chatId,
+    streamId,
+    purpose,
+    modelProvider,
+    modelId,
+    modelDetails,
+    reasoningEffort: reasoningEffortToUse,
+    contextWindow,
+    promptRef,
+    attributeSenders,
+    codingEnabled,
+    uiMessages: agentMessages,
+    modelMessages,
+    replyMessageId,
+    seedMessage,
+    context: turnContext,
+    memoryToolContext,
+    codingConversationContext,
+    request: {
+      adapter,
+      instructions,
+      reasoning,
+      providerOptions,
+      toolsets,
+      liveCompaction: {
         modelProvider,
-        prompt: promptRef,
-        spanName: "agent_step",
-        properties: { attempt },
-        modelParameters: { reasoning_effort: reasoningEffortToUse },
-      });
-      const boundary = yield* Ref.make(Option.none<SteerBoundarySignal>());
-      const segmentReset = yield* Ref.make(false);
-
-      yield* releaseSteerInjectClaims(chatId, streamId).pipe(
-        Effect.catchAllCause((cause) =>
-          Effect.logWarning("Failed to release steer inject claims", { cause, chatId }),
-        ),
-        Effect.provide(runtime.context),
-      );
-
-      const { fullStream } = yield* streamText({
         model: adapter(modelId),
-        instructions,
-        messages: withTrailingCacheBreakpoint(modelMessages),
-        maxRetries: AGENT_STREAM_MAX_REQUEST_RETRIES,
-        telemetry: {
-          isEnabled: true,
-          functionId: "generateAgent",
-          recordInputs: false,
-          recordOutputs: false,
-          integrations: telemetryIntegrations,
-        },
-        reasoning,
-        tools: agentTools,
-        toolOrder: [],
-        providerOptions,
-        stopWhen: [isLoopFinished(), hasToolCall("TaskComplete", "TaskFailed")],
-        prepareStep: async ({ messages, steps }) => {
-          const currentCommitInitiator = await Ref.get(commitInitiator).pipe(
-            Runtime.runPromise(turnRuntime),
-          );
-          const compacted = await maybeCompactContext({
-            state: compactionState,
-            conversationId: chatId,
-            contextWindow,
-            sensitiveValues,
-            attributeSenders,
-            codingEnabled,
-            user: { memberId, orgId, userId },
-            uiMessages: uiMessages as AgentUIMessage[],
-            messages,
-            lastStepUsage: steps.at(-1)?.usage,
-            placement: {
-              stepNumber: steps.length,
-              assistantMessageId: replyMessageId,
-              beginSegment: armSegmentBoundary({
-                boundary,
-                segmentReset,
-                reason: "compaction",
-                triggeredById: currentCommitInitiator ?? memberId,
-              }),
-              abandonSegment: disarmSegmentBoundary({ boundary, segmentReset }),
-            },
-            summarize: (history) =>
-              summarizeCompaction({ source: { live: liveCompactionRequest }, messages: history }),
-          }).pipe(
-            Effect.catchAllCause((cause) =>
-              Effect.logWarning("Context compaction check failed", { cause, chatId }).pipe(
-                Effect.as(Option.none<CompactedMessages>()),
-              ),
-            ),
-            Runtime.runPromise(turnRuntime),
-          );
-
-          const steered = await claimSteeredInjection({
-            conversationId: chatId,
-            streamId,
-            attributeSenders,
-            codingEnabled,
-            modelDetails,
-            user: { memberId, orgId, userId },
-          }).pipe(
-            Effect.tap(({ attributionMemberId: sender }) =>
-              Ref.update(commitInitiator, (current) => sender ?? current),
-            ),
-            Effect.tap(({ messages: injectedMessages, attributionMemberId: sender }) =>
-              Effect.when(
-                armSegmentBoundary({
-                  boundary,
-                  segmentReset,
-                  reason: "steer",
-                  triggeredById: sender ?? memberId,
-                }),
-                () => injectedMessages.length > 0 && steps.length > 0,
-              ),
-            ),
-            Effect.catchAllCause((cause) =>
-              Effect.logWarning("Failed to claim steered messages", { cause, chatId }).pipe(
-                Effect.as<SteeredInjection>({ rows: [], messages: [] }),
-              ),
-            ),
-            Runtime.runPromise(turnRuntime),
-          );
-
-          const memoryBlock = await maybeMemoryBlock({
-            circleLabels: memory.circleLabels,
-            context: memoryToolContext,
-            conversationId: chatId,
-            messages,
-            repositoryLabels: memory.repositories.map(({ label }) => label),
-            state: memoryState,
-            stepNumber: steps.length,
-            subject: memorySubject,
-          }).pipe(
-            Effect.catchAllCause((cause) =>
-              Effect.logWarning("Could not prepare the memory block", { cause, chatId }).pipe(
-                Effect.as(Option.none<string>()),
-              ),
-            ),
-            Runtime.runPromise(turnRuntime),
-          );
-
-          const topUp = await Effect.if(memoryAvailable, {
-            onTrue: () =>
-              maybeRepositoryTopUp({
-                context: memoryToolContext,
-                conversationId: chatId,
-                messages,
-                stepNumber: steps.length,
-                subject: memorySubject,
-              }),
-            onFalse: () => Effect.succeed(Option.none<ModelMessage>()),
-          }).pipe(
-            Effect.catchAllCause((cause) =>
-              Effect.logWarning("Could not top up repository memory", { cause, chatId }).pipe(
-                Effect.as(Option.none<ModelMessage>()),
-              ),
-            ),
-            Runtime.runPromise(turnRuntime),
-          );
-
-          const base = Option.getOrElse(compacted, () => messages);
-          const composed = [
-            ...base,
-            ...steered.messages,
-            ...Option.match(topUp, { onNone: () => [], onSome: (message) => [message] }),
-          ];
-
-          const prepared = withTrailingCacheBreakpoint(
-            Option.match(memoryBlock, {
-              onNone: () => composed,
-              onSome: (block) => [...withMemoryBlock(composed, block)],
-            }),
-          );
-
-          await Ref.set(lastPreparedMessages, prepared).pipe(Runtime.runPromise(turnRuntime));
-
-          return { messages: prepared };
-        },
-        onStepEnd: async ({ response }) => {
-          await Ref.get(lastPreparedMessages).pipe(
-            Effect.flatMap((prepared) =>
-              Ref.set(declarationContext, [...prepared, ...response.messages]),
-            ),
-            Runtime.runPromise(turnRuntime),
-          );
-        },
-      });
-
-      const uiStream = yield* toUIMessageStream<typeof agentTools, AgentUIMessage>({
-        stream: failOnProviderErrorParts(fullStream),
-        sendSources: true,
-        sendReasoning: true,
-        sendStart: true,
-        sendFinish: true,
-        onError: streamErrorMessage,
-        originalMessages: uiMessages as AgentUIMessage[],
-        generateMessageId: () => replyMessageId,
-        messageMetadata: ({ part }) =>
-          Runtime.runSync(runtime)(recordStreamTiming({ part, meta, segmentReset })),
-        runtime,
-      });
-
-      const observed = observeExecuteSignals(executeSignals)(uiStream);
-
-      const sanitized = codingEnabled
-        ? sanitizeCodingUIStream(
-            observed,
-            new Set(Object.keys(codingToolsForModel)),
-            sensitiveValues,
-          )
-        : observed;
-
-      return splitSteerSegments(sanitized, {
-        chatId,
-        modelProvider,
         modelId,
-        reasoningEffort: reasoningEffortToUse,
-        boundary,
-        currentReplyMessageId,
-        seedMessage,
-        writer: transcript,
-      }).pipe(Stream.provideContext(turnRuntime.context));
-    });
+        instructions,
+        tools: definitionOnly(toolsets.agentTools),
+        reasoning,
+        providerOptions,
+      },
+    },
+    refs: {
+      commitInitiator,
+      currentReplyMessageId,
+      segmentStepOffset,
+      executeSignals,
+      lastPreparedMessages,
+      declarationContext,
+      compactionState,
+      memoryState,
+      meta,
+      transcript,
+    },
+    runtime,
+    turnRuntime,
+  };
 
-  const persisted = yield* Deferred.make<void, PersistAssistantResponseFailure>();
+  const settlement = yield* makeReplySettlement({
+    agent: "reintersect",
+    chatId,
+    streamId,
+    memberId,
+    purpose,
+    replyMessageId,
+    seedMessage,
+    turnResult,
+    streamEnd,
+    transcript,
+  });
 
   const stream = yield* createUIMessageStream<AgentUIMessage, AgentTurnServices>({
-    originalMessages: uiMessages as AgentUIMessage[],
+    originalMessages: agentMessages,
     generateId: () => replyMessageId,
     onError: streamErrorMessage,
     execute: (writer) =>
-      runAgentStream({
-        writer,
-        provider: modelProvider,
-        priorFailure: priorReplyFailure(seedMessage),
-        openStream: openModelStream,
-      }).pipe(
-        Effect.tap((end) => Ref.set(streamEnd, Option.some(end))),
-        Effect.tap((end) =>
-          declareOutcome({
-            writer,
-            purpose,
-            end,
-            signals: executeSignals,
-            declarationContext,
-            currentReplyMessageId,
-            nudgeResult,
-            model: adapter(modelId),
-            instructions,
-            tools: executeTools,
-            meta,
-            modelProvider,
-            promptRef,
-            reasoning,
-            providerOptions,
-            runtime,
-          }),
-        ),
-        Effect.andThen(
-          codingEnabled
-            ? codingWorkspace.assertTouchedRepositoriesPublished().pipe(
-                Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-                Effect.provideService(CodingConversationContext, codingConversationContext),
-                Effect.mapError(
-                  (error) =>
-                    new CodingTurnIncompleteError({
-                      message:
-                        error instanceof Error
-                          ? error.message
-                          : "Coding changes must be committed and submitted to a draft pull request before the turn can finish.",
-                    }),
-                ),
-                Effect.orDie,
-              )
-            : Effect.void,
-        ),
-        Effect.provideService(Scope.Scope, scope),
-      ),
-    onStepEnd: (event) => transcript.step(event.responseMessage),
-    onEnd: ({ responseMessage }) =>
-      finalizeAssistantResponse({
-        responseMessage,
-        chatId,
-        streamId,
-        memberId,
-        purpose,
-        turnResult,
-        writer: transcript,
-      }).pipe(Effect.intoDeferred(persisted), Effect.asVoid),
+      replyAgentTurn({
+        turn,
+        writer: settlement.following(writer),
+        streamEnd,
+        nudgeResult,
+      }).pipe(Effect.provideService(Scope.Scope, scope)),
+    onStepEnd: settlement.onStepEnd,
+    onEnd: settlement.onEnd,
     runtime,
   });
 
   const oneShot = redis.oneShot(streamId);
 
-  const resumableStream = yield* resumable.create(stampStreamCursors({ stream, seed }), streamId);
+  const resumableStream = yield* rs
+    .forAI<AgentUIMessage>()
+    .create(stampStreamCursors({ stream, seed }), streamId);
 
   yield* oneShot.send;
 
-  yield* Stream.run(resumableStream, clientToolsSink);
-  yield* Deferred.await(persisted);
+  yield* settlement.settle(resumableStream);
 }, Effect.scoped);

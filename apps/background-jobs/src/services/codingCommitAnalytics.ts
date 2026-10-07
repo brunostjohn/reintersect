@@ -1,7 +1,9 @@
 import type { GithubPublishCommit } from "./githubCodingGitData";
 import { Array } from "effect";
 
-export const commitAttributionProperties = (commits: ReadonlyArray<GithubPublishCommit>) => ({
+export const commitAttributionProperties = (
+  commits: ReadonlyArray<Pick<GithubPublishCommit, "author" | "message">>,
+) => ({
   github_author_commit_count: commits.filter(
     ({ author }) =>
       author.email.endsWith("@users.noreply.github.com") &&

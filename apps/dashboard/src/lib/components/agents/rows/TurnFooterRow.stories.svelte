@@ -23,6 +23,19 @@
 
 <Story name="Active turn" args={{ settled: false, attachments: true }} />
 
+<Story name="Waiting on a monitor" args={{ settled: false, waiting: "monitor" }} />
+
+<Story name="Waiting on several" args={{ settled: false, waiting: "several" }} />
+
+<Story name="Waiting on a subagent" args={{ settled: false, waiting: "subagent" }} />
+
+<Story
+  name="Waiting, read-only viewer"
+  args={{ settled: false, waiting: "monitor", readOnly: true }}
+/>
+
+<Story name="Monitor running, reply streaming" args={{ settled: false, waiting: "streaming" }} />
+
 <Story name="Continues below" args={{ continuesBelow: true, attachments: true }} />
 
 <Story name="Before a compaction marker" args={{ compact: true, reactions: true }} />

@@ -2,18 +2,24 @@ import type {
   HarnessActivityContext,
   HarnessActivityRecorder,
   HarnessActivityRecorderOptions,
+  HarnessMonitorCalls,
   HarnessTasks,
+  HarnessToolCall,
+  HarnessToolResult,
+  HarnessTurnWait,
   ReadTaskOutputSlice,
   ReconcileHarnessTasksOptions,
 } from "./types";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Duration, Effect, Fiber, HashMap, Option, Ref, Schema } from "effect";
+import { Duration, Effect, Fiber, HashMap, HashSet, Option, Ref, Schema } from "effect";
 import { bestEffort, flushTasks, pollTaskOutputs, readTaskOutput } from "./harnessActivityFlush";
-import { handleHarnessTaskEvent } from "./harnessActivityHandlers";
+import { handleHarnessTaskEvent, noteToolCall } from "./harnessActivityHandlers";
+import { noteSentMessageResult } from "./harnessSendMessage";
 import { flushSubagentTranscripts, sealSubagentTranscripts } from "./harnessSubagentTranscript";
 import { HarnessTaskEvent } from "./harnessTaskEvents";
 import { hasUnreadOutput } from "./harnessTaskOutput";
 import { endHarnessTask, settleRunningHarnessTasks } from "./harnessTaskRows";
+import { endInterruptedHarnessWait, IDLE_TURN_WAIT } from "./harnessTurnWait";
 
 const FLUSH_INTERVAL = Duration.millis(500);
 
@@ -68,6 +74,9 @@ const persistEnds = (context: HarnessActivityContext) =>
 export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderOptions<E>) =>
   Effect.gen(function* () {
     const tasks = yield* Ref.make<HarnessTasks>(HashMap.empty());
+    const monitorCalls = yield* Ref.make<HarnessMonitorCalls>(HashMap.empty());
+    const agentLookups = yield* Ref.make(HashSet.empty<string>());
+    const wait = yield* Ref.make<HarnessTurnWait>(IDLE_TURN_WAIT);
     const flushLock = yield* Effect.makeSemaphore(1);
     const outputLock = yield* Effect.makeSemaphore(1);
 
@@ -87,6 +96,9 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
       options,
       readOutputSlice,
       tasks,
+      monitorCalls,
+      agentLookups,
+      wait,
       flushLock,
       outputLock,
     };
@@ -116,6 +128,22 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
         }),
       );
 
+    const onToolCall = (call: HarnessToolCall) =>
+      noteToolCall(context, call).pipe(
+        logAndIgnoreFailure({
+          label: "Failed to record a harness tool call",
+          context: { conversationId },
+        }),
+      );
+
+    const onToolResult = (result: HarnessToolResult) =>
+      noteSentMessageResult(context, result).pipe(
+        logAndIgnoreFailure({
+          label: "Failed to record a harness tool result",
+          context: { conversationId },
+        }),
+      );
+
     const reconcile = Effect.fn("harness.activity.reconcile")(
       function* ({ sandboxAlive }: ReconcileHarnessTasksOptions) {
         yield* Effect.annotateCurrentSpan({
@@ -133,6 +161,7 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
           conversationId,
           state: sandboxAlive ? "Cancelled" : "Lost",
         }).pipe(bestEffort("Failed to settle running harness tasks", { conversationId }));
+        yield* endInterruptedHarnessWait(context);
       },
       logAndIgnoreFailure({
         label: "Failed to reconcile harness activity",
@@ -140,5 +169,5 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
       }),
     );
 
-    return { onRaw, reconcile } satisfies HarnessActivityRecorder;
+    return { onRaw, onToolCall, onToolResult, reconcile } satisfies HarnessActivityRecorder;
   });

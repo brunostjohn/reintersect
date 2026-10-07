@@ -89,6 +89,8 @@
     "@electron-toolkit/preload": "^3.0.2",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",
+    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
     "@intercom/messenger-js-sdk": "^0.0.14",
     "@internationalized/date": "catalog:",
     "@livekit/krisp-noise-filter": "catalog:",

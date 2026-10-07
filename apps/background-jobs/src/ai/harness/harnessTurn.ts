@@ -25,10 +25,10 @@ import { CodingConversationContext } from "#ai/tools/coding/context";
 import { touchCodingSandboxTurn } from "#exports/services/codingRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingWorkspace } from "#services/codingWorkspace";
-import { shellQuote } from "#services/codingWorkspaceHelpers";
 import { SANDBOX_WORKSPACE_DIR } from "#services/codingWorkspaceTypes";
 import { HarnessSessionBackup } from "#services/harnessSessionBackup";
 import { HarnessSessions } from "#services/harnessSessions";
+import { bridgeAlive, reapStaleBridges } from "./harnessBridgeProcesses";
 import {
   HARNESS_PROVIDERS,
   keepCredentialFresh,
@@ -68,13 +68,7 @@ const AUTH_ROUTING_VARIABLES = HashSet.make(
   "REINTERSECT_AGENT_RECALL_ONLY",
 );
 
-const BRIDGE_PROCESS_PATTERNS = {
-  claudeCode: "[.]harness-bootstrap/claude-code/[b]ridge[.]mjs",
-  codex: "[.]harness-bootstrap/codex/[b]ridge[.]mjs",
-} as const satisfies Record<HarnessKind, string>;
-
 const STARTUP_TIMEOUT = Duration.minutes(3);
-const BRIDGE_PROBE_TIMEOUT = Duration.seconds(10);
 const KEEP_ALIVE_INTERVAL = Duration.minutes(10);
 const SANDBOX_SESSION_TIMEOUT = Duration.minutes(35);
 
@@ -88,6 +82,7 @@ interface HarnessEnvironmentOptions {
   readonly user: TurnUser;
   readonly kind: HarnessKind;
   readonly harnessSessionId: string;
+  readonly shellGit: Readonly<Record<string, string>>;
 }
 
 const harnessEnvironment = Effect.fn("harness.environment")(function* ({
@@ -95,6 +90,7 @@ const harnessEnvironment = Effect.fn("harness.environment")(function* ({
   user,
   kind,
   harnessSessionId,
+  shellGit,
 }: HarnessEnvironmentOptions) {
   const variables = yield* CodingEnvironmentVariables;
 
@@ -120,6 +116,7 @@ const harnessEnvironment = Effect.fn("harness.environment")(function* ({
 
   return {
     environment: {
+      ...shellGit,
       ...forwarded,
       ...Option.match(github, { onNone: () => ({}), onSome: githubEnvironment }),
       [HARNESS_PATHS[kind].configVariable]: HARNESS_PATHS[kind].configDirectory,
@@ -129,18 +126,6 @@ const harnessEnvironment = Effect.fn("harness.environment")(function* ({
     github,
   };
 });
-
-const bridgeAlive = (wrapper: VercelSandboxInstance, kind: HarnessKind) =>
-  wrapper
-    .executeCommand({
-      command: `pgrep -f ${shellQuote(BRIDGE_PROCESS_PATTERNS[kind])}`,
-      timeoutMs: Duration.toMillis(BRIDGE_PROBE_TIMEOUT),
-    })
-    .pipe(
-      Effect.map(({ exitCode }) => exitCode === 0),
-      Effect.orElseSucceed(() => false),
-      Effect.withSpan("harness.bridgeAlive", { attributes: { "harness.kind": kind } }),
-    );
 
 interface KeepSandboxAliveOptions {
   readonly conversationId: string;
@@ -278,16 +263,26 @@ export const openHarnessTurn: (
     conversationId,
     modelId: options.modelId,
   });
+  const shellGit = yield* lease.shellGit.pipe(
+    Effect.provideService(CurrentUser, user),
+    Effect.provideService(CodingConversationContext, {
+      conversationId,
+      attributionMemberId: options.attributionMemberId,
+    }),
+  );
   const { environment, sensitiveValues, github } = yield* harnessEnvironment({
     conversationId,
     user,
     kind,
     harnessSessionId: row.harnessSessionId,
+    shellGit,
   });
   const harnessSandbox = yield* lease.wrapper.harnessSession({
     workingDirectory: SANDBOX_WORKSPACE_DIR,
     environment,
     credential: credentials.accessToken,
+    logAnnotations: { conversationId, streamId },
+    sensitiveValues,
   });
   const built = yield* adapters.build({
     kind,
@@ -303,6 +298,11 @@ export const openHarnessTurn: (
     onTrue: () => bridgeAlive(lease.wrapper, kind),
     onFalse: () => Effect.succeed(false),
   });
+
+  yield* reapStaleBridges({ conversationId, wrapper: lease.wrapper }).pipe(
+    Effect.unless(() => keepBridge),
+  );
+
   const { agent, session, installed } = yield* startHarnessSession({
     options,
     row,
@@ -336,8 +336,7 @@ export const openHarnessTurn: (
     { discard: true },
   );
   const currentToken = yield* Ref.make(credentials.accessToken);
-
-  yield* keepCredentialFresh({
+  const credential = yield* keepCredentialFresh({
     userId: user.userId,
     kind,
     accountRowId: credentials.accountRowId,
@@ -345,6 +344,7 @@ export const openHarnessTurn: (
     current: currentToken,
     reissue: (next) => harnessSandbox.reissueCredential(next).pipe(Effect.uninterruptible),
   });
+
   yield* keepSandboxAlive({ conversationId, wrapper: lease.wrapper });
 
   return {
@@ -360,5 +360,7 @@ export const openHarnessTurn: (
     row,
     provider: HARNESS_PROVIDERS[kind],
     accountRowId: Option.some(credentials.accountRowId),
+    harnessSandbox,
+    credential,
   } satisfies HarnessTurn;
 });

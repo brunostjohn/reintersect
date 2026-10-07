@@ -1,5 +1,5 @@
 import type { HarnessStep, HarnessStepPart } from "./types";
-import { Predicate } from "effect";
+import { Option, Predicate } from "effect";
 import { useDisclosure } from "$lib/components/agents/disclosure";
 import { createCollapsiblePresence } from "$lib/components/agents/parts/collapsiblePresence.svelte";
 import {
@@ -14,6 +14,7 @@ interface HarnessStepDetailOptions<Step extends HarnessStep> {
   readonly partIndex: number;
   readonly disclosureKey: string | undefined;
   readonly loads?: boolean;
+  readonly summarizes?: boolean;
 }
 
 const isHarnessStepPart = (part: unknown): part is HarnessStepPart =>
@@ -44,10 +45,15 @@ export const useHarnessStepDetail = <Step extends HarnessStep>(
     active: needsDetail && intent.active,
   }));
 
-  const loaded = $derived(isHarnessStepPart(detail.part) ? detail.part : undefined);
+  const summary = $derived(options.summarizes === true ? detail.stored : undefined);
+  const summaryPart = $derived(
+    Option.getOrUndefined(Option.liftPredicate(summary?.part, isHarnessStepPart)),
+  );
+  const loaded = $derived(isHarnessStepPart(detail.part) ? detail.part : summaryPart);
   const step = $derived(
     loaded !== undefined && isStepOf(loaded.step, options.step) ? loaded.step : options.step,
   );
+  const summarized = $derived(summaryPart !== undefined);
   const loading = $derived(detail.status === "loading");
   const failed = $derived(detail.status === "error");
 
@@ -62,13 +68,16 @@ export const useHarnessStepDetail = <Step extends HarnessStep>(
       return needsDetail && loaded === undefined;
     },
     get open() {
-      return wantOpen && !(loading || failed);
+      return wantOpen && (summarized || !(loading || failed));
     },
     get busy() {
       return wantOpen && loading;
     },
     get failed() {
-      return wantOpen && failed;
+      return wantOpen && failed && !summarized;
+    },
+    get storedStatus() {
+      return wantOpen && summarized ? summary?.status : undefined;
     },
     toggle: () => disclosure.set(!wantOpen),
     retry: detail.retry,

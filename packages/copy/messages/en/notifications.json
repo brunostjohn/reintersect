@@ -35,5 +35,7 @@
   "notifications_push_sync_failed": "Push notification synchronization failed",
   "notifications_desktop_menu_history": "History",
   "notifications_desktop_menu_forward": "Forward",
-  "notifications_desktop_context_copy_link": "Copy Link"
+  "notifications_desktop_context_copy_link": "Copy Link",
+  "notifications_integration_reconnect_subject": "{providerLabel} needs reconnecting",
+  "notifications_integration_reconnect_body": "Reintersect lost access to {providerLabel}. Reconnect it in workspace settings so links and agents can read it again."
 }

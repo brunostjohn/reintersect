@@ -14,6 +14,7 @@ const AGENT_TASK_KIND_LABELS = {
   RepositorySetup: "repository setup",
   Subagent: "subagent",
   BackgroundCommand: "background command",
+  Monitor: "monitor",
 } as const satisfies Record<AgentTaskKind, string>;
 
 const AGENT_TASK_SNAPSHOT_KINDS = {
@@ -21,6 +22,7 @@ const AGENT_TASK_SNAPSHOT_KINDS = {
   RepositorySetup: "repositorySetup",
   Subagent: "subagent",
   BackgroundCommand: "backgroundCommand",
+  Monitor: "monitor",
 } as const satisfies Record<AgentTaskKind, string>;
 
 export const AGENT_TASK_SNAPSHOT_KIND_LABELS = {
@@ -28,6 +30,7 @@ export const AGENT_TASK_SNAPSHOT_KIND_LABELS = {
   repositorySetup: "repository setup",
   subagent: "subagent",
   backgroundCommand: "background command",
+  monitor: "monitor",
 } as const satisfies Record<(typeof AGENT_TASK_SNAPSHOT_KINDS)[AgentTaskKind], string>;
 
 export type AgentTaskContinuationStart = "AwaitingCompletion" | "Disabled";

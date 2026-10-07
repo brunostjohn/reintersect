@@ -27,6 +27,15 @@ const familyExhausted = (limit: AccountScopedLimit, now: Date) =>
   (Option.exists(limit.usedPercent, (used) => used >= FULL_PERCENT) &&
     notYetReset(limit.resetsAt, now));
 
+const exhaustedWindows = (account: ModelAccount) =>
+  Array.filter(
+    Array.getSomes([account.session, account.weekly]),
+    ({ usedPercent }) => !account.usingExtraUsage && usedPercent >= FULL_PERCENT,
+  );
+
+const accountExhausted = (account: ModelAccount, now: Date) =>
+  Array.some(exhaustedWindows(account), ({ resetsAt }) => notYetReset(resetsAt, now));
+
 export interface UsableAccountsOptions {
   readonly accounts: readonly ModelAccount[];
   readonly now: Date;
@@ -48,6 +57,7 @@ export const usableAccounts = ({
       !HashSet.has(exclude, account.id) &&
       Option.isNone(account.refreshFailedAt) &&
       !Option.exists(account.limitedUntil, (until) => isAfter(until, now)) &&
+      !accountExhausted(account, now) &&
       !Option.exists(familyLimit(account, family), (limit) => familyExhausted(limit, now)) &&
       supportsModel(account.id),
   );
@@ -91,17 +101,27 @@ export const pickByHeadroom = ({ accounts, now, family }: PickByHeadroomOptions)
     Array.head,
   );
 
-const blockedUntil = (account: ModelAccount, family: Option.Option<string>) =>
-  pipe(
+export const blockedUntil = (account: ModelAccount, family: Option.Option<string>) => {
+  const scoped = familyLimit(account, family);
+
+  return pipe(
     Array.getSomes([
       account.limitedUntil,
-      Option.flatMap(familyLimit(account, family), ({ limitedUntil }) => limitedUntil),
+      Option.flatMap(scoped, ({ limitedUntil }) => limitedUntil),
+      Option.flatMap(
+        Option.filter(scoped, ({ usedPercent }) =>
+          Option.exists(usedPercent, (used) => used >= FULL_PERCENT),
+        ),
+        ({ resetsAt }) => resetsAt,
+      ),
+      ...Array.map(exhaustedWindows(account), ({ resetsAt }) => resetsAt),
     ]),
     Array.match({
       onEmpty: () => Option.none<Date>(),
       onNonEmpty: (dates) => Option.some(Array.max(dates, Order.Date)),
     }),
   );
+};
 
 export interface EarliestLimitedOptions {
   readonly accounts: readonly ModelAccount[];

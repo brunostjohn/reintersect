@@ -1,5 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
+import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import type { UIMessageStreamWriter } from "ai";
+import type { InternalAgentErrorOptions, SessionStartAgentErrorOptions } from "#ai/agentErrorCards";
 import type { AgentStreamEnd } from "#ai/agentStream";
 import type { AgentErrorData, AgentUIMessage } from "#exports/ai/index";
 import type { OpenHarnessTurnError } from "./types";
@@ -9,12 +11,15 @@ import {
   AIProviderCredentialsRejectedCause,
   type AiGenerationError,
 } from "@reintersect/effect/errors";
+import { failureLogFields } from "@reintersect/effect/services";
 import { Effect, HashSet, Option, pipe, Schema } from "effect";
+import { toAgentErrorData } from "#ai/agentError";
 import {
   internalAgentError,
+  publishFailedAgentError,
+  sessionStartAgentError,
   sessionUnrecoverableAgentError,
-  toAgentErrorData,
-} from "#ai/agentError";
+} from "#ai/agentErrorCards";
 import { AGENT_ERROR_PART_ID } from "#exports/ai/index";
 
 export class HarnessNothingToSendError extends Schema.TaggedError<HarnessNothingToSendError>()(
@@ -41,15 +46,16 @@ const providerCard = (cause: AIProviderCause) => ({
   providerCause: Option.some(cause),
 });
 
-export const internalCard = (detail?: string) => ({
-  data: internalAgentError(detail),
-  providerCause: Option.none<AIProviderCause>(),
+const withoutProviderCause = (data: AgentErrorData): FailedTurnCard => ({
+  data,
+  providerCause: Option.none(),
 });
 
-const sessionUnrecoverableCard = (provider: ModelProvider) => ({
-  data: sessionUnrecoverableAgentError(provider),
-  providerCause: Option.none<AIProviderCause>(),
-});
+export const internalCard = (options: InternalAgentErrorOptions) =>
+  withoutProviderCause(internalAgentError(options));
+
+const sessionStartCard = (options: SessionStartAgentErrorOptions) =>
+  withoutProviderCause(sessionStartAgentError(options));
 
 interface CredentialsCardOptions {
   readonly provider: ModelProvider;
@@ -68,7 +74,12 @@ const credentialsCard = ({ provider, revoked, message }: CredentialsCardOptions)
     }),
   );
 
-const bridgeFailureCard = (error: AiGenerationError, provider: ModelProvider) =>
+interface AgentProvider {
+  readonly agent: HarnessKind;
+  readonly provider: ModelProvider;
+}
+
+const bridgeFailureCard = (error: AiGenerationError, { agent, provider }: AgentProvider) =>
   pipe(
     Option.liftPredicate(error.cause, Schema.is(AIProviderCause)),
     Option.orElse(() =>
@@ -84,7 +95,10 @@ const bridgeFailureCard = (error: AiGenerationError, provider: ModelProvider) =>
         Schema.is(AIProviderCause),
       ),
     ),
-    Option.match({ onNone: () => internalCard(), onSome: providerCard }),
+    Option.match({
+      onNone: () => sessionStartCard({ agent, provider, reason: "closed" }),
+      onSome: providerCard,
+    }),
   );
 
 export const sandboxWentAway = (error: unknown) =>
@@ -102,52 +116,109 @@ export const writeFailedTurnCard = (
     Effect.as<AgentStreamEnd>({ _tag: "failed", attempt: 1, providerCause: card.providerCause }),
   );
 
-export interface EndFailedHarnessTurnOptions {
+export interface EndFailedHarnessTurnOptions extends AgentProvider {
   readonly writer: UIMessageStreamWriter<AgentUIMessage>;
-  readonly provider: ModelProvider;
   readonly conversationId: string;
+  readonly streamId: string;
+}
+
+interface TurnEnd {
+  readonly card: FailedTurnCard;
+  readonly failure: string;
+  readonly cause: unknown;
 }
 
 export const endFailedHarnessTurn =
-  ({ writer, provider, conversationId }: EndFailedHarnessTurnOptions) =>
+  ({ writer, agent, provider, conversationId, streamId }: EndFailedHarnessTurnOptions) =>
   <R>(turn: Effect.Effect<AgentStreamEnd, OpenHarnessTurnError | HarnessNothingToSendError, R>) => {
-    const end = (card: FailedTurnCard, failure: string) =>
+    const end = ({ card, failure, cause }: TurnEnd) =>
       Effect.logWarning("The agent turn ended before it streamed", {
         conversationId,
+        streamId,
         failure,
+        ...failureLogFields(cause),
       }).pipe(Effect.zipRight(writeFailedTurnCard(writer, card)));
 
     return turn.pipe(
       Effect.catchTags({
         HarnessCredentialsMissingError: (error) =>
-          end(
-            credentialsCard({ provider: error.provider, revoked: false, message: error.message }),
-            error._tag,
-          ),
+          end({
+            card: credentialsCard({
+              provider: error.provider,
+              revoked: false,
+              message: error.message,
+            }),
+            failure: error._tag,
+            cause: error,
+          }),
         HarnessCredentialsStaleError: (error) =>
-          end(
-            credentialsCard({ provider: error.provider, revoked: true, message: error.message }),
-            error._tag,
-          ),
-        HarnessDisabledError: (error) => end(internalCard(error.message), error._tag),
-        HarnessSandboxUnavailableError: (error) => end(internalCard(error.message), error._tag),
+          end({
+            card: credentialsCard({
+              provider: error.provider,
+              revoked: true,
+              message: error.message,
+            }),
+            failure: error._tag,
+            cause: error,
+          }),
+        HarnessDisabledError: (error) =>
+          end({
+            card: sessionStartCard({ agent, provider, reason: "disabled" }),
+            failure: error._tag,
+            cause: error,
+          }),
+        HarnessSandboxUnavailableError: (error) =>
+          end({
+            card: sessionStartCard({ agent, provider, reason: "workspace" }),
+            failure: error._tag,
+            cause: error,
+          }),
         HarnessSessionRestoreError: (error) =>
-          end(sessionUnrecoverableCard(error.provider), error._tag).pipe(
-            Effect.annotateLogs("restoreFailure", error.message),
-          ),
-        HarnessCredentialBrokerError: (error) => end(internalCard(), error._tag),
-        HarnessNothingToSendError: (error) => end(internalCard(error.message), error._tag),
+          end({
+            card: withoutProviderCause(
+              sessionUnrecoverableAgentError({ agent, provider: error.provider }),
+            ),
+            failure: error._tag,
+            cause: error,
+          }).pipe(Effect.annotateLogs("restoreFailure", error.message)),
+        HarnessCredentialBrokerError: (error) =>
+          end({
+            card: sessionStartCard({ agent, provider, reason: "sign-in" }),
+            failure: error._tag,
+            cause: error,
+          }),
+        HarnessNothingToSendError: (error) =>
+          end({
+            card: internalCard({ agent, reason: "nothing-to-send" }),
+            failure: error._tag,
+            cause: error,
+          }),
+        CodingPublishFailedError: (error) =>
+          end({
+            card: withoutProviderCause(
+              publishFailedAgentError({ agent, provider, failure: error }),
+            ),
+            failure: `${error._tag}:${error.reason}`,
+            cause: error,
+          }),
         AiGenerationError: (error) =>
-          end(bridgeFailureCard(error, provider), `${error._tag}:${error.cause._tag}`),
+          end({
+            card: bridgeFailureCard(error, { agent, provider }),
+            failure: `${error._tag}:${error.cause._tag}`,
+            cause: error.cause,
+          }),
       }),
       Effect.catchAll((error) =>
-        end(
-          internalCard(),
-          Option.match(Schema.decodeUnknownOption(TaggedFailure)(error), {
+        end({
+          card: sandboxWentAway(error)
+            ? sessionStartCard({ agent, provider, reason: "workspace" })
+            : internalCard({ agent }),
+          failure: Option.match(Schema.decodeUnknownOption(TaggedFailure)(error), {
             onNone: () => "untagged",
             onSome: ({ _tag }) => _tag,
           }),
-        ),
+          cause: error,
+        }),
       ),
     );
   };

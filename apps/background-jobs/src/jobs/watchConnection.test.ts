@@ -258,7 +258,10 @@ const harness = ({
           }),
       },
       memberAgentConversationAssistantItemDetail: {
-        findMany: () => Effect.succeed([...tiers.details.values()]),
+        findMany: () =>
+          Effect.succeed(
+            [...tiers.details.values()].map((row) => ({ ...row, item: { output: null } })),
+          ),
         createMany: ({ data }: { data: ReadonlyArray<{ itemId: string }> }) =>
           Effect.sync(() => {
             for (const row of data) tiers.details.set(row.itemId, row as never);

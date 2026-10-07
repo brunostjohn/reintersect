@@ -42,6 +42,7 @@ export {
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";
+export { limitedTurnResumeJob } from "#services/agentTurnResumeScheduling";
 export * from "#services/agentWriteGate";
 export {
   CodingRuntimeScheduling,

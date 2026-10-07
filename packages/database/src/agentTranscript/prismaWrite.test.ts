@@ -1,6 +1,7 @@
 import type { TranscriptPart } from "./types.ts";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it, vi } from "vitest";
+import { multiExecutePart } from "#agentFixtures/index";
 import { deterministicUlid } from "#ulid";
 import {
   insertTranscriptRows,
@@ -8,6 +9,7 @@ import {
   transcriptMessageData,
 } from "./prismaWrite.ts";
 import { transcriptRows } from "./rows.ts";
+import { storedItemDetail } from "./storedOutputs.ts";
 
 const parts = (...values: unknown[]) => values as TranscriptPart[];
 
@@ -54,6 +56,7 @@ const recordingClient = () => {
     memberAgentConversationEvent: delegate("event"),
     memberAgentConversationAssistantItem: delegate("item"),
     memberAgentConversationAssistantItemDetail: delegate("detail"),
+    memberAgentConversationAssistantItemOutput: delegate("output"),
   } as unknown as Prisma.TransactionClient;
 
   return { tx, createMany };
@@ -99,7 +102,7 @@ describe("transcriptMessageData", () => {
 });
 
 describe("insertTranscriptRows", () => {
-  it("writes every reply's segments, then their events, items and details", async () => {
+  it("writes every reply's segments, then their events, items, details and outputs", async () => {
     const { tx, createMany } = recordingClient();
     const answer = replyRows("cmdofvr28000rslkayemretc8", ANSWER_PARTS);
     const chain = replyRows("cmdofvr28000rslkayemretc9", CHAIN_PARTS);
@@ -111,9 +114,39 @@ describe("insertTranscriptRows", () => {
       ["event", { data: [...answer.events, ...chain.events] }],
       ["item", { data: [...answer.items, ...chain.items] }],
       ["detail", { data: [...answer.details, ...chain.details] }],
+      ["output", { data: [] }],
     ]);
     expect(createMany.mock.calls[0][1].data).toContainEqual(
       expect.objectContaining({ kind: "footer", part: Prisma.DbNull, summary: Prisma.DbNull }),
     );
+  });
+
+  it("stores a connector call's full output apart from its detail", async () => {
+    const { tx, createMany } = recordingClient();
+    const execute = multiExecutePart({ state: "output-available", spread: "single", ordinal: 1 });
+    const rows = replyRows(
+      "cmdofvr28000rslkayemretc8",
+      parts({ type: "step-start", startedAt: TIMING.startedAt }, execute),
+    );
+    const stored = rows.details.map(storedItemDetail);
+
+    await insertTranscriptRows({ tx, rows: [rows] });
+
+    expect(createMany.mock.calls.slice(3)).toStrictEqual([
+      ["detail", { data: stored.map(({ detail }) => detail) }],
+      [
+        "output",
+        {
+          data: [
+            {
+              itemId: "cmdofvr28000rslkayemretc8:1",
+              conversationId: CONVERSATION_ID,
+              output: (execute as { output: unknown }).output,
+            },
+          ],
+        },
+      ],
+    ]);
+    expect(stored[1]?.detail.part).toMatchObject({ output: { outputStored: true } });
   });
 });

@@ -17,6 +17,8 @@ export const SEARCH_ICON = { type: "search" } as const;
 
 export const GLOBE_ICON = { type: "globe" } as const;
 
+export const EYE_ICON = { type: "eye" } as const;
+
 export const phaseOf = ({ state, stopped }: HarnessStepPart) =>
   stopped === true
     ? "stopped"

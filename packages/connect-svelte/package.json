@@ -190,6 +190,8 @@
     "svelte": "catalog:"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@storybook/addon-docs": "catalog:react-native",

@@ -47,6 +47,22 @@ const BACKGROUND_COMMAND = tool("tool-bash", "toolu_server", {
   output: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b7k2m9q4x" },
 });
 
+const MONITOR = tool("tool-Monitor", "toolu_monitor", {
+  input: { command: "gh pr checks 1948 --watch", description: "PR 1948 checks" },
+  output: { taskId: "m3c8r1" },
+});
+
+const monitorRow = (fields: Partial<ConversationTask> = {}) =>
+  conversationTask({
+    id: "task-monitor",
+    kind: "Monitor",
+    toolCallId: "toolu_monitor",
+    description: "PR 1948 checks",
+    startedAt: NOW - 60_000,
+    updatedAt: NOW - 1000,
+    ...fields,
+  });
+
 const agentRow = (fields: Partial<ConversationTask> = {}) =>
   conversationTask({
     id: "task-agent",
@@ -222,6 +238,71 @@ describe("a background command step with its task row", () => {
     expect(screen.getByRole("button", { name: "Show output" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open in terminal" })).toBeNull();
     expect(attachTerminal).not.toHaveBeenCalled();
+  });
+});
+
+describe("a monitor step with its task row", () => {
+  it("keeps the step's own wording until a task row lands", () => {
+    const { container } = renderChain([MONITOR]);
+
+    expect(rowText(container)).toBe("Started watching gh pr checks 1948 --watch.");
+    expect(container.querySelector("[data-task-elapsed]")).toBeNull();
+  });
+
+  it("says what it is watching while the row runs, with the latest event", () => {
+    const { container } = renderChain([MONITOR], {
+      tasks: [monitorRow({ activity: "lint: pass, test: pending" })],
+    });
+
+    expect(rowText(container)).toContain("Watching PR 1948 checks…");
+    expect(normalized(container.querySelector("[data-task-elapsed]")?.textContent)).toBe("1m");
+    expect(container.querySelector("[data-task-activity]")?.textContent).toContain(
+      "lint: pass, test: pending",
+    );
+  });
+
+  it.each([
+    ["Completed", "Watched PR 1948 checks."],
+    ["Failed", "Couldn't watch PR 1948 checks."],
+    ["Cancelled", "Stopped watching PR 1948 checks."],
+  ] as const)("reads a %s row from the row, not the step", (state, label) => {
+    const { container } = renderChain([MONITOR], {
+      tasks: [monitorRow({ state, finishedAt: NOW - 12_000 })],
+    });
+
+    expect(rowText(container)).toBe(`${label} 48s`);
+  });
+
+  it("opens onto the watched command and a failed row's reason", async () => {
+    const { container } = renderChain([MONITOR], {
+      tasks: [
+        monitorRow({ state: "Failed", finishedAt: NOW, summary: "gh: authentication required" }),
+      ],
+    });
+
+    await openRow(container);
+
+    const detail = container.querySelector<HTMLElement>("[data-monitor-detail]");
+
+    expect(detail?.textContent).toContain("$ gh pr checks 1948 --watch");
+    expect(detail && (await within(detail).findByText("gh: authentication required"))).toBeTruthy();
+  });
+
+  it("offers its events once the panel can show them", async () => {
+    const withoutNavigation = renderChain([MONITOR], { tasks: [monitorRow()] });
+
+    await openRow(withoutNavigation.container);
+
+    expect(withoutNavigation.container.querySelector("[data-task-actions]")).toBeNull();
+    cleanup();
+
+    const showOutput = vi.fn();
+    const view = renderChain([MONITOR], { tasks: [monitorRow()], navigation: { showOutput } });
+
+    await openRow(view.container);
+    await fireEvent.click(screen.getByRole("button", { name: "Show output" }));
+
+    expect(showOutput).toHaveBeenCalledWith("task-monitor");
   });
 });
 

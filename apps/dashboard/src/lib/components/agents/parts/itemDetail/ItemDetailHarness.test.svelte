@@ -22,4 +22,5 @@
 
   export const part = () => detail.part;
   export const status = () => detail.status;
+  export const stored = () => detail.stored;
 </script>

@@ -22,6 +22,7 @@ import {
 import { Array, Clock, Effect, Option, Predicate, Ref, Schema } from "effect";
 import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
 import { scheduleConversationAssetsSync } from "#meilisearchSync";
+import { copyStoredOutputs, storedOutputCopies } from "#mutations/server/ai/copyStoredOutputs";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const MAX_COPY_ATTACHMENTS = 200;
@@ -298,6 +299,19 @@ export const aiCopyServerMutators = {
           assistantMessageId: messageId,
         });
         yield* upsertTranscriptRows({ rows, now });
+
+        const copies = storedOutputCopies({ sourceItems: assistantMessage.items, rows });
+
+        yield* Effect.when(
+          defer(
+            copyStoredOutputs({
+              sourceConversationId,
+              conversationId: newConversationId,
+              copies,
+            }),
+          ),
+          () => Array.isNonEmptyReadonlyArray(copies),
+        );
 
         yield* copyMessageAttachments(assistantMessage.attachments, {
           messageId,

@@ -17,37 +17,42 @@ colors:
   destructive: "hsl(0 72.2% 50.6%)"
 typography:
   headline:
-    fontFamily: "geist-sans, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "-0.025em"
   title:
-    fontFamily: "geist-sans, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "-0.025em"
   body:
-    fontFamily: "geist-sans, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
   body-compact:
-    fontFamily: "geist-sans, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.4
   label:
-    fontFamily: "geist-sans, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.35
   micro:
-    fontFamily: "geist-sans, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "11px"
     fontWeight: 500
     lineHeight: 1.3
+  code:
+    fontFamily: "ui-monospace, SFMono-Regular, SF Mono, Menlo, Geist Mono Variable, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.43
 rounded:
   sm: "4px"
   md: "6px"
@@ -136,9 +141,9 @@ A monochrome zinc range carries the entire interface; Reintersect Violet appears
 
 ## Typography
 
-**Interface Font:** Geist Sans (committed; loading the font files is an open task — the stack currently falls through to `ui-sans-serif, system-ui`)
+**Interface Font:** SF Pro on Apple devices, Geist Sans everywhere else. The stack names the Apple system font first (`-apple-system`, `BlinkMacSystemFont`, `SF Pro Text`, `SF Pro Display`, `SF Pro`), then `Geist Variable`, self-hosted from `@fontsource-variable/geist` (upright and italic, `font-display: swap`, each subset fetched only when its `unicode-range` is used), then the Tailwind defaults. `system-ui` stays after Geist so Windows gets Geist rather than Segoe UI. Nothing is preloaded, because Apple devices never download Geist. The dashboard and share app root layouts import the faces; their Storybook previews and the `packages/ui` and `packages/connect-svelte` previews import the same CSS.
 **Accent Serif:** Instrument Serif (loaded via the shared stylesheet but reserved for the marketing site; unused in the dashboard)
-**Mono:** system mono stack (`font-mono`), for code, hashes, diffs, and terminal output
+**Mono:** Apple's mono on Apple devices: SF Mono where the browser can reach it (`ui-monospace` in Safari, `SFMono-Regular` or `SF Mono` where it is installed), otherwise Menlo, so Chrome on a Mac keeps Menlo. Every other platform gets Geist Mono, self-hosted as `Geist Mono Variable` from `@fontsource-variable/geist-mono`. It covers code, hashes, diffs, and terminal output. `font-mono` and the preflight `code`/`pre`/`kbd` use this stack; diffs take it through `--diffs-font-family` and the xterm terminals through `TERMINAL_FONT_FAMILY`, which re-measures cells once Geist Mono loads.
 
 **Character:** a single quiet sans doing everything through size and weight, not family changes. Small sizes dominate; nothing shouts.
 
@@ -149,6 +154,7 @@ A monochrome zinc range carries the entire interface; Reintersect Violet appears
 - **Body Compact** (400, 13px): the working second body size for dense surfaces — menus, metadata, activity rows. `text-[13px]` is a first-class citizen, not a hack.
 - **Label** (500, 0.75rem / `text-xs`): menu items, badges, group headings, sidebar labels.
 - **Micro** (500, 11px): timestamps, counters, fine print.
+- **Code** (mono 400, 0.875rem / `text-sm`): code blocks and diffs; terminals run at 12px.
 
 ### Named Rules
 **The Small-Type Rule.** Interface chrome tops out at `text-sm`; larger sizes belong to content headings and dialogs. When a surface needs an in-between voice, it uses 13px — not a new scale step.

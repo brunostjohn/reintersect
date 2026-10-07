@@ -33,6 +33,8 @@ const summarizerDown = () =>
 
 const bigUserMessage = (): ModelMessage => ({ role: "user", content: "a".repeat(4000) });
 
+const smallUserMessage: ModelMessage = { role: "user", content: "ok" };
+
 const retainedEvent = (text: string) => ({
   id: "event-1",
   sortPath: "event-1",
@@ -226,6 +228,83 @@ describe("maybeCompactContext", () => {
       const result = yield* run(state, { contextWindow: undefined });
 
       expect(Option.isNone(result)).toBe(true);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("compacts again later in the turn once the context crosses the threshold again", () => {
+    const { layer, calls } = makeLayer();
+    const summarize = vi
+      .fn<(messages: readonly ModelMessage[]) => Effect.Effect<string, Error>>()
+      .mockReturnValueOnce(Effect.succeed("The first summary."))
+      .mockReturnValueOnce(Effect.succeed("The second summary."));
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      const first = yield* run(state, { summarize });
+      const below = yield* run(state, { summarize, stepNumber: 1, messages: [smallUserMessage] });
+      const second = yield* run(state, { summarize, stepNumber: 4, calls });
+      const stillOver = yield* run(state, { summarize, stepNumber: 5 });
+
+      expect(Option.isSome(first)).toBe(true);
+      expect(Option.isNone(below)).toBe(true);
+      expect(JSON.stringify(Option.getOrThrow(second)[0])).toContain("The second summary.");
+      expect(Option.isNone(stillOver)).toBe(true);
+      expect(summarize).toHaveBeenCalledTimes(2);
+      expect(calls).toStrictEqual(["createEvent", "beginSegment", "createEvent"]);
+      expect(yield* Ref.get(state)).toStrictEqual({
+        _tag: "compacted",
+        replacement: Option.getOrThrow(second),
+        rearmed: false,
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("never splits an open tool call when it compacts again", () => {
+    const { layer } = makeLayer();
+    const summarize = vi.fn(() => Effect.succeed("The summary."));
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      yield* run(state, { summarize });
+      yield* run(state, { summarize, stepNumber: 1, messages: [smallUserMessage] });
+      const result = yield* run(state, {
+        summarize,
+        stepNumber: 2,
+        messages: [
+          bigUserMessage(),
+          {
+            role: "assistant",
+            content: [{ type: "tool-call", toolCallId: "pending", toolName: "Search", input: {} }],
+          },
+        ],
+      });
+
+      expect(Option.isNone(result)).toBe(true);
+      expect(summarize).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("stops compacting for the run once a later compaction fails", () => {
+    const { layer } = makeLayer();
+    const summarize = vi
+      .fn<(messages: readonly ModelMessage[]) => Effect.Effect<string, Error>>()
+      .mockReturnValueOnce(Effect.succeed("The summary."))
+      .mockImplementation(summarizerDown);
+
+    return Effect.gen(function* () {
+      const state = yield* makeCompactionState;
+
+      yield* run(state, { summarize });
+      yield* run(state, { summarize, stepNumber: 1, messages: [smallUserMessage] });
+      const failed = yield* run(state, { summarize, stepNumber: 2 });
+      const afterwards = yield* run(state, { summarize, stepNumber: 3 });
+
+      expect(Option.isNone(failed)).toBe(true);
+      expect(Option.isNone(afterwards)).toBe(true);
+      expect(summarize).toHaveBeenCalledTimes(2);
+      expect((yield* Ref.get(state))._tag).toBe("failed");
     }).pipe(Effect.provide(layer));
   });
 

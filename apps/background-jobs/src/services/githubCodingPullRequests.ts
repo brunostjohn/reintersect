@@ -27,6 +27,8 @@ export interface SubmitGithubDraftOptions {
   readonly body: string;
   readonly pullRequestNumber: number | null;
   readonly publishedHeadSha: string;
+  readonly base?: string;
+  readonly updateContent?: boolean;
 }
 
 export const configuredGithubAppBotIdentity = Effect.fn(
@@ -123,7 +125,7 @@ const createGithubDraft = Effect.fn("githubCodingPullRequests.createDraft")(func
         title: options.title,
         body: options.body,
         head: options.branch,
-        base: options.repository.defaultBranch,
+        base: options.base ?? options.repository.defaultBranch,
         draft: true,
       }),
     ),
@@ -146,12 +148,17 @@ const createGithubDraft = Effect.fn("githubCodingPullRequests.createDraft")(func
   return created;
 });
 
+interface PullRequestChanges {
+  readonly title?: string;
+  readonly body?: string;
+  readonly base?: string;
+}
+
 interface UpdateGithubPullRequestOptions {
   readonly client: HttpClient.HttpClient;
   readonly accessToken: string;
   readonly repository: RepositorySummary;
-  readonly title: string;
-  readonly body: string;
+  readonly changes: PullRequestChanges;
   readonly number: number;
 }
 
@@ -163,12 +170,30 @@ const updateGithubPullRequest = Effect.fn("githubCodingPullRequests.update")(
         `${GITHUB_API_BASE}/repos/${options.repository.fullName}/pulls/${options.number}`,
       ).pipe(
         HttpClientRequest.setHeaders(headers(options.accessToken)),
-        HttpClientRequest.bodyUnsafeJson({ title: options.title, body: options.body }),
+        HttpClientRequest.bodyUnsafeJson(options.changes),
       ),
       schema: PullRequestSchema,
       operation: "update the pull request",
     }),
 );
+
+const openedByReintersect = (pullRequest: GithubPullRequest) =>
+  Config.string("GITHUB_APP_SLUG").pipe(
+    Effect.map((slug) => pullRequest.user?.login === `${slug}[bot]`),
+    Effect.orElseSucceed(() => false),
+  );
+
+const pullRequestChanges = Effect.fn("githubCodingPullRequests.changes")(function* (
+  options: SubmitGithubDraftOptions,
+  existing: GithubPullRequest,
+) {
+  const ownContent = options.updateContent !== false && (yield* openedByReintersect(existing));
+
+  return {
+    ...(ownContent && { title: options.title, body: options.body }),
+    ...(options.base !== undefined && options.base !== existing.base.ref && { base: options.base }),
+  } satisfies PullRequestChanges;
+});
 
 interface SubmissionOptions {
   readonly repository: RepositorySummary;
@@ -231,12 +256,16 @@ export const submitGithubDraft = Effect.fn("githubCodingPullRequests.submit")(fu
     });
   }
 
+  const changes = yield* pullRequestChanges(options, existing);
+  if (Array.isEmptyReadonlyArray(Object.keys(changes))) {
+    return submission({ repository: options.repository, pullRequest: existing, status: "updated" });
+  }
+
   const updated = yield* updateGithubPullRequest({
     client: options.client,
     accessToken: options.accessToken,
     repository: options.repository,
-    title: options.title,
-    body: options.body,
+    changes,
     number: stored,
   });
 

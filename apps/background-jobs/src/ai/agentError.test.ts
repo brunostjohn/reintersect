@@ -10,7 +10,7 @@ import {
 } from "@reintersect/effect/errors";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { declinedAgentError, internalAgentError, toAgentErrorData } from "./agentError";
+import { declinedAgentError, toAgentErrorData } from "./agentError";
 
 const RESETS_AT = 1_700_003_600;
 
@@ -98,7 +98,7 @@ describe("toAgentErrorData", () => {
 
     expect(data.title).toBe("Anthropic usage limit reached");
     expect(data.detail).toBe(
-      "You've used up your Anthropic plan's five-hour allowance. It resets at the time shown above. This is a limit on your Anthropic plan, not on Reintersect.",
+      "You've used up your Anthropic plan's five-hour allowance. This is a limit on your Anthropic plan, not on Reintersect.",
     );
   });
 
@@ -122,7 +122,7 @@ describe("toAgentErrorData", () => {
       kind: "provider-usage-limit",
       title: "All 3 OpenAI accounts reached their limits",
       detail:
-        "Every OpenAI account you connected is at its plan limit. It resets at the time shown above. Add another account in Settings or wait for a reset.",
+        "Every OpenAI account you connected is at its plan limit. Add another account or wait for a reset.",
       resetsAt: RESETS_AT,
       retryable: false,
     });
@@ -138,7 +138,7 @@ describe("toAgentErrorData", () => {
       kind: "provider-usage-limit",
       title: "Anthropic limit reached for this model",
       detail:
-        "This account has used its weekly allowance for this model. Other models still work on it. It resets at the time shown above. Switch models or wait for the reset.",
+        "This account has used its weekly allowance for this model. Other models still work on it. Switch models or wait for the reset.",
       resetsAt: RESETS_AT,
       retryable: false,
     });
@@ -154,7 +154,7 @@ describe("toAgentErrorData", () => {
       kind: "provider-usage-limit",
       title: "All 2 Anthropic accounts reached their limit for this model",
       detail:
-        "Every Anthropic account you connected has used its weekly allowance for this model. Other models still work on them. It will reset once the provider's window rolls over. Switch models or wait for the reset.",
+        "Every Anthropic account you connected has used its weekly allowance for this model. Other models still work on them. Switch models or wait for the reset.",
       retryable: false,
     });
     expect(Object.keys(data)).not.toContain("resetsAt");
@@ -238,13 +238,64 @@ describe("toAgentErrorData", () => {
         provider: ModelProvider.AnthropicClaudeCode,
         status: Option.some(413),
         providerErrorType: Option.some("request_too_large"),
+        providerMessage: Option.none(),
         originalError: Option.none(),
         message: "rejected",
       }),
       phase: "failed",
     });
 
-    expect(data.detail).toContain("request_too_large");
+    expect(data.detail).toBe("Anthropic refused this request (request_too_large).");
+  });
+
+  it("shows what the provider said when it rejected the request", () => {
+    const data = toAgentErrorData({
+      cause: new AIProviderRequestRejectedCause({
+        provider: ModelProvider.OpenAICodex,
+        status: Option.some(400),
+        providerErrorType: Option.some("invalid_request"),
+        providerMessage: Option.some("The model gpt-9 does not exist."),
+        originalError: Option.none(),
+        message: "rejected",
+      }),
+      phase: "failed",
+    });
+
+    expect(data).toMatchObject({
+      kind: "provider-rejected",
+      title: "OpenAI rejected the request",
+      detail: "OpenAI said: The model gpt-9 does not exist.",
+    });
+  });
+
+  it("says when a limit resets if the provider never said", () => {
+    const data = toAgentErrorData({
+      cause: new AIProviderUsageLimitReachedCause({
+        provider: ModelProvider.OpenAICodex,
+        window: "unknown",
+        scope: "account",
+        planType: Option.none(),
+        resetsAt: Option.none(),
+        promoMessage: Option.none(),
+        accountsExhausted: Option.none(),
+        originalError: Option.none(),
+        message: "usage limit",
+      }),
+      phase: "failed",
+    });
+
+    expect(data.detail).toBe(
+      "You've used up your OpenAI plan's allowance. It resets when OpenAI's window rolls over. This is a limit on your OpenAI plan, not on Reintersect.",
+    );
+  });
+
+  it("carries the failed stream so the member can ask to resume it later", () => {
+    const data = toAgentErrorData({ cause: usageLimit, phase: "failed", failedStreamId: "s-1" });
+
+    expect(data).toMatchObject({ failedStreamId: "s-1", resetsAt: RESETS_AT });
+    expect(Object.keys(toAgentErrorData({ cause: usageLimit, phase: "failed" }))).not.toContain(
+      "failedStreamId",
+    );
   });
 
   it("records the attempt so a retry reads as progress rather than a repeat failure", () => {
@@ -314,20 +365,5 @@ describe("declinedAgentError", () => {
       retryable: false,
     });
     expect(data.detail).toContain("Try a different model or rephrase.");
-  });
-});
-
-describe("internalAgentError", () => {
-  it("takes the blame instead of pointing at a provider", () => {
-    const data = internalAgentError("the stream ended early");
-
-    expect(data).toMatchObject({
-      kind: "internal",
-      phase: "failed",
-      provider: null,
-      title: "Reintersect couldn't finish this response",
-      detail: "the stream ended early",
-      retryable: true,
-    });
   });
 });

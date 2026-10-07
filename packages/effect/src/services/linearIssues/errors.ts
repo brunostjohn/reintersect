@@ -23,6 +23,8 @@ export const LinearGraphQLErrors = Schema.Array(
   }),
 );
 
+export const LINEAR_RECONNECT_MESSAGE = "The Linear connection needs to be reconnected in Settings";
+
 export type LinearEntityRoot = "issue" | "project" | "cycle";
 
 export const LINEAR_ENTITY_SUBJECTS = {
@@ -51,9 +53,7 @@ export const linearGraphQLFailure = (
   root: LinearEntityRoot = "issue",
 ) => {
   if (Array.some(errors, (error) => error.extensions?.type === "authentication error")) {
-    return new ExternalReferenceDisconnected({
-      message: "Linear access is unavailable; reconnect the workspace",
-    });
+    return new ExternalReferenceDisconnected({ message: LINEAR_RECONNECT_MESSAGE });
   }
   if (Array.some(errors, (error) => error.extensions?.type === "forbidden")) {
     return new ExternalReferenceNotFound({

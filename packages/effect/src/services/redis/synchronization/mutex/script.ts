@@ -2,7 +2,7 @@
 export const MUTEX_EVENT_HISTORY = 64;
 
 export const MUTEX_TRANSITION_SCRIPT = `
--- reintersect:redis-sync:mutex-transition:v1
+-- reintersect:redis-sync:mutex-transition:v2
 local key = KEYS[1]
 local action = ARGV[1]
 local operationId = ARGV[2]
@@ -11,7 +11,8 @@ local acquisitionId = ARGV[4]
 local nextUnlockId = ARGV[5]
 local leaseMs = tonumber(ARGV[6])
 local retentionMs = tonumber(ARGV[7])
-local mailboxGeneration = ARGV[8]
+local heldLeaseUntil = tonumber(ARGV[8])
+local mailboxGeneration = ARGV[9]
 local timestamp = redis.call("TIME")
 local now = (tonumber(timestamp[1]) * 1000) + math.floor(tonumber(timestamp[2]) / 1000)
 local entries = redis.call("XREVRANGE", key, "+", "-", "COUNT", 1)
@@ -109,6 +110,27 @@ elseif action == "break" then
       unlockId = cjson.null,
       leaseUntil = cjson.null
     }
+  end
+elseif action == "break-held" then
+  eventType = "release"
+  if state.status == "unlocked" then
+    accepted = true
+    reason = "unlocked"
+    append = false
+  elseif state.acquisitionId == acquisitionId
+    and state.unlockId == unlockId
+    and tonumber(state.leaseUntil) == heldLeaseUntil then
+    accepted = true
+    reason = "broken"
+    state = {
+      status = "unlocked",
+      acquisitionId = cjson.null,
+      unlockId = cjson.null,
+      leaseUntil = cjson.null
+    }
+  else
+    reason = "held"
+    append = false
   end
 elseif action == "probe" then
   accepted = true

@@ -2,9 +2,7 @@ import type { RepositorySummary } from "#ai/tools/coding/schemas";
 import { type HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { Array, Effect, Schema } from "effect";
 import { CodingCommitRejectedError, CodingGithubUnavailableError } from "#ai/tools/coding/errors";
-
-const GITHUB_API_BASE = "https://api.github.com";
-const GITHUB_API_VERSION = "2022-11-28";
+import { executeJson, GITHUB_API_BASE, headers } from "./githubCodingRequests";
 
 const GitBlobSchema = Schema.Struct({ sha: Schema.String });
 
@@ -104,12 +102,6 @@ const replayFrom = (parentSha: string, treeSha: string): PublicationOrigin => ({
 
 const recovered = (sha: string): PublicationOrigin => ({ _tag: "Recovered", sha });
 
-const headers = (accessToken: string) => ({
-  Accept: "application/vnd.github+json",
-  Authorization: `Bearer ${accessToken}`,
-  "X-GitHub-Api-Version": GITHUB_API_VERSION,
-});
-
 const commitIdentityMatches = (
   actual: Schema.Schema.Type<typeof GitCommitIdentitySchema> | null | undefined,
   expected: GithubCommitIdentity,
@@ -124,30 +116,6 @@ const commitIdentityMatches = (
     Number.isFinite(actualDate) && Number.isFinite(expectedDate) && actualDate === expectedDate
   );
 };
-
-const executeJson = Effect.fn("githubCodingGitData.executeJson")(function* <A, I, R>(options: {
-  readonly client: HttpClient.HttpClient;
-  readonly request: HttpClientRequest.HttpClientRequest;
-  readonly schema: Schema.Schema<A, I, R>;
-  readonly operation: string;
-}) {
-  return yield* options.client.execute(options.request).pipe(
-    Effect.andThen(HttpClientResponse.filterStatusOk),
-    Effect.andThen(HttpClientResponse.schemaBodyJson(options.schema)),
-    Effect.tapErrorCause((cause) =>
-      Effect.logWarning("A GitHub coding request failed", cause).pipe(
-        Effect.annotateLogs({ operation: options.operation }),
-      ),
-    ),
-    Effect.mapError(
-      () =>
-        new CodingGithubUnavailableError({
-          operation: options.operation,
-          message: `GitHub couldn't ${options.operation}.`,
-        }),
-    ),
-  );
-});
 
 interface RemoteHistoryOptions {
   readonly client: HttpClient.HttpClient;

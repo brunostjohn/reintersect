@@ -58,7 +58,7 @@ export const taskPhaseLabel = (phase: TaskPhase) => PHASE_LABELS[phase]();
 
 export const taskOutputTarget = (task: ConversationTask): TaskOutputTarget | undefined =>
   Match.value(task.kind).pipe(
-    Match.when("BackgroundCommand", (): TaskOutputTarget | undefined => ({
+    Match.whenOr("BackgroundCommand", "Monitor", (): TaskOutputTarget | undefined => ({
       kind: "taskOutput",
       conversationId: task.conversationId,
       taskId: task.id,

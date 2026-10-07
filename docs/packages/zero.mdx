@@ -695,8 +695,21 @@ owner sees and a bystander gets no rows. They add no scalar claims of their own.
   Code or Codex chain returns its visible steps under the CLI's tool names and leaves out the
   bookkeeping the fold hid
   (see [Harness parts in the transcript](/packages/database#harness-parts-in-the-transcript)).
-- `queries.ai.chainItemDetail({ conversationId, itemId })` returns tier 3, the full original part of
-  one item, as a singular query.
+- `queries.ai.chainItemDetail({ conversationId, itemId })` returns tier 3, one item's part, as a
+  singular query. Most parts arrive whole. An `ExecuteConnectorTools` output, and any other tool
+  output over 256 KB, keeps its full value in the unsynced item output table, so the synced part
+  carries a reduced output marked `{ outputStored: true, bytes }` (test it with
+  `isStoredToolOutput` from `@reintersect/database/agentTranscript`). A connector call keeps each
+  call's tool slug, success or error, item count, a 2 KB preview and its web search citations
+  under `data.results`; any other output keeps a 2 KB `preview`
+  (see [Stored tool outputs](/packages/database#stored-tool-outputs)). The full output never syncs
+  through Zero. The dashboard's `useItemDetail` reads it from
+  `GET /chat/:id/items/:itemId/output` (`client.Chat.chatItemOutput`, item id
+  `transcriptItemId(messageId, partIndex)`) only once the item is open, caches it per item for the
+  session in an unpersisted TanStack query (`Conversation.svelte` provides the fetch through
+  `provideStoredItemOutputs`), and swaps it into the part. Until then the detail is
+  loading and its `stored` field holds the reduced part, which the generic harness tool step and
+  the command terminal render as a summary.
 - `queries.ai.turnTextSegments({ conversationId, messageId })` returns one turn's `text` segments
   ordered by `anchor`. The footer's copy action prefetches it on copy intent. A click copies at once
   from the list's loaded rows when they hold the turn's head and footer; otherwise it runs the query
@@ -924,6 +937,21 @@ writes the new zone and recomputes `nextRunAt` with `nextWarmup` at the mutation
 the schedule is off), so the reset keeps its wall-clock time after the member travels. A missing
 row, an unchanged zone, or a zone `nextWarmup` cannot resolve leaves the schedule untouched. See
 [Retry policy](/architecture/ai#retry-policy) for the pinned warm-up sends.
+
+### Resuming a reply after a usage limit
+
+`mutators.ai.resumeWhenAvailable({ conversationId, assistantMessageId })`
+(`src/mutations/ai/limitResume.ts`, args `ResumeWhenAvailableArgsSchema` from
+`@reintersect/zero/mutations`) backs the error card's Resume when available. It requires write
+access to the conversation from the injected context and refuses unless the reply is the
+conversation's latest top-level event. It then looks for that reply's `error` segment whose part is
+a failed `provider-usage-limit` card with `resetsAt` and `failedStreamId`; without one it fails with
+`NotAllowedException`. It sets the part's `data.nextAttemptAt` to a minute after `resetsAt` and
+returns `Option.some({ failedStreamId, resetsAt, resumeAt })`, or `Option.none()` when the card was
+already scheduled, so a second click writes nothing. The backend override in
+`apps/backend/src/mutations/server/ai/limitResume.ts` schedules `resume-limited-agent-turn` with
+`limitedTurnResumeJob` from `@reintersect/background-jobs` and captures
+`agent_turn_resume_scheduled` (`requested_by: "member"`), both after the commit.
 
 ### Agent memory
 

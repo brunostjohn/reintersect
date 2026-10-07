@@ -336,6 +336,43 @@ describe("Anthropic failures", () => {
       providerErrorType: Option.some("request_too_large"),
     });
   });
+
+  it("keeps the provider's own reason for a rejected request", () => {
+    const cause = anthropic({
+      status: 400,
+      body: '{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 212345 tokens > 200000 maximum"}}',
+      message: "prompt is too long:\n212345 tokens > 200000 maximum",
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderRequestRejectedCause",
+      providerErrorType: Option.some("invalid_request_error"),
+      message: "Anthropic rejected the request: prompt is too long: 212345 tokens > 200000 maximum",
+    });
+  });
+
+  it("caps a long provider reason and falls back when there is none", () => {
+    const long = anthropic({ status: 400, message: "x".repeat(1000) });
+    const blank = anthropic({ status: 400, message: "  " });
+
+    expect(long.message).toHaveLength("Anthropic rejected the request: ".length + 300);
+    expect(long.message.endsWith("…")).toBe(true);
+    expect(blank.message).toBe("Anthropic rejected the request");
+  });
+
+  it("carries the provider's own words on a rejected request, with secrets redacted", () => {
+    const rejected = anthropic({
+      status: 400,
+      message: `prompt is too long, key sk-ant-api03-${"a".repeat(32)} was used`,
+    });
+    const blank = anthropic({ status: 400, message: "  " });
+
+    expect(rejected).toMatchObject({
+      _tag: "AIProviderRequestRejectedCause",
+      providerMessage: Option.some("prompt is too long, key [Redacted] was used"),
+    });
+    expect(blank).toMatchObject({ providerMessage: Option.none() });
+  });
 });
 
 describe("Codex failures", () => {
@@ -450,6 +487,47 @@ describe("Codex failures", () => {
     });
 
     expect(cause).toMatchObject({ resetsAt: Option.some(NOW_SECONDS + 30) });
+  });
+
+  it("takes the reset of the exhausted weekly window, not the five-hour one", () => {
+    const cause = codex({
+      status: 429,
+      headers: {
+        "x-codex-rate-limit-reached-type": "usage_limit_reached",
+        "x-codex-primary-used-percent": "40",
+        "x-codex-primary-window-minutes": "300",
+        "x-codex-primary-reset-at": String(NOW_SECONDS + 900),
+        "x-codex-secondary-used-percent": "100",
+        "x-codex-secondary-window-minutes": "10080",
+        "x-codex-secondary-reset-at": String(NOW_SECONDS + 86_400),
+      },
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderUsageLimitReachedCause",
+      window: "seven-day",
+      resetsAt: Option.some(NOW_SECONDS + 86_400),
+    });
+  });
+
+  it("prefers the reset the error body reports over the headers", () => {
+    const cause = codex({
+      status: 429,
+      headers: {
+        "x-codex-primary-used-percent": "100",
+        "x-codex-primary-window-minutes": "300",
+        "x-codex-primary-reset-at": String(NOW_SECONDS + 900),
+      },
+      body: JSON.stringify({
+        error: { type: "usage_limit_reached", resets_at: NOW_SECONDS + 3600 },
+      }),
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderUsageLimitReachedCause",
+      window: "five-hour",
+      resetsAt: Option.some(NOW_SECONDS + 3600),
+    });
   });
 });
 

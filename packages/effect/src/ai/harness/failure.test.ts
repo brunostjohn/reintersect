@@ -106,6 +106,24 @@ describe("classifyHarnessFailure", () => {
     expect(cause).toMatchObject({ _tag: "AIProviderCredentialsRejectedCause", revoked: true });
   });
 
+  it("keeps the provider's own words on a rejected request, redacted and capped", () => {
+    const cause = classifyHarnessFailure({
+      error: `HTTP 400: invalid_request  prompt is too long  sk-ant-api03-${"x".repeat(40)} ${"y".repeat(400)}`,
+      provider: CLAUDE,
+    });
+
+    if (cause._tag !== "AIProviderRequestRejectedCause") {
+      throw new Error(`Expected a rejected request, got ${cause._tag}`);
+    }
+
+    const text = Option.getOrThrow(cause.providerMessage);
+
+    expect(text).toMatch(/^HTTP 400: invalid_request prompt is too long \[Redacted\] y/);
+    expect(text).not.toContain("sk-ant-api03-");
+    expect(text.endsWith("…")).toBe(true);
+    expect(text.length).toBe(300);
+  });
+
   it("falls back to the opaque cause for values without a message", () => {
     expect(classifyHarnessFailure({ error: 42, provider: CODEX })._tag).toBe(
       "AiMessageStreamOpaqueCause",

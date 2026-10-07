@@ -1,6 +1,6 @@
 import type { OpenedRepository, PullRequestResult } from "./schemas";
 import { describe, expect, it } from "@effect/vitest";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, S3Service } from "@reintersect/effect/services";
 import { Chunk, Effect, Layer, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingConversationContext } from "./context";
@@ -53,6 +53,7 @@ const workspaceLayer = (
         }),
       submitDraftPullRequest: () => submit,
     } as unknown as CodingWorkspace),
+    Layer.mock(S3Service, { _tag: S3Service.key, agentAttachmentsBucket: "agent-attachments" }),
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     Layer.succeed(CodingConversationContext, { conversationId: "conversation-1" }),
   );

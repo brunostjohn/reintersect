@@ -78,8 +78,6 @@
     "--media-control-hover-background: transparent",
     "--media-tooltip-display: none",
     "--media-focus-box-shadow: inset 0 0 0 2px hsl(var(--ring))",
-    // i18n-ignore: CSS font stack, not copy
-    '--media-font-family: geist-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"',
     "--media-font-size: 13px",
     "--media-font-weight: 400",
     "--media-range-track-height: 3px",
@@ -126,7 +124,7 @@
     "[media-controller[userinactive]:not([mediapaused])_&]:pointer-events-none";
 
   const ISLANDS_CLASS = cn(
-    "pointer-events-none absolute inset-x-2.5 bottom-2.5 z-20 flex gap-1.5",
+    "pointer-events-none absolute inset-x-2.5 bottom-2.5 z-20 flex gap-1.5 [--media-font-family:theme(fontFamily.sans)]",
     VIDEO_CHROME_AUTOHIDE_CLASS,
   );
 
